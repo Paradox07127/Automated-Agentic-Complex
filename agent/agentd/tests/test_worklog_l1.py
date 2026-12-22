@@ -216,6 +216,60 @@ class WorkLogL1Test(unittest.TestCase):
         self.assertEqual(self.rows(), [])
         self.assertEqual(self.service.client.calls, [])
 
+    def test_a_row_written_from_an_earlier_row_takes_its_consents(self):
+        log = self.service.log
+        self.session()
+        self.service.client = Client([summary(status="ongoing"), summary(title="HostLink 重连收尾")])
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        # The next segment of the session has no prompt of its own; its material embeds the summary before it.
+        self.obs.add(T0 + 40 * MIN, "tool_end", {"tool_input": {"command": "swift test"}}, tool="Bash")
+        self.obs.add(T0 + 45 * MIN, "stop", {"last_assistant_message": "收尾完成"})
+        self.now = T0 + 70 * MIN
+        self.service.tick(self.now)
+        self.assertIn('"previous": {"title": "修 HostLink 断线重连"', self.service.client.calls[1]["messages"][0]["content"])
+        self.assertEqual([r["requires"] for r in self.rows()], [["agent_sessions", "typed_text"]] * 2)
+
+        def card(title, status, requires):
+            return {"project": "Endfield", "title": title, "goal": "", "goal_authority": "inferred", "status": status,
+                    "status_authority": "inferred", "progress": "进展", "next_step": None, "blockers": [],
+                    "first_at": T0, "last_at": T0, "requires": ["agent_sessions", requires]}
+        shown = log.upsert_task(card("换 agentd 端口", "active", "window_text"))
+        log.upsert_task(card("整理日志", "done", "page_text"))
+        later = self.rows()[1]["id"]
+        self.service.deep = Client([
+            {"assign": [{"session_id": self.rows()[0]["id"], "task": shown}, {"session_id": later, "task": "new:1"}],
+             "new_tasks": [{"ref": "new:1", "title": "HostLink 重连", "goal": "", "goal_authority": "inferred",
+                            "project": "Endfield"}],
+             "updates": [{"task_id": shown, "progress": "端口已换"}], "merge": []},
+            {"headline": "修好 HostLink 断线重连", "projects": [], "open_loops": []},
+            {"headline": "本周修好 HostLink", "projects": [], "open_loops": []}])
+        self.assertEqual(self.service.merge_tasks(self.now), "completed")
+        # Each card the round writes was written from the cards and done titles it was shown too.
+        everything = ["agent_sessions", "page_text", "typed_text", "window_text"]
+        self.assertEqual({c["title"]: c["requires"] for c in log.tasks(("active",))},
+                         {"HostLink 重连": everything, "换 agentd 端口": everything})
+
+        def day(period, date, requires):
+            log.put_day(period, date, {"timezone": "UTC", "headline": "前一天", "body": {"projects": [], "open_loops": []},
+                                       "inject": "", "partial": False, "sources": [], "requires": requires})
+        day("day", "2026-11-03", ["agent_sessions", "screenshots"])
+        day("week", "2026-10-26", ["agent_sessions", "background_screenshots"])
+        self.assertEqual(self.service.summarize_day("2026-11-04"), "completed")
+        self.assertEqual(self.service.summarize_week("2026-11-02"), "completed")
+        self.assertIn("screenshots", log.day("2026-11-04")["requires"])
+        self.assertIn("screenshots", log.day("2026-11-02", "week")["requires"])
+        self.assertIn("background_screenshots", log.day("2026-11-02", "week")["requires"])
+        # Revoking a consent only an earlier row used takes the rows written from it too.
+        log.delete_permissions({"background_screenshots"})
+        self.assertEqual(log.day("2026-11-02", "week"), None)
+        log.delete_permissions({"screenshots"})
+        self.assertEqual(log.day("2026-11-04"), None)
+        log.delete_permissions({"page_text"})
+        self.assertEqual(log.tasks(), [])
+        log.delete_permissions({"typed_text"})
+        self.assertEqual(self.rows(), [])
+
 
 if __name__ == "__main__":
     unittest.main()

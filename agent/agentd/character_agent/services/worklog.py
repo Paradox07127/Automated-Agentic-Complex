@@ -268,9 +268,10 @@ class WorkLogService:
         frames = [row for frame in segment["frames"] if (row := observations.get(frame["id"])) is not None]
         if not frames:
             return "skipped"
+        previous = self._previous(segment)
         full = {**segment, "frames": frames, "sources": [f["id"] for f in frames],
-                "requires": sorted({r for f in frames for r in f["requires"]})}
-        material = digest(full, self._previous(full))
+                "requires": sorted({r for row in frames + [previous or {"requires": []}] for r in row["requires"]})}
+        material = digest(full, previous)
         ident = self.log.add_segment(
             full["kind"], full["session_key"], full["start"], full["end"],
             input_sha256=canonical_json.digest(material),
@@ -293,7 +294,8 @@ class WorkLogService:
                      if row["id"] == ident), None)
 
     def _previous(self, segment):
-        """{title, status, next_steps} of the latest completed summary before segment in its session, or None."""
+        """{title, status, next_steps, requires} of the latest completed summary before segment in its session, or
+        None."""
         if segment["kind"] != "agent_session":
             return None
         day = datetime.date.fromtimestamp(segment["start"])
@@ -303,9 +305,10 @@ class WorkLogService:
                 and row["start"] < segment["start"] and row["state"] == "completed"]
         if not rows:
             return None
-        body = max(rows, key=lambda row: row["start"])["body"]
+        row = max(rows, key=lambda row: row["start"])
+        body = row["body"]
         return {"title": body["title"], "status": body.get("status", ""),
-                "next_steps": [step["text"] for step in body.get("next_steps", [])]}
+                "next_steps": [step["text"] for step in body.get("next_steps", [])], "requires": row["requires"]}
 
     def _call(self, purpose, system, material, schema):
         """One semantic run with material: (outcome, model, the reply object, the reply language). outcome is
@@ -402,7 +405,7 @@ class WorkLogService:
             return "skipped"
         cards = [c for c in self.log.tasks(("active", "uncertain", "parked"))
                  if c["status"] != "parked" or c["last_at"] >= now - PARKED_SHOWN][:ROUND_CARDS]
-        done = [c["title"] for c in self.log.tasks(("done",)) if c["last_at"] >= now - DONE_TITLES[0]][:DONE_TITLES[1]]
+        done = [c for c in self.log.tasks(("done",)) if c["last_at"] >= now - DONE_TITLES[0]][:DONE_TITLES[1]]
         material = {
             "tasks": [{"id": c["id"], "title": c["title"], "goal": _cut(c["goal"]), "status": c["status"],
                        "progress": _cut(c["progress"]), "next_step": _cut(c["next_step"]),
@@ -417,7 +420,7 @@ class WorkLogService:
                           "task_hint": s["body"].get("task_hint", ""),
                           "verified": sum(d.get("authority") == "tool_verified" for d in s["body"].get("did", []))}
                          for s in sessions],
-            "done_recently": done}
+            "done_recently": [c["title"] for c in done]}
         generation = self.log.generation
         outcome, _, value, reply = self._call(TASKS_PURPOSE, TASK_INSTRUCTIONS, material, TASK_SCHEMA)
         if outcome in ("usage_cap", "unavailable"):
@@ -429,7 +432,7 @@ class WorkLogService:
         plan = self.validate_tasks(value, sessions, cards, reply)
         if plan is None:
             return "rejected"
-        if not self._apply(plan, sessions, cards, generation):
+        if not self._apply(plan, sessions, cards, done, generation):
             return "skipped"
         self.log.finish_landed(self.landed)
         self.log.park_stale(now)
@@ -491,12 +494,13 @@ class WorkLogService:
                 "updates": {ident: fields for ident, fields in updates.items() if fields}, "assign": assign,
                 "merge": merge}
 
-    def _apply(self, plan, sessions, cards, generation):
-        """Write plan: new cards, updates, assignments, then merges; False when a delete came between."""
+    def _apply(self, plan, sessions, cards, done, generation):
+        """Write plan: new cards, updates, assignments, then merges; False when a delete came between. done: the done
+        cards whose titles the round was shown."""
         rows = {s["id"]: s for s in sessions}
         known = {c["id"]: c for c in cards}
         # A card's text may come from any input of the round, so each card the round writes takes all their consents.
-        requires = sorted({r for s in sessions for r in s["requires"]})
+        requires = sorted({r for row in sessions + cards + done for r in row["requires"]})
         made = {}
         for ref, fields in plan["new"].items():
             mine = [rows[s] for s, task in plan["assign"].items() if task == ref]
@@ -594,7 +598,7 @@ class WorkLogService:
                                   "task_id": s["task_id"], "text": text(s)} for s in sessions],
                     "tasks": [self._card(c) for c in cards], "previous": before["headline"] if before else ""}
         return self._summarize("day", date, partial, DAY_INSTRUCTIONS, material, [s["id"] for s in sessions],
-                               sessions + cards)
+                               sessions + cards + ([before] if before else []))
 
     def summarize_week(self, monday):
         """One call for the summary of the week from monday (ISO) from its completed day summaries, the cards whose
@@ -615,7 +619,7 @@ class WorkLogService:
                               "open_loops": d["body"].get("open_loops", [])} for d in days],
                     "tasks": [self._card(c) for c in cards], "previous": before["headline"] if before else ""}
         return self._summarize("week", monday, False, WEEK_INSTRUCTIONS, material, [d["id"] for d in days],
-                               days + cards)
+                               days + cards + ([before] if before else []))
 
     @staticmethod
     def _card(card):
