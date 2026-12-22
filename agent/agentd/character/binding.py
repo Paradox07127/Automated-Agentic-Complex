@@ -185,7 +185,10 @@ class Bindings:
                     raise RuntimeError("bindings_unreadable")
             record = {key: value for key, value in {**self._characters.get(cid, {}), **fields}.items()
                       if key not in fields or value is not None}
-            saved = {**self._saved, cid: record}
+            # The file keeps the fields of her record effective() cannot read, as they were.
+            kept = self._saved.get(cid) if isinstance(self._saved.get(cid), dict) else {}
+            saved = {**self._saved, cid: {key: value for key, value in {**kept, **fields}.items()
+                                          if key not in fields or value is not None}}
             atomic_write_json(self.path, {"revision": self.revision + 1, "characters": saved})
             self.revision += 1
             self._saved, self._characters = saved, {**self._characters, cid: record}

@@ -255,6 +255,92 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(state(), "pending")
 
     @needs_numpy
+    def test_a_dance_refused_for_a_full_table_is_baked_once_a_removal_makes_room(self):
+        import motion_tool
+        from character_library import write_json
+        library, motion = self.installed(others=["second"])
+        room = motion("import", "--source", self.vmd(name="room.vmd"))["action"]["id"]
+        full = motion("import", "--source", self.vmd(name="full.vmd"))["action"]["id"]
+        doc = motion_tool.load_mmd(library)
+        entry = next(e for e in doc["entries"] if e["id"] == full)
+        entry["failures"]["second"] = dict(reason="too_many_actions", detail="full", package_key=library.package("second").key_text)
+        write_json(library.root / "mmd-library/index.json", doc)
+        self.assertEqual(motion("mmd-sync", character="second")["baked"], [room])
+        motion("remove", "--action", room)
+        self.assertEqual(motion("mmd-sync", character="second")["removed"], [room])
+        self.assertEqual(motion("mmd-sync", character="second")["baked"], [full])
+
+    def import_in_process(self, library, *args):
+        """motion_tool import on fixture run in this process, so a test's patches reach it; its exit code."""
+        import contextlib
+        from unittest import mock
+        import motion_tool
+        argv = ["motion_tool.py", "import", "--library", library.root, "--character", "fixture", *args]
+        with mock.patch.object(sys, "argv", [str(a) for a in argv]), contextlib.redirect_stdout(io.StringIO()), \
+                contextlib.redirect_stderr(io.StringIO()):
+            return motion_tool.main()
+
+    @needs_numpy
+    def test_a_vmd_import_whose_character_is_removed_before_its_publish_fails_leaves_no_entry(self):
+        from unittest import mock
+        import motion_tool
+        library, _ = self.installed()
+        def removed(self, character, *args, **kwargs):
+            self.remove(character)
+            raise OSError("cut")
+        with mock.patch.object(motion_tool.Library, "publish_overlay", removed):
+            self.assertEqual(self.import_in_process(library, "--source", self.vmd()), 2)
+        self.assertEqual(motion_tool.load_mmd(library)["entries"], [])
+
+    @needs_numpy
+    def test_the_music_of_a_vmd_import_stays_when_an_old_source_cannot_be_deleted(self):
+        from unittest import mock
+        import motion_tool
+        library, _ = self.installed()
+        sources = library.root / "mmd-library/sources"; sources.mkdir(parents=True)
+        (sources / "held.vmd").write_bytes(b"another process holds it open")
+        unlink = Path.unlink
+        def held_open(path, *args, **kwargs):
+            if path.name == "held.vmd": raise PermissionError(13, "The process cannot access the file")
+            return unlink(path, *args, **kwargs)
+        with mock.patch.object(Path, "unlink", held_open):
+            self.assertEqual(self.import_in_process(library, "--source", self.vmd(), "--bgm", self.wav("song.wav")), 0)
+        [entry] = motion_tool.load_mmd(library)["entries"]
+        self.assertTrue((sources / entry["bgm"]["file"]).is_file())
+        self.assertEqual(sorted(path.name for path in sources.iterdir()), sorted([entry["source"]["file"], entry["bgm"]["file"], "held.vmd"]))
+
+    @needs_numpy
+    def test_a_new_version_takes_the_chain_edits_its_clips_can_take(self):
+        import contextlib
+        from unittest import mock
+        import motion_tool
+        from character_library import MOTION_MAP, read_json
+        from support import pack
+        from test_vmd_import import authored_rig
+        library, motion = self.installed()
+        dance = motion("import", "--source", self.vmd())["action"]["id"]
+        clip = next(row["clips"][0] for row in read_json(motion_tool.pack_folder(library.package("fixture"))[1] / "animation/actions.json")["actions"]
+                    if row["id"] == dance)
+        chain_edit = motion_tool.motion_import(".chain_edit")
+        proposal = self.root / "proposal.json"
+        proposal.write_text(json.dumps(dict(schema=chain_edit.SCHEMA, character="fixture", package_key=library.package("fixture").key_text,
+                                            edits=[dict(op="set", clip="idle", hold=2.5, exit=clip)])), encoding="utf-8")
+        argv = ["motion_tool.py", "chain", "--library", library.root, "--character", "fixture", "--proposal", proposal]
+        newer = self.root / "newer"
+        motion_fixture(newer, rig=authored_rig()); definition = json.loads((newer / "character.json").read_bytes())
+        (newer / "character.json").write_text(json.dumps(dict(definition, version="9.0.0")), encoding="utf-8")
+        with mock.patch.object(chain_edit, "pack_graph", lambda *a, **k: dict(chains={})):
+            with mock.patch.object(sys, "argv", [str(a) for a in argv]), contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(motion_tool.main(), 0)
+            # The dance is the shared library's, which mmd-sync bakes into the new version later: the exit to it stays behind.
+            with contextlib.redirect_stderr(io.StringIO()) as errors:
+                library.install(pack(newer), replace=True)
+        package = library.package("fixture")
+        self.assertEqual(package.version, "9.0.0")
+        self.assertEqual(errors.getvalue(), "fixture: chain edits of idle not carried over\n")
+        self.assertEqual(read_json(package.root / MOTION_MAP)["clips"]["idle"], {"hold_seconds": 2.5})
+
+    @needs_numpy
     def test_the_mmd_list_answers_while_an_import_runs(self):
         import motion_tool
         library, motion = self.installed()

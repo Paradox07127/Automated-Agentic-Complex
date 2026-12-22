@@ -283,7 +283,9 @@ def save_mmd(library, doc):
     live = {entry[key]["file"] for entry in doc["entries"] if entry["removed_at"] is None
             for key in ("source", "morph", "camera", "bgm") if entry[key] is not None}
     for path in sources.iterdir():
-        if path.name not in live: path.unlink()
+        # The index above no longer names it: one another process holds open goes at a later save.
+        if path.name not in live:
+            with contextlib.suppress(OSError): path.unlink()
 
 
 def entry_paths(library, entry):
@@ -448,10 +450,13 @@ def mmd_sync(args):
             if current is not package:
                 bar.show("publish", SYNC_ENTRIES)
                 published = library.publish_overlay(package.id, current.overlay, built_from=built_from)
-                # Every failure that held for the package built from, this run's and earlier ones, holds for the new one.
+                # Every failure that held for the package built from, this run's and earlier ones, holds for the new one;
+                # one for a full table but not after a removal made room.
                 for entry in doc["entries"]:
                     failure = entry["failures"].get(package.id)
-                    if failure is not None and failure["package_key"] == built_from: failure["package_key"] = published.key_text
+                    if failure is not None and failure["package_key"] == built_from and \
+                            not (result["removed"] and failure["reason"] in ("too_many_actions", "too_many_media")):
+                        failure["package_key"] = published.key_text
             if json.dumps(doc, sort_keys=True) != original: save_mmd(library, doc)
             bar.show("publish", 1)
             return result
@@ -560,7 +565,11 @@ def run(args):
                 kept_music = None
             try: library.publish_overlay(package.id, stage, built_from=built_from)
             except Exception:
-                if fmt == "vmd" and record["id"] not in mmd_rows(library.package(package.id)): save_mmd(library, before)
+                if fmt == "vmd":
+                    # A character removed or unreadable since holds no row of the dance either.
+                    try: held = library.package(package.id)
+                    except (PackageError, OSError): held = None
+                    if held is None or record["id"] not in mmd_rows(held): save_mmd(library, before)
                 raise
             kept_music = None
         finally:

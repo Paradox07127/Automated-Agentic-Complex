@@ -804,23 +804,28 @@ class Library:
         if motion_index is not None: write_json(motions, motion_index)
         return failures
 
-    def install(self, source, progress=None, replace=False, repair=False, model=None):
+    def install(self, source, progress=None, replace=False, repair=False, model=None, expect=None):
         # progress(stage, fraction): called as each stage begins; fraction is its share of the whole import.
         # replace: the installed package of the same ID gives way to this one, whatever its version; without it that ID is refused.
         # model: the directory model_tool made with this package; the library keeps a copy as its imports/model, both or neither.
+        # expect: the ID the user confirmed; a source that names another is refused.
         # Returns the catalog snapshot and the names of the replaced package's imports that could not be carried to this one.
         progress = progress or (lambda stage, fraction: None)
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
         progress("read", 0.0)
         package = Package(source)
+        # _place copies the file and checks the copy against package.
+        need(expect is None or package.id == expect, "invalid_package: the source changed after it was checked")
         kept = read_json(Path(model) / "imports.json") if model is not None else None
         with self._locked(), self._model_undone(kept):
             before = self.snapshot()
             target = next((entry for entry in before['characters'] if entry['id'] == package.id), None)
             if kept is not None:
                 imports = self.imports_dir(package.id)
-                need(_plain_entry(imports, stat.S_ISDIR) or not os.path.lexists(imports), "runtime_symlink: " + plain_path(imports))
+                # _keep_model moves the kept source within user/<id>, which is not to happen in the target of a link.
+                for path in (self.root / "user", imports.parent, imports):
+                    need(_plain_entry(path, stat.S_ISDIR) or not os.path.lexists(path), "runtime_symlink: " + plain_path(path))
                 need(any(entry["id"] == kept["base"]["id"] for entry in before["characters"]), "missing_base: " + kept["base"]["id"])
                 need(kept["replaces"] is None or target is not None and target["package"] == kept["replaces"], "upgrade_base_changed")
             current, damaged = self.load_or_damage(target, before) if target is not None else (None, None)
@@ -846,17 +851,25 @@ class Library:
             with suppress(OSError):
                 self.discard_uninstall(package.id)
             failures = []
-            # The overlay is per version: another version's is rebuilt from the import records.
-            if current is not None and current.version != installed.version and any(self.import_counts(current)):
-                (self.root / "user").mkdir(exist_ok=True)
-                work = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=self.root / "user"))
-                try: failures = reapply(self, installed, current, work)
-                except BaseException:
-                    self.publish(old + [current], before=before, retained=retained)
-                    raise
-                finally: shutil.rmtree(work, ignore_errors=True)
-                snapshot = self.snapshot()
-            elif unbuilt: failures = self._not_carried_over(package.id)
+            try:
+                # The overlay is per version: another version's is rebuilt from the import records and the chain edits.
+                rebuilt = current is not None and current.version != installed.version
+                imported, chained = rebuilt and any(self.import_counts(current)), rebuilt and current.chains_edited()
+                if imported or chained:
+                    (self.root / "user").mkdir(exist_ok=True)
+                    work = Path(tempfile.mkdtemp(prefix=".import-", suffix=".tmp", dir=self.root / "user"))
+                    try:
+                        if imported: failures = reapply(self, installed, current, work)
+                        if chained: carry_chains(self, current, work / "chains")
+                    finally: shutil.rmtree(work, ignore_errors=True)
+                    snapshot = self.snapshot()
+                elif unbuilt: failures = self._not_carried_over(package.id)
+            except BaseException:
+                # The catalog this install read comes back, its row of the replaced package as it was.
+                back = old + ([SimpleNamespace(id=target["id"])] if target is not None else [])
+                self.publish(back, before=dict(before, revision=self.snapshot()["revision"]),
+                             retained={**retained, **({target["id"]: target} if target is not None else {})})
+                raise
             # What a running process still holds open stays until the shell prunes the library at the next launch.
             self._prune_locked(lambda line: None)
         index = self.import_index(package.id, "outfit")
@@ -1157,6 +1170,33 @@ def reapply(target, base, previous, work):
     if outfit_index is not None: write_json(outfits, outfit_index)
     if motion_index is not None: take.check_index(motion_index); write_json(motions, motion_index)
     return failures
+
+
+def carry_chains(target, previous, stage):
+    """Publish the overlay of the package installed in target in place of previous with the CHAIN_LINKS previous's overlay
+    changed set again, as motion_tool chain sets them, built in the new directory stage. An edit the new package refuses by
+    itself (a clip it lacks) is left out; a refusal of their chains leaves them all out."""
+    import motion_tool
+    chain_edit = motion_tool.motion_import(".chain_edit")
+    rows, shipped = read_json(previous.root / MOTION_MAP)["clips"], previous.shipped(MOTION_MAP)["clips"]
+    names = {field: key for key, field in chain_edit.SET_FIELDS.items()}
+    edits = [{"op": "set", "clip": clip, names[field]: row.get(field)} for clip, row in rows.items() for field in CHAIN_LINKS
+             if row.get(field) != shipped.get(clip, {}).get(field)]
+    base = target.package(previous.id)
+    staged = motion_tool.on_stage(base, stage)
+    proposal = dict(schema=chain_edit.SCHEMA, character=base.id, package_key=staged.key_text)
+    carried = edits
+    try: chain_edit.chain_package(staged, stage, dict(proposal, edits=carried))
+    except chain_edit.Refused as error:
+        refused = {problem["edit"] for problem in error.problems}
+        carried = [] if None in refused else [edit for n, edit in enumerate(edits) if n not in refused]
+        try:
+            if carried: chain_edit.chain_package(staged, stage, dict(proposal, edits=carried))
+        except (ValueError, LookupError, TypeError): carried = []
+    except (ValueError, LookupError, TypeError): carried = []
+    if carried: target.publish_overlay(base.id, stage, built_from=base.key_text)
+    left = sorted({edit["clip"] for edit in edits if edit not in carried})
+    if left: print("%s: chain edits of %s not carried over" % (base.id, ", ".join(left)), file=sys.stderr)
 
 
 def without_voice_model(package):

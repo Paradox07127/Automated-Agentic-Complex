@@ -308,6 +308,34 @@ class CharacterLibraryTests(unittest.TestCase):
         self.assertEqual(package.version, "1.0.0")
         self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
 
+    def test_a_replace_whose_import_records_cannot_be_read_keeps_the_package_and_its_overlay_through_a_prune(self):
+        library = self.installed_with_an_outfit()
+        library.import_index("fixture", "outfit").write_bytes(b"{")
+        with self.assertRaisesRegex(PackageError, "invalid_json"):
+            library.install(published(self.root / "newer", "1.0.1", "fixture-v2"), replace=True)
+        with library._locked(): library._prune_locked(lambda line: None)
+        package = library.package("fixture")
+        self.assertEqual(package.version, "1.0.0")
+        self.assertIn("mod_a", [a["id"] for a in read_json(package.root / "presentation.json")["appearances"]])
+
+    def test_a_model_install_through_a_linked_user_directory_leaves_the_link_target_alone(self):
+        for linked in ("user", "user/fixture"):
+            with self.subTest(linked=linked):
+                root = self.root / linked.replace("/", "-")
+                library = Library(root / "library")
+                library.install(published(root / "base"))
+                elsewhere = root / "elsewhere"
+                held = elsewhere / ("fixture/imports/model" if linked == "user" else "imports/model")
+                write_json(held / "imports.json", {"package": "someone else's"}); (held / "source.vrm").write_bytes(b"theirs")
+                (library.root / linked).parent.mkdir(parents=True, exist_ok=True)
+                (library.root / linked).symlink_to(elsewhere, target_is_directory=True)
+                model = root / "model"
+                write_json(model / "imports.json", dict(base=dict(id="fixture"), replaces="packages/fixture/1.0.0.acchar"))
+                before = tree(elsewhere)
+                with self.assertRaisesRegex(PackageError, "runtime_symlink"):
+                    library.install(published(root / "newer", "1.0.1", "fixture-v2"), replace=True, model=model)
+                self.assertEqual((tree(elsewhere), library.package("fixture").version), (before, "1.0.0"))
+
     def test_removing_the_last_imported_outfit_leaves_the_overlay_as_it_was_before_the_import(self):
         import outfit_tool
         from types import SimpleNamespace

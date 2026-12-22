@@ -223,6 +223,22 @@ class BindingsTest(BindingCase):
         characters = json.loads(self.path.read_text(encoding="utf-8"))["characters"]
         self.assertEqual((characters["birch"], characters["cedar"]), (newer, held))
 
+    def test_a_save_of_one_field_keeps_the_fields_of_her_record_effective_cannot_read(self):
+        from character.binding import Bindings
+        voice = {"voice_id": "custom", "language": "ja"}
+        newer = {"motion": {"driver": 5}, "voice": voice}
+        held = {"voice": voice, "gsv_api": {"model": "not this interface's"}}
+        self.path.write_text(json.dumps({"revision": 2, "characters": {"birch": newer, "cedar": held}}), encoding="utf-8")
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        loaded.set("birch", persona=self.PERSONA)
+        loaded.set("cedar", persona=self.PERSONA)
+        characters = json.loads(self.path.read_text(encoding="utf-8"))["characters"]
+        self.assertEqual((characters["birch"], characters["cedar"]),
+                         ({**newer, "persona": self.PERSONA}, {**held, "persona": self.PERSONA}))
+        loaded.set("birch", voice=None)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["characters"]["birch"],
+                         {"motion": {"driver": 5}, "persona": self.PERSONA})
+
     def test_a_record_of_a_character_not_installed_outlives_a_save_of_another(self):
         from character.binding import Bindings
         ghost = {"voice": {"voice_id": "ghost_voice", "language": "ja"}, "motion": {"driver": "generated"}}

@@ -106,8 +106,7 @@ def main():
     try:
         if args.command == "install":
             library = Library(args.library)
-            need(args.expect is None or Package(args.source).id == args.expect, "invalid_package: the source changed after it was checked")
-            doc, lost = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model,
+            doc, lost = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model, expect=args.expect,
                                         progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=lost)
         elif args.command == "compose":
