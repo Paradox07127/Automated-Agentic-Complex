@@ -383,7 +383,7 @@
     "found": "发现新版本 {{version}}",
     "foundDetail": "点击「下载」将在后台获取更新包，完成后再询问是否重启安装。",
     "older": "稳定版最新版本为 {{version}}（低于当前版本）",
-    "olderDetail": "当前运行的是开发版。点击「下载」将切换回稳定版并降级至 {{version}}。",
+    "olderDetail": "当前运行的是开发版。点击「下载」将切换回稳定版并降级至 {{version}}。旧版本可能读不了这个版本写下的数据；之后想回到开发版，需要重新安装开发版。",
     "download": "下载",
     "later": "稍后提醒",
     "downloadFailed": "下载更新失败",
@@ -391,6 +391,10 @@
     "downloadedDetail": "选择「立即重启更新」将退出并安装；选择「下次打开时更新」将在下次启动应用时自动安装。",
     "restartNow": "立即重启更新",
     "nextLaunch": "下次打开时更新",
+    "olderDownloaded": "较旧的版本 {{version}} 已下载完成",
+    "olderDownloadedDetail": "选择「重启」将退出并安装 {{version}}。选择「以后」可以之后点「立即检查」再决定。",
+    "restart": "重启",
+    "notNow": "以后",
     "applyFailed": "更新失败"
   },
   "control": {

@@ -383,7 +383,7 @@
     "found": "Version {{version}} Is Available",
     "foundDetail": "Click “Download” to fetch the update in the background. You’ll be asked before restarting to install.",
     "older": "Latest Stable Version Is {{version}} (Older Than Current)",
-    "olderDetail": "You’re running a beta build. Click “Download” to switch back to stable and downgrade to {{version}}.",
+    "olderDetail": "You’re running a beta build. Click “Download” to switch back to stable and downgrade to {{version}}. The older version may not be able to read data this version has written, and to come back you will need to install the beta again.",
     "download": "Download",
     "later": "Later",
     "downloadFailed": "Update Download Failed",
@@ -391,6 +391,10 @@
     "downloadedDetail": "Choose “Restart and Update” to quit and install now, or “Update Next Time” to apply automatically on next launch.",
     "restartNow": "Restart and Update",
     "nextLaunch": "Update Next Time",
+    "olderDownloaded": "Older Version {{version}} Downloaded",
+    "olderDownloadedDetail": "Choose “Restart” to quit and install {{version}}. Choose “Not Now” to decide later with “Check now”.",
+    "restart": "Restart",
+    "notNow": "Not Now",
     "applyFailed": "Update Failed"
   },
   "control": {

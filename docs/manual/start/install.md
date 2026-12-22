@@ -60,9 +60,10 @@ related: first-steps, menu-icon, local-data
 卸载应用不会删掉你的数据，重新安装后还能接着用。想清得干干净净，按这个顺序做：
 
 1. 在[删除所有本地数据](app:settings/privacy/delall)点「删除全部」，清掉对话和记忆。
-2. 关掉[登录电脑后自动启动](app:settings/general/login)，再退出应用。
-3. Mac 把应用移到废纸篓；Windows 在系统设置的应用列表里卸载。
-4. 删掉留下的文件夹和密钥，位置见[本地数据](../privacy/local-data.md)。
+2. 关掉[Claude Code 桌面审批](app:features/hooks)和[外部智能体接入](app:features/plugins.external_access)，它们写进 Claude Code、Codex 等程序设置里的条目才会删掉。
+3. 关掉[登录电脑后自动启动](app:settings/general/login)，再退出应用。
+4. Mac 把应用移到废纸篓；Windows 在系统设置的应用列表里卸载。
+5. 删掉留下的文件夹和密钥，位置见[本地数据](../privacy/local-data.md)。
 
 ## 常见问题
 
