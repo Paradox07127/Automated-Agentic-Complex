@@ -70,12 +70,15 @@ export class ActivityRecorder {
   private generation = 0;
   /** Bumped by each intake pause, so a batch posted before it is not put back after it. */
   private pauses = 0;
+  /** `axWatch.pauses` at the last pauseIntake: a pause begun and ended between two ticks, or while stopped, is one more. */
+  private pausesSeen: number;
   private posting = false;
   private lastPost = 0;
   private loggedFailure: string | null = null;
 
   constructor(ports: ActivityPorts) {
     this.ports = ports;
+    this.pausesSeen = ports.axWatch.pauses;
   }
 
   private get running(): boolean {
@@ -96,7 +99,7 @@ export class ActivityRecorder {
     void this.watchWorkspace();
   }
 
-  /** The queue is kept for the next start. */
+  /** The queue is kept for the next start unless an intake pause comes between. */
   stop(): void {
     if (!this.running) return;
     this.cancelTick?.();
@@ -146,6 +149,8 @@ export class ActivityRecorder {
       this.pauseIntake();
       return;
     }
+    // It gathers again before a tick sees the resume, so the next pause must drop what it gathers.
+    this.intakeOff = false;
     const generation = ++this.generation;
     const reply = await this.ports.helper.request('attention.sample', {});
     if (generation !== this.generation) return;
@@ -160,7 +165,8 @@ export class ActivityRecorder {
     this.detach();
     if (!front || hides(this.ports.blacklist(), { app: front.name, bundleId: front.bundleId, pid: front.pid, windowId: null,
       title: null, urlHost: null }, this.ports.ownPids())) {
-      if (this.watched) await this.unwatch();
+      // Also a watch asked for by an attach this one overtook, which never set `watched`.
+      await this.unwatch();
       return;
     }
     const selected = this.ports.policy().allowTypedText;
@@ -246,6 +252,7 @@ export class ActivityRecorder {
   }
 
   private pauseIntake(): void {
+    this.pausesSeen = this.ports.axWatch.pauses;
     if (this.intakeOff) return;
     this.intakeOff = true;
     this.generation += 1;
@@ -261,6 +268,11 @@ export class ActivityRecorder {
     if (this.ports.intakePaused()) {
       this.pauseIntake();
       return;
+    }
+    if (this.ports.axWatch.pauses !== this.pausesSeen) {
+      // A pause no tick saw drops what was gathered before it like one a tick saw, then attaches again.
+      this.intakeOff = false;
+      this.pauseIntake();
     }
     if (this.intakeOff) {
       this.intakeOff = false;

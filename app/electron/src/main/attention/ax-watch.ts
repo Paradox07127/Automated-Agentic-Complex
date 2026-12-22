@@ -21,9 +21,15 @@ export class AxWatchMux {
   private lastAnswer: HelperAnswer<'ax.watch'> | null = null;
   private pending: Promise<HelperAnswer<'ax.watch'>> | null = null;
   private paused = false;
+  private pauseCount = 0;
 
   constructor(helper: HelperPort) {
     this.helperRef = helper;
+  }
+
+  /** The pauses begun so far, so a subscriber learns of one that began and ended while it was not looking. */
+  get pauses(): number {
+    return this.pauseCount;
   }
 
   async set(id: string, sub: AxWatchSubscriber | null): Promise<HelperAnswer<'ax.watch'> | null> {
@@ -35,6 +41,7 @@ export class AxWatchMux {
   /** AttentionSampler's: agentd's intake is paused or not yet known. While true no watch is installed, and the next set() stops the one there is. Ending it
    *  installs nothing until a subscriber's next set(). */
   pause(paused: boolean): void {
+    if (paused && !this.paused) this.pauseCount += 1;
     this.paused = paused;
   }
 
