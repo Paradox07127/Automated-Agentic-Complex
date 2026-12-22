@@ -1,0 +1,269 @@
+"""Write a model as a character package of its own, from a base character: an installed game character whose shaders, light and
+motions it takes and whose body, voice and persona it leaves."""
+from array import array
+import copy
+from pathlib import Path
+import tempfile
+import zlib
+
+import numpy as np
+
+from .. import eff_mod, import_outfit, outfit_compose, package_copy
+from ..common import need
+from . import clips, kit, parts, skeleton
+from character_library import container, read_json
+import native_bundle
+import package_format
+import vulkan_outfit
+
+APPEARANCE = 'model'
+VERSION = '1.0.0'
+# Rig axes -> the game's mesh axes: Z up, facing -Y.
+MESH = np.array([[1., 0, 0], [0, 0, -1], [0, 1, 0]])
+# Meshes of the base's sources that are no part of its body: the seat a clip shows and the desktop's weather.
+KEPT = ('S_prop_', 'desktop-weather-')
+# Documents about the base's own cloth, face, weapons and outfits.
+DROPPED = ('actor-cloth.json', 'animated-shader-properties.json', 'efmi-lod1-bones.json', 'weapon-presentations.json', 'weapon-visibility-events.json',
+           'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'hand-poses.json', 'composites.json', 'stage.json')
+# The keys of the motion documents that hold lengths.
+LENGTHS = {'locomotion.json': ('walk_loop_speed_mps', 'distance_to_cut_m', 'distance_m', 'full_walk_min_m', 'short_walk_min_m'),
+           'directional-locomotion.json': ('travel', 'speed_mps', 'sole_height_range_m', 'minimum_move_m'),
+           'affordance-uses.json': ('height_range',),
+           'seat-anchors.json': ('pelvis', 'seat_height', 'seat_centre', 'foot_low', 'bbox_min', 'bbox_max')}
+
+
+def times(value, factor):return [times(v, factor) for v in value] if isinstance(value, list) else value*factor
+
+
+def scaled(value, keys, factor):
+    """value with every number under one of keys times factor."""
+    if isinstance(value, dict):return {k: times(v, factor) if k in keys else scaled(v, keys, factor) for k, v in value.items()}
+    return [scaled(v, keys, factor) for v in value] if isinstance(value, list) else value
+
+
+def tangents(p, normal, uv, triangles):
+    """(n, 4) tangents of texture coordinates with v up, the fourth the bitangent's sign."""
+    a, b, c = triangles.T; e1, e2 = p[b]-p[a], p[c]-p[a]; d1, d2 = uv[b]-uv[a], uv[c]-uv[a]
+    area = d1[:, 0]*d2[:, 1]-d2[:, 0]*d1[:, 1]; r = np.divide(1, area, out=np.zeros_like(area), where=abs(area) > 1e-12)[:, None]
+    along, across = np.zeros_like(p), np.zeros_like(p)
+    for corner in (a, b, c):
+        np.add.at(along, corner, (e1*d2[:, 1:]-e2*d1[:, 1:])*r); np.add.at(across, corner, (e2*d1[:, :1]-e1*d2[:, :1])*r)
+    along -= normal*(along*normal).sum(1, keepdims=True); lost = np.linalg.norm(along, axis=1) < 1e-9
+    along[lost] = np.cross(normal[lost], (.3, .9, .1)); along /= np.maximum(np.linalg.norm(along, axis=1, keepdims=True), 1e-9)
+    return np.concatenate([along, np.where((np.cross(normal, along)*across).sum(1) < 0, -1., 1.)[:, None]], 1)
+
+
+def strands(p, normal, tangent, head):
+    """(tangents whose bitangent runs up each hair strand, how far the texture coordinates follow the strands): the game's hair
+    highlight runs along the bitangent, which points to the root. On the skull a strand runs to the crown, lower down it hangs."""
+    crown = np.array([head[0], head[1]+.045, p[:, 2].max()-.02]); up = crown-p; far = np.linalg.norm(up, axis=1, keepdims=True)
+    hang = np.clip((far-.16)/.12, 0, 1); up = up/np.maximum(far, 1e-6)*(1-hang)+np.array([0, 0, 1.])*hang
+    root = up-normal*(up*normal).sum(1, keepdims=True); length = np.linalg.norm(root, axis=1, keepdims=True); ok = length[:, 0] > 1e-3
+    root /= np.maximum(length, 1e-6); painted = np.cross(normal, tangent[:, :3])*tangent[:, 3:]; out = tangent.copy()
+    out[ok] = np.concatenate([np.cross(root, normal), np.ones((len(p), 1))], 1)[ok]
+    return out, float(abs((painted*root).sum(1))[ok].mean()) if ok.any() else 0.
+
+
+def part_mesh(part, model, fit, carriers, nodes, two_sided):
+    """(the EffMesh of a kit part in the game's mesh space, its bones the rig nodes `nodes`; textures to change for hair)."""
+    row = {int(n): i for i, n in enumerate(nodes)}; rows = [[], [], [], [], []]; faces, count = [], 0
+    for index, mask, sheet in part.pieces:
+        mesh = model.meshes[index]; used, local = np.unique(mesh.triangles[mask], return_inverse=True)
+        position = fit.placed(mesh)[used]@MESH.T; normal = mesh.normals[used]@skeleton.RIG@MESH.T
+        uv = mesh.uvs[used]*[1, -1]+[0, 1]; joints = np.vectorize(row.get)(carriers[mesh.joints[used]]); weights = mesh.weights[used]
+        # The rig's axes mirror the model's.
+        triangles = local.reshape(-1, 3)[:, ::-1]
+        def add(at, columns, t):
+            for into, column in zip(rows, columns):into.append(column)
+            faces.append(t+at); return at+len(columns[0])
+        count = add(count, (position, normal, uv, joints, weights), triangles)
+        if not two_sided and (back := sheet[mask]).any():
+            behind, t = np.unique(triangles[back], return_inverse=True)
+            count = add(count, (position[behind], -normal[behind], uv[behind], joints[behind], weights[behind]), t.reshape(-1, 3)[:, ::-1])
+    position, normal, uv, joints, weights = map(np.concatenate, rows); triangles = np.concatenate(faces); extra = {}
+    tangent = tangents(position, normal, uv, triangles)
+    if part.kind == 'hair':
+        tangent, along = strands(position, normal, tangent, MESH@fit.at['head'])
+        if along < kit.ALONG_STRANDS:extra = kit.painted_hair()
+    weights = np.rint(weights*65535).astype('<u2'); C = eff_mod.Channel
+    channels = {0: C(0, 3, position.astype('<f4').tobytes()), 1: C(0, 3, normal.astype('<f4').tobytes()), 2: C(0, 4, tangent.astype('<f4').tobytes()),
+                4: C(0, 2, uv.astype('<f4').tobytes()), 12: C(4, 4, weights.tobytes()), 13: C(6, 4, joints.astype('u1').tobytes())}
+    paths = [fit.nodes[n]['path'] for n in nodes]; paths = ['/'.join(p.split('/')[p.split('/').index('Root'):]) for p in paths]
+    return eff_mod.EffMesh(part.name, len(position), channels, [array('I', triangles.astype('<u4').tobytes())], [zlib.crc32(p.encode()) for p in paths],
+                           [bindpose(fit, n) for n in nodes], 0), extra
+
+
+def bindpose(fit, node):
+    """The row-major matrix from the game's mesh space to `node`, as the model is bound to it."""
+    turn = np.eye(4); turn[:3, :3] = MESH.T; return (np.linalg.inv(fit.bind[node])@turn).reshape(-1).tolist()
+
+
+def add_meshes(work, model, fit, chosen):
+    """Clone the borrowed meshes with the model's geometry and textures; returns the clones' names."""
+    borrowed = kit.borrowed(work.source); missing = {p.kind for p in chosen}-set(borrowed); need(not missing, 'unsupported_base:no_'+'_'.join(sorted(missing)))
+    carriers = fit.carriers(); nodes = np.unique(carriers); ids = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
+    for m in work.palette['meshes']:
+        if m['mesh'] not in {b[0] for b in borrowed.values()}:continue
+        for b in m['bones']:b['bindpose_row_major'] = bindpose(fit, ids[b['source_transform_id']])
+    bones = import_outfit.rig_bones(work.rig); clones, names = [], []
+    look = dict(id=APPEARANCE, name=APPEARANCE, kind='imported', source=dict(format='model', folder=APPEARANCE, imported_at=''))
+    for mesh in dict.fromkeys(b[0] for b in borrowed.values()):
+        mine = [p for p in chosen if borrowed[p.kind][0] == mesh]
+        if not mine:continue
+        built = [part_mesh(p, model, fit, carriers, nodes, borrowed[p.kind][1]) for p in mine]
+        result = import_outfit.eff_geometry(mesh, [(p.name, g) for p, (g, _) in zip(mine, built)], work.source, work.palette, work.read_blob, work.rig_ids, bones)
+        slots = import_outfit.material_variants(work.source, mesh)
+        for group, p, (_, extra) in zip(result.replacement.groups, mine, built):
+            group.textures = {(material, slot): t for slot, t in {**p.textures, **extra}.items() for material in slots.get(slot, {})}
+        import_outfit.clone(clones, work.source, work.graph, work.palette, work.pack, work.put, [result.replacement], look,
+                            read_blob=work.read_blob, rig_ids=work.rig_ids, mesh=mesh)
+        names.append(clones[-1]['new_mesh'])
+    return names
+
+
+def soles(model, fit, carriers):
+    """(node, node-local point) of the left heel, left toe tip, right heel and right toe tip: the middle of the lowest points at the back
+    and front fifth of each foot."""
+    points = [], [], [], []
+    for side in range(2):
+        prefix = skeleton.SIDES[side]; feet = [fit.slots[prefix+s] for s in ('Foot', 'Toes')]
+        mine = np.concatenate([fit.placed(m)[(m.weights*np.isin(carriers[m.joints], feet)).sum(1) > .9] for m in model.meshes])
+        need(len(mine), 'unsupported_model:no_foot:'+prefix)
+        low, high = mine[:, 2].min(), mine[:, 2].max()
+        for k, region in enumerate((mine[mine[:, 2] <= low+.2*(high-low)], mine[mine[:, 2] >= high-.2*(high-low)])):
+            points[2*side+k].append(np.median(region[region[:, 1] <= region[:, 1].min()+.003], 0))
+    out = []
+    for k, [p] in enumerate(points):
+        node = fit.slots[skeleton.SIDES[k//2]+('Foot', 'Toes')[k % 2]]; out.append((node, (np.linalg.inv(fit.bind[node])@np.append(p, 1))[:3].tolist()))
+    return out
+
+
+def profile(doc, character, fit, contacts):
+    """rig-profile.json of the new body."""
+    doc = copy.deepcopy(doc); rest = skeleton.world(fit.rest); by_id = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
+    doc['character'] = character; doc['frame']['ground'] = 0.
+    for b in doc['bones']:
+        if b.get('rest_position') is not None:b['rest_position'] = rest[by_id[b['source_transform_id']]][:3, 3].tolist()
+    def length(a, b):return float(np.linalg.norm(rest[fit.slots[a]][:3, 3]-rest[fit.slots[b]][:3, 3]))
+    for k, side in enumerate(skeleton.SIDES):
+        leg, foot = doc['legs'][side[0].upper()], fit.slots[side+'Foot']
+        for key in ('heel_skin', 'toe_skin', 'heel_source', 'toe_source', 'ankle_height'):leg.pop(key, None)
+        # The profile holds both points on the foot.
+        for key, (node, point) in zip(('heel', 'toe_tip'), contacts[2*k:2*k+2]):
+            leg[key] = (np.linalg.inv(rest[foot])@rest[node]@np.append(point, 1))[:3].tolist()
+        leg.update(thigh_length=length(side+'UpperLeg', side+'LowerLeg'), calf_length=length(side+'LowerLeg', side+'Foot'))
+        if 'arms' in doc:
+            doc['arms'][side[0].upper()].update(upper_arm_length=length(side+'UpperArm', side+'LowerArm'), forearm_length=length(side+'LowerArm', side+'Hand'))
+    doc.pop('provenance', None); return doc
+
+
+def retold(work, character, fit, contacts, names):
+    """Write the motion documents in the new body's lengths; returns the new shadow spheres."""
+    interaction = work.pack['interaction']; factor = float(fit.scale)
+    interaction['data'] = [r for r in interaction['data'] if r['file'].rsplit('/', 1)[-1] not in DROPPED]
+    for r in interaction['data']:
+        base = r['file'].rsplit('/', 1)[-1]
+        if not base.endswith('.json'):continue
+        doc = read_json(work.root/r['file'])
+        if base in LENGTHS:doc = scaled(doc, LENGTHS[base], factor)
+        elif base == 'rig-profile.json':doc = profile(doc, character, fit, contacts)
+        elif base == 'window-poses.json':
+            for pose in doc.values():
+                if 'hips' in pose:pose['hips'] = [[*times(row[:3], factor), *row[3:]] for row in pose['hips']]
+        elif base == 'surface-effects.json':
+            doc['weather_meshes'] = names; doc['face_meshes'] = [n for n in names if '_face_' in n]
+        elif base == 'weather-particles.json':
+            drawn = {d['mesh']: i for i, d in enumerate(work.source['draws'])}
+            for layer in doc['layers']:layer['draw_index'] = drawn[layer['mesh']]
+        else:continue
+        if 'character' in doc:doc['character'] = character
+        work.write(r['file'], doc)
+    lighting = read_json(work.root/work.entry['lighting']['file']); name = lighting['sphere_source']['file']
+    doc = read_json(work.root/name); spheres = []
+    for s in doc['spheres']:
+        s['radius'] *= factor; s['local_offset'] = {k: v*factor for k, v in s['local_offset'].items()}
+        spheres.append((s['radius'], [s['local_offset'][k] for k in 'xyz']))
+    work.write(name, doc); return spheres
+
+
+def base_soles(doc, fit):
+    """soles() of the base's own body, from its rig-profile.json."""
+    out = []
+    for side in skeleton.SIDES:
+        leg, foot, toes = doc['legs'][side[0].upper()], fit.slots[side+'Foot'], fit.slots[side+'Toes']
+        out += [(foot, leg['heel']), (toes, (np.linalg.inv(fit.old[toes])@fit.old[foot]@[*leg['toe_tip'], 1])[:3].tolist())]
+    return out
+
+
+def move_clips(work, fit, before, contacts):
+    """Rewrite every clip's keys for the new body; returns clip name -> (key entry, bytes, wrap bytes). before, contacts: the soles of the
+    base and of the model."""
+    name = work.entry['actor_archive']['file']; manifest = read_json(work.root/name); keep = fit.kept(); done, out = {}, {}
+    for row in manifest['clips']:
+        document = read_json(work.root/row['file']); entry = document['keys']['file']
+        need('base' not in document and not document.get('curves'), 'unsupported_base:clip:'+row['name'])
+        if entry not in done:
+            raw, count = clips.moved((work.root/entry).read_bytes(), fit, keep, before, contacts); path = work.stage/entry
+            path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(raw); done[entry] = raw, count
+        raw, count = done[entry]; wrap = document.get('curve_wrap') or (0, 0)
+        if row['curve_count']:row['curve_count'] = count
+        out[row['name']] = entry, raw, bytes(wrap)*count
+    work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest)); return out
+
+
+def reached(root):
+    """The package's entries its documents name, from character.json on."""
+    found, queue = set(), ['character.json']
+    while queue:
+        name = queue.pop()
+        if name in found:continue
+        found.add(name)
+        if name.endswith('.json'):queue += native_bundle.file_names(read_json(root/name))
+        elif name.endswith('frame.bin'):queue += package_format.blob_names((root/name).read_bytes())
+    return found
+
+
+def write(base, model, character, name, card, out):
+    """Write the package of `model` as character `character`, shown as `name` with persona card `card`, to the file `out`; base: the
+    character_library.Package it draws from. Returns the report: what each piece was taken for, and why."""
+    decisions = parts.decide(model); chosen = kit.parts(model, decisions)
+    with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
+        work = import_outfit.Copy(package_copy.overlay_stage(base, Path(folder)/'stage')); entry = work.entry
+        slots = read_json(work.root/'animation/humanoid.json')['bones']
+        index = {n['path']: n['index'] for n in work.rig['nodes']}
+        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model); clones = add_meshes(work, model, fit, chosen)
+        frame = vulkan_outfit.extend((work.root/entry['vulkan_frame']['file']).read_bytes(), work.source, work.graph, work.palette, work.pack, work.rig,
+                                     work.read_blob, work.put)
+        gone = lambda mesh: not mesh.startswith('outfit:'+APPEARANCE+'/') and not mesh.startswith(KEPT)
+        geometry = {p['id']: [g['mesh'] for g in p['geometry']] for p in work.graph['passes'] if 'geometry' in p}
+        old = [a['id'] for a in work.pack['appearances'] if a['id'] != APPEARANCE]
+        _, removed, _ = outfit_compose.remove_meshes(work.source, work.graph, work.palette, gone)
+        frame = vulkan_outfit.drop_meshes(frame, gone, set(old), removed, geometry)
+        names = {c: 'S_actor_'+character+'_'+c.split('/', 1)[1].split('_', 3)[3] for c in clones}
+        for doc in (work.source['draws'], work.palette['meshes'], *(p.get('geometry', []) for p in work.graph['passes'])):
+            for row in doc:row['mesh'] = names.get(row['mesh'], row['mesh'])
+        for m in work.palette['meshes']:
+            m.pop('appearances', None)
+            # The seat is as high as she is.
+            if m['mesh'].startswith('S_prop_'):
+                for b in m['bones']:b['bindpose_row_major'] = [*times(b['bindpose_row_major'][:12], float(fit.scale)), *b['bindpose_row_major'][12:]]
+        work.source.pop('texture_variants', None); work.palette['character'] = character
+        work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
+        contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
+        spheres = retold(work, character, fit, contacts, list(names.values())); moved = move_clips(work, fit, before, contacts)
+        frame = vulkan_outfit.rebody(frame, names, dict(nodes=fit.rest), work.palette, work.pack, contacts, spheres, moved, character, VERSION, work.read_blob, work.put)
+        frame = vulkan_outfit.prune(frame, work.source); (work.stage/entry['vulkan_frame']['file']).parent.mkdir(parents=True, exist_ok=True)
+        (work.stage/entry['vulkan_frame']['file']).write_bytes(frame)
+        entry.update(id=character, default_appearance='default')
+        definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=VERSION, display=dict(name={'zh-Hans': name}), aliases=[],
+                          capabilities=[c for c in base.capabilities if c.startswith(('motion.', 'render.', 'persona.'))],
+                          components=dict(persona=dict(card=dict(file='persona/card.json'), lore=dict(file='persona/lore.json')),
+                                          render=dict(native_bundle=dict(file=work.native_name))))
+        for path, doc in ((work.source_name, work.source), (work.graph_name, work.graph), (work.palette_name, work.palette), (work.pack_name, work.pack),
+                          (work.native_name, work.native), ('character.json', definition), ('persona/card.json', dict(card, name=name)),
+                          ('persona/lore.json', dict(budget_tokens=0, entries=[]))):
+            work.write(path, doc)
+        entries = {n: (work.root/n).read_bytes() for n in reached(work.root)}; container.write(out, entries)
+    return dict(scale=round(float(fit.scale), 4), license=model.license,
+                parts=[dict(name=p.name, kind=p.kind, material=model.materials[p.material].name, triangles=int(sum(m.sum() for _, m, _ in p.pieces))) for p in chosen],
+                pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])

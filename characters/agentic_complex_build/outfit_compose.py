@@ -281,6 +281,31 @@ def rekey_draws(table, index):
     return out
 
 
+def remove_meshes(source, graph, palette, gone):
+    """Delete the meshes `gone` accepts, their draws and atlas entries, renumbering every draw index left. Returns (their palette
+    meshes, the indices of their draws, how many atlas entries went)."""
+    removed = [i for i, d in enumerate(source['draws']) if gone(d['mesh'])]
+    index = {i: n for n, i in enumerate(i for i, d in enumerate(source['draws']) if not gone(d['mesh']))}
+    source['draws'] = [d for i, d in enumerate(source['draws']) if i in index]
+    for schedule in graph['passes']:
+        if 'draws' in schedule:schedule['draws'] = [index[i] for i in schedule['draws'] if i in index]
+        for field in ('texture_bindings', 'sampler_overrides'):
+            if field in schedule:schedule[field] = rekey_draws(schedule[field], index)
+    graph['sampler_overrides'] = rekey_draws(graph['sampler_overrides'], index)
+    inputs = graph['frame_inputs']
+    inputs['visible_draws'] = [index[i] for i in inputs['visible_draws'] if i in index]
+    for field in ('state_overrides', 'overrides'):
+        inputs[field] = [dict(o, draw_index=index[o['draw_index']]) for o in inputs[field] if o['draw_index'] in index]
+    meshes = [m['mesh'] for m in palette['meshes'] if gone(m['mesh'])]
+    palette['meshes'] = [m for m in palette['meshes'] if not gone(m['mesh'])]
+    atlas = 0
+    for schedule in graph['passes']:
+        if 'geometry' not in schedule:continue
+        kept_entries = [e for e in schedule['geometry'] if not gone(e['mesh'])]
+        atlas += len(schedule['geometry'])-len(kept_entries); schedule['geometry'] = kept_entries
+    return meshes, removed, atlas
+
+
 def remove_appearance(source, graph, palette, pack, appearance_id, mod_settings=None):
     """Delete imported `appearance_id` with its `outfit:<id>/` meshes, their draws, atlas entries and texture variants, and its
     entry of `mod_settings` (the pack's interaction/mod-settings.json table), renumbering every draw index left.
@@ -292,21 +317,7 @@ def remove_appearance(source, graph, palette, pack, appearance_id, mod_settings=
     if appearance_id == 'default' or kinds.get(appearance_id) != 'imported':raise ValueError('not_imported')
     if mod_settings is None and pack_rows.listed(pack, 'interaction', 'mod-settings.json'):raise ValueError('mod_settings_required')
     prefix = 'outfit:'+appearance_id+'/'
-    removed = [i for i, d in enumerate(source['draws']) if d['mesh'].startswith(prefix)]
-    kept = [i for i in range(len(source['draws'])) if not source['draws'][i]['mesh'].startswith(prefix)]
-    index = {i: n for n, i in enumerate(kept)}
-    source['draws'] = [d for i, d in enumerate(source['draws']) if i in index]
-    for schedule in graph['passes']:
-        if 'draws' in schedule:schedule['draws'] = [index[i] for i in schedule['draws'] if i in index]
-        for field in ('texture_bindings', 'sampler_overrides'):
-            if field in schedule:schedule[field] = rekey_draws(schedule[field], index)
-    graph['sampler_overrides'] = rekey_draws(graph['sampler_overrides'], index)
-    inputs = graph['frame_inputs']
-    inputs['visible_draws'] = [index[i] for i in inputs['visible_draws'] if i in index]
-    for field in ('state_overrides', 'overrides'):
-        inputs[field] = [dict(o, draw_index=index[o['draw_index']]) for o in inputs[field] if o['draw_index'] in index]
-    meshes = [m['mesh'] for m in palette['meshes'] if m['mesh'].startswith(prefix)]
-    palette['meshes'] = [m for m in palette['meshes'] if not m['mesh'].startswith(prefix)]
+    meshes, removed, atlas = remove_meshes(source, graph, palette, lambda mesh: mesh.startswith(prefix))
     pack['appearances'] = [a for a in pack['appearances'] if a['id'] != appearance_id]
     everyone = [a['id'] for a in pack['appearances']]
     for entry in palette['meshes']:
@@ -316,11 +327,6 @@ def remove_appearance(source, graph, palette, pack, appearance_id, mod_settings=
         # A template of the appearance's clones or a mesh it hid, now listing every appearance, is shown in all of them, which is
         # what an absent list means.
         if left_out and entry['appearances'] == everyone:del entry['appearances']
-    atlas = 0
-    for schedule in graph['passes']:
-        if 'geometry' not in schedule:continue
-        kept_entries = [e for e in schedule['geometry'] if not e['mesh'].startswith(prefix)]
-        atlas += len(schedule['geometry'])-len(kept_entries); schedule['geometry'] = kept_entries
     variants = [v['id'] for v in source.get('texture_variants', []) if v['mesh'].startswith(prefix)]
     if 'texture_variants' in source:
         source['texture_variants'] = [v for v in source['texture_variants'] if not v['mesh'].startswith(prefix)]

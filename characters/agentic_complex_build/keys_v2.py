@@ -23,14 +23,14 @@ Codec 1 is written with macOS libcompression and read on every platform with the
 """
 import ctypes
 import functools
-import hashlib
 import os
 from pathlib import Path
 import struct
-import subprocess
 import sys
 
 import numpy as np
+
+from . import native_library
 
 MAGIC1, MAGIC2 = b'EFKEY001', b'EFKEY002'
 KEY = np.dtype([('t', '<f4'), ('v', '<f4'), ('i', '<f4'), ('o', '<f4'), ('wi', '<f4'), ('wo', '<f4'), ('m', '<u4')])
@@ -90,21 +90,8 @@ def _lzfse_decoder(path):
 
 @functools.cache
 def dev_library():
-    """A checkout's LZFSE decoder library: characters/.build/lzfse/<first 16 hex of the sha256 over LZFSE_SOURCES>/LZFSE_LIB,
-    built there first when missing; OSError with the build's output when that fails."""
-    sha = hashlib.sha256()
-    for name in LZFSE_SOURCES: sha.update((NATIVE / name).read_bytes())
-    library = NATIVE.parents[2] / '.build' / 'lzfse' / sha.hexdigest()[:16] / LZFSE_LIB
-    if not library.exists():
-        library.parent.mkdir(parents=True, exist_ok=True)
-        partial = library.with_name(f'partial-{os.getpid()}-{LZFSE_LIB}')
-        script = ['cmd', '/d', '/c', 'call', str(NATIVE / 'build_lzfse.bat')] if sys.platform == 'win32' else ['bash', str(NATIVE / 'build_lzfse.sh')]
-        built = subprocess.run([*script, str(partial)], stdin=subprocess.DEVNULL, capture_output=True, encoding='utf-8', errors='replace')
-        if built.returncode: raise OSError('building the LZFSE decoder failed: ' + (built.stdout + built.stderr).strip())
-        # Another process may have built it first, and Windows cannot replace a DLL it has loaded.
-        if library.exists(): partial.unlink()
-        else: os.replace(partial, library)
-    return library
+    """A checkout's LZFSE decoder library (native_library.dev_library)."""
+    return native_library.dev_library('lzfse', NATIVE, LZFSE_SOURCES, 'build_lzfse', LZFSE_LIB)
 
 
 def _lzfse_decode(data, capacity):

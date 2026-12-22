@@ -1,0 +1,155 @@
+"""The style kit: how each kind of piece is drawn with the shaders of the game character the kit is taken from.
+
+A kind borrows the draws of one of that character's meshes; the model's textures are converted to what those shaders read:
+_BaseMap in the game's brightness, _MetallicGlossMap (red metal, green occlusion, blue smoothness, alpha the ramp row; on hair
+green masks the highlight) and flat stand-ins for the maps only the game's artists paint."""
+from dataclasses import dataclass, field
+import re
+
+import numpy as np
+
+from ..outfit_compose import TextureBlob
+from .images import halved
+from .parts import KINDS, base_color, sampled, skin_likeness, srgb
+
+# The name part of the borrowed mesh of each kind.
+BORROWED = {'face': '_face_', 'skin': '_body_', 'eyes': '_iris_', 'brow': 'brow_', 'hair': '_hair_', 'cloth': '_cloth_', 'emit': '_cloth_',
+            'glass': '_cloth_'}
+SEE_THROUGH = 3000
+# The game's lit skin on the face texture, sRGB: the median of the characters' own.
+SKIN = np.array([208., 185, 173])
+# White cloth in the game is not white: the bright end of a model's cloth goes to WHITE, black to BLACK.
+BLACK, WHITE = 22., 214.
+CLOTH_RAMP, HAIR_RAMP = 55, 59
+FLAT_NORMAL = (128, 128, 255, 255)
+# What the shaders read of the maps a model does not have.
+NEUTRAL = {'face': {'_SDFLightmap': ((128, 128, 128, 128), False), '_SDFMask': ((0, 0, 0, 0), False), '_HighlightMap': ((0, 0, 0, 255), False),
+                    '_EmotionMap': ((0, 0, 0, 0), True)},
+           'hair': {'_SplitNormalMap': ((127, 127, 129, 105), False)}}
+# How far a hair's texture coordinates may stray from its strands before the strand lines would run across them.
+ALONG_STRANDS = .8
+
+
+@dataclass
+class Part:
+    """The pieces of one kind and material, drawn together."""
+    name: str
+    kind: str
+    material: int
+    # [(mesh index, triangle mask, sheet mask)]
+    pieces: list = field(default_factory=list)
+    textures: dict = field(default_factory=dict)
+
+
+def borrowed(source):
+    """Kind -> (mesh, whether its draws show both sides) of the base character's source manifest, for the kinds it can lend."""
+    lit = [d for d in source['draws'] if d['pass_name'] == 'ForwardLit' and d['mesh'].startswith('S_actor_')]
+    def samples(d, name):return any(name in r['names'] for r in d['resources'])
+    def both(d):return d['native_state']['fields']['culling'] == 0
+    def rank(kind, d):
+        """Lower is better: glass that glows is still glass; then a kind's own glow, then cloth that shows both sides."""
+        return (samples(d, '_EmissionMap') != (kind == 'emit'), kind == 'cloth' and not both(d))
+    out = {}
+    for kind, name in BORROWED.items():
+        found = [d for d in lit if name in d['mesh'] and (d['queue'] >= SEE_THROUGH) == (kind == 'glass') and (kind != 'emit' or samples(d, '_EmissionMap'))]
+        if not found:continue
+        best = min(found, key=lambda d: rank(kind, d)); out[kind] = best['mesh'], both(best)
+    return out
+
+
+def texture(pixels, color):
+    """The TextureBlob of (height, width, 3 or 4) pixels from 0 to 255, stored bottom row first as Unity does, with its mips."""
+    pixels = np.asarray(pixels, np.float32)
+    if pixels.shape[2] == 3:pixels = np.concatenate([pixels, np.full((*pixels.shape[:2], 1), 255, np.float32)], -1)
+    level, raw, mips = pixels[::-1], b'', []
+    while True:
+        h, w = level.shape[:2]; data = np.rint(level.clip(0, 255)).astype(np.uint8).tobytes()
+        mips.append(dict(level=len(mips), width=w, height=h, offset=len(raw), size=len(data))); raw += data
+        if h == w == 1:break
+        level = halved(level)
+    h, w = pixels.shape[:2]
+    return TextureBlob(raw, w, h, 'R8G8B8A8_SRGB' if color else 'R8G8B8A8_UNORM', mips)
+
+
+def solid(rgba, color=False):return texture(np.tile(np.array(rgba, np.float32), (4, 4, 1)), color)
+
+
+def gold(a):
+    """Where a toon texture paints gold trim."""
+    r, g, b = np.moveaxis(a, -1, 0); top = a.max(-1); saturation = (top-a.min(-1))/np.maximum(top, 1)
+    return (r > 150) & (g > 110) & (r-b > 45) & (g-b > 30) & (saturation < .7) & (r >= g)
+
+
+def muted(a):
+    """a a little less saturated, as the game's textures are."""
+    grey = a.mean(-1, keepdims=True); return grey+(a-grey)*.9
+
+
+def surface(material, a):
+    """The (metal, occlusion, smoothness, ramp) pixels of a cloth material whose colour is a."""
+    out = np.zeros((*a.shape[:2], 4), np.float32); out[..., 1], out[..., 3] = 255, CLOTH_RAMP; name = material.name.lower(); top = a.max(-1)
+    if not material.toon:
+        metal, rough = material.metallic, material.roughness
+        if material.metal_map is not None:
+            h, w = material.metal_map.shape[:2]; near = material.metal_map[np.ix_(np.arange(len(a))*h//len(a), np.arange(a.shape[1])*w//a.shape[1])]/255
+            metal, rough = metal*near[..., 2], rough*near[..., 1]
+        out[..., 0], out[..., 2] = 215*metal, np.maximum(90, 255*(1-rough))
+    elif 'metal' in name:out[..., 0], out[..., 2] = 215, 185
+    elif re.search('plastic|robo|gear', name):out[..., 2] = np.where(top < 90, 150, 175)
+    else:trim = gold(a); out[..., 0], out[..., 2] = np.where(trim, 215, 0), np.where(trim, 185, np.where(top < 90, 135, 95))
+    return out
+
+
+def levels(model, decisions):
+    """(her skin's median colour, None without skin; the brightness of her white cloth)."""
+    skins, face, cloth = [], [], []
+    for d in decisions:
+        mesh = model.meshes[d.mesh]; colors = sampled(base_color(model.materials[mesh.material]), mesh); likely = skin_likeness(colors) > .6
+        # One colour for the whole body keeps the parts matching: the face's when it has one.
+        on_face = d.kinds == KINDS.index('face')
+        face.append(colors[likely & on_face]); skins.append(colors[likely & (on_face | (d.kinds == KINDS.index('skin')))])
+        cloth.append(colors[(d.kinds == KINDS.index('cloth')) & ~likely].mean(-1))
+    face, skins, cloth = np.concatenate(face), np.concatenate(skins), np.concatenate(cloth)
+    skin = np.median(face, 0) if len(face) else np.median(skins, 0) if len(skins) else None
+    return skin, max(190., float(np.percentile(cloth, 96))) if len(cloth) else 255.
+
+
+def textures(material, kind, skin, white):
+    """Slot name -> TextureBlob of one part."""
+    a = base_color(material).astype(np.float32); out = {'_BumpMap': solid(FLAT_NORMAL), **{k: solid(*v) for k, v in NEUTRAL.get(kind, {}).items()}}
+    if kind in ('face', 'skin'):
+        k = skin_likeness(a)[..., None] if skin is not None else 0
+        out['_BaseMap'] = texture(a*(1-k)+a*np.clip(SKIN/skin, .6, 1.35)*k if skin is not None else a, True)
+    # The alpha of an iris texture is how much it glows.
+    elif kind == 'eyes':out['_BaseMap'] = texture(np.concatenate([a*.82, np.full((*a.shape[:2], 1), 10, np.float32)], -1), True)
+    elif kind == 'brow':out['_BaseMap'] = texture(a*.9, True)
+    elif kind == 'hair':out['_BaseMap'], out['_MetallicGlossMap'] = texture(12+muted(a)*.86, True), solid((0, 200, 248, HAIR_RAMP))
+    elif kind == 'glass':
+        alpha = np.full((*a.shape[:2], 1), 255, np.float32) if material.color is None else material.color[..., 3:].astype(np.float32)
+        out['_BaseMap'], out['_MetallicGlossMap'] = texture(np.concatenate([a, alpha*material.factor[3]], -1), True), solid((0, 255, 235, CLOTH_RAMP))
+    else:
+        out['_BaseMap'], out['_MetallicGlossMap'] = texture(BLACK+muted(a)*((WHITE-BLACK)/white), True), texture(surface(material, a), False)
+        if kind == 'emit':
+            glow = srgb(material.emission_factor)
+            out['_EmissionMap'] = texture(np.tile(glow*255, (8, 8, 1)) if material.emission is None else material.emission[..., :3]*glow, True)
+    if material.normal is not None and kind not in ('eyes', 'face'):
+        # glTF's normal maps point up the image, as Unity's do once the rows are turned over.
+        out['_BumpMap'] = texture(material.normal, False)
+    return out
+
+
+def painted_hair():
+    """The textures of hair whose texture coordinates do not follow its strands: no strand lines, and a weak highlight over the
+    one its own texture paints."""
+    return {'_LineMap': solid((36, 36, 36, 255)), '_MetallicGlossMap': solid((0, 53, 248, HAIR_RAMP))}
+
+
+def parts(model, decisions):
+    """The model's Parts, their textures converted."""
+    skin, white = levels(model, decisions); out = {}
+    for d in decisions:
+        material = model.meshes[d.mesh].material
+        for k in np.unique(d.kinds):
+            part = out.setdefault((KINDS[k], material), Part(f'{KINDS[k]}{material}', KINDS[k], material)); part.pieces.append((d.mesh, d.kinds == k, d.sheet))
+    for part in out.values():part.textures = textures(model.materials[part.material], part.kind, skin, white)
+    return list(out.values())

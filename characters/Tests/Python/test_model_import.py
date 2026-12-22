@@ -1,0 +1,228 @@
+"""A user's model as a character: a synthetic VRM through the reader, the part table and the skeleton, and a clip in its proportions."""
+import json
+from pathlib import Path
+import struct
+import sys
+import tempfile
+import unittest
+import zlib
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path[:0] = [str(ROOT/'characters'), str(ROOT/'characters/packaging'), str(ROOT/'agent/agentd')]
+from agentic_complex_build import keys_v2
+from agentic_complex_build.model_import import clips, images, kit, parts, skeleton, vrm
+
+SKIN, CLOTH = (250, 215, 195), (40, 60, 160)
+# Slot -> (parent slot, place) of a small T-posed body in VRM 1.0 axes, her left at +X.
+BODY = {'hips': (None, (0, .8, 0)), 'spine': ('hips', (0, .9, 0)), 'head': ('spine', (0, 1.2, 0)), 'leftEye': ('head', (.03, 1.26, .06)),
+        'rightEye': ('head', (-.03, 1.26, .06))}
+for _side, _x in (('left', 1), ('right', -1)):
+    BODY.update({_side+'UpperArm': ('spine', (.12*_x, 1.1, 0)), _side+'LowerArm': (_side+'UpperArm', (.32*_x, 1.1, 0)), _side+'Hand': (_side+'LowerArm', (.5*_x, 1.1, 0)),
+                 _side+'UpperLeg': ('hips', (.07*_x, .75, 0)), _side+'LowerLeg': (_side+'UpperLeg', (.07*_x, .4, 0)), _side+'Foot': (_side+'LowerLeg', (.07*_x, .06, 0))})
+
+
+def png(rgb):
+    def chunk(kind, data):return struct.pack('>I', len(data))+kind+data+struct.pack('>I', zlib.crc32(kind+data))
+    return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR', struct.pack('>IIBBBBB', 2, 2, 8, 2, 0, 0, 0))+chunk(b'IDAT', zlib.compress((b'\0'+bytes(rgb)*2)*2))+chunk(b'IEND', b'')
+
+
+def write_vrm(path, legacy=False, shared=False, edit=lambda doc: None):
+    """BODY with a box a slot: the head's is a skin coloured face with an iris box that a gaze shape key moves, the others cloth.
+    shared: both primitives index one vertex buffer; edit: changes the glTF document before it is written."""
+    turn = np.array([-1, 1, -1]) if legacy else np.array([1, 1, 1]); names = list(BODY); at = {s: np.array(p, float) for s, (_, p) in BODY.items()}
+    blob, views, accessors = bytearray(), [], []
+    def accessor(values, component, kind, **extra):
+        data = np.asarray(values, {5126: '<f4', 5123: '<u2', 5125: '<u4'}[component]); views.append(dict(buffer=0, byteOffset=len(blob), byteLength=data.nbytes))
+        blob.extend(data.tobytes()); blob.extend(bytes(-len(blob) % 4)); accessors.append(dict(bufferView=len(views)-1, componentType=component, count=len(data), type=kind, **extra))
+        return len(accessors)-1
+    def image(rgb):
+        data = png(rgb); views.append(dict(buffer=0, byteOffset=len(blob), byteLength=len(data))); blob.extend(data); blob.extend(bytes(-len(blob) % 4))
+        return dict(bufferView=len(views)-1, mimeType='image/png')
+    corners = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)], float)
+    faces = np.array([[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]])
+    def primitive(boxes, material, targets=(), first=0, count=None):
+        p = np.concatenate([corners*size+centre for _, centre, size in boxes]); joint = np.repeat([names.index(s) for s, _, _ in boxes], 8); n = len(p)
+        attributes = dict(POSITION=accessor(p*turn, 5126, 'VEC3'), NORMAL=accessor(np.tile(corners/3**.5, (len(boxes), 1))*turn, 5126, 'VEC3'), TEXCOORD_0=accessor(np.full((n, 2), .5), 5126, 'VEC2'),
+                          JOINTS_0=accessor(np.stack([joint, joint*0, joint*0, joint*0], 1), 5123, 'VEC4'), WEIGHTS_0=accessor(np.tile((1, 0, 0, 0), (n, 1)), 5126, 'VEC4'))
+        out = dict(attributes=attributes, indices=accessor(np.concatenate([faces+8*i for i in range(first, first+(count or len(boxes)))]).reshape(-1), 5125, 'SCALAR'), material=material)
+        if targets:out['targets'] = [dict(POSITION=accessor(np.concatenate(targets), 5126, 'VEC3'))]
+        return out
+    head = [('head', at['head']+(0, .06, 0), .08), ('head', at['head']+(.03, .06, .09), .008), ('head', at['head']+(-.03, .06, .09), .008)]
+    look = [np.zeros((8, 3)), np.tile((.004, 0, 0), (16, 1))]
+    body = [(s, p, (.04, .06, .09) if s.endswith('Foot') else .05) for s, p in at.items() if not s.endswith('Eye') and s != 'head']
+    nodes = [dict(name=s, translation=list(map(float, (at[s]-(at[BODY[s][0]] if BODY[s][0] else 0))*turn)), children=[i for i, c in enumerate(names) if BODY[c][0] == s]) for s in names]
+    for n in nodes:
+        if not n['children']:del n['children']
+    inverse = np.tile(np.eye(4), (len(names), 1, 1)); inverse[:, 3, :3] = [-at[s]*turn for s in names]
+    meshes = [dict(name='face', primitives=[primitive(head, 0, look)]), dict(name='body', primitives=[primitive(body, 1)])]
+    if shared:
+        still = [np.zeros((8*len(body), 3))]
+        meshes = [dict(name='face', primitives=[primitive(head+body, 0, look+still, 0, len(head))]), dict(name='body', primitives=[primitive(head+body, 1, (), len(head), len(body))])]
+    skin = dict(joints=list(range(len(names))), inverseBindMatrices=accessor(inverse.reshape(-1, 16), 5126, 'MAT4')); n = len(nodes)
+    nodes += [dict(name='face', mesh=0, skin=0), dict(name='body', mesh=1, skin=0)]; pictures = [image(SKIN), image(CLOTH)]
+    toon = {} if legacy else dict(extensions=dict(VRMC_materials_mtoon={}))
+    if legacy:
+        bones = [dict(bone=s, node=i) for i, s in enumerate(names)]
+        extensions = dict(VRM=dict(humanoid=dict(humanBones=bones), meta=dict(title='Box'), materialProperties=[dict(shader='VRM/MToon')]*2,
+                                   blendShapeMaster=dict(blendShapeGroups=[dict(presetName='lookleft', binds=[dict(mesh=0, index=0, weight=100)])])))
+    else:
+        extensions = dict(VRMC_vrm=dict(humanoid=dict(humanBones={s: dict(node=i) for i, s in enumerate(names)}), meta=dict(name='Box'),
+                                        expressions=dict(preset=dict(lookLeft=dict(morphTargetBinds=[dict(node=n, index=0, weight=1)])))))
+    doc = dict(asset=dict(version='2.0'), nodes=nodes, meshes=meshes, skins=[skin], accessors=accessors, bufferViews=views, buffers=[dict(byteLength=len(blob))], images=pictures,
+               textures=[dict(source=0), dict(source=1)], materials=[dict(name=m, pbrMetallicRoughness=dict(baseColorTexture=dict(index=i)), **toon) for i, m in enumerate(('Front', 'Suit'))], extensions=extensions)
+    edit(doc); text = json.dumps(doc).encode(); text += b' '*(-len(text) % 4)
+    path.write_bytes(struct.pack('<4sII', b'glTF', 2, 28+len(text)+len(blob))+struct.pack('<I4s', len(text), b'JSON')+text+struct.pack('<I4s', len(blob), b'BIN\0')+blob)
+    return path
+
+
+def base_rig():
+    """(nodes, slots) of a base rig twice BODY's size with its arms hanging, in rig axes (her left at -X), a strand on its head."""
+    nodes, slots = [dict(index=0, parent=-1, path='c/Root', source_id='0', position=[0., 0, 0], rotation=[0., 0, 0, 1], scale=[1., 1, 1])], {}
+    places = {s: np.array(p, float)*2*(-1, 1, 1) for s, (_, p) in BODY.items()}
+    for side, x in (('left', -1), ('right', 1)):
+        places[side+'LowerArm'] = places[side+'UpperArm']+(0, -.4, 0); places[side+'Hand'] = places[side+'LowerArm']+(0, -.36, 0)
+    for s, (parent, _) in BODY.items():
+        slots[s] = len(nodes); origin = places[parent] if parent else np.zeros(3)
+        nodes.append(dict(index=len(nodes), parent=slots[parent] if parent else 0, path='c/Root/Bip001_'+s, source_id=str(len(nodes)), position=(places[s]-origin).tolist(), rotation=[0., 0, 0, 1], scale=[1., 1, 1]))
+    nodes.append(dict(index=len(nodes), parent=slots['head'], path='c/Root/hair_jnt', source_id=str(len(nodes)), position=[0., .2, 0], rotation=[0., 0, 0, 1], scale=[1., 1, 1]))
+    return nodes, slots
+
+
+class ModelImport(unittest.TestCase):
+    def model(self, legacy=False, **options):
+        with tempfile.TemporaryDirectory() as folder:return vrm.read(write_vrm(Path(folder)/'box.vrm', legacy, **options))
+
+    def kinds(self, model):return [[parts.KINDS[k] for k in d.kinds] for d in parts.decide(model)]
+
+    def test_both_vrm_versions_read_as_one_model(self):
+        new, old = self.model(), self.model(legacy=True)
+        for a, b in zip(new.meshes, old.meshes):
+            np.testing.assert_allclose(a.positions, b.positions, atol=1e-6); np.testing.assert_allclose(a.gaze, b.gaze, atol=1e-6)
+        self.assertTrue(all(m.toon for m in new.materials[:2]+old.materials[:2]))
+        self.assertGreater(new.bones[new.humanoid['leftHand']].head[0], 0)
+        self.assertEqual(new.materials[0].color.shape, (2, 2, 4)); self.assertEqual(tuple(new.materials[0].color[0, 0]), (*SKIN, 255))
+
+    def test_a_broken_file_names_what_is_wrong(self):
+        with self.assertRaisesRegex(ValueError, 'unsupported_model:image:skin'):images.decode(b'\x89PNG\r\n\x1a\nbroken', 'skin')
+        model = self.model(); del model.humanoid['leftFoot']
+        with self.assertRaisesRegex(ValueError, 'missing_bone:leftFoot'):vrm.check(model)
+
+    def test_pieces_split_by_colour_and_gaze(self):
+        model = self.model(); face, body = parts.decide(model); kinds = [parts.KINDS[k] for k in face.kinds]
+        self.assertEqual(kinds, ['face']*12+['eyes']*24); self.assertEqual({parts.KINDS[k] for k in body.kinds}, {'cloth'})
+        made = {p.kind: p for p in kit.parts(model, [face, body])}
+        skin = np.frombuffer(made['face'].textures['_BaseMap'].data, np.uint8)[:3]
+        np.testing.assert_allclose(skin, kit.SKIN, atol=2)
+
+    def test_a_face_in_a_shared_vertex_buffer_is_still_a_face(self):
+        self.assertEqual(self.kinds(self.model(shared=True)), self.kinds(self.model()))
+
+    def test_a_texture_that_adds_no_light_does_not_glow(self):
+        def unlit(doc):doc['materials'][0]['emissiveTexture'] = dict(index=1)
+        def lit(doc):unlit(doc); doc['materials'][0]['emissiveFactor'] = [1, 1, 1]
+        self.assertEqual(self.kinds(self.model(edit=unlit))[0][0], 'face'); self.assertEqual(self.kinds(self.model(edit=lit))[0][0], 'emit')
+
+    def test_material_names(self):
+        """The body's boxes, which are no skin, under the names a material may have."""
+        for name, kind in dict(FaceEyelash='brow', Eyebrow='brow', EyeIris='eyes', EyeWhite='face', Slippers='cloth', Clip='cloth', Face_Lips='face', HairBack='hair').items():
+            def rename(doc):doc['materials'][1]['name'] = name
+            self.assertEqual(set(self.kinds(self.model(edit=rename))[1]), {kind}, name)
+
+    def test_a_metal_map_sets_where_a_realistic_material_is_metal(self):
+        material = self.model().materials[1]; material.toon = False; material.metallic = material.roughness = 1.; a = np.full((4, 4, 3), 90, np.float32)
+        material.metal_map = np.zeros((2, 2, 4), np.uint8); material.metal_map[0] = (0, 128, 255, 255); out = kit.surface(material, a)
+        self.assertTrue((out[:2, :, 0] == 215).all() and (out[2:, :, 0] == 0).all()); np.testing.assert_allclose(out[0, 0, 2], 127, atol=1)
+
+    def test_what_gltf_lets_a_file_leave_out(self):
+        whole = self.model()
+        def bare(doc):
+            del doc['meshes'][1]['primitives'][0]['material']; del doc['meshes'][1]['primitives'][0]['attributes']['NORMAL']
+        model = self.model(edit=bare); body = model.meshes[1]; self.assertEqual(tuple(model.materials[body.material].factor), (1, 1, 1, 1))
+        # Smooth normals of a box point out of its corners.
+        self.assertGreater((body.normals*whole.meshes[1].normals).sum(1).min(), .7)
+        def unbound(doc):del doc['skins'][0]['inverseBindMatrices']
+        self.assertEqual(len(self.model(edit=unbound).meshes), 2)
+        def webp(doc):doc['textures'][0] = dict(extensions=dict(EXT_texture_webp=dict(source=0)))
+        with self.assertRaisesRegex(ValueError, '^unsupported_model:image_format'):self.model(edit=webp)
+
+    def test_a_loose_vertex_follows_its_first_bone(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = write_vrm(Path(folder)/'box.vrm'); data = path.read_bytes(); row = struct.pack('<4f', 1, 0, 0, 0)
+            path.write_bytes(data.replace(row, bytes(16), 1)); model = vrm.read(path)
+        for mesh in model.meshes:np.testing.assert_allclose(mesh.weights.sum(1), 1)
+
+    def test_a_mirrored_mesh_is_not_inside_out(self):
+        def mirror(doc):
+            del doc['nodes'][-1]['skin']; doc['nodes'][-1]['scale'] = [-1, 1, 1]
+        mesh = self.model(edit=mirror).meshes[1]; p = mesh.positions[mesh.triangles]
+        self.assertGreater((np.cross(p[:, 1]-p[:, 0], p[:, 2]-p[:, 0])*mesh.normals[mesh.triangles[:, 0]]).sum(1).min(), 0)
+
+    def test_the_rig_takes_the_models_proportions(self):
+        model = self.model(); nodes, slots = base_rig(); fit = skeleton.Fit(nodes, slots, model); rest = skeleton.world(fit.rest)
+        self.assertAlmostEqual(fit.scale, .5, delta=.02)
+        # Its arm is bound along the T-pose and rests hanging, each bone as long as the model's.
+        self.assertAlmostEqual(np.linalg.norm(fit.bind[slots['leftHand']][:3, 3]-fit.bind[slots['leftLowerArm']][:3, 3]), .18, places=6)
+        np.testing.assert_allclose(rest[slots['leftHand']][:3, 3]-rest[slots['leftLowerArm']][:3, 3], (0, -.18, 0), atol=1e-6)
+        np.testing.assert_allclose(fit.bind[slots['leftHand']][:3, 3], model.bones[model.humanoid['leftHand']].head*(-1, 1, 1)-fit.origin, atol=1e-6)
+        # Its feet stand where they stood in the file.
+        np.testing.assert_allclose(rest[slots['leftFoot']][1, 3], .06-fit.origin[1], atol=1e-6)
+        # Its eyes are where its irises are, not at the eye bones, and stay with the head.
+        np.testing.assert_allclose(fit.bind[slots['leftEye']][:3, 3], (-.03, 1.26-fit.origin[1], .09), atol=1e-6)
+        self.assertEqual(fit.carriers()[model.humanoid['leftEye']], slots['head'])
+        self.assertEqual([n['rotation'] for n in fit.rest], [n['rotation'] for n in nodes])
+
+    def clip(self, curves):
+        """EFKEY002 keys at 30 frames a second of (node, attribute, component, a value a frame) curves, a lone value held."""
+        rows, body, offset = [], b'EFKEY001', 8
+        for node, attribute, component, values in curves:
+            v = np.float32(values); t = np.float32(np.arange(len(v))/30); slope = np.diff(v)/np.diff(t); k = np.zeros(len(v), keys_v2.KEY)
+            k['t'], k['v'], k['wi'], k['wo'] = t, v, 1/3, 1/3; k['i'][1:], k['o'][:-1] = slope, slope
+            rows.append(dict(node=node, attribute=attribute, component=component, count=len(v), stride=28, offset=offset)); body += k.tobytes(); offset += k.nbytes
+        return keys_v2.encode(body, dict(frame_rate=30, length=(max(len(c[3]) for c in curves)-1)/30, curves=rows))
+
+    def test_a_model_away_from_its_files_origin_stands_on_the_rigs(self):
+        model = self.model(); nodes, slots = base_rig(); stood = skeleton.Fit(nodes, slots, model)
+        for bone in model.bones:bone.head = bone.head+(.3, .1, -.4)
+        for mesh in model.meshes:mesh.positions = mesh.positions+(.3, .1, -.4)
+        moved = skeleton.Fit(nodes, slots, model); np.testing.assert_allclose(moved.bind, stood.bind, atol=1e-9); np.testing.assert_allclose(moved.placed(model.meshes[0])[:, 0].mean(), 0, atol=1e-6)
+
+    def test_a_reached_leg_keeps_the_side_its_knee_is_on(self):
+        """A seated leg: the thigh forward, the calf down. Its own ankle as the target moves nothing; a raised one lifts the knee."""
+        hip, knee, ankle = (np.array([p]) for p in ((0., .63, -.43), (.02, .55, -.05), (0., .16, -.02))); hinge = np.array([[1., 0, 0]])
+        def bent(target):
+            thigh, calf = clips.reached(hip, knee, ankle, target, hinge); new = hip+np.einsum('tij,tj->ti', thigh, knee-hip); return new, new+np.einsum('tij,tj->ti', calf, ankle-knee)
+        at, end = bent(ankle); np.testing.assert_allclose(at, knee, atol=1e-6); np.testing.assert_allclose(end, ankle, atol=1e-6)
+        at, end = bent(ankle+(0, .05, 0)); np.testing.assert_allclose(end, ankle+(0, .05, 0), atol=1e-6); self.assertGreater(at[0, 1], knee[0, 1]); self.assertGreater(at[0, 2], -.1)
+
+    def test_a_clip_keeps_its_turns_and_moves_by_the_legs(self):
+        nodes, slots = base_rig(); fit = skeleton.Fit(nodes, slots, self.model()); hips, hand, hair = slots['hips'], slots['leftHand'], len(nodes)-1; old = nodes[hips]['position'][1]
+        raw = self.clip([(hips, 'position', 1, [old, old-.2, old]), (hand, 'position', 1, [nodes[hand]['position'][1]]), (hand, 'rotation', 2, [0., .5, 0]), (hair, 'rotation', 0, [0., .3, 0])])
+        soles = [(slots[s+'Foot'], (0, 0, 0)) for s in skeleton.SIDES for _ in range(2)]; moved, count = clips.moved(raw, fit, fit.kept(), soles, soles)
+        self.assertEqual(count, 3)
+        keys = np.frombuffer(keys_v2.decode(moved), keys_v2.KEY, offset=8); new = fit.rest[hips]['position'][1]
+        np.testing.assert_allclose(keys['v'][:3], [new, new-.2*fit.scale, new], atol=1e-6); np.testing.assert_allclose(keys['v'][3], fit.rest[hand]['position'][1], atol=1e-6)
+        np.testing.assert_array_equal(keys['v'][4:7], np.float32([0, .5, 0]))
+
+    def test_a_longer_foot_keeps_the_clips_height_above_the_ground(self):
+        """The base stands on its left toes, heel up 30 degrees; the model's foot is as long at half the size, so the turn alone puts its toes 3 cm under."""
+        nodes, slots = base_rig(); fit = skeleton.Fit(nodes, slots, self.model()); foot = slots['leftFoot']; half = np.radians(30)/2
+        # The base's ankle is .12 up, over a toe tip that the bent foot keeps on the ground.
+        def soles(ankle, length):return [(slots[s+'Foot'], p) for s in skeleton.SIDES for p in ((0, -ankle, -.03), (0, -ankle, length))]
+        before, after = soles(.12, .1), soles(.06-fit.origin[1], .1)
+        turn = [(slots[s+b], 'rotation', c, [v]*3) for s in skeleton.SIDES for b in clips.LEG for c, v in enumerate((0., 0, 0, 1.)) if (s, b) != ('left', 'Foot')]
+        raw = self.clip([*turn, (foot, 'rotation', 0, [0., np.sin(half), 0]), (foot, 'rotation', 3, [1., np.cos(half), 1])])
+        moved, _ = clips.moved(raw, fit, fit.kept(), before, after); chain = range(1, len(nodes)); times = np.arange(3)/30
+        def low(keys, rig, points):
+            pose = clips.posed(clips.sampled(keys, times, rig, chain)[0], rig); return np.min([(pose[i]@[*p, 1])[:, 1] for i, p in points[:2]], 0), pose
+        base, _ = low(raw, nodes, before); height, pose = low(moved, fit.rest, after); alone, _ = low(raw, fit.rest, after)
+        self.assertLess(alone[1]-fit.scale*base[1], -.02)
+        np.testing.assert_allclose(height, fit.scale*base, atol=2e-3)
+        # The foot keeps its turn and its place over the ground.
+        still = clips.posed(clips.sampled(raw, times, fit.rest, chain)[0], fit.rest)
+        np.testing.assert_allclose(pose[foot][:, :3, :3], still[foot][:, :3, :3], atol=1e-5); np.testing.assert_allclose(pose[foot][:, [0, 2], 3], still[foot][:, [0, 2], 3], atol=1e-5)
+
+
+if __name__ == '__main__':
+    unittest.main()

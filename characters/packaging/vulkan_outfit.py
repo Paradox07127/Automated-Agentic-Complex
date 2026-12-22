@@ -212,13 +212,19 @@ def extend(data, manifest, graph, palette, pack, rig, read, put):
 
 def drop(data, appearance, removed, geometry):
     """The bytes of frame table `data` without imported `appearance`, renumbered as outfit_compose.remove_appearance renumbers the
-    frame graph: its `outfit:<appearance>/` draws with their vertex buffers, bindings and dynamic addresses, its appearance record
-    and its meshes' mesh and bone records. removed: the manifest draw indices remove_appearance removed; geometry: each pass id's
-    geometry meshes before it. extend then gates the meshes again and prune drops the textures and blobs left unused."""
+    frame graph: its `outfit:<appearance>/` meshes (drop_meshes) and its appearance record. extend then gates the meshes again and
+    prune drops the textures and blobs left unused."""
+    return drop_meshes(data, lambda mesh: mesh.startswith('outfit:'+appearance+'/'), {appearance}, removed, geometry)
+
+
+def drop_meshes(data, gone_mesh, appearances, removed, geometry):
+    """The bytes of frame table `data` without the meshes gone_mesh accepts (their draws with their vertex buffers, bindings and
+    dynamic addresses, their mesh and bone records) and without the appearance records `appearances`. removed: the manifest draw
+    indices of those meshes; geometry: each pass id's geometry meshes before the removal."""
     header, t = fmt.read_table(data); K, A, B = E['DrawKind'], E['ActorKind'], E['BindingSource']; s = t['strings']
-    def mine(o):return o != NONE and text(s, o).startswith('outfit:'+appearance+'/')
+    def mine(o):return o != NONE and gone_mesh(text(s, o))
     def after(i, gone):return i-sum(g < i for g in gone)
-    gone = {p: [j for j, m in enumerate(meshes) if m.startswith('outfit:'+appearance+'/')] for p, meshes in geometry.items()}
+    gone = {p: [j for j, m in enumerate(meshes) if gone_mesh(m)] for p, meshes in geometry.items()}
     names = [text(s, p['name']) for p in t['passes']]
     # draw_index is the manifest draw of a source draw's address and the pass's geometry entry of an auxiliary one's.
     renumber = {K['source']: lambda a: after(a['draw_index'], removed), K['auxiliary']: lambda a: after(a['draw_index'], gone.get(names[a['pass']], ()))}
@@ -242,7 +248,7 @@ def drop(data, appearance, removed, geometry):
     meshes = sorted(r['index'] for r in t['actors'] if r['kind'] == A['mesh'] and mine(r['name']))
     position, records = {}, []
     for i, r in enumerate(t['actors']):
-        if (r['kind'] == A['appearance'] and text(s, r['name']) == appearance or r['kind'] == A['mesh'] and r['index'] in meshes
+        if (r['kind'] == A['appearance'] and text(s, r['name']) in appearances or r['kind'] == A['mesh'] and r['index'] in meshes
                 or r['kind'] == A['bone'] and r['parent'] in meshes):continue
         position[i] = len(records); records.append(dict(r))
     looks = 0
@@ -311,3 +317,46 @@ def actors(t, palette, pack, rig):
             need(b['source_transform_id'] in sources, '%s bone %s is not in the rig' % (m['mesh'], b['source_transform_id']))
             row = b['bindpose_row_major']
             record(kind=K['bone'], index=bi, parent=index, node=sources[b['source_transform_id']], values=[float(row[r*4+c]) for c in range(4) for r in range(4)])
+
+
+def rebody(data, renamed, rig, palette, pack, soles, spheres, clips, character, version, read, put):
+    """The bytes of frame table `data` with another body and name: `rig`, `palette`, `pack` its documents; soles: four (node, node-local point);
+    spheres: (radius, offset) of each shadow sphere record in order; clips: clip name -> (key entry, its bytes, its wrap bytes); renamed:
+    mesh name -> its new one. The nodes keep their indices."""
+    t = Table(data, read, put); A, P = E['ActorKind'], E['ProducerKind']; moved = {t.string(old): new for old, new in renamed.items()}
+    moved = {old: t.string(new) for old, new in moved.items()}
+    for table in ('draws', 'dynamic_addresses'):
+        for r in t.t[table]:r['mesh'] = moved.get(r['mesh'], r['mesh'])
+    stored = {}
+    def blob(name, raw):
+        """The entry's blob record, its size that of its new bytes."""
+        i = t.blob(raw, name); t.t['blobs'][i]['size'] = len(raw); return i
+    kept, bones, looks = [], [], iter(pack['appearances'])
+    for r in t.t['actors']:
+        if r['kind'] == A['appearance']:
+            a = next(looks); r.update(name=t.string(a['id']), first=t.string(a['name']), parent=t.string(a.get('kind')), node=t.string(a.get('desc')))
+        # The one appearance shows every mesh.
+        if r['kind'] == A['mesh']:
+            r.update(name=moved.get(r['name'], r['name']), oracle_blob=NONE, flags=r['flags'] & ~E['ActorFlag']['appearance_gate'])
+            bones = next(m['bones'] for m in palette['meshes'] if m['mesh'] == t.text(r['name']))
+        if r['kind'] == A['rig_node']:
+            n = rig['nodes'][r['index']]; r['values'] = [*n['position'], *n['rotation'], *n['scale'], *[0.0]*6]
+        elif r['kind'] == A['bone']:r['values'] = [float(bones[r['index']]['bindpose_row_major'][row*4+c]) for c in range(4) for row in range(4)]
+        elif r['kind'] == A['sole']:r.update(blob=NONE, count=0, node=soles[r['index']][0], values=[*soles[r['index']][1], *[0.0]*13])
+        elif r['kind'] == A['clip'] and r['blob'] != NONE:
+            name, keys, wraps = clips[t.text(r['name'])]
+            if wraps not in stored:stored[wraps] = t.new_blob(wraps, 'vulkan/actor/clip/wraps-%d.bin' % (len(wraps)//2))
+            r.update(blob=blob(name, keys), aux_blob=stored[wraps])
+        kept.append(r)
+    # An oracle sample checks a clip against the body it was made for.
+    position, records = {}, []
+    for i, r in enumerate(kept):
+        if r['kind'] == A['oracle_sample']:continue
+        position[i] = len(records); records.append(r)
+    for r in records:
+        if r['kind'] == A['clip']:r.update(oracle_blob=NONE, first=0, count=0)
+        elif r['kind'] in (A['mesh'], A['face_control']) and r['count']:r['first'] = position[r['first']]
+    t.t['actors'] = records
+    for r in t.t['producers']:
+        if r['kind'] == P['shadow_sphere']:radius, offset = spheres[r['index']]; r['values'] = [radius, *offset, *[0.0]*12]
+    return write_table(dict(t.header, character=t.string(character), package_version=t.string(version)), t.t)
