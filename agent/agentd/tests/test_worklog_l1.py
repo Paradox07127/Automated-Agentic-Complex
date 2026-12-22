@@ -94,10 +94,12 @@ class WorkLogL1Test(unittest.TestCase):
         self.now = T0
         self.obs = Observations(self.db, self.lock)
         self.paused = False
+        self.hidden = False
         self.stage = "normal"
         memory = NS(db=self.db, lock=self.lock, paused=lambda: self.paused)
         self.server = NS(memory=memory, character="aster", usage=UsageMeter(self.db, clock=lambda: self.now),
-                         models=None, attention=None, spatial=NS(stage=lambda: self.stage))
+                         models=None, attention=None, spatial=NS(stage=lambda: self.stage),
+                         screen_paused=lambda: self.hidden)
         self.server.worklog = WorkLog(self.db, lambda: self.server.character, lock=self.lock, clock=lambda: self.now)
         self.sanitized = []
 
@@ -194,6 +196,36 @@ class WorkLogL1Test(unittest.TestCase):
         self.now = T0 + 30 * MIN
         self.service.tick(self.now)
         self.assertEqual(self.rows(), [])
+
+    def test_while_she_is_hidden_nothing_is_asked_and_once_shown_the_segment_is_summarized_once(self):
+        prompt, _test, _stop = self.session()
+        self.service.client = Client([summary()])
+        self.hidden = True
+        self.now = T0 + 30 * MIN
+        with self.assertNoLogs("character_agent.services.worklog", level="DEBUG"):
+            self.service.tick(self.now)
+        self.assertEqual(self.service.client.calls, [])
+        self.hidden = False
+        for self.now in (T0 + 40 * MIN, T0 + 41 * MIN):
+            self.service.tick(self.now)
+        self.assertEqual([c["purpose"] for c in self.service.client.calls], ["worklog_fast"])
+        self.assertIn(prompt, self.service.client.calls[0]["messages"][0]["content"])
+        self.assertEqual([r["state"] for r in self.rows()], ["completed"])
+
+    def test_a_run_started_before_she_hides_is_no_longer_valid(self):
+        self.session()
+        seen = []
+
+        def run(purpose, instructions, evidence, valid, **_):
+            seen.append(valid())
+            self.hidden = True
+            seen.append(valid())
+            raise ValueError("semantic_cancelled")
+        self.service.client = NS(run=run)
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        self.assertEqual(seen, [True, False])
+        self.assertEqual([(r["state"], r["attempts"]) for r in self.rows()], [("pending", 0)])
 
     def test_while_the_user_is_away_a_long_session_is_one_segment_until_it_idles(self):
         self.server.attention = NS(afk_runs=lambda since, now: [(T0 - MIN, now, "afk")])

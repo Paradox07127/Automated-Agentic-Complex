@@ -209,7 +209,8 @@ class WorkLogService:
                 self.back_at = now
             self.away = away
             observations = self.controller.observations
-            if observations is None or self.server.memory.paused() \
+            # Hidden, she does no background work; the frames wait and are summarized once she is shown.
+            if observations is None or self.server.memory.paused() or self.server.screen_paused() \
                     or not observations.allowed(("agent_sessions",)):
                 return
             # Segments never cross local midnight, so cutting from one keeps the cuts of every later segment.
@@ -331,7 +332,8 @@ class WorkLogService:
         instructions = system + "\nThe returned object follows this JSON Schema: " + json.dumps(schema, ensure_ascii=False)
         try:
             result = self.controller.semantic.run(purpose, instructions, {"material": material},
-                                                  valid=lambda: self.log.generation == generation)
+                                                  valid=lambda: self.log.generation == generation
+                                                  and not self.server.screen_paused())
         except ValueError as error:
             code = str(error)
             if code == "usage_cap":
