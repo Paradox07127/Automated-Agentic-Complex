@@ -31,10 +31,13 @@ def default_repo_url():
 
 def _releases(raw):
     """The releases of GitHub's answer without the drafts, newest first; raises ValueError on any other answer."""
+    answer = json.loads(raw.decode("utf-8"))
+    if not isinstance(answer, list):
+        raise ValueError("invalid_releases")
     try:
         found = [{"tag": r["tag_name"], "version": r["tag_name"].removeprefix("v"), "name": r["name"] or r["tag_name"],
                   "published_at": r["published_at"], "prerelease": r["prerelease"], "url": r["html_url"], "body": r["body"] or ""}
-                 for r in json.loads(raw.decode("utf-8")) if not r["draft"]]
+                 for r in answer if not r["draft"]]
         return sorted(found, key=lambda release: release["published_at"], reverse=True)
     except (KeyError, TypeError, AttributeError) as error:
         raise ValueError("invalid_releases") from error
@@ -112,7 +115,7 @@ class ReleaseMail:
             with self._lock:
                 try:
                     state = self._load()
-                    if not state["releases"]:
+                    if state["checked_at"] is None:
                         newest = [next((r for r in releases if r["prerelease"] is kind), None) for kind in (False, True)]
                         state["read"] = _with_read(state["read"], [f"release:{r['tag']}" for r in reversed(releases) if r not in newest])
                     state.update(releases=releases, checked_at=self._clock())

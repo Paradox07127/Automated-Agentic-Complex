@@ -142,9 +142,10 @@ def validate_bundle(data):
             raise ValueError("invalid_notice_fields")
         if not _calendar_date(item.get("date")):
             raise ValueError("invalid_notice_date")
-        if "level" in item and item["level"] is not None and item["level"] not in _NOTICE_LEVELS:
+        level, tag = item.get("level"), item.get("tag")
+        if level is not None and not (isinstance(level, str) and level in _NOTICE_LEVELS):
             raise ValueError("invalid_notice_level")
-        if "tag" in item and item["tag"] is not None and item["tag"] not in _NOTICE_TAGS:
+        if tag is not None and not (isinstance(tag, str) and tag in _NOTICE_TAGS):
             raise ValueError("invalid_notice_tag")
         for key in ("min_version", "max_version", "docId", "guideId"):
             if key in item and item[key] is not None and not _safe_str(item[key], 128):
@@ -407,11 +408,13 @@ class CodexSync:
             return {"ok": False, "offline": False, "reason": "invalid_manifest_schema", **self.status()}
 
         remote_version = manifest["version"].strip()
+        # The cooldown starts only once the cache holds the remote version, so a failed bundle is fetched again.
         with self._lock:
-            self._checked_at = self._clock()
             self._remote_version = remote_version
 
         if cached_version == remote_version and cached is not None:
+            with self._lock:
+                self._checked_at = self._clock()
             return {"ok": True, "updated": False, "skipped": False, **self.status()}
 
         bundle_url = f"{self.docs_url}/codex-bundle.json"
@@ -436,6 +439,7 @@ class CodexSync:
                 return {"ok": False, "offline": False, "reason": "cache_write_failed", **self.status()}
 
         with self._lock:
+            self._checked_at = self._clock()
             self._remote_version = validated["version"]
         return {"ok": True, "updated": True, "skipped": False, **self.status()}
 

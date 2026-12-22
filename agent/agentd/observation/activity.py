@@ -231,7 +231,7 @@ def _runs_in(origin, bundle):
     hosts = WINDOWS_HOSTS.get(origin.get("term_program"))
     if hosts and not origin.get("bundle_id"):
         return _windows_id(bundle or "") in hosts
-    return (origin.get("bundle_id") or TERM_PROGRAMS.get(origin.get("term_program"))) == bundle
+    return bool(bundle) and (origin.get("bundle_id") or TERM_PROGRAMS.get(origin.get("term_program"))) == bundle
 
 
 def _project(cwd):

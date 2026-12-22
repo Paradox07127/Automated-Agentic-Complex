@@ -63,17 +63,19 @@ def parse(tool_name, tool_input, body):
         if executed:
             total = int(executed[1])
         failures = re.search(r'with (\d+) failures?', line)
+        # A later count line never lowers the failures an earlier one reported.
         if failures:
-            failed = int(failures[1])
+            failed = max(failed or 0, int(failures[1]))
         unit = re.search(r'FAILED \(([^)]+)\)', line)
         if unit:
-            failed = sum(int(n) for n in re.findall(r'(?:failures|errors)=(\d+)', unit[1]))
+            failed = max(failed or 0, sum(int(n) for n in re.findall(r'(?:failures|errors)=(\d+)', unit[1])))
         results = re.findall(r'(\d+) (failed|passed|skipped|deselected|xfailed|xpassed|error[s]?)\b', line)
         if results:
-            failed = sum(int(n) for n, kind in results if kind in ('failed', 'error', 'errors'))
-            total = sum(int(n) for n, kind in results if kind != 'deselected')
-    if failed is None and names:
-        failed = len(names)
+            failed = max(failed or 0, sum(int(n) for n, kind in results if kind in ('failed', 'error', 'errors')))
+            if total is None or any(kind in ('failed', 'passed') for _, kind in results):
+                total = sum(int(n) for n, kind in results if kind != 'deselected')
+    if names:
+        failed = max(failed or 0, len(names))
     if failed is None and exit_code == 0 and not FAIL.search(text):
         failed = 0
     return {'label': match[0], 'exit': exit_code, 'failed': failed, 'total': total,

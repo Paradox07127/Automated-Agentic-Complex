@@ -30,3 +30,15 @@ class CheckResultTest(unittest.TestCase):
         clean = parse("Bash", {"command": "pytest 2>&1 | tail -20"},
                       {"tool_response": {"stdout": "=== 5 passed in 0.3s ===", "stderr": ""}})
         self.assertEqual((clean["exit"], clean["failed"], clean["total"]), (None, 0, 5))
+
+    def test_a_later_line_with_no_failures_does_not_clear_an_earlier_failure(self):
+        result = parse("Bash", {"command": "pytest"},
+                       {"tool_response": "FAILED tests/test_a.py::test_x - assert 0\n"
+                                         "===== 1 failed, 3 passed in 0.5s =====\ncoverage: 0 errors\n"})
+        self.assertEqual((result["exit"], result["failed"], result["total"]), (None, 1, 4))
+        unnamed = parse("Bash", {"command": "pytest"},
+                        {"tool_response": "===== 1 failed, 3 passed in 0.5s =====\ncoverage: 0 errors\n"})
+        self.assertEqual((unnamed["exit"], unnamed["failed"], unnamed["total"]), (None, 1, 4))
+        clean = parse("Bash", {"command": "pytest"},
+                      {"tool_response": "===== 4 passed in 0.5s =====\ncoverage: 0 errors\n"})
+        self.assertEqual((clean["exit"], clean["failed"], clean["total"]), (None, 0, 4))

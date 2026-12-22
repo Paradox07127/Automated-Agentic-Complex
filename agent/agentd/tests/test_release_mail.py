@@ -57,11 +57,17 @@ class ReleaseMailTests(unittest.TestCase):
 
     def test_a_failed_fetch_keeps_the_saved_releases(self):
         saved = self.mail().sync()
-        for answer, offline in ((URLError("down"), True), ({"message": "Not Found"}, False)):
-            with self.subTest(offline=offline):
+        for answer, offline in ((URLError("down"), True), ({"message": "Not Found"}, False), ({}, False), ("", False)):
+            with self.subTest(answer=answer):
                 self.answer = answer
                 self.assertEqual(self.mail().sync(force=True), {**saved, "ok": False, "offline": offline})
         self.assertEqual(self.mail().view()["releases"], saved["releases"])
+
+    def test_releases_after_a_first_sync_that_found_none_all_arrive_unread(self):
+        later, self.answer = self.answer, []
+        self.assertEqual(self.mail().sync()["read"], [])
+        self.answer = later
+        self.assertEqual(self.mail().sync(force=True)["read"], [])
 
     def test_the_cooldown_outlives_a_restart_and_force_skips_it(self):
         first = self.mail().sync()

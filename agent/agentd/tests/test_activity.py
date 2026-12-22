@@ -263,7 +263,8 @@ class WindowsTerminalTest(unittest.TestCase):
 
     def test_another_editor_or_an_unknown_host_is_elsewhere(self):
         for term_program, bundle_id in (("code.exe", "cursor.exe"), ("cursor.exe", "code.exe"),
-                                        ("vscode", "code.exe"), (None, "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App")):
+                                        ("vscode", "code.exe"), (None, "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"),
+                                        (None, None), ("Hyper", None)):
             with self.subTest(term_program=term_program, bundle_id=bundle_id):
                 self.assertIn("approval_elsewhere", self.holds(term_program, bundle_id))
 

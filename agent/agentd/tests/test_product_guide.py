@@ -143,6 +143,26 @@ class CodexSyncTests(unittest.TestCase):
                 res = CodexSync(tmp, docs_url="https://docs.example.test", fetcher=fetcher).sync(force=True)
                 self.assertEqual((res["ok"], res["offline"], res["reason"]), (False, True, "IncompleteRead"))
 
+    def test_a_bundle_that_failed_to_download_is_fetched_again_without_waiting_out_the_cooldown(self):
+        bundle = {"version": "2", "notices": []}
+        answers = [TimeoutError("slow"), json.dumps(bundle).encode("utf-8")]
+
+        def fetcher(url, max_bytes, timeout):
+            if url.endswith("/manifest.json"):
+                return b'{"version": "2"}'
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            sync = CodexSync(tmp, docs_url="https://docs.example.test", clock=lambda: 1_750_000_000.0, fetcher=fetcher)
+            failed = sync.sync()
+            self.assertEqual((failed["ok"], failed["offline"], failed["checked_at"]), (False, True, None))
+            again = sync.sync()
+            self.assertEqual((again["ok"], again["updated"], again["skipped"], again["cached_version"]), (True, True, False, "2"))
+            self.assertTrue(sync.sync()["skipped"])
+
     def test_a_newer_websites_unknown_keys_are_left_out(self):
         notice = {"id": "n1", "title": "News", "body": "News.", "date": "2026-12-20", "min_version": "0.3.0"}
         bundle = validate_bundle({"version": "1", "later": [], "notices": [{**notice, "later": True}]})
@@ -153,6 +173,14 @@ class CodexSyncTests(unittest.TestCase):
         for dated in ({}, {"date": None}, {"date": ""}, {"date": "soon"}, {"date": "20261220"}):
             with self.subTest(dated=dated), self.assertRaisesRegex(ValueError, "invalid_notice_date"):
                 validate_bundle({"version": "1", "notices": [{**notice, **dated}]})
+
+    def test_a_notice_level_or_tag_that_is_not_text_is_refused(self):
+        notice = {"id": "n1", "title": "News", "body": "News.", "date": "2026-12-20"}
+        for key, value in (("level", []), ("level", {}), ("tag", ["GUIDE"]), ("tag", {})):
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, f"invalid_notice_{key}"):
+                validate_bundle({"version": "1", "notices": [{**notice, key: value}]})
+        self.assertEqual(validate_bundle({"version": "1", "notices": [{**notice, "level": "tip", "tag": "GUIDE"}]})["notices"],
+                         [{**notice, "level": "tip", "tag": "GUIDE"}])
 
     def test_schema_and_size_validation_rejects_bad_or_scripted_bundles(self):
         with self.assertRaises(ValueError):
