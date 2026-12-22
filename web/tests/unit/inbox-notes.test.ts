@@ -89,6 +89,29 @@ describe('readNote', () => {
     expect(note.count).toBe(4);
   });
 
+  it('reads a one-paragraph section on over a line break', () => {
+    const body = "## What's new\n\n- **Voice:** a cancel key.\n\nFixes: the list is right;\nrecording recovers.\n\nChanges: the list\nis sorted; a key moved.\n";
+    const note = readNote(body, 'App 1.3', 'en');
+    expect(note.sections.map((s) => [s.title, s.items])).toEqual([
+      ["What's new", ['**Voice:** a cancel key.']],
+      ['Fixes', ['the list is right', 'recording recovers.']],
+      ['Changes', ['the list is sorted', 'a key moved.']],
+    ]);
+    expect(note.count).toBe(5);
+  });
+
+  it('keeps a numbered sub-list under its entry', () => {
+    const note = readNote("## What's new\n\n- Voice:\n  1. on Mac\n  2. on Windows\n- Dance.\n", 'App 1.4', 'en');
+    expect(note.sections[0]!.items).toEqual(['Voice:\n1. on Mac\n2. on Windows', 'Dance.']);
+  });
+
+  it('takes a Chinese section after the English ones as Chinese', () => {
+    const body = "## What's new\n\n- A cancel key.\n\n## 修复\n\n- 录音能恢复。\n";
+    const titles = (lang: 'zh-Hans' | 'en') => readNote(body, 'v1', lang);
+    expect([titles('zh-Hans').sections.map((s) => s.title), titles('zh-Hans').count]).toEqual([['修复'], 1]);
+    expect([titles('en').sections.map((s) => s.title), titles('en').count]).toEqual([["What's new"], 1]);
+  });
+
   it('keeps sub-entries under their entry and a table whole; a table is not a change', () => {
     const body = "## What's new\n\n- **Voice:** new\n  engine.\n  - on Mac\n  - on Windows\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- Dance.\n";
     const note = readNote(body, 'App 1.4', 'en');

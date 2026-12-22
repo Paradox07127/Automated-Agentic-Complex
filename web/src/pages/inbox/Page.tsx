@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { useReleaseMail } from '../../data/releaseMail';
 import { gameClips } from '../../design/gameClips.generated';
+import { bridgeFailure, callErrorText } from '../../domain/errorText';
 import { isoToMs } from '../../domain/units';
 import { language } from '../../i18n';
 import { useDemo } from '../../shell/demo';
@@ -34,12 +35,15 @@ export function InboxPage() {
 
   const look = useCallback(async (force: boolean) => {
     setBusy(true);
+    let why: Trouble | null;
     try {
-      setTrouble((await sync(force)).ok ? null : 'offline');
+      why = (await sync(force)).ok ? null : 'offline';
     } catch {
-      setTrouble('down');
+      why = 'down';
     }
+    setTrouble(why);
     setBusy(false);
+    return why;
   }, [sync]);
   useEffect(() => void look(false), [look]);
 
@@ -50,18 +54,29 @@ export function InboxPage() {
   const loading = state === 'loading' || (!state && !why && (busy || status === 'pending'));
 
   // The updater's own dialog says what it found, asks and downloads.
-  const update = () => void getBridge().app.action('check_updates').catch(() => toast(t('settingsGroups:about.update.unsupported'), { severity: 'warning' }));
+  const update = () =>
+    void getBridge().app.action('check_updates').catch((e: unknown) =>
+      toast(bridgeFailure(e).code === 'not_implemented' ? t('settingsGroups:about.update.unsupported') : t('updaterFailed'), { severity: 'warning' }));
   const check = () => {
     update();
     setChecking(true);
-    void look(true).then(() => setChecking(false));
+    void look(true).then((why) => {
+      setChecking(false);
+      // With no mail the page itself says why.
+      if (why && mails.length > 0) toast(t(`checkFailed.${why}`), { severity: 'warning' });
+    });
   };
-  const open = (url: string) => void getBridge().open.url(url).catch(() => toast(t('openFailed'), { severity: 'warning' }));
+  const open = (url: string) =>
+    void getBridge().open.url(url).catch(() =>
+      toast(t('openFailed'), { severity: 'warning', action: { label: t('copyLink'), onClick: () => void getBridge().clipboard.writeText(url) } }));
+  const markAsRead = (ids: string[]): void =>
+    void markRead(ids, (e) =>
+      toast(t('readFailed', { reason: callErrorText(e) }), { severity: 'warning', action: { label: t('common:actions.retry'), onClick: () => markAsRead(ids) } }));
 
   const foot = (
     <span className={styles.keys} data-g="listBtns">
       <span className={styles.dotted}>
-        <Btn tail={false} disabled={unread.length === 0} disabledReason={t('noUnread')} onClick={() => void markRead(unread.map((m) => m.id))}>
+        <Btn tail={false} disabled={unread.length === 0} disabledReason={t('noUnread')} onClick={() => markAsRead(unread.map((m) => m.id))}>
           {t('allRead')}
         </Btn>
         {unread.length > 0 && (
@@ -83,7 +98,7 @@ export function InboxPage() {
         foot={foot}
         count={unread.length > 0 ? t('unread', { count: unread.length }) : t('allRead')}
         stale={why && checkedAt ? t(`stale.${why}`, { time: timeText(isoToMs(checkedAt)) }) : null}
-        onRead={(id) => void markRead([id])}
+        onRead={(id) => markAsRead([id])}
         onOpen={open}
         onDownload={update}
       />

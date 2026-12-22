@@ -63,9 +63,14 @@ function blocks(body: string): Block[] {
   let english = false;
   let open = false;
   let table = false;
+  /** The paragraph so far of a one-paragraph section the line before was part of. */
+  let run = '';
+  const split = (paragraph: string) => paragraph.split(/[;；]\s*/).filter(Boolean);
   const section = (title: string, items: string[]) =>
-    void out.push({ kind: KINDS.find(([, re]) => re.test(title))?.[0] ?? null, title, items, lines: [], chinese: !english });
+    void out.push({ kind: KINDS.find(([, re]) => re.test(title))?.[0] ?? null, title, items, lines: [], chinese: !english || /\p{Script=Han}/u.test(title) });
   for (const line of text.split('\n')) {
+    const wrapped = run;
+    run = '';
     const head = /^(#{1,6})\s+(.+?)\s*#*$/.exec(line);
     if (head) {
       const level = head[1]!.length;
@@ -91,24 +96,28 @@ function blocks(body: string): Block[] {
     }
     table = false;
     const entry = /^ ?(?:[-*+]|\d+[.)])\s+(.+)$/.exec(line);
-    const sub = /^\s{2,}[-*+]\s+(.+)$/.exec(line);
+    const sub = /^\s{2,}(?:[-*+]|(\d+[.)]))\s+(.+)$/.exec(line);
     const words = line.trim();
     const runIn = open ? null : RUN_IN.exec(words);
     if (entry) {
       at.items.push(entry[1]!.trim());
       open = true;
     } else if (sub && at.items.length > 0) {
-      at.items.push(`${at.items.pop()}\n- ${sub[1]!.trim()}`);
+      at.items.push(`${at.items.pop()}\n${sub[1] ?? '-'} ${sub[2]!.trim()}`);
       open = true;
     } else if (words === '') {
       open = false;
     } else if (runIn) {
-      section(runIn[1]!, runIn[2]!.split(/[;；]\s*/).filter(Boolean));
+      run = runIn[2]!;
+      section(runIn[1]!, split(run));
+    } else if (wrapped) {
+      run = `${wrapped} ${words}`;
+      at.items = split(run);
     } else if (open || (at.items.length > 0 && /^\s/.test(line))) {
       at.items.push(`${at.items.pop()} ${words}`);
     } else if (!/^[-*_]{3,}$/.test(words)) at.lines.push(words);
   }
-  // From What's new on a note is English; before it, either. A heading of KINDS in Chinese decides alone.
+  // From What's new on a note is English but under a Chinese heading; before it, either. A heading of KINDS in Chinese decides alone.
   for (const b of out) b.chinese &&= (b.kind !== null && /\p{Script=Han}/u.test(b.title)) || isChinese([b.title, ...b.items, ...b.lines].map(plain).join(' '));
   return out;
 }

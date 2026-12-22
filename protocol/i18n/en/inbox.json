@@ -24,7 +24,14 @@
   "download": "Download",
   "check": "Check for Updates",
   "noUnread": "No unread mail",
-  "openFailed": "Could not open it in the browser",
+  "openFailed": "Could not open it in the browser: your system didn’t open a browser for this link. Copy the link and paste it into your browser.",
+  "copyLink": "Copy link",
+  "readFailed": "Couldn’t mark as read: {{reason}}. It will still show as unread next time; click Retry to try again.",
+  "updaterFailed": "Couldn’t open the updater: the app didn’t respond. Restart the app, then check for updates again.",
+  "checkFailed": {
+    "offline": "Couldn’t look for new release notes: GitHub can’t be reached. The list is what was saved before; check for updates again later.",
+    "down": "Couldn’t look for new release notes: the Background Service is not answering. The list is what was saved before; check for updates again later."
+  },
   "stale": {
     "offline": "Cannot reach GitHub. Showing what was saved at {{time}}",
     "down": "The Background Service is not answering. Showing what was saved at {{time}}"

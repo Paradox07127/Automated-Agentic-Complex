@@ -6,6 +6,7 @@ import { getBridge } from '../../src/bridge';
 import type { ReleaseMailResponse } from '../../src/bridge/agentd-routes.generated';
 import { createQueryClient } from '../../src/data/queryClient';
 import { InboxPage } from '../../src/pages/inbox/Page';
+import { ToastHost } from '../../src/shell/toast';
 
 afterEach(() => {
   cleanup();
@@ -18,13 +19,14 @@ const NEWER = release('20261220.3', '## 修复\n\n- **新的一封**。<img src=
 const RUNNING = release('20261219.2', '## 修复\n\n- **正在用的**。\n');
 const OLD = release('20261218.1', '## 修复\n\n- **旧的一封**。\n');
 
-/** The page on build 20261219.2 with these releases saved, nothing read; `reachable`: GitHub answers a sync. */
-async function mount(releases: ReleaseMailResponse['releases'], reachable = true, search = '') {
+/** The page on build 20261219.2 with these releases saved, nothing read; `reachable`: GitHub answers a sync; the first `refused` reads find agentd down. */
+async function mount(releases: ReleaseMailResponse['releases'], reachable = true, search = '', refused = 0) {
   const bridge = getBridge();
   const info = await bridge.app.info();
   vi.spyOn(bridge.app, 'info').mockResolvedValue({ ...info, version: '0.2.0', build: '20261219.2' });
   let read: string[] = [];
   const request = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (_method, path, body) => {
+    if (path === '/release-mail/read' && refused-- > 0) return { status: 0, body: null, error: { code: 'offline' } };
     if (path === '/release-mail/read') read = [...read, ...(body as { ids: string[] }).ids];
     const sync = path === '/release-mail/sync' ? { ok: reachable, offline: !reachable } : {};
     return { status: 200, body: { ...sync, releases, read, checked_at: releases.length > 0 ? '2026-12-20T12:00:00+00:00' : null } as never };
@@ -33,6 +35,7 @@ async function mount(releases: ReleaseMailResponse['releases'], reachable = true
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
+      <ToastHost />
     </QueryClientProvider>,
   );
   return { request };
@@ -58,16 +61,43 @@ it('opens the first mail by itself; opening another clears its NEW and the count
 
 it('offers 下载更新 on a newer version only, and says why where the updater is not there', async () => {
   await mount([NEWER, RUNNING]);
-  const action = vi.spyOn(getBridge().app, 'action').mockRejectedValue(new Error('not_implemented'));
+  const action = vi.spyOn(getBridge().app, 'action').mockRejectedValue({ code: 'not_implemented', detail: 'check_updates' });
   const download = await screen.findByRole('button', { name: '下载更新' });
   await act(async () => void fireEvent.click(download));
   expect(action).toHaveBeenCalledWith('check_updates');
+  expect(await screen.findByText('仅正式安装的应用支持检查更新')).toBeTruthy();
+  action.mockRejectedValue({ code: 'internal', detail: 'Error: boom' });
+  await act(async () => void fireEvent.click(download));
+  expect(await screen.findByText('未能打开更新器：应用没有响应。请重启应用后再检查更新。')).toBeTruthy();
   fireEvent.keyDown(document.body, { key: 'ArrowDown' });
   expect(row('正在用的').getAttribute('aria-pressed')).toBe('true');
   expect(screen.queryByRole('button', { name: '下载更新' })).toBeNull();
   const open = vi.spyOn(getBridge().open, 'url');
   fireEvent.click(screen.getByRole('button', { name: '前往 GitHub' }));
   expect(open).toHaveBeenCalledWith(RUNNING.url);
+});
+
+it('says why a mail stays unread and marks it again on 重试', async () => {
+  const { request } = await mount([NEWER, RUNNING], true, '', 1);
+  const reads = () => request.mock.calls.filter(([, path]) => path === '/release-mail/read');
+  expect(await screen.findByText('未能标为已读：后台服务未运行。下次打开仍会显示为未读，可点重试。')).toBeTruthy();
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: '重试' })));
+  await waitFor(() => expect(reads()).toHaveLength(2));
+  expect(reads()[1]).toEqual(['POST', '/release-mail/read', { ids: [`release:${NEWER.tag}`] }, undefined]);
+});
+
+it('says when a new look at GitHub found nothing, and offers the link when the browser does not open', async () => {
+  await mount([RUNNING], false);
+  vi.spyOn(getBridge().app, 'action').mockResolvedValue(null as never);
+  await screen.findByText(/^现在连不上 GitHub，显示的是/);
+  fireEvent.click(screen.getByRole('button', { name: '检查更新' }));
+  expect(await screen.findByText('未能查找新版本说明：现在连不上 GitHub。列表是之前保存的，可稍后再点检查更新。')).toBeTruthy();
+  vi.spyOn(getBridge().open, 'url').mockRejectedValue({ code: 'failed' });
+  const copy = vi.spyOn(getBridge().clipboard, 'writeText').mockResolvedValue();
+  fireEvent.click(screen.getByRole('button', { name: '前往 GitHub' }));
+  expect(await screen.findByText('未能在浏览器中打开：系统没有为这个链接打开浏览器。可复制链接，粘贴到浏览器中打开。')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: '复制链接' }));
+  expect(copy).toHaveBeenCalledWith(RUNNING.url);
 });
 
 it('opens the mail a link names', async () => {
