@@ -13,8 +13,8 @@
   white-space: nowrap;
 }
 
-/* The import key on a dark band, as 外观's 导入: the yellow key, then what it takes and where else to drop a file. */
-.ikey {
+/* The dark band under the import key (Btn), as 外观's 导入: the yellow key, then what it takes and where else to drop a file. */
+.ikBand {
   display: flex;
   align-items: center;
   gap: 18px;
@@ -151,7 +151,7 @@
 
 /* Compact: a lower band without the hints, the stage chain names only the current stage. */
 @container op (max-width: 1100px) {
-  .ikey {
+  .ikBand {
     min-height: 64px;
     padding: 0 12px;
   }

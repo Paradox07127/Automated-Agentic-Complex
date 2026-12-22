@@ -5,7 +5,7 @@ import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { getBridge, type CharacterAppearance, type CharacterLayer } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { ROSTER_KEY } from '../../data/roster';
-import { Btn, Dialog, ErrBar, Fold, SecHead, SRow, Switch } from '../../ui';
+import { Btn, Dialog, ErrBar, Fold, Pill, SecHead, SRow, Switch } from '../../ui';
 import { FitAdd, FitCell, FootBar, MicroLabel, PanelSec, SelPlate } from '../../ui/game';
 import { useAppTheme } from './useAppTheme';
 import type { Toast } from '../../shell/feedback';
@@ -108,10 +108,9 @@ function Landed({ outfit, switches }: { outfit: OutfitImport; switches: number |
   return (
     <>
       <div className={imp.landed} role="status">
-        <span className={imp.landedTag}>
-          {t('look.landed.tag')}
-          <MicroLabel>{t('look.landed.micro')}</MicroLabel>
-        </span>
+        <Pill tone="attention" size="lg">
+          {t('look.landed.tag')} <MicroLabel>{t('look.landed.micro')}</MicroLabel>
+        </Pill>
         <span className={imp.landedTx}>
           <Trans t={t} i18nKey="look.landed.imported" values={{ name: l.name }} components={{ b: <b /> }} />
           {switches != null && <span className={imp.wide}>{t('look.landed.switches', { count: switches })}</span>}
