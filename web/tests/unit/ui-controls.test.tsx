@@ -1,6 +1,6 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Btn, IconBtn, KV, SearchField, Slider, Switch, Tabs } from '../../src/ui';
+import { Btn, Dialog, IconBtn, KV, SearchField, Slider, Switch, Tabs } from '../../src/ui';
 import { Select } from '../../src/ui/Select';
 import { Table, TableCell, TableHead, TableRow } from '../../src/ui/Table';
 
@@ -52,6 +52,35 @@ describe('Btn', () => {
     expect(tip().hidden).toBe(false);
     fireEvent.keyDown(b, { key: 'Escape' });
     expect(tip().hidden).toBe(true);
+  });
+
+  it('the first Esc on an open reason closes only the reason, not the dialog around it, for focus and for hover', () => {
+    const onClose = vi.fn();
+    render(
+      <Dialog open title="编辑动作" onClose={onClose} footer={<Btn disabled disabledReason="标题不能为空">保存</Btn>}>
+        <input aria-label="标题" />
+      </Dialog>,
+    );
+    const b = screen.getByRole('button', { name: '保存' });
+    const tip = () => screen.getByRole('tooltip', { hidden: true });
+    act(() => b.focus());
+    expect(tip().hidden).toBe(false);
+    fireEvent.keyDown(b, { key: 'Escape' });
+    expect(tip().hidden).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(b, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+
+    onClose.mockClear();
+    const box = screen.getByRole('textbox', { name: '标题' });
+    act(() => box.focus());
+    fireEvent.mouseEnter(b);
+    expect(tip().hidden).toBe(false);
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(tip().hidden).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('a button hovered while disabled and left while enabled shows no tip when it is disabled again', () => {

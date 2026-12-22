@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTipPlace } from './InfoTip';
 import tipStyles from './InfoTip.module.css';
@@ -9,7 +9,6 @@ interface ReasonProps {
   onMouseLeave?: () => void;
   onFocus?: () => void;
   onBlur?: () => void;
-  onKeyDown?: (e: KeyboardEvent) => void;
 }
 
 /**
@@ -22,6 +21,17 @@ export function useReasonTip(anchor: RefObject<HTMLElement | null>, why: string 
   const id = useId();
   const shown = open && why != null;
   const place = useTipPlace(anchor, tipEl, shown);
+  useLayoutEffect(() => {
+    if (!shown) return;
+    // Capture, as InfoTip does: the first Esc closes the reason wherever focus is, before a surrounding Dialog or Sheet sees it.
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      setOpen(false);
+    };
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
+  }, [shown]);
   // Hover and focus are tracked while the key is usable too, so a reason that comes back finds them as they are.
   const track = { onMouseEnter: () => setOpen(true), onMouseLeave: () => setOpen(false), onFocus: () => setOpen(true), onBlur: () => setOpen(false) };
   if (why == null) return { props: track, tip: null };
@@ -31,13 +41,7 @@ export function useReasonTip(anchor: RefObject<HTMLElement | null>, why: string 
     </span>
   );
   return {
-    props: {
-      'aria-describedby': id,
-      ...track,
-      onKeyDown: (e) => {
-        if (e.key === 'Escape') setOpen(false);
-      },
-    },
+    props: { 'aria-describedby': id, ...track },
     // Open, in <body> like InfoTip's tip, out of any row's stacking context.
     tip: shown ? createPortal(el, document.body) : el,
   };

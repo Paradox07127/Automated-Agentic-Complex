@@ -63,6 +63,13 @@ describe('demo settings schema', () => {
     });
     expect(drift).toEqual([]);
   });
+
+  it('shows the desktop the same global keys the settings save', async () => {
+    const b = bridge();
+    const { saved } = await b.settings.read();
+    const { hotkeys } = await new Promise<{ hotkeys: Record<string, string> }>((resolve) => b.desktop.onState(resolve));
+    expect(Object.fromEntries(Object.keys(hotkeys).map((k) => [k, saved[k]]))).toEqual(hotkeys);
+  });
 });
 
 describe('demo model connection', () => {
@@ -215,6 +222,17 @@ describe('demo imports and her body as native keeps them', () => {
       cleanup();
       delete window.agenticComplex;
     }
+  });
+
+  it('adds a motion to the character its import started on, as native holds a switch until it ends', async () => {
+    vi.useFakeTimers();
+    const b = boardBridge();
+    const adding = b.character.addHerMotion('si', 'wave', '挥手');
+    await b.character.switchTo('voice_a');
+    expect((await finished(adding)).ok).toBe(true);
+    await b.character.switchTo('si');
+    const listed = await b.character.listImportedMotions('si');
+    expect(listed.ok && listed.motions.map((m) => m.id)).toContain('generated_wave');
   });
 
   it('lists only the current character\'s own motions', async () => {

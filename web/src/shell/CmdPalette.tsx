@@ -139,17 +139,20 @@ export async function stopTask(task: Task) {
   }
 }
 
-/** agentd took the request but did not answer in time; /say and /agent/jobs keep no duplicate guard, so a retry would send it twice. */
+/** agentd took the request but did not answer in time; /agent/jobs keeps no duplicate guard, so a retry would send it twice. */
 const timedOut = (e: unknown) => e instanceof AgentdCallError && e.status === 0 && e.code === 'timeout';
+/** The bridge says offline also when the connection dropped after agentd took the request. */
+const offline = (e: unknown) => e instanceof AgentdCallError && e.status === 0 && e.code === 'offline';
 
-/** 问角色：the query as the user's line in her current topic, then 对话 to read her answer. */
-async function ask(text: string) {
+/** 问角色：the query as the user's line in her current topic, then 对话 to read her answer. 重试 after a dropped connection sends
+ *  the same key, so agentd answers a say it already took with its first reply; after any answer a new key, as agentd replays it. */
+async function ask(text: string, key: string = crypto.randomUUID()) {
   try {
-    await post('/say', { text });
+    await post('/say', { text }, { 'Idempotency-Key': key });
     navigate({ page: 'chat' });
   } catch (e) {
     if (timedOut(e)) toast(i18next.t('shell:palette.ask.timedOut', { text: ellipsize(text, 16) }), { severity: 'warning', action: { label: i18next.t('shell:palette.ask.look'), onClick: () => navigate({ page: 'chat' }) } });
-    else toast(i18next.t('shell:palette.ask.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void ask(text) } });
+    else toast(i18next.t('shell:palette.ask.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void ask(text, offline(e) ? key : undefined) } });
   }
 }
 
@@ -161,7 +164,8 @@ async function dispatch(qc: QueryClient, text: string) {
     void qc.invalidateQueries({ queryKey: ['cmd-palette'] });
     toast(i18next.t('shell:palette.dispatch.done', { title }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: `job:${job_id}` }) } });
   } catch (e) {
-    if (timedOut(e)) toast(i18next.t('shell:palette.dispatch.timedOut', { title }), { severity: 'warning', action: { label: i18next.t('shell:palette.dispatch.look'), onClick: () => navigate({ page: 'tasks' }) } });
+    if (timedOut(e) || offline(e))
+      toast(i18next.t(timedOut(e) ? 'shell:palette.dispatch.timedOut' : 'shell:palette.dispatch.lost', { title }), { severity: 'warning', action: { label: i18next.t('shell:palette.dispatch.look'), onClick: () => navigate({ page: 'tasks' }) } });
     else toast(i18next.t('shell:palette.dispatch.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void dispatch(qc, text) } });
   }
 }

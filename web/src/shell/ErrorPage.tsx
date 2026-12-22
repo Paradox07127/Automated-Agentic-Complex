@@ -25,11 +25,11 @@ export function reportPageException(error: unknown, componentStack: string | nul
 
 /** Around the whole main window: what no page's own error boundary caught folds to one Chinese line with 重试 and 复制错误;
  *  the original text stays folded. */
-export class RootErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean; error: unknown; copied: boolean }> {
-  state = { failed: false, error: undefined as unknown, copied: false };
+export class RootErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean; error: unknown; copied: boolean; copyFailed: boolean }> {
+  state = { failed: false, error: undefined as unknown, copied: false, copyFailed: false };
 
   static getDerivedStateFromError(error: unknown) {
-    return { failed: true, error, copied: false };
+    return { failed: true, error, copied: false, copyFailed: false };
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
@@ -42,15 +42,17 @@ export class RootErrorBoundary extends Component<{ children: ReactNode }, { fail
     const copy = async () => {
       try {
         await getBridge().clipboard.writeText(text);
-        this.setState({ copied: true });
+        this.setState({ copied: true, copyFailed: false });
       } catch {
-        toast(i18next.t('features:fix.copyUnsupported'), { severity: 'warning' });
+        // The window's only toast host went down with the tree this fallback replaces.
+        this.setState({ copied: false, copyFailed: true });
       }
     };
     return (
       <section className={styles.root}>
         <ErrBar
           message={i18next.t('shell:errorPage.window')}
+          detail={this.state.copyFailed ? i18next.t('features:fix.copyUnsupported') : undefined}
           onRetry={() => this.setState({ failed: false })}
           extra={
             <Btn size="sm" variant="ghost" icon="copy" onClick={() => void copy()}>

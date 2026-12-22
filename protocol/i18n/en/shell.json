@@ -122,6 +122,7 @@
       "done": "Task “{{title}}” assigned",
       "fail": "Could not assign the task: {{reason}}",
       "timedOut": "Task “{{title}}” may already have been sent, but the background service did not answer in time; check the Tasks page first and assign it again only if it is not there",
+      "lost": "Task “{{title}}” may already have been sent, but the connection to the background service was lost; check the Tasks page first and assign it again only if it is not there",
       "look": "Open Tasks"
     }
   },

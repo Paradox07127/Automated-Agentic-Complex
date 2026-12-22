@@ -73,10 +73,11 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
     if (!Number.isFinite(n)) return setDraft(null);
     put(clamp(snap && !freeInput ? Math.round(n / step) * step : n));
   };
+  const typed = draft === null ? NaN : parse(draft);
+  const cur = Number.isFinite(typed) ? typed : shown;
   const by = (steps: number) => {
     if (disabled) return;
-    const typed = draft === null ? NaN : parse(draft);
-    const from = Number.isFinite(typed) ? typed : (shown ?? (Number.isFinite(min) ? min : 0));
+    const from = cur ?? (Number.isFinite(min) ? min : 0);
     // An off-grid value rounds toward the step's direction, so one step lands on the next grid point that way.
     const k = tidy((from + steps * step) / step);
     put(clamp(snap ? (steps > 0 ? Math.floor(k) : Math.ceil(k)) * step : from + steps * step));
@@ -96,8 +97,8 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
     }
   };
 
-  const atMin = shown != null && shown <= min;
-  const atMax = shown != null && shown >= max;
+  const atMin = cur != null && cur <= min;
+  const atMax = cur != null && cur >= max;
   return (
     <span className={styles.num} data-stub="NumberField">
       <Field

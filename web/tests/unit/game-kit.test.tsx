@@ -188,6 +188,18 @@ describe('NewsBanner', () => {
     expect(go.b).toHaveBeenCalled();
     expect(go.a).not.toHaveBeenCalled();
   });
+
+  it('keeps the item shown by its id when another with the same words and minute is next to it', () => {
+    const go = { a: vi.fn(), b: vi.fn(), c: vi.fn() };
+    const news = (k: keyof typeof go, title: string) => ({ id: k, kind: '公告', title, at: '10:05', go: go[k] });
+    const box = { x: 0, y: 0, width: 300, height: 70 };
+    const { rerender } = render(<NewsBanner box={box} still count={3} items={[news('a', 'done'), news('b', 'done'), news('c', 'other')]} />);
+    act(() => void fireEvent.click(screen.getByRole('button', { name: /下一条|Next/ })));
+    rerender(<NewsBanner box={box} still count={2} items={[news('a', 'done'), news('b', 'done')]} />);
+    act(() => void fireEvent.click(screen.getByRole('button', { name: /done/ })));
+    expect(go.b).toHaveBeenCalled();
+    expect(go.a).not.toHaveBeenCalled();
+  });
 });
 
 describe('ChatLine', () => {

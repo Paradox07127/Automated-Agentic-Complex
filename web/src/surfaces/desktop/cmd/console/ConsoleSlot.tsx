@@ -189,7 +189,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             )}
             {unread.length > 0 && (
               <NewsBanner box={{ width: INNER, height: newsHeight }} still={isStill()}
-                items={unread.map((r) => ({ kind: t('console.news'), title: r.text, at: r.time, go: () => openAnnouncement(r.id) }))}
+                items={unread.map((r) => ({ id: r.id, kind: t('console.news'), title: r.text, at: r.time, go: () => openAnnouncement(r.id) }))}
                 count={unread.length} onReadAll={markAllRead} />
             )}
             <Keys go={go} />

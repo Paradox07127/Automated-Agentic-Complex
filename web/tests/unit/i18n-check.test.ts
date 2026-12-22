@@ -24,4 +24,9 @@ describe('i18n check of the source', () => {
     ].join('\n');
     expect(cjkLiterals('x.tsx', code)).toEqual([[2, '已批准'], [3, '：回执'], [5, '标题'], [5, '好']]);
   });
+
+  it('reads a literal that writes its Chinese or Japanese as Unicode escapes only', () => {
+    expect(cjkLiterals('a.ts', 'const label = "\\u4e2d";')).toEqual([[1, '中']]);
+    expect(cjkLiterals('a.ts', 'const label = `\\u{65e5}`;')).toEqual([[1, '日']]);
+  });
 });

@@ -111,20 +111,25 @@ export function fakeImports(character: () => string, board = false) {
   };
   const motions: Pick<AgenticComplexBridge['character'], 'importMotion' | 'addHerMotion' | 'listImportedMotions' | 'renameMotion' | 'removeMotion' | 'importState' | 'onImport'> = {
     // As if the user picked a .vmd and a BGM and the import took a second.
-    importMotion: () => progressed('motion', '示例舞蹈', 1000, () => {
-      const action = { id: `mmd_sample_${++motionsMade}`, title: '示例舞蹈', durationS: 12.5, hasBgm: true, format: 'vmd', warnings: [] };
-      imported().push({
-        id: action.id, label: action.title, enabled: true, defaultEnabled: true, section: 'idle', trigger: '导入 VMD · 手动播放', durationS: action.durationS, isNew: true, missingReason: null, playable: true,
-        media: { bgm: true, face: false, camera: false },
-      });
-      return { ok: true as const, action };
-    }).catch(busyReply),
+    // As native holds a switch until the import ends, its motion goes to the character it started on.
+    importMotion: () => {
+      const list = imported();
+      return progressed('motion', '示例舞蹈', 1000, () => {
+        const action = { id: `mmd_sample_${++motionsMade}`, title: '示例舞蹈', durationS: 12.5, hasBgm: true, format: 'vmd', warnings: [] };
+        list.push({
+          id: action.id, label: action.title, enabled: true, defaultEnabled: true, section: 'idle', trigger: '导入 VMD · 手动播放', durationS: action.durationS, isNew: true, missingReason: null, playable: true,
+          media: { bgm: true, face: false, camera: false },
+        });
+        return { ok: true as const, action };
+      }).catch(busyReply);
+    },
     addHerMotion: (c, id, title) => {
       if (c !== character()) return Promise.resolve(CHANGED);
-      if (imported().some((a) => a.id === `generated_${id}`)) return Promise.resolve({ ok: false as const, reason: 'already_imported', detail: id });
+      const list = imported();
+      if (list.some((a) => a.id === `generated_${id}`)) return Promise.resolve({ ok: false as const, reason: 'already_imported', detail: id });
       return progressed('motion', title, 600, () => {
         const action = { id: `generated_${id}`, title, durationS: 3, hasBgm: false, format: 'generated', warnings: [] };
-        imported().push({
+        list.push({
           id: action.id, label: title, enabled: true, defaultEnabled: true, section: 'idle', trigger: '生成 · 手动播放', durationS: 3, isNew: true, missingReason: null, playable: true,
           media: { bgm: false, face: false, camera: false },
         });

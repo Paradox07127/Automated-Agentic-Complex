@@ -90,7 +90,7 @@ export function createFakeDesktop(
       character: active ? { id: active.id, name: active.name } : null,
       characters: CHARACTERS.map((c) => ({ id: c.id, name: c.name })),
       screens: [{ id: '1', name: '内建显示器', current: true }, { id: '2', name: 'LG HDR 4K', current: false }],
-      hotkeys: { hk_quick: '⌃Space', hk_ptt: '右 ⌥', hk_look: '⌃⌥L', hk_hide: '⌃⌥H', hk_pass: '⌃⌥P', hk_wheel: '⌃⌥R' },
+      hotkeys: { hk_quick: '⌃⌥Space', hk_ptt: '右⌥', hk_look: '⌃⌥L', hk_hide: '⌃⌥H', hk_pass: '⌃⌥P', hk_wheel: '⌃⌥R' },
       pips: { ...pips, voice: 'on' },
       ...(live && { live: { on: true, scope: query().get('scope') === 'desktop' ? 'desktop' : 'window',
         phase: live === 'review' ? 'review' : live === 'waiting' ? 'waiting' : live === 'acting' ? 'acting' : 'sharing',

@@ -408,24 +408,63 @@ describe('⌘K with a query: what it found, then 直接做', () => {
     expect(opts?.action?.label).toBe('查看');
   });
 
-  it('a failed 问角色 or 派一个任务 offers 重试, which sends the same query again', async () => {
+  // A dropped connection reads offline even after agentd took the request, so a retry must not make it a second one.
+  const firstSendOffline = () => {
     const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
     const failed = new Set<string>();
-    // Each query's first send finds agentd down.
-    const spy = vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) => {
-      if (method !== 'POST' || failed.has(path) || !['/say', '/agent/jobs'].includes(path)) return dispatch(method, path, body);
+    return vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body, headers) => {
+      if (method !== 'POST' || failed.has(path) || !['/say', '/agent/jobs'].includes(path)) return dispatch(method, path, body, headers);
       failed.add(path);
-      return { status: 0, body: null, error: { code: 'offline', detail: 'connection refused by host' } };
+      return { status: 0, body: null, error: { code: 'offline', detail: 'connection reset by host' } };
     });
-    for (const [name, path] of [[/^问.+：周报/, '/say'], [/^派一个任务：周报/, '/agent/jobs']] as const) {
-      cleanup();
-      mount();
-      search('周报');
-      await act(async () => fireEvent.click(await option(name)));
-      await waitFor(() => expect(vi.mocked(pushToast).mock.calls.at(-1)?.[1]?.action?.label).toBe('重试'));
-      await act(async () => vi.mocked(pushToast).mock.calls.at(-1)![1]!.action!.onClick!());
-      await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === path)).toHaveLength(2));
-    }
+  };
+
+  it('a failed 问角色 offers 重试, which sends the same query again under the same Idempotency-Key', async () => {
+    const spy = firstSendOffline();
+    mount();
+    search('周报');
+    await act(async () => fireEvent.click(await option(/^问.+：周报/)));
+    await waitFor(() => expect(vi.mocked(pushToast).mock.calls.at(-1)?.[1]?.action?.label).toBe('重试'));
+    await act(async () => vi.mocked(pushToast).mock.calls.at(-1)![1]!.action!.onClick!());
+    await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/say')).toHaveLength(2));
+    const keys = spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/say').map((c) => c[3]?.['Idempotency-Key']);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  // agentd replays any answer below 500 under its key, so a 重试 after a refusal must ask again under a new one.
+  it('问角色 refused while she switches offers 重试 under a new Idempotency-Key', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    let refused = false;
+    const spy = vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body, headers) => {
+      if (method !== 'POST' || path !== '/say' || refused) return dispatch(method, path, body, headers);
+      refused = true;
+      return { status: 409, body: { error: 'switching' }, error: { code: 'switching', detail: 'switching' } };
+    });
+    mount();
+    search('周报');
+    await act(async () => fireEvent.click(await option(/^问.+：周报/)));
+    await waitFor(() => expect(vi.mocked(pushToast).mock.calls.at(-1)?.[1]?.action?.label).toBe('重试'));
+    await act(async () => vi.mocked(pushToast).mock.calls.at(-1)![1]!.action!.onClick!());
+    await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/say')).toHaveLength(2));
+    const keys = spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/say').map((c) => c[3]?.['Idempotency-Key']);
+    expect(keys[0]).toBeTruthy();
+    expect(keys[1]).toBeTruthy();
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
+  it('派一个任务 that lost its connection offers no 重试: it may have been sent, and the notice opens 任务 to look', async () => {
+    const spy = firstSendOffline();
+    location.hash = '';
+    mount();
+    search('周报');
+    await act(async () => fireEvent.click(await option(/^派一个任务：周报/)));
+    await waitFor(() => expect(vi.mocked(pushToast).mock.calls.at(-1)?.[0]).toBe('任务「周报」可能已经发出，只是和后台服务的连接中断了；请先到「任务」页查看；如果没有，再派一次'));
+    const opts = vi.mocked(pushToast).mock.calls.at(-1)![1]!;
+    expect(opts.action?.label).toBe('去任务页查看');
+    await act(async () => opts.action!.onClick!());
+    await waitFor(() => expect(location.hash).toMatch(/^#\/tasks/));
+    expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/agent/jobs')).toHaveLength(1);
   });
 
   it('a timed-out 问角色 or 派一个任务 offers no 重试: it may have been sent, and the notice opens the page to look', async () => {

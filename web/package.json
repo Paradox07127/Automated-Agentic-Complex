@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "check": "node scripts/i18n.mjs && tsc --noEmit",
+    "check": "node scripts/i18n.mjs && tsc --noEmit && node scripts/check-shared-parts.mjs --strict",
     "build": "vite build",
     "build:docs": "npm --prefix ../docs-site run build",
     "test": "vitest run",

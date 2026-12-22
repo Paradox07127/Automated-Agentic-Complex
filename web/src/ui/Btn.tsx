@@ -131,10 +131,7 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
       onClick={() => {
         if (!inactive) onClick?.();
       }}
-      onKeyDown={(e) => {
-        blockKeys(e);
-        reason.props.onKeyDown?.(e);
-      }}
+      onKeyDown={blockKeys}
       onKeyUp={blockKeys}
     >
       <span className={styles.face} aria-hidden="true">

@@ -38,5 +38,20 @@
  { "file": "src/pages/mmd/Page.module.css", "selector": ".tag", "reason": "Missing form: a small stage notice with an action." },
  { "file": "src/pages/trace/Detail.module.css", "selector": ".ctag", "reason": "Missing form: a cut-corner name tag." },
  { "file": "src/features/approval/ApprovalCard.module.css", "selector": ".card", "reason": "Missing form: a decision card that stays dark in the dark theme, with dangerous, focused and expired states; Paper is white in both themes." },
- { "file": "src/features/fix/LookPanel.module.css", "selector": ".panel", "reason": "Missing form: a nested surface-2 sub-panel; Card must not be nested and has another ground." }
+ { "file": "src/features/fix/LookPanel.module.css", "selector": ".panel", "reason": "Missing form: a nested surface-2 sub-panel; Card must not be nested and has another ground." },
+ { "file": "src/surfaces/desktop/CardsRoot.module.css", "selector": ".keyCap", "reason": "Missing form: a key's masked end strip (a game sprite in the key's colour, beside the table's go and stand keys); it is a layer of the key, not a key." },
+ { "file": "src/features/help/HelpPanel.module.css", "selector": ".tab[aria-selected='true']", "reason": "Missing form: the help panel's 56 px game tab whose picked tab is a grey raised plate with flared feet; GameTabs and WikiTabs are lower and in other inks." },
+ { "file": "src/features/message/GuideActions.module.css", "selector": ".card", "reason": "Missing form: a 28 px cut-corner action chip in a chat message, dark with a grey line or yellow when primary; Btn has another height, corner and line." },
+ { "file": "src/features/usage/ComponentsLoad.module.css", "selector": ".panel", "reason": "Missing form: a settings-row plate (plate-top ground with the slab rim) that holds a chart; Card and Paper have another ground and no rim." },
+ { "file": "src/features/usage/ComponentsLoad.module.css", "selector": ".seg", "reason": "Missing form: a stacked bar's segment in a part's chart ink; it is a chart mark, not a tab." },
+ { "file": "src/surfaces/desktop/DeskPanel.module.css", "selector": ".panel", "reason": "Missing form: a desk HUD card beside the character (a see-through hud-band gradient, the card shadow, a text shadow) over any desktop; Card and Paper are opaque." },
+ { "file": "src/surfaces/desktop/GrantRoot.module.css", "selector": ".root .card", "reason": "Missing form: the desk HUD card as one solid row that follows System Settings' window; Card and Paper have another ground." },
+ { "file": "src/surfaces/desktop/bubble/NoticeStrip.module.css", "selector": ".tag", "reason": "Missing form: a 14 px accent capsule pinned to a notice plate's corner; Pill is 17 px in the kit yellow." },
+ { "file": "src/surfaces/desktop/bubble/TalkFloat.module.css", "selector": ".tag", "reason": "Missing form: a tag tinted from the bubble's own ink (currentcolor at 16 %); Pill's hues are fixed." },
+ { "file": "src/surfaces/desktop/cards/Info.module.css", "selector": ".card", "reason": "Missing form: a game panel card in the panel unit with a cyan top edge and one rounded corner; Card and Paper do not scale with the panel." },
+ { "file": "src/surfaces/desktop/cards/Info.module.css", "selector": ".tag", "reason": "Missing form: a +N count on the game's dark tag sprite in the panel unit." },
+ { "file": "src/surfaces/desktop/cards/Info.module.css", "selector": ".suitHead", "reason": "Missing form: a grey block with a big suit figure and its count in the panel unit; it is a tile's lead, not a heading." },
+ { "file": "src/surfaces/desktop/cards/Settle.module.css", "selector": ".head", "reason": "Missing form: a scoreboard's column header band in the panel unit with a split rule; SecHead and PanelHead are section heads." },
+ { "file": "src/shell/CommandBar.module.css", "selector": ".top[data-look='stage'] .title", "reason": "Missing form: the character room's top-bar name key under the dossier mark, in the room's ink; SecHead and PanelHead are section heads with a bar or plate." },
+ { "file": "src/guide/Guide.module.css", "selector": ".title", "reason": "Missing form: a guide tour's floating name bar at the top centre with rules at both ends, over a dimmed page; SecHead and PanelHead sit in a page's flow." }
 ]

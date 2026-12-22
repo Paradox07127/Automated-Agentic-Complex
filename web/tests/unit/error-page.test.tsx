@@ -2,6 +2,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from '@tanstack/react-router';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -130,5 +131,24 @@ describe('main window root error', () => {
     state.fail = false;
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     expect(await screen.findByText('主窗口恢复了')).toBeTruthy();
+  });
+
+  it('says in the fallback itself when copying fails, as no toast host is left, and drops 已复制', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    function Shell(): ReactNode {
+      throw new Error('kaboom at root');
+    }
+    render(
+      <RootErrorBoundary>
+        <Shell />
+      </RootErrorBoundary>,
+    );
+    const write = vi.spyOn(window.agenticComplex!.clipboard, 'writeText').mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
+    fireEvent.click(screen.getByRole('button', { name: '复制错误' }));
+    expect(await screen.findByRole('button', { name: '已复制' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '已复制' }));
+    expect((await screen.findByText('当前环境暂不支持复制诊断信息')).closest('[role="alert"]')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '复制错误' })).toBeTruthy();
+    expect(write).toHaveBeenCalledTimes(2);
   });
 });

@@ -65,7 +65,8 @@ const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
 /** `[line, text]` of each string, template piece and JSX text with Chinese or Japanese in a ts/tsx module; comments and regex
  *  literals are not read. */
 export function cjkLiterals(file, code) {
-  if (!CJK.test(code)) return [];
+  // A literal may spell its Chinese or Japanese as \u escapes only; the parsed value has the characters.
+  if (!CJK.test(code) && !/\\u\{?[0-9a-fA-F]/.test(code)) return [];
   const starts = [0, ...[...code.matchAll(/\n/g)].map((m) => m.index + 1)];
   const lineOf = (at) => starts.findLastIndex((s) => s <= at) + 1;
   const out = [];

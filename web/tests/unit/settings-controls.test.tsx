@@ -50,6 +50,19 @@ describe('NumberField', () => {
     expect(onChange).toHaveBeenLastCalledWith(51);
   });
 
+  it('lets + step from a typed number below a saved maximum, since the press keeps focus in the box', () => {
+    const onChange = vi.fn();
+    render(<NumberField label="上下文窗口" value={100} min={0} max={100} onChange={onChange} />);
+    const box = screen.getByRole('spinbutton', { name: '上下文窗口' }) as HTMLInputElement;
+    box.focus();
+    fireEvent.change(box, { target: { value: '50' } });
+    const inc = screen.getByRole('button', { name: '增加上下文窗口' });
+    expect(inc.getAttribute('aria-disabled')).not.toBe('true');
+    fireEvent.mouseDown(inc);
+    fireEvent.click(inc);
+    expect(onChange).toHaveBeenLastCalledWith(51);
+  });
+
   it('keeps the plain number in a formatted box while it has focus, so it can be edited again', () => {
     const onChange = vi.fn();
     const k = (v: number) => `${v / 1000}k`;

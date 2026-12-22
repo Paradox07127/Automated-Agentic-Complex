@@ -11,6 +11,8 @@ import styles from './NewsBanner.module.css';
 
 /** 横幅里的一条。 */
 export interface NewsItem {
+  /** 来源里的 id；给了就按它认出翻到的那一条，文字和时间相同也不认错 */
+  id?: string;
   /** 种类：提醒、交付、消息 */
   kind: string;
   title: string;
@@ -81,13 +83,13 @@ export function NewsBanner({ box, items, still = false, count, onReadAll }: News
   }, [press]);
   // A new item arrives in front and moves the rest down: the one shown stays, so a click still opens the item aimed at.
   // Callers pass a fresh array on each render; only a change in what the items say moves or restarts the turn.
-  const said = JSON.stringify(items.map((x) => [x.kind, x.title, x.at]));
+  const said = JSON.stringify(items.map((x) => [x.id, x.kind, x.title, x.at]));
   const [seen, setSeen] = useState({ items, said });
   if (said !== seen.said) {
     setSeen({ items, said });
     const v = showing(i);
     const was = seen.items[((v % seen.items.length) + seen.items.length) % seen.items.length];
-    const j = was ? items.findIndex((x) => x.kind === was.kind && x.title === was.title && x.at === was.at) : -1;
+    const j = !was ? -1 : was.id != null ? items.findIndex((x) => x.id === was.id) : items.findIndex((x) => x.kind === was.kind && x.title === was.title && x.at === was.at);
     if (j >= 0) setI(j);
   }
   const n = Math.max(items.length, 1);
