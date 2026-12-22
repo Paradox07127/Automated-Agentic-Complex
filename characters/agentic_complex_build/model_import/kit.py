@@ -4,13 +4,15 @@ A kind borrows the draws of one of that character's meshes; the model's textures
 _BaseMap in the game's brightness, _MetallicGlossMap (red metal, green occlusion, blue smoothness, alpha the ramp row; on hair
 green masks the highlight) and flat stand-ins for the maps only the game's artists paint."""
 from dataclasses import dataclass, field
+import hashlib
 import re
+import weakref
 
 import numpy as np
 
 from ..outfit_compose import TextureBlob
 from . import cutout
-from .images import halved
+from .images import halved, stored
 from .parts import KINDS, areas, base_color, sampled, settled, shone, skin_likeness
 
 # The name part of the borrowed mesh of each kind.
@@ -31,6 +33,8 @@ NEUTRAL = {'face': {'_SDFLightmap': ((128, 128, 128, 128), False), '_SDFMask': (
 PAINTED = {**{name: ((255, 255, 255, 255), False) for name in ('_OutlineMask', '_HairBrowMask', '_ClearCoatMask')}, '_EmissionMap': ((0, 0, 0, 255), True)}
 # How far a hair's texture coordinates may stray from its strands before the strand lines would run across them.
 ALONG_STRANDS = .8
+# The textures in use, by what they were made of.
+MADE = weakref.WeakValueDictionary()
 
 
 @dataclass
@@ -66,17 +70,18 @@ def borrowed(source):
 
 def texture(pixels, color, holes=None):
     """The TextureBlob of (height, width, 3 or 4) pixels from 0 to 255, stored bottom row first as Unity does, with its mips. holes: the
-    channel that cuts it out; every mip leaves as much of it standing as the first."""
-    pixels = np.asarray(pixels, np.float32)
+    channel that cuts it out; every mip leaves as much of it standing as the first. The same pixels give the same blob while it is in use."""
+    pixels = np.ascontiguousarray(pixels, np.float32); key = hashlib.sha256(pixels).digest(), pixels.shape, color, holes
+    if (made := MADE.get(key)) is not None:return made
     if pixels.shape[2] == 3:pixels = np.concatenate([pixels, np.full((*pixels.shape[:2], 1), 255, np.float32)], -1)
-    level, raw, mips = pixels[::-1], b'', []; share = None if holes is None else (level[..., holes] >= cutout.HALF).mean()
+    level, levels = pixels[::-1], []; share = None if holes is None else (level[..., holes] >= cutout.HALF).mean()
     while True:
-        h, w = level.shape[:2]; data = np.rint((level if holes is None or not mips else cutout.covered(level, holes, share)).clip(0, 255)).astype(np.uint8).tobytes()
-        mips.append(dict(level=len(mips), width=w, height=h, offset=len(raw), size=len(data))); raw += data
-        if h == w == 1:break
+        levels.append(np.rint((level if holes is None or not levels else cutout.covered(level, holes, share)).clip(0, 255)).astype(np.uint8))
+        if level.shape[0] == level.shape[1] == 1:break
         level = halved(level)
-    h, w = pixels.shape[:2]
-    return TextureBlob(raw, w, h, 'R8G8B8A8_SRGB' if color else 'R8G8B8A8_UNORM', mips)
+    # cutout.write moves the alpha of cloth that cuts itself, which it can only do to plain pixels, and stores it compressed.
+    raw, lies = stored(levels, color, color and holes is not None)
+    made = MADE[key] = TextureBlob(raw, lies['width'], lies['height'], lies['rd_format_name'], lies['mips']); return made
 
 
 def solid(rgba, color=False):return texture(np.tile(np.array(rgba, np.float32), (4, 4, 1)), color)

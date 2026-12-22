@@ -42,7 +42,7 @@ ARCHIVES = (".rar", ".7z", ".lzh", ".tar", ".gz")
 # The most files of a folder looked at to tell what it holds.
 MAX_NAMES = 4096
 # The importer's codes about a picture; their detail names it.
-TEXTURE = ("image", "image_format", "external_image")
+TEXTURE = ("image", "image_format", "external_image", "images_too_large")
 # What a reader raises for a file it cannot make sense of.
 BAD_FILE = (ValueError, LookupError, TypeError, AttributeError, ArithmeticError)
 # Names Windows keeps for devices, which no directory can have.

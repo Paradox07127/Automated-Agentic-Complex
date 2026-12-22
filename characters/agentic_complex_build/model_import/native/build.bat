@@ -1,5 +1,5 @@
 @echo off
-rem Builds the image decoder library images.py loads to %1 (a .dll path) with the Visual Studio
+rem Builds the image library images.py loads to %1 (a .dll path) with the Visual Studio
 rem x64 C tools, the CRT linked in, upstream code with its warnings off; its objects go to a scratch directory under %TEMP%.
 setlocal
 if "%~1"=="" (echo usage: build.bat ^<output.dll^> & exit /b 1)
@@ -20,7 +20,7 @@ set "VSCMD_START_DIR=%WORK%"
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 (echo build.bat: vcvars64.bat failed & rmdir /s /q "%WORK%" & exit /b 1)
 pushd "%WORK%"
-cl /nologo /LD /O2 /MT /W0 "%SRC%image.c" /Fe:image-decode.dll
+cl /nologo /LD /O2 /MT /W0 /DNDEBUG "%SRC%image.c" "%SRC%bc7enc.c" /Fe:image-decode.dll
 set "CODE=%errorlevel%"
 popd
 if "%CODE%"=="0" copy /y "%WORK%\image-decode.dll" "%OUT%" >nul || set "CODE=1"

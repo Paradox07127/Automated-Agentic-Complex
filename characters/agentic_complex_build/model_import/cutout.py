@@ -4,7 +4,7 @@ import struct
 import numpy as np
 
 from .. import outfit_compose
-from .images import halved
+from .images import halved, stored
 from .model import bad_model
 
 # The least alpha that is kept in the textures the kit makes: what 0.5, the game's own threshold, is of 255.
@@ -82,6 +82,7 @@ def testable(state):
 def write(work, model, drawn):
     """Add their masks to the draws of the package copy `work`; drawn: (kit part, its mesh, the index file of its draws) each."""
     for part, name, block in drawn:
+        packed = {}
         def mine(d):return d['mesh'] == name and d['indices']['file'] == block
         draws = [(i, d) for i, d in enumerate(work.source['draws']) if mine(d)]
         if part.kind == 'overlay':
@@ -94,21 +95,25 @@ def write(work, model, drawn):
         holes = None if part.kind == 'glass' else alpha(model.materials[part.material])
         if holes is None:continue
         depth = next(d for _, d in draws if d['pass_name'] == 'PreGBuffer'); clipped = part.kind == 'cut' and depth['queue'] == CLIPPED
-        if clipped and (least := threshold(work, depth)) != HALF:
+        if part.kind == 'cut':
+            least = threshold(work, depth) if clipped else HALF
             for d in [d for _, d in draws]+[g for p in work.graph['passes'] for g in p.get('geometry', []) if mine(g)]:
                 for r in d['resources']:
                     if '_BaseMap' not in r['names']:continue
-                    pixels = np.frombuffer(work.read_blob(r), np.uint8).reshape(-1, 4).copy(); pixels[:, 3] = moved(pixels[:, 3], HALF, least)
-                    r.update(work.put(pixels.tobytes(), outfit_compose.texture_entry(name, r), r))
+                    if r['file'] not in packed:
+                        pixels = np.frombuffer(work.read_blob(r), np.uint8).reshape(-1, 4).copy()
+                        if least != HALF:pixels[:, 3] = moved(pixels[:, 3], HALF, least)
+                        raw, row = stored([pixels[m['offset']//4:][:m['width']*m['height']].reshape(m['height'], m['width'], 4) for m in r['texture']['mips']], True)
+                        packed[r['file']] = work.put(raw, outfit_compose.texture_entry(name, r), r), row
+                    kept, row = packed[r['file']]; r.update(kept, texture=dict(r['texture'], **row))
         def masked(d):return any('_HairBrowMask' in r['names'] for r in d['resources'])
         own = clipped or masked(depth); left = {}
         for i, d in draws:
             # A draw that only colours what the depth pass left is cut with it.
             if not (masked(d) or own and (d is depth or d['native_state']['fields']['zTest'] == 3)):left[i] = d
         if not left:continue
-        h, w = holes.shape; raw = np.repeat(np.where(thickened(holes >= HALF), 255, 0).astype(np.uint8)[::-1, :, None], 4, -1).tobytes()
-        record = dict(work.put(raw, outfit_compose.entries(name)+'.cutout.tex'), channel=3, threshold=.5,
-                      texture=dict(width=w, height=h, rd_format_name='R8G8B8A8_UNORM', mip_count=1, mips=[dict(level=0, width=w, height=h, offset=0, size=len(raw))]))
+        raw, lies = stored([np.repeat(np.where(thickened(holes >= HALF), 255, 0).astype(np.uint8)[::-1, :, None], 4, -1)], False)
+        record = dict(work.put(raw, outfit_compose.entries(name)+'.cutout.tex'), channel=3, threshold=.5, texture=lies)
         # A frame may replace a draw's state.
         for row in [*left.values(), *(o for o in work.graph['frame_inputs']['state_overrides'] if o['draw_index'] in left)]:row['native_state'] = testable(row['native_state'])
         for d in left.values():d['cutout'] = record

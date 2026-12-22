@@ -5,25 +5,80 @@
 #endif
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
+#define STBI_ONLY_TGA
+#define STBI_ONLY_BMP
 #define STBI_NO_STDIO
 #define STBI_MAX_DIMENSIONS 16384
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #include "stb_image.h"
+#include "bc7enc.h"
 
+/* The size of a picture, read from its header alone; 0 for one that is no picture or over STBI_MAX_DIMENSIONS. */
 EXPORT int image_info(const unsigned char *data, int size, int *width, int *height) {
     int channels;
-    return stbi_info_from_memory(data, size, width, height, &channels);
+    return stbi_info_from_memory(data, size, width, height, &channels) && *width > 0 && *height > 0 && *width <= STBI_MAX_DIMENSIONS &&
+           *height <= STBI_MAX_DIMENSIONS;
 }
 
-/* Writes width * height * 4 bytes of RGBA, as image_info gave them, to out. */
-EXPORT int image_rgba(const unsigned char *data, int size, unsigned char *out, int capacity) {
+/* Whether a plain TGA file ends before its pixels do: stb_image leaves the missing ones uninitialized. */
+static int cut_short(const unsigned char *d, int size) {
+    if (size < 18 || d[1] || (d[2] != 2 && d[2] != 3)) return 0;
+    return 18 + d[0] + (long long)(d[12] | d[13] << 8) * (d[14] | d[15] << 8) * ((d[16] + 7) / 8) > size;
+}
+
+/* Writes the picture as RGBA to out, each side halved `halvings` times: a pixel is the mean of the square it stands for, and what
+   does not fill a last square is left out. capacity: the bytes of out. */
+EXPORT int image_rgba(const unsigned char *data, int size, unsigned char *out, int capacity, int halvings) {
     int width, height, channels, ok = 0;
-    unsigned char *pixels = stbi_load_from_memory(data, size, &width, &height, &channels, 4);
-    if (pixels && (long long)width * height * 4 == capacity) {
-        memcpy(out, pixels, (size_t)capacity);
+    unsigned char *pixels = cut_short(data, size) ? NULL : stbi_load_from_memory(data, size, &width, &height, &channels, 0);
+    if (!pixels) return 0;
+    int w = width >> halvings, h = height >> halvings;
+    w = w ? w : 1;
+    h = h ? h : 1;
+    if ((long long)w * h * 4 == capacity) {
+        int across = width >> halvings ? 1 << halvings : width, down = height >> halvings ? 1 << halvings : height, grey = channels < 3;
+        unsigned area = (unsigned)across * down;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++, out += 4) {
+                unsigned sum[4] = {0, 0, 0, 0};
+                for (int j = 0; j < down; j++) {
+                    const unsigned char *p = pixels + ((size_t)(y * down + j) * width + x * across) * channels;
+                    for (int i = 0; i < across; i++, p += channels)
+                        for (int c = 0; c < channels; c++) sum[c] += p[c];
+                }
+                for (int c = 0; c < channels; c++) sum[c] = (sum[c] + area / 2) / area;
+                out[0] = (unsigned char)sum[0];
+                out[1] = (unsigned char)sum[grey ? 0 : 1];
+                out[2] = (unsigned char)sum[grey ? 0 : 2];
+                out[3] = channels % 2 ? 255 : (unsigned char)sum[channels - 1];
+            }
         ok = 1;
     }
     stbi_image_free(pixels);
     return ok;
+}
+
+/* Call once before image_bc7. */
+EXPORT void image_bc7_init(void) { bc7enc_compress_block_init(); }
+
+/* Writes rows first to last - 1 of the 4 by 4 blocks of an RGBA picture as BC7 to out; the picture's last row and column fill up the
+   blocks that reach past it. */
+EXPORT void image_bc7(const unsigned char *rgba, int width, int height, int first, int last, unsigned char *out) {
+    bc7enc_compress_block_params params = {0};
+    params.m_max_partitions_mode = BC7ENC_MAX_PARTITIONS1;
+    params.m_try_least_squares = params.m_mode_partition_estimation_filterbank = BC7ENC_TRUE;
+    params.m_use_mode5_for_alpha = params.m_use_mode7_for_alpha = BC7ENC_TRUE;
+    for (int c = 0; c < 4; c++) params.m_weights[c] = 1;
+    for (int j = first; j < last; j++)
+        for (int i = 0; i < (width + 3) / 4; i++, out += BC7ENC_BLOCK_SIZE) {
+            unsigned char block[64];
+            for (int k = 0; k < 16; k++) {
+                int x = i * 4 + k % 4, y = j * 4 + k / 4;
+                x = x < width ? x : width - 1;
+                y = y < height ? y : height - 1;
+                memcpy(block + k * 4, rgba + ((size_t)y * width + x) * 4, 4);
+            }
+            bc7enc_compress_block(out, block, &params);
+        }
 }

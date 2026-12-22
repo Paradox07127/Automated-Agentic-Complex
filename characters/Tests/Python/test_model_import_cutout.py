@@ -7,7 +7,8 @@ import unittest
 import numpy as np
 
 import test_model_import as vrm_box
-from agentic_complex_build.model_import import build, cutout, kit, parts, skeleton
+from agentic_complex_build import texture_mips
+from agentic_complex_build.model_import import build, cutout, images, kit, parts, skeleton
 
 
 def picture(alpha, rgb=(40, 60, 160)):
@@ -83,6 +84,11 @@ class ModelCutout(unittest.TestCase):
         """cutout.write over parts of one kind that share a mesh, part k drawn from index file str(k)."""
         model = self.model(); base = model.materials[1]; work = package(draws, shadows); model.materials = []
         for k, mask in enumerate(masks):model.materials.append(parts.replace(base, alpha='opaque' if mask is None else 'mask', color=picture(np.zeros((4, 4)) if mask is None else mask)))
+        if kind == 'cut':
+            for d in draws:
+                for r in d['resources']:
+                    if r['names'] != ['_BaseMap']:continue
+                    raw, lies = images.stored([picture(np.zeros((4, 4)) if (m := masks[int(d['indices']['file'])]) is None else m)[::-1]], True, True); work.stored[r['file']] = raw; r['texture'] = dict(r['texture'], **lies)
         cutout.write(work, model, [(kit.Part(kind+str(k), kind, k), 'outfit:model/m', str(k)) for k in range(len(masks))]); return work
 
     def test_each_part_of_a_shared_mesh_gets_its_own_mask(self):
@@ -100,6 +106,11 @@ class ModelCutout(unittest.TestCase):
             c = d['cutout']; mask = np.frombuffer(work.stored[c['file']], np.uint8).reshape(8, 8, 4)[..., c['channel']]/255 >= c['threshold']; np.testing.assert_array_equal(mask, (left, right)[int(d['indices']['file'])] > 0)
         # Cloth that clips itself leaves its outline to cut; hair cuts both by its own mask.
         self.assertEqual(cut(self.write('cut', draws(True), (left, None, None))), [('0', 'CharacterOutline')])
+        # Its colour is stored compressed, its alpha about the game's own threshold.
+        hole = np.where(np.arange(96)[None] < 50, 100, 156)*np.ones((96, 1), int); work = self.write('cut', [draw(mesh, '0', 'PreGBuffer', cutout.CLIPPED, threshold=.177), draw(mesh, '0', 'CharacterOutline')], (hole,))
+        for d in work.source['draws']:
+            (r, _), kept = d['resources'], hole[::-1] >= cutout.HALF; self.assertEqual(r['texture']['rd_format_name'], 'BC7_SRGB_BLOCK'); raw = work.stored[r['file']]
+            blocks = np.array([texture_mips.bc7_decode(raw[k:k+16]) for k in range(0, len(raw), 16)], np.uint8).reshape(24, 24, 4, 4, 4).transpose(0, 2, 1, 3, 4).reshape(96, 96, 4); np.testing.assert_array_equal(blocks[..., 3]/255 >= .177, kept)
         self.assertEqual(cut(self.write('hair', draws(False, ('_HairBrowMask',)), (left, None, None))), [])
 
     def test_the_back_of_a_sheet_has_no_outline(self):
