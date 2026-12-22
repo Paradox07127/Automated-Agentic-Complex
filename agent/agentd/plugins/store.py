@@ -115,7 +115,7 @@ class UserPlugins:
         saved = saved if isinstance(saved, dict) else {}
         settings = saved["settings"] if isinstance(saved.get("settings"), dict) else {}
         return {"on": saved["on"] if isinstance(saved.get("on"), bool) else True,
-                "settings": _values(found.manifest.settings if found.manifest else [], settings),
+                "settings": _values(found.manifest.settings, settings) if found.manifest else settings,  # kept until it loads again
                 "installed_at": saved["installed_at"] if isinstance(saved.get("installed_at"), str) else None}
 
     def _write(self):

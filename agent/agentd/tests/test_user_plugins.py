@@ -189,6 +189,21 @@ class StoreTest(Scratch):
         self.assertEqual(state[ID]["settings"], {"target": "en"})
         self.assertEqual(self.store().values(ID), {"target": "en"})
 
+    def test_a_plug_in_that_does_not_load_for_a_while_keeps_its_saved_settings(self):
+        root = self.tmp / "state" / "plugins"
+        store = self.store()
+        store.confirm(store.stage(package(self.tmp / "src"))["token"])
+        store.confirm(store.stage(package(self.tmp / "other", changed(id="bob.other")))["token"])
+        store.set(ID, on=False, settings={"target": "en"})
+        (root / ID / "plugin.json").write_text("{", encoding="utf-8")
+        broken = self.store()
+        broken.set("bob.other", on=False)
+        state = json.loads((root / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual((state[ID]["on"], state[ID]["settings"]), (False, {"target": "en"}))
+        package(root / ID)
+        entry = self.store().entry(ID)
+        self.assertEqual((entry["on"], entry["settings"][0]["value"]), (False, "en"))
+
     def test_on_needs_the_switch_and_every_prerequisite(self):
         store = self.store()
         store.confirm(store.stage(package(self.tmp / "src"))["token"])
