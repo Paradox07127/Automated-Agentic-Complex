@@ -248,3 +248,22 @@ test('preserveChannel is called after a successful download (for both restartNow
   await fail.updater.check(false);
   assert.deepEqual(preserved, []);
 });
+
+test('a downloaded older 稳定版 offers 重启 and 以后 without promising the next launch; 重启 applies and quits', async () => {
+  const OLDER = { TargetFullRelease: { Version: '0.2.9' }, IsDowngrade: true } as UpdateInfo;
+  const asked = '较旧的版本 0.2.9 已下载完成';
+  const question = `ask ${asked} (选择「重启」将退出并安装 0.2.9。选择「以后」可以之后点「立即检查」再决定。) [重启/以后]`;
+  const later = harness({ found: OLDER, packed: 'osx-arm64-beta', answers: { '稳定版最新版本为 0.2.9（低于当前版本）': 0 } });
+  await later.updater.check(true);
+  assert.deepEqual(later.calls.filter((c) => c.startsWith('ask') || c.startsWith('download') || c.startsWith('apply') || c === 'quit'), [
+    'ask 稳定版最新版本为 0.2.9（低于当前版本） (当前运行的是开发版。点击「下载」将切换回稳定版并降级至 0.2.9。旧版本可能读不了这个版本写下的数据；之后想回到开发版，需要重新安装开发版。) [下载/稍后提醒]',
+    'download 0.2.9', question]);
+  // 以后, then 检查更新: the same question again, without a second download.
+  later.calls.length = 0;
+  await later.updater.check(true);
+  assert.deepEqual(later.calls.filter((c) => c.startsWith('ask') || c.startsWith('download')), [question]);
+
+  const restart = harness({ found: OLDER, packed: 'osx-arm64-beta', answers: { '稳定版最新版本为 0.2.9（低于当前版本）': 0, [asked]: 0 } });
+  await restart.updater.check(true);
+  assert.deepEqual(restart.calls.slice(-3), [question, 'apply 0.2.9', 'quit']);
+});

@@ -163,10 +163,12 @@ export class Updater {
       this.o.log(`update ${version} downloaded`);
     }
     if (this.stopped) return;
+    // velopackStartup applies only a newer version, so an older one is never left for the next launch.
     if (await this.o.ask(
-      i18n.t('appMain:updater.downloaded', { version }),
-      i18n.t('appMain:updater.downloadedDetail'),
-      [i18n.t('appMain:updater.restartNow'), i18n.t('appMain:updater.nextLaunch')],
+      i18n.t(older ? 'appMain:updater.olderDownloaded' : 'appMain:updater.downloaded', { version }),
+      i18n.t(older ? 'appMain:updater.olderDownloadedDetail' : 'appMain:updater.downloadedDetail', { version }),
+      older ? [i18n.t('appMain:updater.restart'), i18n.t('appMain:updater.notNow')]
+        : [i18n.t('appMain:updater.restartNow'), i18n.t('appMain:updater.nextLaunch')],
     ) !== 0 || this.stopped) return;
     if (moved()) return this.run();
     try {
