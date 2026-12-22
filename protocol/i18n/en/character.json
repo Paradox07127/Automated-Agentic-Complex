@@ -1010,6 +1010,8 @@
       "soft_body": "Soft bodies",
       "ik": "Extra IK",
       "aim_constraint": "Aim constraints",
+      "stiff_hair": "Hair that stays still: the file has no bones for it, and which part should move is unclear",
+      "stiff_cloth": "A skirt that stays still: the file has no bones for it, and which part should move is unclear",
       "primitive": "Lines and points",
       "image_format": "Unreadable textures",
       "height": "Original height in meters; resized to a person’s height"
