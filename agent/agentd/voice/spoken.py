@@ -39,9 +39,11 @@ _MARKDOWN = re.compile(r"[*`#]+")
 _SYMBOL = re.compile(r"[♠♥♣♦]|([★☆])\1*")
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF☀-➿️‍]")
 _CURRENCY = re.compile(r"([$¥￥€£])\s?(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(元?)")
-# 1990s, '90s, the 90s, 90s music; a bare 30s is seconds
-_DECADE = re.compile(r"(?<![A-Za-z0-9.])['’]?(\d{3}0|(?<=['’])\d0|(?<=\b[Tt]he )\d0"
-                     r"|\d0(?=s ?(?:music|songs?|的?(?:歌|音乐)|の(?:音楽|曲|歌))))s(?![A-Za-z])")
+# 1990s, '90s, the 90s, 90s music; a bare 30s, or the 30s timeout, is seconds
+_DECADE = re.compile(r"(?<![A-Za-z0-9.])['’]?(\d{3}0|(?<=['’])\d0"
+                     r"|(?<=\b[Tt]he )\d0(?!s ?(?i:timeout|delay|wait|timer|interval|countdown|超时|延迟|等待|倒计时))"
+                     r"|\d0(?=s ?(?:(?i:music|songs?|(?:rock|pop(?![- ]?up)|jazz|style|fashion)(?![a-z]))"
+                     r"|的?(?:歌|音乐|摇滚|流行|风格)|の(?:音楽|曲|歌))))s(?![A-Za-z])")
 _UNIT = re.compile(r"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)\s?(" + "|".join(sorted(UNITS, key=len, reverse=True))
                    + r")(?![A-Za-z])")
 _FILE = re.compile(r"([A-Za-z0-9_-]+)\.(?:json|ya?ml|toml|md|txt|py|js|ts|swift|csv|log|html|css|sh)(?![A-Za-z0-9])")

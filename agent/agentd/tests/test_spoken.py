@@ -40,6 +40,20 @@ class SpokenZhTest(unittest.TestCase):
             self.assertEqual(shaper("the 30s and the 1930s"), "the 30年代 and the 1930年代")
             self.assertEqual(shaper("80s music"), "80年代 music")
 
+    def test_a_decade_named_by_its_style_and_seconds_named_by_a_timeout(self):
+        from voice.spoken import spoken_breeze
+        for shaper in (spoken_zh, spoken_breeze):
+            self.assertEqual(shaper("90s rock"), "90年代 rock")
+            self.assertEqual(shaper("90s Music"), "90年代 Music")
+            self.assertEqual(shaper("90s musicians"), "90年代 musicians")
+            self.assertEqual(shaper("90s的风格"), "90年代的风格")
+            self.assertEqual(shaper("the 30s timeout"), "the 30秒 timeout")
+            self.assertEqual(shaper("the 30s 超时"), "the 30秒 超时")
+            self.assertEqual(shaper("the 30s jazz"), "the 30年代 jazz")
+            self.assertEqual(shaper("等 90s popup 关掉"), "等 90秒 popup 关掉")
+            self.assertIn("30秒", shaper("等 30s pop-up 关掉"))
+            self.assertEqual(shaper("30s pop up"), "30秒 pop up")
+
 
 class SpokenBreezeTest(unittest.TestCase):
     def test_inline_sounds_pass_unchanged(self):
