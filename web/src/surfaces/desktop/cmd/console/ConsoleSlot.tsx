@@ -47,7 +47,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const [switching, setSwitching] = useState(false);
   const [asking, setAsking] = useState(false);
   const cancelQuit = useCallback(() => setAsking(false), []);
-  const [demo] = useState(consoleDemo);
+  const [demo] = useState(() => (import.meta.env.MODE !== 'app' ? consoleDemo() : {}));
   const [runtime] = useRuntimeSnapshot();
   const plugins = usePlugins();
   const recent = useRecent();

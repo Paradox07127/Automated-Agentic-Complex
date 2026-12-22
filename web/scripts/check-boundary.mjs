@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 /** Whether a module (path from the web root, `src/…`) is demo code. */
 export function inside(rel) {
   return (
-    /^src\/(mock|bridge\/fake)\//.test(rel) || /\.demos\.tsx?$/.test(rel) || /^src\/pages\/[^/]+\/demos\.ts$/.test(rel)
+    /^src\/(mock|bridge\/fake)\//.test(rel) || /\.demos\.tsx?$/.test(rel) || /^src\/(.+\/)?demos\.ts$/.test(rel)
   );
 }
 
@@ -16,6 +16,7 @@ export function inside(rel) {
 const EXCEPTIONS = [
   ['src/bridge/index.ts', './fake', 'the fake bridge type, the MODE === test import and the import guarded by MODE !== app'],
   ['src/shell/registry.ts', '../pages/*/demos.ts', 'the page presets glob sits behind MODE !== app'],
+  ['src/surfaces/desktop/cmd/console/ConsoleSlot.tsx', './demos', 'the menu bar presets are read behind MODE !== app'],
 ];
 
 const CODE = /\.(ts|tsx|js|jsx|mjs|mts)$/;
