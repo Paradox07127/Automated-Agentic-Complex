@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopAnchor, DesktopCommand, DesktopState, AgenticComplexBridge, PointerState, StackPayload, StreamEvent } from '../../src/bridge/protocol';
+import type { AvatarStats } from '../../src/bridge/avatar';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import { stubMatchMedia } from './mediaStub';
@@ -95,6 +96,8 @@ function mountChip() {
   let cards: ((p: StackPayload) => void) | null = null;
   const feed = vi.spyOn(bridge.feed, 'subscribe').mockImplementation(() => () => {});
   vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => ((cards = cb), () => {}));
+  const stats = new Set<(s: AvatarStats) => void>();
+  vi.spyOn(bridge.avatar, 'onStats').mockImplementation((cb) => (stats.add(cb), () => void stats.delete(cb)));
   const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue(undefined);
   const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
   let renders = 0;
@@ -109,6 +112,8 @@ function mountChip() {
     feed,
     renders: () => renders,
     anchor: (a: DesktopAnchor) => flush(async () => onAnchor?.(a)),
+    statsReaders: () => stats.size,
+    stats: (gpuLoad: AvatarStats['gpuLoad']) => flush(async () => stats.forEach((cb) => cb({ fps: 60, frameMs: 16, cpuPercent: 5, gpuLoad }))),
     cards: (list: StackPayload['cards']) => flush(async () => cards?.({ now: NOW, cards: list, history: [] })),
     pointer: (p: PointerState) => flush(async () => onPointer?.(p)),
     push: (raw: unknown, s: Partial<DesktopState> = {}, a: DesktopAnchor = ANCHOR) =>
@@ -166,6 +171,20 @@ describe('the status column page', () => {
     await c.push({ offline: true }, {}, { ...ANCHOR, toHead: { dx: 220, dy: -36 } });
     expect(mark()?.hasAttribute('data-mirror')).toBe(true);
     expect(document.querySelector('[data-surface-root="chip"]')?.getAttribute('data-tip')).toBe('left');
+  });
+
+  it('reads her GPU load only while the column is drawn: docked or under her open buttons, nothing is read', async () => {
+    const c = mountChip();
+    await c.push(presenceOf());
+    expect(c.statsReaders()).toBe(1);
+    await c.stats('background');
+    expect(items()).toEqual(['mood', 'load']);
+    await c.push(presenceOf(), {}, { ...ANCHOR, state: 'docked', docked: 'hidden' });
+    expect(c.statsReaders()).toBe(0);
+    await c.push(presenceOf(), { dock: { open: true, side: 'right', compact: false } });
+    expect(c.statsReaders()).toBe(0);
+    await c.push(presenceOf());
+    expect(c.statsReaders()).toBe(1);
   });
 
   it('keeps a ritual whose claim failed', async () => {

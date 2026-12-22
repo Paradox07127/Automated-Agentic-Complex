@@ -111,8 +111,10 @@ export function ChipRoot() {
     const t = setTimeout(() => setLooked(null), LOOK_MS);
     return () => clearTimeout(t);
   }, [looked]);
+  const shown = !anchor.docked && !state?.dock.open;
   const [gpuLoad, setGpuLoad] = useState<AvatarStats['gpuLoad']>(null);
-  useEffect(() => getBridge().avatar.onStats((s) => setGpuLoad(s.gpuLoad)), []);
+  // Native pushes the stats every second while anyone listens; only the drawn column shows them.
+  useEffect(() => (shown ? getBridge().avatar.onStats((s) => setGpuLoad(s.gpuLoad)) : undefined), [shown]);
 
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
   const received = useMemo(() => Date.now(), [presence]);
@@ -243,7 +245,6 @@ export function ChipRoot() {
     }
   };
 
-  const shown = !anchor.docked && !state?.dock.open;
   const tipSide = anchor.tipSide;
   const mirror = tipSide === 'left';
   const primaries = column.primary.map(primary);
