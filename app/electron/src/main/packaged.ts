@@ -2,7 +2,7 @@
 // the seed character library. An app without distribution.json (Electron from the repo) prepares nothing.
 import { spawn } from 'node:child_process';
 import {
-  chmodSync, closeSync, constants, copyFileSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeSync,
+  chmodSync, constants, copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync,
 } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
 import { i18n } from '../common/i18n.ts';
@@ -10,7 +10,7 @@ import { componentStoreDir, ConfigError, IDS, parseConfig } from '../common/conf
 import { current } from '../common/settings.ts';
 import { type Composition, prepareComponents, setComposition } from './components.ts';
 import { readCatalog } from './config.ts';
-import { writeAtomic } from './files.ts';
+import { renameRetrying, writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
 import { configText } from './config-store.ts';
 import { packagedAppDir, pythonFlags } from './platform/index.ts';
@@ -56,35 +56,18 @@ export function packagedConfigPath(resources: string, supportBase: string): stri
 }
 
 export interface PackagedPorts {
-  /** Runs `file` to its exit, stdin closed: stdout and stderr appended to `log` when given, else stdout dropped and stderr returned. */
-  run(file: string, args: string[], log?: string): Promise<{ status: number | null; stderr: string }>;
+  /** Runs `file` to its exit, stdin closed: stdout dropped and stderr returned. */
+  run(file: string, args: string[]): Promise<{ status: number | null; stderr: string }>;
 }
 
 export const nodePorts: PackagedPorts = {
-  run(file, args, log) {
+  run(file, args) {
     return new Promise((resolve, reject) => {
-      const fd = log === undefined ? null : openSync(log, 'a');
-      let settled = false;
-      const settle = (done: () => void) => {
-        if (settled) return;
-        settled = true;
-        if (fd !== null) closeSync(fd);
-        done();
-      };
-      let child;
-      try {
-        child = spawn(file, args, { windowsHide: true, stdio: ['ignore', 'pipe', fd ?? 'pipe'] });
-      } catch (e) {
-        settle(() => reject(e));
-        return;
-      }
+      const child = spawn(file, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
       let stderr = '';
-      child.stdout!.on('data', (chunk: Buffer) => {
-        if (fd !== null) writeSync(fd, chunk);
-      });
-      child.stderr?.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
-      child.on('error', (e) => settle(() => reject(e)));
-      child.on('close', (status) => settle(() => resolve({ status, stderr })));
+      child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
+      child.on('error', reject);
+      child.on('close', (status) => resolve({ status, stderr }));
     });
   },
 };
@@ -259,7 +242,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
         if (problem !== null) throw new ConfigError(problem);
         mkdirSync(dirname(library), { recursive: true });
         try {
-          renameSync(stage, library);
+          renameRetrying(stage, library);
         } catch (e) {
           if (!existsSync(library)) throw e;
         }

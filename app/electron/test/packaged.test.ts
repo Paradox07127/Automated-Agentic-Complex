@@ -1,6 +1,8 @@
 // A launch from the app bundle: distribution.json,
 // the components, config.json in the support dir and the seed library; the character tools are a fake `run` port.
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, readFileSync, renameSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
@@ -87,6 +89,22 @@ test('a packaged launch without its web-ui fails with the reason before config.j
     assert.equal(existsSync(join(app.support, 'config.json')), false, os);
   }
 });
+
+test('the first launch gets its library while another process still holds a file of it, as a virus scanner does',
+  { skip: posixModes && 'only Windows refuses to rename a directory with an open file' }, async (t) => {
+    const app = packagedApp(temp(t)), tools = fakeTools();
+    const launch = await preparePackaged(app.options, { run: async (file, args) => {
+      const done = await tools.ports.run(file, args);
+      if (args.includes('compose')) {
+        const held = join(args[args.indexOf('--output') + 1]!, 'current.json');
+        const scanner = spawn(process.execPath, ['-e', `require('node:fs').openSync(${JSON.stringify(held)}, 'r'); console.log('open'); setTimeout(() => {}, 150)`],
+          { stdio: ['ignore', 'pipe', 'inherit'] });
+        await once(scanner.stdout, 'data');
+      }
+      return done;
+    } });
+    assert.equal(existsSync(String(readJSON(launch!.configPath).character_catalog)), true);
+  });
 
 test('a launch that fails after finding config.json no JSON object leaves it in place; the next launch sets it aside and keeps the library', async (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
