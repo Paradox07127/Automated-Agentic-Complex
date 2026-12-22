@@ -91,6 +91,18 @@ describe('logReport redaction', () => {
     expect(redactLogText('key sk-ant-api03-abcdefghijklmnopqrstuvwxyz')).toBe('key [REDACTED]');
   });
 
+  it('redacts quoted credential fields and whole quoted values', () => {
+    expect(redactLogText('{"api_key": "sk_live_abcdefghij"}')).not.toContain('sk_live_abcdefghij');
+    expect(redactLogText('{"password":"hunter2-very-secret"}')).not.toContain('hunter2');
+    const spaced = redactLogText('password="correct horse battery staple"');
+    for (const word of ['horse', 'battery', 'staple']) expect(spaced).not.toContain(word);
+    const single = redactLogText("{'token': 'abc def'}");
+    expect(single).not.toContain('abc');
+    expect(single).not.toContain('def');
+    expect(redactLogText('{"secret": "a\\"b c"}')).not.toContain('b c');
+    expect(redactLogText('{"model": "gpt-5", "status": "ok"}')).toBe('{"model": "gpt-5", "status": "ok"}');
+  });
+
   it('redacts short Bearer tokens and JWTs with a non-object payload', () => {
     expect(redactLogText('Authorization: Bearer abc123')).toBe('Authorization: Bearer [REDACTED]');
     expect(redactLogText('token eyJhbGciOiJIUzI1NiJ9.e30.ZRrHA1JJJW8opsbCGfG_HACGpVUMN_a9IV7pAx_Zmeo')).toBe('token [REDACTED]');
