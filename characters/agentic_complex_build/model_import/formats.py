@@ -24,9 +24,15 @@ def read(path, member=None):
 def taken(files, member=None):
     """The checked Model of the file `member` of a Source, which must be named when that holds several."""
     if member is None and len(files.models) > 1:raise bad_model('several_models', ', '.join(files.models))
-    member = member or files.models[0]; data = files.file(member); start = data[:1024].lstrip(b'\xef\xbb\xbf \t\r\n')
+    if member is not None and source.folded(member) not in map(source.folded, files.models):raise bad_model('missing_file', member)
+    member = files.models[0] if member is None else member; data = files.file(member); start = data[:1024].lstrip(b'\xef\xbb\xbf \t\r\n')
     if data[:4] == b'PMX ':return pmx.read(files, member)
     if data[:4] == b'glTF' or start.startswith(b'{'):
-        document = glb.document(files, member, data); return vrm.taken(document) if {'VRM', 'VRMC_vrm'} & set(document['json'].get('extensions') or {}) else glb.taken(document, files, member)
+        document = glb.document(files, member, data); extensions = document['json'].get('extensions') or {}
+        if not isinstance(extensions, dict):raise bad_model('glb', 'extensions')
+        if not {'VRM', 'VRMC_vrm'} & set(extensions):return glb.taken(document, files, member)
+        left_out = []
+        with glb.guarded('vrm'):glb.pictures(document, files, member, left_out)
+        model = vrm.taken(document); model.left_out = list(dict.fromkeys([*left_out, *model.left_out])); return model
     if start.startswith((b'Kaydara FBX Binary', b'; FBX')) or b'FBXHeaderExtension' in start:return fbx.read(files, member)
     raise bad_model('motion') if start.startswith(MOTIONS) else bad_model('format', member)

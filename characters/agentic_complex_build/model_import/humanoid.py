@@ -95,15 +95,41 @@ def body(bones, usable, weight):
     parent = [b.parent for b in bones]; found = {}
     for i in np.flatnonzero(usable):found.setdefault(known(bones[i].name), []).append(int(i))
     def score(row):name, (mark, _), slots = row; return required(slots), len(slots), any(re.search(mark, bones[i].name) for i in np.flatnonzero(usable))
-    system, _, slots = max(((name, t, matched(t[1], found, parent)) for name, t in TABLES.items()), key=score)
-    if required(slots) < len(REQUIRED) and required(guess := guessed(bones, parent, usable, weight)) > required(slots):
+    rows = [(name, t, matched(t[1], found, parent)) for name, t in TABLES.items()]; system, _, slots = max(rows, key=score)
+    # A slot its system finds no bone for takes the one bone the other systems name for it.
+    more = {}
+    for name, _, other in rows:
+        if name != system:
+            for slot, b in other.items():more.setdefault(slot, set()).add(b)
+    slots = joined(slots, {slot: b for slot, (b, *rest) in more.items() if not rest}, parent)
+    if required(slots) < len(REQUIRED):
+        guess = guessed(bones, parent, usable, weight)
         if 'leftUpperLeg' in guess and known(bones[guess['leftUpperLeg']].name)[0] == 'right':guess = swapped(guess)
-        for slot, b in slots.items():
-            above = ABOVE[slot]
-            while above is not None and above not in guess:above = ABOVE[above]
-            if slot not in guess and b not in guess.values() and above is not None and guess[above] in ancestors(parent, b):guess[slot] = b
-        system, slots = 'structure', guess
+        if required(guess) > required(slots):
+            for slot, b in slots.items():
+                above = ABOVE[slot]
+                while above is not None and above not in guess:above = ABOVE[above]
+                if slot not in guess and b not in guess.values() and above is not None and guess[above] in ancestors(parent, b):guess[slot] = b
+            system, slots = 'structure', guess
+        elif required(filled := joined(slots, guess, parent)) > required(slots):system, slots = 'structure', filled
     return system, slots, [s for s in REQUIRED if s not in slots]
+
+
+def nearest(slot, slots):
+    """The nearest slot above `slot` that slots has, None without one."""
+    above = ABOVE[slot]
+    while above is not None and above not in slots:above = ABOVE[above]
+    return above
+
+
+def joined(slots, more, parent):
+    """slots with the slots of `more` they lack, each bone of one slot only, below the bone of the slot above it and above those of the slots below it."""
+    out = dict(slots)
+    for slot in ABOVE:
+        if slot in out or (b := more.get(slot)) is None or b in out.values():continue
+        above, below = nearest(slot, out), [out[s] for s in out if nearest(s, {**out, slot: b}) == slot]
+        if (above is None or out[above] in ancestors(parent, b)) and all(b in ancestors(parent, c) for c in below):out[slot] = b
+    return out
 
 
 def guessed(bones, parent, usable, weight):
@@ -186,7 +212,9 @@ def turn(bones, meshes, slots):
 
 def stand(bones, meshes, slots, left_out):
     """Turn her to face +Z and bring a height no person has to HEIGHT; returns her slots, her left at +X."""
-    way = turn(bones, meshes, slots); points = [m.positions[:, 1] for m in meshes]; tall = max(p.max() for p in points)-min(p.min() for p in points); size = 1.
+    way = turn(bones, meshes, slots); extent = [np.ptp(m.positions, axis=0).max() for m in meshes]
+    # A mesh of a hidden prop, shrunk to nothing and with no shape key to grow it, shows nowhere.
+    points = [m.positions[:, 1] for m, e in zip(meshes, extent) if e >= 1e-4*max(extent) or any(len(at) for at, _ in m.morphs.values())]; tall = max(p.max() for p in points)-min(p.min() for p in points); size = 1.
     if tall > 0 and not HEIGHTS[0] <= tall <= HEIGHTS[1]:size = HEIGHT/tall; left_out.append('height:%.3g' % tall)
     for b in bones:b.head = size*(way@b.head)
     for m in meshes:
@@ -201,7 +229,8 @@ def key(name):
 
 def expressions(meshes):
     """Name -> Expression of each shape key, under its standard name where it has one."""
-    names = list(dict.fromkeys(n for m in meshes for n in m.morphs)); by = {}
+    # A shape key that moves nothing stands in no other's way.
+    names = list(dict.fromkeys(n for m in meshes for n, (at, _) in m.morphs.items() if len(at))); by = {}
     for n in names:by.setdefault(key(n), n)
     alone = {standard: standard if standard in names else next((by[w] for w in wanted.split() if w in by), None) for standard, wanted in SHAPES.items()}; called = {n: s for s, n in alone.items() if n is not None}
     made = {called.get(n, n): [n] for n in names}
@@ -217,7 +246,7 @@ def expressions(meshes):
         start += len(m.positions)
     moves = {n: tuple(np.concatenate(v) for v in rows) for n, rows in moves.items()}
     def dense(n):
-        out = np.zeros((start, 3)); at, way = moves.get(n, (np.empty(0, int), np.empty((0, 3)))); out[at] = way; return out
+        out = np.zeros((start, 3)); at, way = moves.get(n, (np.empty(0, int), np.empty((0, 3)))); np.add.at(out, at, way); return out
     lids, vowels = dense('blink'), ('aa', 'ih', 'ou', 'ee', 'oh'); mouth = max((np.linalg.norm(dense(v), axis=1) for v in vowels), key=np.sum); closed, spoken = max((lids*lids).sum(), 1e-12), max(mouth.sum(), 1e-9)
     def blocks(name):
         """pmx.blocks() of a shape key."""

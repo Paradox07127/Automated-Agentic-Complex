@@ -69,10 +69,12 @@ def view(source, data):
 
 
 def picture(files, held, member, uri):
-    """The bytes of an image file: where the document says, else a file of its name, for documents name the places of the author's disk; None
-    without one."""
+    """The bytes of an image file: where the document says, else the one file of its name, in the model's folder before others, for documents name the
+    places of the author's disk; None without one."""
     name = posixpath.basename(uri.replace('\\', '/')); near = [beside(member, n) for n in (uri, unquote(uri), name, 'textures/'+name, unquote(name))]
-    found = next((n for n in near if files.holds(n)), None) or next((own for k, (own, _) in files.files.items() if k.rsplit('/', 1)[-1] == plain(name)), None)
+    if (found := next((n for n in near if files.holds(n)), None)) is None:
+        named = [(k, own) for k, (own, _) in files.files.items() if k.rsplit('/', 1)[-1] in (plain(name), plain(unquote(name)))]; folder = plain(posixpath.dirname(member))
+        mine = [n for n in named if folder and n[0].startswith(folder+'/')]; found = named[0][1] if len(named) == 1 else mine[0][1] if len(mine) == 1 else None
     return None if found is None else once(files, held, found)
 
 
@@ -134,13 +136,13 @@ def bind(source, skins):
     held = {j for skin in skins for j in skin['joints']}
     for i, m in at.items():
         new[i] = m
-        # Only a joint's place counts, so it needs no turn or size.
-        if i in held:new[i] = np.eye(4); new[i][:3, 3] = m[:3, 3]
+        # Only a joint's place counts, so it needs no turn or size; a mesh of its own without a skin keeps them.
+        if i in held and not ('mesh' in doc['nodes'][i] and 'skin' not in doc['nodes'][i]):new[i] = np.eye(4); new[i][:3, 3] = m[:3, 3]
     for i, node in enumerate(doc['nodes']):
         for k in ('translation', 'rotation', 'scale'):node.pop(k, None)
         node['matrix'] = (np.linalg.solve(new[parent[i]], new[i]) if parent[i] >= 0 else new[i]).T.ravel().tolist()
     for skin in skins:
-        rows = np.array(np.broadcast_to(skin.pop('space'), (len(skin['joints']), 4, 4))); rows[:, :3, 3] -= [new[j][:3, 3] for j in skin['joints']]; data = rows.transpose(0, 2, 1).astype('<f4').tobytes()
+        rows = np.linalg.solve([new[j] for j in skin['joints']], np.broadcast_to(skin.pop('space'), (len(skin['joints']), 4, 4))); data = rows.transpose(0, 2, 1).astype('<f4').tobytes()
         doc['accessors'] = [*doc['accessors'], dict(bufferView=view(source, data), componentType=5126, count=len(rows), type='MAT4')]; skin['inverseBindMatrices'] = len(doc['accessors'])-1
 
 
@@ -172,9 +174,12 @@ def model(source, files, member):
     for node, drawn in s.drawn.items():
         mesh = doc['meshes'][doc['nodes'][node]['mesh']]; extras = mesh.get('extras'); names = extras.get('targetNames') or [] if isinstance(extras, dict) else []
         for i in drawn:
-            own = {}
+            own = {}; given = {k: str(names[int(k)]) if int(k) < len(names) else f'{s.meshes[i].name}/{k}' for k in s.meshes[i].morphs}
             for k, moves in s.meshes[i].morphs.items():
-                name = str(names[int(k)]) if int(k) < len(names) else f'{s.meshes[i].name}/{k}'; own[name if name not in own else f'{name}/{k}'] = moves
+                new = name = given[k]
+                # A name given twice gets its number, never a name given to another.
+                while new in own or new != name and new in given.values():new = f'{new}/{k}'
+                own[new] = moves
             s.meshes[i].morphs = own
     meshes = [m for m in s.meshes if len(m.positions)]; weight = np.zeros(len(s.bones))
     if not meshes:raise bad_model('no_mesh')

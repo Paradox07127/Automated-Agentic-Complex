@@ -1,16 +1,18 @@
 """glTF and FBX files put together here, without VRM's fields, through the format detection and the readers to a Model."""
 import base64
+import io
 import json
 from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
 
 from test_model_import import BODY, CLOTH, SKIN, write_vrm
 from agentic_complex_build.model_import import fbx, formats, glb, humanoid, source
-from agentic_complex_build.model_import.model import REQUIRED, Bone
+from agentic_complex_build.model_import.model import REQUIRED, Bone, Mesh
 
 LIMBS = ('UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot')
 # System -> (hips, spine and head; the names of LIMBS, * where the side goes; the sides).
@@ -107,6 +109,26 @@ class Formats(unittest.TestCase):
         self.stands(self.glb(named('unreal'), edit=pose)); straight, posed = self.read(figure()), self.read(figure(40)); self.stands(straight); self.stands(posed)
         np.testing.assert_allclose(posed.meshes[0].positions, straight.meshes[0].positions, atol=1e-5)
 
+    def test_a_prop_on_a_joint_keeps_its_turn_and_size(self):
+        """The left hand is bound turned a quarter about Z and doubled, and holds a box of its own without a skin."""
+        def prop(doc):
+            hand = names.index('leftHand'); doc['nodes'][hand].update(rotation=[0, 0, .5**.5, .5**.5], scale=[2, 2, 2]); inverse = np.tile(np.eye(4), (len(names), 1, 1))
+            inverse[:, :3, 3] = [-np.array(BODY[s][1]) for s in names]; bound = np.eye(4); bound[:3, :3] = 2*np.array([[0, -1, 0], [1, 0, 0], [0, 0, 1]]); bound[:3, 3] = BODY['leftHand'][1]; inverse[hand] = np.linalg.inv(bound)
+            doc['skins'][0]['inverseBindMatrices'] = added(doc, inverse.transpose(0, 2, 1).reshape(-1, 16).astype('f4'), 'MAT4')
+            box = np.array([[x, y, z] for x in (-.02, .02) for y in (-.01, .01) for z in (-.01, .01)], 'f4')
+            doc['meshes'].append(dict(name='prop', primitives=[dict(attributes=dict(POSITION=added(doc, box, 'VEC3')), indices=added(doc, np.uint16([0, 1, 3, 4, 5, 7, 2, 6, 0]), 'SCALAR'))]))
+            doc['nodes'][hand]['mesh'] = len(doc['meshes'])-1
+        names = list(BODY); model = self.glb(named('unreal'), edit=prop); self.stands(model); mesh, = (m for m in model.meshes if m.name == 'prop')
+        np.testing.assert_allclose(np.ptp(mesh.positions, axis=0), (.04, .08, .04), atol=1e-6); np.testing.assert_allclose(mesh.positions.mean(0), BODY['leftHand'][1], atol=1e-6)
+        for a, b in zip(self.glb(named('unreal')).meshes, (m for m in model.meshes if m is not mesh)):np.testing.assert_allclose(a.positions, b.positions, atol=1e-6)
+
+    def test_a_hidden_prop_far_away_does_not_count_to_her_height(self):
+        def hidden(doc):
+            doc['meshes'].append(dict(name='prop', primitives=[dict(attributes=dict(POSITION=added(doc, np.float32([[0, 0, 0], [1, 0, 0], [0, 1, 0]]), 'VEC3')))]))
+            doc['nodes'].append(dict(name='prop', mesh=len(doc['meshes'])-1, translation=[0, -10, 0], scale=[0, 0, 0])); doc['nodes'][0]['children'].append(len(doc['nodes'])-1)
+        model = self.glb(named('unreal'), edit=hidden); self.assertEqual(model.left_out, [])
+        for s in ('hips', 'head', 'leftFoot'):np.testing.assert_allclose(model.bones[model.humanoid[s]].head, BODY[s][1], atol=1e-5, err_msg=s)
+
     def test_an_fbx_file(self):
         model = self.read(figure()); mesh, = model.meshes; self.assertEqual((len(mesh.triangles), len(mesh.positions)), (12*13+12*2, 24*15)); self.assertAlmostEqual(np.ptp(mesh.positions[:, 1]), 1.24, 5)
         material = model.materials[mesh.material]; self.assertEqual((material.name, material.color), ('Suit', None)); np.testing.assert_allclose(material.factor, (.5, .25, .125, 1))
@@ -123,7 +145,8 @@ class Formats(unittest.TestCase):
         def motion(doc):del doc['meshes']; [n.pop('mesh', None) for n in doc['nodes']]; doc['animations'] = [dict(channels=[], samplers=[])]
         for edit, code in ((unskinned, 'no_skeleton'), (motion, 'motion')):
             with self.assertRaisesRegex(ValueError, f'^unsupported_model:{code}$'):self.glb(named('unreal'), edit=edit)
-        for data, name, code in ((b'HIERARCHY\nROOT Hips', 'a.bvh', 'motion'), (b'Vocaloid Motion Data 0002', 'a.glb', 'motion'), (b'BLENDER-v405', 'a.blend', 'format')):
+        for data, name, code in ((b'HIERARCHY\nROOT Hips', 'a.bvh', 'motion'), (b'Vocaloid Motion Data 0002', 'a.glb', 'motion'), (b'BLENDER-v405', 'a.blend', 'format'),
+                                 (b'{"asset": {}, "extensions": 1}', 'a.gltf', 'glb'), (b'{"asset": {}, "extensions": ["VRM"]}', 'a.gltf', 'glb')):
             with self.assertRaisesRegex(ValueError, f'^unsupported_model:{code}'):self.read(data, name)
 
     def test_a_gltf_file_takes_its_other_files(self):
@@ -133,6 +156,29 @@ class Formats(unittest.TestCase):
         first, _ = map(cut, doc['images']); doc['images'][0]['uri'], doc['images'][1]['uri'] = 'C:\\work\\Front%201.png', 'gone.png'; doc['buffers'][0]['uri'] = 'my%20data.bin'
         (self.folder/'Front 1.png').write_bytes(first); (self.folder/'my data.bin').write_bytes(blob); model = self.read(json.dumps(doc).encode(), 'box.gltf'); self.stands(model)
         self.assertEqual(model.materials[0].color[0, 0, :3].tolist(), list(SKIN)); self.assertIsNone(model.materials[1].color); self.assertEqual(model.left_out, ['missing_texture:gone.png'])
+
+    def test_a_vrm_document_takes_its_pictures_as_a_gltf_file_does(self):
+        """One picture is written in the document, the other is not there."""
+        data = write_vrm(self.folder/'box.glb').read_bytes(); size, = struct.unpack_from('<I', data, 12); doc, blob = json.loads(data[20:20+size]), data[28+size:]
+        def cut(row):v = doc['bufferViews'][row.pop('bufferView')]; return blob[v['byteOffset']:v['byteOffset']+v['byteLength']]
+        first, _ = map(cut, doc['images']); doc['images'][0]['uri'], doc['images'][1]['uri'] = 'data:image/png;base64,'+base64.b64encode(first).decode(), 'gone.png'; doc['buffers'][0]['uri'] = 'box.bin'
+        (self.folder/'box.bin').write_bytes(blob); model = self.read(json.dumps(doc).encode(), 'box.gltf'); self.assertEqual(model.info.name, 'Box')
+        self.assertEqual(model.materials[0].color[0, 0, :3].tolist(), list(SKIN)); self.assertIsNone(model.materials[1].color); self.assertEqual(model.left_out, ['missing_texture:gone.png'])
+
+    def test_a_member_must_be_a_model_of_the_files(self):
+        """Another file beside it, or no name, names none."""
+        write_vrm(self.folder/'box.glb'); write_vrm(self.folder/'two.glb'); (self.folder/'notes.glb.txt').write_bytes(b'{}'); files = source.open(self.folder)
+        for member in ('notes.glb.txt', ''):
+            with self.assertRaisesRegex(ValueError, '^unsupported_model:missing_file'+(':'+member if member else '')+'$'):formats.taken(files, member)
+        self.assertEqual(formats.taken(files, 'TWO.glb').info.name, 'Box')
+
+    def test_a_picture_named_by_another_disk_is_the_one_of_its_model(self):
+        """Two models hold a face.png each; a picture of a name only one file has is found wherever it lies, of a name two files have outside the model's folder in neither."""
+        def files(*names):return source.Source([(n, lambda n=n: io.BytesIO(n.encode())) for n in names])
+        two = files('a/box.gltf', 'a/tex/face.png', 'b/tex/face.png', 'b/two.gltf', 'c/my face.png')
+        for member, uri, found in (('a/box.gltf', 'C:\\work\\face.png', b'a/tex/face.png'), ('b/two.gltf', 'C:\\work\\face.png', b'b/tex/face.png'), ('a/box.gltf', 'C:\\work\\my%20face.png', b'c/my face.png')):
+            self.assertEqual(glb.picture(two, {}, member, uri), found, member)
+        self.assertIsNone(glb.picture(files('box.gltf', 'a/face.png', 'b/face.png'), {}, 'box.gltf', 'C:\\work\\face.png'))
 
     def test_a_vrm_file_under_another_name_is_read_as_one(self):
         """Whatever its exporter calls itself."""
@@ -211,6 +257,41 @@ class Formats(unittest.TestCase):
                     if b.parent == slots.index('spine'):b.parent = len(bones)-1
             _, found, missing = humanoid.body(bones, np.ones(len(bones), bool), np.ones(len(bones))); self.assertEqual((missing, {s: found[s] for s in REQUIRED}), ([], {s: slots.index(s) for s in REQUIRED}), helped)
 
+    def test_the_names_take_what_the_shape_finds_that_they_lack(self):
+        """The names find all but the head; the shape finds the head but not the left arm, or a head that hangs from no spine."""
+        slots = [s for s in BODY if not s.endswith('Eye')]; names = named('unreal'); names.pop('head')
+        bones = [Bone(names.get(s, f'b{i}'), slots.index(BODY[s][0]) if BODY[s][0] else -1, np.array(BODY[s][1], float)) for i, s in enumerate(slots)]; bones.append(Bone('b', 0, np.array([0., 1.2, .1])))
+        for head, missing in ((slots.index('head'), []), (len(bones)-1, ['head'])):
+            shape = {s: i for i, s in enumerate(slots) if s not in ('leftUpperArm', 'leftLowerArm', 'leftHand')}; shape['head'] = head
+            with mock.patch.object(humanoid, 'guessed', return_value=shape):_, found, lacking = humanoid.body(bones, np.ones(len(bones), bool), np.ones(len(bones)))
+            self.assertEqual(lacking, missing)
+            if not missing:self.assertEqual({s: found[s] for s in REQUIRED}, {s: slots.index(s) for s in REQUIRED})
+
+    def test_bones_one_system_has_no_name_for_come_from_another(self):
+        """Unreal's names have no eyes; a name two other systems read two ways is left out."""
+        slots = [s for s in BODY if not s.endswith('Eye')]; names = named('unreal')
+        bones = [Bone(names.get(s, f'b{i}'), slots.index(BODY[s][0]) if BODY[s][0] else -1, np.array(BODY[s][1], float)) for i, s in enumerate(slots)]; head = slots.index('head')
+        bones += [Bone('eye_l', head, np.array([.03, 1.26, .06])), Bone('eye_r', head, np.array([-.03, 1.26, .06])), Bone('thumb_01_l', slots.index('leftHand'), np.array([.52, 1.1, .02]))]
+        for other in (False, True):
+            if other:bones.append(Bone('J_Bip_L_FaceEye', head, np.array([.03, 1.26, .07])))
+            system, found, missing = humanoid.body(bones, np.ones(len(bones), bool), np.ones(len(bones)))
+            self.assertEqual((system, missing, found.get('leftEye'), found['rightEye'], found['leftThumbMetacarpal']), ('unreal', [], None if other else len(slots), len(slots)+1, len(slots)+2))
+            self.assertEqual({s: found[s] for s in REQUIRED}, {s: slots.index(s) for s in REQUIRED})
+
+    def test_a_shape_key_that_moves_nothing_gives_way(self):
+        """An empty aa and blink stand beside JawOpen and the two blinks of one side each."""
+        def moving(*at):return np.array(at), np.tile((0, -.004, 0), (len(at), 1))
+        still = np.empty(0, int), np.empty((0, 3)); morphs = dict(aa=still, JawOpen=moving(0), blink=still, eyeBlinkLeft=moving(1), eyeBlinkRight=moving(2))
+        made = humanoid.expressions([Mesh('face', 0, np.eye(3), np.eye(3), np.zeros((3, 2)), np.zeros((3, 4), int), np.tile((1., 0, 0, 0), (3, 1)), np.array([[0, 1, 2]]), morphs)])
+        self.assertEqual(({k: [n for _, n, _ in e.binds] for k, e in made.items()}), dict(aa=['JawOpen'], blinkLeft=['eyeBlinkLeft'], blinkRight=['eyeBlinkRight'], blink=['eyeBlinkLeft', 'eyeBlinkRight']))
+
+    def test_the_two_blinks_close_a_vertex_they_share_twice(self):
+        """A mood that moves the vertex both blinks move by 4 mm by 2.4 mm does less than they do together; one that moves it 4 mm closes the eyes."""
+        for happy, blocks in ((.0024, False), (.004, True)):
+            morphs = dict(eyeBlinkLeft=(np.array([0]), np.array([[0, -.004, 0]])), eyeBlinkRight=(np.array([0]), np.array([[0, -.004, 0]])), happy=(np.array([0]), np.array([[0, -happy, 0]])))
+            made = humanoid.expressions([Mesh('face', 0, np.eye(3), np.eye(3), np.zeros((3, 2)), np.zeros((3, 4), int), np.tile((1., 0, 0, 0), (3, 1)), np.array([[0, 1, 2]]), morphs)])
+            self.assertEqual(made['happy'].blocks_blink, blocks, happy)
+
     def test_odd_things_a_vrm_file_may_say(self):
         """Only the words of its licence are kept; a twist axis has length 1 on a stretched node; a spring root named twice swings once."""
         def modern(doc):
@@ -221,6 +302,8 @@ class Formats(unittest.TestCase):
         self.assertEqual(len(self.vrm(legacy, True).springs), 1)
         def noted(doc):doc['meshes'][0]['extras'] = ['a']
         self.assertEqual(list(self.glb(named('unreal'), edit=noted).meshes[0].morphs), ['face/0'])
+        def twice(doc):q = doc['meshes'][0]['primitives'][0]; q['targets'] *= 3; doc['meshes'][0]['extras'] = dict(targetNames=['smile', 'smile/2', 'smile'])
+        self.assertEqual(list(self.glb(named('unreal'), edit=twice).meshes[0].morphs), ['smile', 'smile/2', 'smile/2/2'])
 
 
 if __name__ == '__main__':
