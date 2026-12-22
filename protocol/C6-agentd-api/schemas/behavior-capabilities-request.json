@@ -25,6 +25,12 @@
             "null"
           ]
         },
+        "short_walk@stage": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "sit": {
           "type": [
             "string",

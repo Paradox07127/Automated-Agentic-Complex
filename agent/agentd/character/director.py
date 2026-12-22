@@ -62,7 +62,11 @@ TYPING_GLANCE = 3.0  # seconds her eyes and head go to the window the user start
 COMPUTER_USE_GLANCE = 3.0  # seconds her eyes and head go to the window a computer-use call of the user's acts on
 EDGE = {"kind": "edge", "side": "nearest"}  # where entering the quiet stage walks her
 STRIDES = (0.5, 3.3)  # strides of a short walk's step; the renderer cuts them to the room on its side
-RETURN_EVERY = 3  # every this many short walks, she walks back to where she began
+RETURN_EVERY = 3  # every this many short walks, she walks back to where she began, on the stage to its front line
+STAGE_SHARE = 0.25  # share of her other short walks that go to a spot of the stage: with the returns, half of them all
+SPOT_ACROSS = 0.8  # how far to either side a drawn spot lies, in shares of half the ground's width at its depth
+SPOT_DEPTH = 2.5  # metres behind the front line a drawn spot lies at most
+SPOT_NEAR = 0.5  # metres on the ground from her within which a drawn spot is drawn once more
 EDGE_PAUSE = 1.5  # seconds typing stays off before the edge walk starts
 PARKED = c1.MOVING + ("hold_window_edge",)  # what her own schedule does not start from quiet entry until it ends
 RETURN_FACE = 10.0  # seconds she faces the user on a return
@@ -150,13 +154,21 @@ def sit_variant(activity, rng):
 
 
 def _target_key(kind, target):
-    """A blocked target's scope: the type on that target, a window's side included."""
+    """A blocked target's scope: the type on that target, a window's side included, and any spot of the stage as one."""
+    if target is not None and target["kind"] == "stage":
+        return kind, "stage"
     return kind if target is None else (kind, json.dumps(target, sort_keys=True))
 
 
 def _needs_user(s):
     """Whether the focus session needs the user: SessionFocus's needs_user, which follows its state at once."""
     return s["session"] is not None and s["needs_user"]
+
+
+def _apart(stage, spot):
+    """Metres on the ground from where she stands to spot, a stage target; stage: the body_state's."""
+    half = stage["width_m"] / 2 * (stage["z0_m"] + spot["depth"]) / stage["z0_m"]
+    return math.hypot(spot["across"] * half - stage["x_m"], spot["depth"] - stage["depth_m"])
 
 
 def _window_of(target):
@@ -289,7 +301,8 @@ class BodyPort(Protocol):
 
     def performing(self):
         """Whether a one-shot perform of the chooser, such as her entrance, or a chain perform before its loop plays on
-        her base layer: no walk, sit or other proposal of priority 1 or less replaces it."""
+        her base layer, or she stands up for an asked perform: no walk, sit or other proposal of priority 1 or less
+        replaces it."""
 
     def posture(self):
         """Her body's posture: sit while a seated behavior runs, else the chooser's."""
@@ -361,7 +374,7 @@ class Director:
         self._typing_off = -math.inf  # clock time typing was last seen off after being on
         self._dropped_at = -math.inf  # clock time the user's last drag of her ended
         self._steps = 0  # short walk steps that ran
-        # the next step's side, strides and return, kept until one runs: a target that changed at each poll would never
+        # the next short walk's step or stage target, kept until one runs: a target that changed at each poll would never
         # match the one refused busy or blocked
         self._step = None
         # facts() -> the behavior snapshot (the server's situation()) her body activity is decided on; behavior: her
@@ -501,9 +514,12 @@ class Director:
         end parks her unless it was lost or rejected busy, which sends it again."""
         behavior_id, outcome = record["behavior"]["behavior_id"], record["outcome"]
         target = record["behavior"]["target"]
-        if target is not None and target["kind"] == "step" and outcome == "blocked" and self._step:
+        if target is not None and target == self._step and target["kind"] == "stage" and outcome == "blocked":
+            self._step = None
+        elif target is not None and target["kind"] == "step" and outcome == "blocked" and self._step \
+                and self._step["kind"] == "step":
             self._step = {**self._step, "side": "left" if target["side"] == "right" else "right"}  # no room on that side
-        elif target is not None and target["kind"] == "step" and outcome != "rejected":
+        elif target is not None and (target["kind"] == "step" or target == self._step) and outcome != "rejected":
             self._steps += 1
             self._step = None
         if self.state is not None and record["state_id"] is not None:
@@ -879,7 +895,7 @@ class Director:
         capabilities = self.port.capabilities
         if (hint is None or capabilities is None or kind not in capabilities
                 or now - hint[1] < CLIMB_SETTLE or now - hint[2] > CLIMB_LEASE
-                or self.port.stage() != "normal" or self.port.body_taken() or _speech(s)
+                or self.port.stage() != "normal" or self.port.body_taken() or self.port.performing() or _speech(s)
                 or self._meeting or s.get("activity") in ("switching", "gaming")
                 or self._plan is not None and self._plan["name"] != "idle"
                 or any(set(r["behavior"]["channels"]) & {"full_body", "contact"}
@@ -1427,10 +1443,17 @@ class Director:
         on = lambda side=None: {"kind": "window", "window_id": window_id, "side": side}  # noqa: E731
         places = self.port.body_state.places
         roomy = [side for side in ("left", "right") if places is None or places["walk"][f"free_{side}"] > 0]
-        if not self._step or self._step["side"] not in roomy:
-            self._step = roomy and {"side": self.rng.choice(roomy), "strides": round(self.rng.uniform(*STRIDES), 2),
-                                    "returns": (self._steps + 1) % RETURN_EVERY == 0}
-        targets = {"idle": [None], "observe": [], "short_walk": [{"kind": "step", **self._step}] if self._step else [],
+        stage = self._stage()
+        if not self._step or (stage is None if self._step["kind"] == "stage" else self._step["side"] not in roomy):
+            returns = (self._steps + 1) % RETURN_EVERY == 0
+            if stage is not None and (returns or not roomy or self.rng.random() < STAGE_SHARE):
+                self._step = self._draw_spot(stage, returns)
+                if _apart(stage, self._step) < SPOT_NEAR:
+                    self._step = self._draw_spot(stage, returns)
+            else:
+                self._step = roomy and {"kind": "step", "side": self.rng.choice(roomy),
+                                        "strides": round(self.rng.uniform(*STRIDES), 2), "returns": returns}
+        targets = {"idle": [None], "observe": [], "short_walk": [dict(self._step)] if self._step else [],
                    "sit": [None], "hold_window_edge": [], "climb_window_top": []}
         if window_id is not None:
             targets["observe"].append(on())
@@ -1443,6 +1466,18 @@ class Director:
         if places is not None and any(t["window_id"] == DOCK_WINDOW_ID for t in places["window_tops"]):
             targets["sit"].append({"kind": "window", "window_id": DOCK_WINDOW_ID, "side": None})
         return {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}
+
+    def _stage(self):
+        """The body_state's stage while the renderer takes walks to its spots and none blocked holds them back, else None."""
+        target = {"kind": "stage"}
+        if self.port.unsupported("short_walk", target) or self._target_held("short_walk", target):
+            return None
+        return (self.port.body_state.places or {}).get("stage")
+
+    def _draw_spot(self, stage, returns):
+        """A spot of stage as a short walk's target, on its front line when returns."""
+        return {"kind": "stage", "across": round(self.rng.uniform(-SPOT_ACROSS, SPOT_ACROSS), 2),
+                "depth": 0 if returns else round(self.rng.uniform(0, min(SPOT_DEPTH, stage["far_m"])), 2)}
 
     def _follow_routine(self, s, now, paused, facts, seated, keep_seat=False):
         """Plays her routine: the next activity once the last ran its time or its behavior ended; paused (a level above

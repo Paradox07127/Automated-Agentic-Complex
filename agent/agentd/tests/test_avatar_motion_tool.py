@@ -108,6 +108,7 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
                     got = dict(offered[-1]["target"])
                     self.assertEqual(got.pop("kind"), "stage")
                     self.assertEqual({k: round(v, 6) for k, v in got.items()}, target)
+        self.server.spatial.set_capabilities(self.server.character, {"short_walk": None, "short_walk@stage": None})
         trace = self.server._open_trace("turn-motion", self.server.turn_generation, "text", "到左边去")
         with self.on_stage():
             result = self.native("avatar_move", {"where": "left", "reason": "去左边"})

@@ -14,7 +14,7 @@
     },
     "behavior_capabilities": {
       "type": "object",
-      "maxProperties": 16,
+      "maxProperties": 17,
       "propertyNames": {
         "type": "string",
         "minLength": 1,

@@ -4464,6 +4464,7 @@ export interface BehaviorCapabilitiesResponse {
     idle?: string | null;
     observe?: string | null;
     short_walk?: string | null;
+    'short_walk@stage'?: string | null;
     sit?: string | null;
     hold_window_edge?: string | null;
     climb_window_top?: string | null;
@@ -5552,6 +5553,7 @@ export interface BehaviorCapabilitiesRequestRequest {
     idle?: string | null;
     observe?: string | null;
     short_walk?: string | null;
+    'short_walk@stage'?: string | null;
     sit?: string | null;
     hold_window_edge?: string | null;
     climb_window_top?: string | null;

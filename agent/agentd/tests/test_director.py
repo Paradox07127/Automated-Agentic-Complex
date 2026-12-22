@@ -18,12 +18,13 @@ from character.guide import Guide  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
 from character.routine import Routine  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
+from motion import stage as stages  # noqa: E402
 from observation import spatial  # noqa: E402
 from observation.body_state import BodyState  # noqa: E402
 from observation.facing_decisions import GLANCE_LEASE, FacingDecisions  # noqa: E402
 from test_guide import FakeClient, FakeTimer, observed  # noqa: E402
 from test_motion_chooser import transitions_pack  # noqa: E402
-from test_spatial import PACK, T0, Prefer, SpatialCase, local_pack, situation, traced  # noqa: E402
+from test_spatial import PACK, SWITCHES, T0, Prefer, SpatialCase, local_pack, perform, situation, traced, window  # noqa: E402
 
 THINKING = {"session": "codex:A", "state": "thinking"}
 
@@ -318,6 +319,103 @@ class BodyStateTest(DirectedCase):
                 [sent] = [m for m in self.sent if m["type"] == kind]
                 if kind == "hold_window_edge":
                     self.assertEqual(sent["target"]["side"], "right")
+
+
+class StageWalkTest(DirectedCase):
+    """On the ground the body_state reports, her own walks go to spots of it as well as to her sides."""
+
+    STAGE = {"x_m": 0.0, "depth_m": 0.0, "near_m": -0.6, "far_m": 4.9, "width_m": 3.8, "z0_m": 3.1}
+
+    def setUp(self):
+        super().setUp()
+        self.spatial.set_capabilities("aster", {"short_walk": None, "short_walk@stage": None})
+        self.ground(self.STAGE)
+
+    def ground(self, stage, rev=1, tops=()):
+        state = body(rev=rev, tops=tops)
+        self.spatial.body_state.update({**state, "places": {**state["places"], **({"stage": stage} if stage else {})}})
+
+    def walks(self, count):
+        """The targets of her next `count` walks, each of which arrives."""
+        begun = len(self.sent)
+        for _ in range(count):
+            self.do("walk")
+            self.receipt(self.sent[-1]["behavior_id"], "completed")
+        self.assertEqual([m["type"] for m in self.sent[begun:]], ["short_walk"] * count)
+        return [m["target"] for m in self.sent[begun:]]
+
+    def test_half_her_walks_go_to_a_spot_of_the_ground_and_every_third_back_to_its_front_line(self):
+        walks = self.walks(300)
+        spots = [t for t in walks if t["kind"] == "stage"]
+        self.assertTrue(120 <= len(spots) <= 180, len(spots))
+        self.assertEqual({(t["kind"], t.get("depth")) for t in walks[director.RETURN_EVERY - 1::director.RETURN_EVERY]},
+                         {("stage", 0)})
+        self.assertTrue(all(-0.8 <= t["across"] <= 0.8 and 0 <= t["depth"] <= 2.5 for t in spots))
+        self.assertGreater(max(t["depth"] for t in spots), 2)
+
+    def test_a_spot_she_nearly_stands_on_is_drawn_once_more(self):
+        self.spatial.director._steps = director.RETURN_EVERY - 1
+        for across, taken in (((0.1, 0.6), 0.6), ((0.1, 0.2, 0.6), 0.2)):
+            with self.subTest(across=across):
+                self.setUp()
+                self.spatial.director._steps, drawn = director.RETURN_EVERY - 1, iter(across)
+                self.rng.uniform = lambda a, b: next(drawn) if a == -0.8 else (a + b) / 2
+                self.assertEqual(self.walks(1), [{"kind": "stage", "across": taken, "depth": 0}])
+
+    def test_without_ground_or_a_renderer_that_reports_the_target_she_walks_to_her_sides_only(self):
+        for case, arrange in (("no_ground", lambda: self.ground(None)),
+                              ("unreported", lambda: self.spatial.set_capabilities("aster", {"short_walk": None})),
+                              ("refused", lambda: self.unsupported.add("short_walk@stage"))):
+            with self.subTest(case=case):
+                self.setUp()
+                arrange()
+                if case == "refused":
+                    self.spatial.director._steps = director.RETURN_EVERY - 1
+                    self.do("walk")
+                    self.assertEqual([m["target"]["kind"] for m in self.sent], ["stage"])
+                self.assertEqual({t["kind"] for t in self.walks(12)}, {"step"})
+
+    def test_what_holds_her_walks_back_holds_a_spot_of_the_ground_back(self):
+        for case, over in (("stay_in_place", {}), ("hold_free_walks", {}), ("typing", {"typing": True}),
+                           ("fullscreen", {"fullscreen": True}), ("meeting", {})):
+            with self.subTest(case=case):
+                self.setUp()
+                self.spatial.director._steps = director.RETURN_EVERY - 1  # her next walk is one to the ground
+                self.directed(meeting=case == "meeting")
+                self.spatial.set_switches({**SWITCHES, case: True} if not over and case != "meeting" else SWITCHES)
+                for _ in range(5):
+                    self.do("walk", **over)
+                self.assertEqual([m for m in self.sent if m["type"] == "short_walk"], [])
+                self.spatial.set_switches(SWITCHES)
+                self.directed()
+                self.step(spatial.GIVE_WAY_CLEAR + 1, typing=False, fullscreen=False)
+                self.do("walk", spatial.GIVE_WAY_CLEAR + 1)
+                self.assertEqual(self.sent[-1]["target"]["kind"], "stage")
+
+    def test_a_blocked_spot_keeps_her_off_the_ground_until_what_is_around_her_changes(self):
+        self.spatial.director._steps = director.RETURN_EVERY - 1
+        self.do("walk")
+        spot = self.sent[-1]
+        self.assertEqual(spot["target"]["kind"], "stage")
+        self.receipt(spot["behavior_id"], "blocked", "no_room")
+        for _ in range(8):
+            if self.unity:
+                self.receipt(self.sent[-1]["behavior_id"], "completed")
+            self.do("walk")
+        self.assertEqual({m["target"]["kind"] for m in self.sent[1:]}, {"step"})
+        self.receipt(self.sent[-1]["behavior_id"], "completed")
+        self.ground(self.STAGE, rev=2, tops=[(101, False, False)])
+        self.assertIn("stage", {t["kind"] for t in self.walks(6)})
+
+    def test_her_motions_stay_within_half_a_metre_of_her_while_she_is_kept_in_place(self):
+        self.ground({**self.STAGE, "x_m": 1.2, "depth_m": 2.0})
+        self.spatial.set_switches({**SWITCHES, "stay_in_place": True})
+        stage = self.spatial.motion_stage()
+        for x, z, held in ((0.499, 0, True), (-0.499, 0, True), (0.501, 0, False), (-0.501, 0, False),
+                           (0, 0.499, True), (0, -0.499, True), (0, 0.501, False), (0, -0.501, False)):
+            self.assertEqual(stages.inside(stage, x, z), held, (x, z))
+        self.ground(None, rev=2)
+        self.assertIsNone(self.spatial.motion_stage())
 
 
 def scene(x=400, front=None, her="free"):
@@ -824,6 +922,106 @@ class GuideRiseTest(DirectedCase):
         self.spatial.body_state.update(body("seat", rev=2))  # the renderer never stands her up
         self.assertAlmostEqual(self.act(), 6.0, places=3)
         self.assertEqual([m["type"] for m in self.guided()], ["observe"])
+
+
+class AskedRiseTest(DirectedCase):
+    """Seated where she can leave, a perform the user asked for stands her up first and goes out once she stands."""
+
+    seat, rises, run_clock = GuideRiseTest.seat, GuideRiseTest.rises, SeatedThinkTest.run_clock
+
+    def setUp(self):
+        super().setUp()
+        self.spatial.body_report(body())
+        self.heard = []
+
+    def asked(self, action="dialog_single_wave1"):
+        return {**perform(self.generation), "asked": True, "behavior_id": f"b-ga-{action}",
+                "expires_at_ms": int((self.now + 8) * 1000), "action": {"id": action, "length_s": 2.0},
+                "receipt": lambda phase, reason: self.heard.append((action, phase, reason))}
+
+    def rising(self):
+        """Her sit, which the renderer still stands her up from for an asked perform."""
+        sit = self.seat()
+        del self.unity[sit]
+        self.spatial.body_report(body("seat", rev=2))
+        self.s.update(speaking=True, line_id="l-1")
+        self.assertTrue(self.spatial.can_rise())
+        self.assertEqual(self.spatial.offer(self.asked()), (True, None))
+        self.flush()
+        self.assertEqual(self.rises(sit), ["expired"])
+        return sit
+
+    def performs(self):
+        return [m for m in self.sent if "action" in m]
+
+    def test_she_stands_up_first_and_it_goes_out_once(self):
+        sit = self.rising()
+        self.s.update(speaking=False)
+        self.do(("quiet_sit", "walk"))
+        self.assertEqual([m["type"] for m in self.sent].count("sit"), 1, "she does not sit down again meanwhile")
+        self.assertEqual([m for m in self.sent if m["type"] == "short_walk"], [])
+        self.receipt(sit, "cancelled")
+        self.run_clock(0.5)
+        self.step(0)
+        self.assertEqual(self.performs(), [], "the renderer still has her in the seat")
+        self.spatial.body_report(body(rev=3))
+        self.routine.wanted = None
+        self.run_clock(0.5)
+        for _ in range(3):
+            self.step()
+        [sent] = self.performs()
+        self.assertNotIn("asked", sent)
+        self.assertEqual([h[1:] for h in self.heard], [("running", None)])
+        self.assertValid()
+
+    def test_what_comes_between_drops_it(self):
+        def new_turn():
+            self.generation += 1
+
+        def character_switch():
+            self.spatial.cancel_all("character_switch")
+
+        def drag():
+            self.spatial.body_report(body("drag", rev=3))
+            self.spatial.body_report(body(rev=4))
+
+        def too_late():
+            self.now += 8
+
+        for between, reason in ((new_turn, "stale"), (character_switch, "expired"), (drag, "user_drag"),
+                                (too_late, "expired")):
+            with self.subTest(between=between.__name__):
+                self.setUp()
+                sit = self.rising()
+                between()
+                self.step()
+                self.assertEqual(self.heard, [("dialog_single_wave1", "rejected", reason)])
+                self.receipt(sit, "cancelled")
+                self.spatial.body_report(body(rev=5))
+                self.run_clock(0.5)
+                self.step()
+                self.assertEqual(self.performs(), [])
+
+    def test_a_newer_one_takes_its_place(self):
+        sit = self.rising()
+        self.assertEqual(self.spatial.offer(self.asked("nod")), (True, None))
+        self.assertEqual(self.heard, [("dialog_single_wave1", "rejected", "replaced")])
+        self.receipt(sit, "cancelled")
+        self.spatial.body_report(body(rev=3))
+        self.run_clock(0.5)
+        self.step()
+        self.assertEqual([m["action"]["id"] for m in self.performs()], ["nod"])
+
+    def test_a_seat_she_cannot_leave_or_a_perform_nobody_asked_for_keeps_her_seated(self):
+        for case, target, pack in (("window", window(101), None), ("no_exit", None, PACK), ("unasked", None, None)):
+            with self.subTest(case=case):
+                self.setUp()
+                self.spatial.body_report(body(tops=[(101, True, True)], rev=2))
+                sit = self.seat(pack, target)
+                self.s.update(speaking=True, line_id="l-1")
+                self.assertEqual(self.spatial.can_rise(), case == "unasked")
+                self.assertEqual(self.spatial.offer({**self.asked(), "asked": case != "unasked"}), (False, "posture"))
+                self.assertIn(sit, self.spatial.active)
 
 
 WALK_S = 2.0  # seconds her guide walk takes in GuideRiseTest's act

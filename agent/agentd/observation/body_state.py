@@ -3,12 +3,12 @@ import threading
 
 
 def settled(places):
-    """places without walk: its ends move with every idle sway of her pose and no decision reads them."""
-    return {k: v for k, v in places.items() if k != "walk"}
+    """places without walk and stage: her idle sway moves the one and her own way the other, which is nothing new."""
+    return {k: v for k, v in places.items() if k not in ("walk", "stage")}
 
 
 def content(state):
-    """What makes a body_state new: rev, at_ms, facing_yaw and the walk ends aside."""
+    """What makes a body_state new: rev, at_ms, facing_yaw, the walk ends and the stage aside."""
     return state["holder"], state["blocks"], settled(state["places"])
 
 
