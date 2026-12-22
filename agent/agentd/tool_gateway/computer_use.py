@@ -524,7 +524,9 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
         raise ComputerUseError("stale_snapshot", "That snapshot or line is gone; observe the window again")
     target = {k: snapshot["target"][k] for k in ("pid", "window_id")}
     element, latest = params["element_id"], None
-    whole = _tree_keys(snapshot["tree"]) if snapshot.get("tree") is not None else None  # the last whole tree's lines
+    # the last whole tree's lines; one without text is none, as every titled line of a read with text differs from it
+    whole = _tree_keys(snapshot["tree"]) if snapshot.get("tree") is not None and snapshot["flags"].get("include_text") \
+        else None
     unseen = []  # (mode, tree) of each read since the snapshot that changed the window; a whole tree starts it again
     skipped = False  # a poll went unread since the last read
     inputs = snapshot.get("user_inputs")  # the shell's count at the last read

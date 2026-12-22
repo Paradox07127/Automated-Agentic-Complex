@@ -20,6 +20,7 @@ from tool_gateway.gateway import SessionKey  # noqa: E402
 
 TARGET = {"bundle_id": "com.example.sheet", "pid": 7, "window_id": 42}
 TREE = "0 window Budget\n\t1 menu bar\n\t2 button File\n\t3 button Export\n\t4 text field Name\n\t5 button Save"
+BARE = "0 window\n\t1 menu bar\n\t2 button\n\t3 button\n\t4 text field\n\t5 button"  # TREE read without text
 
 
 def observed(snapshot_id, tree=TREE, mode="full"):
@@ -60,12 +61,14 @@ class Presses:
 class Window:
     """A ComputerControlClient over the window: s0 is the model's snapshot; each read returns the next scripted
     (tree, mode), or raises it, and an empty diff once the script is done. inputs: the shell's user_inputs with s0 and
-    with each read in turn, its last one once they are done; without them the shell gives none."""
+    with each read in turn, its last one once they are done; without them the shell gives none. text: whether s0 was read
+    with text."""
 
-    def __init__(self, clock, *reads, inputs=()):
+    def __init__(self, clock, *reads, inputs=(), text=True):
         self.clock, self.reads, self.reads_at, self.inputs = clock, list(reads), [], list(inputs)
         self.snapshots = {"s0": {"target": observed("s0")["target"], "elements": snapshot_elements(observed("s0")["elements"]),
-                                 "user_inputs": self.count(0), "tree": TREE}}
+                                 "flags": {"include_text": text}, "user_inputs": self.count(0),
+                                 "tree": TREE if text else BARE}}
 
     def count(self, n):
         return self.inputs[min(n, len(self.inputs) - 1)] if self.inputs else None
@@ -91,9 +94,9 @@ def press(element_id, snapshot_id="s0", window_id=42):
 
 
 class WaitUserTest(unittest.TestCase):
-    def wait(self, *reads, presses=(), current=lambda: True, active=lambda: None, inputs=(), **params):
+    def wait(self, *reads, presses=(), current=lambda: True, active=lambda: None, inputs=(), text=True, **params):
         self.clock = Clock()
-        self.window = Window(self.clock, *reads, inputs=inputs)
+        self.window = Window(self.clock, *reads, inputs=inputs, text=text)
         return wait_user(self.window, {"snapshot_id": "s0", "element_id": "3", **params},
                          Presses(self.clock, *presses), is_current=current, clock=self.clock, active=active)
 
@@ -113,6 +116,15 @@ class WaitUserTest(unittest.TestCase):
         self.assertEqual((result["outcome"], result["tree"]), ("target", title[0]))
         result = self.wait(("~\t3 button Export, Expanded", "diff"), active=lambda: True)
         self.assertEqual(result["outcome"], "target")
+
+    def test_the_first_whole_tree_after_a_snapshot_without_text_is_no_step(self):
+        # The shell diffs a read with text only against one with text, so the first read is the whole tree with titles.
+        result = self.wait((TREE, "full"), timeout_s=3, text=False)
+        self.assertEqual(result["outcome"], "timeout")
+        result = self.wait((TREE, "full"), ("~\t3 button Export, Expanded", "diff"), text=False)
+        self.assertEqual((result["outcome"], self.window.reads_at), ("target", [0.7, 1.4]))
+        result = self.wait((TREE.replace("Export", "Export, Expanded"), "full"))
+        self.assertEqual((result["outcome"], self.window.reads_at), ("target", [0.7]))
 
     def test_a_press_on_her_box_on_another_window_is_not_this_step(self):
         result = self.wait(presses=[(100.5, press("3", window_id=9))], timeout_s=1)
