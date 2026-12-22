@@ -2,7 +2,7 @@ import { defaultScheduler, notifyManager, QueryClientProvider } from '@tanstack/
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PickedHandle } from '../../src/bridge';
+import type { PickedHandle, StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { MockResponse, MockRoute } from '../../src/mock';
@@ -267,6 +267,60 @@ describe('quoting', () => {
     type(thread, '好');
     press(thread);
     await waitFor(() => expect(s.bodies).toEqual([{ text: '好', quote_turn: { turn_id: 'tr7', part: 'reply' } }]));
+  });
+
+  /** Sends answer `line-n` / `run-n`; `emit` plays a feed event. */
+  function live() {
+    let n = 0;
+    const bodies: unknown[] = [];
+    bridge([{ method: 'POST', path: '/conversations/:id/messages', handler: ({ body }) => (bodies.push(body), ++n, { status: 202, body: { line_id: `line-${n}`, generation: 1, run_id: `run-${n}` } }) }]);
+    let onEvent: ((e: StreamEvent) => void) | null = null;
+    window.agenticComplex = { ...window.agenticComplex!, feed: { subscribe: (e) => ((onEvent = e), () => {}) } };
+    const finish = (n: number, text: string) => act(() => onEvent?.({ event: 'line', id: null, data: JSON.stringify({ line_id: `line-${n}`, text_delta: text, final: true, conversation_id: C1, run_id: `run-${n}`, error: null, cancelled: false }) }));
+    return { bodies, finish };
+  }
+  const sendLive = async (thread: HTMLElement, text: string, n: number) => {
+    type(thread, text);
+    press(thread);
+    await waitFor(() => expect(thread.querySelector(`[data-live="line-${n}"]`)).toBeTruthy());
+    return thread.querySelector<HTMLElement>(`[data-live="line-${n}"]`)!;
+  };
+  const menuOn = (row: HTMLElement, mine: boolean) => {
+    fireEvent.contextMenu(row.querySelector(`${mine ? '[data-kind="me"]' : ':is([data-kind="ai"], [data-kind="side"])'} [data-bub]`)!, { clientX: 10, clientY: 10 });
+    return within(screen.getByRole('menu'));
+  };
+
+  it('a line whose reply is still coming offers no 引用回复: its turn is not in the history yet', async () => {
+    live();
+    const thread = await mount();
+    const row = await sendLive(thread, '在吗', 1);
+    expect(menuOn(row, true).queryByRole('menuitem', { name: '引用回复' })).toBeNull();
+  });
+
+  it('quoting her reply in the live tail quotes that reply, even when its text repeats the user’s line or an earlier one', async () => {
+    const { bodies, finish } = live();
+    const thread = await mount();
+    await sendLive(thread, '好的', 1);
+    finish(1, '好的');
+    const second = await sendLive(thread, '好的', 2);
+    finish(2, '好的');
+    await waitFor(() => expect(second.querySelectorAll('[data-bub]')).toHaveLength(2));
+    fireEvent.click(menuOn(second, false).getByRole('menuitem', { name: '引用回复' }));
+    type(thread, '嗯');
+    press(thread);
+    await waitFor(() => expect(bodies.at(-1)).toEqual({ text: '嗯', quote_turn: { turn_id: 'line-2', part: 'reply' } }));
+  });
+});
+
+describe('a line sent while the chat list cannot be read', () => {
+  it('opens no new topic: it stays in the input and says why', async () => {
+    const { calls } = bridge([{ method: 'GET', path: '/conversations', handler: () => ({ status: 500, body: { error: 'internal_error' } }) }]);
+    const thread = await mount('', /读取对话失败/);
+    type(thread, '在吗');
+    press(thread);
+    expect(await screen.findByText(/未发送：对话列表没能读取/)).toBeTruthy();
+    expect(calls.filter((c) => c.method === 'POST' && c.path.startsWith('/conversations'))).toEqual([]);
+    expect(box(thread).value).toBe('在吗');
   });
 });
 

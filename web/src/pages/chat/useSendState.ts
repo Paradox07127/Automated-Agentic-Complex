@@ -14,7 +14,7 @@ const DEMO_FAILED = 'demo-sendfail';
 export const newTopic = (character: string | null) => `new:${character ?? ''}`;
 
 /** What the page keeps for its input: the failed lines, the receipt notice, the quote, and the text and files put into the input of one topic (the input reports them used). */
-export function useSendState(q: URLSearchParams, demo: string | null, conv: string | null, character: string | null, wire: WireTurn[], replies: LiveReply[]) {
+export function useSendState(q: URLSearchParams, demo: string | null, conv: string | null, character: string | null, wire: WireTurn[]) {
   const slot = conv ?? newTopic(character);
   const [, setFailures] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
@@ -66,10 +66,7 @@ export function useSendState(q: URLSearchParams, demo: string | null, conv: stri
     const turn_id = from.kind === 'ai' ? from.turn_id : wire.find((t) => (t.source === 'text' || t.source === 'voice') && t.user_text === text && secToMs(t.started_at) === from.at)?.turn_id;
     if (turn_id) setQuote({ text, turn_id, part: from.kind === 'ai' ? 'reply' : 'user' });
   };
-  /** The same on the live tail: a reply's line_id is its turn_id once agentd answered the send. */
-  const quoteLive = (text: string) => {
-    const r = replies.find((x) => x.said === text || (x.text || x.items) === text);
-    if (r && !r.line_id.startsWith('local-')) setQuote({ text, turn_id: r.line_id, part: r.said === text ? 'user' : 'reply' });
-  };
+  /** The same on the live tail, for the user's half or her reply of line `r` (LiveTail offers only lines whose turn is kept). */
+  const quoteLive = (r: LiveReply, part: Quote['part'], text: string) => setQuote({ text, turn_id: r.line_id, part });
   return { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive };
 }

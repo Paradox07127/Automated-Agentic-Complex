@@ -92,6 +92,26 @@ describe('chat: kernel not ready', () => {
     fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
   });
 
+  it('a send refused for no model keeps the notice though the runtime reads ready, until the user’s own 重新检测 reads ready', async () => {
+    bridgeWith([
+      idle,
+      { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: WIRE_RUNTIME }) },
+      { method: 'POST', path: '/conversations/:id/messages', handler: () => ({ status: 503, body: { error: 'no_llm' } }) },
+    ]);
+    const spy = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    const thread = await mountDefault();
+    fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: '在吗' } });
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
+    const notice = (await within(thread).findByRole('button', { name: /前往配置/ })).closest<HTMLElement>('[role="status"]')!;
+    // The page rereads the runtime by itself after a 503; that ready reading must not take the notice and its 前往配置 away.
+    await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'GET' && String(p).startsWith('/character/runtime')).length).toBeGreaterThan(1));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(within(thread).getByRole('button', { name: /前往配置/ })).toBeTruthy();
+    fireEvent.click(within(notice).getByRole('button', { name: '重新检测' }));
+    await waitFor(() => expect(within(thread).queryByRole('button', { name: /前往配置/ })).toBeNull());
+    fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
+  });
+
   it('rereads an unready runtime on its own, so a kernel that was still starting clears its notice', async () => {
     let started = false;
     bridgeWith([

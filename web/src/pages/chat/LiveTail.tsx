@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { appNow } from '../../bridge/clock';
 import { unmarked } from '../../domain/markers';
 import { failedOf, NEXT } from '../../domain/replyFailure';
 import { FixActions } from '../../features/fix';
@@ -19,7 +21,9 @@ export function nextOf(code: string, dev: boolean) {
   return next && (next.to.page !== 'diag' || dev) ? next : undefined;
 }
 
-interface LiveTailProps extends MessageMenuProps {
+interface LiveTailProps extends Omit<MessageMenuProps, 'onQuote'> {
+  /** 引用回复 on the user's half (`user`) or her reply (`reply`) of line `r`. */
+  onQuote?: (r: LiveReply, part: 'user' | 'reply', text: string) => void;
   /** Lines sent from here whose turn is not in `/turns` yet. */
   replies: LiveReply[];
   roleName: string;
@@ -38,26 +42,39 @@ interface LiveTailProps extends MessageMenuProps {
   onRetry: (reply: LiveReply) => void;
 }
 
-/** Typing bubble before her first character: three dots in her thinking bubble; the words stay for screen readers. */
-function Thinking({ headUrl }: { headUrl: string | undefined }) {
-  const { t } = useTranslation('common');
+/** How long she may think before the band says a slow model can take longer, in ms. */
+const LONG_THINK_MS = 10_000;
+
+/** Typing bubble before her first character: three dots in her thinking bubble, and a band under it that says so (and, from `since` + LONG_THINK_MS, that a slow model takes longer). */
+function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; roleName: string; since: number }) {
+  const { t } = useTranslation('chat');
   const row = useRowIn<HTMLDivElement>(true);
+  const [long, setLong] = useState(() => appNow() - since >= LONG_THINK_MS);
+  useEffect(() => {
+    if (long) return;
+    const timer = setTimeout(() => setLong(true), since + LONG_THINK_MS - appNow());
+    return () => clearTimeout(timer);
+  }, [long, since]);
   return (
-    <div ref={row} className={styles.msg} data-g="cell" data-first="" data-new="">
-      <ChatLine kind="think" head={headUrl}>
-        <span className={styles.typing}>
-          <i aria-hidden="true" />
-          <i aria-hidden="true" />
-          <i aria-hidden="true" />
-          <span className={styles.sr}>{t('status.thinking')}</span>
-        </span>
-      </ChatLine>
-    </div>
+    <>
+      <div ref={row} className={styles.msg} data-g="cell" data-first="" data-new="">
+        <ChatLine kind="think" head={headUrl}>
+          <span className={styles.typing}>
+            <i aria-hidden="true" />
+            <i aria-hidden="true" />
+            <i aria-hidden="true" />
+          </span>
+        </ChatLine>
+      </div>
+      <p className={styles.note} role="status">
+        {t(long ? 'stream.thinkingLong' : 'stream.thinking', { name: roleName })}
+      </p>
+    </>
   );
 }
 
 /** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
-export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, ...menu }: LiveTailProps) {
+export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, onQuote, ...menu }: LiveTailProps) {
   const { t } = useTranslation(['chat', 'common']);
   const dev = useDevMode();
   return (
@@ -67,17 +84,19 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
         const failed = !r.cancelled && r.error ? failedOf(r) : null;
         const next = failed?.code ? nextOf(failed.code, dev) : undefined;
         const thinking = r.note == null && !r.final && !text && !r.failure;
+        // agentd takes a quote only of a turn in its history: one answered by a server line_id, kept when its line ends.
+        const quote = (part: 'user' | 'reply') => (onQuote && r.final && !r.line_id.startsWith('local-') ? { onQuote: (q: string) => onQuote(r, part, q) } : {});
         return (
           <div key={r.key ?? r.line_id} data-live={r.line_id}>
-            <TextMessage mine fresh at={r.at} text={r.said} roleName={roleName} {...menu} />
+            <TextMessage mine fresh at={r.at} text={r.said} roleName={roleName} {...menu} {...quote('user')} />
             {r.note != null ? (
               <p className={styles.note}>{r.note}</p>
             ) : r.side ? (
-              <SideMessage fresh at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={() => onQueue(r.said)} queueOff={queueOff} {...menu} />
+              <SideMessage fresh at={r.at} text={text} streaming={!r.final} roleName={roleName} headUrl={headUrl} frontTitle={frontTitle} onFront={onFront} onQueue={() => onQueue(r.said)} queueOff={queueOff} {...menu} {...quote('reply')} />
             ) : (
-              !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} guideActions={r.guide_actions as TextMessageProps['guideActions']} {...menu} />
+              !thinking && (text || !r.final) && <TextMessage mine={false} fresh at={r.at} text={text} roleName={roleName} headUrl={headUrl} streaming={!r.final} turnId={r.line_id} guideActions={r.guide_actions as TextMessageProps['guideActions']} {...menu} {...quote('reply')} />
             )}
-            {thinking && <Thinking headUrl={headUrl} />}
+            {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} />}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}
             {failed && (
               <p className={styles.note}>
@@ -93,7 +112,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
                   </Btn>
                 )}
                 {failed.code && <FixActions code={failed.code} omit={next?.to.page === 'settings' ? ['open_kernel'] : undefined} />}
-                {failed.detail && <span className={styles.cause}>{failed.detail}</span>}
+                {dev && failed.detail && <span className={styles.cause}>{failed.detail}</span>}
               </p>
             )}
           </div>

@@ -9,12 +9,14 @@ import type { MockRoute } from '../../src/mock';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { ChatPage } from '../../src/pages/chat/Page';
+import { setDevMode } from '../../src/shell/devMode';
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
   delete window.agenticComplex;
   window.location.hash = '';
+  localStorage.removeItem('ef.devMode');
 });
 
 /** A fake bridge whose sends answer `line-n` / `run-n`; `emit` plays a feed event. */
@@ -122,8 +124,9 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(await within(thread).findByText(/模型服务不接受当前的 API Key/)).toBeTruthy();
     expect(within(thread).getByText(cause)).toBeTruthy();
     expect(within(thread).queryByText('older')).toBeNull();
-    // A failed turn the log no longer has keeps its bare state.
-    expect(within(thread).getByText(/■ 失败/)).toBeTruthy();
+    // A failed turn the log no longer has still says what happened and what to do.
+    expect(within(thread).getByText(/这次没有回复完/)).toBeTruthy();
+    expect(within(thread).queryByText(/■ 失败/)).toBeNull();
     fireEvent.click(within(thread).getByRole('button', { name: '检查 API Key' }));
     expect(window.location.hash).toContain('item=apikey');
   });
@@ -134,5 +137,49 @@ describe('a failed chat turn says why and what to do next', () => {
     const row = await send(thread, '你好', 1);
     fail(emit, 1, 'agent_run_failed', { code: 'unknown', retryable: false, public_message: '本次请求失败，请稍后再试。' });
     expect(await within(row).findByText(/本次请求失败，请稍后再试。/)).toBeTruthy();
+  });
+
+  it('outside developer mode the model service’s raw text stays out of the failure line', async () => {
+    setDevMode(false);
+    const emit = bridge();
+    const thread = await mount();
+    const row = await send(thread, '你好', 1);
+    const cause = 'compatible/test-noquota via http://127.0.0.1:48931/v1: 429: {"message":"You exceeded your current quota"}';
+    fail(emit, 1, 'quota_exhausted', { code: 'quota_exhausted', retryable: false, public_message: '-', detail: cause });
+    expect(await within(row).findByText(/模型账号余额不足或额度已用完/)).toBeTruthy();
+    expect(within(row).queryByText(cause)).toBeNull();
+  });
+
+  it('a stored failed turn whose cause has no sentence says the reply did not finish and what to do, not a bare 失败', async () => {
+    setDevMode(false);
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const at = NOW / 1000 - 60;
+    const turn = { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, reply: '', state: 'failed' };
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [{ ...turn, turn_id: 'line-garbled', user_text: '你好' }] } }) };
+    const base = createFakeBridge({ surface: 'main', still: true, routes: [stored] });
+    const detail = 'compatible/test-garbled via http://127.0.0.1:48931/v1: Error reading response: malformed server-sent event JSON.';
+    const errors = async () => ({ records: [{ source: 'agentd' as const, component: 'agentd', message: 'text turn failed', trace_id: null, req: null, count: 1, at: NOW - 60_000, code: 'unknown', detail, turn_id: 'line-garbled' }] });
+    window.agenticComplex = { ...base, logs: { ...base.logs, errors }, feed: { subscribe: () => () => {} } };
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const thread = await screen.findByRole('region', { name: '消息' });
+    expect(await within(thread).findByText(/这次没有回复完.*「设置 › AI 引擎」换个模型/)).toBeTruthy();
+    expect(within(thread).queryByText(/■ 失败/)).toBeNull();
+    expect(within(thread).queryByText(detail)).toBeNull();
+  });
+
+  it('a failed line’s no-model code puts up no 无可用模型 strip while the chat route is ready', async () => {
+    const emit = bridge();
+    const thread = await mount();
+    const row = await send(thread, '你好', 1);
+    fail(emit, 1, 'credentials_rejected', { code: 'credentials_rejected', retryable: false, public_message: '-' });
+    expect(await within(row).findByText(/模型服务不接受当前的 API Key/)).toBeTruthy();
+    expect(within(thread).queryByText('无可用模型')).toBeNull();
   });
 });

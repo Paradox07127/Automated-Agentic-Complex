@@ -128,7 +128,10 @@ export function ChatPage() {
   // Requests of this topic still waiting: the stream shows one line that leads to them on the tasks page.
   const requests: Question[] = useMemo(() => (tasksQ.data?.base.questions ?? []).filter((r) => r.state === 'pending' && (r.conversation_id ?? owner[r.run_id ?? '']) === conv), [tasksQ.data, conv]);
   const messages = useMemo(() => chatStream(turns.messages, requests, feed.allowedTools), [turns.messages, requests, feed.allowedTools]);
-  const replies = feed.replies.filter((r) => (r.conversation_id === slot || r.opened === slot) && !turns.turnIds.has(r.line_id));
+  // A line shows under her no-topic key only until the list names the topic it opened: once that topic is deleted it stays gone.
+  const named = useRef(new Set<string>());
+  for (const c of [...list, ...archived]) named.current.add(c.id);
+  const replies = feed.replies.filter((r) => (r.conversation_id === slot || (r.opened === slot && !named.current.has(r.conversation_id ?? ''))) && !turns.turnIds.has(r.line_id));
   // The foreground line's run from its send reply: with 派发任务与定时任务 off there is no /agent/runs to name it.
   const liveTurn = replies.find((r) => r.run_id != null && !r.final && !r.side);
   const turnRun = activeTurn ?? (liveTurn?.run_id != null ? { run_id: liveTurn.run_id, generation: liveTurn.generation } : null);
@@ -149,13 +152,17 @@ export function ChatPage() {
     readFor.current = failedKey;
     if (failedKey !== '') void qc.invalidateQueries({ queryKey: ['diag', 'errors'], exact: true });
   }, [failedKey]);
+  // The model service's own text is raw (addresses, status, JSON): only developer mode shows it.
   const failureOf = (turnId: string) => {
+    if (errorLog.isPending) return null;
     const f = errorLog.data && storedFailure(errorLog.data.records, turnId);
-    return f ? { reason: f.reason, detail: f.detail, next: nextOf(f.code, dev) ?? null } : null;
+    return f ? { reason: f.reason, detail: dev ? f.detail : null, next: nextOf(f.code, dev) ?? null } : { reason: t('turn.failedUnknown'), detail: null, next: null };
   };
   const memsOf = (turnId: string | undefined) => ({ mems: (turnId && facts.data?.get(turnId)) || [], learned: turnId ? learnedOf(src, turnId) : [] });
 
-  const { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive } = useSendState(q, demo, conv, character, wire, replies);
+  const { failed, setFailed, dropFailed, notice, setNotice, sending, setSending, draft, setDraft, quote, setQuote, dropped, setDropped, quoteLine, quoteLive } = useSendState(q, demo, conv, character, wire);
+  // The refused send the user's last 重新检测 was made for.
+  const [rechecked, setRechecked] = useState<typeof failed>(null);
   useStreamScroll(scroller, aim, wire, conv);
 
   const actions = createChatActions({
@@ -178,7 +185,12 @@ export function ChatPage() {
       turns: () => turns.refetch(),
       tasks: () => refetchTasks(),
       present: () => void presentQ.refetch(),
-      runtime: async (refresh?: boolean) => (refresh ? recheckRuntime() : (await runtime.refetch()).data),
+      runtime: async (refresh?: boolean) => {
+        if (!refresh) return (await runtime.refetch()).data;
+        const read = await recheckRuntime();
+        setRechecked(failed);
+        return read;
+      },
     },
     push,
     failSend: demo === 'sendfail',
@@ -225,7 +237,12 @@ export function ChatPage() {
     else setStopAsk(ask);
   };
 
-  const modelError = (demo === 'nomodel' ? 'no_llm' : null) ?? failed?.code ?? replies.at(-1)?.error ?? rowOf(wire.at(-1)?.turn_id)?.error_code ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
+  // With the chat route ready, a failed reply's code is out of date for the strip: its own row says why and what to do.
+  // A refused send has no such row, so its code stays until the user's own 重新检测 after it reads ready.
+  const chatReady = runtime.data?.info.ready === true && runtime.data.wire.routes.chat.ready;
+  const sendError = chatReady && rechecked === failed ? null : failed?.code;
+  const lineError = sendError ?? (chatReady ? null : (failed?.code ?? replies.at(-1)?.error ?? rowOf(wire.at(-1)?.turn_id)?.error_code));
+  const modelError = (demo === 'nomodel' ? 'no_llm' : null) ?? lineError ?? (selected?.id === 'pi' && runtime.data?.info.error === 'pi_connection_missing' ? 'pi_connection_missing' : null);
 
   const roleName = who?.name ?? t('common:nav.operator');
   const headUrl = who?.head ? { headUrl: who.head } : {};
@@ -344,7 +361,12 @@ export function ChatPage() {
               lookOff={lookOff}
               topicId={slot}
               quote={quote} onClearQuote={() => setQuote(null)}
-              onSend={(t, o) => actions.send(t, o)}
+              onSend={(text, o) => {
+                // An unread list names no topic, and a line with none would open a new one.
+                if (!listFailed) return actions.send(text, o);
+                push(t('send.listUnread'), { severity: 'warning' });
+                return Promise.resolve('kept' as const);
+              }}
               onResend={() => failed && void actions.resend(failed.text, failed.options, { conv: failed.conv, character: failed.character, failed: failed.id })}
               onDiscardFailed={() => failed && dropFailed(failed.id)}
               onRestore={() => current && void actions.restore(current)}

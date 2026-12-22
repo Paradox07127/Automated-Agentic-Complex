@@ -55,6 +55,16 @@ function agentd() {
       },
     },
     { method: 'POST', path: '/conversations', handler: ({ body }) => ({ status: 201, body: create((body as { character_id?: string }).character_id ?? present) }) },
+    {
+      method: 'DELETE',
+      path: '/conversations/:id',
+      handler: ({ params }) => {
+        const at = rows.findIndex((c) => c.id === params.id);
+        const [gone] = rows.splice(at, 1);
+        if (gone && actives[gone.character_id] === gone.id) delete actives[gone.character_id];
+        return { status: 200, body: { deleted: true } };
+      },
+    },
     { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns: [], before: null } }) },
     {
       method: 'POST',
@@ -174,5 +184,23 @@ describe('the first line of a character with no topic', () => {
     await open(thread, '陈千语');
     expect(within(thread).getByRole('button', { name: /重新发送/ })).toBeTruthy();
     expect(s.rows('cedar')).toEqual([]);
+  });
+
+  it('once the topic her first line opened is deleted, her empty chat shows the example lines, not that line', async () => {
+    const s = agentd();
+    bridge(s);
+    const thread = await mount();
+    await open(thread, '佩丽卡');
+    await sendSwapped(thread, '在吗');
+    await waitFor(() => expect(s.said).toHaveLength(1));
+    await within(screen.getByRole('navigation', { name: '话题' })).findAllByText('新对话');
+    // She leaves the desktop, so a read of her list opens no topic for her.
+    s.switched('si');
+    fireEvent.click(await screen.findByRole('button', { name: '管理「新对话」' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^删除/ }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /^删除/ }));
+    await waitFor(() => expect(s.rows('voice_a')).toEqual([]));
+    expect(await within(thread).findByRole('button', { name: '早上好呀' })).toBeTruthy();
+    expect(within(thread).queryByText('在吗')).toBeNull();
   });
 });

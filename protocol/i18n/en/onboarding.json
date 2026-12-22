@@ -45,7 +45,7 @@
     "chat": {
       "label": "Chat",
       "title": "Set Up AI Chat",
-      "lead": "Choose an AI Engine and connect an account to enable chat. Your setup is tested automatically (using a small amount of account quota). You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine."
+      "lead": "Choose an AI Engine and connect an account to enable chat. Your setup is tested automatically (using a small amount of account quota). You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine. Chat also needs an Operator: if you skipped the previous step, import one on the Operator page first."
     },
     "voice": {
       "label": "Voice",

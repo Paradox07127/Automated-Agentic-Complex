@@ -1862,7 +1862,8 @@ export interface Resources {
     },
     "send": {
       "attachFailed": "附件未能附加：{{reason}}",
-      "scopeGone": "工作目录已不可用，本次发送未附带该目录"
+      "scopeGone": "工作目录已不可用，本次发送未附带该目录",
+      "listUnread": "未发送：对话列表没能读取，不知道该发到哪个对话。输入的内容已保留；请点上方的「重试」，再发送一次。"
     },
     "command": {
       "remindAt": "已设置提醒：{{time}} 提醒「{{text}}」",
@@ -1924,6 +1925,8 @@ export interface Resources {
     "stream": {
       "todayAt": "今天 {{time}}",
       "incomplete": "实时输出曾中断，回复完成后将显示完整内容",
+      "thinking": "{{name}} 正在写回复",
+      "thinkingLong": "{{name}} 还在写回复。较慢的模型或本机模型可能要一分钟以上，写好后会显示在这里。",
       "asks_other": "去任务页看 · 等你回答 {{count}} 件"
     },
     "examples": {
@@ -1950,7 +1953,8 @@ export interface Resources {
         "failed": "未通过",
         "needs_review": "待复核"
       },
-      "completedWith": "已完成 │ {{outcome}}"
+      "completedWith": "已完成 │ {{outcome}}",
+      "failedUnknown": "这次没有回复完，模型服务也没有给出本应用能识别的原因。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
     },
     "message": {
       "user": "用户"
@@ -1996,7 +2000,7 @@ export interface Resources {
       "failed": "读取角色列表失败：后台服务未响应",
       "import": "前往角色页导入",
       "empty": "尚无可用角色",
-      "emptyDesc": "请先前往角色页导入角色，导入后即可开始对话。"
+      "emptyDesc": "对话需要一位角色来回复，目前还没有导入角色。AI 引擎的设置会保留；请先在角色页导入角色包，再回来开始对话。"
     },
     "actions": {
       "failed": "{{what}}：{{reason}}",
@@ -5965,7 +5969,7 @@ export interface Resources {
       "chat": {
         "label": "对话",
         "title": "配置 AI 对话",
-        "lead": "选择 AI 引擎并连接账号以启用对话，配置后将自动执行一次连接测试（消耗少量账号额度）。也可先跳过保持纯桌面陪伴，稍后在「设置 › AI 引擎」配置。"
+        "lead": "选择 AI 引擎并连接账号以启用对话，配置后将自动执行一次连接测试（消耗少量账号额度）。也可先跳过保持纯桌面陪伴，稍后在「设置 › AI 引擎」配置。对话还需要一位角色：如果跳过了上一步，请先在角色页导入角色。"
       },
       "voice": {
         "label": "声音",

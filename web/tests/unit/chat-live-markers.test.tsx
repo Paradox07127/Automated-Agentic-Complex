@@ -7,7 +7,9 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { MockResponse, MockRoute } from '../../src/mock';
 import { NOW } from '../../src/mock/fixtures';
+import { LiveTail } from '../../src/pages/chat/LiveTail';
 import { ChatPage } from '../../src/pages/chat/Page';
+import type { LiveReply } from '../../src/pages/chat/useChatFeed';
 
 // Her live tail shows the run's assistant_text deltas before the line's text comes, without markers or inline sounds.
 
@@ -57,5 +59,17 @@ describe('live tail markers', () => {
     expect(row.textContent).not.toMatch(/\[|intent/);
     delta('笑]。');
     expect(await within(row).findByText('好的，马上。')).toBeTruthy();
+  });
+});
+
+describe('live tail while she thinks', () => {
+  it('says she is writing a reply, and after 10 s that a slow model can take longer', () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const reply: LiveReply = { line_id: 'line-1', conversation_id: 'c1', run_id: 'run-1', generation: 1, said: '你好', options: { look: false }, at: NOW, side: false, text: '', items: '', final: false, error: null, cancelled: false };
+    render(<LiveTail replies={[reply]} roleName="陈千语" frontTitle={null} incomplete={false} runEnd={null} onFront={() => {}} onQueue={() => {}} onRetry={() => {}} />);
+    expect(screen.getByText('陈千语 正在写回复')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.getByText(/^陈千语 还在写回复。较慢的模型或本机模型可能要一分钟以上/)).toBeTruthy();
   });
 });
