@@ -37,7 +37,9 @@ _UUID = r"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}"
 _PHONE = re.compile(
     rf"(?P<uuid>{_UUID})|"
     r"(?P<hex32>(?<![0-9A-Za-z_])[0-9A-Fa-f]{32}(?![0-9A-Za-z_]))|"
-    r"(?<![0-9A-Za-z_+])(?:\+[0-9](?:[ -]*[0-9]){7,14}|"
+    r"(?<![0-9A-Za-z_+])(?:\+[0-9](?:(?:[ -]*+\(?|\)[ -]*+)[0-9]){7,14}|"
+    # Dots count only after the country code and area group and with no space after them, so `+1.25 -0.5` stays.
+    r"(?P<dotted>\+[0-9]{1,3}(?:[ -]*+\([0-9]++\)[ -]*+|[ -]++|\.)[0-9]++(?:\.[0-9]++)++)|"
     r"(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])"
 )
 _HUNK = re.compile(r"^@@ -[0-9]", re.M)
@@ -109,6 +111,8 @@ def _redact_text(text, contacts=True):
     def phone(match):
         value = match.group()
         if match.group('uuid') or match.group('hex32'):
+            return value
+        if match.group('dotted') and not 8 <= sum(c.isdigit() for c in match.group('dotted')) <= 15:
             return value
         # In a unified diff a line of `+digits` is an added line, not a phone number.
         if diff and value[0] == '+' and value[1:].isdigit() and match.string[match.start() - 1:match.start()] == '\n':

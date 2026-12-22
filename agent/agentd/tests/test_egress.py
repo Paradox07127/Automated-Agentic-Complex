@@ -93,7 +93,9 @@ print('complete long body and email redaction verified')
                     "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature", "Bearer secret-value"],
             "email": ["alice+work@example.com"],
             "phone": ["13800138000", "+86 138 0013 8000", "86-138-0013-8000", "+1-212-555-0123",
-                      "+12345678", "+123456789012345"],
+                      "+12345678", "+123456789012345", "+1 (415) 555-2671", "+1(415)555-2671",
+                      "+44 (0)20 7946 0958", "+1.415.555.2671", "+33.1.23.45.67.89", "+44 20.7946.0958",
+                      "+1 (415) 555.2671"],
             "private_key": ["-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAK+/=\nabcDEF==\n-----END RSA PRIVATE KEY-----",
                             "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----",
                             "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n"],
@@ -192,7 +194,8 @@ print('complete long body and email redaction verified')
 from brain.egress import redact
 n = 200000
 for body in ('aB' * (n // 2), 'secret_' + 'aB' * (n // 2), 'Authorization: Token ' + 'a ' * (n // 2),
-             'xToken' * (n // 6), 'Authorization: Token x ' * (n // 23)):
+             'xToken' * (n // 6), 'Authorization: Token x ' * (n // 23),
+             '+1.(2)3 ' * (n // 8), '+1' + '.1(2)' * (n // 5), '+1 ' + '(1) ' * (n // 4)):
     start = time.monotonic()
     redact(body)
     assert time.monotonic() - start < 1, body[:30]
@@ -246,7 +249,10 @@ print('linear')
     def test_non_sensitive_text_is_unchanged(self):
         from brain.egress import redact
         for value in ("12345678901234567890", "991380013800099", "1.2.3", "sk-short",
-                      "今天一起看看进度。", "+1234567", "+1234567890123456"):
+                      "今天一起看看进度。", "+1234567", "+1234567890123456",
+                      # Numbers without a `+` country code are not taken as phones.
+                      "(415) 555-2671", "+1.5x", "1.2.3.4", "(2026) 12.22", "+1.25 -0.5 3.75 4.0",
+                      "+1.2.3", "+1.2.3.4.5.6.7.8.9.0.1.2.3.4.5.6"):
             with self.subTest(value=value):
                 self.assertEqual(redact(value), (value, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
 
