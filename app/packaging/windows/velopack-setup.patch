@@ -107,7 +107,7 @@ index f242e5c..fbb179d 100644
 +    let root_path = &options.root;
 +    info!("Installation Directory: {:?}", root_path);
 +    let mut root_path_renamed = None;
-+    if options.previous.is_some() {
++    if options.replace {
 +        shared::force_stop_package(root_path).map_err(|error| SetupError::StopApplicationFailed {
              app_title: app.title.clone(),
 -            error: z.to_string(),
@@ -283,11 +283,11 @@ diff --git a/src/bins/src/windows/shortcuts.rs b/src/bins/src/windows/shortcuts.
 index f0e7e39..0b3d0ae 100644
 --- a/src/bins/src/windows/shortcuts.rs
 +++ b/src/bins/src/windows/shortcuts.rs
-@@ -51,6 +51,56 @@ unsafe fn create_instance<T: Interface>(clsid: &GUID) -> Result<T> {
+@@ -51,6 +51,58 @@ unsafe fn create_instance<T: Interface>(clsid: &GUID) -> Result<T> {
      Ok(CoCreateInstance(clsid, None, CLSCTX_ALL)?)
  }
 
-+/// Creates only missing entries. The desktop checkbox belongs to this installation, not the package/update manifest.
++/// Creates missing entries and gives existing ones the app's AppUserModelID. The desktop checkbox belongs to this installation, not the package/update manifest.
 +pub fn ensure_setup_shortcuts(app: &VelopackLocator, desktop: bool) -> Result<()> {
 +    let app = app.clone();
 +    unsafe {
@@ -309,9 +309,11 @@ index f0e7e39..0b3d0ae 100644
 +                let result = (|| -> Result<()> {
 +                    let path = get_path_for_shortcut_location(&app_id, &title, &authors, location)?;
 +                    if path.try_exists()? {
-+                        let existing = Lnk::open_write(&path)?;
++                        let mut existing = Lnk::open_write(&path)?;
 +                        let existing_target = existing.get_target_path()?;
 +                        if existing_target.starts_with(&root) {
++                            existing.set_aumid(aumid.as_deref())?;
++                            existing.save()?;
 +                            return Ok(());
 +                        }
 +                        bail!("A different shortcut already uses the name {}", path.display());
