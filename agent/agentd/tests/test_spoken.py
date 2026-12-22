@@ -28,6 +28,18 @@ class SpokenZhTest(unittest.TestCase):
             self.assertEqual(shaper("那是 90s 的歌，1990s 也行"), "那是 90年代 的歌，1990年代 也行")
             self.assertEqual(shaper("等 5s，再等 25s"), "等 5秒，再等 25秒")
 
+    def test_a_round_number_of_seconds_is_a_duration_unless_a_decade_is_named(self):
+        from voice.spoken import spoken_breeze
+        for shaper in (spoken_zh, spoken_breeze):
+            self.assertEqual(shaper("大概要等 30s"), "大概要等 30秒")
+            self.assertEqual(shaper("超时 10s，重试 2h 后"), "超时 10秒，重试 2小时 后")
+            self.assertEqual(shaper("90s 的歌，'90s 也行"), "90年代 的歌，90年代 也行")
+            self.assertEqual(shaper("30s待ってください、2h後に"), "30秒待ってください、2小时後に")
+            self.assertEqual(shaper("80sの曲"), "80年代の曲")
+            self.assertEqual(shaper("wait 30s, then 2h"), "wait 30秒, then 2小时")
+            self.assertEqual(shaper("the 30s and the 1930s"), "the 30年代 and the 1930年代")
+            self.assertEqual(shaper("80s music"), "80年代 music")
+
 
 class SpokenBreezeTest(unittest.TestCase):
     def test_inline_sounds_pass_unchanged(self):
