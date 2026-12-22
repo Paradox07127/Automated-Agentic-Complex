@@ -77,7 +77,7 @@ related: memory, screen-awareness, daily-brief, coding-sessions, local-data
 
 | 在哪删 | 会删掉 | 项目 |
 | --- | --- | --- |
-| [清除最近观察记录](app:features/delrecent)，选 15 分钟、1 小时或今日 | 那段时间的片段和原始观察，由它们得出的记忆，以及**全部**日报和周报 | 留着 |
+| [清除最近观察记录](app:features/delrecent)，选 15 分钟、1 小时或今日 | 那段时间的片段和原始观察，由它们得出的记忆，以及用到它们的日报和周报。别的日报和周报留着 | 留着 |
 | [清空活动记录](app:features/delact) | 所有片段和原始观察，由它们得出的记忆，以及全部日报和周报 | 留着 |
 | 关掉[智能体会话](app:features/plugins.coding_sessions) | 会话内容、所有片段和原始观察，以及全部日报和周报 | 删掉由会话整理出的 |
 | 关掉屏幕感知里的读取选项，例如[读取窗口文本](app:features/wintext) | 所有片段和原始观察，以及全部日报和周报 | 删掉用到那项内容的 |

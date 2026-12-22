@@ -73,7 +73,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 每写一份调用 1 次模型，格式不对时会多调用一两次，算进[每日上限](../basics/usage-cap.md)。没有材料时不调用。
 
-日报和周报最多留 30 天；[历史记录保留时长](app:settings/privacy/archive)选得更短时，按更短的算。你[清除观察记录](screen-awareness.md)时，已经写好的日报和周报会一起删掉。
+日报和周报最多留 30 天；[历史记录保留时长](app:settings/privacy/archive)选得更短时，按更短的算。你[清除观察记录](screen-awareness.md)时，用到那段记录的日报和周报会撤掉，可以重新生成。
 
 ## 关掉它
 
@@ -89,4 +89,4 @@ related: screen-awareness, coding-sessions, review, usage-cap
 
 **写着「已达用量上限」**：调高[每日上限](../basics/usage-cap.md)，或等到明天。7 天内会自动补写。
 
-**日报突然不见了**：你清除过观察记录、关掉过屏幕感知的某个选项，或改过排除名单。它用到的材料没了，日报也就撤掉。
+**日报突然不见了**：你清除过它用到的观察记录、关掉过屏幕感知的某个选项，或改过排除名单。它用到的材料没了，日报也就撤掉。
