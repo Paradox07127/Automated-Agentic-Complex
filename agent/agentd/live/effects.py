@@ -1,4 +1,6 @@
 """Constrain a model's streamed actions to the effects explicitly requested in this turn."""
+import re
+
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
 from live.desktop import FORMATS, Refused, canonical, format_at, formatting, quoted_values
@@ -20,7 +22,35 @@ def _formats_after(command):
         command.op == "click" and bool(formatting(command.args[-1]))
 
 
+# These verbs also turn on settings or press keys ("Set Dark Mode on", "Press Enter"): alone they edit nothing.
+_SETTING = re.compile(r"\b(?:set|change|update|enter)\b", re.I)
+_TARGET = re.compile(r"\b((?:click|press|tap|open)\s+(?:on\s+)?(?:the\s+)?)(\w[\w'’ -]*?)"
+                     r"(?=\s*(?:$|[,.;:!?，。；！？]|\b(?:and|then|or|to|in|on)\b))", re.I)
+
+
+# A request that switches something on or off, or presses Enter, writes no text.
+_SWITCH = re.compile(r"\b(?:set|change|update)\b[^.!?。！？]*\b(?:on|off|enabled|disabled)\s*[.!。！]?\s*$|"
+                     r"\b(?:press|hit|tap)\s+(?:the\s+)?enter\b", re.I)
+
+
+def _edits(text):
+    """An edit verb with text to write. A setting verb that only switches or presses a key is none; spoken requests
+    carry no quotes, so "Change the title to Hello" stays an edit."""
+    plain = outside(text)
+    return needs_edit(text) and (bool(quoted_values(text)) or not _SWITCH.search(plain.strip()) or
+                                 needs_edit(_SETTING.sub(" ", plain)))
+
+
+def _unnamed(text):
+    """Text without clicked or opened names that only contain a style word, such as "Bold Fonts folder"."""
+    def name(match):
+        label = re.sub(r"\s+(?:button|icon|control)$", "", match[2], flags=re.I)
+        return match[0] if formatting(label) else match[1] + " … "
+    return _TARGET.sub(name, text)
+
+
 def _formats(text):
+    text = _unnamed(text)
     found = []
     for kind, names in FORMATS.items():
         at = next((at for name in names if (at := format_at(name, text)) is not None), None)
@@ -35,7 +65,7 @@ class Effects:
     def __init__(self, text):
         words = outside(text)
         self.styles = _formats(words)
-        self.edit = needs_edit(text)
+        self.edit = _edits(text)
         self.save = needs_save(text) and (self.edit or bool(self.styles))
         self.saved = False
         self.edits = max(1, len(quoted_values(text))) if self.edit else 0

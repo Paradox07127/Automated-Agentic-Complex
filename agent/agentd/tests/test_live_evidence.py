@@ -14,6 +14,7 @@ from infra.store import open_store
 from live import editor, provider, sites, tables
 from live.commands import Command, Lines
 from live.desktop import Refused, check_intent, same_document_after_edit
+from live.effects import Effects
 from live.intent import classify, destination
 from live.routes import _input
 from traces.trace_store import TraceStore
@@ -85,6 +86,30 @@ class ConsentAndEffects(unittest.TestCase):
         another["elements"].append(fixtures.control("13", "AXTextArea", 80))
         another["tree"] += "\n13 text area Input, Value: abc"
         self.assertFalse(same_document_after_edit(before, another))
+
+    def test_a_setting_or_a_folder_named_after_a_style_is_not_an_edit_or_a_style(self):
+        # Spoken requests carry no quotes: they are still edits.
+        for spoken in ("Change the title to Quarterly Report", "Change the selected text to Foo",
+                       "Update the heading to Summary", "Type hello and press Enter"):
+            self.assertTrue(Effects(spoken).edit, spoken)
+        on = Effects("Set Dark Mode on")
+        self.assertEqual((on.edit, on.edits, on.styles), (False, 0, ()))
+        on.applied(Command("click", ("Dark Mode",), 1, 1), {"sent": True, "verified": True})
+        self.assertFalse(on.missing())
+        for goal in ("Click Bold Fonts folder", "Open the Help Center", "Press Enter"):
+            with self.subTest(goal=goal):
+                effects = Effects(goal)
+                self.assertEqual((effects.edit, effects.styles), (False, ()))
+                self.assertFalse(effects.missing())
+        for goal, styles in (("Make the title bold", ("bold",)), ("Click the Bold button", ("bold",)),
+                             ("Click Align Center, then Italic", ("center", "italic"))):
+            with self.subTest(goal=goal):
+                self.assertEqual(Effects(goal).styles, styles)
+        for goal in ('Set Name to "Ada"', 'Change the selected text to “Foo”', 'Enter "42" in Age',
+                     "Replace the selection with hello", "修改选中的标题"):
+            with self.subTest(goal=goal):
+                self.assertTrue(Effects(goal).edit)
+                self.assertTrue(Effects(goal).missing())
 
     def test_required_save_after_verified_insert_is_never_replayed(self):
         s = self.fixture()
