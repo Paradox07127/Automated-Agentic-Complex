@@ -270,6 +270,9 @@ class WorkLogService:
         if before is not None and not (before["state"] == "pending" or before["state"] == "failed"
                                        and before["attempts"] < ATTEMPTS and now - before["updated_at"] >= RETRY):
             return before["state"]
+        # A session the lists hide now is neither stored again nor summarized: it comes back as it was once they let it.
+        if self.log.session_hidden(*key):
+            return "skipped"
         generation = self.log.generation
         observations = self.controller.observations
         frames = [row for frame in segment["frames"] if (row := observations.get(frame["id"])) is not None]
@@ -285,20 +288,17 @@ class WorkLogService:
             requires=full["requires"], sources=full["sources"], agent=full["agent"], project=full["project"],
             cwd=full["cwd"], yours=full["yours"], agent_events=full["agent_events"], away=full["away"],
             generation=generation)
-        row = self._row(ident, full["start"])
+        # Past the lists: a summary they hide once made is held as made, not as the pending row before it.
+        row = self.log.stored_session(ident)
         if row is None:  # a delete came between
             return "skipped"
         outcome = None
         if row["state"] == "pending" or row["state"] == "failed" and row["attempts"] < ATTEMPTS:
             outcome = self._ask(ident, full, material, generation,
                                 snapshot(full["cwd"]) if full["sessions"] == 1 else None)
-            row = self._row(ident, full["start"]) or row
+            row = self.log.stored_session(ident) or row
         self.held[key] = (segment["sources"], row)
         return outcome if outcome in ("usage_cap", "unavailable") else row["state"]
-
-    def _row(self, ident, start):
-        return next((row for row in self.log.sessions_on(datetime.date.fromtimestamp(start).isoformat())
-                     if row["id"] == ident), None)
 
     def _previous(self, segment):
         """{title, status, next_steps, requires} of the latest completed summary before segment in its session, or

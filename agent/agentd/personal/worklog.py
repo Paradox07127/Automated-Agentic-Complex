@@ -196,6 +196,23 @@ class WorkLog:
             self.db.commit()
         return ident
 
+    def session_hidden(self, kind, session_key, start):
+        """Whether the character has a stored session of kind, session_key and start that the lists hide now or
+        cannot judge."""
+        with self.lock:
+            rows = self.db.execute("SELECT id FROM session_summaries WHERE character_id = ? AND kind = ?"
+                                   " AND session_key = ? AND start = ?",
+                                   (self.character(), kind, session_key, start)).fetchall()
+            return bool(rows) and not self._shown("session_summaries", rows)
+
+    def stored_session(self, ident):
+        """The character's session summary of ident read past the lists, for the summarizer's own bookkeeping, or
+        None."""
+        with self.lock:
+            row = self.db.execute(f"SELECT {', '.join(SESSION_COLUMNS)} FROM session_summaries WHERE character_id = ?"
+                                  " AND id = ?", (self.character(), ident)).fetchone()
+        return None if row is None else _row(SESSION_COLUMNS, row)
+
     def complete_segment(self, session_id, result, state="completed", run_id=None, model=None, generation=None):
         """The L1 result of a segment, or None with state failed or skipped; False when the segment
         does not exist or a delete has passed generation."""

@@ -11,7 +11,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.worklog import WorkLogService
 from infra.store import open_store
 from models.usage import UsageMeter
+from observation.blacklist import Blacklist
 from personal.worklog import WorkLog
+from support import deny_blacklist
 
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 MIN = 60
@@ -257,6 +259,64 @@ class WorkLogL1Test(unittest.TestCase):
         self.service.tick(self.now)
         self.assertEqual(self.service.client.calls, [])
         self.assertEqual(self.rows(), before)
+
+    def test_a_session_the_lists_hide_keeps_its_stored_summary_and_comes_back_as_it_was(self):
+        lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        self.service.log.blacklist = lists
+        self.session()
+        self.service.client = Client([summary()])
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        before = self.rows()
+        stored = self.db.execute("SELECT * FROM session_summaries").fetchall()
+        # A rule on the summary's words: the frames it was made of still pass.
+        lists.add("title_patterns", "HostLink")
+        self.assertEqual(self.rows(), [])
+        self.session(T0 + 60 * MIN, session="s2")
+        other = summary(title="整理发布说明", goal="写好发布说明", task_hint="发布说明")
+        # A restart forgets what was held; by then the frames' text has expired to blanks.
+        self.service.held = {}
+        self.db.execute("UPDATE observation_content SET text=''"
+                        " WHERE hash IN (SELECT content_hash FROM observation_frames WHERE at < ?)", (T0 + 60 * MIN,))
+        self.db.commit()
+        self.service.client = Client([other])
+        self.now = T0 + 2 * 3600
+        self.service.tick(self.now)
+        self.assertEqual(len(self.service.client.calls), 1)
+        self.assertEqual([r["body"] for r in self.rows()], [other])
+        self.assertEqual(self.db.execute("SELECT * FROM session_summaries WHERE session_key = 's1'").fetchall(), stored)
+        lists.remove("title_patterns", "HostLink")
+        self.service.client = Client([summary(title="空白")])
+        self.now += 5 * MIN
+        self.service.tick(self.now)
+        self.assertEqual(self.service.client.calls, [])
+        self.assertEqual(self.rows()[0], before[0])
+
+    def test_a_segment_summarized_while_the_lists_hide_the_one_before_reads_none_of_it_and_stays_once_they_let_it(self):
+        lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        self.service.log.blacklist = lists
+        self.session()
+        self.service.client = Client([summary()])
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        lists.add("title_patterns", "HostLink")
+        self.session(T0 + 60 * MIN, session="s1")
+        self.service.client = Client([summary(title="第二段")])
+        self.now = T0 + 2 * 3600
+        self.service.tick(self.now)
+        [call] = [c for c in self.service.client.calls if c["purpose"] == "worklog_fast"]
+        self.assertNotIn("修 HostLink 断线重连", call["messages"][0]["content"])
+        later = "SELECT * FROM session_summaries WHERE start > ?"
+        stored = self.db.execute(later, (T0 + 30 * MIN,)).fetchall()
+        lists.remove("title_patterns", "HostLink")
+        for restart in (False, True):
+            if restart:
+                self.service.held = {}
+            self.service.client = Client([summary(title="重做")])
+            self.now += 10 * MIN
+            self.service.tick(self.now)
+            self.assertEqual([c for c in self.service.client.calls if c["purpose"] == "worklog_fast"], [])
+            self.assertEqual(self.db.execute(later, (T0 + 30 * MIN,)).fetchall(), stored)
 
     def test_a_delete_after_the_frames_are_read_keeps_their_segment_out(self):
         self.session()

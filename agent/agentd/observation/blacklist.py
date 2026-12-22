@@ -101,8 +101,9 @@ class Blacklist:
                 if not self.read_only:
                     raise
                 stat = None
-            # Size and inode too: a write within one Windows clock tick keeps the mtime.
-            stamp = "missing" if stat is None else (stat.st_ino, stat.st_size, stat.st_mtime_ns)
+            # Size and inode too: a write within one Windows clock tick keeps the mtime; the mode, so a file made
+            # readable again is read.
+            stamp = "missing" if stat is None else (stat.st_ino, stat.st_size, stat.st_mtime_ns, stat.st_mode)
             if stamp == self._stamp:
                 return self._rules
             if not self.read_only and stat.st_mode & 0o077:  # it lists what the user hides: private like the other state files
@@ -137,8 +138,8 @@ class Blacklist:
                          "allow_bundles": set(allow.get("bundle_ids", [])),
                          "allow_names": {n.casefold() for n in allow.get("app_names", [])},
                          "allow_domains": [d.casefold() for d in allow.get("domains", [])]}
-            except (ValueError, TypeError, AttributeError) as error:
-                # Fail closed: a file that cannot be read hides every window until it is whole again.
+            except (OSError, ValueError, TypeError, AttributeError) as error:
+                # Fail closed: a file that cannot be read, damaged or not let, hides every window until it is whole again.
                 if self.errors is not None:
                     self.errors.record("blacklist_unreadable", f"blacklist.json unreadable: {type(error).__name__}",
                                        detail=f"{self.path}: {error}")

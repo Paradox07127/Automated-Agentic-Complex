@@ -667,6 +667,7 @@ def main(secret_store=None):
         server.proactive_log = ProactiveLog(store_db, lock=store_lock)
         server.proactive_log.prune()
     lists = server.stored_blacklist()
+    memory.blacklist = lists
     if light or plugins.on("daily_brief"):
         server.episodes = Episodes(store_db, lock=store_lock, blacklist=lists)
     if plugins.on("daily_brief"):

@@ -385,7 +385,7 @@ export function shellRecorders(o: RecorderOptions): ShellRecorders | null {
       return { allowActions: s.share_actions === true, allowWindowText: s.share_window_text === true,
         allowTypedText: s.share_typed_text === true, redact: s.redact_sensitive !== false };
     },
-    intakePaused, ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log,
+    intakePaused, pauses: () => o.axWatch.pauses, ownPids: o.ownPids, now: Date.now, every: clock.every, log: o.log,
   });
   const activity = new ActivityRecorder({
     helper: o.helper,

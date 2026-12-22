@@ -493,9 +493,12 @@ def brief_day(server, day: date, now: float):
         if items[key]['enabled']:
             for at, in rows(query, (since, stop)):
                 add(key, at)
-    memories = [{'at': at, 'text': text, 'pending': state == 'candidate'} for at, text, state in rows(
-        "SELECT recorded_at,text,state FROM facts WHERE version=1 AND state IN ('active','candidate')"
-        ' AND recorded_at>=? AND recorded_at<? ORDER BY recorded_at,id', (start, stop))]
+    found = rows("SELECT recorded_at,text,state,source,evidence FROM facts WHERE version=1 AND state IN ('active','candidate')"
+                 ' AND recorded_at>=? AND recorded_at<? ORDER BY recorded_at,id', (start, stop))
+    with server.memory.lock:
+        hidden = server.memory._judge([(source, evidence) for *_, source, evidence in found])
+    memories = [{'at': at, 'text': text, 'pending': state == 'candidate'} for at, text, state, source, evidence in found
+                if not hidden(source, evidence)]
     reminders = [{'title': title, 'due_at': at, 'state': state} for title, at, state in rows(
         "SELECT text,due_at,state FROM commitments WHERE state!='cancelled' AND due_at>=? AND due_at<?"
         ' ORDER BY due_at,id', (start, tomorrow))] if items['rem']['enabled'] else []

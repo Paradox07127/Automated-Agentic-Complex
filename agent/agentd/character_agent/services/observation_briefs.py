@@ -215,7 +215,7 @@ class ObservationBriefs:
         elif kind == 'timeline_summary':
             timeline = self.server.timeline
             if timeline is None: return None
-            try: row = timeline.summary(int(ident))
+            try: row = timeline.stored_summary(int(ident))
             except (TypeError, ValueError): return None
             raw = (row['segment'], row['text']) if row is not None else None
         else: return None
@@ -297,6 +297,18 @@ class ObservationBriefs:
             if row is None or digest(row) != dep['hash']: return False
         return True
 
+    def _sources_now(self, deps):
+        """'valid' when every source reads as it was; 'hidden' when the others do and a source whose stored row is
+        unchanged reads as nothing: a read leaves it out now, as the lists do, and may let it again; else 'changed'."""
+        hidden = False
+        for dep in deps:
+            row = self._source(dep['kind'],dep['id'])
+            if row is not None and digest(row) == dep['hash']: continue
+            with self.lock: stored = self._stored_hash(dep['kind'],dep['id'])
+            if row is not None or stored is None or stored != dep['stored_hash']: return 'changed'
+            hidden = True
+        return 'hidden' if hidden else 'valid'
+
     def list(self, limit=20):
         self.prune()
         if not self.allowed(): return []
@@ -340,7 +352,10 @@ class ObservationBriefs:
             raw = self.db.execute("SELECT body,dependencies,consent_epoch,updated_at FROM observation_briefs WHERE id=? AND character_id=? AND state='completed'", (ident,self.server.character)).fetchone()
         if raw is None: return None
         retention = min(RETENTION, self.controller.retention() or RETENTION)
-        if raw[3] < self.clock()-retention or raw[2] != self.server.consent.snapshot()[1] or not self._dependencies_valid(json.loads(raw[1])):
+        sources = 'changed' if raw[3] < self.clock()-retention or raw[2] != self.server.consent.snapshot()[1] \
+            else self._sources_now(json.loads(raw[1]))
+        if sources == 'hidden': return None
+        if sources == 'changed':
             # Stale, not dismissed by the user: nothing in flight is cancelled and a retry regenerates it.
             self._settle(ident,'invalidated',states=('completed',))
             self.server.feed.publish('observation_brief',{'id':ident,'state':'invalidated'})
@@ -474,6 +489,8 @@ class ObservationBriefs:
             if self.epoch != epoch: return {'id':ident,'state':'cancelled'}  # cleared since this run read its inputs
             old = self.db.execute('SELECT state,attempts,updated_at FROM observation_briefs WHERE id=?',(ident,)).fetchone()
             if old and old[0]=='dismissed': return {'id':ident,'state':'dismissed'}
+            # A completed brief get() did not give has a source the lists hide now: kept as stored for when they let it.
+            if old and old[0]=='completed': return {'id':ident,'state':'disabled'}
             if old and old[0]!='queued' and not manual_retry and (old[1]>=2 or now-old[2]<AUTO_RETRY_DELAY): return {'id':ident,'state':old[0],'reason':'brief_retry_limited'}
             self.db.execute('INSERT OR REPLACE INTO observation_briefs VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 (ident,character,period,date,config['timezone'],start,end,now,'running',old[1]+1 if old else 1,None,None,consent))

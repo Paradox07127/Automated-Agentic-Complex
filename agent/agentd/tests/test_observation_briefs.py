@@ -1,6 +1,7 @@
 """Product stores + selected adapter + evidence, lifecycle and budget boundaries."""
 import datetime as dt
 from contextlib import suppress
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -14,8 +15,10 @@ from zoneinfo import ZoneInfo
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from character_agent.services.observation_briefs import ObservationBriefs, window
 from infra.store import DataLifecycle
+from observation.blacklist import Blacklist
+from observation.timeline import Timeline
 import test_character_agent_semantic as semantic_fixture
-from support import add_episode
+from support import add_episode, deny_blacklist
 
 
 class BriefTests(unittest.TestCase):
@@ -102,6 +105,76 @@ class BriefTests(unittest.TestCase):
         self.assertEqual(self.c.knowledge(temporary=True).call('knowledge_search',{'sources':['briefs']})['items'],[])
         self.server.character='aster'
         self.assertIsNotNone(self.service.get(report['id']))
+
+    def test_a_brief_whose_source_the_lists_hide_goes_out_nowhere_and_comes_back_as_it_was(self):
+        lists = Blacklist(deny_blacklist(self.root / 'blacklist.json'))
+        self.ready(); self.server.episodes.blacklist = lists
+        self.segment(); report = self.generate()
+        ref = {'source_id': self.segment('seg-kept', subject='整理发布说明', date='2026-10-29'), 'quote': '整理发布说明'}
+        self.reply = {'observed_details': [{'detail': '整理了一版发布说明', 'evidence': [ref]}], 'recurring_problems': [],
+                      'next_steps': [], 'unknowns': []}
+        other = self.service.run_once('daily', '2026-10-29')
+        shown = self.service.get(report['id'])
+
+        def out():
+            items = self.c.knowledge().call('knowledge_search', {'sources': ['briefs'], 'query': '渲染测试'})['items']
+            return (self.service.get(report['id']) is not None, [r['id'] for r in self.service.list()],
+                    '渲染测试失败线索' in str(items))
+        self.assertEqual(out(), (True, [report['id'], other['id']], True))
+        lists.add('title_patterns', '渲染测试')
+        self.assertEqual(out(), (False, [other['id']], False))
+        self.assertEqual(self.db.execute('SELECT state FROM observation_briefs WHERE id=?', (report['id'],)).fetchone(),
+                         ('completed',))
+        lists.remove('title_patterns', '渲染测试')
+        self.assertEqual(self.service.get(report['id']), shown)
+        # A source that is gone, not hidden, still drops the brief for a retry to write again.
+        with self.db:
+            self.db.execute('DELETE FROM episodes WHERE id=?', (self._seg_ids['seg-one'],))
+        self.assertIsNone(self.service.get(report['id']))
+        self.assertEqual(self.db.execute('SELECT state FROM observation_briefs WHERE id=?', (report['id'],)).fetchone(),
+                         ('invalidated',))
+
+    def test_no_run_or_retry_writes_a_brief_whose_source_the_lists_hide_and_it_comes_back_byte_for_byte(self):
+        lists = Blacklist(deny_blacklist(self.root / 'blacklist.json'))
+        self.ready(); self.server.episodes.blacklist = lists
+        self.segment(); report = self.generate()
+        row = lambda: self.db.execute('SELECT * FROM observation_briefs WHERE id=?', (report['id'],)).fetchone()
+        stored, calls = row(), len(self.sessions)
+        lists.add('title_patterns', '渲染测试')
+        self.now += 2 * 3600
+        self.reply = self.findings()
+        self.assertEqual(self.service.run_once('daily', '2026-10-30')['state'], 'disabled')
+        self.assertEqual(self.service._run_once('daily', '2026-10-30', manual_retry=True)['state'], 'disabled')
+        self.assertEqual(self.service.request('daily', '2026-10-30', retry=True)['state'], 'scheduled')
+        self.assertTrue(self.service.worker_lock.acquire(timeout=10)); self.service.worker_lock.release()
+        self.assertEqual((row(), len(self.sessions)), (stored, calls))
+        lists.remove('title_patterns', '渲染测试')
+        self.assertEqual(row(), stored)
+        self.assertEqual(self.service.get(report['id']), json.loads(stored[10]))
+
+    def test_a_brief_whose_timeline_summary_the_lists_hide_keeps_its_body_and_comes_back(self):
+        lists = Blacklist(deny_blacklist(self.root / 'blacklist.json'))
+        self.ready()
+        timeline = self.server.timeline = Timeline(self.root / 'timeline.sqlite', lists, clock=lambda: self.now)
+        self.addCleanup(timeline.close)
+        segment = int(window('daily', '2026-10-30', 'America/New_York')[1]) + 3600
+        timeline.ingest([{'ts': segment + 60, 'kind': 'window', 'app': 'Terminal', 'bundle_id': 'com.apple.Terminal',
+                          'pid': 7, 'window_id': 1, 'window_title': 'zsh', 'url_host': None, 'target': None,
+                          'keys': None, 'text': None, 'tree': None}])
+        self.assertTrue(timeline.add_summary(segment, '在终端里调渲染测试，帧率不达标', timeline.revision))
+        ref = {'source_id': f'timeline_summary:{segment}', 'quote': '在终端里调渲染测试'}
+        self.reply = {'observed_details': [{'detail': '在终端里调过渲染测试', 'evidence': [ref]}],
+                      'recurring_problems': [], 'next_steps': [], 'unknowns': []}
+        report = self.service.run_once('daily', '2026-10-30')
+        row = lambda: self.db.execute('SELECT * FROM observation_briefs WHERE id=?', (report['id'],)).fetchone()
+        stored = row()
+        self.assertEqual(stored[8], 'completed')
+        lists.add('app_names', 'Terminal')
+        self.assertIsNone(self.service.get(report['id']))
+        self.assertEqual(self.service.list(), [])
+        self.assertEqual(row(), stored)
+        lists.remove('app_names', 'Terminal')
+        self.assertEqual(self.service.get(report['id']), json.loads(stored[10]))
 
     def test_a_restart_keeps_every_characters_briefs_and_a_privacy_change_across_it_drops_them(self):
         self.ready(); self.segment()

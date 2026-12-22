@@ -48,6 +48,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
   const timers: { ms: number; fn: () => void; due: number; live: boolean }[] = [];
   let policy = o.policy ?? ON;
   let intakePaused = false;
+  let pauses = 0;
   const requests: [string, Record<string, unknown>][] = [];
   const posts: TimelineRecord[][] = [];
   const logs: string[] = [];
@@ -65,6 +66,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     blacklist: () => o.blacklist ?? NO_RULES,
     policy: () => policy,
     intakePaused: () => intakePaused,
+    pauses: () => pauses,
     ownPids: () => [4000],
     now: () => clock,
     every: (ms, fn) => {
@@ -86,7 +88,8 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     recorder, helper, requests, posts, logs,
     get intervals() { return timers.filter((t) => t.live).map((t) => t.ms); },
     set policy(p: TimelinePolicy) { policy = p; },
-    set intakePaused(p: boolean) { intakePaused = p; },
+    /** As AxWatchMux counts them, each pause that begins counts one. */
+    set intakePaused(p: boolean) { if (p && !intakePaused) pauses += 1; intakePaused = p; },
     async start(s: AttentionSample | null = sample()) { recorder.start(); await settle(20); if (s) show(s); await settle(20); },
     /** A sample of `s` now, and each second after. */
     show,
@@ -164,6 +167,44 @@ test('actions, typed text and a window change caught before a tick sees the paus
   t.intakePaused = false;
   await t.run(7000);
   assert.deepEqual(t.records().map((r) => [r.kind, r.app]), [['window', 'TextEdit'], ['window', 'Notes']]);
+});
+
+test('records queued when a pause comes, seen at a tick or begun and ended between two, are dropped, not posted after it', async () => {
+  for (const seen of [true, false]) {
+    const t = setup();
+    await t.start();
+    await t.run(5000);
+    t.act('shortcut', { keys: 'cmd+s' });
+    await t.run(1000);
+    assert.deepEqual(t.records().map((r) => r.kind), ['window'], 'queued under the post interval');
+    t.intakePaused = true;
+    if (seen) await t.run(500);
+    t.intakePaused = false;
+    await t.run(1000);
+    t.act('click', { kind: 'shortcut', keys: 'cmd+w' });
+    await t.run(7000);
+    const after = t.records().slice(1).filter((r) => r.kind !== 'window').map((r) => r.keys);
+    assert.deepEqual(after, ['cmd+w'], `pause ${seen ? 'seen' : 'unseen'} at a tick`);
+  }
+});
+
+test('a pause begun and ended between two ticks drops what came before and during it, not an action right after it', async () => {
+  for (const kind of ['shortcut', 'click']) {
+    const t = setup();
+    await t.start();
+    await t.run(5000);
+    t.act(kind, { keys: 'pre' });
+    await t.run(1000);
+    t.intakePaused = true;
+    t.act(kind, { keys: 'during' });
+    t.intakePaused = false;
+    t.act(kind, { keys: 'right-after-resume' });
+    await t.run(7000);
+    t.act(kind, { keys: 'later' });
+    await t.run(7000);
+    const keys = t.records().filter((r) => r.kind !== 'window').map((r) => r.keys);
+    assert.deepEqual(keys, ['right-after-resume', 'later'], kind);
+  }
 });
 
 test('a tree read due while the screen is asleep is not made; the action goes without a tree', async () => {

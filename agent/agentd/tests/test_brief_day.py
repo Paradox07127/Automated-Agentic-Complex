@@ -17,6 +17,7 @@ from infra.store import open_store
 from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from observation.user_now import UserNow
+from personal.episodes import Episodes
 from personal.history import History
 from personal.memory import Memory
 from sessions.registry import Registry
@@ -80,6 +81,21 @@ class BriefDayTest(unittest.TestCase):
         self.trace.emit('turn.settled', trace_id, turn_id=turn_id, turn_generation=1, status='failed', duration_ms=5,
                         attrs={'state': 'failed', 'error_code': code, 'outcome': None})
         return trace_id
+
+    def test_the_days_memories_leave_out_one_drawn_from_an_episode_the_lists_hide_until_they_let_it(self):
+        lists = Blacklist(support.deny_blacklist(self.tmp_root / 'blacklist.json'))
+        memory = self.server.memory
+        memory.clock, memory.blacklist = (lambda: self.at), lists
+        secret = support.add_episode(Episodes(self.db), self.clock(9), self.clock(10), '在写东西', apps=['Secret'])
+        self.at = self.clock(10)
+        memory.add('周末在写长篇小说', 'observed_context', evidence=[f'episode:{secret}@2026-11-20'])
+        memory.add('周末在写长篇日记', 'asserted_by_user')
+        texts = lambda: [m['text'] for m in self.brief()['memories']]
+        self.assertEqual(texts(), ['周末在写长篇小说', '周末在写长篇日记'])
+        lists.add('app_names', 'secret')
+        self.assertEqual(texts(), ['周末在写长篇日记'])
+        lists.remove('app_names', 'secret')
+        self.assertEqual(texts(), ['周末在写长篇小说', '周末在写长篇日记'])
 
     def test_errors_list_exactly_what_err_counts_with_the_ids_to_open_each(self):
         from character_agent.services.interactions import InteractionService

@@ -9,6 +9,7 @@ import unicodedata
 import uuid
 
 from infra import localtime
+from personal.episodes import SELECT_DAY, judges, _hidden as episode_hidden
 from personal.history import match_query, terms
 
 SOURCES = ("asserted_by_user", "observed_context", "inferred_hypothesis", "confirmed_by_user")
@@ -139,6 +140,8 @@ class Memory:
     def __init__(self, db, lock=None, clock=time.time):
         self.db, self.clock = db, clock
         self.lock = threading.Lock() if lock is None else lock
+        # The Blacklist the reads leave out an observed fact by when it hides an episode the fact cites; None, no lists.
+        self.blacklist = None
         self.revision = 0  # bumped on every write; callers compare it before committing a reply
         self.content_epoch = 0  # revokes in-flight diagnostic content on pause/correction/deletion
         with self.lock:
@@ -405,6 +408,30 @@ class Memory:
         with self.lock:
             return self._walk(self._derived(episode_ids, revoked), self._by_episode(), {str(ident) for ident in gone})
 
+    def _judge(self, facts):
+        """Under the lock: hidden(source, evidence) for the (source, evidence) pairs of facts, whether the lists hide one
+        now: an observed one citing an episode they hide or whose fields cannot be read (one that is gone hides
+        nothing); never without lists. One query reads every episode they cite."""
+        if self.blacklist is None:
+            return lambda source, evidence: False
+
+        refs = {}
+
+        def cited(evidence):
+            if evidence not in refs:
+                refs[evidence] = [ref.split(':', 1)[1].split('@', 1)[0] for ref in json.loads(evidence) if _episode(ref)]
+            return refs[evidence]
+        wanted = sorted({ident for source, evidence in facts if source in OBSERVED for ident in cited(evidence)})
+        try:
+            hides, hides_text = judges(self.blacklist)
+        except OSError:  # the lists file is gone or its folder cannot be read: as lists that hide every source
+            hides, hides_text = (lambda window: True), (lambda text: True)
+        # Joined on the cited text as `e.id = ?` compares it, so "07" names episode 7 here too.
+        hidden = {row[0] for row in self.db.execute(f"SELECT j.value, d.* FROM json_each(?) j JOIN ({SELECT_DAY}) d"
+                                                    " ON d.id = j.value", (json.dumps(wanted),))
+                  if episode_hidden(hides, row[1:], hides_text) is not False}
+        return lambda source, evidence: source in OBSERVED and any(ident in hidden for ident in cited(evidence))
+
     def active(self, sources=None, *, owner=None):
         return self._records('active', sources, owner=owner)
 
@@ -431,19 +458,27 @@ class Memory:
             return []
         marks = ", ".join("?" * len(states))
         owner_sql = "AND f.owner IS NULL" if character_id is None else "AND (f.owner IS NULL OR f.owner = ?)"
-        args = (fts, *states, *(() if character_id is None else (character_id,)), k)
+        args = (fts, *states, *(() if character_id is None else (character_id,)))
         with self.lock:
-            rows = self.db.execute(
-                f"SELECT f.fact_id, bm25(facts_fts) FROM facts_fts JOIN facts f ON f.id = facts_fts.rowid"
+            cursor = self.db.execute(
+                f"SELECT f.fact_id, bm25(facts_fts), f.source, f.evidence FROM facts_fts JOIN facts f ON f.id = facts_fts.rowid"
                 f" WHERE facts_fts MATCH ? AND f.state IN ({marks}) {owner_sql}"
-                f" ORDER BY bm25(facts_fts), f.recorded_at DESC, f.id DESC LIMIT ?", args).fetchall()
+                f" ORDER BY bm25(facts_fts), f.recorded_at DESC, f.id DESC", args)
+            rows = []
+            # By k at a time, so the lists judge about as many as are returned.
+            while len(rows) < k and (more := cursor.fetchmany(k)):
+                hidden = self._judge([(source, evidence) for _, _, source, evidence in more])
+                rows += [(fact_id, score) for fact_id, score, source, evidence in more if not hidden(source, evidence)]
+            rows = rows[:k]
         # SQLite bm25() returns negative scores where lower is better; normalize to strictly positive higher-is-better.
         return [(fact_id, max(1e-6, -float(score))) for fact_id, score in rows]
 
     def similar(self, text, kind, k=5, *, character_id=None):
         with self.lock:
-            rows = self.db.execute("SELECT fact_id,text FROM facts WHERE kind=? AND state IN ('active','candidate')"
+            rows = self.db.execute("SELECT fact_id,text,source,evidence FROM facts WHERE kind=? AND state IN ('active','candidate')"
                                    " AND (owner IS NULL OR owner=?) ORDER BY recorded_at DESC,id DESC", (kind, character_id)).fetchall()
+            hidden = self._judge([(source, evidence) for _, _, source, evidence in rows])
+            rows = [(fact_id, value) for fact_id, value, source, evidence in rows if not hidden(source, evidence)]
         query_grams = bigrams(text)
         matches = heapq.nlargest(k, rows, key=lambda row: _overlap(query_grams, bigrams(row[1])))
         return [{"fact_id": fact_id, "text": value} for fact_id, value in matches]
@@ -459,7 +494,9 @@ class Memory:
             rows = self.db.execute(f"SELECT {', '.join('f.' + c for c in COLUMNS)}, COALESCE(m.locked, 0),"
                                    f" COALESCE(m.quiet, 0) FROM facts f LEFT JOIN fact_marks m ON m.fact_id = f.fact_id"
                                    f" WHERE state = ?{where} ORDER BY recorded_at, id", (state,*args)).fetchall()
-        facts = [dict(zip((*COLUMNS, "locked", "quiet"), row)) for row in rows]
+            facts = [dict(zip((*COLUMNS, "locked", "quiet"), row)) for row in rows]
+            hidden = self._judge([(fact["source"], fact["evidence"]) for fact in facts])
+            facts = [fact for fact in facts if not hidden(fact["source"], fact["evidence"])]
         now = self.clock()
         for fact in facts:
             fact["locked"], fact["quiet"] = bool(fact["locked"]), bool(fact["quiet"])
@@ -598,14 +635,19 @@ class Memory:
         return deleted
 
     def versions(self, fact_id):
-        """Every kept version of an active or candidate fact, oldest first, the current one last; KeyError otherwise.
-        by is None for a version written before agentd recorded who wrote it."""
+        """Every kept version of an active or candidate fact the lists do not hide, oldest first, the current one last;
+        KeyError otherwise, or when they hide the current one. by is None for a version written before agentd recorded
+        who wrote it."""
         with self.lock:
             if not self._live(fact_id):
                 raise KeyError(fact_id)
-            rows = self.db.execute("SELECT version, text, source, changed_by, recorded_at FROM facts"
+            rows = self.db.execute("SELECT version, text, source, changed_by, recorded_at, evidence, state FROM facts"
                                    " WHERE fact_id = ? AND text IS NOT NULL ORDER BY version", (fact_id,)).fetchall()
-        return [dict(zip(("version", "text", "source", "by", "at"), row)) for row in rows]
+            hidden = self._judge([(row[2], row[5]) for row in rows])
+            rows = [row for row in rows if not hidden(row[2], row[5])]
+            if not any(row[6] in ("active", "candidate") for row in rows):
+                raise KeyError(fact_id)
+        return [dict(zip(("version", "text", "source", "by", "at"), row[:5])) for row in rows]
 
     def set_mark(self, fact_id, mark, on):
         """mark "locked": consolidation and her memory tool leave the fact alone; "quiet": it stays searchable but no

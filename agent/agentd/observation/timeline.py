@@ -255,6 +255,12 @@ class Timeline:
                                                (segment,)))
         return {"segment": rows[0][0], "text": rows[0][1]} if rows else None
 
+    def stored_summary(self, segment):
+        """summary(segment) read past the lists, only to tell whether a summary is still there unchanged; never sent."""
+        with self.lock:
+            row = self.db.execute("SELECT rowid, text FROM summaries WHERE rowid = ?", (segment,)).fetchone()
+        return {"segment": row[0], "text": row[1]} if row else None
+
     def summaries_in(self, start, end, limit=None):
         """[{segment, text}] of the summaries overlapping [start, end), newest first."""
         with self.lock:

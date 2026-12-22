@@ -21,6 +21,8 @@ export interface TimelinePorts {
   /** Not AttentionSampler.reading, read at each tick, action, read and window change: intake off or unconfirmed, so
    *  `input.actions` is off. */
   intakePaused(): boolean;
+  /** The intake pauses begun so far (`AxWatchMux.pauses`), so a tick learns of one that began and ended before it. */
+  pauses(): number;
   /** This shell's processes (main and helper), never recorded. */
   ownPids(): readonly number[];
   /** Unix milliseconds. */
@@ -40,8 +42,9 @@ const RETRY_DELAY_MS = 700;
 const EARLY_S = 1.5;
 const READ_KINDS = new Set(['click', 'context_menu', 'submit']);
 
-/** A record and the window it was made in, which it is filtered against; `retried` once its read found no change. */
-interface Pending { record: TimelineRecord; window: CaptureWindow; retried?: boolean }
+/** A record and the window it was made in, which it is filtered against; `retried` once its read found no change;
+ *  `pauses`, `ports.pauses()` when it came, -1 during a pause. */
+interface Pending { record: TimelineRecord; window: CaptureWindow; pauses: number; retried?: boolean }
 
 /** A front window as recorded: a tab switch keeps the pid and window id. */
 interface Shown { pid: number; windowId: number | null; title: string | null; urlHost: string | null; incognito: boolean | null }
@@ -102,8 +105,13 @@ export class TimelineRecorder {
   private inflight: Pending[] = [];
   /** `input.action`s whose pid or window title was not the sampled front's, with their time: an app or window switched to
    *  before the next beat. */
-  private early: { data: Record<string, unknown>; ts: number }[] = [];
+  private early: { data: Record<string, unknown>; ts: number; pauses: number }[] = [];
   private cancelRead: (() => void) | null = null;
+  /** `ports.pauses()` at the last tick, and the pauses ticks learned of, so a batch posted before one is not put back. */
+  private pausesSeen: number;
+  private pauseEpoch = 0;
+  /** Each queued record's `Pending.pauses`. */
+  private readonly arrived = new WeakMap<TimelineRecord, number>();
   private posting = false;
   private lastPost = 0;
   private loggedFailure: string | null = null;
@@ -111,6 +119,7 @@ export class TimelineRecorder {
 
   constructor(ports: TimelinePorts) {
     this.ports = ports;
+    this.pausesSeen = ports.pauses();
   }
 
   private get running(): boolean {
@@ -125,7 +134,7 @@ export class TimelineRecorder {
     if (this.ports.policy().allowActions && !this.ports.intakePaused()) this.setActions(true);
   }
 
-  /** The queue is kept for the next start. */
+  /** The queue is kept for the next start unless an intake pause comes between. */
   stop(): void {
     if (!this.running) return;
     this.cancelTick?.();
@@ -157,7 +166,9 @@ export class TimelineRecorder {
     this.showWindow(sample);
     const f = sample.front;
     for (const e of early) {
-      if (f !== null && e.data.pid === f.pid && inWindow(e.data, f) && this.seconds() - e.ts <= EARLY_S) this.act(e.data, sample, f, e.ts);
+      if (f !== null && e.data.pid === f.pid && inWindow(e.data, f) && this.seconds() - e.ts <= EARLY_S) {
+        this.act(e.data, sample, f, e.ts, e.pauses);
+      }
     }
   }
 
@@ -172,7 +183,7 @@ export class TimelineRecorder {
     const window = this.frontWindow(sample, f);
     const reason = captureBlockReason(window, this.ports.blacklist(), this.ports.ownPids());
     if (reason !== null && reason !== 'secure_input') return;
-    const pending = { record: base('window', this.seconds(), f), window };
+    const pending = { record: base('window', this.seconds(), f), window, pauses: this.arrival() };
     if (reason === 'secure_input') {
       this.enqueue(pending);
       return;
@@ -187,14 +198,14 @@ export class TimelineRecorder {
     const s = this.latestSample;
     if (!s || s.locked || s.asleep || typeof data.pid !== 'number') return;
     if (s.front === null || data.pid !== s.front.pid || !inWindow(data, s.front)) {
-      this.early.push({ data, ts: this.seconds() });
+      this.early.push({ data, ts: this.seconds(), pauses: this.arrival() });
       return;
     }
-    this.act(data, s, s.front, this.seconds());
+    this.act(data, s, s.front, this.seconds(), this.arrival());
   }
 
-  /** An action in `f`, the front window of sample `s`, at `ts`. */
-  private act(data: Record<string, unknown>, s: AttentionSample, f: AttentionWindow, ts: number): void {
+  /** An action in `f`, the front window of sample `s`, at `ts`, come at `pauses`. */
+  private act(data: Record<string, unknown>, s: AttentionSample, f: AttentionWindow, ts: number, pauses: number): void {
     const kind = data.kind;
     if (kind !== 'click' && kind !== 'context_menu' && kind !== 'shortcut' && kind !== 'submit') return;
     const window = this.frontWindow(s, f);
@@ -202,10 +213,10 @@ export class TimelineRecorder {
     if (reason !== null && reason !== 'secure_input') return;
     const record = { ...base(kind, ts, f), target: toTarget(data.target), keys: str(data.keys) };
     if (!READ_KINDS.has(kind) || reason === 'secure_input') {
-      this.enqueue({ record, window });
+      this.enqueue({ record, window, pauses });
       return;
     }
-    this.waiting.push({ record, window });
+    this.waiting.push({ record, window, pauses });
     this.scheduleRead();
   }
 
@@ -216,8 +227,13 @@ export class TimelineRecorder {
     if (!s || s.locked || s.asleep) return;
     const window = captureWindow(e, s.front, s.frontIncognito, s.secureInput);
     const windowId = s.front !== null && s.front.pid === e.pid ? s.front.windowId : null;
-    this.enqueue({ window, record: { ...base(e.kind === 'value' ? 'text_input' : 'selection', e.ts, { ...window.window, windowId }),
-      target: { role: e.role, subrole: e.subrole, title: e.label, description: null, identifier: null, value: null }, text: e.value } });
+    this.enqueue({ window, pauses: this.arrival(),
+      record: { ...base(e.kind === 'value' ? 'text_input' : 'selection', e.ts, { ...window.window, windowId }),
+        target: { role: e.role, subrole: e.subrole, title: e.label, description: null, identifier: null, value: null }, text: e.value } });
+  }
+
+  private arrival(): number {
+    return this.ports.intakePaused() ? -1 : this.ports.pauses();
   }
 
   private seconds(): number {
@@ -253,8 +269,9 @@ export class TimelineRecorder {
     });
   }
 
-  /** The window's actions still waiting for a tree go without one; while the intake is paused they are dropped. */
-  private leaveWindow(): void {
+  /** The window's actions still waiting for a tree go without one; while the intake is paused, or unless `keep`, they
+   *  are dropped. */
+  private leaveWindow(keep: (p: Pending) => boolean = () => true): void {
     this.generation += 1;
     this.treeId = null;
     this.unsent = null;
@@ -262,7 +279,9 @@ export class TimelineRecorder {
     this.cancelRead?.();
     this.cancelRead = null;
     if (!this.ports.intakePaused()) {
-      for (const p of [...(this.windowPending ? [this.windowPending] : []), ...this.inflight, ...this.waiting]) this.enqueue(p);
+      for (const p of [...(this.windowPending ? [this.windowPending] : []), ...this.inflight, ...this.waiting]) {
+        if (keep(p)) this.enqueue(p);
+      }
     }
     this.windowPending = null;
     this.inflight = [];
@@ -357,11 +376,23 @@ export class TimelineRecorder {
 
   private enqueue(p: Pending): TimelineRecord | null {
     const kept = filterRecord(p.record, p.window, this.ports.blacklist(), this.ports.ownPids(), this.ports.policy());
-    if (kept) this.queue.append([kept]);
+    if (kept) {
+      this.arrived.set(kept, p.pauses);
+      this.queue.append([kept]);
+    }
     return kept;
   }
 
   private tick(): void {
+    if (this.ports.pauses() !== this.pausesSeen) {
+      // A pause begun since the last tick, over or not: what came before or during it would be posted after it.
+      const pauses = this.pausesSeen = this.ports.pauses();
+      this.pauseEpoch += 1;
+      this.leaveWindow((p) => p.pauses === pauses);
+      this.shown = null;
+      this.early = this.early.filter((e) => e.pauses === pauses);
+      this.queue.append(this.queue.drain(BoundedQueue.CAPACITY).filter((r) => this.arrived.get(r) === pauses));
+    }
     const policy = this.ports.policy(), paused = this.ports.intakePaused();
     const on = policy.allowActions && !paused;
     if (on !== this.actions || this.actionsFailed) this.setActions(on);
@@ -372,13 +403,14 @@ export class TimelineRecorder {
     const batch = this.queue.drain();
     this.posting = true;
     this.lastPost = now;
+    const pauseEpoch = this.pauseEpoch;
     void this.ports.post({ records: batch }).then((status) => {
       this.posting = false;
       if (status >= 400 && status < 500) {
         if (!this.loggedRefusal) this.ports.log(`TIMELINE post refused status=${status}`);
         this.loggedRefusal = true;
       } else if (status < 200 || status >= 300) {
-        this.queue.putBack(batch);
+        if (pauseEpoch === this.pauseEpoch) this.queue.putBack(batch);
       } else {
         this.loggedRefusal = false;
         if (this.unsent && batch.includes(this.unsent.record)) {
