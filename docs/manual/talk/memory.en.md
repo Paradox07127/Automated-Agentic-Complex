@@ -55,7 +55,7 @@ Open a memory and click “Edit”, or choose under “More”:
 When it is open, you can also see:
 
 - **Source**: which line or which screen record she learned it from. The original screen record is kept only 48 hours. After that, only the memory itself is left.
-- **Use Details**: which replies used it. Memories not used for 30 days in a row are no longer brought up by her, but can still be found when you ask.
+- **Use Details**: which replies used it. Memories not used for 30 days in a row are marked. To keep one from coming up, set it to Don’t Mention; it can still be found when you ask.
 - **Version History**: only for memories that were changed. Click “Restore” after an older version to go back to that wording.
 
 > [!TIP]
@@ -79,7 +79,7 @@ For how to view them, how long they are kept and how to delete them, see [Recap 
 Click “Manage” at the right of the bottom bar in “Profile”:
 
 - **Export All Memories**: saves them as a JSON file. There is no matching import. It cannot be clicked when nothing is remembered (entries in “To Confirm” do not count).
-- **Clear Memories…**: type “DELETE” to confirm. This cannot be undone. Your name and birthday are kept. When there are no memories besides your name and birthday, this item is not in the menu.
+- **Clear Memories…**: type the word shown in the dialog (“DELETE” in English) to confirm. This cannot be undone. Your name and birthday are kept. When there are no memories besides your name and birthday, this item is not in the menu.
 
 ## Make her stop remembering
 

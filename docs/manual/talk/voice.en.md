@@ -44,9 +44,9 @@ When “Ready” shows under “Voice interface” and you hear her, you are don
 
 The first time, you need to set a few things up. After that you do not:
 
-1. Press {key:hk_ptt} once. On a Mac, the system asks whether to allow the microphone. Choose Allow. **Nothing is recorded this time.** Windows does not ask with a pop-up: if the microphone is already allowed, this press goes straight to the download prompt in step 2. If it says “No Microphone Access”, go to Windows “Settings › Privacy & security › Microphone” and turn on the three switches “Microphone access”, “Let apps access your microphone” and “Let desktop apps access your microphone”.
-2. When the app asks you to download the speech recognition model, click Download.
-3. On a Mac, go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms) and turn on “Input Monitoring”. If you do not want to give this permission, change [Hold to Talk](app:features/hk_ptt) to an ordinary key combination.
+1. On a Mac, go to [Settings › Privacy & Data › System Permissions](app:settings/privacy/perms) and turn on “Input Monitoring”. If you do not want to give this permission, change [Hold to Talk](app:features/hk_ptt) to an ordinary key combination.
+2. Press {key:hk_ptt} once. On a Mac, the system asks whether to allow the microphone. Choose Allow. **Nothing is recorded this time.** Windows does not ask with a pop-up: if the microphone is already allowed, this press goes straight to the download prompt in step 3. If it says “No Microphone Access”, go to Windows “Settings › Privacy & security › Microphone” and turn on the three switches “Microphone access”, “Let apps access your microphone” and “Let desktop apps access your microphone”.
+3. When the app asks you to download the speech recognition model, click Download.
 
 After that, there are four ways to talk:
 

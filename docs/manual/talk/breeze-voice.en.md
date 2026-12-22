@@ -40,11 +40,11 @@ Good reference audio:
 - Only one person speaking, with no background music or noise.
 - A calm tone. She will usually sound like this clip.
 
-Uploaded audio stays only on your computer, and it stays when the Operator pack is updated. Use only voices you have the right to use.
+With built-in Breeze, uploaded audio stays only on your computer, and it stays when the Operator pack is updated. With a Breeze service, the clip and its transcript are also sent to the computer that runs the service. Use only voices you have the right to use.
 
 ## Tune emotion
 
-Everything is in “Voice Style”, saved separately for each Operator. Click “Apply” in the bottom bar when you are done; it takes effect from the next line. Before you click “Apply”, click “Undo” to drop these changes.
+Everything is in “Voice Style”, saved separately for each Operator. Emotion Strength and Advanced Parameters are saved as soon as you change them and take effect from the next line; “Undo” cannot take them back. To go back, set them to their old values, or click “Reset to Default” for Advanced Parameters. Loudness Adjustment needs “Apply” in the bottom bar; before you click “Apply”, click “Undo” to drop it.
 
 | Setting | What it does | Range |
 | --- | --- | --- |
@@ -52,7 +52,7 @@ Everything is in “Voice Style”, saved separately for each Operator. Click �
 | Loudness Adjustment | Brings this Operator to the same volume when she is quieter or louder than others | -12 to +12 dB, default 0 |
 | Advanced Parameters | Randomness, candidate count, random seed and emotion instructions. With a fixed number as the random seed, the same line is read the same way every time; by default each line is random. If you are not sure, leave them alone | |
 
-If you mess things up, click “Reset to Default”, then click “Apply”.
+If you mess things up: for Advanced Parameters, click “Reset to Default”; this takes effect at once. Set Emotion Strength back to 1.5. Set Loudness Adjustment back to 0, then click “Apply”.
 
 ## Laughs and sighs
 

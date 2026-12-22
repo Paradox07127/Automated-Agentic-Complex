@@ -24,7 +24,7 @@ Other ways to say it:
 
 Select some text, press {key:hk_sel} and click “Remind”. You can choose in 10 minutes, in 1 hour, or 9 tomorrow.
 
-Reminders repeat only every day or on weekdays, and can be set up to one year ahead. For weekly or monthly things, use [scheduled tasks](../tasks/dispatch-tasks.md).
+Reminders repeat only every day or on weekdays, and can be set up to one year ahead. For weekly things, use [scheduled tasks](../tasks/dispatch-tasks.md). Monthly repeats are not supported; ask for a one-time reminder on that day instead (up to a year ahead).
 
 ## See, change, cancel
 

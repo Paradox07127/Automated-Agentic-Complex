@@ -104,7 +104,7 @@ Quick Input takes at most 2000 characters at a time. The Chat page takes at most
 - “＋” adds files and images. Turn on [Features › Tasks & Schedules](app:features) first; it is off by default. Each image can be at most 5 MiB.
 - “Include Read My Screen” under “＋” also sends her the window behind the main window. [Read My Screen](app:features/plugins.screen_reading) must be on. When the window has no text to read, [Attach Screenshots](app:features/shot) must be on as well. When the window cannot be read, the message is not sent, and the reason appears next to the input box.
 
-**When you do not know how to do something, just ask her**, for example “Turn on Read My Screen for me” or “Why was there no sound just now?”. She checks the manual and the current state, then gives you buttons you can click. Before she changes a setting, she always shows a confirmation card first.
+**When you do not know how to do something, just ask her**, for example “Turn on Read My Screen for me” or “Why was there no sound just now?”. She checks the manual and the current state, then gives you buttons you can click. Before she changes a setting, she usually shows a confirmation card first. With [Tasks & Schedules](app:features/plugins.personal_agent) on, when you ask her directly to change the companion mode, the Do Not Disturb hours, the reply language, or to pause looking at your screen, she changes it at once and tells you.
 
 ## Let her speak up, or keep her quiet
 

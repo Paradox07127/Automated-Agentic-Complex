@@ -24,7 +24,7 @@ related: ai-chat, quick-input, focus, dispatch-tasks
 
 选中一段文字按 {key:hk_sel}，点「提醒」，可以选 10 分钟后、1 小时后或明天 9 点。
 
-重复只有每天和工作日两种，最远可以设到一年后。每周、每月的事，用[定时任务](../tasks/dispatch-tasks.md)。
+重复只有每天和工作日两种，最远可以设到一年后。每周的事用[定时任务](../tasks/dispatch-tasks.md)；暂时不支持每月重复，可以让她在下个月那天提醒一次（最远一年）。
 
 ## 看、改、取消
 
