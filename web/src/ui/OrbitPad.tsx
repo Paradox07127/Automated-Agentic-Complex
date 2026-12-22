@@ -98,6 +98,9 @@ function Reading({ a, v, disabled, onCommit }: { a: OrbitAxis; v: number; disabl
   );
 }
 
+/** How long a click waits for a second one: Windows' default double-click time. */
+const DOUBLE_CLICK_MS = 500;
+
 const KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
 export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
@@ -108,8 +111,12 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
   // The pair being dragged, then the pair asked last until its answer settles.
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [held, setHeld] = useState<{ x: number; y: number } | null>(null);
+  // A click's pair, shown while it waits to see whether a double click follows.
+  const [aim, setAim] = useState<{ x: number; y: number } | null>(null);
+  const pressed = useRef<{ x: number; y: number } | null>(null);
+  const clickWait = useRef<ReturnType<typeof setTimeout>>(undefined);
   const asks = useRef(0);
-  const cur = drag ?? held ?? { x: x.value, y: y.value };
+  const cur = drag ?? aim ?? held ?? { x: x.value, y: y.value };
 
   const commit = (nx: number, ny: number) => {
     const was = held ?? { x: x.value, y: y.value };
@@ -120,6 +127,13 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
     const r = onChange(nx, ny);
     if (r) void r.then(done, done);
     else done();
+  };
+  const latest = useRef(commit);
+  latest.current = commit;
+  // Any later press, key or typed value replaces a click still waiting.
+  const dropClick = () => {
+    clearTimeout(clickWait.current);
+    setAim(null);
   };
 
   const read = (e: PointerEvent) => {
@@ -133,20 +147,38 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
     if (disabled || e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     box.current = disc.current!.getBoundingClientRect();
-    setDrag(read(e));
+    dropClick();
+    const p = read(e);
+    pressed.current = p;
+    setDrag(p);
   };
   const move = (e: PointerEvent) => drag && setDrag(read(e));
   const up = (e: PointerEvent) => {
     if (!drag) return;
     const p = read(e);
     setDrag(null);
-    commit(p.x, p.y);
+    if (p.x !== pressed.current?.x || p.y !== pressed.current.y) {
+      commit(p.x, p.y);
+      return;
+    }
+    // A click waits out a double click's second press, which goes home instead; pointer events carry no click count.
+    setAim(p);
+    clickWait.current = setTimeout(() => {
+      setAim(null);
+      latest.current(p.x, p.y);
+    }, DOUBLE_CLICK_MS);
+  };
+  const goHome = () => {
+    if (disabled) return;
+    dropClick();
+    commit(x.defaultValue, y.defaultValue);
   };
 
   const key = (e: KeyboardEvent) => {
     const d = KEYS[e.key];
     if (!d || disabled) return;
     e.preventDefault();
+    dropClick();
     commit(d[0] ? stepFrom(x, cur.x, d[0]) : cur.x, d[1] ? stepFrom(y, cur.y, d[1]) : cur.y);
   };
 
@@ -158,9 +190,9 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
     <span className={styles.pad} data-stub="OrbitPad" data-disabled={disabled || undefined}>
       <span className={styles.read}>
         <span aria-hidden="true">{x.label}</span>
-        <Reading a={x} v={cur.x} disabled={disabled} onCommit={(nx) => commit(nx, cur.y)} />
+        <Reading a={x} v={cur.x} disabled={disabled} onCommit={(nx) => { dropClick(); commit(nx, cur.y); }} />
         <span aria-hidden="true">{y.label}</span>
-        <Reading a={y} v={cur.y} disabled={disabled} onCommit={(ny) => commit(cur.x, ny)} />
+        <Reading a={y} v={cur.y} disabled={disabled} onCommit={(ny) => { dropClick(); commit(cur.x, ny); }} />
       </span>
       <div
         ref={disc}
@@ -180,7 +212,7 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
         onPointerMove={move}
         onPointerUp={up}
         onPointerCancel={() => setDrag(null)}
-        onDoubleClick={() => !disabled && commit(x.defaultValue, y.defaultValue)}
+        onDoubleClick={goHome}
         onKeyDown={key}
       >
         <i className={styles.rim} aria-hidden="true" />

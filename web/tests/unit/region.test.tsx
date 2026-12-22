@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AgentdCallError } from '../../src/bridge/agentd';
 import { PageIssues, Region, type RegionSource } from '../../src/ui';
 
 afterEach(() => {
@@ -69,5 +70,21 @@ describe('Region: the eight placeholder states', () => {
     expect(screen.getByRole('alert').textContent).toBe('无法读取会话：后台没有响应 │ 重试');
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it('出错，没有数据: says an agentd failure in the page language, not its English detail or code', () => {
+    const offline = new AgentdCallError(0, 'offline', 'agentd is unreachable', null, 'agentd is unreachable');
+    const { rerender } = render(
+      <Region q={{ status: 'error', data: undefined, error: offline }} what="日报">
+        {list}
+      </Region>,
+    );
+    expect(screen.getByRole('alert').textContent).toBe('无法读取日报：后台服务未运行');
+    rerender(
+      <Region q={{ status: 'error', data: undefined, error: new AgentdCallError(500, 'http_500', undefined, null, 'HTTP 500') }} what="日报">
+        {list}
+      </Region>,
+    );
+    expect(screen.getByRole('alert').textContent).not.toContain('HTTP 500');
   });
 });

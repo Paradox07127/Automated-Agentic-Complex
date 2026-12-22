@@ -79,9 +79,10 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
     if (disabled) setOpen(false);
   }, [disabled]);
 
+  // The list mounts on open with `active` unchanged, so opening scrolls too.
   useEffect(() => {
     list.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
-  }, [active]);
+  }, [active, open, inline]);
 
   const show = () => {
     setActive(selIndex);

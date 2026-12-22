@@ -5585,6 +5585,7 @@ export interface Resources {
       "poses": "起止姿势",
       "base": "基础姿态",
       "blendIn": "进入混合",
+      "blendUnset": "未设置",
       "joints": "衔接",
       "joint": "衔接",
       "from": "来自「{{name}}」",
@@ -8660,7 +8661,7 @@ export interface Resources {
         "off": "关着",
         "lock": "缺前提"
       },
-      "hint": "拖节点换位置 · 拖空白处平移 · 滚轮缩放",
+      "hint": "拖节点换位置 · 拖空白处或滚轮平移 · 捏合或 Ctrl + 滚轮缩放",
       "goal": {
         "label": "按目标高亮",
         "all": "全部",

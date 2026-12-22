@@ -15,8 +15,6 @@ export interface IconBtnProps {
   size?: 'md' | 'sm';
   /** round：24 px 圆形徽标，不看 size；disc：27 px 圆形图标键（深底白图标、细浅边），不看 size；square：22 px 深色方键（简报日期的 ‹ ›），不看 size */
   shape?: 'pill' | 'round' | 'disc' | 'square';
-  /** light：浅底深图标、正下方的影（深色底上的浅色键），默认深色 */
-  tone?: 'dark' | 'light';
   /** 切换类按钮的按下态 */
   pressed?: boolean;
   /** 打开菜单或面板的按钮：展开时写 aria-expanded，样子同 Btn 的按下态 */
@@ -34,7 +32,7 @@ export interface IconBtnProps {
   ref?: Ref<HTMLButtonElement>;
 }
 
-export function IconBtn({ icon, label, size = 'md', shape, tone, pressed, expanded, disabled, disabledReason, onClick, ref, ...aria }: IconBtnProps) {
+export function IconBtn({ icon, label, size = 'md', shape, pressed, expanded, disabled, disabledReason, onClick, ref, ...aria }: IconBtnProps) {
   const [tip, setTip] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
   const tipEl = useRef<HTMLSpanElement>(null);
@@ -59,7 +57,6 @@ export function IconBtn({ icon, label, size = 'md', shape, tone, pressed, expand
         data-icon={icon}
         data-size={size}
         data-shape={shape}
-        data-tone={tone}
         aria-label={label}
         {...aria}
         title={why ? undefined : label}
@@ -69,10 +66,11 @@ export function IconBtn({ icon, label, size = 'md', shape, tone, pressed, expand
         aria-describedby={why ? tipId : undefined}
         disabled={disabled && !why}
         onClick={why ? undefined : onClick}
-        onMouseEnter={why ? () => setTip(true) : undefined}
-        onMouseLeave={why ? () => setTip(false) : undefined}
-        onFocus={why ? () => setTip(true) : undefined}
-        onBlur={why ? () => setTip(false) : undefined}
+        // Hover and focus are tracked while the key is usable too, so a reason that comes back finds them as they are.
+        onMouseEnter={() => setTip(true)}
+        onMouseLeave={() => setTip(false)}
+        onFocus={() => setTip(true)}
+        onBlur={() => setTip(false)}
         onKeyDown={why ? (e) => e.key === 'Escape' && setTip(false) : undefined}
       >
         <Icon name={icon} size={size === 'sm' && shape !== 'disc' ? 12 : shape === 'round' || shape === 'disc' ? 14 : 16} />

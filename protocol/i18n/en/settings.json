@@ -1248,7 +1248,7 @@
       "off": "Off",
       "lock": "Needs prereq."
     },
-    "hint": "Drag a node to move it · drag empty space to pan · scroll to zoom",
+    "hint": "Drag a node to move it · drag empty space or scroll to pan · pinch or Ctrl + scroll to zoom",
     "goal": {
       "label": "Highlight by goal",
       "all": "All",

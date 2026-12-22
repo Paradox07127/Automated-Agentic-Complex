@@ -270,13 +270,13 @@ export function Canvas({
       if (drag.current) return;
       const v = liveRef.current;
       const r = el.getBoundingClientRect();
-      // Pinch arrives as a wheel with ctrlKey; a line-mode wheel is a mouse wheel. A pixel wheel without a modifier is a
-      // trackpad scroll and pans.
-      if (e.ctrlKey || e.metaKey || e.deltaMode !== 0) {
-        const d = e.deltaMode === 0 ? e.deltaY : e.deltaY * 33;
-        setView(zoomAt(v, v.zoom * Math.exp(-Math.max(-60, Math.min(60, d)) * 0.005), { x: e.clientX - r.left, y: e.clientY - r.top }));
+      // Pinch arrives as a wheel with ctrlKey and zooms, as Ctrl/⌘ + wheel does. Any other wheel pans: Chromium gives a
+      // mouse wheel in pixels like a trackpad, so the delta unit cannot tell them apart.
+      const unit = e.deltaMode === 0 ? 1 : 33;
+      if (e.ctrlKey || e.metaKey) {
+        setView(zoomAt(v, v.zoom * Math.exp(-Math.max(-60, Math.min(60, e.deltaY * unit)) * 0.005), { x: e.clientX - r.left, y: e.clientY - r.top }));
       } else {
-        setView({ ...v, x: v.x - e.deltaX, y: v.y - e.deltaY });
+        setView({ ...v, x: v.x - e.deltaX * unit, y: v.y - e.deltaY * unit });
       }
       clearTimeout(idle);
       idle = setTimeout(() => report.current?.(liveRef.current), WHEEL_IDLE);

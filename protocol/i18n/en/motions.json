@@ -320,6 +320,7 @@
     "poses": "Start › end pose",
     "base": "Base pose",
     "blendIn": "Blend in",
+    "blendUnset": "Not set",
     "joints": "Joints",
     "joint": "Joint",
     "from": "In from “{{name}}”",

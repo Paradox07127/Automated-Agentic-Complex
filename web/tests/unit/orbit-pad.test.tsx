@@ -38,4 +38,53 @@ describe('OrbitPad', () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(ball.getAttribute('aria-disabled')).toBe('true');
   });
+
+  it('a double click off the dot saves only the default, not the clicked point first', () => {
+    vi.useFakeTimers();
+    const { ball, onChange } = draw({ x: { ...yaw, value: 20 } });
+    for (let i = 0; i < 2; i++) {
+      fireEvent.pointerDown(ball, { clientX: 90, clientY: 50, button: 0, pointerId: 1 });
+      fireEvent.pointerUp(ball, { clientX: 90, clientY: 50, pointerId: 1 });
+    }
+    fireEvent.doubleClick(ball);
+    vi.advanceTimersByTime(1000);
+    expect(onChange.mock.calls).toEqual([[0, 0]]);
+    vi.useRealTimers();
+  });
+
+  it('a single click still saves the clicked point, and shows it while it waits', () => {
+    vi.useFakeTimers();
+    const { ball, onChange } = draw();
+    fireEvent.pointerDown(ball, { clientX: 50, clientY: 0, button: 0, pointerId: 1 });
+    fireEvent.pointerUp(ball, { clientX: 50, clientY: 0, pointerId: 1 });
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 0，俯仰 20');
+    vi.advanceTimersByTime(1000);
+    expect(onChange.mock.calls).toEqual([[0, 20]]);
+    vi.useRealTimers();
+  });
+
+  it('a drag right after a click saves and shows the drag end, not the click point', () => {
+    vi.useFakeTimers();
+    const { ball, onChange } = draw();
+    fireEvent.pointerDown(ball, { clientX: 90, clientY: 50, button: 0, pointerId: 1 });
+    fireEvent.pointerUp(ball, { clientX: 90, clientY: 50, pointerId: 1 });
+    fireEvent.pointerDown(ball, { clientX: 50, clientY: 50, button: 0, pointerId: 1 });
+    fireEvent.pointerUp(ball, { clientX: 50, clientY: 0, pointerId: 1 });
+    vi.advanceTimersByTime(1000);
+    expect(onChange.mock.calls).toEqual([[0, 20]]);
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 0，俯仰 20');
+    vi.useRealTimers();
+  });
+
+  it('an arrow key right after a click steps from the click point and is not overwritten by it', () => {
+    vi.useFakeTimers();
+    const { ball, onChange } = draw();
+    fireEvent.pointerDown(ball, { clientX: 90, clientY: 50, button: 0, pointerId: 1 });
+    fireEvent.pointerUp(ball, { clientX: 90, clientY: 50, pointerId: 1 });
+    fireEvent.keyDown(ball, { key: 'ArrowRight' });
+    vi.advanceTimersByTime(1000);
+    expect(onChange.mock.calls).toEqual([[35, 0]]);
+    expect(ball.getAttribute('aria-valuetext')).toBe('水平 35，俯仰 0');
+    vi.useRealTimers();
+  });
 });

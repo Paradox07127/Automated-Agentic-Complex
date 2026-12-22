@@ -76,6 +76,16 @@
   border-top-color: var(--ef-text-2);
 }
 
+:global([data-theme='light']) .fold[data-compact] .count,
+:global([data-theme='light']) .fold[data-compact] .summary,
+:global([data-theme='light']) .fold[data-compact] .right {
+  color: var(--ef-text-2);
+}
+
+:global([data-theme='light']) .fold[data-compact] .head:hover:not([data-flat]) {
+  color: var(--ef-text-1);
+}
+
 .fold[data-compact] .body {
   padding: var(--ef-sp-3) 0;
 }

@@ -71,10 +71,6 @@
   white-space: nowrap;
 }
 
-.kv[data-look='row'] .row[data-off] .key {
-  color: var(--ef-k-w50);
-}
-
 .kv[data-look='row'] .key::after {
   content: '';
   position: absolute;
@@ -147,11 +143,4 @@
   color: inherit;
   font: inherit;
   text-align: right;
-}
-
-/* ··· 8 px after the value. */
-.more {
-  display: flex;
-  flex: none;
-  margin-left: var(--ef-sp-8);
 }

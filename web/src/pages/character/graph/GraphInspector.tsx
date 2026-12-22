@@ -509,7 +509,7 @@ function WirePane({ c, chain, j, hard }: { c: GraphCtx; chain: string; j: Juncti
         items={[
           { key: t('graph.poses'), value: `${stanceWord(c.ix.clips.get(j.from)?.stance?.end)} › ${stanceWord(c.ix.clips.get(j.to)?.stance?.start)}` },
           { key: t('graph.wire.gap'), value: <Gap gap={j.gap} /> },
-          { key: t('graph.blendIn'), value: blend != null ? secText(blend) : null },
+          { key: t('graph.blendIn'), value: blend != null ? secText(blend) : null, missing: t('graph.blendUnset') },
           { key: t('graph.wire.via'), value: via ? c.nameOf(via) : hard ? t('graph.wire.noViaHard') : t('graph.wire.noVia') },
         ]}
       />
@@ -550,7 +550,7 @@ export function GraphInspector({ c, sel, wire }: { c: GraphCtx; sel: GraphRef | 
           look="row"
           items={[
             { key: t('graph.joint'), value: <Gap gap={b.joint.gap} /> },
-            { key: t('graph.blendIn'), value: blend != null ? secText(blend) : null },
+            { key: t('graph.blendIn'), value: blend != null ? secText(blend) : null, missing: t('graph.blendUnset') },
             ...(b.via ? [{ key: t('graph.via'), value: c.nameOf(b.via) }] : []),
           ]}
         />

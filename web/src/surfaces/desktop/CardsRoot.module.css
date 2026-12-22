@@ -1098,7 +1098,8 @@
   inset: calc(4 * var(--t));
   border-radius: calc(6 * var(--t));
   background: var(--deco_card_game_hud_229) center / 100% 100% no-repeat;
-  clip-path: inset(calc(100% - var(--fill)) 0 0 0);
+  /* Not --fill: RadialFill registers --fill globally as a non-inheriting <number>, which voids a percentage. */
+  clip-path: inset(calc(100% - var(--score-fill)) 0 0 0);
   transition: clip-path var(--ef-dur-g-progress) var(--ef-ease-g-progress);
 }
 

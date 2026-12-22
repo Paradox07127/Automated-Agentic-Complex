@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Btn, SearchField, Slider, Switch, Tabs } from '../../src/ui';
+import { Btn, IconBtn, KV, SearchField, Slider, Switch, Tabs } from '../../src/ui';
 import { Select } from '../../src/ui/Select';
 import { Table, TableCell, TableHead, TableRow } from '../../src/ui/Table';
 
@@ -45,6 +45,19 @@ describe('Btn', () => {
     expect(fireEvent.keyUp(b, { key: ' ' })).toBe(false);
     expect(screen.getByRole('status').textContent).toBe('仅限鼠标点击');
     expect(fireEvent.keyDown(b, { key: 'a' })).toBe(true);
+  });
+});
+
+describe('IconBtn', () => {
+  it('does not show the disabled reason by itself when the key turns usable under the pointer and then unusable again', () => {
+    const { rerender } = render(<IconBtn icon="mic" label="语音" disabled disabledReason="麦克风未授权" />);
+    const b = screen.getByRole('button', { name: '语音' });
+    fireEvent.mouseEnter(b);
+    expect(screen.getByRole('tooltip').hidden).toBe(false);
+    rerender(<IconBtn icon="mic" label="语音" />);
+    fireEvent.mouseLeave(b);
+    rerender(<IconBtn icon="mic" label="语音" disabled disabledReason="麦克风未授权" />);
+    expect(screen.getByRole('tooltip', { hidden: true }).hidden).toBe(true);
   });
 });
 
@@ -108,6 +121,37 @@ describe('Slider', () => {
     fireEvent.change(input, { target: { value: '500' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(onChange).toHaveBeenLastCalledWith(200);
+  });
+
+  it('tells a screen reader the default its tick marks', () => {
+    render(<Slider label="大小" value={120} min={50} max={200} defaultValue={100} unit="%" />);
+    expect(screen.getByRole('slider', { name: '大小' }).getAttribute('aria-description')).toBe('默认 100%');
+  });
+
+  it('takes a step per mouse-wheel notch, not one per trackpad wheel event', () => {
+    const onChange = vi.fn();
+    render(<Slider label="大小" value={100} min={50} max={200} onChange={onChange} />);
+    const range = screen.getByRole('slider', { name: '大小' });
+    range.focus();
+    for (let i = 0; i < 20; i++) fireEvent.wheel(range, { deltaY: -4, deltaMode: 0 });
+    expect(onChange.mock.calls).toEqual([[101]]);
+    // Three lines are one notch; with the 76 px gathered since the first event they make one step, not two.
+    fireEvent.wheel(range, { deltaY: -3, deltaMode: 1 });
+    expect(onChange.mock.calls).toEqual([[101], [101]]);
+  });
+});
+
+describe('Select', () => {
+  it('opens with the chosen option scrolled into the list when it sits below the first seven', () => {
+    const options = Array.from({ length: 10 }, (_, i) => ({ value: String(i), label: `第 ${i + 1} 项` }));
+    const seen: Element[] = [];
+    const scroll = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      seen.push(this);
+    });
+    render(<Select label="排序" value="9" options={options} />);
+    fireEvent.click(screen.getByRole('button', { name: '排序' }));
+    expect(seen).toContain(screen.getByRole('option', { name: /第 10 项/ }));
+    scroll.mockRestore();
   });
 });
 
@@ -185,5 +229,15 @@ describe('Switch, Table, FilterChips and KV', () => {
       fireEvent.keyDown(menu, { key: 'Enter' });
       expect(onOpen).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('KV missing values', () => {
+  it('writes the word it is given for a value that is only unset, not 后台服务暂未提供', () => {
+    render(<KV items={[{ key: '进入混合', value: null, missing: '未设置' }, { key: '退出码', value: null }]} />);
+    const values = screen.getAllByRole('definition');
+    expect(values[0]?.textContent).toBe('未设置');
+    expect(values[0]?.querySelector('[data-why="unsupported"]')).toBeNull();
+    expect(values[1]?.querySelector('[data-why="unsupported"]')).not.toBeNull();
   });
 });

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Tokens } from '../../src/design/gen-tokens.ts';
 import tokensJson from '../../src/design/tokens.json';
@@ -46,5 +47,39 @@ describe('readable controls and warnings', () => {
     ] as const) {
       expect(contrast(resolve(theme, fg), resolve(theme, bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+const SRC = new URL('../../src/', import.meta.url);
+const sources = (ext: string) =>
+  (readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith(ext)).map((f) => ({ file: f, text: readFileSync(new URL(f, SRC), 'utf8') }));
+
+describe('light compact fold row', () => {
+  const css = readFileSync(new URL('ui/Fold.module.css', SRC), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  /** The colour token a rule for `[data-theme=light]` compact folds gives `part`; null when none does. */
+  const lightColor = (part: string) => {
+    const sel = `:global([data-theme='light']) .fold[data-compact] ${part}`;
+    let token: string | null = null;
+    for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      if (!m[1]!.split(',').map((s) => s.trim()).includes(sel)) continue;
+      token = /(?:^|[;\s])color:\s*var\(--ef-([\w-]+)\)/.exec(m[2]!)?.[1] ?? token;
+    }
+    return token;
+  };
+
+  it.each(['.count', '.summary', '.right', '.head:hover:not([data-flat])'])('%s stays legible on the white plate', (part) => {
+    const token = lightColor(part);
+    expect(token, part).not.toBeNull();
+    expect(contrast(resolve('light', token!), resolve('light', 'plate-top'))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe('registered custom properties', () => {
+  it('no component sets a property registered as a <number> to a percentage, which would void it', () => {
+    const numbers = new Set(sources('.css').flatMap(({ text }) => [...text.matchAll(/@property\s+(--[\w-]+)\s*\{[^}]*syntax:\s*'<number>'/g)].map((m) => m[1]!)));
+    const clashes = sources('.tsx').flatMap(({ file, text }) =>
+      [...text.matchAll(/'(--[\w-]+)':\s*`[^`]*%`/g)].filter((m) => numbers.has(m[1]!)).map((m) => `${file} ${m[1]}`),
+    );
+    expect(clashes).toEqual([]);
   });
 });

@@ -84,6 +84,26 @@ describe('Menu', () => {
     expect(screen.queryByRole('menu')).toBeNull();
     expect(onCancel).not.toHaveBeenCalled();
   });
+
+  it('closes when Tab leaves a menu opened by a click, and Esc in the next field is that field’s again', () => {
+    const onEsc = vi.fn();
+    render(
+      <>
+        <Menu label="管理" items={items} />
+        <input aria-label="数量" onKeyDown={(e) => e.key === 'Escape' && onEsc()} />
+      </>,
+    );
+    const trigger = screen.getByRole('button', { name: /管理/ });
+    fireEvent.click(trigger);
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Tab' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    const field = screen.getByRole('textbox', { name: '数量' });
+    field.focus();
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(onEsc).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(field);
+  });
 });
 
 describe('ContextMenu', () => {

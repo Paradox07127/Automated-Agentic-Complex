@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { failureText, type CallErrorShape } from '../domain/errorText';
 import i18next from '../i18n';
 import { usePageIssues } from './PageIssues';
 
@@ -37,8 +38,10 @@ const SLOW_AFTER_MS = 8000;
 
 const emptyList = (d: unknown) => Array.isArray(d) && d.length === 0;
 
-/** Error text for the user: an Error's message (the data layer writes it in Chinese) or a plain string. */
+/** Error text for the user: an agentd call's sentence for its code or status, another Error's message, or a plain string. */
 export function reasonOf(error: unknown): string {
+  // An agentd call's message is its raw detail, code or `HTTP <status>`.
+  if (error instanceof Error && error.name === 'AgentdCallError') return failureText(error as unknown as CallErrorShape).text;
   if (error instanceof Error && error.message) return error.message;
   if (typeof error === 'string' && error) return error;
   return i18next.t('ui:region.unknownReason');

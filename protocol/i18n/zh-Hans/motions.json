@@ -314,6 +314,7 @@
     "poses": "起止姿势",
     "base": "基础姿态",
     "blendIn": "进入混合",
+    "blendUnset": "未设置",
     "joints": "衔接",
     "joint": "衔接",
     "from": "来自「{{name}}」",

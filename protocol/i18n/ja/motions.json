@@ -314,6 +314,7 @@
     "poses": "開始 › 終了の姿勢",
     "base": "基本姿勢",
     "blendIn": "ブレンドイン",
+    "blendUnset": "未設定",
     "joints": "つなぎ",
     "joint": "つなぎ",
     "from": "「{{name}}」から",

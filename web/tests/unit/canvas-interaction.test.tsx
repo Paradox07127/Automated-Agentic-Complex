@@ -179,4 +179,15 @@ describe('Canvas', () => {
     const v = onView.mock.calls[0]![0];
     expect((678 + 100) * v.zoom + v.x).toBeLessThanOrEqual(800);
   });
+
+  it('pans on a plain wheel whatever its delta unit, and zooms only with Ctrl or ⌘ or a pinch', () => {
+    const { root, el } = setup();
+    const world = el('[data-world]') as HTMLElement;
+    root.getBoundingClientRect = () => ({ left: 0, top: 0, right: 800, bottom: 600, width: 800, height: 600, x: 0, y: 0, toJSON: () => ({}) });
+    fireEvent.wheel(root, { deltaY: 3, deltaMode: 1 });
+    expect(viewOf(world).zoom).toBe(1);
+    expect(viewOf(world).y).toBeLessThan(0);
+    fireEvent.wheel(root, { deltaY: -100, deltaMode: 0, ctrlKey: true, clientX: 400, clientY: 300 });
+    expect(viewOf(world).zoom).toBeGreaterThan(1);
+  });
 });

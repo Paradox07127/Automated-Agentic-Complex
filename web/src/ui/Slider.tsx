@@ -5,7 +5,7 @@ import { tidy, TypeIn, type TypeInHandle } from './fieldParts';
 import { useControlled } from './useControlled';
 import styles from './Slider.module.css';
 
-/** 滑条：4 px 细槽，填充到当前值，38×6 白横条把手骑在当前值上，默认值处画刻度；方向键走一步、Shift 加方向键走十步，聚焦时滚轮也走一步；
+/** 滑条：4 px 细槽，填充到当前值，38×6 白横条把手骑在当前值上，默认值处画刻度；方向键走一步、Shift 加方向键走十步，聚焦时滚轮每格走一步（触控板每滑 100 px 一步）；
  *  右侧读数点开（或在滑条上直接打数字）可输入范围内任意值，不按步长取整。 */
 export interface SliderProps {
   /** 当前值 */
@@ -35,6 +35,10 @@ export interface SliderProps {
 const frac = (v: number, min: number, max: number) => (max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0);
 /** Keys that move the value, in steps; Shift multiplies them by ten. */
 const MOVE: Record<string, number> = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 };
+/** Pixels of wheel delta in one mouse-wheel notch (Chromium on Windows: 100 px, three lines). */
+const WHEEL_NOTCH = 100;
+/** A trackpad sends a wheel event every frame; a gap longer than this starts a new turn of the wheel. */
+const WHEEL_PAUSE_MS = 100;
 
 export function Slider({ value, min, max, label, step = 1, defaultValue, unit, digits, disabled, disabledReason, onChange }: SliderProps) {
   const { t } = useTranslation('ui');
@@ -60,10 +64,20 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
   useEffect(() => {
     const el = range.current;
     if (!el) return;
+    let gathered = 0;
+    let last = -Infinity;
     const wheel = (e: WheelEvent) => {
       if (document.activeElement !== el || e.deltaY === 0) return;
       e.preventDefault();
-      latest.current(e.deltaY < 0 ? 1 : -1);
+      const px = e.deltaY * (e.deltaMode === 1 ? WHEEL_NOTCH / 3 : e.deltaMode === 2 ? WHEEL_NOTCH : 1);
+      // A wheel after a pause is a notch (a slow macOS notch is only 4 px) or a swipe's start: one step; then a
+      // trackpad's stream of small events takes WHEEL_NOTCH px a step.
+      gathered = e.timeStamp - last > WHEEL_PAUSE_MS ? Math.sign(px) * WHEEL_NOTCH : gathered + px;
+      last = e.timeStamp;
+      const steps = Math.trunc(gathered / WHEEL_NOTCH);
+      if (steps === 0) return;
+      gathered -= steps * WHEEL_NOTCH;
+      latest.current(-steps);
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => el.removeEventListener('wheel', wheel);
@@ -101,12 +115,14 @@ export function Slider({ value, min, max, label, step = 1, defaultValue, unit, d
           disabled={disabled}
           aria-valuenow={current}
           aria-valuetext={`${shown}${unit ?? ''}`}
+          // The tick under the range takes no pointer, so a title on it never shows.
+          aria-description={defaultValue != null ? t('slider.defaultMark', { value: `${defaultValue}${unit ?? ''}` }) : undefined}
           onKeyDown={onKeyDown}
           onChange={(e) => setCurrent(Number(e.currentTarget.value))}
         />
         <i className={styles.bar} aria-hidden="true" />
         <i className={styles.knob} data-depth="" aria-hidden="true" />
-        {defaultValue != null && <i className={styles.tick} aria-hidden="true" title={t('slider.defaultMark', { value: `${defaultValue}${unit ?? ''}` })} />}
+        {defaultValue != null && <i className={styles.tick} aria-hidden="true" />}
       </span>
       <TypeIn
         ref={typeIn}

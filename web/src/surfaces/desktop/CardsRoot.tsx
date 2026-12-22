@@ -548,7 +548,7 @@ function Points({ side }: { side: SideView }) {
   const state = side.marks.includes('bust') ? 'bust' : side.points === side.cap ? 'full' : 'normal';
   return (
     <span className={styles.score} data-point={state}>
-      <span className={styles.scoreBox} style={{ '--fill': `${fill * 100}%` } as CSSProperties}>
+      <span className={styles.scoreBox} style={{ '--score-fill': `${fill * 100}%` } as CSSProperties}>
         <span className={styles.scoreGlow} data-layer="glow" aria-hidden="true" />
         <span key={state} className={styles.scoreFill} />
         {state === 'full' && <span className={styles.scoreBurst} aria-hidden="true" />}

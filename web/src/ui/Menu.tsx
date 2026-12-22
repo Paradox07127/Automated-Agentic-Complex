@@ -239,6 +239,10 @@ export function Menu({ label, items, icon, align = 'left', narrowed, look }: Men
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
       show('last');
+    } else if (e.key === 'Tab' && open) {
+      // Opened by a click, focus stayed on the trigger: Tab leaves the menu, which closes without taking focus back.
+      setOpen(false);
+      setFocusOn(null);
     }
   };
 
