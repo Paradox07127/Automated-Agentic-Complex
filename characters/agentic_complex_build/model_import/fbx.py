@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import weakref
 
 import numpy as np
 
@@ -49,18 +50,24 @@ def pixels(source, image):
 def fitted(a, h, w):return a[np.ix_(np.arange(h)*a.shape[0]//h, np.arange(w)*a.shape[1]//w)]
 
 
+def held(a):
+    """The array a, counted against the pictures a model may have."""
+    images.HELD.append(weakref.ref(a)); return a
+
+
 def surfaces(source):
     """glTF's metal map (green roughness, blue metal) of each material's maps of their own, None without one; equal ones are one array."""
     # One channel of each: whole pictures held together would count against the pictures a model may have.
-    channel = functools.cache(lambda image: pixels(source, image)[..., 0].copy())
+    channel = functools.cache(lambda image: held(pixels(source, image)[..., 0].copy()))
     @functools.cache
-    def joined(rough, metal):
+    def joined(rough, metal, glossy):
         given = [(k, channel(i)) for k, i in ((1, rough), (2, metal)) if i is not None]
         if not given:return None
-        h, w = np.max([a.shape for _, a in given], 0); out = np.full((h, w, 4), 255, np.uint8)
+        h, w = np.max([a.shape for _, a in given], 0); out = held(np.full((h, w, 4), 255, np.uint8))
         for k, a in given:out[..., k] = fitted(a, h, w)
+        if glossy and rough is not None:out[..., 1] = 255-out[..., 1]
         return out
-    return [joined(m.get('roughness'), m.get('metalness')) for m in source['json']['materials']]
+    return [joined(m.get('roughness'), m.get('metalness'), m.get('glossy', False)) for m in source['json']['materials']]
 
 
 def cut(source, files, member, model):
@@ -71,12 +78,12 @@ def cut(source, files, member, model):
     @functools.cache
     def opacity(image, inverse):
         a = pixels(source, image)
-        if a[..., 3].min() < 255:return a[..., 3].copy()
-        return 255-a[..., 0] if inverse else a[..., 0].copy()
+        if a[..., 3].min() < 255:return held(a[..., 3].copy())
+        return held(255-a[..., 0] if inverse else a[..., 0].copy())
     @functools.cache
     def joined(color, image, inverse):
         a, alpha = colors.get(color), opacity(image, inverse); h, w = alpha.shape if a is None else np.maximum(a.shape[:2], alpha.shape)
-        out = np.full((h, w, 4), 255, np.uint8) if a is None else fitted(a, h, w); out[..., 3] = fitted(alpha, h, w); return out
+        out = held(np.full((h, w, 4), 255, np.uint8) if a is None else fitted(a, h, w)); out[..., 3] = fitted(alpha, h, w); return out
     colors = {id(m.color): m.color for m in model.materials if m.color is not None}
     for m, row, at in zip(model.materials, rows, maps):
         if 'roughness' in at:m.color, m.alpha = joined(id(m.color), at['roughness'], row['inverse']), 'mask'
@@ -88,4 +95,4 @@ def read(files, member):
     with glb.guarded('fbx'):
         model = glb.model(source, files, member)
         for m, metal in zip(model.materials, surfaces(source)):m.metal_map = metal
-        cut(source, files, member, model); return check(model)
+        cut(source, files, member, model); model.left_out = list(dict.fromkeys(model.left_out+source['json']['leftOut'])); return check(model)
