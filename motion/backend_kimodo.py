@@ -156,6 +156,8 @@ class KimodoBackend:
     min_steps = 10
     max_steps = 100
     default_steps = 50
+    default_weights = (2.0, 2.0)  # text, path
+    max_segments = 1
 
     @property
     def styles(self):
@@ -212,8 +214,9 @@ class KimodoBackend:
     def _keyframes(self, keyframes):
         return [to_device(cs.FullBodyConstraintSet(self.sk, *keyframe_tensors(keyframes, self.device, self.device)), self.device)] if keyframes else []
 
-    def generate(self, prompt, frames, seed, steps, root, effectors, keyframes=(), style=None):
-        """(native SOMA-30 arrays with B=1, encode ms, generate ms)."""
+    def generate(self, segments, seed, steps, weights, root, effectors, keyframes=(), style=None):
+        """(native SOMA-30 arrays with B=1, encode ms, generate ms) of the one segment (prompt, frames)."""
+        (prompt, frames), = segments
         if style is not None and style not in self.styles:
             raise ValueError(f'unknown style: {style}')
         m, dev = self.model, self.device
@@ -227,7 +230,7 @@ class KimodoBackend:
                 [constraints], torch.tensor([frames], device=dev), to_normalize=True, device=dev) if constraints else (None, None)
             torch.manual_seed(seed)
             motion = m._generate([''], frames, steps, torch.ones(1, frames, device=dev, dtype=torch.bool), torch.zeros(1, device=dev), mask, obs,
-                                 cfg_weight=[2., 2.] if text else [0., 2.], cfg_type='separated', text_feat=feat,
+                                 cfg_weight=list(weights) if text else [0., weights[1]], cfg_type='separated', text_feat=feat,
                                  text_pad_mask=torch.full((1, 1), bool(text), device=dev), progress_bar=lambda x: x)
             out = m.motion_rep.inverse(motion, is_normalized=True, return_numpy=False)
             sync(dev); t2 = time.perf_counter()

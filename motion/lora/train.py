@@ -277,7 +277,7 @@ def selfsample(args):
     rows = []
     for i, body in enumerate(bodies):
         for seed in range(args.seeds):
-            r = sv.parse_generate(dict(body, seed=seed), backend.default_steps, (backend.min_steps, backend.max_steps))
+            r = sv.parse_generate(dict(body, seed=seed), backend, backend.default_steps)
             arrays, _, _ = backend.generate(**r)
             cid = f'p{i:03d}_s{seed}'
             np.savez(out/'clips'/f'{cid}.npz', local_rot_mats=arrays['local_rot_mats'][0], root_positions=arrays['root_positions'][0], fps=sv.FPS)
@@ -397,7 +397,7 @@ def train(args):
         return {'total': tot.mean().item(), 'by_t': {int(t): tot[ts == t].mean().item() for t in EVAL_T}}
 
     svc = service(model, {p: cache['vecs'][text_key(p)].to(DEV) for p in EVAL_PROMPTS})
-    requests = [sv.parse_generate({'prompt': p, 'seconds': 6, 'seed': s}, svc.default_steps, (svc.min_steps, svc.max_steps))
+    requests = [sv.parse_generate({'prompt': p, 'seconds': 6, 'seed': s}, svc, svc.default_steps)
                 for p in EVAL_PROMPTS for s in EVAL_SEEDS]
 
     def generate_all():

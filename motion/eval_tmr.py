@@ -142,13 +142,13 @@ def generate(tmr, models_dir, prompts, steps_list, seeds, out):
     root = [{'frame': round(k['t']*FPS), 'x': k['x'], 'z': k['z'], 'yaw': k['yaw']} for k in START]
     results = {}
     for steps in steps_list:
-        backend.generate(texts[0], SECONDS*FPS, 0, steps, root, [])  # warm-up, not timed
+        backend.generate([(texts[0], SECONDS*FPS)], 0, steps, backend.default_weights, root, [])  # warm-up, not timed
         joints, records, batch_prompts, clips = {}, [], [], []
         for seed in seeds:
             batch = []
             for text in texts:
                 t = time.perf_counter()
-                motion, encode_ms, generate_ms = backend.generate(text, SECONDS*FPS, seed, steps, root, [])
+                motion, encode_ms, generate_ms = backend.generate([(text, SECONDS*FPS)], seed, steps, backend.default_weights, root, [])
                 records.append({'seed': seed, 'prompt': text, 'wall_ms': (time.perf_counter()-t)*1e3, 'encode_ms': encode_ms, 'generate_ms': generate_ms})
                 batch.append(tmr_input(motion['posed_joints'], FPS))
             joints[f'qwen-seed{seed}'] = np.stack(batch)

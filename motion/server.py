@@ -34,6 +34,7 @@ import numpy as np
 FPS = 30
 MAX_PROMPT = 300
 SECONDS = (1, 10)
+WEIGHT = (0.0, 5.0)  # what text_weight and path_weight may be
 DEFAULT_BACKEND = 'ardy'
 TIMEOUT_S = 30.0
 MAX_BODY = 1 << 16
@@ -83,18 +84,43 @@ def _list(v, name):
     return v
 
 
-def parse_generate(body, default_steps, steps_bounds):
-    """The validated generate request: prompt, frames, seed, steps (default_steps when absent), root keys, effectors, keyframes and style."""
-    body = _object(body, 'body', ('prompt', 'seconds'), ('seed', 'steps', 'constraints', 'style'))
-    prompt = body['prompt']
+def _segment(value, name):
+    """(prompt, frames) of an object with prompt and seconds."""
+    prompt = value['prompt']
     if not isinstance(prompt, str) or len(prompt) > MAX_PROMPT:
-        raise BadRequest(f'prompt must be a string of at most {MAX_PROMPT} characters')
-    seconds = _number(body['seconds'], 'seconds')
+        raise BadRequest(f'{name}prompt must be a string of at most {MAX_PROMPT} characters')
+    seconds = _number(value['seconds'], f'{name}seconds')
     if not SECONDS[0] <= seconds <= SECONDS[1]:
-        raise BadRequest(f'seconds must be in [{SECONDS[0]}, {SECONDS[1]}]')
-    frames = round(seconds*FPS)
+        raise BadRequest(f'{name}seconds must be in [{SECONDS[0]}, {SECONDS[1]}]')
+    return prompt, round(seconds*FPS)
+
+
+def parse_generate(body, backend, default_steps):
+    """The validated generate request: segments (prompt, frames) from prompt and seconds or from the segments list, seed,
+    steps (default_steps when absent), weights (text, path; the backend's where absent), root keys, effectors, keyframes
+    and style. Constraint times count from the start of the first segment."""
+    options = ('seed', 'steps', 'text_weight', 'path_weight', 'constraints', 'style')
+    if isinstance(body, dict) and 'segments' in body:
+        body = _object(body, 'body', ('segments',), options)
+        listed = _list(body['segments'], 'segments')
+        if not 1 <= len(listed) <= backend.max_segments:
+            raise BadRequest(f'segments must have 1 to {backend.max_segments} entries')
+        segments = [_segment(_object(s, f'segments[{i}]', ('prompt', 'seconds')), f'segments[{i}].') for i, s in enumerate(listed)]
+    else:
+        body = _object(body, 'body', ('prompt', 'seconds'), options)
+        segments = [_segment(body, '')]
+    frames = sum(n for _, n in segments)
+    seconds = frames/FPS
+    if seconds > SECONDS[1]:
+        raise BadRequest(f'segments must last at most {SECONDS[1]} seconds together')
+    weights = []
+    for key, default in zip(('text_weight', 'path_weight'), backend.default_weights):
+        weight = _number(body.get(key, default), key)
+        if not WEIGHT[0] <= weight <= WEIGHT[1]:
+            raise BadRequest(f'{key} must be in [{WEIGHT[0]}, {WEIGHT[1]}]')
+        weights.append(weight)
     seed = _int(body['seed'], 'seed', 0, 2**32-1) if 'seed' in body else random.randrange(2**32)
-    steps = _int(body.get('steps', default_steps), 'steps', *steps_bounds)
+    steps = _int(body.get('steps', default_steps), 'steps', backend.min_steps, backend.max_steps)
     style = None
     if 'style' in body:
         style = body['style']
@@ -151,7 +177,7 @@ def parse_generate(body, default_steps, steps_bounds):
                 rows.append([_number(v, f'{name}.rotations[{j}][{r}]') for v in row])
             parsed_rots.append(rows)
         keyframes.append({'frame': frame(kf['t'], f'{name}.t'), 'joints': parsed_joints, 'rotations': parsed_rots})
-    return {'prompt': prompt, 'frames': frames, 'seed': seed, 'steps': steps, 'root': root, 'effectors': effectors,
+    return {'segments': segments, 'seed': seed, 'steps': steps, 'weights': tuple(weights), 'root': root, 'effectors': effectors,
             'keyframes': keyframes, 'style': style}
 
 
@@ -210,7 +236,6 @@ class Worker:
 
 def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=None):
     expected = f'Bearer {token}'.encode()
-    steps_bounds = (worker.backend.min_steps, worker.backend.max_steps)
     if default_steps is None:
         default_steps = worker.backend.default_steps
 
@@ -246,11 +271,14 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=None):
             path = urlsplit(self.path).path
             if path == '/v1/health':
                 b = worker.backend
-                health = {'ok': True, 'model': b.model_name, 'device': b.device, 'default_steps': default_steps, 'busy': worker.busy,
+                health = {'ok': True, 'model': b.model_name, 'device': b.device, 'busy': worker.busy,
                           'half': b.half, 'fast_sampler': b.fast_sampler, 'cache_size': len(b.cache), 'warm_prompts': b.warm_prompts,
                           'lora': b.lora, 'format': 'endfield-soma30-npz/v1',
                           'capabilities': {'effectors': list(EFFECTOR_JOINTS), 'max_seconds': SECONDS[1], 'fps': FPS,
-                                           'keyframes': b.supports_keyframes, 'styles': list(b.styles)}}
+                                           'keyframes': b.supports_keyframes, 'styles': list(b.styles), 'segments': b.max_segments},
+                          'parameters': {'steps': {'min': b.min_steps, 'max': b.max_steps, 'default': default_steps},
+                                         **{k: {'min': WEIGHT[0], 'max': WEIGHT[1], 'default': d}
+                                            for k, d in zip(('text_weight', 'path_weight'), b.default_weights)}}}
                 if hasattr(b, 'text_status'):
                     health['text_encoder'] = b.text_status()
                 self._json(200, health)
@@ -283,7 +311,7 @@ def make_handler(worker, token, timeout=TIMEOUT_S, default_steps=None):
                     raw.extend(chunk)
                 if path == '/v1/warm':  # its body, if any, is read and ignored
                     return self._warm()
-                request = parse_generate(json.loads(raw), default_steps, steps_bounds)
+                request = parse_generate(json.loads(raw), worker.backend, default_steps)
             except TimeoutError:
                 return self._json(408, {'error': 'body read timed out'})
             except ValueError as e:

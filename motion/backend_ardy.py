@@ -23,6 +23,7 @@ from text_encoder_mlx import IDLE_S
 
 MODEL = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
 CROP_HISTORY_LENGTH = 240  # 30 fps * 10 s window minus 60-frame generation horizon
+CONTINUED_FRAMES = 40  # frames of the segment before that the next one goes on from; a multiple of the model's token length
 
 
 class ArdyBackend:
@@ -30,7 +31,9 @@ class ArdyBackend:
     model_name = MODEL
     supports_keyframes = True
     min_steps = 1
-    default_steps = 4
+    default_steps = 8
+    default_weights = (2.0, 2.0)  # text, path
+    max_segments = 4
     fast_sampler = False
 
     @property
@@ -126,43 +129,57 @@ class ArdyBackend:
     def _keyframes(self, keyframes):
         return [cs.FullBodyConstraintSet(self.sk, *keyframe_tensors(keyframes, self.device))] if keyframes else []
 
-    def generate(self, prompt, frames, seed, steps, root, effectors, keyframes=(), style=None):
-        """(native SOMA-30 arrays with B=1, encode ms, generate ms)."""
+    def generate(self, segments, seed, steps, weights, root, effectors, keyframes=(), style=None):
+        """(native SOMA-30 arrays with B=1, encode ms, generate ms) of the segments (prompt, frames) as one motion: each goes
+        on from the last CONTINUED_FRAMES of the one before. Constraint frames count from the first segment's start."""
         if style is not None and style not in self.styles:
             raise ValueError(f'unknown style: {style}')
-        m, dev = self.model, self.device
-        autocast = (torch.autocast(device_type=dev, dtype=torch.float16)
-                    if self.half == 'fp16' and dev in ('cuda', 'mps') else contextlib.nullcontext())
+        dev, parts, start = self.device, [], 0
         with torch.inference_mode():
-            constraints = self._root(root) + [self._effector(e, root) for e in effectors] + self._keyframes(keyframes)
             sync(dev)
             t0 = time.perf_counter()
-            text = prompt.strip()
-            feat = self._encode(text)[:, None] if text else torch.zeros(1, 1, TEXT_DIM, device=dev)
+            feats = [self._encode(text)[:, None] if text else None for text in (prompt.strip() for prompt, _ in segments)]
             sync(dev)
+            encode_s = time.perf_counter()-t0
             t1 = time.perf_counter()
-            lengths = torch.tensor([frames], device=dev)
-            pad_mask = torch.ones((1, frames), dtype=torch.bool, device=dev)
-            first_heading = torch.zeros(1, device=dev)
-            obs, mask = (m.motion_rep.create_conditions_from_constraints_batched(
-                constraints, lengths, to_normalize=True, device=dev) if constraints else (None, None))
             torch.manual_seed(seed)
-            with autocast:
-                motion = m(
-                    [''],
-                    frames,
-                    num_denoising_steps=steps,
-                    pad_mask=pad_mask,
-                    first_heading_angle=first_heading,
-                    motion_mask=mask,
-                    observed_motion=obs,
-                    cfg_weight=(2.0, 2.0) if text else (0.0, 2.0),
-                    text_feat=feat,
-                    text_pad_mask=torch.full((1, 1), bool(text), device=dev, dtype=torch.bool),
-                    crop_history_length=CROP_HISTORY_LENGTH,
-                    progress_bar=lambda x: x,
-                )
-            out = m.motion_rep.inverse(motion.float(), is_normalized=True)
+            for (_, frames), feat in zip(segments, feats):
+                history = torch.cat(parts, 1)[:, -CONTINUED_FRAMES:] if parts else None
+                before = 0 if history is None else history.shape[1]
+                end = start+frames
+                own = [[dict(k, frame=k['frame']-start+before) for k in keys if start <= k['frame'] < end] for keys in (root, effectors, keyframes)]
+                parts.append(self._segment(feat, frames, steps, weights, own, history))
+                start = end
+            out = self.model.motion_rep.inverse(torch.cat(parts, 1).float(), is_normalized=True)
             sync(dev)
-            t2 = time.perf_counter()
-        return to_numpy(out), (t1 - t0) * 1e3, (t2 - t1) * 1e3
+        return to_numpy(out), encode_s*1e3, (time.perf_counter()-t1)*1e3
+
+    def _segment(self, feat, frames, steps, weights, constraints, history):
+        """The normalized features [1, frames, D] of one segment after history; feat None: an empty prompt. The constraints'
+        frames count from history's first."""
+        m, dev = self.model, self.device
+        root, effectors, keyframes = constraints
+        constraints = self._root(root) + [self._effector(e, root) for e in effectors] + self._keyframes(keyframes)
+        before = 0 if history is None else history.shape[1]
+        total = before+frames
+        obs, mask = (m.motion_rep.create_conditions_from_constraints_batched(
+            constraints, torch.tensor([total], device=dev), to_normalize=True, device=dev) if constraints else (None, None))
+        go_on = (dict(first_heading_angle=torch.zeros(1, device=dev), crop_history_length=CROP_HISTORY_LENGTH) if history is None
+                 else dict(first_heading_angle=None, init_history_sequence=history))
+        autocast = (torch.autocast(device_type=dev, dtype=torch.float16)
+                    if self.half == 'fp16' and dev in ('cuda', 'mps') else contextlib.nullcontext())
+        with autocast:
+            motion = m(
+                [''],
+                total,
+                num_denoising_steps=steps,
+                pad_mask=torch.ones((1, total), dtype=torch.bool, device=dev),
+                motion_mask=mask,
+                observed_motion=obs,
+                cfg_weight=weights if feat is not None else (0.0, weights[1]),
+                text_feat=torch.zeros(1, 1, TEXT_DIM, device=dev) if feat is None else feat,
+                text_pad_mask=torch.full((1, 1), feat is not None, device=dev, dtype=torch.bool),
+                progress_bar=lambda x: x,
+                **go_on,
+            )
+        return motion[:, before:]

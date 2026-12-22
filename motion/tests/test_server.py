@@ -28,6 +28,8 @@ class FakeBackend:
     min_steps = 1
     max_steps = 10
     default_steps = 4
+    default_weights = (2.0, 2.0)
+    max_segments = 3
     supports_keyframes = False
     styles = []
     skeleton = {'names': [f'j{i}' for i in range(J)], 'parents': [-1]+[0]*(J-1), 'neutral_joints': [[0, 0, 0]]*J, 'foot_indices': [24, 25, 28, 29]}
@@ -41,9 +43,10 @@ class FakeBackend:
         self.cache = {p: None for p in warm_prompts}
         self.warm_prompts = len(warm_prompts)
 
-    def generate(self, prompt, frames, seed, steps, root, effectors, keyframes=(), style=None):
-        self.requests.append(dict(prompt=prompt, frames=frames, seed=seed, steps=steps, root=root, effectors=effectors,
+    def generate(self, segments, seed, steps, weights, root, effectors, keyframes=(), style=None):
+        self.requests.append(dict(segments=segments, seed=seed, steps=steps, weights=weights, root=root, effectors=effectors,
                                   keyframes=keyframes, style=style))
+        frames = sum(n for _, n in segments)
         self.started.release()
         if self.gate is not None:
             self.gate.wait()
@@ -145,6 +148,11 @@ class ServerTest(unittest.TestCase):
             {'prompt': 'a', 'seconds': 0.5},
             {'prompt': 'a', 'seconds': 2, 'steps': 11},
             {'prompt': 'a', 'seconds': 2, 'seed': -1},
+            {'prompt': 'a', 'seconds': 2, 'text_weight': 5.5},
+            {'prompt': 'a', 'seconds': 2, 'segments': [{'prompt': 'a', 'seconds': 2}]},
+            {'segments': []},
+            {'segments': [{'prompt': 'a', 'seconds': 1}]*4},
+            {'segments': [{'prompt': 'a', 'seconds': 4}]*3},
             {'prompt': 'a', 'seconds': 2, 'constraints': {'root': [{'t': 3, 'x': 0, 'z': 0}]}},
             {'prompt': 'a', 'seconds': 2, 'constraints': {'effectors': [{'joint': 'Head', 't': 0, 'pos': [0, 1, 0]}]}},
             {'prompt': 'a', 'seconds': 2, 'constraints': {'keyframes': [{'t': 0, 'joints': [[0, 0, 0]], 'rotations': [[[1, 0, 0], [0, 1, 0], [0, 0, 1]]]*J}]}},
@@ -178,9 +186,24 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(z['posed_joints'].shape, (1, 120, J, 3))
             self.assertEqual(z['global_rot_mats'].shape, (1, 120, J, 3, 3))
             self.assertEqual(z['foot_contacts'].shape, (1, 120, 4))
-        self.assertEqual(self.backend.requests, [{'prompt': 'a person waves their right hand', 'frames': 120, 'seed': 7, 'steps': 6,
+        self.assertEqual(self.backend.requests, [{'segments': [('a person waves their right hand', 120)], 'seed': 7, 'steps': 6, 'weights': (2.0, 2.0),
             'root': [{'frame': 0, 'x': 0.0, 'z': 0.0, 'yaw': 0.0}, {'frame': 119, 'x': 0.5, 'z': 1.0, 'yaw': None}],
             'effectors': [{'joint': 'RightHand', 'frame': 60, 'pos': [0.2, 1.3, 0.4]}], 'keyframes': [], 'style': None}])
+
+    def test_segments_and_weights_reach_the_backend_as_one_motion(self):
+        self.start(FakeBackend())
+        parameters = json.loads(self.call('/v1/health')[2])['parameters']
+        self.assertEqual(parameters, {'steps': {'min': 1, 'max': 10, 'default': 4}, 'text_weight': {'min': 0.0, 'max': 5.0, 'default': 2.0},
+                                      'path_weight': {'min': 0.0, 'max': 5.0, 'default': 2.0}})
+        body = {'segments': [{'prompt': 'A person waves.', 'seconds': 2}, {'prompt': 'A person bows.', 'seconds': 3}], 'text_weight': 3,
+                'constraints': {'root': [{'t': 4, 'x': 1, 'z': 0}]}}
+        status, _, reply = self.call('/v1/generate', body)
+        self.assertEqual(status, 200)
+        with np.load(io.BytesIO(reply), allow_pickle=False) as z:
+            self.assertEqual(z['posed_joints'].shape, (1, 150, J, 3))
+        request, = self.backend.requests
+        self.assertEqual((request['segments'], request['weights'], request['root'][0]['frame']),
+                         ([('A person waves.', 60), ('A person bows.', 90)], (3.0, 2.0), 120))
 
     def test_one_runs_one_waits_the_rest_get_503(self):
         gate = threading.Event()
@@ -207,7 +230,7 @@ class ServerTest(unittest.TestCase):
         gate.set()
         first.join(10); second.join(10)
         self.assertEqual((results['first'][0], results['second'][0]), (200, 200))
-        self.assertEqual([r['prompt'] for r in self.backend.requests], ['first', 'second'])
+        self.assertEqual([r['segments'][0][0] for r in self.backend.requests], ['first', 'second'])
         self.assertFalse(json.loads(self.call('/v1/health')[2])['busy'])
 
     def test_a_job_that_timed_out_while_waiting_is_never_generated(self):
@@ -224,7 +247,7 @@ class ServerTest(unittest.TestCase):
             if self.httpd.worker.inflight == 0:
                 break
             time.sleep(0.02)
-        self.assertEqual((self.httpd.worker.inflight, [r['prompt'] for r in self.backend.requests]), (0, ['first']))
+        self.assertEqual((self.httpd.worker.inflight, [r['segments'][0][0] for r in self.backend.requests]), (0, ['first']))
 
     def test_keyframes_and_style_capabilities_and_passthrough(self):
         class FullBackend(FakeBackend):
