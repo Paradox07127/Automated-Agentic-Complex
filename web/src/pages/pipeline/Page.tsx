@@ -5,13 +5,15 @@ import { AgentdCallError } from '../../bridge/agentd';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY, useDiagState } from '../../data/diag';
 import { FACTS_KEY, useMemory } from '../../data/memory';
-import { dayKey, localMidnight, type MemorySource, type WireDiagState } from '../../domain';
+import { dayKey, type MemorySource, type WireDiagState } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import { DAY } from '../../domain/units';
 import { stateVisual } from '../../domain/status';
 import { useDemo } from '../../shell/demo';
 import { BottomBarSlot, PageHeaderSlot } from '../../shell/headerSlot';
 import { useGo } from '../../shell/nav';
+import { usePlugins } from '../../shell/plugins';
 import { Btn, ErrBar, Kbd, type KbdItem, pageKeysOff, Skel, SkelShapes } from '../../ui';
 import { GameFrame, LoadBar, StatusLamp } from '../../ui/game';
 import { StateGlyph } from '../../ui/game/StateGlyph';
@@ -21,7 +23,7 @@ import { KEY, nowOf, pageNow, readTask, taskGuessOf } from '../observe/data';
 import { useDiagStream } from '../diag/useDiag';
 import { useNow } from '../overview/nav';
 import { useActions } from '../observe/useActions';
-import { RUNS_KEY, useInterp, useRuns } from './data';
+import { INTERP_POLL_MS, RUN_KEY, RUNS_KEY, useInterp, useRuns } from './data';
 import { DetailHead } from './Detail';
 import { InterpView } from './InterpView';
 import { obsResult, runState } from './labels';
@@ -36,6 +38,8 @@ import styles from './Pipeline.module.css';
 const noItem = () => {};
 const NO_DIAG: Partial<WireDiagState> = {};
 const offlineOf = (e: unknown) => e instanceof AgentdCallError && e.code === 'offline';
+/** The plug-in each station runs under; 观察 reads /diag/state, which no plug-in switches off. */
+const STATION_PLUGIN: Readonly<Record<StationId, PluginId | null>> = { obs: null, interp: 'screen_awareness', mem: 'light_ai', store: 'light_ai' };
 
 /** The big number while a read is on its way. */
 function Skeleton() {
@@ -57,7 +61,7 @@ function ObsDots({ recent }: { recent: ReadonlyArray<{ request_id: string; state
 
 /** 记忆页的管线页签（开发者）：观察 → 理解 → 整理 → 记忆库四个工位排成一条线，选中一个看它的详情；Q / E 留给记忆页的页签。 */
 export function PipelineView() {
-  const { t } = useTranslation(['pipeline', 'common']);
+  const { t } = useTranslation(['pipeline', 'common', 'plugins']);
   const { state, still } = useDemo();
   const params = usePageParams();
   const go = useGo();
@@ -68,32 +72,44 @@ export function PipelineView() {
   const empty = state === 'empty';
   const day = dayKey(now);
 
+  // agentd refuses a read whose plug-in is off (409 plugin_off); that station says so instead of reading.
+  const plugins = usePlugins();
+  const on = Object.fromEntries(STATIONS.map((k) => [k, STATION_PLUGIN[k] == null || plugins[STATION_PLUGIN[k]]])) as Readonly<Record<StationId, boolean>>;
+  const pluginOf = (k: StationId) => {
+    const p = STATION_PLUGIN[k];
+    return p ? t(`plugins:${p}`) : '';
+  };
+  // Interpretation runs only under 屏幕感知, but agentd lists them only under 每日简报 (/summary/runs).
+  const interpListed = plugins.daily_brief;
   const diag = useDiagState({ enabled: reads });
   useDiagStream(reads, noItem);
-  const task = useQuery({ queryKey: KEY.task, queryFn: readTask, enabled: reads && !empty });
-  const mem = useMemory({ enabled: reads });
-  const interp = useInterp(reads && !empty, day);
-  const runs = useRuns(reads && !empty);
+  const task = useQuery({ queryKey: KEY.task, queryFn: readTask, enabled: reads && !empty && plugins.screen_awareness, refetchInterval: INTERP_POLL_MS });
+  const mem = useMemory({ enabled: reads && on.store });
+  const interp = useInterp(reads && !empty && on.interp && interpListed, day);
+  const runs = useRuns(reads && !empty && on.mem, day, plugins.daily_brief);
   const act = useActions();
 
-  const offline = state === 'error' || [diag, mem, interp, runs].some((q) => offlineOf(q.error));
+  const offline = state === 'error' || [diag, mem, interp, runs, runs.today, task].some((q) => offlineOf(q.error));
   const diagData: Partial<WireDiagState> | undefined = empty ? NO_DIAG : diag.data;
   const interpData = empty ? [] : interp.data;
   const runData = empty ? [] : runs.data;
+  // When today's batches cannot be read, the counts take the ones the newest rows hold.
+  const todayData = empty ? [] : (runs.today.data ?? (runs.today.isError ? runData?.filter((r) => r.purpose === 'extract' && dayKey(r.at) === day) : undefined));
   const facts = useMemo(() => (empty ? [] : mem.data?.facts), [empty, mem.data]);
 
   // Each station: its data derives the state; a read still on its way says 读取中, a failed one 读不到.
   const readOf = <T,>(data: T | undefined, failed: boolean, derive: (d: T) => StationState): StationState =>
     data !== undefined ? derive(data) : state !== 'loading' && (offline || failed) ? { phase: 'unread', why: null } : { phase: 'loading', why: null };
-  const dayStart = localMidnight(now);
-  const extract = (runData ?? []).filter((r) => r.purpose === 'extract');
-  const today = (runData ?? []).filter((r) => r.at >= dayStart);
+  const today = todayData ?? [];
+  // Before today's first batch, the newest rows may still hold an earlier one.
+  const extract = today.length > 0 ? today : (runData ?? []).filter((r) => r.purpose === 'extract');
   const candidates = facts?.filter(isCandidate).length ?? 0;
+  const off = (k: StationId): StationState => ({ phase: 'pause', why: t('model.why.pluginOff', { plugin: pluginOf(k) }) });
   const states: States = {
     obs: readOf(diagData, diag.isError, (d) => obsState(d.observation, d.budget?.screenshots ?? null)),
-    interp: readOf(interpData, interp.isError, interpState),
-    mem: readOf(runData, runs.isError, () => memState(mem.data ? !mem.data.recording : false, extract)),
-    store: readOf(facts, mem.isError, () => storeState(candidates)),
+    interp: !on.interp ? off('interp') : interpListed ? readOf(interpData, interp.isError, interpState) : { phase: 'unread', why: t('model.why.interpUnlisted', { plugin: t('plugins:daily_brief') }) },
+    mem: on.mem ? readOf(runData && (empty ? [] : runs.today.data), runs.isError || runs.today.isError, () => memState(mem.data ? !mem.data.recording : false, !empty && runs.capped, extract)) : off('mem'),
+    store: on.store ? readOf(facts, mem.isError, () => storeState(candidates)) : off('store'),
   };
 
   const [picked, setPicked] = useState<StationId | null>(null);
@@ -146,13 +162,17 @@ export function PipelineView() {
       ) : null,
     },
     mem: {
-      value: big(runData && todayDone.length, 'mem'),
+      value: big(todayData && todayDone.length, 'mem'),
       note: t('page.card.memToday'),
       sub:
         runData && runData.length > 0 ? (
           <>
             <span>
-              <Trans t={t} i18nKey="page.card.written" count={sum(today.map((r) => runs.digest.get(r.id)?.changes.length ?? 0))} components={{ num }} />
+              {today.some((r) => runs.unread.has(r.id)) ? (
+                t('page.card.writtenUnread')
+              ) : (
+                <Trans t={t} i18nKey="page.card.written" count={sum(today.map((r) => runs.digest.get(r.id)?.changes.length ?? 0))} components={{ num }} />
+              )}
             </span>
             <span>
               <Trans t={t} i18nKey="page.card.noNew" values={{ n: today.filter((r) => r.state === 'no_new_knowledge').length }} components={{ num }} />
@@ -204,7 +224,7 @@ export function PipelineView() {
             at: 'interp',
             text: (
               <>
-                <span className="num">{formatClock(interpData[0].at)}</span> {t('page.alert.interp', { why: interpData[0].error ?? t('page.alert.noReason') })}
+                <span className="num">{formatClock(interpData[0].at)}</span> {t('page.alert.interp', { why: interpData[0].error ?? runState(interpData[0].outcome) ?? t('page.alert.noReason') })}
               </>
             ),
             onClick: () => pick('interp'),
@@ -261,7 +281,9 @@ export function PipelineView() {
     void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
     void qc.invalidateQueries({ queryKey: FACTS_KEY });
     void qc.invalidateQueries({ queryKey: RUNS_KEY });
+    void qc.invalidateQueries({ queryKey: RUN_KEY });
     void qc.invalidateQueries({ queryKey: ['pipeline', 'interp'] });
+    void qc.invalidateQueries({ queryKey: KEY.task });
   };
 
   const word = offline ? null : lineWord(states);
@@ -269,6 +291,8 @@ export function PipelineView() {
   const detail = (): ReactNode => {
     const st = states[sel];
     if (st.phase === 'loading') return <Skel rows={5} />;
+    if (!on[sel]) return <ErrBar tone="warning" message={t('page.pluginOff', { plugin: pluginOf(sel) })} />;
+    if (sel === 'interp' && !interpListed) return <ErrBar tone="warning" message={t('page.interpUnlisted', { plugin: t('plugins:daily_brief') })} />;
     if (sel === 'obs') return diagData ? <ObsView diag={diagData} readAt={diag.dataUpdatedAt || now} selected={row} onSelect={setRow} /> : <ErrBar message={t('page.unread.obs')} onRetry={retry} />;
     if (sel === 'interp')
       return interpData ? (
@@ -276,6 +300,7 @@ export function PipelineView() {
           runs={interpData}
           now={nowData}
           guess={empty ? null : taskGuessOf(task.data)}
+          taskUnread={!empty && task.isError}
           selected={row}
           onSelect={setRow}
           onEpisode={(ep) => go({ page: 'overview', ep: String(ep) })}
@@ -288,7 +313,7 @@ export function PipelineView() {
       );
     if (sel === 'mem')
       return runData ? (
-        <MemView runs={runData} digest={runs.digest} today={today} picked={params.get('run')} selected={row} onSelect={setRow} onRecord={setSheet} onChat={() => go({ page: 'chat' })} />
+        <MemView runs={runData} digest={runs.digest} unread={runs.unread} onRetry={retry} today={today} picked={params.get('run')} selected={row} onSelect={setRow} onRecord={setSheet} onChat={() => go({ page: 'chat' })} />
       ) : (
         <ErrBar message={t('page.unread.mem')} onRetry={retry} />
       );

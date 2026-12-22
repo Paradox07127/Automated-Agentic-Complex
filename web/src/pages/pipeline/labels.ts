@@ -43,5 +43,5 @@ const OBS_RESULTS = Object.keys(OBS_RESULT) as ObsResult[];
 export const obsResult = (state: string): { state: VisualStateKey; label: string } | undefined =>
   isIn(OBS_RESULTS, state) ? { state: OBS_RESULT[state], label: i18next.t(`pipeline:labels.obsResult.${state}`) } : undefined;
 const OBS_REASONS = ['blacklisted', 'incognito', 'budget', 'timeout', 'paused', 'secure_input', 'capture_failed', 'permission_denied', 'window_gone', 'vision_error',
-  'policy_changed', 'turn_cancelled', 'deleted'] as const;
+  'policy_changed', 'turn_cancelled', 'deleted', 'observation_not_permitted', 'ax_unavailable', 'ax_empty'] as const;
 export const obsReason = (reason: string): string | undefined => (isIn(OBS_REASONS, reason) ? i18next.t(`pipeline:labels.obsReason.${reason}`) : undefined);

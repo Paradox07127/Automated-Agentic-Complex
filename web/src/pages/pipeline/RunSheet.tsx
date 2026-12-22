@@ -11,7 +11,7 @@ import i18next from '../../i18n';
 import { useToast } from '../../shell/toast';
 import { ErrBar, KV, SecHead, Sheet, Skel } from '../../ui';
 import { StatusLamp } from '../../ui/game';
-import { lastReason, purposeKey, type WireRunDetail } from './data';
+import { lastReason, purposeLabel, purposeOf, type WireRunDetail } from './data';
 import { BACKEND, isBad, runLamp, runState } from './labels';
 import styles from './RunSheet.module.css';
 
@@ -24,7 +24,6 @@ const OPS = ['add', 'correct', 'forget'] as const;
 const OUTCOMES = ['stored', 'candidate', 'corrected', 'forgotten', 'unchanged'] as const;
 /** Why the detail was dropped (memory_service.py, integration.py `redact`). */
 const REDACTED = ['expired', 'context_revoked', 'scope_revoked', 'context_changed', 'memory_changed'] as const;
-const PURPOSES = ['memory_extract', 'conversation'] as const;
 
 const runReasonCodes = (): Readonly<Record<string, string>> => ({
   unknown_memory_run: i18next.t('pipeline:sheet.code.unknown_memory_run'),
@@ -68,7 +67,7 @@ export function RunSheet({ id, onClose }: { id: string | null; onClose: () => vo
         <div className={styles.sheet}>
           <KV
             items={[
-              { key: t('col.purpose'), value: known(PURPOSES, purposeKey(r.prompt_version), (k) => t(`sheet.purpose.${k}`)) ?? t('sheet.otherPurpose') },
+              { key: t('col.purpose'), value: purposeLabel(purposeOf(r.prompt_version)) },
               { key: t('sheet.kv.start'), value: <span className="num">{formatClock(secToMs(r.started_at), { seconds: true })}</span> },
               { key: t('col.result'), value: <StatusLamp {...runLamp(r.state)} /> },
               ...(r.finished_at != null ? [{ key: t('col.duration'), value: <span className="num">{formatMs(secToMs(r.finished_at - r.started_at))}</span> }] : []),

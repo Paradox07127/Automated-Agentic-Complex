@@ -1,5 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import { digestOf } from '../../src/pages/pipeline/data';
+import { obsReason } from '../../src/pages/pipeline/labels';
+import { interpState, lineWord, type StationState } from '../../src/pages/pipeline/model';
+
+describe('station states', () => {
+  it('理解 is in progress while its newest run runs, and not 空闲 after an interrupted one', () => {
+    const run = (outcome: string) => [{ at: 0, outcome, error: null }];
+    expect(interpState(run('running')).phase).toBe('run');
+    expect(interpState(run('interrupted')).phase).toBe('fail');
+    expect(interpState(run('completed')).phase).toBe('idle');
+  });
+
+  it('names the reasons agentd settles a blocked observation with', () => {
+    for (const reason of ['observation_not_permitted', 'ax_unavailable', 'ax_empty']) expect(obsReason(reason), reason).toBeTruthy();
+  });
+
+  it('the line is not 全线正常 while a station could not be read', () => {
+    const idle: StationState = { phase: 'idle', why: null };
+    expect(lineWord({ obs: idle, interp: { phase: 'unread', why: null }, mem: idle, store: idle })?.phase).not.toBe('ok');
+  });
+});
 
 describe('what a run wrote', () => {
   it('reads each change from its receipt; an unchanged or rejected proposal wrote nothing', () => {

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { Btn } from '../../ui';
+import { Btn, ErrBar } from '../../ui';
 import { GameTable, StatusLamp, type GameTableRow } from '../../ui/game';
 import { purposeLabel, type Change, type Digest, type Run } from './data';
 import { None, Panel, Reads } from './Detail';
@@ -67,7 +67,10 @@ function Changes({ changes }: { changes: readonly Change[] }) {
 export interface MemViewProps {
   runs: Run[];
   digest: ReadonlyMap<string, Digest>;
-  /** Runs started today: the readouts sum these. */
+  /** Runs whose detail could not be read: what they wrote is unknown. */
+  unread: ReadonlySet<string>;
+  onRetry: () => void;
+  /** Today's consolidation batches: the readouts sum these. */
   today: Run[];
   /** The batch the URL asked for: selected and open. */
   picked: string | null;
@@ -78,7 +81,7 @@ export interface MemViewProps {
 }
 
 /** 整理：今天写了多少、多快、几次没成；整理记录一行一批，展开看增删改，指向或选中的行尾开生成记录。 */
-export function MemView({ runs, digest, today, picked, selected, onSelect, onRecord, onChat }: MemViewProps) {
+export function MemView({ runs, digest, unread, onRetry, today, picked, selected, onSelect, onRecord, onChat }: MemViewProps) {
   const { t } = useTranslation('pipeline');
   const cols = [
     { key: 'at', label: t('col.time'), width: '52px' },
@@ -92,7 +95,9 @@ export function MemView({ runs, digest, today, picked, selected, onSelect, onRec
   const all = countOps(today.flatMap((r) => digest.get(r.id)?.changes ?? []));
   const fails = today.filter((r) => isBad(r.state)).length;
   const p50 = median(done.flatMap((r) => (r.end != null ? [r.end - r.at] : [])));
-  const last = runs.find((r) => r.state !== 'running');
+  const last = [...today, ...runs.filter((r) => r.purpose === 'extract')].find((r) => r.state !== 'running');
+  const missing = today.filter((r) => unread.has(r.id)).length;
+  const writtenKnown = missing === 0;
   // The asked-for batch opens once its changes arrive; a row opened or closed by hand stays so.
   const want = picked != null && (digest.get(picked)?.changes.length ?? 0) > 0 ? picked : null;
   const [expanded, setExpanded] = useState<string[]>(want ? [want] : []);
@@ -156,9 +161,10 @@ export function MemView({ runs, digest, today, picked, selected, onSelect, onRec
     );
   return (
     <>
+      {missing > 0 && <ErrBar message={t('mem.unread', { count: missing })} onRetry={onRetry} />}
       <Reads
         cells={[
-          { value: all.add + all.upd + all.del, unit: opsText(all) || undefined, label: t('mem.read.written') },
+          writtenKnown ? { value: all.add + all.upd + all.del, unit: opsText(all) || undefined, label: t('mem.read.written') } : { value: '—', label: t('mem.read.written') },
           { value: p50 == null ? '—' : Math.round(p50 / 1000), unit: p50 == null ? undefined : 's', label: t('read.median'), opt: true },
           { value: fails, label: t('mem.read.failed'), tone: fails > 0 ? 'bad' : 'ink' },
           { value: last ? formatClock(last.end ?? last.at) : '—', label: t('mem.read.last'), tone: 'ink' },

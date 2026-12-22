@@ -6873,7 +6873,10 @@ export interface Resources {
         "vision_error": "视觉模型异常",
         "policy_changed": "隐私设置已变更",
         "turn_cancelled": "本轮已取消",
-        "deleted": "已删除"
+        "deleted": "已删除",
+        "observation_not_permitted": "当前设置不允许观察",
+        "ax_unavailable": "该窗口读不到文字",
+        "ax_empty": "该窗口没有可读文字"
       }
     },
     "model": {
@@ -6890,8 +6893,12 @@ export interface Resources {
         "shotsUsedUp": "截图额度已用尽",
         "queued_other": "排队 {{count}} 个请求",
         "interpFailed": "理解失败",
+        "interpStarted": "理解 {{time}} 开始",
         "last": "上次 {{time}}",
         "memPaused": "记忆已暂停",
+        "memCapped": "今日整理额度已用完，零点后继续；也可在「设置 › AI 引擎 › 用量上限」调高",
+        "pluginOff": "「{{plugin}}」插件已关闭",
+        "interpUnlisted": "开启「{{plugin}}」后才能读到理解记录",
         "memStarted": "整理 {{time}} 开始",
         "memFailed": "整理失败",
         "entries_other": "{{count}} 条"
@@ -6951,7 +6958,7 @@ export interface Resources {
       "waiting": "等待中",
       "waited": "已等待 {{ms}}",
       "otherResult": "其他结果",
-      "otherReason": "其他原因",
+      "otherReason": "原因未知",
       "read": {
         "left": "今日剩余截图额度",
         "reserved": "已预留（待完成）",
@@ -7019,6 +7026,7 @@ export interface Resources {
         "taskLead": "任务：",
         "until": "至 {{time}}",
         "noTask": "无活跃推断",
+        "taskUnread": "当前任务读取失败，30 秒内会自动重读",
         "deny": "否认",
         "ctx": "上下文",
         "ctxLead": "本轮上下文：",
@@ -7027,7 +7035,6 @@ export interface Resources {
       "col": {
         "piece": "片段"
       },
-      "done": "完成",
       "timeline": "时间线",
       "current": "当前推断",
       "recent": "近期记录",
@@ -7053,7 +7060,8 @@ export interface Resources {
         "failed": "失败 / 校验未通过",
         "last": "上次整理"
       },
-      "logTip": "生成记录仅保留 48 小时，过期后仅保留操作回执"
+      "logTip": "生成记录仅保留 48 小时，过期后仅保留操作回执",
+      "unread_other": "有 {{count}} 批整理记录没有读到，今日写入数不全；点「重试」再读一次"
     },
     "sheet": {
       "title": "生成记录",
@@ -7067,11 +7075,6 @@ export interface Resources {
         "request": "【生成请求】",
         "requestCut": "【生成请求（已截取）】"
       },
-      "purpose": {
-        "memory_extract": "记忆提炼（后台整理）",
-        "conversation": "对话记录"
-      },
-      "otherPurpose": "其他用途",
       "kv": {
         "start": "开始",
         "engine": "内核",
@@ -7125,6 +7128,7 @@ export interface Resources {
         "noGuess": "尚无推断",
         "memToday": "今日整理批次",
         "written_other": "写入 <num>{{count}}</num> 条",
+        "writtenUnread": "写入数读取失败",
         "noNew": "无新增 <num>{{n}}</num>",
         "stored": "已存储条目",
         "addedToday": "今天 <num>+{{n}}</num>",
@@ -7156,11 +7160,13 @@ export interface Resources {
       "since": "今日 00:00 起",
       "live": "实时",
       "offline": "后台服务未运行 │ 管线数据显示断开前缓存状态",
+      "pluginOff": "这个工位用到的「{{plugin}}」插件已关闭，所以它不在运行，也没有记录可读；可在「设置 › 功能」打开",
+      "interpUnlisted": "理解记录要通过「{{plugin}}」插件读取，它已关闭，所以这里列不出今天的理解运行；理解本身照常进行。可在「设置 › 功能」打开「{{plugin}}」",
       "stationDetail": "工位详情"
     },
     "raw": {
       "copied": "已复制原文",
-      "copyFailed": "复制失败"
+      "copyFailed": "复制失败：剪贴板没有接受写入。请展开原文，手动选中后复制"
     }
   };
   "play": {

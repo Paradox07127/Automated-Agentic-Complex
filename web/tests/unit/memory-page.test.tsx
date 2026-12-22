@@ -10,6 +10,7 @@ import { v31Id } from '../../src/mock/fixtures/ids';
 import { catOf, plateOf } from '../../src/pages/memory/model';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
+import { setDevMode } from '../../src/shell/devMode';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 import { isDisabled } from './dom';
@@ -268,6 +269,20 @@ describe('memory › 档案', () => {
     const before = runReads();
     act(() => emit?.({ event: 'memory', id: '9', data: JSON.stringify({ action: 'deleted', fact_id: v31Id('p5') }) }));
     await waitFor(() => expect(runReads()).toBeGreaterThan(before));
+  });
+
+  it('a /feed memory change other than an add re-reads the 管线 tab’s runs, whose quotes agentd just dropped', async () => {
+    setDevMode(true);
+    try {
+      mount('?still=1&view=pipeline');
+      await screen.findByRole('group', { name: '整理记录' }, { timeout: 3000 });
+      const listReads = () => sent('GET', '/memory/runs?').length;
+      const before = listReads();
+      act(() => emit?.({ event: 'memory', id: '9', data: JSON.stringify({ action: 'corrected', fact_id: v31Id('p5') }) }));
+      await waitFor(() => expect(listReads()).toBeGreaterThan(before));
+    } finally {
+      setDevMode(false);
+    }
   });
 });
 

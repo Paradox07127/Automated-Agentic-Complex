@@ -6,6 +6,7 @@ import { DarkRow, GameTable, StatusLamp, type GameTableRow } from '../../ui/game
 import type { NowData, TaskGuess } from '../observe/data';
 import type { InterpRun } from './data';
 import { None, Panel, Reads } from './Detail';
+import { runLamp, runState } from './labels';
 import { median } from './model';
 import styles from './Views.module.css';
 
@@ -19,7 +20,7 @@ export interface NowActs {
 }
 
 /** 她现在的理解：焦点、推断 [更正]、任务 [否认]、本轮上下文 [清除]；唯一能当场纠正推断的地方。 */
-function Now({ now, guess, onCorrect, onReject, onClear }: { now: NowData | null; guess: TaskGuess | null } & NowActs) {
+function Now({ now, guess, taskUnread, onCorrect, onReject, onClear }: { now: NowData | null; guess: TaskGuess | null; taskUnread: boolean } & NowActs) {
   const { t } = useTranslation(['pipeline', 'common']);
   const act = now?.activity;
   const clearable = now?.items.filter((i) => i.clearable) ?? [];
@@ -81,7 +82,7 @@ function Now({ now, guess, onCorrect, onReject, onClear }: { now: NowData | null
               {guess.expiresAt != null && <small className={`${styles.dim} num`}>{t('interp.now.until', { time: formatClock(guess.expiresAt) })}</small>}
             </>
           ) : (
-            <span className={styles.dim}>{t('interp.now.noTask')}</span>
+            <span className={styles.dim}>{taskUnread ? t('interp.now.taskUnread') : t('interp.now.noTask')}</span>
           )
         }
         end={
@@ -123,11 +124,12 @@ export function InterpView({
   runs,
   now,
   guess,
+  taskUnread,
   selected,
   onSelect,
   onEpisode,
   ...acts
-}: { runs: InterpRun[]; now: NowData | null; guess: TaskGuess | null; selected: string | null; onSelect: (id: string) => void; onEpisode: (id: number) => void } & NowActs) {
+}: { runs: InterpRun[]; now: NowData | null; guess: TaskGuess | null; taskUnread: boolean; selected: string | null; onSelect: (id: string) => void; onEpisode: (id: number) => void } & NowActs) {
   const { t } = useTranslation(['pipeline', 'common']);
   const cols = [
     { key: 'at', label: t('col.time'), width: '76px' },
@@ -135,20 +137,22 @@ export function InterpView({
     { key: 'res', label: t('col.result'), width: '84px' },
     { key: 'piece', label: t('interp.col.piece'), width: 'minmax(0, 1fr)' },
   ];
-  const ok = runs.filter((r) => r.outcome !== 'failed');
-  const fails = runs.length - ok.length;
+  // Only a completed run succeeded; a running one has no duration yet.
+  const ok = runs.filter((r) => r.outcome === 'completed');
+  const fails = runs.filter((r) => r.outcome !== 'completed' && r.outcome !== 'running').length;
   const p50 = median(ok.map((r) => r.durationMs));
   const rows: GameTableRow[] = runs.map((r) => {
-    const failed = r.outcome === 'failed';
+    const running = r.outcome === 'running';
+    const failed = !running && r.outcome !== 'completed';
     const ep = r.episodeId;
     return {
       id: r.id,
-      ...(failed ? { tone: 'fail' as const } : {}),
+      ...(failed ? { tone: 'fail' as const } : running ? { tone: 'run' as const } : {}),
       cells: {
         at: <span className="num">{formatClock(r.at, { seconds: true })}</span>,
-        ms: <span className="num">{formatMs(r.durationMs)}</span>,
-        res: <StatusLamp state={failed ? 'failed' : 'ok'} label={failed ? t('common:status.failed') : t('interp.done')} />,
-        piece: failed ? <span className={styles.bad}>{r.error ?? t('model.why.interpFailed')}</span> : (r.piece ?? '—'),
+        ms: <span className="num">{running ? '—' : formatMs(r.durationMs)}</span>,
+        res: <StatusLamp {...runLamp(r.outcome)} />,
+        piece: failed ? <span className={styles.bad}>{r.error ?? runState(r.outcome) ?? t('model.why.interpFailed')}</span> : (r.piece ?? '—'),
       },
       ...(ep != null
         ? {
@@ -176,7 +180,7 @@ export function InterpView({
       )}
       <div className={styles.cols}>
         <Panel title={t('interp.current')} micro="CURRENT">
-          <Now now={now} guess={guess} {...acts} />
+          <Now now={now} guess={guess} taskUnread={taskUnread} {...acts} />
         </Panel>
         <Panel title={t('interp.recent')} count={runs.length} micro="INTERPRET LOG">
           {rows.length > 0 ? <GameTable label={t('interp.recent')} columns={cols} endWidth="auto" rows={rows} selected={selected} onSelect={onSelect} /> : <None title={t('interp.none')} icon="kernel" />}

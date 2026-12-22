@@ -59,7 +59,10 @@
       "vision_error": "視覚モデルのエラー",
       "policy_changed": "プライバシー設定が変更されました",
       "turn_cancelled": "ターンがキャンセルされました",
-      "deleted": "削除済み"
+      "deleted": "削除済み",
+      "observation_not_permitted": "現在の設定では観察できません",
+      "ax_unavailable": "このウィンドウの文字を読み取れません",
+      "ax_empty": "このウィンドウには読み取れる文字がありません"
     }
   },
   "model": {
@@ -76,8 +79,12 @@
       "shotsUsedUp": "スクリーンショット枠を使い切りました",
       "queued_other": "待機 {{count}} 件",
       "interpFailed": "理解に失敗",
+      "interpStarted": "{{time}} に理解を開始",
       "last": "前回 {{time}}",
       "memPaused": "記憶を一時停止中",
+      "memCapped": "今日の整理の上限に達しました。0 時に再開します。「設定 › AIエンジン › 利用上限」で引き上げることもできます",
+      "pluginOff": "「{{plugin}}」プラグインがオフ",
+      "interpUnlisted": "理解の記録を読むには「{{plugin}}」をオンにしてください",
       "memStarted": "{{time}} に整理を開始",
       "memFailed": "整理に失敗",
       "entries_other": "{{count}} 件"
@@ -137,7 +144,7 @@
     "waiting": "待機中",
     "waited": "{{ms}} 待機",
     "otherResult": "その他",
-    "otherReason": "その他の理由",
+    "otherReason": "原因不明",
     "read": {
       "left": "今日の残りスクリーンショット枠",
       "reserved": "予約済み（未完了）",
@@ -205,6 +212,7 @@
       "taskLead": "タスク：",
       "until": "{{time}} まで",
       "noTask": "有効な推測なし",
+      "taskUnread": "現在のタスクを読み込めませんでした。30 秒以内に自動で読み直します",
       "deny": "否定",
       "ctx": "文脈",
       "ctxLead": "このターンのコンテキスト：",
@@ -213,7 +221,6 @@
     "col": {
       "piece": "エピソード"
     },
-    "done": "完了",
     "timeline": "タイムライン",
     "current": "現在の推測",
     "recent": "最近の記録",
@@ -239,7 +246,8 @@
       "failed": "失敗 / 検証不合格",
       "last": "前回の整理"
     },
-    "logTip": "生成記録は 48 時間のみ保持され、その後は操作の応答のみが残ります"
+    "logTip": "生成記録は 48 時間のみ保持され、その後は操作の応答のみが残ります",
+    "unread_other": "{{count}} 件の整理記録を読み込めなかったため、今日の書込数は不完全です。「再試行」でもう一度読み込めます"
   },
   "sheet": {
     "title": "生成記録",
@@ -253,11 +261,6 @@
       "request": "【生成リクエスト】",
       "requestCut": "【生成リクエスト（一部）】"
     },
-    "purpose": {
-      "memory_extract": "記憶の抽出（バックグラウンド整理）",
-      "conversation": "会話記録"
-    },
-    "otherPurpose": "その他の用途",
     "kv": {
       "start": "開始",
       "engine": "AIエンジン",
@@ -311,6 +314,7 @@
       "noGuess": "まだ推測はありません",
       "memToday": "整理バッチ",
       "written_other": "書込 <num>{{count}}</num> 件",
+      "writtenUnread": "書込数を読み込めません",
       "noNew": "新規なし <num>{{n}}</num>",
       "stored": "保存件数",
       "addedToday": "今日 <num>+{{n}}</num>",
@@ -342,10 +346,12 @@
     "since": "今日 00:00 以降",
     "live": "ライブ",
     "offline": "バックグラウンドサービスが停止しています │ パイプラインのデータは切断前のキャッシュです",
+    "pluginOff": "この工程が使う「{{plugin}}」プラグインがオフのため、動作しておらず読める記録もありません。「設定 › 機能」でオンにできます",
+    "interpUnlisted": "理解の記録は「{{plugin}}」プラグイン経由で読み込みますが、オフのため今日の理解の実行をここに一覧できません。理解そのものは通常どおり動いています。「設定 › 機能」で「{{plugin}}」をオンにできます",
     "stationDetail": "工程の詳細"
   },
   "raw": {
     "copied": "原文をコピーしました",
-    "copyFailed": "コピーに失敗しました"
+    "copyFailed": "コピーできませんでした：クリップボードが書き込みを受け付けませんでした。原文を開き、手動で選択してコピーしてください"
   }
 }

@@ -4,6 +4,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { stateVisual } from '../../domain/status';
 import { isoToMsOrNull } from '../../domain/units';
 import i18next from '../../i18n';
+import { runState } from './labels';
 
 export type StationId = 'obs' | 'interp' | 'mem' | 'store';
 export const STATIONS: readonly StationId[] = ['obs', 'interp', 'mem', 'store'];
@@ -68,17 +69,19 @@ export function obsState(o: ObsSeen | undefined, shots: { used: number; limit: n
   return n > 0 ? at('run', i18next.t('pipeline:model.why.queued', { count: n })) : at('idle');
 }
 
-/** 理解：最近一次失败 → 出错了（原因只用回包的 error）；否则空闲，写上次的时间。 */
+/** 理解：最近一次在跑 → 在跑；完成 → 空闲，写上次的时间；失败、中断、取消、退回 → 出错了（原因用回包的 error，否则那个结果）。 */
 export function interpState(runs: ReadonlyArray<{ at: number; outcome: string; error: string | null }>): StationState {
   const last = runs[0];
   if (!last) return at('idle');
-  if (last.outcome === 'failed') return at('fail', last.error ?? i18next.t('pipeline:model.why.interpFailed'));
+  if (last.outcome === 'running') return at('run', i18next.t('pipeline:model.why.interpStarted', { time: formatClock(last.at) }));
+  if (last.outcome !== 'completed') return at('fail', last.error ?? runState(last.outcome) ?? i18next.t('pipeline:model.why.interpFailed'));
   return at('idle', i18next.t('pipeline:model.why.last', { time: formatClock(last.at) }));
 }
 
-/** 整理只看后台整理的批次：记忆暂停 → 已暂停；最新一批在跑 → 在跑；失败或退回 → 出错了。 */
-export function memState(paused: boolean, extract: ReadonlyArray<{ at: number; end: number | null; state: string }>): StationState {
+/** 整理只看后台整理的批次：记忆暂停 → 已暂停；今日额度用完 → 堵住；最新一批在跑 → 在跑；失败或退回 → 出错了。 */
+export function memState(paused: boolean, capped: boolean, extract: ReadonlyArray<{ at: number; end: number | null; state: string }>): StationState {
   if (paused) return at('pause', i18next.t('pipeline:model.why.memPaused'));
+  if (capped) return at('block', i18next.t('pipeline:model.why.memCapped'));
   const last = extract[0];
   if (!last) return at('idle');
   if (last.state === 'running') return at('run', i18next.t('pipeline:model.why.memStarted', { time: formatClock(last.at) }));
@@ -106,9 +109,9 @@ export function belts(s: States, stale: boolean): [BeltTone, BeltTone, BeltTone]
 /** 出事的工位：先出错，再堵住。 */
 export const troubled = (s: States): StationId | null => STATIONS.find((k) => s[k].phase === 'fail') ?? STATIONS.find((k) => s[k].phase === 'block') ?? null;
 
-/** 顶栏一句话：几处出错 / 堵住 / 暂停，否则全线正常；还在读时不写。 */
+/** 顶栏一句话：几处出错 / 堵住 / 暂停，否则全线正常；还在读或有工位读不到时不写。 */
 export function lineWord(s: States): { phase: 'fail' | 'block' | 'pause' | 'ok'; text: string } | null {
-  if (STATIONS.some((k) => s[k].phase === 'loading')) return null;
+  if (STATIONS.some((k) => s[k].phase === 'loading' || s[k].phase === 'unread')) return null;
   for (const phase of ['fail', 'block', 'pause'] as const) {
     const n = STATIONS.filter((k) => s[k].phase === phase).length;
     if (n > 0) return { phase, text: i18next.t('pipeline:model.line.trouble', { count: n, state: phaseLabel(phase) }) };

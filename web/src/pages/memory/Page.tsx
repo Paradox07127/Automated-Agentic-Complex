@@ -124,7 +124,7 @@ export function MemoryPage() {
         }
         void qc.invalidateQueries({ queryKey: FACTS_KEY });
         // Any change but an add redacts every run's quotes in agentd (memory.py `_redact_agent_journal`).
-        if (d.action !== 'added') for (const queryKey of EVIDENCE_KEYS) void qc.invalidateQueries({ queryKey });
+        if (d.action !== 'added') for (const queryKey of [...EVIDENCE_KEYS, ['pipeline']]) void qc.invalidateQueries({ queryKey });
         if (d.action === 'extracted') for (const queryKey of [RUNS_KEY, ['pipeline']]) void qc.invalidateQueries({ queryKey });
         const id = d.fact_id;
         if (d.action === 'added' && id) setFresh((s) => new Set(s).add(id));

@@ -2,7 +2,7 @@
 import { useQueries, useQuery } from '@tanstack/react-query';
 import { get, seg } from '../../bridge/agentd';
 import { useEpisodes } from '../../data/episodes';
-import { fromSummaryRun, type SummaryRun, type WireSummaryRun } from '../../domain';
+import { dayKey, fromSummaryRun, type SummaryRun, type WireSummaryRun } from '../../domain';
 import { secToMs } from '../../domain/units';
 import i18next from '../../i18n';
 
@@ -11,6 +11,9 @@ export interface InterpRun extends SummaryRun {
   piece: string | null;
 }
 
+/** No event marks a new interpretation run or task guess; their reads poll this often. */
+export const INTERP_POLL_MS = 30_000;
+
 /** Today's observation_interpret runs, newest first; `day` as /summary/runs?date= takes it. */
 export function useInterp(enabled: boolean, day: string) {
   const runs = useQuery({
@@ -18,6 +21,7 @@ export function useInterp(enabled: boolean, day: string) {
     queryFn: async () =>
       (await get<{ runs: WireSummaryRun[] }>(`/summary/runs?date=${day}&kinds=observation_interpret`)).runs.map(fromSummaryRun).sort((a, b) => b.at - a.at),
     enabled,
+    refetchInterval: INTERP_POLL_MS,
   });
   const eps = useEpisodes(day, { enabled: enabled && (runs.data ?? []).some((r) => r.episodeId != null), select: (r) => r.episodes });
   const piece = (id: number | null) => {
@@ -65,6 +69,7 @@ export const purposeKey = (promptVersion: string) => promptVersion.replace(/-v\d
 /** 用途：后台整理（memory_pipeline.py）或对话中（这一轮对话里写的）。 */
 export type Purpose = 'extract' | 'chat' | 'other';
 const PURPOSE: Readonly<Record<string, Purpose>> = { memory_extract: 'extract', conversation: 'chat' };
+export const purposeOf = (promptVersion: string): Purpose => PURPOSE[purposeKey(promptVersion)] ?? 'other';
 export const purposeLabel = (p: Purpose) => i18next.t(`pipeline:purpose.${p}`);
 
 export interface Run {
@@ -96,6 +101,8 @@ export interface Digest {
 /** Receipt outcomes that wrote something (memory_service.py); `unchanged`, `rejected` and the rest wrote nothing. */
 const OP: Readonly<Record<string, Change['op']>> = { stored: 'add', candidate: 'add', corrected: 'upd', forgotten: 'del' };
 const RUNS_READ = 12;
+/** The most /memory/runs returns: without /summary/runs, today's batches are looked for among this many newest runs. */
+const RUNS_SCAN = 100;
 
 export function digestOf(d: WireRunDetail): Digest {
   const changes = (d.detail?.proposals ?? []).flatMap(({ proposal: p, receipt: r }): Change[] => {
@@ -109,7 +116,7 @@ export function digestOf(d: WireRunDetail): Digest {
 
 const runOf = (w: WireRun): Run => ({
   id: w.run_id,
-  purpose: PURPOSE[purposeKey(w.prompt_version)] ?? 'other',
+  purpose: purposeOf(w.prompt_version),
   state: w.state,
   at: secToMs(w.started_at),
   end: w.finished_at == null ? null : secToMs(w.finished_at),
@@ -119,26 +126,58 @@ const runOf = (w: WireRun): Run => ({
 });
 
 export const RUNS_KEY = ['pipeline', 'runs'] as const;
+export const RUN_KEY = ['pipeline', 'run'] as const;
 
-/** The newest memory runs of both purposes and, per run, what it wrote; the detail itself is not kept, only its digest. */
-export function useRuns(enabled: boolean) {
+const batchOf = (s: SummaryRun): Run => ({
+  id: s.id,
+  purpose: 'extract',
+  state: s.outcome,
+  at: s.at,
+  end: s.outcome === 'running' ? null : s.at + s.durationMs,
+  backend: s.backend,
+  model: s.model,
+  redacted: null,
+});
+
+/**
+ * The newest memory runs of every purpose (`data`, shown as rows), all of `day`'s consolidation batches (`today`; the newest
+ * rows are mostly chat and interpretation runs; read from /summary/runs when `summary`, its plug-in, is on, else from the
+ * newest RUNS_SCAN runs), whether a usage cap holds back the next batch, and per run what it wrote; the detail itself is not
+ * kept, only its digest. `unread` holds the runs whose detail could not be read.
+ */
+export function useRuns(enabled: boolean, day: string, summary: boolean) {
   const runs = useQuery({
     queryKey: RUNS_KEY,
-    queryFn: async () => (await get<{ runs: WireRun[] }>(`/memory/runs?limit=${RUNS_READ}`)).runs.map(runOf),
+    queryFn: async () => {
+      const b = await get<{ runs: WireRun[]; paused: 'usage_cap' | null }>(`/memory/runs?limit=${RUNS_READ}`);
+      return { runs: b.runs.map(runOf), capped: b.paused === 'usage_cap' };
+    },
     enabled,
   });
+  const today = useQuery({
+    queryKey: [...RUNS_KEY, 'today', day, summary],
+    queryFn: async () =>
+      summary
+        ? (await get<{ runs: WireSummaryRun[] }>(`/summary/runs?date=${day}&kinds=memory_extract`)).runs.map(fromSummaryRun).sort((a, b) => b.at - a.at).map(batchOf)
+        : (await get<{ runs: WireRun[] }>(`/memory/runs?limit=${RUNS_SCAN}`)).runs.map(runOf).filter((r) => r.purpose === 'extract' && dayKey(r.at) === day),
+    enabled,
+  });
+  const listed = runs.data?.runs;
+  const all = [...(listed ?? []), ...(today.data ?? []).filter((r) => !listed?.some((x) => x.id === r.id))];
   const details = useQueries({
-    queries: (runs.data ?? []).map((r) => ({
-      queryKey: ['pipeline', 'run', r.id, r.state, r.redacted],
+    queries: all.map((r) => ({
+      queryKey: [...RUN_KEY, r.id, r.state, r.redacted],
       queryFn: async () => digestOf(await get<WireRunDetail>(`/memory/runs/${seg(r.id)}`)),
       staleTime: r.state === 'running' ? 0 : 60_000,
       gcTime: 0,
     })),
   });
   const digest = new Map<string, Digest>();
-  (runs.data ?? []).forEach((r, i) => {
-    const d = details[i]?.data;
-    if (d) digest.set(r.id, d);
+  const unread = new Set<string>();
+  all.forEach((r, i) => {
+    const d = details[i];
+    if (d?.data) digest.set(r.id, d.data);
+    else if (d?.isError) unread.add(r.id);
   });
-  return { ...runs, digest };
+  return { ...runs, data: listed, capped: runs.data?.capped ?? false, today, digest, unread };
 }

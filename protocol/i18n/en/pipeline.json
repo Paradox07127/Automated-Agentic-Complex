@@ -59,7 +59,10 @@
       "vision_error": "Vision model error",
       "policy_changed": "Privacy settings changed",
       "turn_cancelled": "Turn canceled",
-      "deleted": "Deleted"
+      "deleted": "Deleted",
+      "observation_not_permitted": "Current settings don’t allow observation",
+      "ax_unavailable": "This window’s text can’t be read",
+      "ax_empty": "This window has no readable text"
     }
   },
   "model": {
@@ -77,8 +80,12 @@
       "queued_one": "{{count}} queued",
       "queued_other": "{{count}} queued",
       "interpFailed": "Interpretation failed",
+      "interpStarted": "Interpretation started at {{time}}",
       "last": "Last at {{time}}",
       "memPaused": "Memory paused",
+      "memCapped": "Today’s consolidation limit is used up; it resumes at midnight, or raise it in Settings › AI Engine › Usage Limit",
+      "pluginOff": "{{plugin}} plug-in off",
+      "interpUnlisted": "Interpretation records need {{plugin}} on",
       "memStarted": "Consolidation started at {{time}}",
       "memFailed": "Consolidation failed",
       "entries_one": "{{count}}",
@@ -140,7 +147,7 @@
     "waiting": "Waiting",
     "waited": "Waited {{ms}}",
     "otherResult": "Other",
-    "otherReason": "Other reason",
+    "otherReason": "Unknown reason",
     "read": {
       "left": "Screenshots Left Today",
       "reserved": "Reserved (Pending)",
@@ -209,6 +216,7 @@
       "taskLead": "Task: ",
       "until": "until {{time}}",
       "noTask": "No active guess",
+      "taskUnread": "Couldn’t read the current task; it reads again within 30 seconds",
       "deny": "Deny",
       "ctx": "Context",
       "ctxLead": "This turn’s context: ",
@@ -217,7 +225,6 @@
     "col": {
       "piece": "Episode"
     },
-    "done": "Done",
     "timeline": "Timeline",
     "current": "Current Guess",
     "recent": "Recent Records",
@@ -243,7 +250,9 @@
       "failed": "Failed / Failed Validation",
       "last": "Last Consolidation"
     },
-    "logTip": "Generation records are kept for only 48 hours; after that only the receipts remain"
+    "logTip": "Generation records are kept for only 48 hours; after that only the receipts remain",
+    "unread_one": "{{count}} batch record could not be read, so today’s write count is incomplete. Press Retry to read it again.",
+    "unread_other": "{{count}} batch records could not be read, so today’s write count is incomplete. Press Retry to read them again."
   },
   "sheet": {
     "title": "Generation Record",
@@ -257,11 +266,6 @@
       "request": "[Generation Request]",
       "requestCut": "[Generation Request (Truncated)]"
     },
-    "purpose": {
-      "memory_extract": "Memory distillation (background)",
-      "conversation": "Chat record"
-    },
-    "otherPurpose": "Other purpose",
     "kv": {
       "start": "Started",
       "engine": "AI Engine",
@@ -320,6 +324,7 @@
       "memToday": "Batches",
       "written_one": "Wrote <num>{{count}}</num>",
       "written_other": "Wrote <num>{{count}}</num>",
+      "writtenUnread": "Writes not read",
       "noNew": "No new <num>{{n}}</num>",
       "stored": "Stored",
       "addedToday": "Today <num>+{{n}}</num>",
@@ -352,10 +357,12 @@
     "since": "Since 00:00 today",
     "live": "Live",
     "offline": "Background service not running │ Pipeline data shows the cached state from before",
+    "pluginOff": "The {{plugin}} plug-in this station uses is off, so it isn’t running and has no records to read. Turn it on in Settings › Features",
+    "interpUnlisted": "Interpretation records are read through the {{plugin}} plug-in, which is off, so today’s interpretation runs can’t be listed here; interpretation itself goes on. Turn on {{plugin}} in Settings › Features",
     "stationDetail": "Station Details"
   },
   "raw": {
     "copied": "Raw text copied",
-    "copyFailed": "Copy failed"
+    "copyFailed": "Couldn’t copy: the clipboard didn’t accept the text. Expand the raw text and select it to copy by hand"
   }
 }
