@@ -276,13 +276,17 @@
       ],
       "additionalProperties": false
     },
-    "error": {}
+    "error": {},
+    "key_cleared": {
+      "type": "boolean"
+    }
   },
   "required": [
     "provider",
     "backends",
     "chatgpt",
-    "error"
+    "error",
+    "key_cleared"
   ],
   "additionalProperties": false,
   "examples": [
@@ -355,7 +359,8 @@
           }
         ]
       },
-      "error": null
+      "error": null,
+      "key_cleared": false
     }
   ]
 }

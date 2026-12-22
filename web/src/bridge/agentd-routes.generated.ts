@@ -4044,6 +4044,7 @@ export interface ModelSettingsSavedResponse {
     profiles: Array<{ id: string; email: string; connected: boolean; sharing: boolean }>;
   };
   error: unknown;
+  key_cleared: boolean;
 }
 
 /** protocol/C6-agentd-api/schemas/model-test.json */

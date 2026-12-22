@@ -141,15 +141,65 @@ class ModelsTest(unittest.TestCase):
         self.assertNotIn("api_key", config)
 
     def test_base_url_host_change_drops_stored_key(self):
-        self.config()
-        self.settings.save({"provider": "openai", "base_url": "https://api.openai.com/v1/"})
+        self.assertFalse(self.config()["key_cleared"])
+        self.assertFalse(self.settings.save({"provider": "openai", "base_url": "https://api.openai.com/v1/"})["key_cleared"])
         self.assertTrue(self.settings.public()["backends"]["openai"]["has_key"])
-        self.settings.save({"provider": "openai", "base_url": "https://other.example/v1"})
+        # The save says so, so the page can ask for the key again.
+        self.assertTrue(self.settings.save({"provider": "openai", "base_url": "https://other.example/v1"})["key_cleared"])
         self.assertFalse(self.settings.public()["backends"]["openai"]["has_key"])
         with self.assertRaisesRegex(ModelError, "missing_api_key"):
             self.settings.connection()
-        self.settings.save({"provider": "openai", "base_url": "https://third.example/v1", "api_key": "new-key"})
+        self.assertFalse(self.settings.save({"provider": "openai", "base_url": "https://fourth.example/v1"})["key_cleared"])
+        self.assertFalse(self.settings.save({"provider": "openai", "base_url": "https://third.example/v1", "api_key": "new-key"})["key_cleared"])
         self.assertEqual(self.settings.connection()[2], "new-key")
+
+    def test_a_settings_file_of_the_wrong_shape_reads_as_unreadable_and_stays_until_a_save_keeps_it_aside(self):
+        self.config("deepseek")
+        for stored in ([1, 2], "deepseek", 5, {"provider": 5}, {"provider": ["deepseek"]},
+                       {"provider": "deepseek", "backends": ["deepseek"]}):
+            with self.subTest(stored=stored):
+                atomic_write_json(self.settings.path, stored)
+                written = self.settings.path.read_bytes()
+                loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+                self.addCleanup(loaded.auth.cancel)
+                self.assertEqual(loaded.public()["error"], "settings_unreadable")
+                with self.assertRaisesRegex(ModelError, "settings_unreadable"):
+                    loaded.connection()
+                self.assertEqual(self.settings.path.read_bytes(), written)
+        # A file that is no settings object at all is kept aside before a save writes over it.
+        atomic_write_json(self.settings.path, [1, 2])
+        written = self.settings.path.read_bytes()
+        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+        self.addCleanup(loaded.auth.cancel)
+        loaded.save({"provider": "openai", "model": "gpt-x", "api_key": "other-key"})
+        self.assertEqual(self.settings.path.with_name("model-settings.json.unreadable").read_bytes(), written)
+        self.assertEqual(loaded.connection()[0::2], ("openai", "other-key"))
+
+    def test_a_field_of_the_wrong_type_turns_off_only_its_provider(self):
+        self.config("openai")
+        intact = self.settings.path.read_text(encoding="utf-8")
+        for name, field, value in (("pi_catalog", "pi_provider", ["groq"]), ("openai", "model", 5),
+                                   ("openai", "max_output_tokens", "4096"), ("compatible", "supports_images", 1),
+                                   ("compatible", "key_url", ["http://127.0.0.1:8000/v1"])):
+            with self.subTest(name=name, field=field):
+                stored = json.loads(intact)
+                stored["backends"][name] = {**stored["backends"].get(name, {}), field: value}
+                stored["provider"] = name
+                atomic_write_json(self.settings.path, stored)
+                loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+                self.addCleanup(loaded.auth.cancel)
+                public = loaded.public()
+                self.assertEqual(public["error"], "settings_unreadable")
+                self.assertEqual(public["backends"]["openai"]["has_key"], name != "openai")
+                with self.assertRaisesRegex(ModelError, "settings_unreadable"):
+                    loaded.connection()
+        stored = json.loads(intact)
+        stored["backends"]["compatible"] = {"key_url": None, "supports_images": True, "context_window": 64000}
+        atomic_write_json(self.settings.path, stored)
+        loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+        self.addCleanup(loaded.auth.cancel)
+        self.assertEqual((loaded.public()["error"], loaded.connection()[0::2]), (None, ("openai", "secret-key")))
+        self.assertEqual(loaded.public()["backends"]["compatible"]["context_window"], 64000)
 
     def test_a_malformed_entry_of_the_saved_provider_leaves_agentd_running_with_model_calls_off(self):
         for stored in ({"provider": "deepseek", "backends": {"deepseek": 5}}, {"provider": "deepseek", "backends": {"deepseek": ["model"]}},
@@ -616,6 +666,39 @@ class ModelEndpointsTest(unittest.TestCase):
             finally:
                 server.shutdown(); server.server_close(); server.models.auth.cancel()
         self.assertEqual((status, data), (400, {"error": "quota_exhausted", "detail": "402 Insufficient Balance"}))
+
+    def test_connection_tests_count_toward_the_daily_caps_and_leave_the_background_hourly_cap_alone(self):
+        from api.settings import SettingsMixin
+        from infra.store import open_store
+        from models.usage import HOUR_CAP, NO_LIMITS, UsageMeter
+        main = {"backend": "pi", "provider": "", "model": "", "effort": None, "auth_source": "api_key", "routes": {}}
+
+        class Session:
+            def stream(self, prompt, **options):
+                yield {"type": "result", "success": True, "model": "gateway-model", "cost_usd": 0.01,
+                       "usage": {"input_tokens": 100, "output_tokens": 10, "cache_creation_input_tokens": 0,
+                                 "cache_read_input_tokens": 0}}
+            def close(self): pass
+        with tempfile.TemporaryDirectory() as directory:
+            db = open_store(Path(directory) / "agentd.sqlite")
+            self.addCleanup(db.close)
+            meter = UsageMeter(db)
+            handler = SettingsMixin()
+            handler.server = NS(usage=meter, character_agent=NS(
+                settings=NS(snapshot=lambda: main), route_error=lambda config: None,
+                _pi_connection=lambda config: {"provider": "deepseek", "auth_source": "api_key"},
+                _session_factory=lambda definitions, config, actor_id, native_tools: Session()))
+            for _ in range(HOUR_CAP):
+                self.assertTrue(handler._model_test()["ok"])
+            self.assertTrue(meter.admit("review"))
+            today = meter.today()
+            self.assertEqual(today["by_call"]["model_test"]["calls"], HOUR_CAP)
+            self.assertAlmostEqual(today["cost_usd"], 0.01 * HOUR_CAP)
+            capped = UsageMeter(db, limits=lambda: {**NO_LIMITS, "daily_budget_usd": 0.1})
+            self.assertEqual((capped.today()["over_daily_cap"], capped.admit("review")), (True, False))
+            for _ in range(HOUR_CAP):
+                meter.record("gateway-model", "review", None)
+            self.assertFalse(meter.admit("review"))
 
 
 if __name__ == "__main__":

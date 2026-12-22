@@ -101,7 +101,8 @@ class SettingsMixin:
         model = result.get("model") or agent._model(config)
         meter = self.server.usage
         if meter and result:
-            meter.record(model, "review", SimpleNamespace(**(result.get("usage") or {})),
+            # Not a background call: the user's own test spends the daily caps, not the background hourly pool.
+            meter.record(model, "model_test", SimpleNamespace(**(result.get("usage") or {})),
                          status="completed" if result.get("success") else "failed",
                          provider=provider or {"codex": "openai", "claude": "anthropic"}.get(kernel, config["acp_agent"]),
                          channel=kernel + "_" + config["auth_source"], cost_usd=result.get("cost_usd"),

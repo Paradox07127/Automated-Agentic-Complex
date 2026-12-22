@@ -79,6 +79,14 @@ def _set_aside(path):
             os.unlink(temporary)
 
 
+def _read(path):
+    """The settings file's object, None without a file; ValueError when it is no object of entries."""
+    stored = read_json(path, None)
+    if stored is not None and not (isinstance(stored, dict) and isinstance(stored.get("backends", {}), dict)):
+        raise ValueError("settings_unreadable")
+    return stored
+
+
 class ModelSettings:
     def __init__(self, directory, secrets, llm_url=None, llm_ensurer=None):
         """llm_url: --llm-url, the compatible API's address, None when it is off; llm_ensurer: the ServiceEnsurer that
@@ -96,21 +104,22 @@ class ModelSettings:
         start: the read at agentd's start, before a moved --llm-url clears the compatible key."""
         error, stored, broken = None, None, set()
         try:
-            stored = read_json(self.path, None)
+            stored = _read(self.path)
         except (ModelError, ValueError) as failure:
             # Run on defaults with model calls disabled until the file reads again or save() rewrites it.
             error = str(failure) if isinstance(failure, ModelError) else "settings_unreadable"
         defaults = {"provider": "chatgpt", "backends": copy.deepcopy(DEFAULTS)}
         data = copy.deepcopy(defaults)
         if isinstance(stored, dict):
-            if isinstance(stored.get("provider"), str):
-                data["provider"] = stored["provider"]
+            data["provider"] = stored.get("provider", defaults["provider"])
             backends = stored.get("backends")
             if isinstance(backends, dict):
                 for provider, config in data["backends"].items():
                     fields = (*config, "key_refs", "key_url")
                     saved = backends.get(provider, {})
-                    if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict):
+                    if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict) or any(
+                            field in saved and type(saved[field]) is not type(config[field]) for field in config) or not isinstance(
+                            saved.get("key_url"), (str, type(None))):
                         # This entry stays at its defaults and only its provider is off; the others load and stay usable.
                         broken.add(provider)
                         continue
@@ -122,7 +131,7 @@ class ModelSettings:
                         if provider == "compatible" and start:
                             # A key saved without its address: the start's own, as the move check right after sees it.
                             config.setdefault("key_url", self.llm_url)
-            if data["provider"] not in DEFAULTS:
+            if not isinstance(data["provider"], str) or data["provider"] not in DEFAULTS:
                 data["provider"], error = defaults["provider"], error or "settings_unreadable"
         # A key for these services only ever goes to the service's own address.
         data["backends"]["chatgpt"]["base_url"] = RESOURCE
@@ -168,7 +177,8 @@ class ModelSettings:
     def save(self, body):
         """A body with `api_key` or `clear_key` and none of the connection's fields (`pi_provider` picks Pi's catalog slot; unknown
         keys are ignored) writes that one key slot,
-        leaving the active provider and Pi's catalog choice as they are; any other body also makes its provider the active one."""
+        leaving the active provider and Pi's catalog choice as they are; any other body also makes its provider the active one.
+        Answers public() with key_cleared: a new address dropped the key saved for the old one."""
         if not isinstance(body, dict) or body.get("provider") not in DEFAULTS:
             raise ModelError("invalid_provider")
         provider = body["provider"]
@@ -179,7 +189,7 @@ class ModelSettings:
             damaged = False
             if self.error:
                 try:
-                    read_json(self.path, None)
+                    _read(self.path)
                 except ModelError:
                     # It cannot be opened: a save would write defaults over every provider in it.
                     raise ModelError(self.error) from None
@@ -198,7 +208,7 @@ class ModelSettings:
                 if name != config["pi_provider"] and not key_only:
                     # Model ids belong to one provider.
                     config.update(pi_provider=name, model="")
-            key_value = None
+            key_value, moved = None, False
             if provider == "compatible" and "base_url" in body:
                 raise ModelError("invalid_base_url")
             for key in ("model", "base_url", "api_key"):
@@ -246,7 +256,7 @@ class ModelSettings:
                 if api_url_problem(config["base_url"]):
                     raise ModelError("invalid_base_url")
                 if urlparse(config["base_url"]).hostname != host and "api_key" not in body:
-                    key_value = ""  # a stored key never follows the URL to another host
+                    key_value, moved = "", True  # a stored key never follows the URL to another host
                 config["base_url"] = config["base_url"].rstrip("/")
             if not key_only:
                 updated["provider"] = provider
@@ -267,7 +277,7 @@ class ModelSettings:
                 atomic_write_json(self.path, updated, ensure_ascii=False)
             self.data = updated
             self.error, self.broken = None, set()
-        return self.public()
+        return {**self.public(), "key_cleared": moved and bool(old_ref)}
 
     def clear_key(self, slot):
         """Remove the key saved in slot, a provider id of DEFAULTS."""

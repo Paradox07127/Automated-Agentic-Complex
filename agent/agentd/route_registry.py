@@ -768,7 +768,7 @@ REGISTRY = (
           owner=SERVER, action="_models_post", summary="List the saved pi provider's models",
           request="model-request.json"),
     Route("POST", "/model/test", UI, "write", ("main", "onboarding"),
-          owner=SERVER, action="_models_post", summary="Ping the current kernel with one review task",
+          owner=SERVER, action="_models_post", summary="Ping the current kernel with one test call",
           request="model-request.json", response="model-test.json"),
     Route("POST", "/model/chatgpt/start", UI, "write", ("main", "onboarding"),
           owner=SERVER, action="_models_post", summary="Start ChatGPT sign-in",
