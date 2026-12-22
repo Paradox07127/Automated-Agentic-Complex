@@ -1,6 +1,5 @@
 import { useEffect, useReducer } from 'react';
-import type { StreamEvent } from '../../../bridge';
-import { subscribeFeed } from '../../../bridge/pageFeed';
+import { getBridge, type StreamEvent } from '../../../bridge';
 import { playDemo, type CommDemo } from './commDemo';
 import { commReducer, INITIAL, parseAccepted, parseLine } from './commReducer';
 
@@ -22,7 +21,7 @@ export function useComm(demo: CommDemo | null, still: boolean) {
       if (line) dispatch({ type: 'line', line });
     };
     if (demo) return playDemo(demo, still, onEvent);
-    return subscribeFeed(onEvent, lost);
+    return getBridge().feed.subscribe(onEvent, lost);
   }, [demo, still]);
 
   const timed = state.bars.filter((b) => b.phase !== 'streaming' && (b.phase === 'fading' || !b.held));

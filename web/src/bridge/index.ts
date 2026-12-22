@@ -23,6 +23,18 @@ export async function loadFakeBridge(): Promise<void> {
 
 let fallback: AgenticComplexBridge | undefined;
 
+/** Calls each listener still listening; one that throws is logged, so the others still get the event. */
+function each<L>(listeners: Set<L>, call: (l: L) => void) {
+  for (const l of [...listeners]) {
+    if (!listeners.has(l)) continue;
+    try {
+      call(l);
+    } catch (e) {
+      console.error('stream listener failed', e);
+    }
+  }
+}
+
 /** `feed.subscribe` for all of a page's listeners through one subscription: opened by the first, closed when the last leaves. */
 function sharedFeed(native: AgenticComplexBridge): AgenticComplexBridge['feed']['subscribe'] {
   const listeners = new Set<{ onEvent: (e: StreamEvent) => void; onReload: () => void }>();
@@ -31,8 +43,8 @@ function sharedFeed(native: AgenticComplexBridge): AgenticComplexBridge['feed'][
     const l = { onEvent, onReload };
     listeners.add(l);
     close ??= native.feed.subscribe(
-      (e) => [...listeners].forEach((x) => listeners.has(x) && x.onEvent(e)),
-      () => [...listeners].forEach((x) => listeners.has(x) && x.onReload()),
+      (e) => each(listeners, (x) => x.onEvent(e)),
+      () => each(listeners, (x) => x.onReload()),
     );
     return () => {
       if (!listeners.delete(l) || listeners.size > 0) return;
@@ -55,7 +67,7 @@ function sharedRuntime(native: AgenticComplexBridge): AgenticComplexBridge['app'
     } else {
       close = native.app.onRuntime((s) => {
         last = s;
-        [...listeners].forEach((x) => listeners.has(x) && x.cb(s));
+        each(listeners, (x) => x.cb(s));
       });
     }
     return () => {

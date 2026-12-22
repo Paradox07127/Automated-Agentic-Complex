@@ -5,7 +5,6 @@ import i18next, { tKey } from '../i18n';
 import { AgentdCallError, get, post, seg } from './agentd';
 import type { StackResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
-import { subscribeFeed } from './pageFeed';
 import type { BridgeError, Unsubscribe } from './protocol';
 
 interface DesktopCardBase {
@@ -177,7 +176,7 @@ export function watchStack(cb: (p: StackPayload) => void, onError?: (e: BridgeEr
       if (!(e instanceof AgentdCallError)) console.error('stack read failed', e);
     });
   };
-  const stopFeed = subscribeFeed((e) => {
+  const stopFeed = getBridge().feed.subscribe((e) => {
     if (e.event !== 'stack') return;
     turn += 1;
     take(JSON.parse(e.data));

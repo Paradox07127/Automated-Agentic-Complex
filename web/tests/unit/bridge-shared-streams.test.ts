@@ -40,6 +40,26 @@ describe('the shell bridge opens one subscription per stream for the whole page'
     expect(subscribe).toHaveBeenCalledTimes(2);
   });
 
+  it('feed and app.onRuntime: a listener that throws is logged and the others still get the event', () => {
+    const native = createFakeBridge({ surface: 'stack', still: true });
+    window.agenticComplex = native;
+    let pushEvent: (e: StreamEvent) => void = () => {};
+    let pushRuntime: (s: RuntimeSnapshot) => void = () => {};
+    vi.spyOn(native.feed, 'subscribe').mockImplementation((cb) => ((pushEvent = cb), () => {}));
+    vi.spyOn(native.app, 'onRuntime').mockImplementation((cb) => ((pushRuntime = cb), () => {}));
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = new Error('broken listener');
+    const got: string[] = [];
+    getBridge().feed.subscribe(() => { throw broken; }, () => {});
+    getBridge().feed.subscribe((e) => got.push(e.event), () => {});
+    getBridge().app.onRuntime(() => { throw broken; });
+    getBridge().app.onRuntime(() => got.push('runtime'));
+    pushEvent({ event: 'line', id: '1', data: '{}' });
+    pushRuntime({ revision: 1 } as unknown as RuntimeSnapshot);
+    expect(got).toEqual(['line', 'runtime']);
+    expect(logged.mock.calls).toEqual([['stream listener failed', broken], ['stream listener failed', broken]]);
+  });
+
   it('app.onRuntime: a listener that joins late gets the last snapshot at once, without a second subscribe', async () => {
     const native = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = native;
