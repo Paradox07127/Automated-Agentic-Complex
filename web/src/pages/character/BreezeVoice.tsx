@@ -447,11 +447,12 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
         onClose={() => setAsking(null)}
         footer={
           <>
-            <Btn variant="secondary" kbd="esc" onClick={() => setAsking(null)}>
+            <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setAsking(null)}>
               {t('breeze.cancel')}
             </Btn>
             <Btn
               variant="danger"
+              tail="del"
               onClick={() => {
                 const clip = asking;
                 setAsking(null);

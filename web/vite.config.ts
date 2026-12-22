@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
-import { readdirSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync } from 'node:fs';
+import { join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -7,10 +8,27 @@ import react from '@vitejs/plugin-react';
 // Demo modules: the app build may drop them when nothing uses their exports, though their top-level code calls functions.
 const DEMO = /\/src\/mock\/|\.demos\.tsx?$|\/src\/pages\/[^/]+\/demos\.ts$/;
 
+/** The game's UI art the app carries; the public checkout has none. */
+const GAME_UI = fileURLToPath(new URL('../private/ui-assets/game-ui', import.meta.url));
+
 export default defineConfig(({ mode }) => ({
   base: './',
   plugins: [
     react(),
+    {
+      // A page opened in a plain browser wears the game's art, as in the app; the shell serves its own under the dev console.
+      name: 'game-ui-art',
+      apply: () => !process.env.EF_DEV_HMR_PORT && existsSync(GAME_UI),
+      configureServer: (server) => {
+        server.middlewares.use('/game-ui', (req, res, next) => {
+          const file = join(GAME_UI, normalize(decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)));
+          if (!/\.(png|json)$/.test(file) || !existsSync(file)) return next();
+          res.setHeader('Content-Type', file.endsWith('.json') ? 'application/json' : 'image/png');
+          createReadStream(file).pipe(res);
+        });
+      },
+      transformIndexHtml: { order: 'pre', handler: (html, ctx) => (ctx.server ? html.replace('<html', '<html data-kit=""') : html) },
+    },
     {
       // A cached import.meta.glob expansion must change when files are added or removed.
       name: 'glob-cache-key',

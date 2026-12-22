@@ -39,11 +39,12 @@ export function useFeedback(): { toast: Toast; ask: (spec: ConfirmSpec) => void;
       onClose={() => setConfirm(null)}
       footer={
         <>
-          <Btn variant="secondary" kbd="esc" onClick={() => setConfirm(null)}>
+          <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setConfirm(null)}>
             {confirm.cancelLabel ?? t('actions.cancel')}
           </Btn>
           <Btn
             variant={confirm.danger ? 'danger' : 'primary'}
+            tail={confirm.danger ? 'warn' : undefined}
             onClick={() => {
               setConfirm(null);
               confirm.onConfirm();

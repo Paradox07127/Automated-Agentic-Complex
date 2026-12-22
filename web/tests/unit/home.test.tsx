@@ -3,9 +3,13 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import type { ReleaseMailResponse } from '../../src/bridge/agentd-routes.generated';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { rereadOnCharacterSwitch } from '../../src/data/characterSwitch';
 import { createQueryClient } from '../../src/data/queryClient';
+import { RELEASE_MAIL_KEY } from '../../src/data/releaseMail';
+import { BUILTIN_NOTICES } from '../../src/features/codex/data';
+import { OPEN_HELP } from '../../src/features/help';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3 } from '../../src/mock/fixtures/ids';
 import { Disc } from '../../src/pages/home/Disc';
@@ -202,6 +206,27 @@ describe('home update check', () => {
     cleanup();
     await visit(true);
     await vi.waitFor(() => expect(syncs().sort()).toEqual(['/codex/sync', '/release-mail/sync']));
+  });
+});
+
+describe('home banner with no reminder or delivery', () => {
+  beforeEach(() => pluginsReset());
+
+  it('stays with every plug-in off: the unread notice and mail it names open, and once read it says there is nothing new', async () => {
+    const client = await mountRead();
+    const newest = BUILTIN_NOTICES[0]!;
+    const opened = vi.fn();
+    window.addEventListener(OPEN_HELP, opened);
+    fireEvent.click(screen.getByRole('button', { name: `公告：${newest.title} 2026/12/20` }));
+    window.removeEventListener(OPEN_HELP, opened);
+    expect((opened.mock.calls[0]![0] as CustomEvent).detail).toEqual({ tab: 'notice', noticeId: newest.id });
+    fireEvent.click(screen.getByRole('button', { name: '下一条' }));
+    fireEvent.click(screen.getByRole('button', { name: /^信箱：.+ 2026\/10\/28$/ }));
+    expect(window.location.hash).toBe('#/inbox?sel=v0.2.0-20261028.41230');
+    act(() => {
+      client.setQueryData<ReleaseMailResponse>(RELEASE_MAIL_KEY, (old) => old && { ...old, read: [...old.releases.map((r) => `release:${r.tag}`), ...BUILTIN_NOTICES.map((n) => `notice:${n.id}`)] });
+    });
+    expect(await screen.findByRole('button', { name: '没有新消息' })).toHaveProperty('disabled', true);
   });
 });
 

@@ -117,11 +117,12 @@ export function Artifacts({ delivery: d, canReveal, nativeOff, onOpen, onReveal,
         onClose={() => setRevert(null)}
         footer={
           <>
-            <Btn variant="secondary" kbd="esc" onClick={() => setRevert(null)}>
+            <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setRevert(null)}>
               {t('artifacts.revert.cancel')}
             </Btn>
             <Btn
               variant="danger"
+              tail="undo"
               onClick={() => {
                 if (revert) onRevert(d, revert);
                 setRevert(null);

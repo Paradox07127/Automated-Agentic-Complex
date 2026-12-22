@@ -57,23 +57,40 @@
   outline-offset: 2px;
 }
 
-/* 退出: the whole key in danger red, rim and face, the glyph in its ink; hovered, the face lightens. */
+/* 退出, the game's QuitBtn: a rounded square of red twill at 72%, its shadow down right, the power sign in white nearly as
+   large; hovered the twill goes full red. Pitch, radius and offset are quit_icon_bg's shares of its side. */
 .close[data-danger] {
-  border-color: var(--ef-danger-vivid);
-  background: var(--ef-danger-vivid);
-  color: var(--ef-on-danger-vivid);
+  --quit-red: color-mix(in srgb, var(--ef-danger-vivid) 72%, transparent);
+  border: 0;
+  border-radius: 8%;
+  background: none;
+  color: var(--ef-hud-ink);
+  box-shadow: none;
+  filter: drop-shadow(3px 2.5px 0 rgb(31 9 9 / 0.31));
 }
 
 .close[data-danger]::before {
-  background: transparent;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: repeating-linear-gradient(135deg, var(--quit-red) 0 3%, transparent 3% 5.9%);
+}
+
+.close[data-danger]:hover {
+  --quit-red: var(--ef-danger-vivid);
 }
 
 .close[data-danger]:hover::before {
-  background: color-mix(in srgb, var(--ef-on-danger-vivid) 18%, transparent);
+  background: repeating-linear-gradient(135deg, var(--quit-red) 0 3%, transparent 3% 5.9%);
+}
+
+.close[data-danger] > * {
+  width: 100%;
+  height: 100%;
 }
 
 /* With the game's sprites: the ✕ key is close_btn_bg itself (its white disc, dark ✕ and soft shadow are in the picture);
-   hovered it grows 10%. The danger key keeps its red drawing. */
+   hovered it grows 10%. */
 :global(html[data-kit]) .close[data-icon='close']:not([data-danger]) {
   border: 0;
   background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
@@ -93,24 +110,11 @@
   scale: 1;
 }
 
-/* With the game's sprites the danger key is the game's quit key: quit_icon_bg's twill in #FF4145 at 72% on a dark disc,
-   quit_icon in the HUD ink; hovered the twill goes full red. */
-:global(html[data-kit]) .close[data-danger] {
-  border: 0;
-  background: var(--ef-hud-toast);
-  color: var(--ef-hud-ink);
-}
-
+/* With the game's sprites the twill is quit_icon_bg and the sign quit_icon, which carries its own soft shadow. */
 :global(html[data-kit]) .close[data-danger]::before {
-  width: 100%;
-  height: 100%;
-  background: color-mix(in srgb, var(--ef-danger-vivid) 72%, transparent);
-  -webkit-mask: url('/game-ui/kit/quit_icon_bg.png') center / cover no-repeat;
-  mask: url('/game-ui/kit/quit_icon_bg.png') center / cover no-repeat;
-}
-
-:global(html[data-kit]) .close[data-danger]:hover::before {
-  background: var(--ef-danger-vivid);
+  background: var(--quit-red);
+  -webkit-mask: url('/game-ui/kit/quit_icon_bg.png') center / 100% 100% no-repeat;
+  mask: url('/game-ui/kit/quit_icon_bg.png') center / 100% 100% no-repeat;
 }
 
 :global(html[data-kit]) .close[data-danger] > * {
@@ -120,9 +124,8 @@
 :global(html[data-kit]) .close[data-danger]::after {
   content: '';
   grid-area: 1 / 1;
-  width: 58%;
-  height: 58%;
-  background: currentColor;
-  -webkit-mask: url('/game-ui/kit/quit_icon.png') center / contain no-repeat;
-  mask: url('/game-ui/kit/quit_icon.png') center / contain no-repeat;
+  position: relative;
+  width: 94%;
+  height: 98%;
+  background: url('/game-ui/kit/quit_icon.png') center / 100% 100% no-repeat;
 }

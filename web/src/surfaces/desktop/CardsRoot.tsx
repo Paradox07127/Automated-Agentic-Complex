@@ -312,11 +312,12 @@ export function CardsRoot() {
             onClose={() => setAsking(false)}
             footer={
               <>
-                <Btn variant="secondary" kbd="esc" onClick={() => setAsking(false)}>
+                <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setAsking(false)}>
                   {t('leaving.stay')}
                 </Btn>
                 <Btn
                   variant="danger"
+                  tail="warn"
                   onClick={() => {
                     setAsking(false);
                     leave();

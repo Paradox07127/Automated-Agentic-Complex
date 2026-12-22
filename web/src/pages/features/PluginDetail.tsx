@@ -183,8 +183,8 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
         onClose={() => setAsking(false)}
         footer={
           <>
-            <Btn onClick={() => setAsking(false)}>{t('common:actions.cancel')}</Btn>
-            <Btn variant="danger" onClick={() => void remove()}>
+            <Btn variant="secondary" tail="close" onClick={() => setAsking(false)}>{t('common:actions.cancel')}</Btn>
+            <Btn variant="danger" tail="del" onClick={() => void remove()}>
               {t('detail.removeConfirm')}
             </Btn>
           </>

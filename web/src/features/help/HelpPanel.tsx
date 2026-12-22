@@ -37,14 +37,14 @@ interface Place {
 }
 
 /** `prev` moved to what `openHelp` asked for. */
-function placeFor(prev: Place, { tab, entryId }: CodexOpenDetail, codex: Codex): Place {
+function placeFor(prev: Place, { tab, noticeId, entryId }: CodexOpenDetail, codex: Codex): Place {
   const next = { ...prev, query: '' };
   if (entryId) {
     return codex.entries.find((e) => e.id === entryId)?.group === TROUBLE
       ? { ...next, tab: 'trouble', problem: entryId, problemGroup: undefined }
       : { ...next, tab: 'manual', entry: entryId, group: undefined };
   }
-  return { ...next, tab: TABS.find((x) => x === tab) ?? prev.tab };
+  return { ...next, tab: TABS.find((x) => x === tab) ?? prev.tab, notice: noticeId ?? prev.notice };
 }
 
 export function HelpPanel({ page, startOpen = false, initialDetail }: { page: string | undefined; startOpen?: boolean; initialDetail?: CodexOpenDetail | null }) {

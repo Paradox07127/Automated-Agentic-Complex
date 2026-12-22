@@ -298,7 +298,7 @@ export function LookPane(p: LookPaneProps) {
           onClose={() => setRemoveLook(null)}
           footer={
             <>
-              <Btn variant="secondary" onClick={() => setRemoveLook(null)}>
+              <Btn variant="secondary" tail="close" onClick={() => setRemoveLook(null)}>
                 {t('common:actions.cancel')}
               </Btn>
               <Btn

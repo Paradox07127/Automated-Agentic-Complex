@@ -19,7 +19,7 @@ export function DeleteCard({ fact, gone, onCancel, onConfirm }: { fact: Fact; go
       onClose={onCancel}
       footer={
         <>
-          <Btn variant="secondary" onClick={onCancel}>
+          <Btn variant="secondary" tail="close" onClick={onCancel}>
             {t('common:actions.cancel')}
           </Btn>
           <Btn variant="danger" tail="del" onClick={onConfirm}>
@@ -76,10 +76,10 @@ export function ClearCard({ who, facts, onCancel, onConfirm }: { who: string | n
       onClose={onCancel}
       footer={
         <>
-          <Btn variant="secondary" onClick={onCancel}>
+          <Btn variant="secondary" tail="close" onClick={onCancel}>
             {t('common:actions.cancel')}
           </Btn>
-          <Btn variant="danger" disabled={!armed} disabledReason={t('papers.clearNeedWord', { word: confirmWord })} onClick={onConfirm}>
+          <Btn variant="danger" tail="del" disabled={!armed} disabledReason={t('papers.clearNeedWord', { word: confirmWord })} onClick={onConfirm}>
             {t('papers.clear')}
           </Btn>
         </>

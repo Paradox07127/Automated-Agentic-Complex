@@ -20,7 +20,7 @@ export function DeleteCard({ conv, onClose, onArchive, onDelete }: { conv: Conve
       onClose={onClose}
       footer={
         <>
-          <Btn variant="secondary" onClick={onClose}>
+          <Btn variant="secondary" tail="close" onClick={onClose}>
             {t('common:actions.cancel')}
           </Btn>
           {!conv.archived && (
@@ -28,7 +28,7 @@ export function DeleteCard({ conv, onClose, onArchive, onDelete }: { conv: Conve
               {t('dialogs.archiveInstead')}
             </Btn>
           )}
-          <Btn variant="danger" onClick={pick(onDelete)}>
+          <Btn variant="danger" tail="del" onClick={pick(onDelete)}>
             {t('common:actions.delete')}
           </Btn>
         </>
@@ -59,7 +59,7 @@ export function SwapCard({ ask, onPick }: { ask: SwapAsk | null; onPick: (yes: b
       onClose={() => onPick(false)}
       footer={
         <>
-          <Btn variant="secondary" onClick={() => onPick(false)}>
+          <Btn variant="secondary" tail="close" onClick={() => onPick(false)}>
             {t('common:actions.cancel')}
           </Btn>
           <Btn variant="primary" onClick={() => onPick(true)}>

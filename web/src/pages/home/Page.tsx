@@ -10,9 +10,11 @@ import { useCodex, useReleaseMail, useUnreadNotices } from '../../data/releaseMa
 import { useRoster } from '../../data/roster';
 import { gameClips } from '../../design/gameClips.generated';
 import { localMidnight, sortPending } from '../../domain';
+import { isoToMs } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { doing as doingWord, stateWord } from '../../features/character/labels';
 import { openHelp } from '../../features/help';
+import { language } from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { useSavedSettingsRead } from '../../shell/hotkeys';
@@ -32,6 +34,8 @@ import { useOverview } from '../overview/useOverview';
 import { useOverviewActions } from '../overview/useOverviewActions';
 import { readState } from '../character/api';
 import { useLook } from '../character/useLook';
+import { readNote } from '../inbox/notes';
+import { dayText } from '../inbox/when';
 import { isCandidate } from '../memory/model';
 import { useToast } from '../../shell/toast';
 import { BottomBar, Counters, LiveCharMeta } from './Cards';
@@ -184,10 +188,6 @@ export function HomePage() {
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
   const delivered = deliveriesOn && q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
-  const news: NewsItem[] = [
-    ...(next ? [{ kind: t('page.news.reminder'), title: next.title, at: reminderTime(next.due_at, now), go: () => go(resolveWorkRoute(plugins, { kind: 'reminders' })) }] : []),
-    ...(delivered ? [{ kind: t('page.news.delivery'), title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'tasks', sel: delivered.task_id }) }] : []),
-  ];
   // A key taking focus out of the window would scroll the page itself; the list scrolls it in.
   const keepPut = (e: UIEvent<HTMLDivElement>) => e.currentTarget.scrollTo(0, 0);
   // The face turns up to a degree toward the pointer, like a watch held in the hand.
@@ -212,9 +212,22 @@ export function HomePage() {
   const outfit = roster.data?.find((c) => c.active)?.appearances.find((a) => a.id === worn)?.name ?? null;
   const settings = routeOf('settings');
   const inbox = routeOf('inbox');
-  const notices = useUnreadNotices().length;
-  const { unread: mails, sync } = useReleaseMail();
+  const unreadNotices = useUnreadNotices();
+  const notices = unreadNotices.length;
+  const { mails: releases, read, unread: mails, sync } = useReleaseMail();
   const { sync: syncNotices } = useCodex();
+  const news: NewsItem[] = [
+    ...(next ? [{ kind: t('page.news.reminder'), title: next.title, at: reminderTime(next.due_at, now), go: () => go(resolveWorkRoute(plugins, { kind: 'reminders' })) }] : []),
+    ...(delivered ? [{ kind: t('page.news.delivery'), title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'tasks', sel: delivered.task_id }) }] : []),
+  ];
+  // With neither, the banner names the newest unread notice and mail.
+  const notice = unreadNotices[0];
+  const mail = releases.find((m) => !read.has(m.id));
+  if (news.length === 0) {
+    const lang = language();
+    if (notice) news.push({ kind: t('common:nav.notice'), title: (lang !== 'zh-Hans' && notice.titleEn) || notice.title, at: dayText(new Date(`${notice.date}T00:00`).getTime()), go: () => openHelp({ tab: 'notice', noticeId: notice.id }) });
+    if (inbox && mail) news.push({ kind: pageTitle(inbox), title: readNote(mail.body, mail.name, lang).title, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
+  }
   // New versions' mails and notices are fetched once a visit, and only while 自动检查更新 is on.
   const saved = useSavedSettingsRead();
   // The cached settings of an earlier visit may predate its being turned off.
@@ -271,11 +284,9 @@ export function HomePage() {
               })}
             </div>
             <RightList keys={right} scale={k} style={z(40)} />
-            {((today && todayOn) || news.length > 0) && (
-              <div className={styles.layer} style={z(40)}>
-                <NewsBanner box={BANNER} items={news} still={still} />
-              </div>
-            )}
+            <div className={styles.layer} style={z(40)}>
+              <NewsBanner box={BANNER} items={news} still={still} />
+            </div>
             {character && (
               <div className={styles.layer} style={z(43)}>
               <CharCard
@@ -308,10 +319,10 @@ export function HomePage() {
         onClose={closeQuit}
         footer={
           <>
-            <Btn variant="secondary" disabled={quitBusy} onClick={closeQuit}>
+            <Btn variant="secondary" tail="close" disabled={quitBusy} onClick={closeQuit}>
               {t('common:actions.cancel')}
             </Btn>
-            <Btn variant="danger" loading={quitBusy} onClick={confirmQuit}>
+            <Btn variant="danger" tail="power" loading={quitBusy} onClick={confirmQuit}>
               {t('page.quit.confirm')}
             </Btn>
           </>

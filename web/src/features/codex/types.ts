@@ -72,6 +72,8 @@ export interface CodexShowcaseItem {
 
 export interface CodexOpenDetail {
   tab?: CodexTab;
+  /** The notice the 公告 tab opens. */
+  noticeId?: string;
   entryId?: string;
   /** Opens the guide's page on the website in place of the window. */
   guideId?: string;

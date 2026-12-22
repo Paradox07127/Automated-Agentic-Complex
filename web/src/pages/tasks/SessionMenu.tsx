@@ -77,7 +77,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
           onClose={() => setDialog(null)}
           footer={
             <>
-              <Btn variant="secondary" onClick={() => setDialog(null)}>
+              <Btn variant="secondary" tail="close" onClick={() => setDialog(null)}>
                 {t('common:actions.cancel')}
               </Btn>
               <Btn
@@ -108,7 +108,7 @@ export function SessionMenu({ sessionId }: { sessionId: string }) {
           onClose={() => setDialog(null)}
           footer={
             <>
-              <Btn variant="secondary" onClick={() => setDialog(null)}>
+              <Btn variant="secondary" tail="close" onClick={() => setDialog(null)}>
                 {t('common:actions.cancel')}
               </Btn>
               <Btn

@@ -30,7 +30,7 @@ export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: 
         onClose={close}
         footer={
           <>
-            <Btn variant="secondary" onClick={close}>
+            <Btn variant="secondary" tail="close" onClick={close}>
               {t('common:actions.cancel')}
             </Btn>
             <Btn variant="primary" disabled={!titleOk(edit.title)} disabledReason={t('character.motionImport.bad_title')} onClick={() => saveTitle(edit.title)}>
@@ -62,7 +62,7 @@ export function MotionEditDialog({ edit, removeNote, onEdit, library }: { edit: 
       onClose={close}
       footer={
         <>
-          <Btn variant="secondary" onClick={close}>
+          <Btn variant="secondary" tail="close" onClick={close}>
             {t('common:actions.cancel')}
           </Btn>
           <Btn

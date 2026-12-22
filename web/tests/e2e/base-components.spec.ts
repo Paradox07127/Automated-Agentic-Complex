@@ -14,8 +14,7 @@ test('Dialog: a long body scrolls while the footer stays on screen', async ({ pa
   const body = dialog.locator('[data-part="body"]');
   expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
   const foot = await dialog.locator('[data-part="foot"]').boundingBox();
-  const box = await dialog.boundingBox();
-  expect(foot && box && foot.y + foot.height <= box.y + box.height + 0.5).toBe(true);
+  expect(foot!.y + foot!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
 });
 
 test('GameWheel: a two-word English slot name reads in full', async ({ page }) => {

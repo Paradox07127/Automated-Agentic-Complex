@@ -1,5 +1,5 @@
-/* Dialog: blurred #000@0.5 scrim, a full-width white band with a tri-colour strip, a title row with a close button, a body that
-   scrolls while the footer row stays put; .field and .input serve dialogs with a text field. */
+/* Dialog: blurred #000@0.5 scrim, a full-width white band with a tri-colour strip, the title and a body
+   that scrolls in the middle, the keys riding the band's bottom edge; .field and .input serve dialogs with a text field. */
 .scrim {
   /* Background blur; the radius is inferred. */
   --popup-blur: 6px;
@@ -7,6 +7,8 @@
   --popup-shadow: rgb(0 0 0 / 0.62);
   /* Halo: faint white above and below the band. */
   --popup-halo: rgb(255 255 255 / 0.34);
+  /* The one fill of the band, the collars around the keys and tables in the body. */
+  --popup-fill: var(--ef-popup-band);
   position: absolute;
   inset: 0;
   z-index: var(--ef-z-modal);
@@ -23,6 +25,11 @@
   animation: fade calc(var(--ef-dur-g-panel-in) * 0.4) var(--ef-ease-g-fade) both;
 }
 
+/* With the game's sprites the band is the kit's off-white. */
+:global(html[data-kit]) .scrim {
+  --popup-fill: var(--ef-k-band);
+}
+
 .scrim[data-closing] {
   pointer-events: none;
   animation: fade-out var(--ef-dur-g-panel-out) var(--ef-ease-g-fade) forwards;
@@ -34,27 +41,30 @@
   animation: none;
 }
 
+/* As tall as the band: 196 px at least, the text centred in what the keys leave. */
 .panel {
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 7.5px;
   width: min(560px, 100%);
   max-height: 100%;
-  min-height: 195px;
-  padding: 37.5px 0;
-  --ui-table-bg: var(--ef-popup-band);
-  background-color: var(--ef-popup-band);
+  min-height: 196px;
+  padding: 36px 0 0;
+  --ui-table-bg: var(--popup-fill);
   color: var(--ef-popup-text);
   font: var(--ef-t-text);
 }
 
-/* Full scrim width (the scrim's padding included), 35.5 px above and below the content, 2.75 px low; it opens from the right. */
+.panel:not(:has(> .foot)) {
+  padding-bottom: 36px;
+}
+
+/* Full scrim width (the scrim's padding included); it opens from the right. */
 .band {
   position: absolute;
   z-index: -1;
-  inset: -32.75px calc(50% - 50cqw - var(--ef-space-page)) -38.25px;
-  background: var(--ef-popup-band);
+  inset: 0 calc(50% - 50cqw - var(--ef-space-page));
+  background: var(--popup-fill);
   transform-origin: right;
   pointer-events: none;
   animation: band-open calc(var(--ef-dur-g-panel-in) * 0.48) var(--ef-ease-g-exit) both;
@@ -100,11 +110,11 @@
   animation: fade calc(var(--ef-dur-g-panel-in) * 0.2) var(--ef-ease-g-fade) calc(var(--ef-dur-g-panel-in) * 0.4) both;
 }
 
-/* Tri-colour strip 213.5 px from the left edge at the top of the band, with a down arrow under the yellow part. */
+/* Tri-colour strip 14 px from the left edge at the top of the band, with a down arrow under the yellow part. */
 .tri {
   position: absolute;
   top: 0;
-  left: 213.5px;
+  left: 14px;
   width: 184.5px;
   height: 1.5px;
   background: linear-gradient(90deg, var(--ef-tri-yellow) 0 94px, var(--ef-tri-cyan) 94px 141px, var(--ef-tri-magenta) 141px);
@@ -127,22 +137,18 @@
   background: var(--ef-danger-vivid);
 }
 
-/* Alarm (an irreversible confirmation): a red strip across the band's top; the band grows upward by its height. */
-.scrim:has(> [data-alarm]) {
-  padding-top: calc(var(--ef-sp-48) + var(--ef-h-sm));
-}
-
-.panel[data-alarm] .band {
-  top: calc(-32.75px - var(--ef-h-sm));
+/* Alarm (an irreversible confirmation): a red strip across the band's top in place of the tri-colour strip. */
+.panel[data-alarm] {
+  padding-top: calc(36px + var(--ef-h-sm));
 }
 
 .panel[data-alarm] .tri {
-  top: calc(var(--ef-h-sm) + var(--ef-sp-6));
+  display: none;
 }
 
 .alarm {
   position: absolute;
-  top: calc(-32.75px - var(--ef-h-sm));
+  top: 0;
   right: calc(50% - 50cqw - var(--ef-space-page));
   left: calc(50% - 50cqw - var(--ef-space-page));
   height: var(--ef-h-sm);
@@ -158,30 +164,47 @@
   animation: band-open calc(var(--ef-dur-g-panel-in) * 0.48) var(--ef-ease-g-exit) both;
 }
 
-/* With the game's sprites (.g-band): the title 38 px under the band's top edge, the keys riding its bottom edge, half outside. */
-:global(html[data-kit]) .panel {
-  min-height: 0;
-  padding-top: calc(var(--ef-sp-5) + var(--ef-sp-1) / 4);
-}
-
-:global(html[data-kit]) .panel:has(> .foot) {
-  padding-bottom: 0;
-}
-
-:global(html[data-kit]) .panel:has(> .foot) .band {
-  bottom: 0;
-}
-
-:global(html[data-kit]) .foot {
-  margin-top: var(--ef-sp-12);
-  padding-top: 0;
-  translate: 0 50%;
-}
-
-/* With the game's sprites the band carries common_pop_up_logo at its left (the sprite's own light grey, faint on the band), and
-   its halo is pup_up_bg's feathered top and bottom edges (sprite rows 24-58 and 199-233 at half scale) in the halo colour. */
+/* With the game's sprites: common_pop_up_logo cut by the band's left end, the tick strip under it and the hatch at the top
+   right, 350 px of it in view. The logo is laid twice: the game blends in linear light, where its lines come out darker. The halo is pup_up_bg's feathered top and bottom edges (sprite rows 24-58 and 199-233 at half
+   scale) in the halo colour. */
 :global(html[data-kit]) .band {
-  background: url('/game-ui/kit/common_pop_up_logo.png') left 0 top 8px / 198px 172px no-repeat, var(--ef-k-band);
+  background:
+    url('/game-ui/kit/common_pop_up_logo.png') left -31px top 17px / 198px 172px no-repeat,
+    url('/game-ui/kit/common_pop_up_logo.png') left -31px top 17px / 198px 172px no-repeat,
+    url('/game-ui/kit/pup_up_bg_deco08.png') left 24px bottom 1px / 184px 8px no-repeat,
+    var(--popup-fill);
+}
+
+:global(html[data-kit]) .hatch {
+  --popup-line: var(--ef-text-2);
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 350px;
+  height: 44px;
+  /* common_pop_up_line's lines, one every 6.5 sprite px across; its alpha (0.43) gives only the shape. */
+  background: repeating-linear-gradient(-45deg, var(--popup-line) 0 0.8px, transparent 0.8px 2.3px);
+  -webkit-mask: url('/game-ui/kit/common_pop_up_line.png') left top / 460px 44px no-repeat;
+  mask: url('/game-ui/kit/common_pop_up_line.png') left top / 460px 44px no-repeat;
+}
+
+.panel:is([data-danger], [data-alarm]) .hatch {
+  --popup-line: var(--ef-danger-vivid);
+}
+
+.panel[data-alarm] .hatch {
+  top: var(--ef-h-sm);
+}
+
+:global(html[data-kit]) .tri::before {
+  content: '';
+  position: absolute;
+  top: 3.5px;
+  left: 11px;
+  width: 108px;
+  height: 10px;
+  background: url('/game-ui/kit/common_pop_up_text.png') left center / 108px 10px no-repeat;
+  opacity: 0.149;
 }
 
 :global(html[data-kit]) .band::before {
@@ -190,17 +213,6 @@
   background: var(--popup-halo);
   -webkit-mask-box-image: url('/game-ui/kit/pup_up_bg.png') 95 38 120 40 / 47.5px 0 60px 0;
   mask-border: url('/game-ui/kit/pup_up_bg.png') 95 38 120 40 / 47.5px 0 60px 0;
-}
-
-/* The close key is close_btn_bg: a white disc with a dark ✕ and its own soft shadow, a little larger than the hit area. */
-:global(html[data-kit]) .close > [data-stub='IconBtn']::before {
-  inset: -4px;
-  border-radius: 0;
-  background: url('/game-ui/kit/close_btn_bg.png') center / 100% 100% no-repeat;
-}
-
-:global(html[data-kit]) .close > [data-stub='IconBtn'] > svg {
-  visibility: hidden;
 }
 
 .panel:focus {
@@ -213,6 +225,7 @@
   gap: var(--ef-sp-8);
   width: 280px;
   max-width: 100%;
+  margin-inline: auto;
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
   text-align: left;
@@ -233,13 +246,47 @@
   outline-offset: 1px;
 }
 
+/* The keys ride the band's bottom edge, 8 px outside it, each in a collar of the band's fill. */
 .foot {
   display: flex;
   flex: none;
   justify-content: center;
-  gap: 13.5px;
-  padding: 5px var(--ef-sp-24) 0;
+  gap: var(--ef-sp-32);
+  margin-top: var(--ef-sp-20);
+  translate: 0 8px;
   animation: nudge calc(var(--ef-dur-g-panel-in) * 0.52) var(--ef-ease-g-enter) calc(var(--ef-dur-g-panel-in) * 0.48) both;
+}
+
+.foot :global([data-stub='Btn']) {
+  flex: 1 1 0;
+  max-width: 190px;
+  height: var(--ef-h-key-lg);
+}
+
+.foot :global([data-stub='Btn'])::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  inset: -4px -4px -6px;
+  border-radius: 999px;
+  background: var(--popup-fill);
+}
+
+/* Three keys reach past the text column, so each keeps its full width. */
+.foot:has(> :global([data-stub='Btn']):nth-of-type(3)) {
+  margin-inline: -36px;
+}
+
+@container (max-width: 632px) {
+  .foot:has(> :global([data-stub='Btn']):nth-of-type(3)) {
+    margin-inline: 0;
+  }
+}
+
+@container (max-width: 480px) {
+  .foot {
+    gap: var(--ef-sp-20);
+  }
 }
 
 @keyframes fade {
@@ -317,14 +364,16 @@
   backdrop-filter: none;
 }
 
+/* Title and body share the free height: centred together above the keys. */
 .head {
-  position: relative;
-  display: flex;
   flex: none;
-  align-items: center;
-  justify-content: center;
-  padding: 0 calc(var(--ef-sp-24) + var(--ef-h-sm));
+  margin-top: auto;
+  padding: 0 var(--ef-sp-24);
   animation: flicker calc(var(--ef-dur-g-flicker-step) * 3) steps(1, end) calc(var(--ef-dur-g-panel-in) * 0.56) both;
+}
+
+.head:not(:has(+ .body)) {
+  margin-bottom: auto;
 }
 
 .title {
@@ -334,21 +383,27 @@
   text-align: center;
 }
 
-.close {
-  position: absolute;
-  top: 50%;
-  right: var(--ef-sp-16);
-  display: inline-flex;
-  transform: translateY(-50%);
-}
-
 .body {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
-  padding: 0 var(--ef-space-page);
+  margin-top: var(--ef-sp-2);
+  margin-bottom: auto;
+  /* Room for a control's ring and shadow inside the scroll box. */
+  padding: var(--ef-sp-4) var(--ef-space-page);
   overflow-y: auto;
   color: var(--ef-text-1);
   animation: flicker calc(var(--ef-dur-g-flicker-step) * 3) steps(1, end) calc(var(--ef-dur-g-panel-in) * 0.56) both;
+}
+
+/* One line sits centred; a longer text fills the width and reads from the left. */
+.body > p {
+  width: fit-content;
+  margin-inline: auto;
+  color: var(--ef-text-2);
+}
+
+.body > p + :not(p) {
+  margin-top: var(--ef-sp-8);
 }
 
 .body > :first-child {

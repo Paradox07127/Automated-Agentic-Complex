@@ -49,10 +49,10 @@ export function StopConfirm({ open, target, resume = 'none', onConfirm, onCancel
         onClose={onCancel}
         footer={
           <>
-            <Btn variant="secondary" kbd="esc" onClick={onCancel}>
+            <Btn variant="secondary" tail="close" kbd="esc" onClick={onCancel}>
               {t('task.stop.keep')}
             </Btn>
-            <Btn variant="danger" onClick={onConfirm}>
+            <Btn variant="danger" tail="stop" onClick={onConfirm}>
               {t('task.stop.action')}
             </Btn>
           </>

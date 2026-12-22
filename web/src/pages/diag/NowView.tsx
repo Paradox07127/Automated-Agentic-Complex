@@ -445,11 +445,12 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
           onClose={close}
           footer={
             <>
-              <Btn variant="secondary" onClick={close}>
+              <Btn variant="secondary" tail="close" onClick={close}>
                 {t('common:actions.cancel')}
               </Btn>
               <Btn
                 variant={c.danger ? 'danger' : 'primary'}
+                tail={c.danger ? 'warn' : undefined}
                 onClick={() => {
                   close();
                   act.restart(confirm);

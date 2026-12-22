@@ -14,7 +14,7 @@ export interface CloseKeyProps {
   onClick?: () => void;
   /** 默认 ✕ */
   icon?: IconName;
-  /** 危险红底，用于退出 */
+  /** 红色斜纹方板、白色图标，用于退出 */
   danger?: boolean;
 }
 

@@ -61,11 +61,11 @@ export function LeaveGuard() {
       onClose={stay}
       footer={
         <>
-          <Btn variant="secondary" kbd="esc" onClick={stay}>
+          <Btn variant="secondary" tail="close" kbd="esc" onClick={stay}>
             {t('leave.stay')}
           </Btn>
           {canApply && <Btn onClick={() => void drop()}>{dropLabel}</Btn>}
-          <Btn variant={!canApply ? 'danger' : 'primary'} loading={model.applying} onClick={() => void (canApply ? go() : drop())}>
+          <Btn variant={!canApply ? 'danger' : 'primary'} tail={!canApply ? 'warn' : undefined} loading={model.applying} onClick={() => void (canApply ? go() : drop())}>
             {!canApply ? dropLabel : t('common:actions.apply')}
           </Btn>
         </>

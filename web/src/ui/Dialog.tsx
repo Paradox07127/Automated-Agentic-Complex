@@ -1,11 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
-import { useTranslation } from 'react-i18next';
-import { IconBtn } from './IconBtn';
 import { MODAL_ROOT_ID, useExitFade } from './overlay';
 import styles from './Dialog.module.css';
 
-/** 居中对话框：模糊遮罩上一条通栏白带，内容宽 560，居中标题、正文、固定底栏；焦点陷阱，Esc 关闭，关闭后焦点回到触发处。 */
+/** 居中对话框：模糊遮罩上一条通栏白带，内容宽 560，标题和正文居中，底栏按钮骑在白带下沿；没有关闭键，底栏里要有取消；焦点陷阱，Esc 关闭，关闭后焦点回到触发处。 */
 export interface DialogProps {
   /** 是否打开 */
   open: boolean;
@@ -15,9 +13,9 @@ export interface DialogProps {
   children?: ReactNode;
   /** 底栏按钮，次要在前、主操作在后 */
   footer?: ReactNode;
-  /** Esc、关闭按钮或点遮罩 */
+  /** Esc 或点遮罩 */
   onClose?: () => void;
-  /** 点遮罩不关闭，只留 Esc 和关闭按钮 */
+  /** 点遮罩不关闭，只留 Esc */
   keepOnScrim?: boolean;
   /** 主操作是删除这类危险操作：顶上三色条换成红条 */
   danger?: boolean;
@@ -114,7 +112,6 @@ export function Dialog(props: DialogProps) {
 }
 
 function DialogBody({ title, children, footer, onClose, keepOnScrim, danger, alarm }: DialogProps) {
-  const { t } = useTranslation();
   const scrim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -146,6 +143,7 @@ function DialogBody({ title, children, footer, onClose, keepOnScrim, danger, ala
       >
         <span className={styles.band} data-part="band" aria-hidden="true">
           <span className={styles.tri} />
+          <span className={styles.hatch} />
         </span>
         {alarm && (
           <p id={alarmId} className={styles.alarm} data-part="alarm">
@@ -156,13 +154,10 @@ function DialogBody({ title, children, footer, onClose, keepOnScrim, danger, ala
           <h2 id={titleId} className={styles.title}>
             {title}
           </h2>
-          <span className={styles.close}>
-            <IconBtn icon="close" label={t('actions.close')} size="sm" onClick={onClose} />
-          </span>
         </header>
         {children && (
           <div className={styles.body} data-part="body">
-            {children}
+            {typeof children === 'string' ? <p>{children}</p> : children}
           </div>
         )}
         {footer && (

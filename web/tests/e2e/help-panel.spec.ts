@@ -55,7 +55,7 @@ for (const lang of ['zh-Hans', 'en', 'ja'])
 
 test('the keyboard alone: arrows change tab and article, Esc closes and focus goes back', async ({ page }) => {
   await open(page, 'home');
-  const back = page.getByRole('button', { name: /^公告/ });
+  const back = page.getByRole('button', { name: /^公告，/ });
   await back.focus();
   await page.keyboard.press('Enter');
   const strip = panel(page).locator('[data-strip][aria-current]');

@@ -31,7 +31,7 @@ export function LinkConfirm({ url, onClose }: { url: URL; onClose: () => void })
       onClose={onClose}
       footer={
         <>
-          <Btn variant="secondary" onClick={onClose}>{t('common:actions.cancel')}</Btn>
+          <Btn variant="secondary" tail="close" onClick={onClose}>{t('common:actions.cancel')}</Btn>
           <Btn onClick={() => void getBridge().clipboard.writeText(href).then(onClose, failed)}>{t('link.copy')}</Btn>
           <Btn variant="primary" onClick={() => void getBridge().open.url(href).then(onClose, failed)}>{t('common:actions.open')}</Btn>
         </>
