@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OnboardingDestination, OnboardingStep } from '../../bridge';
+import { getBridge, type OnboardingDestination, type OnboardingStep } from '../../bridge';
+import { bridgeFailure, codeText } from '../../domain/errorText';
 import { voiceLamp, voiceSource } from '../../domain/voiceState';
 import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -11,6 +12,7 @@ import { toast } from '../../shell/toast';
 import { Btn, ErrBar, InfoTip, Tabs } from '../../ui';
 import { FootBar, LoadBar, PageMark, StatusLamp } from '../../ui/game';
 import { SettingsCtx } from '../settings/ctx';
+import { labelOf } from '../settings/registry';
 import { SettingsOverlays } from '../settings/SettingsOverlays';
 import page from '../settings/Page.module.css';
 import { backendIndicator, STEPS, STEP_IDS } from './copy';
@@ -56,7 +58,7 @@ export function OnboardingPage() {
 }
 
 function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
-  const { t } = useTranslation(['onboarding', 'common']);
+  const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
   const { s, run } = o;
   const step: OnboardingStep = s?.step ?? 1;
   const root = useRef<HTMLDivElement>(null);
@@ -113,6 +115,20 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
       },
     });
   };
+  /** Settings › About's 重新运行首次设置, for this address opened in the main window, where the shell refuses the guide's ops. */
+  const reopen = () =>
+    g.ctx.model.ask({
+      title: t('settingsGroups:about.onboarding.confirmTitle'),
+      confirmLabel: t('settingsGroups:about.onboarding.start'),
+      onConfirm: () =>
+        getBridge().app.action('open_onboarding').then(
+          () => navigate({ page: 'home' }),
+          (e: unknown) =>
+            bridgeFailure(e).code === 'not_implemented'
+              ? g.ctx.model.notify({ message: t('settingsGroups:about.onboarding.unsupported'), severity: 'warning' })
+              : g.ctx.model.notify({ message: t('settingsGroups:about.actionFailed', { action: labelOf('onb'), reason: codeText(bridgeFailure(e).code) ?? t('settingsGroups:shared.unknownReason') }), severity: 'danger', persistent: true }),
+        ),
+    });
   // A step cell or E onto the next step passes this one, as 下一步 does; any other cell only jumps.
   const onTab = (id: string) => {
     const n = Number(id) as OnboardingStep;
@@ -128,7 +144,14 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
     body = (
       <section className={styles.step}>
         <GuideCard n={0} title={t('common:nav.firstTimeSetup')} />
-        <Frame n={1}>{o.loadError ? <ErrBar message={o.loadError} onRetry={o.reload} /> : (
+        <Frame n={1}>{o.elsewhere ? (
+          <div className={styles.loading} role="status">
+            <span className={styles.tip}>{t('page.elsewhere', { action: labelOf('onb') })}</span>
+            <div>
+              <Btn go onClick={reopen}>{labelOf('onb')}</Btn>
+            </div>
+          </div>
+        ) : o.loadError ? <ErrBar message={o.loadError} onRetry={o.reload} /> : (
           <div className={styles.loading} role="status" aria-busy="true">
             <span className={styles.tip}>{t('page.loading')}</span>
             <LoadBar fraction={0} indeterminate />

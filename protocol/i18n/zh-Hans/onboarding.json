@@ -7,7 +7,8 @@
     "steps": "首次设置的步骤",
     "skipGuide": "跳过引导",
     "actions": "首次设置操作",
-    "stepOf": "第 {{n}} 步，共 {{total}} 步"
+    "stepOf": "第 {{n}} 步，共 {{total}} 步",
+    "elsewhere": "首次设置在单独的窗口里进行，这里打不开。点「{{action}}」打开它。"
   },
   "skip": {
     "title": "跳过首次设置？",

@@ -7,7 +7,8 @@
     "steps": "First-time setup steps",
     "skipGuide": "Skip Setup",
     "actions": "First-time setup actions",
-    "stepOf": "Step {{n}} of {{total}}"
+    "stepOf": "Step {{n}} of {{total}}",
+    "elsewhere": "First-time setup runs in its own window, so it can’t open here. Click “{{action}}” to open it."
   },
   "skip": {
     "title": "Skip First-Time Setup?",

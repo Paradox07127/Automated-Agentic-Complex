@@ -19,6 +19,7 @@ afterEach(() => {
   cleanup();
   pluginsReset();
   delete window.agenticComplex;
+  vi.unstubAllGlobals();
   window.location.hash = '';
 });
 
@@ -65,6 +66,17 @@ describe('功能 › 语音 › 麦克风', () => {
     read.mockImplementation(list);
     await act(async () => fireEvent.focus(trigger));
     await waitFor(() => expect(row.textContent).not.toContain('没能读取麦克风列表'));
+  });
+
+  it('a system with no audio input says no microphone was found, and stops saying so once one is plugged in', async () => {
+    const devices: Array<{ kind: string }> = [{ kind: 'audiooutput' }, { kind: 'videoinput' }];
+    const media = Object.assign(new EventTarget(), { enumerateDevices: async () => devices });
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { mediaDevices: media }));
+    const { row } = await mount();
+    await waitFor(() => expect(row.textContent).toContain('没有找到麦克风，按住说话无法录音。请接上麦克风，接好后这里会自动更新'));
+    devices.push({ kind: 'audioinput' });
+    await act(async () => void media.dispatchEvent(new Event('devicechange')));
+    await waitFor(() => expect(row.textContent).not.toContain('没有找到麦克风'));
   });
 
   it('without the microphone grant the pick is off, saying why and leading to the grant', async () => {

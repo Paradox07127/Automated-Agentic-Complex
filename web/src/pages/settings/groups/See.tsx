@@ -101,6 +101,8 @@ function PermSection({ open: linked }: { open: boolean }) {
   const missing = known.filter((p) => p.state !== 'granted' && needed(p));
   const reading = perms.some((p) => p.state === 'loading');
   const unread = perms.some((p) => p.state === 'unread');
+  // A kind this system has not got is not listed (Windows asks for the microphone and notifications only).
+  const rows = perms.filter((p) => p.state !== 'unsupported');
 
   const openSettings = async (p: PermRow, from?: HTMLElement) => {
     try {
@@ -157,8 +159,8 @@ function PermSection({ open: linked }: { open: boolean }) {
         control={summary}
       />
       <div className={styles.sub}>
-        <Fold id="perm.list" label={t('act.perm.list')} count={perms.length} rows={perms.length} autoOpen={linked || missing.length > 0}>
-          {perms.map((p) => {
+        <Fold id="perm.list" label={t('act.perm.list')} count={rows.length} rows={rows.length} autoOpen={linked || missing.length > 0}>
+          {rows.map((p) => {
             const ok = p.state === 'granted';
             const isKnown = p.state !== 'loading' && p.state !== 'unread';
             const askable = p.state === 'notDetermined' && ASKABLE.has(p.kind) && (p.kind !== 'notifications' || asksForNotifications());

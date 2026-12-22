@@ -5908,7 +5908,8 @@ export interface Resources {
       "steps": "首次设置的步骤",
       "skipGuide": "跳过引导",
       "actions": "首次设置操作",
-      "stepOf": "第 {{n}} 步，共 {{total}} 步"
+      "stepOf": "第 {{n}} 步，共 {{total}} 步",
+      "elsewhere": "首次设置在单独的窗口里进行，这里打不开。点「{{action}}」打开它。"
     },
     "skip": {
       "title": "跳过首次设置？",
@@ -9477,7 +9478,8 @@ export interface Resources {
       "systemUnnamed": "跟随系统",
       "missing": "{{name}}（未连接，使用系统默认）",
       "noPermission": "未授予麦克风权限，请先前往开启",
-      "readFailed": "没能读取麦克风列表，下拉里只有跟随系统。请确认麦克风已连接，再打开此列表重试"
+      "readFailed": "没能读取麦克风列表，下拉里只有跟随系统。请确认麦克风已连接，再打开此列表重试",
+      "none": "没有找到麦克风，按住说话无法录音。请接上麦克风，接好后这里会自动更新"
     }
   };
   "settingsItems": {

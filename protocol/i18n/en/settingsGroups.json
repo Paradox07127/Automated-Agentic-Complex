@@ -1098,6 +1098,7 @@
     "systemUnnamed": "System default",
     "missing": "{{name}} (not connected, using system default)",
     "noPermission": "No microphone permission; turn it on first",
-    "readFailed": "Couldn’t read the list of microphones, so only System default is offered. Check that a microphone is connected, then open this list again to retry"
+    "readFailed": "Couldn’t read the list of microphones, so only System default is offered. Check that a microphone is connected, then open this list again to retry",
+    "none": "No microphone found, so hold-to-talk can’t record. Connect a microphone; this updates by itself once it’s connected"
   }
 }

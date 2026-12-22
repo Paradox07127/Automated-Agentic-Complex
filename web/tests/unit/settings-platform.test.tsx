@@ -2,7 +2,7 @@
 // and name no macOS; the macOS shell keeps every row and its wording.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -54,14 +54,12 @@ async function unfoldPerms() {
 describe('settings on the Windows shell', () => {
   beforeEach(installWindows);
 
-  it('says the permissions the shell does not read are not needed here, with nothing to do on them', async () => {
+  it('lists only the permissions the shell reads, none it does not need here', async () => {
     await mount('&group=privacy');
     await unfoldPerms();
     await waitFor(() => expect(row('microphone')?.textContent).toContain('已允许'));
-    for (const id of [...MAC_ONLY, 'notifications']) {
-      expect(row(id)?.querySelector('[data-stub="StatusTag"]')?.textContent, id).toBe('此系统不需要');
-      expect(within(row(id) as HTMLElement).queryAllByRole('button', { name: /请求授权|打开系统设置|重新检测/ }), id).toEqual([]);
-    }
+    for (const id of [...MAC_ONLY, 'notifications']) expect(row(id), id).toBeNull();
+    expect(document.body.textContent).not.toContain('此系统不需要');
   });
 
   it('keeps the rows whose helper ops the Windows helper lacks, each under 未接入', async () => {

@@ -15,7 +15,7 @@ import { capsOf, useHotkeyRecorder } from '../settings/groups/Keys';
 import { Btn } from '../../ui';
 import { GameSeg, LoadBar, StatusLamp } from '../../ui/game';
 import { Dis, KeyCell } from '../settings/kit';
-import { PERM_TIP, type PermRow } from '../settings/perms';
+import { PERM_TIP, useNoMicrophone, type PermRow } from '../settings/perms';
 import { labelOf } from '../settings/registry';
 import { SetRow } from '../settings/SetRow';
 import { SetSection } from '../settings/SetSection';
@@ -157,7 +157,7 @@ const PERM_TONE: Record<PermRow['state'], VisualStateKey> = { granted: 'ok', den
 
 /** 你的声音: 按住说话's key and the permissions it needs, asked here only. */
 function YourVoice() {
-  const { t } = useTranslation(['onboarding', 'common']);
+  const { t } = useTranslation(['onboarding', 'common', 'settingsGroups']);
   const { model, caps, perms, recheckPerms, ro } = useSettings();
   const bridge = getBridge();
   const rec = useHotkeyRecorder();
@@ -165,6 +165,7 @@ function YourVoice() {
   const label = labelOf('hk_ptt');
   const combo = String(model.value('hk_ptt') ?? '');
   const settingsName = systemSettingsText();
+  const noMic = useNoMicrophone();
   const openSettings = async (p: PermRow) => {
     try {
       await bridge.permissions.openSettings(p.kind);
@@ -200,7 +201,8 @@ function YourVoice() {
       <SetRow
         id="hk_ptt"
         title={label}
-        desc={pttKeyText()}
+        desc={noMic ? t('settingsGroups:micDevice.none') : pttKeyText()}
+        descTone={noMic ? 'attention' : undefined}
         control={
           <>
             <KeyCell keys={combo ? capsOf(hotkeyText(combo)) : undefined} none={combo === ''} recording={recording} />

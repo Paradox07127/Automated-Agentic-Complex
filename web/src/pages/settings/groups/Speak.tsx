@@ -9,6 +9,7 @@ import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import type { DiagView } from '../diag';
 import { Btn, StatusTag, Switch, useCountdown } from '../../../ui';
+import { useNoMicrophone } from '../perms';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 import { useBreezeModels } from './BreezeModels';
@@ -63,12 +64,13 @@ function MicDeviceRow() {
   ];
   const mic = perms.find((p) => p.kind === 'microphone')?.state;
   const denied = mic === 'denied';
+  const none = useNoMicrophone();
   return (
     <SetRow
       id="micDevice"
       title={labelOf('micDevice')}
       // The subtitle stays in view where the page moves descriptions to its foot line.
-      subtitle={denied ? <Btn variant="link" onClick={() => goRow('microphone')}>{t('micDevice.noPermission')}</Btn> : readFailed ? t('micDevice.readFailed') : undefined}
+      subtitle={denied ? <Btn variant="link" onClick={() => goRow('microphone')}>{t('micDevice.noPermission')}</Btn> : none ? t('micDevice.none') : readFailed ? t('micDevice.readFailed') : undefined}
       desc={denied ? undefined : t('micDevice.desc')}
       info={t('micDevice.info')}
       indent

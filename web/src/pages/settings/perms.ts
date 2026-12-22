@@ -58,6 +58,28 @@ export const unconfirmed = (row: PermRow) => (row.kind === 'automation' || row.k
 /** A permission a feature lacks, as the features page names it. */
 export const permMissingText = (row: PermRow) => i18next.t(unconfirmed(row) ? 'settings:featureBoard.permNotConfirmed' : 'settings:featureBoard.permMissing', { perm: row.label });
 
+/** Whether the system has no audio input at all, counted again as devices come and go; false until counted or when the page cannot count. */
+export function useNoMicrophone(): boolean {
+  const [none, setNone] = useState(false);
+  useEffect(() => {
+    const media = navigator.mediaDevices;
+    if (!media) return;
+    let live = true;
+    const count = () =>
+      void media.enumerateDevices().then(
+        (list) => live && setNone(!list.some((d) => d.kind === 'audioinput')),
+        () => {},
+      );
+    count();
+    media.addEventListener('devicechange', count);
+    return () => {
+      live = false;
+      media.removeEventListener('devicechange', count);
+    };
+  }, []);
+  return none;
+}
+
 type Reading ={ kind: 'loading' } | { kind: 'unread' } | { kind: 'read'; states: Partial<Record<PermissionKind, PermissionState>> };
 
 /** The permission rows with the states the shell reports; a kind it leaves out (Windows asks for the microphone and notifications only) reads `unsupported`. */

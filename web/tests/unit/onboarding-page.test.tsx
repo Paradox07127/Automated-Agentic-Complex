@@ -273,6 +273,16 @@ describe('onboarding page', () => {
     await waitFor(() => expect(asked.filter((k) => k === 'status').length).toBeGreaterThan(before));
   });
 
+  it('says on 按住说话 that no microphone was found on a system without an audio input', async () => {
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { mediaDevices: Object.assign(new EventTarget(), { enumerateDevices: async () => [{ kind: 'audiooutput' }] }) }));
+    install();
+    mount();
+    await roster();
+    await toStep(3);
+    const row = document.querySelector('[data-row="hk_ptt"]') as HTMLElement;
+    await waitFor(() => expect(row.textContent).toContain('没有找到麦克风，按住说话无法录音。请接上麦克风，接好后这里会自动更新'));
+  });
+
   it('offers the voice base model with its size; 下载 starts it, 取消 stops it, and a restart of the backend goes on with it', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const opts: { base: Record<string, unknown> } = { base: ABSENT };
@@ -731,6 +741,20 @@ describe('onboarding page', () => {
     await toStep(3);
     const seg = await screen.findByRole('radiogroup', { name: '角色语音输出' });
     expect(seg.style.width).toBe('auto');
+  });
+
+  it('opened by address in the main window, says the guide has its own window and opens it from there', async () => {
+    install({ state: () => Promise.reject({ code: 'op_not_allowed', detail: 'onboarding.state' }) });
+    const actions: string[] = [];
+    const shell = window.agenticComplex!;
+    window.agenticComplex = { ...shell, surface: 'main', app: { ...shell.app, action: async (name) => void actions.push(name) } };
+    mount();
+    await screen.findByText('首次设置在单独的窗口里进行，这里打不开。点「重新运行首次设置」打开它。');
+    expect(guide().textContent).not.toContain('暂不支持');
+    expect(calls).not.toContain('state');
+    fireEvent.click(within(guide()).getByRole('button', { name: '重新运行首次设置' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '重新运行首次设置？' })).getByRole('button', { name: '开始' }));
+    await waitFor(() => expect(actions).toEqual(['open_onboarding']));
   });
 
   it('reads an unreadable guide as an error with retry', async () => {

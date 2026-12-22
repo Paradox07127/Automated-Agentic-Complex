@@ -48,6 +48,8 @@ export interface Onboarding {
   /** The desktop's hot keys by settings id (`hk_quick`); empty until the desktop reports. */
   hotkeys: Record<string, string>;
   loadError: string | null;
+  /** This page is not on the guide window's surface, where alone the shell answers the onboarding ops. */
+  elsewhere: boolean;
   /** The op in flight; others wait for it. */
   busy: OpName | null;
   opError: string | null;
@@ -72,11 +74,13 @@ export function useOnboarding(): Onboarding {
   const [state, setState] = useState<DesktopState | null>(null);
   const [switching, setSwitching] = useState<string | null>(null);
   const busyRef = useRef(false);
+  const elsewhere = getBridge().surface !== 'onboarding';
 
   const reload = useCallback(() => {
+    if (elsewhere) return;
     setLoadError(null);
     ops.state().then(setS, (e: unknown) => setLoadError(opErrorText(e)));
-  }, [ops]);
+  }, [ops, elsewhere]);
 
   useEffect(reload, [reload]);
 
@@ -160,5 +164,5 @@ export function useOnboarding(): Onboarding {
 
   const current = characters?.find((c) => c.active) ?? null;
   const desk: Desk = switching ? 'appearing' : state === null ? 'unread' : state.hidden ? 'hidden' : 'here';
-  return { s, characters, rosterError, current, readCharacters, pick, importPackage: () => packages.start(), packageDialog: packages.node, desk, hotkeys: state?.hotkeys ?? {}, loadError, busy, opError, run, reload };
+  return { s, characters, rosterError, current, readCharacters, pick, importPackage: () => packages.start(), packageDialog: packages.node, desk, hotkeys: state?.hotkeys ?? {}, loadError, elsewhere, busy, opError, run, reload };
 }
