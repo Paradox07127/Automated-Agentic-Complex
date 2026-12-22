@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { commReducer, ERROR_MS, failOf, FADE_MS, INITIAL, lingerMs, LOST, NO_REPLY, parseAccepted, parseAsking, parseLine, THINKING_MAX_MS, type CommState, type LineEvent } from '../../src/surfaces/desktop/comm/commReducer';
+import { commReducer, ERROR_MS, failOf, FADE_MS, INITIAL, lingerMs, LOST, NO_REPLY, parseAccepted, parseAsking, parseLine, STREAM_IDLE_MS, THINKING_MAX_MS, type CommState, type LineEvent } from '../../src/surfaces/desktop/comm/commReducer';
 import { useComm } from '../../src/surfaces/desktop/comm/useComm';
 
 const ev = (id: string, delta: string, extra: Partial<LineEvent> = {}): LineEvent => ({
@@ -117,9 +117,20 @@ describe('comm reducer: 在想 from turn_accepted to the first word', () => {
     expect(s.bars).toEqual([]);
   });
 
+  it('words that come after a line ended for the cap start no bar of it, during its error or after, and its final forgets it', () => {
+    let s = tick(run(INITIAL, ev('a', '前半句')), STREAM_IDLE_MS);
+    expect(s.bars[0]).toMatchObject({ id: 'a', phase: 'error', error: LOST, text: '前半句' });
+    s = run(s, ev('a', '后半句'));
+    expect(s.bars[0]).toMatchObject({ id: 'a', phase: 'error', text: '前半句' });
+    s = run(tick(tick(s, ERROR_MS), FADE_MS), ev('a', '后半句'));
+    expect(s.bars).toEqual([]);
+    s = run(s, ev('a', '', { final: true }));
+    expect([s.bars, s.closed]).toEqual([[], []]);
+  });
+
   it('a line whose words stop coming for the cap turns into a lost-connection error that goes after the error time; each word starts the cap over', () => {
-    let s = tick(run(INITIAL, ev('a', '先说')), THINKING_MAX_MS - 1);
-    s = tick(run(s, ev('a', '一半')), THINKING_MAX_MS - 1);
+    let s = tick(run(INITIAL, ev('a', '先说')), STREAM_IDLE_MS - 1);
+    s = tick(run(s, ev('a', '一半')), STREAM_IDLE_MS - 1);
     expect(s.bars[0]).toMatchObject({ id: 'a', phase: 'streaming', text: '先说一半' });
     s = tick(s, 1);
     expect(s.bars[0]).toMatchObject({ id: 'a', phase: 'error', error: LOST, left: ERROR_MS });
@@ -209,7 +220,7 @@ describe('useComm', () => {
       send();
     }
     expect(result.current[0].bars[0]).toMatchObject({ id: 'a', phase: 'streaming', text: '字'.repeat(16) });
-    act(() => vi.advanceTimersByTime(THINKING_MAX_MS - 1));
+    act(() => vi.advanceTimersByTime(STREAM_IDLE_MS - 1));
     expect(result.current[0].bars[0]?.phase).toBe('streaming');
     act(() => vi.advanceTimersByTime(1));
     expect(result.current[0].bars[0]).toMatchObject({ id: 'a', phase: 'error', error: LOST });

@@ -92,8 +92,9 @@ export const ERROR_MS = 8000;
 export const FADE_MS = 200;
 /** A thinking bar whose line never came turns into a `NO_REPLY` error after this long. */
 export const THINKING_MAX_MS = 120_000;
-/** A streaming bar that gets no event of its line for this long turns into a `LOST` error. */
-const STREAM_IDLE_MS = THINKING_MAX_MS;
+/** A streaming bar that gets no event of its line for this long turns into a `LOST` error and its line is closed. Longer
+ * than agentd's own ends of a stalled reply (120 s without output, 210 s for a tool call), so only a line it lost ends here. */
+export const STREAM_IDLE_MS = 240_000;
 
 /** Error codes of lines the panel ended itself. */
 export const LOST = 'feed_lost';
@@ -249,6 +250,7 @@ function onDeleted(s: CommState, conversation: string): CommState {
 function onTick(s: CommState, dt: number): CommState {
   let changed = false;
   const bars: Bar[] = [];
+  const lost: string[] = [];
   for (const b of s.bars) {
     if (b.phase !== 'fading' && b.held) {
       bars.push(b);
@@ -258,10 +260,13 @@ function onTick(s: CommState, dt: number): CommState {
     const left = b.left - dt;
     if (left > 0) bars.push({ ...b, left });
     else if (b.phase === 'thinking') bars.push({ ...b, phase: 'error', error: NO_REPLY, left: ERROR_MS, total: ERROR_MS });
-    else if (b.phase === 'streaming') bars.push({ ...b, phase: 'error', error: LOST, left: ERROR_MS, total: ERROR_MS });
-    else if (b.phase !== 'fading') bars.push({ ...b, phase: 'fading', left: FADE_MS });
+    else if (b.phase === 'streaming') {
+      bars.push({ ...b, phase: 'error', error: LOST, left: ERROR_MS, total: ERROR_MS });
+      lost.push(b.id);
+    } else if (b.phase !== 'fading') bars.push({ ...b, phase: 'fading', left: FADE_MS });
   }
-  return changed ? { ...s, bars } : s;
+  if (!changed) return s;
+  return lost.length ? { ...s, bars, closed: [...s.closed, ...lost].slice(-CLOSED_KEEP) } : { ...s, bars };
 }
 
 export function commReducer(s: CommState, a: CommAction): CommState {
