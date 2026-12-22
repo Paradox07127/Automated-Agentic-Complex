@@ -32,19 +32,19 @@ const MORE_STYLE: CSSProperties = at(MORE);
 /** Extra clearance below the key face for the shifted shadow plate before skipping the edge fade mask. */
 const PLATE_CLEARANCE = 8;
 
-/** The pointer's band over the list: the column's width along its arc, the window's height; wheel and drag scroll there. */
-function hitArea(): { box: Box; clip: string } {
+/** The pointer's band over the list of `w` wide keys: the column's width along its arc, the window's height; wheel and drag
+ *  scroll there. */
+function hitStyle(w: number): CSSProperties {
   const ys = Array.from({ length: 13 }, (_, i) => LIST.top + (VIEW * i) / 12);
-  const pad = KEY.w + 10;
-  const left = ys.map((y) => [arcX(y) - pad, y] as const);
-  const right = ys.map((y) => [arcX(y) + pad, y] as const).reverse();
+  // 8 px past the row's outer key edges (listKey).
+  const left = ys.map((y) => [arcX(y) - KEY.w - KEY.gap / 2 - 8, y] as const);
+  const right = ys.map((y) => [arcX(y) + 2 * w - KEY.w + KEY.gap / 2 + 8, y] as const).reverse();
   const xs = [...left, ...right].map(([x]) => x);
   const b: Box = { left: Math.min(...xs), top: LIST.top, width: Math.max(...xs) - Math.min(...xs), height: VIEW };
   const pts = [...left, ...right].map(([x, y]) => `${(x - b.left).toFixed(1)}px ${(y - LIST.top).toFixed(1)}px`);
-  return { box: { ...b, left: b.left + C.x, top: b.top + C.y }, clip: `polygon(${pts.join(', ')})` };
+  return { ...at({ ...b, left: b.left + C.x, top: b.top + C.y }), clipPath: `polygon(${pts.join(', ')})` };
 }
-const HIT = hitArea();
-const HIT_STYLE: CSSProperties = { ...at(HIT.box), clipPath: HIT.clip };
+const HIT_STYLE = { [KEY.w]: hitStyle(KEY.w), [KEY.wide]: hitStyle(KEY.wide) };
 
 /** A deco line fixed over or under the list (deco_arrowline, 392×32, the bottom one turned over): a line fading out at
  *  both ends, a chevron over a small mound pointing out of the list, and the red dot of the keys out of view that way. */
@@ -120,7 +120,8 @@ const RightKey = memo(function RightKey({ left, top, width, height, clipTop, cli
  * Tab or the arrow keys bring a key out of view in. `scale` is the stage's on screen.
  */
 export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: number; style: CSSProperties }) {
-  const { t } = useTranslation(['home', 'common']);
+  const { t, i18n } = useTranslation(['home', 'common']);
+  const keyW = i18n.resolvedLanguage?.startsWith('zh') ? KEY.w : KEY.wide;
   const max = listMax(keys.length);
   const scroll = useListScroll(max, VIEW, scale);
   const root = useRef<HTMLDivElement>(null);
@@ -140,7 +141,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
 
   const { placed, dotAbove, dotBelow, below, rows } = useMemo(() => {
     const nextPlaced = keys.map((key, i) => {
-      const { box, y } = listKey(i, scroll.pos);
+      const { box, y } = listKey(i, scroll.pos, keyW);
       const out = y < IN[0] || y > IN[1];
       const rawTop = C.y + LIST.top - box.top;
       const rawBottom = C.y + LIST.bottom - box.top;
@@ -169,7 +170,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
     }
     const nextRows = Array.from({ length: Math.ceil(nextPlaced.length / 2) }, (_, r) => nextPlaced.slice(r * 2, r * 2 + 2));
     return { placed: nextPlaced, dotAbove: aboveDot, dotBelow: belowDot, below: belowCount, rows: nextRows };
-  }, [keys, scroll.pos]);
+  }, [keys, scroll.pos, keyW]);
 
   const placedRef = useRef(placed);
   placedRef.current = placed;
@@ -216,7 +217,7 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
       onFocus={onFocus}
       onKeyDown={onKeyDown}
     >
-      <span className={styles.hit} style={HIT_STYLE} aria-hidden="true" data-guide="home-tools" />
+      <span className={styles.hit} style={HIT_STYLE[keyW]} aria-hidden="true" data-guide="home-tools" />
       {rows.map((pair, r) => (
         // Keyed by row: a key coming or going must not remount a group the entrance clip is playing; the entrance flashes
         // and brings the group forward as one.

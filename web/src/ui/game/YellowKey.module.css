@@ -61,7 +61,7 @@
   justify-content: space-between;
   min-width: var(--yk-w, 96px);
   height: var(--yk-th);
-  padding: calc(var(--yk-th) * 0.12) var(--ef-sp-14);
+  padding: max(var(--ef-sp-8), calc(var(--yk-th) * 0.12)) var(--ef-sp-14);
   border-radius: calc(var(--yk-th) * 0.22);
   background: linear-gradient(165deg, var(--yk-top), var(--yk-mid) 50%, var(--yk-low));
 }

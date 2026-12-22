@@ -88,12 +88,18 @@
   white-space: nowrap;
   /* White on yellow reads by the game's dark shadow under text and icon, cast down-right. */
   filter: drop-shadow(1px 1px 0 color-mix(in srgb, var(--ef-g-icon) 70%, transparent));
-  /* Centred; wider than the Chinese (72 px at most), it reaches no further toward the slots' meeting edge and grows outward. */
-  translate: calc(min(50%, 36px) - 100%) -50%;
+  /* Centred while 64 px wide or less; a wider one reaches no more than 32 px toward the slots' meeting edge, which keeps
+     12 px clear of the key's inner end, and grows outward. */
+  translate: calc(min(50%, 32px) - 100%) -50%;
 }
 
 .actIn[data-end] {
-  translate: max(-50%, -36px) -50%;
+  translate: max(-50%, -32px) -50%;
+}
+
+/* Chinese and Japanese glyphs draw lower in this slot's tipped box than Latin ones: half a pixel up centres their ink. */
+.actIn[data-end]:is(:lang(zh), :lang(ja)) {
+  translate: max(-50%, -32px) calc(-50% - 0.5px);
 }
 
 /* A locked slot's name, in a locked watch key's ink. */

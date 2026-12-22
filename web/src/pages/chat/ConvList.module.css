@@ -112,7 +112,7 @@
 
 .archRow > button {
   flex: 1;
-  padding: var(--ef-sp-2) var(--ef-sp-6);
+  padding: var(--ef-sp-2) var(--ef-sp-10);
   border: 0;
   background: none;
   color: var(--ef-kit-time-ink);

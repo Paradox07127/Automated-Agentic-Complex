@@ -18,7 +18,8 @@
   display: inline-flex;
   gap: var(--ef-sp-6);
   align-items: center;
-  padding: 3px var(--ef-sp-8);
+  /* A pixel more above than below: the glyphs' ink sits high in their line. */
+  padding: var(--ef-sp-4) var(--ef-sp-10) var(--ef-sp-3) var(--ef-sp-8);
   border-left: 2px solid var(--ef-g-watch-ink);
   background: color-mix(in srgb, var(--ef-g-watch-map) 75%, transparent);
 }
@@ -41,8 +42,10 @@ button.item {
   inset: min(0px, calc(50% - 12px));
 }
 
+/* The text sits where 4/3 puts it, but a tab with a state word stays 24 high, so wrapped lines grow no taller. */
 .status[data-placed] button.item {
   min-height: 24px;
+  padding-block: 3.5px 2.5px;
 }
 
 button.item:hover {

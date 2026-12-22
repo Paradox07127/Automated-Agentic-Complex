@@ -421,6 +421,25 @@
   white-space: nowrap;
 }
 
+/* Lowered so the glyphs' ink, not their line, sits in the key's middle; whole pixels, as the text is drawn on them.
+   Chinese and Japanese glyphs draw higher in their line than Latin capitals. */
+.key:is([data-tone='stand'], [data-tone='go']) .keyLabel {
+  top: round(down, calc(1.5 * var(--t)), 1px);
+}
+
+.key:is([data-tone='stand'], [data-tone='go']):is(:lang(zh), :lang(ja)) .keyLabel {
+  top: round(down, calc(2.8 * var(--t)), 1px);
+}
+
+/* スタンド's ink reaches lower in its line than ドロー's. */
+.key[data-tone='stand']:lang(ja) .keyLabel {
+  top: round(down, calc(2.2 * var(--t)), 1px);
+}
+
+.key[data-tone='leave'] .keyLabel {
+  top: 1px;
+}
+
 /* The game's small mark under the label's end. */
 .key:is([data-tone='stand'], [data-tone='go']) .keyLabel::after {
   content: '';
@@ -639,7 +658,7 @@
   gap: calc(10 * var(--t));
   min-width: calc(128 * var(--t));
   height: max(32px, calc(40 * var(--t)));
-  padding: 0 calc(14 * var(--t)) 0 calc(12 * var(--t));
+  padding: 0 max(var(--ef-sp-12), calc(14 * var(--t))) 0 calc(12 * var(--t));
   border-radius: calc(4 * var(--t));
   background: var(--ef-hud-ink);
   box-shadow: var(--lift);

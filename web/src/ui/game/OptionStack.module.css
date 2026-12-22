@@ -153,6 +153,11 @@
   white-space: nowrap;
 }
 
+/* Chinese and Japanese glyphs draw high in their line: a pixel lower, their ink sits in the row's middle. */
+.opt:is(:lang(zh), :lang(ja)) .name {
+  top: 1px;
+}
+
 /* Hovered or keyed: the frame and white ink, switched at once as the game's Animator.Play does. */
 .opt:is(:hover, :focus-visible):not([data-off='']) {
   color: var(--os-hot);

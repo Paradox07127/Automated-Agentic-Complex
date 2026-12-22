@@ -59,6 +59,11 @@
   text-overflow: ellipsis;
 }
 
+/* Chinese glyphs draw high in their line: a pixel lower, their ink sits in the row's middle. */
+.cell:lang(zh) .ct {
+  translate: 0 1px;
+}
+
 /* The count: a dark block at the row's right end. */
 .n {
   flex: none;

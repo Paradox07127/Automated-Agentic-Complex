@@ -42,6 +42,7 @@
 }
 
 .tabs > button[aria-selected='true'] {
+  padding-right: var(--ef-sp-10);
   background: var(--ef-kit-cnt);
   color: var(--ef-kit-cnt-ink);
 }

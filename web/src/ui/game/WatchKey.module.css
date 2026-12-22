@@ -79,12 +79,15 @@
   --rim: var(--ef-focus);
 }
 
+/* Icon and name stay 8 px inside the key's side edges. */
 .face {
   position: absolute;
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-2);
   align-items: center;
+  width: max-content;
+  max-width: calc(100% - 2 * var(--ef-sp-8));
   translate: -50% -50%;
 }
 

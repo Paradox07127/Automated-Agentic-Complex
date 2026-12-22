@@ -99,7 +99,8 @@
   place-items: center;
   min-width: 18px;
   height: 18px;
-  padding: 0 var(--ef-sp-4);
+  /* ↩ draws high in its line: the top padding brings its ink to the cap's middle. */
+  padding: var(--ef-sp-3) var(--ef-sp-4) 0;
   border: var(--ef-lw-hair) solid var(--ef-k-bracket);
   border-radius: var(--ef-r-keycap);
   background: var(--ef-k-pp-text);

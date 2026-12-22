@@ -55,14 +55,16 @@
   flex: none;
 }
 
-/* The home page's status row, spread across the card's width. */
+/* The home page's status row, spread across the card's width: each tab as wide as its name at least, those that do not fit
+   on a line under it. */
 .status > * {
+  flex-wrap: wrap;
   gap: 6px;
   justify-content: stretch;
 }
 
 .status > * > * {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
 }
 

@@ -6,10 +6,18 @@
   flex: none;
   align-items: center;
   gap: var(--ef-sp-6);
+  padding: 0 var(--ef-sp-10);
   color: var(--ef-k-w60);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 18px var(--ef-font-sans);
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* Chinese and Japanese glyphs draw high in their line: the cap and the words a pixel lower put their ink in the middle. */
+.hint:is(:lang(zh), :lang(ja)) {
+  box-sizing: border-box;
+  height: 18px;
+  padding-top: var(--ef-sp-2);
 }
 
 /* The pointer finds the 18 px line anywhere in the 24 px band around it. */

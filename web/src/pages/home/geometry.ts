@@ -86,8 +86,9 @@ export function arcX(y: number): number {
 export const LIST = { top: -152, bottom: 220, fade: 12 } as const;
 
 /** A right-hand key: button_bg01 at 64 px (the game's 143 × 0.4165 = 59.6, enlarged so an 11px four-character name
- *  clears the rim); the two of a row 4 px apart, so their faces stand as far apart across as the rows do down. */
-export const KEY = { w: 64, h: 64, gap: 4 } as const;
+ *  clears the rim); the two of a row 4 px apart, so their faces stand as far apart across as the rows do down. `wide` is its
+ *  width for English and Japanese names, whose longest words need more than 64 less 8 a side. */
+export const KEY = { w: 64, h: 64, gap: 4, wide: 80 } as const;
 
 /** Where a left key's plate shows past its face (6 px under it): past its right edge by 5 % of its width and its bottom by 8 %
  *  of its height on screen, as on the game's main menu. */
@@ -95,11 +96,12 @@ export const KEY_SHIFT = [5.5, 4.3] as const;
 /** A right-hand key's: past its left edge by 12 % and its bottom by 13 %. */
 export const LIST_SHIFT = [-8.7, 6.1] as const;
 
-/** Key `i` of the list scrolled `s` px: its box, and its row centre's y. */
-export function listKey(i: number, s: number): { box: Box; y: number } {
+/** Key `i` of the list scrolled `s` px, `w` wide: its box, and its row centre's y. A wider row grows outward: its inner
+ *  edge stays where the square keys' is. */
+export function listKey(i: number, s: number, w: number = KEY.w): { box: Box; y: number } {
   const y = ROW.y0 + ROW.pitch * Math.floor(i / 2) - s;
-  const dx = (KEY.w + KEY.gap) / 2;
-  return { box: box(arcX(y) + (i % 2 === 0 ? -dx : dx), y, KEY.w, KEY.h), y };
+  const dx = (w + KEY.gap) / 2;
+  return { box: box(arcX(y) + w - KEY.w + (i % 2 === 0 ? -dx : dx), y, w, KEY.h), y };
 }
 
 /** How far a list of `n` keys scrolls: until its last row clears the bottom fade. */
@@ -133,9 +135,9 @@ export const CARD: Box = box(-272, 180, 224, 76);
 export const QUIT: Box = box(-406, 180, 32, 32);
 
 /** TechtreeNode and ReportNode: watchfactory_bg and its mirror at 1.078 × half size, either side of straight down, 4 px
- *  below the game's place and still clear of the bottom triangle. The content sits in the tall yellow part by the inner
- *  edge, above the white strip. */
-export const BAR_SLOTS = [sprite(SLOT_L, -77.4, 204, 148.8, 55, [0.68, 0.36]), sprite(SLOT_R, 75.2, 204, 148.8, 55, [0.32, 0.36])] as const;
+ *  below the game's place and still clear of the bottom triangle. The content sits by the inner edge, its ink centred in the
+ *  key's box as the tipped watch draws it (each slot's tip differs, hence two heights). */
+export const BAR_SLOTS = [sprite(SLOT_L, -77.4, 204, 148.8, 55, [0.68, 0.569]), sprite(SLOT_R, 75.2, 204, 148.8, 55, [0.32, 0.5315])] as const;
 /** HudBgShdow's glow under both slots. */
 export const BAR: Box = box(0, 206, 360, 70);
 

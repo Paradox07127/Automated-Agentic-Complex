@@ -59,10 +59,11 @@
   opacity: 0;
 }
 
-/* Both lines stand clear above the page arrows, so a title may run the plate's whole width. */
+/* Both lines stand clear above the page arrows, so a title may run the plate's whole width; the kind's text 8 px under the
+   top edge. */
 .bannerNode:has(.pages) .bannerIn {
-  gap: 3px;
-  padding-block: var(--ef-sp-4) 19px;
+  gap: var(--ef-sp-1);
+  padding-block: var(--ef-sp-6) 19px;
 }
 
 /* News_Deco: a yellow block before the kind. */
