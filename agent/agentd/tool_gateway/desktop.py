@@ -17,8 +17,9 @@ IDLE_RELEASE = 120.0  # seconds a conversation's lease outlives its last run
 OBSERVE_AGAIN = "That snapshot is gone: an act, or a desktop_task run, used it up. Call desktop_observe and use its snapshot_id."
 
 
-def revoke_session(config, session_id, reason, timeout):
-    method = "desktop_release" if reason in RELEASE_REASONS else "desktop_cancel"
+def revoke_session(config, session_id, reason, timeout, lift=False):
+    """lift: the shell's Stop refuses the session, which only a release ends."""
+    method = "desktop_release" if lift or reason in RELEASE_REASONS else "desktop_cancel"
     try:
         ComputerControlClient(config, session_id, timeout=timeout).call(method, {})
     except ComputerUseError:
@@ -76,7 +77,7 @@ class DesktopLeases:
         self._releasing = set()  # an Event per release still in flight
         self._task_runs = set()  # Messages tasks must release even a conversation lease at run_end
         self._stopped = set()  # leases the user stopped in Companion: released at run_end, so the next run is not refused
-        self._halted = set()  # run ids stop() took off the desktop, until their run_end
+        self._halted = set()  # run ids stop(), or a release lifting the shell's Stop, took off the desktop, until their run_end
         self._tasks = collections.Counter()  # run_id -> its desktop_task runs going on now
         self._direct = collections.Counter()  # run_id -> its own desktop_wait_user and desktop_act calls going on now
         self._seen = {}  # run_id -> the snapshot ids its own turn got back, until its run_end
@@ -280,18 +281,25 @@ class DesktopLeases:
                 if lease not in {_lease(other) for other in self._runs.values()}:
                     self._idle_release(lease, run_id)
                 return True
+            lift = lease in self._stopped
+            if lift and reason != "run_end":  # the release lifts the shell's Stop; the run stays stopped to its end
+                self._halted.add(run_id)
             client, done = self._take(lease)
-        self._revoke(run_id, client, reason, done)
+        self._revoke(run_id, client, reason, done, lift)
         return True
 
     def release_all(self, reason):
         """A cancelled turn leaves the leases no run uses any more to their idle timers."""
         with self._lock:
             self._task_runs.clear()
-            held = [(self._owner.get(lease, lease), *self._take(lease)) for lease in list(self._held)
-                    if reason != "turn_cancelled" or lease not in self._idle]
-        for run_id, client, done in held:
-            self._revoke(run_id, client, reason, done)
+            held = []
+            for lease in [lease for lease in self._held if reason != "turn_cancelled" or lease not in self._idle]:
+                run_id, lift = self._owner.get(lease, lease), lease in self._stopped
+                if lift:  # as in release(): the run stays stopped to its end
+                    self._halted.add(run_id)
+                held.append((run_id, lift, *self._take(lease)))
+        for run_id, lift, client, done in held:
+            self._revoke(run_id, client, reason, done, lift)
 
     def _idle_release(self, lease, run_id):
         """Called under _lock."""
@@ -320,10 +328,10 @@ class DesktopLeases:
         self._releasing.add(done)
         return done
 
-    def _revoke(self, run_id, client, reason, done):
+    def _revoke(self, run_id, client, reason, done, lift=False):
         def revoke():
             try:
-                revoke_session(client.config, client.session_id, reason, 3)
+                revoke_session(client.config, client.session_id, reason, 3, lift)
             finally:
                 with self._lock:
                     self._releasing.discard(done)

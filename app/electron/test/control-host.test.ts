@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { isDeepStrictEqual } from 'node:util';
 import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
 import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 import type { StreamEvent } from '../src/common/page.ts';
@@ -510,31 +511,6 @@ test('act: without a change in the window or the helper\'s confirmation the effe
   } finally { h.cleanup(); }
 });
 
-test('act: Stop while the window settles ends it at once as stopped', async () => {
-  const h = await setup();
-  try {
-    const id = await h.observe();
-    h.helper['control.observe'] = scripted(['~1 text 1', '~1 text 2', '~1 text 3']);
-    h.hooks.onSleep = () => void h.host.stopControl();
-    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
-    assert.equal(r.error?.code, 'stopped');
-    assert.equal(h.sent('control.observe').length, 2, 'no read after the Stop');
-  } finally { h.cleanup(); }
-});
-
-test('act: the user\'s own input while the window settles ends the wait; the act says so and gives no snapshot', async () => {
-  const h = await setup();
-  try {
-    const id = await h.observe();
-    h.helper['control.observe'] = scripted(['~1 text 1', '~1 text 2', '~1 text 3']);
-    h.hooks.onSleep = () => h.host.event('input.activity', { kind: 'key' });
-    const r = await h.ask('desktop_act', { snapshot_id: id, ...PRESS });
-    assert.deepEqual(r.result, { action_id: r.result?.action_id, effect: 'unverifiable', verified: false, user_acted: true,
-      target: { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000, bounds: WINDOWS[0].bounds } });
-    assert.equal(h.sent('control.observe').length, 2);
-  } finally { h.cleanup(); }
-});
-
 test('act: within USER_QUIET_MS of the user\'s last key, click or scroll nothing is sent and the act is user_paused', async () => {
   const h = await setup();
   try {
@@ -912,6 +888,224 @@ const agentRun = (phase: string, over: Record<string, unknown> = {}): StreamEven
 /** agentd's `turn_accepted` on /feed: the user's line in conversation c1. */
 const userLine = (over: Record<string, unknown> = {}): StreamEvent =>
   ({ event: 'turn_accepted', id: null, data: JSON.stringify({ line_id: 'l1', conversation_id: 'c1', source: 'text', trace_id: 't1', side: false, ...over }) });
+
+/** A fixed-seed generator (mulberry32) in [0, 1): a seed plays the same sequence every run. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const CUT_SEEDS = 20, CUT_STEPS = 30;
+
+test(`any interleaving of acts with the user's input, a Stop, a cancel, a release or agentd going: the act at hand ends at once and is sent once, nothing goes on a look from before, a Stop refuses until a release or the user's line, a release ends the input watch (${CUT_SEEDS} seeds × ${CUT_STEPS} steps)`, async () => {
+  const chat = { session_id: 'character:c1' };
+  const CUTS = ['none', 'none', 'input', 'stop', 'cancel', 'release', 'agentd', 'settle-stop', 'settle-input', 'before-stop',
+    'before-cancel'] as const;
+  for (let seed = 1; seed <= CUT_SEEDS; seed += 1) {
+    const random = seeded(seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(random() * xs.length)];
+    const steps: string[] = [];
+    const check = (ok: unknown, message: string) => assert.ok(ok, `seed ${seed}: ${message}\n${steps.join('\n')}`);
+    const h = await setup();
+    // control.act answers once let go, or as soon as its request is interrupted.
+    const gate = { letGo: (): void => {} };
+    h.helper['control.act'] = (_p, signal) => new Promise<FakeAnswer>((resolve) => {
+      gate.letGo = () => resolve(ok({ effect: 'unverifiable' }));
+      signal?.addEventListener('abort', () => resolve(err('cancelled')), { once: true });
+    });
+    // known: the session read or acted since it was last released; fresh: a look since the last act or interruption.
+    let stopped = false, known = false, inputSince = false, fresh: string | null = null;
+    const stale: string[] = [];
+    const cut = () => {
+      if (fresh) stale.push(fresh);
+      fresh = null;
+    };
+    const watchEnded = () => {
+      const watch = h.sent('input.watch');
+      check(watch.length === 0 || watch.at(-1)![1].enabled === false, `the input watch is still on: ${JSON.stringify(watch)}`);
+    };
+    const look = async () => {
+      const reads = h.sent('control.observe').length, r = await h.ask('desktop_observe', TARGET, chat);
+      if (stopped) {
+        check(r.error?.code === 'stopped' && h.sent('control.observe').length === reads, `a stopped session read: ${JSON.stringify(r)}`);
+        return;
+      }
+      check(r.result, `a look nothing stopped: ${JSON.stringify(r)}`);
+      fresh = r.result!.snapshot_id as string;
+      known = true;
+    };
+    const interrupt = async (kind: string) => {
+      if (kind === 'input' || kind === 'settle-input') h.host.event('input.activity', { kind: 'click' });
+      else if (kind === 'stop' || kind === 'settle-stop' || kind === 'before-stop') {
+        void h.host.stopControl();
+        stopped = known;
+      } else if (kind === 'cancel' || kind === 'before-cancel') void h.ask('desktop_cancel', {}, chat);
+      else if (kind === 'release') {
+        void h.ask('desktop_release', {}, chat);
+        stopped = known = false;
+      } else if (kind === 'agentd') {
+        h.host.agentd(false);
+        h.host.agentd(true);
+        stopped = known = false;
+      }
+    };
+    try {
+      for (let step = 0; step < CUT_STEPS; step += 1) {
+        const op = pick(['act', 'act', 'act', 'look', 'look-stop', 'stale', 'input', 'stop', 'cancel', 'release', 'agentd', 'line'] as const);
+        if (op === 'act') {
+          if (!fresh) await look();
+          await h.advance(1000);
+          const sent = h.sent('control.act').length;
+          if (stopped) {
+            const r = await h.ask('desktop_act', { snapshot_id: fresh ?? stale.at(-1) ?? 'o-t-0', ...PRESS }, chat);
+            steps.push('act on a stopped session');
+            check(r.error?.code === 'stopped' && h.sent('control.act').length === sent, `a stopped session acted: ${JSON.stringify(r)}`);
+            continue;
+          }
+          const kind = pick(CUTS);
+          steps.push(`act cut by ${kind}`);
+          let reads = Infinity; // control.observe sent when a cut came before the act went or while the window settled
+          if (kind.startsWith('before-')) {
+            // the collaboration bar holds the focus: the act waits for it before it goes, and the cut comes in that wait
+            h.state.panel = true;
+            h.hooks.onSleep = () => {
+              h.hooks.onSleep = () => {};
+              h.state.panel = false;
+              reads = h.sent('control.observe').length;
+              void interrupt(kind);
+            };
+          }
+          let answered = false;
+          const acting = h.ask('desktop_act', { snapshot_id: fresh, ...PRESS }, chat).then((r) => { answered = true; return r; });
+          for (let i = 0; i < 200 && !answered && h.sent('control.act').length === sent; i += 1) await new Promise((r) => setTimeout(r, 1));
+          if (reads !== Infinity) {
+            if (h.sent('control.act').length !== sent) gate.letGo();
+            const r = await acting;
+            check(h.sent('control.act').length === sent, `an act cut by ${kind} before it went was sent`);
+            check(r.error?.code === 'stopped' && !r.result && h.sent('control.observe').length === reads,
+              `an act cut by ${kind} before it went: ${JSON.stringify(r)}, read ${h.sent('control.observe').length - reads} times after`);
+            inputSince = false;
+            cut();
+            await h.advance(0);
+            continue;
+          }
+          h.state.panel = false;
+          h.hooks.onSleep = () => {};
+          if (h.sent('control.act').length === sent) {
+            const r = await acting;
+            // the user's input between two acts pauses the next once; the look, read after it, still holds
+            check(r.error?.code === 'user_paused' && inputSince, `an act nothing stopped was not sent: ${JSON.stringify(r)}`);
+            inputSince = false;
+            continue;
+          }
+          inputSince = false;
+          if (kind.startsWith('settle-')) {
+            h.hooks.onSleep = () => {
+              h.hooks.onSleep = () => {};
+              reads = h.sent('control.observe').length;
+              void interrupt(kind);
+            };
+          }
+          if (kind === 'none' || kind.startsWith('settle-')) gate.letGo();
+          else await interrupt(kind);
+          // The helper's control.act answers only when let go or interrupted: an act the cut did not reach never ends.
+          let timer: NodeJS.Timeout | undefined;
+          const ended = await Promise.race([acting, new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 500); })]);
+          clearTimeout(timer);
+          if (ended === null) gate.letGo();
+          check(ended !== null, `an act cut by ${kind} did not end`);
+          const r = ended!;
+          h.hooks.onSleep = () => {};
+          check(h.sent('control.act').length === sent + 1, `the act went ${h.sent('control.act').length - sent} times`);
+          if (kind.startsWith('settle-')) check(h.sent('control.observe').length <= reads, 'the window was read after the cut');
+          if (kind === 'none') check(r.result?.effect, `an act nothing cut: ${JSON.stringify(r)}`);
+          else if (kind === 'settle-input') {
+            // it ran: the user's input only cut its wait short, and it gives no look to act on
+            check(typeof r.result?.action_id === 'string' && isDeepStrictEqual(r.result, { action_id: r.result.action_id,
+              effect: 'unverifiable', verified: false, user_acted: true,
+              target: { bundle_id: 'com.apple.TextEdit', pid: 702, window_id: 640, process_generation: 1000, bounds: WINDOWS[0].bounds } }),
+              `an act whose wait the user cut: ${JSON.stringify(r)}`);
+          } else check(r.error?.code === (kind === 'input' ? 'user_paused' : 'stopped'), `an act cut by ${kind}: ${JSON.stringify(r)}`);
+          cut();
+          await h.advance(0);
+          if (kind === 'release' || kind === 'agentd') watchEnded();
+        } else if (op === 'look') {
+          steps.push('look');
+          await look();
+        } else if (op === 'look-stop') {
+          steps.push('a Stop while a look is out');
+          if (stopped) {
+            await look();
+            continue;
+          }
+          // control.observe answers only when let go or interrupted
+          const observe = h.helper['control.observe'], letGo = { look: (): void => {} };
+          h.helper['control.observe'] = (p, signal) => new Promise<FakeAnswer>((resolve) => {
+            letGo.look = () => resolve(typeof observe === 'function' ? observe(p) : observe);
+            signal?.addEventListener('abort', () => resolve(err('cancelled')), { once: true });
+          });
+          const reads = h.sent('control.observe').length, acts = h.sent('control.act').length;
+          let answered = false;
+          const looking = h.ask('desktop_observe', TARGET, chat).then((r) => { answered = true; return r; });
+          for (let i = 0; i < 200 && !answered && h.sent('control.observe').length === reads; i += 1) await new Promise((r) => setTimeout(r, 1));
+          check(!answered && h.sent('control.observe').length === reads + 1, 'a look did not go out');
+          void h.host.stopControl();
+          stopped = known = true;
+          let timer: NodeJS.Timeout | undefined;
+          const ended = await Promise.race([looking, new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 500); })]);
+          clearTimeout(timer);
+          if (ended === null) letGo.look();
+          const r = ended ?? await looking;
+          h.helper['control.observe'] = observe;
+          check(ended !== null, 'a look a Stop cut did not end');
+          check(r.error?.code === 'stopped' && !r.result && h.sent('control.act').length === acts, `a look a Stop cut: ${JSON.stringify(r)}`);
+          cut();
+          await h.advance(0);
+        } else if (op === 'stale' && stale.length > 0) {
+          steps.push('act on a look from before');
+          const sent = h.sent('control.act').length;
+          await h.advance(1000);
+          let answered = false;
+          const acting = h.ask('desktop_act', { snapshot_id: pick(stale), ...PRESS }, chat).then((r) => { answered = true; return r; });
+          for (let i = 0; i < 200 && !answered && h.sent('control.act').length === sent; i += 1) await new Promise((r) => setTimeout(r, 1));
+          gate.letGo(); // one that went out anyway answers, to fail below
+          const r = await acting;
+          check(r.error && h.sent('control.act').length === sent, `an act on a look from before an act or a cut: ${JSON.stringify(r)}`);
+          known = true; // a refused act is still at work: a Stop ends it too
+        } else if (op === 'line') {
+          steps.push('the user\'s line');
+          h.host.feed(userLine());
+          stopped = false;
+        } else if (op !== 'stale') {
+          steps.push(op);
+          if (op === 'release') await h.ask('desktop_release', {}, chat);
+          else if (op === 'cancel') await h.ask('desktop_cancel', {}, chat);
+          else await interrupt(op);
+          inputSince = inputSince || op === 'input';
+          cut();
+          await h.advance(0);
+          if (op === 'release' || op === 'agentd') {
+            stopped = known = false;
+            watchEnded();
+          }
+        }
+      }
+      steps.push('released, then a look and an act');
+      await h.ask('desktop_release', {}, chat);
+      stopped = known = false;
+      await look();
+      await h.advance(1000);
+      const sent = h.sent('control.act').length, acting = h.ask('desktop_act', { snapshot_id: fresh, ...PRESS }, chat);
+      for (let i = 0; i < 200 && h.sent('control.act').length === sent; i += 1) await new Promise((r) => setTimeout(r, 1));
+      gate.letGo();
+      check((await acting).result?.effect, 'the session acts again after its release');
+    } finally { h.cleanup(); }
+  }
+});
 
 test('computer use stays active from a task\'s first act until the task ends, and Stop between two acts refuses the next', async () => {
   const h = await setup(), chat = { session_id: 'character:c1' };
