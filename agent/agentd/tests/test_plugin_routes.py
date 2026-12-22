@@ -2,6 +2,7 @@
 import io
 import json
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -10,8 +11,10 @@ import support
 from api.handler import Handler
 from daemon.agentd_server import AgentdServer
 from infra import plugins
+from infra.store import open_store
 from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
+from personal.memory import Memory
 
 
 def request(server, method, path, body=None):
@@ -93,6 +96,27 @@ class PluginRoutesTest(unittest.TestCase):
                         self.assertEqual(request(server, method, path, body), (409, {"error": "plugin_off", "plugin": plugin}))
                     with patch.dict(plugins.resolved, {plugin: True}):  # on: the route's own handler answers
                         self.assertEqual(request(server, method, path, body), (503, unbuilt[plugin]))
+
+    def test_memory_stays_the_users_to_read_resume_and_delete_while_chat_is_off(self):
+        server = self.server
+        tmp = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32"))
+        db = open_store(Path(tmp) / "agentd.sqlite")
+        self.addCleanup(db.close)
+        server.memory = memory = Memory(db)
+        fact = memory.add("喜欢乌龙茶", "asserted_by_user", manual=True)
+        memory.set_paused(True)
+        with patch.dict(plugins.resolved, light_ai=False):
+            status, body = request(server, "GET", "/memory")
+            self.assertEqual(status, 200, body)
+            self.assertEqual((body["paused"], [f["text"] for f in body["facts"]]), (True, ["喜欢乌龙茶"]))
+            self.assertEqual(request(server, "PUT", "/memory/paused", {"paused": False}), (200, {"paused": False}))
+            self.assertFalse(memory.paused())
+            self.assertEqual(request(server, "GET", f"/memory/facts/{fact}/cascade"), (200, {"fact_ids": []}))
+            self.assertEqual(request(server, "DELETE", f"/memory/facts/{fact}?expected_version=1&cascade="),
+                             (200, {"deleted": True}))
+            self.assertEqual(memory.active(), [])
+            # The memory pipeline's runs are the model's work and stay with chat.
+            self.assertEqual(request(server, "GET", "/memory/runs"), (409, {"error": "plugin_off", "plugin": "light_ai"}))
 
     def test_runtime_settings_remain_accessible_for_harness_only(self):
         server = self.server

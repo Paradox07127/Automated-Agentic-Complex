@@ -1062,7 +1062,8 @@
       "kernel": "Conversation",
       "tts": "Replies to be spoken",
       "motion": "Motion descriptions",
-      "mocap": "Video"
+      "mocap": "Video",
+      "activity": "Activity type, time used today and most-used app names"
     },
     "action": {
       "account": "Go to AI engine",

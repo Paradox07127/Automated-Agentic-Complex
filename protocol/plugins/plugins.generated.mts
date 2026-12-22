@@ -26,7 +26,7 @@ export const PLUGINS = [
         "/turn/cancel",
         "/history",
         "/conversations",
-        "/memory",
+        "/memory/runs",
         "/model",
         "/character/runtime",
         "/character/models",
@@ -536,6 +536,7 @@ export const PLUGINS = [
     "requires": [],
     "cost": "local",
     "outbound": [
+      "activity",
       "wintext",
       "web",
       "typing",

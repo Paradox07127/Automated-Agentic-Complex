@@ -82,6 +82,17 @@ def probe():
                     paths.attention_db(state), Blacklist(paths.blacklist(state)))) as attention:
                 snapshot["remaining"] = [len(workspace.list_scopes()),
                                          attention.db.execute("SELECT COUNT(*) FROM events_raw").fetchone()[0]]
+        if os.environ.get("TEST_CONTEXT"):
+            now = time.time()
+            for i in range(121):
+                request(server, "POST", "/context/attention", {
+                    "ts": now - 130 + i, "front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7,
+                                                   "title": "notes"},
+                    "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
+                    "secure_input": False})
+            # Today starts before the beats even just after midnight.
+            with patch("daemon.context.midnight", return_value=now - 3600):
+                snapshot["context"] = server.context("hi")
         if os.environ.get("TEST_MOTION"):
             motion, mocap = server.motion, server.mocap
             snapshot["motion"] = {"service_url": motion.service_url, "prewarmed": prewarmed,
@@ -153,6 +164,18 @@ class PluginStartupTest(unittest.TestCase):
                 self.assertEqual(WORKERS.intersection(state["workers"]), workers)
                 self.assertEqual(state["integration"], expected["external_access"])
                 self.assertEqual(state["degraded"], [])
+
+    def test_what_screen_awareness_declares_it_sends_goes_with_each_turn_only_while_it_runs(self):
+        manifest = json.loads((AGENTD.parents[1] / "protocol" / "plugins" / "plugins.json").read_text(encoding="utf-8"))
+        self.assertIn("activity", next(p for p in manifest if p["id"] == "screen_awareness")["outbound"])
+        # The activity category, today's active time and the most used apps, with every sharing switch off.
+        items = ("Scene: ", "Active today: 2 min; most used: Editor 2 min", "At the computer for ")
+        on = self.snapshot("--plugin-on", "screen_awareness", TEST_CONTEXT="1")["context"]
+        off = self.snapshot("--plugin-off", "screen_awareness", TEST_CONTEXT="1")["context"]
+        for item in items:
+            self.assertIn(item, on)
+            self.assertNotIn(item, off)
+        self.assertNotIn("Editor", off)
 
     def test_a_plug_in_without_its_prerequisite_starts_no_work(self):
         state = self.snapshot("--plugin-on", "personal_agent", "--plugin-off", "harness_bridge", "--plugin-off", "light_ai")

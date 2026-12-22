@@ -1050,7 +1050,8 @@
       "kernel": "对话内容",
       "tts": "要说出的回复",
       "motion": "动作描述",
-      "mocap": "视频画面"
+      "mocap": "视频画面",
+      "activity": "活动类别、今日使用时长和常用应用名"
     },
     "action": {
       "account": "前往 AI 引擎",

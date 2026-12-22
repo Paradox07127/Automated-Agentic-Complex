@@ -32,3 +32,6 @@ class PluginManifestTest(unittest.TestCase):
         bad = copy.deepcopy(MANIFEST)
         entry(bad, "personal_agent")["web"]["settings"].append("perm.briefHour")
         self.assertTrue(validate(bad))
+
+    def test_screen_awareness_declares_what_goes_with_each_turn(self):
+        self.assertIn("activity", entry(MANIFEST, "screen_awareness")["outbound"])

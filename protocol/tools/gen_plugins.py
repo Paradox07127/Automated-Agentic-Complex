@@ -22,7 +22,9 @@ SECTIONS = ("chat", "tasks", "create", "external", "screen")
 # settings:featureBoard.entry.<id>.<key>.
 PLACES = ("chat", "memory", "home", "tasks", "dailyReport", "operator", "settings", "dance", "palette", "ring", "dock",
           "quick", "hotkey", "topbar", "elsewhere")
-OUTBOUND = ("collaboration", "kernel", "wintext", "web", "typing", "shot", "bgshot", "agent_sessions", "tts", "motion", "mocap")
+# "activity": the scene, today's active time and most used apps that go to the model with each turn.
+OUTBOUND = ("collaboration", "kernel", "activity", "wintext", "web", "typing", "shot", "bgshot", "agent_sessions", "tts", "motion",
+            "mocap")
 
 
 def shape(entry, schema, prefix, name, out):
