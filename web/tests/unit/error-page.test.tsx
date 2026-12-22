@@ -119,6 +119,14 @@ describe('main window root error', () => {
     const [first, frame] = reports[0]!.split('\n');
     expect(first).toBe('page_exception: Error: kaboom at root');
     expect(frame).toMatch(/^at Shell\b/);
+    // As on a page: the original text stays folded, and 复制错误 hands it over when 重试 does not help.
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    const copied = vi.spyOn(window.agenticComplex.clipboard, 'writeText').mockResolvedValue(undefined);
+    fireEvent.click(screen.getByRole('button', { name: '详情' }));
+    expect(container.textContent).toContain('kaboom at root');
+    fireEvent.click(screen.getByRole('button', { name: '复制错误' }));
+    expect(copied).toHaveBeenCalledWith(expect.stringContaining('Error: kaboom at root'));
+    expect(await screen.findByRole('button', { name: '已复制' })).toBeTruthy();
     state.fail = false;
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     expect(await screen.findByText('主窗口恢复了')).toBeTruthy();

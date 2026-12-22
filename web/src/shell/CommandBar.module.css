@@ -290,7 +290,7 @@
   visibility: hidden;
 }
 
-/* Readouts, action and 帮助, packed to the right end, 10 px apart. */
+/* Readouts and action, packed to the right end, 10 px apart. */
 .right {
   display: flex;
   gap: calc(var(--ef-sp-8) + var(--ef-sp-2));
@@ -298,12 +298,6 @@
   justify-content: flex-end;
   min-width: 0;
   overflow: hidden;
-}
-
-.help {
-  display: inline-flex;
-  flex: none;
-  -webkit-app-region: no-drag;
 }
 
 /* Folded with the tabs in full (data-lean): the lead keeps its own width and the rest goes to the readouts. */

@@ -26,10 +26,12 @@ const BOTH: UserPlugin = {
 
 const SELECTION: Extract<DesktopCommand, { kind: 'selection' }> = { kind: 'selection', text: '这个需求今天必须给我。', app: '备忘录', source: 'selection', truncated: false };
 
-function mount(users: readonly UserPlugin[], attachment?: DesktopCommand) {
+/** `failing`: how many GET /plugins answer 503 before the table comes. */
+function mount(users: readonly UserPlugin[], attachment?: DesktopCommand, failing = 0) {
   const posted: Array<{ path: string; body: unknown }> = [];
+  let reads = 0;
   const routes: MockRoute[] = [
-    { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody({ light_ai: true, screen_reading: true }, null, false, users) }) },
+    { method: 'GET', path: '/plugins', handler: () => (++reads <= failing ? { status: 503, body: { detail: 'unavailable' } } : { status: 200, body: pluginsBody({ light_ai: true, screen_reading: true }, null, false, users) }) },
     { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ path, body }) => {
       posted.push({ path, body });
       return { status: 202, body: { line_id: 'l1', generation: 1, trace_id: 't1' } };
@@ -41,7 +43,7 @@ function mount(users: readonly UserPlugin[], attachment?: DesktopCommand) {
   const box = screen.getByRole('textbox');
   const type = (text: string) => flush(async () => void fireEvent.change(box, { target: { value: text } }));
   const key = (k: string) => flush(async () => void fireEvent.keyDown(box, { key: k }));
-  return { posted, sent, type, key };
+  return { posted, sent, type, key, reads: () => reads };
 }
 
 const list = () => screen.findByRole('listbox', { name: '插件' });
@@ -145,5 +147,17 @@ describe('快速输入 「/」', () => {
     await q.key('Escape');
     expect(screen.queryByRole('listbox', { name: '插件' })).toBeNull();
     expect(screen.getByRole('textbox')).toBeTruthy();
+  });
+
+  it('reads the plug-ins again at the next 「/」 after a read that failed', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const q = mount([USER_PLUGIN], undefined, 1);
+    await q.type('/');
+    await waitFor(() => expect(q.reads()).toBe(1));
+    expect(screen.queryByRole('listbox', { name: '插件' })).toBeNull();
+    await q.type('');
+    await q.type('/');
+    expect(within(await list()).getAllByRole('option').length).toBeGreaterThan(0);
+    expect(q.reads()).toBe(2);
   });
 });

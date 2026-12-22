@@ -56,6 +56,14 @@ describe('⌘K actions that need the desktop', () => {
     await runLook();
     expect(vi.mocked(pushToast).mock.calls.map((c) => c[0])).toEqual(['屏幕识读未完成：当前处于安全输入状态', '屏幕识读未完成：AI 引擎尚未就绪，请前往「设置 › AI 引擎」登录账号或配置模型']);
   });
+
+  it('a shell that has no 屏幕识读 says its own reason, not that agentd is down', async () => {
+    serve();
+    vi.spyOn(getBridge().app, 'look').mockRejectedValueOnce({ code: 'offline', detail: '这次启动时桌面端没有准备好屏幕识读' }).mockRejectedValueOnce({ code: 'offline', detail: '' });
+    await runLook();
+    await runLook();
+    expect(vi.mocked(pushToast).mock.calls.map((c) => c[0])).toEqual(['屏幕识读未完成：这次启动时桌面端没有准备好屏幕识读', '屏幕识读未完成：后台服务未运行']);
+  });
 });
 
 describe('⌘K stop', () => {

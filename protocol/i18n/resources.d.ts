@@ -500,7 +500,7 @@ export interface Resources {
       "title": "首次设置向导"
     },
     "app": {
-      "lookUnavailable": "屏幕识读不可用（配置异常）",
+      "lookUnavailable": "这次启动时桌面端没有准备好屏幕识读，请退出并重新打开应用",
       "hookPreview": "预览将修改的项",
       "hookInstall": "确认并执行安装",
       "cameraUnavailable": "角色未显示或当前角色不支持调整镜头",
@@ -10289,7 +10289,7 @@ export interface Resources {
       },
       "title": "电脑操作进行中",
       "granted": "已允许：{{scopes}}",
-      "stopFailed": "未能停止：应用无响应"
+      "stopFailed": "没能停止电脑操作：应用没有响应。请再点一次停止；仍不行就从系统托盘或应用菜单退出应用"
     },
     "errorPage": {
       "window": "主窗口发生错误，已写入日志",

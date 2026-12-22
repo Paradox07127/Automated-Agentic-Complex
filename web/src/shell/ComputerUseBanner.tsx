@@ -16,13 +16,14 @@ export function ComputerUseBanner({ demo }: { demo?: ComputerUseState }) {
   useEffect(() => {
     const cu = getBridge().computerUse;
     let pushed = false;
-    cu.state()
-      .then((s) => !pushed && setState(s))
-      .catch((e) => console.error('computer use state read failed', e));
+    // Subscribed before the snapshot is asked for: the shell does not replay a push made before the page subscribed.
     const off = cu.onState((s) => {
       pushed = true;
       setState(s);
     });
+    cu.state()
+      .then((s) => !pushed && setState(s))
+      .catch((e) => console.error('computer use state read failed', e));
     return () => {
       pushed = true;
       off();

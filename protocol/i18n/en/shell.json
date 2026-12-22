@@ -150,7 +150,7 @@
     },
     "title": "Computer Control in Progress",
     "granted": "Allowed: {{scopes}}",
-    "stopFailed": "Couldn’t stop: the app is not responding"
+    "stopFailed": "Couldn’t stop computer control: the app isn’t responding. Press Stop again, or quit the app from the tray or app menu."
   },
   "errorPage": {
     "window": "The main window ran into an error; it was written to the log",

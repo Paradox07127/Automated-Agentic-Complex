@@ -23,3 +23,18 @@ it('shows an acting session with its stop button even when the plug-in switches 
   const banner = (await screen.findByText('电脑操作进行中')).closest('[role="status"]') as HTMLElement;
   expect(within(banner).getByRole('button', { name: '停止' })).toBeTruthy();
 });
+
+it('a session that ends right after the snapshot was taken leaves no banner', async () => {
+  const cu = getBridge().computerUse;
+  let push: ((s: ComputerUseState) => void) | null = null;
+  vi.spyOn(cu, 'onState').mockImplementation((cb) => ((push = cb), () => {}));
+  vi.spyOn(cu, 'state').mockImplementation(async () => {
+    // The shell pushes the end only to pages subscribed by then; the snapshot it returns is the one from before.
+    const subscribed = push;
+    queueMicrotask(() => subscribed?.({ granted: [], active: false }));
+    return { granted: ['control'], active: true };
+  });
+  render(<ComputerUseBanner />);
+  await act(async () => {});
+  expect(screen.queryByText('电脑操作进行中')).toBeNull();
+});

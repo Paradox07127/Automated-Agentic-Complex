@@ -31,18 +31,10 @@
 }
 
 .shell {
-  --shell-header-h: 56px;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
-}
-
-/* Short windows press the page header to 48. */
-@media (max-height: 699px) {
-  .shell {
-    --shell-header-h: 48px;
-  }
 }
 
 .main {

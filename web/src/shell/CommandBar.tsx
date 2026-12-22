@@ -77,8 +77,7 @@ export interface CommandBarProps {
 }
 
 /** The top of every page but 主页, laid over the page's own ground: the round back key up a level (Esc too), the title
- *  (it lists every page), the page's own tabs (Q / E), then only the page's own tools: its readouts and action, and 帮助
- *  where the page's screen has it. */
+ *  (it lists every page), the page's own tabs (Q / E), then only the page's own tools: its readouts and action. */
 export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionRef, onSearch }: CommandBarProps) {
   const { t } = useTranslation(['shell', 'common']);
   const plugins = usePlugins();

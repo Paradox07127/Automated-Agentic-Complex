@@ -227,7 +227,7 @@
     "title": "First-Time Setup"
   },
   "app": {
-    "lookUnavailable": "Read My Screen is unavailable (config error)",
+    "lookUnavailable": "The desktop app didn’t set up Read My Screen when it started; quit and reopen the app",
     "hookPreview": "Preview Changes",
     "hookInstall": "Confirm and Install",
     "cameraUnavailable": "The Operator is hidden or doesn’t support Adjust View",

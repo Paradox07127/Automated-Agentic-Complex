@@ -23,12 +23,13 @@ export function reportPageException(error: unknown, componentStack: string | nul
   console.error(`page_exception: ${route ? `${route}: ` : ''}${head.split('\n')[0]}\n${frame}\n${stack}`);
 }
 
-/** Around the whole main window: what no page's own error boundary caught folds to one Chinese line with 重试. */
-export class RootErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
-  state = { failed: false };
+/** Around the whole main window: what no page's own error boundary caught folds to one Chinese line with 重试 and 复制错误;
+ *  the original text stays folded. */
+export class RootErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean; error: unknown; copied: boolean }> {
+  state = { failed: false, error: undefined as unknown, copied: false };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: unknown) {
+    return { failed: true, error, copied: false };
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
@@ -37,9 +38,31 @@ export class RootErrorBoundary extends Component<{ children: ReactNode }, { fail
 
   render() {
     if (!this.state.failed) return this.props.children;
+    const text = errorText(this.state.error);
+    const copy = async () => {
+      try {
+        await getBridge().clipboard.writeText(text);
+        this.setState({ copied: true });
+      } catch {
+        toast(i18next.t('features:fix.copyUnsupported'), { severity: 'warning' });
+      }
+    };
     return (
       <section className={styles.root}>
-        <ErrBar message={i18next.t('shell:errorPage.window')} onRetry={() => this.setState({ failed: false })} />
+        <ErrBar
+          message={i18next.t('shell:errorPage.window')}
+          onRetry={() => this.setState({ failed: false })}
+          extra={
+            <Btn size="sm" variant="ghost" icon="copy" onClick={() => void copy()}>
+              {this.state.copied ? i18next.t('shell:errorPage.copied') : i18next.t('shell:errorPage.copy')}
+            </Btn>
+          }
+        />
+        <Fold label={i18next.t('common:actions.details')}>
+          <pre className={styles.raw} data-selectable="">
+            {text}
+          </pre>
+        </Fold>
       </section>
     );
   }

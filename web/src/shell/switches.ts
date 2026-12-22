@@ -30,10 +30,12 @@ export const chatRuns = (plugins: PluginState): boolean => plugins.light_ai || p
 /** Whether a plug-in's place can be used; light_ai's is 对话. */
 export const openable = (id: PluginId, plugins: PluginState): boolean => (id === 'light_ai' ? chatRuns(plugins) : plugins[id]);
 
-/** The first plug-in the kernel runs on that `on` finds off: Pi runs on light_ai alone, any other kernel on harness_bridge too
- *  (agentd integration.py available_backends). */
-export const kernelOff = (pi: boolean, on: (id: PluginId) => boolean): PluginId | undefined =>
-  (pi ? (['light_ai'] as const) : (['light_ai', 'harness_bridge'] as const)).find((id) => !on(id));
+/** The plug-in the kernel runs on if `on` finds it off: Pi runs on light_ai, any other kernel on harness_bridge
+ *  (agentd integration.py _backend_row). */
+export const kernelOff = (pi: boolean, on: (id: PluginId) => boolean): PluginId | undefined => {
+  const id = pi ? 'light_ai' : 'harness_bridge';
+  return on(id) ? undefined : id;
+};
 
 /** The values saving plug-in `id`'s switch writes: 「AI 对话」 turns harness_bridge on with light_ai for another kernel than Pi and off
  *  with it, and 编码会话 its one reading on with it (turning that reading off deletes what it recorded, so only its card, which asks

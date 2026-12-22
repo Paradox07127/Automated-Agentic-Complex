@@ -28,7 +28,8 @@ const detailOf = (e: unknown) => (e as { detail?: string } | null)?.detail ?? ''
 
 function lookWhy(e: unknown): string {
   const code = codeOf(e);
-  if (code === 'offline') return i18next.t('shell:agentdOffline');
+  // The shell names its own lack of 屏幕识读 in the detail; an empty one is agentd gone.
+  if (code === 'offline') return detailOf(e) || i18next.t('shell:agentdOffline');
   // A `failed` detail reads `POST /say status <status> <code>`.
   const failed = code === 'failed' ? /^(\S+ \S+) status (\d+) (\S*)$/.exec(detailOf(e)) : null;
   if (failed) return failureText({ status: Number(failed[2]), code: failed[3] || null, body: { route: failed[1] } }).text;

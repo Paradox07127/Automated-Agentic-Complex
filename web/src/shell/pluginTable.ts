@@ -1,6 +1,6 @@
 // GET /plugins: the built-ins with agentd's reading of each, then the user's own plug-ins (agent/agentd/api/plugins.py), and the
 // actions of the user's plug-ins as 快速输入's 「/」 list and ⌘K's 插件 group both offer them.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { get } from '../bridge/agentd';
 import i18next from '../i18n';
 import { prerequisiteReason } from './switches';
@@ -127,15 +127,19 @@ export function pluginActions(table: PluginTable | undefined): PluginAction[] {
   });
 }
 
-/** The table, read once from GET /plugins while `want` holds, for the desktop, which has no query cache. */
+/** The table, read once from GET /plugins while `want` holds, for the desktop, which has no query cache; a failed read is
+ *  tried again the next time `want` turns true. */
 export function usePluginTableOnce(want: boolean): PluginTable | undefined {
   const [table, setTable] = useState<PluginTable>();
-  const [asked, setAsked] = useState(false);
+  const asked = useRef(false);
   useEffect(() => {
-    if (!want || asked) return;
-    setAsked(true);
-    readPluginTable().then(setTable, (e: unknown) => console.error('plugin table read failed', e));
-  }, [want, asked]);
+    if (!want || asked.current) return;
+    asked.current = true;
+    readPluginTable().then(setTable, (e: unknown) => {
+      asked.current = false;
+      console.error('plugin table read failed', e);
+    });
+  }, [want]);
   return table;
 }
 
