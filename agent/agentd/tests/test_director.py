@@ -1,6 +1,7 @@
 """The Director's priority table: at each poll the first level that holds decides what her body does; an intent that
 was refused waits for its reason to clear; a session change waits for the transition clip that plays."""
 import json
+import math
 from pathlib import Path
 import random
 import shutil
@@ -392,20 +393,35 @@ class StageWalkTest(DirectedCase):
                 self.do("walk", spatial.GIVE_WAY_CLEAR + 1)
                 self.assertEqual(self.sent[-1]["target"]["kind"], "stage")
 
-    def test_a_blocked_spot_keeps_her_off_the_ground_until_what_is_around_her_changes(self):
-        self.spatial.director._steps = director.RETURN_EVERY - 1
-        self.do("walk")
-        spot = self.sent[-1]
-        self.assertEqual(spot["target"]["kind"], "stage")
-        self.receipt(spot["behavior_id"], "blocked", "no_room")
-        for _ in range(8):
-            if self.unity:
+    def test_a_blocked_spot_keeps_her_off_the_ground_until_what_is_around_her_or_its_size_changes(self):
+        for case, stage, tops, lifts in (("walked", {"x_m": 0.6, "depth_m": 1.2}, (), False),
+                                         ("window", {}, [(101, False, False)], True),
+                                         ("zoomed", {"width_m": 5.0}, (), True)):
+            with self.subTest(case=case):
+                self.setUp()
+                self.spatial.director._steps = director.RETURN_EVERY - 1
+                self.do("walk")
+                spot = self.sent[-1]
+                self.assertEqual(spot["target"]["kind"], "stage")
+                self.receipt(spot["behavior_id"], "blocked", "no_room")
+                for _ in range(8):
+                    if self.unity:
+                        self.receipt(self.sent[-1]["behavior_id"], "completed")
+                    self.do("walk")
+                self.assertEqual({m["target"]["kind"] for m in self.sent[1:]}, {"step"})
                 self.receipt(self.sent[-1]["behavior_id"], "completed")
-            self.do("walk")
-        self.assertEqual({m["target"]["kind"] for m in self.sent[1:]}, {"step"})
-        self.receipt(self.sent[-1]["behavior_id"], "completed")
-        self.ground(self.STAGE, rev=2, tops=[(101, False, False)])
-        self.assertIn("stage", {t["kind"] for t in self.walks(6)})
+                self.ground({**self.STAGE, **stage}, rev=2, tops=tops)
+                self.assertEqual("stage" in {t["kind"] for t in self.walks(6)}, lifts)
+
+    def test_a_ground_of_no_size_leaves_her_walks_to_her_sides(self):
+        for broken in ({"z0_m": 0.0}, {"z0_m": -3.1}, {"z0_m": math.nan}, {"width_m": 0.0}, {"width_m": math.inf}):
+            with self.subTest(broken=broken):
+                self.setUp()
+                self.spatial.director._steps = director.RETURN_EVERY - 1
+                self.ground({**self.STAGE, **broken})
+                self.assertEqual({t["kind"] for t in self.walks(6)}, {"step"})
+                self.ground(self.STAGE, rev=2)
+                self.assertIn("stage", {t["kind"] for t in self.walks(6)})
 
     def test_her_motions_stay_within_half_a_metre_of_her_while_she_is_kept_in_place(self):
         self.ground({**self.STAGE, "x_m": 1.2, "depth_m": 2.0})

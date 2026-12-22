@@ -799,12 +799,17 @@ class Director:
 
     def _place(self, target):
         """What a hold on target is keyed to: the state of its window; for a target on no window the user's moves of
-        her and where the body_state says she can go, its walk ends aside."""
+        her and where the body_state says she can go, its walk ends aside, and for a stage target the stage's size,
+        which her display and scale set and her own walks leave."""
         window_id = _window_of(target)
         if window_id is not None:
             return self.port.window_state(window_id)
         places = self.port.body_state.places
-        return self.port.window_state(None), None if places is None else settled(places)
+        if places is None:
+            return self.port.window_state(None), None
+        stage = places.get("stage") if target is not None and target["kind"] == "stage" else None
+        size = stage and {k: v for k, v in stage.items() if k not in ("x_m", "depth_m")}
+        return self.port.window_state(None), settled(places), size
 
     def _lasts(self, why, context, s):
         """Whether what refused an intent for why still holds (context: what held then): user_play and local while her
@@ -1468,11 +1473,15 @@ class Director:
         return {kind: [t for t in found if self._free(s, now, kind, t)] for kind, found in targets.items()}
 
     def _stage(self):
-        """The body_state's stage while the renderer takes walks to its spots and none blocked holds them back, else None."""
+        """The body_state's stage while it has a size, the renderer takes walks to its spots and none blocked holds them
+        back, else None."""
         target = {"kind": "stage"}
         if self.port.unsupported("short_walk", target) or self._target_held("short_walk", target):
             return None
-        return (self.port.body_state.places or {}).get("stage")
+        stage = (self.port.body_state.places or {}).get("stage")
+        if stage is None or not all(math.isfinite(stage[k]) and stage[k] > 0 for k in ("width_m", "z0_m")):
+            return None
+        return stage
 
     def _draw_spot(self, stage, returns):
         """A spot of stage as a short walk's target, on its front line when returns."""
