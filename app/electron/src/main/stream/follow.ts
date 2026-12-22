@@ -25,8 +25,12 @@ interface Ports {
 export type Followed = { ok: true; picture: Picture; body: Record<string, unknown>; pose: LivePosePayload | null; delivered: boolean; latencyMs: number }
   | { ok: false; reason: string };
 
-/** How long agentd may send nothing, from the start and after each message: the agentd client's idle timeout for a request. */
+/** How long agentd may send nothing after each message: the agentd client's idle timeout for a request. */
 export const FOLLOW_IDLE_MS = 60_000;
+/** How long agentd may take to its first message: it sends nothing until the mocap service has started (Server.READY_S in
+ * agent/agentd/mocap/installed.py) and answered the first picture (ANALYZE_TIMEOUT in agent/agentd/mocap/service.py), plus a
+ * margin; a first follow compiles the models and takes most of that. */
+export const FOLLOW_FIRST_MS = (60 + 120) * 1000 + 10_000;
 
 export class LiveFollow {
   private readonly p: Ports;
@@ -42,7 +46,7 @@ export class LiveFollow {
   constructor(p: Ports, options: Record<string, boolean>) {
     this.p = p;
     this.options = JSON.stringify(options);
-    this.quiet();
+    this.quiet(FOLLOW_FIRST_MS);
     p.socket.addEventListener('open', () => {
       p.socket.send(this.options);
       void this.picture([0, 0, 1, 1]);
@@ -78,9 +82,9 @@ export class LiveFollow {
   }
 
   /** Counts the idle time from now; the count alone keeps no process running. */
-  private quiet(): void {
+  private quiet(ms = FOLLOW_IDLE_MS): void {
     clearTimeout(this.idle);
-    this.idle = setTimeout(() => this.end('timeout'), FOLLOW_IDLE_MS);
+    this.idle = setTimeout(() => this.end('timeout'), ms);
     this.idle.unref();
   }
 

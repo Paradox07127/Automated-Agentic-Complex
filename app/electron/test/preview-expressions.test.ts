@@ -20,7 +20,7 @@ import { generatedClipDir, type PreviewHost, previewOps } from '../src/main/ops/
 import { type GeneratedFiles, PreviewController, type PreviewView } from '../src/main/preview/controller.ts';
 import type { MotionLibrary } from '../src/main/preview/library.ts';
 import type { PreviewSelection } from '../src/main/preview/session.ts';
-import { FOLLOW_IDLE_MS } from '../src/main/stream/follow.ts';
+import { FOLLOW_FIRST_MS, FOLLOW_IDLE_MS } from '../src/main/stream/follow.ts';
 import { FakeLiveSocket } from './fake-live-socket.ts';
 
 class FakeView implements PreviewView {
@@ -432,7 +432,7 @@ test('a lock, pause or display change ends the live follow at once: a pose agent
   }
 });
 
-test('a live follow agentd sends nothing on for the agentd client\'s idle timeout ends as timed out; each message starts that time again', async () => {
+test('a live follow agentd sends nothing on for the agentd client\'s idle timeout ends as timed out; each message starts that time again; the first may take agentd\'s whole service start', async () => {
   mock.timers.enable({ apis: ['setTimeout'] });
   try {
     const { run, sockets, active } = liveOps();
@@ -449,12 +449,23 @@ test('a live follow agentd sends nothing on for the agentd client\'s idle timeou
     mock.timers.tick(1);
     assert.deepEqual((await second).value, { ok: false, streamId: 'live-1', reason: 'timeout' });
     assert.deepEqual([sockets[0].readyState, active], [WebSocket.CLOSED, [true, false]]);
-    // A stream that never opens or answers ends the same way.
+    // Before the first message agentd may be starting the service and loading its models: only past that does it end.
     await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-2' }]);
     const never = run('mocap.pushFrame', [{ streamId: 'live-2' }]);
+    sockets[1].open();
     await turn();
-    mock.timers.tick(FOLLOW_IDLE_MS);
+    mock.timers.tick(FOLLOW_IDLE_MS + 1_000);
+    assert.equal(sockets[1].readyState, WebSocket.OPEN, 'a first answer may come later than the idle timeout');
+    mock.timers.tick(FOLLOW_FIRST_MS - FOLLOW_IDLE_MS - 1_001);
+    assert.equal(sockets[1].readyState, WebSocket.OPEN);
+    mock.timers.tick(1);
     assert.deepEqual((await never).value, { ok: false, streamId: 'live-2', reason: 'timeout' });
+    // A stream that never opens ends the same way.
+    await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-3' }]);
+    const closed = run('mocap.pushFrame', [{ streamId: 'live-3' }]);
+    await turn();
+    mock.timers.tick(FOLLOW_FIRST_MS);
+    assert.deepEqual((await closed).value, { ok: false, streamId: 'live-3', reason: 'timeout' });
   } finally { mock.timers.reset(); }
 });
 
