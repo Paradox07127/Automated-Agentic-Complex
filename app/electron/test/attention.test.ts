@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
 import { type AttentionSample, attentionPayload, type BlacklistRules, browserAsks, browserState, CallMic, CaptureTracker,
-  coarseBeat, composeSample, decodeAttention, EMPTY_BLACKLIST, isBrowser, hides, type InputActivity, parseBlacklist,
+  coarseBeat, composeSample, decodeAttention, EMPTY_BLACKLIST, isBrowser, hides, InputActivity, parseBlacklist,
   redactText, Reflex, appKitY, helperY } from '../src/common/attention.ts';
 
 const OWN = [4000];
@@ -269,6 +269,21 @@ const COARSE_KEYS = ['ts', 'idle_s', 'locked', 'asleep', 'edge', 'fullscreen', '
   'mic_active', 'screen_captured', 'screen_mode', 'user_speaking', 'input'];
 const SNAPSHOT: ReturnType<InputActivity['record']> = { idles: { key: 1.4, pointer: 0.2, scroll: 12, click: 3.5 }, keys10s: 3, keys60s: 9, clicks10s: 2, scrolls30s: 1,
   moves10s: 5, switches60s: 1, nearClicks10s: 4 };
+
+test('input counts add up over the beats; after a gap with no record (paused, switch off) the counters start a fresh baseline', () => {
+  const idles = { key: 1, pointer: 1, scroll: 1, click: 1 };
+  const counters = (keys: number) => ({ keys, leftClicks: keys, rightClicks: 0, scrolls: keys, moves: keys });
+  const a = new InputActivity();
+  a.record(1000, counters(100), 'com.apple.TextEdit', idles);
+  a.record(1002, counters(110), 'com.apple.TextEdit', idles);
+  const beat = a.record(1004, counters(130), 'com.apple.TextEdit', idles);
+  assert.deepEqual([beat.keys10s, beat.keys60s, beat.clicks10s, beat.scrolls30s, beat.moves10s], [30, 30, 30, 30, 30]);
+  // An hour with no record while the helper's counters kept counting 8000 keys.
+  const after = a.record(4604, counters(8130), 'com.apple.TextEdit', idles);
+  assert.deepEqual([after.keys10s, after.keys60s, after.clicks10s, after.scrolls30s, after.moves10s], [0, 0, 0, 0, 0]);
+  const next = a.record(4606, counters(8135), 'com.apple.TextEdit', idles);
+  assert.deepEqual([next.keys10s, next.keys60s], [5, 5]);
+});
 
 const coarse = (r: Record<string, unknown>, o: Partial<Parameters<typeof coarseBeat>[1]> = {}, input = true) => coarseBeat(decodeAttention(r), {
   displays: [{ x: 0, y: 0, width: 1440, height: 900 }], asleep: false, edge: null, userSpeaking: null, screenCaptured: null, callMic: null,

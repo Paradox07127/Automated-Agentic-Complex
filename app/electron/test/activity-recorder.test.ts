@@ -184,6 +184,35 @@ test('edits gathered before the pause, or notified before a tick sees it, are dr
   assert.deepEqual(t.kinds(), ['app', 'focus', 'app']);
 });
 
+test('events already queued, or a failed batch still in flight, when the pause comes are dropped, not posted after it', async () => {
+  const queued = setup({ policy: { allowTypedText: true, senseCounts: true, redact: false } });
+  await queued.start();
+  queued.notify('focus');
+  await queued.run(5);
+  queued.notify('focus', element({ label: 'Queued' }));
+  await queued.run(1);
+  assert.deepEqual(queued.kinds(), ['app', 'focus'], 'queued under the post interval');
+  queued.intakePaused = true;
+  await queued.run(0.5);
+  queued.intakePaused = false;
+  await queued.run(10);
+  assert.deepEqual(queued.posts.flat().map((e) => [e.kind, e.label]), [['app', null], ['focus', 'Body'], ['app', null]]);
+
+  const reply = later<number>();
+  let n = 0;
+  const flight = setup({ post: () => (n++ === 0 ? reply.promise : Promise.resolve(200)) });
+  await flight.start();
+  flight.notify('focus');
+  await flight.run(5);
+  flight.intakePaused = true;
+  await flight.run(0.5);
+  reply.resolve(503);
+  await settle(20);
+  flight.intakePaused = false;
+  await flight.run(10);
+  assert.deepEqual(flight.posts.slice(1).flat().map((e) => e.kind), ['app']);
+});
+
 test('a front app change the pause meets before a tick still drops the watch and the edits gathered before it', async () => {
   const t = setup({ policy: { allowTypedText: true, senseCounts: true, redact: false } });
   await t.start();

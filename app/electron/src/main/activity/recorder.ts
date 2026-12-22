@@ -68,6 +68,8 @@ export class ActivityRecorder {
   private focusedInfo: ActivityElement | null = null;
   /** Bumped by each attach and stop, so an older attach's answers are dropped. */
   private generation = 0;
+  /** Bumped by each intake pause, so a batch posted before it is not put back after it. */
+  private pauses = 0;
   private posting = false;
   private lastPost = 0;
   private loggedFailure: string | null = null;
@@ -247,9 +249,11 @@ export class ActivityRecorder {
     if (this.intakeOff) return;
     this.intakeOff = true;
     this.generation += 1;
+    this.pauses += 1;
     this.detach();
     // What it gathered before the pause would be posted after it.
     this.coalescer = new ActivityCoalescer();
+    this.queue.drain(BoundedQueue.CAPACITY);
     void this.unwatch();
   }
 
@@ -282,9 +286,10 @@ export class ActivityRecorder {
     const batch = this.queue.drain();
     this.posting = true;
     this.lastPost = now;
+    const pauses = this.pauses;
     void this.ports.post(eventsBody(batch)).then((status) => {
       this.posting = false;
-      if (status < 200 || status >= 300) this.queue.putBack(batch);
+      if ((status < 200 || status >= 300) && pauses === this.pauses) this.queue.putBack(batch);
     });
   }
 

@@ -198,6 +198,23 @@ test('a renderer that writes no ready status within the startup deadline is kill
   }
 });
 
+test('a preflight failure present at launch reaches the loading panel and onStatus when start() runs', () => {
+  const s = setup('process.exit(0);', { missing_components: { renderer: 'componentMissing' } });
+  try {
+    const loading: unknown[] = [];
+    const states: ChildState[] = [];
+    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link: null,
+      captureDir: s.dir, prefix: s.prefix, onLoading: (l) => loading.push(l), onStatus: (x) => states.push(x) });
+    r.start();
+    assert.equal(r.state.kind, 'failed');
+    assert.deepEqual(states, [r.state]);
+    assert.deepEqual(loading, [{ kind: 'failed', message: (r.state as Extract<ChildState, { kind: 'failed' }>).reason }]);
+    assert.equal(s.count(), 0);
+  } finally {
+    s.done();
+  }
+});
+
 test('a text-only character or none leaves the renderer stopped', async () => {
   const s = setup('process.exit(0);');
   try {

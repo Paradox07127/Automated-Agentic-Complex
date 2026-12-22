@@ -15,7 +15,8 @@ function trayMenu(s: MenuState, ports: TrayPorts): MenuItem[] {
   if (s.configError !== null) {
     return [
       { id: 'configError', label: i18n.t('menus:tray.configError', { error: s.configError }), enabled: false }, SEPARATOR, home, SEPARATOR, diag,
-      item('restartChildren', i18n.t('menus:tray.restartChildren'), ports.restartChildren), quitItem,
+      // No child was started without a config, so there is nothing to restart.
+      item('restartChildren', i18n.t('menus:tray.restartChildren'), undefined), quitItem,
     ];
   }
   const unread = s.recent.filter((a) => a.unread).length, open = ports.openAnnouncement, pick = ports.switchCharacter;

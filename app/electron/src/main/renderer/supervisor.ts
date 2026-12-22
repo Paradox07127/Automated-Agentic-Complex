@@ -292,7 +292,8 @@ export class RendererSupervisor {
     this.config = options.config;
     this.scale = options.timeScale ?? 1;
     this.startupScale = options.startupTimeScale ?? 1;
-    this.current = rendererPreflight(options.config) ?? { kind: 'stopped' };
+    // A preflight failure is set by start(), so it reaches the loading panel and onStatus.
+    this.current = { kind: 'stopped' };
   }
 
   get state(): ChildState { return this.current; }

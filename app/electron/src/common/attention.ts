@@ -387,17 +387,21 @@ export class InputActivity {
   private lastBundle: string | null = null;
   private steps: { ts: number; keys: number; clicks: number; scrolls: number; moves: number; switches: number }[] = [];
 
-  /** A null bundle (no front app) is skipped, so A, none, A is not a switch. Counters are UInt32s that wrap. */
+  private lastTs = 0;
+
+  /** A null bundle (no front app) is skipped, so A, none, A is not a switch. Counters are UInt32s that wrap. The helper's
+   *  counters run while nothing records, so a step over a gap longer than the shortest window starts a fresh baseline. */
   record(ts: number, c: InputCounters, frontBundleId: string | null, idles: InputIdles): InputSnapshot {
     const step = { ts, keys: 0, clicks: 0, scrolls: 0, moves: 0, switches: 0 };
     const p = this.last;
-    if (p !== null) {
+    if (p !== null && ts - this.lastTs <= 10) {
       step.keys = (c.keys - p.keys) >>> 0;
       step.clicks = ((c.leftClicks - p.leftClicks) >>> 0) + ((c.rightClicks - p.rightClicks) >>> 0);
       step.scrolls = (c.scrolls - p.scrolls) >>> 0;
       step.moves = (c.moves - p.moves) >>> 0;
     }
     this.last = c;
+    this.lastTs = ts;
     if (frontBundleId !== null) {
       if (this.lastBundle !== null && this.lastBundle !== frontBundleId) step.switches = 1;
       this.lastBundle = frontBundleId;
