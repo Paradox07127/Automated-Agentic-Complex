@@ -19,6 +19,7 @@
     "capped": "Paused by usage limit",
     "lastRun": "Last processed {{time}}",
     "neverRun": "Not processed yet",
+    "lastRunFailed": "Couldn’t read when memories were last processed: {{reason}}",
     "storeBusy": "Another process is writing to the memory store",
     "off": {
       "projects": "Not enabled yet: {{names}}. Turn on {{all}} in Features to organize your work projects here.",
@@ -48,9 +49,9 @@
       "clear": "Couldn’t clear: {{reason}}"
     },
     "exportReason": {
-      "offline": "the background service isn’t running",
+      "offline": "the background service isn’t running; restart it, then export again",
       "unsupported": "this window can’t save files",
-      "failed": "the file couldn’t be saved"
+      "failed": "the background service couldn’t provide the export, or the file couldn’t be written to the chosen place; try again, and pick another location if you had chosen one"
     },
     "remembered": "Remembered: {{text}}",
     "rememberedEdited": "Remembered as edited: {{text}}",
@@ -195,6 +196,7 @@
     "dormantNote": "Unused for 30 days in a row, so it won’t be brought up unprompted (it’s still found when asked)",
     "neverUsed": "Not used yet",
     "versions": "Version History",
+    "versionsFailed": "Couldn’t read the version history: {{reason}}",
     "versionCount_one": "<num>{{count}}</num> version",
     "versionCount_other": "<num>{{count}}</num> versions",
     "current": "Current",
@@ -280,7 +282,8 @@
       "native_ax_tree": "Window Controls",
       "browser": "Web Page",
       "input_event": "Interaction",
-      "selection": "Selected Text"
+      "selection": "Selected Text",
+      "screen_keyframe": "Screenshot"
     },
     "state": {
       "working": "Working",

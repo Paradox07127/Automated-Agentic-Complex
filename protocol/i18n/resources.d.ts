@@ -4597,6 +4597,7 @@ export interface Resources {
       "capped": "因用量上限暂停",
       "lastRun": "上次整理 {{time}}",
       "neverRun": "尚未整理",
+      "lastRunFailed": "未能读取上次整理时间：{{reason}}",
       "storeBusy": "记忆库正在被另一个进程写入",
       "off": {
         "projects": "{{names}}尚未开启。请在「功能」中同时开启{{all}}，开启后将自动整理您的工作项目。",
@@ -4626,9 +4627,9 @@ export interface Resources {
         "clear": "未能清空：{{reason}}"
       },
       "exportReason": {
-        "offline": "后台服务未运行",
+        "offline": "后台服务未运行，请重启后台服务后再导出",
         "unsupported": "当前窗口不支持保存文件",
-        "failed": "文件保存失败"
+        "failed": "后台服务未能提供导出内容，或文件未能写入所选位置；请再试一次，若已选过保存位置请换一个"
       },
       "remembered": "已记住：{{text}}",
       "rememberedEdited": "已按修改内容记住：{{text}}",
@@ -4769,6 +4770,7 @@ export interface Resources {
       "dormantNote": "已连续 30 天未被引用，将不再主动提及（被问及时仍可检索）",
       "neverUsed": "尚未被引用",
       "versions": "版本历史",
+      "versionsFailed": "未能读取版本历史：{{reason}}",
       "versionCount_other": "<num>{{count}}</num> 版",
       "current": "当前",
       "restore": "恢复"
@@ -4848,7 +4850,8 @@ export interface Resources {
         "native_ax_tree": "窗口控件",
         "browser": "网页",
         "input_event": "交互",
-        "selection": "选中文字"
+        "selection": "选中文字",
+        "screen_keyframe": "屏幕截图"
       },
       "state": {
         "working": "处理中",

@@ -7,6 +7,7 @@ import { DAY } from '../../domain/units';
 import { Btn, Fold, KV, Menu, Pill, TextArea, useGameClip } from '../../ui';
 import { useDevMode } from '../../shell/devMode';
 import { useEvidence, type Evidence } from './data';
+import { errorText } from './errors';
 import { unmasked } from '../../i18n/unmask';
 import { byText, catName, catOf, CATS, factText, howText, isDormant, recentText, SRC, stamp, sum, useSpark, ymd } from './model';
 import { Block, DetailHead, Lnk, Quote, SrcMark } from './parts';
@@ -146,7 +147,8 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
   typed.current = draft;
   const cat = CATS.find((c) => c.id === catOf(f));
   const spark = useSpark(f, now);
-  const versions = useVersions(f).data;
+  const versionsRead = useVersions(f);
+  const versions = versionsRead.data;
   const history = versions != null && versions.length > 1;
   const recent = recentText(f, now);
   const dev = useDevMode();
@@ -272,7 +274,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
         <Block title={t('detail.evidence')}>
           <Source fact={f} now={now} onJump={onJump} />
         </Block>
-        {(f.uses.length > 0 || history) && (
+        {(f.uses.length > 0 || history || versionsRead.isError) && (
           <Fold label={t('detail.history')}>
             {f.uses.length > 0 && (
               <Block title={t('detail.uses')}>
@@ -284,6 +286,11 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
                     </Line>
                   ))}
                 </Lines>
+              </Block>
+            )}
+            {versionsRead.isError && !history && (
+              <Block title={t('detail.versions')}>
+                <Note>{t('detail.versionsFailed', { reason: errorText(versionsRead.error) })}</Note>
               </Block>
             )}
             {history && (

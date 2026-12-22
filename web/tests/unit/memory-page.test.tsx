@@ -3,6 +3,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import { appNow } from '../../src/bridge/clock';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
@@ -240,7 +241,7 @@ describe('memory › 档案', () => {
     const off = () => within(recSwitch()).getByRole('radio', { name: '关' });
     expect(on().getAttribute('aria-checked')).toBe('true');
     expect(screen.queryByRole('button', { name: /暂停记录|恢复记录/ })).toBeNull();
-    await waitFor(() => expect(lastRunTip()).toMatch(/^上次整理 \d{2}:\d{2}$/));
+    await waitFor(() => expect(lastRunTip()).toMatch(/^上次整理 (今天|昨天|\d+月\d+日) \d{2}:\d{2}$/));
     // A second press before agentd answers sends nothing more.
     fireEvent.click(off());
     fireEvent.click(off());
@@ -267,6 +268,89 @@ describe('memory › 档案', () => {
     const before = runReads();
     act(() => emit?.({ event: 'memory', id: '9', data: JSON.stringify({ action: 'deleted', fact_id: v31Id('p5') }) }));
     await waitFor(() => expect(runReads()).toBeGreaterThan(before));
+  });
+});
+
+describe('memory › reads that fail or do not apply', () => {
+  type Reply = { status: number; body: unknown; error?: { code: string; detail?: string } };
+  /** Rewrites what a GET whose path `match`es answers; the rest goes to the mock agentd as before. */
+  function answer(match: (path: string) => boolean, reply: (res: Reply) => Reply) {
+    const req = vi.mocked(getBridge().agentd.request);
+    const base = req.getMockImplementation()!;
+    req.mockImplementation(((method: string, path: string, body?: unknown) =>
+      method === 'GET' && match(path) ? (base(method as 'GET', path, body) as Promise<Reply>).then(reply) : base(method as 'GET', path, body)) as typeof req);
+  }
+  const failed: Reply = { status: 500, body: { error: 'internal' }, error: { code: 'internal' } };
+  type Wire = { fact_id: string; state: string; evidence: string[] };
+  const facts = (edit: (all: Wire[]) => Wire[]) => (r: Reply) => ({ ...r, body: { ...(r.body as object), facts: edit((r.body as { facts: Wire[] }).facts) } });
+
+  it('does not read the projects while a switch they need is off', async () => {
+    pluginsOn('light_ai', 'daily_brief', 'coding_sessions');
+    mount();
+    await openAsks();
+    expect(sent('GET', '/memory/tasks')).toEqual([]);
+  });
+
+  it('自动记录 is neither 开 nor pressable while the memory could not be read', async () => {
+    answer((p) => p === '/memory', () => failed);
+    mount();
+    await screen.findByText(/^未能读取记忆：/, {}, { timeout: 3000 });
+    const on = within(recSwitch()).getByRole('radio', { name: '开' });
+    expect(on.getAttribute('aria-checked')).toBe('false');
+    expect(isDisabled(on)).toBe(true);
+  });
+
+  it('a fact sorted from an episode links to that episode in the brief', async () => {
+    const id = v31Id('p5');
+    answer((p) => p === '/memory', facts((all) => all.map((f) => (f.fact_id === id ? { ...f, evidence: ['episode:5@2026-12-20', 'agent_run:r1'] } : f))));
+    mount(`?still=1&sel=${id}`);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
+    fireEvent.click(await within(detail).findByRole('button', { name: /在简报中查看此段/ }, { timeout: 3000 }));
+    const q = new URLSearchParams(window.location.hash.slice(window.location.hash.indexOf('?') + 1));
+    expect(window.location.hash).toMatch(/^#\/overview/);
+    expect(q.get('ep')).toBe('5@2026-12-20');
+  });
+
+  it('a failed read of the runs does not say the memories were never sorted', async () => {
+    answer((p) => p.startsWith('/memory/runs?'), () => failed);
+    mount();
+    await openAsks();
+    await waitFor(() => expect(lastRunTip()).toMatch(/^未能读取上次整理时间/));
+  });
+
+  it('a failed read of the versions says so under 使用明细与版本历史 instead of looking like no history', async () => {
+    answer((p) => p.endsWith('/versions'), () => failed);
+    mount(`?still=1&sel=${v31Id('p1')}`);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
+    fireEvent.click(await within(detail).findByRole('button', { name: '使用明细与版本历史' }));
+    expect(await within(detail).findByText(/^未能读取版本历史：/)).toBeTruthy();
+  });
+
+  it('上次整理 days ago names its day', async () => {
+    const at = Math.floor(appNow() / 1000) - 3 * 86400;
+    answer((p) => p.startsWith('/memory/runs?'), (r) => ({ ...r, body: { ...(r.body as object), runs: (r.body as { runs: object[] }).runs.map((x) => ({ ...x, started_at: at, finished_at: at })) } }));
+    mount();
+    await openAsks();
+    await waitFor(() => expect(lastRunTip()).toMatch(/^上次整理 \d+月\d+日 \d{2}:\d{2}$/));
+  });
+
+  it('with only memories waiting for confirmation, 导出 is off: agentd exports confirmed ones only', async () => {
+    answer((p) => p === '/memory', facts((all) => all.filter((f) => f.state === 'candidate')));
+    mount();
+    await openAsks();
+    fireEvent.click(cell('全部'));
+    fireEvent.click(await screen.findByRole('button', { name: /^管理/ }));
+    expect(isDisabled(await screen.findByRole('menuitem', { name: /导出/ }))).toBe(true);
+    expect(screen.getByRole('menuitem', { name: /清空记忆/ })).toBeTruthy();
+  });
+
+  it('with only the name and birthday left, 清空记忆 is not offered: it keeps those two', async () => {
+    answer((p) => p === '/memory', facts((all) => all.slice(0, 2).map((f, i) => ({ ...f, state: 'active', kind: i === 0 ? 'name' : 'birthday' }))));
+    mount();
+    await screen.findByRole('button', { name: /^档案：/ }, { timeout: 3000 });
+    fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
+    expect(isDisabled(await screen.findByRole('menuitem', { name: /导出/ }))).toBe(false);
+    expect(screen.queryByRole('menuitem', { name: /清空记忆/ })).toBeNull();
   });
 });
 

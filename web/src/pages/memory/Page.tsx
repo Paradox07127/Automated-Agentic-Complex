@@ -12,7 +12,6 @@ import { EPISODES_KEY } from '../../data/episodes';
 import { characterMemoryOwner, FACTS_KEY, factsKey, useMemory, type MemoryView } from '../../data/memory';
 import { useRoster } from '../../data/roster';
 import { dayKey, type Fact, type FactKind } from '../../domain';
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
@@ -28,7 +27,7 @@ import { PipelineView } from '../pipeline/Page';
 import { Archive } from './Archive';
 import { EVIDENCE_KEYS, RUNS_KEY, useLastConsolidation, type Evidence } from './data';
 import { errorText } from './errors';
-import { factText, isCandidate, profileBlock, SRC, SRC_ORDER } from './model';
+import { factText, isCandidate, profileBlock, SRC, SRC_ORDER, stamp } from './model';
 import { ClearCard } from './Papers';
 import { Off, Unlinked } from './Power';
 import { Projects } from './Projects';
@@ -74,18 +73,15 @@ export function MemoryPage() {
   const who = owner ? (roster.data?.find((c) => c.id === owner)?.name ?? t('page.thisOperator')) : null;
   const runs = useLastConsolidation(plugins.light_ai && (state == null || state === 'error'));
   const empty = state === 'empty';
-  const work = useQuery({
-    queryKey: ['memory', 'tasks'],
-    queryFn: async () => (await get<MemoryTasksResponse>('/memory/tasks?status=active,parked,done,uncertain')).tasks,
-    enabled: state !== 'loading' && !empty && plugins.daily_brief,
-  });
   const dev = useDevMode();
   // A disabled read still returns what it cached while AI 对话 was on.
   const facts = useMemo(() => (empty ? [] : plugins.light_ai ? mem.data?.facts : undefined), [empty, plugins.light_ai, mem.data]);
   const model = useFacts(facts ?? [], owner);
   const [pausedDemo, setPausedDemo] = useState(demo === 'paused');
-  const recording = !pausedDemo && (mem.data?.recording ?? true);
+  // Undefined until GET /memory answers: the switch shows neither 开 nor 关.
+  const recording = pausedDemo ? false : mem.data?.recording;
   const projectsOff = PROJECT_PLUGINS.filter((p) => !plugins[p]);
+  const projectsOn = projectsOff.length === 0 && recording !== false;
   const nameList = (ids: PluginId[]) => new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(ids.map((p) => t(`plugins:${p}`)));
 
   const [picked, setPicked] = useState<View | null>(viewParam(params));
@@ -95,6 +91,11 @@ export function MemoryPage() {
   if (clearing && clearing.owner !== owner) setClearing(null);
   const [exportOff, setExportOff] = useState<string | null>(null);
   const view: View = picked === 'pipeline' && !dev ? 'about' : (picked ?? 'about');
+  const work = useQuery({
+    queryKey: ['memory', 'tasks'],
+    queryFn: async () => (await get<MemoryTasksResponse>('/memory/tasks?status=active,parked,done,uncertain')).tasks,
+    enabled: state !== 'loading' && !empty && projectsOn && view === 'projects',
+  });
   const sel = params.get('sel');
   const arrivedQ = params.get('q') ?? srcQuery(params.get('src')) ?? '';
   const [q, setQ] = useState(arrivedQ);
@@ -169,7 +170,7 @@ export function MemoryPage() {
       return r.ok;
     },
   };
-  const jump = (ev: Evidence) => go(ev.k === 'chat' ? { page: 'chat' } : { page: 'overview', tab: 'tm', date: ev.date });
+  const jump = (ev: Evidence) => go(ev.k === 'chat' ? { page: 'chat' } : { page: 'overview', tab: 'tm', date: ev.date, ep: ev.ep });
 
   // One PUT at a time: a press before agentd answers is dropped.
   const toggling = useRef(false);
@@ -215,6 +216,9 @@ export function MemoryPage() {
   const asks = facts?.filter(isCandidate).length ?? 0;
   const lastRun = empty ? null : runs.pending ? undefined : runs.lastAt;
   const any = (facts?.length ?? 0) > 0;
+  // GET /memory/export writes the confirmed facts only; 清空 (scope=facts) keeps the name and the birthday.
+  const exportable = facts?.some((f) => !isCandidate(f)) ?? false;
+  const clearable = facts?.some((f) => f.kind !== 'name' && f.kind !== 'birthday') ?? false;
   const actions = (
     <>
       {dev && (
@@ -226,8 +230,8 @@ export function MemoryPage() {
         label={t('page.manage')}
         align="right"
         items={[
-          { kind: 'item', label: who ? t('page.exportOne', { who }) : t('page.exportAll'), disabled: !any || exportOff != null, reason: exportOff ?? t('page.exportNone'), onSelect: () => void onExport() },
-          ...(any ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('page.clearMenu'), danger: true, onSelect: () => setClearing({ owner }) }] : []),
+          { kind: 'item', label: who ? t('page.exportOne', { who }) : t('page.exportAll'), disabled: !exportable || exportOff != null, reason: exportOff ?? t('page.exportNone'), onSelect: () => void onExport() },
+          ...(clearable ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('page.clearMenu'), danger: true, onSelect: () => setClearing({ owner }) }] : []),
         ]}
       />
     </>
@@ -240,7 +244,7 @@ export function MemoryPage() {
   ];
   const projects = (
     <Projects
-      tasks={empty || !plugins.daily_brief ? [] : work.data}
+      tasks={empty || !projectsOn ? [] : work.data}
       error={work.isError ? errorText(work.error) : null}
       onRetry={() => void work.refetch()}
       initialQ={arrivedQ}
@@ -277,13 +281,13 @@ export function MemoryPage() {
       <span className={styles.recLabel} aria-hidden="true">
         {t('page.record')}
       </span>
-      <span className={styles.rec} title={offline ? t('page.unlinked') : lastRun === undefined || capped ? undefined : lastRun != null ? t('page.lastRun', { time: formatClock(lastRun) }) : t('page.neverRun')}>
+      <span className={styles.rec} title={offline ? t('page.unlinked') : lastRun === undefined || capped ? undefined : lastRun != null ? t('page.lastRun', { time: stamp(lastRun, now) }) : runs.error ? t('page.lastRunFailed', { reason: errorText(runs.error) }) : t('page.neverRun')}>
         <GameSeg
           tone="bar"
           label={t('page.record')}
           width={92}
-          disabled={offline}
-          value={recording ? 'on' : 'off'}
+          disabled={offline || recording == null}
+          value={recording == null ? '' : recording ? 'on' : 'off'}
           options={[
             { value: 'on', label: t('page.recOn') },
             { value: 'off', label: t('page.recOff') },
@@ -329,7 +333,7 @@ export function MemoryPage() {
           <Off plugin={projectsOff[0]} title={t(`plugins:${projectsOff[0]}`)} reason={t('page.off.projects', { names: nameList(projectsOff), all: nameList(PROJECT_PLUGINS) })}>
             {projects}
           </Off>
-        ) : !recording ? (
+        ) : recording === false ? (
           <PowerState state="off" mode="page" title={t('page.record')} reason={t('page.off.recording')} action={{ label: t('page.resume'), onClick: () => void onRecording(true) }}>
             {projects}
           </PowerState>

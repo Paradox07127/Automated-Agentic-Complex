@@ -19,6 +19,7 @@
     "capped": "利用上限により一時停止中",
     "lastRun": "前回の整理 {{time}}",
     "neverRun": "未整理",
+    "lastRunFailed": "前回の整理時刻を読み込めませんでした：{{reason}}",
     "storeBusy": "別のプロセスが記憶ストアに書き込み中です",
     "off": {
       "projects": "{{names}}がまだ有効になっていません。「機能」で{{all}}をすべてONにすると、作業プロジェクトがここに整理されます。",
@@ -48,9 +49,9 @@
       "clear": "消去できませんでした：{{reason}}"
     },
     "exportReason": {
-      "offline": "バックグラウンドサービスが停止しています",
+      "offline": "バックグラウンドサービスが停止しています。再起動してからもう一度エクスポートしてください",
       "unsupported": "このウィンドウではファイルを保存できません",
-      "failed": "ファイルを保存できませんでした"
+      "failed": "バックグラウンドサービスからエクスポート内容を取得できなかったか、選んだ場所にファイルを書き込めませんでした。もう一度お試しください。保存先を選んでいた場合は別の場所を選んでください"
     },
     "remembered": "記憶しました：{{text}}",
     "rememberedEdited": "修正内容で記憶しました：{{text}}",
@@ -191,6 +192,7 @@
     "dormantNote": "30日間続けて使われていないため、自分からは言及しません（尋ねられれば検索できます）",
     "neverUsed": "まだ使われていません",
     "versions": "バージョン履歴",
+    "versionsFailed": "バージョン履歴を読み込めませんでした：{{reason}}",
     "versionCount_other": "<num>{{count}}</num> 版",
     "current": "現在",
     "restore": "復元"
@@ -270,7 +272,8 @@
       "native_ax_tree": "ウィンドウのコントロール",
       "browser": "Webページ",
       "input_event": "操作",
-      "selection": "選択した文字"
+      "selection": "選択した文字",
+      "screen_keyframe": "スクリーンショット"
     },
     "state": {
       "working": "作業中",

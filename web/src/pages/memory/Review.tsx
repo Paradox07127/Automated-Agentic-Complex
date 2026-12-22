@@ -62,9 +62,14 @@ const KINDS: ReadonlyArray<{ id: SourceKind; icon: 'history' | 'eye' }> = [
 const ORIGIN = {
   work_event: 'memory:review.origin.work_event', native_ax: 'memory:review.origin.native_ax', native_ax_tree: 'memory:review.origin.native_ax_tree',
   browser: 'memory:review.origin.browser', input_event: 'memory:review.origin.input_event', selection: 'memory:review.origin.selection',
-  local_ocr: 'plugins:screen_reading', hook: 'plugins:coding_sessions',
+  screen_keyframe: 'memory:review.origin.screen_keyframe', local_ocr: 'plugins:screen_reading', hook: 'plugins:coding_sessions',
 } as const;
 const STATES = ['working', 'reading', 'comparing', 'investigating', 'blocked', 'waiting', 'interrupted', 'resumed', 'result_observed'] as const;
+
+/** agentd answered 200 with `error`: the source expired or was excluded, so a retry cannot read it. */
+class Gone extends Error {}
+/** Screenshots agentd keeps (capture.py `image_size`). */
+const IMAGE_TYPES = ['image/png', 'image/jpeg'];
 
 const field = (m: Metadata, key: string) => (typeof m[key] === 'string' ? (m[key] as string) : '');
 const originName = (origin: string) => (Object.hasOwn(ORIGIN, origin) ? i18next.t(ORIGIN[origin as keyof typeof ORIGIN]) : '');
@@ -115,7 +120,8 @@ export function Review({ reads = true }: { reads?: boolean }) {
         if (e.event !== 'observation') return;
         try {
           const event = JSON.parse(e.data) as { analysis_id?: string };
-          if (event.analysis_id) void client.invalidateQueries({ queryKey: KEY });
+          // Only the lists: the open source or screenshot did not change.
+          if (event.analysis_id) void client.invalidateQueries({ queryKey: KEY, predicate: (q) => KINDS.some((k) => k.id === q.queryKey[2]) });
         } catch {
           // An event with an unreadable body does not change the visible records.
         }
@@ -136,8 +142,9 @@ export function Review({ reads = true }: { reads?: boolean }) {
   const open = items.find((x) => x.id === sel) ?? (narrow ? undefined : items[0]);
   const label = t(`review.kinds.${kind}`);
 
+  const failed = list.isError && <ErrBar message={t('review.readFailed', { reason: errorText(list.error) })} onRetry={() => void (list.isFetchNextPageError ? list.fetchNextPage() : list.refetch())} />;
   let body;
-  if (list.isError) body = <List>{<ErrBar message={t('review.readFailed', { reason: errorText(list.error) })} onRetry={() => void list.refetch()} />}</List>;
+  if (list.isError && items.length === 0) body = <List>{failed}</List>;
   else if (!list.data)
     body = (
       <List>
@@ -203,6 +210,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
             </Btn>
           </span>
         )}
+        {failed}
       </List>
     );
 
@@ -252,7 +260,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
 /** A record's text, or a work event's summary and its evidence; each piece of evidence opens in place, 返回片段 goes back. */
 function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: () => void; onClose?: () => void }) {
   const { t } = useTranslation('memory');
-  const [source, setSource] = useState<Reference>({ observation_id: item.id });
+  const [source, setSource] = useState<Reference>({ observation_id: item.id, ...(item.origin === 'screen_keyframe' ? { image: true } : {}) });
   const target = source.observation_id;
   const original = target === item.id;
   const top = useRef<HTMLDivElement>(null);
@@ -266,7 +274,7 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
     queryFn: async ({ pageParam }) => {
       const chars = target.startsWith('work-') ? 64000 : 8000;
       const reply = await get<SourceRead>(`/observation/sources/${seg(target)}?offset=${pageParam}&max_chars=${chars}&part=${source.part === 'tree' ? 'tree' : 'text'}`);
-      if (reply.error) throw new Error(i18next.t('memory:review.sourceGone'));
+      if (reply.error) throw new Gone(i18next.t('memory:review.sourceGone'));
       return reply;
     },
     getNextPageParam: (last) => last.next_offset ?? undefined,
@@ -279,9 +287,9 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
     gcTime: 0,
     queryFn: async () => {
       const reply = await get<{ content?: Array<{ mimeType: string; data: string }> }>(`/observation/sources/${seg(target)}/image`);
-      const data = reply.content?.find((entry) => entry.mimeType === 'image/png')?.data;
-      if (!data || data.length > 6 * 1024 * 1024) throw new Error(i18next.t('memory:review.imageGone'));
-      return `data:image/png;base64,${data}`;
+      const entry = reply.content?.find((x) => IMAGE_TYPES.includes(x.mimeType));
+      if (!entry?.data || entry.data.length > 6 * 1024 * 1024) throw new Gone(i18next.t('memory:review.imageGone'));
+      return `data:${entry.mimeType};base64,${entry.data}`;
     },
   });
   const text = read.data?.pages.map((p) => p.text ?? '').join('') ?? '';
@@ -320,8 +328,9 @@ function ActivityDetail({ item, onBrief, onClose }: { item: Activity; onBrief: (
         />
       </div>
       {(source.image ? image.isPending : read.isPending) && <Text><Spinner label={t('review.reading')} /> {t('review.readingText')}</Text>}
-      {error && <ErrBar message={errorText(error)} onRetry={() => void (source.image ? image.refetch() : read.refetch())} />}
-      {source.image ? (
+      {error &&
+        (error instanceof Gone ? <ErrBar message={error.message} /> : <ErrBar message={errorText(error)} onRetry={() => void (source.image ? image.refetch() : read.refetch())} />)}
+      {(source.image ? image.isError : read.isError && !read.isFetchNextPageError) ? null : source.image ? (
         image.data && <img className={detail.image} src={image.data} alt={t('review.imageAlt')} />
       ) : event ? (
         <>

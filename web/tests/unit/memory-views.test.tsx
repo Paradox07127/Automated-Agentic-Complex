@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import type { MemoryTaskResponse } from '../../src/bridge/agentd-routes.generated';
+import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
 import { MemoryPage } from '../../src/pages/memory/Page';
@@ -173,5 +174,128 @@ describe('记忆页', () => {
     fireEvent.click(undo);
     expect(await screen.findByText('操作已提交，无法撤销')).toBeTruthy();
     expect(screen.queryByText('已撤销，条目已恢复至待处理列表')).toBeNull();
+  });
+});
+
+describe('记忆页 › 回顾 reads', () => {
+  const WORK = `work-${'a'.repeat(32)}`;
+  const SHOT = `obs-${'b'.repeat(32)}`;
+  const at = Math.floor(Date.parse('2026-12-20T10:00:00') / 1000);
+  const workItem = { id: WORK, at, origin: 'work_event', metadata: { title: '修复构建' }, excerpt: '' };
+  const event = JSON.stringify({ summary: '构建修好了', evidence: [{ observation_id: SHOT, image: true }] });
+  type Reply = { status: number; body: unknown; error?: { code: string } };
+  /** Serves `/observation/sources*` from `routes` (path prefix → reply), the rest from the mock agentd; returns the paths read. */
+  function serve(routes: Array<[string, () => Reply]>) {
+    const bridge = getBridge();
+    const read = bridge.agentd.request.bind(bridge.agentd);
+    const paths: string[] = [];
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: 'GET', path: string, body?: unknown) => {
+      if (!path.startsWith('/observation/sources')) return read(method, path, body);
+      paths.push(path);
+      const hit = routes.find(([prefix]) => path.startsWith(prefix));
+      return Promise.resolve(hit ? hit[1]() : { status: 404, body: { error: 'not_found' }, error: { code: 'not_found' } });
+    }) as typeof bridge.agentd.request);
+    return paths;
+  }
+  const detail = () => screen.findByRole('complementary', { name: '活动记录详情' }, { timeout: 3000 });
+
+  it('a JPEG screenshot behind a piece of evidence opens as a JPEG', async () => {
+    serve([
+      [`/observation/sources/${SHOT}/image`, () => ({ status: 200, body: { content: [{ mimeType: 'image/jpeg', data: '/9j/AAAA' }] } })],
+      [`/observation/sources/${WORK}`, () => ({ status: 200, body: { text: event, next_offset: null } })],
+      ['/observation/sources?', () => ({ status: 200, body: { items: [workItem], next_cursor: null } })],
+    ]);
+    mount('&view=activity');
+    const box = await detail();
+    fireEvent.click(await within(box).findByRole('button', { name: /^查看证据 1/ }));
+    const img = (await within(box).findByRole('img', {}, { timeout: 3000 })) as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('data:image/jpeg;base64,/9j/AAAA');
+  });
+
+  it('a screen keyframe record opens its screenshot and is named as one', async () => {
+    const paths = serve([
+      [`/observation/sources/${SHOT}/image`, () => ({ status: 200, body: { content: [{ mimeType: 'image/jpeg', data: '/9j/AAAA' }] } })],
+      ['/observation/sources?', () => ({ status: 200, body: { items: [{ id: SHOT, at, origin: 'screen_keyframe', metadata: {}, excerpt: '' }], next_cursor: null } })],
+    ]);
+    mount('&view=activity');
+    const box = await detail();
+    expect(await within(box).findByRole('img', {}, { timeout: 3000 })).toBeTruthy();
+    expect(paths).toContain(`/observation/sources/${SHOT}/image`);
+    expect(within(box).getAllByText('屏幕截图').length).toBeGreaterThan(0);
+  });
+
+  it('an expired source says so in the detail and offers no retry', async () => {
+    serve([
+      [`/observation/sources/${WORK}`, () => ({ status: 200, body: { error: { code: 'source_unavailable' } } })],
+      ['/observation/sources?', () => ({ status: 200, body: { items: [workItem], next_cursor: null } })],
+    ]);
+    mount('&view=activity');
+    const box = await detail();
+    expect(await within(box).findByText('该来源已过期、已被排除或无读取权限', {}, { timeout: 3000 })).toBeTruthy();
+    expect(within(box).queryByRole('button', { name: /重试/ })).toBeNull();
+  });
+
+  it('a source that fails on a re-read no longer shows its old text under the error', async () => {
+    let gone = false;
+    const raw = { id: SHOT, at, origin: 'browser', metadata: { title: '构建日志' }, excerpt: '旧的原文' };
+    serve([
+      [`/observation/sources/${SHOT}`, () => ({ status: 200, body: gone ? { error: { code: 'source_unavailable' } } : { text: '旧的原文', next_offset: null } })],
+      ['/observation/sources?', () => ({ status: 200, body: { items: [raw], next_cursor: null } })],
+    ]);
+    const qc = mount('&view=activity');
+    const box = await detail();
+    await within(box).findByText('旧的原文', { selector: 'pre' }, { timeout: 3000 });
+    gone = true;
+    await act(() => qc.invalidateQueries({ queryKey: ['memory', 'activity'] }));
+    await within(box).findByText('该来源已过期、已被排除或无读取权限');
+    expect(within(box).queryByText('旧的原文', { selector: 'pre' })).toBeNull();
+  });
+
+  it('a failed 加载更早记录 keeps the records already shown and says it failed below them', async () => {
+    serve([
+      [`/observation/sources/${WORK}`, () => ({ status: 200, body: { text: event, next_offset: null } })],
+      ['/observation/sources?', () => ({ status: 200, body: { items: [workItem], next_cursor: 'c2' } })],
+    ]);
+    const bridge = getBridge();
+    const served = vi.mocked(bridge.agentd.request).getMockImplementation()!;
+    vi.mocked(bridge.agentd.request).mockImplementation(((method: 'GET', path: string, body?: unknown) =>
+      path.includes('cursor=c2') ? Promise.resolve({ status: 500, body: { error: 'internal' }, error: { code: 'internal' } }) : served(method, path, body)) as typeof bridge.agentd.request);
+    mount('&view=activity');
+    fireEvent.click(await screen.findByRole('button', { name: '加载更早记录' }, { timeout: 3000 }));
+    expect(await screen.findByText(/^未能读取记录：/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /修复构建/ })).toBeTruthy();
+  });
+
+  it('a failed 刷新 of an empty list says it failed instead of claiming nothing was sorted', async () => {
+    let down = false;
+    serve([['/observation/sources?', () => (down ? { status: 500, body: { error: 'internal' }, error: { code: 'internal' } } : { status: 200, body: { items: [], next_cursor: null } })]]);
+    mount('&view=activity');
+    await screen.findByText('尚未整理出工作片段', {}, { timeout: 3000 });
+    down = true;
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+    expect(await screen.findByText(/^未能读取记录：/)).toBeTruthy();
+    expect(screen.queryByText('尚未整理出工作片段')).toBeNull();
+  });
+
+  it('a finished screen analysis re-reads the list, not the screenshot open in the detail', async () => {
+    const paths = serve([
+      [`/observation/sources/${SHOT}/image`, () => ({ status: 200, body: { content: [{ mimeType: 'image/png', data: 'iVBORw0K' }] } })],
+      [`/observation/sources/${WORK}`, () => ({ status: 200, body: { text: event, next_offset: null } })],
+      ['/observation/sources?', () => ({ status: 200, body: { items: [workItem], next_cursor: null } })],
+    ]);
+    const feeds: Array<(e: StreamEvent) => void> = [];
+    vi.spyOn(getBridge().feed, 'subscribe').mockImplementation((on) => {
+      feeds.push(on);
+      return () => {};
+    });
+    mount('&view=activity');
+    const box = await detail();
+    fireEvent.click(await within(box).findByRole('button', { name: /^查看证据 1/ }));
+    await within(box).findByRole('img', {}, { timeout: 3000 });
+    const lists = () => paths.filter((p) => p.startsWith('/observation/sources?')).length;
+    const before = lists();
+    act(() => feeds.forEach((on) => on({ event: 'observation', data: JSON.stringify({ analysis_id: 'a1' }) } as StreamEvent)));
+    await waitFor(() => expect(lists()).toBeGreaterThan(before));
+    expect(paths.filter((p) => p.endsWith('/image'))).toHaveLength(1);
   });
 });

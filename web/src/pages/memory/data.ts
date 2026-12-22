@@ -49,11 +49,11 @@ export function useLastConsolidation(enabled: boolean) {
     enabled,
   });
   const last = (runs.data?.runs ?? []).find(isExtract);
-  return { lastAt: last ? (last.finished_at ?? last.started_at) * 1000 : null, capped: runs.data?.paused === 'usage_cap', pending: runs.isPending };
+  return { lastAt: last ? (last.finished_at ?? last.started_at) * 1000 : null, capped: runs.data?.paused === 'usage_cap', pending: runs.isPending, error: runs.error };
 }
 
 /** What a fact or candidate was read from: a chat line (agent_run ref) or an activity episode. */
-export type Evidence = Seen & ({ k: 'chat' } | { k: 'obs'; /** The episode's day, `YYYY-MM-DD`. */ date: string });
+export type Evidence = Seen & ({ k: 'chat' } | { k: 'obs'; /** The episode's day, `YYYY-MM-DD`. */ date: string; /** `id@YYYY-MM-DD`, the brief's `ep`. */ ep: string });
 interface Seen {
   when: string;
   /** The episode's title; null for a chat line or an episode no longer listed. */
@@ -65,9 +65,12 @@ interface Seen {
 const RUN_REF = /^(?:agent_run|role_run):(.+)$/;
 const EPISODE_REF = /^episode:(\d+)@(\d{4}-\d{2}-\d{2})$/;
 
-/** The fact's latest evidence ref, read through `/memory/runs/{id}` or `/episodes?date=`; null when it has none (added by hand). */
+/**
+ * The fact's latest episode ref, else its latest evidence ref, read through `/memory/runs/{id}` or `/episodes?date=`;
+ * null when it has none (added by hand). A background run cites the episodes it read and then itself (memory_pipeline.py).
+ */
 export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pending: boolean; error: boolean } {
-  const ref = f.evidence.at(-1) ?? '';
+  const ref = f.evidence.findLast((r) => EPISODE_REF.test(r)) ?? f.evidence.at(-1) ?? '';
   const run = RUN_REF.exec(ref)?.[1] ?? null;
   const ep = EPISODE_REF.exec(ref);
   const runQ = useQuery({ queryKey: runKey(run ?? ''), queryFn: () => readRun(run ?? ''), enabled: run != null, staleTime: Infinity });
@@ -84,7 +87,7 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
     const day = e ? dayText(e.start, now) : i18next.t('memory:day.date', { month: m, day: d });
     const span = e ? `${formatClock(e.start)}${e.end != null ? `–${formatClock(e.end)}` : ''}` : '';
     return {
-      ev: { k: 'obs', date: ep[2]!, when: `${day}${span ? ` ${span}` : ''}`, title: e?.title ?? null, quote: e?.apps.length ? e.apps.join(' │ ') : null },
+      ev: { k: 'obs', date: ep[2]!, ep: `${ep[1]}@${ep[2]}`, when: `${day}${span ? ` ${span}` : ''}`, title: e?.title ?? null, quote: e?.apps.length ? e.apps.join(' │ ') : null },
       pending: epQ.isPending,
       error: epQ.isError,
     };
