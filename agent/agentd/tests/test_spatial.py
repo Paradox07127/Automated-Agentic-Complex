@@ -1205,6 +1205,26 @@ class LocalMotionsTest(SpatialCase):
             self.run_clock(4)  # control: the loop after the entrance is kept
             self.assertGreater(write.call_count, 0)
 
+    def test_a_kept_file_that_failed_to_save_is_written_at_the_next_base_even_when_nothing_changed(self):
+        path = Path(self.root) / "spatial.json"
+        # an older package's loop: not taken up, and the file keeps naming it while the save fails
+        stale = {"pack": "older-pack", "clip": "base_loop", "until_ms": int((self.now + 3600) * 1000)}
+        path.write_text(json.dumps({"revision": 0, "level": "normal", "base": stale}), encoding="utf-8")
+        self.start()
+        calls, write = [], spatial.atomic_write_json
+
+        def failing_once(*args):
+            calls.append(args)
+            if len(calls) == 1:
+                raise OSError("disk full")
+            return write(*args)
+        with unittest.mock.patch.object(spatial, "atomic_write_json", failing_once):
+            self.spatial.keep(path)
+            self.run_clock(spatial.MOTION_WAKE)
+            self.assertEqual(self.performs()[0]["clip"], {"id": "wave"})
+        self.assertEqual(len(calls), 2)
+        self.assertIsNone(json.loads(path.read_text(encoding="utf-8"))["base"])
+
     def run_expiring(self, seconds, **over):
         """run_clock, with the renderer's expired receipts and a poll each second."""
         for _ in range(round(seconds)):
@@ -1332,9 +1352,35 @@ class LocalMotionsTest(SpatialCase):
         for intent, state in (("think", "thinking"), ("work", "working"), ("think", "thinking")):
             self.spatial.motion_intent({"intent": intent, "state": state, "activity": None, "mood": None,
                                         "display_session": "claude:A"}, False)
-        self.assertEqual([(item["intent"], item["state"]) for _, item in self.spatial._intents],
+        self.assertEqual([(item["intent"], item["state"]) for _, item in self.spatial._hidden_intent],
                          [("think", "thinking")])
+        self.assertNotIn("intent", [item["kind"] for _, item in self.spatial._intents])
         self.assertNotIn("motion.intent", [e["kind"] for e in written])
+
+    def test_an_intent_that_comes_while_she_hides_takes_no_queued_input_s_turn(self):
+        self.start(enter=False)
+        intent = {"intent": "think", "state": "thinking", "activity": None, "mood": None, "display_session": "claude:A"}
+        self.spatial.motion_intent(intent, False)
+        quiet_at = self.now + 5
+        self.spatial._intents.append((quiet_at, {"kind": "quiet"}))
+        taken, due, give = [], self.spatial._due, self.spatial._input
+
+        def racing(at):  # the registry hands on a newer intent as she hides, between _advance's look and its pop
+            answer = due(at)
+            if answer and not taken:
+                self.spatial.avatar_visible = lambda: False
+                self.spatial.motion_intent({**intent, "intent": "work", "state": "working"}, False)
+                self.spatial.avatar_visible = lambda: True
+            return answer
+
+        def give_logged(item, source):
+            taken.append((item["kind"], item.get("intent"), self.spatial._motion_at))
+            give(item, source)
+        with unittest.mock.patch.object(self.spatial, "_due", racing), \
+                unittest.mock.patch.object(self.spatial, "_input", give_logged):
+            self.run_clock(6)
+        self.assertEqual([t[:2] for t in taken], [("intent", "think"), ("intent", "work"), ("quiet", None)])
+        self.assertGreaterEqual(taken[-1][2], quiet_at)
 
     def test_reactions_play_on_her_whole_body_while_she_stands_and_on_her_upper_body_while_she_sits(self):
         self.start(enter=False)
@@ -1702,6 +1748,36 @@ class HandoverTest(SpatialCase):
                     self.step(1)
                 self.assertEqual(heard, [("rejected", "expired")])
                 self.assertNotIn(action["behavior_id"], [m["behavior_id"] for m in self.sent])
+
+    def test_a_deferred_perform_of_an_older_turn_ends_stale_at_the_next_poll_while_her_walk_runs_on(self):
+        for moved in (True, False):
+            with self.subTest(moved=moved):
+                self.setUp()
+                walk = self.walking()
+                heard, action = [], {**perform(self.generation), "asked": True}
+                action["receipt"] = lambda phase, reason: heard.append((phase, reason))
+                self.assertEqual(self.spatial.offer(action), (True, None))
+                if moved:
+                    self.generation += 1
+                self.step(1)
+                self.assertIn(walk["behavior_id"], self.spatial.active)
+                self.assertEqual(heard, [("rejected", "stale")] if moved else [])
+                self.assertEqual(bool(self.spatial._deferred), not moved)
+
+    def test_a_deferred_perform_whose_path_no_longer_fits_where_her_walk_ended_is_rejected(self):
+        for fits in (False, True):
+            with self.subTest(fits=fits):
+                self.setUp()
+                walk = self.walking()
+                heard, action, where = [], perform(self.generation), [True]
+                action["receipt"] = lambda phase, reason: heard.append((phase, reason))
+                action["fits"] = lambda: where[0]
+                self.assertEqual(self.spatial.offer(action), (True, None))
+                where[0] = fits  # her walk took her elsewhere on the stage
+                self.receipt(walk["behavior_id"], "completed")
+                self.step(1)
+                self.assertEqual([h for h in heard if h[0] == "rejected"], [] if fits else [("rejected", "stage")])
+                self.assertEqual(action["behavior_id"] in [m["behavior_id"] for m in self.sent], fits)
 
     def test_a_perform_counts_its_length_from_the_running_receipt_else_the_watchdog(self):
         action = perform(self.generation)

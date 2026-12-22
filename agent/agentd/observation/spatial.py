@@ -232,6 +232,7 @@ class Spatial:
         self._stage_revision = 0  # C1 snapshot stage.revision: stage.* events seen, over restarts once kept
         self._kept = None  # the state-dir file keep() names; None keeps nothing over a restart
         self._kept_base = None  # {pack, clip, until_ms}: the base loop the renderer plays until until_ms, or None
+        self._unsaved = False  # the last write of the kept file failed: the next base rewrites it, changed or not
         self.clock, self.trace_id = clock, trace_id
         self.director = Director(self, rng or random.Random(), routine, state, interaction)
         self.trace_epoch = trace_epoch
@@ -255,6 +256,8 @@ class Spatial:
         self._motion_at = None  # clock time the chooser's frames have reached; None starts them at the next step
         # (clock time, chooser input) of the registry's intents, the quiet stage's and the Director's activity, in order
         self._intents = deque()
+        # the newest registry intent that came while she was hidden, until _advance queues it in place of older ones
+        self._hidden_intent = deque(maxlen=1)
         self._chosen = []  # (choice, source, input kind, blend_s) the chooser made and Spatial has not proposed
         self._base_id = None  # behavior id of the chosen perform on the base layer
         self._base_since = 0.0  # the chooser's t_s when that perform started
@@ -412,12 +415,13 @@ class Spatial:
 
     def _flush_deferred(self, s, now):
         """Under the lock: the offers deferred go out in their order, each once no committed record holds it off and she
-        stands from the seat she leaves for it, its lifetime counted from now; one that waited too long or that is refused
-        then is rejected (_reject_deferred), one she stands up for as soon as that or a new turn comes."""
+        stands from the seat she leaves for it, its lifetime counted from now; one that waited too long or whose turn is
+        over is rejected (_reject_deferred) as soon as that comes, one whose fits() says its path leaves the stage from
+        where she stands now or that is refused once it may go out then."""
         while self._deferred:
             deferred, since, seat, until = self._deferred[0]
             expired = now * 1000 >= until
-            stale = seat is not None and deferred["turn_generation"] != self.generation()
+            stale = "turn_generation" in deferred and deferred["turn_generation"] != self.generation()
             if seat is not None and not (stale or expired or seat.get("leaving")):
                 # her sit may have been renewed or have ended since
                 seat = self.director.leavable(later=True)
@@ -425,12 +429,15 @@ class Spatial:
                 if seat is not None:
                     self._leave(seat)
                     return
-            if not stale and not (expired and seat is not None):
+            if not stale and not expired:
                 if seat is not None and (seat["phase"] not in c1.ENDED or self.posture() != "stand") or self._held_off(deferred):
                     return
             del self._deferred[0]
             if stale or expired:
                 self._reject_deferred(deferred, "expired" if expired else "stale")
+                continue
+            if "fits" in deferred and not deferred["fits"]():  # a walk it waited for may have moved her
+                self._reject_deferred(deferred, "stage")
                 continue
             deferred["expires_at_ms"] += round((now - since) * 1000)
             admitted, reason, _ = self._send(deferred, s, now)
@@ -903,7 +910,8 @@ class Spatial:
     def offer(self, spec):
         """A proposal from outside the poll (the Performer's perform, avatar_move's walk), admitted and sent as Spatial's own; spec's
         behavior_id, turn_generation, expires_at_ms and payload stay; spec's receipt(phase, reason), when it has one, hears
-        each receipt of it under the lock. Returns admit's answer; a perform, or a walk the user asked for (`asked`),
+        each receipt of it under the lock; spec's fits(), when it has one, whether its path keeps to the stage from where
+        she stands, asked again before a deferred one goes out. Returns admit's answer; a perform, or a walk the user asked for (`asked`),
         refused busy while a committed record (_committed) holds it off is taken: it waits for that record (poll) and goes
         out then, once. What the user asked for that only her seat keeps back is taken too when she can leave it: she
         stands up first. Of what waits, _defer says what a newer one replaces.
@@ -1053,6 +1061,7 @@ class Spatial:
             self.window_scene.reset()
             self._came_free()
             self._intents.clear()
+            self._hidden_intent.clear()
             self._clauses.clear()
             self._standing, self._body_posture = True, "stand"
             self._reactions, self._prefs = reactions, None
@@ -1139,7 +1148,9 @@ class Spatial:
         try:
             atomic_write_json(self._kept, {"revision": self._stage_revision, "level": self.stage(),
                                            "base": self._kept_base})
+            self._unsaved = False
         except OSError as e:
+            self._unsaved = True
             LOG.warning("spatial state not saved: %s", type(e).__name__)
 
     def set_motion_prefs(self, switches, overrides):
@@ -1201,13 +1212,7 @@ class Spatial:
         if withheld:
             item.update(intent="idle", state=None)
         if not self.avatar_visible():  # hidden: only the newest waits for her show, untraced and without a wake
-            for queued in list(self._intents):  # the motion thread pops this queue without this caller's lock
-                if queued[1]["kind"] == "intent":
-                    try:
-                        self._intents.remove(queued)
-                    except ValueError:  # it took the entry meanwhile
-                        pass
-            self._intents.append((self.clock(), item))
+            self._hidden_intent.append((self.clock(), item))  # the motion thread pops _intents under a lock this lacks
             return
         self._trace_input("motion.intent", {k: v for k, v in item.items() if k != "kind"})
         self._intents.append((self.clock(), item))
@@ -1633,6 +1638,11 @@ class Spatial:
         the bridge clip the chooser plays has handed over and the clip it handed over to has blended in, as cutting it
         would leave a blend in its place; the quiet stage's, which would clear her welcome, once her return is over. A
         frame draws nothing admit would hold back (_gate)."""
+        if self._hidden_intent:  # motion_intent, without the lock, only appends: the places read here hold
+            at, item = self._hidden_intent.popleft()
+            for queued in [q for q in list(self._intents) if q[1]["kind"] == "intent" and q[0] <= at]:
+                self._intents.remove(queued)
+            self._intents.insert(sum(q[0] <= at for q in list(self._intents)), (at, item))
         # A new chooser's or a shown one's frames start here, as after the wall clock stepped back.
         if self._motion_at is None or now < self._motion_at:
             self._motion_at = now
@@ -1867,7 +1877,7 @@ class Spatial:
         kept = {"pack": self.chooser.pack.id, "clip": spec["clip"]["id"],
                 "until_ms": min(record["behavior"]["expires_at_ms"], int((now + spec["ttl_s"]) * 1000))} \
             if spec.get("loop") else None
-        if kept != self._kept_base:
+        if kept != self._kept_base or self._unsaved:
             self._kept_base = kept
             self._save()
 
