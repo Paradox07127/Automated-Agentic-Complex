@@ -37,7 +37,8 @@ export function useActionTransport(toast: Toast) {
       (e: unknown) => {
         setSeek(null);
         const code = (e as { code?: string } | null)?.code;
-        if (code !== 'not_playing') toast(t(`character.transport.failed.${op}`, { reason: t(code === 'busy' ? 'character.transport.dragging' : 'character.rendererNoResponse') }), { severity: 'danger' });
+        const reason = code === 'busy' ? 'character.transport.dragging' : code === 'not_implemented' ? 'character.notSupported' : 'character.rendererNoResponse';
+        if (code !== 'not_playing') toast(t(`character.transport.failed.${op}`, { reason: t(reason) }), { severity: 'danger' });
       },
     );
   };

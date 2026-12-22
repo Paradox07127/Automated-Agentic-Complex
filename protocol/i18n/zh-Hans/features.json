@@ -301,7 +301,6 @@
       "dispatch_failed": "委派的任务未完成",
       "task_verified": "任务已通过验证",
       "task_failed": "任务执行失败",
-      "session_error": "对话发生异常",
       "user_spoke": "与你对话",
       "feedback_useful": "已标记为有用",
       "short_walk": "短距离走动",
@@ -314,7 +313,6 @@
       "dispatch_failed": "派发失败",
       "task_verified": "检查通过",
       "task_failed": "任务出错",
-      "session_error": "会话出错",
       "user_spoke": "对话",
       "feedback_useful": "反馈有用",
       "short_walk": "走动",
@@ -331,7 +329,9 @@
       "relax": "放松",
       "think": "思考中",
       "wait": "等待中",
-      "sleep": "休眠"
+      "sleep": "休眠",
+      "fly": "空中施术",
+      "guard": "戒备中"
     },
     "state": {
       "energy": {
@@ -413,7 +413,8 @@
       "linked_motion": "存在关联的动作衔接或其他动作行引用，无法删除",
       "outside_package": "角色包包含指向包外的路径，出于安全限制未予修改",
       "bad_zip": "压缩包无法读取或存在路径安全风险",
-      "scan_gone": "识别结果已失效，请重新导入"
+      "scan_gone": "识别结果已失效，请重新导入",
+      "unsupported_character": "当前角色只有文字，没有身体，不能使用动作；请切换到有身体的角色后再试"
     },
     "mmdIgnored": {
       "not_motion": "非动作或音频文件",

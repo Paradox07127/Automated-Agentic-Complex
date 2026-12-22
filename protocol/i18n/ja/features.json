@@ -301,7 +301,6 @@
       "dispatch_failed": "依頼タスク未完了",
       "task_verified": "タスクが検証を通過",
       "task_failed": "タスクの実行に失敗",
-      "session_error": "会話で問題が発生",
       "user_spoke": "あなたと会話",
       "feedback_useful": "あなたが「役立った」と評価",
       "short_walk": "少し歩いた",
@@ -314,7 +313,6 @@
       "dispatch_failed": "依頼失敗",
       "task_verified": "チェック通過",
       "task_failed": "タスク失敗",
-      "session_error": "会話エラー",
       "user_spoke": "会話",
       "feedback_useful": "役立った",
       "short_walk": "歩く",
@@ -331,7 +329,9 @@
       "relax": "リラックス",
       "think": "思考中",
       "wait": "待機中",
-      "sleep": "休眠"
+      "sleep": "休眠",
+      "fly": "空中でアーツを発動",
+      "guard": "警戒中"
     },
     "state": {
       "energy": {
@@ -413,7 +413,8 @@
       "linked_motion": "関連するモーションのつなぎや参照があるため削除できません",
       "outside_package": "オペレーターパックにパック外を指すパスがあるため、安全のため変更しませんでした",
       "bad_zip": "アーカイブを読み込めないか、パスに安全上の問題があります",
-      "scan_gone": "認識結果が無効になりました。もう一度インポートしてください"
+      "scan_gone": "認識結果が無効になりました。もう一度インポートしてください",
+      "unsupported_character": "このオペレーターはテキストのみで体がないため、モーションを使えません。体のあるオペレーターに切り替えてからもう一度お試しください"
     },
     "mmdIgnored": {
       "not_motion": "モーションでも音声でもないファイル",

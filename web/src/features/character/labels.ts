@@ -5,7 +5,7 @@ import { labelTable } from '../labelTable';
 
 /** character_state.py DOING: the raw activity key in words. */
 const DOING: Record<string, string> = labelTable(
-  ['sit', 'observe', 'idle', 'short_walk', 'hold_window_edge', 'climb_window_top', 'relax', 'think', 'wait', 'sleep'] as const,
+  ['sit', 'observe', 'idle', 'short_walk', 'hold_window_edge', 'climb_window_top', 'relax', 'think', 'wait', 'sleep', 'fly', 'guard'] as const,
   (id) => i18next.t(`features:character.doing.${id}`),
 );
 
@@ -43,7 +43,7 @@ const MOTION_IMPORT_REASON: Record<string, string> = labelTable(
   [
     'too_many_actions', 'too_many_media', 'bad_vmd', 'too_long', 'missing_bones', 'busy', 'validate_failed', 'unsupported_format', 'bad_source',
     'no_animation', 'unmapped_skeleton', 'already_imported', 'travels', 'unknown_action', 'not_imported', 'bad_title', 'linked_motion', 'outside_package',
-    'bad_zip', 'scan_gone',
+    'bad_zip', 'scan_gone', 'unsupported_character',
   ] as const,
   (id) => i18next.t(`features:character.motionImport.${id}`),
 );

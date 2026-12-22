@@ -45,6 +45,7 @@ export function useMmdSync(canAvatar: boolean): MmdSyncState {
     if (!canAvatar) return;
     let running = false;
     let pushed = false;
+    let live = true;
     const apply = (s: MmdSyncState) => {
       if (running && !s.running) {
         void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
@@ -55,11 +56,15 @@ export function useMmdSync(canAvatar: boolean): MmdSyncState {
     };
     getBridge()
       .mmd.syncState()
-      .then((s) => !pushed && apply(s));
-    return getBridge().mmd.onSync((s) => {
+      .then((s) => live && !pushed && apply(s), () => {});
+    const off = getBridge().mmd.onSync((s) => {
       pushed = true;
       apply(s);
     });
+    return () => {
+      live = false;
+      off();
+    };
   }, [canAvatar, qc]);
   return sync;
 }

@@ -304,7 +304,6 @@
       "dispatch_failed": "Task didn’t finish",
       "task_verified": "Task verified",
       "task_failed": "A task failed",
-      "session_error": "Chat error",
       "user_spoke": "Chatted with you",
       "feedback_useful": "You marked something useful",
       "short_walk": "Took a short walk",
@@ -317,7 +316,6 @@
       "dispatch_failed": "Assign failed",
       "task_verified": "Check passed",
       "task_failed": "Task error",
-      "session_error": "Chat error",
       "user_spoke": "Chat",
       "feedback_useful": "Useful",
       "short_walk": "Walk",
@@ -334,7 +332,9 @@
       "relax": "Relaxing",
       "think": "Thinking",
       "wait": "Waiting",
-      "sleep": "Resting"
+      "sleep": "Resting",
+      "fly": "Casting arts mid-air",
+      "guard": "On guard"
     },
     "state": {
       "energy": {
@@ -416,7 +416,8 @@
       "linked_motion": "Other motions link to or reference this one; it can’t be deleted",
       "outside_package": "The Operator Pack points outside itself; left unchanged for safety",
       "bad_zip": "The archive can’t be read or has unsafe paths",
-      "scan_gone": "The scan result expired; import again"
+      "scan_gone": "The scan result expired; import again",
+      "unsupported_character": "This Operator is text-only and has no body, so it can’t use motions. Switch to an Operator with a body and try again"
     },
     "mmdIgnored": {
       "not_motion": "Not a motion or audio file",

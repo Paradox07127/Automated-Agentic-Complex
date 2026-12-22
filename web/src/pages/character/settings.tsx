@@ -4,14 +4,13 @@ import { useEffect, type ReactNode } from 'react';
 import { getBridge, type SettingValue } from '../../bridge';
 import { saveRefused } from '../../bridge/settings';
 import { bridgeFailure } from '../../domain/errorText';
+import { CHAR_SETTINGS_KEY as KEY } from '../../features/character/usePreview';
 import i18next from '../../i18n';
 import type { ToastOptions } from '../../shell/toast';
 import { Select, Switch } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import { loadNative, type Native, type SchemaRow } from '../settings/native';
 import { SettleSlider } from '../settings/SettleSlider';
-
-const KEY = ['character', 'settings'];
 
 /** Why settings.read failed, for the 读取设置失败 bars. */
 export const readFail = (e: unknown): string => {
