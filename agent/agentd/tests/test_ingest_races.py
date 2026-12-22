@@ -2,6 +2,7 @@ from pathlib import Path
 import sys
 import threading
 import time
+import types
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -108,6 +109,21 @@ class IngestRacesTest(test_server.FeedServerCase):
         session = {"source": "claude", "session_id": "A", "cwd": "/w", "origin": None}
         self.assertFalse(self.server._signals_allowed({**session, "title": "my bank"}))
         self.assertTrue(self.server._signals_allowed({**session, "title": "notes"}))
+
+    def test_a_logged_session_hidden_by_its_title_reaches_no_signal_or_thought(self):
+        self.server.share_agent_sessions = True
+        self.server.attention.blacklist.add("title_patterns", "bank")
+        seen = []
+        self.server.signals = types.SimpleNamespace(
+            on_transition=lambda was, row, event: seen.append(("signal", event.session_id)) and False,
+            on_hook=lambda event, body: None)
+        self.server.thoughts = types.SimpleNamespace(notice=lambda reason, detail: seen.append(("thought", detail["session_id"])))
+        self.assertTrue(self.log("UserPromptSubmit", session="A", prompt="my bank login"))
+        self.assertIn("A", [s.session_id for s in self.server.registry.sessions.values()])
+        self.assertEqual(seen, [])
+        self.assertTrue(self.log("UserPromptSubmit", session="B", prompt="notes"))
+        display = next(s.display_id for s in self.server.registry.sessions.values() if s.session_id == "B")
+        self.assertEqual(seen, [("signal", "B"), ("thought", display)])
 
 
 class SessionReactionTest(test_server.FeedServerCase):

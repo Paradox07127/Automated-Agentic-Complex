@@ -15,11 +15,11 @@ FOCUS_ENDS = {"done": "session_done", "error": "session_error"}  # focus session
 
 
 class IngestMixin:
-    def ingest(self, event, retire=None):
+    def ingest(self, event, retire=None, hidden=False):
         """registry.ingest of a hook event; the focus session turning done or error is an event of her state and her react;
         a session turning done or error without becoming the focus intent is a session_reaction on /events;
         any session the registry records done fires the reminders waiting for it; a session starting a turn, ending one
-        or waiting on the user is a trigger of her thoughts."""
+        or waiting on the user is a trigger of her thoughts, unless hidden, a session the blacklist hides by its title."""
         registry = self.registry
         with registry.cv:  # the intents after seq are this event's: the focus it moved to, if it moved
             if registry.superseded(event):
@@ -63,7 +63,7 @@ class IngestMixin:
                 self.behavior.event(kind)
         signals = self.signals
         # The coding-session consent, pause and blacklist hold both a signal and a thought naming the session.
-        allowed = self._signals_allowed(event.to_dict())
+        allowed = not hidden and self._signals_allowed(event.to_dict())
         handled = signals is not None and allowed and signals.on_transition(was, row, event)
         if turned and allowed and not handled and self.thoughts is not None:
             self.thoughts.notice(turned, {"session_id": after.display_id, "state": after.state})
@@ -94,7 +94,7 @@ class IngestMixin:
         hidden = logged and self._log_hidden(event, named, prompt)
         if not hidden:
             self.record_agent_event(event, body)
-        self.ingest(event, retire=self.retire_cards)
+        self.ingest(event, retire=self.retire_cards, hidden=hidden)
         if logged and not hidden:
             self._log_title(event, named, prompt, titled)
         return True
