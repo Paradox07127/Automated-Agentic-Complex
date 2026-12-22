@@ -350,6 +350,38 @@ class ScheduleTests(unittest.TestCase):
         self.server._schedules_due(None)
         self.server.claim_line.assert_called_once()
 
+    def test_a_result_is_told_once_and_a_told_one_is_looked_up_once_per_process(self):
+        store = self.store()
+        item = store.add('日报', '总结', DAILY, enabled=True)
+        for n in range(3):
+            store.submitted(store.run_now(item['schedule_id']), f'job-{n}')
+        get = self.controller.jobs.store.get
+        get.side_effect = lambda job_id, private: {'job_id': job_id, 'run_id': 'bg-' + job_id, 'state': 'succeeded',
+            'result': {'reply': '总结结果'}, 'payload': {'character_id': self.server.character}}
+        deliveries = self.controller.deliveries = self.deliveries()
+        deliveries.produce.side_effect = lambda run_id: {'delivery_id': 'delivery-' + run_id, 'redacted': run_id == 'bg-job-1',
+                                                         'summary': '总结结果'}
+        deliveries.told('delivery-bg-job-0')  # told by an earlier process
+        self.server._text_only = Mock(return_value=False)
+        self.server.claim_line.return_value = False  # held back: nothing is told in this process
+        self.server._schedules_due(None)
+        untold = next(run['run_id'] for run in store.jobs() if run['job_id'] == 'job-2')
+        self.assertEqual([c.args[0] for c in self.server.claim_line.call_args_list], ['schedule-report-' + untold])
+        get.reset_mock()
+        self.server._schedules_due(None)
+        # The told and the redacted run are not looked up again; the untold one still is.
+        self.assertEqual([c.args[0] for c in get.call_args_list], ['job-2'])
+        # After a restart the untold one is told, once; the told one is not told again.
+        self.server._reported_tasks.clear(); self.server._schedules = None; self.server._reports_marker = None
+        self.server.claim_line.reset_mock(return_value=True)
+        self.server.claim_line.side_effect = lambda *args, on_voiced, **kwargs: on_voiced() or True
+        self.server._schedules_due(None); self.server._schedules_due(None)
+        self.server.claim_line.assert_called_once()
+        self.assertEqual(self.server.claim_line.call_args.kwargs['resume_run_id'], 'bg-job-2')
+        self.server._reported_tasks.clear(); self.server._schedules = None
+        self.server._schedules_due(None)
+        self.server.claim_line.assert_called_once()
+
     def test_result_is_shown_not_said_in_quiet_hours(self):
         self.scheduled_result()
         self.server.gate.set_quiet(True, [[0, 12], [12, 0]])

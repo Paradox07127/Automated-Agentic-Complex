@@ -465,6 +465,65 @@ class SessionsTest(unittest.TestCase):
         second.add_line(second.sessions[session.session_id], "user", "第二问")
         self.assertEqual([l["seq"] for l in second.lines(session.session_id, 0)[0]], [1, 2, 3, 4])
 
+    def archive(self, manager, session, archived=True):
+        status, _ = manager.manage(session.session_id, {"expected_version": session.revision, "archived": archived})
+        return status
+
+    def reads(self, manager, session_id):
+        """What the page reads of a session's lines, from each cursor it can hold."""
+        return [manager.lines(session_id, after) for after in (-1, 0, 2, 9, 600)]
+
+    def test_an_archived_session_keeps_no_lines_in_memory_and_reads_them_unchanged(self):
+        path = Path(self.tmp.name) / "agentd.db"
+        first = self.stored_manager(path)
+        kept, archived = self.stored_session(first), self.stored_session(first)
+        for i in range(505):  # past LINES_KEPT: the oldest are trimmed in memory and in the store alike
+            first.add_line(archived, ("user", "agent", "tool")[i % 3], f"第 {i} 行")
+        first.add_line(kept, "user", "第一问")
+        before = {s.session_id: self.reads(first, s.session_id) for s in (kept, archived)}
+        self.assertEqual([l["seq"] for l in before[archived.session_id][1][0]][:2], [6, 7])
+        self.assertEqual(self.archive(first, archived), 200)
+        self.assertIsNone(archived.lines)
+        self.assertEqual(self.reads(first, archived.session_id), before[archived.session_id])
+        second = self.stored_manager(path)
+        self.assertIsNone(second.sessions[archived.session_id].lines)
+        self.assertEqual(len(second.sessions[kept.session_id].lines), 1)
+        for session_id, reads in before.items():
+            self.assertEqual(self.reads(second, session_id), reads)
+        restored = second.sessions[archived.session_id]
+        self.assertEqual(second.message(archived.session_id, "再问"), "archived")
+        self.assertEqual(self.archive(second, restored, archived=False), 200)
+        self.assertEqual(list(restored.lines), before[archived.session_id][1][0])
+        second.add_line(restored, "user", "再问")
+        lines, cursor = second.lines(archived.session_id, 505)
+        self.assertEqual(([(l["seq"], l["role"], l["text"]) for l in lines], cursor), ([(506, "user", "再问")], 506))
+
+    def test_a_line_that_arrives_while_archived_is_read_as_before(self):
+        path = Path(self.tmp.name) / "agentd.db"
+        first = self.stored_manager(path)
+        session = self.stored_session(first)
+        first.add_line(session, "user", "第一问")
+        session.busy = True  # its turn is running: it is not archived
+        self.assertEqual(self.archive(first, session), 409)
+        self.assertEqual([l["text"] for l in session.lines], ["第一问"])
+        session.busy = False
+        self.assertEqual(self.archive(first, session), 200)
+        first.add_line(session, "agent", "迟到的回答")  # the CLI it left running writes after the turn
+        expected = [(1, "user", "第一问"), (2, "agent", "迟到的回答")]
+        shown = lambda manager: [(l["seq"], l["role"], l["text"]) for l in manager.lines(session.session_id, 0)[0]]
+        self.assertEqual(shown(first), expected)
+        self.assertEqual(shown(self.stored_manager(path)), expected)
+        self.assertEqual(self.archive(first, session, archived=False), 200)
+        self.assertEqual(shown(first), expected)
+
+    def test_a_line_the_store_missed_keeps_an_archived_session_in_memory(self):
+        first = self.stored_manager(Path(self.tmp.name) / "agentd.db")
+        session = self.stored_session(first)
+        first.add_line(session, "user", "第一问")
+        session.lines.append({"seq": 2, "role": "agent", "text": "未存下", "ts": 0.0})  # its INSERT failed
+        self.assertEqual(self.archive(first, session), 200)
+        self.assertEqual([l["text"] for l in first.lines(session.session_id, 0)[0]], ["第一问", "未存下"])
+
     def test_clear_deletes_the_stored_sessions_and_lines(self):
         path = Path(self.tmp.name) / "agentd.db"
         manager = self.stored_manager(path)

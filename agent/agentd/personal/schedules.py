@@ -102,6 +102,7 @@ class Schedules:
         self._next = None  # next_due()'s answer until a write; None: not known
         self._offset = None  # the UTC offset the plans were last checked in; None: not since start
         self._zoned = None  # the clock time the time zone was last reread; None: not since start
+        self.settled = set()  # run_ids whose result was told or redacted, seen by this process
 
     def _changed(self):
         self.revision += 1

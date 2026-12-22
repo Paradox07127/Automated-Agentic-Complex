@@ -138,7 +138,7 @@ class OwnSession:
         self.session_id = f"own:{secrets.token_hex(6)}"
         self.target, self.cwd, self.mode = target, cwd, mode
         self.title = title_of(prompt)
-        self.lines, self.seq = deque(maxlen=LINES_KEPT), 0
+        self.lines, self.seq = deque(maxlen=LINES_KEPT), 0  # lines None: archived, read from the store
         self.state, self.last_line, self.text = "idle", None, ""
         self.started_at = self.updated_at = time.time()
         self.busy, self.backend, self.native_id = False, None, None
@@ -613,13 +613,36 @@ class SessionManager:
                     session.pinned, session.archived, session.revision = bool(metadata[0]), bool(metadata[1]), metadata[2]
                 if session.state in LIVE_STATES:
                     session.state = "error"
-                lines = store.execute("SELECT seq, role, text, ts FROM own_session_lines WHERE session_id = ?"
-                                      " ORDER BY seq DESC LIMIT ?", (session.session_id, LINES_KEPT)).fetchall()
-                session.lines.extend({"seq": seq, "role": role, "text": text, "ts": ts}
-                                     for seq, role, text, ts in reversed(lines))
-                if lines:
-                    session.seq = max(session.seq, lines[0][0])
+                if session.archived:
+                    session.lines = None
+                else:
+                    session.lines.extend(self._stored_lines(session.session_id))
+                top = store.execute("SELECT MAX(seq) FROM own_session_lines WHERE session_id = ?",
+                                    (session.session_id,)).fetchone()[0]
+                if top is not None:
+                    session.seq = max(session.seq, top)
                 self.sessions[session.session_id] = session
+        self._drop_computer_configs()
+
+    def _stored_lines(self, session_id):
+        """The stored lines, oldest first, as add_line keeps them in OwnSession.lines."""
+        rows = self.store.execute("SELECT seq, role, text, ts FROM own_session_lines WHERE session_id = ?"
+                                  " ORDER BY seq DESC LIMIT ?", (session_id, LINES_KEPT)).fetchall()
+        return [{"seq": seq, "role": role, "text": text, "ts": ts} for seq, role, text, ts in reversed(rows)]
+
+    def _computer_config(self, session_id):
+        name = hashlib.sha256(session_id.encode()).hexdigest()[:24]
+        return self.state_dir / f"own-computer-mcp-{name}.json"
+
+    def _drop_computer_configs(self):
+        """Deletes the --mcp-config file of every own session this manager no longer knows."""
+        kept = {self._computer_config(session_id) for session_id in self.sessions}
+        for path in self.state_dir.glob("own-computer-mcp-*.json"):
+            if path not in kept:
+                try:
+                    path.unlink()
+                except OSError as error:
+                    log.warning("own session MCP config %s not deleted: %s", path.name, error)
 
     def process_argv(self, session, argv):
         """Configure only this owned CLI process; never mutate the user's global MCP configuration."""
@@ -631,8 +654,7 @@ class SessionManager:
             table = "{command=" + json.dumps(config["command"]) + ",args=" + json.dumps(config["args"]) + \
                 ',default_tools_approval_mode="writes",startup_timeout_sec=10,tool_timeout_sec=210}'
             return [*argv, "-c", f"mcp_servers.{SERVER_NAME}={table}"]
-        name = hashlib.sha256(session.session_id.encode()).hexdigest()[:24]
-        path = self.state_dir / f"own-computer-mcp-{name}.json"
+        path = self._computer_config(session.session_id)
         write_secret(path, json.dumps({"mcpServers": {SERVER_NAME: config}}))
         return [*argv, "--mcp-config", str(path)]
 
@@ -681,11 +703,17 @@ class SessionManager:
                         self.store.execute("DELETE FROM own_sessions WHERE session_id=?", (session_id,))
                         self.store.execute("DELETE FROM session_management WHERE session_id=?", (session_id,))
                         self.store.commit()
+                self._drop_computer_configs()
             else:
                 for key in ("pinned", "archived", "title"):
                     if key in body: setattr(session, key, body[key].strip() if key == "title" else body[key])
                 session.revision += 1
                 self.save(session)
+                if self.store is not None and session.archived and session.lines is not None and \
+                        list(session.lines) == self._stored_lines(session_id):
+                    session.lines = None  # read from the store while archived
+                elif not session.archived and session.lines is None:
+                    session.lines = deque(self._stored_lines(session_id), maxlen=LINES_KEPT)
                 return 200, session.to_dict()
         self.cancel_computer(session, "own_delete")
         self.cancel_cards(session)
@@ -843,6 +871,8 @@ class SessionManager:
         with self.lock:
             session.seq += 1
             line = {"seq": session.seq, "role": role, "text": text, "ts": time.time()}
+            if session.lines is None:  # archived, and a late line arrives: back to memory
+                session.lines = deque(self._stored_lines(session.session_id), maxlen=LINES_KEPT)
             session.lines.append(line)
             # As save(): a session stop_all forgot keeps no rows.
             if self.store is not None and self.sessions.get(session.session_id) is session:
@@ -871,7 +901,8 @@ class SessionManager:
         if session is None:
             return None
         with self.lock:
-            lines = [line for line in session.lines if line["seq"] > after]
+            kept = self._stored_lines(session_id) if session.lines is None else session.lines
+            lines = [line for line in kept if line["seq"] > after]
             return lines, (lines[-1]["seq"] if lines else max(after, 0))
 
     def progress(self, session, state, text, final=False):
@@ -1030,6 +1061,7 @@ class SessionManager:
             self.store.execute("DELETE FROM own_session_lines")
             self.store.execute("DELETE FROM session_management")
             self.store.commit()
+            self._drop_computer_configs()
         return deleted
 
     def _stop(self, timeout):

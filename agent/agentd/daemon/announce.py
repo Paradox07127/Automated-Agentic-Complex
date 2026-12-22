@@ -250,7 +250,7 @@ class AnnounceMixin:
         for run in store.jobs():
             key = 'schedule-report-' + run['run_id']
             with self._announce_lock:
-                if key in self._reported_tasks:
+                if key in self._reported_tasks or run['run_id'] in store.settled:
                     continue
             job = controller.jobs.store.get(run['job_id'], private=True)
             if not job or job['state'] not in ('succeeded', 'needs_review', 'failed'):
@@ -260,6 +260,8 @@ class AnnounceMixin:
                 untold = True
                 continue
             if delivery['redacted'] or deliveries.was_told(delivery['delivery_id']):
+                with self._announce_lock:
+                    store.settled.add(run['run_id'])
                 continue
             item = store.get(run['schedule_id'])
             if item is None:

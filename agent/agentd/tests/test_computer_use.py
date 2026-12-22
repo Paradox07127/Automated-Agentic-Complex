@@ -20,6 +20,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import link_file, needs_modes, until  # noqa: E402
 from sessions.approvals import ApprovalBroker
+from infra.store import open_store
 from tool_gateway.computer_use import (ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, TOOLS, control_token_path, mcp_result, wait_user)
 from infra.platform import windows_pipe_name
 from sessions.own import SessionRun
@@ -450,6 +451,40 @@ class OwnComputerWiringTest(unittest.TestCase):
             self.assertFalse(any("bypass" in arg or "allowedTools" in arg for arg in args))
         self.manager.computer_control = None
         self.assertEqual(self.manager.process_argv(session, original), original)
+
+    def mcp_config(self, manager, session):
+        args = manager.process_argv(session, real_argv("claude", str(manager.settings_paths[session.mode])))
+        return Path(args[args.index("--mcp-config") + 1])
+
+    def test_a_claude_sessions_mcp_config_is_deleted_with_it(self):
+        session = OwnSession("claude", self.tmp.name, "task", "workspace_write")
+        self.manager.sessions[session.session_id] = session
+        path = self.mcp_config(self.manager, session)
+        self.manager.computer_control = None  # no desktop to release
+        self.assertEqual(self.manager.manage(session.session_id, {"expected_version": 1}, delete=True),
+                         (200, {"deleted": True}))
+        self.assertFalse(path.exists())
+
+    def test_a_restart_or_clear_deletes_the_mcp_config_of_every_session_it_does_not_know(self):
+        store = open_store(Path(self.tmp.name) / "agentd.sqlite")
+        self.addCleanup(store.close)
+        first = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
+                               store=store, computer_control=self.config)
+        self.addCleanup(first.close)
+        session = OwnSession("claude", self.tmp.name, "task", "workspace_write")
+        first.sessions[session.session_id] = session
+        first.save(session)
+        known = self.mcp_config(first, session)
+        orphan = Path(self.tmp.name) / "own-computer-mcp-0123456789abcdef01234567.json"
+        orphan.write_text("{}", encoding="utf-8")
+        second = SessionManager(ApprovalBroker(), lambda *_: None, Path(self.tmp.name), "http://localhost", "hook", 30,
+                                store=store, computer_control=self.config)
+        self.addCleanup(second.close)
+        self.assertEqual((known.exists(), orphan.exists()), (True, False))
+        second.computer_control = None
+        second.stop_all()
+        second.clear()
+        self.assertFalse(known.exists())
 
     def test_only_scoped_codex_approval_form_reaches_existing_user_broker(self):
         session = OwnSession("codex", self.tmp.name, "desktop task")
