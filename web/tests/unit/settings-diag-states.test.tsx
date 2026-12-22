@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } 
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { DIAG_STATE_KEY } from '../../src/data/diag';
+import { DIAG_STATE } from '../../src/mock/diag';
 import { createQueryClient } from '../../src/data/queryClient';
 import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
@@ -41,6 +42,40 @@ describe("the settings page's diag stream", () => {
     act(() => push({ event: 'state', data: JSON.stringify({ rev: 'new', seq: 7 }) }));
     await act(async () => land());
     expect(qc.getQueryData(DIAG_STATE_KEY)).toEqual({ rev: 'new' });
+  });
+
+  it('draws the page again for a pushed state only when a block it reads has changed', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    let push!: (e: { event: string; data: string }) => void;
+    vi.spyOn(bridge.diag, 'subscribe').mockImplementation((onEvent) => {
+      push = onEvent as typeof push;
+      return () => {};
+    });
+    window.agenticComplex = bridge;
+    const qc = client();
+    let renders = 0;
+    const r = renderHook(
+      () => {
+        renders += 1;
+        return useSettingsData(null);
+      },
+      { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> },
+    );
+    // The query's observers hear of a change on a timer.
+    const settle = () => act(() => new Promise((done) => setTimeout(done, 10)));
+    const state = (more: object) => ({ event: 'state', data: JSON.stringify({ ...DIAG_STATE, ...more }) });
+    await waitFor(() => expect(r.result.current.diag.isSuccess).toBe(true));
+    await act(async () => push(state({ sessions: { n: 1 } })));
+    await settle();
+    const view = r.result.current.view;
+    const before = renders;
+    await act(async () => push(state({ sessions: { n: 2 } })));
+    await settle();
+    expect(renders).toBe(before);
+    expect(r.result.current.view).toBe(view);
+    await act(async () => push(state({ sessions: { n: 2 }, hooks: { claude: { installed: false, last_at: null } } })));
+    await settle();
+    expect(r.result.current.view.hooks).toEqual({ claude: { installed: false, last_at: null } });
   });
 });
 

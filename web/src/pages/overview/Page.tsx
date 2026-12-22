@@ -111,7 +111,7 @@ export function OverviewPage() {
   const talkLost = convRead === null || convs.some((c) => c.last === undefined);
   const waiting = isToday && (work || plugins.external_access) ? snap.pending.filter((p) => !p.resolved) : [];
   // Approval windows run out by the second; the list drops one as soon as it has.
-  const now = useNow(snap.now, still, waiting.length > 0 ? 1000 : 60_000);
+  const now = useNow(snap.now, still, waiting.some((p) => p.kind === 'approval' && p.seconds_left != null) ? 1000 : 60_000);
   const day0 = dayStart(date);
   const day1 = dayStart(shift(date, 1));
   const inDay = (at: number) => at >= day0 && at < day1;

@@ -111,19 +111,26 @@ export function useDecisions(enabled: boolean) {
   });
 }
 
-/** The last 60 one-second avatar.onStats samples; nothing is read while paused or without the avatar capability. */
-export function useRenderStats(enabled: boolean): RenderSample[] {
+/** The last 60 one-second avatar.onStats samples; nothing is read while paused or without the avatar capability.
+ *  While not `shown` they are kept without drawing the page, and handed back whole once it is. */
+export function useRenderStats(enabled: boolean, shown = true): RenderSample[] {
+  const kept = useRef<RenderSample[]>([]);
   const [samples, setSamples] = useState<RenderSample[]>([]);
+  const showing = useRef(shown);
+  showing.current = shown;
+  useEffect(() => {
+    if (shown) setSamples(kept.current);
+  }, [shown]);
   useEffect(() => {
     if (!enabled) return;
-    return getBridge().avatar.onStats((s) =>
-      setSamples((x) => {
-        const at = s.at ?? appNow();
-        const next: RenderSample = { at, fps: s.fps, p95_ms: s.frameMsP95 ?? null, gpu_ms: s.gpuMs ?? null };
-        const last = x.at(-1);
-        return (last && at - last.at < 1000 ? [...x.slice(0, -1), next] : [...x, next]).slice(-60);
-      }),
-    );
+    return getBridge().avatar.onStats((s) => {
+      const x = kept.current;
+      const at = s.at ?? appNow();
+      const next: RenderSample = { at, fps: s.fps, p95_ms: s.frameMsP95 ?? null, gpu_ms: s.gpuMs ?? null };
+      const last = x.at(-1);
+      kept.current = (last && at - last.at < 1000 ? [...x.slice(0, -1), next] : [...x, next]).slice(-60);
+      if (showing.current) setSamples(kept.current);
+    });
   }, [enabled]);
   return samples;
 }

@@ -26,9 +26,9 @@ afterEach(() => {
   pluginsReset();
 });
 
-function mount(search: string) {
+function mount(search: string, still = true) {
   const root = createRootRoute({ component: OverviewPage });
-  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
+  const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=${still ? 1 : 0}${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
@@ -81,5 +81,28 @@ describe('a linked session summary', () => {
     fireEvent.click(within(sheet).getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).has('sum')).toBe(false));
     await waitFor(() => expect(document.querySelector('[data-date]')?.getAttribute('data-date')).toBe(today));
+  });
+});
+
+describe('the clock', () => {
+  it('ticks by the second only while an approval runs out by the second, not for a review that waits', async () => {
+    pluginsOn();
+    const bridge = getBridge();
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+      const r = await real(method, path, body);
+      if (path.startsWith('/agent/snapshot')) {
+        const s = r.body as { approvals?: { approvals: unknown[] }; interactions?: { requests: unknown[] } };
+        if (s.approvals) s.approvals.approvals = [];
+        if (s.interactions) s.interactions.requests = [];
+      }
+      return r as never;
+    });
+    const tick = vi.spyOn(window, 'setInterval');
+    mount('', false);
+    await screen.findAllByText('等你复核', undefined, { timeout: 3000 });
+    const steps = () => tick.mock.calls.map((c) => c[1]);
+    await waitFor(() => expect(steps()).toContain(60_000));
+    expect(steps()).not.toContain(1000);
   });
 });

@@ -8,7 +8,7 @@ export function usePcmPlayer() {
   // A play that resolves after unmount must not open a new AudioContext.
   const closed = useRef(false);
   const [at, setAt] = useState<{ id: string; progress: number } | null>(null);
-  const stop = useCallback(() => {
+  const halt = useCallback(() => {
     const n = now.current;
     if (!n) return;
     now.current = null;
@@ -17,12 +17,18 @@ export function usePcmPlayer() {
     n.src.stop();
     setAt(null);
   }, []);
+  // A suspended context leaves the audio thread idle between clips.
+  const stop = useCallback(() => {
+    halt();
+    void ctx.current?.suspend();
+  }, [halt]);
   const play = useCallback(
     (id: string, pcm: string, rate: number, gain = 1) => {
       if (closed.current) return;
-      stop();
+      halt();
       const audio = (ctx.current ??= new AudioContext());
-      if (audio.state === 'suspended') void audio.resume();
+      // A stop's suspend may still be pending while the state reads running: the resume queues after it.
+      void audio.resume();
       const src = audio.createBufferSource();
       const buf = toBuffer(audio, pcm, rate);
       src.buffer = buf;
@@ -42,22 +48,23 @@ export function usePcmPlayer() {
         cancelAnimationFrame(mine.frame);
         now.current = null;
         setAt(null);
+        void audio.suspend();
       };
       now.current = mine;
       src.start();
       setAt({ id, progress: 0 });
       mine.frame = requestAnimationFrame(tick);
     },
-    [stop],
+    [halt],
   );
   useEffect(() => {
     closed.current = false;
     return () => {
       closed.current = true;
-      stop();
+      halt();
       void ctx.current?.close();
       ctx.current = null;
     };
-  }, [stop]);
+  }, [halt]);
   return { at, play, stop };
 }

@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -204,5 +205,47 @@ describe('diag restart', () => {
     await waitFor(() => expect(screen.getByText('重启失败：原因未知，可在「日志」查看或复制诊断信息')).toBeTruthy());
     expect(restart).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).not.toContain('EPIPE');
+  });
+});
+
+describe('diag reads off the tabs that show them', () => {
+  /** The page on `tab` with its clocks running (no still=1); counts the page's commits. */
+  function moving(tab: string) {
+    window.location.hash = `#/diag?tab=${tab}`;
+    const root = createRootRoute({ component: DiagPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?tab=${tab}`] }) });
+    const drawn = { n: 0 };
+    render(
+      <Profiler id="diag" onRender={() => void (drawn.n += 1)}>
+        <QueryClientProvider client={createQueryClient()}>
+          <RouterProvider router={router} />
+        </QueryClientProvider>
+      </Profiler>,
+    );
+    return drawn;
+  }
+
+  it('does not draw 管道 again for each second of the renderer\'s frame rate, which only 总览 and 渲染 show', async () => {
+    const fake = window.agenticComplex!;
+    let push: (s: Parameters<Parameters<typeof fake.avatar.onStats>[0]>[0]) => void = () => {};
+    vi.spyOn(fake.avatar, 'onStats').mockImplementation((cb) => ((push = cb), () => {}));
+    const drawn = moving('flow');
+    await screen.findByRole('tablist', { name: '诊断页签' });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const before = drawn.n;
+    for (let i = 1; i <= 5; i++) act(() => push({ at: NOW + i * 1000, fps: 60 } as never));
+    expect(drawn.n).toBe(before);
+  });
+
+  it('reads supervisor.state every 2 s only on 总览 and 进程, the tabs that show the processes', async () => {
+    const every = vi.spyOn(window, 'setInterval');
+    moving('flow');
+    await screen.findByRole('tablist', { name: '诊断页签' });
+    expect(every.mock.calls.filter((c) => c[1] === 2000)).toEqual([]);
+    cleanup();
+    every.mockClear();
+    moving('proc');
+    await screen.findByRole('tablist', { name: '诊断页签' });
+    await waitFor(() => expect(every.mock.calls.filter((c) => c[1] === 2000)).toHaveLength(1));
   });
 });

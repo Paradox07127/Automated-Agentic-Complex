@@ -9,11 +9,14 @@ import { readModels, readScopes } from './api';
 import { demoDiag } from './demoInit';
 import { diagView } from './diag';
 import { loadNative } from './native';
-import type { WireModelSettings } from './wire';
+import type { WireDiagSlice, WireModelSettings } from './wire';
+import type { WireDiagState } from '../../domain/wire';
 import { useAgentdConnection } from '../../data/agentdConnection';
 import { usePlugins } from '../../shell/plugins';
 
 const once = { refetchOnWindowFocus: false } as const;
+/** The blocks this page reads: a pushed state that changes none of them leaves the page undrawn (the selection is shared structurally). */
+const slice = ({ gate, budget, hooks, connections }: WireDiagState): WireDiagSlice => ({ gate, budget, hooks, connections });
 /** How often the model settings are read again while a browser sign-in is open, as the guide does. */
 const PENDING_POLL_MS = 2000;
 
@@ -38,7 +41,7 @@ export function useSettingsData(demo: string | null) {
   const runtime = useRuntimePublic({ demo });
   const models = useQuery({ queryKey: ['settings', 'models'], queryFn: () => (fake && demo ? get<WireModelSettings>(`/model/settings?demo=${demo}`) : readModels()), enabled: plugins.light_ai, ...once,
     refetchInterval: (q) => (q.state.data?.chatgpt.pending ? PENDING_POLL_MS : false) });
-  const diag = useDiagState(once);
+  const diag = useDiagState({ ...once, select: slice });
   const blacklist = useBlacklist(once);
   const scopes = useQuery({ queryKey: ['settings', 'scopes'], queryFn: async () => (await readScopes()).scopes, enabled: plugins.personal_agent, ...once });
   useEffect(

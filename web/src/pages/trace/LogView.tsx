@@ -4,6 +4,7 @@ import { keyText, shortDir } from '../../bridge/platformText';
 import { Btn, Empty, IconBtn, Menu, type MenuItem, MoreLines, Row, SearchField, SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
 import { localMidnight } from '../../domain';
+import { useAttended } from '../home/watchMotion';
 import { clockOf, dayOf } from './data';
 import { LevelMark } from './Glyphs';
 import { foldRun } from './logReport';
@@ -156,12 +157,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   const { t: tr } = useTranslation(['trace', 'common']);
   const ll = useRef<HTMLDivElement>(null);
   const [folds, setFolds] = useState<ReadonlySet<string>>(new Set());
-  const [hidden, setHidden] = useState(() => document.visibilityState === 'hidden');
-  useEffect(() => {
-    const sync = () => setHidden(document.visibilityState === 'hidden');
-    document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
-  }, []);
+  const hidden = !useAttended();
 
   const handlersRef = useRef({ onSelect, onTurn });
   handlersRef.current = { onSelect, onTurn };

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Profiler, type ReactNode } from 'react';
 import { act, cleanup, configure, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -801,6 +801,24 @@ describe('groups follow live state and the agentd-off lock', () => {
       await act(async () => answers[0]!());
       type('听从路线的程度', '3');
       expect(sent.at(-1)).toEqual({ steps: 6, text_weight: 2.5, path_weight: 3 });
+    });
+
+    it('MotionTokenRow draws nothing again while each read still finds no ranges, and opens the numbers on the read that does', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      pluginsOn('motion_generation');
+      let ranges = {};
+      vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(async () => ({ status: 200, body: { backend: 'generated', token_set: false, ambient: false, parameters: {}, ranges } }) as never);
+      let commits = 0;
+      render(<Profiler id="motion" onRender={() => void (commits += 1)}><Harness><MotionTokenRow pending={false} configured /></Harness></Profiler>);
+      const steps = await screen.findByRole<HTMLInputElement>('spinbutton', { name: '去噪步数' });
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      const before = commits;
+      await act(() => vi.advanceTimersByTimeAsync(9100));
+      expect(commits).toBe(before);
+      ranges = { steps: { min: 1, max: 10, default: 8 } };
+      await act(() => vi.advanceTimersByTimeAsync(3000));
+      expect(steps.disabled).toBe(false);
+      vi.useRealTimers();
     });
   });
 });

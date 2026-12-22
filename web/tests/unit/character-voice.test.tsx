@@ -11,7 +11,7 @@ import type { MockRoute } from '../../src/mock/types';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { pageProps } from './operatorPage';
 import { setPlugins } from '../../src/shell/plugins';
-import { FakeAudio, UNSET_TUNING, played, type AudioNode } from './fakeAudio';
+import { FakeAudio, UNSET_TUNING, audios, played, type AudioNode } from './fakeAudio';
 
 const noop = () => {};
 
@@ -72,6 +72,7 @@ const toCfg = async () => {
 
 beforeEach(() => {
   played.length = 0;
+  audios.length = 0;
   vi.stubGlobal('AudioContext', FakeAudio);
 });
 afterEach(() => {
@@ -183,6 +184,25 @@ describe('试听', () => {
     await act(async () => void fireEvent.click(line('深夜')));
     await waitFor(() => expect(sent('POST', '/voice/preview')).toHaveLength(3));
     expect((sent('POST', '/voice/preview')[2] as { tuning: WireVoiceTuning }).tuning.postprocess).toBeNull();
+  });
+
+  it('lets the audio output rest once a clip has ended or been stopped, and plays the next clip through it again', async () => {
+    await open();
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(playing('早安')).toBe(true));
+    const audio = audios.at(-1)!;
+    await act(async () => (played.at(-1)!.source as unknown as { onended: () => void }).onended());
+    expect(playing('早安')).toBe(false);
+    expect(audio.state).toBe('suspended');
+    // From the cache: the stop that comes before it and the play are one click.
+    await act(async () => void fireEvent.click(line('早安')));
+    expect(playing('早安')).toBe(true);
+    expect(audio.state).toBe('running');
+    await act(async () => void fireEvent.click(line('早安')));
+    expect(playing('早安')).toBe(false);
+    expect(audio.state).toBe('suspended');
+    expect(audios.filter((a) => a.state === 'running')).toEqual([]);
   });
 });
 

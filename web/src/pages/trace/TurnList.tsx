@@ -8,6 +8,7 @@ import type { WireTraceTurn } from '../../domain/wire';
 import { errText } from '../../features/error/errText';
 import { Btn, Empty, Menu, type MenuItem, SearchField, Skel } from '../../ui';
 import { GameSeg, StatusLamp } from '../../ui/game';
+import { useAttended } from '../home/watchMotion';
 import { clockOf, groupOf, hourOf, inFilter, LAMP, no4, type ResFilter, shapeOf, SRC_GROUPS, srcGroupLabel, srcLabel, type SrcGroup, turnLabel } from './data';
 import s from './List.module.css';
 
@@ -48,6 +49,7 @@ export function TurnList({ rows, noOf, sel, st, error, q, group, res, searchRef,
   const { t } = useTranslation(['trace', 'common']);
   const [more, setMore] = useState(PAGE);
   const scroll = useRef<HTMLDivElement>(null);
+  const attended = useAttended();
   const list = useMemo(() => visibleTurns(rows, noOf, q, group, res), [rows, noOf, q, group, res]);
   // The picked turn is drawn even past the pages opened so far (picked by ↑↓ or a link).
   const at = list.findIndex((r) => r.turn_id === sel);
@@ -150,7 +152,7 @@ export function TurnList({ rows, noOf, sel, st, error, q, group, res, searchRef,
       <div className={s.fil} hidden={st !== 'ok' || rows.length === 0}>
         <GameSeg label={t('list.byResult')} value={res} options={RES.map((f) => ({ value: f, label: `${t(`list.res.${f}`)} ${counts[f]}` }))} onChange={(v) => onRes(v as ResFilter)} />
       </div>
-      <div ref={scroll} className={s.scroll} role="listbox" aria-label={t('list.recent')}>
+      <div ref={scroll} className={s.scroll} role="listbox" aria-label={t('list.recent')} data-hidden={!attended || undefined}>
         {body}
       </div>
     </section>

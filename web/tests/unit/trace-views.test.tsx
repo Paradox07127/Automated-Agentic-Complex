@@ -1,6 +1,8 @@
 // 日志's line list and 对话轮次's turn list, drawn alone.
 import { createRef } from 'react';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import type { WireTraceTurn } from '../../src/domain/wire';
@@ -128,5 +130,39 @@ describe('事件线 drawn alone', () => {
     expect(screen.getByText(errText(busy))).toBeTruthy();
     r.rerender(lanes(new AgentdCallError(0, 'offline', undefined, null, 'offline')));
     expect(screen.getByText(/请在「诊断 › 总览」重启/)).toBeTruthy();
+  });
+});
+
+/** The window loses focus (`focused` false) or gets it back, as another app comes to the front. */
+function focus(focused: boolean) {
+  vi.spyOn(document, 'hasFocus').mockReturnValue(focused);
+  act(() => void window.dispatchEvent(new Event(focused ? 'focus' : 'blur')));
+}
+
+describe('moving stripes out of focus', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('日志 holds the shown sources\' stripes while the window has no focus, and runs them again with it', () => {
+    focus(true);
+    render(logView(logsOf([seqLine(1)])));
+    const rail = document.querySelector('aside')!;
+    expect(rail.hasAttribute('data-hidden')).toBe(false);
+    focus(false);
+    expect(rail.hasAttribute('data-hidden')).toBe(true);
+    focus(true);
+    expect(rail.hasAttribute('data-hidden')).toBe(false);
+  });
+
+  it('对话轮次 holds the picked turn\'s stripes while the window has no focus, and runs them again with it', () => {
+    const css = readFileSync(join(process.cwd(), 'src/pages/trace/List.module.css'), 'utf8');
+    expect(css).toMatch(/\.scroll\[data-hidden\] \.tr\[aria-selected='true'\]::after \{\s*animation-play-state: paused;/);
+    focus(true);
+    render(turnList([turnRow(1), turnRow(2)], { sel: 'u1' }));
+    const list = screen.getByRole('listbox');
+    expect(list.hasAttribute('data-hidden')).toBe(false);
+    focus(false);
+    expect(list.hasAttribute('data-hidden')).toBe(true);
+    focus(true);
+    expect(list.hasAttribute('data-hidden')).toBe(false);
   });
 });

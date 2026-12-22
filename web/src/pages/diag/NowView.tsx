@@ -96,7 +96,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const turns = useTurns(range, enabled);
   const decisions = useDecisions(enabled);
   const renderAvailable = getBridge().capabilities.avatar;
-  const samples = useRenderStats(renderAvailable && !paused);
+  const samples = useRenderStats(renderAvailable && !paused, tab === 'overview' || tab === 'render');
   const act = useDiagActions(now, toast, side.supervisor.data ?? null);
   const seed = useMemo(() => seedOf(full), [full]);
   const load = useLoad(enabled && !paused && (tab === 'proc' || tab === 'overview'));
@@ -111,7 +111,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     }));
   }, [side.supervisor.data, load]);
   const sampledAt = useMemo(() => load ? Date.now() : 0, [load]);
-  const procSamples = useProcSamples({ ...side.supervisor, data: sup }, base, enabled && !paused && !still, seed, sampledAt);
+  const procSamples = useProcSamples({ ...side.supervisor, data: sup }, base, enabled && !paused && !still && (tab === 'proc' || tab === 'overview'), seed, sampledAt);
 
   const turnsRead = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: -TURNS_READ_MS });
   useEffect(() => {

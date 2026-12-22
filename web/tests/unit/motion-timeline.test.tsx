@@ -132,6 +132,30 @@ describe('动作编排 › 时间轴', () => {
     expect(sequence).toHaveBeenCalledTimes(2);
   });
 
+  it('moves the playhead on each frame, and draws the page again only as the tenths of its clock change', async () => {
+    let commits = 0;
+    await mount(undefined, { onRender: () => void (commits += 1) });
+    await toView('思考');
+    await pick(node(PONDER_LOOP));
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    await click(btn('播放')!);
+    const head = tl().querySelector<HTMLElement>('i[class^="_ph"]')!;
+    const at = () => parseFloat(head.style.getPropertyValue('--f'));
+    commits = 0;
+    // One frame per act, as the app has: one act for many frames would draw them all at once.
+    for (let i = 0; i < 62; i += 1) await pass(16);
+    // 62 frames in a second, 10 tenths.
+    expect(commits).toBeLessThanOrEqual(12);
+    expect(clock()).toBeCloseTo(1, 0);
+    const one = at();
+    await pass(16);
+    expect(at()).toBeGreaterThan(one);
+    for (let i = 0; i < 61; i += 1) await pass(16);
+    expect(at() / one).toBeCloseTo(2, 1);
+    await click(btn('停下')!);
+    expect(at() / one).toBeCloseTo(2, 1);
+  });
+
   it('shows the load in the stage cell, and why the preview failed with a way to try again', async () => {
     let fail: (e: unknown) => void = () => {};
     show.mockImplementation(() => new Promise<boolean>((_, reject) => (fail = reject)));

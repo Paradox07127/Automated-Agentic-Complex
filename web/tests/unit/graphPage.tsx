@@ -1,6 +1,7 @@
 // Mounting 动作编排 over the fake bridge and finding its parts, for the motion-* tests.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { Profiler, type ProfilerOnRenderCallback } from 'react';
 import { vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
@@ -35,9 +36,11 @@ function page(toast: Toast, o: { character?: string; offline?: boolean; switchin
   return <MotionGraph character={o.character ?? 'si'} name="祀" switching={o.switching ?? false} offline={o.offline ?? false} toast={toast} ask={o.ask ?? agree()} />;
 }
 
-export async function mount(toast: Toast = vi.fn<Toast>(), o: Parameters<typeof page>[1] = {}) {
+/** `onRender` counts the page's commits. */
+export async function mount(toast: Toast = vi.fn<Toast>(), o: Parameters<typeof page>[1] & { onRender?: ProfilerOnRenderCallback } = {}) {
   const qc = createQueryClient();
-  const r = render(<QueryClientProvider client={qc}>{page(toast, o)}</QueryClientProvider>);
+  const tree = <QueryClientProvider client={qc}>{page(toast, o)}</QueryClientProvider>;
+  const r = render(o.onRender ? <Profiler id="page" onRender={o.onRender}>{tree}</Profiler> : tree);
   await screen.findByRole('group', { name: '动作图' });
   return { ...r, qc };
 }

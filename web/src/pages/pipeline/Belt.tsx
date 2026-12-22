@@ -1,4 +1,5 @@
 import { useTranslation } from 'react-i18next';
+import { useAttended } from '../home/watchMotion';
 import type { BeltTone } from './model';
 import styles from './Belt.module.css';
 
@@ -11,8 +12,9 @@ export interface BeltProps {
 }
 
 export function Belt({ label, flow, tone }: BeltProps) {
+  const attended = useAttended();
   return (
-    <span className={styles.belt} data-flow={(flow && tone == null) || undefined} data-tone={tone ?? undefined} aria-hidden="true">
+    <span className={styles.belt} data-flow={(flow && tone == null) || undefined} data-tone={tone ?? undefined} data-hidden={!attended || undefined} aria-hidden="true">
       {label && <span className={styles.label}>{label}</span>}
       <span className={styles.body} />
       <span className={styles.arrows} />

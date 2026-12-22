@@ -200,6 +200,11 @@
   animation: stripe var(--ef-dur-g-hatch) linear infinite;
 }
 
+/* The stripes repaint on every frame: they hold while the window is hidden or out of focus. */
+.scroll[data-hidden] .tr[aria-selected='true']::after {
+  animation-play-state: paused;
+}
+
 .tr[aria-selected='true']::before {
   background: var(--ef-on-accent);
 }

@@ -69,6 +69,10 @@ export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, p
   const loopOn = useRef(loop);
   loopOn.current = loop;
   const frame = useRef(0);
+  /** While playing, each frame moves the playhead here and `now` follows only in tenths, as the header reads it. */
+  const head = useRef<HTMLElement>(null);
+  /** The playhead's seconds on the last frame. */
+  const last = useRef(0);
   /** `n` counts the runs, so a stopped run's late failure says nothing; `staged`: the stage may still play the run's sequence. */
   const run = useRef({ n: 0, staged: false });
   const stop = () => {
@@ -77,6 +81,7 @@ export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, p
     if (run.current.staged) setRequest((r) => r + 1);
     run.current.staged = false;
     setPlaying(false);
+    setNow(last.current);
   };
   useEffect(() => () => cancelAnimationFrame(frame.current), []);
 
@@ -135,6 +140,8 @@ export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, p
   useEffect(() => {
     stop();
     setNow(0);
+    last.current = 0;
+    head.current?.style.setProperty('--f', '0');
   }, [chain, plan]);
   const picked0 = nodes.find((n) => n.id === picked)?.ref;
   const tag = picked0?.kind === 'seg' && picked0.chain === chain ? t('graph.tl.stageTag', { name: nameOf(picked0.seg.clip), role: picked0.role }) : chain ? labelOf(chain) : null;
@@ -190,6 +197,8 @@ export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, p
     };
     send();
     let start = performance.now();
+    let tenth = 0;
+    last.current = 0;
     setNow(0);
     setPlaying(true);
     const step = () => {
@@ -197,6 +206,7 @@ export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, p
       if (s >= total) {
         if (!loopOn.current) {
           run.current.staged = false;
+          last.current = total;
           setNow(total);
           setPlaying(false);
           return;
@@ -204,7 +214,13 @@ export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, p
         send();
         start = performance.now();
       }
-      setNow(s >= total ? 0 : s);
+      const x = s >= total ? 0 : s;
+      last.current = x;
+      head.current?.style.setProperty('--f', String(x / span));
+      if (Math.floor(x * 10) !== tenth) {
+        tenth = Math.floor(x * 10);
+        setNow(x);
+      }
       frame.current = requestAnimationFrame(step);
     };
     frame.current = requestAnimationFrame(step);
@@ -298,7 +314,7 @@ export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, p
             );
           })}
         </div>
-        <i className={styles.ph} style={at(now, span)} />
+        <i ref={head} className={styles.ph} style={at(now, span)} />
         <p className={styles.tlf} title={note}>
           {note}
         </p>

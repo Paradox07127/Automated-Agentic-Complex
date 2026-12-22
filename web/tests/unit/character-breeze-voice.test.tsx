@@ -42,6 +42,7 @@ class FakeAudio {
   createBufferSource = () => ({ buffer: null, onended: null, connect: noop, start: noop, stop: noop });
   createGain = () => ({ gain: { value: 1 }, connect: noop });
   resume = async () => {};
+  suspend = async () => {};
   close = async () => {};
 }
 

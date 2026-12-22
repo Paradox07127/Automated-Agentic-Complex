@@ -1,3 +1,4 @@
+import { Profiler } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -277,6 +278,28 @@ describe('视频动捕', () => {
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.queryByRole('status', { name: '实时动捕状态' })).toBeNull();
     expect(pushFrame).toHaveBeenCalledTimes(1);
+  });
+
+  it('draws the page again for a followed frame only when the readings it shows have changed', async () => {
+    mocapService('url');
+    const { pushFrame } = liveStubs();
+    let n = 0;
+    // The latency moves below the whole milliseconds the status shows.
+    pushFrame.mockImplementation(async ({ streamId }) => ({ ok: true, streamId, preview: '', dt: 0.04, latencyMs: 42 + (n++ % 3) / 10, detected: true, detectedFace: true, hasHands: true, hasFace: true, faceControls: 20, delivered: true, timingMs: { analyze: 34, retarget: 2.2, total: 36.5 } }));
+    let commits = 0;
+    render(
+      <Profiler id="mocap" onRender={() => void (commits += 1)}>
+        <MocapTry character="voice_a" toast={toast} hidden={false} />
+      </Profiler>,
+    );
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    expect((await screen.findByRole('status', { name: '实时动捕状态' })).textContent).toContain('42');
+    await waitFor(() => expect(pushFrame.mock.calls.length).toBeGreaterThanOrEqual(3));
+    const from = commits;
+    const calls = pushFrame.mock.calls.length;
+    await waitFor(() => expect(pushFrame.mock.calls.length).toBeGreaterThanOrEqual(calls + 10));
+    expect(commits - from).toBe(0);
   });
 
   it('releases a source whose start is outstanding when the character changes', async () => {

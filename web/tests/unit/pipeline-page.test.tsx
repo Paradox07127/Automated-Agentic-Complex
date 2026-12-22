@@ -1,10 +1,13 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
+import { Belt } from '../../src/pages/pipeline/Belt';
 import { InterpView } from '../../src/pages/pipeline/InterpView';
 import { PipelineView } from '../../src/pages/pipeline/Page';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
@@ -194,5 +197,24 @@ describe('管线页签', () => {
     mountAt(PipelineView);
     await waitFor(() => expect(memCard()?.textContent).toContain('写入数读取失败'), T);
     expect(memCard()?.textContent).not.toMatch(/写入 0 条/);
+  });
+});
+
+describe('传送带', () => {
+  it('holds its marching arrows while the window has no focus, and runs them again with it', () => {
+    const css = readFileSync(join(process.cwd(), 'src/pages/pipeline/Belt.module.css'), 'utf8');
+    expect(css).toMatch(/\.belt\[data-hidden\] \.arrows \{\s*animation-play-state: paused;/);
+    const focus = (focused: boolean) => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(focused);
+      act(() => void window.dispatchEvent(new Event(focused ? 'focus' : 'blur')));
+    };
+    focus(true);
+    const { container } = render(<Belt flow tone={null} />);
+    const belt = container.querySelector('[data-flow]')!;
+    expect(belt.hasAttribute('data-hidden')).toBe(false);
+    focus(false);
+    expect(belt.hasAttribute('data-hidden')).toBe(true);
+    focus(true);
+    expect(belt.hasAttribute('data-hidden')).toBe(false);
   });
 });

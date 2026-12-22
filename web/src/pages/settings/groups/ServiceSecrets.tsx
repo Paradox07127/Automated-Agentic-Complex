@@ -159,7 +159,8 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   const awaiting = motionOn && configured && !agentdOff && src?.backend === 'generated' && Object.keys(src.ranges).length === 0;
   useEffect(() => {
     if (!awaiting) return;
-    const timer = setInterval(() => void readMotion().then(({ ranges }) => setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e)), 3000);
+    // A read that still finds none leaves the card as it is.
+    const timer = setInterval(() => void readMotion().then(({ ranges }) => Object.keys(ranges).length > 0 && setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e)), 3000);
     return () => clearInterval(timer);
   }, [awaiting, setSrc]);
   // Every save sends the backend: while one changes it, the others wait, so none sends the old one after it.
