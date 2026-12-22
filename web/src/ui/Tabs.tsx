@@ -10,27 +10,22 @@ import styles from './Tabs.module.css';
 import stepStyles from './TabsSteps.module.css';
 
 /**
- * 页内二级页签：未选灰字，选中项是白色点纹板加两侧光晕、深色字；计数写成「待处理 [3]」；Q / E 换页签（两端不画键帽），←→ Home End 切换。
+ * 页内二级页签：未选灰字，选中项是白色点纹板加两侧光晕、深色字；Q / E 换页签（两端不画键帽），←→ Home End 切换。
  * 给了 icon 的页签和 steps 变体都是顶栏的图标格：78×50 的格在斜纹条上 1 px 间隔，选中黄块宽出两侧各 3 px、下垂 6 px。
  */
 export interface TabsProps {
-  /** 页签；计数读不到时给 'error'，写成警告色的「读不到」；给了 icon 的页签图标在上、名字写在图标下 */
+  /** 页签；给了 icon 的页签图标在上、名字写在图标下 */
   tabs: Array<{
     id: string;
     label: string;
-    count?: number | 'error';
     /** 线框图标名，或游戏图标的贴图名（设置页签用游戏图标） */
     icon?: IconName | KitGlyphName;
     /** 图标页签右上的红点和它的原因（缺权限、未就绪）；悬停图标或名字时提示原因 */
     mark?: string | undefined;
-    /** 功能关着：图标换成小挂锁、名字转灰，照样能选；字是悬停提示和读屏说明 */
-    dormant?: string | undefined;
     /** 图标页签右下的草稿方块 */
     draft?: boolean;
     /** 这一格开始新的一组：前面留宽间隔，画一条更长更实的分隔线 */
     gap?: boolean;
-    /** steps 变体：右上菱形，完成 / 未到 / 要处理 / 跳过 */
-    step?: TabStep;
     /** 读屏名称，默认 label */
     ariaLabel?: string;
     /** 页面导览指向这一格时的锚点（data-guide） */
@@ -50,8 +45,6 @@ export interface TabsProps {
   /** 切换 */
   onChange?: (id: string) => void;
 }
-
-type TabStep = 'done' | 'todo' | 'mark' | 'skip';
 
 /** tabSelectOut: the tab just left folds its plate for this long. */
 const LEAVE_MS = 333;
@@ -135,41 +128,25 @@ export function Tabs({ tabs, value, label, keys = true, variant, loop = variant 
             className={styles.tab}
             aria-selected={i === sel}
             aria-label={t.ariaLabel}
-            aria-description={t.dormant}
             tabIndex={i === index ? 0 : -1}
             data-leaving={(i !== index && t.id === leaving) || undefined}
             data-icon={cell ? '' : undefined}
             data-tab={t.id}
             data-gap={t.gap || undefined}
             data-guide={t.guide}
-            data-dormant={t.dormant ? '' : undefined}
-            title={t.dormant ?? (cell ? t.label : undefined)}
+            title={cell ? t.label : undefined}
             onClick={() => go(i)}
           >
             {cell && (
               <>
                 <span className={styles.slc} data-g={i === sel ? 'slc' : 'flash'} aria-hidden="true" />
                 <span className={styles.ic} data-g={i === sel ? 'slcIcon' : 'icon'} title={why}>
-                  {t.icon && (t.dormant ? <Icon name="lock" size={14} /> : isKitGlyph(t.icon) ? <KitGlyph name={t.icon} size={24} /> : <Icon name={t.icon} size={24} />)}
+                  {t.icon && (isKitGlyph(t.icon) ? <KitGlyph name={t.icon} size={24} /> : <Icon name={t.icon} size={24} />)}
                 </span>
               </>
             )}
-            {variant === 'steps' && t.step && <span className={styles.step} data-step={t.step} role="img" aria-label={tr(`tabs.step.${t.step}`)} />}
             <span className={styles.name} title={why}>
               {t.label}
-              {t.count === 'error' ? (
-                <span className={styles.count} data-error="">
-                  {tr('tabs.countError')}
-                </span>
-              ) : (
-                t.count != null && (
-                  <span className={styles.count}>
-                    <span aria-hidden="true">[</span>
-                    {t.count}
-                    <span aria-hidden="true">]</span>
-                  </span>
-                )
-              )}
             </span>
             {cell && t.draft && <span className={styles.draft}>{tr('tabs.draft')}</span>}
             {cell && t.mark && <span className={styles.mark} title={t.mark} role="img" aria-label={t.mark} />}

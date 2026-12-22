@@ -91,13 +91,6 @@
     "actions": "Actions"
   },
   "tabs": {
-    "step": {
-      "done": "Done",
-      "todo": "Not reached",
-      "mark": "Needs attention",
-      "skip": "Skipped"
-    },
-    "countError": "Can't read",
     "draft": "Draft",
     "markTitle": "{{label}}: {{mark}}"
   },

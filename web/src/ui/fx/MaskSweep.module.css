@@ -6,33 +6,12 @@
 }
 
 .sweep {
-  --sweep-img: linear-gradient(var(--sweep-dir), #000 0 44%, transparent 56%);
-  -webkit-mask: var(--sweep-img) var(--sweep-pos) / var(--sweep-size) no-repeat;
-  mask: var(--sweep-img) var(--sweep-pos) / var(--sweep-size) no-repeat;
-}
-
-.top {
-  --sweep-dir: to bottom;
-  --sweep-size: 100% 300%;
-  --sweep-pos: 0 calc((1 - var(--mask-y)) * 100%);
-}
-
-.bottom {
-  --sweep-dir: to top;
-  --sweep-size: 100% 300%;
-  --sweep-pos: 0 calc(var(--mask-y) * 100%);
-}
-
-.left {
   --sweep-dir: to right;
   --sweep-size: 300% 100%;
   --sweep-pos: calc((1 - var(--mask-y)) * 100%) 0;
-}
-
-.right {
-  --sweep-dir: to left;
-  --sweep-size: 300% 100%;
-  --sweep-pos: calc(var(--mask-y) * 100%) 0;
+  --sweep-img: linear-gradient(var(--sweep-dir), #000 0 44%, transparent 56%);
+  -webkit-mask: var(--sweep-img) var(--sweep-pos) / var(--sweep-size) no-repeat;
+  mask: var(--sweep-img) var(--sweep-pos) / var(--sweep-size) no-repeat;
 }
 
 .demoPlate {

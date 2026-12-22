@@ -29,16 +29,6 @@ describe('OrbitPad', () => {
     expect(onChange).toHaveBeenCalledWith(0, 20);
   });
 
-  it('takes nothing while disabled', () => {
-    const { ball, onChange } = draw({ disabled: true });
-    fireEvent.keyDown(ball, { key: 'ArrowRight' });
-    fireEvent.doubleClick(ball);
-    fireEvent.pointerDown(ball, { clientX: 90, clientY: 50, button: 0, pointerId: 1 });
-    fireEvent.pointerUp(ball, { clientX: 90, clientY: 50, pointerId: 1 });
-    expect(onChange).not.toHaveBeenCalled();
-    expect(ball.getAttribute('aria-disabled')).toBe('true');
-  });
-
   it('a double click off the dot saves only the default, not the clicked point first', () => {
     vi.useFakeTimers();
     const { ball, onChange } = draw({ x: { ...yaw, value: 20 } });

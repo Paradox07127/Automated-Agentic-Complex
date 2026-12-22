@@ -25,7 +25,7 @@ export interface SearchFieldProps {
   /** 最多可输入的字数 */
   maxLength?: number;
   /** capsule：游戏的搜索胶囊，高 27、无描边、浅底、正下方的影、灰放大镜；bar：页面顶栏上的搜索框（记忆页 .w-srch），高 24、70 % 白底、深灰描边、12.5 px 字；默认直角描边框 */
-  look?: 'default' | 'capsule' | 'bar';
+  look?: 'capsule' | 'bar';
 }
 
 /** '⌘F' / 'Ctrl+F' / '⌃F': which of ⌘ and Ctrl, and the key. */

@@ -12,7 +12,7 @@ export interface IconBtnProps {
   /** 50×32 / 36×24（close 为 32 / 24 圆），默认 md；sm 放在 24 高的行里 */
   size?: 'md' | 'sm';
   /** round：24 px 圆形徽标，不看 size；disc：27 px 圆形图标键（深底白图标、细浅边），不看 size；square：22 px 深色方键（简报日期的 ‹ ›），不看 size */
-  shape?: 'pill' | 'round' | 'disc' | 'square';
+  shape?: 'round' | 'disc' | 'square';
   /** 切换类按钮的按下态 */
   pressed?: boolean;
   /** 打开菜单或面板的按钮：展开时写 aria-expanded，样子同 Btn 的按下态 */

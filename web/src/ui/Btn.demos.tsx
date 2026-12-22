@@ -23,7 +23,6 @@ export const BtnDemos: Array<{ name: string; props: BtnProps }> = [
   { name: 'danger', props: { variant: 'danger', children: '批准（只能点击）', mouseOnly: true } },
   { name: 'danger-del', props: { variant: 'danger', size: 'sm', tail: 'del', children: '删除所选' } },
   { name: 'text', props: { variant: 'text', children: '前往设置' } },
-  { name: 'dark', props: { variant: 'dark', icon: 'tune', go: true, children: '角色设定' } },
   { name: 'pressed', props: { variant: 'secondary', size: 'sm', pressed: true, children: '只看出错' } },
   { name: 'link', props: { variant: 'link', children: '恢复默认排除' } },
   { name: 'small-icon', props: { variant: 'ghost', size: 'sm', icon: 'refresh', children: '重试' } },

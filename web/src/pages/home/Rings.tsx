@@ -79,7 +79,7 @@ export const Rings = memo(function Rings() {
       <Node g="techlines" z={16}>
         {TECHLINES.map(([x, y, a, yellow], i) => (
           <span key={`${x}-${y}`} className={styles.tech} style={{ ...at(around(x, y, 44, 3)), transform: `rotate(${a}deg)` }} data-yellow={yellow || undefined}>
-            <MaskSweep play={false} from="left" g={i < 4 ? `techline${i + 1}` : i === 4 ? 'techlineYellowL' : 'techlineYellowR'}>
+            <MaskSweep play={false} g={i < 4 ? `techline${i + 1}` : i === 4 ? 'techlineYellowL' : 'techlineYellowR'}>
               <i />
             </MaskSweep>
           </span>

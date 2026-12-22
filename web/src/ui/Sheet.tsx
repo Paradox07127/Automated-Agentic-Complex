@@ -6,14 +6,14 @@ import { OverlayPortal, useOverlayFocus } from './Dialog';
 import { useExitFade } from './overlay';
 import styles from './Sheet.module.css';
 
-/** 右侧抽屉：补充信息，宽 360、420、480、560 或 640（宽两档不超过窗口减 48）；焦点陷阱，Esc 关闭，关闭后焦点回到触发处。给了 dockFrom 时，窗口够宽就在页面里常驻成右栏。 */
+/** 右侧抽屉：补充信息，宽 360、420、480 或 640（640 不超过窗口减 48）；焦点陷阱，Esc 关闭，关闭后焦点回到触发处。给了 dockFrom 时，窗口够宽就在页面里常驻成右栏。 */
 export interface SheetProps {
   /** 是否打开 */
   open: boolean;
   /** 标题；head 不是 title 时只给读屏 */
   title: ReactNode;
-  /** 宽度，默认 360；560、640 在窄窗口里不超过窗口减 48 */
-  width?: 360 | 420 | 480 | 560 | 640;
+  /** 宽度，默认 360；640 在窄窗口里不超过窗口减 48 */
+  width?: 360 | 420 | 480 | 640;
   /** 内容，过长时在抽屉内滚动 */
   children?: ReactNode;
   /** Esc、关闭按钮或点遮罩 */

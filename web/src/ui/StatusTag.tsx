@@ -34,7 +34,6 @@ export function StatusTag({ state, label, iconOnly }: StatusTagProps) {
       data-tone={v.tone}
       data-hue={HUE[v.tone]}
       data-shape={v.shape}
-      data-token={v.token}
       data-icon-only={iconOnly || undefined}
       role={iconOnly ? 'img' : undefined}
       aria-label={iconOnly ? text : undefined}

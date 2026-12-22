@@ -15,7 +15,7 @@ export interface PendingSortable {
 const KIND_RANK: Record<PendingKind, number> = { approval: 0, question: 1, review: 2 };
 
 /** What the item asks for: an exact-call approval arrives as a question but is an approval. */
-export function pendingKind(x: Pick<PendingSortable, 'kind' | 'interaction_kind'>): PendingKind | undefined {
+function pendingKind(x: Pick<PendingSortable, 'kind' | 'interaction_kind'>): PendingKind | undefined {
   return x.kind === 'question' && x.interaction_kind === 'approval' ? 'approval' : x.kind;
 }
 

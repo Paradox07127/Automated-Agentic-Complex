@@ -9,5 +9,4 @@ export const TextAreaDemos: Array<{ name: string; props: TextAreaProps }> = [
   { name: 'invalid', props: { label: '要求', value: '', invalid: true, error: '要求不能为空' } },
   { name: 'capsule', props: { label: '消息', value: '', placeholder: '对管理员说…', autoGrow: true, maxRows: 5, look: 'capsule' } },
   { name: 'capsule-long', props: { label: '试说一句', value: '今天的周报我已经整理好了，\n要现在读给你听吗？', autoGrow: true, maxRows: 5, look: 'capsule' } },
-  { name: 'hud', props: { label: '对 角色 说的话', value: '', placeholder: '帮我查这个报错', rows: 1, hud: true } },
 ];

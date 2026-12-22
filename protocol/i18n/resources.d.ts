@@ -3069,7 +3069,6 @@ export interface Resources {
       "duration": {
         "seconds": "{{count}} 秒",
         "minutes": "{{count}} 分",
-        "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
         "hoursMinutes": "{{hours}} 小时 {{minutes}} 分"
       },
       "ago": {
@@ -3154,13 +3153,6 @@ export interface Resources {
     "run": {
       "restoreAccess": "前往设置恢复授权",
       "failed": "运行失败"
-    },
-    "modelCall": {
-      "mouth": "对话回复",
-      "character_agent": "角色运行",
-      "observe_summary": "观察摘要",
-      "decision": "动作决策",
-      "judge": "主动判断"
     },
     "held": {
       "category": {
@@ -11403,13 +11395,6 @@ export interface Resources {
       "actions": "操作"
     },
     "tabs": {
-      "step": {
-        "done": "完成",
-        "todo": "未开始",
-        "mark": "待处理",
-        "skip": "跳过"
-      },
-      "countError": "读取失败",
       "draft": "草稿",
       "markTitle": "{{label}}：{{mark}}"
     },

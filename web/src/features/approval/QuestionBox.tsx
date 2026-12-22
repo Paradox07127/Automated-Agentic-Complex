@@ -154,7 +154,6 @@ export function QuestionBox({ question, now, onAnswer, onCancel }: QuestionBoxPr
                     <OptionRow
                       key={o.label}
                       label={o.description ? `${o.label} │ ${o.description}` : o.label}
-                      size="main"
                       selected={o.label === d.selected}
                       onClick={() => (oneTap ? answer({ [q.id]: answerOf({ selected: o.label, text: d.text }) }, n) : update(q.id, { selected: o.label === d.selected ? null : o.label, text: d.text }))}
                     />

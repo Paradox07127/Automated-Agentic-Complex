@@ -15,8 +15,6 @@ export interface DialogProps {
   footer?: ReactNode;
   /** Esc 或点遮罩 */
   onClose?: () => void;
-  /** 点遮罩不关闭，只留 Esc */
-  keepOnScrim?: boolean;
   /** 主操作是删除这类危险操作：顶上三色条换成红条 */
   danger?: boolean;
   /** 不可撤销的确认：白带顶上一条红色警示条，写这句话 */
@@ -115,7 +113,7 @@ export function Dialog(props: DialogProps) {
   ) : null;
 }
 
-function DialogBody({ title, children, footer, onClose, keepOnScrim, danger, alarm }: DialogProps) {
+function DialogBody({ title, children, footer, onClose, danger, alarm }: DialogProps) {
   const scrim = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -128,7 +126,7 @@ function DialogBody({ title, children, footer, onClose, keepOnScrim, danger, ala
       className={styles.scrim}
       data-stub="Dialog"
       onMouseDown={(e) => {
-        if (keepOnScrim || e.target !== e.currentTarget) return;
+        if (e.target !== e.currentTarget) return;
         // The band spans the scrim's full width but takes no pointer: a press on it lands here.
         const band = panel.current?.querySelector('[data-part="band"]')?.getBoundingClientRect();
         if (band && e.clientY >= band.top && e.clientY <= band.bottom) return;

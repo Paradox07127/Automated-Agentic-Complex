@@ -28,7 +28,6 @@ export interface OrbitPadProps {
   label: string;
   x: OrbitAxis;
   y: OrbitAxis;
-  disabled?: boolean;
   /** 松手、方向键、双击归位时给出新的一对值；拖动途中只移动圆点。返回 Promise 时，结算前圆点停在给出的位置。 */
   onChange: (x: number, y: number) => void | Promise<unknown>;
 }
@@ -90,9 +89,9 @@ function at(x: OrbitAxis, y: OrbitAxis, vx: number, vy: number) {
 const text = (a: OrbitAxis, v: number) => a.format?.(v) ?? String(v);
 
 /** One axis's reading: a typed value is kept in range (with stops, the nearest stop). */
-function Reading({ a, v, disabled, onCommit }: { a: OrbitAxis; v: number; disabled?: boolean; onCommit: (v: number) => void }) {
+function Reading({ a, v, onCommit }: { a: OrbitAxis; v: number; onCommit: (v: number) => void }) {
   return (
-    <TypeIn value={v} text={text(a, v)} label={a.label} min={a.min} max={a.max} disabled={disabled} className={styles.value} editClassName={styles.edit} onCommit={(n) => onCommit(snap(a, n))}>
+    <TypeIn value={v} text={text(a, v)} label={a.label} min={a.min} max={a.max} className={styles.value} editClassName={styles.edit} onCommit={(n) => onCommit(snap(a, n))}>
       {text(a, v)}
     </TypeIn>
   );
@@ -103,7 +102,7 @@ const DOUBLE_CLICK_MS = 500;
 
 const KEYS: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] };
 
-export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
+export function OrbitPad({ label, x, y, onChange }: OrbitPadProps) {
   const { t } = useTranslation('ui');
   const disc = useRef<HTMLDivElement>(null);
   // Measured once per drag: the disc does not move while dragged.
@@ -144,7 +143,7 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
   };
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
-    if (disabled || e.button !== 0) return;
+    if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     box.current = disc.current!.getBoundingClientRect();
     dropClick();
@@ -169,14 +168,13 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
     }, DOUBLE_CLICK_MS);
   };
   const goHome = () => {
-    if (disabled) return;
     dropClick();
     commit(x.defaultValue, y.defaultValue);
   };
 
   const key = (e: KeyboardEvent) => {
     const d = KEYS[e.key];
-    if (!d || disabled) return;
+    if (!d) return;
     e.preventDefault();
     dropClick();
     commit(d[0] ? stepFrom(x, cur.x, d[0]) : cur.x, d[1] ? stepFrom(y, cur.y, d[1]) : cur.y);
@@ -187,25 +185,24 @@ export function OrbitPad({ label, x, y, disabled, onChange }: OrbitPadProps) {
   const grid = x.stops?.length && y.stops?.length ? x.stops.flatMap((sx) => y.stops!.map((sy) => ({ k: `${sx}/${sy}`, ...at(x, y, sx, sy) }))) : [];
   const valueText = t('orbitPad.valueText', { x: x.label, xValue: text(x, cur.x), y: y.label, yValue: text(y, cur.y) });
   return (
-    <span className={styles.pad} data-stub="OrbitPad" data-disabled={disabled || undefined}>
+    <span className={styles.pad} data-stub="OrbitPad">
       <span className={styles.read}>
         <span aria-hidden="true">{x.label}</span>
-        <Reading a={x} v={cur.x} disabled={disabled} onCommit={(nx) => { dropClick(); commit(nx, cur.y); }} />
+        <Reading a={x} v={cur.x} onCommit={(nx) => { dropClick(); commit(nx, cur.y); }} />
         <span aria-hidden="true">{y.label}</span>
-        <Reading a={y} v={cur.y} disabled={disabled} onCommit={(ny) => { dropClick(); commit(cur.x, ny); }} />
+        <Reading a={y} v={cur.y} onCommit={(ny) => { dropClick(); commit(cur.x, ny); }} />
       </span>
       <div
         ref={disc}
         className={styles.disc}
         role="slider"
-        tabIndex={disabled ? -1 : 0}
+        tabIndex={0}
         aria-label={label}
         aria-valuemin={x.min}
         aria-valuemax={x.max}
         aria-valuenow={cur.x}
         aria-valuetext={valueText}
-        aria-disabled={disabled || undefined}
-        title={disabled ? undefined : t('orbitPad.hint')}
+        title={t('orbitPad.hint')}
         data-dragging={drag ? '' : undefined}
         style={{ '--dot-x': dot.left, '--dot-y': dot.top } as CSSProperties}
         onPointerDown={down}

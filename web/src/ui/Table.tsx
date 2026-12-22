@@ -16,8 +16,6 @@ export interface TableProps {
   onSelect?: (id: string) => void;
   /** 在选中行上按 ↵ */
   onOpen?: (id: string) => void;
-  /** 表格自己滚动时的最大高度（px）；不给时随外层容器滚动，表头粘在外层顶部 */
-  maxHeight?: number | string;
 }
 
 /** 表头行：放 head 的 TableCell；行尾有 ⋯ 列时给 menu。 */
@@ -53,7 +51,7 @@ interface RowState {
 
 const RowCtx = createContext<RowState>({ selectable: false, selected: null, tabStop: null, select: () => undefined });
 
-export function Table({ label, head, children, selected = null, onSelect, onOpen, maxHeight }: TableProps) {
+export function Table({ label, head, children, selected = null, onSelect, onOpen }: TableProps) {
   // A table given neither has no selection to show (a read-only list): no row reads as selected.
   const selectable = onSelect !== undefined || selected != null;
   const select = (id: string) => onSelect?.(id);
@@ -79,7 +77,7 @@ export function Table({ label, head, children, selected = null, onSelect, onOpen
   };
 
   return (
-    <div className={styles.wrap} data-stub="Table" data-scroll={maxHeight ? '' : undefined} style={maxHeight ? { maxHeight } : undefined}>
+    <div className={styles.wrap} data-stub="Table">
       <RowCtx.Provider value={{ selectable, selected, tabStop, select }}>
         <table className={styles.table} role="grid" aria-label={label}>
           {head}

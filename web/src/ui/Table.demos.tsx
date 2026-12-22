@@ -42,6 +42,5 @@ const runTable = (count: number, menu: boolean) => ({
 
 export const TableDemos: Array<{ name: string; props: TableProps }> = [
   { name: 'runs', props: { ...runTable(5, true), selected: 'r2' } },
-  { name: 'sticky', props: { ...runTable(8, true), maxHeight: 200 } },
   { name: 'plain', props: runTable(3, false) },
 ];

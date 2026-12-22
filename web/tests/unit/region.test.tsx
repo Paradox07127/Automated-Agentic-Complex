@@ -46,7 +46,7 @@ describe('Region: a slow read and a failed read, with and without data', () => {
     vi.useFakeTimers();
     // Skel's own rules, under the class names the test build gives them.
     const css = readFileSync(join(process.cwd(), 'src/ui/Skel.module.css'), 'utf8')
-      .replace(/\.(bar|block|face)\b/g, (_, k: 'bar' | 'block' | 'face') => `.${skel[k]}`)
+      .replace(/\.(bar|block)\b/g, (_, k: 'bar' | 'block') => `.${skel[k]}`)
       .replace(/:global\(([^)]*)\)/g, '$1');
     const sheet = document.head.appendChild(document.createElement('style'));
     sheet.textContent = css;

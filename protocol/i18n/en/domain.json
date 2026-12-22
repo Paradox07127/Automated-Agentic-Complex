@@ -228,7 +228,6 @@
     "duration": {
       "seconds": "{{count}} sec",
       "minutes": "{{count}} min",
-      "minutesSeconds": "{{minutes}} min {{seconds}} sec",
       "hoursMinutes": "{{hours}} hr {{minutes}} min"
     },
     "ago": {
@@ -315,13 +314,6 @@
   "run": {
     "restoreAccess": "Go to Settings to restore access",
     "failed": "Run failed"
-  },
-  "modelCall": {
-    "mouth": "Chat Replies",
-    "character_agent": "Operator Runs",
-    "observe_summary": "Observation Summaries",
-    "decision": "Motion Decisions",
-    "judge": "Proactive Decisions"
   },
   "held": {
     "category": {

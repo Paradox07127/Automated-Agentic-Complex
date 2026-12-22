@@ -1,6 +1,5 @@
 import type { SchedulesResponse } from '../bridge/agentd-routes.generated';
-import i18next, { intlLocale } from '../i18n';
-import { formatClock } from '../../../protocol/ui-bridge/time.mts';
+import i18next from '../i18n';
 import { secToMsOrNull } from './units';
 
 export type ScheduleTrigger = SchedulesResponse['schedules'][number]['trigger'];
@@ -58,10 +57,4 @@ export function fromSchedule(w: WireSchedule): Schedule {
     conversation_id: w.conversation_id,
     last_error: w.last_error ?? null,
   };
-}
-
-export function formatScheduleTime(ms: number | null): string | null {
-  if (ms == null) return null;
-  const day = new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric' }).format(ms);
-  return `${day} ${formatClock(ms)}`;
 }

@@ -43,8 +43,6 @@ export interface TimeFieldProps {
   precision?: TimePrecision;
   /** 不可选的时刻（如时段的另一端），分钟数 */
   exclude?: number;
-  /** 强制展开（演示、截图） */
-  open?: boolean;
   /** 禁用 */
   disabled?: boolean;
   /** 保存，0 点起的分钟数 */
@@ -53,7 +51,7 @@ export interface TimeFieldProps {
   onInput?: (value: number) => void;
 }
 
-export function TimeField({ label, value, precision = 'minute', exclude, open: forced, disabled, onChange, onInput }: TimeFieldProps) {
+export function TimeField({ label, value, precision = 'minute', exclude, disabled, onChange, onInput }: TimeFieldProps) {
   const { t } = useTranslation('ui');
   const minute = precision === 'minute';
   const [draft, setDraftState] = useState<Parts | null>(null);
@@ -66,8 +64,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
     if (next?.h != null) onInput?.(next.h * 60 + (minute ? (next.m ?? 0) : 0));
   };
   const parts = draft ?? split(value);
-  const [openState, setOpen] = useState(false);
-  const open = !!forced || openState;
+  const [open, setOpen] = useState(false);
   const typed = useRef('');
   const root = useRef<HTMLSpanElement>(null);
   const box = useRef<HTMLSpanElement>(null);
@@ -139,7 +136,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
   useEffect(() => () => unsaved.current(), []);
 
   useEffect(() => {
-    if (!openState || forced) return;
+    if (!open) return;
     hourList.current?.focus();
     const away = (e: MouseEvent) => {
       const t = e.target as Node;
@@ -147,7 +144,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
     };
     document.addEventListener('mousedown', away);
     return () => document.removeEventListener('mousedown', away);
-  }, [openState, forced]);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -292,7 +289,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
             00
           </span>
         )}
-        <Btn variant="text" size="sm" dense label={t('timeField.pick', { label })} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => (openState ? close(true) : setOpen(true))}>
+        <Btn variant="text" size="sm" dense label={t('timeField.pick', { label })} aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={() => (open ? close(true) : setOpen(true))}>
           <span className={styles.tri} data-open={open || undefined} aria-hidden="true" />
         </Btn>
       </span>

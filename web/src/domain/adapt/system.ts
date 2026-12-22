@@ -4,19 +4,17 @@ import type { AgentdConnection, ProcessState, SupervisorTarget } from '../../bri
 import i18next, { tKey } from '../../i18n';
 import type { Turn } from '../context';
 import type { TurnResult } from '../states';
-import type { Budget, CharacterState, HeldLines, Health, ModelCall, RuntimeInfo, StatePoint, TurnNow } from '../system';
+import type { CharacterState, HeldLines, Health, RuntimeInfo, StatePoint, TurnNow } from '../system';
 import { isoToMs, secToMs } from '../units';
 import { voiceState } from '../voiceState';
 import type {
   WireCharacterState,
-  WireDiagBudget,
   WireDiagConnections,
   WireDiagGate,
   WireDiagTurn,
   WireRuntimePublic,
   WireStatePoint,
   WireTraceTurn,
-  WireUsage,
 } from '../wire';
 
 // ---- character, diagnostics, kernel ----
@@ -128,35 +126,6 @@ export function fromTraceTurn(w: WireTraceTurn): Turn {
 
 /** The label under `key` of protocol/i18n domain's `group`, or `id` itself when the table has none. */
 const labelOr = (group: string, id: string): string => (i18next.exists(`domain:${group}.${id}`) ? tKey(`domain:${group}.${id}`) : id);
-
-const modelCall = (key: string, u: WireUsage): ModelCall => ({
-  label: labelOr('modelCall', key),
-  calls: u.calls,
-  input_tokens: u.input_tokens,
-  cache_tokens: u.cache_creation_input_tokens + u.cache_read_input_tokens,
-  output_tokens: u.output_tokens,
-  cost_usd: u.cost_usd,
-  unpriced: u.unpriced,
-});
-
-/** `/diag/state` budget block plus the gate counters. */
-export function fromDiagBudget(budget: WireDiagBudget, gate: WireDiagGate): Budget {
-  const m = budget.model;
-  return {
-    screenshots: budget.screenshots,
-    gate: {
-      today: gate.today,
-      blocked_today: gate.blocked_today,
-    },
-    model: m
-      ? {
-          by_call: Object.fromEntries(Object.entries(m.by_call).map(([k, u]) => [k, modelCall(k, u)])),
-          cost_usd: m.cost_usd,
-          unpriced: m.unpriced,
-        }
-      : null,
-  };
-}
 
 /** gate.waiting {category: events} → rows in words. */
 export function fromWaiting(gate: WireDiagGate): HeldLines[] {

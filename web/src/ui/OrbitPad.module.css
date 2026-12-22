@@ -139,11 +139,6 @@
   transition: none;
 }
 
-.pad[data-disabled] .disc {
-  cursor: default;
-  opacity: 0.45;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .dot {
     transition: none;

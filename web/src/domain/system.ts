@@ -66,31 +66,6 @@ export interface RenderSample {
   suspended?: boolean;
 }
 
-export interface Pipeline {
-  fps_target: number;
-  suspended: boolean;
-  gpu_allocated_mb: number;
-}
-
-/** Diag budget row (usage.py today().by_call). `unpriced` calls have no cost in `cost_usd`. */
-export interface ModelCall {
-  label: string;
-  calls: number;
-  input_tokens: number;
-  /** cache_creation_input_tokens + cache_read_input_tokens. */
-  cache_tokens: number;
-  output_tokens: number;
-  cost_usd: number;
-  unpriced: number;
-}
-
-/** `/diag/state` budget block plus the gate counters. A meter without data is null. */
-export interface Budget {
-  screenshots: { used: number; reserved: number; released: number; limit: number } | null;
-  gate: { today: number; blocked_today: number };
-  model: { by_call: Record<string, ModelCall>; cost_usd: number; unpriced: number } | null;
-}
-
 /** Current turn phases (`/diag/state` turn block). */
 export interface TurnNow {
   /** trace_id. */

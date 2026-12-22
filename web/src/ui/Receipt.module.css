@@ -1,4 +1,4 @@
-/* A finished action's receipt: a mark, the words, then the time after a │. */
+/* A finished action's receipt: a mark, then the words. */
 .receipt {
   display: flex;
   align-items: center;
@@ -24,24 +24,4 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.sep {
-  flex: none;
-  color: var(--ef-text-3);
-  white-space: pre;
-}
-
-.at {
-  flex: none;
-  color: var(--ef-text-2);
-  font-weight: var(--ef-fw-regular);
-}
-
-.receipt[data-tone='neutral'] {
-  color: var(--ef-text-2);
-}
-
-.receipt[data-tone='danger'] {
-  color: var(--ef-danger-text);
 }

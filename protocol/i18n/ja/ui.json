@@ -90,13 +90,6 @@
     "actions": "操作"
   },
   "tabs": {
-    "step": {
-      "done": "完了",
-      "todo": "未到達",
-      "mark": "要対応",
-      "skip": "スキップ済み"
-    },
-    "countError": "読込不可",
     "draft": "下書き",
     "markTitle": "{{label}}：{{mark}}"
   },

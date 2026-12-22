@@ -1,5 +1,4 @@
 import type {
-  Pipeline,
   RenderSample,
   StageStatus,
   Turn,
@@ -32,7 +31,7 @@ export const RENDER_STATS: RenderSample[] = Array.from({ length: 60 }, (_, i) =>
   };
 });
 
-export const PIPELINE: Pipeline = { fps_target: 60, suspended: false, gpu_allocated_mb: 412 };
+export const PIPELINE = { fps_target: 60, gpu_allocated_mb: 412 };
 
 type StageRow = [string, number, number, StageStatus?];
 const turn = (

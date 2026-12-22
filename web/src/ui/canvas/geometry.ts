@@ -176,7 +176,8 @@ export function zoomAt(view: CanvasView, zoom: number, at: CanvasPoint): CanvasV
 }
 
 /** The smallest pan that brings `rect` (world) fully into `size` with `pad` to spare; the same view when it is in. */
-export function revealView(view: CanvasView, rect: CanvasRect, size: { w: number; h: number }, pad = 24): CanvasView {
+export function revealView(view: CanvasView, rect: CanvasRect, size: { w: number; h: number }): CanvasView {
+  const pad = 24;
   const shift = (lo: number, hi: number, span: number) => (lo < pad ? pad - lo : hi > span - pad ? span - pad - hi : 0);
   const sx = rect.x * view.zoom + view.x;
   const sy = rect.y * view.zoom + view.y;

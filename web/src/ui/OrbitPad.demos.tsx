@@ -19,14 +19,4 @@ export const OrbitPadDemos: Array<{ name: string; props: OrbitPadProps }> = [
       onChange: () => {},
     },
   },
-  {
-    name: 'disabled',
-    props: {
-      label: '主光方向',
-      x: { label: '水平', value: 0, min: -15, max: 15, defaultValue: 0 },
-      y: { label: '俯仰', value: 0, min: -10, max: 10, defaultValue: 0 },
-      disabled: true,
-      onChange: () => {},
-    },
-  },
 ];

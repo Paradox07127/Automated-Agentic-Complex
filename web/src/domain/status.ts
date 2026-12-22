@@ -4,7 +4,7 @@ import type { Delivery, Session, Task } from './work';
 
 /** Failed/stopped/superseded deliveries are inspectable, but cannot be accepted by the backend. */
 export function isReviewableDelivery(d: Delivery, task?: Pick<Task, 'status'>): boolean {
-  return !d.redacted && d.decided_at == null && ['needs_review', 'succeeded'].includes(d.outcome ?? '')
+  return !d.redacted && d.decided_at == null && ['needs_review', 'succeeded'].includes(d.outcome)
     && (!task || ['needs_review', 'succeeded'].includes(task.status));
 }
 
@@ -80,19 +80,7 @@ interface StateVisual {
   shape: VisualShape;
   /** Text channel, always shown or read out. */
   label: string;
-  /** CSS custom property name for the colour channel. */
-  token: string;
 }
-
-const TOKEN: Record<VisualTone, string> = {
-  ok: '--ef-state-ok',
-  failed: '--ef-state-failed',
-  warning: '--ef-state-warning',
-  waiting: '--ef-state-waiting',
-  running: '--ef-state-running',
-  idle: '--ef-state-idle',
-  cancelled: '--ef-state-cancelled',
-};
 
 const SHAPE: Record<VisualTone, VisualShape> = {
   ok: 'check',
@@ -152,5 +140,5 @@ const MAP = {
 /** Colour + shape + text for a state. Interrupted and cancelled share the hollow square. */
 export function stateVisual(state: VisualStateKey): StateVisual {
   const [tone, label] = MAP[state];
-  return { tone, shape: SHAPE[tone], label: i18next.t(label), token: TOKEN[tone] };
+  return { tone, shape: SHAPE[tone], label: i18next.t(label) };
 }

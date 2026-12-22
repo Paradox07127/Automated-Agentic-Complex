@@ -11,27 +11,19 @@ export interface BannerProps {
   title: string;
   /** 说明 */
   desc?: ReactNode;
-  /** 计时读数，例如「已断开 00:42」 */
-  timer?: string;
   /** 操作按钮 */
   actions?: ReactNode;
 }
 
 const ICON: Record<Severity, IconName> = { danger: 'stop', warning: 'warn', info: 'moonz', success: 'ok', neutral: 'privacy' };
 
-export function Banner({ severity, title, desc, timer, actions }: BannerProps) {
+export function Banner({ severity, title, desc, actions }: BannerProps) {
   return (
     <div role={severity === 'danger' ? 'alert' : 'status'} className={styles.banner} data-stub="Banner" data-severity={severity}>
       <span className={styles.icon}>
         <Icon name={ICON[severity]} size={16} />
       </span>
       <strong className={styles.title}>{title}</strong>
-      {timer && (
-        <span className={styles.timer}>
-          <Icon name="clock" size={14} />
-          {timer}
-        </span>
-      )}
       {desc && <span className={styles.desc}>{desc}</span>}
       {actions && <span className={styles.actions}>{actions}</span>}
     </div>

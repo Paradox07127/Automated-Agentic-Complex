@@ -31,16 +31,12 @@ export function formatElapsed(ms: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-/** Static duration: `42 秒`, `6 分`, `1 小时 12 分`; with `seconds`: `6 分 05 秒`. Floors like `formatElapsed`. */
-export function formatDuration(ms: number, opts: { seconds?: boolean } = {}): string {
+/** Static duration: `42 秒`, `6 分`, `1 小时 12 分`. Floors like `formatElapsed`. */
+export function formatDuration(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   if (s < 60) return i18next.t('domain:time.duration.seconds', { count: s });
   const m = Math.floor(s / 60);
-  if (m < 60) {
-    return opts.seconds
-      ? i18next.t('domain:time.duration.minutesSeconds', { minutes: m, seconds: pad2(s % 60) })
-      : i18next.t('domain:time.duration.minutes', { count: m });
-  }
+  if (m < 60) return i18next.t('domain:time.duration.minutes', { count: m });
   return i18next.t('domain:time.duration.hoursMinutes', { hours: Math.floor(m / 60), minutes: m % 60 });
 }
 

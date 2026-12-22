@@ -3,12 +3,10 @@ import { playOnce, tokenMs } from './motion';
 import styles from './MaskSweep.module.css';
 
 /**
- * 入场扫出：mask-image 的 mask-position 随 --mask-y（0 全遮、1 全露）移动。挂载时自己播一次
+ * 入场扫出：mask-image 的 mask-position 随 --mask-y（0 全遮、1 全露）从左向右移动。挂载时自己播一次
  * （dur-g-panel-in、ease-g-enter），播完撤掉动画；game clip 的 --mask-y 轨（科技线）也能驱动它。
  */
 export interface MaskSweepProps {
-  /** 从哪一边开始露出，默认 top */
-  from?: 'top' | 'bottom' | 'left' | 'right';
   /** 挂载时播放，默认 true；false 时只按 --mask-y 显示（交给 game clip） */
   play?: boolean;
   /** data-g 键，给 useGameClip 驱动 --mask-y */
@@ -16,7 +14,7 @@ export interface MaskSweepProps {
   children: ReactNode;
 }
 
-export function MaskSweep({ from = 'top', play = true, g, children }: MaskSweepProps) {
+export function MaskSweep({ play = true, g, children }: MaskSweepProps) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
@@ -28,7 +26,7 @@ export function MaskSweep({ from = 'top', play = true, g, children }: MaskSweepP
     return () => a?.cancel();
   }, [play]);
   return (
-    <div ref={ref} className={`${styles.sweep} ${styles[from]}`} data-stub="MaskSweep" data-g={g}>
+    <div ref={ref} className={styles.sweep} data-stub="MaskSweep" data-g={g}>
       {children}
     </div>
   );

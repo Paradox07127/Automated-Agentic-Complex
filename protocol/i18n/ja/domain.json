@@ -226,7 +226,6 @@
     "duration": {
       "seconds": "{{count}}秒",
       "minutes": "{{count}}分",
-      "minutesSeconds": "{{minutes}}分{{seconds}}秒",
       "hoursMinutes": "{{hours}}時間{{minutes}}分"
     },
     "ago": {
@@ -311,13 +310,6 @@
   "run": {
     "restoreAccess": "設定へ移動して許可を戻す",
     "failed": "実行失敗"
-  },
-  "modelCall": {
-    "mouth": "会話の返答",
-    "character_agent": "オペレーターの実行",
-    "observe_summary": "観察の要約",
-    "decision": "モーションの決定",
-    "judge": "自発的な判断"
   },
   "held": {
     "category": {

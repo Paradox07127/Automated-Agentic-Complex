@@ -90,13 +90,6 @@
     "actions": "操作"
   },
   "tabs": {
-    "step": {
-      "done": "完成",
-      "todo": "未开始",
-      "mark": "待处理",
-      "skip": "跳过"
-    },
-    "countError": "读取失败",
     "draft": "草稿",
     "markTitle": "{{label}}：{{mark}}"
   },

@@ -10,13 +10,11 @@ export interface OptionRowProps {
   label: string;
   /** 选中 */
   selected?: boolean;
-  /** 高 36 / 26，默认 main */
-  size?: 'main' | 'desk';
   /** 点击 */
   onClick?: () => void;
 }
 
-export function OptionRow({ label, selected = false, size = 'main', onClick }: OptionRowProps) {
+export function OptionRow({ label, selected = false, onClick }: OptionRowProps) {
   const ref = useRef<HTMLButtonElement>(null);
   // snsCellSelectIn when the option becomes the chosen one: the face fades in, the outer frame flickers on.
   const was = useRef(selected);
@@ -27,10 +25,10 @@ export function OptionRow({ label, selected = false, size = 'main', onClick }: O
   }, [selected]);
   const mark = selected ? 'check' : null;
   return (
-    <button ref={ref} type="button" role="option" aria-selected={selected} className={styles.opt} data-stub="OptionRow" data-size={size} onClick={onClick}>
+    <button ref={ref} type="button" role="option" aria-selected={selected} className={styles.opt} data-stub="OptionRow" onClick={onClick}>
       <span className={styles.face} data-g="sel" aria-hidden="true" />
       <span className={styles.frame} data-g="selFrame" aria-hidden="true" />
-      <span className={styles.dot}>{mark && <Icon name={mark} size={size === 'desk' ? 12 : 14} />}</span>
+      <span className={styles.dot}>{mark && <Icon name={mark} size={14} />}</span>
       <span className={styles.label}>{label}</span>
     </button>
   );

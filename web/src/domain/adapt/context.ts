@@ -167,7 +167,7 @@ export function fromEpisode(w: WireEpisode): Episode {
     start: isoToMs(w.start),
     end: isoToMs(w.end),
     title: w.title,
-    apps: w.apps ?? [],
+    apps: w.apps,
     ...(w.hosts ? { hosts: w.hosts } : {}),
     ...(w.description != null ? { description: w.description } : {}),
     ...(w.presence != null ? { presence: w.presence } : {}),

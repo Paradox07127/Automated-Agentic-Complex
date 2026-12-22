@@ -1,8 +1,8 @@
 import type { TabsProps } from './Tabs';
 
 export const TabsDemos: Array<{ name: string; props: TabsProps }> = [
-  { name: 'tasks', props: { label: '任务视图', value: 'pending', tabs: [{ id: 'pending', label: '待处理', count: 3 }, { id: 'all', label: '全部任务' }, { id: 'goals', label: '目标' }] } },
-  { name: 'no-keys', props: { label: '诊断视图', value: 'timeline', keys: false, tabs: [{ id: 'health', label: '健康' }, { id: 'timeline', label: '时间线', count: 12 }, { id: 'logs', label: '日志' }] } },
+  { name: 'tasks', props: { label: '任务视图', value: 'pending', tabs: [{ id: 'pending', label: '待处理' }, { id: 'all', label: '全部任务' }, { id: 'goals', label: '目标' }] } },
+  { name: 'no-keys', props: { label: '诊断视图', value: 'timeline', keys: false, tabs: [{ id: 'health', label: '健康' }, { id: 'timeline', label: '时间线' }, { id: 'logs', label: '日志' }] } },
   {
     name: 'icons',
     props: {
@@ -40,10 +40,10 @@ export const TabsDemos: Array<{ name: string; props: TabsProps }> = [
       keys: false,
       variant: 'steps',
       tabs: [
-        { id: 'pick', label: '角色', icon: 'user', step: 'done' },
-        { id: 'chat', label: '对话', icon: 'g-chat', step: 'mark' },
-        { id: 'voice', label: '声音', icon: 'voice', step: 'skip' },
-        { id: 'done', label: '完成', icon: 'check', step: 'todo' },
+        { id: 'pick', label: '角色', icon: 'user' },
+        { id: 'chat', label: '对话', icon: 'g-chat' },
+        { id: 'voice', label: '声音', icon: 'voice' },
+        { id: 'done', label: '完成', icon: 'check' },
       ],
     },
   },

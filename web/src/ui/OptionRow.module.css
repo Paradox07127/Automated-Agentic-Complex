@@ -108,18 +108,6 @@
   white-space: nowrap;
 }
 
-.opt[data-size='desk'] {
-  gap: var(--ef-sp-6);
-  height: 26px;
-  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-4);
-  font-size: var(--ef-fs-caption);
-}
-
-.opt[data-size='desk'] .dot {
-  width: 18px;
-  height: 18px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .opt {
     transition: none;

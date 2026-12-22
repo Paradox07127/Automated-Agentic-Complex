@@ -20,19 +20,6 @@
   white-space: nowrap;
 }
 
-.timer {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: var(--ef-sp-4);
-  color: var(--ef-text-1);
-  font-family: var(--ef-font-ui);
-  font-stretch: var(--ef-wide);
-  font-weight: var(--ef-fw-semibold);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .desc {
   flex: 1;
   min-width: 0;

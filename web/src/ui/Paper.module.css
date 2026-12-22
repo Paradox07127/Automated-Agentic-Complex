@@ -2,7 +2,6 @@
    The tape sits inside the border so it still reads on a dark page. */
 .paper {
   composes: tape from './Tape.module.css';
-  --ui-btn-ring: var(--ef-raised);
   position: relative;
   padding: var(--ef-sp-16);
   border: var(--ef-lw-hair) solid var(--ef-line);

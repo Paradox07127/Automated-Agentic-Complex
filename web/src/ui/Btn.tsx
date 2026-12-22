@@ -10,16 +10,15 @@ import hintStyles from './BtnHint.module.css';
 import pressStyles from './BtnPressed.module.css';
 
 /**
- * 按钮（游戏胶囊键）：primary 黄=确认，secondary 深=取消，ghost 白=前往或次要，danger 红=不可恢复；dark 半透明深灰入口，
+ * 按钮（游戏胶囊键）：primary 黄=确认，secondary 深=取消，ghost 白=前往或次要，danger 红=不可恢复；
  * text 无胶囊。lg / deck / md 带左短线、右侧等高线和右端圆形图标尾；sm / xs 是小胶囊。primary 每个视图只放 1 个；危险批准只能用鼠标点。
  */
 export interface BtnProps {
   /**
    * 变体，默认 ghost（浅色胶囊，无图标位）。
    * link：行内文字链，正文色、黄下划线，没有胶囊；只有 sm 一种高（24）。
-   * dark：打开别处的次要入口（游戏档案页的深灰胶囊）：半透明深灰、细浅边、白字，icon 是探出胶囊左端的大图标，配 go。
    */
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'text' | 'link' | 'dark';
+  variant?: 'primary' | 'secondary' | 'ghost' | 'danger' | 'text' | 'link';
   /** lg 高 38（主操作，最小宽 150）/ deck 34（面板里的操作台）/ md 32（页脚，默认；SRowCompactScope 里默认 xs）/ sm 27 / xs 24（窄行里）/ mini 22（只给 text：深色行行尾的小字键，如演出列表的「移出」；dense 时是 22 见方的 ◀ ▶） */
   size?: 'lg' | 'deck' | 'md' | 'sm' | 'xs' | 'mini';
   /** 最小宽 px：样机给一排操作定宽时用（如任务页的 200） */
@@ -95,11 +94,7 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
     if (e.type === 'keydown') setHint(true);
   };
 
-  const lead = !icon ? null : v === 'dark' ? (
-    <span className={styles.hang} aria-hidden="true">
-      <Icon name={icon} size={24} />
-    </span>
-  ) : (
+  const lead = !icon ? null : (
     <span className={styles.ic} aria-hidden="true">
       <Icon name={icon} size={long ? 16 : 15} />
     </span>
@@ -117,8 +112,6 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
       data-dense={(dense && (size === 'sm' || size === 'mini')) || undefined}
       data-icon={icon}
       data-tail={slot}
-      data-loading={loading || undefined}
-      data-mouse-only={mouseOnly || undefined}
       // The » is read as part of the words; the name stays the words alone.
       aria-label={label ?? (goMark && typeof children === 'string' ? children : undefined)}
       tabIndex={tabIndex}
