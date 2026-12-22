@@ -88,7 +88,7 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
   const act = (a: CardAction) => {
     switch (a.type) {
       case 'decide': {
-        const receipt = a.decision === 'deny' ? '已拒绝' : a.decision === 'allow_session' ? '已批准（本会话同类操作）' : '已批准';
+        const receipt = t(a.decision === 'deny' ? 'features:approval.receiptText.denied' : a.decision === 'allow_session' ? 'features:approval.receiptText.approvedSession' : 'features:approval.receiptText.approved');
         // Anything but success leaves the approval live in agentd and its buttons here.
         return void decide(() => post<unknown>(`/approvals/${seg(a.id)}/decision`, { decision: a.decision, generation: a.generation, ...(a.mode ? { mode: a.mode } : {}) }),
           () => settleCard(a.id, receipt, a.decision === 'deny' ? 'denied' : 'approved'));
@@ -100,12 +100,16 @@ export function useStackActions(ui: StackUi, cardOf: (id: string) => StackCard |
         const verdicts = Object.entries(a.answers).map(([key, answer]) => verdictOf(q, key, answer));
         const refused = verdicts.includes('deny'), session = verdicts.includes('allow_session');
         return void decide(() => post<unknown>(`/agent/interactions/${seg(a.id)}/answer`, { expected_version: a.expected_version, answers: a.answers }), (reply) => {
-          settleCard(a.id, !approval ? '已回答' : refused ? '已拒绝' : session ? '已允许（本对话）' : '已批准', approval ? (refused ? 'denied' : 'approved') : null);
+          settleCard(a.id, t(!approval ? 'overview:act.answered' : refused ? 'features:approval.receiptText.denied' : session ? 'overview:act.allowedChat' : 'features:approval.receiptText.approved'), approval ? (refused ? 'denied' : 'approved') : null);
           if ((reply as { resume_required?: unknown } | null)?.resume_required === true) addResumeNotice(q.id, q.job_id);
         });
       }
-      case 'cancel-question':
-        return void decide(() => post<unknown>(`/agent/interactions/${seg(a.id)}/dismiss`, { expected_version: a.expected_version }), () => settleCard(a.id, '已取消这个请求'));
+      case 'cancel-question': {
+        // A role approval's cancel is its refusal; the receipt is in the display language, which approvalView cannot read back.
+        const card = cardOf(a.id);
+        const refusal = card?.kind === 'question' && card.item.interaction_kind === 'approval' ? 'denied' : null;
+        return void decide(() => post<unknown>(`/agent/interactions/${seg(a.id)}/dismiss`, { expected_version: a.expected_version }), () => settleCard(a.id, t('features:approval.receiptText.cancelledRequest'), refusal));
+      }
       case 'accept':
       case 'reject':
         return review(a);

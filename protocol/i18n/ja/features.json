@@ -95,6 +95,12 @@
       "elsewhereNote": "このリクエストは別の場所で処理済みです。操作は不要です",
       "goTerminal": "ターミナルへ ↗"
     },
+    "receiptText": {
+      "approved": "承認済み",
+      "approvedSession": "承認済み（このセッションの同種の操作）",
+      "denied": "拒否済み",
+      "cancelledRequest": "このリクエストを取り消しました"
+    },
     "question": {
       "answered": "✓ 回答済み",
       "answeredWith": "回答済み：{{answer}}",
@@ -480,7 +486,7 @@
       "weights_renormalized": "MOD モデルのボーンウェイトの合計が異常だったため、比率に合わせて正規化しました",
       "zero_weights_fixed": "MOD モデルの一部の頂点にボーンウェイトがなかったため、自動で補いました",
       "file_missing": "MOD が参照するファイル「{{name}}」が存在しないため、スキップしました",
-      "layout_invalid": "MOD のメッシュレイアウト「{{name}}」を読み取れないため、それを使うモデル変更は適用されていません。MOD をダウンロードし直してから再度インポートしてください",
+      "layout_invalid": "MOD の「{{name}}」のモデルデータ配置の記述を読み込めませんでした。関連するモデルの変更が正しく適用されていない可能性があります",
       "bones_appended": "MOD が「{{name}}」にボーンを追加しました",
       "normals_recomputed": "MOD モデルの法線を再計算しました。陰影が元の MOD とわずかに異なることがあります",
       "outline_normals_recomputed": "MOD モデルのアウトライン法線を再計算しました。アウトラインが元の MOD とわずかに異なることがあります",
@@ -492,7 +498,6 @@
       "eff_target_absent": "MOD が置き換える対象「{{name}}」が現在のオペレーターにないため、適用されていません",
       "eff_material_other": "MOD の「{{name}}」は別のパーツのマテリアルを参照しているため、元のテクスチャを残しました",
       "eff_controls_unread": "MOD のスイッチ設定を読み込めませんでした。すべてオフの状態で表示され、切り替えられるスイッチはありません",
-      "layout_invalid": "MOD の「{{name}}」のモデルデータ配置の記述を読み込めませんでした。関連するモデルの変更が正しく適用されていない可能性があります",
       "custom_shader_approximated": "MOD の「{{name}}」のカスタムシェーダー効果は近似で再現しました。元の MOD とわずかに異なって見えることがあります",
       "other": "MOD の一部をそのままインポートできませんでした。元の MOD と異なって見えることがあります"
     },
@@ -654,6 +659,24 @@
         "status": "バックグラウンドサービスの状態",
         "manual": "マニュアル項目"
       }
+    }
+  },
+  "guides": {
+    "localModels": {
+      "title": "ローカルモデルと外部AIエンジンの接続",
+      "subtitle": "Ollama / LM Studio のワンクリックプリセット、または Claude Code / Codex をそのまま利用"
+    },
+    "ttsDeploy": {
+      "title": "音声サービスのデプロイとボイスパック",
+      "subtitle": "セルフホストの GPT-SoVITS リップシンクサービス、ボイスパックのアップロード、直接接続 / SSH 接続"
+    },
+    "motionImport": {
+      "title": "外部モーション・ダンスプロジェクトと MMD の取り込み",
+      "subtitle": "VMD / BVH / glTF / VRMA / FBX のリターゲットと MMD ダンスステージの丸ごと再生"
+    },
+    "browserExtension": {
+      "title": "ブラウザ拡張のインストールとプライバシーフィルター",
+      "subtitle": "閲覧中のページ（本文は任意）をキャラクターに伝え、ドメインのブロックリストを内蔵"
     }
   },
   "help": {

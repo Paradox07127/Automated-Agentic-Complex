@@ -1,11 +1,18 @@
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
+import { settleCard } from '../../src/bridge/stackCards';
 import { fromInteraction, sortPending, type StackCard } from '../../src/domain';
 import { approvalView, isApprovalCard } from '../../src/features/approval';
+import i18n from '../../src/i18n';
 import { NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTION_APPROVAL_DANGER } from '../../src/mock/fixtures';
 import type { CardAction } from '../../src/domain/stack';
 import { useStackActions } from '../../src/surfaces/stack/useStackActions';
+
+vi.mock('../../src/bridge/stackCards', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/bridge/stackCards')>();
+  return { ...real, settleCard: vi.fn(real.settleCard) };
+});
 
 // A role approval ranks and answers like a broker approval.
 
@@ -40,6 +47,23 @@ describe(' answering a role approval', () => {
     result.current.act(action);
     await waitFor(() => expect(request).toHaveBeenCalled());
     expect(request.mock.calls[0]?.slice(0, 3)).toEqual(['POST', `/agent/interactions/${danger.id}/answer`, { expected_version: action.expected_version, answers: action.answers }]);
+  });
+
+  it('settles the card with a receipt in the display language', async () => {
+    await i18n.changeLanguage('en');
+    try {
+      vi.spyOn(getBridge().agentd, 'request').mockResolvedValue({ status: 200, body: { ok: true } });
+      const { result } = hook(danger);
+      result.current.act({ ...allow(danger), confirmed: true } as CardAction);
+      await waitFor(() => expect(settleCard).toHaveBeenCalledWith(danger.id, 'Approved', 'approved'));
+      result.current.act({ type: 'decide', id: 'broker-1', decision: 'allow_session', generation: 1 });
+      await waitFor(() => expect(settleCard).toHaveBeenCalledWith('broker-1', 'Approved (same kind in this session)', 'approved'));
+      // Cancelled, the approval still reads as refused though approvalView knows only the zh-Hans receipt words.
+      result.current.act({ type: 'cancel-question', id: danger.id, expected_version: 1 });
+      await waitFor(() => expect(settleCard).toHaveBeenCalledWith(danger.id, 'Request cancelled', 'denied'));
+    } finally {
+      await i18n.changeLanguage('zh-Hans');
+    }
   });
 });
 

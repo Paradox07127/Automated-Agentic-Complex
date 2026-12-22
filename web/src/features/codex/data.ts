@@ -2,7 +2,7 @@
 // and protocol/plugins/plugins.generated.mts. The website (docs-site/) reads the same files on its own.
 import manualIndex from '../../../../docs/manual/index.json' with { type: 'json' };
 import { PLUGINS, type PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
-import { language } from '../../i18n';
+import i18next, { language } from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
 import type {
   CodexEntry,
@@ -104,40 +104,33 @@ export const BUILTIN_ENTRIES: readonly CodexEntry[] = Object.entries(manualFiles
   .map(([path, text]) => entryOf(parseManual(path.slice(path.indexOf('docs/manual/') + 'docs/manual/'.length), text)))
   .sort((a, b) => groupAt(a.group) - groupAt(b.group) || a.order - b.order);
 
+/** A guide's title and subtitle are read in the display language each time. */
 export const BUILTIN_GUIDES: readonly CodexGuide[] = [
   {
     id: 'local-models',
-    title: '本地模型与外部 AI 引擎快速接入',
-    titleEn: 'Local Models & External AI Engines',
-    subtitle: 'Ollama / LM Studio 一键预设，或直接复用 Claude Code / Codex',
-    subtitleEn: 'Ollama / LM Studio one-click presets, or reuse Claude Code / Codex',
+    get title() { return i18next.t('features:guides.localModels.title'); },
+    get subtitle() { return i18next.t('features:guides.localModels.subtitle'); },
     bodyZh: localGuideZh.trim(),
     bodyEn: localGuideEn.trim(),
   },
   {
     id: 'tts-deploy',
-    title: '语音服务部署与声线微调指南',
-    titleEn: 'Voice Service Deployment & Voicepacks',
-    subtitle: '自建 GPT-SoVITS 口型同步服务、声线包上传与直连/SSH 接入',
-    subtitleEn: 'Self-hosted GPT-SoVITS lip-sync service, voicepacks, and SSH/LAN connection',
+    get title() { return i18next.t('features:guides.ttsDeploy.title'); },
+    get subtitle() { return i18next.t('features:guides.ttsDeploy.subtitle'); },
     bodyZh: ttsGuideZh.trim(),
     bodyEn: ttsGuideEn.trim(),
   },
   {
     id: 'motion-import',
-    title: '外部动作、舞蹈工程与 MMD 导入',
-    titleEn: 'External Motions & MMD Dance Import',
-    subtitle: 'VMD / BVH / glTF / VRMA / FBX 重定向与整包舞蹈舞台播放',
-    subtitleEn: 'VMD, BVH, glTF, VRMA, FBX retargeting and full MMD stage playback',
+    get title() { return i18next.t('features:guides.motionImport.title'); },
+    get subtitle() { return i18next.t('features:guides.motionImport.subtitle'); },
     bodyZh: motionGuideZh.trim(),
     bodyEn: motionGuideEn.trim(),
   },
   {
     id: 'browser-extension',
-    title: '浏览器扩展安装与隐私过滤',
-    titleEn: 'Browser Extension & Privacy Rules',
-    subtitle: '让角色知道你在浏览什么网页（可选正文），自带域名黑名单',
-    subtitleEn: 'Share active tab context (optional page text) with built-in domain filtering',
+    get title() { return i18next.t('features:guides.browserExtension.title'); },
+    get subtitle() { return i18next.t('features:guides.browserExtension.subtitle'); },
     bodyZh: extGuideZh.trim(),
     bodyEn: extGuideEn.trim(),
   },
@@ -323,7 +316,7 @@ export function searchCodex(
     .sort((a, b) => b.s - a.s)
     .map((x) => x.e);
   const guides = codex.guides
-    .map((g) => ({ g, s: scoreText(`${g.title} ${g.titleEn}`, `${g.subtitle} ${g.subtitleEn} ${g.bodyZh} ${g.bodyEn}`) }))
+    .map((g) => ({ g, s: scoreText(g.title, `${g.subtitle} ${g.bodyZh} ${g.bodyEn}`) }))
     .filter((x) => x.s > 0)
     .sort((a, b) => b.s - a.s)
     .map((x) => x.g);

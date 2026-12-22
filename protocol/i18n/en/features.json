@@ -95,6 +95,12 @@
       "elsewhereNote": "This request was handled elsewhere; nothing more to do",
       "goTerminal": "Go to Terminal ↗"
     },
+    "receiptText": {
+      "approved": "Approved",
+      "approvedSession": "Approved (same kind in this session)",
+      "denied": "Denied",
+      "cancelledRequest": "Request cancelled"
+    },
     "question": {
       "answered": "✓ Answered",
       "answeredWith": "Answered: {{answer}}",
@@ -483,7 +489,7 @@
       "weights_renormalized": "The mod model’s bone weights didn’t add up and were scaled to fit",
       "zero_weights_fixed": "Some vertices in the mod model had no bone weights; they were filled in",
       "file_missing": "File “{{name}}” the mod refers to doesn’t exist; skipped",
-      "layout_invalid": "The mod’s mesh layout “{{name}}” couldn’t be read, so the model changes that use it weren’t applied; download the mod again and import it",
+      "layout_invalid": "The model data layout description of “{{name}}” in the mod couldn’t be read; the related model changes may not apply correctly",
       "bones_appended": "The mod added bones to “{{name}}”",
       "normals_recomputed": "The mod model’s normals were recalculated; lighting may differ slightly from the original mod",
       "outline_normals_recomputed": "The mod model’s outline normals were recalculated; outlines may differ slightly from the original mod",
@@ -495,7 +501,6 @@
       "eff_target_absent": "The current Operator has no “{{name}}” for the mod to replace; not applied",
       "eff_material_other": "“{{name}}” in the mod uses another part’s material; the original texture was kept",
       "eff_controls_unread": "Couldn’t read the mod’s switches; it shows with all of them off and has none to change",
-      "layout_invalid": "The model data layout description of “{{name}}” in the mod couldn’t be read; the related model changes may not apply correctly",
       "custom_shader_approximated": "The custom shader effect of “{{name}}” in the mod was approximated; it may look slightly different from the original mod",
       "other": "Part of the mod couldn’t be imported as it is; it may look different from the original mod"
     },
@@ -657,6 +662,24 @@
         "status": "Background service status",
         "manual": "Manual entry"
       }
+    }
+  },
+  "guides": {
+    "localModels": {
+      "title": "Local Models & External AI Engines",
+      "subtitle": "Ollama / LM Studio one-click presets, or reuse Claude Code / Codex"
+    },
+    "ttsDeploy": {
+      "title": "Voice Service Deployment & Voicepacks",
+      "subtitle": "Self-hosted GPT-SoVITS lip-sync service, voicepacks, and SSH/LAN connection"
+    },
+    "motionImport": {
+      "title": "External Motions & MMD Dance Import",
+      "subtitle": "VMD, BVH, glTF, VRMA, FBX retargeting and full MMD stage playback"
+    },
+    "browserExtension": {
+      "title": "Browser Extension & Privacy Rules",
+      "subtitle": "Share active tab context (optional page text) with built-in domain filtering"
     }
   },
   "help": {

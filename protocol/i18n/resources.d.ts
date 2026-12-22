@@ -3723,6 +3723,12 @@ export interface Resources {
         "elsewhereNote": "该请求已在其他位置处理，无需重复操作",
         "goTerminal": "前往终端 ↗"
       },
+      "receiptText": {
+        "approved": "已批准",
+        "approvedSession": "已批准（本会话同类操作）",
+        "denied": "已拒绝",
+        "cancelledRequest": "已取消这个请求"
+      },
       "question": {
         "answered": "✓ 已回答",
         "answeredWith": "已回答：{{answer}}",
@@ -4281,6 +4287,24 @@ export interface Resources {
           "status": "后台状态",
           "manual": "手册条目"
         }
+      }
+    },
+    "guides": {
+      "localModels": {
+        "title": "本地模型与外部 AI 引擎快速接入",
+        "subtitle": "Ollama / LM Studio 一键预设，或直接复用 Claude Code / Codex"
+      },
+      "ttsDeploy": {
+        "title": "语音服务部署与声线微调指南",
+        "subtitle": "自建 GPT-SoVITS 口型同步服务、声线包上传与直连/SSH 接入"
+      },
+      "motionImport": {
+        "title": "外部动作、舞蹈工程与 MMD 导入",
+        "subtitle": "VMD / BVH / glTF / VRMA / FBX 重定向与整包舞蹈舞台播放"
+      },
+      "browserExtension": {
+        "title": "浏览器扩展安装与隐私过滤",
+        "subtitle": "让角色知道你在浏览什么网页（可选正文），自带域名黑名单"
       }
     },
     "help": {

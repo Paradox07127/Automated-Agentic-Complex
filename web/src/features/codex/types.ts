@@ -33,9 +33,7 @@ export interface CodexEntry {
 export interface CodexGuide {
   id: string;
   title: string;
-  titleEn: string;
   subtitle: string;
-  subtitleEn: string;
   bodyZh: string;
   bodyEn: string;
 }

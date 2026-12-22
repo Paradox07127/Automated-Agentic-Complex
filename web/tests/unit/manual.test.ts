@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import ids from '../../../protocol/ids.json' with { type: 'json' };
 import { createFakeBridge } from '../../src/bridge/fake';
-import { BUILTIN_ENTRIES, codexEntry } from '../../src/features/codex/data';
+import { BUILTIN_ENTRIES, codexEntry, searchCodex } from '../../src/features/codex/data';
 import { appTarget, leads, webUrlOf } from '../../src/features/codex/links';
 import { TOURS } from '../../src/guide/tours';
 import i18n from '../../src/i18n';
@@ -44,6 +44,15 @@ it('every app: link in the docs leads to an existing page and row', () => {
   expect(dead()).toEqual([]);
   shellOn('mac');
   expect(dead()).toEqual(['app:settings/general/desktopShortcut']);
+});
+
+it('a guide ⌘K finds carries its title and subtitle in the display language', async () => {
+  await i18n.changeLanguage('en');
+  expect(searchCodex('GPT-SoVITS').guides.map((g) => [g.title, g.subtitle])).toEqual([
+    ['Voice Service Deployment & Voicepacks', 'Self-hosted GPT-SoVITS lip-sync service, voicepacks, and SSH/LAN connection'],
+  ]);
+  await i18n.changeLanguage('ja');
+  expect(searchCodex('GPT-SoVITS').guides.map((g) => g.title)).toEqual(['音声サービスのデプロイとボイスパック']);
 });
 
 it('a website link with a heading opens the page in its file’s language, any other in the app’s', async () => {

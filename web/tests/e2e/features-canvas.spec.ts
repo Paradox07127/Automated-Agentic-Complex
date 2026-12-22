@@ -58,20 +58,26 @@ test('a canvas opened wide and narrowed to the smallest window refits its nodes 
     .toEqual([]);
 });
 
-test('the goal filters leave every section title clear on the first view', async ({ page }) => {
-  await page.goto('main.html#/features?plugins=all&still=1&lang=en');
-  await expect(page.locator('[data-group] [data-title]').first()).toBeVisible();
-  const covered = await page.evaluate(() => {
-    const bar = document.querySelector('[data-guide="features-canvas"] [role="group"]')!.getBoundingClientRect();
-    return [...document.querySelectorAll('[data-group] [data-title]')]
-      .filter((t) => {
-        const r = t.getBoundingClientRect();
-        return r.top < bar.bottom && r.bottom > bar.top && r.left < bar.right && r.right > bar.left;
-      })
-      .map((t) => t.textContent);
-  });
-  expect(covered).toEqual([]);
-});
+for (const lang of ['zh-Hans', 'en', 'ja']) {
+  for (const width of [1280, 1370, 1440]) {
+    test(`the goal filters leave every section title clear on the first view at ${width} px in ${lang}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto(`main.html#/features?plugins=all&still=1&lang=${lang}`);
+      await expect(page.locator('[data-group] [data-title]').first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      const covered = await page.evaluate(() => {
+        const bar = document.querySelector('[data-guide="features-canvas"] [role="group"]')!.getBoundingClientRect();
+        return [...document.querySelectorAll('[data-group] [data-title]')]
+          .filter((t) => {
+            const r = t.getBoundingClientRect();
+            return r.top < bar.bottom && r.bottom > bar.top && r.left < bar.right && r.right > bar.left;
+          })
+          .map((t) => t.textContent);
+      });
+      expect(covered).toEqual([]);
+    });
+  }
+}
 
 for (const lang of ['en', 'ja']) {
   test(`a node name cut short carries its full name as a title in ${lang}`, async ({ page }) => {

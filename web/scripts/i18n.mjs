@@ -1,9 +1,10 @@
 // protocol/i18n: `--write` writes resources.d.ts from the zh-Hans tables; without it, checks that every language has the
 // same namespaces, keys (plural suffixes aside) and {{placeholders}}, no value is empty, zh-Hans errors.json holds the failure
-// table's words, and resources.d.ts is current.
+// table's words, resources.d.ts is current, and no module under src writes Chinese or Japanese text of its own.
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseSync } from 'vite';
 
 const ROOT = fileURLToPath(new URL('../../protocol/i18n/', import.meta.url));
 const LANGUAGES = ['zh-Hans', 'en', 'ja'];
@@ -59,6 +60,57 @@ export function tableFaults(file, tables) {
   return faults;
 }
 
+const CJK = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
+
+/** `[line, text]` of each string, template piece and JSX text with Chinese or Japanese in a ts/tsx module; comments and regex
+ *  literals are not read. */
+export function cjkLiterals(file, code) {
+  if (!CJK.test(code)) return [];
+  const starts = [0, ...[...code.matchAll(/\n/g)].map((m) => m.index + 1)];
+  const lineOf = (at) => starts.findLastIndex((s) => s <= at) + 1;
+  const out = [];
+  const visit = (node) => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== 'object') return;
+    const text = node.type === 'Literal' || node.type === 'JSXText' ? node.value : node.type === 'TemplateElement' ? node.value.cooked ?? node.value.raw : null;
+    if (typeof text === 'string' && CJK.test(text)) out.push([lineOf(node.start), text]);
+    for (const [k, v] of Object.entries(node)) if (k !== 'parent') visit(v);
+  };
+  visit(parseSync(file, code).program);
+  return out;
+}
+
+/** Mock data, the fake bridge, demos and the voice samples speak Chinese on purpose. */
+const sample = (rel) => /(^|\/)(mock|fake)\//.test(rel) || /demo/i.test(basename(rel)) || basename(rel) === 'voiceSamples.ts';
+
+/** [module under web/ (`*` stands for one folder), its literals, why they are no interface text]. */
+const LITERAL_EXCEPTIONS = [
+  ['src/pages/*/route.ts', ['主页', '对话', '每日简报', '任务', '记忆', '角色', '诊断', '设置', '功能', '信箱', '首次设置'], 'a page title pageTitle replaces with common:nav'],
+  ['src/pages/character/profileLabels.ts', ['代号', '性别', '生日', '种族', '身份认证'], 'the profile labels a character package writes'],
+  ['src/pages/character/ImportWindow.tsx', ['性别', '女', '男', '英文名'], 'profile labels and values a character package writes'],
+  ['src/pages/character/modSettingsTable.ts', ['显示', '隐藏'], 'the value names the importer gives a part that can be hidden'],
+  ['src/domain/markers.ts', ['[笑]', '[叹气]', '[咳嗽]', '[清嗓子]'], 'the inline sounds a voice reads in her reply'],
+  ['src/pages/observe/model.ts', ['其他'], 'agentd\'s rest bucket in /attention/summary'],
+  ['src/pages/settings/groups/Keys.tsx', ['右⌥'], 'the push-to-talk key as the shell saves and reports it'],
+  ['src/design/gen-tokens.ts', ['/* 生成文件，勿手改。来源 src/design/tokens.json，运行 npm run gen:tokens 重新生成。 */'], 'the generated stylesheet\'s header'],
+];
+
+const excepted = (rel, text) => LITERAL_EXCEPTIONS.some(([file, texts]) =>
+  new RegExp(`^${file.replace(/[.]/g, '\\.').replace(/\*/g, '[^/]+')}$`).test(rel) && texts.includes(text));
+
+/** `file:line "text"` of each Chinese or Japanese literal under `srcDir` that is neither sample data nor excepted. */
+function sourceFaults(srcDir) {
+  const web = join(srcDir, '..');
+  return readdirSync(srcDir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile() && /\.tsx?$/.test(e.name))
+    .map((e) => relative(web, join(e.parentPath, e.name)).split('\\').join('/'))
+    .filter((rel) => !sample(rel))
+    .sort()
+    .flatMap((rel) => cjkLiterals(rel, readFileSync(join(web, rel), 'utf8'))
+      .filter(([, text]) => !excepted(rel, text))
+      .map(([line, text]) => `${rel}:${line} "${text}" is text of its own: give it a protocol/i18n key`));
+}
+
 function main() {
   if (process.argv.includes('--write')) {
     writeFileSync(TYPES, types());
@@ -97,6 +149,7 @@ function main() {
     current = readFileSync(TYPES, 'utf8');
   } catch { /* reported below */ }
   if (current !== types()) faults.push('protocol/i18n/resources.d.ts is stale: run `npm run i18n:types` in web/');
+  faults.push(...sourceFaults(fileURLToPath(new URL('../src/', import.meta.url))));
   for (const f of faults) console.log(f);
   console.log(faults.length ? `I18N fail: ${faults.length}` : 'I18N ok');
   return faults.length ? 1 : 0;
