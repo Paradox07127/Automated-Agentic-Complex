@@ -105,6 +105,17 @@ class CliTest(unittest.TestCase):
             code = agentic_complex.main(["--state-dir", str(self.state), "--source", "shell", *argv])
         return code, json.loads(out.getvalue())
 
+    def test_a_program_that_starts_it_reads_utf8(self):
+        # Without a terminal and without -X utf8: a Windows pipe takes the system's code page unless the tool says otherwise.
+        write_secret(self.state / "integration-runtime.json", json.dumps(
+            {"schema": 1, "base_url": f"http://127.0.0.1:{self.server.server_port}", "integration_token": "it"}))
+        command = [sys.executable, "-I", agentic_complex.SCRIPT, "--state-dir", str(self.state)]
+        search = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "memory_search", "arguments": {"query": "茶"}}}
+        with unittest.mock.patch("api.integration._memory_search", lambda h, query: h.json(200, {"facts": [{"text": "窗边的茶", "recorded_at": 0}]})):
+            for args, sent in ((["memory-search", "茶"], b""), (["mcp"], json.dumps(search).encode() + b"\n")):
+                done = subprocess.run([*command, *args], input=sent, capture_output=True, timeout=30)
+                self.assertIn("窗边的茶", done.stdout.decode("utf-8"), done.stderr.decode("utf-8", "replace"))
+
     def test_subcommands_reach_agentd(self):
         write_secret(self.state / "integration-runtime.json", json.dumps(
             {"schema": 1, "base_url": f"http://127.0.0.1:{self.server.server_port}", "integration_token": "it"}))

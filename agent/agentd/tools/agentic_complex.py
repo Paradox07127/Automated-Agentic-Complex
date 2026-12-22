@@ -460,4 +460,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Another program reads this as UTF-8; a Windows pipe would take the system's code page, which holds no Chinese.
+    sys.stdout.reconfigure(encoding="utf-8"); sys.stderr.reconfigure(encoding="utf-8")
     sys.exit(main())
