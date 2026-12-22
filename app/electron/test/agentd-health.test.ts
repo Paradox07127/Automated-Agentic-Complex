@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { stateText } from '../src/common/agentd.ts';
 import { AgentdSupervisor, portAvailable } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
-import { until } from './wait.ts';
+import { sleep, until } from './wait.ts';
 
 function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -53,6 +53,33 @@ test('a ready agentd whose c6_contract is not the host\'s C6 fails without a res
     assert.deepEqual(await run('v2'), ['starting', 'failed(agentd 契约版本不符：v2 ≠ v1)', 'port free true']);
     assert.deepEqual(await run('v1'), ['starting', 'running', 'port free false']);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a system sleep while agentd starts counts toward neither its ready nor its health deadline', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'health-')), support = join(dir, 's');
+  mkdirSync(support);
+  const script = join(dir, 'agentd.cjs');
+  writeFileSync(script, fakeReady({ status: 'starting', stage: 'store', degraded: [] }));
+  const configPath = join(dir, 'config.json');
+  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir,
+    python: process.execPath, agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
+  const stages: (string | null)[] = [];
+  // Only the wall clock is faked: timers, and agentd, run on as they do.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '',
+    onHealth: (stage) => stages.push(stage) });
+  try {
+    supervisor.start();
+    for (let i = 0; i < 1000 && stages.length === 0; i += 1) await sleep(10);
+    assert.deepEqual(stages, ['store']);
+    // Asleep: the wall clock jumped an hour while neither the shell nor agentd ran.
+    t.mock.timers.setTime(Date.now() + 3600_000);
+    await sleep(500);
+    assert.equal(stateText(supervisor.state), 'starting');
+  } finally {
+    await supervisor.stop();
     rmSync(dir, { recursive: true, force: true });
   }
 });

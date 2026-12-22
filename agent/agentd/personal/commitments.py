@@ -23,6 +23,7 @@ REPEAT = {"每天": "daily", "每个工作日": "weekdays", "工作日": "weekda
 QUOTED = re.compile(r"「[^「」]*」")
 SNOOZE_DELIVERED = 86400  # seconds after delivery a fulfilled reminder may still be snoozed back to armed
 TRIGGER_TTL = 86400  # seconds an unfired trigger stays armed before it is missed
+MISSED_AFTER = 600  # seconds past its time an armed reminder is missed instead of said
 DATE = re.compile(r"今天|明天|大后天|后天|下周[一二三四五六日天]|[这本]?(?:周|星期|礼拜)[一二三四五六日天]")
 DAY_PART = {"今晚": ("今天", "晚上"), "明早": ("明天", "早上"), "明晚": ("明天", "晚上")}
 CLOCK = re.compile(rf"(?:({DATE.pattern})?\s*(早上|上午|中午|下午|晚上|凌晨)?|({'|'.join(DAY_PART)}))\s*"
@@ -392,13 +393,21 @@ class Commitments:
                 return self._handled(commitment_id, now)
             return self._idempotent(request_key, request, write)
 
-    def recover(self, now=None, grace=600):
+    def recover(self, now=None, grace=MISSED_AFTER):
         """At startup: armed items overdue by more than grace, and triggered ones a restart kept from delivery, are
         missed, except that a repeating one is re-armed at its next time; returns them as they were when missed."""
+        return self._miss("(state = 'armed' AND due_at < ?) OR state = 'triggered'", now, grace)
+
+    def late(self, now=None):
+        """Armed items overdue by more than MISSED_AFTER (the system slept through their time), missed as recover()
+        misses them."""
+        return self._miss("state = 'armed' AND due_at < ?", now, MISSED_AFTER)
+
+    def _miss(self, where, now, grace):
         now = self.clock() if now is None else now
         with self.lock:
-            ids = [r[0] for r in self.db.execute("SELECT id FROM commitments WHERE (state = 'armed' AND due_at < ?)"
-                                                 " OR state = 'triggered' ORDER BY due_at", (now - grace,))]
+            ids = [r[0] for r in self.db.execute(f"SELECT id FROM commitments WHERE {where} ORDER BY due_at",
+                                                 (now - grace,))]
             items = []
             for commitment_id in ids:
                 item = self._get(commitment_id)

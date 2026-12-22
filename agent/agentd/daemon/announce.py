@@ -373,13 +373,23 @@ class AnnounceMixin:
                     or self.spatial.dancing() or (self.live is not None and self.live.active()):
                 return
             _, seq, headline, kind, level = self._announce_slots.pop(next(iter(self._announce_slots)))
-            if level == "P0" or self.gate.check(kind, level=level) in (None, *COUNTED):  # a gate closed since is a drop
+            # a gate closed since is a drop
+            if not self._absent() if level == "P0" else self.gate.check(kind, level=level) in (None, *COUNTED):
                 self._voice_announcement(seq, headline, kind)
+
+    def _absent(self):
+        """The screen is locked or the system asleep: nothing is voiced, P0 included. A user away from the keys still hears it."""
+        return self.user_now.snapshot()["presence"] in ("locked", "asleep")
 
     def announce(self, announcement):
         self._quiet_due()
-        speak, reason = (False, None) if announcement.get("silent") else self.gate.admit(announcement["kind"],
-                                                                                         announcement["level"])
+        if announcement.get("silent"):
+            speak, reason = False, None
+        elif announcement["level"] == "P0" and self._absent():
+            speak, reason = False, "offstage"
+            self.gate.refuse(announcement["kind"], "P0", reason)
+        else:
+            speak, reason = self.gate.admit(announcement["kind"], announcement["level"])
         terminal = announcement["kind"] in TERMINAL
         origin = self._origin(announcement)
         with self._decision_lock:
@@ -451,7 +461,7 @@ class AnnounceMixin:
             permissions, current_epoch = self.sync_privacy()
             return permissions['agent_sessions'] and current_epoch == epoch and eligible(self.tasks.get(task_id)) \
                 and not self.closing and not self.resetting and self.quiet_until is None \
-                and not self._text_only('announce') and (announcement['level'] == 'P0' or
+                and not self._text_only('announce') and (not self._absent() if announcement['level'] == 'P0' else
                     self.gate.check(announcement['kind'], level=announcement['level']) in (None, *COUNTED))
 
         instruction, material, reason = dispatch_report.build(task, announcement, self.user_title())
@@ -513,12 +523,18 @@ class AnnounceMixin:
                            "project": task["cwd"], "session_id": task["session_id"], "detail": None,
                            "origin": task_id})
 
+    _held_by_dance = False  # the last reminder tick fell inside the user's dance
+
     def _commitments_due(self):
-        """One tick: every reminder now due in one announcement, so no P0 cuts another; during quiet a silent card, and
-        with 提醒 set to 不提示 only its entry in 最近消息.
+        """One tick: a reminder the system slept through is missed as after a restart; every reminder now due in one
+        announcement, so no P0 cuts another; during quiet a silent card, and with 提醒 set to 不提示 only its entry in
+        最近消息.
         While the user's play plays a dance its due reminders stay armed, and the first tick after it says them."""
         self._quiet_due()
-        if self.commitments is None or self.spatial.dancing():
+        if self.commitments is None:
+            return
+        if self.spatial.dancing():
+            self._held_by_dance = True
             return
         off = self._reminders_off()
         silent = off or self.quiet_until is not None
@@ -529,6 +545,10 @@ class AnnounceMixin:
             self.feed.publish("commitment", {"action": "missed", "commitment": item})
             self._announce_commitment("reminder_missed", "P1", self._headlines()["missed_wait"].format(
                 text=item['text'], awaited=awaited(item['trigger'], self.reply_language_code())), item["id"], silent=off)
+        if self._held_by_dance:
+            self._held_by_dance = False  # her dance held them: said now, however long it ran
+        else:
+            self._announce_missed(self.commitments.late())
         items = self.commitments.due()
         if not items:
             return
@@ -558,6 +578,9 @@ class AnnounceMixin:
         commitments = commitments or self.commitments
         missed = commitments.recover()
         self.commitments = commitments  # only now may a tick see it, or an overdue reminder would be said as due
+        self._announce_missed(missed)
+
+    def _announce_missed(self, missed):
         for item in missed:
             self._announce_commitment("reminder_missed", "P1", self._headlines()["missed_time"].format(
                 text=item['text'], time=time.strftime('%H:%M', time.localtime(item['due_at']))), item["id"],

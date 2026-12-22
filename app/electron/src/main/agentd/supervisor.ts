@@ -40,6 +40,8 @@ function portOwners(port: number): Promise<number[]> {
 }
 
 const seconds = () => Date.now() / 1000;
+/** Seconds between two /health probes beyond which the gap was a sleep: a probe waits TIMING.probeInterval and its reply up to 2 s. */
+const PROBE_GAP = 5;
 
 /** A finished command: its exit status (-1 when a signal ended it), its last stdout line and, when the status is not 0, the
  *  end of its stderr. */
@@ -251,12 +253,17 @@ export class AgentdSupervisor {
     const args = this.arguments();
     this.writeBinScripts();
     if (!(await this.launch(this.config.python, args, env, 'agentd'))) return;
-    const launchGen = this.generation, watch = new HealthWatch(seconds());
-    let stage: string | null = null, degraded: string[] = [];
+    // The watch runs on seconds this launch was probed: a gap between two probes longer than one ever takes is a system
+    // sleep, in which neither agentd nor the shell ran.
+    const launchGen = this.generation, watch = new HealthWatch(0);
+    let stage: string | null = null, degraded: string[] = [], awake = 0, read = seconds();
     const probe = async () => {
       const reply = await health(port);
       if (launchGen !== this.generation) return;
-      const step = watch.observe(reply, seconds());
+      const now = seconds();
+      awake += Math.min(now - read, PROBE_GAP);
+      read = now;
+      const step = watch.observe(reply, awake);
       if (step.action === 'ready') {
         const required = this.options.c6Contract;
         const mismatch = reply.kind === 'ready' && required !== undefined ? contractFailure(reply.c6Contract, required) : null;

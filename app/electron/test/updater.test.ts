@@ -97,6 +97,40 @@ test('with 自动检查更新 off the timers check nothing, 立即检查 still d
   }
 });
 
+test('a scheduled check that fails offline is tried again sooner, further apart each time, and back every 6 hours once one gets through', async () => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
+  try {
+    let online = false;
+    const h = harness({ manager: async () => ({
+      checkForUpdatesAsync: async () => {
+        h.calls.push('check');
+        if (!online) throw new Error('getaddrinfo ENOTFOUND api.github.com');
+        return null;
+      },
+      downloadUpdateAsync: async () => {},
+      waitExitThenApplyUpdate: () => {},
+    }) });
+    h.updater.start();
+    const checks = async (ms: number) => {
+      mock.timers.tick(ms);
+      for (let i = 0; i < 20; i += 1) await Promise.resolve();
+      return h.calls.filter((c) => c === 'check').length;
+    };
+    assert.equal(await checks(FIRST_CHECK_MS), 1);
+    assert.equal(await checks(FIRST_CHECK_MS - 1), 1);
+    assert.equal(await checks(1), 2);
+    online = true;
+    assert.equal(await checks(2 * FIRST_CHECK_MS - 1), 2);
+    assert.equal(await checks(1), 3);
+    assert.equal(h.calls.at(-1), 'log update check: up to date');
+    assert.equal(await checks(CHECK_EVERY_MS - 4 * FIRST_CHECK_MS - 1), 3);
+    assert.equal(await checks(1), 4);
+    h.updater.stop();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('a missing native module is logged, throws nowhere and shows only on 检查更新', async () => {
   const h = harness({ manager: async () => { throw new Error("Cannot find module './native/velopack_nodeffi_osx.node'"); } });
   await h.updater.check(false);

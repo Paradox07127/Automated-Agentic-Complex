@@ -1214,6 +1214,16 @@ class AnnounceSlotTest(unittest.TestCase):
             self.server._announce_due()
         self.assertEqual(self.spoken(), [])
 
+    def test_a_slotted_p0_is_dropped_once_the_screen_locks(self):
+        self.server.speech.playing = False
+        self.server.switch = object()  # a character switch is open: every announcement waits in its slot
+        self.announce("dispatch_done", "A", "A 完成了", level="P0")
+        self.server.user_now.coarse({"ts": self.now[0], "idle_s": 0, "edge": "lock"})
+        self.server.switch = None
+        for _ in range(3):
+            self.server._announce_due()
+        self.assertEqual(self.spoken(), [])
+
     def test_a_slot_is_dropped_when_the_gate_closes_before_it_is_voiced(self):
         a = self.announce("gate_fail", "A", "A 门禁失败")
         self.announce("ci_fail", "B", "B CI失败")

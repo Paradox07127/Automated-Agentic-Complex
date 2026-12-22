@@ -1,10 +1,11 @@
 // In-app updates through Velopack from a GitHub repository's releases on the 更新渠道 setting's channel (稳定版 regular
 // releases, 开发版 prereleases too; unset, the channel the build was packed with): a check shortly after start and every
-// 6 hours, and 检查更新 from the menus. A new version is only announced; it downloads after 下载 and applies on
-// 立即重启更新, else at the next launch (velopackStartup's auto-apply).
+// 6 hours, a failed one again sooner, and 检查更新 from the menus. A new version is only announced; it downloads after
+// 下载 and applies on 立即重启更新, else at the next launch (velopackStartup's auto-apply).
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { UpdateInfo, UpdateOptions } from 'velopack';
+import { Backoff } from '../common/agentd.ts';
 import { i18n } from '../common/i18n.ts';
 import { errorText } from '../../../../protocol/ui-bridge/values.mts';
 
@@ -66,6 +67,9 @@ export class Updater {
   private manual = false;
   private downloaded: string | null = null;
   private timers: ReturnType<typeof setTimeout>[] = [];
+  /** Checks failed in a row; the next scheduled retry waits on it. */
+  private failures = 0;
+  private retry: ReturnType<typeof setTimeout> | undefined;
   /** Quitting: a check still in flight returns into no dialog. */
   private stopped = false;
   private readonly o: UpdaterOptions;
@@ -77,7 +81,12 @@ export class Updater {
   start(): void {
     if (!this.o.enabled) return;
     const scheduled = () => {
-      if (this.o.auto()) void this.check(false);
+      if (!this.o.auto()) return;
+      void this.check(false).then(() => {
+        // A check that failed (offline at start) is tried again sooner, further apart each time, until one gets through.
+        clearTimeout(this.retry);
+        if (this.failures > 0 && !this.stopped) this.retry = setTimeout(scheduled, Backoff.delay(this.failures) * FIRST_CHECK_MS);
+      });
     };
     this.timers.push(setTimeout(scheduled, FIRST_CHECK_MS), setInterval(scheduled, CHECK_EVERY_MS));
   }
@@ -86,6 +95,7 @@ export class Updater {
     this.stopped = true;
     for (const timer of this.timers) clearTimeout(timer);
     this.timers = [];
+    clearTimeout(this.retry);
   }
 
   /** `manual` for 检查更新; a check while one runs joins it. */
@@ -125,7 +135,9 @@ export class Updater {
       }
       manager = await this.manager.made;
       found = await manager.checkForUpdatesAsync();
+      this.failures = 0;
     } catch (e) {
+      this.failures += 1;
       this.o.log(`update check failed: ${errorText(e)}`);
       if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.checkFailed'), errorText(e), [i18n.t('appMain:updater.ok')]);
       return;

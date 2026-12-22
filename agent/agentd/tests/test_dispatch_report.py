@@ -75,6 +75,16 @@ class DispatchReportTests(unittest.TestCase):
         self.server.consent.revoke({'agent_sessions'})
         self.assertFalse(recheck())
 
+    def test_recheck_of_a_p0_report_fails_once_the_screen_locks(self):
+        self.ready()
+        task = self.task('locked-task', state='succeeded')
+        with patch.object(self.server, 'claim_line', return_value=True) as claim:
+            self.server.announce({**self.announcement(task), 'kind': 'dispatch_done', 'level': 'P0'})
+        recheck = claim.call_args.args[2]
+        self.assertTrue(recheck())
+        self.server.user_now.coarse({'ts': self.server.clock(), 'idle_s': 0, 'edge': 'lock'})
+        self.assertFalse(recheck())
+
     def test_revocation_during_material_build_never_passes_material_to_claim(self):
         self.ready()
         self.report()
