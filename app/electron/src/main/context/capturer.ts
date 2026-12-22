@@ -61,6 +61,10 @@ const RECENT_SIGNATURES = 64;
 const SKIPPED_LOG_MS = 60_000;
 /** How long OCR stays off after the helper answered `ocr_unavailable`, unless a new helper says hello. */
 const OCR_OFF_MS = 600_000;
+/** With Accessibility granted, a refused `context` watch is asked again on the same app after this, doubled per refusal up to
+ *  WATCH_RETRY_MAX_MS. */
+const WATCH_RETRY_MS = 5_000;
+const WATCH_RETRY_MAX_MS = 300_000;
 
 const digest = (signature: string) => createHash('sha256').update(signature).digest('hex');
 
@@ -118,6 +122,9 @@ export class ContextCapturer {
   private sending: Promise<void> = Promise.resolve();
   /** The pid the `context` watch is on; undefined after a helper change, so the next observe() always sets the subscription. */
   private observedPid: number | null | undefined = null;
+  /** The refused `context` watch on `pid`: refusals in a row, Accessibility granted then (null while asked or asking again),
+   *  and when a tick asks again with that state unchanged. */
+  private refusal: { pid: number; count: number; trusted: boolean | null; retryAt: number } | null = null;
   private skipped = 0;
   private skippedSince = 0;
   private ocrOffUntil = -Infinity;
@@ -199,6 +206,7 @@ export class ContextCapturer {
   /** The helper said hello (true) or went (false); a new helper has no watches. */
   helper(_running: boolean): void {
     this.observedPid = undefined;
+    this.refusal = null;
     this.watchAvailable = this.observesValue = false;
     this.sampleKey = null;
     this.ocrOffUntil = -Infinity;
@@ -325,6 +333,7 @@ export class ContextCapturer {
     if (pid === this.observedPid) return;
     this.observedPid = pid;
     this.watchAvailable = this.observesValue = false;
+    if (this.refusal?.pid !== pid) this.refusal = null;
     const r = await this.ports.axWatch.set(WATCH_ID, pid === null ? null : {
       pid,
       notifications: NOTIFICATIONS,
@@ -337,10 +346,42 @@ export class ContextCapturer {
     if (r === null || pid === null || this.observedPid !== pid) return;
     if (!r.ok) {
       this.ports.log(`CAPTURE ax.watch failed pid=${pid} code=${r.error.code}`);
+      void this.refused(pid);
       return;
     }
+    this.refusal = null;
     this.watchAvailable = true;
     this.observesValue = !Array.isArray(r.result.subscribed) || r.result.subscribed.includes('value');
+    this.tick();
+  }
+
+  /** Notes the refused watch on `pid` for retryWatch. */
+  private async refused(pid: number): Promise<void> {
+    const count = this.refusal?.pid === pid ? this.refusal.count + 1 : 1;
+    const refusal = { pid, count, trusted: null as boolean | null, retryAt: Infinity };
+    this.refusal = refusal;
+    const trusted = await this.axTrusted();
+    if (this.refusal !== refusal) return;
+    refusal.trusted = trusted;
+    if (trusted) refusal.retryAt = this.ports.now() + Math.min(WATCH_RETRY_MS * 2 ** (count - 1), WATCH_RETRY_MAX_MS);
+  }
+
+  /** A tick on `pid`, whose watch was refused, asks again once Accessibility's state changed or, while granted, the wait
+   *  is over. */
+  private async retryWatch(pid: number | null): Promise<void> {
+    const refusal = this.refusal;
+    if (refusal === null || refusal.pid !== pid || refusal.trusted === null) return;
+    if (this.ports.now() < refusal.retryAt) {
+      if (refusal.trusted) return;
+      refusal.trusted = null;
+      const trusted = await this.axTrusted();
+      if (this.refusal !== refusal) return;
+      refusal.trusted = false;
+      if (!trusted) return;
+    }
+    refusal.trusted = null;
+    if (this.observedPid !== pid) return;
+    this.observedPid = undefined;
     this.tick();
   }
 
@@ -449,6 +490,7 @@ export class ContextCapturer {
     const window: CaptureWindow = { window: front, incognito: sample.frontIncognito, secureInput: sample.secureInput };
     const allowed = this.readGate(window).refusal === null;
     void this.observe(allowed ? front.pid : null);
+    if (allowed && !this.watchAvailable) void this.retryWatch(front.pid);
     if (!allowed || !this.watchAvailable) return;
     if (this.reading) {
       this.readAgain = true;

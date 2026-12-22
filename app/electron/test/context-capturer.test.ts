@@ -501,6 +501,41 @@ test('automatic: a scheduled read does not fire and a read in flight is not post
   assert.equal(textPosts(s.posts).length, 0, 'in flight');
 });
 
+test('automatic: a watch refused without Accessibility is asked again once it is granted, never on each beat while it is not', async () => {
+  const s = setup({ helper: { 'permissions.status': ok({ accessibility: 'denied' }), 'ax.watch': err('permission_denied') } });
+  const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
+  s.c.start('automatic');
+  await s.beat();
+  assert.equal(watches(), 1);
+  for (const title of ['a.txt', 'b.txt', 'c.txt']) await s.beat(sample({ front: win({ title }) }));
+  assert.equal(watches(), 1, 'denied: not asked again on each beat');
+  s.helper['permissions.status'] = ok({ accessibility: 'granted' });
+  s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
+  await s.beat(sample({ front: win({ title: 'd.txt' }) }));
+  assert.equal(watches(), 2, 'granted, the same app in front');
+  assert.equal(s.reads(), 1);
+});
+
+test('automatic: a watch refused with Accessibility granted is asked again on the same app after a growing wait', async () => {
+  const s = setup({ helper: { 'ax.watch': err('ax_error') } });
+  const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
+  s.c.start('automatic');
+  await s.beat();
+  await s.beat(sample({ front: win({ title: 'a.txt' }) }));
+  assert.equal(watches(), 1, 'not before the wait');
+  await s.advance(5000);
+  await s.beat(sample({ front: win({ title: 'b.txt' }) }));
+  assert.equal(watches(), 2);
+  await s.advance(5000);
+  await s.beat(sample({ front: win({ title: 'c.txt' }) }));
+  assert.equal(watches(), 2, 'the wait doubles');
+  s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
+  await s.advance(5000);
+  await s.beat(sample({ front: win({ title: 'd.txt' }) }));
+  assert.equal(watches(), 3);
+  assert.equal(s.reads(), 1);
+});
+
 test('automatic: nothing without window text consent, locked, or for a blocked front window', async () => {
   for (const [o, s0] of [
     [{ policy: contextPolicy({}) }, sample()],
