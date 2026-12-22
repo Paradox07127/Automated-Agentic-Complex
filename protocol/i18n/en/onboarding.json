@@ -121,6 +121,12 @@
     "missing_model": "No model selected",
     "test_failed": "Connection test failed"
   },
+  "signIn": {
+    "canceled": "ChatGPT sign-in canceled, so no account is connected. You can connect again to retry",
+    "sign_in_expired": "ChatGPT sign-in wasn’t finished within 3 minutes and expired, so no account is connected. You can connect again to retry",
+    "sign_in_denied": "ChatGPT sign-in was canceled or declined in the browser, so no account is connected. You can connect again to retry",
+    "failed": "ChatGPT sign-in didn’t finish: {{reason}}. No account is connected; you can connect again to retry"
+  },
   "save": {
     "failed": "Couldn’t save “{{label}}”: {{reason}}",
     "restartApp": "Saved. {{list}} takes effect after restarting Agentic Complex",

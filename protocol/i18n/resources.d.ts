@@ -6031,6 +6031,12 @@ export interface Resources {
       "missing_model": "尚未选择模型",
       "test_failed": "连接测试未通过"
     },
+    "signIn": {
+      "canceled": "已取消 ChatGPT 登录，账号未连接。可以重新连接再试",
+      "sign_in_expired": "ChatGPT 登录在 3 分钟内没有完成，已失效，账号未连接。可以重新连接再试",
+      "sign_in_denied": "ChatGPT 登录在浏览器中被取消或拒绝，账号未连接。可以重新连接再试",
+      "failed": "ChatGPT 登录没有完成：{{reason}}。账号未连接，可以重新连接再试"
+    },
     "save": {
       "failed": "未能保存「{{label}}」：{{reason}}",
       "restartApp": "已保存，{{list}}需重启 Agentic Complex 后生效",

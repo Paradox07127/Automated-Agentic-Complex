@@ -119,11 +119,10 @@ export function StepChar({ o }: { o: Onboarding }) {
 const GUIDE_SVC = SVC.filter((o) => o.value !== 'pi_catalog');
 
 /** The saved service's 模型 and 思考强度: its own /models once the account is there (ChatGPT, 兼容 API), else Pi's offline catalog; a model ID without a list.
- *  `missing` says on the row that no model holds 下一步. */
-function ModelRows({ connected, missing, keys }: { connected: boolean; missing: boolean; keys: number }) {
-  const { t } = useTranslation(['onboarding', 'ui']);
+ *  `missing` says on the row that no model holds 下一步; a list that could not be read says why instead, through `onFailed` on 完成 too. */
+function ModelRows({ connected, missing, keys, failed, onFailed }: { connected: boolean; missing: boolean; keys: number; failed: string | null; onFailed: (reason: string | null) => void }) {
+  const { t } = useTranslation('onboarding');
   const { model, models } = useSettings();
-  const { notify } = model;
   const c = useControls();
   const saved = models?.provider;
   // A list belongs to the service, the ChatGPT account and the key (`keys` counts the keys saved here) it was read with.
@@ -131,16 +130,17 @@ function ModelRows({ connected, missing, keys }: { connected: boolean; missing: 
   const [catalog, setCatalog] = useState<{ id: string; list: WireCatalog } | null>(null);
   const readable = saved !== undefined && (connected || !listsOwnModels(saved));
   useEffect(() => {
+    onFailed(null);
     if (!readable) return;
     let live = true;
     readCatalog().then(
       (list) => live && setCatalog({ id, list }),
-      (e: unknown) => live && notify({ message: t('ui:pageIssues.readFailed', { what: labelOf('chatModel'), reason: failure(e).text }), severity: 'danger' }),
+      (e: unknown) => live && onFailed(failure(e).reason),
     );
     return () => {
       live = false;
     };
-  }, [readable, id, notify, t]);
+  }, [readable, id, onFailed]);
   const listed = readable && catalog?.id === id ? catalog.list.models : [];
   const picked = listed.find((m) => m.id === String(model.value('chatModel') ?? ''));
   const levels = saved === 'compatible' ? (model.value('reasoning') === true ? COMPATIBLE_THINKING : null) : picked?.reasoning ? picked.thinking_levels : null;
@@ -149,8 +149,8 @@ function ModelRows({ connected, missing, keys }: { connected: boolean; missing: 
     <SetRow
       id="chatModel"
       title={labelOf('chatModel')}
-      desc={missing ? blockerText('missing_model') : undefined}
-      descTone={missing ? 'attention' : undefined}
+      desc={failed ? t('chat.modelsFailed', { reason: failed }) : missing ? blockerText('missing_model') : undefined}
+      descTone={failed || missing ? 'attention' : undefined}
       control={listed.length ? c.select('chatModel', listed.map((m) => ({ value: m.id, label: m.name || m.id })), [], false, labelOf('chatModel')) : c.text('chatModel', labelOf('chatModel'), t('chat.modelId'))}
     />
     {levels && <SetRow id="think" title={labelOf('think')} control={c.select('think', thinkOptions(levels))} />}
@@ -226,7 +226,7 @@ function LlmUrlRow({ onSaved }: { onSaved: () => void }) {
 }
 
 /** The service's account row: ChatGPT sign-in, or an API key kept by agentd and never read back. */
-function AccountRows({ connected, missingModel, onKey, onService }: { connected: boolean; missingModel: boolean; onKey: () => void; onService: () => void }) {
+function AccountRows({ g, onKey, onService }: { g: GuideSettings; onKey: () => void; onService: () => void }) {
   const { t } = useTranslation(['onboarding', 'common']);
   const { model, ro, models, reload } = useSettings();
   const c = useControls();
@@ -292,7 +292,7 @@ function AccountRows({ connected, missingModel, onKey, onService }: { connected:
           }
         />
       )}
-      <ModelRows connected={connected} missing={missingModel} keys={keys} />
+      <ModelRows connected={g.connected} missing={g.blocker === 'missing_model'} keys={keys} failed={g.modelsFailed} onFailed={g.listFailed} />
     </>
   );
 }
@@ -318,7 +318,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
       <Band plugin="light_ai" open={g.talks} fold={t('chat.fold')} restartable={false}>
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason }}>
           <KernelRow g={g} />
-          {pi ? <AccountRows connected={connected} missingModel={g.blocker === 'missing_model'} onKey={g.touched} onService={g.serviceSaved} /> : bridge && <LocalRows g={g} />}
+          {pi ? <AccountRows g={g} onKey={g.touched} onService={g.serviceSaved} /> : bridge && <LocalRows g={g} />}
           {!ro && <SetRow
             id="mtest"
             title={labelOf('mtest')}
@@ -382,7 +382,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       : pi && g.accountError ? ['broken', t('chat.accountUnread')]
       : pi && g.ctx.models === null ? ['waiting', t('chat.accountReading')]
       : g.blocker === 'test_failed' ? ['broken', blockerText('test_failed')]
-      : g.blocker === 'missing_model' ? ['waiting', blockerText('missing_model')]
+      : g.blocker === 'missing_model' ? (g.modelsFailed ? ['broken', t('chat.modelsFailed', { reason: g.modelsFailed })] : ['waiting', blockerText('missing_model')])
       : ['waiting', t('done.noAccount')];
   const lines: Array<[string, ReactNode, ReactNode]> = [
     [t('common:nav.operator'), her ? <StatusLamp size="sm" wrap state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" wrap state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={o.importPackage}>{t('common:actions.import')}</Btn>],

@@ -76,7 +76,8 @@ export function useGuideBackend(mockOffline: boolean, onReachable: (refreshAccou
       }
 
       const wasReachable = backendReachable(statusNow.current);
-      if (result.diag) setDiag(result.diag);
+      // The same diagnostics keep their object, so nothing built on them draws again.
+      if (result.diag) setDiag((was) => (was && JSON.stringify(was) === JSON.stringify(result.diag) ? was : result.diag));
       publish(result.status);
       if (backendReachable(result.status)) onReachable(refreshAccount || !wasReachable);
       if (result.status === 'offline' && Date.now() < ends) timer.current = window.setTimeout(poll, POLL_MS);

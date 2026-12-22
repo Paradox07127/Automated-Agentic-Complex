@@ -68,6 +68,9 @@ export interface GuideSettings {
   /** What keeps `configured` false, the first that holds; null once configured. */
   blocker: Blocker;
   test: ModelTest;
+  /** Why the service's model list could not be read, the last time 模型 asked; null once it was read. */
+  modelsFailed: string | null;
+  listFailed: (reason: string | null) => void;
   runTest: () => void;
   /** What the next test tries changed: it runs by itself as soon as the kernel can. */
   touched: () => void;
@@ -92,11 +95,18 @@ export interface GuideSettings {
   serviceSaved: () => void;
 }
 
+/** A ChatGPT sign-in that ended without an account, by agentd's error: null is one canceled in the app. */
+const signInEnded = (error: string | null) =>
+  error === null || error === 'sign_in_expired' || error === 'sign_in_denied'
+    ? i18next.t(`onboarding:signIn.${error ?? 'canceled'}`)
+    : i18next.t('onboarding:signIn.failed', { reason: i18next.t(`settings:api.reason.${error}`, { defaultValue: i18next.t('settings:api.refused') }) });
+
 /** The kinds the guide asks for (按住说话), and what a grant unlocks. */
 export const GUIDE_PERMS: readonly PermissionKind[] = ['microphone', 'inputMonitoring'];
 
 const IDLE: ModelTest = { state: 'idle', text: '' };
 const PENDING_POLL_MS = 2000;
+const VOICE_CHECK_LIMIT_MS = 300_000;
 /** Picks made within this time share one test. */
 const AUTO_TEST_MS = 800;
 
@@ -118,6 +128,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const [kernels, setKernels] = useState<LocalKernel[] | null>(null);
   const [runtime, setRuntime] = useState<WireRuntimePublic | null>(null);
   const [picking, setPicking] = useState(false);
+  const [modelsFailed, listFailed] = useState<string | null>(null);
 
   const mockOffline = preview && demoAgentdOff(demo);
   const loadModels = useCallback(() => {
@@ -341,23 +352,29 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     }, AUTO_TEST_MS);
     return () => window.clearTimeout(t);
   }, [change, talks, reachable, configured, runTest]);
-  // A voice agentd is still checking settles within seconds: read the diagnostics again until it does.
+  // A voice agentd is still checking settles within seconds: read the diagnostics again until it does, for as long as agentd lets an engine start;
+  // after that the window's focus reads them.
   const voiceChecking = view.voice?.state === 'probing' || view.voice?.state === 'unknown';
   useEffect(() => {
     if (!voiceChecking || !reachable || preview) return;
-    const t = window.setTimeout(refresh, PENDING_POLL_MS);
-    return () => window.clearTimeout(t);
-  }, [voiceChecking, reachable, preview, refresh, diag]);
-  // A sign-in that came through is a change too.
+    const ends = Date.now() + VOICE_CHECK_LIMIT_MS;
+    const t = window.setInterval(() => (Date.now() < ends ? refresh() : window.clearInterval(t)), PENDING_POLL_MS);
+    return () => window.clearInterval(t);
+  }, [voiceChecking, reachable, preview, refresh]);
+  // A sign-in that came through is a change too; a ChatGPT one that ended without an account says why.
   const signingIn = local ? !!login?.pending : !!gpt?.pending;
   const asked = useRef(false);
+  const signInError = gpt?.error ?? null;
   useEffect(() => {
     if (signingIn) asked.current = true;
     else if (asked.current && connected) {
       asked.current = false;
       touched();
+    } else if (asked.current && !local) {
+      asked.current = false;
+      notify({ message: signInEnded(signInError), severity: 'warning', persistent: true });
     }
-  }, [signingIn, connected, touched]);
+  }, [signingIn, connected, touched, local, signInError, notify]);
 
   // While the browser sign-in is open, read the account until it comes back.
   useEffect(() => {
@@ -425,5 +442,5 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const service = local
     ? (kernels?.find((k) => kernelId(k) === kernel)?.name ?? KERNEL_LABEL[kernel] ?? kernel.replace(/^acp:/, ''))
     : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, service, retryAgentd, serviceSaved };
+  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, modelsFailed, listFailed, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, service, retryAgentd, serviceSaved };
 }

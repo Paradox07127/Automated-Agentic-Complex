@@ -39,6 +39,8 @@ let saves: Array<Record<string, unknown>>;
 let diagReads: number;
 /** Every POST under /voice/base/. */
 let basePosts: string[];
+/** Counts the reads of /voice/base. */
+let baseReads: number;
 /** Every POST /model/settings body. */
 let modelPosts: unknown[];
 /** How many POST /model/test the guide sends. */
@@ -88,6 +90,7 @@ function install(
       if (method === 'PUT' && path === '/character/runtime') runtimePuts.push(body);
       if (path === '/voice/test' && opts.voiceTestOk === false) return Promise.resolve({ status: 200, body: { ok: false, first_audio_ms: null, total_ms: null, reason: 'bad_stream' } });
       if (path.startsWith('/voice/base')) {
+        if (method === 'GET') baseReads += 1;
         if (method === 'GET' && opts.baseDown) return Promise.resolve({ status: 500, body: null, error: { code: 'internal_error', detail: 'internal_error' } });
         if (method === 'POST') basePosts.push(path);
         if (!opts.base) return Promise.resolve({ status: 200, body: { ...ABSENT, in_use: false } });
@@ -166,6 +169,7 @@ async function toStep(n: number) {
 beforeEach(() => {
   diagReads = 0;
   basePosts = [];
+  baseReads = 0;
   modelPosts = [];
   modelTests = 0;
   runtimePuts = [];
@@ -313,6 +317,25 @@ describe('onboarding page', () => {
     opts.base = { ...opts.base, fraction: 0.5, bytes_done: 1_318_058_763 };
     await pass(1000);
     await waitFor(() => expect(row().textContent).toContain('已下载 1.3 GB / 2.6 GB'));
+  });
+
+  it('reads a base download whose progress keeps failing less and less often after saying so', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const opts: { base: Record<string, unknown>; baseDown?: boolean } = { base: ABSENT };
+    install({}, opts);
+    mount();
+    await roster();
+    await toStep(3);
+    const row = () => screen.getByRole('group', { name: '语音底模' });
+    await waitFor(() => expect(row().textContent).toContain('约 2.6 GB'));
+    fireEvent.click(within(row()).getByRole('button', { name: '下载' }));
+    await waitFor(() => expect(row().textContent).toContain('已下载 659 MB / 2.6 GB'));
+    opts.baseDown = true;
+    for (let i = 0; i < 60; i += 1) await pass(1000);
+    const reads = baseReads;
+    for (let i = 0; i < 60; i += 1) await pass(1000);
+    expect(baseReads - reads).toBeLessThanOrEqual(2);
+    expect(row().textContent).toContain('已下载 659 MB / 2.6 GB');
   });
 
   it('a failed voice test while the service reads ready marks the voice broken, on 声音, on 完成 and in 跳过', async () => {
@@ -686,6 +709,19 @@ describe('onboarding page', () => {
     tts.state = 'ready';
     await pass(2000);
     await waitFor(() => expect(row().textContent).not.toContain('检测中'));
+  });
+
+  it('stops reading a voice agentd keeps checking after five minutes, and reads it again when the window comes back', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    install({}, { tts: { provider: 'local-gsv', state: 'unknown', reason: null } });
+    mount();
+    await roster();
+    for (let i = 0; i < 31; i += 1) await pass(10_000);
+    const reads = diagReads;
+    for (let i = 0; i < 6; i += 1) await pass(10_000);
+    expect(diagReads).toBe(reads);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(diagReads).toBe(reads + 1));
   });
 
   it('sizes 角色语音输出’s two options to their words, not to the fixed width that cuts the longer one', async () => {

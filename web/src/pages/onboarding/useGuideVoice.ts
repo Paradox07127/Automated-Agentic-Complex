@@ -13,6 +13,7 @@ import { backendReachable } from './useGuideBackend';
 import type { GuideSettings } from './useGuideSettings';
 
 const POLL_MS = 1000;
+const MISS_WAIT_MS = 30_000;
 
 export interface GuideVoice {
   /** The built-in engine's base model, under Breeze its current model; null while another provider speaks. */
@@ -70,7 +71,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
         (e: unknown) => {
           if (preview) return setBase(demoVoiceBase(demo, null));
           const was = baseNow.current;
-          // The download goes on while its progress cannot be read: keep its row, and a new object reads again after POLL_MS.
+          // The download goes on while its progress cannot be read: keep its row, and a new object reads again.
           if (was?.state !== 'downloading' && was?.state !== 'verifying') return;
           setBase({ ...was });
           misses.current += 1;
@@ -127,7 +128,9 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
     }
     if (base.state === 'ready' || base.state === 'failed') wanted.current = false;
     if (base.state !== 'downloading' && base.state !== 'verifying') return;
-    const t = window.setTimeout(() => void read(), POLL_MS);
+    // Past the notice a failing read waits twice as long each time.
+    const wait = misses.current > 3 ? Math.min(POLL_MS * 2 ** (misses.current - 3), MISS_WAIT_MS) : POLL_MS;
+    const t = window.setTimeout(() => void read(), wait);
     return () => window.clearTimeout(t);
   }, [live, base, preview, download, read, reload]);
 
