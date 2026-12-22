@@ -54,7 +54,7 @@ function delivered(task: Task): string {
   if (files.length === 0) return '';
   const ext = files[0]!.name.split('.').pop()?.toLowerCase() ?? '';
   const kind = ['xlsx', 'xls', 'csv', 'numbers'].includes(ext) ? 'sheet' : ['md', 'txt', 'docx', 'pdf', 'pages'].includes(ext) ? 'doc' : ['png', 'jpg', 'jpeg', 'gif', 'webp'].includes(ext) ? 'image' : 'file';
-  return t('note.delivered', { count: files.length, kind: t(`note.fileKind.${kind}`) });
+  return t(`note.delivered.${kind}`, { count: files.length });
 }
 
 const waits = (item: PendingItem) => (item.kind === 'review' ? 'review' : item.kind === 'question' && item.interaction_kind !== 'approval' ? 'answer' : 'approve');

@@ -6163,12 +6163,7 @@ export interface Resources {
     }
   };
   "overview": {
-    "listSep": "、",
-    "listComma": "，",
     "page": {
-      "tabsLabel": "简报页签",
-      "tabChar": "当日动态",
-      "tabTime": "时间",
       "prevDay": "前一日",
       "nextDay": "后一日",
       "backLimit_other": "最多可回溯 {{count}} 天",
@@ -6185,148 +6180,8 @@ export interface Resources {
       "restarted": "后台服务已恢复",
       "restartTimeout": "后台服务重启后 30 秒仍未连上，原因未知。请重启应用",
       "restartFailed": "未能重启后台服务：{{reason}}。请尝试重启应用",
-      "runningOff": "相关功能均尚未开启。请在「功能」中开启，开启后此处将显示进行中的任务与会话。",
-      "turnOn": "开启{{name}}",
       "gateOff": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{name}}的互动与任务动态。",
       "gateOffNoName": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{ta}}的互动与任务动态。"
-    },
-    "pause": {
-      "observe": "观察暂停",
-      "quiet": "免打扰",
-      "meeting": "免打扰 │ 开会",
-      "left": "剩余 <num>{{left}}</num> 分 │ <num>{{time}}</num> 恢复",
-      "manual": "直至手动恢复",
-      "resume": "立即恢复"
-    },
-    "links": {
-      "her": "查看{{name}}当日动态",
-      "herNoName": "查看{{ta}}当日动态",
-      "done": "查看任务历史记录",
-      "err": "查看异常列表",
-      "turn": "前往对话",
-      "fg": "前往时间页签",
-      "mem": "前往记忆",
-      "cost": "前往诊断用量页",
-      "code": "前往任务"
-    },
-    "items": {
-      "done": {
-        "name": "已完成任务",
-        "src": "已完成任务与交付产物"
-      },
-      "err": {
-        "name": "异常",
-        "src": "任务与智能体会话中的异常记录"
-      },
-      "turn": {
-        "name": "对话轮次",
-        "src": "与{{ta}}的对话往返轮数"
-      },
-      "line": {
-        "name": "{{ta}}发言",
-        "src": "回复、主动触发及交互回应的总句数"
-      },
-      "fg": {
-        "name": "在电脑前",
-        "src": "前台使用时长（不含离开时段）"
-      },
-      "say": {
-        "name": "主动发言",
-        "src": "{{ta}}主动发起交互的次数"
-      },
-      "motion": {
-        "name": "动作播放",
-        "src": "{{ta}}在桌面上播放的动作次数"
-      },
-      "touch": {
-        "name": "互动触碰",
-        "src": "摸头、脸颊交互、拖动与快捷轮盘"
-      },
-      "voice": {
-        "name": "语音输出",
-        "src": "语音合成播放总时长"
-      },
-      "mem": {
-        "name": "新增记忆",
-        "src": "写入记忆库的事实条目"
-      },
-      "cost": {
-        "name": "模型用量费用（按记账日）",
-        "src": "对话、AI 引擎与记忆整理消耗"
-      },
-      "code": {
-        "name": "智能体会话",
-        "src": "Claude Code、Codex 会话数"
-      },
-      "shot": {
-        "name": "屏幕截图",
-        "src": "已发送的截图数量"
-      },
-      "mask": {
-        "name": "发送前脱敏",
-        "src": "发送给模型前已脱敏处理的字段数"
-      },
-      "rem": {
-        "name": "提醒事项",
-        "src": "已触发的提醒次数"
-      },
-      "unit": {
-        "turn_other": "轮",
-        "line_other": "句",
-        "say_other": "次",
-        "motion_other": "次",
-        "touch_other": "次",
-        "mem_other": "条",
-        "code_other": "个",
-        "shot_other": "张",
-        "mask_other": "处",
-        "rem_other": "个"
-      }
-    },
-    "switch": {
-      "read": "窗口文字与网页正文",
-      "shot": "截图",
-      "code": "智能体会话",
-      "voice": "角色语音输出"
-    },
-    "ov": {
-      "hm": "{{h}} 小时 {{m}} 分",
-      "m": "{{m}} 分",
-      "summaryToday": "今日摘要",
-      "summaryDay": "当日摘要",
-      "localToday": "以下为今日实时数据统计，非{{ta}}撰写的观察日报",
-      "localDay": "以下为当日数据统计，非{{ta}}撰写的观察日报",
-      "noLine": "当日尚无观察日报",
-      "readouts": "读数",
-      "readoutAria": "{{name}} {{amount}}，{{to}}",
-      "untitledTask": "未命名任务",
-      "endedToday": "今日结束",
-      "endedDay": "当日结束",
-      "doneWhat": "已完成任务",
-      "doneEmptyToday": "今日尚无已完成任务",
-      "doneEmptyDay": "当日无已完成任务",
-      "roleTask": "角色任务",
-      "agentTask": "智能体任务",
-      "convsToday": "今日对话",
-      "convsDay": "当日对话",
-      "convsError": "未能读取对话记录",
-      "convsEmpty": "无对话记录",
-      "turns_other": "<num>{{count}}</num> 轮",
-      "open": "打开 ›",
-      "reminders": "提醒",
-      "reminded": "已提醒",
-      "notDue": "未到时间",
-      "remindersEmptyToday": "今日无提醒事项",
-      "herToday": "{{ta}}今日发言",
-      "herDay": "{{ta}}当日发言",
-      "herMore": "查看{{ta}}动态 ›",
-      "herEmptyToday": "今日尚未发言",
-      "herEmptyDay": "当日未见发言",
-      "kind": {
-        "self": "主动",
-        "reply": "回复",
-        "miss": "未回复"
-      }
     },
     "obs": {
       "title": "观察日报 │ {{date}}",
@@ -6356,123 +6211,8 @@ export interface Resources {
       },
       "reasonUnknown": "未能识别的错误"
     },
-    "her": {
-      "barsAria": "{{label}}：{{rows}}",
-      "times_other": "{{count}} 次",
-      "kind": {
-        "self": "主动",
-        "miss": "主动 │ 未回复",
-        "reply": "回复"
-      },
-      "touch": {
-        "pat": "摸头",
-        "pinch": "捏脸",
-        "drag": "拖动",
-        "wheel": "快捷轮盘"
-      },
-      "aria": "{{ta}}动态",
-      "chartLabel": "每小时发言数与状态趋势",
-      "chartName": "发言",
-      "chartUnit": "句 / 小时",
-      "energy": "精力",
-      "mood": "心情",
-      "tip_other": "发言 {{count}} 句",
-      "lineUnit_other": "句",
-      "timesUnit_other": "次",
-      "linesToday": "今日发言",
-      "linesDay": "当日发言",
-      "allInChat": "在对话中查看全部",
-      "why": "主动触发原因",
-      "whySub": "共 {{total}} 次 │ 已回复 {{replied}} 次",
-      "topMotions": "高频动作",
-      "memUnit_other": "条",
-      "memAvg": "近 7 日均值 {{avg}} 条",
-      "tools": "工具执行",
-      "toolsSub": "修改 {{files}} 个文件 │ 运行 {{h}} h {{m}} m │ {{asked}} 次询问确认",
-      "desk": "桌面行为",
-      "note": {
-        "reply": "回复用户提问",
-        "self": "用户已回复",
-        "miss": "用户未回复"
-      },
-      "trigger": {
-        "comment": "主动发起对话",
-        "back": "返回桌面",
-        "break": "休息提醒",
-        "water": "饮水提醒",
-        "stuck": "检测到操作停滞，询问是否需要协助",
-        "dispatch_done": "派发的任务已完成",
-        "dispatch_review": "派发的任务待复核",
-        "dispatch_failed": "派发的任务未完成",
-        "succeeded": "后台任务已完成",
-        "needs_review": "后台任务待复核",
-        "failed": "后台任务未完成"
-      },
-      "rank": {
-        "title": "排行",
-        "motions": "动作",
-        "why": "触发",
-        "tools": "工具",
-        "desk": "桌面",
-        "touch": "触碰"
-      }
-    },
-    "time": {
-      "chartLabel": "每小时在电脑前的分钟数",
-      "chartUnit": "分钟 / 小时",
-      "remMark_other": "提醒 {{count}} 个",
-      "tip_other": "在电脑前 {{count}} 分钟",
-      "away": "离开",
-      "longest": "最长一段",
-      "longestFrom": "最长一段 │ {{time}} 起",
-      "todayTimeline": "今日时间线",
-      "dayTimeline": "{{m}} 月 {{d}} 日时间线",
-      "shotQuota": "截图配额",
-      "shots_other": "张",
-      "shotsOf_other": "/ {{limit}} 张",
-      "maskSub_other": "处 │ 均值 {{avg}}",
-      "replied": "主动发言已回复",
-      "repliedOf_other": "/ {{count}} 次",
-      "apps": "应用",
-      "appsAria": "应用占比：{{list}}",
-      "minutes_other": "{{count}} 分钟",
-      "sites": "网站",
-      "laneWork": "任务与会话"
-    },
     "running": {
-      "state": {
-        "runningTool": "工具执行中",
-        "inProgress": "进行中",
-        "thinking": "思考中",
-        "compacting": "整理上下文中",
-        "subagent": "派发子任务中",
-        "awaitingApproval": "待批准",
-        "awaitingInput": "待回答",
-        "idle": "空闲",
-        "working": "执行中"
-      },
-      "justStarted": "刚刚开始",
-      "quote": "「{{text}}」",
-      "noReply": "尚未回复",
-      "repliesFailed": "未能读取回复",
-      "minutesAgo_other": "<num>{{count}}</num> 分钟前",
-      "turnNo": "第 <num>{{n}}</num> 轮",
-      "convLabel": "对话「{{title}}」，前往对话页",
-      "withdrawn": "已撤回的任务",
-      "roleMeta": "角色任务 │ {{what}}",
-      "steps": "步骤 <num>{{done}}/{{total}}</num>",
-      "taskLabel": "角色任务「{{title}}」，{{state}}，打开任务详情",
-      "sessionTask": "{{agent}} │ {{title}}，{{state}}，打开任务详情",
-      "sessionGo": "{{agent}} │ {{title}}，{{state}}，前往智能体会话",
-      "convs": "对话 <num>{{n}}</num>",
-      "agents": "智能体 <num>{{n}}</num>",
-      "schedules": "定时任务",
-      "schedulesOn": "定时任务 │ <num>{{n}}</num> 项启用",
-      "what": "进行中的工作",
-      "noSessions": "当前无运行中的智能体会话",
-      "nothing": "当前无进行中的任务或会话",
-      "more_other": "另有 {{count}} 项",
-      "restAria": "其余进行中任务"
+      "withdrawn": "已撤回的任务"
     },
     "pending": {
       "kind": {
@@ -6480,10 +6220,7 @@ export interface Resources {
         "question": "提问",
         "review": "复核"
       },
-      "empty": "当前无待处理事项",
-      "rowAria": "{{title}}，{{kind}}",
-      "danger": "危险",
-      "toTasks": "前往任务页处理"
+      "danger": "危险"
     },
     "act": {
       "approved": "已批准",
@@ -6515,39 +6252,16 @@ export interface Resources {
       "reviewSource": "角色任务 │ {{title}}",
       "tomorrow": "明天 {{time}}"
     },
-    "summary": {
-      "sessions_other": "今天 {{count}} 个智能体会话",
-      "sessionsDone_other": "今天 {{count}} 个智能体会话，{{done}} 个已结束",
-      "noSessions": "今天还没有智能体会话",
-      "line": "{{text}}。",
-      "projectSession": "{{name}} 会话",
-      "agentSession": "智能体会话"
-    },
     "timeline": {
-      "unlisted": "该会话未登记，无法定位对应终端",
-      "source": {
-        "role": "角色任务",
-        "own": "派发的会话",
-        "app": "前台",
-        "web": "网站"
-      },
       "origin": {
-        "l1": "会话摘要",
-        "episode": "活动片段",
-        "segment": "智能体记录",
-        "conv": "对话记录"
+        "l1": "会话摘要"
       },
-      "now": "现在",
       "goal": "目标",
       "did": "执行内容",
       "noRecord": "无记录",
       "outcome": "结果",
       "noOutcome": "尚无结果",
       "nextSteps": "下一步",
-      "today": "今日时间线",
-      "what": "时间线",
-      "empty": "当日无活动记录",
-      "showAll_other": "展开全部 {{count}} 条",
       "episode": "活动片段",
       "episodeGone": "该活动片段已不存在",
       "summaryGone": "该会话摘要已不存在或未能读取"
@@ -6662,7 +6376,7 @@ export interface Resources {
       },
       "events": {
         "title": "这一天发生的事",
-        "note": "按时间排序 │ 原始记录汇总",
+        "note": "按时间排序，直接取自记录，不经模型概括",
         "open": "{{who}}：{{title}}，{{note}}",
         "emptyToday": "今日尚无事件记录。",
         "emptyDay": "当日无事件记录。",
@@ -6758,18 +6472,16 @@ export interface Resources {
           "miss": "主动发言 │ 未回复"
         },
         "until": "至 {{time}}",
-        "delivered": "交付 {{count}} 份{{kind}}",
-        "fileKind": {
-          "sheet": "表格",
-          "doc": "文档",
-          "image": "图片",
-          "file": "文件"
+        "delivered": {
+          "sheet_other": "交付 {{count}} 份表格",
+          "doc_other": "交付 {{count}} 份文档",
+          "image_other": "交付 {{count}} 张图片",
+          "file_other": "交付 {{count}} 个文件"
         },
         "confirm": "等你确认"
       },
       "quiet": {
-        "pause": "暂停观察 {{time}}",
-        "meeting": "会议免打扰 {{time}}"
+        "pause": "暂停观察 {{time}}"
       },
       "seat": "坐到窗口顶上",
       "away": "离开电脑 {{time}}"

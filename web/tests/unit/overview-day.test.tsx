@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { dayKey, type PendingItem } from '../../src/domain';
 import type { WireBriefError } from '../../src/domain/wire';
+import type { Task } from '../../src/domain/work';
 import i18n from '../../src/i18n';
 import type { BriefDay } from '../../src/pages/overview/briefDay';
 import { DayView, type DayViewProps } from '../../src/pages/overview/DayView';
@@ -170,6 +171,20 @@ it('counts a single quiet spell or mask in the singular in English', async () =>
     expect(i18n.t('overview:stats.quiet.sum.meeting', { count: 1, time: '5m' })).toBe('Meeting quiet 1 time · 5m');
     expect(i18n.t('overview:stats.masked.total', { count: 1 })).toBe('Masked 1 time');
     expect(i18n.t('overview:stats.quiet.sum.pause', { count: 2, time: '5m' })).toBe('Observing paused 2 times · 5m');
+  } finally {
+    await i18n.changeLanguage('zh-Hans');
+  }
+});
+
+it('names a finished task\'s delivered files with the count word and plural of their kind', async () => {
+  const day = await read(today());
+  const done = (...names: string[]) => ({ id: 't-1', title: '周报', updated_at: clock(), delivery: { redacted: false, artifacts: names.map((name) => ({ name })) } }) as unknown as Task;
+  const note = (...names: string[]) => events(day, { done: [done(...names)] }).find((e) => e.kind === 'done')!.note;
+  expect(note('a.png', 'b.png')).toBe('交付 2 张图片');
+  await i18n.changeLanguage('en');
+  try {
+    expect(note('a.pdf')).toBe('Delivered 1 document');
+    expect(note('a.png', 'b.png')).toBe('Delivered 2 images');
   } finally {
     await i18n.changeLanguage('zh-Hans');
   }

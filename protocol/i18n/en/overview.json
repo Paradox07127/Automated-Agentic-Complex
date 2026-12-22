@@ -1,10 +1,5 @@
 {
-  "listSep": ", ",
-  "listComma": ", ",
   "page": {
-    "tabsLabel": "Report Tabs",
-    "tabChar": "Activity",
-    "tabTime": "Time",
     "prevDay": "Previous Day",
     "nextDay": "Next Day",
     "backLimit_one": "You can go back at most {{count}} day",
@@ -22,159 +17,8 @@
     "restarted": "Background service is back",
     "restartTimeout": "The background service still isn’t connected 30 seconds after the restart; cause unknown. Restart the app",
     "restartFailed": "Couldn’t restart the background service: {{reason}}. Try restarting the app",
-    "runningOff": "Neither feature is on yet. Turn them on in Features to see tasks and sessions in progress here.",
-    "turnOn": "Turn On {{name}}",
     "gateOff": "Daily Report isn’t on yet. Turn it on in Features for a daily summary of {{name}}’s activity and tasks.",
     "gateOffNoName": "Daily Report isn’t on yet. Turn it on in Features for a daily summary of the Operator’s activity and tasks."
-  },
-  "pause": {
-    "observe": "Observing Paused",
-    "quiet": "Do Not Disturb",
-    "meeting": "Do Not Disturb │ Meeting",
-    "left": "<num>{{left}}</num> min left │ resumes at <num>{{time}}</num>",
-    "manual": "Until you resume it",
-    "resume": "Resume Now"
-  },
-  "links": {
-    "her": "View {{name}}’s day",
-    "herNoName": "View the Operator’s day",
-    "done": "View task history",
-    "err": "View the error list",
-    "turn": "Go to Chat",
-    "fg": "Go to the Time tab",
-    "mem": "Go to Memory",
-    "cost": "Go to usage in Diagnostics",
-    "code": "Go to Tasks"
-  },
-  "items": {
-    "done": {
-      "name": "Completed Tasks",
-      "src": "Finished tasks and outputs"
-    },
-    "err": {
-      "name": "Errors",
-      "src": "Errors in tasks and agent sessions"
-    },
-    "turn": {
-      "name": "Chat Turns",
-      "src": "Exchanges with the Operator"
-    },
-    "line": {
-      "name": "Operator Lines",
-      "src": "Lines from replies, proactive remarks and reactions"
-    },
-    "fg": {
-      "name": "At the Computer",
-      "src": "Active use time (time away excluded)"
-    },
-    "say": {
-      "name": "Proactive Remarks",
-      "src": "Chats the Operator started"
-    },
-    "motion": {
-      "name": "Motions Played",
-      "src": "Motions the Operator played on the desktop"
-    },
-    "touch": {
-      "name": "Touches",
-      "src": "Head pats, cheek pinches, drags and the Quick Wheel"
-    },
-    "voice": {
-      "name": "Voice Output",
-      "src": "Total synthesized speech played"
-    },
-    "mem": {
-      "name": "New Memories",
-      "src": "Facts written to memory"
-    },
-    "cost": {
-      "name": "Model Cost (Billing Day)",
-      "src": "Spent on chat, the AI Engine and memory upkeep"
-    },
-    "code": {
-      "name": "Agent Sessions",
-      "src": "Claude Code and Codex sessions"
-    },
-    "shot": {
-      "name": "Screenshots",
-      "src": "Screenshots sent"
-    },
-    "mask": {
-      "name": "Masked Before Sending",
-      "src": "Fields redacted before sending to the model"
-    },
-    "rem": {
-      "name": "Reminders",
-      "src": "Reminders that went off"
-    },
-    "unit": {
-      "turn_one": "turn",
-      "turn_other": "turns",
-      "line_one": "line",
-      "line_other": "lines",
-      "say_one": "time",
-      "say_other": "times",
-      "motion_one": "time",
-      "motion_other": "times",
-      "touch_one": "time",
-      "touch_other": "times",
-      "mem_one": "fact",
-      "mem_other": "facts",
-      "code_one": "session",
-      "code_other": "sessions",
-      "shot_one": "shot",
-      "shot_other": "shots",
-      "mask_one": "field",
-      "mask_other": "fields",
-      "rem_one": "reminder",
-      "rem_other": "reminders"
-    }
-  },
-  "switch": {
-    "read": "Window Text and Page Text",
-    "shot": "Screenshots",
-    "code": "Agent Sessions",
-    "voice": "Operator Voice Output"
-  },
-  "ov": {
-    "hm": "{{h}} h {{m}} min",
-    "m": "{{m}} min",
-    "summaryToday": "Today’s Summary",
-    "summaryDay": "Day Summary",
-    "localToday": "Today’s figures, not a report written by the Operator",
-    "localDay": "The day’s figures, not a report written by the Operator",
-    "noLine": "No report for this day yet",
-    "readouts": "Readouts",
-    "readoutAria": "{{name}} {{amount}}, {{to}}",
-    "untitledTask": "Untitled Task",
-    "endedToday": "Ended Today",
-    "endedDay": "Ended That Day",
-    "doneWhat": "completed tasks",
-    "doneEmptyToday": "No tasks completed today yet",
-    "doneEmptyDay": "No tasks completed this day",
-    "roleTask": "Operator Task",
-    "agentTask": "Agent Task",
-    "convsToday": "Today’s Chats",
-    "convsDay": "Chats This Day",
-    "convsError": "Couldn’t read the chat history",
-    "convsEmpty": "No chats",
-    "turns_one": "<num>{{count}}</num> turn",
-    "turns_other": "<num>{{count}}</num> turns",
-    "open": "Open ›",
-    "reminders": "Reminders",
-    "reminded": "Reminded",
-    "notDue": "Not due yet",
-    "remindersEmptyToday": "No reminders today",
-    "herToday": "Operator Lines Today",
-    "herDay": "Operator Lines This Day",
-    "herMore": "View Operator Activity ›",
-    "herEmptyToday": "Nothing said yet today",
-    "herEmptyDay": "Nothing said this day",
-    "kind": {
-      "self": "Spoke Up",
-      "reply": "Replied",
-      "miss": "No Reply"
-    }
   },
   "obs": {
     "title": "Observation Report │ {{date}}",
@@ -204,137 +48,8 @@
     },
     "reasonUnknown": "Unrecognized error"
   },
-  "her": {
-    "barsAria": "{{label}}: {{rows}}",
-    "times_one": "{{count}} time",
-    "times_other": "{{count}} times",
-    "kind": {
-      "self": "Spoke Up",
-      "miss": "Spoke Up │ No Reply",
-      "reply": "Replied"
-    },
-    "touch": {
-      "pat": "Head Pat",
-      "pinch": "Cheek Pinch",
-      "drag": "Drag",
-      "wheel": "Quick Wheel"
-    },
-    "aria": "Operator Activity",
-    "chartLabel": "Lines per hour and state trend",
-    "chartName": "Lines",
-    "chartUnit": "lines / hour",
-    "energy": "Energy",
-    "mood": "Mood",
-    "tip_one": "{{count}} line",
-    "tip_other": "{{count}} lines",
-    "lineUnit_one": "line",
-    "lineUnit_other": "lines",
-    "timesUnit_one": "time",
-    "timesUnit_other": "times",
-    "linesToday": "Lines Today",
-    "linesDay": "Lines This Day",
-    "allInChat": "View All in Chat",
-    "why": "Why the Operator Spoke Up",
-    "whySub": "{{total}} in all │ {{replied}} answered",
-    "topMotions": "Top Motions",
-    "memUnit_one": "fact",
-    "memUnit_other": "facts",
-    "memAvg": "7-day average {{avg}}",
-    "tools": "Tool Runs",
-    "toolsSub": "Files changed {{files}} │ Ran {{h}} h {{m}} m │ Confirmations asked {{asked}}",
-    "desk": "Desktop Behavior",
-    "note": {
-      "reply": "Answered your question",
-      "self": "You replied",
-      "miss": "No reply from you"
-    },
-    "trigger": {
-      "comment": "Started a chat",
-      "back": "You came back to the desktop",
-      "break": "Break reminder",
-      "water": "Water reminder",
-      "stuck": "Noticed you were stuck and offered help",
-      "dispatch_done": "Assigned task done",
-      "dispatch_review": "Assigned task needs review",
-      "dispatch_failed": "Assigned task not done",
-      "succeeded": "Background task done",
-      "needs_review": "Background task needs review",
-      "failed": "Background task not done"
-    },
-    "rank": {
-      "title": "Rankings",
-      "motions": "Motions",
-      "why": "Triggers",
-      "tools": "Tools",
-      "desk": "Desktop",
-      "touch": "Touches"
-    }
-  },
-  "time": {
-    "chartLabel": "Minutes at the computer per hour",
-    "chartUnit": "min / hour",
-    "remMark_one": "{{count}} reminder",
-    "remMark_other": "{{count}} reminders",
-    "tip_one": "At the computer {{count}} min",
-    "tip_other": "At the computer {{count}} min",
-    "away": "Away",
-    "longest": "Longest Stretch",
-    "longestFrom": "Longest Stretch │ from {{time}}",
-    "todayTimeline": "Today’s Timeline",
-    "dayTimeline": "Timeline │ {{m}}/{{d}}",
-    "shotQuota": "Screenshot Quota",
-    "shots_one": "shot",
-    "shots_other": "shots",
-    "shotsOf_one": "/ {{limit}} shot",
-    "shotsOf_other": "/ {{limit}} shots",
-    "maskSub_one": "field │ avg {{avg}}",
-    "maskSub_other": "fields │ avg {{avg}}",
-    "replied": "Remarks Answered",
-    "repliedOf_one": "/ {{count}}",
-    "repliedOf_other": "/ {{count}}",
-    "apps": "Apps",
-    "appsAria": "App share: {{list}}",
-    "minutes_one": "{{count}} min",
-    "minutes_other": "{{count}} min",
-    "sites": "Websites",
-    "laneWork": "Tasks & sessions"
-  },
   "running": {
-    "state": {
-      "runningTool": "Running a Tool",
-      "inProgress": "In Progress",
-      "thinking": "Thinking",
-      "compacting": "Compacting Context",
-      "subagent": "Running Subtasks",
-      "awaitingApproval": "Awaiting Approval",
-      "awaitingInput": "Awaiting Answer",
-      "idle": "Idle",
-      "working": "Working"
-    },
-    "justStarted": "Just started",
-    "quote": "“{{text}}”",
-    "noReply": "No reply yet",
-    "repliesFailed": "Couldn’t read the replies",
-    "minutesAgo_one": "<num>{{count}}</num> min ago",
-    "minutesAgo_other": "<num>{{count}}</num> min ago",
-    "turnNo": "Turn <num>{{n}}</num>",
-    "convLabel": "Chat “{{title}}”, go to Chat",
-    "withdrawn": "Withdrawn Task",
-    "roleMeta": "Operator Task │ {{what}}",
-    "steps": "Step <num>{{done}}/{{total}}</num>",
-    "taskLabel": "Operator task “{{title}}”, {{state}}, open task details",
-    "sessionTask": "{{agent}} │ {{title}}, {{state}}, open task details",
-    "sessionGo": "{{agent}} │ {{title}}, {{state}}, go to the agent session",
-    "convs": "Chats <num>{{n}}</num>",
-    "agents": "Agents <num>{{n}}</num>",
-    "schedules": "Scheduled Tasks",
-    "schedulesOn": "Scheduled │ <num>{{n}}</num> on",
-    "what": "work in progress",
-    "noSessions": "No active agent sessions right now",
-    "nothing": "No tasks or sessions in progress right now",
-    "more_one": "{{count}} more",
-    "more_other": "{{count}} more",
-    "restAria": "Other work in progress"
+    "withdrawn": "Withdrawn Task"
   },
   "pending": {
     "kind": {
@@ -342,10 +57,7 @@
       "question": "Question",
       "review": "Review"
     },
-    "empty": "Nothing pending right now",
-    "rowAria": "{{title}}, {{kind}}",
-    "danger": "Dangerous",
-    "toTasks": "Handle in Tasks"
+    "danger": "Dangerous"
   },
   "act": {
     "approved": "Approved",
@@ -377,42 +89,16 @@
     "reviewSource": "Operator Task │ {{title}}",
     "tomorrow": "Tomorrow {{time}}"
   },
-  "summary": {
-    "sessions_one": "{{count}} agent session today",
-    "sessions_other": "{{count}} agent sessions today",
-    "sessionsDone_one": "{{count}} agent session today, {{done}} ended",
-    "sessionsDone_other": "{{count}} agent sessions today, {{done}} ended",
-    "noSessions": "No agent sessions yet today",
-    "line": "{{text}}.",
-    "projectSession": "{{name}} session",
-    "agentSession": "Agent Session"
-  },
   "timeline": {
-    "unlisted": "Unregistered session; its terminal can’t be found",
-    "source": {
-      "role": "Operator Task",
-      "own": "Session",
-      "app": "Foreground",
-      "web": "Website"
-    },
     "origin": {
-      "l1": "Session Summary",
-      "episode": "Activity Episode",
-      "segment": "Agent Record",
-      "conv": "Chat Record"
+      "l1": "Session Summary"
     },
-    "now": "now",
     "goal": "Goal",
     "did": "What Was Done",
     "noRecord": "No records",
     "outcome": "Result",
     "noOutcome": "No result yet",
     "nextSteps": "Next Steps",
-    "today": "Today’s Timeline",
-    "what": "timeline",
-    "empty": "No activity this day",
-    "showAll_one": "Show All {{count}}",
-    "showAll_other": "Show All {{count}}",
     "episode": "Activity Episode",
     "episodeGone": "This activity episode no longer exists",
     "summaryGone": "This session summary no longer exists or couldn’t be loaded"
@@ -475,7 +161,7 @@
       "self": "Proactive Lines",
       "reply": "Replies",
       "spoken": "Spoken Aloud",
-      "touch": "You touched the character",
+      "touch": "You touched the Operator",
       "giveWay": "Auto-Dodged",
       "giveWayNote": "When a foreground window covers the Operator, it steps aside automatically",
       "band": "Operator stance by hour",
@@ -587,7 +273,7 @@
     },
     "touch": {
       "drag": "Drag",
-      "wheel": "Quick wheel",
+      "wheel": "Quick Wheel",
       "pat": "Head pat",
       "pinch": "Cheek pinch"
     }
@@ -603,8 +289,8 @@
         "session": "Session failed"
       },
       "ask": {
-        "approval": "Approve",
-        "question": "The character asks you",
+        "approval": "Awaiting approval",
+        "question": "The Operator asks you",
         "review": "Task done"
       },
       "rem": "Reminder",
@@ -631,18 +317,20 @@
         "miss": "Proactive │ No reply"
       },
       "until": "Until {{time}}",
-      "delivered": "Delivered {{count}} {{kind}}",
-      "fileKind": {
-        "sheet": "spreadsheet(s)",
-        "doc": "document(s)",
-        "image": "image(s)",
-        "file": "file(s)"
+      "delivered": {
+        "sheet_one": "Delivered {{count}} spreadsheet",
+        "sheet_other": "Delivered {{count}} spreadsheets",
+        "doc_one": "Delivered {{count}} document",
+        "doc_other": "Delivered {{count}} documents",
+        "image_one": "Delivered {{count}} image",
+        "image_other": "Delivered {{count}} images",
+        "file_one": "Delivered {{count}} file",
+        "file_other": "Delivered {{count}} files"
       },
       "confirm": "Waiting for you to confirm"
     },
     "quiet": {
-      "pause": "Paused observation {{time}}",
-      "meeting": "Meeting DND {{time}}"
+      "pause": "Paused observation {{time}}"
     },
     "seat": "Sat on top of a window",
     "away": "Away from the computer {{time}}"
