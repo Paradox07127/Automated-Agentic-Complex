@@ -5,7 +5,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { weekdayLabel } from '../../domain/schedules';
 import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
-import { LIFELONG } from '../../shell/prefetch';
+import { LIFELONG } from '../../ui/lifelong';
 import { Icon, type IconName } from '../../ui';
 import { animate } from '../../ui/fx/motion';
 import { CharMeta, WatchDeco } from '../../ui/game';

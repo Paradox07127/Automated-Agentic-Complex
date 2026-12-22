@@ -1,10 +1,10 @@
 // Where a link in a docs text leads: a place in the app (`app:…`), or a page of the website.
 import ids from '../../../../protocol/ids.json' with { type: 'json' };
 import { hasDesktopShortcut } from '../../bridge/platformText';
-import { language } from '../../i18n';
 import { cardOf, groupOf, isGroup } from '../../pages/settings/registry';
 import type { NavTarget } from '../../shell/nav';
 import { pageRoutes } from '../../shell/registry';
+import { docsUrl } from './site';
 import type { CodexEntry } from './types';
 
 /** What the parts of an `app:<page>/…` link after the page name. */
@@ -39,13 +39,10 @@ export function leads(target: NavTarget): boolean {
   return Object.keys(target).length === 1 || PLACES.has(JSON.stringify(target));
 }
 
-/** A page of the website: its texts are Chinese at the root and English under `en/`. */
-const docsUrl = (path: string, english = language() !== 'zh-Hans'): string => `${ids.urls.docs_site}/${english ? 'en/' : ''}${path}`;
 
 export const entryUrl = (e: Pick<CodexEntry, 'group' | 'id'>): string => docsUrl(`manual/${e.group}/${e.id}/`);
 /** A picture of docs/images on the website. */
 export const imageWebUrl = (name: string): string => `${ids.urls.docs_site}/images/${name}`;
-export const guideUrl = (id: string): string => docsUrl(`guides/${id}/`);
 
 /** The website's page of a relative link to a file under docs/ (`../../troubleshooting.md#…`); an http(s) address stays; null for any other. */
 export function webUrlOf(href: string): string | null {

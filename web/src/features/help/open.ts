@@ -1,7 +1,7 @@
 import { getBridge } from '../../bridge';
 import i18next, { language } from '../../i18n';
 import { toast } from '../../shell/toast';
-import { guideUrl } from '../codex/links';
+import { guideUrl } from '../codex/site';
 import type { CodexNotice, CodexOpenDetail } from '../codex/types';
 
 /** A notice's texts in the interface's language; Japanese reads the English ones. */

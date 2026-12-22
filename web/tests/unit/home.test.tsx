@@ -19,7 +19,7 @@ import { HomePage } from '../../src/pages/home/Page';
 import { readNote } from '../../src/pages/inbox/notes';
 import { RIGHT, rightBlock } from '../../src/pages/home/rightKeys';
 import { setDevMode } from '../../src/shell/devMode';
-import { LIFELONG } from '../../src/shell/prefetch';
+import { LIFELONG } from '../../src/ui/lifelong';
 import { setPlugins, type PluginState } from '../../src/shell/plugins';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { pluginBlock } from '../../src/shell/switches';

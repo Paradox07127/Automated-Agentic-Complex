@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
-import { LIFELONG } from '../../shell/prefetch';
+import { LIFELONG } from '../lifelong';
 import { animate, fxCalm } from '../fx/motion';
 import { Icon } from '../Icon';
 import { Diamond } from './Marks';
