@@ -11,7 +11,7 @@
   align-items: center;
   width: 100%;
   min-width: 0;
-  height: 60px;
+  height: 64px;
   padding: 0 var(--ef-sp-12) 0 0;
   border: 0;
   background: var(--ef-k-conv);
@@ -70,16 +70,16 @@
   animation: none;
 }
 
+/* Four characters top to bottom (手掛かり) keep 8 px from both ends of the block. */
 .tp {
   display: grid;
   flex: none;
   place-items: center;
   width: 46px;
-  height: 60px;
+  height: 64px;
   background: var(--ef-kit-cnt);
   color: var(--ef-kit-cnt-ink);
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-sans);
-  letter-spacing: 0.1em;
   writing-mode: vertical-rl;
 }
 

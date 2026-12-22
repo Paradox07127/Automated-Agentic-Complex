@@ -81,6 +81,13 @@
   border-left: 1px solid var(--ef-text-3);
 }
 
+/* The 13 px name and sentence draw 1 px high in the row's line: 1 px down puts their ink on the row's middle. */
+.nm,
+.sm {
+  position: relative;
+  top: 1px;
+}
+
 .nm {
   font-size: 13px;
   font-weight: 600;
@@ -151,7 +158,9 @@
   transform: rotate(45deg);
 }
 
+/* The row's last text: 2 px more than the column gap keeps it a key's 12 px from the row's end. */
 .d {
+  padding-right: var(--ef-sp-2);
   font: 500 12px var(--ef-font-num);
   text-align: right;
 }

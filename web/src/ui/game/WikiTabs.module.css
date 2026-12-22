@@ -41,6 +41,7 @@
   outline-offset: 1px;
 }
 
+/* The name ends the block, so it keeps a key's 10 px on that side. */
 .tabs > button[aria-selected='true'] {
   padding-right: var(--ef-sp-10);
   background: var(--ef-kit-cnt);
