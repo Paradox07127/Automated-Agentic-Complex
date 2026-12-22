@@ -110,6 +110,8 @@ export function installCollaboration() {
       layout();
     };
     let held: { id: number; started: number; finish: boolean } | null = null;
+    // A review or manual card that came while recording. The host does not send it again until its phase changes.
+    let parked: { code: string; request: PanelRequest } | null = null;
     const reset = () => {
       held = null;
       if (shortcut) action('voiceClosed', { press: shortcut });
@@ -119,6 +121,12 @@ export function installCollaboration() {
       name(mic, labels.mic);
       mic.setAttribute('aria-pressed', 'false');
       controls();
+      if (parked) {
+        const { code, request } = parked;
+        parked = null;
+        // After the caller's own status line, so the card's prompt is what stays.
+        queueMicrotask(() => notify(code, request));
+      }
     };
     const abort = () => {
       if (take) {
@@ -310,8 +318,12 @@ export function installCollaboration() {
         status(request.label, 'reply');
         return;
       }
-      if (code === 'ready' && (recording || draft || finished) && !reviewToken && manual.hidden && !activeToken) return;
+      if (code === 'ready' && (recording || draft || finished) && !reviewToken && manual.hidden && !activeToken) {
+        parked = null;
+        return;
+      }
       if ([...RESPONDING_PHASES, 'responding'].includes(code)) {
+        parked = null;
         if (!recording && (!draft || sending) && !reviewToken && manual.hidden && !finished) {
           setActive(request?.token);
           status(labels[code], 'progress');
@@ -349,18 +361,21 @@ export function installCollaboration() {
         return;
       }
       if (code === 'sent' && (activeToken || reviewToken || !manual.hidden)) return;
+      parked = null;
       finished = !['ready', 'acting', 'yielding', 'sent', 'review', 'manual'].includes(code);
       setActive((code === 'acting' || code === 'yielding') && !recording ? request?.token : '', true);
       if (!manual.hidden) clearOriginal();
+      if (recording && request && (code === 'manual' ? request.label : code === 'review' && request.token)) {
+        parked = { code, request };
+        return;
+      }
       if (code === 'manual' && request?.label) {
-        if (recording) return;
         hideReview();
         form.hidden = true;
         original.value = request.label;
         manualToken = request.token;
         manual.hidden = false;
       } else if (code === 'review' && request?.token) {
-        if (recording) return;
         reviewToken = request.token;
         summary.textContent = request.label;
         summary.scrollTop = 0;
