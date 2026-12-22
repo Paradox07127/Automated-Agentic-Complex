@@ -136,13 +136,13 @@ class Blacklist:
             return True
 
     def restore_defaults(self):
-        """Puts back the DEFAULTS entries of bundle_ids, app_names and domains the file lacks, as add() does; how
-        many."""
+        """Puts back the DEFAULTS entries of bundle_ids, app_names and domains the file lacks, as add() does; the
+        (field, value) pairs put back."""
         with self._lock:
             self._load()
             missing = {field: [v for v in DEFAULTS[field] if v not in self.data.get(field, [])]
                        for field in ("bundle_ids", "app_names", "domains")}
-            added = sum(len(values) for values in missing.values())
+            added = [(field, value) for field, values in missing.items() for value in values]
             if added:
                 self._write({**self.data, **{field: self.data.get(field, []) + values
                                              for field, values in missing.items()}})

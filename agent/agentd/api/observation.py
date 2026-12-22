@@ -195,7 +195,10 @@ class ObservationMixin:
         """POST /blacklist/defaults:the default entries the user removed come back; records stay as they are."""
         if self.server.attention is None:
             return self.json(503, {"error": "no_attention"})
-        self.json(200, {"added": self.server.attention.blacklist.restore_defaults()})
+        added = self.server.attention.blacklist.restore_defaults()
+        if added:
+            self._forget_hidden(lambda window: any(entry_hides(field, value, window) for field, value in added))
+        self.json(200, {"added": len(added)})
 
     def _blacklist_mode(self, body):
         """POST /blacklist/mode {mode}: reads only the allow list or everything but the blacklist; records stay."""

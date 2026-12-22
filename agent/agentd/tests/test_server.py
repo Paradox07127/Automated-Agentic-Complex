@@ -2567,6 +2567,48 @@ class ObservationControlTest(FeedServerCase):
         finally:
             self.server.attention = attention
 
+    def test_restoring_default_entries_stops_waiting_work_on_what_they_hide(self):
+        from character.judge import Judge
+        code = {"window_id": 2, "app": "Code", "bundle_id": "x.Code"}
+        vault = {"window_id": 3, "app": "1Password", "bundle_id": "com.1password.1password"}
+        log, described, forgotten, restored = Path(self.tmp.name) / "judge.jsonl", [], [], []
+
+        class Backend:  # the model: while it judges, the user restores the default entries
+            name = "fixture"
+
+            def answer(_, state, questions, valid):
+                restored.append(self.request("POST", "/blacklist/defaults"))
+                return [{"id": "speak", "value": True, "prob": 0.9}]
+
+        self.server.proactive = SimpleNamespace(judge=Judge(Backend(), log, clock=self.server.clock))
+        self.server.character_agent = SimpleNamespace(close=lambda: None, observations=SimpleNamespace(
+            forget_hidden=lambda hides, delete_existing, summaries=(): forgotten.append((hides, delete_existing))))
+        self.server.capture.vision = SimpleNamespace(describe=lambda png, user: described.append(png) or "窗口")
+        question = [{"id": "speak", "type": "yes_no", "text": "speak?"}]
+
+        def waiting_work(window):
+            """A capture of window waits for its image while a judgment of window runs; the judgment's id if kept, and
+            what the waiting capture's image got."""
+            self.server.capture.focus = lambda: window
+            status, request = self.server.look()
+            self.assertEqual(status, 202)
+            judged = self.server.proactive.judge.ask({"now": window}, question)
+            kept = [row for row in map(json.loads, log.read_text(encoding="utf-8").splitlines())
+                    if row["judge_id"] == judged["judge_id"]]
+            return kept, self.server.capture.image(request["request_id"], window["window_id"], b"png")[0]
+
+        kept, image = waiting_work(code)  # nothing to restore: the work goes on as asked
+        self.assertEqual((restored.pop(), len(kept), image, forgotten), ((200, {"added": 0}), 1, 202, []))
+        self.assertTrue(support.wait_for(lambda: described == [b"png"], timeout=2.0))
+
+        for entry in ({"field": "bundle_ids", "value": vault["bundle_id"]}, {"field": "app_names", "value": vault["app"]}):
+            self.assertEqual(self.request("DELETE", "/blacklist", entry), (200, {"removed": True}))
+        kept, image = waiting_work(vault)
+        self.assertEqual((restored.pop(), kept, image), ((200, {"added": 2}), [], 404))
+        self.assertEqual(described, [b"png"])
+        [(hides, delete_existing)] = forgotten
+        self.assertEqual((hides(vault), hides({"app": "1PASSWORD"}), hides(code), delete_existing), (True, True, False, False))
+
 
 class ContextEditTest(FeedServerCase):
     """Context writes: clear one context item, correct the activity, and the line that used either ends."""
