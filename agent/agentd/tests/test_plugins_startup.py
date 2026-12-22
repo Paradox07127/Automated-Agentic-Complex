@@ -67,7 +67,8 @@ def probe():
         services = {name: getattr(agent, name, None) is not None for name in
                     ("workspace", "discovery", "jobs", "observations", "observation_briefs", "worklog", "memory_pipeline")}
         snapshot = {"services": services, "workers": [t.name for t in threading.enumerate()], "caps": caps,
-                    "integration": (state / "integration-runtime.json").is_file(), "degraded": server.degraded}
+                    "integration": (state / "integration-runtime.json").is_file(), "degraded": server.degraded,
+                    "attention": server.attention is not None, "tally": server.tally is not None}
         if os.environ.get("TEST_USER_COARSE"):
             snapshot["coarse"] = request(server, "POST", "/user/coarse", {"ts": time.time(), "idle_s": 0})[0]
             snapshot["attention_db"] = paths.attention_db(state).exists()
@@ -137,10 +138,16 @@ class PluginStartupTest(unittest.TestCase):
                 self.assertEqual(state["degraded"], [])
 
     def test_a_plug_in_without_its_prerequisite_starts_no_work(self):
-        state = self.snapshot("--plugin-on", "daily_brief", "--plugin-off", "screen_awareness", "--plugin-off", "light_ai")
-        self.assertTrue(state["caps"]["plugins"]["daily_brief"])
-        self.assertEqual((state["services"]["observation_briefs"], state["services"]["worklog"]), (False, False))
-        self.assertNotIn("worklog", state["workers"])
+        state = self.snapshot("--plugin-on", "personal_agent", "--plugin-off", "harness_bridge", "--plugin-off", "light_ai")
+        self.assertTrue(state["caps"]["plugins"]["personal_agent"])
+        self.assertFalse(state["services"]["jobs"])
+
+    def test_the_daily_brief_runs_and_tallies_her_without_screen_awareness(self):
+        state = self.snapshot("--plugin-on", "daily_brief", "--plugin-off", "screen_awareness", "--plugin-off", "light_ai",
+                              TEST_PLUGIN_BRIEF="1")
+        self.assertEqual((state["services"]["observation_briefs"], state["services"]["observations"]), (True, False))
+        self.assertEqual((state["attention"], state["tally"], state["brief"]), (False, True, "empty"))
+        self.assertEqual(state["degraded"], [])
 
     def test_reset_clears_data_from_disabled_plugins(self):
         state = self.snapshot("--plugin-off", "light_ai", TEST_PLUGIN_RESET="1")

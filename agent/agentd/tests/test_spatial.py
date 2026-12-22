@@ -678,8 +678,9 @@ class MotionLaneServerTest(ServerCase):
         from observation.blacklist import Blacklist
         tmp = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, tmp)
-        self.server.attention = AttentionStore(tmp / "attention.sqlite", Blacklist(support.deny_blacklist(tmp / "b.json")))
-        self.addCleanup(self.server.attention.close)
+        # Screen awareness is off: the brief's own store takes the tallies.
+        self.server.her_tally = AttentionStore(tmp / "attention.sqlite", Blacklist(support.deny_blacklist(tmp / "b.json")))
+        self.addCleanup(self.server.her_tally.close)
         switches = unittest.mock.patch.dict(plugins.resolved, daily_brief=True)
         switches.start()
         self.addCleanup(switches.stop)
@@ -695,7 +696,7 @@ class MotionLaneServerTest(ServerCase):
         self.assertEqual((ended["attrs"], ended["duration_ms"]), ({"behavior_id": None, "clip": "wave"}, 1500))
         self.assertEqual(self.server.trace_errors, 0)
         day = date.fromtimestamp(clock[0]).isoformat()
-        hours, clips = self.server.attention.rollup(day, day)
+        hours, clips = self.server.tally.rollup(day, day)
         self.assertEqual(clips, {(day, "wave"): (1, 1.5)})
         self.assertEqual(sum(v for (_, _, key), v in hours.items() if key == "her:stand"), 6.5)
 

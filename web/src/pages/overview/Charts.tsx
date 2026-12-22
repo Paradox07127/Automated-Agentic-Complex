@@ -1,8 +1,8 @@
-// 统计页的图：每小时柱（按工作、沟通、娱乐、其他堆叠）、事件标记、角色状态带、观察状态带、按天的对话日历。每张图是一张 SVG（不给格子开层），旁边一张只给读屏的表。
+// 统计页的图：每小时柱（按工作、沟通、娱乐、其他，或按她的姿态堆叠）、事件标记、角色状态带、观察状态带、按天的对话日历。每张图是一张 SVG（不给格子开层），旁边一张只给读屏的表。
 import type { CSSProperties, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tKey } from '../../i18n';
-import type { BriefRangeDay, Stance } from './briefDay';
+import { STANCES, type BriefRangeDay, type Stance } from './briefDay';
 import type { EventKind } from './events';
 import { CAT_GROUPS, heatLevel, md, type HourStack } from './stats';
 import s from './Stats.module.css';
@@ -54,9 +54,9 @@ export interface LaneMark {
 }
 
 export interface HourChartProps {
-  /** Minutes at the computer by hour: each bar's height. */
+  /** Minutes by hour, at the computer or of hers on the desktop: each bar's height. */
   hours: number[];
-  /** The same bars split into 工作, 沟通, 娱乐, 其他; null draws them in one colour. */
+  /** The same bars split into parts; null draws them in one colour. */
   stack: HourStack | null;
   /** Her stance with the most minutes in each hour; null draws no band. */
   band: Array<Stance | null> | null;
@@ -66,7 +66,7 @@ export interface HourChartProps {
   label: string;
 }
 
-/** Minutes at the computer by hour, the 7 days' same-hour mean as a dashed line, the day's events on a lane, then her
+/** Minutes by hour, the 7 days' same-hour mean as a dashed line, the day's events on a lane, then her
  *  stance band, the observation band and the axis. */
 export function HourChart({ hours, stack, band, avg, marks, quiet, label }: HourChartProps) {
   const { t } = useTranslation('overview');
@@ -76,7 +76,7 @@ export function HourChart({ hours, stack, band, avg, marks, quiet, label }: Hour
     const height = Math.min(top, v);
     if (height <= 0) return null;
     if (!stack) return <rect key={h} className={s.bar} x={h * 10 + 0.6} y={top - height} width={8.8} height={height} />;
-    // Stacked from the bottom: 工作, 沟通, 娱乐, 其他.
+    // Stacked from the bottom.
     let y = top;
     const scale = height / Math.max(v, 1e-9);
     return (
@@ -85,7 +85,7 @@ export function HourChart({ hours, stack, band, avg, marks, quiet, label }: Hour
           const hgt = part * scale;
           if (hgt <= 0) return null;
           y -= hgt;
-          return <rect key={i} className={s.bar} data-cat={CAT_GROUPS[i]} x={h * 10 + 0.6} y={y} width={8.8} height={hgt} />;
+          return <rect key={i} className={s.bar} data-cat={stack.of === 'cat' ? CAT_GROUPS[i] : undefined} data-state={stack.of === 'state' ? STANCES[i] : undefined} x={h * 10 + 0.6} y={y} width={8.8} height={hgt} />;
         })}
       </g>
     );

@@ -407,10 +407,10 @@ def _outcomes(server, rows, switches, since, start, stop, end, add):
 
 
 def _rollup(server, first, last):
-    """AttentionStore.rollup of the local days first..last; None while the daily brief or screen awareness is off."""
-    if server.attention is None or not plugins.on('daily_brief'):
+    """AttentionStore.rollup of the local days first..last; None while the daily brief is off."""
+    if server.tally is None or not plugins.on('daily_brief'):
         return None
-    return server.attention.rollup(first.isoformat(), last.isoformat())
+    return server.tally.rollup(first.isoformat(), last.isoformat())
 
 
 def _rolled(rollup, names):

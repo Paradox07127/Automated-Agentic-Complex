@@ -1136,9 +1136,7 @@
             "memory.projects"
           ],
           "default": true,
-          "requires": [
-            "screen_awareness"
-          ],
+          "requires": [],
           "permissions": [],
           "outbound": [
             "kernel"
@@ -1147,10 +1145,8 @@
           "kind": "builtin",
           "on": true,
           "running": true,
-          "state": "missing_prerequisite",
-          "requires_unmet": [
-            "screen_awareness"
-          ],
+          "state": "usable",
+          "requires_unmet": [],
           "account": {
             "ready": true,
             "error": null

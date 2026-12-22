@@ -328,7 +328,7 @@ Her body's motions come from the chooser (idle layer, small motions, transitions
 
 ### Observation briefs
 
-- `services/observation_briefs.py` builds daily and weekly briefs from continuous observation's cited work events, item summaries, and activity segments: development details, recurring problems and improvements, suggested next steps, and coverage gaps. The semantic task can run on the Codex, Pi, ACP, or Claude AI Engine.
+- `services/observation_briefs.py` builds daily and weekly briefs from episodes (of conversations, background jobs and, with screen awareness on, the screen), and continuous observation's cited work events and activity segments: development details, recurring problems and improvements, suggested next steps, and coverage gaps. The semantic task can run on the Codex, Pi, ACP, or Claude AI Engine.
 - Every verbatim quote is checked; a recurring problem needs at least two independent instances that do not overlap in time. Suggestions create no goals, background work, or long-term facts.
 - By default, after 09:00 in the system time zone, it produces the previous day's daily brief and the weekly brief of the last complete week (Monday to Sunday); the switch, hour, and IANA time zone are settable. Nothing runs while the app is not running; a restart catches up only the latest complete period. Empty data calls no model; after a failure it waits at least an hour before trying again. Briefs are kept at most 30 days.
 - The first packet holds 12000 characters for a daily brief and 22000 for a weekly one; a brief gets 120 seconds and at most 12 turns at medium reasoning, and at most 3 brief calls run per day.

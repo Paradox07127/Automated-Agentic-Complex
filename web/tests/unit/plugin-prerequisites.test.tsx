@@ -7,7 +7,6 @@ import { useState, type ComponentType } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
-import { OverviewGate } from '../../src/pages/overview/Gate';
 import { TasksGate } from '../../src/pages/tasks/Gate';
 import { route as tasksRoute } from '../../src/pages/tasks/route';
 import { setDevMode } from '../../src/shell/devMode';
@@ -22,7 +21,6 @@ const only = (...on: PluginId[]): PluginState =>
 
 const use = (...on: PluginId[]) => setPlugins(Object.fromEntries(Object.keys(DEFAULT_PLUGINS).map((id) => [pluginKey(id as PluginId), on.includes(id as PluginId)])));
 
-const NEEDS_AWARENESS = '需要先开启：屏幕感知';
 const NEEDS_ENGINE = '需要先开启：AI 对话 或 外部内核接入';
 
 beforeEach(() => {
@@ -76,17 +74,6 @@ describe('routeOff with a prerequisite off', () => {
 });
 
 describe('page gates with a prerequisite off', () => {
-  it('每日简报 on with 屏幕感知 off greys the briefing and leads to 屏幕感知', async () => {
-    use('light_ai', 'daily_brief');
-    mount(OverviewGate);
-    const board = await screen.findByRole('status', { name: '每日简报' });
-    expect(board.textContent).toContain(NEEDS_AWARENESS);
-    expect(document.querySelector('[inert] [data-page="overview"]')).not.toBeNull();
-    fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
-    expect(window.location.hash).toMatch(/^#\/features\?/);
-    expect(hashQuery().get('item')).toBe('plugins.screen_awareness');
-  });
-
   it('派发任务与定时任务 on with every engine off greys 任务 and leads to AI 对话', async () => {
     use('personal_agent');
     mount(TasksGate);

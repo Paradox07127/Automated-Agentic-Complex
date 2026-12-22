@@ -52,4 +52,4 @@ related: move, quick-input, usage-cap
 
 **停在她身上没有浮出按键**：她走动时不会出现，等她停下。还没有，看「悬浮快捷键提示」开着没有。
 
-**双击后的每日简报是灰的**：先打开[每日简报](app:features/plugins.daily_brief)和[屏幕感知](app:features/plugins.screen_awareness)。
+**双击后的每日简报是灰的**：先打开[每日简报](app:features/plugins.daily_brief)。

@@ -220,7 +220,7 @@
   overflow: visible;
 }
 
-.bar:not([data-cat]) {
+.bar:not([data-cat], [data-state]) {
   fill: var(--ef-paper);
 }
 

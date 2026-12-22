@@ -267,13 +267,13 @@ class ProductGuideDocsAndValidationTests(unittest.TestCase):
                 self.assertIsNone(expanded)
                 self.assertEqual(err["error"]["code"], "secret_or_forbidden_setting")
 
-        # Turning on daily_brief auto-adds its unmet prerequisite screen_awareness
+        # Turning on external_access auto-adds its unmet prerequisite light_ai
         saved = dict(plugins.switches), dict(plugins.resolved)
         try:
-            plugins.resolve({"light_ai"}, {"screen_awareness", "daily_brief"})
-            expanded, err = validate_config_changes({"plugins.daily_brief": True})
+            plugins.resolve(set(), {"light_ai", "harness_bridge", "external_access"})
+            expanded, err = validate_config_changes({"plugins.external_access": True})
             self.assertIsNone(err)
-            self.assertEqual(expanded, {"plugins.daily_brief": True, "plugins.screen_awareness": True})
+            self.assertEqual(expanded, {"plugins.external_access": True, "plugins.light_ai": True})
         finally:
             plugins.switches.update(saved[0])
             plugins.resolved.update(saved[1])
@@ -449,7 +449,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         self.assertFalse(self.server.muted)
         self.assertFalse(json.loads(cfg_path.read_text(encoding="utf-8"))["mute"])
 
-        # 2) Allowed proposal applies live + config.json changes with prerequisite expansion.
+        # 2) Allowed proposal applies live + config.json changes.
         saved = dict(plugins.switches), dict(plugins.resolved)
         try:
             plugins.resolve({"light_ai"}, {"screen_awareness", "daily_brief"})
@@ -487,12 +487,10 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             self.assertTrue(applied["applied"])
             self.assertTrue(applied["restart_needed"])
             self.assertTrue(applied["changes"]["plugins.daily_brief"])
-            self.assertTrue(applied["changes"]["plugins.screen_awareness"])
             self.assertTrue(self.server.muted)
             self.assertFalse(self.server.gate.companion)
             saved_cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
             self.assertTrue(saved_cfg["plugins"]["daily_brief"])
-            self.assertTrue(saved_cfg["plugins"]["screen_awareness"])
             self.assertEqual(saved_cfg["voice_provider"], "openai_speech")
             self.assertTrue(saved_cfg["mute"])
             settings_events = [data for ev, data in published if ev == "settings_changed"]
@@ -500,7 +498,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
             self.assertTrue(settings_events[0]["restart_needed"])
             self.assertCountEqual(
                 settings_events[0]["keys"],
-                ["plugins.daily_brief", "plugins.screen_awareness", "voice_provider", "companion_mode", "mute"],
+                ["plugins.daily_brief", "voice_provider", "companion_mode", "mute"],
             )
         finally:
             plugins.switches.update(saved[0])

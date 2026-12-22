@@ -152,8 +152,8 @@ class LifecycleMixin:
             self.spatial.wake()
             if self.spatial_thread is not None:
                 self.spatial_thread.join(2.0)
-            if self.attention is not None:
-                self.attention.close()  # writes the open spans' durations it batches
+            if self.tally is not None:
+                self.tally.close()  # writes the open spans' durations it batches
             # The tick thread expires the timeline and the summary thread writes it: both end before it closes.
             self._ticker.join(2.0)
             if self.summarizer is not None and self.summarizer.thread is not None:
@@ -276,7 +276,7 @@ class LifecycleMixin:
                 forget_agent_files(self.state_dir, ledger=controller is None,
                                    workspace=controller is None or controller.workspace is None)
             deleted.update(before)
-            clear_derived(self.state_dir, deleted, files, self.errors, self.attention, self.timeline)
+            clear_derived(self.state_dir, deleted, files, self.errors, self.tally, self.timeline)
             self.forget_user_state()
             for path in set(files.values()) | lifecycle.paths:
                 compact(path)

@@ -62,4 +62,4 @@ related: filters, daily-brief, screen-reading, local-data
 
 ## 关掉以后
 
-她不再知道你在做什么，主动搭话会少很多，每日简报也写不出内容。[排除名单](../privacy/filters.md)仍然管着屏幕识读。
+她不再知道你在做什么，主动搭话会少很多，每日简报只写对话和任务，没有电脑和应用的使用时长。[排除名单](../privacy/filters.md)仍然管着屏幕识读。

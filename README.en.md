@@ -60,7 +60,7 @@ All capabilities are declared in [`protocol/plugins/plugins.json`](protocol/plug
 | **Screen Awareness** | Off | Features | Local foreground window & activity summaries |
 | **Screen Reading** | Off | Features | On-demand screen, selection, or clipboard reading |
 | **Agent Sessions** | Off | Features | Local Claude Code / Codex log tracking & desktop approvals |
-| **Daily Brief** | Off | Features | Scheduled daily & weekly activity briefings |
+| **Daily Brief** | Off | Features | Scheduled daily & weekly briefings, with a tally of the character’s day |
 | **External AI Engines** | Off | AI Engine | Switch execution to local Claude Code, Codex, or ACP |
 | **Tasks & Schedules** | Off | Features | Background tasks & recurring schedules in scoped folders |
 | **Computer Use** | Off | Features | Per-window authorized inspection & native UI actions |

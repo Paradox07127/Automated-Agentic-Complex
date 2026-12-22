@@ -6,6 +6,7 @@ import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { dayKey } from '../../src/domain';
 import { clock } from '../../src/pages/overview/load';
+import { OverviewGate } from '../../src/pages/overview/Gate';
 import { OverviewPage } from '../../src/pages/overview/Page';
 import type { BriefRange } from '../../src/pages/overview/briefDay';
 import { hm, hourStack, rangeOf, shift } from '../../src/pages/overview/stats';
@@ -38,8 +39,8 @@ function spy() {
   return paths;
 }
 
-function mount(search = '') {
-  const root = createRootRoute({ component: () => <OverviewPage /> });
+function mount(search = '', Page = OverviewPage) {
+  const root = createRootRoute({ component: () => <Page /> });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?still=1${search}`] }) });
   render(
     <QueryClientProvider client={createQueryClient()}>
@@ -73,6 +74,17 @@ describe('每日简报 · 日', () => {
     expect(total).toBeGreaterThan(0);
     // The wide block writes the time with its units small and no space: 前台使用 4h40m.
     expect(block('桌面陪伴时长').textContent).toContain(`前台使用 ${hm(total).replace(' ', '')}`);
+  });
+
+  it('opens with 屏幕感知 off: the hour bars are her minutes, and 应用 says what turns it on', async () => {
+    setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id === 'daily_brief'])));
+    window.location.hash = '#/overview?sw=voice';
+    mount('', OverviewGate);
+    await screen.findByRole('table', { name: '角色每小时在桌面（分钟）' }, { timeout: 3000 });
+    expect(cells('角色每小时在桌面（分钟）').reduce((a, b) => a + b, 0)).toBeGreaterThan(0);
+    expect(document.querySelector('[inert] [data-page="overview"]')).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: '应用' }));
+    expect(await screen.findByRole('button', { name: '开启屏幕感知' })).toBeTruthy();
   });
 
   it('reads no kernel settings while the kernels are off', async () => {

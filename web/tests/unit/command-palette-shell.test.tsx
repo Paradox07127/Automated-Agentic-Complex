@@ -116,13 +116,14 @@ describe('⌘K plug-in switches save what the feature card saves', () => {
 
   it('an off plug-in with an unmet prerequisite says it turns on with it and saves both', async () => {
     serve();
-    savedAs({ [pluginKey('daily_brief')]: false, [pluginKey('screen_awareness')]: false });
+    savedAs({ [pluginKey('external_access')]: false, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
     const save = saves();
     mount();
-    search('每日简报');
-    const flip = await screen.findByRole('option', { name: /^开启 每日简报.*连同屏幕感知一起开启/ });
+    const name = i18next.t('plugins:external_access');
+    search(name);
+    const flip = await screen.findByRole('option', { name: new RegExp(`^开启 ${name}.*连同.*AI 对话.*一起开启`) });
     await act(async () => fireEvent.click(flip));
-    await waitFor(() => expect(save).toHaveBeenCalledWith({ [pluginKey('daily_brief')]: true, [pluginKey('screen_awareness')]: true }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith(expect.objectContaining({ [pluginKey('external_access')]: true, [pluginKey('light_ai')]: true })));
   });
 
   it('while the saved settings are not read, a switch is disabled with the reason and Enter saves nothing', async () => {

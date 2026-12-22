@@ -27,13 +27,14 @@ test('日 / 7 天 / 30 天 switch the view and stay in the address across a relo
   expect(errors).toEqual([]);
 });
 
-test('with screen observation off (agentd’s switch) the hour chart and apps say why and lead to the switch', async ({ page }) => {
+test('with screen observation off (agentd’s switch) the hour chart shows her hours, and apps say why and lead to the switch', async ({ page }) => {
   const errors = collectErrors(page);
   await page.goto('main.html#/overview?plugins=all&sw=agent,code,voice&still=1');
   const hour = page.getByRole('region', { name: '每小时' });
-  await expect(hour).toContainText('屏幕感知关着');
+  await expect(hour.getByRole('table', { name: '她每小时在桌面（分钟）' })).toHaveCount(1);
   await expect(page.getByRole('table', { name: '每小时在电脑前（分钟）' })).toHaveCount(0);
-  await hour.getByRole('button', { name: '开启屏幕感知' }).click();
+  await page.getByRole('radio', { name: '应用' }).click();
+  await page.getByRole('button', { name: '开启屏幕感知' }).click();
   await expect(page.locator('main[data-route-id="features"]')).toBeVisible();
   expect(errors).toEqual([]);
 });

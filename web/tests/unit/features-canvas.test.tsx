@@ -6,7 +6,8 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
-import { pluginKey } from '../../src/shell/plugins';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 async function mount(search: string, page = FeaturesPage) {
@@ -54,12 +55,12 @@ describe('功能 canvas', () => {
   });
 
   it('turns a locked feature on together with its prerequisite', async () => {
-    pluginsOn('light_ai');
-    await mount('&item=plugins.daily_brief');
+    setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
+    await mount('&item=plugins.external_access');
     const panel = await screen.findByRole('complementary');
-    await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: /^连同屏幕感知一起开启/ })));
+    await act(async () => void fireEvent.click(within(panel).getByRole('button', { name: /^连同.*AI 对话.*一起开启/ })));
     const saved = (await window.agenticComplex!.settings.read()).saved;
-    expect([saved[pluginKey('screen_awareness')], saved[pluginKey('daily_brief')]]).toEqual([true, true]);
+    expect([saved[pluginKey('light_ai')], saved[pluginKey('external_access')]]).toEqual([true, true]);
   });
 
   it('offers a direct 打开 button in details for features with PLUGIN_OPEN and disables it while off', async () => {

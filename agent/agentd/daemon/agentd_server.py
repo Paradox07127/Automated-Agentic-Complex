@@ -181,6 +181,11 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
                                     "at": event["t_wall"]}
 
     @property
+    def tally(self):
+        """The AttentionStore whose rollup the daily brief reads and her stances and clips go to; None without one."""
+        return self.attention if self.attention is not None else self.her_tally
+
+    @property
     def voice(self):
         return self._voice
 
@@ -238,6 +243,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.mouth_factory = None  # character id -> Mouth; None while the mouth is off
         self.speech = None  # SpeechRelay to the ws TTS; None keeps lines text-only
         self.attention = attention  # AttentionStore; None answers the attention endpoints with 503
+        self.her_tally = None  # AttentionStore of the daily brief without screen awareness: only her stances and clips go in
         self.timeline = None  # observation.timeline.Timeline; None answers POST /context/timeline with 503
         self.summarizer = None  # observation.summary.Summarizer, which the tick thread runs; None makes no summaries
         # Text collection and sharing are opt-in; saved revocations take effect without restart.

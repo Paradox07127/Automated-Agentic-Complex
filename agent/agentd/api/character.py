@@ -238,12 +238,12 @@ class CharacterMixin:
             self._motion_traced("motion.started", body["behavior_id"], body["clip"])
         elif seconds is not None:
             self._motion_traced("motion.ended", body["behavior_id"], body["clip"], round(seconds * 1000))
-        attention = self.server.attention
-        if attention is not None:  # the daily brief's rollup: her stance between clip boundaries, each clip played
+        tally = self.server.tally
+        if tally is not None:  # the daily brief's rollup: her stance between clip boundaries, each clip played
             now = spatial.clock()
-            attention.her(now, spatial.stance())
+            tally.her(now, spatial.stance())
             if seconds is not None:
-                attention.clip(now, body["clip"], seconds)
+                tally.clip(now, body["clip"], seconds)
         self._no_content()
 
     def _motion_traced(self, kind, behavior_id, clip, duration_ms=None):

@@ -637,8 +637,10 @@ def main(secret_store=None):
     server.trace = TraceStore(store_db, lock=store_lock, producer_epoch=server.registry.epoch, retention=server.history_retention)
     server.desk = DeskLog(store_db, lock=store_lock, retention=server.history_retention)
     step("storage.trace")
-    if attention is not None:
-        attention.retention = server.history_retention
+    if attention is None and plugins.on("daily_brief"):
+        server.her_tally = AttentionStore(paths.attention_db(state_dir), Blacklist(paths.blacklist(state_dir), errors))
+    if server.tally is not None:
+        server.tally.retention = server.history_retention
     server.spatial.director.parked = lambda on: server.desk.span("edge", on)
     from motion.performer import Performer
     from mocap.service import MocapService

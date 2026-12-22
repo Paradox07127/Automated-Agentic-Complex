@@ -12,11 +12,11 @@ class ResolveTest(unittest.TestCase):
         self.addCleanup(plugins.resolve, [], [])
 
     def test_a_plug_in_whose_prerequisite_is_off_does_not_run(self):
-        plugins.resolve(["daily_brief"], ["screen_awareness"])
-        self.assertFalse(plugins.on("daily_brief"))
-        self.assertTrue(plugins.switched("daily_brief"))
-        plugins.resolve(["daily_brief", "screen_awareness"], [])
-        self.assertTrue(plugins.on("daily_brief"))
+        plugins.resolve(["external_access"], ["light_ai", "harness_bridge"])
+        self.assertFalse(plugins.on("external_access"))
+        self.assertTrue(plugins.switched("external_access"))
+        plugins.resolve(["external_access", "light_ai"], [])
+        self.assertTrue(plugins.on("external_access"))
 
     def test_either_part_of_a_prerequisite_is_enough(self):
         for part in ("light_ai", "harness_bridge"):

@@ -15,7 +15,7 @@ import { Tally, HourChart, type LaneMark, type Span } from './Charts';
 import { itemLanding, LANE_KINDS, type DayEvent } from './events';
 import type { Go } from './nav';
 import { AppRows, ClipRows, Kpis, OffNote, Side, StanceRows, type Kpi, type SideTab } from './Parts';
-import { CAT_GROUPS, dayStart, dur, hm, hoursMinutes, hourStack, md, ms, shift, stanceBand, sum } from './stats';
+import { CAT_GROUPS, dayStart, dur, hm, hoursMinutes, hourStack, md, ms, shift, stanceBand, stanceStack, sum } from './stats';
 import s from './Stats.module.css';
 
 export interface DayViewProps {
@@ -110,37 +110,36 @@ function kpis({ day, isToday, onErrors, onCost, go }: DayViewProps): Kpi[] {
   return list;
 }
 
-function HourPanel({ day, day0, avg, events, go }: Pick<DayViewProps, 'day' | 'avg' | 'events' | 'go'> & { day0: number }) {
+function HourPanel({ day, day0, avg, events }: Pick<DayViewProps, 'day' | 'avg' | 'events'> & { day0: number }) {
   const f = day.focus;
   const frac = (ms: number) => Math.max(0, Math.min(1, (ms - day0) / 86_400_000));
   const quiet: Span[] = f.quiet.map((q) => ({ kind: q.kind, a: frac(secToMs(q.start)), b: frac(secToMs(q.end)) }));
   const marks: LaneMark[] = events.filter((e) => LANE_KINDS.has(e.kind)).map((e) => ({ key: e.key, at: frac(e.at), kind: e.kind, title: `${formatClock(e.at)} ${e.title}` }));
-  const stack = f.enabled ? hourStack(f.categories, day.items.fg.hours ?? []) : null;
-  const band = stanceBand(day.her.state_hours);
+  // Without 屏幕感知 the bars are her minutes on the desktop by stance, in place of yours at the computer.
+  const stack = f.enabled ? hourStack(f.categories, day.items.fg.hours ?? []) : stanceStack(day.her.state_hours);
+  const hours = f.enabled ? (day.items.fg.hours ?? []) : stack!.rows.map(sum);
+  const mean = f.enabled ? avg : null;
+  const band = f.enabled ? stanceBand(day.her.state_hours) : null;
   const quietOf = (kind: 'pause' | 'meeting') => f.quiet.filter((q) => q.kind === kind);
   const masked = day.items.mask;
-  const legend = (stack || band || avg) && (
+  const legend = (stack || band || mean) && (
     <>
-      {stack && (
+      {f.enabled && stack && (
         <span className={s.legend}>
           {CAT_GROUPS.map((g) => [<i key={g} data-cat={g} />, t(`group.${g}`)])}
         </span>
       )}
-      {band && (
+      {(band || !f.enabled) && (
         <span className={s.legend}>
           {STANCES.map((k) => [<i key={k} data-state={k} />, t(`stateShort.${k}`)])}
         </span>
       )}
-      {avg && <span className={s.note}>{t('hour.avg')}</span>}
+      {mean && <span className={s.note}>{t('hour.avg')}</span>}
     </>
   );
   return (
     <StatPanel title={t('hour.title')} right={legend} className={s.main}>
-      {f.enabled ? (
-        <HourChart hours={day.items.fg.hours ?? []} stack={stack} band={band} avg={avg} marks={marks} quiet={quiet} label={t('hour.table')} />
-      ) : (
-        <OffNote plugin="screen_awareness" what={t('hour.off')} go={go} />
-      )}
+      <HourChart hours={hours} stack={stack} band={band} avg={mean} marks={marks} quiet={quiet} label={t(f.enabled ? 'hour.table' : 'hour.herTable')} />
       <div className={s.foot}>
         {f.enabled &&
           (['pause', 'meeting'] as const).map((kind) => (
@@ -303,7 +302,7 @@ export function DayView(p: DayViewProps) {
   return (
     <div className={s.day} data-view="d">
       <Kpis list={kpis(p)} />
-      <HourPanel day={day} day0={day0} avg={p.avg} events={events} go={go} />
+      <HourPanel day={day} day0={day0} avg={p.avg} events={events} />
       <Side
         title={t('side.day')}
         tab={side}

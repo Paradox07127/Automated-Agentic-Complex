@@ -592,9 +592,7 @@ export const PLUGINS = [
     "permissions": [],
     "asks_permissions": [],
     "required_services": [],
-    "requires": [
-      "screen_awareness"
-    ],
+    "requires": [],
     "cost": "model",
     "outbound": [
       "kernel"

@@ -553,8 +553,8 @@
     "hour": {
       "title": "By Hour",
       "table": "Minutes at the computer by hour",
+      "herTable": "The Operator’s minutes on the desktop by hour",
       "avg": "Dashed: same hour, past 7 days",
-      "off": "Screen Awareness is off, so your time at the computer is not recorded.",
       "hour": "Hour",
       "minutes": "Minutes",
       "lane": "The day's events marked under the hour bars"

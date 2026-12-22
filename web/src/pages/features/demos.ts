@@ -6,7 +6,7 @@ export const demos: Demo[] = [
   { name: 'board', params: { plugins: 'light_ai,voice,personal_agent,screen_reading,-dance', perms: 'denied:accessibility', item: 'plugins.computer_use' } }, // 样机：4 项开着，选中电脑操作
   { name: 'board-list', params: { view: 'list', plugins: 'light_ai,screen_awareness,screen_reading,coding_sessions,daily_brief,personal_agent,-voice,-dance' } }, // 样机的列表：语音、电脑操作关着
   { name: 'light', params: { plugins: 'all', perms: 'granted:all', theme: 'light' } }, // 亮色主题
-  { name: 'prereq', params: { plugins: 'daily_brief,computer_use', item: 'plugins.daily_brief' } }, // 每日简报缺前置：屏幕感知未开启，点它落到那张卡
+  { name: 'prereq', params: { plugins: '-light_ai,personal_agent', item: 'plugins.personal_agent' } }, // 派发任务缺前置：AI 对话未开启，点它落到那张卡
   { name: 'perm', params: { plugins: 'all', perms: 'denied:screenRecording,accessibility', item: 'plugins.screen_awareness' } }, // 缺权限：去授权
   { name: 'service', params: { plugins: 'all', perms: 'granted:all', feature: 'service', item: 'plugins.motion_generation' } }, // 服务未连接
   { name: 'details', params: { plugins: 'all', perms: 'granted:all', item: 'tts' } }, // 链接落到语音卡的细项：展开占满一行

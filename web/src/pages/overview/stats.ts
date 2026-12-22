@@ -96,13 +96,13 @@ const GROUP_OF: Record<string, CatGroup> = {
 
 export const groupOf = (category: string): CatGroup => GROUP_OF[category] ?? 'other';
 
-/** Each hour's bar split into the four parts, one row an hour in CAT_GROUPS order; the minutes no category claims go to
- *  其他, so the parts add up to `total[h]`. */
+/** Each hour's bar split into parts, one row an hour: in CAT_GROUPS order, or in STANCES order. */
 export interface HourStack {
+  of: 'cat' | 'state';
   rows: number[][];
 }
 
-/** null without hourly category data. */
+/** null without hourly category data; the minutes no category claims go to 其他, so the parts add up to `total[h]`. */
 export function hourStack(categories: readonly BriefCategory[], total: readonly number[]): HourStack | null {
   const cats = categories.filter((c) => c.hours.length === 24);
   if (cats.length === 0) return null;
@@ -115,8 +115,14 @@ export function hourStack(categories: readonly BriefCategory[], total: readonly 
     parts[3]! += all - got;
     return parts;
   });
-  return { rows };
+  return { of: 'cat', rows };
 }
+
+/** Her minutes in each stance by hour. */
+export const stanceStack = (hours: Record<Stance, number[]> | null): HourStack => ({
+  of: 'state',
+  rows: Array.from({ length: 24 }, (_, h) => STANCES.map((k) => hours?.[k]?.[h] ?? 0)),
+});
 
 /** Her stance with the most minutes in each hour; null for an hour with none. */
 export function stanceBand(hours: Record<Stance, number[]> | null): Array<Stance | null> | null {

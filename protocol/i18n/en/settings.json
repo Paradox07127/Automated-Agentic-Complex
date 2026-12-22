@@ -922,7 +922,7 @@
     },
     "screen_awareness": {
       "desc": "Quietly tracks your active window and work for proactive chats, Recap, and Daily Report; pause anytime from the right-click wheel.",
-      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity, today’s computer time and the names of your 5 most used apps; anything more is sent only when turned on below. Needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no activity to work from. Takes effect after the background service restarts."
+      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity, today’s computer time and the names of your 5 most used apps; anything more is sent only when turned on below. Needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time. Takes effect after the background service restarts."
     },
     "screen_reading": {
       "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
@@ -933,8 +933,8 @@
       "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress; after installing a hook once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. Session details are kept on this computer for 48 hours; turning it off clears what was kept once the background service restarts. Takes effect after the background service restarts."
     },
     "daily_brief": {
-      "desc": "Generates daily and weekly reports from Screen Awareness on schedule; view them on the Daily Report page.",
-      "tip": "At the set daily or weekly time, Screen Awareness records are summed up into a summary on the Daily Report page; each report calls the model once. Without Screen Awareness on, there is nothing to write about. Takes effect after the background service restarts."
+      "desc": "Writes daily and weekly reports on schedule and tallies the Operator’s day; view them on the Daily Report page.",
+      "tip": "At the set daily or weekly time, your chats, background tasks and Screen Awareness records are summed up into a report; each report calls the model once. Without Screen Awareness on, the report covers only chats and tasks, and computer and app time stay blank. Takes effect after the background service restarts."
     },
     "computer_use": {
       "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you in windows you authorize.",
@@ -1253,7 +1253,7 @@
       "screen_awareness": "The Operator knows which window you use and for what, to speak up and write the daily brief.",
       "screen_reading": "Press a hot key and the Operator reads the front window once and answers; selected text and the clipboard work too.",
       "coding_sessions": "The Operator reads the Claude Code and Codex sessions on this computer and keeps track of them for you.",
-      "daily_brief": "Each day the Operator writes a daily and weekly report from what it saw the day before.",
+      "daily_brief": "The Operator writes a report of each day and week, with a tally of what it did itself.",
       "personal_agent": "The Operator does longer jobs in the background, on a schedule too.",
       "computer_use": "The Operator clicks and types for you in windows you allow."
     }

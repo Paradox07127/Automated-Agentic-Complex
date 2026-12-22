@@ -57,9 +57,9 @@ class PluginStateTest(unittest.TestCase):
         self.assertIsInstance(state["at"], str)
 
     def test_a_missing_prerequisite(self):
-        with running("daily_brief"):
-            brief = collect(server())["plugins"]["daily_brief"]
-        self.assertEqual((brief["state"], brief["requires_unmet"]), ("missing_prerequisite", ["screen_awareness"]))
+        with running("external_access"):
+            access = collect(server())["plugins"]["external_access"]
+        self.assertEqual((access["state"], access["requires_unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
 
     def test_live_uses_its_own_key_instead_of_the_chat_account(self):
         with running("screen_live"):
