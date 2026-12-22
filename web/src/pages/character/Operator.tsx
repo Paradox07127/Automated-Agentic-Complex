@@ -186,7 +186,6 @@ export function Operator(p: OperatorProps) {
   }, [p.imported]);
   // An import opens 模组设置 only while the user is still where they started it.
   const place = useRef('');
-  place.current = `${at}/${pane}`;
   const importedFrom = useRef<string | null>(null);
   /** True once she has it on; `quiet` leaves the news to the import's own toast. */
   const wear = (l: { id: string; name: string }, quiet = false) =>
@@ -249,9 +248,12 @@ export function Operator(p: OperatorProps) {
   const profile = useQuery({ queryKey: ['character', 'profile', p.current], queryFn: () => get<PackageProfile>(`/characters/${seg(p.current)}/profile`), enabled: overview && p.current !== '' }).data ?? null;
   const mods = Object.hasOwn(modTable.looks, lookId) ? modTable.looks[lookId] : undefined;
   // A failed read keeps 模组设置, which then says so.
-  const modTab = mods != null || modTable.failed;
+  const modTab = mods != null || modTable.failed != null;
   const lt = (lookTab === 'mod' && !modTab) || (lookTab === 'show' && layers.length === 0) ? 'look' : lookTab;
+  place.current = `${at}/${pane}/${lt}`;
   const changes = rows.filter((r) => Object.hasOwn(m.changed, r.a.id)).map((r) => ({ label: r.a.label, on: m.changed[r.a.id] === true }));
+  // Outside 开发者模式 a change is a switch still saving as it flipped: nothing to lose by leaving.
+  const unsaved = dev ? changes : [];
   // A pick goes when the character or the tab changes: the bar never plays another character's motion.
   const onGenerate = pane === 'motion' && motionTab === 'generate';
   if (herPick && (herPick.character !== p.current || !onGenerate)) setHerPick(null);
@@ -271,12 +273,12 @@ export function Operator(p: OperatorProps) {
   // wait to be saved (总览 has no room). Outside 开发者模式 a switch saves as it flips: no 保存 / 撤销.
   const deck = mode === 'detail' && (her != null || (pane === 'motion' && motionTab === 'motion') || (dev && changes.length > 0));
   const play = m.play;
-  const saves = { offline: p.offline, lock: switching ? t('shared.switchLock') : null, changes: dev ? changes : [], saving: m.saving, onUndo: m.undo, onSave: m.save };
+  const saves = { offline: p.offline, lock: switching ? t('shared.switchLock') : null, changes: unsaved, saving: m.saving, onUndo: m.undo, onSave: m.save };
   const leave = (go: () => void, note: 'operator.leave.note' | 'operator.leave.toFeatures' = 'operator.leave.note') => {
-    if (changes.length === 0) return go();
+    if (unsaved.length === 0) return go();
     p.ask({
       title: t('operator.leave.title'),
-      note: t(note, { count: changes.length }),
+      note: t(note, { count: unsaved.length }),
       danger: true,
       confirmLabel: t('operator.leave.confirm'),
       onConfirm: go,
@@ -308,15 +310,16 @@ export function Operator(p: OperatorProps) {
       if (pane !== 'look') go({ pane: 'look' });
     } else {
       setMotionTab(id as MotionTab);
-      if (pane !== 'motion') go({ pane: 'motion' });
+      // A link's `?view=` goes with the user's own pick, so the same link opens its tab again.
+      if (pane !== 'motion' || p.motionView) go({ pane: 'motion' });
     }
   };
 
   // 动作编排 opens over the whole page (Page.tsx) and needs the avatar host: unsaved switches would go with this one.
   const openChain = () => {
     const open = () => go({ pane: 'chain' });
-    if (changes.length === 0) open();
-    else p.ask({ title: t('operator.leave.title'), note: t('operator.leave.toChain', { count: changes.length }), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: open });
+    if (unsaved.length === 0) open();
+    else p.ask({ title: t('operator.leave.title'), note: t('operator.leave.toChain', { count: unsaved.length }), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: open });
   };
   const chain = pane === 'motion';
   // The tab bar leaves the 动作编排 key's width at its right end (Operator.module.css).
@@ -608,7 +611,7 @@ export function Operator(p: OperatorProps) {
       <Rail
         value={at}
         sub={pane === 'import' || manage}
-        unsaved={changes.length > 0}
+        unsaved={unsaved.length > 0}
         onGo={(item) => {
           drawer.show();
           GO[item]();

@@ -1,6 +1,6 @@
 import { useLayoutEffect, type RefObject } from 'react';
 import type { AvatarAction } from '../../bridge';
-import { bridgeFailure } from '../../domain/errorText';
+import { bridgeFailure, failureEntry, failureLine } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { useCompactScene } from './compact';
 import type { Toast } from '../../shell/feedback';
@@ -14,14 +14,19 @@ export interface SceneReport {
 /** First motion worth showing: not required, playable, present. */
 export const firstPick = (actions: AvatarAction[]) => actions.find((a) => !a.requiredReason && a.playable !== false && !a.missing)?.id ?? actions[0]?.id ?? '';
 
-export const failed = (what: string, toast: Toast) => (e: unknown) => {
+/** Why a host call was rejected: the shell's own `failed` detail, our words for a few codes, the shared table's, else that she did not answer. */
+export const failureReason = (e: unknown): string => {
   const { code, detail } = bridgeFailure(e);
   // The shell writes a `failed` detail in the UI's language.
-  const reason =
-    code === 'failed' && detail
-      ? detail
-      : i18next.t(code === 'not_implemented' ? 'features:character.notSupported' : code === 'not_connected' ? 'features:character.notOnDesktop' : 'features:character.rendererNoResponse');
-  toast(i18next.t('character:scene.failed', { what, reason }), { severity: 'danger' });
+  if (code === 'failed' && detail) return detail;
+  if (code === 'not_implemented') return i18next.t('features:character.notSupported');
+  if (code === 'not_connected') return i18next.t('features:character.notOnDesktop');
+  // Only the shared table: domain:errorText.code words some codes (`busy`, `timeout`) for chat.
+  return code && failureEntry(code) ? failureLine({ code }) :i18next.t('features:character.rendererNoResponse');
+};
+
+export const failed = (what: string, toast: Toast) => (e: unknown) => {
+  toast(i18next.t('character:scene.failed', { what, reason: failureReason(e) }), { severity: 'danger' });
 };
 
 /** Tells `report` the drawn scene's deck and whether `scene` is compact, before paint so the room moves with the stage. */

@@ -1,13 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
-import { Operator } from '../../src/pages/character/Operator';
+import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
+import { navigate } from '../../src/shell/nav';
 import { pageProps } from './operatorPage';
 import { setDevMode } from '../../src/shell/devMode';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -23,7 +24,7 @@ function install() {
   return { bridge, facial: vi.spyOn(bridge.avatar.preview, 'facial') };
 }
 
-function Op({ motionRow, motionView }: { motionRow?: string; motionView?: 'generate' | 'switches' }) {
+function Op({ motionRow, motionView, ask }: { motionRow?: string; motionView?: 'generate' | 'switches'; ask?: OperatorProps['ask'] }) {
   const [client] = useState(createQueryClient);
   return (
     <QueryClientProvider client={client}>
@@ -42,6 +43,7 @@ function Op({ motionRow, motionView }: { motionRow?: string; motionView?: 'gener
         toast={toast}
         {...(motionRow ? { motionRow } : {})}
         {...(motionView ? { motionView } : {})}
+        {...(ask ? { ask } : {})}
       />
     </QueryClientProvider>
   );
@@ -111,5 +113,49 @@ describe('生成 on the bar', () => {
     await waves();
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '停止' })));
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+});
+
+/** The page with `?view=` read from the link, as Page.tsx passes it. */
+function Linked() {
+  const [hash, setHash] = useState(window.location.hash);
+  useEffect(() => {
+    const on = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  const view = new URLSearchParams(hash.split('?')[1] ?? '').get('view');
+  return <Op {...(view === 'generate' ? { motionView: view } : {})} />;
+}
+const lit = (name: string) => within(screen.getAllByRole('tablist', { name: '角色页签' })[0]!).getByRole('tab', { name: new RegExp(name) }).getAttribute('aria-selected') === 'true';
+
+describe('动作 links and leaving', () => {
+  afterEach(() => {
+    window.location.hash = '';
+  });
+
+  it('opens 生成 again when the same link lands after the user picked another tab', async () => {
+    generate();
+    const to = { page: 'character', pane: 'motion', view: 'generate' } as const;
+    navigate(to);
+    render(<Linked />);
+    await waitFor(() => expect(lit('生成')).toBe(true));
+    await tab('动作库');
+    expect(lit('动作库')).toBe(true);
+    navigate(to);
+    await waitFor(() => expect(lit('生成')).toBe(true));
+  });
+
+  it('does not call a switch that saves as it flips unsaved when 动作编排 opens before it answers', async () => {
+    setDevMode(false);
+    const { bridge } = install();
+    vi.spyOn(bridge.avatar, 'setActionSwitches').mockReturnValue(new Promise(() => {}));
+    const ask = vi.fn();
+    render(<Op ask={ask} />);
+    await tab('开关');
+    await act(async () => void fireEvent.click(screen.getAllByRole('switch')[0]!));
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '动作编排' })));
+    expect(ask).not.toHaveBeenCalled();
+    expect(window.location.hash).toContain('pane=chain');
   });
 });

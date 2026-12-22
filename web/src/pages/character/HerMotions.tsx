@@ -2,7 +2,7 @@
 // (kept) and 最近 (the newest not-kept ones agentd holds a slot for), one of the two shown. A row selects it for the bar's 桌面预览
 // and plays it on the live preview; its keys keep it or delete it, and a kept one joins the 动作库, where 编排 can use it.
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
@@ -29,7 +29,11 @@ type Read = { rows: HerMotion[]; recentLimit: number } | { error: string } | nul
 
 export function HerMotions(p: HerMotionsProps) {
   const { t } = useTranslation(['character', 'common']);
-  const [read, setRead] = useState<{ character: string; read: Read }>({ character: p.character, read: null });
+  // `pick`: the pick when the read went out; only a read sent after it can tell that it is gone.
+  const [read, setRead] = useState<{ character: string; read: Read; pick?: string | null }>({ character: p.character, read: null });
+  // The pick now, for answers that come back after the user picked again.
+  const selected = useRef(p.selected);
+  selected.current = p.selected;
   const [reads, setReads] = useState(0);
   const [removing, setRemoving] = useState<string | null>(null);
   const [addingId, setAddingId] = useState<string | null>(null);
@@ -43,8 +47,9 @@ export function HerMotions(p: HerMotionsProps) {
     // Only the newest read lands: an older one may answer after it.
     let on = true;
     const character = p.character;
+    const pick = selected.current;
     readHerMotions().then(
-      (r) => on && setRead({ character, read: r }),
+      (r) => on && setRead({ character, read: r, pick }),
       (e: unknown) => on && setRead({ character, read: { error: herMotionReason(e) } }),
     );
     return () => {
@@ -53,6 +58,11 @@ export function HerMotions(p: HerMotionsProps) {
   }, [p.character, p.stamp, reads]);
   const again = () => setReads((n) => n + 1);
   const now = read.character === p.character ? read.read : null;
+  // agentd lets an old recent one go and says nothing: the bar must not keep playing it.
+  const lost = now != null && 'rows' in now && p.selected != null && read.pick === p.selected && !now.rows.some((m) => m.id === p.selected);
+  useEffect(() => {
+    if (lost) p.onSelect(null);
+  }, [lost]);
 
   const show = (m: HerMotion) => {
     p.onSelect({ id: m.id, seconds: m.seconds, prompt: m.prompt });
@@ -98,7 +108,7 @@ export function HerMotions(p: HerMotionsProps) {
     setBusyId(id);
     void forgetHerMotion(id).then(() => {
       setBusyId((cur) => (cur === id ? null : cur));
-      if (id === p.selected) p.onSelect(null);
+      if (id === selected.current) p.onSelect(null);
       again();
     }, (e: unknown) => {
       setBusyId((cur) => (cur === id ? null : cur));

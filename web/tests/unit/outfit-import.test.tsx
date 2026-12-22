@@ -219,6 +219,79 @@ describe('角色页 · 导入外观之后', () => {
     expect(window.location.hash).not.toContain('pane=look');
   });
 
+  it('names the shared reason when putting it on is refused with a known code', async () => {
+    const bridge = use(true);
+    vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue(FIELD);
+    vi.spyOn(bridge.avatar, 'setAppearance').mockRejectedValue({ code: 'connection_lost' });
+    const toast = vi.fn();
+    await mount(toast);
+    fireEvent.click(await key());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('切换外观未完成：app 与角色渲染程序的连接中断了，稍后重试；app 会自动重连', { severity: 'danger' }));
+  });
+
+  it('stays on 分层 when the user went there while the import ran', async () => {
+    const bridge = use(true);
+    const done = deferred<Import>();
+    vi.spyOn(bridge.character, 'importOutfit').mockReturnValue(done.promise);
+    const wear = vi.spyOn(bridge.avatar, 'setAppearance');
+    await mount();
+    fireEvent.click(await key());
+    fireEvent.click(await screen.findByRole('tab', { name: '分层' }));
+    await act(async () => done.resolve(FIELD));
+    await waitFor(() => expect(wear).toHaveBeenCalledWith('imported_field'));
+    await screen.findByRole('tab', { name: '模组开关' });
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(tabOn('分层')).toBe(true);
+  });
+
+  it('offers 模组设置 with why and a retry when the table read after the import fails over an older one', async () => {
+    const bridge = use(true);
+    vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue(FIELD);
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    let tables = 0;
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+      if (path !== '/characters/si/mod-settings') return real(method, path, body);
+      tables += 1;
+      // The first read predates the new appearance; the one after its import fails.
+      return (tables === 1
+        ? { status: 200, body: { character: 'si', package_key: '', schema: '', appearances: {} } }
+        : { status: 503, body: null, error: { code: 'offline', detail: 'agentd is unreachable' } }) as never;
+    });
+    await mount();
+    await waitFor(() => expect(tables).toBe(1));
+    fireEvent.click(await key());
+    fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
+    const bar = await screen.findByRole('alert');
+    expect(bar.textContent).toContain('读取模组设置失败：后台服务未运行');
+    expect(within(bar).getByRole('button', { name: '重试' })).toBeTruthy();
+  });
+
+  it('reports a reload that fails after a read landed', async () => {
+    const bridge = use(true);
+    vi.spyOn(bridge.agentd, 'request')
+      .mockResolvedValueOnce({ status: 200, body: { character: 'si', package_key: '', schema: '', appearances: {} } } as never)
+      .mockResolvedValue({ status: 500, body: null, error: { code: 'http_500' } } as never);
+    const { result } = renderHook(() => useModTable('si', true));
+    await waitFor(() => expect(result.current.looks).toEqual({}));
+    await act(async () => void (await result.current.reload()));
+    expect(result.current.failed).toBeTruthy();
+  });
+
+  it('reads an unreadable mod table again when 外观 opens again', async () => {
+    const bridge = use(true);
+    const glow = { settings: [{ id: 'glow', name: '发光', default: 0, values: [{ value: 0, name: '关' }] }] };
+    const read = vi.spyOn(bridge.agentd, 'request')
+      .mockResolvedValueOnce({ status: 409, body: { error: 'unreadable' }, error: { code: 'unreadable' } } as never)
+      .mockResolvedValue({ status: 200, body: { character: 'si', package_key: '', schema: '', appearances: { imported_field: glow } } } as never);
+    const { result, rerender } = renderHook(({ on }) => useModTable('si', on), { initialProps: { on: true } });
+    await waitFor(() => expect(result.current.unreadable).toBe(true));
+    rerender({ on: false });
+    rerender({ on: true });
+    await waitFor(() => expect(result.current.unreadable).toBe(false));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(Object.keys(result.current.looks)).toEqual(['imported_field']);
+  });
+
   it('keeps the newer of two mod-table reads', async () => {
     const bridge = use(true);
     const replies: Array<(id: string) => void> = [];

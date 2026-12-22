@@ -7,6 +7,7 @@ import { bridgeFailure, failureLine } from '../../domain/errorText';
 import { PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
 import { ADJUSTED, SECTIONS } from './labels';
 import type { MotionGroup } from './MotionTable';
+import { failureReason } from './operatorScene';
 import type { StageStatus } from './Stage';
 
 const ORDER = Object.keys(SECTIONS);
@@ -108,6 +109,8 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   // Per action, the newest save that sent it: an older answer neither clears its draft nor lands over it.
   const newest = useRef<Record<string, number>>({});
   const sends = useRef(0);
+  // Per action, how many saves that sent it have not answered yet.
+  const out = useRef<Record<string, number>>({});
   const [previewing, setPreviewing] = useState(false);
   const base = (a: AvatarAction) => saved[a.id] ?? a.enabled;
   const value = useCallback((a: AvatarAction) => changed[a.id] ?? saved[a.id] ?? a.enabled, [changed, saved]);
@@ -128,19 +131,25 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
     return () => window.clearTimeout(t);
   }, [play, dur, o.playing]);
 
-  const toggle = (a: AvatarAction, on: boolean) =>
+  const toggle = (a: AvatarAction, on: boolean) => {
+    // A save still out may land the other value: a flip back stays a change until it answers.
+    const sending = (out.current[a.id] ?? 0) > 0;
     setChanged((c) => {
       const next = { ...c };
-      if (on === base(a)) delete next[a.id];
+      if (on === base(a) && !sending) delete next[a.id];
       else next[a.id] = on;
       return next;
     });
+  };
 
   /** `once`: a single switch saved as it flips; it goes back when the save fails and says nothing when it lands as sent. */
   const send = (sent: Record<string, boolean>, once: boolean) => {
     const n = Object.keys(sent).length;
     const k = ++sends.current;
-    for (const id of Object.keys(sent)) newest.current[id] = k;
+    for (const id of Object.keys(sent)) {
+      newest.current[id] = k;
+      out.current[id] = (out.current[id] ?? 0) + 1;
+    }
     const stale = (id: string) => id in sent && newest.current[id] !== k;
     // A switch changed again while the save was out stays a change.
     const settle = () => setChanged((c) => Object.fromEntries(Object.entries(c).filter(([id, v]) => sent[id] !== v || stale(id))));
@@ -169,10 +178,13 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
         },
         (e: unknown) => {
           if (once) settle();
-          o.toast(i18next.t('character:save.failed', { reason: saveRefused(bridgeFailure(e).code ?? '') ?? i18next.t('features:character.rendererNoResponse') }), { severity: 'danger' });
+          o.toast(i18next.t('character:save.failed', { reason: saveRefused(bridgeFailure(e).code ?? '') ?? failureReason(e) }), { severity: 'danger' });
         },
       )
-      .finally(() => setSaving((x) => x - 1));
+      .finally(() => {
+        for (const id of Object.keys(sent)) out.current[id] = (out.current[id] ?? 1) - 1;
+        setSaving((x) => x - 1);
+      });
   };
 
   const save = () => send(changed, false);
@@ -186,6 +198,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   const preview = async (a: AvatarAction, speed: ActionSpeed, loop = false) => {
     if (previewing) return;
     setPreviewing(true);
+    const of = o.character;
     try {
       const avatar = getBridge().avatar;
       if (!(await avatar.state()).visible) {
@@ -197,6 +210,11 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       }
       if (loop) await avatar.playAction(a.id, speed, { loop: true });
       else await avatar.playAction(a.id, speed);
+      // The page went, or another character came, while the host was still starting it: nobody here could stop that loop.
+      if (gone.current || shown.current !== of) {
+        if (loop) void stop();
+        return;
+      }
       setPlay({ id: a.id, t0: Date.now(), speed, loop });
     } catch (e) {
       const code = bridgeFailure(e).code ?? '';
@@ -218,7 +236,16 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
   // A loop has no end of its own: leaving the page ends it, so the desktop does not loop on unseen.
   const stopLoop = useRef<(() => void) | null>(null);
   stopLoop.current = play?.loop ? stop : null;
-  useEffect(() => () => stopLoop.current?.(), []);
+  const gone = useRef(false);
+  const shown = useRef(o.character);
+  shown.current = o.character;
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      stopLoop.current?.();
+    };
+  }, []);
 
   return {
     value,

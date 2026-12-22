@@ -136,6 +136,43 @@ describe('角色的动作', () => {
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(picked).toHaveBeenLastCalledWith(null));
   });
+
+  it('keeps the row picked while a delete of another one was out', async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    bridge = createFakeBridge({
+      surface: 'main',
+      still: true,
+      routes: routes().map((r) => (r.method === 'DELETE' ? { ...r, handler: async (req) => (await held, r.handler(req)) } : r)),
+    });
+    window.agenticComplex = bridge;
+    render(<Her />);
+    await list();
+    await click(within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ }));
+    await click(within(item('gm-000000000000000c')).getByRole('button', { name: '删除' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
+    await click(within(item('gm-000000000000000b')).getByRole('button', { name: /x{200}/ }));
+    await act(async () => release());
+    await waitFor(() => expect(ids('最近')).toEqual(['gm-000000000000000b']));
+    expect(picked).toHaveBeenLastCalledWith(expect.objectContaining({ id: 'gm-000000000000000b' }));
+  });
+
+  it('drops the pick once a read no longer lists it, as agentd lets an old recent one go unsaid', async () => {
+    render(<Her />);
+    await list();
+    await click(within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ }));
+    library = library.filter((r) => r.id !== 'gm-000000000000000c');
+    await click(within(item('gm-000000000000000b')).getByRole('button', { name: '收藏' }));
+    await waitFor(() => expect(picked).toHaveBeenLastCalledWith(null));
+  });
+
+  it('names the shared reason when a row\'s play is refused with a known code', async () => {
+    vi.spyOn(bridge.avatar.preview, 'playGenerated').mockRejectedValue({ code: 'connection_lost' });
+    render(<Her />);
+    await list();
+    await click(within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('播放生成的动作未完成：app 与角色渲染程序的连接中断了，稍后重试；app 会自动重连', { severity: 'danger' }));
+  });
 });
 
 const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' });

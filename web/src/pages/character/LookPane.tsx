@@ -11,6 +11,7 @@ import { useAppTheme } from './useAppTheme';
 import type { Toast } from '../../shell/feedback';
 import { outfitImportWarning } from './labels';
 import { readModSettings, type ModSettingRow } from './modSettingsTable';
+import { failure } from './api';
 import { ModSettings } from './ModSettings';
 import { importStageLabel } from '../../features/character/useImportState';
 import { monthDay } from './Manage';
@@ -35,10 +36,10 @@ interface LookPaneProps {
   onShowAll: () => void;
   /** The current appearance's mod switches; absent when it has no table. */
   mods: ModSettingRow[] | undefined;
-  /** The switch table changed on disk since install (agentd's 409): no appearance has a 模组设置 tab. */
+  /** agentd could not read the installed switch table (its 409): no appearance has a 模组设置 tab. */
   modsUnreadable: boolean;
-  /** The switch table could not be read for another reason: 模组设置 says only that. */
-  modsFailed: boolean;
+  /** Why the switch table could not be read for another reason, which 模组设置 says; null when it was read. */
+  modsFailed: string | null;
   /** Retries reading the switch table after a failure. */
   onRetryMods?: () => void;
   /** Why it is read only (角色未运行, 切换中); null when it is not. */
@@ -57,38 +58,48 @@ const NONE: ModLooks = {};
 const switchesOf = (character: string) =>
   readModSettings(character).then((t): ModLooks => Object.fromEntries(Object.entries(t.appearances).filter(([, a]) => a.settings.length > 0).map(([id, a]) => [id, a.settings])));
 
-/** agentd answers 409 when an installed file changed since install. */
+/** agentd answers 409 for any installed file it cannot read: changed, missing, or a disk error. */
 const changedOnDisk = (e: unknown) => e instanceof AgentdCallError && e.status === 409;
 
 /**
  * The mod switches of `character`'s appearances that have any, read once per character from the first time `on`; `reload` reads them again (after an import).
- * `unreadable` is true while the last read met a table changed on disk; `failed` while the last read failed otherwise, until a read lands.
+ * `unreadable` is true while the last read met a table agentd could not read; `failed` holds why the last read failed otherwise, until a read lands, else null.
  */
-export function useModTable(character: string, on: boolean): { looks: ModLooks; unreadable: boolean; failed: boolean; reload: () => Promise<ModLooks> } {
+export function useModTable(character: string, on: boolean): { looks: ModLooks; unreadable: boolean; failed: string | null; reload: () => Promise<ModLooks> } {
   const [read, setRead] = useState<{ character: string; looks: ModLooks; unreadable: boolean }>();
-  // A failed read sets no `read`, so the next time `on` reads again.
-  const [failedOf, setFailedOf] = useState<string | null>(null);
+  // A failed read keeps the last table it had: an appearance it lacks offers 模组设置 with why.
+  const [failedOf, setFailedOf] = useState<{ character: string; why: string } | null>(null);
   // Only the latest read lands; an older one finishing later does not replace it.
   const last = useRef(0);
   const have = read?.character === character;
-  const missed = (e: unknown) => (changedOnDisk(e) ? setRead({ character, looks: NONE, unreadable: true }) : setFailedOf(character));
+  const landed = (looks: ModLooks) => {
+    setRead({ character, looks, unreadable: false });
+    setFailedOf(null);
+  };
+  const missed = (e: unknown) => {
+    if (!changedOnDisk(e)) return setFailedOf({ character, why: failure(e).text });
+    setRead({ character, looks: NONE, unreadable: true });
+    setFailedOf(null);
+  };
+  // An unreadable table is read again each time `on` comes back.
+  const settled = have && !read.unreadable;
   useEffect(() => {
-    if (!on || !character || have) return;
+    if (!on || !character || settled) return;
     let live = true;
     const n = ++last.current;
     switchesOf(character).then(
-      (looks) => live && n === last.current && setRead({ character, looks, unreadable: false }),
+      (looks) => live && n === last.current && landed(looks),
       (e: unknown) => live && n === last.current && missed(e),
     );
     return () => {
       live = false;
     };
-  }, [character, on, have]);
+  }, [character, on, settled]);
   const reload = () => {
     const n = ++last.current;
     return switchesOf(character).then(
       (looks) => {
-        if (n === last.current) setRead({ character, looks, unreadable: false });
+        if (n === last.current) landed(looks);
         return looks;
       },
       (e: unknown) => {
@@ -97,7 +108,7 @@ export function useModTable(character: string, on: boolean): { looks: ModLooks; 
       },
     );
   };
-  return { looks: have ? read.looks : NONE, unreadable: have && read.unreadable, failed: !have && failedOf === character, reload };
+  return { looks: have ? read.looks : NONE, unreadable: have && read.unreadable, failed: failedOf?.character === character ? failedOf.why : null, reload };
 }
 
 /** The last import, right under the tabs: what it was, how many switches it has, and each warning in words until 收起提示. */
@@ -288,7 +299,7 @@ export function LookPane(p: LookPaneProps) {
           <ModSettings character={p.character} appearance={worn ?? { id: p.lookId, name: p.lookId }} settings={p.mods} ro={p.ro} toast={p.toast} />
         </>
       )}
-      {p.tab === 'mod' && !p.mods && p.modsFailed && <ErrBar message={t('look.modsFailed')} {...(p.onRetryMods ? { onRetry: p.onRetryMods } : {})} />}
+      {p.tab === 'mod' && !p.mods && p.modsFailed != null && <ErrBar message={t('look.modsFailed', { error: p.modsFailed })}{...(p.onRetryMods ? { onRetry: p.onRetryMods } : {})} />}
       {removeLook && (
         <Dialog
           open

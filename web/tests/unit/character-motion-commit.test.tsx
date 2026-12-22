@@ -1,5 +1,5 @@
 // 动作 → 动作开关: useMotions' save of the switch drafts, and the action bar's 撤销 / 保存 while the host switches characters.
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -61,5 +61,41 @@ describe('the action-switch save', () => {
     await act(async () => once.result.current.preview(nod, 1));
     once.unmount();
     expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a switch flipped back while its save is out, over that save\'s answer', async () => {
+    let answer!: (r: { switches: Record<string, boolean>; adjusted: [] }) => void;
+    vi.spyOn(bridge.avatar, 'setActionSwitches').mockImplementation(() => new Promise((r) => (answer = r)));
+    const { result } = hook();
+    act(() => result.current.toggle(nod, false));
+    act(() => result.current.save());
+    act(() => result.current.toggle(nod, true));
+    await act(async () => answer({ switches: { nod: false }, adjusted: [] }));
+    expect(result.current.value(nod)).toBe(true);
+    expect(result.current.changed).toEqual({ nod: true });
+  });
+
+  it('stops a loop the desktop starts only after the page under it went', async () => {
+    let started!: () => void;
+    const play = vi.spyOn(bridge.avatar, 'playAction').mockImplementation(() => new Promise<void>((r) => (started = r)));
+    const stop = vi.spyOn(bridge.avatar, 'stopAction');
+    const { result, unmount } = hook();
+    let out: Promise<void> = Promise.resolve();
+    act(() => void (out = result.current.preview(nod, 1, true)));
+    await waitFor(() => expect(play).toHaveBeenCalled());
+    unmount();
+    await act(async () => {
+      started();
+      await out;
+    });
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the shared reason when a save is rejected with a known code', async () => {
+    vi.spyOn(bridge.avatar, 'setActionSwitches').mockRejectedValue({ code: 'connection_lost' });
+    const { result } = hook();
+    act(() => result.current.toggle(nod, false));
+    await act(async () => result.current.save());
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('app 与角色渲染程序的连接中断了'), { severity: 'danger' });
   });
 });
