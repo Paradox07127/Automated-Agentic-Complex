@@ -10,7 +10,7 @@ import { type CaptureWindow, captureBlockReason, readGate } from '../../common/c
 import { i18n } from '../../common/i18n.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
-  type AgentdReply, allowsAutomaticText, allowsOCR, allowsRequest, axObservation, type CaptureFailure,
+  type AgentdReply, allowsOCR, allowsRequest, axObservation, type CaptureFailure,
   captureFailure, captureTargetChange, CaptureTriggers, ContextConsent, type ContextPolicy, type ContextResult, contextImageBody,
   contextTextBodies, decideSelection, decodeWindows, type FeedRequest, feedRequest, firstClipItem, frontWindow, imageFailureBody,
   imageResult, lookRefusal, type LookResult, lookResult, type LookTarget, namedWindow, type Observation, ocrObservation, OwnCapture,
@@ -554,14 +554,14 @@ export class ContextCapturer {
     this.reading = true;
     try {
       const read = await this.axText(window, level, bounds);
-      if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true) || !read || this.ports.user().paused) return;
+      if (generation !== this.consent.generation || !allowsOCR(this.policy) || !read || this.ports.user().paused) return;
       const { observation, area } = read;
       // Checked before the beat frontAfterRead asks for, which an unchanged text does not need.
       const unchanged = this.sentBefore(window, observation);
       this.triggers.readResult(unchanged);
       if (unchanged) return this.noteSkipped();
       this.serially(async () => {
-        if (generation !== this.consent.generation || !allowsAutomaticText(this.policy, true)) return;
+        if (generation !== this.consent.generation || !allowsOCR(this.policy)) return;
         const target = await this.frontAfterRead(window, '-');
         if (!target || this.ports.user().paused) return;
         const result = await this.sendText(target, observation.text, 'ax', null, observation, generation, area);
@@ -678,7 +678,7 @@ export class ContextCapturer {
     try {
       if (this.pausedSince(request, window)) return;
       const read = await this.axText(window, level, bounds);
-      if (this.pausedSince(request, window) || generation !== this.consent.generation || !allowsAutomaticText(this.policy, true)) return;
+      if (this.pausedSince(request, window) || generation !== this.consent.generation || !allowsOCR(this.policy)) return;
       if (!read) {
         // A failed AX read never silently broadens the requested content scope.
         this.ports.log(`CAPTURE request_blocked id=${request.requestId} reason=ax_empty`);
@@ -686,7 +686,7 @@ export class ContextCapturer {
       }
       const { observation, area } = read;
       this.serially(async () => {
-        if (!allowsAutomaticText(this.policy, true)) return;
+        if (!allowsOCR(this.policy)) return;
         const target = await this.frontAfterRead(window, request.requestId);
         if (!target || this.pausedSince(request, window)) return;
         this.logRequest(request, await this.sendText(target, observation.text, 'ax', request.requestId, observation, generation, area));

@@ -107,7 +107,7 @@ import { type OpsContext, registry } from './ops/index.ts';
 import { newGuide } from './ops/onboarding.ts';
 import { ObservationControl } from './ops/observation.ts';
 import { helperStatus, readGrant } from './ops/permissions.ts';
-import { saveSettings, settingsOps } from './ops/settings.ts';
+import { saveSettings } from './ops/settings.ts';
 import { coalescedRestart, ProcessHistory, processState } from './ops/supervisor.ts';
 import { activeToolCount, runAgentdTool, stopTools as stopRunningTools } from './ops/tools.ts';
 import type { HelperOp } from './helper/ops.generated.ts';
@@ -801,11 +801,12 @@ store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperY
   (line) => appendLog(config!.supportDir, 'companion', line)));
 store?.subscribe(annotations.receive);
 store?.subscribe(approvalDialogs.receive);
-store?.subscribe((e) => handleSettingsChanged(e, (keys) => {
+store?.subscribe((e) => handleSettingsChanged(e, settingsKeysChanged));
+function settingsKeysChanged(keys: string[]): void {
   settingsChanges.changed(keys);
   if (keys.includes('reply_language') || keys.includes('ui_language')) pushToTalk?.refreshLocale();
   if (keys.includes('plugins.dance') && !danceOn({ config: { path: configPath } })) mmdSync?.sync.cancel();
-}));
+}
 const sharedBlacklist = config && (!process.argv.includes('--no-attention') || process.argv.includes('--control'))
   ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json'), (e) => recordError(config?.supportDir ?? supportDir, e)).watch()
   : null;
@@ -1215,7 +1216,7 @@ const webGuard: WebGuardPorts = {
 };
 /** Saves rows by web id as the settings page does, with the save's live effects. */
 const saveRows = async (changes: Record<string, unknown>) =>
-  (await (ops.get('settings.save') ?? settingsOps(mainCtx ?? opsContext('main'))['settings.save']!)([changes], new PageSession(() => {}))) as { error?: string };
+  (await ops.get('settings.save')!([changes], new PageSession(() => {}))) as { error?: string };
 /** Clicks on her and the desktop actions that act on her (interaction/shell.ts). */
 const interaction = config && agentdClient !== null ? (() => {
   const client = agentdClient;
@@ -1547,11 +1548,9 @@ function opsContext(surface: Surface): OpsContext {
       ...savedRender,
     },
     settingsChanges, settingsChanged: (keys) => {
-      settingsChanges.changed(keys);
+      settingsKeysChanged(keys);
       // With the setting off the close-up polls nothing, so turning it on must start it.
       if (keys.includes('render_camera_auto_closeup')) camera?.closeup.refresh();
-      if (keys.includes('reply_language') || keys.includes('ui_language')) pushToTalk?.refreshLocale();
-      if (keys.includes('plugins.dance') && !danceOn({ config: { path: configPath } })) mmdSync?.sync.cancel();
     },
     openOnboarding: () => guide.begin(),
     quit: () => app.quit(),
@@ -1796,8 +1795,6 @@ function showAvatarLoading(loading: Loading): void {
     : loading.kind === 'recovering' ? { ...loading, character: name(loading.character) } : loading);
 }
 
-/** A test run's stand-in for the pointer resting on her: no synthetic input reaches the system. */
-const simulateHover = process.argv.includes('--simulate-avatar-hover');
 /** config.json `desktop_hover_hints`, read at most once a second. */
 const hoverHints = { on: true, at: -Infinity };
 
@@ -1857,7 +1854,7 @@ function startDesktop(): void {
       const p = screen.getCursorScreenPoint();
       const at = space.fromDip({ x: p.x, y: p.y, width: 0, height: 0 });
       const hidden = hostLink?.hidden ?? false;
-      const near = (grow: number) => simulateHover || avatarHovered({
+      const near = (grow: number) => avatarHovered({
         ...(placer?.hoverSample({ x: at.x, y: at.y }, grow) ?? { hit: false, age: null, dragging: false }), hidden,
         clickThroughAll: hostLink?.clickThroughAll ?? false, switching: hostLink?.characterSwitching ?? false,
         buttonsDown: watchers?.buttonsDown ?? false, lastCursorHit: hostLink?.lastCursorHit ?? false });

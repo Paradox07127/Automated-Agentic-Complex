@@ -179,17 +179,13 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
   } else {
     // Copied aside just before the new config replaces it, so a launch that fails leaves it in place.
     if (original !== null) configSetAside = freePath(support, 'config.json.unreadable');
+    const defaults = current({}, null, platform).values;
     config = {
       agentd_port: manifest.port, characters: [],
-      // Not control+space: macOS switches the input source on it.
-      voice_hotkey: current({}, null, platform).values.voice_hotkey, hotkey_quick_input: 'control+option+space', hotkey_look: 'control+option+l',
-      hotkey_toggle_avatar: 'control+option+h', hotkey_click_through: 'control+option+p', hotkey_radial_menu: 'control+option+r',
-      hotkey_selection: 'control+option+s',
-      sense_input_counts: true,
-      share_page_text: false, share_window_text: false, share_typed_text: false, share_actions: false, share_agent_sessions: false,
-      share_screenshots: false, share_background_screenshots: false,
-      proactive_speech: true, mute: false,
-      system_notifications: true, hide_on_screen_capture: true,
+      ...Object.fromEntries(['voice_hotkey', 'hotkey_quick_input', 'hotkey_look', 'hotkey_toggle_avatar', 'hotkey_click_through',
+        'hotkey_radial_menu', 'hotkey_selection', 'sense_input_counts', 'share_page_text', 'share_window_text', 'share_typed_text',
+        'share_actions', 'share_agent_sessions', 'share_screenshots', 'share_background_screenshots', 'proactive_speech', 'mute',
+        'system_notifications', 'hide_on_screen_capture'].map((key) => [key, defaults[key]])),
       [DEFAULTS_MARK]: true,
     };
     // The set-aside config named the library the user's characters were imported into, which may be an earlier build's.

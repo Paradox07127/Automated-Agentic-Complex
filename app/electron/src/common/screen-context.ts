@@ -35,10 +35,6 @@ export function contextPolicy(s: Record<string, unknown>): ContextPolicy {
   };
 }
 
-export function allowsAutomaticText(p: ContextPolicy, axTrusted: boolean): boolean {
-  return allowsOCR(p) && axTrusted;
-}
-
 export function allowsOCR(p: ContextPolicy): p is ContextPolicy & { level: 'focused' | 'window' } {
   return p.allowText && p.level !== 'status';
 }
