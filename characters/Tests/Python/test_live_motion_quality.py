@@ -1,4 +1,4 @@
-"""Unit tests for live_motion.skin_quality and the twist spread on synthetic rigs: no model or game assets."""
+"""Unit tests for live_motion.skin_quality, path_of and the twist spread on synthetic rigs: no model or game assets."""
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -9,7 +9,7 @@ import numpy as np
 CHARACTERS = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(CHARACTERS), str(CHARACTERS.parent / 'agent/agentd')]
 
-from agentic_complex_build.live_motion import skin_quality  # noqa: E402
+from agentic_complex_build.live_motion import FPS, path_of, skin_quality  # noqa: E402
 from agentic_complex_build.mmd import rotation  # noqa: E402
 from agentic_complex_build.mmd.rig_math import spread_twists  # noqa: E402
 
@@ -37,6 +37,17 @@ class SkinQualityTest(unittest.TestCase):
         quality = skin_quality(MODEL, RIG, q, t, loop=True)
         self.assertGreaterEqual(quality['skin_step_deg'], 90 - 1e-6)
         self.assertEqual(quality['skin_node'], 'b')
+
+
+class PathTest(unittest.TestCase):
+    def test_a_path_keeps_the_turn_and_leaves_the_pelvis_its_sway(self):
+        t = np.arange(4*FPS)/FPS; sway = np.radians(8)*np.sin(2*np.pi*2*t)  # two steps a second
+        still = np.zeros((len(t), 3)); walk = still.copy(); walk[:, 2] = t
+        self.assertIsNone(path_of(still, sway*.2))
+        path, yaw = path_of(walk, sway+np.radians(90)*np.clip(t-1, 0, 1))
+        np.testing.assert_allclose(path, walk[:, [0, 2]])
+        self.assertAlmostEqual(np.degrees(yaw[-FPS//2]-yaw[FPS//2]), 90, delta=3)
+        self.assertLess(np.degrees(np.ptp(yaw[3*FPS:-FPS//2])), 3)
 
 
 class SpreadTwistsTest(unittest.TestCase):

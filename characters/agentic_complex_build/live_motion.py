@@ -22,6 +22,8 @@ SEATED = ('window_loop', 'sit_enter', 'sit_loop', 'sit_exit')
 KINDS = ('perform', 'walk', 'turn', 'lean')+SEATED
 STANCES = dict(window_loop=('sit', 'sit'), sit_loop=('sit', 'sit'), sit_enter=('stand', 'sit'), sit_exit=('sit', 'stand'))
 MIRROR = np.array([-1., 1, 1])
+PATH_MIN_M, PATH_MIN_DEG = 0.05, 5.0  # a perform that goes and turns no farther than this stays in place
+HEADING_BLUR_S = 0.15  # s, sigma: a path's heading follows her turns and leaves the pelvis its sway
 LEAN_REACH_M = 0.02  # the most a lean's grip may lie beyond the rig arm's reach
 WINDOW_SEATED_FRACTION = 0.8
 WINDOW_THIGH_DOWN_DEG = 50.0
@@ -74,6 +76,17 @@ def _heading(xyz, si):
     left, about Kimodo +Y."""
     d = xyz[:, si['RightLeg']]-xyz[:, si['LeftLeg']]
     theta = np.unwrap(np.arctan2(d[:, 2], -d[:, 0])); return theta-theta[0]
+
+
+def path_of(root, theta):
+    """(path, yaw) of a motion that goes somewhere, None for one that stays in place. root (F, 3): the smoothed root's
+    travel from frame 0 in the rig root, metres; theta: _heading's. path (F, 2): that travel's x and z; yaw (F,): theta
+    without the pelvis's sway, 0 at frame 0."""
+    path = root[:, [0, 2]]
+    k = np.arange(-round(3*HEADING_BLUR_S*FPS), round(3*HEADING_BLUR_S*FPS)+1); w = np.exp(-.5*(k/(HEADING_BLUR_S*FPS))**2)
+    yaw = np.convolve(np.pad(theta, len(k)//2, mode='edge'), w/w.sum(), 'valid'); yaw = yaw-yaw[0]
+    moves = np.hypot(*path.T).max() > PATH_MIN_M or np.degrees(np.abs(yaw)).max() > PATH_MIN_DEG
+    return (path, yaw) if moves else None
 
 
 class LiveRetarget:
@@ -141,13 +154,21 @@ class LiveRetarget:
 
     def clip(self, npz_bytes, motion_id, kind='perform', geometry=None, *, model):
         """(meta, keys, tracks) of slot 0 of the npz, named motion_id; tracks is the endfield-generated-tracks/v1
-        document, None for perform. geometry is the host's request geometry in rig root coordinates; a sit_loop or
+        document, for a perform that goes somewhere its path and yaw per frame and None for one that stays in place. The
+        clip holds none of a track's travel or turn. geometry is the host's request geometry in rig root coordinates; a sit_loop or
         sit_exit with a seat, asked with the seat as origin, has its frame-0 hips moved onto the seat. model: the
         model the service's health names, None when it names none."""
         need(kind in KINDS, 'unknown_motion_kind')
         need(kind not in SEATED or self.seat_offset is not None, 'no_seat_anchors')
         xyz, rot, contacts = read_motion(io.BytesIO(npz_bytes), 0, len(self.sk['names']))
-        Q, T, bake_info = self.convert.bake(xyz, rot, contacts, foot_lock=True, strip_hips_drift=(kind == 'perform'),
+        ret = self.convert.ret; F = len(xyz); hips = self.rig.hips
+        if kind in ('perform', 'walk'):
+            with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as data: smooth = data['smooth_root_pos'][0].astype(float)
+            need(smooth.shape == (F, 3) and np.isfinite(smooth).all(), 'invalid_smooth_root')
+            step = smooth-smooth[0]; step[:, 1] = 0
+            root = ret.scale*step@ret.C.T*MIRROR
+        moving = path_of(root, _heading(xyz, ret.si)) if kind == 'perform' else None
+        Q, T, bake_info = self.convert.bake(xyz, rot, contacts, foot_lock=True, strip_hips_drift=kind == 'perform' and moving is None,
                                                   ground=kind not in SEATED)
         style_ik = []
         if kind in SEATED:
@@ -173,14 +194,17 @@ class LiveRetarget:
             style_ik.append('lean-grip')
             need(lean_overshoot <= LEAN_REACH_M, 'lean_grip_out_of_reach')
         style_ik = ','.join(style_ik) if style_ik else None
-        hips = self.rig.hips; ret = self.convert.ret; F = len(xyz); stance = STANCES.get(kind, ('stand', 'stand'))
-        tracks = None if kind == 'perform' else dict(
+        stance = STANCES.get(kind, ('stand', 'stand'))
+        tracks = None if kind == 'perform' and moving is None else dict(
             schema=TRACKS, id=motion_id, kind=kind, rate_hz=FPS, loop=kind in ('window_loop', 'sit_loop'),
             stance_start=stance[0], stance_end=stance[1],
             contacts={side: [[first/FPS, last/FPS] for first, last in contact_intervals(contacts[:, self.convert.ankle_column[side]])]
                       for side in 'LR'})
-        if kind == 'turn':
-            theta = _heading(xyz, ret.si)
+        if kind == 'turn' or moving is not None:
+            theta = _heading(xyz, ret.si) if moving is None else moving[1]
+            if moving is not None:
+                T[:, hips] -= np.insert(moving[0], 1, 0, axis=1)*MIRROR
+                tracks['path'] = moving[0].tolist()
             c, s = np.cos(-theta), np.sin(-theta); undo = np.zeros((F, 3, 3)); undo[:, 1, 1] = 1
             undo[:, 0, 0] = undo[:, 2, 2] = c; undo[:, 0, 2] = s; undo[:, 2, 0] = -s
             undo = ret.C@undo@ret.C.T
@@ -201,6 +225,7 @@ class LiveRetarget:
         rotations, positions = self.rig.unity_pose(q, t)  # mirror Unity back to the rig solver's coordinates
         target_world = self.rig.fk(rotations, positions, fk_nodes)
         pelvis_min_m = float(target_world[:, hips, 1, 3].min())
+        pelvis_end_m = float(target_world[-FPS//2:, hips, 1, 3].mean())
         target_toe_min_cm = float(target_world[:, toe_nodes, 1, 3].min()*100.0)
         window_seated = None
         if kind in ('window_loop', 'sit_loop') and geometry is not None:
@@ -217,10 +242,7 @@ class LiveRetarget:
         toe_min = float(xyz[:, toes, 1].min()*100)
         removed = bake_info['removed_travel_m'] if kind == 'perform' else 0.0
         if kind == 'walk':
-            with np.load(io.BytesIO(npz_bytes), allow_pickle=False) as data: smooth = data['smooth_root_pos'][0].astype(float)
-            need(smooth.shape == (F, 3) and np.isfinite(smooth).all(), 'invalid_smooth_root')
-            step = smooth-smooth[0]; step[:, 1] = 0
-            path = (ret.scale*step@ret.C.T*MIRROR)[:, [0, 2]]; length = np.hypot(*path[-1])
+            path = root[:, [0, 2]]; length = np.hypot(*path[-1])
             need(length > 1e-3, 'walk_without_travel')
             direction = path[-1]/length
             # The host's one-shot travel never decreases and ends at its maximum; the hips keep the real root's difference
@@ -235,7 +257,7 @@ class LiveRetarget:
         provenance = dict(kind=KIND, slot=0, model=model, foot_lock=True, rig_package=self.rig_package,
                           coordinate_boundary='SOMA-30 Y-up RH -> calibrated RH -> Unity mirrorX', removed_travel_m=removed,
                           quality=dict(removed_travel_m=removed, toe_min_cm=toe_min, hips_excursion_m=excursion,
-                                       pelvis_min_m=pelvis_min_m, target_toe_min_cm=target_toe_min_cm,
+                                       pelvis_min_m=pelvis_min_m, pelvis_end_m=pelvis_end_m, target_toe_min_cm=target_toe_min_cm,
                                        **skin_quality(self.secondary, self.rig_doc, q, t, loop=kind in ('window_loop', 'sit_loop'))),
                           calibration=self.convert.calibration, reference_clip=self.convert.reference_clip,
                           hips='rotation' if ret.hips_from_rotation else 'basis', style_ik=style_ik,
