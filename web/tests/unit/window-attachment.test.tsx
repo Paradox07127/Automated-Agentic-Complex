@@ -60,6 +60,26 @@ describe('window attachment', () => {
     expect(say).toHaveBeenCalledWith({ text: '请查看当前窗口', attachWindow: false, lookWindow: { windowId: 77, pid: 123 }, surface: 'quick_input' });
   });
 
+  it('a line that returns after the box reopened keeps what was typed since and the attachment', async () => {
+    const { bridge } = withCommands();
+    let land: (r: { ok: true }) => void = () => {};
+    vi.spyOn(bridge.desktop, 'say').mockImplementation(() => new Promise((resolve) => (land = resolve)));
+    const drop = vi.fn();
+    const box = (key: number) => <QuickInput key={key} kind="capsule" role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onDrop={drop} onClose={() => {}} />;
+    const { rerender, unmount } = render(box(1));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '旧的' } });
+    await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
+    rerender(box(2));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '新的' } });
+    await flush(async () => land({ ok: true }));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '新的');
+    expect(drop).not.toHaveBeenCalled();
+    unmount();
+    render(box(3));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '新的');
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
+  });
+
   describe('重新检测 after a kernel failure sends what the box holds now', () => {
     function Box() {
       const [attachment, setAttachment] = useState<typeof WINDOW | null>(WINDOW);

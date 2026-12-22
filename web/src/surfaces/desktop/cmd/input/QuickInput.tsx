@@ -116,6 +116,11 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
   const turn = useRef(0);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => void (mounted.current = false);
+  }, []);
   const offline = readPresence(usePresence()).offline;
   // 「/」: the actions of the user's plug-ins that are on (shell/pluginTable.ts, the list ⌘K shows too).
   const slash = text.startsWith('/');
@@ -168,6 +173,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
     turn.current++;
     const r = { ...sent, surface, ...(replyTo && { replyTo }) };
     last.current = r;
+    const sentDraft = draft;
     setSending(true);
     let res: SayResult;
     try {
@@ -178,6 +184,8 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
     inFlight.current = false;
     setSending(false);
     if (res.ok) {
+      // Reopened or retyped while it went out: the box now holds a newer line and attachment.
+      if (!mounted.current || draft !== sentDraft) return;
       draft = '';
       setError(null);
       onDrop?.();
@@ -198,6 +206,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
     }
     if (a.inputs.includes('selection') && !quote) return setMissing(t('userPlugins:quick.needSelection', { name: a.label }));
     const said = text.trim();
+    const sentDraft = draft;
     inFlight.current = true;
     turn.current++;
     setSending(true);
@@ -223,6 +232,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
     inFlight.current = false;
     setSending(false);
     if (failed) return setError(failed);
+    if (!mounted.current || draft !== sentDraft) return;
     draft = '';
     setError(null);
     onDrop?.();
