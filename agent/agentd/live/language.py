@@ -14,13 +14,32 @@ _NO_BOTH = re.compile(
     r"\b(?:do not|don['’]?t|never|without)\s+(?:send(?:ing)?|submit(?:ting)?|sav(?:e|ing))\s+"
     r"(?:and|or|nor)\s+(?:send(?:ing)?|submit(?:ting)?|sav(?:e|ing))\b(?!\s+(?:and|or|nor)\b)|"
     r"(?:送信|保存)(?:も|や)(?:送信|保存)(?:も)?(?:しないで|せず)", re.I)
-_NO_SEND = re.compile(r"(?:别|不要|先不|禁止|不许|不得|不)(?:要)?(?:点(?:击)?)?(?:发(?:送)?|提交|发布|付款|分享)|"
-                      r"\b(?:do not|don['’]?t|without)\s+(?:send(?:ing)?|submit(?:ting)?|publish(?:ing)?)\b|"
-                      r"送信しないで", re.I)
+# A negation covers a whole list of effects: "don't send, submit or save", "不要发送、提交或保存", "送信も保存もしないで".
+# An English list needs its final or/nor/and; a bare comma ("don't send, save it") ends the negation.
+_EFFECT = r"(?:send(?:ing)?|submit(?:ting)?|publish(?:ing)?|(?:auto[- ]?)?sav(?:e|ing))"
+_LAST = r"(?:\s*,\s*|\s+)(?:or|nor|and)\s+"
+_EFFECT_ZH = r"(?:发送|发布|提交|保存|存盘)"
+_AND_ZH = r"(?:、|或者|或|和|以及|及)"
+_EFFECT_JA = r"(?:送信|提出|保存)"
+_AND_JA = r"(?:も|や|、|と)"
+
+
+def _negated(target, target_zh, target_ja):
+    """The English, Chinese and Japanese lists of negated effects that contain the target."""
+    english = (rf"(?:{_EFFECT}\s*,\s*)*{_EFFECT}{_LAST}{target}|"
+               rf"(?:{_EFFECT}\s*,\s*)*{target}(?:\s*,\s*{_EFFECT})*{_LAST}{_EFFECT}|{target}")
+    chinese = rf"(?:{_EFFECT_ZH}{_AND_ZH})*{target_zh}(?:{_AND_ZH}{_EFFECT_ZH})*"
+    japanese = rf"(?:{_EFFECT_JA}{_AND_JA})*{target_ja}(?:{_AND_JA}{_EFFECT_JA})*(?:も|は)?"
+    return english, chinese, japanese
+
+
+_SEND_EN, _SEND_ZH, _SEND_JA = _negated(r"(?:send(?:ing)?|submit(?:ting)?|publish(?:ing)?)", "(?:发送|发布|提交)", "送信")
+_SAVE_EN, _SAVE_ZH, _SAVE_JA = _negated(r"(?:auto[- ]?)?sav(?:e|ing)", "(?:保存|存盘)", "保存")
+_NO_SEND = re.compile(r"(?:别|不要|先不|禁止|不许|不得|不)(?:要)?(?:点(?:击)?)?(?:" + _SEND_ZH + r"|发|提交|发布|付款|分享)|"
+                      r"\b(?:do not|don['’]?t|without)\s+(?:" + _SEND_EN + r")\b|" + _SEND_JA + "しないで", re.I)
 _NO_SAVE = re.compile(
-    r"(?:别|不要|不必|不用|无需|不需要|不|禁止)(?:自动|立即|直接|再|点(?:击)?)?(?:保存|存盘)|"
-    r"\b(?:do not|don['’]?t|never|without|avoid)\s+(?:auto[- ]?)?sav(?:e|ing)\b|"
-    r"保存しないで|保存せず", re.I)
+    r"(?:别|不要|不必|不用|无需|不需要|不|禁止)(?:自动|立即|直接|再|点(?:击)?)?" + _SAVE_ZH + "|"
+    r"\b(?:do not|don['’]?t|never|without|avoid)\s+(?:" + _SAVE_EN + r")\b|" + _SAVE_JA + "(?:しないで|せず)", re.I)
 _GUIDE = re.compile(r"怎么|如何|在哪|哪里|哪儿|带我|教我|指导|指给我|步骤|"
                     r"\b(?:how (?:do|can|to|should|would)|show me|guide me|teach me|where)\b|教えて|どこ|やり方", re.I)
 _QUESTION = re.compile(
