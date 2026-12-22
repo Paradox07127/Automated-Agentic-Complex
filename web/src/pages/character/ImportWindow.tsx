@@ -11,8 +11,7 @@ import { offReason } from '../../shell/switches';
 import { Btn, CharacterArt, Field, Fold, KV, Pill, Select, Switch } from '../../ui';
 import { FactCells, GameSeg, LoadBar, PanelHead, Pop } from '../../ui/game';
 import { baseReason, formatText, importReason, leftOutGroups, licenseText, originText, type ImportFailure } from './importText';
-import { sizeText } from './Manage';
-import { voiceLanguage } from './NameBlock';
+import { sizeText, voiceLanguage } from './labels';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import styles from './PackageImport.module.css';
 

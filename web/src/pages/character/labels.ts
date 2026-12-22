@@ -10,6 +10,15 @@ export const SECTIONS: Record<string, { name: string; note: string }> = labelTab
   note: i18next.t(`features:character.section.${id}.note`),
 }));
 
+/** The voice languages 这个角色包 names in words; another shows its code. */
+type Lang = 'zh' | 'en' | 'ja';
+const LANGS: ReadonlySet<string> = new Set<Lang>(['zh', 'en', 'ja']);
+export const voiceLanguage = (code: string): string => (LANGS.has(code) ? i18next.t(`character:name.lang.${code as Lang}`) : code.toUpperCase());
+
+const MB = 1024 ** 2;
+/** A package's size: whole MB, GB with one decimal from 1 GB. */
+export const sizeText = (bytes: number) => (bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);
+
 /** Why the host changed a switch back after a save. */
 export const ADJUSTED: Record<string, string> = labelTable(['required', 'missing', 'last_in_section'] as const, (id) => i18next.t(`features:character.adjusted.${id}`));
 

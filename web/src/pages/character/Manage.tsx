@@ -7,6 +7,7 @@ import { ImportRun } from '../../features/character/ImportRun';
 import { Btn, CharacterArt, Fraction, Pill } from '../../ui';
 import { FormationMark, PkgHead, PkgRow, RoundKey } from '../../ui/game';
 import { headState, packBusy } from './HeadStrip';
+import { sizeText } from './labels';
 import styles from './Manage.module.css';
 import { OfflineRow } from './NameBlock';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
@@ -41,10 +42,6 @@ export interface ManageProps {
   /** A character package import running now. */
   run?: ImportState | null;
 }
-
-const MB = 1024 ** 2;
-/** A package's size: whole MB, GB with one decimal from 1 GB. */
-export const sizeText = (bytes: number) => (bytes >= 1024 * MB ? `${(bytes / 1024 / MB).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / MB))} MB`);
 
 /** A day as `MM.DD` (样机「10.02 装上」). */
 export const monthDay = (ms: number) => {

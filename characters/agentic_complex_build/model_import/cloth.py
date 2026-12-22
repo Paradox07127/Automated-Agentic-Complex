@@ -1,5 +1,4 @@
-"""The model's springs as the cloth document the solver reads (its format: private/charbuild/ACTOR_CLOTH_SCHEMA.md; the reader:
-private/renderer/core/src/actor_cloth.cpp).
+"""The model's springs as the cloth document the solver reads (the renderer's actor cloth).
 
 Springs that share bones become one tree; trees that hang from one part of the body and move alike become one team. The first bone of a
 tree is held (`Fixed`) and the others swing (`Move`). The solver turns what it holds, so no body bone is in a team."""

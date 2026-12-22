@@ -1,21 +1,15 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '../../features/error';
-import i18next from '../../i18n';
 import { Btn, type MenuItem } from '../../ui';
 import { FactCells, FactName, FactPairs, FactTags, MoreMenu, PanelHead } from '../../ui/game';
-import { sizeText } from './Manage';
+import { sizeText, voiceLanguage } from './labels';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import { SWITCH_STAGE_LABELS, SWITCH_STAGES } from './switchStages';
 import { FixActions, NOTICE_OFFERS } from '../../features/fix';
 import type { SwitchState } from './useSwitch';
 import styles from './NameBlock.module.css';
 import rows from './StateRows.module.css';
-
-/** The voice languages 这个角色包 names in words; another shows its code. */
-type Lang = 'zh' | 'en' | 'ja';
-const LANGS: ReadonlySet<string> = new Set<Lang>(['zh', 'en', 'ja']);
-export const voiceLanguage = (code: string): string => (LANGS.has(code) ? i18next.t(`character:name.lang.${code as Lang}`) : code.toUpperCase());
 
 export interface VoiceBinding {
   voiceId: string;
