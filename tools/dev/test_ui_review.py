@@ -14,12 +14,18 @@ import unittest
 SCRIPT = Path(__file__).resolve().parent / 'ui_review.mjs'
 
 # Stands in for playwright: the windows UI_REVIEW_PAGES names (one main window by default), whose DevTools session
-# writes every command to a log instead of the app.
+# writes every command to a log instead of the app, sends one frame 'F' on starting the screencast, and closes every
+# window for good when the text CLOSE is typed.
 PLAYWRIGHT_STUB = r"""
 const { appendFileSync } = require('node:fs');
-const session = { on() {}, async send(method, params) { appendFileSync(process.env.UI_REVIEW_SENT, JSON.stringify({ method, params }) + '\n'); return method === 'Page.captureScreenshot' ? { data: '' } : {}; } };
+const handlers = {}, closers = [];
+const session = { on(event, f) { handlers[event] = f; }, async send(method, params) {
+  appendFileSync(process.env.UI_REVIEW_SENT, JSON.stringify({ method, params }) + '\n');
+  if (method === 'Page.startScreencast') setImmediate(() => handlers['Page.screencastFrame']?.({ data: 'F', metadata: { deviceWidth: 10, deviceHeight: 10 }, sessionId: 1 }));
+  if (method === 'Input.insertText' && params.text === 'CLOSE') { pages.length = 0; for (const f of closers) f(); }
+  return method === 'Page.captureScreenshot' ? { data: '' } : {}; } };
 const pages = JSON.parse(process.env.UI_REVIEW_PAGES ?? '["app://main.html"]').map((url) => ({
-  url: () => url, once() {}, evaluate: async () => ({ hash: '#/home', theme: null, lang: 'zh-Hans' }),
+  url: () => url, once(event, f) { if (event === 'close') closers.push(f); }, evaluate: async () => ({ hash: '#/home', theme: null, lang: 'zh-Hans' }),
   context: () => ({ newCDPSession: async () => session }) }));
 const browser = { on() {}, contexts: () => [{ pages: () => pages }] };
 module.exports = { chromium: { connectOverCDP: async () => browser } };
@@ -35,27 +41,52 @@ const element = () => listeners({ value: '', textContent: '', disabled: false, s
   getBoundingClientRect: () => ({ left: 0, top: 0, width: 100, height: 100 }),
   getContext: () => ({ clearRect() {}, strokeRect() {}, drawImage() {} }) });
 const els = {};
-let stream, answer;
+let stream, answer, fail, saves = 0, notes = { ok: true, json: async () => [] };
 const win = listeners({
   document: { getElementById: (id) => (els[id] ??= element()), createElement: element, body: { dataset: {} }, documentElement: {} },
   EventSource: class { constructor() { stream = this; } },
-  fetch: (path) => path === '/notes' ? Promise.resolve({ json: async () => [] }) : new Promise((r) => { answer = r; }),
+  fetch: (path) => path === '/notes' ? Promise.resolve(notes) : (saves++, new Promise((r, j) => { answer = r; fail = j; })),
   performance, Image: class {}, JSON, Math, Promise,
 });
 vm.runInNewContext(code, win);
 const frame = (data) => stream.onmessage({ data: JSON.stringify({ data, w: 10, h: 10 }) });
+const box = () => { els.marks.on.mousedown({ clientX: 0, clientY: 0 }); win.on.mouseup({ clientX: 50, clientY: 50 }); };
 const tick = () => new Promise((r) => setImmediate(r));
 (async () => {
   const out = {};
   frame('A'); els.mark.onclick(); frame('B'); els.use.onclick();
   out.after_mark = els.screen.src;
   els.mark.onclick(); els.note.value = 'x';
-  els.marks.on.mousedown({ clientX: 0, clientY: 0 }); win.on.mouseup({ clientX: 50, clientY: 50 });
+  box();
   out.ready = !els.save.disabled;
-  const saving = els.save.onclick();
+  let saving = els.save.onclick();
   out.while_saving = els.save.disabled;
   answer({ ok: false, text: async () => 'busy' }); await saving; await tick();
   out.after_failure = els.save.disabled;
+
+  saving = els.save.onclick();
+  fail(new TypeError('Failed to fetch'));
+  const threw = await saving.then(() => false, () => true); await tick();
+  out.after_lost = { status: els.status.textContent, note: els.note.value, ready: !els.save.disabled, threw };
+
+  saving = els.save.onclick();
+  els.note.value = 'xy'; els.note.on.input(); box();
+  out.edited_while_saving = els.save.disabled;
+  const before = saves; els.save.onclick(); out.second_click_saves = saves - before;
+  answer({ ok: true }); await saving; await tick();
+  out.after_edited_save = els.note.value;
+
+  els.mark.onclick(); box();
+  notes = { ok: false, json: async () => [] };
+  saving = els.save.onclick();
+  answer({ ok: true }); await saving; await tick(); await tick();
+  out.after_save = els.note.value;
+  out.list_failed = els.saved.textContent;
+
+  frame('C'); stream.onmessage({ data: 'null' });
+  out.app_gone = els.status.textContent;
+  frame('D'); stream.onerror?.();
+  out.server_gone = els.status.textContent;
   console.log(JSON.stringify(out));
 })();
 """
@@ -178,8 +209,50 @@ class UiReviewServerTest(unittest.TestCase):
         (self.tmp / 'harness.cjs').write_text(PAGE_HARNESS, encoding='utf-8')
         run = subprocess.run(['node', str(self.tmp / 'harness.cjs'), str(page)], capture_output=True, text=True, encoding='utf-8', timeout=30)
         self.assertEqual(run.returncode, 0, run.stderr)
-        self.assertEqual(json.loads(run.stdout), {'after_mark': 'data:image/jpeg;base64,B', 'ready': True, 'while_saving': True,
-                                                  'after_failure': False})
+        self.assertEqual(json.loads(run.stdout), {
+            'after_mark': 'data:image/jpeg;base64,B', 'ready': True, 'while_saving': True, 'after_failure': False,
+            'after_lost': {'status': '保存失败', 'note': 'x', 'ready': True, 'threw': False},
+            'edited_while_saving': True, 'second_click_saves': 0, 'after_edited_save': 'xy',
+            'after_save': '', 'list_failed': '读取失败',
+            'app_gone': '已断开', 'server_gone': '已断开'})
+
+    def test_a_malformed_request_is_refused_and_the_server_stays_up(self):
+        with socket.create_connection(('127.0.0.1', self.port), timeout=10) as s:
+            s.sendall(f'GET //[ HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nConnection: close\r\n\r\n'.encode())
+            self.assertTrue(s.recv(100).startswith(b'HTTP/1.1 400'))
+        self.assertEqual(self.request('GET', '/')[0], 200)
+
+    def test_the_page_refuses_to_be_framed(self):
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request('GET', '/', headers={'Host': f'127.0.0.1:{self.port}'})
+        res = conn.getresponse()
+        self.assertEqual(res.status, 200)
+        self.assertEqual(res.getheader('Content-Security-Policy'), "frame-ancestors 'none'")
+        self.assertEqual(res.getheader('X-Frame-Options'), 'DENY')
+
+    def frames(self):
+        conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        self.addCleanup(conn.close)
+        conn.request('GET', '/frames', headers={'Host': f'127.0.0.1:{self.port}'})
+        res = conn.getresponse()
+        self.assertEqual(res.status, 200)
+
+        def event():
+            line = res.readline()
+            res.readline()
+            return json.loads(line.removeprefix(b'data: '))
+        return event
+
+    def test_a_closed_window_reads_as_disconnected_and_input_is_refused(self):
+        text = lambda t: json.dumps({'kind': 'text', 'text': t})
+        event = self.frames()
+        self.assertEqual(event(), {'data': 'F', 'w': 10, 'h': 10})
+        self.assertEqual(self.request('POST', '/input', text('CLOSE'), {'Content-Type': 'application/json'})[0], 204)
+        self.assertIsNone(event())
+        self.assertIsNone(self.frames()())
+        self.assertEqual(self.request('POST', '/input', text('x'), {'Content-Type': 'application/json'})[0], 503)
+        self.assertEqual([i['params'] for i in self.inputs()], [{'text': 'CLOSE'}])
 
 
 if __name__ == '__main__':

@@ -54,7 +54,8 @@ async function attach() {
       });
       await s.send('Page.startScreencast', { format: 'jpeg', quality: 85 });
       main.once('close', () => {
-        session = page = null;
+        session = page = frame = null;
+        for (const res of clients) res.write('data: null\n\n');
         void attach();
       });
       session = s;
@@ -114,7 +115,11 @@ async function list() {
 }
 
 const server = createServer(async (req, res) => {
-  const url = new URL(req.url, 'http://x');
+  const url = URL.parse(req.url, 'http://x');
+  if (!url) {
+    res.writeHead(400).end();
+    return;
+  }
   // Any page in the user's browser can reach this port, by a simple request or through DNS rebinding.
   const self = `127.0.0.1:${PORT}`;
   if (req.headers.host !== self || (req.headers.origin !== undefined && req.headers.origin !== `http://${self}`)) {
@@ -127,20 +132,23 @@ const server = createServer(async (req, res) => {
   }
   try {
     if (req.method === 'GET' && url.pathname === '/') {
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': "frame-ancestors 'none'", 'x-frame-options': 'DENY' });
       res.end(PAGE);
     } else if (req.method === 'GET' && url.pathname === '/frames') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store' });
       clients.add(res);
-      if (frame) res.write(`data: ${JSON.stringify(frame)}\n\n`);
+      // null tells the page the app is not connected.
+      res.write(`data: ${JSON.stringify(frame)}\n\n`);
       req.on('close', () => clients.delete(res));
     } else if (req.method === 'POST' && url.pathname === '/input') {
       const e = await body(req);
-      if (session) {
-        if (e.kind === 'mouse') await session.send('Input.dispatchMouseEvent', e.event);
-        else if (e.kind === 'key') await session.send('Input.dispatchKeyEvent', e.event);
-        else if (e.kind === 'text') await session.send('Input.insertText', { text: e.text });
+      if (!session) {
+        res.writeHead(503).end();
+        return;
       }
+      if (e.kind === 'mouse') await session.send('Input.dispatchMouseEvent', e.event);
+      else if (e.kind === 'key') await session.send('Input.dispatchKeyEvent', e.event);
+      else if (e.kind === 'text') await session.send('Input.insertText', { text: e.text });
       res.writeHead(204).end();
     } else if (req.method === 'POST' && url.pathname === '/note') {
       if (!session) throw new Error('not connected to the app');
@@ -202,10 +210,13 @@ let size = { w: 1, h: 1 }, rects = [], drag = null, mode = 'use', last = null;
 const post = (path, data) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
 
 // The app sends a frame only when it repaints, so the newest one is kept while marking and shown on leaving.
-new EventSource('/frames').onmessage = (m) => {
+const frames = new EventSource('/frames');
+frames.onmessage = (m) => {
   last = JSON.parse(m.data);
-  if (mode !== 'mark') show(last);
+  if (!last) $('status').textContent = '已断开';
+  else if (mode !== 'mark') show(last);
 };
+frames.onerror = () => { $('status').textContent = '已断开'; };
 function show(f) {
   size = { w: f.w, h: f.h };
   img.src = 'data:image/jpeg;base64,' + f.data;
@@ -265,7 +276,8 @@ function draw(live) {
   ctx.lineWidth = Math.max(3, cv.width / 500); ctx.strokeStyle = '#ff2d55';
   for (const r of live ? [...rects, live] : rects) ctx.strokeRect(r.x, r.y, r.w, r.h);
 }
-const ready = () => { $('save').disabled = !(rects.length && $('note').value.trim()); };
+let saving = false;
+const ready = () => { $('save').disabled = saving || !(rects.length && $('note').value.trim()); };
 $('note').addEventListener('input', ready);
 
 function setMode(m) {
@@ -279,21 +291,35 @@ $('mark').onclick = () => setMode('mark');
 addEventListener('keydown', (e) => { if (mode === 'mark' && e.key === 'Escape') { rects = []; draw(); ready(); } });
 
 $('save').onclick = async () => {
-  $('save').disabled = true;
+  if (saving) return;
+  saving = true; ready();
   try {
     const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
     const g = c.getContext('2d'); g.drawImage(img, 0, 0); g.drawImage(cv, 0, 0);
     const scale = size.w / cv.width;
-    const res = await post('/note', { note: $('note').value.trim(), rects: rects.map((r) => ({ x: Math.round(r.x * scale), y: Math.round(r.y * scale), w: Math.round(r.w * scale), h: Math.round(r.h * scale) })), marked: c.toDataURL('image/jpeg', 0.9) });
+    const note = $('note').value;
+    const res = await post('/note', { note: note.trim(), rects: rects.map((r) => ({ x: Math.round(r.x * scale), y: Math.round(r.y * scale), w: Math.round(r.w * scale), h: Math.round(r.h * scale) })), marked: c.toDataURL('image/jpeg', 0.9) });
     if (!res.ok) { $('status').textContent = '保存失败：' + await res.text(); return; }
-    $('note').value = ''; setMode('use'); load();
+    // Text typed while saving is a new draft.
+    if ($('note').value === note) $('note').value = '';
+    setMode('use'); load();
+  } catch {
+    $('status').textContent = '保存失败';
   } finally {
-    ready();
+    saving = false; ready();
   }
 };
 
 async function load() {
-  const notes = await (await fetch('/notes')).json();
+  let notes;
+  try {
+    const res = await fetch('/notes');
+    if (!res.ok) throw new Error(res.status);
+    notes = await res.json();
+  } catch {
+    $('saved').textContent = '读取失败';
+    return;
+  }
   $('saved').innerHTML = '';
   for (const n of notes) {
     const li = document.createElement('li');
