@@ -4,12 +4,12 @@ import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mt
 import styles from './Schematics.module.css';
 
 interface SchematicProps {
-  id: PluginId | string;
+  id: PluginId;
   compact?: boolean;
   className?: string;
 }
 
-function glyphFor(id: string) {
+function glyphFor(id: PluginId) {
   switch (id) {
     case 'light_ai':
       return (
@@ -141,7 +141,6 @@ function glyphFor(id: string) {
         </>
       );
     case 'harness_bridge':
-    case 'local-models':
       return (
         <>
           <rect x="24" y="28" width="50" height="36" fill="none" stroke="currentColor" strokeWidth="1.2" />

@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MarkdownView } from '../../src/features/codex/MarkdownView';
+import { ToastHost } from '../../src/shell/toast';
 
 vi.mock('../../src/features/codex/images', () => ({ imageUrl: (name: string) => (name === 'home.webp' ? 'built/home.webp' : undefined) }));
 
@@ -49,6 +50,18 @@ it('a picture of docs/images shows; one this build lacks becomes a link to it on
   expect(link.textContent).toContain('New page');
   fireEvent.click(link);
   expect(place.onWeb).toHaveBeenCalledWith(expect.stringMatching(/^https:.*\/images\/new\.webp$/));
+});
+
+it('a code block whose copy the clipboard refuses says so and how to copy by hand', async () => {
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('Document is not focused.')) } });
+  try {
+    render(<><MarkdownView text={'```bash\nrun\n```'} place={place} /><ToastHost /></>);
+    fireEvent.click(screen.getByRole('button', { name: '复制' }));
+    expect(await screen.findByText('没能复制：剪贴板没有接受。请手动选中代码复制')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '复制' })).toBeTruthy();
+  } finally {
+    Reflect.deleteProperty(navigator, 'clipboard');
+  }
 });
 
 it('an app: link to a place this build lacks is plain text', () => {

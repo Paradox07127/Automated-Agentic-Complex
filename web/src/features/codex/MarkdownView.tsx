@@ -1,6 +1,7 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { NavTarget } from '../../shell/nav';
+import { toast } from '../../shell/toast';
 import { imageUrl } from './images';
 import { appTarget, imageWebUrl, leads, webUrlOf } from './links';
 import styles from './MarkdownView.module.css';
@@ -104,11 +105,18 @@ function inline(text: string, place: MarkdownPlace): ReactNode[] {
 function CodeBlock({ lang, code }: { lang: string; code: string }) {
   const { t } = useTranslation(['common', 'features']);
   const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1600);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
   const copy = () => {
-    void navigator.clipboard?.writeText(code).then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    });
+    Promise.resolve()
+      .then(() => navigator.clipboard.writeText(code))
+      .then(
+        () => setCopied(true),
+        () => toast(t('features:help.codeCopyFailed'), { severity: 'warning' }),
+      );
   };
   return (
     <div className={styles.block}>
