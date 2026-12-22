@@ -1502,7 +1502,8 @@ class Turn:
             except Refused as exc:
                 if not self._yielded(exc):
                     raise
-            self._step_aside()
+            if self._step_aside():
+                return
 
     def _yielded(self, exc):
         """Whether exc comes of the user's own input, so that she steps aside rather than ending the request."""
@@ -1518,7 +1519,8 @@ class Turn:
 
     def _step_aside(self):
         """Wait until the user has been still, then ask the model again, as one more view, on a picture taken after their
-        last input, or the newest when none came within 2 s. Writes of the dropped reply settle as a cancel would settle them."""
+        last input, or the newest when none came within 2 s. Writes of the dropped reply settle as a cancel would settle them.
+        True when the turn ends there instead, after a corrected write."""
         self._mouse = self._pen = None
         with self.owner._lock:
             self._release()
@@ -1551,10 +1553,12 @@ class Turn:
             self.desktop.close()
             self.desktop = Desktop(self.owner._controller(), picture, self.current, journal=self.journal)
             self.desktop.acquire()
-            # Dictation names the editor she spoke into, not the one the user's input moved to.
-            if self.voice and not self.sent and self._anchor and edit_anchor(self.desktop.view)[:3] != self._anchor[:3]:
+            # Dictation names the editor and selection she spoke into, not what the user's input moved them to.
+            if self.voice and not self.sent and self._anchor and edit_anchor(self.desktop.view) != self._anchor:
                 raise Refused("target_changed")
             self._read_paused(self.desktop.view)
+            if self.corrected:
+                return True
         self.live.session.cut(self.revision)
         self.live.session.feedback(self.revision, [dict(r) for r in self.receipts] +
                                    [{"skipped": "user_input", "note": AFTER_INPUT}], resume=True)

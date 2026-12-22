@@ -1092,6 +1092,69 @@ class StepLoop(unittest.TestCase):
         self.assertEqual((s.dispatches, results), ([], ["target_changed"]))
 
     @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
+    def test_a_dictated_insert_does_not_replace_a_selection_the_user_made_while_she_waited(self):
+        s = self.s
+        selection = [{}]
+
+        def read(method, args, **kw):
+            s.calls.append((method, args))
+            if method == "desktop_act":
+                s.dispatches.append(args["action"])
+            return dict(mode="full", target=TARGET, snapshot_id=str(len(s.calls)), focused="1",
+                        elements=[control("1", "AXTextField", 10)], tree="1 text field Title, Value: 周一周二",
+                        user_inputs=0, **selection[0], **({"action_id": "local"} if method == "desktop_act" else {}))
+        s.client.call = read
+        results = s.results()
+        req = dict(mode="auto", session_id=s.session, draft_id="dictated")
+        self.assertEqual(s.live.input(dict(req, phase="draft_begin"), None)[0], 200)
+        self.assertTrue(support.wait_for(lambda: s.live._live.voice_anchor is not None))
+        self.assertEqual(s.live.input(dict(req, phase="draft_ready"), None)[0], 200)
+        self.assertEqual(s.live.input(dict(req, phase="text", text="输入「周三」", request_id="dictated"), None)[0], 200)
+        turn = s.live._live.turn
+        self.assertTrue(support.wait_for(lambda: turn.yields))
+        selection[0] = dict(selected_text="周二", selection_start=2, selection_length=2)
+        self.assertEqual(self.touch("click"), 200)
+        self.picture()
+        self.assertTrue(support.wait_for(lambda: results or self.asked))
+        if self.asked:
+            s.provider.emit(Command("insert", ("周三",), self.seq, turn.revision))
+            s.provider.emit(provider.Say("", True, self.seq, turn.revision))
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, results), ([], ["target_changed"]))
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
+    def test_a_corrected_write_read_back_after_the_user_stepped_in_ends_the_turn(self):
+        s = self.s
+        note = [""]
+
+        def read(method, args, **kw):
+            s.calls.append((method, args))
+            result = {}
+            if method == "desktop_act":
+                s.dispatches.append(args.get("element_id") or args["action"])
+                note[0] += args.get("text", "")
+                result = dict(action_id="local", verified=True, user_acted=len(s.dispatches) == 1)
+            return dict(mode="full", target=TARGET, snapshot_id=str(len(s.calls)), focused="1",
+                        elements=[control("1", "AXTextField", 10), control("2", "AXButton", 60)],
+                        tree=f"1 text field Note, Value: {note[0]}\n2 button Save", user_inputs=0, **result)
+        s.client.call = read
+        results = s.results()
+        s.request('Type "Wed\nThu" then click Save')
+        s.emit("insert", "Wed\nThu")
+        review = s.notice("review")
+        grant = dict(session_id=s.session, phase="confirm", mode="act", token=review["token"], text="Fri\nSat")
+        self.assertEqual(s.live.input(grant, None)[0], 200)
+        self.assertTrue(support.wait_for(
+            lambda: any(d["code"] == "yielding" for e, d in s.events if e == "live.notice")))
+        self.picture()
+        self.assertTrue(support.wait_for(lambda: results or self.asked))
+        if self.asked:
+            s.provider.emit(Command("click", ("Save",), self.seq, s.revision))
+            s.provider.emit(provider.Say("", True, self.seq, s.revision))
+        self.assertTrue(support.wait_for(lambda: results))
+        self.assertEqual((s.dispatches, note[0], self.asked, results), (["insert_text"], "Fri\nSat", [], ["corrected"]))
+
+    @patch.dict(turns.STILL, dict.fromkeys(turns.STILL, .2))
     def test_a_save_after_a_verified_edit_does_not_go_to_the_document_the_user_switched_to(self):
         s = self.s
         s.form()
