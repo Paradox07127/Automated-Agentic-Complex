@@ -936,14 +936,17 @@ class TriedStore:
         return self.root / package[0] / package[1]
 
     def _index(self, folder):
-        """A copy of folder's rows; [] while its index is missing or unreadable."""
+        """A copy of folder's rows; [] while its index is missing. OSError for one it cannot read, not JSON, or not a
+        list of rows with every field: no write may replace the rows it holds."""
         if folder not in self._rows:
             try:
                 rows = fsutil.read_json(folder / "index.json")
-            except (OSError, ValueError):
+            except FileNotFoundError:
                 return []
-            if any(not ROW_KEYS <= row.keys() for row in rows):  # an index with a row short of a field is unreadable too
-                return []
+            except ValueError as error:
+                raise OSError(f"motion library index unreadable: {folder}") from error
+            if not isinstance(rows, list) or any(not isinstance(row, dict) or not ROW_KEYS <= row.keys() for row in rows):
+                raise OSError(f"motion library index unreadable: {folder}")
             self._rows[folder] = rows
             if dropped := self._excess(rows):
                 self._drop(folder, rows, dropped)
@@ -968,20 +971,24 @@ class TriedStore:
         """checks: the quality checks it fails, as _failed_checks names them; key: None for prompt's own prompt_key."""
         folder = self._dir(package)
         with self._lock:
+            index = self._index(folder)
             clip = folder / motion_id
             clip.mkdir(parents=True, exist_ok=True)
             (clip / "meta.json").write_bytes(meta_bytes)
             (clip / "keys.bin").write_bytes(keys_bytes)
             if tracks is not None:
                 (clip / "tracks.json").write_bytes(_document(tracks))
-            index = self._index(folder) + [{
+            index += [{
                 "id": motion_id, "prompt": prompt, "key": key or prompt_key(prompt), "source": source, "length_s": length_s,
                 "checks": checks, "created": time.time(), "played": None, "plays": 0, "kept": False,
                 "path": None if tracks is None else tracks["path"][::PATH_STEP] + tracks["path"][-1:]}]
             self._drop(folder, index, self._excess(index))
             for other in folder.parent.iterdir():  # her other package versions' rows nothing plays any more
                 if other != folder and other.is_dir():
-                    rows = self._index(other)
+                    try:
+                        rows = self._index(other)
+                    except OSError:  # its rows stay as they are on disk
+                        continue
                     if dropped := {row["id"] for row in rows if not row["kept"]}:
                         self._drop(other, rows, dropped)
 
@@ -998,10 +1005,10 @@ class TriedStore:
         """(meta_bytes, keys_bytes, tracks_bytes, created) as MotionStore.get, or None."""
         folder = self._dir(package)
         with self._lock:
-            row = next((r for r in self._index(folder) if r["id"] == motion_id), None)
-            if row is None:
-                return None
             try:
+                row = next((r for r in self._index(folder) if r["id"] == motion_id), None)
+                if row is None:
+                    return None
                 tracks = None if row.get("path") is None else (folder / motion_id / "tracks.json").read_bytes()
                 return (folder / motion_id / "meta.json").read_bytes(), (folder / motion_id / "keys.bin").read_bytes(), \
                     tracks, row["created"]
@@ -1017,16 +1024,18 @@ class TriedStore:
             self._offered.clear()
 
     def rows(self, package):
-        """The package version's rows, oldest first."""
+        """The package version's rows, oldest first; [] while its index cannot be read."""
         with self._lock:
-            return self._index(self._dir(package))
+            try:
+                return self._index(self._dir(package))
+            except OSError:
+                return []
 
     def choose(self, package, key, fits=lambda path: True):
         """(the row of key that passes the checks and whose path fits, the one played longest ago, a never played one first; how many such rows key
         has), or None."""
-        with self._lock:
-            rows = [row for row in self._index(self._dir(package)) if row["key"] == key and key and row["checks"] == []
-                    and fits(row.get("path"))]
+        rows = [row for row in self.rows(package) if row["key"] == key and key and row["checks"] == []
+                and fits(row.get("path"))]
         if not rows:
             return None
         return min(rows, key=lambda row: (row["played"] is not None, _last_played(row))), len(rows)

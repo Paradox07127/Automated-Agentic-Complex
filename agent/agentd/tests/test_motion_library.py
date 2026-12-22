@@ -60,6 +60,32 @@ class StoreTest(unittest.TestCase):
         self.assertFalse((self.root / "pkg" / "1.0.0" / ids[0]).exists())
         self.assertTrue((self.root / "pkg" / "1.0.0" / ids[1] / "keys.bin").exists())
 
+    def test_an_index_it_cannot_read_is_never_written_over(self):
+        kept_id = seed(self.store, "waves")[0]
+        rows = self.index()
+        rows[0]["kept"] = True
+        short = [{key: value for key, value in rows[0].items() if key != "plays"}]  # a row of an older format
+        path = self.root / "pkg" / "1.0.0" / "index.json"
+        for name, text in [("short row", json.dumps(short)), ("not a list", json.dumps({"rows": rows})),
+                           ("not objects", json.dumps(["x"])), ("not JSON", "[{")]:
+            with self.subTest(name):
+                self.write_index(rows)
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(self.store.rows(PACKAGE), [])
+                with self.assertRaises(OSError):
+                    seed(self.store, "bows")
+                with self.assertRaises(OSError):
+                    self.store.keep(PACKAGE, kept_id, False)
+                with self.assertRaises(OSError):
+                    self.store.delete(PACKAGE, kept_id)
+                self.assertEqual(path.read_text(encoding="utf-8"), text)
+                self.assertEqual([p.name for p in path.parent.iterdir() if p.is_dir()], [kept_id])
+        self.write_index(rows)
+        with patch("motion.performer.fsutil.read_json", side_effect=PermissionError("busy")):
+            with self.assertRaises(OSError):
+                seed(self.store, "bows")
+        self.assertEqual([row["id"] for row in self.store.rows(PACKAGE)], [kept_id])
+
 
 class ReuseTest(base.MotionCase):
     def setUp(self):
