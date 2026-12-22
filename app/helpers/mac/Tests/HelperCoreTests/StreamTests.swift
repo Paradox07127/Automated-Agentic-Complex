@@ -364,6 +364,40 @@ final class StreamTests: XCTestCase {
         XCTAssertEqual(events.all.first?.name, "stream.ended")
         XCTAssertEqual(events.all.first?.data["reason"] as? String, "failed")
     }
+
+    func testAVideoStartWithNoEncoderAnswersNoEncoderBeforeAnyCaptureAndAJpegStartStillGoes() throws {
+        let capture = FakeCapture()
+        let stream = stream(capture, tick: 60, encoder: NoKeyFrames())
+        XCTAssertEqual(code(stream.start(["pid": 501, "window_id": 11, "video": true], request)), "no_encoder")
+        XCTAssertEqual(made, 0, "a capture was made")
+        XCTAssertEqual(capture.windows, [])
+        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
+        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]), "a start without video never answers no_encoder")
+        capture.show(try image { _, _ in 128 })
+        XCTAssertTrue(events.wait(for: 1, 1))
+        XCTAssertEqual(events.all.first?.name, "stream.frame")
+        _ = stream.stop([:])
+    }
+
+    func testAVideoStartWithNoEncoderLeavesNoStreamOfTheOneRunning() throws {
+        let capture = FakeCapture()
+        let stream = stream(capture, tick: 60, encoder: NoKeyFrames())
+        XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
+        XCTAssertEqual(code(stream.start(["pid": 502, "window_id": 12, "video": true], request)), "no_encoder")
+        XCTAssertEqual(capture.windows, [11], "the window without an encoder was captured")
+        XCTAssertTrue(eventually(1) { capture.stopCount == 1 && !capture.isRecording }, "the running capture still records")
+        XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
+        capture.show(try image { _, _ in 128 })
+        XCTAssertFalse(events.wait(for: 1, 0.3), "an event followed the answer")
+    }
+}
+
+/// A machine with no H.264 encoder.
+final class NoKeyFrames: KeyFrameEncoder {
+    func submit(_ pixels: CVPixelBuffer, at uptime: TimeInterval, quality: Double,
+                completion: @escaping @Sendable (KeyFrame) -> Void) -> Bool { false }
+
+    func ready() -> Bool { false }
 }
 
 extension Outcome {

@@ -43,6 +43,17 @@ final class WindowEncoder {
         return created
     }
 
+    /// Whether a hardware H.264 session can be made here; a virtual machine has none.
+    func ready() -> Bool {
+        let hardware = [kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: true] as CFDictionary
+        var created: VTCompressionSession?
+        guard VTCompressionSessionCreate(allocator: nil, width: 64, height: 64, codecType: kCMVideoCodecType_H264,
+                encoderSpecification: hardware, imageBufferAttributes: nil, compressedDataAllocator: nil,
+                outputCallback: nil, refcon: nil, compressionSessionOut: &created) == noErr, let created else { return false }
+        VTCompressionSessionInvalidate(created)
+        return true
+    }
+
     /// The capture queue never waits for the compression callback. Only one submission is allowed in flight.
     func submit(_ pixels: CVPixelBuffer, at uptime: TimeInterval, quality: Double,
                 completion: @escaping @Sendable (KeyFrame) -> Void) -> Bool {

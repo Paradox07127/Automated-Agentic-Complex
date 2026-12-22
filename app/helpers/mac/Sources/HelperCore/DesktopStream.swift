@@ -28,6 +28,12 @@ protocol DisplayCapture: AnyObject {
 protocol KeyFrameEncoder: AnyObject {
     func submit(_ pixels: CVPixelBuffer, at uptime: TimeInterval, quality: Double,
                 completion: @escaping @Sendable (KeyFrame) -> Void) -> Bool
+    /// Whether this machine has the encoder at all, asked before a stream starts.
+    func ready() -> Bool
+}
+
+extension KeyFrameEncoder {
+    func ready() -> Bool { true }
 }
 
 extension WindowEncoder: KeyFrameEncoder {}

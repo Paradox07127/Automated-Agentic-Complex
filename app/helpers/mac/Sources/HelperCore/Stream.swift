@@ -280,12 +280,18 @@ final class WindowStream: @unchecked Sendable {
         guard let window = lookup(id), window.pid == pid else {
             return .failure(code: "window_gone", message: "window \(id) is not a window of process \(pid)")
         }
+        let video = params["video"] as? Bool == true ? encoder() : nil
+        let encodes = video?.ready() ?? true
         starting.lock()
         defer { starting.unlock() }
         guard request.commit() else { return .cancelled }
+        // The contract's "leaves no stream": a running one stops too, without stream.ended.
+        guard encodes else {
+            if let capture = takeDown() { _ = waitFor(3) { await capture.stop() } }
+            return .failure(code: "no_encoder", message: "no hardware H.264 encoder is available")
+        }
         let target = Target(windowId: id, pid: pid, maxSide: maxSide, quality: quality, generation: state.start(),
-                            bounds: window.bounds, interval: 1 / fps,
-                            encoder: params["video"] as? Bool == true ? encoder() : nil)
+                            bounds: window.bounds, interval: 1 / fps, encoder: video)
         let (capture, replaced) = lock.withLock { () -> (StreamCapture, Bool) in
             let capture = self.capture ?? make()
             defer {
