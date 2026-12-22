@@ -161,8 +161,12 @@ class AnnounceMixin:
         return None
 
     def schedule_context(self, conversation_id, scope_id):
+        """The character of conversation_id, None for an unbound schedule."""
+        conversation = None
         if conversation_id is not None:
-            if not isinstance(conversation_id, str) or self.history is None or not self.history.conversations.get(conversation_id):
+            conversation = isinstance(conversation_id, str) and self.history is not None \
+                and self.history.conversations.get(conversation_id)
+            if not conversation:
                 raise ValueError('schedule_conversation_unavailable')
         if scope_id is not None:
             workspace = self.character_agent and self.character_agent.workspace
@@ -171,6 +175,7 @@ class AnnounceMixin:
             if workspace is None:
                 raise ValueError('scope_unavailable')
             workspace.validate_scope(scope_id)
+        return conversation and conversation['character_id']
 
     def _submit_schedule(self, store, run, *, manual=False):
         item = run['schedule']
@@ -185,9 +190,10 @@ class AnnounceMixin:
         try:
             if controller is None or not current():
                 raise ValueError('schedule_unavailable')
-            self.schedule_context(item['conversation_id'], item['scope_id'])
+            character_id = self.schedule_context(item['conversation_id'], item['scope_id'])
             job = controller.submit_job(item['title'], item['instruction'], item['instruction'],
-                                        scope_id=item['scope_id'], conversation_id=item['conversation_id'], valid=current)
+                                        scope_id=item['scope_id'], character_id=character_id,
+                                        conversation_id=item['conversation_id'], valid=current)
             store.submitted(run, job['job_id'])
             return job
         except Exception as exc:

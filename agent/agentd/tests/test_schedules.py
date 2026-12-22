@@ -251,6 +251,15 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual((kwargs['scope_id'], kwargs['conversation_id']), ('scope-a', a))
         self.controller.workspace.validate_scope.assert_called_with('scope-a')
 
+    def test_a_schedule_runs_as_its_conversations_character_while_another_is_shown(self):
+        self.server.history = History(self.db, lock=self.memory.lock, character_id="birch")
+        other = self.server.history.conversations.create('另一角色', character_id='cedar')
+        item = self.store().add('日报', '总结', DAILY, enabled=True, conversation_id=other['id'])
+        self.now = item['next_run_at']
+        self.server._schedules_due(None)
+        _, kwargs = self.controller.submit_job.call_args
+        self.assertEqual((kwargs['character_id'], kwargs['conversation_id']), ('cedar', other['id']))
+
     def test_revoked_scope_never_uses_default_and_error_is_visible(self):
         self.controller.workspace = SimpleNamespace(validate_scope=Mock(side_effect=ValueError('scope_revoked')))
         item = self.store().add('日报', '核对资料', DAILY, enabled=True, scope_id='old')
