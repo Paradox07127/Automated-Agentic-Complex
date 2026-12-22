@@ -258,6 +258,25 @@ class TurnTest(test_server.FeedServerCase):
         self.assertEqual((events[-1]["line_id"], events[-1]["cancelled"]), (second["line_id"], False))
         self.assertTrue(wait_for(lambda: ("speak", second["line_id"], "一二。") in self.server.speech.calls))
 
+    def test_a_stop_naming_a_line_cuts_it_before_its_context_is_built(self):
+        conn, response = self.open_feed()
+        first = self.start_line("一")
+        self.lines_until_final(response)
+        self.server.capture = CaptureManager(self.server.feed, Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")),
+                                             lambda: test_capture.CODE, None, vision=test_capture.FakeVision())
+        status, said = self.request("POST", "/say", {"text": "看一下", "look": True})
+        self.assertEqual(status, 202)
+        [request] = [i["data"] for i in self.server.feed.since(0) if i["event"] == "request"]
+        self.assertEqual(self.server.capture.result(request["request_id"]), "pending")  # held before its context
+        self.assertEqual(self.cancel(reason="client_cancel", line_id=first["line_id"]), (409, {"error": "stale_line"}))
+        status, cut = self.cancel(reason="client_cancel", line_id=said["line_id"])
+        self.assertEqual(status, 202, cut)
+        self.assertTrue(cut["cancelled"]["line"])
+        events = self.lines_until_final(response)
+        conn.close()
+        self.assertEqual((events[-1]["line_id"], events[-1]["cancelled"]), (said["line_id"], True))
+        self.assertEqual([text for text, _ in self.server.mouth.calls], ["一"])
+
     def test_regular_say_and_voice_never_enter_the_collaboration_session(self):
         opened = []
         registered = patch.dict(provider.PROVIDERS, {"scripted": lambda config: opened.append(ScriptedSession(config))

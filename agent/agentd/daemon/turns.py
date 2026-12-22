@@ -154,6 +154,7 @@ class TurnsMixin:
                         cancel = self._line_cancel = threading.Event()
                     self.guide.own(cancel)
                 line_id, body, wait, refused = secrets.token_hex(6), {}, None, None
+                cancel.line_id = line_id  # a stop naming it finds it from turn_accepted on (see cancel_turn)
                 if scope_warning:
                     body["scope_warning"] = scope_warning
                 trace = self._open_trace(line_id, generation, source, text, remember=remember,
@@ -302,6 +303,7 @@ class TurnsMixin:
                     self._proactive_lines.append(line_id)
             generation = self._new_turn()
             cancel = self._line_cancel = threading.Event()
+            cancel.line_id = line_id
             with self._decision_lock:
                 decided = self._decision_traces.pop(line_id, None)
             trace = self._open_trace(line_id, generation, source, text,

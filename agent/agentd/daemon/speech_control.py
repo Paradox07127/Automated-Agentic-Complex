@@ -277,11 +277,11 @@ class SpeechControlMixin:
 
     def cancel_turn(self, reason, generation=None, line_id=None):
         """End the whole turn (line, look, speech) as CUTS[reason]: see _cut.
-        line_id: ("stale_line", None) unless it names a line still streaming or speaking."""
+        line_id: ("stale_line", None) unless it names a line still live (accepted, not ended) or speaking."""
         with self._turn_lock:
             if line_id is not None:
                 lines = [c for c in (self._line_cancel, *self._side_lines) if c in self._live_lines and not c.is_set()]
-                current = {self._line_context.get(c, (None,))[0] for c in lines}
+                current = {c.line_id for c in lines}
                 if self.speech is not None and self._voiced is not None and self.speech.busy():
                     current.add(self._voiced[0])
                 if line_id not in current:
