@@ -283,6 +283,7 @@
     "noGlass": "Frosted glass needs Windows 11 22H2 or later",
     "brokenHotkey": "“{{raw}}” in the config file is not a valid shortcut, so the default is shown",
     "unregisteredHotkey": "Shortcut {{keys}} could not be registered. Another app may be using it; choose a different one",
+    "unregisteredHotkeyKept": "Shortcut {{keys}} could not be registered. Another app may be using it; {{kept}} is still in use",
     "loginDev": "A development build does not change the system’s login items",
     "noBust": "This Operator’s version does not support Upper Body framing yet",
     "launchKey": "“{{key}}” is a launch setting; change it in the config file",

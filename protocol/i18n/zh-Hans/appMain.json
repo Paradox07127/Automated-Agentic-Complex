@@ -430,6 +430,7 @@
     "secureElement": "出于安全策略，不操作密码输入框",
     "secureInput": "当前处于安全输入状态，已暂停电脑操作",
     "actionRefused": "控件未响应此操作，请重新观察结果后再决定下一步",
+    "elevatedWindow": "这个窗口以管理员身份运行（如任务管理器、安装程序），无法替你操作。请自己操作，或用普通权限重新打开它",
     "platformUnsupported": "当前平台不支持该操作类型",
     "scrollInvalid": "滚动偏移量须为有效整数",
     "keyInvalid": "按键须为支持的键名；修饰键仅支持 cmd、ctrl、alt、shift（各限一次）",

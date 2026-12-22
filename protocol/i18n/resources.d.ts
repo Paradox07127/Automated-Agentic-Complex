@@ -62,6 +62,7 @@ export interface Resources {
     },
     "hotkey": {
       "title": "快速输入快捷键注册失败",
+      "voiceTitle": "按住语音输入快捷键注册失败",
       "invalid": "{{name}} 不是有效的快捷键格式，请前往「设置 › 快捷键」修改",
       "taken": "{{name}} 可能已被其他应用占用，请前往「设置 › 快捷键」更换"
     },
@@ -121,7 +122,7 @@ export interface Resources {
         "micLost": "你选的麦克风已断开，请在设置里换一个或重新插上，再按一次"
       },
       "startFailed": {
-        "mic_busy": "麦克风被其他应用占用",
+        "mic_busy": "麦克风正在被使用，请先停止另一处录音",
         "no_audio_device": "未检测到可用的麦克风设备",
         "locale_unsupported": "当前语言不支持语音识别",
         "asr_unavailable": "语音识别不可用"
@@ -700,6 +701,7 @@ export interface Resources {
       "secureElement": "出于安全策略，不操作密码输入框",
       "secureInput": "当前处于安全输入状态，已暂停电脑操作",
       "actionRefused": "控件未响应此操作，请重新观察结果后再决定下一步",
+      "elevatedWindow": "这个窗口以管理员身份运行（如任务管理器、安装程序），无法替你操作。请自己操作，或用普通权限重新打开它",
       "platformUnsupported": "当前平台不支持该操作类型",
       "scrollInvalid": "滚动偏移量须为有效整数",
       "keyInvalid": "按键须为支持的键名；修饰键仅支持 cmd、ctrl、alt、shift（各限一次）",
@@ -9955,6 +9957,7 @@ export interface Resources {
       "noGlass": "需要 Windows 11 22H2 或更高版本以启用磨砂效果",
       "brokenHotkey": "配置中的「{{raw}}」不是有效的快捷键格式，已按默认值显示",
       "unregisteredHotkey": "快捷键「{{keys}}」未能注册，可能已被其他应用占用，请更换",
+      "unregisteredHotkeyKept": "快捷键「{{keys}}」未能注册，可能已被其他应用占用；仍在使用「{{kept}}」",
       "loginDev": "非正式打包实例不修改系统开机启动项",
       "noBust": "当前版本角色暂不支持半身固定模式",
       "launchKey": "「{{key}}」属于启动参数，须在配置文件中修改",

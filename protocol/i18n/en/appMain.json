@@ -431,6 +431,7 @@
     "secureElement": "Password fields are never operated, for safety",
     "secureInput": "Secure input is on, so computer control is paused",
     "actionRefused": "The control did not respond. Check the result before the next step",
+    "elevatedWindow": "This window runs as administrator (such as Task Manager or an installer), so it can’t be operated for you. Do it yourself, or open the window again without administrator rights",
     "platformUnsupported": "This action is not supported on this system",
     "scrollInvalid": "The scroll amount must be a whole number",
     "keyInvalid": "The key must be a supported key name, and the modifiers only cmd, ctrl, alt or shift, each once",

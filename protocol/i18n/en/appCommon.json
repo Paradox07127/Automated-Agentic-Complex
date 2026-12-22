@@ -61,6 +61,7 @@
   },
   "hotkey": {
     "title": "Quick Input Shortcut Not Registered",
+    "voiceTitle": "Hold to Talk Shortcut Not Registered",
     "invalid": "{{name}} isn’t a valid shortcut; change it in Settings › Shortcuts",
     "taken": "{{name}} may be in use by another app; pick another in Settings › Shortcuts"
   },
@@ -120,7 +121,7 @@
       "micLost": "The microphone you chose is gone; pick another in Settings or plug it back in, then press again"
     },
     "startFailed": {
-      "mic_busy": "Another app is using the microphone",
+      "mic_busy": "The microphone is in use. Stop the other recording first",
       "no_audio_device": "No microphone available",
       "locale_unsupported": "Speech recognition doesn’t support this language",
       "asr_unavailable": "Speech recognition is unavailable"

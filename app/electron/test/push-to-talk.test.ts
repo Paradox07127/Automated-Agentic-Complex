@@ -493,7 +493,7 @@ test('a release while the microphone starts stops it once it runs; a press again
 });
 
 test('a microphone that does not start says why for 1.5 s and sends nothing; permission_denied is the denied card', async () => {
-  for (const [code, shown] of [['mic_busy', '麦克风被其他应用占用'], ['no_audio_device', '未检测到可用的麦克风设备'],
+  for (const [code, shown] of [['mic_busy', '麦克风正在被使用，请先停止另一处录音'], ['no_audio_device', '未检测到可用的麦克风设备'],
     ['locale_unsupported', '当前语言不支持语音识别'], ['asr_unavailable', '语音识别不可用'], ['internal', '语音输入未能启动']] as const) {
     const s = setup({ helper: { 'mic.start': err(code) } });
     await s.up();
