@@ -497,9 +497,7 @@
     "revokeTitle": "Revoke access to “{{name}}”?",
     "revokeWarning": "Takes effect right away",
     "revokeList": {
-      "runs": "Every running task and chat stops (not only those in this folder)",
-      "context": "The analysis context and summaries of ongoing observation are cleared",
-      "report": "Observation summaries in Daily Report are cleared",
+      "runs": "Running tasks and chats that use this folder stop",
       "memory": "Quotes in memory organizing records are removed"
     },
     "revokeNote": "After revoking, the Operator can no longer read these folders.",

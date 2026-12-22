@@ -498,7 +498,8 @@ describe('资料范围 with picked handles', () => {
     await click(screen.getByRole('button', { name: '撤销授权' }));
     // agentd's revoke stops every run and clears what the continuous observation and the memory journal hold, not only this scope's.
     const ask = screen.getByRole('dialog').textContent;
-    for (const what of ['所有运行中的任务与对话都将中止', '持续观察记录的分析上下文与摘要将被清空', '每日简报中的观察摘要将被清空', '记忆整理记录中的原文引用将被清除']) expect(ask).toContain(what);
+    for (const what of ['用到这个文件夹的任务与对话都将中止', '记忆整理记录中的原文引用将被清除']) expect(ask).toContain(what);
+    for (const gone of ['分析上下文', '观察摘要']) expect(ask).not.toContain(gone);
     expect(ask).not.toContain('用这个范围的任务会停下');
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '撤销授权' }));
     expect(sent('POST', `/agent/scopes/${d.scopes[0]!.scope_id}/revoke`)).toEqual({});

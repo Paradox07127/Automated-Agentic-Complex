@@ -53,8 +53,8 @@ export function ScopeList() {
       title: t('scope.revokeTitle', { name: baseName(s.roots[0]?.path ?? '') }),
       danger: true,
       warning: t('scope.revokeWarning'),
-      // agentd's revoke cancels every run and clears these stores, whichever scope fed them.
-      list: [t('scope.revokeList.runs'), t('scope.revokeList.context'), t('scope.revokeList.report'), t('scope.revokeList.memory')],
+      // agentd's revoke cancels the runs that use this scope and takes its quotes out of the memory records.
+      list: [t('scope.revokeList.runs'), t('scope.revokeList.memory')],
       note: t('scope.revokeNote'),
       confirmLabel: t('scope.revoke'),
       onConfirm: () =>

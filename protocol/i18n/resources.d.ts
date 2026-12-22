@@ -7851,9 +7851,7 @@ export interface Resources {
       "revokeTitle": "确认撤销「{{name}}」的访问授权？",
       "revokeWarning": "立即生效",
       "revokeList": {
-        "runs": "所有运行中的任务与对话都将中止（不仅限于此目录）",
-        "context": "持续观察记录的分析上下文与摘要将被清空",
-        "report": "每日简报中的观察摘要将被清空",
+        "runs": "用到这个文件夹的任务与对话都将中止",
         "memory": "记忆整理记录中的原文引用将被清除"
       },
       "revokeNote": "撤销后{{ta}}将无法继续读取这些文件夹。",
