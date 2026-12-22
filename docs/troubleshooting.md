@@ -102,7 +102,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 
 - `permission_denied`：系统没有授予需要的权限，`message` 写着是哪一项。到 **设置 › 隐私与数据 › 系统权限** 看各项状态，并按提示去系统设置授权。
 - `helper_exit`、`helper_protocol_mismatch`：看 `helper.log`；后者说明系统助手与 app 版本不一致，重新安装 app。
-- 屏幕感知读不到窗口时，再看 `agentd-error.jsonl` 里有没有 `blacklist_unreadable`：排除名单读不出来时，所有窗口都会被挡住，到 **设置 › 隐私与数据 › 排除名单与允许名单** 重新保存。
+- 屏幕感知读不到窗口时，再看 `agentd-error.jsonl` 里有没有 `blacklist_unreadable`：排除名单读不出来时，所有窗口都会被挡住，到 **功能 › 屏幕感知** 的「排除的应用与网站」重新保存。
 
 ### 页面与外壳
 

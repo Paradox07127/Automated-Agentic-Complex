@@ -16,9 +16,9 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 | 包 | 内容 |
 |---|---|
-| `api/` | HTTP `Handler`（`api/handler.py`：`parse_request` 的关卡、`_dispatch` 把请求交给 `route_registry.py` 里这条路由的 owner）；按 URL 前缀分开的 mixin：`hooks`、`sessions`、`memory`、`episodes`、`observation`、`context`、`speech`、`diag`、`character`、`settings`、`plugins`；`views.py` 是 `api/` 和 `daemon/` 共用的视图与字段检查；`integration.py` 是外部 agent 接入的 `/integration/*` 路由；`play.py` 是 `/play/*` 路由；`scene.py` 是 `/scene/*` 路由 |
-| `daemon/` | `main.py`（参数、启动顺序、服务循环）；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin：`announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；共用常量 `constants.py` |
-| `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
+| `api/` | HTTP `Handler`（`api/handler.py`：`parse_request` 的关卡、`_dispatch` 把请求交给 `route_registry.py` 里这条路由的 owner）；按 URL 前缀分开的 mixin 和路由模块，例如 `hooks`、`sessions`、`memory`、`episodes`、`observation`、`context`、`speech`、`diag`、`character`、`settings`、`plugins`、`inbox`、`stack`、`voice_models`；`views.py` 是 `api/` 和 `daemon/` 共用的视图与字段检查；`integration.py` 是外部 agent 接入的 `/integration/*` 路由；`play.py` 是 `/play/*` 路由；`scene.py` 是 `/scene/*` 路由 |
+| `daemon/` | `main.py`（参数、启动顺序、服务循环）；`agentd_server.py` 的 `AgentdServer` 和 `StateView`；按关注点分开的 mixin，例如 `announce`、`turns`、`speech_control`、`context`、`switches`、`ingest`、`character_switch`、`rituals_glue`、`memory_sync`、`tracing`、`diagnostics`、`lifecycle`；桌面的未读与最近消息（`inbox`）和卡片栈（`stack_view`）；`agentd-error.jsonl` 的写入（`error_record`）；共用常量 `constants.py` |
+| `infra/` | SQLite 存储、表结构与重置策略（`store`）、0600 令牌文件（`tokens`）、系统凭据存放（`secrets`）、状态路径（`paths`）、按需启动外置服务（`service_ensure`）、提示里的本地时间（`localtime`）、平台差异（`platform/`） |
 | `sessions/` | 事件归一化、会话登记、审批与危险判定（`approvals`、`danger`）、自有会话与派活（`own`、`dispatch`、`tasks`）、会话摘要、harness 账本与日报 |
 | `observation/` | 注意力时间线与黑名单、截图与看图（`capture`）、隐私与授权（`privacy`）、现场判断与用户状态、桌面时间线（`timeline`）、桌面呈现、空间行为与朝向 |
 | `personal/` | 事实记忆、个人时段、聊天记录与对话、提醒、定时任务、点按仪式、工作记忆 |
@@ -28,6 +28,8 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 | `plugins/` | 用户自己的声明式插件：`plugin.json` 检查与 agentd 由它推出的字段（`manifest`）、已装的插件包及其开关、设置和导入暂存（`store`）、把一个动作当作她的一句来跑（`actions`）；路由在 `api/plugins.py`。内置插件的开关在 `infra/plugins.py` |
 | `models/` | ChatGPT 登录（`model_auth`）、模型设置（`model_backends`）、用量与费用（`usage`）、能力快照（`capabilities`） |
 | `motion/` | 动作目录、生成与导入（含 ZIP 导入）、动作设置和 `/motion*` 路由 |
+| `mocap/` | 视频动捕：服务客户端、片段存放与捕捉编排（`service`）、本机组件 `service.mocap` 的启停（`installed`）、设置和 `/mocap/*` 路由，见[视频动捕服务](characters.md#视频动捕服务可选扩展) |
+| `live/` | 用户发起的桌面或窗口实时协作：会话（`session`）、实时模型连接（`realtime`、`provider`）、请求分派（`router`）和 `/live/*` 路由；普通对话和后台观察不经这里 |
 | `traces/` | T1 trace 格式校验（`trace_format`）和存储（`trace_store`）；外壳经 `POST /trace/events` 送来的事件一批最多 200 条（`trace_store.BATCH_MAX`），超过时整批回 413 `{"error": "too_many"}`，一条也不存 |
 | `play/` | 用户和角色一起玩的小游戏：21 点规则、对局状态机和她的出牌（`blackjack`），纯逻辑；当前唯一一局对局，只在内存里（`table`），`card_game` 插件开着时由 `api/play.py` 在 `/play/blackjack` 上提供 |
 | `tool_gateway/` | 工具网关，见[工具网关](tool-gateway.md) |
@@ -38,7 +40,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 
 ### 根目录文件
 
-根目录有 11 个 `.py` 文件，每个都有包外的东西按路径或顶层模块名找它：
+根目录有 12 个 `.py` 文件，每个都有包外的东西按路径或顶层模块名找它：
 
 - `server.py`：入口；`app/Resources/agentd_launcher.py` 按路径启动它。
 - `codex_hook_forward.py`：hook 转发器；`tools/install_hooks.py` 写进用户 Claude Code 设置的命令按路径调它。
@@ -46,6 +48,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - `route_registry.py`：HTTP 路由登记；`protocol/tools/gen_routes.py` 导入它，生成 `protocol/ui-bridge/routes.json` 和网页的 `agentd-routes.generated.ts`。
 - `control_panel.py`：对话与自有会话的控制面板路由（`/conversations*`、`PUT/DELETE /sessions/<id>`）。
 - `character_tool.py`、`motion_tool.py`、`outfit_tool.py`：外壳按脚本路径运行的角色包、动作和外观工具。发行版 Python 带 `-I`，这些脚本自己把所在目录加进 `sys.path`。
+- `model_tool.py`：把用户自己的 3D 模型转成角色包；外壳的导入按脚本路径运行它，再用 `character_tool install --model` 装进角色库。
 - `character_library.py`、`resource_store.py`：角色库的校验与发布、写时复制；`characters/` 的构建脚本按顶层模块导入它们。
 - `fsutil.py`：整文件原子替换。
 

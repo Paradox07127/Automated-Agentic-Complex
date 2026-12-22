@@ -21,7 +21,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 |---|---|---|---|---|---|
 | Claude PermissionRequest（own 会话的 http hook，或用户装的审批 hook） | `api/hooks.py` `/hook/claude` → `broker.open` | `POLICY.card` | `card` | broker 卡片 | `approval.*` |
 | Codex 命令 / 文件改动审批 | `own.py` `ask` → `broker.open` | `POLICY.card` | `card` | broker 卡片 | `approval.*`、`tool.verdict` |
-| 派活（dispatch） | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | `POLICY.window("dispatch")`；提示词不判危险 | `card` | broker 卡片 | `dispatch.*` |
+| 派活（dispatch） | `sessions/dispatch.py` → `broker.open(kind="dispatch")` | 直接读 `policy.WINDOWS["dispatch"]`；提示词不判危险 | `card` | broker 卡片 | `dispatch.*` |
 | Codex 的 `desktop_act` 审批表单（own 会话） | `own.py` 的 `mcpServer/elicitation/request` | `POLICY.desktop_elicitation` | `native_panel`, `card` | Companion 报告电脑操作已开启时直接接受、由 Companion 把关；否则 broker 卡片 | `tool.verdict` |
 | 角色的 `desktop_*` | `integration.py` 的原生处理 → `tools.desktop.call` | `POLICY.desktop("character", name)` | `none`, `native_panel` | Companion 执行端 | `tool.verdict`、`desktop.lease_*`；`desktop_act` / `desktop_task` 进账本 |
 | 角色的 `schedule_update`（启用、停用、修改、删除、立即运行计划任务） | `orchestration.py` `OrchestrationTurn._schedule_update` → `interactions.approve(single_only=True)` | 无；每次调用都发卡，不给「本对话都允许」 | `card` | 逐次审批收件箱 | 收件箱条目 |
@@ -55,7 +55,7 @@ agentd 给模型的每个工具调用，由 `agent/agentd/tool_gateway/` 决定�
 | `IDLE_RELEASE` | 120 | s | `desktop.py` | 对话最后一个 run 结束后，角色租约保留的时间 |
 | `ACQUIRE_WAIT` | 3 | s | `desktop.py` | 新租约等仍在进行的释放的上限 |
 
-`WINDOWS` 由 `POLICY.window(name)` 读取；`native_snapshot_ttl` 是 [computer-control.ts](../../app/electron/src/common/computer-control.ts) 的常量，由 Companion 的 `ControlSnapshots` 执行。动作没有次数和时长上限。
+调用方直接读 `policy.WINDOWS`；`native_snapshot_ttl` 是 [computer-control.ts](../../app/electron/src/common/computer-control.ts) 的常量，由 Companion 的 `ControlSnapshots` 执行。动作没有次数和时长上限。
 
 ## 撤销
 
@@ -140,7 +140,7 @@ own 会话的原生会话 id 就是它的 session id。每个回合结束时以 
 2. 会话要指定目标应用的 bundle ID（Windows 上是 exe 名；不分大小写，也可以写用户看到的应用名）或 PID；多窗口时还要 `window_id`。`desktop_status(target)` 只列这个应用的窗口号与几何，不带标题；应用和标题都与另一个窗口相同的标 `same_title`，对这种窗口动手会被拒绝（`target_ambiguous`，写明另一个窗口号），让她先问用户：只有在这个对话里用户再说一句话之后、观察时写明了 `window_id` 的动作才放行（同一轮里重试或先调 `desktop_status` 都不算；拿不到用户说话的会话，如 own 会话，到释放前一直拒），她的任务已经在操作的窗口除外；回答里的应用是它自己的标识，`app_names` 另给 exe 名和显示名，供 agentd 核对它请求的名字；排除名单对应用的标识、exe 名和显示名都查；它还报告 `enabled`（能否动手）、`reading`（能否观察）、系统的辅助功能与屏幕录制授权和本会话是否被停止。
 3. 系统权限（辅助功能、屏幕录制）由系统授予，绕不过；缺辅助功能时返回 `ax_permission_required`，并说明去系统设置哪里允许。执行端不自己弹系统授权。
 4. 观察返回快照号和带行号的控件文字树；动作必须指向本会话一张未过期的快照，窗口没换、坐标动作时窗口没移动；动作返回稳定后的窗口和新快照，再用明确的预期值或标题验证，按文字比较（开关的 1、0 也是）；快照带文字读法时，验证结果还带回读到的 `value` 和 `title`（已脱敏）。`effect` 为 `confirmed`：助手读回了设的值或选区，或者动作后稳定下来的窗口相对动作前那张快照有差异；两样都没有才是 `unverifiable`，它只说明动作发出了，不能当作完成。
-5. 用户介入分两种。停止（顶栏「电脑操作进行中」的「停止」，即 `computerUse.stop`）立即中止手上的动作或它的等稳定，被停止的会话在 agentd 释放它或这个对话里用户下一句话开始之前观察和动作都返回 `stopped`，整个任务作废；这个提示从任务的第一个动作起一直在，到这一轮结束、会话被释放或停止为止；`desktop_cancel` 中止该会话手上的动作。接手：打开了「电脑操作」时，执行端从会话第一次读窗口起监听用户的按键、点击和滚动（只开「屏幕识读」的会话在 agentd 的读带 `watch_input` 时也监听，用于 `desktop_wait_user`；会话释放后没有会话要监听时关），用户一动，手上的动作立即中止（`user_paused`），旧观察全部作废；下一个动作要在用户静止 `USER_QUIET_MS`（800 ms）之后，否则仍是 `user_paused`；用户在两次动作之间动的，该会话的下一个动作（即使先重新观察过）也返回一次 `user_paused`，不会漏掉；还没有会话动过手时的输入同样算数：动作所用的快照读取之后用户动过，或离用户上次动不到 `USER_QUIET_MS`，会话的第一个动作也返回 `user_paused`。agentd 收到 `user_paused` 不把它当失败交给模型，而是按动作前那张快照的读法（`include_text`、`include_image`）把窗口重读一遍，连同 `user_acted: true` 作为这次 `desktop_act` 的结果，由模型对照目标决定继续还是问用户。指引框过这个动作的位置时，动作没做成（出错、被拒、`user_acted`）指引就在动作返回时结束这处指引（`Guide.after_act(ran=False)`），她派去「按」的浮游单位当即被叫回，不演完这一下。系统指针不动；需要前台的动作先把目标窗口带到最前（见下表）。
+5. 用户介入分两种。停止（顶栏「电脑操作进行中」的「停止」，即 `computerUse.stop`）立即中止手上的动作或它的等稳定，被停止的会话在 agentd 释放它或这个对话里用户下一句话开始之前观察和动作都返回 `stopped`，整个任务作废；这个提示从任务的第一个动作起一直在，到这一轮结束、会话被释放或停止为止；`desktop_cancel` 中止该会话手上的动作。接手：打开了「电脑操作」时，执行端从会话第一次读窗口起监听用户的按键、点击和滚动（只开「屏幕识读」的会话在 agentd 的读带 `watch_input` 时也监听，用于 `desktop_wait_user`；会话释放后没有会话要监听时关），用户一动，手上的动作立即中止（`user_paused`），旧观察全部作废；下一个动作要在用户静止 `USER_QUIET_MS` 之后（鼠标移动后 180 ms、按键后 600 ms、点击或滚动后 800 ms；几次输入取最晚的截止，后来的移动不缩短点击的等待），否则仍是 `user_paused`；用户在两次动作之间动的，该会话的下一个动作（即使先重新观察过）也返回一次 `user_paused`，不会漏掉；还没有会话动过手时的输入同样算数：动作所用的快照读取之后用户动过，或离用户上次动不到 `USER_QUIET_MS`，会话的第一个动作也返回 `user_paused`。agentd 收到 `user_paused` 不把它当失败交给模型，而是按动作前那张快照的读法（`include_text`、`include_image`）把窗口重读一遍，连同 `user_acted: true` 作为这次 `desktop_act` 的结果，由模型对照目标决定继续还是问用户。指引框过这个动作的位置时，动作没做成（出错、被拒、`user_acted`）指引就在动作返回时结束这处指引（`Guide.after_act(ran=False)`），她派去「按」的浮游单位当即被叫回，不演完这一下。系统指针不动；需要前台的动作先把目标窗口带到最前（见下表）。
 
 `read_only` 会话没有 `desktop_act`；要用 `workspace_write` 会话。`type` 与 `set_value` 都替换整个值，不追加按键。不碰剪贴板，不做文件操作。动作（`control.act` 的 `action`，两端同名同参数；表里「前台」指动作前助手激活目标应用、只提起目标窗口，确认它成了最前应用的主窗口才发，提不上来返回 `foreground_required`；「指针」指是否移动用户的系统指针）：
 

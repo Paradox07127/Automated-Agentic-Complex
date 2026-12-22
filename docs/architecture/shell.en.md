@@ -7,7 +7,7 @@
 ## What the shell does
 
 - Pages are served over the custom scheme `agentic-complex-ui://app/`; the CSP is in `src/common/ui.ts`. The main window loads `main.html` and the desktop panels load `stack.html`. When the page files are missing, the main window shows the 界面文件缺失 (UI files missing) page and the tray keeps working.
-- The tray menu lists the state of each child process; the row texts are in [release components §4](../components.en.md#3-missing-components).
+- The tray menu lists the state of each child process; the row texts are in [release components §3](../components.en.md#3-missing-components).
 - `window.agenticComplex` in a page sends each op to the main process over IPC. The main process checks the surface and op name against `protocol/ui-bridge/ops.json` and hands the op to its handler in `src/main/ops/`. An op the surface may not use answers `op_not_allowed`; an op without a handler answers `not_implemented`.
 
 ## Source layout
@@ -148,6 +148,7 @@ The shell registers these hot keys with Electron's `globalShortcut` once the des
 | `hotkey_click_through` | `control+option+p` | Temporary click-through for everything |
 | `hotkey_radial_menu` | `control+option+r` | Open or close the command ring |
 | `hotkey_selection` | `control+option+s` | Read the selected text and send it with quick input |
+| `hotkey_talk` | empty | Tap to talk: one press starts, another sends (registered only while push to talk is available) |
 | `voice_hotkey` | macOS `right_option`, Windows `right_control` | Push to talk (registered through the helper) |
 
 An empty value registers nothing. Names that fail to register (taken by another program, or not a hot key) are marked on the settings page. With `--no-attention` none is registered.
@@ -172,18 +173,18 @@ An empty value registers nothing. Names that fail to register (taken by another 
 
 ## External services
 
-TTS (`tts`), the motion generation service Kimodo (`motion`) and the OpenAI-compatible model API (`llm`) run outside the agent. Each service is described by `services.<id>` in config.json, which the Features and AI Engine groups in Settings edit.
+TTS (`tts` the lip sync interface, `tts_api` the GPT-SoVITS interface, `tts_openai` the OpenAI-compatible interface, `tts_breeze` the Breeze service), the motion generation service ARDY/Kimodo (`motion`), the video motion capture service (`mocap`) and the OpenAI-compatible model API (`llm`) run outside the agent. Each service is described by `services.<id>` in config.json, which the Features and AI Engine groups in Settings edit.
 
 - Fields: `mode`, `url`, `ssh_host`, `start_script`, `command` (an argv array), `cwd`. A missing field takes its default; an unknown field or a field of the wrong type makes config.json fail validation (`serviceRecord` in `src/common/config.ts`).
-- `mode` picks one of four ways to connect: `off` disables the service; `url` connects straight to `url` and the shell starts no process; `ssh` forwards the port of `url` over SSH; `local` has the shell run `command` on this machine.
+- `mode` picks one of five ways to connect: `off` disables the service; `app`, for `mocap` only and its default, has agentd run the installed component `service.mocap` (see [Video motion capture service](characters.en.md#video-motion-capture-service-optional-add-on)); `url` connects straight to `url` and the shell starts no process; `ssh` forwards the port of `url` over SSH; `local` has the shell run `command` on this machine.
 - Validation: `url` is an http, https, ws or wss address. Under `ssh` and `local`, `url` must be a loopback address with a port. Under `ssh`, `ssh_host` must not be empty, start with `-`, or hold whitespace or control characters. Under `local`, `command` must not be empty. For `llm` over http, only a loopback address is allowed; another host needs https.
 - Process management (`ServiceSupervisor` in `src/main/services/supervisor.ts`, one per service): under `ssh`, the shell runs `app/Resources/parent_watch.py` with runtime.python, which starts `ssh -N -L 127.0.0.1:<port>:127.0.0.1:<port> <host>`; under `local`, it runs `command` in `cwd`, and the service counts as running once its port listens. The process exits with the shell.
 - When the port is taken: under `ssh`, if every holder is this user's ssh, the shell reuses it, the state is `external`, and it checks again after 60 s; otherwise the state is 端口 <port> 被占用 (port in use). Under `local`, the state is always 端口 <port> 被占用. A missing `cwd` gives the state 工作目录不存在 <cwd> (working directory missing).
 - After a crash it restarts with agentd's backoff. Stopping sends SIGTERM, then SIGKILL after 4 s.
-- The output of all three services goes to `logs/services.log`.
+- The output of every service goes to `logs/services.log`.
 - Remote script: under `ssh` with a non-empty `start_script`, both the shell and agentd call `ssh -o BatchMode=yes -o ConnectTimeout=5 -- <host> <script> ensure|stop|status`. `ensure` answers `ready <seconds>` or `fail <reason>` on its first line; `stop` answers `stopped` or `fail <reason>`; `status` answers `running …` or `stopped`.
 - When a save of an `ssh` record changes `start_script` or `ssh_host`, the shell first asks for confirmation, naming the host the script will run on.
-- Bridge ops (`protocol/ui-bridge/ops.json`, implemented in `src/main/ops/services.ts`): `services.read` reads the three records in config.json; `services.save` stores one record and restarts that service and agentd; `services.start`, `services.stop` and `services.restart` control one service, and under `ssh` with a script they also run the remote `ensure` or `stop`. `services` in `app.runtime` reports each service's state.
+- Bridge ops (`protocol/ui-bridge/ops.json`, implemented in `src/main/ops/services.ts`): `services.read` reads each record in config.json, a missing one at its default; `services.save` stores one record and restarts that service and agentd; `services.start`, `services.stop` and `services.restart` control one service, and under `ssh` with a script they also run the remote `ensure` or `stop`. `services` in `app.runtime` reports each service's state.
 - agentd arguments: `--<id>-url` when the service is not `off`; under `ssh`, always `--<id>-ssh-host`, and with a `start_script` also `--<id>-ensure-host` and `--<id>-ensure-script` (C9).
 
 ## Single instance and page guard

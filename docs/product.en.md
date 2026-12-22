@@ -126,7 +126,7 @@ The **Character** page (`角色`, `⌘4` / `Ctrl+4`) shows a top head strip for 
 - **Overview & Character Management**: view profile details, outfit, and package size; open **角色管理 (Manage)** to import, export, multi-select, and batch-uninstall character packages. Exports exclude locally imported appearances and voice overrides; uninstalling keeps memories and state by default unless you opt to delete them.
 - **Appearance (`外观`)**: switch built-in outfits, import EFMI appearance mods, and toggle individual parts and colors live.
 - **Motion (`动作`)**: browse, preview in live 3D (when the renderer is connected), and toggle character motions and expressions.
-  - **Import**: import VMD, BVH, glTF, GLB, VRMA, FBX, and motion ZIP archives (or drag VMD/ZIP files onto the desktop character). See [Importing external motion](guides/motion-import.en.md).
+  - **Import**: import VMD, BVH, glTF, GLB, VRMA, FBX, and motion ZIP archives (or drag a `.vmd` onto the desktop character for the Dance library, or a `.bvh` / `.vrma` to import it as a character motion). See [Importing external motion](guides/motion-import.en.md).
   - **Generate** (requires **Motion Generation** plug-in): test text-to-motion synthesis live.
   - **Chain**: inspect and edit motion orchestration chains.
 - **Voice (`语音`)**: play her fixed lines or any line you type; on the **Voice Style** (`声线`) tab, check voice binding status, import or replace standalone voice packs, and adjust per-character loudness compensation.
@@ -200,7 +200,7 @@ All global shortcuts can be customized under **Settings › Shortcuts**:
 | `⌃⌥S` | `Ctrl+Alt+S` | Send selected text (or clipboard) into quick input |
 | `⌃⌥P` | `Ctrl+Alt+P` | Temporarily toggle click-through on character & overlays |
 | `⌃⌥R` | `Ctrl+Alt+R` | Open or close the character radial menu |
-| `⌘0`–`⌘4` / `⌘,` | `Ctrl+0`–`Ctrl+4` / `Ctrl+,` | Switch main window pages / open Settings |
+| `⌘0`–`⌘6` / `⌘,` | `Ctrl+0`–`Ctrl+6` / `Ctrl+,` | Switch main window pages / open Settings |
 | `⌘K` / `Q` `E` / `Esc` | `Ctrl+K` / `Q` `E` / `Esc` | Search / switch page tabs / return Home |
 
 ---

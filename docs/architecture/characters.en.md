@@ -35,8 +35,10 @@ python3 packaging/native_bundle.py verify NEW_DIRECTORY --deny-external-reads
 
 | File | Contents |
 |---|---|
-| `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (4-step autoregressive diffusion) and also supports `--backend kimodo` |
-| `backend_ardy.py` | Loading and generation for ARDY with a Qwen3-8B text encoder (`--text-encoder torch`, `mlx` or `llama`) |
+| `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (4-step autoregressive diffusion) and also supports `--backend kimodo` and `--backend both` |
+| `backend_ardy.py` | Loading and generation for ARDY with a text encoder (`--text-encoder torch`, `llama` or `adapter`; the first two use Qwen3-8B) |
+| `backend_both.py` | `--backend both`: ARDY and Kimodo in one service sharing ARDY's text encoder; acts done on the spot and several acts in a row come from Kimodo, a single act that goes somewhere and routes from ARDY |
+| `text_encoder_llama.py` | The Qwen3-8B GGUF text encoder on llama.cpp's `llama-server` (Vulkan on Windows, Metal on macOS), used by `server.py --text-encoder llama` |
 | `text_encoder_adapter.py` | Qwen3-Embedding-0.6B + kimodo-qwen3-0.6b adapter text encoder (torch), run in-process by `server.py --text-encoder adapter` |
 | `text_encoder_mlx.py` | What the text encoders share: the embedding cache, load on demand with idle release, and the MLX translation of Chinese motion descriptions into English on Apple Silicon |
 | `backend_kimodo.py` | Loading and generation for Kimodo and the Qwen3-8B text encoder |

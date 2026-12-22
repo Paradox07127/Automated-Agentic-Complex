@@ -23,6 +23,7 @@ This directory holds public, current-state documentation organized into end-user
 - [Web UI](architecture/web-ui.en.md): React frontend layout, visual guidelines, URL demo states, fake bridge, and automated checks.
 - [Tool gateway and authorization](architecture/tool-gateway.en.md): approval policies, computer-use execution rules, leases, and revocation.
 - [Character packages, motion generation & mocap](architecture/characters.en.md): character package tooling, native bundle format, text-to-motion generation service, and video motion capture service.
+- [External motion generation service](architecture/motion-provider.en.md): the SOMA-30 HTTP motion generation service contract, the constraint format, and character motion calibration.
 - [Speech synthesis service](architecture/voice.en.md): external GPT-SoVITS service endpoints, voice-pack format, lip-sync cues, and cancellation, plus the default local Breeze engine.
 
 ## Development

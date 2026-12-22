@@ -16,8 +16,8 @@ A new module goes into the domain package it belongs to; the root holds only fil
 
 | Package | Contents |
 |---|---|
-| `api/` | The HTTP `Handler` (`api/handler.py`: the `parse_request` checks, and `_dispatch`, which hands a request to the owner of its route in `route_registry.py`); mixins split by URL prefix: `hooks`, `sessions`, `memory`, `episodes`, `observation`, `context`, `speech`, `diag`, `character`, `settings`, `plugins`; `views.py` holds the views and field checks shared by `api/` and `daemon/`; `integration.py` holds the `/integration/*` routes for outside agents; `play.py` the `/play/*` routes; `scene.py` the `/scene/*` routes |
-| `daemon/` | `main.py` (arguments, startup order, serve loop); `AgentdServer` and `StateView` in `agentd_server.py`; mixins split by concern: `announce`, `turns`, `speech_control`, `context`, `switches`, `ingest`, `character_switch`, `rituals_glue`, `memory_sync`, `tracing`, `diagnostics`, `lifecycle`; shared constants in `constants.py` |
+| `api/` | The HTTP `Handler` (`api/handler.py`: the `parse_request` checks, and `_dispatch`, which hands a request to the owner of its route in `route_registry.py`); mixins and route modules split by URL prefix, for example `hooks`, `sessions`, `memory`, `episodes`, `observation`, `context`, `speech`, `diag`, `character`, `settings`, `plugins`, `inbox`, `stack`, `voice_models`; `views.py` holds the views and field checks shared by `api/` and `daemon/`; `integration.py` holds the `/integration/*` routes for outside agents; `play.py` the `/play/*` routes; `scene.py` the `/scene/*` routes |
+| `daemon/` | `main.py` (arguments, startup order, serve loop); `AgentdServer` and `StateView` in `agentd_server.py`; mixins split by concern, for example `announce`, `turns`, `speech_control`, `context`, `switches`, `ingest`, `character_switch`, `rituals_glue`, `memory_sync`, `tracing`, `diagnostics`, `lifecycle`; the desktop's unread and recent messages (`inbox`) and card stack (`stack_view`); the writer of `agentd-error.jsonl` (`error_record`); shared constants in `constants.py` |
 | `infra/` | SQLite storage, schemas and reset policy (`store`), private IPC token files (`tokens`), OS credential storage (`secrets`), state paths (`paths`), on-demand start of external services (`service_ensure`), local time in prompts (`localtime`), platform differences (`platform/`) |
 | `sessions/` | Event normalization, the session registry, approvals and danger rules (`approvals`, `danger`), own sessions and dispatch (`own`, `dispatch`, `tasks`), session digests, the harness ledger and day summaries |
 | `observation/` | The attention timeline and blacklist, capture and image description (`capture`), privacy and consent (`privacy`), activity judgement and user state, the one in-memory snapshot of the user's presence and the character's stage (`user_now`), the desktop timeline (`timeline`), desktop presence, spatial behavior and facing |
@@ -28,6 +28,8 @@ A new module goes into the domain package it belongs to; the root holds only fil
 | `plugins/` | The user's own declarative plug-ins: `plugin.json` checks and what agentd derives from them (`manifest`), the installed packages, their switches and settings and the import staging (`store`), an action run as one line of hers (`actions`); the routes are in `api/plugins.py`. The built-in plug-in switches are `infra/plugins.py` |
 | `models/` | ChatGPT sign-in (`model_auth`), model settings (`model_backends`), usage and cost (`usage`), the capability snapshot (`capabilities`) |
 | `motion/` | Motion catalog, generation and import (including ZIP import), motion settings, the `/motion*` routes, and the clip chooser (`chooser.py`) |
+| `mocap/` | Video motion capture: the service client, clip store and capture orchestration (`service`), starting and stopping the local component `service.mocap` (`installed`), settings and the `/mocap/*` routes; see [Video motion capture service](characters.en.md#video-motion-capture-service-optional-add-on) |
+| `live/` | Desktop or window collaboration the user starts: the session (`session`), the realtime model connection (`realtime`, `provider`), request dispatch (`router`) and the `/live/*` routes; ordinary chat and background observation never pass through it |
 | `traces/` | T1 trace format checks (`trace_format`) and storage (`trace_store`); a `POST /trace/events` batch from the shell holds at most 200 events (`trace_store.BATCH_MAX`), and a larger one gets 413 `{"error": "too_many"}` with none of its events stored |
 | `play/` | Games the user plays with the character: twenty-one rules, the game state machine and her play (`blackjack`), pure logic; the one game in progress, in memory only (`table`), which `api/play.py` serves on `/play/blackjack` while the `card_game` plug-in is on |
 | `tool_gateway/` | The tool gateway; see the [tool gateway](tool-gateway.en.md) |
@@ -38,7 +40,7 @@ A new module goes into the domain package it belongs to; the root holds only fil
 
 ### Root files
 
-The root has 11 `.py` files; something outside the package finds each one by path or by top-level module name:
+The root has 12 `.py` files; something outside the package finds each one by path or by top-level module name:
 
 - `server.py`: the entry point; `app/Resources/agentd_launcher.py` starts it by path.
 - `codex_hook_forward.py`: the hook forwarder; the command `tools/install_hooks.py` writes into the user's Claude Code settings calls it by path.
@@ -46,6 +48,7 @@ The root has 11 `.py` files; something outside the package finds each one by pat
 - `route_registry.py`: the HTTP route registry; `protocol/tools/gen_routes.py` imports it to generate `protocol/ui-bridge/routes.json` and the web UI's `agentd-routes.generated.ts`.
 - `control_panel.py`: control-panel routes for conversations and own sessions (`/conversations*`, `PUT/DELETE /sessions/<id>`).
 - `character_tool.py`, `motion_tool.py`, `outfit_tool.py`: the character package, motion and outfit tools that the shell runs by script path. The release Python runs with `-I`, so these scripts add their own directory to `sys.path`.
+- `model_tool.py`: turns the user's own 3D model into a character package; the shell's import runs it by script path and installs the result with `character_tool install --model`.
 - `character_library.py`, `resource_store.py`: character library checks and publishing, copy-on-write; the build scripts in `characters/` import them as top-level modules.
 - `fsutil.py`: atomic whole-file replacement.
 

@@ -102,7 +102,7 @@ Each row is one event of a turn: `kind` such as `input.received`, `tool.started`
 
 - `permission_denied`: the system has not granted a permission; the `message` names it. **Settings › Privacy & Data › 系统权限** shows each one; grant it in the system settings as the row says.
 - `helper_exit`, `helper_protocol_mismatch`: read `helper.log`; the latter means the helper and the app are different versions, so reinstall the app.
-- When screen awareness reads no window, look for `blacklist_unreadable` in `agentd-error.jsonl`: while the exclusion list cannot be read every window is hidden. Save the list again under **Settings › Privacy & Data › 排除名单与允许名单**.
+- When screen awareness reads no window, look for `blacklist_unreadable` in `agentd-error.jsonl`: while the exclusion list cannot be read every window is hidden. Save the list again under **Features › Screen Awareness** (Excluded Apps and Sites).
 
 ### Pages and the shell
 

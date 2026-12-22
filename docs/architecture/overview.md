@@ -19,7 +19,7 @@
 | `mocap/` | 视频动捕服务（默认关闭；代码随 app 打包，运行环境和模型是可下载组件 `service.mocap`）：实时屏幕/窗口跟跳与视频动作、手部和表情捕捉的 HTTP 服务，见[角色包工具与动作生成](characters.md#视频动捕服务可选扩展) |
 | `voice/` | TTS 服务代码（`tts-service/`，部署在 TTS 主机上），见[语音合成服务](voice.md)和[部署语音服务](../guides/tts-deploy.md) |
 | `protocol/` | 组件之间的接口：进程协议 C1、C2、C3、C6、C8、C9、C12，共享文件 C10，组件清单 C11，`ui-bridge`（应用宿主 ↔ 网页），以及角色库的文件格式；目录内含登记表、校验器与测试夹具 |
-| `tools/` | `dev/`（开发控制台）、`qa/`（门禁、路径检查）、`release/`（发行、打包、开发部署、门禁回执）、`platform/`（GPU 锁、签名）、`acp/`（ACP 智能体安装），命令见 [development.md](../development.md) |
+| `tools/` | `dev/`（开发控制台）、`qa/`（门禁、路径检查）、`release/`（发行、打包、开发部署、门禁回执）、`platform/`（GPU 锁、签名），命令见 [development.md](../development.md) |
 | `docs/` | 本目录：现行架构、开发和设计文档 |
 | `private` | 本机内容，不在公开仓库 |
 
