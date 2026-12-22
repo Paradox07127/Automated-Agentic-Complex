@@ -31,6 +31,6 @@ related: menu-icon, click-through, avatar-missing
 
 想把她也录进去，关掉这个开关。Mac 上也可以录的时候按 {key:hk_hide} 叫她出来，她会留着。
 
-有全屏的应用时，她让到后面，不算隐藏，退出全屏就能看见。
+前面有全屏的应用时，她不会藏起来，只是安静下来，见[和窗口互动](../look/window-play.md)。不想看到她，就按 {key:hk_hide}。
 
 找不到她时，看[角色不显示](../trouble/avatar-missing.md)。
