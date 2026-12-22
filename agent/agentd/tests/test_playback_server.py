@@ -1,5 +1,6 @@
 """Playback receipts in the server: POST /speech/playback, and an interrupted line keeps only what was heard."""
 from pathlib import Path
+import random
 import sys
 import unittest
 
@@ -10,10 +11,12 @@ from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
-from test_history_server import REPLY, SHOWN, HistoryServerCase  # noqa: E402
-from test_server import ScriptedMouth  # noqa: E402
+from test_history_server import REPLY, HistoryServerCase, history_rows  # noqa: E402
+from test_server import Script, ScriptedMouth  # noqa: E402
 import test_speech  # noqa: E402
-from test_turn import relay_for, wait_for  # noqa: E402
+from test_turn import GatedEngine, GatedMouth, relay_for, wait_for  # noqa: E402
+from voice.reasons_generated import CONNECTION_LOST  # noqa: E402
+from voice.speech import PLAYING, SpeechRelay  # noqa: E402
 
 HALF = 44800  # FakeTTS sends two segments of 44800 samples
 
@@ -40,41 +43,270 @@ class PlaybackCase(HistoryServerCase):
         return self.tts.bodies[-1][1]["speech_id"]
 
 
+# Three seeds of lines that once kept less than was heard, or a piece out of the middle of it, replay first.
+HEARD_SEEDS = (287, 1211, 2676, *range(45))
+HEARD_STEPS = 60  # moves of each line at most before it is ended
+WORDS = "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉"
+CUTS = ("barge_in", "receipt_first", "stop", "new_input")
+
+
+class HeardRun:
+    """One random line of seed: the model writes 1-3 clauses a step at a time (GatedMouth), the voice synthesizes each
+    a chunk at a time and may fail one before its audio (GatedEngine), and a renderer plays the clauses in order a
+    character at a time, sending receipts that arrive at once, later in any order, or, in a lossy run, never; there the
+    renderer may also go away. The user cuts in once at most: talking over her (the cut first or the renderer's
+    receipt first), the stop, or new input. log: each move, for replay."""
+
+    def __init__(self, case, seed):
+        self.case, self.server, self.seed, self.rng = case, case.server, seed, random.Random(seed)
+        self.lossy = self.rng.random() < 0.3
+        self.engine = GatedEngine()
+        case.addCleanup(self.engine.close)
+        self.relay = SpeechRelay(None, 1, "voice_a", "zh", clock=lambda: 100.0, engine=lambda _: self.engine)
+        self.relay.on_event = self.server.on_speech_event
+        self.relay.generation = self.server.turn_generation
+        self.server.speech = self.relay
+        self.chunks = ["".join(self.rng.choice(WORDS) for _ in range(self.rng.randint(3, 6))) + "。"
+                       for _ in range(self.rng.randint(1, 3))]
+        self.log, self.held, self.lost = [f"lossy={self.lossy}", f"chunks={self.chunks}"], [], []
+        self.utterance, self.at, self.k, self.played = None, 0, None, []  # the clause playing, its characters played
+        self.cut = self.gone = False
+        self.last = {}  # speech_id -> the state of the last receipt of it that arrived
+        self.written = 0  # model steps given
+        self.heard = None  # what the user heard of the line once cut
+
+    def check(self):
+        mouth, case = self.server.mouth, self.case
+        mouth.gated, mouth.script.chunks = True, self.chunks
+        mouth.idle.clear()
+        self.user = f"第{self.seed}句话"
+        status, body = case.request("POST", "/say", {"text": self.user, "source": "text"})
+        case.assertEqual(status, 202, body)
+        self.line_id = body["line_id"]
+        self.settle()
+        # The step the user cuts in at, and in a lossy run the one the renderer goes away at; None for never.
+        cut_at = self.rng.randrange(HEARD_STEPS) if self.rng.random() < 0.85 else None
+        gone_at = self.rng.randrange(HEARD_STEPS) if self.lossy and self.rng.random() < 0.5 else None
+        for step in range(HEARD_STEPS):
+            moves = [("cut", self.cut_in)] if step == cut_at and not self.cut else \
+                [("renderer_gone", self.renderer_gone)] if step == gone_at and not self.cut else self.moves()
+            if not moves and cut_at is not None and not self.cut:
+                moves = [("cut", self.cut_in)]  # nothing else is left to happen first
+            if not moves:
+                break
+            name, move = self.rng.choice(moves)
+            self.log.append(name)
+            move()
+            self.settle()
+        self.end()
+        rows = [row for row in history_rows(self.server.history) if row["turn_id"] == self.line_id]
+        recorded = rows[0]["reply"] if rows and rows[0]["state"] in ("completed", "interrupted") else ""
+        window = [turn[1]["content"] for turn in self.server.mouth.history if turn[0]["content"] == self.user]
+        expected = self.expected(recorded)
+        where = f"seed {self.seed}: {self.log}"
+        case.assertEqual(recorded, expected, where)
+        case.assertEqual(window, [expected] if expected else [], where)
+        if rows and rows[0]["state"] == "interrupted":
+            case.assertEqual(rows[0]["raw_reply"], expected, where)
+
+    def expected(self, recorded):
+        whole = "".join(self.chunks)
+        if not self.cut:
+            return whole  # the rest is still to play
+        if not self.lost and not self.gone:
+            return self.heard
+        # A receipt lost or the renderer gone: no more than the user heard; except that the line stays as written
+        # while agentd still takes a clause as playing (the last receipt of it that arrived says so), or once the
+        # renderer was lost while it played one.
+        if recorded == whole and any(state in PLAYING + ("unknown",) for state in self.last.values()):
+            return whole
+        self.case.assertTrue(self.heard.startswith(recorded), f"seed {self.seed}: {self.log} {recorded!r}")
+        return recorded
+
+    # --- the moves
+
+    def moves(self):
+        moves = []
+        mouth = self.server.mouth
+        if not self.cut and self.live() and mouth.idle.is_set():
+            moves.append(("write", self.write))
+        stream = self.synthesizing()
+        if stream is not None:
+            moves.append(("synthesize", stream.step))
+            if stream.given == 0 and self.rng.random() < 0.1:
+                moves.append(("tts_fails", lambda: stream.step(fail=True)))
+        clauses = self.clauses()
+        if not self.cut and not self.gone and self.at < len(clauses):
+            clause = clauses[self.at]
+            got, total = self.audio(clause["speech_id"])
+            if self.k is None and got is not None:
+                moves.append(("start", self.start))
+            elif self.k is not None and self.k < len(clause["text"]) \
+                    and (total is not None or self.sample(clause, self.k + 1) <= got):
+                moves.append(("play", self.play))
+            elif self.k is not None and self.k == len(clause["text"]) and total is not None:
+                moves.append(("finish", self.finish))
+        if self.held and self.rng.random() < 0.3:
+            moves.append(("late", lambda: self.deliver(self.held.pop(self.rng.randrange(len(self.held))))))
+        return moves
+
+    def write(self):
+        self.written += 1
+        self.server.mouth.step()
+
+    def start(self):
+        clause = self.clauses()[self.at]
+        self.k = 0
+        self.send(clause["speech_id"], "started", 0)
+
+    def play(self):
+        clause = self.clauses()[self.at]
+        self.k += 1
+        if self.rng.random() < 0.5:
+            self.send(clause["speech_id"], self.rng.choice(("buffering", "resumed")), self.sample(clause, self.k))
+
+    def finish(self):
+        clause = self.clauses()[self.at]
+        total = self.audio(clause["speech_id"])[1]
+        # The end's sample is where the renderer's own clock stopped, which may fall short of the samples it was sent.
+        self.send(clause["speech_id"], "ended", self.rng.choice((total, self.rng.randint(total * 3 // 4, total))))
+        self.played.append(clause["text"])
+        self.at, self.k = self.at + 1, None
+
+    def playing(self):
+        """The clause the renderer plays now, None between clauses."""
+        return self.clauses()[self.at] if self.k is not None else None
+
+    def cut_in(self):
+        kind, clause = self.rng.choice(CUTS), self.playing()
+        self.log[-1] = f"cut:{kind}"
+        self.cut, self.heard = True, "".join(self.played) + (clause["text"][:self.k] if clause else "")
+        if self.utterance is None:
+            self.heard = "".join(self.chunks[:self.written])  # nothing voiced yet: what was shown of it
+        elif not self.live() and all(c["state"] in ("failed", "cancelled") or self.last.get(c["speech_id"]) == "ended"
+                                     for c in self.clauses()) and kind != "new_input":
+            # It ran its course before the cut, which cuts none of it, a clause the voice failed too. New input
+            # still settles it by its receipts, without that clause.
+            self.heard = "".join(self.chunks)
+        interrupted = None if clause is None or self.gone else \
+            (clause["speech_id"], "interrupted", self.sample(clause, self.k), "barge_in")
+        # Before new input's line, whose thread would race a receipt sent after it.
+        first = kind in ("receipt_first", "new_input")
+        if first and interrupted:
+            self.send(*interrupted)
+        if kind == "new_input":
+            self.server.mouth.gated, self.server.mouth.script.chunks = False, ["好的。"]
+            status, _ = self.case.request("POST", "/say", {"text": f"新的话{self.seed}", "source": "text"})
+        else:
+            reason = "client_cancel" if kind == "stop" else "barge_in"
+            status, _ = self.case.request("POST", "/turn/cancel", {"reason": reason})
+        self.case.assertEqual(status, 202, f"seed {self.seed}: {self.log}")
+        if not first and interrupted:
+            self.send(*interrupted)
+
+    def renderer_gone(self):
+        clause = self.playing()
+        if clause is not None:
+            self.send(clause["speech_id"], "interrupted", self.sample(clause, self.k), CONNECTION_LOST)
+        self.gone = True
+
+    def send(self, speech_id, state, sample, reason=None):
+        receipt = (speech_id, state, sample, reason)
+        fate = "lost" if self.lossy and self.rng.random() < 0.2 else "held" if self.rng.random() < 0.3 else "now"
+        self.log.append(f"{state}:{self.clause_index(speech_id)}@{sample}:{fate}")
+        if fate == "lost":
+            self.lost.append(receipt)
+        elif fate == "held":
+            self.held.append(receipt)
+        else:
+            self.deliver(receipt)
+
+    def deliver(self, receipt):
+        speech_id, state, sample, reason = receipt
+        status, answer = self.case.receipt(speech_id, state, sample, **({"reason": reason} if reason else {}))
+        self.case.assertEqual(status, 200, f"seed {self.seed}: {self.log}")
+        if answer["applied"]:
+            self.last[speech_id] = "unknown" if reason == CONNECTION_LOST else state
+
+    def end(self):
+        """The line runs out: the model writes to its end unless cut, then every receipt held back arrives."""
+        mouth = self.server.mouth
+        while not self.cut and self.live():
+            if mouth.idle.is_set():
+                self.log.append("write")
+                mouth.step()
+            self.settle()
+        self.rng.shuffle(self.held)
+        while self.held:
+            receipt = self.held.pop()
+            self.log.append(f"late:{receipt[1]}:{self.clause_index(receipt[0])}")
+            self.deliver(receipt)
+        self.case.assertTrue(wait_for(lambda: not self.server._live_lines, step=0.001))
+
+    # --- what the server and the relay are at
+
+    def live(self):
+        return any(getattr(cancel, "line_id", None) == self.line_id for cancel in tuple(self.server._live_lines))
+
+    def clauses(self):
+        voiced = self.server._voiced
+        if self.utterance is None and voiced is not None and voiced[0] == self.line_id:
+            self.utterance = voiced[1]
+        clauses = self.relay.utterance(self.utterance) if self.utterance is not None else ()
+        while self.k is None and self.at < len(clauses) and clauses[self.at]["state"] == "failed" \
+                and self.audio(clauses[self.at]["speech_id"])[0] is None:
+            self.at += 1  # nothing of it reached the renderer
+        return clauses
+
+    def clause_index(self, speech_id):
+        return next((c["clause_index"] for c in self.clauses() if c["speech_id"] == speech_id), "?")
+
+    def synthesizing(self):
+        """The stream of the clause being synthesized once it waits for its next step, else None."""
+        clause = next((c for c in self.clauses() if c["state"] is None), None)
+        stream = clause and self.engine.streams.get(clause["speech_id"])
+        return stream if stream is not None and stream.idle.is_set() else None
+
+    def settle(self):
+        """Until each thread of the line waits for the test: the model for its next step (unless cut, the line then
+        ends), the voice for its next chunk."""
+        def quiet():
+            if self.cut and self.server._live_lines or self.live() and not self.server.mouth.idle.is_set():
+                return False
+            clause = next((c for c in self.clauses() if c["state"] is None), None)
+            return clause is None or self.synthesizing() is not None
+        self.case.assertTrue(wait_for(quiet, step=0.001), f"seed {self.seed}: {self.log}")
+
+    def audio(self, speech_id):
+        """(samples the renderer got, total once synthesized) of a clause; (None, None) before its begin."""
+        got, total = None, None
+        for item in self.relay.lines.since(0):
+            line = item["data"]
+            if line["speech_id"] == speech_id:
+                got = (got or 0) + (line["samples"] if line["event"] == "audio" else 0)
+                total = line["total_samples"] if line["event"] == "complete" else total
+        return got, total
+
+    def sample(self, clause, k):
+        """The sample at which k characters of clause were played."""
+        got, total = self.audio(clause["speech_id"])
+        whole = total if total is not None else max(got or 0, SpeechRelay._estimated_samples(clause["text"]))
+        return round(k * whole / len(clause["text"]))
+
+
 class InterruptedLineTest(PlaybackCase):
-    def test_user_interrupt_keeps_the_heard_half(self):
-        speech_id = self.spoken_line()
-        self.receipt(speech_id, "started")
-        self.assertEqual(self.receipt(speech_id, "interrupted", HALF, reason="barge_in"),
-                         (200, {"applied": True, "why": None}))
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"], row["raw_reply"]), ("interrupted", SHOWN[:4], SHOWN[:4]))
-        self.line("下一句")
-        self.assertEqual(self.past(), ["你好", SHOWN[:4], "下一句"])
-
-    def test_push_to_talk_cancel_first_still_keeps_the_heard_half(self):
-        # The host cancels the turn before the renderer reports the cut, so the receipt arrives one generation late.
-        speech_id = self.spoken_line()
-        self.receipt(speech_id, "started")
-        self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "barge_in"})[0], 202)
-        self.assertEqual(self.receipt(speech_id, "interrupted", HALF, reason="barge_in"),
-                         (200, {"applied": True, "why": None}))
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("interrupted", SHOWN[:4]))
-
-    def test_interrupt_on_the_second_clause_keeps_the_first_and_the_heard_part(self):
-        self.fake.chunks = ["[intent:greet]你来了，管理员。", "今天测试都过了。"]
-        self.line("你好")
-        self.assertTrue(wait_for(lambda: not self.server._live_lines))
-        self.collect(self.relay, 2)
-        self.assertEqual([b["text"] for _, b in self.tts.bodies], ["你来了，管理员。", "今天测试都过了。"])
-        first, second = (b["speech_id"] for _, b in self.tts.bodies)
-        self.receipt(first, "started")
-        self.receipt(first, "ended", 2 * HALF)
-        self.receipt(second, "started")
-        self.assertEqual(self.receipt(second, "interrupted", HALF, reason="barge_in"),
-                         (200, {"applied": True, "why": None}))
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("interrupted", "你来了，管理员。今天测试"))
+    def test_after_any_cut_the_history_and_her_window_keep_what_was_heard_and_nothing_after_it(self):
+        """Random but repeatable lines (HeardRun): what the user heard is each clause the renderer played to its end,
+        and of the clause it played when the user cut in, its first k characters, where k is that clause's played
+        share of its audio (all of it once synthesized, else the larger of the audio sent and the text's estimated
+        length) cut by characters; nothing of the clauses after it. Once every receipt of a cut line has arrived, in
+        whatever order, the history row (completed or interrupted) and her window keep exactly that; a line nobody
+        cut keeps its whole reply. With a receipt lost or the renderer gone, the line keeps no more than the user
+        heard, except as noted in HeardRun.expected."""
+        self.server.mouth = GatedMouth(Script(), character="aster")
+        for seed in HEARD_SEEDS:
+            with self.subTest(seed=seed):
+                HeardRun(self, seed).check()
 
     def two_clauses(self):
         """A two-clause line said and fully synthesized; the clauses' speech_ids."""
@@ -84,14 +316,6 @@ class InterruptedLineTest(PlaybackCase):
         self.collect(self.relay, 2)
         self.assertEqual([b["text"] for _, b in self.tts.bodies], ["第一句话说完了，", "第二句话也说完了。"])
         return [b["speech_id"] for _, b in self.tts.bodies]
-
-    def test_interrupt_before_the_first_clause_plays_keeps_nothing(self):
-        self.two_clauses()
-        self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "barge_in"})[0], 202)
-        [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("cancelled", "第一句话说完了，第二句话也说完了。"))
-        self.line("下一句")
-        self.assertEqual(self.past(), ["下一句"])  # the API refuses an empty assistant turn before the last one
 
 
 class CutWhileStreamingTest(PlaybackCase):

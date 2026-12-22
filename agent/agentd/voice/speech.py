@@ -402,15 +402,19 @@ class SpeechRelay:
             return utterance is not None and utterance.stopped is not None
 
     def heard_utterance(self, utterance_id):
-        """What the user heard: the clauses the avatar host reported ended, the heard part of an interrupted one, nothing
-        after it; their words, without inline sounds."""
+        """What the user heard: the clauses the avatar host reported ended or played past, the heard part of an
+        interrupted one, nothing after it; their words, without inline sounds."""
         parts = []
         with self._lock:
-            for clause in self._utterances[utterance_id].clauses:
-                if clause.interrupted:
+            clauses = self._utterances[utterance_id].clauses
+            for n, clause in enumerate(clauses):
+                # The host plays them in order: one it was playing when a later one got a receipt was played whole,
+                # though its own end receipt was lost or is still on its way.
+                over = clause.played in PLAYING and any(later.played is not None for later in clauses[n + 1:])
+                if clause.interrupted and not over:
                     parts.append(self._heard_locked(clause)[0])
                     break
-                if clause.played == "ended" or clause.keep and clause.state is None:  # a kept one is played whole
+                if over or clause.played == "ended" or clause.keep and clause.state is None:  # a kept one is played whole
                     parts.append(unsounded(clause.text))
         return "".join(parts)
 

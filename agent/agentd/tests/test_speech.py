@@ -331,24 +331,6 @@ class ReceiptTest(unittest.TestCase):
         self.assertEqual(relay.receipt(new, "ended", 44800, 48000), (True, None))
         self.assertFalse(relay.busy())
 
-    def test_heard_preserves_prefix_on_mid_synthesis_barge_in(self):
-        relay = SpeechRelay(None, "test", "voice", "zh", engine=lambda _: mock.Mock())
-        speech = speech_module._Speech("line-1", "s1", 1, "一二三四五六七八九十" * 2, enqueued=0.0)
-        speech.total_samples = None
-        speech.sent_samples = 96000  # 2.0 s synthesized so far
-        relay._speeches["s1"] = speech
-        relay.receipt("s1", "interrupted", 48000, 48000, "barge_in")  # 1.0 s already heard
-        heard, whole = relay.heard("s1")
-        self.assertEqual(whole, speech.text)
-        self.assertTrue(heard and whole.startswith(heard), (heard, whole))
-        self.assertLess(len(heard), len(whole))
-        # When nothing was played yet, mid-synthesis barge-in reports empty heard text.
-        speech2 = speech_module._Speech("line-2", "s2", 1, "Hello world from speech", enqueued=0.0)
-        speech2.total_samples, speech2.sent_samples = None, 24000
-        relay._speeches["s2"] = speech2
-        relay.receipt("s2", "interrupted", 0, 48000, "barge_in")
-        self.assertEqual(relay.heard("s2"), ("", "Hello world from speech"))
-
 
 TRACE = "7d0c2f1e-5a3b-4c6d-8e9f-0a1b2c3d4e5f"
 
@@ -468,30 +450,6 @@ class UtteranceTest(unittest.TestCase):
                 self.assertEqual(self.states(relay, utterance_id, 3), ["ready", "cancelled", "cancelled"])
                 time.sleep(0.2)
                 self.assertEqual(len(tts.bodies), 1)
-
-    def test_heard_is_the_ended_clauses_and_the_heard_share_of_the_interrupted_one(self):
-        _, relay = self.relay(segments=1)
-        utterance_id, ids = self.spoken(relay, ["甲乙丙丁，", "一二三四五六"])
-        self.collect(relay, 2)
-        self.assertEqual(relay.heard_utterance(utterance_id), "")  # synthesized, but the renderer reported nothing
-        relay.receipt(ids[0], "started", 0, 48000)
-        relay.receipt(ids[0], "ended", 44800, 48000)
-        relay.receipt(ids[1], "started", 0, 48000)
-        self.assertTrue(relay.busy())
-        relay.receipt(ids[1], "interrupted", 22400, 48000, "barge_in")
-        self.assertEqual(relay.heard_utterance(utterance_id), "甲乙丙丁，一二三")
-        self.assertFalse(relay.busy())
-
-    def test_a_clause_that_ended_after_the_cut_was_heard_whole(self):
-        _, relay = self.relay(segments=1)
-        utterance_id, ids = self.spoken(relay, ["甲乙丙丁，", "一二三四五六"])
-        self.collect(relay, 2)
-        relay.receipt(ids[0], "started", 0, 48000)
-        relay.receipt(ids[1], "started", 0, 48000)
-        relay.cancel_utterance(utterance_id, "client_cancel", immediate=True)  # clause 0's ended receipt still on its way
-        relay.receipt(ids[0], "ended", 44800, 48000)
-        relay.receipt(ids[1], "interrupted", 22400, 48000, "barge_in")
-        self.assertEqual(relay.heard_utterance(utterance_id), "甲乙丙丁，一二三")
 
     def test_the_heard_share_is_of_the_words_not_of_the_inline_sounds(self):
         for raw, heard in (("(clears throat)一二三四", "一二"), ("一二(clears throat)三四五六", "一二三")):

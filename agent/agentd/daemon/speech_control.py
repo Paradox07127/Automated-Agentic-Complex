@@ -62,8 +62,9 @@ class SpeechControlMixin:
         utterance_id = self.speech.utterance_of(speech_id)
         if applied and state == "ended" and utterance_id is not None \
                 and (any(clause["state"] == "cancelled" for clause in self.speech.utterance(utterance_id))
-                     or self.speech.turn_of(speech_id) in self._cut_lines):
-            # A clause_end cut let this clause play to its end; the clauses it dropped send no receipt.
+                     or self.speech.was_cut(utterance_id) or self.speech.turn_of(speech_id) in self._cut_lines):
+            # A clause_end cut let this clause play to its end; the clauses it dropped send no receipt. One whose end
+            # comes after any cut was heard whole, after a line already settled by a later clause's receipt.
             self._dropped((self.speech.turn_of(speech_id), utterance_id, None))
         if not applied or state != "interrupted" or reason == CONNECTION_LOST:
             return applied, why
@@ -224,8 +225,9 @@ class SpeechControlMixin:
         # A clause the renderer started still sends its end receipt, and playback() settles the line then.
         if any(state in PLAYING for state in played):
             return
-        # A line cut while it streamed said more than its clauses, so it is settled even when each one ended.
-        if any(state != "ended" for state in played) or turn_id in self._cut_lines:
+        # A line cut while it streamed said more than its clauses, so it is settled even when each one ended; so is
+        # one settled before the end receipt of a clause came.
+        if any(state != "ended" for state in played) or turn_id in self._cut_lines or turn_id in self._heard:
             self._settle(turn_id, self.speech.heard_utterance(utterance_id))
 
     def _begin_utterance(self, turn_id, generation, trace_id, policy):
@@ -312,6 +314,9 @@ class SpeechControlMixin:
             ending = {c.line_id for c in ([self._line_cancel] if CUTS[kind]["line"] else []) + list(self._side_lines)
                       if c in self._live_lines}
             result = self.cancel_turn(kind, generation, line_id)
+            if result[0] == "stale_line" and line_id in ending and self._harness_runs({line_id}):
+                # An earlier stop cut it and its run goes on: this one waits for that run again.
+                result = "cancelled", self.turn_generation, {"line": False, "speech": False, "observation": False}
         deadline = time.monotonic() + STOP_WAIT
         while result[0] == "cancelled" and self._harness_runs(ending):
             if time.monotonic() >= deadline:

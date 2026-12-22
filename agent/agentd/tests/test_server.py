@@ -1370,22 +1370,6 @@ class ClauseIntentTest(FeedServerCase):
         events = self.clause_intents()
         self.assertEqual(events, self.expected(line_id, (events[0]["seq"], 0, "greet"), (events[-1]["seq"], 1, "explain")))
 
-    def test_a_cancelled_line_sends_nothing_after_the_cut(self):
-        self.server.mouth = FakeMouth(["[intent:greet]你好，管理员。", "[intent:explain]今天"] + ["二"] * 40, delay=0.05)
-        conn, response = self.open_feed()
-        self.start_line("你好")
-        relay = self.server.speech
-        for _ in range(200):
-            if any(c[0] == "speak" for c in relay.calls):
-                break
-            time.sleep(0.01)
-        self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "client_cancel"})[0], 202)
-        events = self.lines_until_final(response)
-        conn.close()
-        self.assertTrue(events[-1]["cancelled"])
-        time.sleep(0.1)
-        self.assertEqual([(e["clause_id"], e["intent"]) for e in self.clause_intents()], [("u1.c0", "greet")])
-
 
 class CharacterStateServerTest(unittest.TestCase):
     def setUp(self):
