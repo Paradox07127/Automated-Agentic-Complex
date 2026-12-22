@@ -19,7 +19,7 @@ related: picture, reply-language, settings-search, switch-character
 | [窗口背景](app:settings/general/winBg) | 「磨砂」透出窗口后面的桌面；「不透明」更省电，字也更清楚 | 磨砂 |
 | [磨砂强度](app:settings/general/glassAlpha) | 35% 到 75%。数值越大，底色盖得越厚，透出来的桌面越少。选了不透明就调不了 | 55% |
 | [界面缩放](app:settings/general/uiZoom) | 90% 到 125%，主窗口里的字和按钮一起变 | 100% |
-| [减弱动态效果](app:settings/general/reduceMotion) | 「跟随系统」，或「开」：切换页面和按钮不再有动画 | 跟随系统 |
+| [减弱动态效果](app:settings/general/reduceMotion) | 「跟随系统」，或「开」：切换页面和按钮的动画少很多 | 跟随系统 |
 
 **字太小**：调大「界面缩放」。它只管主窗口，桌面上的她和气泡不变；她的大小在[画面](app:settings/render/rnd.quality)的「角色大小」里调。
 
@@ -45,6 +45,6 @@ related: picture, reply-language, settings-search, switch-character
 
 **选不了磨砂**：Windows 要 Windows 11 22H2 或更新的版本，低于它只能用不透明。
 
-**选了磨砂还是不透明**：看系统设置。Mac 上打开了「降低透明度」，或 Windows 上关掉了「透明效果」、打开了「高对比度」，都会变成不透明。
+**选了磨砂还是不透明**：看系统设置。Mac 上打开了「降低透明度」，或 Windows 上关掉了「透明效果」，就会变成不透明。
 
 **改了界面语言，她还说原来的语言**：她说什么语言由「回复语言」决定。
