@@ -119,6 +119,20 @@ class WorkspaceTests(WorkspaceCase):
         self.assertEqual(list(outside.iterdir()), [])
         self.assertEqual(Path(first['absolute_path']).read_text(encoding='utf-8'), 'first')
 
+    def test_csv_row_failures_come_back_as_one_finding_per_column_and_calculation(self):
+        rows = ['a,b,total'] + [f'{i},x,{i + 1}' if i % 2 else f'{i},1,{i + 1}' for i in range(10000)]
+        self.call('artifact_write', {'path': 'big.csv', 'content': '\n'.join(rows)})
+        checks = {'numeric_columns': ['a', 'b', 'total'], 'calculations': [{'column': 'total', 'sum': [{'column': 'a'}, {'column': 'b'}]}]}
+        result = self.call('artifact_verify', {'path': 'big.csv', 'checks': checks})
+        found = [c for c in result['checks'] if c['check'] in ('numeric_column', 'calculation')]
+        self.assertEqual(len(found), 4); self.assertFalse(result['ok'])
+        by = {(c['check'], c['column']): c for c in found}
+        self.assertEqual((by['numeric_column', 'a']['ok'], by['numeric_column', 'a']['failed'], by['numeric_column', 'a']['rows']), (True, 0, []))
+        self.assertEqual((by['numeric_column', 'b']['ok'], by['numeric_column', 'b']['failed']), (False, 5000))
+        self.assertEqual(by['numeric_column', 'b']['rows'], list(range(2, 41, 2)))
+        self.assertEqual((by['calculation', 'total']['ok'], by['calculation', 'total']['failed']), (False, 5000))
+        self.assertEqual(len(by['calculation', 'total']['rows']), 20)
+
     def test_scope_and_artifact_survive_service_restart(self):
         first = self.write('kept')
         self.service.close(); self.service = WorkspaceService(self.root / 'state', egress=self.service.egress)

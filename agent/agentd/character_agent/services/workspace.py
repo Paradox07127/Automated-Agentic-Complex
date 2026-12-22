@@ -727,15 +727,20 @@ def validate_text(path, text, spec):
         n = float(value)
         if not math.isfinite(n) or abs(n) > 1e15: raise ValueError('invalid number')
         return n
-    for index, row in enumerate(records, 1):
-        for column in spec.get('numeric_columns', []):
-            try: number(row[column]); valid = True
-            except (ValueError, KeyError): valid = False
-            out.append({'check': 'numeric_column', 'row': index, 'column': column, 'ok': valid})
-        for calc in spec.get('calculations', []):
-            try:
-                expected = sum((number(row[t['column']]) if 'column' in t else t['constant']) * t.get('multiply', 1) for t in calc['sum'])
-                actual = number(row[calc['column']]); valid = math.isfinite(expected) and abs(actual - expected) <= calc.get('tolerance', 0.000001)
-            except (KeyError, ValueError, TypeError): expected = None; actual = None; valid = False
-            out.append({'check': 'calculation', 'row': index, 'column': calc['column'], 'expected': expected, 'actual': actual, 'ok': valid})
+    def numeric(row, column):
+        try: number(row[column]); return True
+        except (ValueError, KeyError): return False
+    def calculated(row, calc):
+        try:
+            expected = sum((number(row[t['column']]) if 'column' in t else t['constant']) * t.get('multiply', 1) for t in calc['sum'])
+            return math.isfinite(expected) and abs(number(row[calc['column']]) - expected) <= calc.get('tolerance', 0.000001)
+        except (KeyError, ValueError, TypeError): return False
+    # One finding per column or calculation, so a large CSV cannot flood the tool result.
+    def tally(check, column, passes):
+        failed = [index for index, row in enumerate(records, 1) if not passes(row)]
+        out.append({'check': check, 'column': column, 'failed': len(failed), 'rows': failed[:20], 'ok': not failed})
+    for column in spec.get('numeric_columns', []):
+        tally('numeric_column', column, lambda row: numeric(row, column))
+    for calc in spec.get('calculations', []):
+        tally('calculation', calc['column'], lambda row: calculated(row, calc))
     return out
