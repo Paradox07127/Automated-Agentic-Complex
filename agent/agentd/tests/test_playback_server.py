@@ -35,6 +35,11 @@ class PlaybackCase(HistoryServerCase):
         body = {"speech_id": speech_id, "clause_id": None, "state": state, "sample": sample, "rate": 48000, **extra}
         return self.request("POST", "/speech/playback", body, **({"token": token} if token else {}))
 
+    def requested(self):
+        """Waits until the latest utterance sent every clause it will send to the TTS: bodies after are a new line's."""
+        utterance = self.relay._utterance
+        self.assertTrue(utterance is None or utterance.finished.wait(5.0))
+
     def spoken_line(self, text="你好"):
         """A line said, sent to TTS and fully synthesized; its speech_id."""
         self.line(text)
@@ -491,6 +496,7 @@ class PlayerGoneTest(PlaybackCase):
                 self.server.mouth.history.clear()
                 now = [100.0]
                 self.relay.clock = lambda: now[0]
+                self.requested()
                 self.fake.chunks, before = self.CLAUSES, len(self.tts.bodies)
                 ended = sum(line["event"] in ("complete", "cancelled") for line in self.collect(self.relay, 0))
                 self.tts.fail = {before + 1: 500} if case == "tts_failed" else {}
@@ -550,6 +556,7 @@ class TakenOverTest(PlaybackCase):
         """The line 你好 in three clauses, synthesized, its first clause played unless not first_played: its line_id and
         clause speech_ids."""
         self.server.mouth.history.clear()
+        self.requested()
         self.fake.chunks, before = self.CLAUSES, len(self.tts.bodies)
         ended = sum(line["event"] in ("complete", "cancelled") for line in self.collect(self.relay, 0))
         body, _ = self.line("你好")

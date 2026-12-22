@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import sqlite3
 import sys
+import tempfile
 import threading
 import unittest
 from types import SimpleNamespace
@@ -155,7 +156,9 @@ class BriefTests(unittest.TestCase):
     def test_a_brief_whose_timeline_summary_the_lists_hide_keeps_its_body_and_comes_back(self):
         lists = Blacklist(deny_blacklist(self.root / 'blacklist.json'))
         self.ready()
-        timeline = self.server.timeline = Timeline(self.root / 'timeline.sqlite', lists, clock=lambda: self.now)
+        # Its own directory: tearDown removes self.root before any cleanup could close the timeline.
+        directory = tempfile.TemporaryDirectory(); self.addCleanup(directory.cleanup)
+        timeline = self.server.timeline = Timeline(Path(directory.name) / 'timeline.sqlite', lists, clock=lambda: self.now)
         self.addCleanup(timeline.close)
         segment = int(window('daily', '2026-10-30', 'America/New_York')[1]) + 3600
         timeline.ingest([{'ts': segment + 60, 'kind': 'window', 'app': 'Terminal', 'bundle_id': 'com.apple.Terminal',

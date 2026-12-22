@@ -1,5 +1,6 @@
 """User fact memory in the server: facts are remembered, paused, edited and cleared over HTTP; a turn built on a changed fact
 is cut or taken back."""
+from contextlib import closing
 import datetime
 import errno
 import json
@@ -265,7 +266,8 @@ class ChangedSourceTest(MemoryServerCase):
         self.assertEqual((row["state"], row["user_text"], row["reply"]), ("cancelled", "", ""))
         self.assertEqual(self.request("GET", "/history")[1]["turns"][0]["turn_id"], said["line_id"])
         self.assertEqual(self.request("DELETE", "/memory?scope=history"), (200, {"facts_deleted": 0, "history_deleted": 1}))
-        self.assertEqual(history_rows(History(open_store(self.db), character_id=None)), [])
+        with closing(open_store(self.db)) as db:
+            self.assertEqual(history_rows(History(db, character_id=None)), [])
 
     def test_deleting_a_fact_takes_back_an_older_text_only_turn_that_said_it(self):
         self.server.speech = None  # each line completes shown only, with no utterance
