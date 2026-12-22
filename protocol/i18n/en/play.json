@@ -141,7 +141,7 @@
       "rank": "Turn into a {{rank}}",
       "delete": "Remove this card",
       "enh": "Add {{name}}",
-      "enhPlain": "Add an enhance"
+      "enhPlain": "Add an enhancement"
     },
     "suit": {
       "title": "Select 1 suit",
@@ -150,7 +150,7 @@
       "last": "Last selected: {{suit}}"
     },
     "rewind": {
-      "title": "Enhanced card: Rewind",
+      "title": "Card enhancement: Rewind",
       "line": "Keep the card you just drew, or discard it",
       "keep": "Keep",
       "discard": "Discard"
