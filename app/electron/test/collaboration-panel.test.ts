@@ -135,6 +135,50 @@ test('hold-to-talk asks agentd for a draft and the stop button ends the session'
   await posted('end');
 });
 
+test('a draft agentd takes after collaboration paused opens no microphone; one asked for after it resumes does', options, async () => {
+  const opened = async () => (await panel.send<string[]>({ op: 'helper' })).filter(m => m === 'mic.start').length;
+  const count = async (phase: string) => (await phases()).filter(p => p === phase).length;
+  const press = () => page(`document.querySelector('#mic').dispatchEvent(new PointerEvent('pointerdown', { button: 0, pointerId: 1, bubbles: true }))`);
+  const lift = () => page(`document.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true }))`);
+  const listening = () => page<boolean>(`document.querySelector('#mic').getAttribute('aria-pressed') === 'true'`);
+  const recording = () => page<boolean>(`document.body.hasAttribute('data-recording')`);
+  const begin = async () => {
+    const begins = await count('draft_begin');
+    await press();
+    assert.ok(await until(3, async () => await count('draft_begin') > begins), 'draft_begin reached agentd');
+  };
+  await panel.send({ op: 'mic', open: true });
+  try {
+    await open();
+    await panel.send({ op: 'hold', phase: 'draft_begin' });
+    let before = await opened();
+    await begin();
+    await panel.send({ op: 'release', phase: 'draft_begin' });
+    assert.equal(await opened(), before + 1, 'not paused, agentd\'s answer opens the microphone');
+    assert.ok(await until(3, listening), 'the bar listens');
+    await lift();
+
+    await open();
+    await panel.send({ op: 'hold', phase: 'draft_begin' });
+    before = await opened();
+    const discards = await count('draft_discard');
+    await begin();
+    await panel.send({ op: 'state', state: { phase: 'paused' }, release: 'draft_begin' });
+    assert.equal(await opened(), before, 'the answer that comes after the pause opens no microphone');
+    assert.ok(await until(3, async () => await status() === '已停止' && !await recording() && !await listening()), await status());
+    assert.ok(await until(3, async () => await count('draft_discard') > discards), 'the bar drops its draft at agentd');
+    assert.equal(await opened(), before);
+
+    await panel.send({ op: 'state', state: { phase: 'sharing' } });
+    await begin();
+    assert.ok(await until(3, async () => await opened() === before + 1), 'after resuming, a new draft opens the microphone');
+    assert.ok(await until(3, listening), 'the bar listens again');
+    await lift();
+  } finally {
+    await panel.send({ op: 'mic', open: false });
+  }
+});
+
 test('a bar without dictation shows no mic, and a draft it is asked for fails here without reaching agentd', options, async () => {
   await open('zh-Hans', false);
   assert.equal(await shown('#mic'), false);

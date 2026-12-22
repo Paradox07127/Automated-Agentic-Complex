@@ -14,7 +14,16 @@ export type Command =
   /** agentd's status for each later POST of `phase` (200 by default). */
   | { op: 'answer'; phase: string; status: number }
   | { op: 'notice'; code: string; request?: PanelRequest }
-  | { op: 'state'; state: Partial<CollaborationState> }
+  /** `release`: answer the POSTs held for that phase right after the change, before the page can answer it. */
+  | { op: 'state'; state: Partial<CollaborationState>; release?: string }
+  /** Later POSTs of `phase` wait for `release`. */
+  | { op: 'hold'; phase: string }
+  /** Answers the held POSTs of `phase` and returns once everything they started without the page has run. */
+  | { op: 'release'; phase: string }
+  /** Whether the stub microphone opens; off, each draft the bar begins ends in an error. */
+  | { op: 'mic'; open: boolean }
+  /** The helper methods dictation has called. */
+  | { op: 'helper' }
   | { op: 'eval'; js: string }
   | { op: 'frame' }
   | { op: 'posts' }
@@ -29,13 +38,30 @@ app.on('window-all-closed', () => {});
 
 const posts: unknown[] = [];
 const statuses = new Map<string, number>();
+const held = new Map<string, (() => void)[]>();
 const client = { json: async (_method: string, path: string, body?: { phase?: string }) => {
   posts.push({ path, body });
+  const waiting = held.get(body?.phase ?? '');
+  if (waiting) await new Promise<void>(resolve => waiting.push(resolve));
   return { status: statuses.get(body?.phase ?? '') ?? 200, body: {} };
 } };
-/** A microphone that never opens: each draft the bar begins ends in an error. */
+const release = async (phase: string) => {
+  const waiting = held.get(phase) ?? [];
+  held.delete(phase);
+  for (const resolve of waiting) resolve();
+  // Every stub answers in a microtask, so one macrotask later all the work the answers started has run.
+  await new Promise(resolve => setImmediate(resolve));
+};
+const helper: string[] = [];
+let micOpens = false;
+const MIC: Record<string, unknown> = { 'permissions.status': { microphone: 'granted' }, 'speech.model': { state: 'ready' }, 'mic.start': {},
+  'mic.stop': { text: '' } };
 const DICTATION: DictationPorts = {
-  request: async () => ({ ok: false, error: { code: 'unsupported', message: '' } }), locale: async () => 'zh-CN', device: () => '', missing: () => {},
+  request: (async (method: string) => {
+    helper.push(method);
+    return micOpens ? { ok: true, result: MIC[method] } : { ok: false, error: { code: 'unsupported', message: '' } };
+  }) as DictationPorts['request'],
+  locale: async () => 'zh-CN', device: () => '', missing: () => {},
 };
 const services = { dictation: DICTATION as DictationPorts | undefined, restart: async () => { posts.push({ path: 'restart' }); },
   withdraw: (cause: string) => { posts.push({ path: 'withdraw:' + cause }); }, log: () => {}, draftTarget: () => null };
@@ -55,7 +81,14 @@ async function run(c: Command): Promise<unknown> {
       return ready();
     }
     case 'notice': panel.notice(c.code, c.request); return null;
-    case 'state': panel.state({ ...ON, ...c.state }); return null;
+    case 'state':
+      panel.state({ ...ON, ...c.state });
+      if (c.release) await release(c.release);
+      return null;
+    case 'hold': held.set(c.phase, []); return null;
+    case 'release': await release(c.phase); return null;
+    case 'mic': micOpens = c.open; return null;
+    case 'helper': return helper;
     case 'answer': statuses.set(c.phase, c.status); return null;
     case 'eval': return win().webContents.executeJavaScript(c.js);
     case 'frame': return { frame: panel.frame(), mask: panel.bounds() };

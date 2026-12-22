@@ -116,6 +116,8 @@ export class CollaborationPanel {
   private rest: 'dormant' | 'waking' | 'reconnecting' | 'awake' = 'awake';
   private scope: CollaborationState['scope'] = 'window';
   private handoff: Promise<boolean> | null = null;
+  /** The draft whose dictation agentd's answer may start. */
+  private recording = '';
   private readonly verifyFocus?: () => Promise<boolean>;
   private readonly changed: () => void;
   private readonly avoid: () => Rectangle[];
@@ -157,6 +159,7 @@ export class CollaborationPanel {
   state(s: CollaborationState) {
     if (s.on) this.quality = { fps: s.fps, video: s.video };
     if (s.phase === 'paused') {
+      this.recording = '';
       this.dictation?.cancel();
       this.notice('interrupted');
     }
@@ -343,7 +346,8 @@ export class CollaborationPanel {
       });
     }
     let chain = Promise.resolve(), queued = 0, restarting = false;
-    let recording = '', present = -Infinity;
+    let present = -Infinity;
+    this.recording = '';
     win.webContents.ipc.on(PANEL_ACTION, (_event, data: Record<string, string>) => {
       if (win !== this.win) return;
       if (data.phase === 'size') { this.fit(win, Number(data.height)); return; }
@@ -382,7 +386,7 @@ export class CollaborationPanel {
       }
       // No microphone bytes, partial words or global chat routes cross this boundary.
       if (data.phase === 'draft_finish') {
-        if (recording === data.draft_id) void this.dictation?.finish(recording);
+        if (this.recording === data.draft_id) void this.dictation?.finish(this.recording);
         return;
       }
       if (!['draft_begin', 'draft_ready', 'draft_discard', 'text', 'confirm', 'decline', 'interrupt', 'dismiss'].includes(data.phase)) return;
@@ -392,10 +396,10 @@ export class CollaborationPanel {
         return;
       }
       if (data.phase === 'draft_begin') {
-        recording = data.draft_id;
+        this.recording = data.draft_id;
         this.services.log('dictation requested');
       } else if (data.phase === 'draft_discard' || data.phase === 'draft_ready') {
-        if (recording === data.draft_id) recording = '';
+        if (this.recording === data.draft_id) this.recording = '';
         this.dictation?.cancel(data.draft_id);
       }
       queued++;
@@ -417,10 +421,10 @@ export class CollaborationPanel {
           }
           if (!current() || this.standby) return;
         }
-        if (data.phase === 'draft_begin' && data.draft_id !== recording) return;
+        if (data.phase === 'draft_begin' && data.draft_id !== this.recording) return;
         const target = (data.phase === 'draft_begin' || (data.phase === 'text' && data.draft_id)) &&
           !unbound && await this.services.draftTarget();
-        if (!current() || this.standby || (data.phase === 'draft_begin' && data.draft_id !== recording)) return;
+        if (!current() || this.standby || (data.phase === 'draft_begin' && data.draft_id !== this.recording)) return;
         const { tap, ...fields } = data;
         const r = await this.client.json('POST', '/live/input', { ...fields, session_id: id, ...(unbound && { unbound }),
           ...(target && { target }) });
@@ -431,8 +435,8 @@ export class CollaborationPanel {
           if (data.phase === 'text') win.webContents.send(PANEL_STATE,
             r.status > 0 && r.status < 500 ? 'sendFailed' : 'uncertainDelivery', undefined, undefined, data.request_id);
           this.notice(r.status ? String(r.body?.error ?? 'failed') : 'connectionError');
-        } else if (data.phase === 'draft_begin' && recording === data.draft_id) {
-          if (this.dictation) void this.dictation.start(recording, tap === 'true');
+        } else if (data.phase === 'draft_begin' && this.recording === data.draft_id) {
+          if (this.dictation) void this.dictation.start(this.recording, tap === 'true');
           else this.notice('asrError');
         } else if (data.phase === 'text') win.webContents.send(PANEL_STATE, 'accepted', undefined, undefined, data.request_id);
       }).catch(() => {
