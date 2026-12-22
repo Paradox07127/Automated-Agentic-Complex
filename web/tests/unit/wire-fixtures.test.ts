@@ -6,6 +6,7 @@ import { AGENTD_ROUTES } from '../../src/bridge/agentd-routes.generated';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { C1, F1 } from '../../src/mock/fixtures/ids';
+import { WIRE_EPISODES } from '../../src/mock/fixtures/wire/memory';
 import { problems, type Schema } from './schema';
 import { mismatches } from './shape';
 
@@ -14,7 +15,7 @@ const SCHEMAS = new URL('../../../protocol/C6-agentd-api/schemas/', import.meta.
 const schema = (name: string) => JSON.parse(readFileSync(new URL(name, SCHEMAS), 'utf8')) as Schema;
 const backed = AGENTD_ROUTES.filter((r) => r.response !== undefined);
 // Ids the fake data has a row for.
-const PARAMS: Record<string, string> = { conversation_id: C1, task_id: 'task-hostlink', date: '2026-11-04', fact_id: F1 };
+const PARAMS: Record<string, string> = { conversation_id: C1, task_id: 'task-hostlink', date: '2026-11-04', fact_id: F1, episode_id: String(WIRE_EPISODES[0]!.id) };
 const fill = (template: string) => template.replace(/:(\w+)/g, (_, name: string) => PARAMS[name] ?? `:${name}`);
 // Native reads these host-only routes itself and pushes the body to a desktop panel's event.
 const PUSHED: Record<string, (b: AgenticComplexBridge) => Promise<unknown>> = {
@@ -27,7 +28,6 @@ const UNSERVED = new Set([
   // the fake has no handler
   'DELETE /characters/:character_id/state',
   'DELETE /characters/:character_id/voice/references/:clip_id',
-  'DELETE /episodes/:episode_id',
   'DELETE /focus',
   'DELETE /plugins/:plugin_id',
   'DELETE /schedules/:schedule_id',
@@ -43,8 +43,8 @@ const UNSERVED = new Set([
   'GET /codex/updates',
   'GET /context/browser/policy',
   'GET /context/timeline/summaries',
+  'GET /focus',
   'GET /diag/observations/:request_id',
-  'GET /episodes/:episode_id/evidence',
   'GET /integration/memory',
   'GET /integration/motions',
   'GET /integration/reminders/:request_id',

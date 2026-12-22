@@ -108,6 +108,7 @@ afterEach(() => {
 describe('试听', () => {
   it('still marks a played line 已缓存 and plays it without a request when the pane is opened again', async () => {
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    await window.agenticComplex.settings.save({ voiceProvider: 'gsv_cpp' });
     vi.spyOn(window.agenticComplex.agentd, 'request');
     const client = createQueryClient();
     const at = (pane: OperatorProps['pane']) => (

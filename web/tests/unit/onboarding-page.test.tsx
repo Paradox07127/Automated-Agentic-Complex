@@ -61,6 +61,8 @@ function install(
   } = {},
 ) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
+  // The built-in engine, whose base model the voice step offers.
+  void fake.settings.save({ voiceProvider: 'gsv_cpp' });
   if (opts.bridge) void fake.settings.save({ 'plugins.harness_bridge': true });
   const log = <K extends keyof OnboardingOps>(k: K) =>
     ((...a: unknown[]) => {

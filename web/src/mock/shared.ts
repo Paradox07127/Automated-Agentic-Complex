@@ -1,5 +1,5 @@
-// Endpoints more than one page calls, in agentd's shapes; registered only here (mock-routes.test.ts checks
-// that no method + path is registered twice).
+// Endpoints more than one page calls, in agentd's shapes; registered only here. Nothing checks that a method + path is
+// registered once: the dispatcher answers a second registration and never reaches the first.
 import { RUNTIME_KEYS } from '../domain/bodies';
 import { isoWithOffset } from '../domain/units';
 import type { WireRuntimeSettings } from '../domain/wire';

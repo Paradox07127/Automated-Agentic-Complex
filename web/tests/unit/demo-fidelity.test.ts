@@ -9,6 +9,10 @@ import type { StreamEvent } from '../../src/bridge';
 import { appNow } from '../../src/bridge/clock';
 import type { BriefDay, BriefRange } from '../../src/pages/overview/briefDay';
 import type { WireGame } from '../../src/surfaces/desktop/cards/api';
+import type { WireChatgpt, WireModelSettings, WireModelTest } from '../../src/pages/settings/wire';
+import { CHAT_DEMO } from '../../src/mock/fixtures/chatDemo';
+import { ROWS } from '../../src/mock/settings';
+import { SETTINGS } from '../../../protocol/settings/settings.generated.mts';
 
 // The browser demo answers as agentd does: every key on screen reaches a route, and a state it shows is one agentd sends.
 
@@ -34,6 +38,56 @@ describe('demo live screen', () => {
     expect((await get<{ on: boolean }>(b, '/live/state')).on).toBe(true);
     expect((await b.agentd.request('POST', '/live/stop', {})).status).toBe(200);
     expect((await get<{ on: boolean }>(b, '/live/state')).on).toBe(false);
+  });
+});
+
+describe('demo settings schema', () => {
+  type Item = { key: string; kind: string; default: unknown; restart: string; options?: string[]; min?: number; max?: number; step?: number; format?: string };
+  const KIND: Record<string, string> = { toggle: 'toggle', choice: 'select', dropdown: 'select', slider: 'slider', hotkey: 'hotkey', text: 'text' };
+  const CAPS: Record<string, string> = { control: '⌃', option: '⌥', shift: '⇧', command: '⌘', space: 'Space' };
+  // app/electron webHotkey on macOS; settings.json writes modifiers in canonical order.
+  const caps = (name: string) => (name === 'right_option' ? '右⌥' : name.split('+').filter(Boolean).map((p) => CAPS[p] ?? p.toUpperCase()).join(''));
+
+  it('serves each row with the kind, default, options and restart the app reads from settings.json', async () => {
+    const rows = new Map((await bridge().settings.schema()).map((r) => [r.id, r]));
+    const items = new Map((SETTINGS as unknown as Item[]).map((i) => [i.key, i]));
+    const drift = ROWS.flatMap(([id, , key]) => {
+      const item = items.get(key);
+      if (!item) return [];
+      const row = rows.get(id)!;
+      const want = { kind: KIND[item.kind], default: item.kind === 'hotkey' ? caps(String(item.default)) : item.default, restart: item.restart,
+        options: item.options, range: item.kind === 'slider' ? [item.min, item.max, item.step, item.format] : undefined };
+      const got = { kind: row.kind, default: row.default, restart: row.restart, options: row.options?.map((o) => o.value),
+        range: row.kind === 'slider' ? [row.min, row.max, row.step, row.format] : undefined };
+      return JSON.stringify(want) === JSON.stringify(got) ? [] : [`${id}: ${JSON.stringify(got)} ≠ ${JSON.stringify(want)}`];
+    });
+    expect(drift).toEqual([]);
+  });
+});
+
+describe('demo model connection', () => {
+  it('tests the connection of the kernel the demo runs', async () => {
+    const b = bridge('pi');
+    const test = (await b.agentd.request<WireModelTest>('POST', '/model/test', {})).body!;
+    expect([test.kernel, test.provider, test.cost_usd]).toEqual(['pi', 'anthropic', 0.0012]);
+  });
+
+  it('keeps a ChatGPT sign-in pending until it is canceled', async () => {
+    const b = bridge('chatgpt');
+    const pending = async () => (await get<WireModelSettings>(b, '/model/settings?demo=chatgpt')).chatgpt.pending;
+    const started = (await b.agentd.request<WireChatgpt>('POST', '/model/chatgpt/start', {})).body!;
+    expect([started.pending, started.profiles.length]).toEqual([true, 3]);
+    expect(await pending()).toBe(true);
+    expect((await b.agentd.request<WireChatgpt>('POST', '/model/chatgpt/cancel', {})).body!.pending).toBe(false);
+    expect(await pending()).toBe(false);
+  });
+});
+
+describe('demo chat memories', () => {
+  it('points the chat demos only at facts the memory page lists', async () => {
+    const ids = new Set((await get<{ facts: Array<{ fact_id: string }> }>(bridge(), '/memory')).facts.map((f) => f.fact_id));
+    const named = Object.values(CHAT_DEMO).flatMap((s) => [...s.facts.map((f) => f.fact_id), ...Object.values(s.learned).flat()]);
+    expect(named.filter((id) => !ids.has(id))).toEqual([]);
   });
 });
 

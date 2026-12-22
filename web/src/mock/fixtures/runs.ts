@@ -1,10 +1,10 @@
-import type { ActiveRun, TaskKey, ToolItem } from '../../domain';
-import { fromToolItem, indexActiveRuns } from '../../domain/adapt';
+import type { ActiveRun, TaskKey } from '../../domain';
+import { indexActiveRuns } from '../../domain/adapt';
 import type { WireRun } from '../../domain/wire';
 import { at, MINUTE, NOW, SECOND, seeded } from './clock';
 import { C2, C3, T1, T3 } from './ids';
 import { TASKS } from './tasks';
-import { run, WIRE_ITEMS, WIRE_STEPS, WIRE_TASK_RUNS } from './wire/runs';
+import { run, WIRE_TASK_RUNS } from './wire/runs';
 
 /**
  * Conversation runs filling the morning. Durations are log-normal with two long tails, so they
@@ -49,10 +49,5 @@ const LIVE: Partial<Record<TaskKey, Partial<ActiveRun>>> = {
 /** Live runs by task id (`/agent/runs` running or waiting_user rows, joined to their task rows). */
 export const ACTIVE_RUNS: Record<string, ActiveRun> = Object.fromEntries(
   Object.entries(indexActiveRuns(WIRE_RUNS, TASKS)).map(([k, r]) => [k, { ...r, ...LIVE[k as TaskKey] }]),
-);
-
-/** Tool calls per task: the items of every run in its steps (`/agent/runs/{id}/items`). */
-export const TOOL_ITEMS: Record<string, ToolItem[]> = Object.fromEntries(
-  Object.keys(WIRE_STEPS).map((k) => [k, [...new Set((WIRE_STEPS[k] ?? []).flatMap((e) => (e.run_id ? [e.run_id] : [])))].flatMap((r) => (WIRE_ITEMS[r] ?? []).flatMap((x) => fromToolItem(x) ?? []))]),
 );
 

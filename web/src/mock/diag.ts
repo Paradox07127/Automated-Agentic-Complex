@@ -341,8 +341,6 @@ const localVoice = (): WireDiagState | null => {
     'voice-breeze-en': breeze,
     'voice-breeze-ja': breeze,
     'voice-breeze-none': { ...WIRE_TTS.off, reason: 'breeze_model_absent' },
-    'voice-breeze-job': { ...WIRE_TTS.off, reason: 'breeze_model_absent' },
-    'voice-breeze-failed': { ...WIRE_TTS.off, reason: 'breeze_model_absent' },
     'voice-api': { ...ready, provider: 'gsv-api' as const },
     'voice-api-empty': { ...WIRE_TTS.off, provider: 'gsv-api' as const, reason: 'unsupported:no_api_voice' },
     'voice-openai': { ...ready, provider: 'openai-speech' as const },
@@ -358,7 +356,6 @@ export const routes: MockRoute[] = [
     path: '/diag/state',
     handler: () => (hashQuery().get('state') === 'error' ? { status: 0, body: null, error: { code: 'offline' } } : ok(hashQuery().get('demo') === 'sparse' ? SPARSE_STATE() : localVoice() ?? DIAG_STATE)),
   },
-  { method: 'GET', path: '/capabilities', handler: () => ok(CAPABILITIES) },
   {
     method: 'GET',
     path: '/summary/runs',

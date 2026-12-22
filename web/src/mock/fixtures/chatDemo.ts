@@ -15,7 +15,7 @@ export const S1 = 'c5a1e0f9d8c7b6a5f4e3d2c1b0a9f8e7';
 
 const factText = (id: string) => WIRE_FACTS.find((f) => f.fact_id === id)!.text;
 
-const FACT_TEXT: Record<string, string> = { f1: factText(F1), f2: factText(F2), f4: factText(F4), f6: factText(F6) };
+const FACT_TEXT: Record<string, string> = { [F1]: factText(F1), [F2]: factText(F2), [F4]: factText(F4), [F6]: factText(F6) };
 
 /** `GET /conversations/{C1}/turns` (oldest first); turn ids match the `/trace/turns` rows, the 14:20 proactive line has none. */
 export const C1_TURNS: WireTurn[] = [
@@ -145,14 +145,14 @@ export const CHAT_DEMO: Record<'full' | 'sparse', ChatDemoSource> = {
   full: {
     rows: FULL.map(row(C1)),
     events: Object.fromEntries(FULL.map((o) => [`trace-${o.turn_id}`, protoEvents(o)])),
-    facts: facts({ f2: ['tr8', 'tr7', 'tr3'], f6: ['tr7'] }),
-    learned: { 'tr7': ['f1'] },
+    facts: facts({ [F2]: ['tr8', 'tr7', 'tr3'], [F6]: ['tr7'] }),
+    learned: { 'tr7': [F1] },
   },
   sparse: {
     rows: SPARSE.map(row(S1)),
     events: Object.fromEntries(SPARSE.map((o) => [`trace-${o.turn_id}`, protoEvents(o)])),
-    facts: facts({ f2: ['turn-s1-3'] }),
-    learned: { 'turn-s1-4': ['f4'] },
+    facts: facts({ [F2]: ['turn-s1-3'] }),
+    learned: { 'turn-s1-4': [F4] },
   },
 };
 

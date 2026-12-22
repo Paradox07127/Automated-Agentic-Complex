@@ -95,6 +95,8 @@ describe('a model-billed plug-in', () => {
 });
 
 describe('the voice card under the built-in engine', () => {
+  beforeEach(() => window.agenticComplex!.settings.save({ voiceProvider: 'gsv_cpp' }));
+
   it('asks for the absent base model with its size and downloads it through the base model retry', async () => {
     base = ABSENT;
     await mount('');

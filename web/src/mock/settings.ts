@@ -13,6 +13,7 @@ import { atS, KERNEL_MODELS, NOW } from './fixtures';
 import { ACP_AGENTS, ACP_INSTALL } from './fixtures/acpAgents';
 import { CATALOG, CHATGPT, MODELS } from './fixtures/modelSettings';
 import { runtime } from './runtime';
+import { hashQuery } from '../ui/pageQuery';
 import type { MockResponse, MockRoute } from './types';
 import { bad, obj, ok } from './respond';
 
@@ -24,7 +25,7 @@ type Row = [id: string, group: string, key: string, def: SettingValue, restart: 
 const DEG = (max: number): Slide => ({ min: -max, max, step: 0.5, format: 'degrees' });
 const NOTIFY = ['sound', 'card', 'silent'];
 
-const ROWS: Row[] = [
+export const ROWS: Row[] = [
   // AI 对话 has a row but no registry entry: the 插件 group shows no switch for it.
   ...PLUGINS.map((p): Row => [pluginKey(p.id), 'plugins', pluginKey(p.id), p.default, 'backend']),
   ['mute', 'speak', 'mute', false, 'none'],
@@ -44,7 +45,7 @@ const ROWS: Row[] = [
   ['avatar_click', '@character', 'avatar_click', 'interact', 'none', ['interact', 'quick_input']],
   ['hk_ptt', 'keys', 'voice_hotkey', '右⌥', 'none'],
   ['hk_talk', 'keys', 'hotkey_talk', '', 'none'],
-  ['hk_quick', 'keys', 'hotkey_quick_input', '⌃Space', 'none'],
+  ['hk_quick', 'keys', 'hotkey_quick_input', '⌃⌥Space', 'none'],
   ['hk_look', 'keys', 'hotkey_look', '⌃⌥L', 'none'],
   ['hk_hide', 'keys', 'hotkey_toggle_avatar', '⌃⌥H', 'none'],
   ['hk_pass', 'keys', 'hotkey_click_through', '⌃⌥P', 'none'],
@@ -66,7 +67,7 @@ const ROWS: Row[] = [
   ['liveAppearance', 'services', 'live_appearance', 'game', 'none', ['game', 'page']],
   ['liveModel', 'services', 'live_provider', 'gpt-realtime-2.1', 'none', ['gpt-realtime-2.1-mini', 'gpt-realtime-2.1']],
   ['liveScope', 'services', 'live_scope', 'display', 'none', ['display', 'window', 'desktop']],
-  ['voiceProvider', 'services', 'voice_provider', 'gsv_cpp', 'backend', VOICE_PROVIDERS.map((p) => p.value)],
+  ['voiceProvider', 'services', 'voice_provider', 'breeze_cpp', 'backend', VOICE_PROVIDERS.map((p) => p.value)],
   ['gsvVariant', 'services', 'gsv_variant', 'v5turbo', 'backend', ['v5turbo', 'v5dev']],
   ['voiceModelSource', 'services', 'voice_model_source', 'auto', 'none', ['auto', 'huggingface', 'hf_mirror']],
   ['voiceInlineSounds', 'services', 'voice_inline_sounds', true, 'none'],
@@ -77,7 +78,7 @@ const ROWS: Row[] = [
   ['uiZoom', 'display', 'ui_zoom', 100, 'none', { min: 90, max: 125, step: 1, format: 'points' }],
   ['beh.stay', '@character', 'stay_mode', 'roam', 'none', ['stay', 'roam']],
   ['beh.framing', '@character', 'framing', 'full', 'none', ['full', 'bust']],
-  ['rnd.fps', '@character', 'render_fps', '60', 'none', ['60', '45', '30']],
+  ['rnd.fps', '@character', 'render_fps', '60', 'none', ['120', '60', '45', '30']],
   ['beh.sit', '@character', 'sit_on_windows', true, 'none'], ['beh.push', '@character', 'allow_window_push', false, 'none'], ['beh.lean', '@character', 'lean_on_edges', true, 'none'], ['beh.mouse', '@character', 'look_at_cursor', true, 'none'],
   ['beh.touch', '@character', 'touch_regions', true, 'none'], ['beh.pat', '@character', 'head_pat', true, 'none'],
   ['beh.pinch', '@character', 'cheek_pinch', false, 'none'], ['beh.greet', '@character', 'greet_on_resume', true, 'none'],
@@ -136,7 +137,7 @@ const DEMO_SCHEMA: SchemaRow[] = ROWS.map(([id, group, key, def, restart, option
   get label() {
     return itemLabel(key);
   },
-  kind: Array.isArray(options) ? 'select' : options ? 'slider' : typeof def === 'boolean' ? 'toggle' : 'hotkey',
+  kind: Array.isArray(options) ? 'select' : options ? 'slider' : typeof def === 'boolean' ? 'toggle' : group === 'keys' ? 'hotkey' : 'text',
   ...(Array.isArray(options)
     ? {
         options: options.map((value) => ({
@@ -158,7 +159,7 @@ const DEMO_SAVED: Record<string, SettingValue> = { wintext: true, web: true, sho
 /** The voice provider each voice demo speaks through. */
 const DEMO_VOICE: Readonly<Record<string, string>> = {
   'voice-builtin': 'gsv_cpp', 'voice-builtin-base': 'gsv_cpp', 'voice-builtin-nomodel': 'gsv_cpp',
-  'voice-breeze': 'breeze_cpp', 'voice-breeze-none': 'breeze_cpp', 'voice-breeze-job': 'breeze_cpp', 'voice-breeze-failed': 'breeze_cpp',
+  'voice-breeze': 'breeze_cpp', 'voice-breeze-none': 'breeze_cpp',
   'voice-breeze-mine': 'breeze_cpp', 'voice-breeze-en': 'breeze_cpp', 'voice-breeze-ja': 'breeze_cpp',
   'voice-api': 'gsv_api', 'voice-api-empty': 'gsv_api', 'voice-openai': 'openai_speech', 'voice-sync': 'gsv_remote', 'voice-breeze-api': 'breeze_api',
 };
@@ -185,9 +186,15 @@ export function demoPlugins(q: string | null): Record<string, boolean> {
 
 // ---- agentd ----
 
+/** model_auth.py: a ChatGPT sign-in waits in the browser until it completes or is canceled. */
+let signingIn = false;
+
+/** The ChatGPT accounts; `demo=chatgpt` has saved ones. */
+const chatgpt = (demo: string | null): WireChatgpt => ({ ...(demo === 'chatgpt' ? CHATGPT : MODELS.chatgpt), pending: signingIn });
+
 /** `GET /model/settings`; `demo=chatgpt` uses the subscription with the saved accounts. */
 function models(demo: string | null): WireModelSettings {
-  return demo === 'chatgpt' ? { ...MODELS, provider: 'chatgpt', chatgpt: CHATGPT } : MODELS;
+  return { ...MODELS, ...(demo === 'chatgpt' ? { provider: 'chatgpt' } : {}), chatgpt: chatgpt(demo) };
 }
 
 /** `POST /model/test` (api/settings.py _model_test): Pi calls its main connection and reports usage; another kernel runs a review task without it. */
@@ -276,7 +283,7 @@ export const routes: MockRoute[] = [
       return ok(keyOnly ? MODELS : { ...MODELS, provider: b.provider });
     },
   },
-  { method: 'POST', path: '/model/test', handler: ({ query }) => ok(modelTest(runtime(query.get('demo')).backend)) },
+  { method: 'POST', path: '/model/test', handler: () => ok(modelTest(runtime(hashQuery().get('demo')).backend)) },
   { method: 'POST', path: '/model/catalog', handler: () => ok(CATALOG) },
   {
     method: 'POST',
@@ -284,10 +291,18 @@ export const routes: MockRoute[] = [
     handler: ({ body }) => {
       const id = obj(body).profile_id;
       if (id != null && !CHATGPT.profiles.some((p) => p.id === id)) return bad('unknown_profile');
-      return ok({ ...MODELS.chatgpt, pending: true });
+      signingIn = true;
+      return ok(chatgpt(hashQuery().get('demo')));
     },
   },
-  { method: 'POST', path: '/model/chatgpt/cancel', handler: () => ok(MODELS.chatgpt) },
+  {
+    method: 'POST',
+    path: '/model/chatgpt/cancel',
+    handler: () => {
+      signingIn = false;
+      return ok(chatgpt(hashQuery().get('demo')));
+    },
+  },
   { method: 'POST', path: '/model/chatgpt/select', handler: ({ body }) => account(body, (p) => void (CHATGPT.active = p.id)) },
   { method: 'POST', path: '/model/chatgpt/logout', handler: ({ body }) => account(body, (p) => Object.assign(p, { connected: false, sharing: false }), { revoked: true }) },
   // A copy, as agentd's reply is: the list is mutated in place below.

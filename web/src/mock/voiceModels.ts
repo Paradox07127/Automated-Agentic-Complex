@@ -1,8 +1,7 @@
-// The Breeze model library (voice/breeze_models.py state()) in agentd's shapes. `demo=voice-breeze-none` has no model yet,
-// `voice-breeze-job` a download under way, `voice-breeze-failed` a download whose file did not match; any other page has q8_0 current.
-// The GPT-SoVITS base model (voice_provider.py base_wire) beside it, under any demo: `base=absent`, `base=downloading`, `base=failed`,
-// `base=old` (ready, one old version left beside it), else downloading under `voice-builtin-base`, not downloaded at the board's 1.2 GB under
-// `board=1` and ready elsewhere; in use under the `voice-builtin` demos, which speak through it.
+// The Breeze model library (voice/breeze_models.py state()) in agentd's shapes. `demo=voice-breeze-none` has no model yet; any other
+// page has q8_0 current.
+// The GPT-SoVITS base model (voice_provider.py base_wire) beside it: downloading under `voice-builtin-base`, not downloaded at the
+// board's 1.2 GB under `board=1` and ready elsewhere; in use under the `voice-builtin` demos, which speak through it.
 import type { WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../domain/wire';
 import { shellPlatform } from '../bridge/platformText';
 import type { MockResponse, MockRoute } from './types';
@@ -20,12 +19,8 @@ const WIN_VRAM: Readonly<Record<string, number>> = { q8_0: 4.7, q4_k: 3.5, f16: 
 /** The library each demo opens with. */
 function opening(): WireVoiceModels {
   const demo = hashQuery().get('demo');
-  const job = (state: WireVoiceModelJob['state'], fraction: number, reason: string | null): WireVoiceModelJob =>
-    ({ id: 'q8_0', source: 'huggingface', fraction, bytes: Math.round(fraction * CATALOG[0]!.bytes), state, reason });
   const models = shellPlatform() === 'windows' ? CATALOG.map((m) => ({ ...m, estimate_gib: WIN_VRAM[m.id]! })) : CATALOG;
   if (demo === 'voice-breeze-none') return { models, job: null, current: null };
-  if (demo === 'voice-breeze-job') return { models, job: job('downloading', 0.42, null), current: null };
-  if (demo === 'voice-breeze-failed') return { models, job: job('failed', 1, 'sha_mismatch'), current: null };
   return { models: models.map((m) => (m.id === 'q8_0' ? { ...m, installed: true, current: true, source: HF } : m)), job: null, current: 'q8_0' };
 }
 
@@ -50,18 +45,8 @@ function baseOpening(): WireVoiceBaseModel {
   const in_use = (hashQuery().get('demo') ?? '').startsWith('voice-builtin');
   const board = hashQuery().get('board') === '1';
   const absent: WireVoiceBaseModel = { ...BASE_READY, state: 'absent', fraction: null, bytes_done: null, bytes_total: board ? BOARD_BYTES : BASE_BYTES, in_use };
-  switch (hashQuery().get('base') ?? (hashQuery().get('demo') === 'voice-builtin-base' ? 'downloading' : board ? 'absent' : null)) {
-    case 'absent':
-      return absent;
-    case 'downloading':
-      return { ...absent, state: 'downloading', fraction: 0.42, bytes_done: Math.round(0.42 * absent.bytes_total) };
-    case 'failed':
-      return { ...absent, state: 'failed', reason: 'download:gsv-ar-q8.gguf' };
-    case 'old':
-      return { ...BASE_READY, in_use, old: [{ version: 'gsv-v5-0c1d2e3', bytes: 2_412_000_000, modified: Date.UTC(2026, 11, 3, 12) / 1000 }] };
-    default:
-      return { ...BASE_READY, in_use };
-  }
+  if (hashQuery().get('demo') === 'voice-builtin-base') return { ...absent, state: 'downloading', fraction: 0.42, bytes_done: Math.round(0.42 * absent.bytes_total) };
+  return board ? absent : { ...BASE_READY, in_use };
 }
 
 let base: WireVoiceBaseModel | null = null;
