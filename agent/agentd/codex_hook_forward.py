@@ -164,7 +164,7 @@ def origin(env=None):
     elif env.get("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop":
         kind = "desktop"
     else:
-        kind = "terminal" if tty else "unknown"
+        kind = "terminal" if tty or host else "unknown"
     # Inside tmux TERM_PROGRAM is "tmux"; finding the outer terminal is left to the shell.
     return {"kind": kind, "term_program": host or env.get("TERM_PROGRAM") or None, "tty": tty,
             "tmux_pane": env.get("TMUX_PANE") or None, "tmux_socket": tmux.split(",")[0] if tmux else None,

@@ -101,9 +101,11 @@ class OriginTest(unittest.TestCase):
         with mock.patch.object(codex_hook_forward.os, "name", "nt"), \
                 mock.patch.object(codex_hook_forward, "_agent_pid", return_value=10), \
                 mock.patch.object(codex_hook_forward, "_windows_host", return_value="cursor.exe") as host:
-            self.assertEqual(codex_hook_forward.origin({"TERM_PROGRAM": "vscode"})["term_program"], "cursor.exe")
+            origin = codex_hook_forward.origin({"TERM_PROGRAM": "vscode"})
+            self.assertEqual((origin["kind"], origin["term_program"]), ("terminal", "cursor.exe"))
             host.return_value = None
-            self.assertEqual(codex_hook_forward.origin({"TERM_PROGRAM": "vscode"})["term_program"], "vscode")
+            origin = codex_hook_forward.origin({"TERM_PROGRAM": "vscode"})
+            self.assertEqual((origin["kind"], origin["term_program"]), ("unknown", "vscode"))
         host.assert_called_with(10)
 
     @unittest.skipUnless(sys.platform == "win32", "reads real Windows process start times")
@@ -161,7 +163,8 @@ class OriginServerTest(unittest.TestCase):
         argv = ["--url", f"http://127.0.0.1:{self.server.server_port}", "--token-file", str(self.token),
                 "--endpoint", endpoint]
         with mock.patch.dict("os.environ", env, clear=True), \
-                mock.patch.object(codex_hook_forward, "_tty", return_value="/dev/ttys009"):
+                mock.patch.object(codex_hook_forward, "_tty", return_value="/dev/ttys009"), \
+                mock.patch.object(codex_hook_forward, "_windows_host", return_value="windowsterminal.exe"):
             return codex_hook_forward.main(argv, io.BytesIO(json.dumps(payload).encode()), io.BytesIO())
 
     def sessions(self):
@@ -194,7 +197,8 @@ class OriginServerTest(unittest.TestCase):
         self.assertEqual(self.sessions()["claude:T"]["origin"]["kind"], "terminal")
         self.ask("T", {"TMUX": "/tmp/tmux-501/default,1,0", "TMUX_PANE": "%1"})
         origin = self.sessions()["claude:T"]["origin"]
-        self.assertEqual((origin["kind"], origin["tmux_pane"], origin["tty"]), ("tmux", "%1", "/dev/ttys009"))
+        tty = None if sys.platform == "win32" else "/dev/ttys009"
+        self.assertEqual((origin["kind"], origin["tmux_pane"], origin["tty"]), ("tmux", "%1", tty))
         self.log({"hook_event_name": "Stop", "session_id": "T"})
         self.assertEqual(self.sessions()["claude:T"]["origin"]["kind"], "tmux")
 
