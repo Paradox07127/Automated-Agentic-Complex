@@ -25,7 +25,7 @@ export type Talk = 'hold' | 'tap' | null;
  *  records only 说话 is left. */
 export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk, dictating = false): OptionStackItem[] {
   const p = readPresence(presence);
-  const away = p.offline ? i18next.t('surfaces:agentd.offline') : undefined;
+  const away = p.offline ? i18next.t('surfaces:dock.agentdOff') : undefined;
   const voice: OptionStackItem = {
     id: 'talk',
     label: talk && dictating ? i18next.t(talk === 'hold' ? 'surfaces:dock.talkHoldDraft' : 'surfaces:dock.talkTapDraft')

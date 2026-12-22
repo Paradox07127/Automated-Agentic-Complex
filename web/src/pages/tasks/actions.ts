@@ -97,10 +97,10 @@ export function failMessage(e: unknown): string | null {
   return hasReason(e.code) ? i18next.t(`tasks:actions.reason.${e.code}`) : failureText(e).text;
 }
 
-/** The raw code of a failure whose toast is a generic sentence; null when the sentence names the cause. */
-function unmappedCode(e: unknown): string | null {
-  if (!(e instanceof AgentdCallError) || hasReason(e.code) || isConflict(e)) return null;
-  return failureText(e).code;
+/** Whether a failure's toast is a generic sentence that does not name the cause. */
+function unknownCause(e: unknown): boolean {
+  if (!(e instanceof AgentdCallError)) return !(e instanceof RangeError) && !(e instanceof Error && e.message);
+  return !hasReason(e.code) && !isConflict(e) && failureText(e).code !== null;
 }
 
 /** Stop by source: a job, a character ledger task, an own coding session's turn, else the live run. */
@@ -140,16 +140,16 @@ export function createTasksActions(d: ActionDeps) {
     d.order.includes(itemId) ? itemId : (d.view.tasks.find((t) => d.order.includes(t.id) && pendingOf(d.view, t.id).some((p) => p.id === itemId))?.id ?? itemId);
   const leave = (itemId: string) => d.select(nextAfter(d.order, taskOf(itemId)));
   const resolve = (ids: string[]) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, ...Object.fromEntries(ids.map((i) => [i, true as const])) } }));
-  const copyCode = (code: string | null) =>
-    code
+  const copyDiagnostics = (on: boolean) =>
+    on
       ? {
           action: {
             label: i18next.t('tasks:actions.copyCode'),
             onClick: () =>
               void getBridge()
-                .clipboard.writeText(code)
+                .app.action('copy_diagnostics')
                 .then(
-                  () => d.push(i18next.t('tasks:actions.copiedCode', { code })),
+                  () => d.push(i18next.t('tasks:actions.copiedCode')),
                   () => d.push(i18next.t('tasks:actions.copyCodeFailed'), { severity: 'danger' }),
                 ),
           },
@@ -158,7 +158,7 @@ export function createTasksActions(d: ActionDeps) {
   const fail = (e: unknown) => {
     const text = failMessage(e);
     if (text === null) return;
-    d.push(text, { severity: 'danger', ...copyCode(unmappedCode(e)) });
+    d.push(text, { severity: 'danger', ...copyDiagnostics(unknownCause(e)) });
     if (isConflict(e)) d.reload();
   };
   /** Native ops reject when the shell lacks them (not_implemented, op_not_allowed); then the entry goes off. */
@@ -174,7 +174,7 @@ export function createTasksActions(d: ActionDeps) {
         d.push(NATIVE_OFF[entry], { severity: 'danger' });
       } else {
         const known = codeText(code);
-        d.push(known ?? i18next.t('tasks:actions.clientFailed'), { severity: 'danger', ...copyCode(known ? null : (code ?? null)) });
+        d.push(known ?? i18next.t('tasks:actions.clientFailed'), { severity: 'danger', ...copyDiagnostics(!known && code != null) });
       }
       return false;
     }

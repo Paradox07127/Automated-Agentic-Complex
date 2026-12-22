@@ -141,6 +141,20 @@ describe('coding review in the main window', () => {
     ]));
     await vi.waitFor(() => expect(String(deps.push.mock.calls[0]?.[0])).toContain('已验收'));
   });
+
+  it('the stop tip of a task that can be continued after a stop does not say it cannot continue', () => {
+    install();
+    const running: Task = { ...fromLedgerTask(ledger({ state: 'running' })), target: 'character', job_id: null };
+    const view = deriveView({ tasks: [running], deliveries: [], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false }, emptyLocal());
+    const desk = { view, actions: createTasksActions(actionDeps(view)), nativeOff: {}, busy: false } as unknown as TaskDesk;
+    const noop = () => {};
+    const p: BottomBarProps = { empty: false, newLabel: '派发任务', onNew: noop, draft: null, problem: null, busy: false, onCancel: noop, onSubmit: noop, task: view.tasks[0]!, desk, dev: false, schedule: null, onNote: noop, onAgain: noop, onGoChat: noop, onEdit: noop, onRunNow: noop, runOff: null, runBusy: false, onDelete: noop, reject: false, stopping: false, onReject: noop };
+    render(<BottomBar {...p} />);
+    expect(screen.getByRole('button', { name: '停止任务' })).toBeTruthy();
+    const tip = screen.getByRole('tooltip', { hidden: true }).textContent;
+    expect(tip).toContain('补充说明并继续');
+    expect(tip).not.toContain('无法继续');
+  });
 });
 
 describe('chat composer look', () => {

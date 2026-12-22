@@ -88,7 +88,7 @@ export const LOST = 'feed_lost';
 export const NO_REPLY = 'no_reply';
 const ENDED = {
   [LOST]: 'surfaces:comm.lost',
-  [NO_REPLY]: 'surfaces:agentd.noResponse',
+  [NO_REPLY]: 'surfaces:comm.noReply',
 } as const;
 
 export const INITIAL: CommState = { bars: [], run: null, closed: [], before: [] };

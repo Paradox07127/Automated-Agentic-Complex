@@ -150,7 +150,7 @@ describe('her hover buttons', () => {
     render(<DockRoot />);
     await flush(async () => {});
     for (const name of [/^对角色说点什么$/, /^按住说话$/, /^让角色看屏幕$/]) expect(row(name).getAttribute('aria-disabled')).toBe('true');
-    expect(row(/^按住说话$/).getAttribute('title')).toBe('后台服务未运行');
+    expect(row(/^按住说话$/).getAttribute('title')).toBe('未接入：后台服务未运行。请稍候再试；一直不恢复请退出并重新打开 Agentic Complex');
     await flush(async () => fireEvent.pointerDown(row(/^按住说话$/), { button: 0, pointerId: 1 }));
     expect(action).not.toHaveBeenCalled();
   });

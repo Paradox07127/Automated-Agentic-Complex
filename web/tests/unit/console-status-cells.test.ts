@@ -12,7 +12,7 @@ const helper = (state: string) => statusCells(RT, { state, pid: null, backoff: n
 describe('statusCells', () => {
   it('adds 助手 for a helper that failed or whose port is taken, and leaves it off while it runs', () => {
     expect(helper('failed(crash)')).toEqual([['助手', 'failed', '失败']]);
-    expect(helper('portInUse')).toEqual([['助手', 'failed', '端口占用']]);
+    expect(helper('portInUse')).toEqual([['助手', 'failed', '另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑']]);
     expect(helper('running')).toEqual([]);
   });
 });

@@ -101,11 +101,11 @@
   },
   "character_installed_requires_replace": {
     "reason": "This Operator is already installed",
-    "next": "Turn on Overwrite, then import"
+    "next": "Turn on Replace Installed Version, then import"
   },
   "same_version_different_content": {
     "reason": "Same version as the installed Operator, but with different content",
-    "next": "To replace it, turn on Overwrite, then import"
+    "next": "To replace it, turn on Replace Installed Version, then import"
   },
   "alias_collision": {
     "reason": "The Operator’s alias conflicts with an installed Operator",

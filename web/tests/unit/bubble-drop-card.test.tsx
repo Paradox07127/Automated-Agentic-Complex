@@ -181,7 +181,7 @@ describe('the drop card', () => {
     b.say.mockResolvedValue({ ok: false, reason: 'agentd' });
     await b.drop(REPORT);
     await press('读取文件');
-    expect(within(card()).getByRole('alert').textContent).toBe('发送失败：后台服务未运行');
+    expect(within(card()).getByRole('alert').textContent).toBe('发送失败：后台服务未运行。请重启后台服务，再点一次');
     expect(b.collapse).not.toHaveBeenCalled();
   });
 });

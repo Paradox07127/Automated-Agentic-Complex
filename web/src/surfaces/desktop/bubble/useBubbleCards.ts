@@ -148,7 +148,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
       .desktop.say(dropSayOf(a, o.kind, o.card.items, o.scope?.scope_id ?? null))
       .catch((e: unknown): SayResult => ({ ok: false, reason: 'rejected', detail: why(e) }));
     if (r.ok) putDrop(id);
-    else noteDrop(id, i18next.t('surfaces:shared.sendFailed', { reason: sayFailure(r) }));
+    else noteDrop(id, r.reason === 'agentd' || r.reason === 'kernel' ? i18next.t(`surfaces:bubble.offerFailed.${r.reason}`) : i18next.t('surfaces:shared.sendFailed', { reason: sayFailure(r) }));
   };
 
   const reminder = newest(cards.filter(isReminder));

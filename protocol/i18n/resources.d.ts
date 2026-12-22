@@ -10346,7 +10346,7 @@ export interface Resources {
       "you": "你",
       "fullReply": "完整回复，可滚动",
       "expand": "展开全文",
-      "notAccepted": "后台服务未接收该请求",
+      "notAccepted": "后台服务未接收该请求，可能正忙或正在重启，请稍后重试",
       "sentToOperator": "已发送至{{ta}}",
       "dropFailed": "无法打开快速输入：{{reason}}",
       "stopFailed": "未能停止：{{reason}}",
@@ -10427,7 +10427,8 @@ export interface Resources {
       "actionFailed": "操作未完成：{{reason}}",
       "say": "对{{ta}}说点什么",
       "holdToTalk": "按住说话",
-      "lookScreen": "让{{ta}}看屏幕"
+      "lookScreen": "让{{ta}}看屏幕",
+      "agentdOff": "未接入：后台服务未运行。请稍候再试；一直不恢复请退出并重新打开 Agentic Complex"
     },
     "camera": {
       "area": "镜头",
@@ -10499,7 +10500,7 @@ export interface Resources {
       "markReadFailed": "未能标记为已读，请重试",
       "quitFailed": "未能退出应用，请重试",
       "configError": "配置错误",
-      "configReadFailed": "配置读取失败",
+      "configReadFailed": "配置文件读取失败，可能已损坏，后台服务与角色都没有启动。请打开设置排查",
       "openSettings": "打开设置",
       "viewDiagnostics": "查看诊断",
       "agentdStatus": "后台服务状态",
@@ -10521,7 +10522,7 @@ export interface Resources {
         "external": "外部运行",
         "starting": "启动中",
         "backoff": "等待重启",
-        "portInUse": "端口占用",
+        "portInUse": "另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑",
         "reconnecting": "重连中"
       },
       "cell": {
@@ -10562,7 +10563,7 @@ export interface Resources {
       "view": "展示",
       "place": "位置与大小",
       "hide": "隐藏",
-      "hideDesc": "可在 Agentic Complex 菜单中重新显示",
+      "hideDesc": "可在 Agentic Complex 菜单中点「显示」重新显示",
       "stop": "停止动作",
       "framing": "半身",
       "adjustCamera": "调整镜头",
@@ -10614,8 +10615,9 @@ export interface Resources {
       "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
     },
     "comm": {
-      "lost": "后台服务已重启，本轮回复未完成",
-      "failed": "本轮回复出错，未能完整输出"
+      "lost": "与后台服务的连接中断过，本轮回复可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送",
+      "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息",
+      "noReply": "后台服务一直没有回复这一轮。可重新发送；反复出现时退出并重新打开 Agentic Complex"
     },
     "presence": {
       "state": {
@@ -10866,30 +10868,30 @@ export interface Resources {
         "not_own": "外部智能体会话不支持在此操作",
         "idle": "会话当前未运行，无法发送消息",
         "archived": "会话已归档",
-        "start_failed": "智能体工具启动失败",
+        "start_failed": "智能体工具启动失败。请确认该工具已安装、能在终端里运行，然后重试",
         "character_busy": "{{ta}}正在执行，请稍后再试",
-        "personal_runtime_required": "AI 引擎尚未就绪",
+        "personal_runtime_required": "AI 引擎尚未就绪，请稍候再试，或在设置的「AI 引擎」页重新检测",
         "checkpoint_missing": "未找到可继续的断点进度",
-        "invalid_payload": "请求参数不完整",
+        "invalid_payload": "内容不完整，请检查后重试",
         "invalid_answers": "每个问题均须作答",
         "invalid_approval": "审批仅支持选择「允许」或「拒绝」",
         "approval_expired": "该请求已过期",
         "job_not_resumable": "该任务当前不可继续执行",
         "goal_not_active": "所属目标当前未处于进行状态",
-        "job_store_unavailable": "任务存储暂不可用",
+        "job_store_unavailable": "任务存储暂不可用，请稍后重试；仍失败请在「设置 › 关于」复制诊断信息",
         "not_found": "未找到该条目",
         "unknown_artifact": "未找到该产物文件",
         "no_previous_version": "该产物无可用的上一版本"
       },
       "pickEach": "请为每个问题选择一项回答",
-      "incomplete": "操作未完成",
+      "incomplete": "操作未完成，原因未知。可稍后重试，或复制诊断信息反馈",
       "incompleteWith": "操作未完成：{{message}}",
-      "offline": "后台服务未运行",
+      "offline": "后台服务未运行。请稍候再试；一直不恢复请退出并重新打开 Agentic Complex",
       "nothingToStop": "该任务当前无运行中的进程可停止",
       "cannotNote": "该任务当前状态不支持补充说明",
-      "copyCode": "复制错误码",
-      "copiedCode": "已复制错误码：{{code}}",
-      "copyCodeFailed": "未能复制错误码",
+      "copyCode": "复制诊断信息",
+      "copiedCode": "已复制诊断信息",
+      "copyCodeFailed": "未能复制诊断信息",
       "clientFailed": "客户端未完成该操作",
       "stoppedOne": "已停止「{{title}}」 │ {{time}}",
       "stoppedMany_other": "已停止选中的 {{count}} 个任务 │ {{time}}",
@@ -10926,7 +10928,7 @@ export interface Resources {
         "scope_changed": "原资料已移动或替换，请编辑任务重新选择资料范围",
         "schedule_conversation_unavailable": "原关联对话已不可用，请编辑任务重新选择对话"
       },
-      "failedRetry": "操作未完成，请稍后重试",
+      "failedRetry": "操作未完成，原因未知，请稍后重试",
       "untitledConv": "未命名对话",
       "started": "已启动「{{title}}」，可在「进行中」查看",
       "enabled": "已启用「{{title}}」",
@@ -11181,7 +11183,8 @@ export interface Resources {
       "stop": "停止任务",
       "deleteSchedule": "删除定时任务",
       "runNow": "立即运行",
-      "label": "任务操作"
+      "label": "任务操作",
+      "stopTipBodyResume": "停止后已写入的文件将保留，之后可通过「补充说明并继续」从中断处继续"
     },
     "detail": {
       "agent": "智能体",

@@ -139,7 +139,7 @@ export function BottomBar(p: BottomBarProps) {
         trace,
         live && (
           <Fragment key="stop">
-            <InfoTip label={t('bottom.stopTip')}>{t('bottom.stopTipBody')}</InfoTip>
+            <InfoTip label={t('bottom.stopTip')}>{t(canContinue(task) ? 'bottom.stopTipBodyResume' : 'bottom.stopTipBody')}</InfoTip>
             <Btn variant="secondary" size="lg" tail="close" loading={p.stopping} onClick={() => act({ kind: 'stop' })}>
               {t('bottom.stop')}
             </Btn>

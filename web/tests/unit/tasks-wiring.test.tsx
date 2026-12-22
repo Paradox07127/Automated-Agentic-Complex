@@ -388,6 +388,32 @@ describe('tasks: failure reasons and native entries', () => {
     expect(String(d.push.mock.calls[0]?.[0])).toBe('任务当前状态不支持此操作');
   });
 
+  it('a refusal with a code the page has no words for shows no code and offers to copy the diagnostics', async () => {
+    const { bridge } = install((_method, path) => (path.endsWith('/messages') ? { status: 400, body: { error: 'odd_fault' }, error: { code: 'odd_fault' } } : null));
+    const appAction = vi.spyOn(bridge.app, 'action').mockResolvedValue(undefined as never);
+    const write = vi.spyOn(bridge.clipboard, 'writeText');
+    const d = deps();
+    await createTasksActions(d).onTask(pick(TASKS, T2))({ kind: 'send_session', text: '先跑测试' });
+    const [text, opts] = d.push.mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
+    expect(text).not.toContain('odd_fault');
+    expect(opts.action.label).toBe('复制诊断信息');
+    opts.action.onClick();
+    await waitFor(() => expect(d.push).toHaveBeenLastCalledWith('已复制诊断信息'));
+    expect(appAction).toHaveBeenCalledWith('copy_diagnostics');
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('a failure with no words at all says the cause is unknown and offers to copy the diagnostics', async () => {
+    const { bridge } = install();
+    vi.spyOn(bridge.open, 'jumpToSession').mockRejectedValue({});
+    const d = deps();
+    await createTasksActions(d).jumpTo(view().sessions[1]!).catch(() => {});
+    await waitFor(() => expect(d.push).toHaveBeenCalled());
+    const [text, opts] = d.push.mock.calls[0] as [string, { action?: { label: string } }];
+    expect(text).toBe('操作未完成，原因未知。可稍后重试，或复制诊断信息反馈');
+    expect(opts.action?.label).toBe('复制诊断信息');
+  });
+
   it('op_not_allowed on open or copy marks the entry off once', async () => {
     const { bridge } = install();
     vi.spyOn(bridge.open, 'artifact').mockRejectedValue({ code: 'op_not_allowed' });

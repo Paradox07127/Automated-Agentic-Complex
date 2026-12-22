@@ -38,7 +38,7 @@
     "you": "You",
     "fullReply": "Full reply, scrollable",
     "expand": "Show All",
-    "notAccepted": "The background service didn't accept the request",
+    "notAccepted": "The background service didn’t accept the request; it may be busy or restarting. Try again in a moment",
     "sentToOperator": "Sent to the Operator",
     "dropFailed": "Couldn't open Quick Input: {{reason}}",
     "stopFailed": "Couldn't stop: {{reason}}",
@@ -124,7 +124,8 @@
     "actionFailed": "Action failed: {{reason}}",
     "say": "Say something to the character",
     "holdToTalk": "Hold to talk",
-    "lookScreen": "Let the character see the screen"
+    "lookScreen": "Let the character see the screen",
+    "agentdOff": "Not connected: the background service isn’t running. Try again in a moment; if it doesn’t come back, quit and reopen Agentic Complex"
   },
   "camera": {
     "area": "Camera",
@@ -196,7 +197,7 @@
     "markReadFailed": "Couldn't mark as read. Please try again.",
     "quitFailed": "Couldn't quit the app. Please try again.",
     "configError": "Settings error",
-    "configReadFailed": "Couldn't read the settings",
+    "configReadFailed": "Couldn’t read the settings file; it may be damaged, so the background service and Operator weren’t started. Open Settings to check it",
     "openSettings": "Open Settings",
     "viewDiagnostics": "View Diagnostics",
     "agentdStatus": "Background service status",
@@ -216,11 +217,11 @@
       "total_other": "{{count}} items pending"
     },
     "process": {
-      "running": "On",
+      "running": "Running",
       "external": "Running Externally",
       "starting": "Starting",
       "backoff": "Waiting to Restart",
-      "portInUse": "Port in Use",
+      "portInUse": "Another program is using the port it needs. Retrying on its own; if it doesn’t recover, quit that program or restart your computer",
       "reconnecting": "Reconnecting"
     },
     "cell": {
@@ -261,7 +262,7 @@
     "view": "Display",
     "place": "Spot & Size",
     "hide": "Hide",
-    "hideDesc": "Show the Operator again from the Agentic Complex Menu",
+    "hideDesc": "Show the Operator again with Show in the Agentic Complex Menu",
     "stop": "Stop Motion",
     "framing": "Upper Body",
     "adjustCamera": "Adjust View",
@@ -313,8 +314,9 @@
     "actionsUnread": "Couldn't read the Operator's motion list, so gifts are off for now. Close the wheel and open it again to read it again"
   },
   "comm": {
-    "lost": "The background service restarted; this reply didn't finish",
-    "failed": "Something went wrong; the reply is incomplete"
+    "lost": "The connection to the background service dropped, so this reply may be incomplete. See the full reply in Chat in the main window, or send again",
+    "failed": "This reply failed for an unknown reason and is incomplete. Send again; if it keeps happening, copy the diagnostics from Diagnostics",
+    "noReply": "The background service never answered this turn. Send again; if it keeps happening, quit and reopen Agentic Complex"
   },
   "presence": {
     "state": {

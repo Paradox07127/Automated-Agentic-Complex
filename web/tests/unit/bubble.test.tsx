@@ -596,10 +596,10 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     await b.presence(presenceOf({ thought: null }));
     await b.send('line', { line_id: 'l1', text_delta: '我看看' });
     await b.send('reset');
-    screen.getByText('后台服务已重启，本轮回复未完成');
+    screen.getByText('与后台服务的连接中断过，本轮回复可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送');
     await b.accepted('u2');
     await b.send('gap');
-    screen.getByText('后台服务已重启，本轮回复未完成');
+    screen.getByText('与后台服务的连接中断过，本轮回复可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送');
   });
 
   it('an error says why and offers its next step, which opens the main window there', async () => {
@@ -608,7 +608,7 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     await b.presence(presenceOf({ thought: null }));
     await b.send('line', { line_id: 'e1', text_delta: '我去读一下', final: true, error: 'auth_expired' });
     screen.getByText('登录已过期，请前往「设置 › AI 引擎」重新登录');
-    expect(said('本轮回复出错，未能完整输出')).toBeNull();
+    expect(said('本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '前往登录' }));
     expect(open).toHaveBeenCalledWith(navRoute({ page: 'settings', group: 'kernel', item: 'kcur' }));
   });

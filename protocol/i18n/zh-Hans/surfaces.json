@@ -38,7 +38,7 @@
     "you": "你",
     "fullReply": "完整回复，可滚动",
     "expand": "展开全文",
-    "notAccepted": "后台服务未接收该请求",
+    "notAccepted": "后台服务未接收该请求，可能正忙或正在重启，请稍后重试",
     "sentToOperator": "已发送至{{ta}}",
     "dropFailed": "无法打开快速输入：{{reason}}",
     "stopFailed": "未能停止：{{reason}}",
@@ -119,7 +119,8 @@
     "actionFailed": "操作未完成：{{reason}}",
     "say": "对{{ta}}说点什么",
     "holdToTalk": "按住说话",
-    "lookScreen": "让{{ta}}看屏幕"
+    "lookScreen": "让{{ta}}看屏幕",
+    "agentdOff": "未接入：后台服务未运行。请稍候再试；一直不恢复请退出并重新打开 Agentic Complex"
   },
   "camera": {
     "area": "镜头",
@@ -191,7 +192,7 @@
     "markReadFailed": "未能标记为已读，请重试",
     "quitFailed": "未能退出应用，请重试",
     "configError": "配置错误",
-    "configReadFailed": "配置读取失败",
+    "configReadFailed": "配置文件读取失败，可能已损坏，后台服务与角色都没有启动。请打开设置排查",
     "openSettings": "打开设置",
     "viewDiagnostics": "查看诊断",
     "agentdStatus": "后台服务状态",
@@ -213,7 +214,7 @@
       "external": "外部运行",
       "starting": "启动中",
       "backoff": "等待重启",
-      "portInUse": "端口占用",
+      "portInUse": "另一个程序占用了它需要的端口，正在自动重试；一直不恢复请退出那个程序或重启电脑",
       "reconnecting": "重连中"
     },
     "cell": {
@@ -254,7 +255,7 @@
     "view": "展示",
     "place": "位置与大小",
     "hide": "隐藏",
-    "hideDesc": "可在 Agentic Complex 菜单中重新显示",
+    "hideDesc": "可在 Agentic Complex 菜单中点「显示」重新显示",
     "stop": "停止动作",
     "framing": "半身",
     "adjustCamera": "调整镜头",
@@ -306,8 +307,9 @@
     "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
   },
   "comm": {
-    "lost": "后台服务已重启，本轮回复未完成",
-    "failed": "本轮回复出错，未能完整输出"
+    "lost": "与后台服务的连接中断过，本轮回复可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送",
+    "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息",
+    "noReply": "后台服务一直没有回复这一轮。可重新发送；反复出现时退出并重新打开 Agentic Complex"
   },
   "presence": {
     "state": {
