@@ -594,7 +594,8 @@ export class SurfaceSource {
       void this.ports.helper.request('ax.hit_chain', { point: { x: g.x, y }, exclude_pids: exclude }).then((r) => {
         this.probing = false;
         if (this.conn !== c) return;
-        c.passThrough.record(g, firstInteractive(r.ok ? readHitChain(r.result, mainHeight, this.ports.helperY) : []), now);
+        c.passThrough.record(g, firstInteractive(r.ok ? readHitChain(r.result, mainHeight, this.ports.helperY) : []), now,
+          !r.ok && r.error.code === 'permission_denied');
         this.sendPassThrough(c);
       });
     }

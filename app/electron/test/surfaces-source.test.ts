@@ -31,6 +31,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   let windowList: W[] = [{ id: 640, x: 200, y: 120, w: 900, h: 600 }];
   let screens = SCREENS;
   let chain: Record<string, unknown>[] = [];
+  let axDenied = false;
   /** While set, each `windows.list` waits here for `release`. */
   let held: ((a: FakeAnswer) => void)[] | null = null;
   const requests: [string, Record<string, unknown>][] = [];
@@ -74,6 +75,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
       if (op === 'windows.list' && o.fail) return { ok: false, error: { code: o.fail, message: '' } };
       if (op === 'windows.list') return held ? new Promise<FakeAnswer>((r) => held!.push(r)) : windows(windowList);
       if (op === 'workspace.watch') return o.watch ?? ok({ watching: true });
+      if (op === 'ax.hit_chain' && axDenied) return { ok: false, error: { code: 'permission_denied', message: '' } };
       if (op === 'ax.hit_chain') return ok({ pid: 702, chain });
       return { ok: false, error: { code: 'unsupported', message: '' } };
     },
@@ -111,7 +113,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
       const w = l[0];
       source.sampled({ front: w ? { pid: w.pid ?? 702, windowId: w.id } : null,
         frontBounds: w ? { x: w.x, y: w.y, width: w.w, height: w.h } : null } as AttentionSample);
-    }, setChain: (c: Record<string, unknown>[]) => { chain = c; },
+    }, setChain: (c: Record<string, unknown>[]) => { chain = c; }, setAxDenied: (on: boolean) => { axDenied = on; },
     setCursor: (p: { x: number; y: number }) => { cursor = p; }, clear: () => { sent.length = 0; requests.length = 0; },
     setStay: (on: boolean) => { stay = on; }, decide: (d: Decide) => { decide = d; },
     setPress: (p: { x: number; y: number } | null) => { press = p; },
@@ -313,6 +315,31 @@ test('Windows: with a helperY that keeps the y, the probe point and the pass_thr
   await s.step(17);
   assert.deepEqual(s.requests.find(([op]) => op === 'ax.hit_chain')?.[1], { point: { x: 300, y: 505 }, exclude_pids: [77, 4100] });
   assert.deepEqual(s.sent.filter((m) => m.type === 'pass_through'), [{ type: 'pass_through', rects: [{ x: 240, y: 370, w: 120, h: 30 }] }]);
+});
+
+test('Without the Accessibility grant the pass-through probe backs off for 60 s; the first probe that answers restores its pace', async () => {
+  const probesOver = async (s: ReturnType<typeof setup>, ms: number) => {
+    s.clear();
+    for (let t = 0; t < ms; t += 100) await s.step(100);
+    return s.ops().filter((op) => op === 'ax.hit_chain').length;
+  };
+  const near = () => {
+    const s = setup();
+    s.source.helper(true);
+    s.hello();
+    s.message({ type: 'window_frame', frame: { x: 100, y: 100, w: 400, h: 600 } });
+    s.message({ type: 'hit_capsules', space: 'window', capsules: [{ a: [200, 100], b: [200, 400], r: 60 }] });
+    s.setCursor({ x: 300, y: 505 });
+    return s;
+  };
+  const granted = near();
+  assert.equal(await probesOver(granted, 10_000), 100, 'granted: one probe per 0.1 s tick');
+  const s = near();
+  s.setAxDenied(true);
+  assert.equal(await probesOver(s, 59_000), 1, 'refused: one probe, then none within 60 s');
+  s.setAxDenied(false);
+  assert.ok(await probesOver(s, 1_500) > 0, 'granted again: a probe after 60 s');
+  assert.equal(await probesOver(s, 1_000), 10, 'that probe answered: one probe per 0.1 s tick again');
 });
 
 test('a lost renderer ends its tracks and reads; a new hello starts over with generation 1 and seq 0', async () => {

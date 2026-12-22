@@ -465,27 +465,30 @@ export function firstInteractive(chain: UnderlayElement[]): UnderlayElement | nu
 }
 
 /** Seconds. */
-const PASS_THROUGH = { probeInterval: 0.05, refreshAfter: 0.5, maxAge: 2, maxEntries: 8 } as const;
+const PASS_THROUGH = { probeInterval: 0.05, refreshAfter: 0.5, maxAge: 2, maxEntries: 8, refusedInterval: 60 } as const;
 
 /** Cached frames of the user's controls under her body, each with the time it was last probed. */
 export class PassThroughCache {
   private entries: { frame: Box; probedAt: number }[] = [];
   private lastProbeAt = -Infinity;
+  private refused = false;
 
   contains(p: Point, now: number): boolean {
     return this.entries.some((e) => now - e.probedAt < PASS_THROUGH.maxAge && boxContains(e.frame, p));
   }
 
   needsProbe(p: Point, now: number): boolean {
-    if (now - this.lastProbeAt < PASS_THROUGH.probeInterval) return false;
+    if (now - this.lastProbeAt < (this.refused ? PASS_THROUGH.refusedInterval : PASS_THROUGH.probeInterval)) return false;
     // Entries are kept oldest first, so the last one under `p` is the newest.
     const entry = this.entries.findLast((e) => now - e.probedAt < PASS_THROUGH.maxAge && boxContains(e.frame, p));
     return entry === undefined || now - entry.probedAt >= PASS_THROUGH.refreshAfter;
   }
 
-  /** `element` is the interactive element at `p`, or null when there is none. */
-  record(p: Point, element: UnderlayElement | null, now: number): void {
+  /** `element` is the interactive element at `p`, or null when there is none; `refused` when the helper lacks the grant,
+   *  which spaces probes `refusedInterval` apart until one answers. */
+  record(p: Point, element: UnderlayElement | null, now: number, refused = false): void {
     this.lastProbeAt = now;
+    this.refused = refused;
     this.entries = this.entries.filter((e) => !boxContains(e.frame, p));
     if (element?.frame == null) return;
     this.entries.push({ frame: element.frame, probedAt: now });
