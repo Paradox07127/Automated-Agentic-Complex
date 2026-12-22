@@ -105,6 +105,9 @@ async function measure(page: Page, id: string): Promise<{ box: Box; target: bool
       const all = [...stage.querySelectorAll<HTMLElement>(sel)].filter(seen);
       const target = all.find((e) => e.tabIndex >= 0) ?? all[0];
       target?.setAttribute('data-ef-state-target', '');
+      // The current tab or option does not answer the pointer; hover and press go to one that is not chosen.
+      const idle = all.find((e) => e.getAttribute('aria-selected') === 'false' || e.getAttribute('aria-checked') === 'false') ?? target;
+      idle?.setAttribute('data-ef-state-pointer', '');
       const x = Math.max(0, Math.floor(l + scrollX - pad));
       const y = Math.max(0, Math.floor(t + scrollY - pad));
       const w = Math.min(document.documentElement.scrollWidth, Math.ceil(r + scrollX + pad)) - x;
@@ -117,6 +120,8 @@ async function measure(page: Page, id: string): Promise<{ box: Box; target: bool
 
 /** Tabs from the top of the page until the marked element (or a part of it) holds focus. */
 async function tabTo(page: Page): Promise<boolean> {
+  // The app sets this on a key press (src/design/keyboardFocus.ts) and base.css hides every focus ring without it; the catalog does not run that tracker.
+  await page.evaluate(() => void (document.documentElement.dataset.keyboard = ''));
   for (let i = 0; i < MAX_TABS; i++) {
     await page.keyboard.press('Tab');
     const at = await page.evaluate(() => {
@@ -211,7 +216,7 @@ for (const [kind, components] of Object.entries(KINDS)) {
             for (const state of ['hover', 'pressed', 'focus'] as const) entries.push({ kind, component: c, demo: d, theme, state, file: null, note: 'no interactive element' });
             continue;
           }
-          const target = page.locator('[data-ef-state-target]');
+          const target = page.locator('[data-ef-state-pointer]');
 
           // Moves the real pointer to the middle, so an element covered there shows what a user would get.
           const h = (await target.boundingBox({ timeout: 5_000 }))!;
