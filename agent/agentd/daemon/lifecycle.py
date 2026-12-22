@@ -201,9 +201,12 @@ class LifecycleMixin:
 
     def stored_blacklist(self):
         """The lists the stored episodes and work memory are read through: observation's; without observation, the
-        state directory's file, which still names what the user hides, read and never written."""
+        state directory's file, which still names what the user hides, read and never written; None for a server with
+        no state directory."""
         if self.attention is not None:
             return self.attention.blacklist
+        if self.state_dir is None:
+            return None
         if getattr(self, "_read_blacklist", None) is None:
             self._read_blacklist = Blacklist(paths.blacklist(self.state_dir), self.errors, read_only=True)
         return self._read_blacklist
