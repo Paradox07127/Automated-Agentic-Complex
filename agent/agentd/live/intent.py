@@ -140,18 +140,22 @@ _SEE = (r"(?:look(?:ing)? at|read(?:ing)?|us(?:e|ing)|view(?:ing)?|captur(?:e|in
 # A negation covers a list ending in or/and/nor: "don't look at, read or capture"; a bare comma ends it.
 _SEES = _SEE + r"(?:(?:\s*,\s*" + _SEE + r")*(?:(?:\s*,\s*|\s+)(?:or|and|nor)\s+" + _SEE + r")+)?"
 _OF = r"(?:(?:a|an|any|anything|of|on|my|the|this|current|visible|computer|shared)\s+){0,6}"
+# What the screen shows, as the object of a negated verb: "don't read what's on my screen", "画面の内容を読まないで".
+_SHOWN = (r"(?:(?:what(?:ever)?(?:['’]s|\s+is|\s+you\s+see)|everything|(?:the\s+)?contents?)\s+"
+          r"(?:(?:shown|showing|displayed)\s+)?)?")
+_SHOWN_JA = r"(?:の(?:内容|中身)|に(?:映って|表示されて)いる(?:もの|内容|こと))?"
 _NO_VIEW = re.compile(
     r"(?:(?<![识分区辨级类特])别|不要|不许|不准|不允许|不用|无需|不必|不想|禁止|避免|不需要|不)"
     r"(?:再|先|去|给我|让你|你|对|自动|主动|直接|任何|我的?|这[个张页]?|电脑上?的?|当前|的|\s|"
     r"分享|查看|读取|获取|读|看|截取|截|使用|用|共享|访问|打开|采集|捕获|上传|发送|或者|或|以及|和|、){0,10}"
     r"(?:屏幕|画面|窗口|桌面|截图|截屏|页面|界面|屏|这页)|"
     r"(?:只|仅)(?:用|看|根据)?(?:文字|文本)|"
-    r"\b(?:(?:do not|don['’]?t|never|without|avoid|no)\s+(?:" + _SEES + r"\s+)?|ignore\s+)" + _OF +
-    r"(?:(?:pictures?|images?|screenshots?)\s+of\s+" + _OF + r")?"
+    r"\b(?:(?:do not|don['’]?t|never|without|avoid|no)\s+(?:" + _SEES + r"\s+" + _SHOWN + r")?|ignore\s+" + _SHOWN + ")" +
+    _OF + r"(?:(?:pictures?|images?|screenshots?)\s+of\s+" + _OF + r")?"
     r"(?:screen|display|desktop|window|page|screenshots?)\b|\btext[ -]only\b|"
-    r"(?:画面|画面共有|ウィンドウ|スクリーン(?:ショット)?)(?:を|は)?"
-    r"(?:見ない|見ず|使わず|使わない|読まない|読み取らず|共有しない|撮らず|撮らない|とらない|"
-    r"(?:(?:見|使っ|読ん|読み取っ|共有し|撮っ|とっ)たり)+(?:は|も)?(?:しない|せず))|テキスト(?:のみ|だけ)", re.I)
+    r"(?:画面|画面共有|ウィンドウ|スクリーン(?:ショット)?)" + _SHOWN_JA + r"(?:を|は)?"
+    r"(?:見ない|見ず|使わず|使わない|読まない|読み取らず|読み取らない|共有しない|撮らず|撮らない|とらない|キャプチャしない|"
+    r"(?:(?:見|使っ|読ん|読み取っ|共有し|撮っ|とっ|キャプチャし)たり、?)+(?:は|も)?(?:しない|せず))|テキスト(?:のみ|だけ)", re.I)
 # Generating an example or explaining a UI term needs no picture. Explicit references to
 # the user's own content still count, unless they also gave a no-view instruction.
 _SELF_CONTAINED = re.compile(

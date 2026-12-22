@@ -70,6 +70,23 @@ class SaveWords(unittest.TestCase):
                 self.assertTrue(forbids_send(goal))
         self.assertTrue(forbids_save("Capture the screen and don't save"))
 
+    def test_an_effect_outside_the_known_ones_does_not_cut_the_negated_list(self):
+        for goal in ("Type Bob, don't send, save, or share", "Type Bob, do not share, print, or save",
+                     'Type "Bob" in Name, without saving, sharing or printing'):
+            with self.subTest(goal=goal):
+                self.assertTrue(forbids_save(goal))
+                self.assertFalse(needs_save(goal))
+                effects = Effects(goal)
+                effects.applied(fill("Bob"), VERIFIED)
+                self.assertIsNone(effects.final_save(1, 1))
+        for goal in ("Type Bob and save it, don't send, share, or print", "Type Bob, don't send, print, save it"):
+            with self.subTest(goal=goal):
+                self.assertFalse(forbids_save(goal))
+                self.assertTrue(needs_save(goal))
+                effects = Effects(goal)
+                effects.applied(fill("Bob"), VERIFIED)
+                self.assertEqual(effects.final_save(1, 1), key("s"))
+
 
 class ViewWords(unittest.TestCase):
     def test_a_negation_covers_every_way_of_looking_listed_after_it(self):
@@ -80,6 +97,23 @@ class ViewWords(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(no_view(text))
                 self.assertFalse(needs_view(text, "ask"))
+
+    def test_a_negation_of_what_the_screen_shows_is_a_negation_of_the_screen(self):
+        # Phrasing -> whether she may look.
+        table = (
+            ("Don't read what's on my screen", False), ("Don't share the contents of my screen", False),
+            ("Please don't look at what is shown on my screen", False), ("Ignore whatever's on my screen", False),
+            ("Never capture anything on the screen", False),
+            ("别读我屏幕上的内容", False), ("不要看我屏幕上显示的东西", False), ("请不要截取或读取我屏幕上的任何内容", False),
+            ("画面を見たり、使ったりしないで", False), ("画面の内容を読まないで", False),
+            ("画面に映っているものを見ないでください", False), ("画面を読み取らないで", False),
+            ("Read what's on my screen", True), ("Why is there no content on my screen?", True),
+            ("Don't save, read what's on my screen", True), ("读一下屏幕上的内容", True),
+            ("不要保存，读一下屏幕上的内容", True), ("画面の内容を読んで", True), ("保存しないで、画面の内容を読んで", True),
+        )
+        for text, view in table:
+            with self.subTest(text=text):
+                self.assertEqual(needs_view(text, "ask"), view)
 
     def test_a_negation_of_something_else_still_lets_her_look(self):
         for text in ("Capture the screen and don't save", "Read the screen, don't share it",

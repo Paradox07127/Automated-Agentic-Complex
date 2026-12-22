@@ -61,6 +61,17 @@ class ConsentAndEffects(unittest.TestCase):
         self.assertNotEqual(classify("禁止发送或保存。"), "act")
         self.assertNotEqual(classify("不要点 Next，禁止保存或发送。"), "act")
 
+    def test_pressing_enter_grants_the_key_and_no_write(self):
+        for goal in ("Press Enter", "Hit the Enter key", "Tap Enter in the dialog"):
+            check_intent(Command("key", ("return",), 1, 1), goal)
+            for op in ("fill", "insert"):
+                with self.subTest(goal=goal, op=op):
+                    with self.assertRaises(Refused) as refused:
+                        check_intent(Command(op, ("Bob",), 1, 1), goal)
+                    self.assertEqual(refused.exception.code, "read_only")
+        for goal in ("Type Bob and press Enter", "Enter Bob in the Name field", "Press Enter, then type Bob"):
+            check_intent(Command("fill", ("Bob",), 1, 1), goal)
+
     def test_a_stop_or_cancel_button_named_by_voice_is_a_click_and_the_bare_word_still_stops(self):
         for text, button in (("Click Cancel", "Cancel"), ("Click the Stop button", "Stop"),
                              ("Press Cancel in the dialog", "Cancel"), ("Press the Stop button", "Stop"),

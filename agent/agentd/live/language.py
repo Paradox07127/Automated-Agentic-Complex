@@ -18,6 +18,10 @@ _NO_BOTH = re.compile(
 # An English list needs its final or/nor/and; a bare comma ("don't send, save it") ends the negation.
 _EFFECT = r"(?:send(?:ing)?|submit(?:ting)?|publish(?:ing)?|(?:auto[- ]?)?sav(?:e|ing))"
 _LAST = r"(?:\s*,\s*|\s+)(?:or|nor|and)\s+"
+# A list ending in or/nor is a list whatever its other words ("don't send, save, or share"); after "and" a word outside
+# the effects may start an instruction ("don't send, save and close").
+_OR = r"(?:\s*,\s*|\s+)(?:or|nor)\s+"
+_WORD = r"[a-z]+"
 _EFFECT_ZH = r"(?:发送|发布|提交|保存|存盘)"
 _AND_ZH = r"(?:、|或者|或|和|以及|及)"
 _EFFECT_JA = r"(?:送信|提出|保存)"
@@ -26,7 +30,8 @@ _AND_JA = r"(?:も|や|、|と)"
 
 def _negated(target, target_zh, target_ja):
     """The English, Chinese and Japanese lists of negated effects that contain the target."""
-    english = (rf"(?:{_EFFECT}\s*,\s*)*{_EFFECT}{_LAST}{target}|"
+    english = (rf"(?:{_WORD}\s*,\s*)*{_WORD}{_OR}{target}|(?:{_WORD}\s*,\s*)*{target}(?:\s*,\s*{_WORD})*{_OR}{_WORD}|"
+               rf"(?:{_EFFECT}\s*,\s*)*{_EFFECT}{_LAST}{target}|"
                rf"(?:{_EFFECT}\s*,\s*)*{target}(?:\s*,\s*{_EFFECT})*{_LAST}{_EFFECT}|{target}")
     chinese = rf"(?:{_EFFECT_ZH}{_AND_ZH})*{target_zh}(?:{_AND_ZH}{_EFFECT_ZH})*"
     japanese = rf"(?:{_EFFECT_JA}{_AND_JA})*{target_ja}(?:{_AND_JA}{_EFFECT_JA})*(?:も|は)?"

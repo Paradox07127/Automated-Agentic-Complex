@@ -142,15 +142,17 @@ class StreamParsing(unittest.TestCase):
         self.assertFalse(literal("旧内容", "把旧内容替换为「REVIEW-92」"))
 
     def test_every_value_chained_to_an_edit_verb_is_written_before_the_save(self):
-        goal = 'Type "Bob" into First and "Smith" into Last, then save'
-        self.assertEqual(quoted_values(goal), ("Bob", "Smith"))
-        effects = Effects(goal)
-        effects.applied(Command("fill", ("Bob",), 1, 1), dict(sent=True, verified=True))
-        self.assertIsNone(effects.final_save(1, 1))
-        with self.assertRaises(Refused):
-            list(effects.before(Command("key", (SHORTCUT_MODIFIER + "+s",), 1, 1)))
-        effects.applied(Command("fill", ("Smith",), 1, 1), dict(sent=True, verified=True))
-        self.assertIsNotNone(effects.final_save(1, 1))
+        for goal in ('Type "Bob" into First and "Smith" into Last, then save',
+                     'Type "Bob" into the "First" field and "Smith" into the "Last" field, then save'):
+            with self.subTest(goal=goal):
+                self.assertEqual(quoted_values(goal), ("Bob", "Smith"))
+                effects = Effects(goal)
+                effects.applied(Command("fill", ("Bob",), 1, 1), dict(sent=True, verified=True))
+                self.assertIsNone(effects.final_save(1, 1))
+                with self.assertRaises(Refused):
+                    list(effects.before(Command("key", (SHORTCUT_MODIFIER + "+s",), 1, 1)))
+                effects.applied(Command("fill", ("Smith",), 1, 1), dict(sent=True, verified=True))
+                self.assertIsNotNone(effects.final_save(1, 1))
         for mark in ("『Bob』", "‘Bob’", "'Bob'", "`Bob`"):
             self.assertEqual(quoted_values(f"type {mark}"), ("Bob",), mark)
         # Names of targets, buttons and expected results are not values to type.

@@ -1360,9 +1360,10 @@ class LiveSessions:
     def _take_up(self, live, turn):
         """Under _lock, on the new connection: an act the model was carrying out is asked again with what was dispatched
         of it, on the same view; a question is asked again; anything else was interrupted. A form is not: with receipts
-        the model would get its private value and window picture."""
+        the model would get its private value and window picture. Nor an act that wrote the user's corrected text: its
+        remaining steps stop there."""
         try:
-            if turn.mode == "act" and turn.asked and live.last and not form_route(turn.goal):
+            if turn.mode == "act" and turn.asked and not turn.corrected and live.last and not form_route(turn.goal):
                 self._request(live, turn.goal, "auto", decided=("act", True, "local", None, turn.granted, False, turn.many),
                               carry=turn)
             elif turn.mode in ("ask", "guide") and turn.goal:

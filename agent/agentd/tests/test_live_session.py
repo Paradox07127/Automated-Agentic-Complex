@@ -756,12 +756,13 @@ class ReconnectTest(unittest.TestCase):
                 self.assertEqual(opened[0].texts, [])
                 self.assertTrue(opened[0].closed.is_set())
 
-    def reconnected_after(self, s, texts, asked=True, goal=GOAL, capture=False):
+    def reconnected_after(self, s, texts, asked=True, goal=GOAL, capture=False, corrected=False):
         """The new connection and the notices since the loss, once texts typed while it reconnects were replayed;
-        capture: the cut turn holds a host capture at the loss."""
+        capture: the cut turn holds a host capture at the loss; corrected: it wrote the user's corrected text."""
         gate = threading.Event()
         opened = self.connections(s, gate)
-        self.acting(s, goal).asked = asked
+        turn = self.acting(s, goal)
+        turn.asked, turn.corrected = asked, corrected
         if capture:
             with s.live._lock:
                 s.live._acquire_view(s.live._live)
@@ -798,6 +799,15 @@ class ReconnectTest(unittest.TestCase):
                 self.assertFalse(support.wait_for(lambda: fresh.texts, timeout=.5))
                 self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
                 self.assertNotIn("capture_id", s.live.state())
+
+    def test_an_act_cut_after_the_users_corrected_write_stays_stopped_and_an_uncorrected_one_goes_on(self):
+        s = self.stream()
+        fresh, notices = self.reconnected_after(s, [], corrected=True)
+        self.assertFalse(support.wait_for(lambda: fresh.texts, timeout=.5))
+        self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
+        s = self.stream()
+        fresh, _ = self.reconnected_after(s, [])
+        self.assertTrue(support.wait_for(lambda: fresh.texts == [self.GOAL]))
 
 
 if __name__ == "__main__":

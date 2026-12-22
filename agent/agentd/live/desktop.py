@@ -92,6 +92,8 @@ class Refused(Exception):
 # Never grant a write solely because the panel says 'act'. A draft can explicitly exclude submission.
 _WRITE = re.compile(r"输入|填写|填入|填上|填进|填到|写入|草稿|插入|改成|改为|替换|编辑|修改|"
                     r"\b(?:type|write|draft|fill|enter|insert|replace|edit|modify|change|update)\b|入力|書い|置換", re.I)
+# The Enter key named after a press is not the verb "enter".
+_ENTER_KEY = re.compile(r"\b(?:press|hit|tap)\s+(?:the\s+)?enter\b", re.I)
 _CLICK = re.compile(r"点|按|打开|关闭|加粗|居中|保存|选中|切换|选择|勾选|运行|"
                     r"\b(?:click|press|open|close|bold|center|select|save|toggle|run|check|uncheck|enable|disable|turn on|turn off)\b|"
                     r"クリック|押し|開い|閉じ|保存|選択", re.I)
@@ -143,7 +145,8 @@ def check_intent(command, goal, granted=False):
         raise Refused("source")
     named_request = click_words(goal)
     op = command.op
-    if op in ("insert", "fill") and not granted and not _WRITE.search(outside(goal)) and not copies_title(goal):
+    if op in ("insert", "fill") and not granted and not _WRITE.search(_ENTER_KEY.sub(" ", outside(goal))) and \
+            not copies_title(goal):
         raise Refused("read_only")
     goal = outside(goal)
     if op in ("click", "right", "double") and forbids_save(goal):
@@ -190,12 +193,19 @@ def heavy(pattern, text):
 
 
 def quoted_values(goal):
-    """Each quote right after an edit verb, and each quote joined to such a value by a conjunction in the same sentence."""
-    values, bound, at = [], False, 0
+    """Each quote right after an edit verb, and each quote joined to such a value by a conjunction in the same sentence.
+    A quoted field a value goes into keeps the chain; a quote joined to that field is another field, unless it goes into
+    one itself."""
+    values, bound, field, at = [], False, False, 0
     for match in _LITERAL.finditer(goal):
         gap, at = goal[at:match.start()], match.end()
+        if bound and re.search(r"\b(?:into|in)\s+(?:the\s+)?$", gap, re.I):
+            field = True
+            continue
         bound = bool(re.search(r"(?:改成|改为|替换(?:为|成)|输入|填入|填写|写入|插入|置換|入力|\b(?:type|enter|write|insert|with))\s*$",
-                               gap, re.I) or bound and re.fullmatch(r"[^。.!?！？;；\n]*?(?:,|、|\band|和|以及|及|と)\s*", gap, re.I))
+                               gap, re.I) or bound and re.fullmatch(r"[^。.!?！？;；\n]*?(?:,|、|\band|和|以及|及|と)\s*", gap, re.I)
+                     and (not field or re.match(r"\s*(?:into|in)\b", goal[at:], re.I)))
+        field = False
         if bound and len(match[0]) > 2:
             values.append(match[0][1:-1])
     return tuple(values)
