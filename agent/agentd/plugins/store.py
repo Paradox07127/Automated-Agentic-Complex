@@ -59,6 +59,8 @@ def _package(stage):
 
 def _loaded(folder):
     manifest = load(folder)
+    if manifest.id == STATE:  # its folder would take the state file's place
+        raise PluginError("invalid_manifest: id")
     if manifest.icon is None:
         return Loaded(manifest, None)
     kind = ICON_TYPES[Path(manifest.icon).suffix.lower()]

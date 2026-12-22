@@ -178,6 +178,17 @@ class StoreTest(Scratch):
         self.assertFalse(store.on("bob.broken"))
         self.assertEqual(list((root / ".staging").iterdir()), [])
 
+    def test_a_package_named_like_the_state_file_is_refused_and_saved_settings_stay(self):
+        store = self.store()
+        store.confirm(store.stage(package(self.tmp / "src"))["token"])
+        store.set(ID, settings={"target": "en"})
+        with self.assertRaises(PluginError) as caught:
+            store.confirm(store.stage(package(self.tmp / "bad", changed(id="state.json")))["token"])
+        self.assertEqual(str(caught.exception), "invalid_manifest: id")
+        state = json.loads((self.tmp / "state" / "plugins" / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual(state[ID]["settings"], {"target": "en"})
+        self.assertEqual(self.store().values(ID), {"target": "en"})
+
     def test_on_needs_the_switch_and_every_prerequisite(self):
         store = self.store()
         store.confirm(store.stage(package(self.tmp / "src"))["token"])
