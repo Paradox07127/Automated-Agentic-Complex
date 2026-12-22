@@ -108,6 +108,7 @@ related: voice, reply-language, other-kernels, model-offline
 | [每日费用上限](app:settings/kernel/capUsd) | 到了以后，她自己发起的后台调用停下；**你和她聊天不会被拦** | 不限 |
 | [每日 Token 上限](app:settings/kernel/capTokens) | 同上，按 Token 算 | 不限 |
 | [允许她联网](app:settings/kernel/webAccess) | 她能不能搜索和读网页 | 仅搜索 |
+| [允许角色通过提问卡向用户提问](app:settings/kernel/k_ask) | 缺少关键信息时，她先出一张卡片问你。关掉后，正等你回答的后台任务会取消 | 开 |
 | [她回复用的语言](app:settings/general/replyLang) | 见[回复语言](reply-language.md) | 跟随对话 |
 | [免打扰时段](app:features/quiet_hours) | 时段内不主动开口 | 关 |
 
