@@ -2,7 +2,7 @@
 from pathlib import Path
 import zipfile
 
-from . import fbx, glb, pmx, source, vrm
+from . import fbx, glb, images, pmx, source, vrm
 from .model import bad_model
 
 MOTIONS = (b'Vocaloid Motion Data', b'HIERARCHY')
@@ -25,6 +25,7 @@ def taken(files, member=None):
     """The checked Model of the file `member` of a Source, which must be named when that holds several."""
     if member is None and len(files.models) > 1:raise bad_model('several_models', ', '.join(files.models))
     if member is not None and source.folded(member) not in map(source.folded, files.models):raise bad_model('missing_file', member)
+    images.new_model()
     member = files.models[0] if member is None else member; data = files.file(member); start = data[:1024].lstrip(b'\xef\xbb\xbf \t\r\n')
     if data[:4] == b'PMX ':return pmx.read(files, member)
     if data[:4] == b'glTF' or start.startswith(b'{'):

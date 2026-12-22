@@ -38,6 +38,11 @@ def library():
     lib.image_bc7_init(); return lib
 
 
+def new_model():
+    """Gives the model read next all of MAX_PIXELS: the pictures of models read before no longer count."""
+    HELD.clear()
+
+
 def decode(data, label):
     """The (height, width, 4) uint8 RGBA pixels of the bytes of a PNG, JPEG, TGA or BMP file, halved until no side is over MAX_SIDE."""
     if data[:4] == b'DDS ' or data[:4] == b'RIFF' and data[8:12] == b'WEBP':raise bad_model('image_format', label)
