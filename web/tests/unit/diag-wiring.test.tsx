@@ -168,7 +168,7 @@ describe('diag page', () => {
     expect(actions).toEqual(['copy_diagnostics']);
     expect(clipboard).toEqual([]);
     fireEvent.click(within(row).getByRole('button', { name: '重启' }));
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '重启角色进程' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '重启角色画面' })));
     expect(restarts).toEqual(['avatar']);
     // 日志 opens that process's source on 诊断 › 日志; 在 Finder 中显示 lives only there.
     await act(async () => fireEvent.click(within(row).getByRole('button', { name: '日志' })));

@@ -60,7 +60,7 @@ describe('总览', () => {
     expect(status.textContent).toContain('将在 8 秒后重试');
     expect(stageRect().contains(status)).toBe(false);
     expect(within(stageRect()).queryAllByRole('button')).toEqual([]);
-    fireEvent.click(within(status).getByRole('button', { name: '重启角色进程' }));
+    fireEvent.click(within(status).getByRole('button', { name: '重启角色画面' }));
     expect(restart).toHaveBeenCalledTimes(1);
   });
 

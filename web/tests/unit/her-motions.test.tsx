@@ -171,7 +171,7 @@ describe('角色的动作', () => {
     render(<Her />);
     await list();
     await click(within(item('gm-000000000000000c')).getByRole('button', { name: /A girl waves/ }));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('播放生成的动作未完成：app 与角色渲染程序的连接中断了，稍后重试；app 会自动重连', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('播放生成的动作未完成：app 与角色画面的连接中断了，稍后重试；app 会自动重连', { severity: 'danger' }));
   });
 });
 

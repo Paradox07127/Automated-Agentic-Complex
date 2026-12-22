@@ -171,7 +171,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
 test("a switch the renderer refuses aborts agentd's prepared switch and keeps the character; before a hello there is no avatar", async () => {
   const s = await stack({ state: { last_character: 'aster' } });
   try {
-    assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: false, error: { code: 'unavailable', detail: '角色渲染进程尚未连接' } });
+    assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: false, error: { code: 'unavailable', detail: '角色画面尚未连接' } });
     await s.avatar('mac');
     assert.deepEqual(await s.call('character.switchTo', 'cedar'), { ok: true, value: { ok: false, stage: 'avatar', reason: 'unknown_character' } });
     assert.deepEqual(s.agentd.calls, ['POST /character/prepare cedar', 'POST /character/abort s-cedar']);

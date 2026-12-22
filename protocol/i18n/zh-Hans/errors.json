@@ -4,11 +4,11 @@
     "next": "等当前切换结束后再试"
   },
   "load_failed": {
-    "reason": "角色渲染程序没能载入这个角色",
+    "reason": "角色画面没能载入这个角色",
     "next": "查看日志里的详情；反复出现时重新导入这个角色包"
   },
   "pack_rejected": {
-    "reason": "角色包没有通过角色渲染程序的检查",
+    "reason": "角色包没有通过角色画面的检查",
     "next": "重新导入这个角色包"
   },
   "pack_frame_missing": {
@@ -24,15 +24,15 @@
     "next": "更新 app，或重新导入这个角色包"
   },
   "gpu_unavailable": {
-    "reason": "这台电脑的显卡现在无法运行角色渲染",
+    "reason": "这台电脑的显卡现在无法运行角色画面",
     "next": "更新系统和显卡驱动后重新打开 app；仍不行时复制诊断信息"
   },
   "host_exit": {
-    "reason": "角色渲染程序意外退出",
+    "reason": "角色画面意外退出",
     "next": "查看日志；app 会自动重启它"
   },
   "startup_timeout": {
-    "reason": "角色渲染程序没有在限定时间内完成启动",
+    "reason": "角色画面没有在限定时间内完成启动",
     "next": "重新打开 app；仍失败时查看日志"
   },
   "unknown_character": {
@@ -101,11 +101,11 @@
   },
   "character_installed_requires_replace": {
     "reason": "已装有同一角色",
-    "next": "打开「覆盖」后再导入"
+    "next": "打开「覆盖已安装版本」后再导入"
   },
   "same_version_different_content": {
     "reason": "与已装角色版本相同、内容不同",
-    "next": "确认要替换时打开「覆盖」后再导入"
+    "next": "确认要替换时打开「覆盖已安装版本」后再导入"
   },
   "alias_collision": {
     "reason": "角色别名与已装角色冲突",
@@ -168,11 +168,11 @@
     "next": "先让角色出现在桌面上，再试一次"
   },
   "connection_lost": {
-    "reason": "app 与角色渲染程序的连接中断了",
+    "reason": "app 与角色画面的连接中断了",
     "next": "稍后重试；app 会自动重连"
   },
   "switch_timeout": {
-    "reason": "角色渲染程序没有在限定时间内完成角色切换",
+    "reason": "角色画面没有在限定时间内完成角色切换",
     "next": "重试；仍失败时查看日志"
   },
   "same_character": {
@@ -188,7 +188,7 @@
     "next": "退出其他正在运行的 app 后重新打开"
   },
   "link_start_failed": {
-    "reason": "app 没能建立与角色渲染程序的连接通道",
+    "reason": "app 没能建立与角色画面的连接通道",
     "next": "重新打开 app；仍失败时查看日志"
   },
   "crash_loop": {

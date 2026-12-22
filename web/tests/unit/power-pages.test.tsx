@@ -126,11 +126,11 @@ describe('角色 · 未接入', () => {
     vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (cb(stopped), () => {}));
     await settings('&group=render');
     await screen.findByRole('region', { name: '画质与性能' });
-    const note = await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');
+    const note = await screen.findByText('角色画面未运行，修改将在重启角色画面后生效');
     const block = power(note);
     expect(block?.dataset.mode).toBe('block');
     expect(screen.getByRole('button', { name: '调整镜头' }).getAttribute('aria-disabled')).toBe('true');
-    await click(within(block!).getByRole('button', { name: '重启角色进程' }));
+    await click(within(block!).getByRole('button', { name: '重启角色画面' }));
     expect(restart).toHaveBeenCalledWith('avatar');
   });
 });

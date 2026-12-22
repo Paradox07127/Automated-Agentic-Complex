@@ -152,12 +152,12 @@
       "degraded": "品質低下"
     },
     "phase": {
-      "accepted": "オペレーター画面が受理",
+      "accepted": "オペレーター表示が受理",
       "running": "実行中",
-      "completed": "オペレーター画面が完了",
+      "completed": "オペレーター表示が完了",
       "cancelled": "キャンセル済み",
       "interrupted": "中断",
-      "rejected": "オペレーター画面が拒否",
+      "rejected": "オペレーター表示が拒否",
       "blocked": "実行不可"
     }
   },
@@ -182,7 +182,7 @@
       },
       "stage": "ステージ",
       "decide": "決定",
-      "body": "オペレーター画面",
+      "body": "オペレーター表示",
       "speech": "ボイス"
     },
     "stage": {

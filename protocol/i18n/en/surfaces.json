@@ -155,7 +155,7 @@
     "revealFailed": "Couldn't reveal file: {{reason}}",
     "failed": "Couldn't take the photo: {{reason}}",
     "unsupported": "Not supported in this version",
-    "noResponse": "The Operator's display isn't responding. Try again later; if it still fails, restart the Operator process in Diagnostics.",
+    "noResponse": "The Operator view isn't responding. Try again later; if it still fails, restart the Operator view in Diagnostics.",
     "busy": "The Operator is busy; try again in a moment",
     "closeFailed": "Couldn't close the photo bar: {{reason}}. Try again.",
     "title": "Take Photo",
@@ -418,7 +418,7 @@
       "restarted": "Restarted",
       "restarting": "Restarting",
       "restart": "Restart",
-      "openedDiag": "Opened in the main window: Diagnostics › Operator Process",
+      "openedDiag": "Opened in the main window: Diagnostics › Operator",
       "goDiag": "Go to Diagnostics",
       "restartFailed": "Restart failed: {{reason}}"
     },

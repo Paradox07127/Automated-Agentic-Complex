@@ -234,7 +234,7 @@ describe('角色页 · 导入外观之后', () => {
     const toast = vi.fn();
     await mount(toast);
     fireEvent.click(await key());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('切换外观未完成：app 与角色渲染程序的连接中断了，稍后重试；app 会自动重连', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('切换外观未完成：app 与角色画面的连接中断了，稍后重试；app 会自动重连', { severity: 'danger' }));
   });
 
   it('stays on 分层 when the user went there while the import ran', async () => {

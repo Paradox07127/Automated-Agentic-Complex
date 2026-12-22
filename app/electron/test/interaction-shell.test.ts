@@ -138,7 +138,7 @@ test('the gift plays her gift action at speed 1, then tells agentd; a missing on
   await assert.rejects(move.shell.actions.gift(), { message: '该动作不支持单独播放' });
   move.done();
   const unlinked = harness({ noLink: true });
-  await assert.rejects(unlinked.shell.actions.gift(), { message: '角色渲染进程未连接（配置异常）' });
+  await assert.rejects(unlinked.shell.actions.gift(), { message: '角色画面未连接（配置异常）' });
   unlinked.done();
   const gone = harness({ actions: [row('receive_gift')] });
   gone.link.currentCharacter = null;

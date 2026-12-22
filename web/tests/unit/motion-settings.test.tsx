@@ -72,7 +72,7 @@ describe('动作编排 › 触发', () => {
     await pick(tier());
     await setNumber(weight(FIDGET), '4');
     await save();
-    expect(toast).toHaveBeenLastCalledWith('动作设置保存失败：角色进程未接受', expect.objectContaining({ severity: 'danger' }));
+    expect(toast).toHaveBeenLastCalledWith('动作设置保存失败：角色画面未接受', expect.objectContaining({ severity: 'danger' }));
     set.mockRejectedValueOnce({ code: 'character_changed', detail: '角色刚换过' });
     await save();
     expect(toast).toHaveBeenLastCalledWith('动作设置保存失败：当前角色已切换', expect.objectContaining({ severity: 'danger' }));
@@ -88,7 +88,7 @@ describe('动作编排 › 触发', () => {
     await pick(tier());
     await setNumber(weight(FIDGET), '4');
     await save();
-    expect(toast).toHaveBeenLastCalledWith('设置已保存，角色进程暂未立即应用', { severity: 'warning' });
+    expect(toast).toHaveBeenLastCalledWith('设置已保存，角色画面暂未立即应用', { severity: 'warning' });
     expect(unsaved()).toBe('');
     expect(weight(FIDGET).value).toBe('4');
   });

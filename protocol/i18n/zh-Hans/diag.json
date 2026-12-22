@@ -5,7 +5,7 @@
     "agentdGone": "后台服务未运行",
     "renderHost": "角色画面进程",
     "restart": "重启",
-    "restartAvatar": "重启角色进程",
+    "restartAvatar": "重启角色画面",
     "viewProc": "查看进程",
     "memory": "内存",
     "muted": "已静音",
@@ -51,7 +51,7 @@
   },
   "renderWhy": {
     "unavailable": "当前窗口环境无法接收角色帧数据",
-    "notRunning": "角色进程未运行 │ 角色画面未上报帧数据",
+    "notRunning": "角色画面未运行 │ 未上报帧数据",
     "noFrames": "角色画面未上报帧数据"
   },
   "host": {
@@ -69,7 +69,7 @@
       "ssaa": "SSAA 已关闭",
       "temporal_aa": "时域抗锯齿未生效"
     },
-    "renderer": "渲染器",
+    "renderer": "角色画面",
     "build": "构建",
     "character": "角色",
     "appearance": "外观",
@@ -187,7 +187,7 @@
   "confirm": {
     "all": {
       "title": "全部重启？",
-      "note": "依次重启后台服务与角色进程。进行中的任务将中断，重启后不会自动重新运行。",
+      "note": "依次重启后台服务与角色画面。进行中的任务将中断，重启后不会自动重新运行。",
       "label": "全部重启"
     },
     "agentd": {
@@ -195,8 +195,8 @@
       "note": "进行中的任务将中断，重启后不会自动重新运行。"
     },
     "avatar": {
-      "title": "重启角色进程？",
-      "note": "角色进程将重启并短暂中断画面显示数秒；运行中的任务不受影响。"
+      "title": "重启角色画面？",
+      "note": "角色画面将重启并短暂中断数秒；运行中的任务不受影响。"
     }
   },
   "actions": {
@@ -220,7 +220,7 @@
     "voiceReconnectFailed": "重新连接语音失败：{{why}}",
     "voiceReconnectOff": "语音没有重新连接：语音已关闭。要用语音，请在设置里打开",
     "voiceReconnectProbing": "仍在检测语音服务，结果出来后这一行会自动更新",
-    "avatarDown": "角色进程未运行",
+    "avatarDown": "角色画面未运行",
     "hourFails_other": "近 1 小时失败 {{count}} 轮",
     "linkReads": "<long>服务</long><num>{{ok}}</num>项正常<sl></sl>出错<bad>{{bad}}</bad>",
     "live": "实时",
@@ -604,7 +604,7 @@
     "stoppedAt": "停于 <b>{{time}}</b>",
     "readAt": "读取于 <b>{{time}}</b>",
     "stateFailed": "读取角色状态失败：{{why}}",
-    "hostNotResponding": "角色画面进程无响应",
+    "hostNotResponding": "角色画面无响应",
     "disconnectedAt": "后台服务未运行 │ 状态与决策停于 {{time}}",
     "disconnectedBefore": "后台服务未运行 │ 状态与决策停于断开前"
   },

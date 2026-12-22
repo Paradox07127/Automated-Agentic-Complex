@@ -150,7 +150,7 @@
     "revealFailed": "无法打开文件位置：{{reason}}",
     "failed": "拍摄失败：{{reason}}",
     "unsupported": "当前版本暂不支持",
-    "noResponse": "角色画面无响应，请稍后再拍；仍不行请在「诊断」里重启角色进程",
+    "noResponse": "角色画面无响应，请稍后再拍；仍不行请在「诊断」里重启角色画面",
     "busy": "角色正在忙，稍后再拍",
     "closeFailed": "未能关闭拍照条：{{reason}}。请再试一次",
     "title": "拍照",
@@ -407,7 +407,7 @@
       "restarted": "已重新启动",
       "restarting": "正在重新启动",
       "restart": "重新启动",
-      "openedDiag": "已在主窗口打开：诊断 › 角色进程",
+      "openedDiag": "已在主窗口打开：诊断 › 角色",
       "goDiag": "前往诊断",
       "restartFailed": "重启失败：{{reason}}"
     },

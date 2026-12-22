@@ -211,14 +211,14 @@
     "size": "Operator Size",
     "readFailed": "Couldn’t read the settings: {{error}}",
     "none": "No settings available right now",
-    "restarting": "Restarting the Operator process…",
-    "restartFailed": "Couldn’t restart the Operator process: the Operator isn’t responding. Try again later; if it keeps failing, copy diagnostic info in Settings › About",
+    "restarting": "Restarting the Operator view…",
+    "restartFailed": "Couldn’t restart the Operator view: the Operator isn’t responding. Try again later; if it keeps failing, copy diagnostic info in Settings › About",
     "saveFailed": "Couldn’t save “{{label}}”",
     "changedAgain": "“{{label}}” has changed again, so it wasn’t undone",
     "resetFailed": "Couldn’t reset this page to defaults",
     "desktopOperator": "Desktop Operator",
-    "offline": "The Operator process isn’t running; changes take effect after it restarts",
-    "restartProcess": "Restart Operator Process"
+    "offline": "The Operator view isn’t running; changes take effect after it restarts",
+    "restartProcess": "Restart Operator View"
   },
   "components": {
     "running": {
@@ -934,7 +934,7 @@
   "breeze": {
     "vram": "about {{gb}} GB VRAM",
     "ram": "about {{gb}} GB memory",
-    "estimateInfo": "Estimates measured on similar machines; they leave out the desktop and the Operator’s own display. See live usage in the load bars under About › Components.",
+    "estimateInfo": "Estimates measured on similar machines; they leave out the desktop and the Operator view itself. See live usage in the load bars under About › Components.",
     "model": "Voice model",
     "noModel": "No voice model yet",
     "sep": " │ ",

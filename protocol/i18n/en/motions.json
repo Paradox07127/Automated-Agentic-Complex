@@ -16,7 +16,7 @@
   },
   "settings": {
     "saveFailed": {
-      "failed": "The Operator process didn’t accept the changes",
+      "failed": "The Operator view didn’t accept the changes",
       "not_stored": "Couldn’t write the settings file",
       "character_changed": "The current Operator has changed"
     },
@@ -45,7 +45,7 @@
     "savedSkipped_one": "Saved │ {{count}} change not applied",
     "savedSkipped_other": "Saved │ {{count}} changes not applied",
     "saveFailedToast": "Couldn’t save the motion settings: {{reason}}",
-    "storedNotApplied": "Saved; the Operator hasn’t applied it yet",
+    "storedNotApplied": "Saved; the Operator view hasn’t applied it yet",
     "playing": "Playing “{{name}}” on the desktop",
     "playFailed": "Couldn’t play: {{reason}}",
     "keepOne": "A motion pool must keep at least one motion chain",
@@ -73,7 +73,7 @@
     "noBack": "Doesn’t return to a stance"
   },
   "commit": {
-    "offline": "The Operator process isn’t running │ Read-only"
+    "offline": "The Operator view isn’t running │ Read-only"
   },
   "joints": {
     "hard": "Hard cut",

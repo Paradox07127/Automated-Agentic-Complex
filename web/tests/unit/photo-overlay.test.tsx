@@ -73,7 +73,7 @@ describe('PhotoRoot', () => {
     const v = mount({ capture: true });
     const cases: Array<[unknown, string]> = [
       [{ code: 'failed', detail: 'busy' }, '拍摄失败：角色正在忙，稍后再拍'],
-      [{ code: 'failed', detail: 'timeout' }, '拍摄失败：角色画面无响应，请稍后再拍；仍不行请在「诊断」里重启角色进程'],
+      [{ code: 'failed', detail: 'timeout' }, '拍摄失败：角色画面无响应，请稍后再拍；仍不行请在「诊断」里重启角色画面'],
       [{ code: 'failed', detail: 'unsupported' }, '拍摄失败：当前版本暂不支持'],
       [{ code: 'failed', detail: '拍照条已关闭' }, '拍摄失败：拍照条已关闭'],
     ];

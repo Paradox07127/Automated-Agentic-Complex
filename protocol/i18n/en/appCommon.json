@@ -89,7 +89,7 @@
     },
     "switching": "Switching Operators",
     "unsupported": "This Operator version doesn’t support motion settings",
-    "timeout": "The Operator isn’t responding on screen. Try again in a moment; if it still doesn’t work, restart the app",
+    "timeout": "The Operator view isn’t responding. Try again in a moment; if it still doesn’t work, restart the app",
     "disconnected": "Lost the connection to the Operator",
     "invalid": "The Operator doesn’t have this motion chain",
     "notSaved": "Switching Operators; the settings weren’t saved"

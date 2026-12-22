@@ -96,6 +96,6 @@ describe('the action-switch save', () => {
     const { result } = hook();
     act(() => result.current.toggle(nod, false));
     await act(async () => result.current.save());
-    expect(toast).toHaveBeenCalledWith(expect.stringContaining('app 与角色渲染程序的连接中断了'), { severity: 'danger' });
+    expect(toast).toHaveBeenCalledWith(expect.stringContaining('app 与角色画面的连接中断了'), { severity: 'danger' });
   });
 });

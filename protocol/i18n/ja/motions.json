@@ -16,7 +16,7 @@
   },
   "settings": {
     "saveFailed": {
-      "failed": "オペレータープロセスが受け付けませんでした",
+      "failed": "オペレーター表示が受け付けませんでした",
       "not_stored": "設定ファイルに書き込めませんでした",
       "character_changed": "現在のオペレーターが切り替わりました"
     },
@@ -44,7 +44,7 @@
     "saving": "保存中",
     "savedSkipped_other": "保存しました │ {{count}} 件は反映されていません",
     "saveFailedToast": "モーション設定を保存できませんでした：{{reason}}",
-    "storedNotApplied": "保存しました。オペレーターにはまだ反映されていません",
+    "storedNotApplied": "保存しました。オペレーター表示にはまだ反映されていません",
     "playing": "デスクトップで「{{name}}」を再生中",
     "playFailed": "再生できませんでした：{{reason}}",
     "keepOne": "モーションプールには少なくとも1つのモーションチェーンが必要です",
@@ -70,7 +70,7 @@
     "noBack": "立ち姿勢に戻らない"
   },
   "commit": {
-    "offline": "オペレータープロセス未実行 │ 読み取り専用"
+    "offline": "オペレーター表示停止中 │ 読み取り専用"
   },
   "joints": {
     "hard": "ハードカット",

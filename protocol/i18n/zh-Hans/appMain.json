@@ -95,9 +95,9 @@
     "retryTool": "正在更换方式查询…"
   },
   "shared": {
-    "noLink": "角色渲染进程未连接（配置异常）",
-    "notLinked": "角色渲染进程尚未连接",
-    "timeout": "角色渲染进程无响应",
+    "noLink": "角色画面未连接（配置异常）",
+    "notLinked": "角色画面尚未连接",
+    "timeout": "角色画面无响应",
     "disconnected": "角色连接已断开",
     "motionsUnsupported": "当前版本角色不支持动作设置",
     "changed": "当前角色已切换，本次修改未生效",
@@ -370,8 +370,8 @@
     "layersFailed": "服装分层切换失败：{{reason}}"
   },
   "renderer": {
-    "noExecutableWindows": "角色显示组件缺失，请重新安装应用",
-    "noBundleExecutable": "角色显示组件缺失，请重新安装应用",
+    "noExecutableWindows": "角色画面的组件缺失，请重新安装应用",
+    "noBundleExecutable": "角色画面的组件缺失，请重新安装应用",
     "runDirFailed": "无法创建角色启动目录"
   },
   "role": {

@@ -210,7 +210,7 @@ test("requests the renderer does not answer within C3's deadlines: play_chain's 
     assert.ok(await until(1, () => results.length === 1));
     assert.deepEqual(results, [{ ok: false, reason: 'timeout' }]);
     await assert.rejects(link.capture(), { code: 'timeout' });
-    await assert.rejects(link.setMotionOverrides('aster', { chains: {}, pools: {}, blend_in: {} }), { code: 'failed', message: '角色渲染进程无响应' });
+    await assert.rejects(link.setMotionOverrides('aster', { chains: {}, pools: {}, blend_in: {} }), { code: 'failed', message: '角色画面无响应' });
     a.close();
   });
 });

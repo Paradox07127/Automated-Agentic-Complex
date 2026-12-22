@@ -83,7 +83,7 @@ test('on Windows the renderer always gets --agentic-complex-hide-on-screen-captu
   }
 });
 
-for (const [status, code, reason] of [[78, 'load_failed', '角色渲染程序没能载入这个角色'], [69, 'gpu_unavailable', '这台电脑的显卡现在无法运行角色渲染']] as const) {
+for (const [status, code, reason] of [[78, 'load_failed', '角色画面没能载入这个角色'], [69, 'gpu_unavailable', '这台电脑的显卡现在无法运行角色画面']] as const) {
   test(`exit ${status} without an error line fails as ${code} and is not restarted`, async () => {
     const s = setup(`process.exit(${status});`);
     try {
@@ -184,7 +184,7 @@ test('a renderer that writes no ready status within the startup deadline is kill
   try {
     r.start();
     // The backoff's 10 ms moves on at once: the states seen, not the current one.
-    assert.ok(await until(10, () => s.states.includes('failed(角色渲染程序没有在限定时间内完成启动)')), `${s.states}`);
+    assert.ok(await until(10, () => s.states.includes('failed(角色画面没有在限定时间内完成启动)')), `${s.states}`);
     // The backoff's 1 s (10 ms here), then a new launch.
     assert.ok(await until(10, () => s.count() >= 2), `count=${s.count()} ${s.states}`);
     assert.ok(s.states.includes('backoff(1)'), `${s.states}`);

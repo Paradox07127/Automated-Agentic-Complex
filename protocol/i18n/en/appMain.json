@@ -95,9 +95,9 @@
     "retryTool": "Trying another source…"
   },
   "shared": {
-    "noLink": "The Operator renderer is not connected (config error)",
-    "notLinked": "The Operator renderer is not connected yet",
-    "timeout": "The Operator renderer is not responding",
+    "noLink": "The Operator view is not connected (config error)",
+    "notLinked": "The Operator view is not connected yet",
+    "timeout": "The Operator view is not responding",
     "disconnected": "Disconnected from the Operator",
     "motionsUnsupported": "This Operator version doesn’t support motion settings",
     "changed": "The Operator has changed; this change was not applied",
@@ -159,9 +159,9 @@
     "tableWhy": {
       "noCharacter": "there is no character yet",
       "noProps": "the app has no card table art",
-      "unsupported": "the character view can’t show the card table",
+      "unsupported": "the Operator view can’t show the card table",
       "unknownRoom": "the requested table isn’t recognized",
-      "busy": "the character view is busy; try again shortly",
+      "busy": "the Operator view is busy; try again shortly",
       "unknown": "the reason is unknown"
     }
   },
@@ -370,8 +370,8 @@
     "layersFailed": "Outfit layer switch failed: {{reason}}"
   },
   "renderer": {
-    "noExecutableWindows": "The Operator display component is missing. Reinstall the app",
-    "noBundleExecutable": "The Operator display component is missing. Reinstall the app",
+    "noExecutableWindows": "A component of the Operator view is missing. Reinstall the app",
+    "noBundleExecutable": "A component of the Operator view is missing. Reinstall the app",
     "runDirFailed": "Can’t create the Operator’s startup folder"
   },
   "role": {

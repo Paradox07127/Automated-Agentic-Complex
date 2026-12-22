@@ -19,9 +19,9 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 
 | 文件 | 写入方 | 内容 |
 |---|---|---|
-| `companion.log` | 外壳 | 外壳的运行日志：子进程启停、与角色渲染程序的连接、桥接 op |
+| `companion.log` | 外壳 | 外壳的运行日志：子进程启停、与角色画面的连接、桥接 op |
 | `agentd.log` | 后台服务 | 后台服务的标准输出和标准错误 |
-| `avatar.log` | 角色渲染程序 | 渲染程序的输出；非 0 退出前最后一行是 `error: <码>: <详情>` |
+| `avatar.log` | 角色画面 | 角色画面的输出；非 0 退出前最后一行是 `error: <码>: <详情>` |
 | `helper.log` | 系统助手 | 平台 helper 的标准错误 |
 | `services.log` | 外壳 | 外置服务（语音、动作、动捕、模型接口）的 ssh 转发和本机命令 |
 | `error.jsonl` | 外壳 | 外壳见到的每条错误，一行一条，格式见下 |
@@ -45,7 +45,7 @@ config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir`
 | `component` | 写入的部分。`error.jsonl`：`shell`、`renderer-link`、`bridge`、`page`、`agentd`、`host`、`helper`、`tts`；`agentd-error.jsonl`：`agentd` |
 | `code` | 错误码，查本页末尾的表 |
 | `message` | 一行英文说明，最多 300 字符；各码的写法见 `app/electron/src/common/error-record.ts` 的 `ERROR_CODES` 和 `agent/agentd/daemon/error_record.py` 的模块说明 |
-| `detail` | 可选，原文细节（异常、退出原因、渲染程序的 `error:` 行），最多 500 字符 |
+| `detail` | 可选，原文细节（异常、退出原因、角色画面的 `error:` 行），最多 500 字符 |
 | `turn_id`、`trace_id` | 可选，出错的对话轮次，用来查 `trace_events` |
 | `req` | 可选，出错的 op 或路由（`<方法> <路径>`） |
 | `count` | 这一行代表几次。同一 `component`、`code`、`message` 在一分钟内重复时合成一行并计数 |
@@ -64,15 +64,15 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 
 ## 复制诊断信息
 
-**设置 › 关于 › 复制诊断信息** 把一段纯文本放进剪贴板：版本和构建号、平台、各子进程（后台服务、角色渲染程序、外置服务）的状态、`error.jsonl` 里各错误码的次数和最近一次时间，以及 `companion.log`、`agentd.log` 的错误行数。不含对话正文和记忆内容。提 issue 时附上它，再附相关日志的片段。旁边的「日志目录」直接打开 `<应用数据目录>/logs`；这一行只在开发者模式下显示，先在同一分组打开「开发者模式」。
+**设置 › 关于 › 复制诊断信息** 把一段纯文本放进剪贴板：版本和构建号、平台、各子进程（后台服务、角色画面、外置服务）的状态、`error.jsonl` 里各错误码的次数和最近一次时间，以及 `companion.log`、`agentd.log` 的错误行数。不含对话正文和记忆内容。提 issue 时附上它，再附相关日志的片段。旁边的「日志目录」直接打开 `<应用数据目录>/logs`；这一行只在开发者模式下显示，先在同一分组打开「开发者模式」。
 
 ## 按组件排障
 
 ### 角色包与画面
 
-- 角色没出现、只显示文字：从源码构建时没有渲染程序，这是正常的（见[参与贡献](../CONTRIBUTING.md)）。发行版里先看 `avatar.log` 的最后一行 `error: <码>: <详情>`，再看 `error.jsonl` 里的 `host_exit`。
+- 角色没出现、只显示文字：从源码构建时没有角色画面，这是正常的（见[参与贡献](../CONTRIBUTING.md)）。发行版里先看 `avatar.log` 的最后一行 `error: <码>: <详情>`，再看 `error.jsonl` 里的 `host_exit`。
 - `pack_*`、`invalid_*`、`missing_*` 等码说明角色包本身不完整或格式不对：到「角色」页的导入重新导入这个包；仍失败时换一个完整的包。
-- `gpu_unavailable`：更新显卡驱动；Windows 上渲染程序需要装了 Vulkan 的驱动。
+- `gpu_unavailable`：更新显卡驱动；Windows 上角色画面需要装了 Vulkan 的驱动。
 - 实时预览（`preview_*`）失败时先点重试；`preview_adapter_mismatch` 在系统的图形设置里给 app 指定同一块显卡。
 - 角色切换失败（`switch_failed`）的 `message` 是 `<原角色> -> <新角色> <码>`，按其中的码查下表。
 
@@ -108,7 +108,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 
 - `page_exception`：页面抛了异常，`message` 带路由，`detail` 带出错的组件或源码位置。切到别的页面再回来；反复出现时复制诊断信息提 issue。
 - `op_failed`：页面调用的一个 op 失败了，`message` 是 `<op> <码>`。
-- `host_message_rejected`：渲染程序发来一条不合协议的消息，被外壳丢掉；偶尔一次可以不管。
+- `host_message_rejected`：角色画面发来一条不合协议的消息，被外壳丢掉；偶尔一次可以不管。
 - `crash_loop`：某个子进程 300 秒内崩溃了 5 次，外壳改为每分钟重启它一次；一直不好时看对应的日志，再重新打开 app。
 
 ## 错误码
@@ -119,14 +119,14 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | 码 | 组件 | 原因 | 下一步 | 修法 |
 |---|---|---|---|---|
 | `switching` | renderer | 另一次角色切换还没有完成 | 等当前切换结束后再试 | — |
-| `load_failed` | renderer | 角色渲染程序没能载入这个角色 | 查看日志里的详情；反复出现时重新导入这个角色包 | 打开日志目录、导入角色包 |
-| `pack_rejected` | renderer | 角色包没有通过角色渲染程序的检查 | 重新导入这个角色包 | 导入角色包 |
+| `load_failed` | renderer | 角色画面没能载入这个角色 | 查看日志里的详情；反复出现时重新导入这个角色包 | 打开日志目录、导入角色包 |
+| `pack_rejected` | renderer | 角色包没有通过角色画面的检查 | 重新导入这个角色包 | 导入角色包 |
 | `pack_frame_missing` | renderer | 角色包缺少渲染数据文件 | 重新导入这个角色包 | 导入角色包 |
 | `pack_clip_missing` | renderer | 角色包缺少它要用的动作文件 | 重新导入这个角色包 | 导入角色包 |
 | `expression_mapping_unadaptable` | renderer | 角色包的表情设置与当前版本的 app 不兼容 | 更新 app，或重新导入这个角色包 | 导入角色包 |
-| `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色渲染 | 更新系统和显卡驱动后重新打开 app；仍不行时复制诊断信息 | 复制诊断信息 |
-| `host_exit` | renderer | 角色渲染程序意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |
-| `startup_timeout` | renderer | 角色渲染程序没有在限定时间内完成启动 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
+| `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色画面 | 更新系统和显卡驱动后重新打开 app；仍不行时复制诊断信息 | 复制诊断信息 |
+| `host_exit` | renderer | 角色画面意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |
+| `startup_timeout` | renderer | 角色画面没有在限定时间内完成启动 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
 | `unknown_character` | library | 角色库里没有这个角色 | 重新导入这个角色包 | 导入角色包 |
 | `catalog_character_identity_mismatch` | library | 角色库条目指向的是另一个角色的包 | 重新导入这个角色包 | 导入角色包 |
 | `missing_or_escaping_file` | library | 角色包缺少文件，或有文件指向包外 | 重新导入这个角色包 | 导入角色包 |
@@ -143,8 +143,8 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `runtime_symlink` | library | 角色包里有链接或快捷方式 | 换一个不含链接的角色包再导入 | 导入角色包 |
 | `unsupported_package_file` | import | 所选文件不是角色包 | 选择角色包文件后重试 | 导入角色包 |
 | `duplicate_character_in_selection` | import | 所选位置里有多个同一角色的包，只导入了其中一个 | 只选一个版本的包再导入 | 导入角色包 |
-| `character_installed_requires_replace` | import | 已装有同一角色 | 打开「覆盖」后再导入 | 导入角色包 |
-| `same_version_different_content` | import | 与已装角色版本相同、内容不同 | 确认要替换时打开「覆盖」后再导入 | 导入角色包 |
+| `character_installed_requires_replace` | import | 已装有同一角色 | 打开「覆盖已安装版本」后再导入 | 导入角色包 |
+| `same_version_different_content` | import | 与已装角色版本相同、内容不同 | 确认要替换时打开「覆盖已安装版本」后再导入 | 导入角色包 |
 | `alias_collision` | import | 角色别名与已装角色冲突 | 先删除冲突的角色，或换一个角色包 | 导入角色包 |
 | `unsupported_model` | import | 这个模型文件不能导入 | 看具体原因，修好或换一个模型文件后再导入 | 导入角色包 |
 | `unsupported_base` | import | 这个角色不能给模型提供动作和光照 | 在「动作和光照取自」里换一个角色 | 导入角色包 |
@@ -160,12 +160,12 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `preview_failed` | preview | 实时预览没有显示出来 | 重新打开实时预览；反复出现时重新导入这个角色包，仍失败时查看日志 | 导入角色包、打开日志目录 |
 | `superseded` | shell | 这次请求已被之后的请求取代 | 无需处理 | — |
 | `not_connected` | shell | 角色还没在桌面上运行 | 先让角色出现在桌面上，再试一次 | — |
-| `connection_lost` | shell | app 与角色渲染程序的连接中断了 | 稍后重试；app 会自动重连 | — |
-| `switch_timeout` | shell | 角色渲染程序没有在限定时间内完成角色切换 | 重试；仍失败时查看日志 | 打开日志目录 |
+| `connection_lost` | shell | app 与角色画面的连接中断了 | 稍后重试；app 会自动重连 | — |
+| `switch_timeout` | shell | 角色画面没有在限定时间内完成角色切换 | 重试；仍失败时查看日志 | 打开日志目录 |
 | `same_character` | shell | 当前已是这个角色 | 无需处理 | — |
 | `wrong_character` | shell | 桌面上载入的是另一个角色 | 查看日志里所请求角色的失败原因 | 打开日志目录 |
 | `pipe_in_use` | shell | 角色连接通道被另一个进程占用 | 退出其他正在运行的 app 后重新打开 | — |
-| `link_start_failed` | shell | app 没能建立与角色渲染程序的连接通道 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
+| `link_start_failed` | shell | app 没能建立与角色画面的连接通道 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
 | `crash_loop` | shell | 这个进程在 300 秒内崩溃了 5 次，现在每分钟自动再试一次 | 稍等它自己恢复；一直不好时查看日志或重新打开 app | 打开日志目录、复制诊断信息 |
 | `op_failed` | shell | 界面要求的一项操作没有完成 | 再试一次；反复出现时复制诊断信息 | 复制诊断信息 |
 | `host_message_rejected` | shell | 角色画面送来的一项内容 app 认不出，已跳过 | 无需处理；反复出现时复制诊断信息 | 复制诊断信息 |

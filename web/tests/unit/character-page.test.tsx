@@ -196,13 +196,13 @@ describe('character · availability and refetches', () => {
     await mount();
     await screen.findByText('祀');
     await push({ state: 'stopped' });
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重启角色进程' })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重启角色画面' })));
     // The shell's own sentence for the refusal.
     await waitFor(() => expect(pushToast).toHaveBeenCalledWith('未能重启角色：没有数据目录（配置出错）', { severity: 'danger' }));
-    expect(pushToast).not.toHaveBeenCalledWith('正在重启角色进程…');
+    expect(pushToast).not.toHaveBeenCalledWith('正在重启角色画面…');
     // A raw error goes to the log only; the toast says it in general words.
     restart.mockRejectedValue({ code: 'invalid_args', detail: 'supervisor target' });
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重启角色进程' })));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重启角色画面' })));
     await waitFor(() => expect(pushToast).toHaveBeenLastCalledWith('未能重启角色：操作未能完成，原因未知', { severity: 'danger' }));
     expect(log).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ detail: 'supervisor target' }));
   });
@@ -547,7 +547,7 @@ describe('panes: import banner, size, voice, mod settings and motion table', () 
           </SettingsCtx.Provider>
         </QueryClientProvider>,
       );
-      await screen.findByText('角色进程未运行，修改将在重启角色进程后生效');
+      await screen.findByText('角色画面未运行，修改将在重启角色画面后生效');
       expect((screen.getByRole('slider', { name: '角色大小' }) as HTMLInputElement).disabled).toBe(true);
     });
   });

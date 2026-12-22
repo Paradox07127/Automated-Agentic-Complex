@@ -59,6 +59,6 @@ describe('ErrorNotice', () => {
     expect(box.textContent).not.toContain('queue_full');
     fireEvent.click(within(box).getByRole('button', { name: /详情/ }));
     expect(box.querySelector('[data-part="code"]')?.textContent).toBe('queue_full');
-    expect(box.textContent).not.toMatch(/角色渲染/);
+    expect(box.textContent).not.toMatch(/角色画面/);
   });
 });

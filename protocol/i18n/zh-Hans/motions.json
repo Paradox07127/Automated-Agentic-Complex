@@ -16,7 +16,7 @@
   },
   "settings": {
     "saveFailed": {
-      "failed": "角色进程未接受",
+      "failed": "角色画面未接受",
       "not_stored": "无法写入配置文件",
       "character_changed": "当前角色已切换"
     },
@@ -44,7 +44,7 @@
     "saving": "正在保存",
     "savedSkipped_other": "已保存 │ {{count}} 项未生效",
     "saveFailedToast": "动作设置保存失败：{{reason}}",
-    "storedNotApplied": "设置已保存，角色进程暂未立即应用",
+    "storedNotApplied": "设置已保存，角色画面暂未立即应用",
     "playing": "正在桌面端播放「{{name}}」",
     "playFailed": "播放失败：{{reason}}",
     "keepOne": "动作池至少须保留一条动作链",
@@ -70,7 +70,7 @@
     "noBack": "不回站姿"
   },
   "commit": {
-    "offline": "角色进程未运行 │ 只读"
+    "offline": "角色画面未运行 │ 只读"
   },
   "joints": {
     "hard": "存在跳切",

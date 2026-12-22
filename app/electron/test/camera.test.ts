@@ -125,7 +125,7 @@ test('AvatarPoses.set: stores the lock once the avatar acks ok; refusals, no rep
   await s.poses.set(null, false);
   assert.deepEqual(s.calls, ['set_pose pose_sit true', 'lock aster=pose_sit', 'set_pose null false', 'lock aster=null']);
   for (const [reason, text] of [['invalid', '角色不支持该姿态'], ['busy', '角色正在执行其他动作'], ['disconnected', '角色连接已断开'],
-    ['unsupported', '当前版本角色不支持姿态设置'], ['timeout', '角色渲染进程无响应'], ['odd', '未能切换至该姿态']]) {
+    ['unsupported', '当前版本角色不支持姿态设置'], ['timeout', '角色画面无响应'], ['odd', '未能切换至该姿态']]) {
     const f = poseSetup({ ok: false, reason: reason! });
     f.poses.listed('aster', []);
     await assert.rejects(f.poses.set('pose_sit', true), { message: text });
@@ -139,5 +139,5 @@ test('AvatarPoses.set: stores the lock once the avatar acks ok; refusals, no rep
   const waiting = silent.poses.set('pose_sit', false);
   assert.deepEqual(silent.clock.pending, [2]);
   silent.clock.advance(2);
-  await assert.rejects(waiting, { message: '角色渲染进程无响应' });
+  await assert.rejects(waiting, { message: '角色画面无响应' });
 });

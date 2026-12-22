@@ -141,7 +141,7 @@ test('importDroppedMotion runs character.importMotion on the dropped files witho
   const alone = importContext({ linked: false });
   try {
     assert.deepEqual(await importDroppedMotion(alone.ctx, { source: '/m/walk.bvh', bgm: null }),
-      { ok: false, reason: 'internal', detail: '角色渲染进程未连接（配置异常）' });
+      { ok: false, reason: 'internal', detail: '角色画面未连接（配置异常）' });
     assert.deepEqual(alone.tools, []);
   } finally {
     alone.done();

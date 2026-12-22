@@ -4,11 +4,11 @@
     "next": "Try again after the current switch finishes"
   },
   "load_failed": {
-    "reason": "The Operator renderer couldn’t load this Operator",
+    "reason": "The Operator view couldn’t load this Operator",
     "next": "Check the details in the log; if it keeps happening, re-import this Operator pack"
   },
   "pack_rejected": {
-    "reason": "The Operator pack didn’t pass the Operator renderer’s checks",
+    "reason": "The Operator pack didn’t pass the Operator view’s checks",
     "next": "Re-import this Operator pack"
   },
   "pack_frame_missing": {
@@ -24,15 +24,15 @@
     "next": "Update the app, or re-import this Operator pack"
   },
   "gpu_unavailable": {
-    "reason": "This computer’s graphics card can’t run the Operator renderer right now",
+    "reason": "This computer’s graphics card can’t run the Operator view right now",
     "next": "Update the system and graphics driver, then reopen the app; if it still fails, copy the diagnostics"
   },
   "host_exit": {
-    "reason": "The Operator renderer quit unexpectedly",
+    "reason": "The Operator view quit unexpectedly",
     "next": "Check the log; the app restarts it automatically"
   },
   "startup_timeout": {
-    "reason": "The Operator renderer didn’t finish starting in time",
+    "reason": "The Operator view didn’t finish starting in time",
     "next": "Reopen the app; if it still fails, check the log"
   },
   "unknown_character": {
@@ -168,11 +168,11 @@
     "next": "Bring the Operator onto the desktop first, then try again"
   },
   "connection_lost": {
-    "reason": "The app lost its connection to the Operator renderer",
+    "reason": "The app lost its connection to the Operator view",
     "next": "Try again later; the app reconnects automatically"
   },
   "switch_timeout": {
-    "reason": "The Operator renderer didn’t finish switching Operators in time",
+    "reason": "The Operator view didn’t finish switching Operators in time",
     "next": "Try again; if it still fails, check the log"
   },
   "same_character": {
@@ -188,7 +188,7 @@
     "next": "Quit other running copies of the app, then reopen it"
   },
   "link_start_failed": {
-    "reason": "The app couldn’t set up its connection channel to the Operator renderer",
+    "reason": "The app couldn’t set up its connection channel to the Operator view",
     "next": "Reopen the app; if it still fails, check the log"
   },
   "crash_loop": {

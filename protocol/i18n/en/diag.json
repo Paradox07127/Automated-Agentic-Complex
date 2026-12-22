@@ -3,9 +3,9 @@
     "agentd": "Background Service",
     "agentdNotResponding": "Background service not responding",
     "agentdGone": "Background service not running",
-    "renderHost": "Operator display process",
+    "renderHost": "Operator view process",
     "restart": "Restart",
-    "restartAvatar": "Restart Operator Process",
+    "restartAvatar": "Restart Operator View",
     "viewProc": "View Processes",
     "memory": "Memory",
     "muted": "Muted",
@@ -52,12 +52,12 @@
   },
   "renderWhy": {
     "unavailable": "This window can’t receive the Operator’s frame data",
-    "notRunning": "Operator process not running │ the Operator display sent no frame data",
-    "noFrames": "The Operator display sent no frame data"
+    "notRunning": "Operator view not running │ no frame data sent",
+    "noFrames": "The Operator view sent no frame data"
   },
   "host": {
-    "title": "Operator Display Details",
-    "raw": "Operator display details (raw)",
+    "title": "Operator View Details",
+    "raw": "Operator view details (raw)",
     "suspend": {
       "system_sleep": "System asleep",
       "screen_sleep": "Display asleep",
@@ -70,7 +70,7 @@
       "ssaa": "SSAA off",
       "temporal_aa": "Temporal AA not applied"
     },
-    "renderer": "Renderer",
+    "renderer": "Operator view",
     "build": "Build",
     "character": "Operator",
     "appearance": "Appearance",
@@ -209,7 +209,7 @@
   "confirm": {
     "all": {
       "title": "Restart Everything?",
-      "note": "Restarts the background service, then the Operator process. Tasks in progress stop and won’t run again on their own after the restart.",
+      "note": "Restarts the background service, then the Operator view. Tasks in progress stop and won’t run again on their own after the restart.",
       "label": "Restart All"
     },
     "agentd": {
@@ -217,8 +217,8 @@
       "note": "Tasks in progress stop and won’t run again on their own after the restart."
     },
     "avatar": {
-      "title": "Restart Operator Process?",
-      "note": "The Operator process restarts and the display pauses for a few seconds; running tasks aren’t affected."
+      "title": "Restart Operator View?",
+      "note": "The Operator view restarts and pauses for a few seconds; running tasks aren’t affected."
     }
   },
   "actions": {
@@ -242,7 +242,7 @@
     "voiceReconnectFailed": "Failed to reconnect voice service: {{why}}",
     "voiceReconnectOff": "Voice wasn’t reconnected: voice is off. Turn it on in Settings to use it",
     "voiceReconnectProbing": "Still checking the voice service; this row updates on its own when it’s done",
-    "avatarDown": "Operator process not running",
+    "avatarDown": "Operator view not running",
     "hourFails_one": "{{count}} failed turn in the last hour",
     "hourFails_other": "{{count}} failed turns in the last hour",
     "linkReads": "<long>Services</long><num>{{ok}}</num>OK<sl></sl>Errors<bad>{{bad}}</bad>",
@@ -344,7 +344,7 @@
     },
     "avatar": {
       "name": "Desktop Operator",
-      "subPid": "Operator display process │ pid {{pid}}",
+      "subPid": "Operator view process │ pid {{pid}}",
       "overBudget_one": "P95 over budget for {{count}} second of the last 60",
       "overBudget_other": "P95 over budget for {{count}} seconds of the last 60",
       "steady": "Frame rate steady",
@@ -554,7 +554,7 @@
   "render": {
     "section": "Rendering",
     "title": "Frames",
-    "info": "Frame data comes from the Operator display once a second; it isn’t read while paused.",
+    "info": "Frame data comes from the Operator view once a second; it isn’t read while paused.",
     "span": "Last 60 s │ one reading per second",
     "fpsTarget": "Frame Rate │ Target {{target}}",
     "p95_one": "P95 │ {{count}} s over budget",
@@ -661,7 +661,7 @@
     "stoppedAt": "Stopped at <b>{{time}}</b>",
     "readAt": "Read at <b>{{time}}</b>",
     "stateFailed": "Couldn’t read the Operator’s state: {{why}}",
-    "hostNotResponding": "the Operator display process isn’t responding",
+    "hostNotResponding": "the Operator view isn’t responding",
     "disconnectedAt": "Background service not running │ state and decisions stopped at {{time}}",
     "disconnectedBefore": "Background service not running │ state and decisions stopped before the disconnect"
   },

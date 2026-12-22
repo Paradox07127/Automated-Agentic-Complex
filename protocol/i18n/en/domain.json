@@ -2,7 +2,7 @@
   "errorText": {
     "unfinished": {
       "any": "This action didn’t finish; the cause is unknown",
-      "renderer": "The Operator renderer didn’t finish this action; the cause is unknown",
+      "renderer": "The Operator view didn’t finish this action; the cause is unknown",
       "preview": "The live preview didn’t finish this action; the cause is unknown",
       "agentd": "The background service didn’t finish this action; the cause is unknown",
       "provider": "The model service didn’t finish this request; the cause is unknown",

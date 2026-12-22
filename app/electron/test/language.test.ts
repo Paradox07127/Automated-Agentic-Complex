@@ -39,9 +39,9 @@ test('the shell says 她 / 他 / 角色 of the current character in zh-Hans, and
 
 test('a failure code reads in the display language, every code of the table in each language', async (t) => {
   t.after(() => i18n.changeLanguage('zh-Hans'));
-  assert.equal(failureReason('host_exit'), '角色渲染程序意外退出');
+  assert.equal(failureReason('host_exit'), '角色画面意外退出');
   await i18n.changeLanguage('en');
-  assert.equal(failureReason('host_exit'), 'The Operator renderer quit unexpectedly');
+  assert.equal(failureReason('host_exit'), 'The Operator view quit unexpectedly');
   assert.equal(failureReason('bundle_mismatch', 'load_failed'), failureReason('load_failed'));
   for (const lng of UI_LANGUAGES) {
     await i18n.changeLanguage(lng);

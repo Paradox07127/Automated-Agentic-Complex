@@ -62,7 +62,7 @@
     "noResponse": "The app’s settings service is not responding",
     "restart": {
       "none": "Takes effect now",
-      "avatar": "Reloading the Operator process",
+      "avatar": "Reloading the Operator view",
       "backend": "Takes effect after the background service restarts"
     },
     "failed": "{{fail}}: {{reason}}",
@@ -516,7 +516,7 @@
     "deskTitle": "The Operator shown on your desktop now",
     "records": "Dossier",
     "retryIn": "Retrying in {{seconds}} s",
-    "restart": "Restart Operator Process",
+    "restart": "Restart Operator View",
     "switching": "Switching to {{name}}",
     "inputPaused": "Input paused",
     "still": "Still {{name}}",
@@ -541,8 +541,8 @@
   "stage": {
     "retryPreview": "Retry Preview",
     "desk": "Desktop Operator",
-    "offlineRetry": "The Operator process isn’t running; retrying in {{seconds}} s",
-    "offlinePaused": "The Operator process isn’t running; live preview is paused",
+    "offlineRetry": "The Operator view isn’t running; retrying in {{seconds}} s",
+    "offlinePaused": "The Operator view isn’t running; live preview is paused",
     "none": "No Operator: pick one or re-import",
     "resetView": "Reset Camera",
     "stoppedHere": "Stopped here",
@@ -573,14 +573,14 @@
       "switches": "On / Off"
     },
     "noAvatar": {
-      "dev": "The Operator renderer isn’t connected here, so Motions, Motion editor and Import are unavailable for now",
-      "user": "The Operator renderer isn’t connected here, so Motions and Import are unavailable for now"
+      "dev": "The Operator view isn’t connected here, so Motions, Motion editor and Import are unavailable for now",
+      "user": "The Operator view isn’t connected here, so Motions and Import are unavailable for now"
     },
     "readFailed": "Couldn’t read the motions: {{error}}",
     "switches": "Motion switches",
     "generate": "Generate and try",
     "switching": "Switching",
-    "importPaused": "The Operator process isn’t running; import is paused"
+    "importPaused": "The Operator view isn’t running; import is paused"
   },
   "save": {
     "refused": {
@@ -641,7 +641,7 @@
     "damaged": "Damaged",
     "keep": "Keep",
     "switched": "Switched to {{name}}",
-    "restarting": "Restarting the Operator process…",
+    "restarting": "Restarting the Operator view…",
     "restartFailed": "Couldn’t restart the Operator: {{reason}}",
     "removeFailed": "Uninstall didn’t finish: {{reason}}",
     "removedUnclean": "Uninstalled {{name}}, but cleanup didn’t finish",

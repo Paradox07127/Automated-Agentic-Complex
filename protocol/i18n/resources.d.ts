@@ -375,9 +375,9 @@ export interface Resources {
       "retryTool": "正在更换方式查询…"
     },
     "shared": {
-      "noLink": "角色渲染进程未连接（配置异常）",
-      "notLinked": "角色渲染进程尚未连接",
-      "timeout": "角色渲染进程无响应",
+      "noLink": "角色画面未连接（配置异常）",
+      "notLinked": "角色画面尚未连接",
+      "timeout": "角色画面无响应",
       "disconnected": "角色连接已断开",
       "motionsUnsupported": "当前版本角色不支持动作设置",
       "changed": "当前角色已切换，本次修改未生效",
@@ -650,8 +650,8 @@ export interface Resources {
       "layersFailed": "服装分层切换失败：{{reason}}"
     },
     "renderer": {
-      "noExecutableWindows": "角色显示组件缺失，请重新安装应用",
-      "noBundleExecutable": "角色显示组件缺失，请重新安装应用",
+      "noExecutableWindows": "角色画面的组件缺失，请重新安装应用",
+      "noBundleExecutable": "角色画面的组件缺失，请重新安装应用",
       "runDirFailed": "无法创建角色启动目录"
     },
     "role": {
@@ -829,7 +829,7 @@ export interface Resources {
       "noResponse": "应用设置服务无响应",
       "restart": {
         "none": "立即生效",
-        "avatar": "正在重载角色进程",
+        "avatar": "正在重载角色画面",
         "backend": "重启后台服务后生效"
       },
       "failed": "{{fail}}：{{reason}}",
@@ -1270,7 +1270,7 @@ export interface Resources {
       "deskTitle": "当前在桌面展示的角色",
       "records": "人事档案",
       "retryIn": "将在 {{seconds}} 秒后重试",
-      "restart": "重启角色进程",
+      "restart": "重启角色画面",
       "switching": "正在切换至 {{name}}",
       "inputPaused": "输入暂停",
       "still": "当前仍为 {{name}}",
@@ -1295,8 +1295,8 @@ export interface Resources {
     "stage": {
       "retryPreview": "重试预览",
       "desk": "桌面角色",
-      "offlineRetry": "角色进程未运行，将在 {{seconds}} 秒后重试",
-      "offlinePaused": "角色进程未运行，实时预览已暂停",
+      "offlineRetry": "角色画面未运行，将在 {{seconds}} 秒后重试",
+      "offlinePaused": "角色画面未运行，实时预览已暂停",
       "none": "无角色，选择角色或重新导入",
       "resetView": "镜头回正",
       "stoppedHere": "中止于此步骤",
@@ -1324,14 +1324,14 @@ export interface Resources {
         "switches": "开关"
       },
       "noAvatar": {
-        "dev": "当前运行环境未接入角色渲染进程，动作、编排与导入功能暂不可用",
-        "user": "当前运行环境未接入角色渲染进程，动作与导入功能暂不可用"
+        "dev": "当前运行环境未接入角色画面，动作、编排与导入功能暂不可用",
+        "user": "当前运行环境未接入角色画面，动作与导入功能暂不可用"
       },
       "readFailed": "读取动作失败：{{error}}",
       "switches": "动作开关",
       "generate": "生成试播",
       "switching": "切换中",
-      "importPaused": "角色进程未运行，导入功能已暂停"
+      "importPaused": "角色画面未运行，导入功能已暂停"
     },
     "save": {
       "refused": {
@@ -1390,7 +1390,7 @@ export interface Resources {
       "damaged": "损坏",
       "keep": "保留",
       "switched": "已切换到 {{name}}",
-      "restarting": "正在重启角色进程…",
+      "restarting": "正在重启角色画面…",
       "restartFailed": "未能重启角色：{{reason}}",
       "removeFailed": "卸载未完成：{{reason}}",
       "removedUnclean": "已卸载 {{name}}，但数据清理未完成",
@@ -2179,7 +2179,7 @@ export interface Resources {
       "agentdGone": "后台服务未运行",
       "renderHost": "角色画面进程",
       "restart": "重启",
-      "restartAvatar": "重启角色进程",
+      "restartAvatar": "重启角色画面",
       "viewProc": "查看进程",
       "memory": "内存",
       "muted": "已静音",
@@ -2225,7 +2225,7 @@ export interface Resources {
     },
     "renderWhy": {
       "unavailable": "当前窗口环境无法接收角色帧数据",
-      "notRunning": "角色进程未运行 │ 角色画面未上报帧数据",
+      "notRunning": "角色画面未运行 │ 未上报帧数据",
       "noFrames": "角色画面未上报帧数据"
     },
     "host": {
@@ -2243,7 +2243,7 @@ export interface Resources {
         "ssaa": "SSAA 已关闭",
         "temporal_aa": "时域抗锯齿未生效"
       },
-      "renderer": "渲染器",
+      "renderer": "角色画面",
       "build": "构建",
       "character": "角色",
       "appearance": "外观",
@@ -2382,7 +2382,7 @@ export interface Resources {
     "confirm": {
       "all": {
         "title": "全部重启？",
-        "note": "依次重启后台服务与角色进程。进行中的任务将中断，重启后不会自动重新运行。",
+        "note": "依次重启后台服务与角色画面。进行中的任务将中断，重启后不会自动重新运行。",
         "label": "全部重启"
       },
       "agentd": {
@@ -2390,8 +2390,8 @@ export interface Resources {
         "note": "进行中的任务将中断，重启后不会自动重新运行。"
       },
       "avatar": {
-        "title": "重启角色进程？",
-        "note": "角色进程将重启并短暂中断画面显示数秒；运行中的任务不受影响。"
+        "title": "重启角色画面？",
+        "note": "角色画面将重启并短暂中断数秒；运行中的任务不受影响。"
       }
     },
     "actions": {
@@ -2415,7 +2415,7 @@ export interface Resources {
       "voiceReconnectFailed": "重新连接语音失败：{{why}}",
       "voiceReconnectOff": "语音没有重新连接：语音已关闭。要用语音，请在设置里打开",
       "voiceReconnectProbing": "仍在检测语音服务，结果出来后这一行会自动更新",
-      "avatarDown": "角色进程未运行",
+      "avatarDown": "角色画面未运行",
       "hourFails_other": "近 1 小时失败 {{count}} 轮",
       "linkReads": "<long>服务</long><num>{{ok}}</num>项正常<sl></sl>出错<bad>{{bad}}</bad>",
       "live": "实时",
@@ -2815,7 +2815,7 @@ export interface Resources {
       "stoppedAt": "停于 <b>{{time}}</b>",
       "readAt": "读取于 <b>{{time}}</b>",
       "stateFailed": "读取角色状态失败：{{why}}",
-      "hostNotResponding": "角色画面进程无响应",
+      "hostNotResponding": "角色画面无响应",
       "disconnectedAt": "后台服务未运行 │ 状态与决策停于 {{time}}",
       "disconnectedBefore": "后台服务未运行 │ 状态与决策停于断开前"
     },
@@ -2845,7 +2845,7 @@ export interface Resources {
     "errorText": {
       "unfinished": {
         "any": "操作未能完成，原因未知",
-        "renderer": "角色渲染程序未能完成该操作，原因未知",
+        "renderer": "角色画面未能完成该操作，原因未知",
         "preview": "实时预览未能完成该操作，原因未知",
         "agentd": "后台服务未能完成该操作，原因未知",
         "provider": "模型服务未能完成该请求，原因未知",
@@ -3209,11 +3209,11 @@ export interface Resources {
       "next": "等当前切换结束后再试"
     },
     "load_failed": {
-      "reason": "角色渲染程序没能载入这个角色",
+      "reason": "角色画面没能载入这个角色",
       "next": "查看日志里的详情；反复出现时重新导入这个角色包"
     },
     "pack_rejected": {
-      "reason": "角色包没有通过角色渲染程序的检查",
+      "reason": "角色包没有通过角色画面的检查",
       "next": "重新导入这个角色包"
     },
     "pack_frame_missing": {
@@ -3229,15 +3229,15 @@ export interface Resources {
       "next": "更新 app，或重新导入这个角色包"
     },
     "gpu_unavailable": {
-      "reason": "这台电脑的显卡现在无法运行角色渲染",
+      "reason": "这台电脑的显卡现在无法运行角色画面",
       "next": "更新系统和显卡驱动后重新打开 app；仍不行时复制诊断信息"
     },
     "host_exit": {
-      "reason": "角色渲染程序意外退出",
+      "reason": "角色画面意外退出",
       "next": "查看日志；app 会自动重启它"
     },
     "startup_timeout": {
-      "reason": "角色渲染程序没有在限定时间内完成启动",
+      "reason": "角色画面没有在限定时间内完成启动",
       "next": "重新打开 app；仍失败时查看日志"
     },
     "unknown_character": {
@@ -3306,11 +3306,11 @@ export interface Resources {
     },
     "character_installed_requires_replace": {
       "reason": "已装有同一角色",
-      "next": "打开「覆盖」后再导入"
+      "next": "打开「覆盖已安装版本」后再导入"
     },
     "same_version_different_content": {
       "reason": "与已装角色版本相同、内容不同",
-      "next": "确认要替换时打开「覆盖」后再导入"
+      "next": "确认要替换时打开「覆盖已安装版本」后再导入"
     },
     "alias_collision": {
       "reason": "角色别名与已装角色冲突",
@@ -3373,11 +3373,11 @@ export interface Resources {
       "next": "先让角色出现在桌面上，再试一次"
     },
     "connection_lost": {
-      "reason": "app 与角色渲染程序的连接中断了",
+      "reason": "app 与角色画面的连接中断了",
       "next": "稍后重试；app 会自动重连"
     },
     "switch_timeout": {
-      "reason": "角色渲染程序没有在限定时间内完成角色切换",
+      "reason": "角色画面没有在限定时间内完成角色切换",
       "next": "重试；仍失败时查看日志"
     },
     "same_character": {
@@ -3393,7 +3393,7 @@ export interface Resources {
       "next": "退出其他正在运行的 app 后重新打开"
     },
     "link_start_failed": {
-      "reason": "app 没能建立与角色渲染程序的连接通道",
+      "reason": "app 没能建立与角色画面的连接通道",
       "next": "重新打开 app；仍失败时查看日志"
     },
     "crash_loop": {
@@ -5069,10 +5069,10 @@ export interface Resources {
     "page": {
       "tabLibrary": "舞蹈库",
       "tabMocap": "视频动捕",
-      "noRenderer": "这次启动没有加载角色显示，无法在桌面播放动作；请重新安装或更新应用",
+      "noRenderer": "这次启动没有加载角色画面，无法在桌面播放动作；请重新安装或更新应用",
       "noOperators": "当前无可用角色",
       "loadingOperator": "正在加载角色",
-      "processDown": "角色进程未运行",
+      "processDown": "角色画面未运行",
       "switching": "角色切换中",
       "editBusy": "上一项修改尚未完成",
       "importing": "导入中",
@@ -5270,7 +5270,7 @@ export interface Resources {
       "engineDesc": "自动按环境选择；高精度模式需连接显卡服务",
       "previewAria": "实时共享画面预览",
       "stopLive": "停止跟跳",
-      "noLivePose": "当前版本的角色显示不支持实时跟跳，请更新应用后再试",
+      "noLivePose": "当前版本的角色画面不支持实时跟跳，请更新应用后再试",
       "startLive": "开始实时跟跳",
       "statsAria": "实时动捕状态",
       "statsTitle": "{{fps}} FPS │ 延迟 {{ms}} ms",
@@ -5310,7 +5310,7 @@ export interface Resources {
     },
     "settings": {
       "saveFailed": {
-        "failed": "角色进程未接受",
+        "failed": "角色画面未接受",
         "not_stored": "无法写入配置文件",
         "character_changed": "当前角色已切换"
       },
@@ -5338,7 +5338,7 @@ export interface Resources {
       "saving": "正在保存",
       "savedSkipped_other": "已保存 │ {{count}} 项未生效",
       "saveFailedToast": "动作设置保存失败：{{reason}}",
-      "storedNotApplied": "设置已保存，角色进程暂未立即应用",
+      "storedNotApplied": "设置已保存，角色画面暂未立即应用",
       "playing": "正在桌面端播放「{{name}}」",
       "playFailed": "播放失败：{{reason}}",
       "keepOne": "动作池至少须保留一条动作链",
@@ -5364,7 +5364,7 @@ export interface Resources {
       "noBack": "不回站姿"
     },
     "commit": {
-      "offline": "角色进程未运行 │ 只读"
+      "offline": "角色画面未运行 │ 只读"
     },
     "joints": {
       "hard": "存在跳切",
@@ -8644,14 +8644,14 @@ export interface Resources {
       "size": "角色大小",
       "readFailed": "未能读取设置：{{error}}",
       "none": "当前无可用设置项",
-      "restarting": "正在重启角色进程…",
-      "restartFailed": "未能重启角色进程：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
+      "restarting": "正在重启角色画面…",
+      "restartFailed": "未能重启角色画面：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
       "saveFailed": "未能保存「{{label}}」",
       "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
       "resetFailed": "未能恢复这一页的默认值",
       "desktopOperator": "桌面角色",
-      "offline": "角色进程未运行，修改将在重启角色进程后生效",
-      "restartProcess": "重启角色进程"
+      "offline": "角色画面未运行，修改将在重启角色画面后生效",
+      "restartProcess": "重启角色画面"
     },
     "components": {
       "running": {
@@ -10163,7 +10163,7 @@ export interface Resources {
       "revealFailed": "无法打开文件位置：{{reason}}",
       "failed": "拍摄失败：{{reason}}",
       "unsupported": "当前版本暂不支持",
-      "noResponse": "角色画面无响应，请稍后再拍；仍不行请在「诊断」里重启角色进程",
+      "noResponse": "角色画面无响应，请稍后再拍；仍不行请在「诊断」里重启角色画面",
       "busy": "角色正在忙，稍后再拍",
       "closeFailed": "未能关闭拍照条：{{reason}}。请再试一次",
       "title": "拍照",
@@ -10420,7 +10420,7 @@ export interface Resources {
         "restarted": "已重新启动",
         "restarting": "正在重新启动",
         "restart": "重新启动",
-        "openedDiag": "已在主窗口打开：诊断 › 角色进程",
+        "openedDiag": "已在主窗口打开：诊断 › 角色",
         "goDiag": "前往诊断",
         "restartFailed": "重启失败：{{reason}}"
       },

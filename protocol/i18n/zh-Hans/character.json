@@ -59,7 +59,7 @@
     "noResponse": "应用设置服务无响应",
     "restart": {
       "none": "立即生效",
-      "avatar": "正在重载角色进程",
+      "avatar": "正在重载角色画面",
       "backend": "重启后台服务后生效"
     },
     "failed": "{{fail}}：{{reason}}",
@@ -500,7 +500,7 @@
     "deskTitle": "当前在桌面展示的角色",
     "records": "人事档案",
     "retryIn": "将在 {{seconds}} 秒后重试",
-    "restart": "重启角色进程",
+    "restart": "重启角色画面",
     "switching": "正在切换至 {{name}}",
     "inputPaused": "输入暂停",
     "still": "当前仍为 {{name}}",
@@ -525,8 +525,8 @@
   "stage": {
     "retryPreview": "重试预览",
     "desk": "桌面角色",
-    "offlineRetry": "角色进程未运行，将在 {{seconds}} 秒后重试",
-    "offlinePaused": "角色进程未运行，实时预览已暂停",
+    "offlineRetry": "角色画面未运行，将在 {{seconds}} 秒后重试",
+    "offlinePaused": "角色画面未运行，实时预览已暂停",
     "none": "无角色，选择角色或重新导入",
     "resetView": "镜头回正",
     "stoppedHere": "中止于此步骤",
@@ -554,14 +554,14 @@
       "switches": "开关"
     },
     "noAvatar": {
-      "dev": "当前运行环境未接入角色渲染进程，动作、编排与导入功能暂不可用",
-      "user": "当前运行环境未接入角色渲染进程，动作与导入功能暂不可用"
+      "dev": "当前运行环境未接入角色画面，动作、编排与导入功能暂不可用",
+      "user": "当前运行环境未接入角色画面，动作与导入功能暂不可用"
     },
     "readFailed": "读取动作失败：{{error}}",
     "switches": "动作开关",
     "generate": "生成试播",
     "switching": "切换中",
-    "importPaused": "角色进程未运行，导入功能已暂停"
+    "importPaused": "角色画面未运行，导入功能已暂停"
   },
   "save": {
     "refused": {
@@ -620,7 +620,7 @@
     "damaged": "损坏",
     "keep": "保留",
     "switched": "已切换到 {{name}}",
-    "restarting": "正在重启角色进程…",
+    "restarting": "正在重启角色画面…",
     "restartFailed": "未能重启角色：{{reason}}",
     "removeFailed": "卸载未完成：{{reason}}",
     "removedUnclean": "已卸载 {{name}}，但数据清理未完成",

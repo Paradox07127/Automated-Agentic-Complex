@@ -200,7 +200,7 @@ test('the playlist is config.json motion_playlist, one for every character', wit
   fake.character = 'cedar';
   assert.deepEqual(await call('character.getPlaylist', 'cedar'), { ok: true, value: { items: ['b', 'c'], loop: 'all', speed: 0.5 } });
   fake.character = null;
-  assert.deepEqual(await call('character.getPlaylist', 'si'), { ok: false, error: { code: 'failed', detail: '角色渲染进程尚未连接' } });
+  assert.deepEqual(await call('character.getPlaylist', 'si'), { ok: false, error: { code: 'failed', detail: '角色画面尚未连接' } });
 }));
 
 test('a motion edit, the motion list or a playlist call meant for a character no longer current is refused and runs nothing', withDir(async (dir, fake) => {

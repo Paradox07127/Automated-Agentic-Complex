@@ -119,14 +119,14 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | Code | Component | Reason | Next step | Fix |
 |---|---|---|---|---|
 | `switching` | renderer | 另一次角色切换还没有完成 | 等当前切换结束后再试 | — |
-| `load_failed` | renderer | 角色渲染程序没能载入这个角色 | 查看日志里的详情；反复出现时重新导入这个角色包 | `reveal_logs`, `open_import` |
-| `pack_rejected` | renderer | 角色包没有通过角色渲染程序的检查 | 重新导入这个角色包 | `open_import` |
+| `load_failed` | renderer | 角色画面没能载入这个角色 | 查看日志里的详情；反复出现时重新导入这个角色包 | `reveal_logs`, `open_import` |
+| `pack_rejected` | renderer | 角色包没有通过角色画面的检查 | 重新导入这个角色包 | `open_import` |
 | `pack_frame_missing` | renderer | 角色包缺少渲染数据文件 | 重新导入这个角色包 | `open_import` |
 | `pack_clip_missing` | renderer | 角色包缺少它要用的动作文件 | 重新导入这个角色包 | `open_import` |
 | `expression_mapping_unadaptable` | renderer | 角色包的表情设置与当前版本的 app 不兼容 | 更新 app，或重新导入这个角色包 | `open_import` |
-| `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色渲染 | 更新系统和显卡驱动后重新打开 app；仍不行时复制诊断信息 | `copy_diagnostics` |
-| `host_exit` | renderer | 角色渲染程序意外退出 | 查看日志；app 会自动重启它 | `reveal_logs` |
-| `startup_timeout` | renderer | 角色渲染程序没有在限定时间内完成启动 | 重新打开 app；仍失败时查看日志 | `reveal_logs` |
+| `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色画面 | 更新系统和显卡驱动后重新打开 app；仍不行时复制诊断信息 | `copy_diagnostics` |
+| `host_exit` | renderer | 角色画面意外退出 | 查看日志；app 会自动重启它 | `reveal_logs` |
+| `startup_timeout` | renderer | 角色画面没有在限定时间内完成启动 | 重新打开 app；仍失败时查看日志 | `reveal_logs` |
 | `unknown_character` | library | 角色库里没有这个角色 | 重新导入这个角色包 | `open_import` |
 | `catalog_character_identity_mismatch` | library | 角色库条目指向的是另一个角色的包 | 重新导入这个角色包 | `open_import` |
 | `missing_or_escaping_file` | library | 角色包缺少文件，或有文件指向包外 | 重新导入这个角色包 | `open_import` |
@@ -143,8 +143,8 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `runtime_symlink` | library | 角色包里有链接或快捷方式 | 换一个不含链接的角色包再导入 | `open_import` |
 | `unsupported_package_file` | import | 所选文件不是角色包 | 选择角色包文件后重试 | `open_import` |
 | `duplicate_character_in_selection` | import | 所选位置里有多个同一角色的包，只导入了其中一个 | 只选一个版本的包再导入 | `open_import` |
-| `character_installed_requires_replace` | import | 已装有同一角色 | 打开「覆盖」后再导入 | `open_import` |
-| `same_version_different_content` | import | 与已装角色版本相同、内容不同 | 确认要替换时打开「覆盖」后再导入 | `open_import` |
+| `character_installed_requires_replace` | import | 已装有同一角色 | 打开「覆盖已安装版本」后再导入 | `open_import` |
+| `same_version_different_content` | import | 与已装角色版本相同、内容不同 | 确认要替换时打开「覆盖已安装版本」后再导入 | `open_import` |
 | `alias_collision` | import | 角色别名与已装角色冲突 | 先删除冲突的角色，或换一个角色包 | `open_import` |
 | `unsupported_model` | import | 这个模型文件不能导入 | 看具体原因，修好或换一个模型文件后再导入 | `open_import` |
 | `unsupported_base` | import | 这个角色不能给模型提供动作和光照 | 在「动作和光照取自」里换一个角色 | `open_import` |
@@ -160,12 +160,12 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `preview_failed` | preview | 实时预览没有显示出来 | 重新打开实时预览；反复出现时重新导入这个角色包，仍失败时查看日志 | `open_import`, `reveal_logs` |
 | `superseded` | shell | 这次请求已被之后的请求取代 | 无需处理 | — |
 | `not_connected` | shell | 角色还没在桌面上运行 | 先让角色出现在桌面上，再试一次 | — |
-| `connection_lost` | shell | app 与角色渲染程序的连接中断了 | 稍后重试；app 会自动重连 | — |
-| `switch_timeout` | shell | 角色渲染程序没有在限定时间内完成角色切换 | 重试；仍失败时查看日志 | `reveal_logs` |
+| `connection_lost` | shell | app 与角色画面的连接中断了 | 稍后重试；app 会自动重连 | — |
+| `switch_timeout` | shell | 角色画面没有在限定时间内完成角色切换 | 重试；仍失败时查看日志 | `reveal_logs` |
 | `same_character` | shell | 当前已是这个角色 | 无需处理 | — |
 | `wrong_character` | shell | 桌面上载入的是另一个角色 | 查看日志里所请求角色的失败原因 | `reveal_logs` |
 | `pipe_in_use` | shell | 角色连接通道被另一个进程占用 | 退出其他正在运行的 app 后重新打开 | — |
-| `link_start_failed` | shell | app 没能建立与角色渲染程序的连接通道 | 重新打开 app；仍失败时查看日志 | `reveal_logs` |
+| `link_start_failed` | shell | app 没能建立与角色画面的连接通道 | 重新打开 app；仍失败时查看日志 | `reveal_logs` |
 | `crash_loop` | shell | 这个进程在 300 秒内崩溃了 5 次，现在每分钟自动再试一次 | 稍等它自己恢复；一直不好时查看日志或重新打开 app | `reveal_logs`, `copy_diagnostics` |
 | `op_failed` | shell | 界面要求的一项操作没有完成 | 再试一次；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `host_message_rejected` | shell | 角色画面送来的一项内容 app 认不出，已跳过 | 无需处理；反复出现时复制诊断信息 | `copy_diagnostics` |
