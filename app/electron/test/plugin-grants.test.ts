@@ -94,6 +94,22 @@ test('语音 asks for no grant when it turns on: push-to-talk asks for the micro
   }
 });
 
+test('a helper that does not answer leaves the grants and microphones unknown: the reads fail, not unsupported or empty', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'plugin-grants-'));
+  try {
+    for (const helper of [null, new FakeHelper({})]) {
+      if (helper) helper.request = async () => ({ ok: false, error: { code: 'internal', message: 'down' } });
+      const ops = registry(opsContext(dir, { helper })), page = new PageSession(() => {});
+      for (const [op, args] of [['permissions.status', []], ['permissions.request', ['microphone']], ['settings.microphones', []]] as const) {
+        const r = (await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args: [...args] }, ops, page)) as Reply;
+        assert.deepEqual(r, { ok: false, error: { code: 'unavailable', detail: 'the helper did not answer' } }, `${op} helper=${helper ? 'failing' : 'none'}`);
+      }
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('Windows has no grant to ask for: the helper is not asked', async () => {
   const helper = new FakeHelper(NONE);
   const { ctx, call, done } = setup(helper, 'windows');

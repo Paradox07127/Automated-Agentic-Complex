@@ -142,13 +142,13 @@ export class Updater {
     } catch (e) {
       this.failures += 1;
       this.o.log(`update check failed: ${errorText(e)}`);
-      if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.checkFailed'), errorText(e), [i18n.t('appMain:updater.ok')]);
+      if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.checkFailed'), errorText(e), [i18n.t('appMain:dialog.ok')]);
       return;
     }
     if (moved()) return this.run();
     if (found === null) {
       this.o.log('update check: up to date');
-      if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.upToDate'), i18n.t('appMain:updater.upToDateDetail'), [i18n.t('appMain:updater.ok')]);
+      if (this.manual && !this.stopped) await this.o.ask(i18n.t('appMain:updater.upToDate'), i18n.t('appMain:updater.upToDateDetail'), [i18n.t('appMain:dialog.ok')]);
       return;
     }
     const version = found.TargetFullRelease.Version;
@@ -170,7 +170,7 @@ export class Updater {
         await manager.downloadUpdateAsync(found);
       } catch (e) {
         this.o.log(`update download failed: ${errorText(e)}`);
-        if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.downloadFailed'), errorText(e), [i18n.t('appMain:updater.ok')]);
+        if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.downloadFailed'), errorText(e), [i18n.t('appMain:dialog.ok')]);
         return;
       }
       this.downloaded = version;
@@ -190,7 +190,7 @@ export class Updater {
       manager.waitExitThenApplyUpdate(found);
     } catch (e) {
       this.o.log(`update apply failed: ${errorText(e)}`);
-      if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.applyFailed'), errorText(e), [i18n.t('appMain:updater.ok')]);
+      if (!this.stopped) await this.o.ask(i18n.t('appMain:updater.applyFailed'), errorText(e), [i18n.t('appMain:dialog.ok')]);
       return;
     }
     this.o.quit();

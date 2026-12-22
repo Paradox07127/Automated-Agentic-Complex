@@ -380,7 +380,6 @@
   },
   "updater": {
     "checkFailed": "Update Check Failed",
-    "ok": "OK",
     "upToDate": "You’re Up to Date",
     "upToDateDetail": "You’re already running the latest version on this update channel.",
     "found": "Version {{version}} Is Available",

@@ -168,10 +168,11 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
     config: () => JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown> };
 }
 
-test("a switch the renderer refuses aborts agentd's prepared switch and keeps the character; before a hello there is no avatar", async () => {
+test("a switch the renderer refuses aborts agentd's prepared switch and keeps the character; before a hello one the library lacks has no avatar", async () => {
   const s = await stack({ state: { last_character: 'aster' } });
   try {
-    assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: false, error: { code: 'unavailable', detail: '角色画面尚未连接' } });
+    assert.deepEqual(await s.call('character.switchTo', 'cedar'), { ok: false, error: { code: 'unavailable', detail: '角色画面尚未连接' } });
+    assert.deepEqual(s.restarts, []);
     await s.avatar('mac');
     assert.deepEqual(await s.call('character.switchTo', 'cedar'), { ok: true, value: { ok: false, stage: 'avatar', reason: 'unknown_character' } });
     assert.deepEqual(s.agentd.calls, ['POST /character/prepare cedar', 'POST /character/abort s-cedar']);

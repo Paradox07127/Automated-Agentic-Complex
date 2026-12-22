@@ -102,13 +102,16 @@ export function permissionsOps(ctx: OpsContext): Ops {
   return {
     'permissions.status': async () => {
       const status = await helperStatus(ctx);
-      return Object.fromEntries(kinds.map((k) => [k, status ? webState(k, status[k], ctx.helper) : 'unsupported']));
+      // Unknown, not unsupported: the page reads unsupported as a grant this system does not need.
+      if (status === null) throw new BridgeFailure('unavailable', 'the helper did not answer');
+      return Object.fromEntries(kinds.map((k) => [k, webState(k, status[k], ctx.helper)]));
     },
     'permissions.request': async ([kind]) => {
       if (typeof kind !== 'string' || !PERMISSION_KINDS.includes(kind as PermissionKind)) throw new BridgeFailure('invalid_args', 'permission kind');
       if (!prompts && kind === 'notifications') return 'unsupported';
       const state = await helperRequest(ctx, kind);
-      return state === null ? 'unsupported' : webState(kind, state, ctx.helper);
+      if (state === null) throw new BridgeFailure('unavailable', 'the helper did not answer');
+      return webState(kind, state, ctx.helper);
     },
     'permissions.guide': async ([kind, from]) => {
       if (typeof kind !== 'string' || !DRAG_GRANTS.includes(kind as DragGrantKind)) throw new BridgeFailure('invalid_args', 'permission kind');

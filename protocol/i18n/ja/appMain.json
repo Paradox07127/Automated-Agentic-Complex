@@ -380,7 +380,6 @@
   },
   "updater": {
     "checkFailed": "アップデートの確認に失敗しました",
-    "ok": "OK",
     "upToDate": "最新バージョンです",
     "upToDateDetail": "現在ご利用のバージョンはこの更新チャネルの最新版です。",
     "found": "新しいバージョン {{version}} があります",

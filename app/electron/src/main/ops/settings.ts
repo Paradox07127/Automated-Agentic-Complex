@@ -278,13 +278,13 @@ export function settingsOps(ctx: OpsContext): Ops {
       if ('error' in check) throw new BridgeFailure('invalid_hotkey', String(combo));
       return check;
     },
-    /** protocol.ts `MicDevice[]`: the helper's `mic.devices`, which opens no input; none while the helper does not answer. */
+    /** protocol.ts `MicDevice[]`: the helper's `mic.devices`, which opens no input; throws while the helper does not answer. */
     'settings.microphones': async () => {
-      if (!ctx.helper) return [];
+      if (!ctx.helper) throw new BridgeFailure('unavailable', 'the helper did not answer');
       const reply = await ctx.helper.request('mic.devices', {});
       if (!reply.ok) {
         ctx.log(`helper mic.devices failed code=${reply.error.code}`);
-        return [];
+        throw new BridgeFailure('unavailable', 'the helper did not answer');
       }
       return reply.result.devices.map((d) => ({ id: d.id, name: d.name, isDefault: d.default }));
     },

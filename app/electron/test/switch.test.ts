@@ -70,8 +70,47 @@ test('from a text-only character: no hello in time is switch_timeout; a hello of
   assert.deepEqual(await outcome, { kind: 'failed', stage: 'avatar', reason: 'wrong_character', detail: 'hello character a' });
 });
 
+test('without an avatar linked a pick is remembered and the renderer restarted as it; agentd follows its hello', async () => {
+  const persisted: string[] = [], restarts: string[] = [], posts: string[] = [];
+  let linked = false;
+  const sw = setup({
+    persist: (id) => persisted.push(id), restartAvatar: (id) => restarts.push(id), renderable: (id) => id !== 't',
+    setCharacter: () => linked, setAgentdCharacter: async (id) => { posts.push(id); return { kind: 'changed', changed: true }; },
+  });
+  sw.agentdReported('a');
+  // No hello yet: the renderer did not start or load.
+  assert.deepEqual(await sw.switchOutcome('b'), { kind: 'switched' });
+  assert.deepEqual([persisted, restarts, sw.current], [['b'], ['b'], null]);
+  sw.avatar({ kind: 'current', id: 'b' });
+  await settle(20);
+  assert.deepEqual([sw.current, posts, sw.agentd], ['b', ['b'], 'b']);
+  // Linked once and gone since: the renderer starts again as the pick, whose hello is the switch.
+  const outcome = sw.switchOutcome('c');
+  await settle(20);
+  assert.deepEqual([persisted, restarts], [['b', 'c'], ['b', 'c']]);
+  sw.avatar({ kind: 'current', id: 'c' });
+  assert.deepEqual(await outcome, { kind: 'switched' });
+  // Linked: set_character, no restart.
+  linked = true;
+  const shown = sw.switchOutcome('d');
+  await settle(20);
+  sw.avatar({ kind: 'changed', id: 'd' });
+  assert.deepEqual(await shown, { kind: 'switched' });
+  assert.deepEqual([persisted, restarts, sw.current], [['b', 'c', 'd'], ['b', 'c'], 'd']);
+});
+
+test('without an avatar linked a text-only pick is current at once and agentd is set onto it', async () => {
+  const restarts: string[] = [], posts: string[] = [];
+  const sw = setup({ restartAvatar: (id) => restarts.push(id), renderable: (id) => id !== 't',
+    setAgentdCharacter: async (id) => { posts.push(id); return { kind: 'changed', changed: true }; } });
+  sw.agentdReported('a');
+  assert.deepEqual(await sw.switchOutcome('t'), { kind: 'switched' });
+  await settle(20);
+  assert.deepEqual([sw.current, restarts, posts, sw.agentd], ['t', ['t'], ['t'], 't']);
+});
+
 test('emptied: with the last character uninstalled none is current, shown or agentd\'s until a new one says hello', async () => {
-  const sw = setup();
+  const sw = setup({ known: (id) => id !== 'a' });
   sw.avatar({ kind: 'current', id: 'a' });
   sw.agentdReported('a');
   await settle(20);

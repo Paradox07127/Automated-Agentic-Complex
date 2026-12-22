@@ -660,7 +660,6 @@ export interface Resources {
     },
     "updater": {
       "checkFailed": "检查更新失败",
-      "ok": "确定",
       "upToDate": "已是最新版本",
       "upToDateDetail": "当前已是该更新渠道的最新版本。",
       "found": "发现新版本 {{version}}",

@@ -209,19 +209,31 @@ export class CharacterSwitch {
 
   /** `character.switchTo`: waits for the transaction; what became of `id`. */
   async switchOutcome(id: string): Promise<SwitchOutcome> {
-    if (this.current === null) return { kind: 'noAvatar' };
     if (this.held) return heldFailure();
     return this.chooseOutcome(id);
   }
 
   private async chooseOutcome(id: string): Promise<SwitchOutcome> {
-    if (this.current === null) return { kind: 'noAvatar' };
+    if (this.current === null) return this.unlinked(id);
     this.choose(id);
     if (this.busy) await new Promise<void>((r) => this.idle.push(r));
     if (this.current === id) return { kind: 'switched' };
     const failure = this.failure?.target === id ? this.failure : null;
     return failure ? { kind: 'failed', stage: failure.stage, reason: failure.reason, ...(failure.detail !== undefined && { detail: failure.detail }) }
       : { kind: 'superseded' };
+  }
+
+  /** No avatar said hello (its renderer did not start or load): `id` is remembered and the renderer started again as it, whose
+   *  hello makes it current and brings agentd onto it; a text-only one is current at once. */
+  private unlinked(id: string): SwitchOutcome {
+    if (!this.ports.known(id)) return { kind: 'noAvatar' };
+    this.ports.persist(id);
+    this.ports.restartAvatar(id);
+    if (!this.ports.renderable(id)) {
+      this.current = id;
+      this.next();
+    }
+    return { kind: 'switched' };
   }
 
   /** agentd is ready: reads its character, again every `readRetry` while the read fails. */
@@ -316,8 +328,11 @@ export class CharacterSwitch {
     }
     if (!this.ports.renderable(o) || !this.ports.renderable(x)) return this.relaunch(o, x, switchId);
     const reply = await this.show(x);
-    // efw takes its characters as launch arguments, so one imported after it started is known only to a new renderer.
-    if (reply.kind === 'failed' && reply.reason === 'unknown_character' && this.ports.known(x)) return this.relaunch(o, x, switchId);
+    // efw takes its characters as launch arguments, so one imported after it started is known only to a new renderer; one
+    // no longer linked is started again as `x`.
+    if (reply.kind === 'failed' && (reply.reason === 'not_connected' || reply.reason === 'unknown_character' && this.ports.known(x))) {
+      return this.relaunch(o, x, switchId);
+    }
     if (reply.kind !== 'changed') {
       const failure = { code: reply.reason, ...(reply.detail !== undefined && { detail: reply.detail }) };
       this.ports.log(`character switch ${o} -> ${x} failed on the avatar: ${failureText(failure)}`);
