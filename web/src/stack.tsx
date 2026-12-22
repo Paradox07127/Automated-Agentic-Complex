@@ -10,17 +10,21 @@ import { StackErrorBoundary } from './surfaces/stack/StackErrorBoundary';
 import { applyInitialTheme } from './shell/useSystemTheme';
 import { loadKit } from './ui/kit/sprites';
 
+// Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/cmd`, `#/console`,
+// `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`. Each panel loads only its own Root's chunk.
+const path = window.location.hash.replace(/^#/, '').split('?')[0];
+
 await loadFakeBridge();
-if (getBridge().capabilities.avatar) followCharacterGender(() => getBridge().character.list(), (cb) => getBridge().app.onRuntime(cb));
+// `#/title` has no bridge: its text comes in its URL.
+if (path !== '/title' && getBridge().capabilities.avatar) {
+  followCharacterGender(() => getBridge().character.list(), (cb) => getBridge().app.onRuntime(cb));
+}
 applyInitialTheme();
 void loadKit();
 trackKeyboardFocus();
 const root = document.getElementById('root');
 if (!root) throw new Error('missing #root');
 
-// Native loads each desktop panel with its own hash path: `#/bubble`, `#/chip`, `#/dock`, `#/cmd`, `#/console`,
-// `#/camera`, `#/resize`, `#/photo`, `#/annotate`, `#/title`, `#/grant`, `#/cards`. Each panel loads only its own Root's chunk.
-const path = window.location.hash.replace(/^#/, '').split('?')[0];
 type RootModule = Promise<{ default: ComponentType }>;
 const ROOTS: Record<string, () => RootModule> = {
   '/bubble': () => import('./surfaces/desktop/BubbleRoot').then((m) => ({ default: m.BubbleRoot })),
