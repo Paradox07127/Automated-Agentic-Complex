@@ -132,26 +132,42 @@ This project builds on, integrates, or takes inspiration from the following open
 - **[Agent Client Protocol (ACP)](https://github.com/agentclientprotocol/agent-client-protocol)** & **[Model Context Protocol (MCP)](https://modelcontextprotocol.io/)**: Open protocols used for external AI Engine bridging and local multi-agent integration.
 - **[ActivityWatch](https://github.com/ActivityWatch/activitywatch)**: Reference for attention timeline heartbeat merging, window transitions, and active/AFK interval rules.
 - **[Electron](https://github.com/electron/electron)** & **[Velopack](https://github.com/velopack/velopack)**: Cross-platform desktop shell, Windows setup installer, and in-app delta updates for macOS and Windows.
+- **[opensky](https://github.com/saadkamal/opensky)**: Reference for reconnecting live desktop collaboration after a lost connection.
+- **[N.E.K.O.](https://github.com/Project-N-E-K-O/N.E.K.O)**: Reference for how the character's long-term memories gain and lose strength.
+- **[Trafilatura](https://github.com/adbar/trafilatura)**: Main-text extraction for web reading.
 
 ### Voice (TTS & Speech Recognition)
 
 - **[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)**: Foundation for character voice synthesis and the optional self-hosted lip-sync TTS service (no model weights ship with the repo).
 - **[Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp)**: Foundation of the built-in local Breeze voice engine (Metal / Vulkan).
 - **[gsv.cpp](https://github.com/KakaruHayate/gsv.cpp)** & **[llama.cpp / ggml](https://github.com/ggml-org/llama.cpp)**: Local built-in GPT-SoVITS inference engine (Metal / Vulkan) and shared base-model runtime.
+- **[GPT-SoVITS-mlx](https://github.com/baicai-1145/GPT-SoVITS-mlx)** & **[MLX](https://github.com/ml-explore/mlx)**: Source of the model code and the runtime of the optional Apple silicon voice engine (`voice/mlx/`).
 - **[SenseVoice](https://github.com/FunAudioLLM/SenseVoice)** & **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)**: Local push-to-talk speech recognition on Windows (downloaded on first use after consent) and its ONNX runtime.
+- **[Silero VAD](https://github.com/snakers4/silero-vad)**: Speech segmentation for push-to-talk on Windows.
 - **[Montreal Forced Aligner (MFA)](https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner)**: Phoneme forced alignment for lip-sync cue generation in the external voice service.
 
 ### Motion, 3D Import & Video Mocap
 
-- **[NVIDIA Kimodo](https://research.nvidia.com/labs/sil/projects/kimodo/)**: Reference backend and root/end-effector constraint format for optional SOMA-30 text-to-motion generation.
+- **[NVIDIA ARDY](https://github.com/nv-tlabs/ardy)** & **[NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo)**: The two backends of the optional SOMA-30 motion generation service (ARDY by default); the root/end-effector constraint format is Kimodo's.
+- **[kimodo-qwen3-projection](https://huggingface.co/Qian2501/kimodo-qwen3-projection)**: Community projection weights that let motion generation use a Qwen3 text encoder (downloaded at deployment).
 - **[InstantHMR](https://github.com/Naturalpad-studio/InstantHMR)**, **[NVlabs GEM-X](https://github.com/NVlabs/GEM-X)**, **[FAH](https://github.com/noahcao/FAH)** & **[MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)**: Body pose, 3D hand, and facial/iris-gaze tracking backends for optional video motion capture (`mocap/`).
+- **[YOLOX](https://github.com/Megvii-BaseDetection/YOLOX)**: Person detection for video motion capture.
 - **[ufbx](https://github.com/ufbx/ufbx)**: FBX parser used for external motion import.
-- **[Contact-Aware Retargeting](https://openaccess.thecvf.com/content/ICCV2021/html/Villegas_Contact-Aware_Retargeting_of_Skinned_Motion_ICCV_2021_paper.html)**: Reference for skeleton retargeting and window-edge contact constraints.
+- **[VRM Add-on for Blender](https://github.com/saturday06/VRM-Addon-for-Blender)**: Bone name tables and scoring method for importing the user's own models.
+- **[stb_image](https://github.com/nothings/stb)** & **[bc7enc](https://github.com/richgel999/bc7enc)**: Reading and compressing the textures of imported models.
+- **[LZFSE](https://github.com/lzfse/lzfse)**: Decompression of character motion data.
+- **[saba](https://github.com/benikabocha/saba)**, **[three.js](https://github.com/mrdoob/three.js)** & **[babylon-mmd](https://github.com/noname0310/babylon-mmd)**: References for MMD knee IK limits, IK solving, camera interpolation, and camera orientation.
+- **[EFMI Tools](https://github.com/SpectrumQT/EFMI-Tools)** & **[EFMI](https://github.com/SpectrumQT/EFMI-Package)**: The mod format that appearance import supports.
 
-### UI & Typography
+### Character Rendering (Used by the Closed-Source Renderer)
+
+- **[volk](https://github.com/zeux/volk)**, **[meshoptimizer](https://github.com/zeux/meshoptimizer)** & **[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)**: Vulkan loading, mesh simplification, and shader conversion.
+
+### UI, Typography & Docs
 
 - **[HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)** & **[Material Symbols](https://fonts.google.com/icons)**: Control panel typeface (license in [`web/public/licenses/HarmonyOS-Sans-LICENSE.txt`](web/public/licenses/HarmonyOS-Sans-LICENSE.txt)) and icon set (Apache 2.0).
-- **[React](https://react.dev/)**, **[TanStack Router & Query](https://tanstack.com/)**, **[Zustand](https://github.com/pmndrs/zustand)** & **[Cytoscape.js](https://github.com/cytoscape/cytoscape.js)**: Web control panel UI and motion chain graph visualization.
+- **[React](https://react.dev/)**, **[TanStack Router & Query](https://tanstack.com/)**, **[Zustand](https://github.com/pmndrs/zustand)** & **[i18next](https://github.com/i18next/i18next)**: Web control panel framework and its three languages.
+- **[Starlight](https://github.com/withastro/starlight)**: Documentation website.
 
 See [`NOTICE`](NOTICE) for the complete list of third-party software and licenses.
 

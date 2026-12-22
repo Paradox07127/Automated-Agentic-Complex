@@ -132,26 +132,42 @@ flowchart LR
 - **[Agent Client Protocol (ACP)](https://github.com/agentclientprotocol/agent-client-protocol)** & **[Model Context Protocol (MCP)](https://modelcontextprotocol.io/)**：外部内核桥接与本机多智能体外部接入所遵循的开放协议。
 - **[ActivityWatch](https://github.com/ActivityWatch/activitywatch)**：屏幕注意力时间线的心跳合并、窗口切换与活跃/AFK 区间算法参考。
 - **[Electron](https://github.com/electron/electron)** & **[Velopack](https://github.com/velopack/velopack)**：跨平台桌面外壳、Windows 安装向导与双平台应用内增量更新方案。
+- **[opensky](https://github.com/saadkamal/opensky)**：实时桌面协作断线重连的做法参考。
+- **[N.E.K.O.](https://github.com/Project-N-E-K-O/N.E.K.O)**：角色长期记忆的强化与衰减算法参考。
+- **[Trafilatura](https://github.com/adbar/trafilatura)**：联网阅读时的网页正文提取。
 
 ### 语音合成与语音识别
 
 - **[GPT-SoVITS](https://github.com/RVC-Boss/GPT-SoVITS)**：角色语音合成与可选自部署口型同步语音服务的核心基础（不随仓库携带模型权重）。
 - **[Breeze-TTS-2.cpp](https://github.com/HoppouAI/Breeze-TTS-2.cpp)**：内置本机 Breeze 语音引擎（Metal / Vulkan）的基础。
 - **[gsv.cpp](https://github.com/KakaruHayate/gsv.cpp)** & **[llama.cpp / ggml](https://github.com/ggml-org/llama.cpp)**：内置本机 GPT-SoVITS 语音引擎（Metal / Vulkan）与共用底模推理基础。
+- **[GPT-SoVITS-mlx](https://github.com/baicai-1145/GPT-SoVITS-mlx)** & **[MLX](https://github.com/ml-explore/mlx)**：可选的 Apple 芯片语音引擎（`voice/mlx/`）的模型代码来源与运行框架。
 - **[SenseVoice](https://github.com/FunAudioLLM/SenseVoice)** & **[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx)**：Windows 端本机按住说话语音识别模型（首次使用确认后下载）与 ONNX 推理运行时。
+- **[Silero VAD](https://github.com/snakers4/silero-vad)**：Windows 端按住说话的语音分段。
 - **[Montreal Forced Aligner (MFA)](https://github.com/MontrealCorpusTools/Montreal-Forced-Aligner)**：外部语音服务音素强制对齐与口型时间点（cue）生成方案。
 
 ### 动作、三维导入与视频动捕
 
-- **[NVIDIA Kimodo](https://research.nvidia.com/labs/sil/projects/kimodo/)**：可选动作生成服务（SOMA-30）参考后端与根轨迹/末端约束格式。
+- **[NVIDIA ARDY](https://github.com/nv-tlabs/ardy)** & **[NVIDIA Kimodo](https://github.com/nv-tlabs/kimodo)**：可选动作生成服务（SOMA-30）的两个后端（默认 ARDY），根轨迹/末端约束格式取自 Kimodo。
+- **[kimodo-qwen3-projection](https://huggingface.co/Qian2501/kimodo-qwen3-projection)**：让动作生成改用 Qwen3 文本编码的社区投影权重（部署时下载）。
 - **[InstantHMR](https://github.com/Naturalpad-studio/InstantHMR)**、**[NVlabs GEM-X](https://github.com/NVlabs/GEM-X)**、**[FAH](https://github.com/noahcao/FAH)** & **[MediaPipe Face Landmarker](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)**：可选视频动捕服务（`mocap/`）的身体姿态、3D 手指与面部/视线追踪后端。
+- **[YOLOX](https://github.com/Megvii-BaseDetection/YOLOX)**：视频动捕的人物检测。
 - **[ufbx](https://github.com/ufbx/ufbx)**：外部 FBX 动作导入解析库。
-- **[Contact-Aware Retargeting](https://openaccess.thecvf.com/content/ICCV2021/html/Villegas_Contact-Aware_Retargeting_of_Skinned_Motion_ICCV_2021_paper.html)**：角色骨架重定向与桌面窗沿接触约束的算法参考。
+- **[VRM Add-on for Blender](https://github.com/saturday06/VRM-Addon-for-Blender)**：导入自制模型时的骨骼名称识别表与计分方法。
+- **[stb_image](https://github.com/nothings/stb)** & **[bc7enc](https://github.com/richgel999/bc7enc)**：自制模型的贴图读取与压缩。
+- **[LZFSE](https://github.com/lzfse/lzfse)**：角色动作数据解压。
+- **[saba](https://github.com/benikabocha/saba)**、**[three.js](https://github.com/mrdoob/three.js)** & **[babylon-mmd](https://github.com/noname0310/babylon-mmd)**：MMD 动作的膝盖 IK 限制、IK 求解、镜头插值与镜头朝向的实现参考。
+- **[EFMI Tools](https://github.com/SpectrumQT/EFMI-Tools)** & **[EFMI](https://github.com/SpectrumQT/EFMI-Package)**：外观模组导入所支持的模组格式。
 
-### 界面与字体
+### 角色渲染（闭源渲染器使用）
+
+- **[volk](https://github.com/zeux/volk)**、**[meshoptimizer](https://github.com/zeux/meshoptimizer)** & **[SPIRV-Cross](https://github.com/KhronosGroup/SPIRV-Cross)**：Vulkan 加载、模型减面与着色器转换。
+
+### 界面、字体与文档
 
 - **[HarmonyOS Sans](https://developer.huawei.com/consumer/cn/design/resource/)** & **[Material Symbols](https://fonts.google.com/icons)**：控制面板字体（许可见 [`web/public/licenses/HarmonyOS-Sans-LICENSE.txt`](web/public/licenses/HarmonyOS-Sans-LICENSE.txt)）与图标集（Apache 2.0）。
-- **[React](https://react.dev/)**、**[TanStack Router & Query](https://tanstack.com/)**、**[Zustand](https://github.com/pmndrs/zustand)** & **[Cytoscape.js](https://github.com/cytoscape/cytoscape.js)**：网页控制面板与动作编排图视图框架。
+- **[React](https://react.dev/)**、**[TanStack Router & Query](https://tanstack.com/)**、**[Zustand](https://github.com/pmndrs/zustand)** & **[i18next](https://github.com/i18next/i18next)**：网页控制面板框架与三语文案。
+- **[Starlight](https://github.com/withastro/starlight)**：文档网站。
 
 完整第三方软件与许可清单见 [`NOTICE`](NOTICE)。
 

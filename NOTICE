@@ -11,6 +11,18 @@ Third-party software and fonts in this repository
 -------------------------------------------------
 ufbx (c) 2020 Samuli Raivio. MIT or public domain.
   characters/agentic_complex_build/motion_import/native/ufbx.c, ufbx.h; licence in UFBX-LICENSE beside them.
+stb_image (c) 2017 Sean Barrett. MIT or public domain.
+  characters/agentic_complex_build/model_import/native/stb_image.h; licence in STB-LICENSE beside it.
+bc7enc (c) 2020 Richard Geldreich, Jr. MIT or public domain.
+  characters/agentic_complex_build/model_import/native/bc7enc.c, bc7enc.h; licence in BC7ENC-LICENSE beside them.
+VRM Add-on for Blender, its bone name tables. Copyright (c) 2018 iCyP, Copyright (c) 2022 saturday06. MIT.
+  characters/agentic_complex_build/model_import/humanoid.py.
+LZFSE, its decoder. Copyright (c) 2015-2016, Apple Inc. BSD 3-Clause.
+  characters/agentic_complex_build/motion_import/native/lzfse/; licence in LICENSE there.
+GPT-SoVITS-mlx (https://github.com/baicai-1145/GPT-SoVITS-mlx), adapted. MIT.
+  voice/mlx/gsvmlx/ and voice/mlx/audio.py; licence in voice/mlx/gsvmlx/LICENSE.
+MLX, one kernel adapted. Copyright (c) 2023-2024 Apple Inc. MIT.
+  voice/mlx/gsvmlx/gpt/mixed_gemv.py; licence in that file.
 The web interface uses HarmonyOS Sans SC. Copyright 2021 Huawei Device Co., Ltd.
   The font at web/src/assets/fonts/harmonyos-sans/HarmonyOS_Sans_SC.ttf is bundled unmodified.
   The HarmonyOS Sans Fonts License Agreement is in web/public/licenses/HarmonyOS-Sans-LICENSE.txt.
@@ -20,19 +32,28 @@ The web interface uses HarmonyOS Sans SC. Copyright 2021 Huawei Device Co., Ltd.
 Third-party software the build downloads
 ----------------------------------------
 Web interface (web/package.json)
-  react, react-dom, zustand, @tanstack/react-query, @tanstack/react-router, cytoscape, cytoscape-dagre. MIT.
+  react, react-dom, zustand, @tanstack/react-query, @tanstack/react-router, i18next, react-i18next. MIT.
 Desktop shell (app/electron/package.json, app/packaging/electron-runtime.lock.json)
   Electron. MIT. It includes Chromium and other components under their own licences, listed in the
   LICENSES.chromium.html file of the Electron distribution.
+  velopack, i18next. MIT.
 Agent runtime (app/packaging/node-runtime.lock.json, agent/agentd/character_agent/pi-runtime/package.json)
   Node.js. MIT, with bundled components under their own licences (the LICENSE file of the Node.js distribution).
   @earendil-works/pi-coding-agent. MIT.
 Python (agent/agentd/requirements.txt, app/packaging/requirements-content.lock)
   CPython. Python Software Foundation License 2.0.
-  PyJWT. MIT.
-  httpx. BSD 3-Clause.
+  PyJWT, mcp, openpyxl, python-docx, urllib3. MIT.
+  httpcore, httpx, idna, lxml, websockets. BSD 3-Clause.
   cryptography. Apache-2.0 or BSD 3-Clause.
-  numpy. BSD 3-Clause.
+  numpy. BSD 3-Clause, with bundled components under their own licences.
+  pypdfium2. BSD 3-Clause and Apache-2.0, with PDFium and its components under their own licences.
+  trafilatura. Apache-2.0.
+Local voice engines (voice/gsv/lock.json, voice/breeze/lock.json)
+  gsv.cpp, llama.cpp and ggml. MIT.
+  Breeze-TTS-2.cpp. Apache-2.0.
+  Their texts, and those of the libraries they include, are in voice/gsv/LICENSES/ and voice/breeze/LICENSES/.
+Documentation website (docs-site/package.json)
+  astro, @astrojs/starlight. MIT.
 Windows helper speech runtime (app/helpers/windows/third_party.ps1, which pins the release and its sha256)
   sherpa-onnx v2.0.2, the C API library sherpa-onnx-c-api.dll and its header. Apache-2.0.
   ONNX Runtime 1.28.2, the onnxruntime.dll of that sherpa-onnx release. MIT, with its third-party notices.
