@@ -1231,11 +1231,22 @@ def find_test_window(exe, window, checks):
     helper.request(HELLO)
     got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'windows.list',
                           'params': {'pid': os.getpid(), 'include_titles': True}})
+    bare = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'windows.list', 'params': {'pid': os.getpid()}})
+    point = physical_rect(window.hwnd)
+    hit = helper.request({'v': PROTOCOL, 'id': 4, 'op': 'windows.at_point',
+                          'params': {'point': {'x': point['x'] + 20, 'y': point['y'] + 60}}})
     helper.exit_code()
     listed = (got or {}).get('result', {}).get('windows', [])
     found = next((w for w in listed if w['window_id'] == window.hwnd), None)
     checks.expect(found is not None and found.get('title') == WINDOW_TITLE, 'windows.list finds the test window',
                   f'answer {got!r:.300}')
+    plain = next((w for w in (bare or {}).get('result', {}).get('windows', []) if w['window_id'] == window.hwnd), {})
+    at = (hit or {}).get('result', {}).get('window') or {}
+    checks.expect(found is not None and plain.get('app_id') == found.get('app_id') is not None
+                  and 'title' not in plain and 'app_name' not in plain
+                  and (at.get('window_id') != window.hwnd or (at.get('app_id') == found['app_id'] and 'title' not in at)),
+                  'windows.list and windows.at_point without include_titles give the app_id and no title',
+                  f'list entry {plain!a:.300}, at_point {hit!a:.300}')
     return found
 
 
@@ -4799,6 +4810,68 @@ def hand_front(window, hwnd):
     return user.GetForegroundWindow() == hwnd
 
 
+def browser_front_window(ask, checks, apps, exe, private, window, english, root=None):
+    """Two windows of exe in a profile of its own (browser_windows, a new directory under root, else a temporary one): a
+    normal one, then a private one (flag private) in front. browser.front_tab reads and names the foreground one; again
+    with the normal one made always-on-top (as a picture-in-picture window is) and the private one in front; and with the
+    replay's test window in front, it names the window of exe it read, which is not the foreground one."""
+    profile = Path(tempfile.mkdtemp(prefix='c12-browser-', dir=root))
+    page = 'data:text/html,<title>C12FrontTab</title>C12FrontTab'
+    with browser_windows(ask, checks, apps, exe, ['--new-window', page], profile) as windows:
+        if windows is None:
+            return
+        first = windows[0]['window_id']
+        subprocess.Popen([installed(exe), f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check',
+                          private, page]).wait(30)  # hands the window to the running browser and ends
+        deadline, second = time.monotonic() + 30, None
+        while second is None and time.monotonic() < deadline:
+            time.sleep(0.5)
+            listed = ask('windows.list', include_titles=True).get('result', {}).get('windows', [])
+            second = next((w['window_id'] for w in listed if w.get('app_id') == exe and w.get('title')
+                           and w['window_id'] not in [v['window_id'] for v in windows]), None)
+        if second is None:
+            checks.expect(False, f'{exe} {private} opens a second window', f'windows of {exe}: {windows!a:.300}')
+            return
+        windows.append({'window_id': second})
+        time.sleep(3)
+        user = user32()
+        hidden = [True] if english or exe == 'msedge.exe' else [True, None]
+        incognito = {first: [False], second: hidden}
+
+        def front_tab(case, wanted):
+            if user.GetForegroundWindow() != wanted and not hand_front(window, wanted):
+                checks.skip(f'the {exe} window could not be brought to the front here; {case} is unchecked')
+                return
+            got = ask('browser.front_tab', app_id=exe)
+            result = got.get('result') or {}
+            named = result.get('window_id')
+            print(f'note: {exe} {case}: windows {first} and {second}, foreground {user.GetForegroundWindow()}: '
+                  f'browser.front_tab {got.get("result") or got.get("error")}', flush=True)
+            checks.expect(named == wanted and result.get('incognito') in incognito[wanted],
+                          f'browser.front_tab of {exe} with {case} reads and names the foreground window',
+                          f'answer {got!a:.300}, foreground {wanted}, windows {first} (normal) and {second} ({private})')
+
+        front_tab(f'a {private} window opened after a normal one in front', second)
+        user.SetWindowPos(first, -1, 0, 0, 0, 0, 0x0013)  # HWND_TOPMOST, neither moved, sized nor activated
+        try:
+            front_tab(f'its normal window always-on-top and its {private} window in front', second)
+            ask('apps.activate', pid=os.getpid())  # the replay, which the browser in front keeps from taking it
+            if window.focus_first():
+                got = ask('browser.front_tab', app_id=exe)
+                result = got.get('result') or {}
+                named = result.get('window_id')
+                print(f'note: {exe} behind the test window: browser.front_tab {got.get("result") or got.get("error")}',
+                      flush=True)
+                checks.expect(named in incognito and named != user.GetForegroundWindow()
+                              and result.get('incognito') in incognito[named],
+                              f'browser.front_tab of {exe} with another app in front names the {exe} window it read',
+                              f'answer {got!a:.300}, windows {first} (normal) and {second} ({private})')
+            else:
+                checks.skip('the test window could not take the front; browser.front_tab behind it is unchecked')
+        finally:
+            user.SetWindowPos(first, -2, 0, 0, 0, 0, 0x0013)  # HWND_NOTOPMOST
+
+
 def browser_video(ask, checks, apps, test_window):
     """ax.video_rect of a fullscreen Edge window (browser_windows, --start-fullscreen) on a page holding a <video>: the
     rect of the display it covers, as screens.list gives it; screen_mode once the window is in front."""
@@ -4895,7 +4968,9 @@ def browser_tab(exe, checks, target, window):
     process_gone. With a desktop, Edge and Chrome windows this replay opens in profiles of their own: InPrivate and
     Incognito on about:blank are private with no host (Chrome's Incognito, whose mark is translated, may be null in
     another language than English), a normal Edge window on an address that does not resolve gives its host, a normal
-    Chrome window on about:blank is not private; ax.video_rect of a fullscreen Edge window is its display's rect."""
+    Chrome window on about:blank is not private; with two windows of one of them, the tab read and named is the
+    foreground window's, also when the other is always-on-top (browser_front_window); ax.video_rect of a fullscreen Edge
+    window is its display's rect."""
     helper = Helper(exe)
     ids = iter(range(2, 1000))
 
@@ -4924,6 +4999,8 @@ def browser_tab(exe, checks, target, window):
                     [hidden] if english else [hidden, {'url_host': None, 'incognito': None}])
         own_browser(ask, checks, apps, 'chrome.exe', '--new-window', 'about:blank',
                     [{'url_host': None, 'incognito': False}])
+        browser_front_window(ask, checks, apps, 'chrome.exe', '--incognito', window, english)
+        browser_front_window(ask, checks, apps, 'msedge.exe', '--inprivate', window, english)
         browser_video(ask, checks, apps, window)
         browser_media(ask, checks, apps)
     finish(helper, checks, 'browser session')

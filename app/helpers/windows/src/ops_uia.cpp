@@ -582,32 +582,41 @@ Outcome tree_read(IUIAutomation* automation, const TreeParams& p, const Request&
 
 // ---- browser.front_tab
 
-// The front-most window of the Chromium browser whose app id is exe: visible, uncloaked, unowned, of Chromium's
-// window class and with a title; minimized counts.
+// A window of the Chromium browser whose app id is exe: visible, uncloaked, unowned, of Chromium's window class and
+// with a title; minimized counts. theirs: what is known of each pid.
+bool browser_of(HWND hwnd, const wchar_t* exe, std::map<DWORD, bool>& theirs) {
+    wchar_t type[32] = {};
+    if (!IsWindowVisible(hwnd) || win32::is_cloaked(hwnd) || GetWindow(hwnd, GW_OWNER) ||
+        !GetClassNameW(hwnd, type, 32) || std::wcscmp(type, L"Chrome_WidgetWin_1") != 0 ||
+        win32::window_title(hwnd).empty()) {
+        return false;
+    }
+    DWORD pid = win32::owner_pid(hwnd);
+    auto known = theirs.find(pid);
+    if (known == theirs.end()) {
+        HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        std::wstring id = process ? win32::app_id_of(process, win32::base_name(win32::image_path(process)))
+                                  : std::wstring();
+        if (process) CloseHandle(process);
+        known = theirs.emplace(pid, id == exe).first;
+    }
+    return known->second;
+}
+
+// The foreground window when it is a window of the browser exe (browser_of), else its front-most one: an always-on-top
+// picture-in-picture window or another of its windows may lie above the one the user works in.
 HWND browser_window(const wchar_t* exe) {
     struct Search {
         const wchar_t* exe;
         std::map<DWORD, bool> theirs;
         HWND found;
     } search{exe, {}, nullptr};
+    HWND front = GetForegroundWindow();
+    HWND root = front ? GetAncestor(front, GA_ROOT) : nullptr;
+    if (root && browser_of(root, exe, search.theirs)) return root;
     EnumWindows([](HWND hwnd, LPARAM into) -> BOOL {
         auto* s = reinterpret_cast<Search*>(into);
-        wchar_t type[32] = {};
-        if (!IsWindowVisible(hwnd) || win32::is_cloaked(hwnd) || GetWindow(hwnd, GW_OWNER) ||
-            !GetClassNameW(hwnd, type, 32) || std::wcscmp(type, L"Chrome_WidgetWin_1") != 0 ||
-            win32::window_title(hwnd).empty()) {
-            return TRUE;
-        }
-        DWORD pid = win32::owner_pid(hwnd);
-        auto known = s->theirs.find(pid);
-        if (known == s->theirs.end()) {
-            HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-            std::wstring id = process ? win32::app_id_of(process, win32::base_name(win32::image_path(process)))
-                                      : std::wstring();
-            if (process) CloseHandle(process);
-            known = s->theirs.emplace(pid, id == s->exe).first;
-        }
-        if (!known->second) return TRUE;
+        if (!browser_of(hwnd, s->exe, s->theirs)) return TRUE;
         s->found = hwnd;
         return FALSE;
     }, reinterpret_cast<LPARAM>(&search));

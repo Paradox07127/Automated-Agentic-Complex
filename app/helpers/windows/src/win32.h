@@ -396,11 +396,11 @@ inline json::Value window_json(const Window& w, bool titles, Apps& apps) {
     v.set("bounds", rect(w.bounds));
     v.set("layer", json::integer(w.layer));
     v.set("alpha", json::number(w.alpha));
+    const App app = apps.of(w.hwnd, w.pid, titles);
+    v.set("app_id", app.app_id);
     if (titles) {
         v.set("title", json::str(window_title(w.hwnd)));
-        const App app = apps.of(w.hwnd, w.pid, titles);
         v.set("app_name", app.name);
-        v.set("app_id", app.app_id);
     }
     return v;
 }
