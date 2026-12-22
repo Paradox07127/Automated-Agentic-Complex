@@ -7692,7 +7692,6 @@ export interface Resources {
       "configUnreadable": "无法读取 config.json",
       "attention": {
         "voice": "语音合成未连接",
-        "engine": "AI 引擎未就绪",
         "group": "有需要注意的设置（{{list}}）"
       },
       "agentdRo": "后台服务未运行，该分组暂为只读",

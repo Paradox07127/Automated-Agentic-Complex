@@ -1191,7 +1191,7 @@
       },
       "harness_bridge": {
         "kernel": "Engine picker in Settings › AI Engine",
-        "palette": "Recheck engine"
+        "palette": "Recheck AI Engine"
       },
       "computer_use": {
         "banner": "The “Computer Control in Progress” banner shows while the Operator acts",

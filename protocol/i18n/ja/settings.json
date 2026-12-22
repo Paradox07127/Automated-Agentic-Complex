@@ -1179,7 +1179,7 @@
       },
       "harness_bridge": {
         "kernel": "「設定 › AIエンジン」のエンジン選択",
-        "palette": "「エンジンを再検出」"
+        "palette": "「AIエンジンを再検出」"
       },
       "computer_use": {
         "banner": "オペレーターが操作中は「PC操作中」バナーが出る",
