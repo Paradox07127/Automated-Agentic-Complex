@@ -3,9 +3,11 @@ Spatial reports."""
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-import support  # noqa: F401
+from support import enable_plugins
 from character.desk_log import TICK, DeskLog
+from infra import plugins
 from infra.store import DataLifecycle, open_store
 
 
@@ -17,6 +19,7 @@ class DeskLogTest(unittest.TestCase):
         self.at = 1_000_000.0
         self.keep = None
         self.desk = self.open()
+        enable_plugins(self, 'daily_brief')
 
     def open(self):
         db = open_store(self.path)
@@ -54,6 +57,20 @@ class DeskLogTest(unittest.TestCase):
         self.at += TICK
         self.desk.tick()
         self.assertEqual(self.rows(), [('visible', self.at, self.at)])
+
+    def test_no_row_while_the_daily_brief_is_off(self):
+        with patch.dict(plugins.resolved, daily_brief=False):
+            for kind in ('pat', 'greet'):
+                self.desk.count(kind)
+            self.desk.span('visible', True)
+            self.desk.span('edge', True)
+            self.at += TICK
+            self.desk.tick()
+            self.assertEqual((self.rows(), self.desk.running()), ([], set()))
+        with patch.dict(plugins.resolved, daily_brief=True):
+            self.desk.count('pat')
+            self.desk.span('edge', True)
+        self.assertEqual(self.rows(), [('pat', self.at, None), ('edge', self.at, self.at)])
 
 
 if __name__ == '__main__':

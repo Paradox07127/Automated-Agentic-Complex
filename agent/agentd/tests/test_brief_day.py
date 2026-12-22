@@ -223,6 +223,7 @@ class BriefDayTest(unittest.TestCase):
             {'key': 'artifact_read', 'label': 'artifact_read', 'count': 1}])
 
     def test_on_desk_minutes_are_the_visible_minutes_of_the_day(self):
+        plugins.resolved.update(daily_brief=True)
         self.assertIsNone(self.brief()['her']['on_desk_min'])
         shell = SimpleNamespace(avatar={'visible': True, 'reason': None, 'since': ''}, clock=lambda: self.at, _voiced=None,
                                 desk=self.desk, user_now=UserNow(), _hides=[], _spans=lambda spans, until: [],
