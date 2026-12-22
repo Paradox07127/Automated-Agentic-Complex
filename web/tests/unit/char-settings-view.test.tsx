@@ -101,6 +101,40 @@ describe('CharGroup', () => {
     }
   });
 
+  it('puts 画质总档 back too when the change of one row of its tier is undone', async () => {
+    view('render');
+    const bloom = await screen.findByRole('switch', { name: '泛光' });
+    const save = vi.spyOn(getBridge().settings, 'save');
+    try {
+      fireEvent.click(bloom);
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.bloom': false }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
+      (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick();
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.bloom': true, 'rnd.quality': 'high' }));
+    } finally {
+      save.mockRestore();
+    }
+  });
+
+  it('undoes one row of the tier alone when another row of the tier has changed since, so that change stays', async () => {
+    view('render');
+    const bloom = await screen.findByRole('switch', { name: '泛光' });
+    const save = vi.spyOn(getBridge().settings, 'save');
+    try {
+      fireEvent.click(bloom);
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), { action: expect.objectContaining({ label: '撤销' }) }));
+      const undoBloom = (toast.mock.calls.at(-1)![1] as { action: { onClick: () => void } }).action.onClick;
+      toast.mockClear();
+      fireEvent.click(screen.getByRole('switch', { name: '角色粒子特效' }));
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.particles': false }));
+      await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^已保存/), expect.anything()));
+      undoBloom();
+      await waitFor(() => expect(save).toHaveBeenLastCalledWith({ 'rnd.bloom': true }));
+    } finally {
+      save.mockRestore();
+    }
+  });
+
   it('puts a slider back on the stored value when the shell refuses the value it was moved to', async () => {
     view('render');
     const pitch = (await screen.findByRole('slider', { name: '镜头缩放' })) as HTMLInputElement;

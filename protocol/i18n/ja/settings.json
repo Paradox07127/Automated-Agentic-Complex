@@ -250,7 +250,7 @@
   },
   "overlays": {
     "gotIt": "OK",
-    "failed": "「{{action}}」を完了できませんでした",
+    "failed": "「{{action}}」を完了できませんでした：{{reason}}。もう一度お試しください。繰り返す場合は診断情報をコピーしてください",
     "typeWord": "「{{word}}」と入力して確定",
     "typeFirst": "先に「{{word}}」と入力してください",
     "busy": "処理中…"

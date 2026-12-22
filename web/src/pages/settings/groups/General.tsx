@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
+import { bridgeFailure, codeText } from '../../../domain/errorText';
 import { capHideText, hasDesktopShortcut, loginOnText, reduceMotionInfoText, systemSettingsText, winBgInfoText } from '../../../bridge/platformText';
 import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { useControls } from '../controls';
@@ -40,6 +41,7 @@ export function GeneralGroup() {
   const shortcutRow = hasDesktopShortcut();
   const [desktopShortcut, setDesktopShortcut] = useState<boolean | null>(null);
   const [changingShortcut, setChangingShortcut] = useState(false);
+  const [shortcutUnread, setShortcutUnread] = useState<string | null>(null);
   useEffect(() => {
     if (!shortcutRow) return;
     let active = true;
@@ -47,7 +49,9 @@ export function GeneralGroup() {
       if (active) setDesktopShortcut(enabled);
     }).catch((error: unknown) => {
       console.error('settings: desktop shortcut read failed', error);
-      if (active) setDesktopShortcut(null);
+      if (!active) return;
+      setDesktopShortcut(null);
+      setShortcutUnread(codeText(bridgeFailure(error).code) ?? t('shared.unknownReason'));
     });
     return () => { active = false; };
   }, [bridge, shortcutRow]);
@@ -128,12 +132,14 @@ export function GeneralGroup() {
           title={labelOf('login')}
           subtitle={native?.statuses.login}
           desc={t('general.login.desc')}
-          info={loginOnText()}
+          info={model.vals.login === true ? loginOnText() : undefined}
           control={c.toggle('login')}
         />
-        {desktopShortcut !== null && (
-          <SetRow id="desktopShortcut" title={labelOf('desktopShortcut')} desc={t('general.desktopShortcut.desc')}
-            control={<Switch checked={desktopShortcut} label={t('general.desktopShortcut.label')} disabled={ro || changingShortcut}
+        {(desktopShortcut !== null || shortcutUnread !== null) && (
+          <SetRow id="desktopShortcut" title={labelOf('desktopShortcut')}
+            desc={shortcutUnread !== null ? t('general.desktopShortcut.readFailed', { reason: shortcutUnread }) : t('general.desktopShortcut.desc')}
+            descTone={shortcutUnread !== null ? 'bad' : undefined}
+            control={<Switch checked={desktopShortcut === true} label={t('general.desktopShortcut.label')} disabled={ro || changingShortcut || desktopShortcut === null}
               onChange={(on) => void changeDesktopShortcut(on)} />} />
         )}
       </SetSection>

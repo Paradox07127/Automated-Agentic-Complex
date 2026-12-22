@@ -230,6 +230,46 @@ describe('测试连接 result', () => {
     await settle();
     expect(row('mtest')?.textContent).not.toContain('已连通');
   });
+
+  it('clears the result once the saved service has another default model', async () => {
+    const ui = render(<Harness d={d}><PiSections /></Harness>);
+    await click(screen.getByRole('button', { name: '测试' }));
+    expect(row('mtest')?.textContent).toContain('已连通');
+    const p = d.models.provider;
+    ui.rerender(<Harness d={{ ...d, models: { ...d.models, backends: { ...d.models.backends, [p]: { ...d.models.backends[p], model: 'another-model' } } } }}><PiSections /></Harness>);
+    await settle();
+    expect(row('mtest')?.textContent).not.toContain('已连通');
+  });
+
+  it('clears the result once the key of the saved service is replaced', async () => {
+    render(<Harness d={d}><PiSections /></Harness>);
+    await click(screen.getByRole('button', { name: '测试' }));
+    expect(row('mtest')?.textContent).toContain('已连通');
+    await click(within(row('apikey')!).getByRole('button', { name: '替换' }));
+    fireEvent.change(row('apikey')!.querySelector('input')!, { target: { value: 'sk-another-key' } });
+    await click(within(row('apikey')!).getByRole('button', { name: '保存' }));
+    await settle();
+    expect(sent('POST', '/model/settings')).toMatchObject({ api_key: 'sk-another-key' });
+    expect(row('mtest')?.textContent).not.toContain('已连通');
+  });
+
+  it('drops a reply that comes back after another service was saved', async () => {
+    request.mockRestore();
+    const agentd = window.agenticComplex!.agentd;
+    const real = agentd.request.bind(agentd);
+    let reply = () => {};
+    const held = new Promise<void>((res) => { reply = res; });
+    request = vi.spyOn(agentd, 'request').mockImplementation(async (m, p, b) => {
+      if (p === '/model/test') await held;
+      return real(m, p, b);
+    });
+    const ui = render(<Harness d={d}><PiSections /></Harness>);
+    await click(screen.getByRole('button', { name: '测试' }));
+    ui.rerender(<Harness d={{ ...d, models: { ...d.models, provider: 'xai' } }}><PiSections /></Harness>);
+    await settle();
+    await act(async () => reply());
+    expect(row('mtest')?.textContent).not.toContain('已连通');
+  });
 });
 
 describe('模型提供方 before the model settings are read', () => {
@@ -523,15 +563,20 @@ describe("Pi's own section of 角色内核", () => {
     }
   });
 
-  it('lists the tools Pi found with their shell, and the approval switch marks the ones that wait for a card', async () => {
+  it('lists the tools Pi found with their shell, and marks the ones that waited for a card in that session, not by the unapplied switch', async () => {
     render(<Harness d={pi()}><KernelGroup /><ApplyBar /></Harness>);
     openSteps();
     const approval = () => tools().filter(([name]) => ['bash', 'edit', 'write'].includes(name!)).map((tool) => tool[3]);
     expect(approval()).toEqual(['需审批', '需审批', '需审批']);
+    expect(tools().filter(([name]) => ['read', 'ls'].includes(name!)).map((tool) => tool[3])).toEqual(['越出工作区时需审批', '越出工作区时需审批']);
     await click(within(row('piApproval')!).getByRole('switch', { name: '写文件或运行命令前请求批准' }));
-    expect(approval()).toEqual(['无', '无', '无']);
+    expect(approval()).toEqual(['需审批', '需审批', '需审批']);
     await click(screen.getByRole('button', { name: '应用' }));
     expect(sent('PUT', '/character/runtime')).toEqual({ pi_tool_approval: false });
+    cleanup();
+    render(<Harness d={pi({ pi_session: { ...d.runtime.pi_session!, tool_approval: false } })}><KernelGroup /></Harness>);
+    openSteps();
+    expect(approval()).toEqual(['无', '无', '无']);
   });
 
   const costBox = () => within(row('maxCost')!).getByRole('spinbutton', { name: '单次运行费用上限' }) as HTMLInputElement;

@@ -160,11 +160,17 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     const label = n.rows[id]?.label ?? id;
     const was = (k: string) => n.saved[k] ?? n.rows[k]!.default;
     const old = was(id);
-    // The shell writes a tier's rows with it; undoing the tier sends them back with it, as one save.
+    // The shell writes a tier's rows with it; undoing the tier sends them back with it, as one save. A row of the tier turned the tier
+    // to custom, so its undo puts back a preset tier with it, only while the tier's other rows still hold it: the shell rewrites them all.
+    const tier = TIER_ROWS.includes(id) && n.rows[QUALITY] ? qualityPreset(was(QUALITY)) : null;
+    const holds = () =>
+      tier != null && Object.entries(QUALITY_ROWS).every(([k, key]) => k === id || !n.rows[k] || (now.current?.saved[k] ?? n.rows[k]!.default) === tier[key]);
     const back = () =>
       id === QUALITY
         ? void save(Object.fromEntries([id, ...TIER_ROWS.filter((k) => n.rows[k])].map((k) => [k, was(k)])), t('character.saveFailed', { label }))
-        : void set(id, old);
+        : holds()
+          ? void save({ [id]: old, [QUALITY]: was(QUALITY) }, t('character.saveFailed', { label }))
+          : void set(id, old);
     const undo = () => (now.current?.saved[id] === v ? back() : toast(t('character.changedAgain', { label })));
     const say: PushToast = (message, o) => (o?.severity ? toast(message, o) : toast(message, { action: { label: t('common:actions.undo'), onClick: undo } }));
     return save({ [id]: v }, t('character.saveFailed', { label }), say);

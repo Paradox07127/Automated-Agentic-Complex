@@ -252,7 +252,7 @@
   },
   "overlays": {
     "gotIt": "Got It",
-    "failed": "Couldn’t finish “{{action}}”",
+    "failed": "Couldn’t finish “{{action}}”: {{reason}}. Try again; if it keeps happening, copy the diagnostics",
     "typeWord": "Type “{{word}}” to confirm",
     "typeFirst": "Type “{{word}}” first",
     "busy": "Working…"

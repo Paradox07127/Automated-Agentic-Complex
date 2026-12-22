@@ -4,7 +4,7 @@ import { SettingsCtx } from './ctx';
 import { ROUTES, routeIds } from './fields';
 import { getBridge, type Capabilities } from '../../bridge';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
-import { windowsOnly } from '../../bridge/platformText';
+import { hasDesktopShortcut, windowsOnly } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
@@ -447,6 +447,13 @@ const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
   for (const p of PLUGINS) for (const row of featureRows(p.id)) if (!m.has(row) && groupOf(row) === 'perm') m.set(row, ROW_PLUGIN[row] ?? p.id);
   return m;
 })();
+
+/** Rows their group draws only under a condition the other gates do not cover; search lists them only while it holds. */
+export const DRAWN_WHEN: Readonly<Record<string, (value: (id: string) => unknown) => boolean>> = {
+  desktopShortcut: () => hasDesktopShortcut(),
+  acpAgent: (value) => value('kernel') === 'acp',
+  apiBase: (value) => !['chatgpt', 'deepseek', 'xai', 'pi_catalog', 'compatible'].includes(String(value('svc') ?? 'chatgpt')),
+};
 
 /** Case-insensitive match on label, section and keywords. */
 export function searchSettings(q: string): RegEntry[] {

@@ -11,26 +11,6 @@
   color: var(--ef-text-1);
 }
 
-/* FullScreenBlurUI: colour blots blurred behind the panel, and faint scan lines. The wall carries data-theme="dark", so
-   both themes mix the dark tokens: warm grey-orange, grey-blue and dark warm grey over the canvas. */
-.wall {
-  position: absolute;
-  z-index: -2;
-  inset: -40px;
-  background:
-    radial-gradient(40% 50% at 18% 30%, color-mix(in srgb, var(--ef-badge-dot) 20%, color-mix(in srgb, var(--ef-line-strong) 46%, var(--ef-canvas))), transparent 70%),
-    radial-gradient(35% 45% at 72% 20%, color-mix(in srgb, var(--ef-mission-accent) 30%, var(--ef-canvas)), transparent 70%),
-    radial-gradient(50% 50% at 60% 90%, color-mix(in srgb, var(--ef-badge-dot) 12%, color-mix(in srgb, var(--ef-line-strong) 27%, var(--ef-canvas))), transparent 70%),
-    var(--ef-canvas);
-  filter: blur(40px) saturate(1.05);
-  opacity: 0.85;
-  pointer-events: none;
-}
-
-:global([data-theme='light']) .wall {
-  opacity: 0.22;
-}
-
 /* 设置's own wall (the game's settings .bg-blur): frosted grey, lighter toward the upper middle, under a dark band along the top edge. */
 .frost {
   position: absolute;
@@ -63,7 +43,7 @@
 }
 
 /* Over the window's glass the real frost is behind the page; the painted one would cover it. */
-:global(html[data-window-glass]) :is(.wall, .frost) {
+:global(html[data-window-glass]) .frost {
   display: none;
 }
 

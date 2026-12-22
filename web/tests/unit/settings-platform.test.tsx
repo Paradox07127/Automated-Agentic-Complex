@@ -3,7 +3,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
@@ -102,9 +102,19 @@ describe('settings on the Windows shell', () => {
     expect(found.textContent).not.toContain('屏幕录制');
   });
 
+  it('keeps 桌面快捷方式 with why its state is unknown when the shell cannot read it', async () => {
+    window.agenticComplex = { ...window.agenticComplex!, settings: { ...window.agenticComplex!.settings, desktopShortcut: () => Promise.reject(new Error('read failed')) } };
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await mount('&group=general');
+    await waitFor(() => expect(row('desktopShortcut')?.textContent).toContain('未能读取桌面快捷方式的状态'));
+    expect(row('desktopShortcut')?.textContent).toContain('再回来');
+    quiet.mockRestore();
+  });
+
   it('finds 桌面快捷方式 in search', async () => {
     await mount('&q=桌面快捷方式');
     expect((await screen.findByRole('list', { name: /^搜索结果/ })).textContent).toContain('桌面快捷方式');
+    expect(screen.getByRole('button', { name: /桌面快捷方式/ })).toBeTruthy();
   });
 });
 
@@ -116,5 +126,10 @@ describe('settings on the macOS shell', () => {
   it('lists no 桌面快捷方式 in search, a row only Windows has', async () => {
     await mount('&q=桌面快捷方式');
     expect(await screen.findByText(/^未找到「桌面快捷方式」/)).toBeTruthy();
+  });
+
+  it('lists no ACP 智能体 in search while another kernel is chosen, as its table shows under ACP only', async () => {
+    await mount('&q=ACP 智能体');
+    expect(await screen.findByText(/^未找到「ACP 智能体」/)).toBeTruthy();
   });
 });

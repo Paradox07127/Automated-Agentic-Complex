@@ -10,6 +10,7 @@ export const demos: Demo[] = [
   { name: 'keys', params: { group: 'keys' } },
   { name: 'kernel', params: { group: 'kernel' } },
   { name: 'model', params: { group: 'kernel', demo: 'pi' } }, // Pi 用 Anthropic 的 API Key：模型提供方、模型、测试连接
+  { name: 'usage', params: { group: 'kernel', demo: 'usage' } }, // Pi 的每日用量上限：已用 82% 费用、35% token
   { name: 'privacy', params: { group: 'privacy' } },
   { name: 'data', params: { group: 'privacy', item: 'archive' } },
   { name: 'about', params: { group: 'about' } },
@@ -17,7 +18,6 @@ export const demos: Demo[] = [
   { name: 'confirm-wipe', params: { group: 'privacy', demo: 'confirm-wipe' } }, // 删除所有本地数据：白纸确认卡
   { name: 'pending', params: { group: 'privacy', demo: 'pending' } }, // ⟳ 待应用
   { name: 'kernel-logged-out', params: { group: 'kernel', demo: 'logged-out' } }, // 未登录：恢复命令 + 改用 Claude Code
-  { name: 'perm-fix', params: { group: 'privacy', item: 'automation' } }, // 修复路径落点
   { name: 'search', params: { demo: 'search', q: '截图' } }, // 设置搜索
   { name: 'search-empty', params: { demo: 'search', q: '天气' } }, // 搜索无结果：写下一步
   { name: 'loading', params: { state: 'loading' } },

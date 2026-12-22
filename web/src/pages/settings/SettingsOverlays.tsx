@@ -4,6 +4,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { toast as pushToast } from '../../shell/toast';
 import { Btn, Field, OverlayPortal, pickTracks, useGameClip, useOverlayFocus } from '../../ui';
+import { failure } from './api';
 import { useSettings } from './ctx';
 import type { ConfirmSpec } from './model';
 import styles from './SettingsOverlays.module.css';
@@ -61,8 +62,8 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
     setBusy(true);
     try {
       await spec.onConfirm();
-    } catch {
-      model.notify({ message: t('overlays.failed', { action: spec.confirmLabel }), severity: 'danger', persistent: true });
+    } catch (e) {
+      model.notify({ message: t('overlays.failed', { action: spec.confirmLabel, reason: failure(e).reason }), severity: 'danger', persistent: true });
     } finally {
       setBusy(false);
       onClose();

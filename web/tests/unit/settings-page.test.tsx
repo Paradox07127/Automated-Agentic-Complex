@@ -14,6 +14,11 @@ import { labelOf } from '../../src/pages/settings/registry';
 import { pluginKey } from '../../src/shell/plugins';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+import { useEffect } from 'react';
+import { AgentdCallError } from '../../src/bridge/agentd';
+import { useSettings } from '../../src/pages/settings/ctx';
+import { SettingsOverlays } from '../../src/pages/settings/SettingsOverlays';
+import { SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -157,6 +162,21 @@ describe(' states and navigation', () => {
     expect(paper()?.textContent).toContain('删除所有本地数据？');
     await act(async () => finish());
     expect(paper()).toBeNull();
+  });
+
+  it('says why a confirmed action failed and what can be done now', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    function Ask() {
+      const { model } = useSettings();
+      useEffect(() => model.ask({ title: '继续吗？', confirmLabel: '继续', onConfirm: () => Promise.reject(new AgentdCallError(0, 'offline', undefined, null, 'offline')) }), []);
+      return <SettingsOverlays />;
+    }
+    render(<><ToastHost /><SettingsHost><Ask /></SettingsHost></>);
+    const paper = await waitFor(() => document.querySelector('[data-stub="SettingsConfirm"]') as HTMLElement);
+    await act(async () => fireEvent.click(within(paper).getByRole('button', { name: '继续' })));
+    const said = await screen.findByText(/^未能完成「继续」/);
+    expect(said.textContent).toContain('后台服务未运行');
+    expect(said.textContent).toContain('再试一次');
   });
 });
 

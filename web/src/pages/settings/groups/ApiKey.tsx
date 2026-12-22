@@ -14,8 +14,9 @@ export const keyNote = (saved: boolean) => (saved ? i18next.t('settingsGroups:ap
 /**
  * One provider's API key: 已保存 with 替换 and 移除, or a field with 保存. The key goes straight to agentd's model settings for the
  * slot this row shows (for Pi's catalog, the saved catalog provider), never switches the provider in use, and is never read back.
+ * `onSaved` runs after each key saved or removed: `has_key` stays true when one key replaces another.
  */
-export function ApiKeyControl({ provider, label = 'API Key', disabled, pending }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean }) {
+export function ApiKeyControl({ provider, label = 'API Key', disabled, pending, onSaved }: { provider: ModelProvider; label?: string; disabled?: boolean; pending?: boolean; onSaved?: () => void }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, ro, agentdOff, models, reload } = useSettings();
   const saved = models?.backends[provider]?.has_key === true;
@@ -27,7 +28,7 @@ export function ApiKeyControl({ provider, label = 'API Key', disabled, pending }
   return (
     <KeyEditor label={label} name={(provider === 'pi_catalog' && catalogProvider) || (SVC.find((o) => o.value === provider)?.label ?? provider)}
       saved={saved} locked={ro || drafted} disabled={disabled} offReason={offReason} removeNote={t('apiKey.removeNote')}
-      update={async body => { await saveModels({ ...slot, ...body }); reload('models'); }} />
+      update={async body => { await saveModels({ ...slot, ...body }); onSaved?.(); reload('models'); }} />
   );
 }
 

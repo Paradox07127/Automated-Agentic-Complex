@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AppInfo } from '../../../bridge';
-import { OPS } from '../../../features/fix';
+import { bridgeFailure, codeText } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { useControls } from '../controls';
@@ -41,10 +41,13 @@ export function AboutGroup() {
     };
   }, [bridge]);
   const running = !agentdOff && agentd?.running === true;
-  const act = (name: AppActionName, done: string, unsupported: string) => () =>
+  const act = (name: AppActionName, row: string, done: string, unsupported: string) => () =>
     bridge.app.action(name).then(
       () => model.notify({ message: done }),
-      () => model.notify({ message: unsupported, severity: 'warning' }),
+      (e) =>
+        bridgeFailure(e).code === 'not_implemented'
+          ? model.notify({ message: unsupported, severity: 'warning' })
+          : model.notify({ message: t('about.actionFailed', { action: labelOf(row), reason: codeText(bridgeFailure(e).code) ?? t('shared.unknownReason') }), severity: 'danger', persistent: true }),
     );
 
   return (
@@ -80,8 +83,8 @@ export function AboutGroup() {
       </RowSource>
 
       <SetSection title={t('about.troubleshooting')}>
-        <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn onClick={() => OPS['app.action copy_diagnostics']!().then(({ message, severity }) => model.notify({ message, severity }))}>{t('common:actions.copy')}</Btn>} />
-        <SetRow id="logdir" title={labelOf('logdir')} desc={i18next.t('settings:rowDesc.logdir')} control={<Btn go onClick={act('reveal_logs', t('about.logDir.done'), t('about.logDir.unsupported'))}>{t('common:actions.open')}</Btn>} />
+        <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn onClick={act('copy_diagnostics', 'copydiag', i18next.t('features:fix.copied'), i18next.t('features:fix.copyUnsupported'))}>{t('common:actions.copy')}</Btn>} />
+        <SetRow id="logdir" title={labelOf('logdir')} desc={i18next.t('settings:rowDesc.logdir')} control={<Btn go onClick={act('reveal_logs', 'logdir', t('about.logDir.done'), t('about.logDir.unsupported'))}>{t('common:actions.open')}</Btn>} />
         <SetRow
           id="onb"
           title={labelOf('onb')}
@@ -93,7 +96,7 @@ export function AboutGroup() {
                 model.ask({
                   title: t('about.onboarding.confirmTitle'),
                   confirmLabel: t('about.onboarding.start'),
-                  onConfirm: act('open_onboarding', t('about.onboarding.done'), t('about.onboarding.unsupported')),
+                  onConfirm: act('open_onboarding', 'onb', t('about.onboarding.done'), t('about.onboarding.unsupported')),
                 })
               }
             >
@@ -145,7 +148,7 @@ export function AboutGroup() {
             </>
           }
         />
-        <SetRow id="devparams" title={labelOf('devparams')} desc={t('about.config.desc')} control={<Btn go onClick={act('open_config', t('about.config.done'), t('about.config.unsupported'))}>{t('about.config.open')}</Btn>} />
+        <SetRow id="devparams" title={labelOf('devparams')} desc={t('about.config.desc')} control={<Btn go onClick={act('open_config', 'devparams', t('about.config.done'), t('about.config.unsupported'))}>{t('about.config.open')}</Btn>} />
         <ResetRow />
       </SetSection>
     </>

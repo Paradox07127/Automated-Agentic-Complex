@@ -119,6 +119,7 @@
       "desc": "Stable gets regular releases only; Development also gets pre-releases, which come more often and may be less stable"
     },
     "troubleshooting": "Troubleshooting",
+    "actionFailed": "Couldn’t finish “{{action}}”: {{reason}}. Try again later",
     "copyDiag": {
       "desc": "Leaves out chat text and memories"
     },
@@ -443,7 +444,8 @@
     },
     "desktopShortcut": {
       "desc": "Adds or removes the app’s icon on the desktop",
-      "label": "Desktop Shortcut"
+      "label": "Desktop Shortcut",
+      "readFailed": "Couldn’t read whether the desktop shortcut is there: {{reason}}, so it can’t be changed here for now. Switch to another group and back to read it again"
     },
     "notifications": "Notifications",
     "notifyAll": "Notification Types",
@@ -646,6 +648,7 @@
     "path": "Path",
     "approvalHead": "Approval",
     "needsApproval": "Needs approval",
+    "approvalOutside": "Needs approval outside the workspace",
     "notStarted": "Not started",
     "tasksOff": "Available once Tasks & Schedules is on"
   },

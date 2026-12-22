@@ -98,6 +98,19 @@ describe('会不会主动找你', () => {
     expect(checked(seg)).toEqual(['仅响应对话']);
   });
 
+  it('a level whose 主动发言 write was refused does not read as chosen, and a second click writes it again', async () => {
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValueOnce({ restart: 'none', notApplied: [], error: 'refused' });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const seg = await start(true, false, false);
+    await click(within(seg).getByRole('radio', { name: '高频' }));
+    expect(request).toHaveBeenCalledWith('PUT', '/proactive/settings', { companion_mode: true }, undefined);
+    expect(checked(seg)).toEqual(['仅响应对话']);
+    await click(within(seg).getByRole('radio', { name: '高频' }));
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save).toHaveBeenLastCalledWith({ speakUp: true, proactive: 'active' });
+    expect(checked(seg)).toEqual(['高频']);
+  });
+
   /** agentd's GET /proactive/settings: never answered, or refused. */
   function unread(answer: 'pending' | 'failed') {
     native = { ...native, saved: { ...native.saved, speakUp: true, proactive: 'balanced' } };

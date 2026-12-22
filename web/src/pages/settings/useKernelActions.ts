@@ -1,5 +1,6 @@
 import { getBridge } from '../../bridge';
 import type { RuntimeInfo } from '../../domain';
+import { bridgeFailure, codeText } from '../../domain/errorText';
 import { kernelBreak } from '../../features/kernel';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
@@ -27,7 +28,8 @@ export function runtimeProblem(code: string, kernel: string, vals: Vals): Runtim
 export function useKernelActions() {
   const { model, recheckRuntime } = useSettings();
   const bridge = getBridge();
-  const failed = (action: string) => () => model.notify({ message: i18next.t('settings:overlays.failed', { action }), severity: 'danger', persistent: true });
+  const failed = (action: string) => (e: unknown) =>
+    model.notify({ message: i18next.t('settings:overlays.failed', { action, reason: codeText(bridgeFailure(e).code) ?? i18next.t('settingsGroups:shared.unknownReason') }), severity: 'danger', persistent: true });
   return {
     onCopy: (cmd: string) =>
       void bridge.clipboard.writeText(cmd).then(() => model.notify({ message: i18next.t('settings:kernelActions.copied', { cmd }) }), failed(i18next.t('common:actions.copy'))),

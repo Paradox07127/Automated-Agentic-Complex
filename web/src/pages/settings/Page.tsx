@@ -3,7 +3,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { hasDesktopShortcut } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { BLACKLIST_KEY } from '../../data/blacklist';
@@ -36,7 +35,7 @@ import { useSettingsModel } from './model';
 import type { Native } from './native';
 import { permUsers, usePerms } from './perms';
 import { demoInit } from './demoInit';
-import { DEFAULT_GROUP, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, rowShown, SECTION_GROUP, searchSettings, DRAFT_SECTION, type RegEntry } from './registry';
+import { DEFAULT_GROUP, DRAWN_WHEN, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, rowShown, SECTION_GROUP, searchSettings, DRAFT_SECTION, type RegEntry } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
@@ -298,8 +297,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   // useRowShown's answer inside the groups; that hook reads SettingsCtx, which this component provides below, so it would see none here.
   const shownRow = (id: string) => rowShown(id, pluginsOn, devMode || id === item, pi);
   const results = !features && q.trim()
-    ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
-      && (r.id !== 'desktopShortcut' || hasDesktopShortcut())
+    ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false && DRAWN_WHEN[r.id]?.((id) => model.value(id)) !== false &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
       && (r.section !== t('sections.permissions') || r.id === 'perms' || perms.some((p) => p.kind === r.id && p.state !== 'loading')))
     : null;
   const view = results ? 'search' : group;

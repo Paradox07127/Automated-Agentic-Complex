@@ -17,6 +17,8 @@ import styles from '../groups.module.css';
 
 /** pi_runner.mjs APPROVED: Pi's own tools that wait for an approval card while 工具审批 is on. */
 const PI_APPROVED: ReadonlySet<string> = new Set(['bash', 'powershell', 'write', 'edit']);
+/** pi_runner.mjs READ_TOOLS: they wait for a card only on a path outside the workspace or in a secrets folder. */
+const PI_READ_TOOLS: ReadonlySet<string> = new Set(['read', 'grep', 'find', 'ls']);
 /** pi_runner.mjs builtinTools: why Pi leaves one of its tools out on this machine. */
 const PI_TOOL_MISSING = ['bash_not_found', 'powershell_not_found', 'rg_not_found', 'fd_not_found'] as const;
 const toolMissing = (why: string): why is (typeof PI_TOOL_MISSING)[number] => (PI_TOOL_MISSING as readonly string[]).includes(why);
@@ -114,7 +116,9 @@ export function KernelPi({ children }: { children?: ReactNode }) {
                     <TableCell mono>{name}</TableCell>
                     <TableCell>{why ? <StatusTag state="broken" label={toolMissing(why) ? t(`kernelPi.toolMissing.${why}`) : why} /> : <StatusTag state="ok" label={t('shared.available')} />}</TableCell>
                     <TableCell mono>{shell ?? <Missing why="na" />}</TableCell>
-                    <TableCell>{!why && piApproval && PI_APPROVED.has(name) ? t('kernelPi.needsApproval') : <Missing why="na" />}</TableCell>
+                    <TableCell>
+                      {why || !piSession.tool_approval ? <Missing why="na" /> : PI_APPROVED.has(name) ? t('kernelPi.needsApproval') : PI_READ_TOOLS.has(name) ? t('kernelPi.approvalOutside') : <Missing why="na" />}
+                    </TableCell>
                   </TableRow>
                 );
               })}

@@ -563,6 +563,18 @@ describe('联网 › 搜索服务', () => {
   });
 });
 
+describe('登录时启动', () => {
+  const info = () => document.querySelector('[data-row="login"] [role="tooltip"]')?.textContent ?? '';
+
+  it('says it is allowed in Login Items only while the switch is on', async () => {
+    render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, login: true } } }}><GeneralGroup /></Harness>);
+    expect(info()).toContain('已在系统「登录项」中允许自启');
+    cleanup();
+    render(<Harness d={{ ...d, native: { ...d.native, saved: { ...d.native.saved, login: false } } }}><GeneralGroup /></Harness>);
+    expect(info()).not.toContain('已在系统「登录项」中允许自启');
+  });
+});
+
 describe('角色回复用的语言', () => {
   it('sits under 通用 › 语言 with its five choices in a dropdown and saves reply_language through PUT /character/runtime', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
@@ -656,6 +668,40 @@ describe('外部语音服务', () => {
     await click(screen.getByRole('button', { name: '测试' }));
     await waitFor(() => expect(row.textContent).toContain('服务拒绝了这个 API Key'));
     expect(row.textContent).not.toContain('未保存 API Key');
+  });
+
+  it('drops a test reply that comes back after the voice interface in use changed', async () => {
+    let reply = () => {};
+    const held = new Promise<void>((r) => (reply = r));
+    request.mockImplementation(async (method, p, body) => {
+      if (method !== 'POST' || p !== '/voice/test') return createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body);
+      await held;
+      return { status: 200, body: { ok: true, first_audio_ms: 300, total_ms: 900, reason: null } } as never;
+    });
+    const c = d.diag.connections!;
+    const ui = render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
+    await click(screen.getByRole('button', { name: '测试' }));
+    const moved = { ...d, diag: { ...d.diag, connections: { ...c, tts: { ...c.tts, provider: c.tts.provider === 'openai-speech' ? 'gsv-api' : 'openai-speech' } } } } as Loaded;
+    ui.rerender(<Harness d={moved}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
+    await act(async () => reply());
+    expect(document.querySelector('[data-row="ttsTest"]')!.textContent).not.toContain('通过');
+  });
+
+  it('drops a test reply that comes back after another token was saved', async () => {
+    let reply = () => {};
+    const held = new Promise<void>((r) => (reply = r));
+    request.mockImplementation(async (method, p, body) => {
+      if (method !== 'POST' || p !== '/voice/test') return createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body);
+      await held;
+      return { status: 200, body: { ok: true, first_audio_ms: 300, total_ms: 900, reason: null } } as never;
+    });
+    render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
+    await click(screen.getByRole('button', { name: '测试' }));
+    fireEvent.change(screen.getByLabelText('令牌', { selector: 'input' }), { target: { value: 'new-token' } });
+    await click(screen.getByRole('button', { name: '保存' }));
+    expect(sent('POST', '/voice/token')).toEqual({ token: 'new-token' });
+    await act(async () => reply());
+    expect(document.querySelector('[data-row="ttsTest"]')!.textContent).not.toContain('通过');
   });
 
   it('adds no empty block under the test row while a restart is waited for', () => {

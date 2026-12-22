@@ -180,6 +180,21 @@ describe('settings › 隐私与数据 › 系统权限', () => {
 });
 
 describe('settings › 启动与关于', () => {
+  it('says why 复制诊断信息 failed when the shell has it, and 不支持 only when it does not', async () => {
+    const action = vi.spyOn(window.agenticComplex!.app, 'action').mockRejectedValue(Object.assign(new Error('failed'), { code: 'failed', detail: 'clipboard' }));
+    render(
+      <Harness>
+        <AboutGroup />
+      </Harness>,
+    );
+    const copy = within(document.querySelector('[data-row="copydiag"]') as HTMLElement).getByRole('button', { name: '复制' });
+    await act(async () => fireEvent.click(copy));
+    expect(screen.getByTestId('toast').textContent).toMatch(/^未能完成「复制诊断信息」：.+。请稍后重试/);
+    action.mockRejectedValue(Object.assign(new Error('not_implemented'), { code: 'not_implemented' }));
+    await act(async () => fireEvent.click(copy));
+    expect(screen.getByTestId('toast').textContent).toBe('当前环境暂不支持复制诊断信息');
+  });
+
   it('shows 更新渠道 indented right under 自动检查更新 only while that is on, and saves the channel picked', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const { container } = render(
@@ -635,6 +650,44 @@ describe('groups follow live state and the agentd-off lock', () => {
       fireEvent.change(screen.getByLabelText('动作生成服务令牌'), { target: { value: ' draft ' } });
       fireEvent.click(testConnection);
       await waitFor(() => expect(req.mock.calls.filter(([, p]) => p === '/motion/test').at(-1)?.[2]).toEqual({ token: 'draft' }));
+    });
+
+    it('MotionTokenRow and MocapTokenRow drop a test reply that comes back after their token was removed and another saved', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const realRequest = bridge.agentd.request.bind(bridge.agentd);
+      let reply = () => {};
+      let held = new Promise<void>((r) => (reply = r));
+      const tokenSet = (method: string, body: unknown) => method === 'GET' || Boolean((body as { token?: string } | undefined)?.token);
+      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+        if (path === '/motion/settings') return { status: 200, body: { backend: 'generated', token_set: tokenSet(method, body), ambient: false, parameters: {}, ranges: {} } } as never;
+        if (path === '/motion/test') return held.then(() => ({ status: 200, body: { ok: true, total_ms: 1480, model: 'SOMA adapter' } }) as never);
+        if (path === '/mocap/health') return held.then(() => ({ status: 200, body: { ok: true, configured: true, service_backend: 'gvhmr' } }) as never);
+        // Answered here: the mock's saved mocap token outlives this test.
+        if (path === '/mocap/settings') return { status: 200, body: { engine: 'auto', anime_style: true, include_hands: true, include_face: true, token_set: tokenSet(method, body) } } as never;
+        return realRequest(method, path, body);
+      });
+      window.agenticComplex = bridge;
+      pluginsOn('motion_generation', 'motion_capture');
+      const native = await demoNative(null);
+      for (const [rowId, field, ui] of [
+        ['svc_motion_test', '动作生成服务令牌', <MotionTokenRow pending={false} configured />],
+        ['svc_mocap_test', '动捕服务令牌', <MocapTokenRow pending={false} app={false} />],
+      ] as const) {
+        render(<SettingsHost native={native}>{ui}</SettingsHost>);
+        const row = document.querySelector<HTMLElement>(`[data-row="${rowId}"]`)!;
+        const remove = await screen.findByRole('button', { name: '移除' });
+        await waitFor(() => expect(remove.getAttribute('aria-disabled')).toBeNull());
+        fireEvent.click(within(row).getByRole('button', { name: /^测试/ }));
+        fireEvent.click(remove);
+        await waitFor(() => expect(screen.getByLabelText(field)).toBeTruthy());
+        fireEvent.change(screen.getByLabelText(field), { target: { value: 'new-token' } });
+        fireEvent.click(screen.getByRole('button', { name: '保存' }));
+        await screen.findByRole('button', { name: '移除' });
+        await act(async () => reply());
+        expect(row.querySelector('[data-stub="StatusTag"]')).toBeNull();
+        cleanup();
+        held = new Promise<void>((r) => (reply = r));
+      }
     });
 
     it('MocapTokenRow says in words what failed in its short tag and what to do in a note under the row, never agentd\'s reason code', async () => {

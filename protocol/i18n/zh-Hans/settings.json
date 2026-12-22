@@ -250,7 +250,7 @@
   },
   "overlays": {
     "gotIt": "知道了",
-    "failed": "未能完成「{{action}}」",
+    "failed": "未能完成「{{action}}」：{{reason}}。请再试一次；反复出现时复制诊断信息",
     "typeWord": "输入「{{word}}」确认",
     "typeFirst": "请先输入「{{word}}」",
     "busy": "正在处理…"

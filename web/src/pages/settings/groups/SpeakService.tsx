@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { AgentdCallError, post, testVoice } from '../../../bridge/agentd';
@@ -57,24 +57,34 @@ function openaiTestFailure(reason: string | null, keyGiven: boolean): { text: st
 
 /** 测试连接 of the voice provider in use, with `token` when one is on screen. `pending`: the card has a
  *  draft, so the running address is not the one shown; `waiting`: the interface shown runs only after a backend restart;
- *  `apiKey`: the OpenAI 兼容接口's, which agentd tests by its address and key while her voice there is not chosen. */
-function VoiceTestRow({ token, pending, waiting, apiKey }: { token: string; pending: boolean; waiting: boolean; apiKey: boolean }) {
+ *  `apiKey`: the OpenAI 兼容接口's, which agentd tests by its address and key while her voice there is not chosen;
+ *  `saves`: tokens saved on this card, as `voiceTokenSet` stays true when one replaces another. */
+function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: string; pending: boolean; waiting: boolean; apiKey: boolean; saves: number }) {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, diag } = useSettings();
   const [test, setTest] = useState<{ ok: boolean; text: string; note?: string | undefined } | null>(null);
   const [testing, setTesting] = useState(false);
-  useEffect(() => setTest(null), [diag.voiceSource?.provider, diag.voiceTokenSet]);
+  // A test reply for the provider or token in use before is dropped.
+  const inUse = `${diag.voiceSource?.provider}\n${diag.voiceTokenSet}\n${saves}`;
+  const testedFor = useRef(inUse);
+  useEffect(() => {
+    testedFor.current = inUse;
+    setTest(null);
+  }, [inUse]);
   const runTest = async () => {
+    const asked = inUse;
     setTesting(true);
     setTest(null);
     const typed = token.trim();
+    let result: NonNullable<typeof test>;
     try {
       const r = await testVoice(typed ? { token: typed } : {});
       const openai = apiKey && !r.ok ? openaiTestFailure(r.reason, typed !== '' || diag.voiceTokenSet) : null;
-      setTest(r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) } : openai ? { ok: false, ...openai } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) });
+      result = r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) } : openai ? { ok: false, ...openai } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) };
     } catch (e) {
-      setTest({ ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? t('voiceTest.ttsOff') : failure(e).text });
+      result = { ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? t('voiceTest.ttsOff') : failure(e).text };
     }
+    if (testedFor.current === asked) setTest(result);
     setTesting(false);
   };
   return (
@@ -110,6 +120,7 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
   const { model, agentdOff, diag, reload } = useSettings();
   const [token, setToken] = useState('');
   const [saving, setSaving] = useState(false);
+  const [saves, setSaves] = useState(0);
   const apiKey = service === 'tts_openai';
   const what = apiKey ? 'API Key' : t('shared.token');
 
@@ -119,6 +130,7 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
       .then(
         () => {
           setToken('');
+          setSaves((n) => n + 1);
           reload('diag');
           model.notify({ message: apiKey ? t('ttsSecret.apiKey.saved') : t('ttsSecret.token.saved'), severity: 'success' });
         },
@@ -144,7 +156,7 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
           </>
         }
       />
-      <VoiceTestRow token={token} pending={pending} waiting={waiting} apiKey={apiKey} />
+      <VoiceTestRow token={token} pending={pending} waiting={waiting} apiKey={apiKey} saves={saves} />
     </>
   );
 }

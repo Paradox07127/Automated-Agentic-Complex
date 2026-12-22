@@ -58,6 +58,8 @@ function useServiceSecret<S>(on: boolean, read: () => Promise<S>, write: (src: S
   const [token, setToken] = useState('');
   const [savingToken, setSavingToken] = useState(false);
   const [readFailed, setReadFailed] = useState<string | null>(null);
+  /** Tokens saved or removed here: `token_set` stays the same when one token replaces another. */
+  const [saves, setSaves] = useState(0);
   useEffect(() => {
     if (!on) {
       setSrc(null);
@@ -88,6 +90,7 @@ function useServiceSecret<S>(on: boolean, read: () => Promise<S>, write: (src: S
         (r) => {
           setSrc(r);
           setToken('');
+          setSaves((n) => n + 1);
           model.notify({ message: done, severity: 'success' });
         },
         (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
@@ -96,7 +99,7 @@ function useServiceSecret<S>(on: boolean, read: () => Promise<S>, write: (src: S
   };
   /** What a row says while `src` is null. */
   const notRead = readFailed ?? i18next.t('settingsGroups:shared.notReadBackend');
-  return { src, setSrc, token, setToken, savingToken, save, notRead };
+  return { src, setSrc, token, setToken, savingToken, save, saves, notRead };
 }
 
 /** A service card's token row: 已保存 with 移除, or a field with 保存; both wait while the card has a draft. */
@@ -153,8 +156,14 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   const [refused, setRefused] = useState<MotionSource['parameters']>({});
   /** The numbers last sent: an earlier save's answer is older than what the fields show. */
   const latest = useRef<MotionSource['parameters']>(null);
-  const { src, setSrc, token, setToken, savingToken, save, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, (s, body) => saveMotion({ backend: s.backend, ...body }));
-  useEffect(() => setTest(null), [src?.token_set]);
+  const { src, setSrc, token, setToken, savingToken, save, saves, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, (s, body) => saveMotion({ backend: s.backend, ...body }));
+  // A test reply for the token saved before is dropped.
+  const tokenRev = `${src?.token_set}\n${saves}`;
+  const testedFor = useRef(tokenRev);
+  useEffect(() => {
+    testedFor.current = tokenRev;
+    setTest(null);
+  }, [tokenRev]);
   // agentd has the ranges only once the service has answered it, which it asks after the switch goes on or a test.
   const awaiting = motionOn && configured && !agentdOff && src?.backend === 'generated' && Object.keys(src.ranges).length === 0;
   useEffect(() => {
@@ -214,18 +223,20 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     if (!out && n !== (src.parameters[key] ?? range.default)) saveParameters({ ...src.parameters, [key]: n }, t('secrets.parameterSaved', { name }));
   };
   const runTest = async () => {
+    const asked = tokenRev;
     setTesting(true);
     setTest(null);
     const typed = token.trim();
+    let result: NonNullable<typeof test>;
     try {
       const r = await testMotion(typed ? { token: typed } : {});
-      setTest(r.ok ? { ok: true, text: [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') } : { ok: false, text: motionTestFailure(r.reason), note: testFailureNote(r.reason, motionOwn) });
+      result = r.ok ? { ok: true, text: [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') } : { ok: false, text: motionTestFailure(r.reason), note: testFailureNote(r.reason, motionOwn) };
     } catch (e) {
       const f = failure(e);
-      setTest({ ok: false, text: f.reason, ...(f.text !== f.reason ? { note: f.text.slice(f.reason.length + 1) } : {}) });
-    } finally {
-      setTesting(false);
+      result = { ok: false, text: f.reason, ...(f.text !== f.reason ? { note: f.text.slice(f.reason.length + 1) } : {}) };
     }
+    if (testedFor.current === asked) setTest(result);
+    setTesting(false);
   };
   const off = agentdOff || src == null;
   const backendReason = !motionOn
@@ -377,22 +388,31 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { ro, agentdOff } = useSettings();
   const mocapOn = usePlugins().motion_capture;
-  const { src, token, setToken, savingToken, save, notRead } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
+  const { src, token, setToken, savingToken, save, saves, notRead } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
   const [test, setTest] = useState<{ ok: boolean; text: string; note?: string | undefined } | null>(null);
   const [testing, setTesting] = useState(false);
-  useEffect(() => setTest(null), [src?.token_set]);
+  // A test reply for the token saved before is dropped.
+  const tokenRev = `${src?.token_set}\n${saves}`;
+  const testedFor = useRef(tokenRev);
+  useEffect(() => {
+    testedFor.current = tokenRev;
+    setTest(null);
+  }, [tokenRev]);
 
   const runTest = async () => {
+    const asked = tokenRev;
     setTesting(true);
     setTest(null);
+    let result: NonNullable<typeof test>;
     try {
       const r: MocapHealth = await testMocap();
       const detail = r.service_backend ? `${r.service_backend}${r.device ? ` (${r.device})` : ''}` : '';
-      setTest(r.ok ? { ok: true, text: detail ? t('shared.connectedDetail', { detail }) : t('shared.connected') } : { ok: false, text: mocapTestFailure(r.reason), note: mocapTestNote(r.reason, app) });
+      result = r.ok ? { ok: true, text: detail ? t('shared.connectedDetail', { detail }) : t('shared.connected') } : { ok: false, text: mocapTestFailure(r.reason), note: mocapTestNote(r.reason, app) };
     } catch (e) {
       const f = failure(e);
-      setTest({ ok: false, text: t('shared.notConnected', { error: f.reason }), ...(f.text !== f.reason ? { note: f.text.slice(f.reason.length + 1) } : {}) });
+      result = { ok: false, text: t('shared.notConnected', { error: f.reason }), ...(f.text !== f.reason ? { note: f.text.slice(f.reason.length + 1) } : {}) };
     }
+    if (testedFor.current === asked) setTest(result);
     setTesting(false);
   };
 
@@ -445,10 +465,12 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
 export function LlmSecretRows({ pending, record }: { pending: boolean; record: ServiceRecord }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, models } = useSettings();
-  const { test, testing, runTest } = useModelTest([models?.provider, models?.backends.compatible?.has_key].join('\n'));
   const inUse = model.vals.kernel === 'pi' && models?.provider === 'compatible';
   // What agentd's --llm-url and --llm-ssh-host hold, the address the key belongs to; neither while the service is off.
   const endpoint = record.mode === 'off' ? '' : `${record.url}\n${record.mode === 'ssh' ? record.ssh_host : ''}`;
+  const saved = models?.backends.compatible;
+  const [keySaves, setKeySaves] = useState(0);
+  const { test, testing, runTest } = useModelTest([models?.provider, saved?.has_key, saved?.model, saved?.base_url, endpoint, keySaves].join('\n'));
   const { llmEndpoint } = model;
   useEffect(() => llmEndpoint(endpoint), [llmEndpoint, endpoint]);
   return (
@@ -457,7 +479,7 @@ export function LlmSecretRows({ pending, record }: { pending: boolean; record: S
         id="svc_llm_key"
         title="API Key"
         desc={model.llmKeyCleared ? t('secrets.llmKeyCleared') : keyNote(models?.backends.compatible?.has_key === true)}
-        control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} />}
+        control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} onSaved={() => setKeySaves((n) => n + 1)} />}
       />
       <SetRow
         id="svc_llm_test"

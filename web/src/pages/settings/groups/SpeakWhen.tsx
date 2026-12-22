@@ -30,8 +30,8 @@ export function SpeakWhenRow({ ps, disabled, children }: { ps: ProactiveState; d
   const raw = model.value('speakUp') === true;
   // Until agentd's companion mode is read there is no choice to show: the row reads「未读到」.
   const read = ps.on !== null;
-  // A mix of 主动发言 and 主动提示 reads as agentd's companion mode says; a level that keeps her silent never reads as a level.
-  const chosen = ps.on === true && !silent ? level : ASKED;
+  // A level reads only while 主动发言 and agentd's companion mode are both on; a level that keeps her silent never reads as a level.
+  const chosen = ps.on === true && raw && !silent ? level : ASKED;
   // Once agentd has answered (or cannot), a link to 免打扰时段 while it is not shown lands on this row.
   const childrenGone = read ? chosen === ASKED : ps.failed || agentdOff;
   useEffect(() => {
@@ -42,7 +42,8 @@ export function SpeakWhenRow({ ps, disabled, children }: { ps: ProactiveState; d
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const pick = async (value: string) => {
-    if (value === chosen || busy.current) return;
+    // A pick the two stores disagree on is written again.
+    if ((value === chosen && raw === (value !== ASKED) && ps.on === (value !== ASKED)) || busy.current) return;
     busy.current = true;
     setSaving(true);
     try {

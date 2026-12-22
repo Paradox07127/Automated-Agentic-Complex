@@ -41,7 +41,8 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   const [catalogFailed, setCatalogFailed] = useState<string | null>(null);
   const [fetching, setFetching] = useState(false);
   const savedCfg = models ? models.backends[models.provider] : undefined;
-  const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key, model.vals.provider, model.vals.acct].join('\n'));
+  const [keySaves, setKeySaves] = useState(0);
+  const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key, savedCfg?.model, savedCfg?.base_url, keySaves, model.vals.provider, model.vals.acct].join('\n'));
   // The compatible service's address is the shell's `services.llm`: its card's draft or what 应用 saved, else as read here.
   const [llmUrl, setLlmUrl] = useState<string | null>(null);
   useEffect(() => {
@@ -219,7 +220,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
               title={labelOf('apikey')}
               desc={otherCatalog ? t('model.applyProviderFirst') : keyNote(cfg?.has_key === true)}
               descTone={!otherCatalog && !cfg?.has_key ? 'attention' : undefined}
-              control={<ApiKeyControl key={svcValue} provider={svc} disabled={!keySlot} />}
+              control={<ApiKeyControl key={svcValue} provider={svc} disabled={!keySlot} onSaved={() => setKeySaves((n) => n + 1)} />}
             />
           )
         )}
