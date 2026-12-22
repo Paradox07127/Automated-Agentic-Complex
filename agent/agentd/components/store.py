@@ -36,6 +36,7 @@ class Job:
     # failed: "disk_space" | "download" | "sha256" | "archive" | "manifest:<field>" | "tree" | "io" | "error:<type>"
     reason: str | None = None
     thread: threading.Thread | None = field(default=None, repr=False)
+    cancelled: bool = False  # a remove of its id came meanwhile: it installs nothing and is no longer listed
 
     def wire(self):
         return {"id": self.id, "version": self.version, "op": "install", "state": self.state,
@@ -64,7 +65,7 @@ class Store:
         self._opener = opener
         self._free_space = free_space
         self._lock = threading.Lock()
-        self._jobs = {}  # id -> its last Job, listed until the next install of that id
+        self._jobs = {}  # id -> its last Job, listed until the next install of that id, or until a remove of that id cancels it
 
     @contextmanager
     def _locked(self):
@@ -156,15 +157,22 @@ class Store:
             job.thread.start()
         return True
 
-    def remove(self, id):
-        """Drops id from installed.json and sets its directory aside, then deletes that; False when it is not
-        installed."""
+    def remove(self, id, release=None):
+        """Cancels a running install of id, drops id from installed.json and sets its directory aside, then deletes
+        that; False when it is not installed. release(): called once installed.json no longer names id and before its
+        directory moves, for the processes that hold its files to stop."""
         with self._locked():
             installed = self._read()
             if id not in installed:
                 return False
             del installed[id]
             self._write(installed)
+            with self._lock:
+                job = self._jobs.get(id)
+                if job is not None and job.thread.is_alive():
+                    job.cancelled = True
+            if release is not None:
+                release()
             left = Path(tempfile.mkdtemp(prefix=ASIDE, dir=self.root))
             try:
                 (self.root / id).rename(left / id)
@@ -191,6 +199,11 @@ class Store:
             LOG.exception("components: install of %s failed", entry["id"])
         finally:
             _remove(staging)
+        with self._lock:
+            if job.cancelled:
+                if self._jobs.get(job.id) is job:
+                    del self._jobs[job.id]
+                return
         if reason is None:
             self._set(job, "done", fraction=1.0)
         else:
@@ -205,8 +218,12 @@ class Store:
         model = BaseModel(staging, manifest, opener=self._opener, free_space=lambda path: free(path) - entry["installed_bytes"])
         model.start()
         while (state := model.state()).name in ("downloading", "verifying"):
+            if job.cancelled:
+                model.cancel()
             self._set(job, state.name, fraction=state.fraction)
             time.sleep(POLL_S)
+        if job.cancelled:
+            return "cancelled"
         return _download_reason(state.reason) if state.name == "failed" else None
 
     def _place(self, job, entry, unpacked):
@@ -225,6 +242,8 @@ class Store:
         destination = self.root / id / version
         left = None
         with self._locked():
+            if job.cancelled:  # read under the lock remove() sets it in
+                return "cancelled"
             destination.parent.mkdir(exist_ok=True)
             if destination.exists():  # installed.json may name it: replaced only once the new copy is in place
                 left = Path(tempfile.mkdtemp(prefix=ASIDE, dir=self.root))

@@ -7,6 +7,7 @@ import shutil
 import tarfile
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest import mock
 
@@ -16,7 +17,9 @@ from components.index import Index
 from components import store as store_module
 from components.store import Job, Store
 from daemon.agentd_server import AgentdServer
+from mocap.installed import COMPONENT, Server as MocapServer
 import test_components_index as catalog
+from voice.providers.local_proc import READY, _Stopped
 
 HOOK, UI = "hook-token", "ui-token"
 HERE = catalog.HERE
@@ -108,6 +111,38 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(store.versions(), {"engine.gsv": "2.0.0"})
         self.assertEqual(store.installed()[0]["broken"], None)
 
+    def test_a_remove_during_an_update_download_keeps_it_removed(self):
+        store, _ = self.install(self.add(*archive(version="1.0.0")))
+        data, update = archive(version="2.0.0")
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        self.files[update["url"]] = data
+        store._opener = catalog.FakeOpener(self.files, held={update["url"]}, gate=gate)
+        self.assertTrue(store.install(update))
+        support.until(self, lambda: store.jobs()[0]["state"] == "downloading")
+        thread = store._jobs["engine.gsv"].thread
+        self.assertTrue(store.remove("engine.gsv"))
+        gate.set()
+        thread.join(5)
+        self.assertEqual(store.versions(), {})
+        self.assertFalse((self.root / "engine.gsv").exists())
+        self.assertEqual(store.jobs(), [])  # not listed as a failed install
+        _, job = self.install(update, store)  # a later install of it goes through
+        self.assertEqual((job["state"], store.versions()), ("done", {"engine.gsv": "2.0.0"}))
+
+    def test_a_remove_during_a_first_install_leaves_the_install_alone(self):
+        data, entry = archive()
+        gate = threading.Event()
+        self.addCleanup(gate.set)
+        self.files[entry["url"]] = data
+        store = self.store(held={entry["url"]}, gate=gate)
+        self.assertTrue(store.install(entry))
+        support.until(self, lambda: store.jobs()[0]["state"] == "downloading")
+        self.assertFalse(store.remove("engine.gsv"))  # not installed yet: nothing removed, nothing cancelled
+        gate.set()
+        support.until(self, lambda: store.jobs()[0]["state"] in ("done", "failed"))
+        self.assertEqual((store.jobs()[0]["state"], store.versions()), ("done", {"engine.gsv": "1.0.0"}))
+
     def test_a_failed_reinstall_of_the_same_version_keeps_the_old_copy(self):
         store, _ = self.install(self.add(*archive()))
         unpacked = self.root.parent / "unpacked"
@@ -174,6 +209,37 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual((code, body["store"]["installed"], body["available"][0]["installed_version"]), (200, [], None))
         self.assertEqual(self.request("POST", "/components/remove", {"id": "engine.gsv"}),
                          (404, {"error": "not_installed"}))
+
+    def test_removing_the_mocap_service_stops_it_for_good(self):
+        data, entry = archive(id=COMPONENT)
+        store = self.server.component_store = Store(self.root, opener=catalog.FakeOpener({entry["url"]: data}),
+                                                    free_space=PLENTY)
+        self.assertTrue(store.install(entry))
+        support.until(self, lambda: store.jobs()[0]["state"] == "done")
+        service = IdleMocap(self.root.parent / "mocap-run", lambda: store.payload(COMPONENT))
+        self.addCleanup(service.close)
+        self.server.mocap = SimpleNamespace(installed=service)
+        service.start()
+        support.until(self, lambda: service.status().state == "ready")
+        real_stop = service.stop
+
+        def stop_then_capture():
+            real_stop()
+            service.start()  # a capture that begins as the service has stopped
+        service.stop = stop_then_capture
+        code, body = self.request("POST", "/components/remove", {"id": COMPONENT})
+        self.assertEqual((code, body["store"]["installed"]), (200, []))
+        self.assertEqual(service.status().state, "stopped")
+        self.assertFalse((self.root / COMPONENT).exists())
+
+
+class IdleMocap(MocapServer):
+    """The installed mocap service with a run that only waits for its stop."""
+
+    def _run(self, stop, procs, ready_at):
+        self._set(state=READY, url="http://127.0.0.1:9")
+        stop.wait()
+        raise _Stopped
 
 
 if __name__ == "__main__":

@@ -35,9 +35,10 @@ def route(h, method, path):
         else:
             h.json(202, body(server))
         return True
+    release = None
     if payload["id"] == COMPONENT and server.mocap is not None and server.mocap.installed is not None:
-        server.mocap.installed.stop()  # it holds the files open
-    if not server.component_store.remove(payload["id"]):
+        release = server.mocap.installed.stop  # it holds the files open; once removed, nothing starts it again
+    if not server.component_store.remove(payload["id"], release):
         h.json(404, {"error": "not_installed"})
     else:
         h.json(200, body(server))
