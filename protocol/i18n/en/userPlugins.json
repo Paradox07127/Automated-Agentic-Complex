@@ -66,7 +66,9 @@
     "needSelection": "“{{name}}” needs selected text: select some, then open quick input",
     "failed": "Not sent: {{reason}}",
     "none": "No plug-in action is on",
-    "noMatch": "No plug-in action called “{{text}}”"
+    "noMatch": "No plug-in action called “{{text}}”",
+    "loading": "Loading plug-in actions…",
+    "readFailed": "Couldn't load plug-in actions: {{reason}}. Press ⏎ to try again, or esc to send it as a regular message."
   },
   "palette": {
     "detail": "Open {{name}} details",

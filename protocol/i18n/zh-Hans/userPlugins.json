@@ -66,7 +66,9 @@
     "needSelection": "「{{name}}」要先选中一段文字，再打开快速输入",
     "failed": "没发出去：{{reason}}",
     "none": "没有开着的插件动作",
-    "noMatch": "没有叫「{{text}}」的插件动作"
+    "noMatch": "没有叫「{{text}}」的插件动作",
+    "loading": "正在读取插件动作…",
+    "readFailed": "没能读取插件动作：{{reason}}。按 ⏎ 再试一次，或按 esc 把这句当普通消息发送"
   },
   "palette": {
     "detail": "打开「{{name}}」的详情",

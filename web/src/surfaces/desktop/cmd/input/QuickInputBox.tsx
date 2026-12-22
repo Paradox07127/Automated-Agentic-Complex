@@ -49,6 +49,8 @@ interface QuickInputBoxProps {
   onClose: () => void;
   /** 结束 in the 通讯窗's input row: the talk ends, and the next open is the capsule. */
   onEnd?: () => void;
+  /** 重启后台服务 runs: its key waits and says so. */
+  restarting?: boolean;
   onRestartBackend: () => void;
   onRecheck: () => void;
   onOpenChat: () => void;
@@ -62,6 +64,14 @@ const COMMIT_SLOP_MS = 50;
 const refusalText = (f: SayFailure): string =>
   f.detail ?? (f.code === 'plugin_off' ? i18next.t('surfaces:quickInput.pluginOff') : failureText({ status: f.status ?? 0, code: f.code }).text);
 
+/** What ⏎ sends for `text`: the text once something follows the instruction `prefix`, else `blank`; nothing while that is
+ *  empty or longer than agentd takes (its say_text counts the text without its surrounding whitespace). */
+export function sayText(text: string, prefix: string | undefined, blank: string | undefined): string | undefined {
+  const body = prefix && text.startsWith(prefix) ? text.slice(prefix.length) : text;
+  if ([...text.trim()].length > MAX_SAY) return undefined;
+  return body.trim() !== '' ? text.trim() : blank;
+}
+
 export function QuickInputBox(p: QuickInputBoxProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const onAttach = p.onAttach;
@@ -70,12 +80,10 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   const composing = useRef(false);
   const endedAt = useRef(-Infinity);
   const rows = Math.min(4, Math.max(1, p.text.split('\n').length));
-  const body = p.prefix && p.text.startsWith(p.prefix) ? p.text.slice(p.prefix.length) : p.text;
-  const said = body.trim() !== '' ? p.text.trim() : p.blank;
-  // agentd's say_text counts the text without its surrounding whitespace.
+  const said = sayText(p.text, p.prefix, p.blank);
   const tooLong = [...p.text.trim()].length > MAX_SAY;
   const send = () => {
-    if (said && !tooLong && !p.sending) p.onSend({ text: said, attachWindow: p.attach });
+    if (said && !p.sending) p.onSend({ text: said, attachWindow: p.attach });
   };
 
   useEffect(() => {
@@ -133,7 +141,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
           </>
         )
       }
-      send={comm ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || tooLong || p.sending, onSend: send }}
+      send={comm ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || p.sending, onSend: send }}
     />
   );
   return (
@@ -167,8 +175,8 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       {err && (
         <div className={styles.err} data-theme="dark">
           {err.reason === 'agentd' && (
-            <ErrBar message={t('agentd.notRunning')} detail={err.detail ?? t('quickInput.kept')}
-              actions={<Btn variant="ghost" size="sm" onClick={p.onRestartBackend}>{t('common:actions.restartBackgroundService')}</Btn>} />
+            <ErrBar message={t('agentd.notRunning')} detail={p.restarting ? t('quickInput.restarting') : (err.detail ?? t('quickInput.kept'))}
+              actions={<Btn variant="ghost" size="sm" disabled={p.restarting} onClick={p.onRestartBackend}>{t('common:actions.restartBackgroundService')}</Btn>} />
           )}
           {err.reason === 'kernel' && (
             <ErrBar tone="warning" message={t('agentd.kernelNotReady')} detail={err.detail ?? (err.code ? refusalText(err) : t('quickInput.kept'))}

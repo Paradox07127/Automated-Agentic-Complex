@@ -1,32 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type SayReplyTo, type SayRequest, type SayResult, type SaySurface } from '../../../../bridge';
-import { get, post, seg } from '../../../../bridge/agentd';
+import { AgentdCallError, get, post, seg } from '../../../../bridge/agentd';
 import type { WireRuntimePublic } from '../../../../domain';
 import { bridgeFailure, codeText, failureText } from '../../../../domain/errorText';
 import { lookTarget } from '../../../../shell/desktopOps';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
-import { pluginActions, usePluginTableOnce, type PluginAction } from '../../../../shell/pluginTable';
+import { pluginActions, usePluginTableRead, type PluginAction } from '../../../../shell/pluginTable';
 import { usePlugins } from '../../../../shell/plugins';
 import { FeatureIcon, PalList, PalRow } from '../../../../ui/game';
 import { usePresence } from '../../hooks/usePresence';
 import { fakeDemo, readPresence } from '../../tags/presence';
 import { Attached } from './Attached';
-import { QuickInputBox, type SayFailure } from './QuickInputBox';
+import { QuickInputBox, sayText, type SayFailure } from './QuickInputBox';
 import { dropSay, type Attachment } from './selection';
 import styles from './QuickInput.module.css';
 
 /** How long 「你：…」 stays before native is asked to close the panel. */
 const ECHO_MS = 2000;
+/** How long after a restart agentd may stay unreachable before the restart counts as failed. */
+const RESTART_WAIT_MS = 30_000;
 
 /** The unsent text, kept in the page while native closes and reopens the panel; only a sent line clears it. */
 let draft = '';
+/** The draft a line now going out was sent from: a box opened meanwhile does not offer it again. */
+let outgoing: string | null = null;
 
-/** Why no model can answer (`GET /character/runtime`'s chat route, the one `/say` uses, not ready), read at open and on recheck; null
- *  while one can or nothing was read. */
+/** Why no model can answer (`GET /character/runtime`'s chat route, the one `/say` uses, not ready), or why that could not be
+ *  read (`unread`), read at open and on recheck; null while one can or nothing was read. */
 function useNoModel() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
-  const [why, setWhy] = useState<{ reason: string; pluginOff?: boolean } | null>(null);
+  const [why, setWhy] = useState<{ reason: string; pluginOff?: boolean; unread?: boolean } | null>(null);
   const probe = (refresh: boolean) => {
     const demo = fakeDemo();
     const qs = [refresh ? 'refresh=1' : '', demo ? `demo=${demo}` : ''].filter(Boolean).join('&');
@@ -40,7 +44,8 @@ function useNoModel() {
       (e) => {
         if (bridgeFailure(e).code === 'plugin_off') return { reason: t('quickInput.pluginOff'), pluginOff: true };
         console.error('character runtime read failed', e);
-        return null;
+        const reason = e instanceof AgentdCallError ? failureText(e).text : failureText({ status: 0, ...bridgeFailure(e) }).text;
+        return { reason: t('quickInput.runtimeUnread', { reason }), unread: true };
       },
     );
   };
@@ -58,11 +63,12 @@ function useNoModel() {
   return { why, recheck };
 }
 
-/** A 「/」 line's actions: those whose name it starts with, with the words after the name as the typed text; else those whose
- *  name or plug-in holds what follows the 「/」. */
+/** A 「/」 line's actions: those whose name it starts with, the longest name first, with the words after the name as the typed
+ *  text; else those whose name or plug-in holds what follows the 「/」. */
 function slashed(actions: readonly PluginAction[], text: string): Array<{ action: PluginAction; typed: string }> {
   const body = text.slice(1);
   const named = actions.filter((a) => body === a.label || body.startsWith(`${a.label} `) || body.startsWith(`${a.label}\n`));
+  named.sort((a, b) => b.label.length - a.label.length);
   if (named.length) return named.map((action) => ({ action, typed: body.slice(action.label.length).trim() }));
   const q = body.trim().toLowerCase();
   return actions.filter((a) => a.label.toLowerCase().includes(q) || a.pluginName.toLowerCase().includes(q)).map((action) => ({ action, typed: '' }));
@@ -104,13 +110,15 @@ export interface QuickInputProps {
 export function QuickInput({ role, kind, prefill, voice, recording = false, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon']);
   const bridge = getBridge();
-  const [text, setText] = useState(initial?.text ?? prefill ?? draft);
+  const [text, setText] = useState(initial?.text ?? prefill ?? (draft === outgoing ? '' : draft));
   const [attach, setAttach] = useState(false);
   // A window toggled on before 屏幕识读 was turned off goes out no more.
   const attachOn = look && attach;
   const [error, setError] = useState<SayFailure | null>(initial?.error ?? null);
   const [sending, setSending] = useState(false);
   const [echo, setEcho] = useState<string | null>(null);
+  /** 重启后台服务: asked, or done and waiting for agentd to answer. */
+  const [restarting, setRestarting] = useState<'asked' | 'waiting' | null>(null);
   const [talking, setTalking] = useState(false);
   const talkingRef = useRef(false);
   talkingRef.current = talking;
@@ -129,7 +137,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   const offline = readPresence(usePresence()).offline;
   // 「/」: the actions of the user's plug-ins that are on (shell/pluginTable.ts, the list ⌘K shows too).
   const slash = text.startsWith('/');
-  const table = usePluginTableOnce(slash);
+  const { table, failed: tableFailed, retry: rereadTable } = usePluginTableRead(slash);
   const [folded, setFolded] = useState(false);
   const [pick, setPick] = useState(0);
   const [missing, setMissing] = useState<string | null>(null);
@@ -197,6 +205,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     const r = { ...sent, surface, ...(replyTo && { replyTo }) };
     last.current = r;
     const sentDraft = draft;
+    outgoing = sentDraft;
     setSending(true);
     let res: SayResult;
     try {
@@ -204,13 +213,14 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     } catch (e) {
       res = { ok: false, reason: 'rejected', detail: failureText({ status: 0, ...bridgeFailure(e) }).text };
     }
+    outgoing = null;
     inFlight.current = false;
     setSending(false);
     if (res.ok) {
-      // Retyped while it went out: the box now holds a newer line and attachment. Closed since: only the draft is left to clear.
-      if (draft !== sentDraft) return;
-      draft = '';
-      if (!mounted.current) return;
+      // Retyped while it went out: the box now holds a newer line and attachment. Closed or reopened since: the line still goes to the log.
+      const retyped = draft !== sentDraft;
+      if (!retyped) draft = '';
+      if (retyped || !mounted.current) return onSent?.(r.text);
       setError(null);
       onDrop?.();
       if (onSent) onSent(r.text);
@@ -250,7 +260,12 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
           ...(target && { look_window: target.window }),
         });
       } catch (e) {
-        failed = { ok: false, reason: 'rejected', detail: failureText({ status: 0, ...bridgeFailure(e) }).text };
+        const detail = !(e instanceof AgentdCallError)
+          ? failureText({ status: 0, ...bridgeFailure(e) }).text
+          : e.code === 'plugin_off'
+            ? t('quickInput.pluginOff')
+            : failureText(e).text;
+        failed = { ok: false, reason: 'rejected', detail };
       }
     }
     inFlight.current = false;
@@ -265,6 +280,18 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     else setEcho(said);
   };
 
+  const tableReason = tableFailed == null ? null : tableFailed instanceof AgentdCallError ? failureText(tableFailed).text : failureText({ status: 0, ...bridgeFailure(tableFailed) }).text;
+  // Until the list reads, ⏎ sends the 「/」 line nowhere: it is meant for an action, not for her.
+  const unread = slash && !table && !folded && {
+    node: <PalList label={t('userPlugins:group')} empty={tableReason == null ? t('userPlugins:quick.loading') : t('userPlugins:quick.readFailed', { reason: tableReason })} />,
+    onKey: (key: string) => {
+      if (key === 'Escape') setFolded(true);
+      else if (key === 'Enter') {
+        if (tableReason != null) rereadTable();
+      } else return false;
+      return true;
+    },
+  };
   const menu = matches && {
     node: (
       <PalList label={t('userPlugins:group')} empty={matches.length ? undefined : onActions.length ? t('userPlugins:quick.noMatch', { text: text.slice(1).trim() }) : t('userPlugins:quick.none')}>
@@ -296,23 +323,51 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     },
   };
 
-  const restartBackend = () =>
+  const restartBackend = () => {
+    if (restarting) return;
+    setRestarting('asked');
     void bridge.supervisor.restart('agentd').then(
-      () => setError(null),
-      (e: unknown) => setError({ ok: false, reason: 'agentd', detail: t('quickInput.restartFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) }),
+      () => setRestarting('waiting'),
+      (e: unknown) => {
+        setRestarting(null);
+        setError({ ok: false, reason: 'agentd', detail: t('quickInput.restartFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) });
+      },
     );
+  };
+  // Restarted: done once agentd answers again, failed if it still does not after RESTART_WAIT_MS.
+  useEffect(() => {
+    if (restarting !== 'waiting') return;
+    if (!offline) {
+      setRestarting(null);
+      setError(null);
+      return;
+    }
+    const timer = setTimeout(() => {
+      setRestarting(null);
+      setError({ ok: false, reason: 'agentd', detail: t('quickInput.restartFailed', { reason: t('quickInput.restartNoAnswer') }) });
+    }, RESTART_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [restarting, offline, t]);
   const settings = (target: NavTarget) => {
     bridge.window.openMain(navRoute(target));
     onClose(false);
   };
   const unlinked = offline
-    ? { state: 'unlinked' as const, title: t('agentd.noResponse'), reason: t('quickInput.notSentKept'), action: { label: t('common:actions.restartBackgroundService'), onClick: restartBackend } }
+    ? { state: 'unlinked' as const, title: t('agentd.noResponse'), reason: restarting ? t('quickInput.restarting') : t('quickInput.notSentKept'), action:{ label: t('common:actions.restartBackgroundService'), onClick: restartBackend } }
     : noModel != null
-      ? noModel.pluginOff
+      ? noModel.unread
+        ? { state: 'unlinked' as const, title: t('quickInput.runtimeUnreadTitle'), reason: noModel.reason, action: { label: t('common:actions.retry'), onClick: () => void recheckRuntime() } }
+        : noModel.pluginOff
         ? { state: 'off' as const, title: t('plugins:light_ai'), reason: noModel.reason, action: { label: t('common:actions.turnOnInSettings'), onClick: () => settings({ page: 'settings', group: 'perm', item: 'plugins.light_ai' }) } }
         : { state: 'unlinked' as const, title: t('quickInput.noModelTitle'), reason: noModel.reason, action: { label: t('common:actions.goToSettings'), onClick: () => settings({ page: 'settings', group: 'kernel', item: 'svc' }) } }
       : undefined;
 
+  const blank =
+    attachment?.kind === 'window'
+      ? t('appCommon:look.ask')
+      : attachment?.kind === 'scope' && (attachment.scopeId || attachment.items?.length)
+        ? t('quickInput.lookThese')
+        : undefined;
   if (echo != null)
     return (
       <p className={styles.echo} role="status" data-region="">
@@ -334,18 +389,12 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
         setFolded(false);
         setPick(0);
       }}
-      menu={menu || undefined}
+      menu={menu || unread || undefined}
       notice={missing}
       prefix={prefill}
       voice={voice ? { live: talking, onToggle: talk } : undefined}
       attachment={attachment && <Attached attachment={attachment} typed={text} sending={sending} onDrop={() => onDrop?.()} onSend={(r) => void send(r)} />}
-      blank={
-        attachment?.kind === 'window'
-          ? t('appCommon:look.ask')
-          : attachment?.kind === 'scope' && (attachment.scopeId || attachment.items?.length)
-            ? t('quickInput.lookThese')
-            : undefined
-      }
+      blank={blank}
       attach={attachOn}
       attachDisabled={attachment?.kind === 'window'}
       onAttach={look ? setAttach : undefined}
@@ -356,11 +405,16 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       onSend={(r) => void send(typed(r))}
       onClose={() => onClose(false)}
       onEnd={onEnd}
+      restarting={restarting != null}
       onRestartBackend={restartBackend}
       onRecheck={() => {
         const t = ++turn.current;
+        // As ⏎ would: a box left with nothing to say sends nothing.
+        const said = sayText(text, prefill, blank);
         void recheckRuntime().then(() => {
-          if (t === turn.current) void send(last.current ?? typed({ text: text.trim(), attachWindow: attachOn }));
+          if (t !== turn.current) return;
+          if (last.current) void send(last.current);
+          else if (said) void send(typed({ text: said, attachWindow: attachOn }));
         });
       }}
       onOpenChat={() => {

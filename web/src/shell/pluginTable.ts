@@ -1,6 +1,6 @@
 // GET /plugins: the built-ins with agentd's reading of each, then the user's own plug-ins (agent/agentd/api/plugins.py), and the
 // actions of the user's plug-ins as 快速输入's 「/」 list and ⌘K's 插件 group both offer them.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { get } from '../bridge/agentd';
 import i18next from '../i18n';
 import { prerequisiteReason } from './switches';
@@ -127,21 +127,37 @@ export function pluginActions(table: PluginTable | undefined): PluginAction[] {
   });
 }
 
-/** The table, read once from GET /plugins while `want` holds, for the desktop, which has no query cache; a failed read is
- *  tried again the next time `want` turns true. */
-export function usePluginTableOnce(want: boolean): PluginTable | undefined {
+/** The table, read once from GET /plugins while `want` holds, for the desktop, which has no query cache; `failed` is the
+ *  read's error until `retry`, or `want` turning true again, reads it again. */
+export function usePluginTableRead(want: boolean): { table: PluginTable | undefined; failed: unknown; retry: () => void } {
   const [table, setTable] = useState<PluginTable>();
-  const asked = useRef(false);
+  const [asked, setAsked] = useState(false);
+  const [failed, setFailed] = useState<unknown>(null);
   useEffect(() => {
-    if (!want || asked.current) return;
-    asked.current = true;
+    if (!want || asked) return;
+    setAsked(true);
     readPluginTable().then(setTable, (e: unknown) => {
-      asked.current = false;
       console.error('plugin table read failed', e);
+      setFailed(e);
     });
-  }, [want]);
-  return table;
+  }, [want, asked]);
+  // A failed read is tried again the next time `want` turns true.
+  useEffect(() => {
+    if (want || failed == null) return;
+    setFailed(null);
+    setAsked(false);
+  }, [want, failed]);
+  return {
+    table,
+    failed,
+    retry: () => {
+      setFailed(null);
+      setAsked(false);
+    },
+  };
 }
+
+export const usePluginTableOnce = (want: boolean): PluginTable | undefined => usePluginTableRead(want).table;
 
 /** The hint of the action a line ran, by its `<id>.<action>` (agentd's `turn_accepted` `plugin`). */
 export const actionHint = (table: PluginTable | undefined, ran: string): string | null =>

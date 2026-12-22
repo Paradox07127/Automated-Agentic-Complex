@@ -80,6 +80,21 @@ describe('window attachment', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
   });
 
+  it('a box reopened while its line goes out starts empty, and the line still reaches the log', async () => {
+    const { bridge } = withCommands();
+    let land: (r: { ok: true }) => void = () => {};
+    vi.spyOn(bridge.desktop, 'say').mockImplementation(() => new Promise((resolve) => (land = resolve)));
+    const sent = vi.fn();
+    const box = (key: number) => <QuickInput key={key} kind="capsule" role="她" autoFocus={false} look surface="quick_input" onClose={() => {}} onSent={sent} />;
+    const { rerender } = render(box(1));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '发出的' } });
+    await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
+    rerender(box(2));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '');
+    await flush(async () => land({ ok: true }));
+    expect(sent).toHaveBeenCalledWith('发出的');
+  });
+
   it('a line that returns after the box closed leaves the next opening empty', async () => {
     const { bridge } = withCommands();
     let land: (r: { ok: true }) => void = () => {};
@@ -129,6 +144,52 @@ describe('window attachment', () => {
       expect(say).toHaveBeenCalledTimes(2);
       expect(say.mock.calls[1]![0]).not.toHaveProperty('lookWindow');
     });
+
+    it('not at all when the box is empty and ✕ took off the window its blank line asked about', async () => {
+      const { bridge } = withCommands();
+      const say = vi.spyOn(bridge.desktop, 'say').mockResolvedValue({ ok: false, reason: 'kernel' });
+      const req = vi.spyOn(bridge.agentd, 'request');
+      render(<Box />);
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
+      await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
+      expect(say.mock.calls[0]![0]).toMatchObject({ text: '请查看当前窗口' });
+      fireEvent.click(screen.getByRole('button', { name: '不附带此窗口' }));
+      await recheck();
+      await waitFor(() => expect(req.mock.calls.some(([, p]) => p.includes('/character/runtime?refresh=1'))).toBe(true));
+      await flush(async () => {});
+      expect(say).toHaveBeenCalledTimes(1);
+    });
+  });
+});
+
+describe('QuickInput model check', () => {
+  it('says the model could not be checked when GET /character/runtime fails, and 重试 checks again', async () => {
+    const bridge = createFakeBridge({ surface: 'stack', still: true });
+    const request = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementationOnce(async () => ({ status: 500, body: { error: 'internal_error' }, error: { code: 'internal_error' } }) as never)
+      .mockImplementation((method, path, body) => request(method, path, body));
+    window.agenticComplex = bridge;
+    render(<QuickInput kind="capsule" role="她" autoFocus={false} look surface="quick_input" onClose={() => {}} />);
+    expect(await screen.findByText('未能检查模型状态')).toBeTruthy();
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '重试' })));
+    await waitFor(() => expect(screen.queryByText('未能检查模型状态')).toBeNull());
+  });
+});
+
+describe('QuickInput 重启后台服务', () => {
+  it('asks once while the restart runs, says so, and clears the error once agentd answers', async () => {
+    const bridge = createFakeBridge({ surface: 'stack', still: true });
+    window.agenticComplex = bridge;
+    let done: () => void = () => {};
+    const restart = vi.spyOn(bridge.supervisor, 'restart').mockImplementation(() => new Promise<void>((resolve) => (done = resolve)) as never);
+    render(<QuickInput kind="capsule" role="她" autoFocus={false} look initial={{ text: '你好', error: { ok: false, reason: 'agentd' } }} surface="quick_input" onClose={() => {}} />);
+    const button = () => screen.getByRole('button', { name: '重启后台服务' });
+    await flush(async () => fireEvent.click(button()));
+    expect(screen.getByText('正在重启后台服务…')).toBeTruthy();
+    await flush(async () => fireEvent.click(button()));
+    expect(restart).toHaveBeenCalledTimes(1);
+    await flush(async () => done());
+    expect(screen.queryByText('后台服务未运行')).toBeNull();
   });
 });
 

@@ -63,9 +63,16 @@ function useCapture(off: boolean) {
       .photo.capture()
       .then(
         (r) => setShot({ busy: false, file: r.file, error: null }),
-        (e: unknown) => setShot({ busy: false, file: null,
-          error: t('photo.failed', { reason: bridgeFailure(e).code === 'not_implemented' ? t('photo.unsupported') : t('photo.noResponse') }) }),
+        (e: unknown) => setShot({ busy: false, file: null, error: t('photo.failed', { reason: captureFailure(e) }) }),
       );
+  };
+  /** The renderer's refusal comes as the detail of a `failed` (renderer/link.ts capture). */
+  const captureFailure = (e: unknown): string => {
+    const f = bridgeFailure(e);
+    if (f.code === 'not_implemented' || f.detail === 'unsupported') return t('photo.unsupported');
+    if (f.detail === 'busy') return t('photo.busy');
+    if (f.detail === 'timeout') return t('photo.noResponse');
+    return failureText({ status: 0, ...f }).text;
   };
   return { shot, take, clear: () => setShot(NO_SHOT) };
 }
@@ -81,12 +88,23 @@ export function PhotoRoot() {
   const size = useOwnSize(bar);
   const [note, setNote] = useNote<'copied' | 'error'>('copied', COPIED_MS);
   const { shot, take, clear } = useCapture(!state?.capture);
+  /** Why 关闭 or Esc did not close the bar, in the result's place. */
+  const [closeFailed, setCloseFailed] = useState<string | null>(null);
+  const close = () => {
+    setCloseFailed(null);
+    void getBridge()
+      .photo.close()
+      .catch((e: unknown) => setCloseFailed(t('photo.closeFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text })));
+  };
+  const closeRef = useRef(close);
+  closeRef.current = close;
   // Each opening pushes a state and starts without a result.
   useEffect(
     () =>
       getBridge().photo.onState((s) => {
         setState(s);
         setNote(null);
+        setCloseFailed(null);
         clear();
       }),
     [],
@@ -96,7 +114,7 @@ export function PhotoRoot() {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
-      void getBridge().photo.close().catch((e: unknown) => console.error('photo: close failed', e));
+      closeRef.current();
     };
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
@@ -108,6 +126,7 @@ export function PhotoRoot() {
   const file = shot.file;
   const shoot = () => {
     setNote(null);
+    setCloseFailed(null);
     take();
   };
   const copy = () => {
@@ -130,7 +149,7 @@ export function PhotoRoot() {
       <section ref={bar} className={`${panel.panel} ${styles.bar}`} data-region aria-label={t('photo.title')} style={barPosition(state.anchor, size.w, size.h)}>
         <Shutter off={off} busy={shot.busy} onShoot={shoot} />
         <div className={styles.result} role="status">
-          {shot.busy ? (
+          {closeFailed ?? (shot.busy ? (
             t('photo.capturing')
           ) : file ? (
             <>
@@ -151,9 +170,9 @@ export function PhotoRoot() {
             </>
           ) : (
             (shot.error ?? (off ? t('shared.noCapture') : null))
-          )}
+          ))}
         </div>
-        <Btn size="sm" variant="secondary" kbd="esc" onClick={() => void getBridge().photo.close().catch((e: unknown) => console.error('photo: close failed', e))}>
+        <Btn size="sm" variant="secondary" kbd="esc" onClick={close}>
           {t('common:actions.close')}
         </Btn>
       </section>

@@ -153,7 +153,9 @@
     "revealFailed": "Couldn't reveal file: {{reason}}",
     "failed": "Couldn't take the photo: {{reason}}",
     "unsupported": "Not supported in this version",
-    "noResponse": "The Operator's display isn't responding",
+    "noResponse": "The Operator's display isn't responding. Try again later; if it still fails, restart the Operator process in Diagnostics.",
+    "busy": "The Operator is busy; try again in a moment",
+    "closeFailed": "Couldn't close the photo bar: {{reason}}. Try again.",
     "title": "Take Photo",
     "copy": "Copy",
     "reveal": "Show in Finder"
@@ -368,6 +370,8 @@
     "noModel": "Go to Settings › AI Engine to sign in or enter a model API key",
     "notSentKept": "Nothing was sent; your text is kept in the box",
     "noModelTitle": "No Model Set Up",
+    "runtimeUnreadTitle": "Couldn't Check the Model",
+    "runtimeUnread": "Reason: {{reason}}. You can still send; choose Retry to check again.",
     "youSaid": "You: ",
     "lookThese": "Please check these items",
     "tooLong": "Up to {{max}} characters. Send longer text from Chat.",
@@ -386,6 +390,8 @@
     "voiceFailed": "Voice input failed: {{reason}}",
     "micDenied": "No microphone permission. Turn it on in Settings › Privacy & Data › System Permissions.",
     "restartFailed": "Couldn't restart the background service: {{reason}}",
+    "restarting": "Restarting the background service…",
+    "restartNoAnswer": "it still can't be reached 30 seconds after the restart, for an unknown reason",
     "sendMessage": "Send Message",
     "say": {
       "remember": "Remember this: {{text}}",

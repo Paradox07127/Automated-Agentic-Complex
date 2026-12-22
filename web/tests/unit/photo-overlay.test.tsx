@@ -68,4 +68,26 @@ describe('PhotoRoot', () => {
     fireEvent.click(screen.getByRole('button', { name: '在 Finder 中显示' }));
     expect((await screen.findByRole('alert')).textContent).toBe('无法打开文件位置：文件已移动');
   });
+
+  it('says why a capture failed: busy, no answer in time, unsupported, or the shell’s own reason', async () => {
+    const v = mount({ capture: true });
+    const cases: Array<[unknown, string]> = [
+      [{ code: 'failed', detail: 'busy' }, '拍摄失败：角色正在忙，稍后再拍'],
+      [{ code: 'failed', detail: 'timeout' }, '拍摄失败：角色画面无响应，请稍后再拍；仍不行请在「诊断」里重启角色进程'],
+      [{ code: 'failed', detail: 'unsupported' }, '拍摄失败：当前版本暂不支持'],
+      [{ code: 'failed', detail: '拍照条已关闭' }, '拍摄失败：拍照条已关闭'],
+    ];
+    for (const [failure, says] of cases) {
+      v.calls.capture.mockRejectedValueOnce(failure);
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: '拍照' })));
+      expect(screen.getByRole('status').textContent).toBe(says);
+    }
+  });
+
+  it('says so in the result when 关闭 does not close the bar', async () => {
+    const v = mount({ capture: true });
+    v.calls.close.mockRejectedValueOnce({ code: 'failed', detail: '窗口已失效' });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /关闭/ })));
+    expect(screen.getByRole('status').textContent).toBe('未能关闭拍照条：窗口已失效。请再试一次');
+  });
 });

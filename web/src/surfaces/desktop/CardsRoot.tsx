@@ -93,7 +93,9 @@ function useTable() {
     setBusy('retry');
     void reread().finally(() => setBusy((b) => (b === 'retry' ? null : b)));
   };
-  return { game, read, failure, busy, press, shop, retry, leave: () => void run('leave', leaveGame) };
+  // A failed read leaves the table on screen out of date: its keys wait for one that succeeds.
+  const stale = !read || (failure != null && readFailed.current);
+  return { game, read, failure, stale, busy, press, shop, retry, leave: () => void run('leave', leaveGame) };
 }
 
 /** Her name, head and portrait from the character list, read again when the current character changes; this overlay gets no
@@ -169,7 +171,7 @@ function tableStyle(seat: CardsSeat | null, page: { width: number; height: numbe
 export function CardsRoot() {
   const { t } = useTranslation(['play', 'common']);
   const ref = useRef<HTMLDivElement>(null);
-  const { game, read, failure, busy, press, shop, retry, leave } = useTable();
+  const { game, read, failure, stale, busy, press, shop, retry, leave } = useTable();
   const [seat, setSeat] = useState<CardsSeat | null>(null);
   useEffect(() => getBridge().cards.onSeat(setSeat), []);
   const page = usePage();
@@ -178,7 +180,8 @@ export function CardsRoot() {
   const her = { name: found?.name ?? t('side.character'), head: found?.head };
   const name = her.name;
   const seats: Record<Who, Seat> = { user: { name: t('side.user') }, character: { name, head: found?.head, theme: found?.portrait } };
-  const left = useCountdown(wholeSeconds(game?.choice_left_s));
+  // agentd gives the user the whole choice time again at each step, often the same seconds as the table before.
+  const left = useCountdown(wholeSeconds(game?.choice_left_s), true, game);
   const shopLeft = useCountdown(wholeSeconds(game?.shop_left_s));
   const settleLeft = useCountdown(wholeSeconds(game?.settle_left_s));
   const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
@@ -221,7 +224,7 @@ export function CardsRoot() {
     <div ref={ref} className={styles.root} style={BACKDROP_STYLE} data-surface-root="cards" data-theme="dark" data-phase={v.phase} data-status={v.status}>
       {!shopping && !final && (
         <section className={styles.hud} aria-label={t('aria.table')} style={tableStyle(seat, page)} inert={covered || undefined}>
-          {read || !failure ? (
+          {!failure || !stale ? (
             // The main key first: it leads the tab order, as it did beside 停牌.
             <>
               {main && keyOf(main)}

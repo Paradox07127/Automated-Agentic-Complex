@@ -10472,7 +10472,9 @@ export interface Resources {
       "revealFailed": "无法打开文件位置：{{reason}}",
       "failed": "拍摄失败：{{reason}}",
       "unsupported": "当前版本暂不支持",
-      "noResponse": "角色画面无响应",
+      "noResponse": "角色画面无响应，请稍后再拍；仍不行请在「诊断」里重启角色进程",
+      "busy": "角色正在忙，稍后再拍",
+      "closeFailed": "未能关闭拍照条：{{reason}}。请再试一次",
       "title": "拍照",
       "copy": "复制",
       "reveal": "在 Finder 中显示"
@@ -10682,6 +10684,8 @@ export interface Resources {
       "noModel": "请前往「设置 › AI 引擎」登录账号或填写模型 API Key",
       "notSentKept": "当前内容尚未发送，已保留在输入框中",
       "noModelTitle": "未配置可用模型",
+      "runtimeUnreadTitle": "未能检查模型状态",
+      "runtimeUnread": "原因：{{reason}}。消息仍可发送；点「重试」可再检查一次",
       "youSaid": "你：",
       "lookThese": "请查看这些内容",
       "tooLong": "最多 {{max}} 字，长文请在对话页发送",
@@ -10699,6 +10703,8 @@ export interface Resources {
       "voiceFailed": "语音输入失败：{{reason}}",
       "micDenied": "缺少麦克风权限，请在「设置 › 隐私与数据 › 系统权限」开启",
       "restartFailed": "重启后台服务失败：{{reason}}",
+      "restarting": "正在重启后台服务…",
+      "restartNoAnswer": "重启 30 秒后仍连不上，原因未知",
       "sendMessage": "发送消息",
       "say": {
         "remember": "记住 {{text}}",
@@ -11842,7 +11848,9 @@ export interface Resources {
       "needSelection": "「{{name}}」要先选中一段文字，再打开快速输入",
       "failed": "没发出去：{{reason}}",
       "none": "没有开着的插件动作",
-      "noMatch": "没有叫「{{text}}」的插件动作"
+      "noMatch": "没有叫「{{text}}」的插件动作",
+      "loading": "正在读取插件动作…",
+      "readFailed": "没能读取插件动作：{{reason}}。按 ⏎ 再试一次，或按 esc 把这句当普通消息发送"
     },
     "palette": {
       "detail": "打开「{{name}}」的详情",

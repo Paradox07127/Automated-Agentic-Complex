@@ -5,7 +5,7 @@ import type { DesktopCommand } from '../../src/bridge/protocol';
 import i18n from '../../src/i18n';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsBody, STAGED_PLUGIN, USER_PLUGIN } from '../../src/mock/plugins';
-import type { MockRoute } from '../../src/mock/types';
+import type { MockResponse, MockRoute } from '../../src/mock/types';
 import type { UserPlugin } from '../../src/shell/pluginTable';
 import { QuickInput } from '../../src/surfaces/desktop/cmd/input/QuickInput';
 
@@ -26,24 +26,35 @@ const BOTH: UserPlugin = {
 
 const SELECTION: Extract<DesktopCommand, { kind: 'selection' }> = { kind: 'selection', text: '这个需求今天必须给我。', app: '备忘录', source: 'selection', truncated: false };
 
-/** `failing`: how many GET /plugins answer 503 before the table comes. */
-function mount(users: readonly UserPlugin[], attachment?: DesktopCommand, failing = 0) {
+/** 翻译 and 翻译 全文: one action's name is the other's first word. */
+const NESTED: UserPlugin = {
+  ...STAGED_PLUGIN, id: 'dave.translate', name: '翻译', on: true, state: 'usable',
+  actions: [{ id: 'short', title: '翻译', inputs: ['typed'] }, { id: 'full', title: '翻译 全文', inputs: ['typed'] }],
+};
+
+function mount(
+  users: readonly UserPlugin[],
+  attachment?: DesktopCommand,
+  /** `failing`: how many GET /plugins answer 503 before the table comes. */
+  over: { table?: MockRoute['handler']; action?: MockResponse; failing?: number } = {},
+) {
   const posted: Array<{ path: string; body: unknown }> = [];
   let reads = 0;
   const routes: MockRoute[] = [
-    { method: 'GET', path: '/plugins', handler: () => (++reads <= failing ? { status: 503, body: { detail: 'unavailable' } } : { status: 200, body: pluginsBody({ light_ai: true, screen_reading: true }, null, false, users) }) },
+    { method: 'GET', path: '/plugins', handler: over.table ?? (() => (++reads <= (over.failing ?? 0) ? { status: 503, body: { detail: 'unavailable' } } : { status: 200, body: pluginsBody({ light_ai: true, screen_reading: true }, null, false, users) })) },
     { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ path, body }) => {
       posted.push({ path, body });
-      return { status: 202, body: { line_id: 'l1', generation: 1, trace_id: 't1' } };
+      return over.action ?? { status: 202, body: { line_id: 'l1', generation: 1, trace_id: 't1' } };
     } },
   ];
   window.agenticComplex = createFakeBridge({ surface: 'stack', still: true, routes });
   const sent = vi.fn();
+  const say = vi.spyOn(window.agenticComplex.desktop, 'say');
   render(<QuickInput kind="capsule" role="她" autoFocus={false} look attachment={attachment as never} surface="quick_input" onClose={() => {}} onSent={sent} />);
   const box = screen.getByRole('textbox');
   const type = (text: string) => flush(async () => void fireEvent.change(box, { target: { value: text } }));
   const key = (k: string) => flush(async () => void fireEvent.keyDown(box, { key: k }));
-  return { posted, sent, type, key, reads: () => reads };
+  return { posted, sent, say, type, key, reads: () => reads };
 }
 
 const list = () => screen.findByRole('listbox', { name: '插件' });
@@ -136,6 +147,41 @@ describe('快速输入 「/」', () => {
     expect(q.sent).toHaveBeenCalledWith('/改一下 客气点');
   });
 
+  it('runs the action with the longest name the line starts with', async () => {
+    const q = mount([NESTED]);
+    await q.type('/翻译 全文 你好');
+    await list();
+    await q.key('Enter');
+    await waitFor(() => expect(q.posted).toEqual([{ path: '/plugins/dave.translate/actions/full', body: { typed: '你好' } }]));
+  });
+
+  it('sends nothing to her while the action list is still being read', async () => {
+    const q = mount([USER_PLUGIN], undefined, { table: () => new Promise(() => {}) });
+    await q.type('/翻一句话 hello');
+    expect(await screen.findByText('正在读取插件动作…')).toBeTruthy();
+    await q.key('Enter');
+    expect(q.say).not.toHaveBeenCalled();
+  });
+
+  it('says the action list did not read, sends nothing to her, and ⏎ reads it again', async () => {
+    let reads = 0;
+    const q = mount([USER_PLUGIN], undefined, { table: () => (++reads === 1 ? { status: 500, body: { error: 'internal_error' } } : { status: 200, body: pluginsBody({ light_ai: true }, null, false, [USER_PLUGIN]) }) });
+    await q.type('/翻一句话 hello');
+    expect(await screen.findByText(/^没能读取插件动作：.*按 ⏎ 再试一次/)).toBeTruthy();
+    await q.key('Enter');
+    expect(q.say).not.toHaveBeenCalled();
+    await waitFor(() => expect(reads).toBe(2));
+    expect(within(await list()).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('翻一句话')]);
+  });
+
+  it('says why agentd refused the action, with its own words for a plug-in turned off since', async () => {
+    const q = mount([USER_PLUGIN], undefined, { action: { status: 409, body: { error: 'plugin_off' } } });
+    await q.type('/翻一句话 hello');
+    await list();
+    await q.key('Enter');
+    expect(await screen.findByText('发送失败：所需功能已关闭，请在「功能」开启后重试')).toBeTruthy();
+  });
+
   it('↓ picks the next action and esc folds the list without closing the box', async () => {
     const q = mount([USER_PLUGIN]);
     await q.type('/');
@@ -151,10 +197,10 @@ describe('快速输入 「/」', () => {
 
   it('reads the plug-ins again at the next 「/」 after a read that failed', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const q = mount([USER_PLUGIN], undefined, 1);
+    const q = mount([USER_PLUGIN], undefined, { failing: 1 });
     await q.type('/');
     await waitFor(() => expect(q.reads()).toBe(1));
-    expect(screen.queryByRole('listbox', { name: '插件' })).toBeNull();
+    expect(await screen.findByText(/^没能读取插件动作：/)).toBeTruthy();
     await q.type('');
     await q.type('/');
     expect(within(await list()).getAllByRole('option').length).toBeGreaterThan(0);

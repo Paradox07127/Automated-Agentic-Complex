@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 import { isStill } from './still';
 
 /**
- * Seconds left, counting down once a second from `secondsLeft`; restarts when the input changes.
- * Null (no deadline) stays null. Hover never pauses it.
+ * Seconds left, counting down once a second from `secondsLeft`; restarts when the input changes, or `since` does (a new
+ * reading of the same deadline that may give the same seconds). Null (no deadline) stays null. Hover never pauses it.
  */
-export function useCountdown(secondsLeft: number | null, running = true): number | null {
-  const [base, setBase] = useState(secondsLeft);
+export function useCountdown(secondsLeft: number | null, running = true, since?: unknown): number | null {
+  const [base, setBase] = useState({ secondsLeft, since });
   const [left, setLeft] = useState(secondsLeft);
-  if (base !== secondsLeft) {
-    setBase(secondsLeft);
+  if (base.secondsLeft !== secondsLeft || base.since !== since) {
+    setBase({ secondsLeft, since });
     setLeft(secondsLeft);
   }
 
@@ -22,7 +22,7 @@ export function useCountdown(secondsLeft: number | null, running = true): number
       if (next === 0) clearInterval(timer);
     }, 1000);
     return () => clearInterval(timer);
-  }, [secondsLeft, running]);
+  }, [secondsLeft, running, since]);
 
   return left;
 }

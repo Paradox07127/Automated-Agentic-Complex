@@ -334,6 +334,37 @@ describe('CardsRoot HUD', () => {
     expect(container.textContent).not.toContain('无法读取牌桌状态');
   });
 
+  it('offers 重试 in place of the game keys when a read after the first one fails, and reads again with it', async () => {
+    const { feed, paths } = mount(game());
+    await settle();
+    agentdRequest().mockImplementationOnce(async () => READ_FAILED);
+    feed('blackjack');
+    await settle();
+    expect(keyNames()).toEqual(['重试', '离场']);
+    fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    await settle();
+    // The failed read went through the one-off answer, which keeps no path.
+    expect(paths).toEqual(['GET /play/blackjack', 'GET /play/blackjack']);
+    expect(keyNames()).toEqual(['抽牌', '停牌', '离场']);
+  });
+
+  it('counts the choice down from the start again at each new table, though agentd gives the same seconds', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      const { answer, feed } = mount(game({ choice_left_s: 20 }));
+      await act(async () => vi.advanceTimersByTimeAsync(30));
+      const shown = () => screen.getByRole('timer').textContent;
+      await act(async () => vi.advanceTimersByTimeAsync(12_000));
+      expect(shown()).toBe('8');
+      answer.table = game({ choice_left_s: 20, user: { hand: [card(9), card(4, 'hearts'), card(2)] } });
+      feed('blackjack');
+      await act(async () => vi.advanceTimersByTimeAsync(30));
+      expect(shown()).toBe('20');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('closes a seat\'s details when a choice arrives, so the choice and its countdown show', async () => {
     const { answer, feed } = mount(shopGame(), undefined, SEAT, FACES);
     await settle();
