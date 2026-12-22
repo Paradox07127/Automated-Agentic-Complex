@@ -588,7 +588,8 @@ class AttentionStore:
         active_ends = [end for _, end in active]
         totals = {}
         for a, b, data in spans:
-            if by == "domain" and self.blacklist.hides(data):
+            # The lists may have changed since the span was stored; <hidden> time stays under the app and title keys.
+            if data.get("app") != HIDDEN["app"] and self.blacklist.hides(data):
                 continue
             if by == "domain" and data.get("url_host") is None and data.get("bundle_id") in CHROMIUM:
                 parts = [(max(a, x), min(b, y), d.get("url_host")) for x, y, d in browser if min(b, y) > max(a, x)

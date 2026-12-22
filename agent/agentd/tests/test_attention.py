@@ -109,6 +109,19 @@ class AttentionTest(unittest.TestCase):
         self.assertEqual(self.items("domain"), {"github.com": 6.0})
         self.assertEqual(self.store.events("window")[1]["data"], {"app": "<hidden>"})
 
+    def test_app_and_title_summaries_leave_out_a_window_blacklisted_later(self):
+        notes = {"app": "Notes", "bundle_id": "com.apple.Notes", "pid": 12, "window_id": 4, "title": "清单"}
+        self.feed(T0, 5, SAFARI)
+        self.feed(T0 + 6, 4, CODE)
+        self.feed(T0 + 11, 3, notes)
+        self.assertEqual(set(self.items("app")), {"Safari", "Code", "Notes"})
+        self.store.blacklist.add("app_names", "Safari")
+        self.assertEqual(set(self.items("app")), {"Code", "Notes"})
+        self.assertEqual(set(self.items("title")), {"server.py", "清单"})
+        self.store.blacklist.add("title_patterns", r"server\.py")
+        self.assertEqual(set(self.items("app")), {"Notes"})
+        self.assertEqual(set(self.items("title")), {"清单"})
+
     def test_url_host_never_keeps_a_path(self):
         self.feed(T0, 3, {**SAFARI, "url_host": "github.com/me/secret"})
         self.assertIsNone(self.store.events("window")[0]["data"]["url_host"])

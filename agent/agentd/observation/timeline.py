@@ -9,7 +9,7 @@ from infra.store import open_derived
 from observation import now as now_rules
 from observation.blacklist import HIDDEN
 
-SCHEMA_VERSION = 1  # of the tables and of the stored now state (observation.now.EMPTY)
+SCHEMA_VERSION = 2  # of the tables, of the summaries' windows and of the stored now state (observation.now.EMPTY)
 SEGMENT_S = 600
 KEEP_S = 24 * 3600  # raw records
 # A row that holds what clear_trees and clear_typed_text clear.
@@ -18,6 +18,7 @@ SCREEN = ("tree_mode IS NOT NULL"
 TYPED = "text IS NOT NULL OR json_extract(target, '$.value') IS NOT NULL"
 COLUMNS = ("ts", "segment", "kind", "app", "bundle_id", "pid", "window_id", "window_title", "url_host", "target",
            "keys", "text", "tree_mode", "tree_text")
+WINDOW = ("app", "bundle_id", "url_host", "window_title")  # the columns of a row the blacklist judges
 
 
 class Timeline:
@@ -32,7 +33,8 @@ class Timeline:
         self.db.execute("CREATE INDEX IF NOT EXISTS timeline_segment_ts ON timeline (segment, ts)")
         self.db.execute("CREATE TABLE IF NOT EXISTS now (id INTEGER PRIMARY KEY CHECK (id = 1), state TEXT NOT NULL)")
         # rowid: the segment's start; screen, typed: 1 when the summary's input held SCREEN or TYPED rows, its own or
-        # those of the summaries before it; windows: the JSON [[app, bundle_id, url_host]] of those rows, likewise.
+        # those of the summaries before it; windows: the JSON [[app, bundle_id, url_host, window_title]] of those rows,
+        # likewise.
         # Summaries outlive the records; they go with the records they were made from, or with those windows.
         self.db.execute("CREATE VIRTUAL TABLE IF NOT EXISTS summaries USING fts5(text, screen UNINDEXED, typed UNINDEXED,"
                         " windows UNINDEXED, tokenize='unicode61')")
@@ -163,7 +165,7 @@ class Timeline:
             ids = {rowid for rowid, _ in gone}
             self._prune(lambda rowid, _: rowid in ids)
             made = [segment for segment, windows in self.db.execute("SELECT rowid, windows FROM summaries")
-                    if any(hides(_window(dict(zip(("app", "bundle_id", "url_host"), w)))) for w in json.loads(windows))]
+                    if any(hides(_window(dict(zip(WINDOW, w)))) for w in json.loads(windows))]
             if gone or made:
                 # Each later summary can carry earlier summaries forward through its context.
                 self._drop_summaries("rowid >= ?", (min([segment for _, segment in gone] + made),))
@@ -206,7 +208,7 @@ class Timeline:
                                             (segment,)).fetchone()
             before = self.db.execute("SELECT MAX(screen), MAX(typed) FROM summaries WHERE rowid < ? AND rowid >= ?",
                                      (segment, segment - 3600)).fetchone()
-            windows = {tuple(w) for w in self.db.execute("SELECT DISTINCT app, bundle_id, url_host FROM timeline"
+            windows = {tuple(w) for w in self.db.execute(f"SELECT DISTINCT {', '.join(WINDOW)} FROM timeline"
                                                          " WHERE segment = ?", (segment,))}
             # Only the summaries the model could read: a hidden one would hide every summary after it.
             for earlier, in self._shown(self.db.execute("SELECT windows, windows FROM summaries"
@@ -275,7 +277,7 @@ class Timeline:
         """Under the lock: the first limit of rows (..., windows), less windows, made from no window the lists hide;
         the lists may have changed since the summary was stored."""
         shown = (row[:-1] for row in rows
-                 if not any(self.blacklist.hides(_window(dict(zip(("app", "bundle_id", "url_host"), w))))
+                 if not any(self.blacklist.hides(_window(dict(zip(WINDOW, w))))
                             for w in json.loads(row[-1])))
         return list(itertools.islice(shown, limit))
 

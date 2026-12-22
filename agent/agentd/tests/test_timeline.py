@@ -11,8 +11,8 @@ import unittest
 import support
 from support import UI, deny_blacklist
 from observation.attention import AttentionStore  # noqa: E402
-from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
-from observation.timeline import SCHEMA_VERSION, Timeline  # noqa: E402
+from observation.blacklist import DEFAULTS, Blacklist, entry_hides  # noqa: E402
+from observation.timeline import KEEP_S, SCHEMA_VERSION, Timeline  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 
 T0 = 1_800_000_000.0  # a segment start
@@ -78,6 +78,30 @@ class TimelineTest(unittest.TestCase):
         self.addCleanup(timeline.close)
         self.assertEqual(timeline.ingest([row(T0 + 1), row(T0 + 2, app="Notes", bundle_id="com.apple.Notes")]), 1)
         self.assertEqual([r["app"] for r in timeline.records(int(T0))], ["Code"])
+
+    def summarize_then_expire(self):
+        """A summary of a "server.py" window and, more than an hour later, one of a "网银登录" window; their records
+        then expire, as records do a day on. Returns their segments."""
+        plain, bank = int(T0) - 7 * 600, int(T0)
+        self.timeline.ingest([row(plain + 1), row(bank + 1, window_title="网银登录")])
+        self.timeline.add_summary(plain, "codeMarker", self.timeline.revision)
+        self.timeline.add_summary(bank, "bankMarker", self.timeline.revision)
+        self.timeline.expire(self.now + KEEP_S)
+        self.assertEqual(self.timeline.segments(), [])
+        return plain, bank
+
+    def test_a_title_rule_added_later_drops_the_summaries_of_its_window(self):
+        plain, bank = self.summarize_then_expire()
+        self.timeline.blacklist.add("title_patterns", "网银")
+        self.assertEqual(self.timeline.delete_hidden(lambda w: entry_hides("title_patterns", "网银", w)), 0)
+        self.assertEqual(self.timeline.summarized(), {plain})
+
+    def test_a_title_rule_added_later_hides_the_summaries_of_its_window(self):
+        plain, bank = self.summarize_then_expire()
+        self.timeline.blacklist.add("title_patterns", "网银")
+        self.assertEqual(self.timeline.search_summaries("bankMarker"), [])
+        self.assertEqual(self.timeline.search_summaries("codeMarker"), [{"segment": plain, "text": "codeMarker"}])
+        self.assertEqual(self.timeline.summaries_in(plain, bank + 600), [{"segment": plain, "text": "codeMarker"}])
 
     def test_clear_typed_text_and_a_stale_generation_drop_the_text(self):
         generation = self.timeline.typed_generation
