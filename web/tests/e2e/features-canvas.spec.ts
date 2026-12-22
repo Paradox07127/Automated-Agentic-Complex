@@ -103,10 +103,10 @@ for (const lang of ['en', 'ja']) {
   });
 }
 
-test('a browser automation permission not yet asked reads as on the permissions page', async ({ page }) => {
+test('a browser automation permission not yet asked reads as optional, not as refused', async ({ page }) => {
   await page.goto('main.html#/features?plugins=all&still=1&lang=ja');
   await page.locator('[data-node="screen_awareness"]').click();
   const facts = page.locator('[data-guide="features-detail"] [data-stub="SideKV"][data-look="facts"]');
-  await expect(facts).toContainText('未確認');
+  await expect(facts).toContainText('オートメーション（ブラウザ） · 任意');
   await expect(facts).not.toContainText('未許可');
 });

@@ -152,7 +152,7 @@ class PlayRoutesTest(unittest.TestCase):
         self.server.user_title, self.server.character = lambda: "you", "her"
         self.server.card_table.bought("R35")
         self.assertIsNone(claimed[0].get("scripted"))  # no fixed words: the kernel writes it
-        self.assertEqual(next(p for p in plugins.PLUGINS if p["id"] == "card_game")["cost"], "model")
+        self.assertEqual(next(p for p in plugins.PLUGINS if p["id"] == "card_game")["cost"], "model_partial")
 
     def test_a_late_failed_open_of_a_replaced_game_leaves_the_new_one_in_place(self):
         support.enable_plugins(self, "card_game")
