@@ -3,6 +3,7 @@ from datetime import datetime
 import hashlib
 
 from character_agent.services.workspace import _validate_arguments
+from personal.commitments import occurrence
 from tool_gateway.registry import paged, tool
 
 
@@ -105,6 +106,8 @@ class ReminderTurn:
                         raise ValueError('reminder_time_or_trigger_required')
                     trigger = self._trigger(args['trigger'], args.get('repeat')) if 'trigger' in args else None
                     due = None if trigger else self._time(args['due_at'], store.clock())
+                    if args.get('repeat'):
+                        due = occurrence(due, args['repeat'], store.clock())
                     identity = [self.run_id, name, args['text'], due, args.get('repeat'), trigger]
                     key = hashlib.sha256(repr(identity).encode()).hexdigest()
                     item = store.add(args['text'], due, self.run_id, repeat=args.get('repeat'), trigger=trigger,
@@ -124,6 +127,10 @@ class ReminderTurn:
                         action = 'completed'
                     else:
                         due = self._time(args.get('due_at'), store.clock())
+                        current = store._get(ident)
+                        # A snooze is one occurrence and may land on any day; a reschedule moves the series.
+                        if args['action'] == 'reschedule' and current and current['repeat']:
+                            due = occurrence(due, current['repeat'], store.clock())
                         move = store.postpone if args['action'] == 'snooze' else store.snooze
                         item = move(ident, due, expected_revision=args['expected_revision'], request_key=key)
                         action = 'snoozed'

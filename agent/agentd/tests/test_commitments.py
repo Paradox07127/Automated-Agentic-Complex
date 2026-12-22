@@ -1,11 +1,15 @@
+from datetime import datetime
 from pathlib import Path
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from character_agent.services.reminders import ReminderTurn  # noqa: E402
 from personal.commitments import Commitments, parse_reminder  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
@@ -102,6 +106,18 @@ class CommitmentsTest(unittest.TestCase):
         done = self.commitments.fulfill(item["id"], None)
         self.assertEqual((done["state"], done["due_at"], done["revision"]),
                          ("armed", time.mktime((2026, 10, 26, 9, 0, 0, 0, 0, -1)), triggered["revision"] + 1))
+
+    def test_weekday_reminder_from_the_tool_starts_on_a_weekday(self):
+        self.now = local(24, 10)  # Saturday
+        server = SimpleNamespace(commitments=self.commitments, feed=Mock())
+        turn = ReminderTurn(SimpleNamespace(server=server), "run")
+        turn.open(lambda: True)
+        sunday = datetime.fromtimestamp(local(25, 9)).astimezone().isoformat()
+        made = turn.call("reminder_create", {"text": "打卡", "due_at": sunday, "repeat": "weekdays"})
+        self.assertEqual(made["reminder"]["due_at"], local(26, 9), made)
+        moved = turn.call("reminder_update", {"reminder_id": made["reminder"]["id"], "expected_revision": 1,
+                                              "action": "reschedule", "due_at": sunday})
+        self.assertEqual(moved["reminder"]["due_at"], local(26, 9), moved)
 
     def test_trigger_for_codex_ignores_claude_done(self):
         codex = self.commitments.add("提交", None, trigger={"kind": "session_done", "agent": "codex"})
