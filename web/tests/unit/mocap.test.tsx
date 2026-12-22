@@ -4,6 +4,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, MocapCaptureResult } from '../../src/bridge/protocol';
 import { MocapTry } from '../../src/pages/mmd/MocapTry';
 import { pluginsOn, pluginsReset } from './plugins';
+import { isDisabled } from './dom';
 import type { ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 let bridge: AgenticComplexBridge;
@@ -75,6 +76,24 @@ describe('视频动捕', () => {
     render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
     await screen.findByRole('button', { name: /前往连接/ });
     expect(document.querySelector('[data-mocap="off"]')!.textContent).toContain('尚未连接视频动捕服务');
+  });
+
+  it('says a set-up service it cannot reach on entering, with 前往连接, and greys 开始提取 with the reason before a video is run', async () => {
+    mocapService('url');
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) =>
+      path === '/mocap/health' ? ({ status: 200, body: { ok: false, configured: true, reason: 'unreachable' } } as never) : real(method, path, body),
+    );
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await waitFor(() => expect(document.querySelector('[data-mocap="unreachable"]')).not.toBeNull());
+    const box = document.querySelector<HTMLElement>('[data-mocap="unreachable"]')!;
+    expect(box.textContent).toContain('无法连通动捕服务');
+    expect(box.textContent).not.toContain('unreachable');
+    expect(within(box).getByRole('button', { name: /前往连接/ })).toBeTruthy();
+    await pickVideo('dance.mp4');
+    const start = screen.getByRole('button', { name: /开始提取/ });
+    expect(isDisabled(start)).toBe(true);
+    expect(start.getAttribute('title') ?? '').toContain('无法连通动捕服务');
   });
 
   it('points a refused screen capture to the system settings instead of showing the browser’s error', async () => {

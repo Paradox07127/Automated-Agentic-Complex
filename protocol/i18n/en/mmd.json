@@ -169,7 +169,8 @@
       "unsupported_video_format": "This video format isn’t supported. Use MP4, MOV, WebM, MKV or AVI",
       "invalid_video_size": "The video file is empty or larger than 256 MB",
       "no_mocap": "The background service hasn’t enabled video mocap",
-      "permission_denied": "No screen recording permission: allow this app to record the screen in the system settings’ privacy settings, then try again"
+      "permission_denied": "No screen recording permission: allow this app to record the screen in the system settings’ privacy settings, then try again",
+      "weights_missing": "The mocap service has no model weights"
     },
     "pickFailed": "Could not select the video file: {{reason}}",
     "playFailed": "Could not play the mocap clip: {{reason}}",
@@ -178,6 +179,7 @@
     "turnOn": "Turn On",
     "connect": "Connect",
     "noService": "No motion capture service is connected, so no motion can be taken from a video. Click Connect, then install the built-in component or connect a motion capture service you run",
+    "unreachableNow": "The mocap service can’t be used right now ({{reason}}), so nothing can be followed or extracted yet. Click Connect to check and test the service in Settings",
     "sourceHead": "Video Source",
     "source": "Source",
     "sourceDesc": "Follow a video playing on screen in real time, or extract motion from a local video file",

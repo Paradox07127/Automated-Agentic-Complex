@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionProgress, type MmdDetail, type MmdEntry, type PreviewControl, type PreviewPosition } from '../../bridge';
 import { GameSeg } from '../../ui/game';
-import type { TransportOp } from '../../features/character/Transport';
+import { PlayKey, type TransportOp } from '../../features/character/Transport';
 import styles from './Timeline.module.css';
 
 /** ← / → on the timeline. */
@@ -30,7 +30,7 @@ interface TimelineProps {
   onLoop: (loop: boolean) => void;
 }
 
-/** 时间线（.cr-tl）：舞名、时钟、一次 / 循环；身体、镜头切点、音乐三条轨和播放头。桌面在播这支舞时跟着桌面走（`data-source`），否则跟着页内预览走；拖动或 ← → 跳转，空格暂停和继续。 */
+/** 时间线（.cr-tl）：播放键、舞名、时钟、一次 / 循环；身体、镜头切点、音乐三条轨和播放头。桌面在播这支舞时跟着桌面走（`data-source`），否则跟着页内预览走；拖动或 ← → 跳转，播放键或空格暂停和继续。 */
 export function Timeline(p: TimelineProps) {
   const { t: tr } = useTranslation(['mmd', 'common', 'features']);
   const desk = p.desk;
@@ -94,6 +94,7 @@ export function Timeline(p: TimelineProps) {
   return (
     <section className={styles.tl} aria-label={tr('timeline.aria')} data-source={desk ? 'desktop' : 'preview'}>
       <div className={styles.ctl}>
+        <PlayKey paused={now?.paused ?? true} disabled={!now} title={now ? undefined : tr('timeline.notPlaying')} onToggle={toggle} />
         <b className={styles.name} title={p.entry.title}>
           {p.entry.title}
         </b>

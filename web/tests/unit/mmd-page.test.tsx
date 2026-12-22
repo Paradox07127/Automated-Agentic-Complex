@@ -227,6 +227,18 @@ describe('MMD stage preview', () => {
     await waitFor(() => expect(hide).toHaveBeenCalled());
   });
 
+  it('starts the paused stage preview from the timeline’s play key, as space does', async () => {
+    stage();
+    vi.spyOn(bridge.avatar.preview, 'onPosition').mockImplementation((cb) => {
+      queueMicrotask(() => cb({ action: 'mmd_a', t: 0, duration: 12.5, playing: false }));
+      return () => {};
+    });
+    const control = vi.spyOn(bridge.avatar.preview, 'control');
+    await mount();
+    await click(await within(timeline()).findByRole('button', { name: '继续' }));
+    expect(control).toHaveBeenCalledWith({ op: 'resume' });
+  });
+
   it('previews for the character on the desktop: after a switch to one without the dance, her idle', async () => {
     const show = stage();
     let push: (s: Awaited<ReturnType<AgenticComplexBridge['app']['runtime']>>) => void = () => {};

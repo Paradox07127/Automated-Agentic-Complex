@@ -44,12 +44,21 @@ export function useActionTransport(toast: Toast) {
   return { progress: progress && seek ? { ...progress, tS: Math.min(seek.at, progress.durationS) } : progress, control };
 }
 
-/** 桌面播放器的暂停 / 继续圆键。 */
-function PlayKey({ paused, onToggle }: { paused: boolean; onToggle: () => void }) {
+export interface PlayKeyProps {
+  paused: boolean;
+  onToggle: () => void;
+  /** Nothing plays: greyed, and `title` says why. */
+  disabled?: boolean;
+  /** The hover tip; absent, the key's own name. */
+  title?: string;
+}
+
+/** 暂停 / 继续圆键：桌面播放器和舞蹈时间线共用这一个。 */
+export function PlayKey({ paused, onToggle, disabled, title }: PlayKeyProps) {
   const { t } = useTranslation(['features', 'common']);
   const name = t(paused ? 'common:actions.continue' : 'common:actions.pause');
   return (
-    <button type="button" className={styles.key} aria-label={name} title={name} onClick={onToggle}>
+    <button type="button" className={styles.key} aria-label={name} title={title ?? name} disabled={disabled} onClick={onToggle}>
       {paused ? <Icon name="play" size={14} /> : <i className={styles.pause} aria-hidden="true" />}
     </button>
   );

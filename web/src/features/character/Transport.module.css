@@ -34,6 +34,11 @@
   outline-offset: 2px;
 }
 
+.key:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* Two upright bars. */
 .pause {
   width: 10px;

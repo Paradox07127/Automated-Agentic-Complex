@@ -15,6 +15,7 @@ import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
+import { testMocap } from '../settings/api';
 import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, SecHead, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar } from '../../ui/game';
@@ -63,12 +64,16 @@ const REASONS = [
   'invalid_video_size',
   'no_mocap',
   'permission_denied',
+  'weights_missing',
 ] as const;
 const known = (reason: string): reason is (typeof REASONS)[number] => (REASONS as readonly string[]).includes(reason);
 
 function mocapReason(reason: string): string {
   return known(reason) ? i18next.t(`mmd:mocap.reason.${reason}`) : i18next.t('mmd:mocap.reason.other');
 }
+
+/** Why the health check failed; one it has no words for reads as an unreachable service, not as a failed capture. */
+const unreachable = (reason: string) => mocapReason(known(reason) ? reason : 'unreachable');
 
 /** The engine a clip was made with, as 识别方式 names it; one it does not name reads as 自动. */
 const ENGINE_LABEL: Record<string, 'mocap.instant' | 'mocap.gpu'> = { instant: 'mocap.instant', gemx_fah: 'mocap.gpu' };
@@ -84,6 +89,8 @@ export function MocapTry(p: MocapTryProps) {
   const { t } = useTranslation(['mmd', 'common', 'features']);
   const [off, setOff] = useState<boolean | null>(null);
   const [unread, setUnread] = useState(false);
+  // Why the set-up service did not answer 设置 › 测试's call on entering; null while it did or is not asked yet.
+  const [down, setDown] = useState<string | null>(null);
   const [sourceMode, setSourceMode] = useState<SourceMode>('live');
   const [video, setVideo] = useState<PickedHandle | null>(null);
   const [engine, setEngine] = useState<MocapEngine>('auto');
@@ -143,14 +150,25 @@ export function MocapTry(p: MocapTryProps) {
     };
   }, []);
 
+  const checkService = () =>
+    void testMocap().then(
+      (r) => live.current && setDown(r.ok ? null : unreachable(r.reason ?? '')),
+      (e: unknown) => live.current && setDown(unreachable(codeOf(e))),
+    );
+
   const readServices = () => {
     setUnread(false);
+    setDown(null);
     getBridge()
       .services.read()
       // 应用内置 is there once it is installed.
       .then(({ mocap }) => (mocap.mode === 'app' ? get<WireComponents>('/components').then((b) => !b.store.installed.some((c) => c.id === MOCAP_SERVICE)) : mocap.mode === 'off'))
       .then(
-        (none) => live.current && setOff(none),
+        (none) => {
+          if (!live.current) return;
+          setOff(none);
+          if (!none) checkService();
+        },
         () => live.current && setUnread(true),
       );
   };
@@ -326,6 +344,7 @@ export function MocapTry(p: MocapTryProps) {
 
   const busy = now.phase === 'busy';
   const file = sourceMode === 'file';
+  const cut = pluginOff ? null : down;
   const row = (id: string, title: string, desc: string | undefined, control: ReactNode, children?: ReactNode) => (
     <SRow id={id} title={title} desc={desc} className={`${rowStyles.row} ${styles.row}`} control={control}>
       {children}
@@ -340,6 +359,14 @@ export function MocapTry(p: MocapTryProps) {
           <span>{pluginOff}</span>
           <Btn variant="primary" size="lg" go onClick={() => navigate(switchRoute('motion_capture'))}>
             {t('mocap.turnOn')}
+          </Btn>
+        </div>
+      )}
+      {cut && (
+        <div className={styles.turnOn} data-mocap="unreachable" role="status">
+          <span>{t('mocap.unreachableNow', { reason: cut })}</span>
+          <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_mocap' })}>
+            {t('mocap.connect')}
           </Btn>
         </div>
       )}
@@ -433,7 +460,7 @@ export function MocapTry(p: MocapTryProps) {
                 {t('mocap.stopLive')}
               </Btn>
             ) : (
-              <Btn variant={pluginOff ? 'secondary' : 'primary'} icon="bolt" loading={starting} disabled={pluginOff != null || livePose === false || loadingSources || !selectedSourceId} disabledReason={pluginOff ?? (livePose === false ? t('mocap.noLivePose') : loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
+              <Btn variant={pluginOff ? 'secondary' : 'primary'} icon="bolt" loading={starting} disabled={pluginOff != null || cut != null || livePose === false || loadingSources || !selectedSourceId} disabledReason={pluginOff ?? cut ?? (livePose === false ? t('mocap.noLivePose') : loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
                 {t('mocap.startLive')}
               </Btn>
             )}
@@ -475,7 +502,7 @@ export function MocapTry(p: MocapTryProps) {
             </div>
           ) : (
             <div className={styles.keys}>
-              <Btn variant="primary" disabled={pluginOff != null || !canCapture} disabledReason={pluginOff ?? t('mocap.pickFirst')} onClick={capture}>
+              <Btn variant="primary" disabled={pluginOff != null || cut != null || !canCapture} disabledReason={pluginOff ?? cut ?? t('mocap.pickFirst')} onClick={capture}>
                 {t('mocap.start')}
               </Btn>
             </div>
