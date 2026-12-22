@@ -228,7 +228,9 @@ def load_builtin_corpus(docs_dir=None):
             except OSError:
                 continue
             meta, body = _parse_frontmatter(raw)
-            doc_id = meta.get("id") or md_path.stem
+            # A page's English file carries the Chinese page's head: its id gets the ".en" a guide's English file has.
+            english = md_path.name.lower().endswith(".en.md")
+            doc_id = (meta.get("id") or md_path.name[:-6 if english else -3]) + (".en" if english else "")
             group = meta.get("group") or md_path.parent.name
             title = meta.get("title") or _extract_title(body, doc_id)
             entries.append({

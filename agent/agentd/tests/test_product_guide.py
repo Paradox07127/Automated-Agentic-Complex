@@ -78,6 +78,19 @@ class CodexSyncTests(unittest.TestCase):
             self.assertIn("breeze-voice", ids)
             self.assertIn("troubleshooting", ids)
 
+    def test_a_manual_pages_english_file_is_a_document_of_its_own(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manual = Path(tmp) / "manual" / "talk"
+            manual.mkdir(parents=True)
+            (manual.parent / "index.json").write_text('{"groups": [{"id": "talk", "label": "对话"}]}', encoding="utf-8")
+            (manual / "chat.md").write_text("---\nid: chat\ntitle: 对话\n---\n\n中文正文。", encoding="utf-8")
+            (manual / "chat.en.md").write_text("---\nid: chat\ntitle: Chat\n---\n\nEnglish body.", encoding="utf-8")
+            (manual / "voice.en.md").write_text("English only.", encoding="utf-8")
+            sync = CodexSync(tmp + "/state", docs_dir=tmp)
+            self.assertEqual(sorted((d["id"], d["title"]) for d in sync.all_docs()), [("chat", "对话"), ("chat.en", "Chat"), ("voice.en", "voice.en")])
+            self.assertEqual(read_doc(sync, "chat")["title"], "对话")
+            self.assertEqual(read_doc(sync, "chat.en")["title"], "Chat")
+
     def test_online_sync_cooldown_and_offline_fallback(self):
         with tempfile.TemporaryDirectory() as tmp:
             now = [1_750_000_000.0]
