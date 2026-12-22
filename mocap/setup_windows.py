@@ -54,6 +54,8 @@ def fetch_instant(root):
         next(part.iterdir()).rename(code)
         part.rmdir()
         archive.unlink()
+    elif not (code / 'instanthmr' / '__init__.py').is_file():
+        fail(f'{code} is not a complete InstantHMR checkout; rename or delete it and run this again')
     weights = root / 'weights'
     for name in ('instanthmr-medium-fit1.onnx', 'mhr-body.onnx'):
         fetch_hf(*INSTANTHMR_MODEL, name, weights / name)
@@ -70,10 +72,14 @@ def load_instant(python, root):
 
 def confirm(disk, needs, root, yes):
     """Lists what the setup does and needs, and ends it unless the user agrees; with yes (--yes) it does not ask."""
+    if root.is_dir() and any(root.iterdir()):
+        removal = 'it already holds files, so to remove the service delete only venv, InstantHMR and weights in it'
+    else:
+        removal = 'to remove the service, delete that folder'
     print(f"""This sets up the motion capture service.
 - It downloads packages and models (from the Python package index, GitHub, Hugging Face and Google) and takes about {disk} of disk.
 - It needs {needs}.
-- Everything goes into {root}; to remove the service, delete that folder.
+- Everything goes into {root}; {removal}.
 - Video is processed on this computer only.
 - The pose model (InstantHMR medium) is under the SAM License, for non-commercial use only.""", flush=True)
     if yes:

@@ -80,6 +80,29 @@ class SetupTests(unittest.TestCase):
                     setup_mac.main()
             self.assertEqual((self.downloads, self.steps, list(Path(folder).iterdir())), ([], [], []))
 
+    def test_an_incomplete_instanthmr_folder_is_named_instead_of_failing_later(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / 'InstantHMR').mkdir()
+            with self.assertRaises(SystemExit) as stop:
+                setup_windows.fetch_instant(root)
+            self.assertIn(str(root / 'InstantHMR'), str(stop.exception.code))
+            self.assertIn('rename or delete', str(stop.exception.code))
+            self.assertEqual(self.downloads, [])
+
+    def test_removal_advice_never_deletes_a_folder_that_already_held_files(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for setup_dir, deletes_folder in ((root / 'new', True), (root, True), (root, False)):
+                if not deletes_folder:
+                    (root / 'thesis.docx').touch()
+                with self.subTest(deletes_folder=deletes_folder), mock.patch('builtins.print') as shown:
+                    setup_windows.confirm('1 GB', 'a GPU', setup_dir, True)
+                    text = shown.call_args.args[0]
+                    self.assertEqual('delete that folder' in text, deletes_folder)
+                    if not deletes_folder:
+                        self.assertIn('venv, InstantHMR and weights', text)
+
 
 if __name__ == '__main__':
     unittest.main()
