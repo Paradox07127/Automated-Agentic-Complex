@@ -10,8 +10,10 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.memory_service import MemoryJournal
+from personal.episodes import Episodes
 from personal.memory import Memory
 from infra.store import open_store
+from support import add_episode
 
 
 class RoleMemoryTests(unittest.TestCase):
@@ -145,6 +147,28 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual(t.call('memory_propose', {**forget, 'expected_version': 2})['outcome'], 'forgotten')
         self.assertEqual(list(self.approve.call_args.args[1]['raw_input'].values()), ['报告先给详细证据'])
         self.assertEqual(self.approve.call_count, 9)
+        self.assertFalse(self.memory.active())
+
+    def test_forget_card_lists_every_fact_its_episode_takes_and_refuses_a_locked_one(self):
+        episodes = Episodes(self.db, lock=self.memory.lock, clock=lambda: self.now)
+        shared = f"episode:{add_episode(episodes, self.now - 1800, self.now - 1200, '写代码')}@2027-01-15"
+        kept = self.memory.add('我养了一只橘猫', 'confirmed_by_user', evidence=[shared])
+        target = self.memory.add('可能常在晚上写代码', 'inferred_hypothesis', evidence=[shared])
+        forget = {'operation': 'forget', 'fact_id': target, 'expected_version': 1}
+        self.memory.set_mark(kept, 'locked', True)
+        self.assertEqual(self.turn('忘掉晚上写代码那条', 'locked').call('memory_propose', forget)['error']['code'], 'memory_locked')
+        self.approve.assert_not_called()
+        self.memory.set_mark(kept, 'locked', False)
+        grown = lambda *a, **k: self.memory.add('周末去爬山', 'inferred_hypothesis', evidence=[shared]) and {}
+        self.approve.side_effect = grown
+        self.assertEqual(self.turn('忘掉晚上写代码那条', 'grown').call('memory_propose', forget)['error']['code'],
+                         'memory_version_changed')
+        self.assertEqual(list(self.approve.call_args.args[1]['raw_input'].values()), ['可能常在晚上写代码\n我养了一只橘猫'])
+        self.assertEqual(len(self.memory.active()), 3)
+        self.approve.side_effect = None
+        self.assertEqual(self.turn('忘掉晚上写代码那条', 'shown').call('memory_propose', forget)['outcome'], 'forgotten')
+        self.assertEqual(sorted(self.approve.call_args.args[1]['raw_input']['内容'].split('\n')),
+                         sorted(['可能常在晚上写代码', '我养了一只橘猫', '周末去爬山']))
         self.assertFalse(self.memory.active())
 
     def test_explicit_correct_applies_directly_while_explicit_forget_still_waits_for_card(self):

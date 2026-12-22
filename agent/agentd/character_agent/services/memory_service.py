@@ -294,7 +294,7 @@ class MemoryTurn:
                     db.execute("BEGIN IMMEDIATE")
                     db.execute("SAVEPOINT role_memory_change")
                     try:
-                        result = self._change(args, approved=card is not None)
+                        result = self._change(args, approved=card)
                         if not self._valid():
                             raise ValueError("memory_write_not_allowed")
                     except (ValueError, KeyError) as exc:
@@ -327,21 +327,28 @@ class MemoryTurn:
         return isinstance(quote, str) and len(quote.strip()) >= 2 and quote in self.text
 
     def _card(self, args):
-        """Under lock: what the approval card for a correct or forget shows (the fact's text, then the new text), or None
-        when none is due: another operation, explicit user-quoted correction, no approval service, or a call the store refuses anyway."""
+        """Under lock: what the approval card for a correct or forget shows (the fact's text, then the new text; for a forget,
+        the fact's text and, one per line, every fact its episodes take with it), or None when none is due: another operation,
+        explicit user-quoted correction, no approval service, or a call the store refuses anyway."""
         op = args.get('operation')
         if op not in ('correct', 'forget') or self.journal.interactions is None:
             return None
-        row = self.memory.db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
-                                     (args.get('fact_id'), self.character_id)).fetchone()
+        db = self.memory.db
+        row = db.execute("SELECT version,text FROM facts WHERE fact_id=? AND state='active' AND (owner IS NULL OR owner=?)",
+                         (args.get('fact_id'), self.character_id)).fetchone()
         if row is None or args.get('expected_version') != row[0] or self.memory._locked(args['fact_id']):
             return None
-        if op == 'correct' and self._is_explicit_change(args):
+        if op == 'correct':
+            return None if self._is_explicit_change(args) else (row[1], args.get('text', ''))
+        cascade = self.memory._cascade(args['fact_id'])
+        if any(self.memory._locked(ident) for ident in cascade):
             return None
-        return (row[1], args.get('text', '')) if op == 'correct' else (row[1],)
+        texts = [db.execute("SELECT text FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()[0]
+                 for ident in cascade]
+        return ('\n'.join([row[1], *texts]),)
 
-    def _change(self, args, approved=False):
-        """approved: the user allowed this correct or forget on its card."""
+    def _change(self, args, approved=None):
+        """approved: the card (of _card) the user allowed this correct or forget on."""
         allowed = {"operation", "text", "kind", "scope", "evidence_quote", "fact_id", "expected_version", "target_quote"}
         scope = args.get("scope", "shared")
         if set(args) - allowed or scope not in ("shared", "character"):
@@ -364,11 +371,11 @@ class MemoryTurn:
                 raise ValueError("unknown_fact")
             if isinstance(version, bool) or version != row[0]:
                 raise ValueError("memory_version_changed")
-            if self.memory._locked(ident):
+            if self.memory._locked(ident) or op == "forget" and any(map(self.memory._locked, self.memory._cascade(ident))):
                 raise ValueError("memory_locked")
             explicit_change = op == "correct" and self._is_explicit_change(args)
-            # No card was shown: the fact only now matches expected_version.
-            if self.journal.interactions is not None and not approved and not explicit_change:
+            # No card was shown: the fact only now matches expected_version; or the forget would now take other facts than it showed.
+            if self.journal.interactions is not None and not explicit_change and (not approved or op == "forget" and self._card(args) != approved):
                 raise ValueError("memory_version_changed")
             target = args.get("target_quote")
             if target is not None and (not isinstance(target, str) or len(target) > 2000):
