@@ -17,4 +17,9 @@ describe.each(UI_LANGUAGES)('settings text in %s', (lng) => {
     }
     for (const id of ['acpLauncher', 'piProvider']) expect(unresolved(labelOf(id)), id).toBe(false);
   });
+
+  it('names each plug-in switch row as its feature card does', async () => {
+    await i18next.changeLanguage(lng);
+    for (const r of REGISTRY.filter((r) => r.id.startsWith('plugins.'))) expect(labelOf(r.id), r.id).toBe(i18next.t(`plugins:${r.id.slice('plugins.'.length)}` as 'plugins:voice'));
+  });
 });

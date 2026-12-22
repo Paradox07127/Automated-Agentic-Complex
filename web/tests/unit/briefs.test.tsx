@@ -105,7 +105,7 @@ describe('settings › 观察 › 每日简报', () => {
         <ActGroup />
       </SettingsHost>,
     );
-    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报功能' })));
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报' })));
     expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([]);
     // The backend comes up running the plug-in and answers the read.
     await act(async () => up());
@@ -122,8 +122,8 @@ describe('settings › 观察 › 每日简报', () => {
       </SettingsHost>,
     );
     await screen.findByRole('switch', { name: '启用每周简报' });
-    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报功能' })));
-    await waitFor(() => expect(screen.getByTestId('toast').textContent).toMatch(/^未能保存「每日简报功能」/));
+    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报' })));
+    await waitFor(() => expect(screen.getByTestId('toast').textContent).toMatch(/^未能保存「每日简报」/));
   });
 });
 

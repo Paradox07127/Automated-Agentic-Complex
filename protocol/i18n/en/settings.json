@@ -262,8 +262,6 @@
     "configUnreadable": "Can’t read config.json",
     "attention": {
       "voice": "Voice synthesis not connected",
-      "perm": "{{perm}} not granted",
-      "engine": "AI Engine not ready",
       "group": "Settings need attention ({{list}})"
     },
     "agentdRo": "The background service isn’t running, so this group is read-only for now",
@@ -375,7 +373,6 @@
     "resetDone": "This page’s defaults are restored"
   },
   "bandRow": {
-    "missingPerm": "{{perm}} is off; go to System Permissions",
     "unread": "Settings not read yet",
     "fold": "Turn on to set: {{rows}}"
   },
@@ -394,7 +391,8 @@
       },
       "bundle_ids": {
         "label": "App ID",
-        "hint": "e.g. com.tencent.xinWeChat"
+        "hint": "e.g. com.tencent.xinWeChat",
+        "hintWindows": "The program's file name, e.g. wechat.exe"
       },
       "domains": {
         "label": "Website",
@@ -467,8 +465,6 @@
     "goRow": "Go to this setting",
     "withDetail": "{{label}} ({{detail}})",
     "unread": "Not Read",
-    "none": "None",
-    "mask": "Redaction {{state}}",
     "off": "Off",
     "shots": "Today’s shots ›",
     "chat": "Chat (voice and text; recent chats also go out when memories are sorted)",
@@ -583,9 +579,6 @@
     "notifications": "Notification Permission",
     "out": "Where Data Goes",
     "hooks": "Claude Code Desktop Approvals",
-    "plugins": {
-      "daily_brief": "Daily Report Feature"
-    },
     "brief_weekly": "Enable Weekly Report",
     "briefHour": "Report Time",
     "exclude": "Exclude List & Allow List",
@@ -643,8 +636,6 @@
     "dev": "Developer Mode",
     "agentd": "Background Service",
     "devparams": "Launch Parameters",
-    "pause": "Pause Observation for 1 Hour",
-    "dnd_quiet": "Do Not Disturb (30 Min / 1 Hour / Until Tomorrow / In Meetings)",
     "about-you": "Name, Birthday and Other Basics",
     "wintext": "Read Window Text"
   },
@@ -664,7 +655,7 @@
       "screen_awareness": "observe screen activity attention window text timeline browser",
       "screen_reading": "read screenshot clipboard selected text",
       "screen_live": "live watch screen window mark voice OpenAI API Key Realtime collaboration",
-      "coding_sessions": "Claude Code Codex session log approval Claude Code Codex session log tool input output result",
+      "coding_sessions": "Claude Code Codex session log approval tool input output result",
       "daily_brief": "report today weekly report work record report daily report",
       "light_ai": "chat talk light AI memory proactive model account"
     },
@@ -755,7 +746,6 @@
     "motionToken": "Kimodo motion token",
     "svc_mocap": "video motion capture URL ssh tunnel local command start script log built in install download remove",
     "mocapToken": "video motion capture token",
-    "proxy": "proxy HTTP_PROXY HTTPS_PROXY proxy server network",
     "svc_llm": "Ollama vLLM compatible API openai model service URL ssh tunnel local command start script log key",
     "svc_llm_presets": "Ollama LM Studio local model this computer preset fill in no key compatible API",
     "hk_ptt": "voice shortcut",
@@ -786,14 +776,10 @@
     "dev": "diagnostics debug developer",
     "agentd": "agentd restart",
     "devparams": "agentd_port config file developer parameters",
-    "pause": "pause observation screenshot",
-    "dnd_quiet": "do not disturb meeting screen sharing quiet mute",
     "beh": {
       "stay": "behavior stay in place idle free roam",
       "framing": "graphics camera upper body fixed bust full body framing view",
-      "range": "behavior",
       "sit": "behavior window sit perch window top",
-      "depth": "window cover depth peek",
       "push": "behavior window push drag",
       "lean": "behavior window edge lean hold edge",
       "inertia": "drag slide inertia",
@@ -850,7 +836,7 @@
       "scale": "Desktop Render Scale GPU Retina",
       "detail": "Model Triangles LOD",
       "texLimit": "Texture Resolution GPU",
-      "bloom": "Bloom Bloom",
+      "bloom": "Bloom",
       "particles": "Character Particles VFX",
       "selfShadow": "Self Shadows",
       "lights": "Extra Lights"
@@ -936,7 +922,7 @@
     },
     "screen_awareness": {
       "desc": "Quietly tracks your active window and work for proactive chats, Recap, and Daily Report; pause anytime from the right-click wheel.",
-      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. Needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time. Takes effect after the background service restarts."
+      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. On macOS, needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time. Takes effect after the background service restarts."
     },
     "screen_reading": {
       "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
@@ -952,7 +938,7 @@
     },
     "computer_use": {
       "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in any window not on the exclude list.",
-      "tip": "Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the chat model; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once."
+      "tip": "On macOS, Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the chat model; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once."
     },
     "personal_agent": {
       "desc": "Ask in Chat or create jobs on Tasks to have the Operator run longer work in the background or on a schedule.",
@@ -971,8 +957,8 @@
       "tip": "Reads only the dance, music and camera files you import, on this computer: no model calls, nothing is sent out, and no system permission is needed. Turning it off stops a dance that is playing; your dance library stays."
     },
     "card_game": {
-      "desc": "Once on, pick Play › Cards from the right-click wheel to open the table and play twenty-one with the character.",
-      "tip": "Game rules run locally with no model account needed, and board state is never sent out; if a model is set up, the character may use it for a short remark when buying certain shop blessings (billed by model usage). Turning it off ends the current game. Takes effect after the background service restarts."
+      "desc": "Once on, pick Play › Cards from the right-click wheel to open the table and play twenty-one with the Operator.",
+      "tip": "Game rules run locally with no model account needed, and board state is never sent out; if a model is set up, the Operator may use it for a short remark when buying certain shop blessings (billed by model usage). Turning it off ends the current game. Takes effect after the background service restarts."
     },
     "screen_live": {
       "desc": "Start from Play › Collaborate on the right-click wheel to ask the Operator to explain, guide, or act live.",
@@ -980,7 +966,7 @@
     },
     "motion_capture": {
       "desc": "Import a video in Operator › Dance › Video Motion Capture or from the right-click wheel to apply its body, hand, and face motion.",
-      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (CoreML) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
+      "tip": "Reads body pose, 3D fingers and facial gaze from a video and, after anime-style retargeting, drives the current Operator directly. The motion capture service is called only when you extract a video or start a live follow. A live follow reads the window or screen you pick, excluded apps and private windows included; with a remote service, those pictures go to that computer. In Features › Video Motion Capture, connect a fast local (on Windows, needs an NVIDIA graphics card) or a remote high-precision GPU motion capture service. Takes effect after the background service restarts."
     },
     "harness_bridge": {
       "desc": "Switch in Settings › AI Engine to run chats and tasks with Claude Code, Codex, or an ACP agent installed on this computer.",
@@ -1261,8 +1247,8 @@
       "records": "{{name}} records",
       "go": "Set in Features",
       "desc": "These {{name}} settings are in its details on Features",
-      "excludeDesc": "Choose the apps and sites she skips, or the only ones she watches",
-      "recordsDesc": "Clear what she observed recently, or her whole activity record"
+      "excludeDesc": "Choose the apps and sites the Operator skips, or the only ones the Operator watches",
+      "recordsDesc": "Clear the recent observation records, or the whole activity record"
     },
     "tagState": {
       "lit": "On",
@@ -1295,7 +1281,7 @@
     "listDesc": {
       "light_ai": "The Operator talks with you, remembers what you say and speaks up when it fits.",
       "voice": "The Operator speaks replies aloud; hold a hot key to talk to the Operator.",
-      "screen_awareness": "The Operator knows which window you use and for what, to speak up and write the daily brief.",
+      "screen_awareness": "The Operator knows which window you use and for what, to speak up and write the Daily Report.",
       "screen_reading": "Press a hot key and the Operator reads the front window once and answers; selected text and the clipboard work too.",
       "coding_sessions": "The Operator reads the Claude Code and Codex sessions on this computer and keeps track of them for you.",
       "daily_brief": "The Operator writes a report of each day and week, with a tally of what it did itself.",

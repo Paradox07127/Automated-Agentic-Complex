@@ -1,4 +1,5 @@
 // Key and file-manager wording on the shell's platform: the macOS text is the source, Windows gets its own words.
+import type { BlacklistField } from '../domain/wire';
 import i18next from '../i18n';
 import type { AgenticComplexBridge } from './protocol';
 
@@ -148,6 +149,11 @@ export function mocapNeedsText(platform: ShellPlatform = shellPlatform()): strin
 /** 屏幕识读's refusal of a browser window whose private state is unknown: macOS needs Automation, Windows checks only Chrome and Edge. */
 export function browserUnknownText(platform: ShellPlatform = shellPlatform()): string {
   return i18next.t(platform === 'windows' ? 'appCommon:look.browserUnknownWindows' : 'appCommon:look.browserUnknown');
+}
+
+/** The exclusion and allow lists' example for a type: 应用 ID is a bundle id on macOS, the program's file name on Windows. */
+export function listHintText(field: BlacklistField, platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' && field === 'bundle_ids' ? 'settings:lists.field.bundle_ids.hintWindows' : `settings:lists.field.${field}.hint`);
 }
 
 /** A settings row's Windows wording, on the Windows shell only; undefined elsewhere. */

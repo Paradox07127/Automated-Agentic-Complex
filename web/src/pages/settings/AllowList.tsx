@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { listHintText } from '../../bridge/platformText';
 import type { AllowField } from '../../domain/wire';
 import { Btn, Field, Select } from '../../ui';
 import { addAllow, failure, removeAllow } from './api';
@@ -46,7 +47,7 @@ export function AllowList({ right }: { right: ReactNode }) {
         <Select label={t('allow.type')} value={field} width={120} options={FIELD.map((f) => ({ value: f, label: t(`lists.field.${f}.label`) }))} disabled={ro} onChange={(v) => setField(v as AllowField)} />
         <Field
           label={t('allow.value')}
-          placeholder={t(`lists.field.${field}.hint`)}
+          placeholder={listHintText(field)}
           value={value}
           disabled={ro}
           onChange={setValue}

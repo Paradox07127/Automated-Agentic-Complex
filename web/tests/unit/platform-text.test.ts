@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keyText, shortDir } from '../../src/bridge/platformText';
+import { keyText, listHintText, shortDir } from '../../src/bridge/platformText';
 import { helperLacks, rowShown } from '../../src/pages/settings/registry';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { PluginState } from '../../src/shell/plugins';
@@ -16,6 +16,12 @@ describe('platform wording', () => {
     expect(keyText('搜索设置… ⌘F', 'windows')).toBe('搜索设置… Ctrl+F');
     expect(keyText('输入消息，⌘↩ 发送给 X', 'windows')).toBe('输入消息，Ctrl+↩ 发送给 X');
     expect(keyText('⇧⌘K', 'windows')).toBe('Shift+Ctrl+K');
+  });
+
+  it('gives the exclusion lists an exe name as the App ID example on Windows and a bundle id on macOS', () => {
+    expect(listHintText('bundle_ids', 'windows')).toMatch(/\b\w+\.exe\b/);
+    expect(listHintText('bundle_ids', 'mac')).toContain('com.tencent.xinWeChat');
+    expect(listHintText('domains', 'windows')).toBe(listHintText('domains', 'mac'));
   });
 });
 

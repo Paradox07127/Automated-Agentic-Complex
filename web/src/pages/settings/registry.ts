@@ -139,7 +139,7 @@ const RAW: Raw[] = [
   ['shot', 'perm', 'sense', 'settingsItems:items.share_screenshots'],
   ['plugins.coding_sessions', 'perm', 'sense', 'plugins:coding_sessions'],
   ['hooks', 'perm', 'sense'],
-  ['plugins.daily_brief', 'perm', 'sense'],
+  ['plugins.daily_brief', 'perm', 'sense', 'plugins:daily_brief'],
   ['brief_weekly', 'perm', 'sense'],
   ['briefHour', 'perm', 'sense'],
   ['keys', 'privacy', 'masking', 'settingsItems:items.sense_input_counts'],
