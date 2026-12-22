@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Icon, type IconName } from '../../../ui/Icon';
+import { TimerLine } from './TimerLine';
 import type { CollapseTimer } from './useCollapse';
 import styles from './HeadBubble.module.css';
 
@@ -121,16 +122,7 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
           <i />
         </span>
       ) : (
-        timer && (
-          <span
-            key={timer.key}
-            className={styles.timer}
-            data-bubble-timer=""
-            data-paused={timer.paused ? '' : undefined}
-            aria-hidden="true"
-            style={{ '--timer-ms': `${timer.ms}ms`, '--timer-from': String(timer.total > 0 ? timer.ms / timer.total : 1) } as CSSProperties}
-          />
-        )
+        timer && <TimerLine key={timer.key} timer={timer} className={styles.timer} />
       )}
       {close && <div className={styles.close} style={{ top: X_AT, right: X_AT }}>{close}</div>}
       {/* Shown, the row with its gap to the card is one region, so the pointer crosses into it without leaving the panel. */}

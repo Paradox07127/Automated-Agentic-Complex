@@ -90,7 +90,7 @@ const smooth = (lo: number, hi: number, v: number) => {
  *  pen. The curve the SVG brush's mask follows. */
 const ease = (t: number, pen: boolean) => (pen ? t : t * (0.38 + 0.62 * t * (3 - 2 * t)));
 
-function normals(line: Point[]): Point[] {
+export function normals(line: Point[]): Point[] {
   return line.map((_, i) => {
     const a = line[Math.max(0, i - 1)]!, b = line[Math.min(line.length - 1, i + 1)]!;
     const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;

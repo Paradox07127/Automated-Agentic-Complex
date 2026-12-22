@@ -1,6 +1,7 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { NavTarget } from '../../../shell/nav';
 import { Speech } from '../bubble/Speech';
+import { TimerLine } from '../bubble/TimerLine';
 import type { CollapseTimer } from '../bubble/useCollapse';
 import type { Bar } from './commReducer';
 import styles from './Subtitle.module.css';
@@ -63,16 +64,7 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, acts, close, timer
             <i />
           </span>
         ) : (
-          timer && (
-            <span
-              key={timer.key}
-              className={styles.timer}
-              data-bubble-timer=""
-              data-paused={timer.paused ? '' : undefined}
-              aria-hidden="true"
-              style={{ '--timer-ms': `${timer.ms}ms`, '--timer-from': String(timer.total > 0 ? timer.ms / timer.total : 1) } as CSSProperties}
-            />
-          )
+          timer && <TimerLine key={timer.key} timer={timer} className={styles.timer} />
         )}
         {close && <div className={styles.close}>{close}</div>}
       </div>

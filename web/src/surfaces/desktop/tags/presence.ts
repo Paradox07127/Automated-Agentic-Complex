@@ -2,7 +2,6 @@
 import { sessionName } from '../../../domain';
 import i18next from '../../../i18n';
 import type { MoodKey } from '../../../ui/game/MoodMark';
-import { presenceSessions } from '../../stack/sessions';
 import type { Bar } from '../comm/commReducer';
 import type { Ritual } from './useRitual';
 import { pageQuery } from '../../../ui/pageQuery';
@@ -55,6 +54,8 @@ interface PresenceSession {
   status: string;
   /** Waits for a permission answer in its own app, which Agentic Complex cannot give. */
   ownApp: boolean;
+  /** Epoch ms. */
+  updatedAt: number;
 }
 
 /** Her latest thought (thoughts.py `latest`); `offer` is her question, `reply` the user's acceptance. */
@@ -152,7 +153,7 @@ export function readPresence(raw: unknown): PresenceView {
     sessions: sessions.flatMap((s) => {
       const row = asObject(s);
       const id = nonEmptyString(row?.id);
-      return id ? [{ id, title: nonEmptyString(row?.title) ?? sessionName(), state: nonEmptyString(row?.state) ?? 'idle', status: nonEmptyString(row?.status) ?? 'running', ownApp: row?.own_app === true }] : [];
+      return id ? [{ id, title: nonEmptyString(row?.title) ?? sessionName(), state: nonEmptyString(row?.state) ?? 'idle', status: nonEmptyString(row?.status) ?? 'running', ownApp: row?.own_app === true, updatedAt: typeof row?.updated_at === 'number' ? row.updated_at * 1000 : 0 }] : [];
     }),
     moreSessions: Math.max(0, finiteNumber(p?.additional_sessions) ?? 0),
     ritual: ritualKind ? { kind: ritualKind, since: ritualSince != null ? ritualSince * 1000 : Date.now() } : null,
@@ -253,7 +254,7 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
   const errors = [
     bar?.phase === 'error' ? `line:${bar.id}` : null,
     // A session's next failure moves its updated_at: a new error to see.
-    ...presenceSessions(raw).rows.filter((s) => s.status === 'error').map((s) => `session:${s.id}:${s.updatedAt}`),
+    ...p.sessions.filter((s) => s.status === 'error').map((s) => `session:${s.id}:${s.updatedAt}`),
     p.agent.state === 'failed' ? `agent:${p.agent.since ?? ''}` : null,
     role === 'error' ? `role:${p.role?.runId ?? p.role?.since ?? ''}` : null,
   ].filter((k): k is string => k != null && !seen.has(k));
@@ -273,7 +274,7 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
   const working = thinking || RUNNING.has(role);
   const focusLeft = p.focus ? p.focus.until * 1000 - now : 0;
   const finished = [
-    ...presenceSessions(raw).rows.filter((r) => r.status === 'done').map((r) => r.updatedAt),
+    ...p.sessions.filter((r) => r.status === 'done').map((r) => r.updatedAt),
     p.agent.state === 'done' && p.agent.since != null ? p.agent.since * 1000 : 0,
   ];
   const doneUntil = Math.max(0, ...finished) + CHIP_DONE_MS;

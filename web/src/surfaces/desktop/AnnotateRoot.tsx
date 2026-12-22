@@ -10,7 +10,7 @@ import { fxCalm } from '../../ui/fx/motion';
 import { srgbLinear } from './cards/cardRainbow';
 import { useOwnSize } from './hooks/useOwnSize';
 import { useRegions } from './hooks/useRegions';
-import { type BrushLine, type InkDrop, inkReach, inkRendererNow, useInkRenderer } from './inkBrush';
+import { type BrushLine, type InkDrop, inkReach, inkRendererNow, normals, useInkRenderer } from './inkBrush';
 import type { PageAnnotation } from '../../../../protocol/ui-bridge/annotations.mts';
 import styles from './AnnotateRoot.module.css';
 
@@ -112,14 +112,6 @@ function keepOff(line: Point[], r: Rect, d: number): Point[] {
     const q = { x: clamp(p.x, r.x, r.x + r.width), y: clamp(p.y, r.y, r.y + r.height) };
     const dx = p.x - q.x, dy = p.y - q.y, l = Math.hypot(dx, dy);
     return l >= d || l === 0 ? p : { x: q.x + (dx / l) * d, y: q.y + (dy / l) * d };
-  });
-}
-
-function normals(line: Point[]): Point[] {
-  return line.map((_, i) => {
-    const a = line[Math.max(0, i - 1)]!, b = line[Math.min(line.length - 1, i + 1)]!;
-    const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-    return { x: -(b.y - a.y) / l, y: (b.x - a.x) / l };
   });
 }
 
