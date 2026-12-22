@@ -5,7 +5,7 @@ import i18next, { tKey } from '../i18n';
 import { AgentdCallError, get, post, seg } from './agentd';
 import type { StackResponse } from './agentd-routes.generated';
 import { getBridge } from './index';
-import type { BridgeError, Unsubscribe } from './protocol';
+import type { Unsubscribe } from './protocol';
 
 interface DesktopCardBase {
   id: string;
@@ -146,10 +146,9 @@ export function collapseCard(id: string): Promise<void> {
 
 /**
  * The desktop stack: agentd's cards first, worded and with this page's receipts, then its resume notices, then the shell's
- * own. While the shell has lost agentd (`offline`, or its `offline` error, which
- * also goes to `onError`) only the shell's own cards show.
+ * own. While the shell has lost agentd (`offline`, or its `offline` error) only the shell's own cards show.
  */
-export function watchStack(cb: (p: StackPayload) => void, onError?: (e: BridgeError) => void): Unsubscribe {
+export function watchStack(cb: (p: StackPayload) => void): Unsubscribe {
   let native: StackPayload | null = null;
   let view: StackResponse | null = null;
   let alive = true;
@@ -185,10 +184,9 @@ export function watchStack(cb: (p: StackPayload) => void, onError?: (e: BridgeEr
   const stopNative = getBridge().stack.onCards((p) => {
     native = p;
     emit();
-  }, (e) => {
+  }, () => {
     native = { now: Date.now(), cards: [], history: [], offline: true };
     emit();
-    onError?.(e);
   });
   watchers.add(emit);
   return () => {

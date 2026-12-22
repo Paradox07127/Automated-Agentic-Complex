@@ -54,13 +54,12 @@ const presets = () => {
 const key = (name: string) => screen.getByRole('button', { name });
 
 describe('the camera overlay page', () => {
-  it('Esc and 取消 leave without saving, also before any edit', () => {
+  it('取消 leaves without saving, also before any edit', () => {
     const { calls, show } = mount();
     show({ ...STATE, editing: false });
-    fireEvent.keyDown(window, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: '取消' }));
     fireEvent.keyDown(window, { key: 'a' });
-    expect(calls.act.mock.calls).toEqual([['cancel'], ['cancel']]);
+    expect(calls.act.mock.calls).toEqual([['cancel']]);
   });
 
   it('a drag on the area sends its travel, a wheel zooms, a pinch magnifies', () => {

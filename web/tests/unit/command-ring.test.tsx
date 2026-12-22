@@ -293,7 +293,7 @@ describe('wheel actions', () => {
     // Quiet gives back 开会 as it was before it: a snapshot of 开会 alone, or of quiet just ended, may hold either.
     for (const s of [{ ...STATE, meeting: true }, { ...STATE, quietUntil: NOW + 60_000, meeting: true }, { ...STATE, quietUntil: NOW - 1000, meeting: true }]) {
       request.mockClear();
-      expect(await runCmdAction(runs(wheelItems(s, NOW)[1]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '免打扰已结束' });
+      expect(await runCmdAction(runs(wheelItems(s, NOW)[1]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', text: '免打扰已结束' });
       expect(request.mock.calls.map((c) => [c[0], c[1], c[2]])).toEqual([['PUT', '/observation/quiet', { until: null }], ['PUT', '/observation/meeting', { on: false }]]);
     }
   });
@@ -304,7 +304,7 @@ describe('wheel actions', () => {
     vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) =>
       path === '/observation/meeting' ? Promise.resolve({ status: 200, body: { meeting: true } as never }) : request(method, path, body));
     const s = { ...STATE, meeting: true };
-    expect(await runCmdAction(runs(wheelItems(s, NOW)[1]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', tone: 'danger', text: '免打扰未能结束 │ 请重试' });
+    expect(await runCmdAction(runs(wheelItems(s, NOW)[1]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', text: '免打扰未能结束 │ 请重试' });
   });
 
   it('暂停观察 holds 02 as 结束免打扰, which resumes observation through native too; with the pause alone it says so', async () => {
@@ -315,7 +315,7 @@ describe('wheel actions', () => {
     expect(wheelItems(paused, NOW)[1]).toMatchObject({ id: 'quietEnd', label: '结束免打扰', desc: '恢复桌面观察', on: true });
     expect(wheelItems({ ...paused, pausedUntil: NOW - 1000 }, NOW)[1]).toMatchObject({ id: 'quiet', deeper: true });
     expect(wheelItems({ ...paused, plugins: [] }, NOW)[1]).toMatchObject({ id: 'quiet', deeper: true });
-    expect(await runCmdAction(runs(wheelItems(paused, NOW)[1]), ctx(bridge, paused, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '已恢复观察' });
+    expect(await runCmdAction(runs(wheelItems(paused, NOW)[1]), ctx(bridge, paused, NOW))).toEqual({ kind: 'receipt', text: '已恢复观察' });
     expect(request.mock.calls.map((c) => c[1])).toEqual(['/observation/quiet', '/observation/meeting']);
     expect(action.mock.calls).toEqual([['resumeObservation']]);
     const quiet = { ...paused, quietUntil: NOW + 60_000, meeting: true };
@@ -330,7 +330,7 @@ describe('wheel actions', () => {
     const bridge = stackBridge();
     vi.spyOn(bridge.desktop, 'action').mockRejectedValue({ code: 'unconfirmed', detail: 'paused_until' });
     const paused = { ...STATE, plugins: ['screen_awareness'], pausedUntil: NOW + 60_000 } satisfies DesktopState;
-    expect(await runCmdAction(runs(wheelItems(paused, NOW)[1]), ctx(bridge, paused, NOW))).toEqual({ kind: 'receipt', tone: 'danger', text: '免打扰未能结束 │ 请重试' });
+    expect(await runCmdAction(runs(wheelItems(paused, NOW)[1]), ctx(bridge, paused, NOW))).toEqual({ kind: 'receipt', text: '免打扰未能结束 │ 请重试' });
   });
 
   it('暂停观察 1 小时 goes to native, as agentd keeps the pause from the desktop panels, with when it ends', async () => {
@@ -339,7 +339,7 @@ describe('wheel actions', () => {
     const request = vi.spyOn(bridge.agentd, 'request');
     const action = vi.spyOn(bridge.desktop, 'action');
     const s = { ...STATE, plugins: ['screen_awareness'] } satisfies DesktopState;
-    expect(await runCmdAction(runs(quietItems(s, NOW)[5]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', tone: 'success', text: '已暂停观察 │ 15:32 恢复' });
+    expect(await runCmdAction(runs(quietItems(s, NOW)[5]), ctx(bridge, s, NOW))).toEqual({ kind: 'receipt', text: '已暂停观察 │ 15:32 恢复' });
     expect(action.mock.calls).toEqual([['pauseObservation']]);
     expect(request).not.toHaveBeenCalled();
   });
@@ -488,13 +488,13 @@ describe('wheel actions', () => {
     const alone = vi.spyOn(bridge.avatar, 'playAction').mockResolvedValue();
     const playing = { ...STATE, playing: 'mmd_lamb' };
     const stop = wheelItems(playing, Date.now(), DANCES)[0];
-    expect(await runCmdAction(runs(stop), ctx(bridge, playing))).toEqual({ kind: 'receipt', tone: 'success', text: '动作已停止' });
+    expect(await runCmdAction(runs(stop), ctx(bridge, playing))).toEqual({ kind: 'receipt', text: '动作已停止' });
     const [first, other] = danceItems(STATE, ['mmd_gone', 'mmd_jile'], DANCES);
     play.mockResolvedValueOnce({ ok: true });
     expect(await runCmdAction(runs(first), ctx(bridge))).toEqual({ kind: 'close' });
     expect(play).toHaveBeenCalledWith({ start: 1 });
     play.mockResolvedValueOnce({ ok: false, reason: 'not_started' });
-    expect(await runCmdAction(runs(first), ctx(bridge))).toMatchObject({ kind: 'receipt', tone: 'danger', text: '极乐净土 未能播放：角色未响应播放请求' });
+    expect(await runCmdAction(runs(first), ctx(bridge))).toMatchObject({ kind: 'receipt', text: '极乐净土 未能播放：角色未响应播放请求' });
     expect(await runCmdAction(runs(other), ctx(bridge))).toEqual({ kind: 'close' });
     expect(alone.mock.calls).toEqual([['mmd_love', 1]]);
     expect(play).toHaveBeenCalledTimes(2);

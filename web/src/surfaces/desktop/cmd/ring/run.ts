@@ -1,7 +1,7 @@
 // Carries out one wheel item through the bridge; every item ends in a closed panel or a receipt.
 import type { DesktopState, AgenticComplexBridge } from '../../../../bridge';
 import { AgentdCallError, setMeeting, setQuiet } from '../../../../bridge/agentd';
-import { nextMorning, type Severity } from '../../../../domain';
+import { nextMorning } from '../../../../domain';
 import { formatClock } from '../../../../../../protocol/ui-bridge/time.mts';
 import { bridgeFailure, failureText } from '../../../../domain/errorText';
 import i18next from '../../../../i18n';
@@ -9,7 +9,7 @@ import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { readTable, startGame } from '../../cards/api';
 import { quietHeld, type CmdActionId, type CmdLevel } from '../actions';
 
-export type Outcome = { kind: 'close' } | { kind: 'receipt'; text: string; tone: Severity };
+export type Outcome = { kind: 'close' } | { kind: 'receipt'; text: string };
 
 /** A wheel item that runs (动作, 免打扰, 展示, 位置与大小, 玩法, 舞蹈 and 姿态 open a level instead, 自定义时长 its card). */
 export interface RunItem {
@@ -34,7 +34,7 @@ interface RunContext {
 
 const MINUTE = 60_000;
 const CLOSE: Outcome = { kind: 'close' };
-const receipt = (text: string, tone: Severity = 'success'): Outcome => ({ kind: 'receipt', text, tone });
+const receipt = (text: string): Outcome => ({ kind: 'receipt', text });
 
 export async function runCmdAction(item: RunItem, { bridge, state, now }: RunContext): Promise<Outcome> {
   const t = i18next.t;
@@ -98,7 +98,7 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
             throw e;
           },
         ));
-        if (quiet !== null || meeting || !resumed) return receipt(t('surfaces:ring.receipt.quietEndUnconfirmed'), 'danger');
+        if (quiet !== null || meeting || !resumed) return receipt(t('surfaces:ring.receipt.quietEndUnconfirmed'));
         return receipt(t(held.paused && !held.quiet && !held.meeting ? 'surfaces:ring.receipt.observeResumed' : 'surfaces:ring.receipt.quietEnd'));
       }
       case 'home':
@@ -128,7 +128,7 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
         }
         // The list plays on from this dance with its own loop setting.
         const r = await bridge.avatar.playPlaylist({ start: item.start ?? 0 });
-        return r.ok ? CLOSE : receipt(t('surfaces:ring.receipt.danceFailed', { name: item.label, reason: t(r.reason === 'empty' ? 'surfaces:ring.receipt.notInSetlist' : 'surfaces:ring.receipt.noResponse') }), 'danger');
+        return r.ok ? CLOSE : receipt(t('surfaces:ring.receipt.danceFailed', { name: item.label, reason: t(r.reason === 'empty' ? 'surfaces:ring.receipt.notInSetlist' : 'surfaces:ring.receipt.noResponse') }));
       }
       case 'pose':
         await bridge.desktop.action('pose', item.pose ?? undefined);
@@ -138,6 +138,6 @@ export async function runCmdAction(item: RunItem, { bridge, state, now }: RunCon
     // 免打扰 and 开会 are agentd's own replies; the rest went through native.
     const f = e instanceof AgentdCallError ? e : { status: 0, ...bridgeFailure(e) };
     const reason = f.code === 'plugin_off' ? i18next.t('surfaces:quickInput.pluginOff') : failureText(f).text;
-    return receipt(i18next.t('surfaces:ring.receipt.failed', { name: item.label, reason }), 'danger');
+    return receipt(i18next.t('surfaces:ring.receipt.failed', { name: item.label, reason }));
   }
 }

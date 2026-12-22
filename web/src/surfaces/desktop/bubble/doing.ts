@@ -8,11 +8,11 @@ interface Doing {
   since: number | null;
 }
 
-/** `role.doing` first; an agentd without it gives the intention or state word while she runs, her activity while idle. */
+/** `role.doing`, else her state word. */
 export function doingOf(raw: unknown): Doing {
   const presence = readPresence(raw);
   if (presence.offline) return { text: i18next.t('surfaces:agentd.unreachable'), since: null };
   const view = presence.role;
-  if (view && ACTIVE.has(view.state)) return { text: view.doing ?? view.intention ?? stateLabel(view.state), since: view.since };
-  return { text: view?.doing ?? view?.activity ?? stateLabel(view?.state ?? 'idle'), since: null };
+  if (view && ACTIVE.has(view.state)) return { text: view.doing ?? stateLabel(view.state), since: view.since };
+  return { text: view?.doing ?? stateLabel(view?.state ?? 'idle'), since: null };
 }

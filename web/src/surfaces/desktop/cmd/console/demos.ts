@@ -9,10 +9,7 @@ interface ConsoleDemo {
   configError?: string;
 }
 
-export const CONSOLE_DEMOS: Record<string, ConsoleDemo> = {
-  console: {},
-  empty: {},
-  'console-unread': {},
+const CONSOLE_DEMOS: Record<string, ConsoleDemo> = {
   'console-offline': { agentdDown: true },
   'console-config': { configError: '配置文件第 12 行不是有效的 JSON' },
 };

@@ -4,12 +4,11 @@ import { Icon, type IconName } from '../../../ui/Icon';
 import type { CollapseTimer } from './useCollapse';
 import styles from './HeadBubble.module.css';
 
-/** The four things the bubble says, in one shape. */
-export type BubbleKind = 'speech' | 'done' | 'error' | 'notice';
+/** The three things the bubble says, in one shape. */
+export type BubbleKind = 'speech' | 'error' | 'notice';
 
 /** The kind row of the kinds that have one: its icon and word. */
 const HEAD = {
-  done: { icon: 'check', word: 'common:status.completed' },
   error: { icon: 'warn', word: 'common:status.error' },
 } as const satisfies Partial<Record<BubbleKind, { icon: IconName; word: string }>>;
 
@@ -44,17 +43,15 @@ export interface HeadBubbleProps {
   speaking?: boolean;
   /** The pointer is on the card or its actions, by the mouse or native's pointer: the actions and ✕ show. */
   hovered?: boolean;
-  /** The card drags the panel; the docked subtitle's does not. */
-  drag?: boolean;
   children: ReactNode;
 }
 
 /**
  * The bubble beside her head (the game's headlabel): one path draws the rounded card and its tail toward her head, fill and
- * inner rim together; the kind's row for a result or an error, the actions on hover under it and a 2 px time
+ * inner rim together; the kind's row for an error, the actions on hover under it and a 2 px time
  * line along the bottom edge, below the text. The whole card drags the panel; native lets a press without travel click.
  */
-export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, hovered = false, drag = true, children }: HeadBubbleProps) {
+export function HeadBubble({ kind, time, tail = null, width, textKey, acts, close, one, timer, speaking = false, hovered = false, children }: HeadBubbleProps) {
   const { t: tr } = useTranslation(['surfaces', 'common', 'plugins']);
   const head = kind in HEAD ? HEAD[kind as keyof typeof HEAD] : undefined;
   const ref = useRef<HTMLDivElement>(null);
@@ -92,7 +89,7 @@ export function HeadBubble({ kind, time, tail = null, width, textKey, acts, clos
       className={styles.bubble}
       style={width ? { width } : undefined}
       data-region=""
-      data-drag={drag ? '' : undefined}
+      data-drag=""
       data-glass=""
       data-bubble=""
       data-kind={kind}

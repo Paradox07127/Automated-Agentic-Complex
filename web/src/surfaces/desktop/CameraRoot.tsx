@@ -43,7 +43,7 @@ const fromCube = (turn: number, tilt: number, framing: CameraOverlayState['frami
 
 /** `stack.html#/camera`: 调整镜头 (AvatarCameraOverlayView). Native covers her screen with the page and owns the camera; the
  *  page draws the receiving area over her (drag turns, wheel and pinch zoom) and one panel beside her: the view cube, the
- *  presets, 水平角 / 俯仰 / 远近 (半身: 视场角, 头部高度, then 缩放, 抬高 and 盖住任务栏 set apart as 位置与大小), then 取消 / 完成. Esc is 取消: the camera goes back to what it was before
+ *  presets, 水平角 / 俯仰 / 远近 (半身: 视场角, 头部高度, then 缩放, 抬高 and 盖住任务栏 set apart as 位置与大小), then 取消 / 完成. Esc is the shell's 取消: the camera goes back to what it was before
  *  this session; Enter is 完成. */
 export function CameraRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
@@ -65,10 +65,7 @@ export function CameraRoot() {
   // The shell takes Esc itself once the panel has the keyboard and leaves Enter to the page, where a box keeps its own.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        act('cancel');
-      } else if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) {
+      if (e.key === 'Enter' && !(e.target instanceof Element && e.target.closest('button, input'))) {
         e.preventDefault();
         act('commit');
       }

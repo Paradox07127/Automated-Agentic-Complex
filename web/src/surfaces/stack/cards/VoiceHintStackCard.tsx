@@ -60,10 +60,7 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
     <CardFrame cardId={card.id}>
       <HudCard
         title={card.title}
-        state={denied || failed ? 'failed' : card.phase === 'discarded' ? 'warning' : card.phase === 'sent' || card.phase === 'downloaded' ? 'done' : 'running'}
         label={t('stack.voice.label', { title: card.title })}
-        eyebrow="Voice"
-        priority={3}
         meta={meta && <span className={styles.meta}>{meta}</span>}
         onClose={denied || failed ? () => act({ type: 'archive', id: card.id }) : undefined}
         footer={

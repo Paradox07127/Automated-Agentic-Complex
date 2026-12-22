@@ -43,9 +43,8 @@ interface PresenceRole {
   since: number | null;
   /** What her body does and how she feels (`role.body`); null from an agentd that does not send it. */
   body: { activity: string | null; mood: string | null } | null;
-  /** agentd's 正在做 line (`role.doing`) and her activity word (`role.activity`); null when blank. */
+  /** agentd's 正在做 line (`role.doing`); null when blank. */
   doing: string | null;
-  activity: string | null;
 }
 
 interface PresenceSession {
@@ -147,7 +146,6 @@ export function readPresence(raw: unknown): PresenceView {
       since: finiteNumber(r.since),
       body: body && { activity: nonEmptyString(body.activity), mood: nonEmptyString(body.mood) },
       doing: text(r.doing),
-      activity: text(r.activity),
     },
     pending: { approvals: count(pending, 'approvals'), questions: count(pending, 'questions'), reviews: count(pending, 'results') },
     observedWaiting: Math.max(0, finiteNumber(pending?.observed_waiting) ?? 0),

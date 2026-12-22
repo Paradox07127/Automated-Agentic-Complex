@@ -12,25 +12,6 @@
   gap: var(--ef-sp-8);
 }
 
-/* aibark TextName: her name between two 2x25 rules. */
-.name {
-  display: inline-flex;
-  align-items: center;
-  align-self: flex-start;
-  gap: 12px;
-  margin: 0;
-  color: var(--bubble-t1);
-  font: var(--ef-fw-medium) var(--ef-fs-title-2) / 25px var(--ef-font-sans);
-}
-
-.name::before,
-.name::after {
-  content: '';
-  width: 2px;
-  height: 25px;
-  background: var(--ef-hud-ink-rule);
-}
-
 /* Five 24 px lines at most, then it scrolls; words and paths break only where they may. */
 .text,
 .say {

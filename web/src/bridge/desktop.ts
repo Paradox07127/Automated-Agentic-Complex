@@ -32,10 +32,6 @@ export interface GlassRect {
   h: number;
 }
 
-
-
-
-
 export interface AnnotateOverlayState {
   annotations: PageAnnotation[];
   style?: AnnotationStyle;
@@ -73,7 +69,6 @@ export type DesktopCommand =
   /** The held right button that opened the wheel, in the wheel page's CSS px; `ms` since it went down. */
   | { kind: 'ringPointer'; phase: 'move'; x: number; y: number }
   | { kind: 'ringPointer'; phase: 'up'; x: number; y: number; ms: number };
-
 
 export interface CollaborationState {
   on: boolean;

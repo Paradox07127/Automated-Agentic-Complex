@@ -75,10 +75,6 @@
   font: var(--ef-fw-semibold) 13px / 18px var(--ef-font-sans);
 }
 
-.kind[data-k='done'] {
-  color: var(--ef-accent-text);
-}
-
 .kind[data-k='error'] {
   color: var(--ef-danger-vivid);
 }
@@ -111,19 +107,6 @@
   from {
     opacity: 0;
   }
-}
-
-/* A stack card shown in the bubble (the voice hint, a failed avatar): no ground of its own, within the card's width. */
-.body :global([data-card-id]) {
-  width: auto;
-  max-width: 100%;
-  margin-left: 0;
-}
-
-.body :global([data-card-id]) :is(section, header, section > div),
-.body :global([data-card-id]) section::before {
-  background: none;
-  box-shadow: none;
 }
 
 .one {

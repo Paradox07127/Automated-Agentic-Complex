@@ -66,12 +66,6 @@
   animation: leave 200ms ease-in 300ms both;
 }
 
-/* A stack card shuts toward the left as the game's toast does, ending with LEAVE_MS. */
-.leaving:has([data-card-id]) {
-  transform-origin: left center;
-  animation: card-out var(--ef-dur-g-toast-out) var(--ef-ease-g-exit) calc(500ms - var(--ef-dur-g-toast-out)) both;
-}
-
 /* A notice strip plays toastOut itself (StripOut). */
 .leaving:has([data-strip]) {
   animation: none;
@@ -83,20 +77,8 @@
   }
 }
 
-@keyframes card-out {
-  to {
-    opacity: 0;
-    transform: scaleX(0);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .leaving,
-  .leaving:has([data-card-id]) {
+  .leaving {
     animation: none;
   }
-}
-
-:global([data-reduce-motion]) .leaving:has([data-card-id]) {
-  animation: none;
 }
