@@ -135,8 +135,11 @@ def asserted_user_quote(source, text, quote):
 SELF_NAMED = re.compile(r'(?:叫我|我叫|我是|我的?名字(?:叫|是)|称呼我为?|call me|my name is|i[\'’]m|i am)\s*["“「『\']?\s*$', re.I)
 # Japanese puts the verb after the title: リンと呼んで, リンって呼んで.
 CALL_ME_AFTER = re.compile(r'^\s*["”」』\']?\s*(?:と|って)\s*(?:呼んで|よんで)(?!ほしくない|欲しくない)')
-# Right before 叫我 / call me, it turns the request around: 别叫我小林, don't call me Lin.
-NEGATED = re.compile(r'(?:别|不要|不用|不许|不准|不能|甭|勿|don[\'’]?t|do not|never|not)\s*再?\s*$', re.I)
+# Right before 叫我 / call me, it turns the request around: 别叫我小林, 不要老是叫我小林, don't ever call me Lin.
+NEGATED = re.compile(r'(?:别|不要|不用|不许|不准|不能|甭|勿|don[\'’]?t|do not|never|not)'
+                     r'(?:\s*(?:ever|again|you|再也?|也|还|老是?|总是?|一直))*\s*$', re.I)
+# A letter of a Latin name: a title followed by one is cut from a longer name (Chris of Christopher).
+LATIN = re.compile(r'[0-9A-Za-z\u00C0-\u024F]')
 # 私はリンです: the title sits between these two.
 I_AM_BEFORE = re.compile(r'(?:私|わたし|僕|ぼく|俺|おれ)(?:の名前)?は\s*[「『]?\s*$')
 I_AM_AFTER = re.compile(r'^\s*[」』]?\s*です')
@@ -180,7 +183,7 @@ def names_self(quote, title, message=None):
     start = quote.find(title)
     while start >= 0:
         before, after = lead + quote[:start], quote[start + len(title):] + tail
-        named = SELF_NAMED.search(before)
+        named = not (LATIN.match(title[-1:]) and LATIN.match(after)) and SELF_NAMED.search(before)
         if named and not named.group()[:1].isascii() and (unclear_kin(title) or unclear_kin(title + ZH_TITLE_TAIL.match(after).group())): named = None
         if named and not NEGATED.search(before[:named.start()]) or CALL_ME_AFTER.match(after): return True
         if I_AM_BEFORE.search(before) and I_AM_AFTER.match(after): return True

@@ -165,7 +165,8 @@ class WorkLogL1Test(unittest.TestCase):
         self.session()
         self.now = T0 + 30 * MIN
         # Model settings that do not read for now are no answer to judge either.
-        for code in ("semantic_busy", "settings_unreadable", "secret_store_unavailable", "usage_cap"):
+        for code in ("semantic_busy", "settings_unreadable", "secret_store_unavailable", "local_model_offline",
+                     "runner_disconnected", "usage_cap"):
             with self.subTest(code=code):
                 self.service.client = Client([ValueError(code)])
                 self.service.tick(self.now)
@@ -291,6 +292,30 @@ class WorkLogL1Test(unittest.TestCase):
         self.service.tick(self.now)
         self.assertEqual(self.service.client.calls, [])
         self.assertEqual(self.rows()[0], before[0])
+
+    def test_a_new_segment_whose_project_or_folder_the_lists_hide_is_never_sent_to_the_model(self):
+        lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        self.service.log.blacklist = lists
+        self.service.client = Client([summary()])
+        self.now = T0 + 30 * MIN
+        # The frames' own windows pass; only the session's folder names what the user hides.
+        for rule, start, session in (("Endfield", T0, "s1"), ("/Users/u/Endfield", T0 + 30 * MIN, "s2")):
+            with self.subTest(rule=rule):
+                lists.add("title_patterns", rule)
+                self.session(start, session=session)
+                self.now = start + 30 * MIN
+                self.service.tick(self.now)
+                self.assertEqual(self.service.client.calls, [])
+                self.assertEqual(self.rows(), [])
+                lists.remove("title_patterns", rule)
+                self.service.held = {}
+        # A rule on something else leaves them summarized.
+        lists.add("title_patterns", "payroll")
+        self.service.client = Client([summary(), summary()])
+        self.now += MIN
+        self.service.tick(self.now)
+        self.assertEqual([c["purpose"] for c in self.service.client.calls], ["worklog_fast", "worklog_fast"])
+        self.assertEqual([r["state"] for r in self.rows()], ["completed", "completed"])
 
     def test_a_segment_summarized_while_the_lists_hide_the_one_before_reads_none_of_it_and_stays_once_they_let_it(self):
         lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))

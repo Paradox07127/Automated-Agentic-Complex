@@ -4,7 +4,7 @@ import json
 import threading
 
 from character.character_state import VALENCE
-from character.thoughts import transition
+from character.thoughts import project, transition
 from infra import plugins
 from daemon.constants import RECEIPTS_KEPT, RAW_TEXT, RAW_PAST
 from sessions.titles import clean as clean_title
@@ -62,8 +62,9 @@ class IngestMixin:
             for kind in ended:
                 self.behavior.event(kind)
         signals = self.signals
-        # The coding-session consent, pause and blacklist hold both a signal and a thought naming the session.
-        allowed = not hidden and self._signals_allowed(event.to_dict())
+        # The coding-session consent, pause and blacklist hold both a signal and a thought naming the session, and
+        # without screen awareness there are neither.
+        allowed = not hidden and self.attention is not None and self._signals_allowed(event.to_dict())
         handled = signals is not None and allowed and signals.on_transition(was, row, event)
         if turned and allowed and not handled and self.thoughts is not None:
             self.thoughts.notice(turned, {"session_id": after.display_id, "state": after.state})
@@ -73,8 +74,13 @@ class IngestMixin:
         if self.observation_paused() or self.resetting or not self.consent.snapshot()[0]["agent_sessions"]:
             return False
         attention = self.attention
-        if attention is None:
-            return False
+        if attention is None:  # screen awareness off: the stored lists still name what the user hides
+            lists, window, cwd = self.stored_blacklist(), _session_window(row), row.get("cwd")
+            rules = lists.rules() if lists is not None else None
+            # A title rule hides a session by its folder or project too, as the work log reads it.
+            return rules is not None and not lists.hides(
+                {"app": window["app"], "bundle_id": window["bundle_id"], "url_host": None, "title": window["window"]}, rules) \
+                and not any(lists.hides_text(text, rules) for text in (cwd, cwd and project(cwd)) if text)
         with attention.lock:
             return not attention._secure and not attention._raw_hidden(_session_window(row))
 
@@ -172,7 +178,7 @@ class IngestMixin:
         title = body.get("session_title")
         session = {**event.to_dict(), "title": title if isinstance(title, str) and title else None}
         signals = self.signals
-        if signals is not None and self._signals_allowed(session):
+        if signals is not None and attention is not None and self._signals_allowed(session):
             signals.on_hook(event, body)
         if attention is None or self.observation_paused() \
                 or event.kind not in ("prompt_submit", "tool_end", "stop", "subagent_stop", "awaiting_input"):

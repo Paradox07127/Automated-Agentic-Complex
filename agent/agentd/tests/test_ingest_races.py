@@ -110,6 +110,49 @@ class IngestRacesTest(test_server.FeedServerCase):
         self.assertFalse(self.server._signals_allowed({**session, "title": "my bank"}))
         self.assertTrue(self.server._signals_allowed({**session, "title": "notes"}))
 
+    def test_without_screen_awareness_the_context_names_the_sessions_and_cards_the_consent_pause_and_stored_lists_let(self):
+        from test_registry import claude  # noqa: E402
+        state = Path(self.tmp.name)
+        self.server.attention, self.server.state_dir = None, state
+        seen = []
+        self.server.signals = types.SimpleNamespace(
+            on_transition=lambda was, row, event: seen.append(("signal", event.session_id)) and False,
+            on_hook=lambda event, body: seen.append(("hook", event.session_id)))
+        self.server.thoughts = types.SimpleNamespace(notice=lambda reason, detail: seen.append(("thought", detail)),
+                                                     forget=lambda *_: None)
+        self.server.share_agent_sessions = True
+        self.server.sync_privacy()
+        self.server.registry.ingest(claude("SessionStart", time.time(), session="gardensession", cwd="/x/gardenproj"))
+        self.server.broker.open("claude", "gardensession", tool_name="Write", tool_summary="/x/gardenproj/todo.md")
+        self.assertTrue(self.log("UserPromptSubmit", session="gardensession", cwd="/x/gardenproj", prompt="tidy"))
+        context = self.server.context("hi")
+        self.assertIn("Sessions: gardenproj", context)
+        self.assertIn("Pending approvals (1): gardenproj wants Write: /x/gardenproj/todo.md", context)
+        # Signals and thoughts about a session stay off without screen awareness.
+        self.assertEqual(seen, [])
+        path = state / "blacklist.json"
+        lists = Blacklist(path)
+        readable = path.read_text(encoding="utf-8")
+        for case, hide, undo in (
+                ("listed app", lambda: lists.add("app_names", "claude"), lambda: lists.remove("app_names", "claude")),
+                ("a title rule naming the project", lambda: lists.add("title_patterns", "gardenproj"),
+                 lambda: lists.remove("title_patterns", "gardenproj")),
+                ("a title rule naming the folder", lambda: lists.add("title_patterns", "^/x/garden"),
+                 lambda: lists.remove("title_patterns", "^/x/garden")),
+                ("unreadable lists", lambda: path.write_text("{", encoding="utf-8"),
+                 lambda: path.write_text(readable, encoding="utf-8")),
+                ("paused", lambda: self.request("PUT", "/observation/paused", {"minutes": 5}),
+                 lambda: self.request("PUT", "/observation/paused", {"minutes": 0})),
+                ("sharing off", lambda: setattr(self.server, "share_agent_sessions", False),
+                 lambda: setattr(self.server, "share_agent_sessions", True))):
+            with self.subTest(case):
+                hide()
+                context = self.server.context("hi")
+                for secret in ("gardenproj", "gardensession", "todo.md"):
+                    self.assertNotIn(secret, context)
+                undo()
+                self.assertIn("Sessions: gardenproj", self.server.context("hi"))
+
     def test_a_logged_session_hidden_by_its_title_reaches_no_signal_or_thought(self):
         self.server.share_agent_sessions = True
         self.server.attention.blacklist.add("title_patterns", "bank")

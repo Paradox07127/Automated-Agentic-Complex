@@ -936,7 +936,7 @@ def main(secret_store=None):
     if light:
         server.signals = Signals(server.gate, server.thoughts, server.registry, sessions=server.sessions,
                                  presence=lambda: server.user_now.snapshot()["presence"],
-                                 allowed=server._signals_allowed,
+                                 allowed=lambda row: server.attention is not None and server._signals_allowed(row),
                                  pending=server.broker.pending, clock=server.clock, worklog=server.worklog,
                                  semantic=server.character_agent.semantic,
                                  report_time=server.rituals.report_time, egress=egress,

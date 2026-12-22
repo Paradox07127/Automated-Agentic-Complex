@@ -234,6 +234,17 @@ class MemoryAuthorityTests(unittest.TestCase):
                              ('リンって呼んで', 'リン'), ('私はリンです', 'リン'), ('以后叫我哥哥就行了', '哥哥'), ('叫我老婆', '老婆'),
                              ('call me Dad', 'Dad'), ('パパと呼んで', 'パパ'), ('お兄ちゃんって呼んで', 'お兄ちゃん')):
             self.assertTrue(names_self(quote, title), quote)
+        # In the whole message the quote was cut from: a longer name, or a negation a word or two before.
+        for quote, title, message in (('My name is Chris', 'Chris', 'My name is Christopher'),
+                                      ('call me Lin', 'Lin', 'Please do not ever call me Lin'),
+                                      ('call me Lin', 'Lin', "Don't ever again call me Lin"),
+                                      ('叫我小林', '小林', '不要老是叫我小林')):
+            self.assertFalse(names_self(quote, title, message), message)
+        for quote, title, message in (('My name is Chris', 'Chris', 'My name is Chris.'),
+                                      ('call me Lin', 'Lin', 'Please call me Lin, not Linda'),
+                                      ('call me Lin', 'Lin', 'I never said so, but call me Lin'),
+                                      ('叫我Lin', 'Lin', '以后叫我Lin吧')):
+            self.assertTrue(names_self(quote, title, message), message)
 
 
 if __name__ == '__main__': unittest.main()

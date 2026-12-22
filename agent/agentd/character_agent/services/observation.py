@@ -1113,8 +1113,14 @@ class ObservationService:
             # What the model read through its tools went into the answer too.
             read=[self.get(d['id']) for d in knowledge.dependencies() if d['source']=='observations']
             if None in read: raise ValueError('observation_source_changed')
-            dependencies=list({d['id']:d for d in [*checked,*[self.dependency(r) for r in [*rows,*read]]]}.values())
-            if not valid() or not self.valid_dependencies(dependencies): raise ValueError('observation_source_changed')
+            # A work event read lends the sources it and its analysis were made of, so one analysis does not chain on the next.
+            with self.lock:
+                made=[self.db.execute('SELECT w.dependencies,a.dependencies FROM observation_work_events w JOIN observation_analyses a ON a.id=w.analysis_id WHERE w.id=?',(r['id'],)).fetchone() for r in read if r['origin']=='work_event']
+            if None in made: raise ValueError('observation_source_changed')
+            made_of=[d for row in made for raw in row for d in json.loads(raw)]
+            own=[*checked,*[self.dependency(r) for r in [*rows,*read] if r['origin']!='work_event']]
+            dependencies=list({d['id']:d for d in [*made_of,*own]}.values())
+            if not valid() or not self.valid_dependencies(own) or not self.valid_dependencies(made_of,allow_expired=True): raise ValueError('observation_source_changed')
             body=run['value'];ident='analysis-'+uuid.uuid4().hex;now=self.clock()
             prior={t['task_key']:t for t in tasks if now-(t.get('last_observed_at') or t.get('last_interpreted_at',now))<TASK_KEEP}
             for item in body['task_updates']:

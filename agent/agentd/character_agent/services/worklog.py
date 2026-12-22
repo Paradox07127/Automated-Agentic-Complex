@@ -26,7 +26,7 @@ RETRY = 600  # seconds before a failed segment is asked again
 UNAVAILABLE = {"semantic_busy", "semantic_cancelled", "unsupported_harness", "runtime_unavailable", "acp_agent_missing",
                "pi_connection_missing", "select_model", "memory_journal_unavailable", "auth_expired", "quota_exhausted",
                "rate_limited", "network", "provider_overloaded", "provider_error", "access_denied", "model_unavailable",
-               "settings_unreadable", "secret_store_unavailable"}
+               "settings_unreadable", "secret_store_unavailable", "local_model_offline", "runner_disconnected"}
 STATUSES = ("done", "ongoing", "needs_you", "blocked", "abandoned", "unknown")
 AUTHORITIES = ("user_said", "tool_verified", "agent_claimed", "observed", "inferred", "user_corrected")
 MOST = {"did": 8, "next_steps": 3}
@@ -288,6 +288,9 @@ class WorkLogService:
             requires=full["requires"], sources=full["sources"], agent=full["agent"], project=full["project"],
             cwd=full["cwd"], yours=full["yours"], agent_events=full["agent_events"], away=full["away"],
             generation=generation)
+        # A new row is judged only once stored: its project and folder may be what the lists hide.
+        if self.log.session_hidden(*key):
+            return "skipped"
         # Past the lists: a summary they hide once made is held as made, not as the pending row before it.
         row = self.log.stored_session(ident)
         if row is None:  # a delete came between

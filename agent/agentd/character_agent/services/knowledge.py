@@ -12,6 +12,7 @@ import threading
 import time
 
 from brain.egress import EgressPolicy
+from infra.canonical_json import digest
 from personal.history import SOURCES as HISTORY_SOURCES, terms
 from personal.memory import _CJK_FUNCTION_CHARS, _CJK_STOP_BIGRAMS, _LATIN_STOP, TRUSTED
 from tool_gateway.registry import tool_error
@@ -410,6 +411,9 @@ class KnowledgeService:
             stable={k:v for k,v in metadata.items() if k not in TRANSPORT}
             if isinstance(stable.get('coverage'),dict):
                 stable['coverage']={k:v for k,v in stable['coverage'].items() if k!='capture_duration_ms'}
+            # A newer capture of the window compacts an older frame's tree to this hash and count.
+            if isinstance(stable.get('nodes'),list):
+                nodes=stable.pop('nodes');stable.update(nodes_sha256=digest(nodes),nodes_count=len(nodes))
             row['details']={**row['details'],'metadata':stable}
         return row
 

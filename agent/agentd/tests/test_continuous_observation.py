@@ -276,6 +276,69 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.source(snapshot_id='s3',nodes=[{'id':1,'value':'changed'}]),ident)
         self.assertFalse(knowledge.valid())
 
+    def test_a_read_stays_valid_when_newer_captures_of_the_window_compact_its_tree_and_goes_with_the_frame(self):
+        for tool,args in (('observation_search',{'query':'RenderTarget'}),('observation_read',{})):
+            with self.subTest(tool=tool):
+                self.ready();ident=self.source(nodes=[{'id':1,'value':'RenderTarget'}])
+                knowledge=self.c.knowledge();knowledge.call(tool,args or {'observation_id':ident})
+                self.assertIn(ident,[d['id'] for d in knowledge.dependencies()])
+                for text in ('Compile running','Compile succeeded'):
+                    self.assertNotEqual(self.source(text,nodes=[{'id':1,'value':text}]),ident)
+                self.assertNotIn('nodes',self.o.get(ident)['metadata'])
+                self.assertTrue(knowledge.valid())
+                self.o.forget_hidden(lambda window:window.get('app')=='Xcode',True)
+                self.assertFalse(knowledge.valid())
+                self.o.clear()
+
+    def test_a_work_event_read_while_interpreting_lends_its_sources_not_itself(self):
+        self.ready()
+        first=self.o.ingest('native_ax','Vault deploy key rotated',source_key='old-editor',at=time.time()-3600,
+            metadata={'app':'Xcode','coverage':{'status':'complete','scope':'window'}})
+        self.reply=self.finding(first,'Vault deploy',key='vault');self.o.run_once()
+        [earlier]=self.o.events()
+        result=self.finding(self.source('Build succeeded; tests not run',key='terminal',app='Terminal'),'Build succeeded',
+            key='deploy',state='result_observed')
+        def factory(definitions):
+            def script(session,prompt,options):
+                found=yield from session.use(options,'observation_search',{'kind':'work_events'})
+                self.assertEqual([i['id'] for i in found['items']],[earlier['id']])
+                yield {'type':'result','success':True,'final_text':dump(result),'model':'fixture'}
+            return FakeSession(script)
+        self.c.session_factory_override=factory
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        later=next(e for e in self.o.events() if e['id']!=earlier['id'])
+        self.assertNotIn(earlier['id'],[d['id'] for d in later['dependencies']])
+        self.assertIn(first,[d['id'] for d in later['dependencies']])
+        self.o.forget_hidden(lambda window:window.get('app')=='Xcode',True)
+        self.assertEqual(self.o.events(),[])
+
+    def test_a_work_event_read_later_goes_with_a_frame_only_its_analysis_read(self):
+        # The analysis that made the work event read a hidden window's frame through a carried task; the event's own
+        # sources do not name that frame, so an answer made from the event has to go by the analysis's.
+        self.ready();base=self.o.clock;ahead=[0.0];self.o.clock=lambda:base()+ahead[0]
+        first=self.o.ingest('native_ax','Vault deploy key rotated',source_key='old-editor',at=time.time()-3600,
+            metadata={'app':'Xcode','coverage':{'status':'complete','scope':'window'}})
+        self.reply=self.finding(first,'Vault deploy',key='vault');self.o.run_once()
+        terminal=self.source('Build succeeded; tests not run',key='terminal',app='Terminal')
+        self.reply=self.finding(terminal,'Build succeeded',key='deploy',state='result_observed')
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        made=next(e for e in self.o.events() if terminal in [d['id'] for d in e['dependencies']])
+        self.assertNotIn(first,[d['id'] for d in made['dependencies']])
+        ahead[0]=9*3600
+        notes=self.o.ingest('native_ax','Notes: release checklist',source_key='notes',
+            metadata={'app':'Notes','coverage':{'status':'complete','scope':'window'}})
+        result=self.finding(notes,'release checklist',key='release',state='result_observed')
+        def factory(definitions):
+            def script(session,prompt,options):
+                yield from session.use(options,'observation_read',{'observation_id':made['id']})
+                yield {'type':'result','success':True,'final_text':dump(result),'model':'fixture'}
+            return FakeSession(script)
+        self.c.session_factory_override=factory
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        self.o.forget_hidden(lambda window:window.get('app')=='Xcode',True)
+        self.assertEqual(self.o.events(),[])
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_analyses').fetchone()[0],0)
+
     def test_continuous_events_feed_memory_and_daily_weekly_briefs(self):
         self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()
         events=self.o.events();self.assertTrue(events)
