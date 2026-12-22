@@ -19,8 +19,7 @@
 namespace uia {
 namespace {
 
-constexpr HRESULT kUiaTimeout = static_cast<HRESULT>(0x80131505L);   // UIA_E_TIMEOUT
-constexpr HRESULT kElementGone = static_cast<HRESULT>(0x80040201L);  // UIA_E_ELEMENTNOTAVAILABLE
+constexpr HRESULT kUiaTimeout = static_cast<HRESULT>(0x80131505L);  // UIA_E_TIMEOUT
 // ConnectionTimeout and TransactionTimeout, kept under 2000 ms.
 constexpr DWORD kUiaTimeoutMs = 1000;
 constexpr ULONGLONG kBackOffMs = 2000;
@@ -30,7 +29,7 @@ constexpr size_t kLabelScalars = 200;  // a static text's label
 struct Done {
     std::mutex lock;
     std::condition_variable finished;
-    bool done = false, abandoned = false, threw = false;
+    bool started = false, done = false, abandoned = false, threw = false;
 };
 
 struct Task {
@@ -50,11 +49,8 @@ IUIAutomation* g_automation = nullptr;
 IUIAutomationCacheRequest* g_cache = nullptr;
 
 void thread_main(HANDLE started) {
-    HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-    if (SUCCEEDED(com) && FAILED(CoCreateInstance(__uuidof(CUIAutomation8), nullptr, CLSCTX_INPROC_SERVER,
-                                                  IID_PPV_ARGS(&g_automation))) &&
-        FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g_automation)))) {
-        g_automation = nullptr;
+    if (SUCCEEDED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) {
+        CoCreateInstance(__uuidof(CUIAutomation8), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&g_automation));
     }
     ComPtr<IUIAutomation2> limits;
     if (g_automation && SUCCEEDED(g_automation->QueryInterface(IID_PPV_ARGS(&limits)))) {
@@ -77,6 +73,7 @@ void thread_main(HANDLE started) {
         if (task.done) {
             std::lock_guard<std::mutex> hold(task.done->lock);
             if (task.done->abandoned) continue;
+            task.done->started = true;
         }
         bool threw = false;
         try {
@@ -171,7 +168,7 @@ bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work) {
         return !done->threw;
     }
     done->abandoned = true;
-    if (pid) back_off(pid);
+    if (pid && done->started) back_off(pid);
     return false;
 }
 
@@ -191,10 +188,21 @@ bool Reads::ok(HRESULT hr) {
     if (hr == kUiaTimeout || hr == HRESULT_FROM_WIN32(ERROR_TIMEOUT)) {
         timed_out = true;
         if (pid) back_off(pid);
-    } else if (hr != kElementGone) {
-        failed = true;
     }
     return false;
+}
+
+Patience::Patience(IUIAutomation* automation, ULONGLONG ms) {
+    if (FAILED(automation->QueryInterface(IID_PPV_ARGS(&limits_)))) return;
+    auto wait = static_cast<DWORD>(std::clamp<ULONGLONG>(ms, 1, kUiaTimeoutMs));
+    limits_->put_ConnectionTimeout(wait);
+    limits_->put_TransactionTimeout(wait);
+}
+
+Patience::~Patience() {
+    if (!limits_) return;
+    limits_->put_ConnectionTimeout(kUiaTimeoutMs);
+    limits_->put_TransactionTimeout(kUiaTimeoutMs);
 }
 
 IUIAutomationCacheRequest* cache_request(IUIAutomation* automation) {
@@ -202,24 +210,29 @@ IUIAutomationCacheRequest* cache_request(IUIAutomation* automation) {
     for (PROPERTYID id : {UIA_ControlTypePropertyId, UIA_BoundingRectanglePropertyId, UIA_IsPasswordPropertyId,
                           UIA_IsOffscreenPropertyId, UIA_ProcessIdPropertyId, UIA_NamePropertyId,
                           UIA_HelpTextPropertyId, UIA_ClassNamePropertyId, UIA_IsValuePatternAvailablePropertyId,
-                          UIA_ValueIsReadOnlyPropertyId, UIA_WindowIsModalPropertyId}) {
+                          UIA_ValueIsReadOnlyPropertyId, UIA_FrameworkIdPropertyId, UIA_WindowIsModalPropertyId}) {
         g_cache->AddProperty(id);
     }
     return g_cache;
 }
 
+bool is_desktop(IUIAutomation* automation, IUIAutomationElement* element) {
+    ComPtr<IUIAutomationElement> root;
+    BOOL same = FALSE;
+    return SUCCEEDED(automation->GetRootElement(&root)) && root &&
+           SUCCEEDED(automation->CompareElements(element, root.Get(), &same)) && same;
+}
+
 ComPtr<IUIAutomationElement> focused(IUIAutomation* automation, DWORD pid, Reads& reads) {
-    ComPtr<IUIAutomationElement> element, root;
-    if (!reads.ok(automation->GetFocusedElementBuildCache(cache_request(automation), &element)) || !element) {
-        return nullptr;
-    }
-    // With nothing focused UIA answers the desktop.
-    BOOL desktop = FALSE;
-    if (SUCCEEDED(automation->GetRootElement(&root)) && root &&
-        SUCCEEDED(automation->CompareElements(element.Get(), root.Get(), &desktop)) && desktop) {
-        return nullptr;
-    }
-    if (pid && info(element.Get()).pid != pid) return nullptr;
+    ComPtr<IUIAutomationElement> element;
+    // UIA asks the app in front for the focus: a timeout of it is not another app's.
+    const DWORD app = reads.pid;
+    if (win32::owner_pid(GetForegroundWindow()) != app) reads.pid = 0;
+    const bool read = reads.ok(automation->GetFocusedElementBuildCache(cache_request(automation), &element));
+    reads.pid = app;
+    if (!read || !element || is_desktop(automation, element.Get())) return nullptr;
+    // In a Store or WebView2 app the focused element is another process's than the window in front.
+    if (pid && info(element.Get()).pid != pid && win32::owner_pid(GetForegroundWindow()) != pid) return nullptr;
     return element;
 }
 
@@ -267,18 +280,48 @@ IUIAutomationCondition* secure_control(IUIAutomation* automation) {
     yes.vt = VT_BOOL;
     yes.boolVal = VARIANT_TRUE;
     ComPtr<IUIAutomationCondition> password = condition(automation, UIA_IsPasswordPropertyId, yes);
-    ComPtr<IUIAutomationCondition> text = condition(automation, UIA_ControlTypePropertyId, UIA_TextControlTypeId);
-    ComPtr<IUIAutomationCondition> marked =
-        secure_keyword(automation, {UIA_ClassNamePropertyId, UIA_HelpTextPropertyId});
-    ComPtr<IUIAutomationCondition> name = secure_keyword(automation, {UIA_NamePropertyId});
-    ComPtr<IUIAutomationCondition> control, named;
-    if (!password || !text || !marked || !name || FAILED(automation->CreateNotCondition(text.Get(), &control)) ||
-        FAILED(automation->CreateAndCondition(name.Get(), control.Get(), &named))) {
+    ComPtr<IUIAutomationCondition> edit = condition(automation, UIA_ControlTypePropertyId, UIA_EditControlTypeId);
+    ComPtr<IUIAutomationCondition> combo = condition(automation, UIA_ControlTypePropertyId, UIA_ComboBoxControlTypeId);
+    ComPtr<IUIAutomationCondition> document =
+        condition(automation, UIA_ControlTypePropertyId, UIA_DocumentControlTypeId);
+    ComPtr<IUIAutomationCondition> fixed = condition(automation, UIA_ValueIsReadOnlyPropertyId, yes);
+    ComPtr<IUIAutomationCondition> chromium = condition(automation, UIA_FrameworkIdPropertyId, kPageFramework);
+    ComPtr<IUIAutomationCondition> marked = secure_keyword(automation, {UIA_ClassNamePropertyId});
+    ComPtr<IUIAutomationCondition> named = secure_keyword(automation, {UIA_NamePropertyId, UIA_HelpTextPropertyId});
+    ComPtr<IUIAutomationCondition> page, no_page, typed, field, secret;
+    if (!password || !edit || !combo || !document || !fixed || !chromium || !marked || !named ||
+        FAILED(automation->CreateAndCondition(chromium.Get(), fixed.Get(), &page)) ||
+        FAILED(automation->CreateNotCondition(page.Get(), &no_page)) ||
+        FAILED(automation->CreateAndCondition(document.Get(), no_page.Get(), &typed))) {
         return nullptr;
     }
-    IUIAutomationCondition* any[] = {password.Get(), marked.Get(), named.Get()};
+    IUIAutomationCondition* fields[] = {edit.Get(), combo.Get(), typed.Get()};
+    if (FAILED(automation->CreateOrConditionFromNativeArray(fields, 3, &field)) ||
+        FAILED(automation->CreateAndCondition(named.Get(), field.Get(), &secret))) {
+        return nullptr;
+    }
+    IUIAutomationCondition* any[] = {password.Get(), marked.Get(), secret.Get()};
     if (FAILED(automation->CreateOrConditionFromNativeArray(any, 3, &made))) made = nullptr;
     return made;
+}
+
+// The nearest element of type at or above element, else the desktop: with nothing to match UIA fails as it does when it
+// cannot search. Null when it could not search. With the properties of cache_request.
+ComPtr<IUIAutomationElement> nearest(IUIAutomation* automation, IUIAutomationElement* element, CONTROLTYPEID type,
+                                     Reads& reads) {
+    ComPtr<IUIAutomationCondition> wanted = condition(automation, UIA_ControlTypePropertyId, type);
+    ComPtr<IUIAutomationCondition> desktop =
+        condition(automation, UIA_NativeWindowHandlePropertyId,
+                  static_cast<int>(reinterpret_cast<intptr_t>(GetDesktopWindow())));
+    ComPtr<IUIAutomationCondition> either;
+    ComPtr<IUIAutomationTreeWalker> walker;
+    ComPtr<IUIAutomationElement> found;
+    if (!wanted || !desktop || FAILED(automation->CreateOrCondition(wanted.Get(), desktop.Get(), &either)) ||
+        FAILED(automation->CreateTreeWalker(either.Get(), &walker)) ||
+        !reads.ok(walker->NormalizeElementBuildCache(element, cache_request(automation), &found))) {
+        return nullptr;
+    }
+    return found;
 }
 
 }  // namespace
@@ -288,21 +331,9 @@ bool reads_selection(IUIAutomation* automation, IUIAutomationElement* element, c
     if (info.type == UIA_EditControlTypeId || info.type == UIA_ComboBoxControlTypeId) return true;
     ComPtr<IUIAutomationElement> page(element), held;
     if (info.type != UIA_DocumentControlTypeId) {
-        // The desktop matches too: with nothing to match UIA fails as it does when it cannot search.
-        ComPtr<IUIAutomationCondition> document =
-            condition(automation, UIA_ControlTypePropertyId, UIA_DocumentControlTypeId);
-        ComPtr<IUIAutomationCondition> desktop =
-            condition(automation, UIA_NativeWindowHandlePropertyId,
-                      static_cast<int>(reinterpret_cast<intptr_t>(GetDesktopWindow())));
-        ComPtr<IUIAutomationCondition> either;
-        ComPtr<IUIAutomationTreeWalker> walker;
         CONTROLTYPEID type = 0;
-        if (!document || !desktop || FAILED(automation->CreateOrCondition(document.Get(), desktop.Get(), &either)) ||
-            FAILED(automation->CreateTreeWalker(either.Get(), &walker)) ||
-            !reads.ok(walker->NormalizeElementBuildCache(element, cache_request(automation), &page)) || !page ||
-            FAILED(page->get_CachedControlType(&type))) {
-            return false;
-        }
+        page = nearest(automation, element, UIA_DocumentControlTypeId, reads);
+        if (!page || FAILED(page->get_CachedControlType(&type))) return false;
         if (type != UIA_DocumentControlTypeId) return true;
     }
     IUIAutomationCondition* secret = secure_control(automation);
@@ -427,11 +458,17 @@ json::Value caret(IUIAutomationElement* element, const Info& info, Reads& reads)
     return win32::rect(r);
 }
 
+// What element_json reads of an element's texts: nothing, the value's length, and with it the selection or the value.
+struct Asked {
+    bool length = false, selected = false, value = false;
+};
+
 // An ax_element of element in the top-level window: roles, label (a Text control's first 200 scalars),
-// the value's length, the window's title and element_key; selected_text and value only when asked. A password control
-// gives its roles, window title and key only, and a null value when asked.
-json::Value element_json(IUIAutomation* automation, IUIAutomationElement* element, HWND window, bool selected,
-                         bool value, Reads& reads) {
+// the window's title and element_key; value_length, selected_text and value only when asked. A password control
+// gives its roles, window title and key only, and a null value when asked; so does the value of a Document that holds one
+// or could not be searched for one, whose text holds theirs.
+json::Value element_json(IUIAutomation* automation, IUIAutomationElement* element, HWND window, const Asked& asked,
+                         Reads& reads) {
     Info i = info(element);
     json::Value v = json::object();
     v.set("role", json::str(role(i.type)));
@@ -441,15 +478,18 @@ json::Value element_json(IUIAutomation* automation, IUIAutomationElement* elemen
     if (i.type == UIA_TextControlTypeId) label = first_scalars(label, kLabelScalars);
     v.set("label", i.secure || label.empty() ? json::null() : json::str(label));
     bool cut = false;
-    json::Value read = value_text(element, i, kMaxTextUnits, reads, &cut);
+    json::Value read = json::null();
+    if (asked.length && (i.type != UIA_DocumentControlTypeId || reads_selection(automation, element, i, reads))) {
+        read = value_text(element, i, kMaxTextUnits, reads, &cut);
+    }
     bool counted = read.type == json::Type::Str && !cut;
     v.set("value_length", counted ? json::integer(static_cast<int64_t>(scalars(read.s))) : json::null());
     std::string title = win32::window_title(window);
     v.set("window_title", title.empty() ? json::null() : json::str(title));
     json::Value key = element_key(element);
     if (key.type == json::Type::Str) v.set("element_key", std::move(key));
-    if (selected && !i.secure) v.set("selected_text", selected_text(automation, element, i, reads));
-    if (value) v.set("value", std::move(read));
+    if (asked.selected && !i.secure) v.set("selected_text", selected_text(automation, element, i, reads));
+    if (asked.value) v.set("value", std::move(read));
     return reads.timed_out ? json::null() : v;
 }
 
@@ -466,29 +506,11 @@ void set_focus_roles(json::Value& result, DWORD front) {
         if (!element) return;
         Info i = info(element.Get());
         reads.pid = i.pid;
-        ComPtr<IUIAutomationElement> at = element;
-        Info w = i;
-        bool found = i.type == UIA_WindowControlTypeId;
-        ComPtr<IUIAutomationTreeWalker> walker;
-        ComPtr<IUIAutomationElement> root;
-        if (!found && SUCCEEDED(automation->get_ControlViewWalker(&walker)) &&
-            SUCCEEDED(automation->GetRootElement(&root))) {
-            for (int depth = 0; !found && depth < 16; ++depth) {
-                ComPtr<IUIAutomationElement> parent;
-                BOOL top = FALSE;
-                if (!reads.ok(walker->GetParentElementBuildCache(at.Get(), cache_request(automation), &parent)) ||
-                    !parent || FAILED(automation->CompareElements(parent.Get(), root.Get(), &top)) || top) {
-                    break;
-                }
-                w = info(parent.Get());
-                found = w.type == UIA_WindowControlTypeId;
-                at = parent;
-            }
-        }
+        Info w = info(nearest(automation, element.Get(), UIA_WindowControlTypeId, reads).Get());
         if (reads.timed_out) return;
         (*read)[0] = json::str(role(i.type));
         (*read)[1] = json::str(native_role(i.type));
-        if (!found) return;
+        if (w.type != UIA_WindowControlTypeId) return;
         (*read)[2] = json::str(role(w.type));
         (*read)[3] = json::str(native_role(w.type));
         (*read)[4] = subrole(w);
@@ -566,7 +588,7 @@ void click_action(POINT p, bool context_menu) {
             if (i.pid) pid = i.pid;
             json::Value key = element_key(hit.Get());
             control = std::to_string(pid) + ":" + (key.type == json::Type::Str ? key.s : std::string());
-            target = element_json(automation, hit.Get(), window, false, false, reads);
+            target = element_json(automation, hit.Get(), window, {true}, reads);
         }
         if (!context_menu) {
             if (control == g_last_click && at - g_last_click_at < kClickRepeatMs) return;
@@ -586,7 +608,7 @@ void key_action(DWORD pid, const char* kind, std::string keys) {
             Reads reads;
             reads.pid = pid;
             ComPtr<IUIAutomationElement> element = focused(automation, pid, reads);
-            if (element) target = element_json(automation, element.Get(), front_window(pid), false, false, reads);
+            if (element) target = element_json(automation, element.Get(), front_window(pid), {true}, reads);
         }
         send_action(kind, pid, std::move(target), &keys, era);
     });
@@ -622,7 +644,7 @@ json::Value watch_element(IUIAutomation* automation, const Watch& watch) {
     reads.pid = watch.pid;
     ComPtr<IUIAutomationElement> element = focused(automation, watch.pid, reads);
     if (!element) return json::null();
-    return element_json(automation, element.Get(), front_window(watch.pid), watch.selected, watch.value, reads);
+    return element_json(automation, element.Get(), front_window(watch.pid), {true, watch.selected, watch.value}, reads);
 }
 
 // An ax_window: the app's front window's title; Windows has no document path.

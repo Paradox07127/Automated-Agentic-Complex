@@ -105,17 +105,8 @@ struct Read {
 ComPtr<IUIAutomationCacheRequest> cache_request(IUIAutomation* automation, bool observe, TreeScope scope);
 // The cached RuntimeId's parts in hex; empty without one.
 std::string key(IUIAutomationElement* element);
-// An element's property from the cache, else, when the cache lacks it, from the element; false when it could not be
-// read, and read_bounds also for an empty rectangle.
-bool read_control_type(IUIAutomationElement* element, CONTROLTYPEID& out);
-bool read_is_password(IUIAutomationElement* element, bool& out);
-bool read_is_offscreen(IUIAutomationElement* element, bool& out);
-bool read_bounds(IUIAutomationElement* element, RECT& out);
-bool read_name(IUIAutomationElement* element, std::wstring& out);
-bool read_class_name(IUIAutomationElement* element, std::wstring& out);
-// The same of a property by its id: false when the element does not support the property's pattern.
+// A property from the element's cache; false when it is not there or the element does not support its pattern.
 bool cached_bool(IUIAutomationElement* element, PROPERTYID property, bool& out);
-bool cached_flag(IUIAutomationElement* element, PROPERTYID property);
 // Empty when unread.
 std::wstring cached_wide(IUIAutomationElement* element, PROPERTYID property);
 // A toggle's state ("0", "1", or "2" for mixed) and a radio button's or tab's selection ("1" or "0") from the cache, as

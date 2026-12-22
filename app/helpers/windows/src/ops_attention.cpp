@@ -136,7 +136,7 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
     send_event("input.activity", std::move(data), g_input);
 }
 
-// input.actions' view of the keyboard, watch thread only: the keys down, to tell a press from its auto-repeat, and the
+// The keyboard as Raw Input shows it, watch thread only: the keys down, to tell a press from its auto-repeat, and the
 // modifiers held (still_held's bits).
 std::bitset<256> g_down;
 enum : unsigned { kLeftCtrl = 1, kRightCtrl = 2, kLeftAlt = 4, kRightAlt = 8, kLeftShift = 16, kRightShift = 32,
@@ -169,27 +169,28 @@ std::string key_name(unsigned vkey) {
     return utf8(&c, 1);
 }
 
+// Brings g_modifiers up to key's event; whether key is a modifier.
+bool track_modifiers(const RAWKEYBOARD& key) {
+    bool right = (key.Flags & RI_KEY_E0) != 0;
+    unsigned bit = 0;
+    if (key.VKey == VK_CONTROL) bit = right ? kRightCtrl : kLeftCtrl;
+    else if (key.VKey == VK_MENU) bit = right ? kRightAlt : kLeftAlt;
+    else if (key.VKey == VK_SHIFT) bit = key.MakeCode == 0x36 ? kRightShift : kLeftShift;
+    else if (key.VKey == VK_LWIN) bit = kLeftWin;
+    else if (key.VKey == VK_RWIN) bit = kRightWin;
+    g_modifiers = (key.Flags & RI_KEY_BREAK) ? g_modifiers & ~bit : still_held(g_modifiers) | bit;
+    return bit != 0;
+}
+
 // A shortcut (with Ctrl, Alt or the Windows key) or a submit (Return or keypad Enter without them or Shift) to
 // input.actions; no other key's character is read. A synthetic key (SendInput: no device) is no action, but its
 // modifiers count as held.
-void key_action(const RAWKEYBOARD& key, bool synthetic) {
+void key_action(const RAWKEYBOARD& key, bool modifier, bool synthetic) {
     unsigned vkey = key.VKey;
     if (vkey == 0 || vkey >= 255) return;
-    bool up = (key.Flags & RI_KEY_BREAK) != 0, right = (key.Flags & RI_KEY_E0) != 0;
-    bool repeat = !up && g_down[vkey];
+    bool up = (key.Flags & RI_KEY_BREAK) != 0, repeat = !up && g_down[vkey];
     g_down[vkey] = !up;
-    if (!up) g_modifiers = still_held(g_modifiers);
-    unsigned bit = 0;
-    if (vkey == VK_CONTROL) bit = right ? kRightCtrl : kLeftCtrl;
-    else if (vkey == VK_MENU) bit = right ? kRightAlt : kLeftAlt;
-    else if (vkey == VK_SHIFT) bit = key.MakeCode == 0x36 ? kRightShift : kLeftShift;
-    else if (vkey == VK_LWIN) bit = kLeftWin;
-    else if (vkey == VK_RWIN) bit = kRightWin;
-    if (bit) {
-        g_modifiers = up ? g_modifiers & ~bit : g_modifiers | bit;
-        return;
-    }
-    if (up || repeat || synthetic || !uia::actions_on()) return;
+    if (modifier || up || repeat || synthetic || !uia::actions_on()) return;
     // AltGr sends a left Ctrl with the right Alt: neither is a modifier of its own, the key types a character.
     bool altgr = (g_modifiers & kRightAlt) && (g_modifiers & kLeftCtrl);
     bool ctrl = (g_modifiers & kRightCtrl) || ((g_modifiers & kLeftCtrl) && !(g_modifiers & kRightAlt));
@@ -256,10 +257,11 @@ void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
         // Read before key_action marks the key down: a held Escape's auto-repeat is no press.
         bool escape = g_escape && raw.data.keyboard.VKey == VK_ESCAPE && !(raw.data.keyboard.Flags & RI_KEY_BREAK) &&
                       !g_down[VK_ESCAPE];
-        if (ptt_key(raw.data.keyboard.VKey, raw.data.keyboard.MakeCode, raw.data.keyboard.Flags)) {
+        const bool modifier = track_modifiers(raw.data.keyboard);
+        if (ptt_key(raw.data.keyboard.VKey, raw.data.keyboard.Flags, modifier, g_modifiers)) {
             SetTimer(g_window, kHoldTimer, kHoldMs, nullptr);
         }
-        key_action(raw.data.keyboard, synthetic);
+        key_action(raw.data.keyboard, modifier, synthetic);
         if (raw.data.keyboard.Flags & RI_KEY_BREAK) return;
         ++g_keys;
         g_last_key = now;
@@ -322,13 +324,17 @@ std::wstring input_probe() {
     return steps;
 }
 
-// Steps separated by spaces: a virtual-key code is a keyboard's press of that key, a negative one its release, and lock
-// the session's lock.
+// Steps separated by spaces: a virtual-key code is a keyboard's press of that key, a negative one its release, X,Y a
+// click at that point of the screen for input.actions, and lock the session's lock.
 void probe_steps(const std::wstring& steps) {
     std::wistringstream read(steps);
     for (std::wstring step; read >> step;) {
         if (step == L"lock") {
             SendMessageW(g_window, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
+            continue;
+        }
+        if (POINT at{}; swscanf_s(step.c_str(), L"%ld,%ld", &at.x, &at.y) == 2) {
+            uia::click_action(at, false);
             continue;
         }
         int code = static_cast<int>(std::wcstol(step.c_str(), nullptr, 10)), vkey = std::abs(code);
@@ -540,14 +546,16 @@ bool add_sessions(IMMDevice* device, bool input, std::map<DWORD, Audio>& into) {
     return ok;
 }
 
-// An active session on the default capture endpoint; null while the helper itself records.
+// An active session on the default capture endpoint or the default one for calls; null while the helper itself records.
 json::Value mic_active(IMMDeviceEnumerator* devices) {
-    IMMDevice* device = nullptr;
     std::map<DWORD, Audio> sessions;
-    bool ok = SUCCEEDED(devices->GetDefaultAudioEndpoint(eCapture, eConsole, &device)) &&
-              add_sessions(device, true, sessions);
-    if (device) device->Release();
-    if (!ok) return json::null();
+    for (ERole role : {eConsole, eCommunications}) {
+        IMMDevice* device = nullptr;
+        bool ok = SUCCEEDED(devices->GetDefaultAudioEndpoint(eCapture, role, &device)) &&
+                  add_sessions(device, true, sessions);
+        if (device) device->Release();
+        if (!ok) return json::null();
+    }
     auto mine = sessions.find(GetCurrentProcessId());
     if (mine != sessions.end() && mine->second.input) return json::null();
     for (const auto& session : sessions) {
@@ -685,13 +693,15 @@ json::Value video_pids() {
 }
 
 // The foreground window's root covers the whole of its display (not only the work area), as macOS's screen_mode reads
-// the front window; the desktop's own windows and click-through ones do not count.
+// the front window; the desktop's own windows and click-through ones do not count, nor does a maximized window with a
+// title bar, which covers a display whose taskbar hides itself or that has none.
 bool front_covers_display() {
     HWND front = GetForegroundWindow();
     HWND root = front ? GetAncestor(front, GA_ROOT) : nullptr;
     if (!root || is_desktop(root)) return false;
     LONG_PTR ex = GetWindowLongPtrW(root, GWL_EXSTYLE);
     if ((ex & WS_EX_LAYERED) && (ex & WS_EX_TRANSPARENT)) return false;
+    if (IsZoomed(root) && (GetWindowLongPtrW(root, GWL_STYLE) & WS_CAPTION) == WS_CAPTION) return false;
     MONITORINFO monitor{};
     monitor.cbSize = sizeof monitor;
     RECT r{};
@@ -859,7 +869,8 @@ bool focus_blocked(DWORD front, bool guard) {
         uia::ComPtr<IUIAutomationElement> element = uia::focused(automation, 0, reads);
         if (!element || reads.timed_out) return;
         const auto info = uia::info(element.Get());
-        *password = guard ? !info.type || !info.pid || info.pid != front || info.secure : info.password;
+        // The focused element of a Store or WebView2 app is of another process than the window in front.
+        *password = guard ? !info.type || !info.pid || info.secure : info.password;
     };
     if (!uia::available() || (front && uia::skipped(front)) || !uia::call(uia::kSampleMs, 0, work)) return guard;
     return *password;

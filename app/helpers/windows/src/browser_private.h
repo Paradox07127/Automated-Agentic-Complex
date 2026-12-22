@@ -12,14 +12,22 @@ namespace browser_private {
 // Chrome's own locale.pak has it; no language-independent mark of the window is readable without a permission.
 inline const wchar_t* const kChromeIncognito[] = {L" (Incognito)", L"（无痕）", L" (無痕模式)", L"（シークレット モード）"};
 
-// Edge writes InPrivate, a name it does not translate, into its title and its root view's name. Chrome appends one of
-// the marks above to its root view's name only: a name that is just the title is a normal window in any language, and
-// one with more but none of those marks at its end is unknown (nullopt).
+// text without its zero width characters: Edge has one in the browser's name, of its window titles alone.
+inline std::wstring visible(std::wstring text) {
+    for (size_t at; (at = text.find_first_of(L"\u200b\u200c\u200d\u2060\ufeff")) != std::wstring::npos;) text.erase(at, 1);
+    return text;
+}
+
+// Edge writes InPrivate behind the page's title into its window title ("page - [InPrivate] - Microsoft Edge") and, in
+// most languages, into its root view's name. A window whose title or name holds the word is private: a page that only
+// names the mode in its own title counts as private too, since nothing readable tells the two apart for sure. Chrome
+// appends one of the marks above to its root view's name only: a name that is just the title is a normal window in any
+// language, and one with more but none of those marks at its end is unknown (nullopt).
 inline std::optional<bool> decide(bool edge, const std::wstring& title, const std::wstring& name) {
     if (edge) {
-        if (title.find(L"InPrivate") != std::wstring::npos || name.find(L"InPrivate") != std::wstring::npos) return true;
         if (title.empty() && name.empty()) return std::nullopt;
-        return false;
+        const std::wstring mark = L"InPrivate", shown = visible(title), named = visible(name);
+        return shown.find(mark) != std::wstring::npos || named.find(mark) != std::wstring::npos;
     }
     if (!name.empty() && name == title) return false;
     for (std::wstring mark : kChromeIncognito) {

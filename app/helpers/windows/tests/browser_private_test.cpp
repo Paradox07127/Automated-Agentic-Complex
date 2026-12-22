@@ -47,11 +47,42 @@ int main() {
     expect("chrome normal page titled incognito", browser_private::decide(false, page, page), false);
     // More than the title but no known mark (another language, or Chrome's tab state such as audio playing).
     expect("chrome unknown suffix", browser_private::decide(false, title, title + L" (Inkognito)"), std::nullopt);
-    expect("edge inprivate title", browser_private::decide(true, L"New tab - [InPrivate] - Microsoft Edge", L""), true);
-    expect("edge normal", browser_private::decide(true, L"New tab - Microsoft Edge", L"New tab - Microsoft Edge"),
-           false);
+    // Edge's window titles have a zero width space in the browser's name, its root view's names none.
+    expect("edge inprivate", browser_private::decide(true, L"New tab - [InPrivate] - Microsoft\u200b Edge",
+                                                     L"New tab - Microsoft Edge (InPrivate)"), true);
+    expect("edge inprivate title", browser_private::decide(true, L"New tab - [InPrivate] - Microsoft\u200b Edge", L""), true);
+    expect("edge inprivate name", browser_private::decide(true, L"", L"New tab - Microsoft Edge (InPrivate)"), true);
+    // Finnish writes the name's mark another way.
+    expect("edge inprivate fi", browser_private::decide(true, L"Uusi v\u00e4lilehti – [InPrivate] – Microsoft\u200b Edge",
+                                                        L"Uusi v\u00e4lilehti – Microsoft Edge (inPrivate)"), true);
+    expect("edge normal", browser_private::decide(true, L"New tab - Profile 1 - Microsoft\u200b Edge",
+                                                  L"New tab - Microsoft Edge"), false);
+    // A page that names the mode in its title counts as private, with a profile's name or without.
+    for (const std::wstring named : {L"InPrivate guide", L"Guide - [InPrivate]"}) {
+        const std::wstring name = named + L" - Microsoft Edge";
+        expect("edge page titled inprivate, no profile named",
+               browser_private::decide(true, named + L" - Microsoft\u200b Edge", name), true);
+        expect("edge page titled inprivate, a profile named",
+               browser_private::decide(true, named + L" - Profile 1 - Microsoft\u200b Edge", name), true);
+        expect("edge inprivate window whose mark is spelled another way, page titled inprivate",
+               browser_private::decide(true, named + L" - [inPrivate] - Microsoft\u200b Edge", name), true);
+        expect("edge inprivate page titled inprivate",
+               browser_private::decide(true, named + L" - [InPrivate] - Microsoft\u200b Edge", name + L" (InPrivate)"), true);
+    }
+    // A root view's name with the same mark as the title, or one that differs from it only behind the mark.
+    const std::wstring marked = L"New tab - [InPrivate] - Microsoft";
+    expect("edge inprivate, name as the title", browser_private::decide(true, marked + L" Edge", marked + L" Edge"), true);
+    expect("edge inprivate, a zero width space apart", browser_private::decide(true, marked + L"\u200b Edge", marked + L" Edge"),
+           true);
+    expect("edge inprivate, apart behind the mark",
+           browser_private::decide(true, marked + L"\u200b Edge", marked + L" Edge, 3 tabs"), true);
+    expect("edge inprivate, a zero width space in the mark",
+           browser_private::decide(true, L"New tab - [In\u200bPrivate] - Microsoft Edge", L"New tab - Microsoft Edge"), true);
+    expect("edge page titled inprivate, name unread",
+           browser_private::decide(true, L"InPrivate guide - Profile 1 - Microsoft\u200b Edge", L""), true);
     // Title and root view both unreadable: no evidence either way.
     expect("edge nothing readable", browser_private::decide(true, L"", L""), std::nullopt);
+    expect("chrome nothing readable", browser_private::decide(false, L"", L""), std::nullopt);
     // Typed text says nothing of the page still shown.
     for (const wchar_t* typed : {L"bank login", L"bank", L"foo:bar", L"example.com is down", L"view-source:https://example.com/"}) {
         expect_host(typed, std::nullopt);

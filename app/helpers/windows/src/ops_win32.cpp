@@ -89,17 +89,6 @@ std::vector<Process> session_processes() {
     return found;
 }
 
-// The process's start in FILETIME ticks, or UINT64_MAX when it cannot be read.
-uint64_t started(DWORD pid) {
-    uint64_t at = UINT64_MAX;
-    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
-    if (!process) return at;
-    FILETIME created, exited, kernel, user;
-    if (GetProcessTimes(process, &created, &exited, &kernel, &user)) at = ticks(created);
-    CloseHandle(process);
-    return at;
-}
-
 // The taskbars' window rects, wherever they stand: Shell_TrayWnd is the primary display's, Shell_SecondaryTrayWnd each
 // other display's while the taskbar shows on all displays. None while they auto-hide: one setting for all of them.
 std::vector<RECT> taskbars() {
@@ -267,7 +256,7 @@ Outcome windows_at_point(const json::Value& params) {
     Apps apps;
     json::Value window = json::null();
     for (const Window& w : screen_windows()) {
-        if (excluded.count(w.pid) || (layer0 && w.layer != 0)) continue;
+        if (excluded.count(w.pid) || (layer0 && w.layer != 0) || w.alpha <= 0) continue;
         if (x >= w.bounds.left && x < w.bounds.right && y >= w.bounds.top && y < w.bounds.bottom) {
             window = window_json(w, flag(params, "include_titles"), apps);
             break;
@@ -418,6 +407,13 @@ DWORD app_ancestor(DWORD pid, HWND& window) {
     return 0;
 }
 
+// Brings window to the front; whether it is there within 200 ms.
+bool to_front(HWND window) {
+    uia::bring_front(window);
+    for (int wait = 0; wait < 10 && GetForegroundWindow() != window; ++wait) Sleep(20);
+    return GetForegroundWindow() == window;
+}
+
 // Brings the app's front-most window forward; the foreground lock may refuse, which is activated: false.
 Outcome apps_activate(const json::Value& params) {
     DWORD pid = 0;
@@ -435,9 +431,7 @@ Outcome apps_activate(const json::Value& params) {
         result.set("pid", json::null());
         return success(std::move(result));
     }
-    if (IsIconic(window)) ShowWindow(window, SW_RESTORE);
-    bool activated = SetForegroundWindow(window) && GetForegroundWindow() == window;
-    result.set("activated", json::boolean(activated));
+    result.set("activated", json::boolean(to_front(window)));
     result.set("pid", json::integer(pid));
     return success(std::move(result));
 }
@@ -548,13 +542,7 @@ Outcome console_focus(const json::Value& params) {
     result.set("window", kind ? json::str(kind) : json::null());
     result.set("pid", window ? json::integer(owner_pid(window)) : json::null());
     result.set("tab_selected", terminal ? json::boolean(select_tab(window, title)) : json::null());
-    bool activated = false;
-    if (window) {
-        uia::bring_front(window);
-        for (int wait = 0; wait < 10 && GetForegroundWindow() != window; ++wait) Sleep(20);
-        activated = GetForegroundWindow() == window;
-    }
-    result.set("activated", json::boolean(activated));
+    result.set("activated", json::boolean(window && to_front(window)));
     return success(std::move(result));
 }
 

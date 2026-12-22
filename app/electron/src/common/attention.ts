@@ -480,20 +480,21 @@ function isCallApp(bundleId: string): boolean {
   return CALL_APPS.has(bundleId) || (bundleId.includes('!') && CALL_APPS.has(bundleId.toLowerCase().split('!')[0].split('_')[0]));
 }
 
-/** Whether the mic is in a call: a call app records with it, or others than this shell have kept it for CALL_MIC_AFTER.
- *  Times in Unix seconds. */
+/** Whether the mic is in a call: a call app records, from whichever microphone, or others than this shell have kept the mic
+ *  for CALL_MIC_AFTER. Times in Unix seconds. */
 export class CallMic {
   private since: number | null = null;
 
   update(ts: number, micActive: boolean | null, clients: readonly AudioClient[] | null, ownPids: readonly number[]): boolean | null {
     const recording = clients?.filter((a) => a.runningInput) ?? [];
     const others = recording.filter((a) => !ownPids.includes(a.pid));
+    const call = others.some((a) => a.bundleId !== null && isCallApp(a.bundleId));
     if (micActive !== true || (recording.length > 0 && others.length === 0)) {
       this.since = null;
-      return micActive === null ? null : false;
+      return call || (micActive === null ? null : false);
     }
     this.since ??= ts;
-    return others.some((a) => a.bundleId !== null && isCallApp(a.bundleId)) || ts - this.since >= CALL_MIC_AFTER;
+    return call || ts - this.since >= CALL_MIC_AFTER;
   }
 }
 

@@ -33,12 +33,19 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
   bad_hotkey for the Windows key and unknown keys, and hotkey_taken for a combo the replay holds with RegisterHotKey
   for that one request;
   mic.start answers locale_unsupported, mic_busy and not_recording where
-  due, and records (no_audio_device or permission_denied where the machine has no usable microphone) with mic.level
-  for level_events. With an empty models directory speech.model says missing with the model's bytes and both hosts, github.com alone with only Silero's file missing (unsupported for a
-  language SenseVoice lacks), mic.start answers model_missing and speech.fetch locale_unsupported for such a language. A Chinese and an English sentence spoken to 16 kHz WAVs by Windows' SAPI voices (System.Speech)
-  go through the recognizer (ac-helper.exe --transcribe) and must come back with their words; the Chinese one played
+  due, and records with mic.level for level_events, from a WAV as the microphone and from the default input (left out
+  where the machine has no usable microphone). With an empty models directory speech.model says missing with the
+  model's bytes and every host, github.com alone with only Silero's file missing (unsupported for a language SenseVoice
+  lacks), mic.start answers model_missing and speech.fetch locale_unsupported for such a language. A Chinese and an
+  English sentence spoken to 16 kHz WAVs by Windows' SAPI voices (System.Speech) go through the recognizer (ac-helper.exe --transcribe) and must come back with their words; the Chinese one played
   as the microphone (AC_HELPER_MIC_WAV) must give mic.level, speech.partial and mic.stop's text, and with
-  end_silence_ms one mic.silence heard true after it; a silent WAV with no_speech_ms one heard false. Every helper of the
+  end_silence_ms one mic.silence heard true after it; a silent WAV with no_speech_ms one heard false, also when no
+  samples come after it (AC_HELPER_MIC_STALL). A damaged SenseVoice model makes mic.start answer model_missing, speech.model
+  missing with that file's bytes, and is gone, the others not. With a first origin that takes no connection
+  (AC_HELPER_MODEL_HOSTS) speech.fetch gets a missing file from the second, a server of the replay's. With
+  AC_HELPER_RECOGNIZER_IDLE_MS a recording longer than it keeps the recognizer, whose memory is given back after it.
+  While ptt.register holds a combo the replay cannot register it (RegisterHotKey), and can once it is unregistered;
+  control.act key of a function key alone that the replay holds is own_shortcut. Every helper of the
   replay keeps the model in MODELS (AC_HELPER_MODELS_DIR), under the checkout, so the first run downloads it.
 - input.watch with AC_HELPER_INPUT_PROBE: the helper feeds its Raw Input path control.act's click, wheel turn and key
   tagged INPUT_MARKER, then the same untagged; only the untagged ones give input.activity and count in input_counters.
@@ -95,8 +102,8 @@ act right after it waits out the 250 ms and finds its snapshot stale, as does a 
 text back and, against the snapshot the action ended, is one ~ line with it; press on the button with PUMPING_APP in
 front brings the test window to the front, is confirmed or unverifiable and the window gets its WM_COMMAND, press on
 the check box checks it, and control.read reads the check box as 0 before and 1 after; select by text and by start and
-length is confirmed and is the edit's selection, after a surrogate pair too (or refused), of a text the edit lacks or past its end invalid_range, on the button
-unsupported_action; insert_text by element_id and at the focus replaces the edit's selection by its value, confirmed;
+length is confirmed and is the edit's selection, after a surrogate pair too (or refused, the selection as it was), of a
+text the edit lacks or past its end invalid_range, on the button unsupported_action; insert_text by element_id and at the focus replaces the edit's selection by its value, confirmed;
 a second helper finds a live snapshot id stale; no line holds the password edit's text. set_value on the combo
 window's editable combo box, with the focus on the window's button, is confirmed and reaches the box's owner, which
 takes the text only on CBN_EDITCHANGE; while the box hands the focus on as it takes it, set_value is action_refused
@@ -137,21 +144,25 @@ capture once (GraphicsCaptureAccess, its answer on stderr), which is not denied 
 edit (no ES_PASSWORD), which UIA names
 after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree, which is
 secure, ax.window_text and control.observe leave it out, and no line of that
-session holds its text. The document window's RichEdit (a UIA Document) with a text longer than ax.window_text's
+session holds its text; a window titled RESET_TITLE and its button RESET_TEXT have their lines. ax.dialog_buttons of a
+Yes/No message box are its Yes and No. While ax.window_tree waits for the hung test window, ax.dialog_buttons of that box
+is ax_timeout and ax.overlays still answers, and right after it the box's buttons are read again. The document window's
+RichEdit (a UIA Document) with a text longer than ax.window_text's
 value_scalars: ax.window_text holds its text cut to value_scalars, truncated with char_budget, and ax.window_tree holds
 it cut to its own line, which the timeline's tree does not count as truncated; with a password edit inside the
 RichEdit neither holds any of its text, ax.window_text gives ax_unreadable_nodes_or_text and ax.window_tree is
 truncated; at the focused level, with all of it selected, the focused node's selection is no longer than the text
 leaves room for. windows.list, as the shell's desktop surfaces read it, gives both test windows front to back
 whichever was raised last and leaves the second one out while it is cloaked (DWMWA_CLOAK) and while it is click-through
-(layered with WS_EX_TRANSPARENT). input.actions turns on and off; no input.action is checked, which
-needs a real click or key, and no synthetic input is sent to the host. Edge and Chrome windows the replay opens in
+(layered with WS_EX_TRANSPARENT). input.actions turns on and off, and the click on the test
+window's edit that AC_HELPER_INPUT_PROBE stands for gives an input.action with the edit's length; no synthetic input is
+sent to the host. Edge and Chrome windows the replay opens in
 profiles of their own (see browser_tab) give browser.front_tab's private state and host, and a fullscreen Edge
 window on a <video> page ax.video_rect's rect: its display's; the test window, which is not fullscreen, has none.
-attention.sample's screen_mode is windowed with the second test window in front, also maximized while the taskbar
-shows, and fullscreen under that Edge window once the replay has handed it the foreground;
-an Edge window playing a local WAV is in video_pids until the media has ended (where Edge never plays it, its page's
-title says so: then video_pids must leave it out and the listing goes unchecked).
+attention.sample's screen_mode is windowed with the second test window in front, also maximized, and
+fullscreen under that Edge window once the replay has handed it the foreground;
+an Edge window playing a local WAV is in video_pids until the media has ended (left out where Edge never plays it, as
+its page's title says).
 console.focus of a process in a Windows Terminal tab behind another tab, and of one in a classic console window, each
 with PUMPING_APP in front, brings that terminal window with its tab selected, and that console window, to the front.
 With the replay's own desktop taking input, set_value is desktop_unavailable and the edit keeps its text; typed text
@@ -164,13 +175,20 @@ window with a password edit inside the RichEdit image_sensitive and no image; wi
 selected ax.window_text at both levels, ax.selected_text, ax.focused's check_selection, control.observe and ax.watch
 give nothing of the selection, and the first five give it once the password edit is gone. A window of the class Store
 apps' frames have is listed, and is attention.sample's front, under its own AUMID and title, with the replay's pid.
+insert_text of more keys than act's time takes stops with timeout and the count of keys that went out, and none follows.
+With PUMPING_APP in front apps.activate of the replay brings its window to the front. windows.at_point looks through a
+window of alpha 0. A window with a display affinity is capture_failed to capture.window, stream.start and ocr.recognize,
+and control.observe gives its tree without an image. Every stream.frame of a window that keeps changing its size has the
+size of its bounds, and changes too small to send are looked at max_fps times a second (the helper's CPU time).
 Events the helper sends between answers go into the session that validate.check reads.
-Prints a line for each failed check and ends with `HELPER-WIN: <n> checks, <m> failed`; exits 1 when one failed.
+Prints a FAIL line for each failed check and a SKIP line for what this machine cannot show, and ends with
+`HELPER-WIN: <n> checks, <k> skipped, <m> failed`; exits 1 when one failed.
 """
 import argparse
 import base64
 import contextlib
 import ctypes
+import http.server
 import importlib.util
 import json
 import os
@@ -178,6 +196,7 @@ from pathlib import Path
 import queue
 import re
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -209,7 +228,7 @@ VOICE = {'speech.model', 'speech.fetch', 'mic.devices', 'mic.start', 'mic.stop',
 MODELS = REPO / '.local/cache/helper-models'
 MODEL_FILES = {'model.int8.onnx': 239233841, 'tokens.txt': 315894, 'silero_vad.onnx': 643854}  # ops_voice.cpp's kModel
 MODEL_DIR = 'sensevoice-c71f0ce0'  # under AC_HELPER_MODELS_DIR, named by the start of model.int8.onnx's sha256
-ALL_SOURCES = 'huggingface.co, github.com'  # speech.model's source when every file, or none, is missing
+ALL_SOURCES = 'huggingface.co, hf-mirror.com, github.com'  # speech.model's source when every file, or none, is missing
 # (SAPI culture, sentence, words the recognizer must return) for the TTS check.
 SPEECH = (('zh-CN', '今天天气很好，我们去公园散步。', ('天气', '公园')),
           ('en-US', 'Please open the settings window and check the microphone.', ('settings', 'microphone')))
@@ -266,10 +285,13 @@ FRAME_CLASS, FRAME_TITLE, FRAME_APP = 'ApplicationFrameWindow', 'C12 replay fram
 NAMED_LABEL = '密码'
 NAMED_TEXT = 'c12-replay-named-4Kp'
 NAMED_LABEL_ID, NAMED_ID = 104, 105
+# In the second window too: a button whose name holds a keyword, which leaves out neither it nor a window of such a title.
+RESET_TEXT, RESET_TITLE, RESET_ID = 'Forgot password?', 'Reset password', 115
 WM_FOCUS_CONTROL = 0x8000  # WM_APP; wParam is EDIT_ID or PASSWORD_ID, or 0 for no control
 WM_HANG = 0x8001  # wParam: milliseconds the window's thread sleeps, answering no message meanwhile
 WM_SECRET = 0x8002  # wParam 1 makes the password edit inside send (secret), 0 destroys it
 WM_DOC_SECRET = 0x8004  # wParam 1 makes the password edit inside the RichEdit (doc_secret), 0 destroys it
+WM_DOC_LABEL = 0x8005  # wParam 1 makes a NAMED_LABEL label before the RichEdit, 0 destroys it
 WM_LAYOUT = 0x8003  # wParam: the keyboard layout (HKL) the windows' thread activates
 SECRET_ID = 112
 DOC_SECRET_ID = 114
@@ -302,6 +324,23 @@ message = wintypes.MSG()
 while user.GetMessageW(ctypes.byref(message), None, 0, 0) > 0:
     user.DispatchMessageW(ctypes.byref(message))
 ''')
+# A Yes/No message box beside the test windows, whose Yes and No have the control ids IDYES and IDNO; prints its window's
+# id and its pid and lives until its stdin closes.
+YES_NO_APP = '''
+import ctypes, os, sys, threading, time
+user = ctypes.WinDLL('user32')
+user.FindWindowW.restype = ctypes.c_void_p
+def report():
+    box = None
+    while not box:
+        box = user.FindWindowW('#32770', 'C12 replay question')
+        time.sleep(0.05)
+    print(box, os.getpid(), flush=True)
+    sys.stdin.read()
+    os._exit(0)
+threading.Thread(target=report).start()
+user.MessageBoxW(None, 'C12 replay', 'C12 replay question', 4)
+'''
 # OTHER_APP that, in front, locks the foreground (LockSetForegroundWindow) until its stdin closes: no other process's
 # SetForegroundWindow takes it, and its thread answers no message to join.
 LOCKED_APP = OTHER_APP.replace('print(os.getpid(), flush=True)\nsys.stdin.read()\n', '''user.LockSetForegroundWindow(1)
@@ -359,7 +398,7 @@ CROWD = [f'Crowd {k:03d} ' + 'w' * TITLE_SCALARS for k in range(OBSERVE_LIMITS['
 
 class Checks:
     def __init__(self):
-        self.total = self.failed = 0
+        self.total = self.skipped = self.failed = 0
 
     def expect(self, ok, name, detail=''):
         self.total += 1
@@ -369,10 +408,17 @@ class Checks:
             print(ascii(f'FAIL {name}: {detail}')[1:-1], flush=True)
         return ok
 
+    def skip(self, why):
+        """Checks this machine cannot run now, named with the reason."""
+        self.skipped += 1
+        print(ascii(f'SKIP {why}')[1:-1], flush=True)
+
 
 class Helper:
     """One ac-helper.exe process (or args, which start it); transcript holds both directions in order, as
     validate.check wants them."""
+
+    running = []  # until their exit_code
 
     def __init__(self, exe, env=None, args=None):
         self.proc = subprocess.Popen(args or [str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -384,6 +430,7 @@ class Helper:
         threading.Thread(target=self._read, daemon=True).start()
         self._errors = threading.Thread(target=lambda: self.stderr.extend(self.proc.stderr), daemon=True)
         self._errors.start()
+        Helper.running.append(self)
 
     def _read(self):
         for raw in self.proc.stdout:
@@ -462,7 +509,22 @@ class Helper:
             self.proc.wait()
             code = None
         self._errors.join(5)
+        if self in Helper.running:
+            Helper.running.remove(self)
         return code
+
+
+def finish(helper, checks, label):
+    """Ends helper: it exits with 0 and validate.check accepts its session."""
+    checks.expect(helper.exit_code() == 0, f'{label} exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, f'{label} validate.check', problem)
+
+
+def end_helpers():
+    """Ends the helpers a raise left running: they hold their models directory's files open."""
+    for helper in list(Helper.running):
+        helper.exit_code()
 
 
 def user32():
@@ -474,7 +536,7 @@ def user32():
     user.SetForegroundWindow.argtypes = [wintypes.HWND]
     user.GetForegroundWindow.restype = wintypes.HWND
     user.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
-    user.IsWindow.argtypes = [wintypes.HWND]
+    user.IsWindow.argtypes = user.IsWindowVisible.argtypes = [wintypes.HWND]
     user.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
     user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
@@ -578,7 +640,66 @@ def foreground_pid():
     return pid.value
 
 
-class TestWindow:
+class OwnWindow:
+    """A top-level window of this process with a thread of its own, which a subclass's make creates and shows; close ends
+    it."""
+
+    def __init__(self):
+        self.hwnd = None
+        self.ready = threading.Event()
+        self.thread = threading.Thread(target=self._run, daemon=True)
+        self.thread.start()
+        self.ready.wait(10)
+
+    def _run(self):
+        from ctypes import wintypes
+        user32 = ctypes.WinDLL('user32', use_last_error=True)
+        self.make(user32)
+        self.ready.set()
+        msg = wintypes.MSG()
+        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+            user32.TranslateMessage(ctypes.byref(msg))
+            user32.DispatchMessageW(ctypes.byref(msg))
+
+    def register(self, user32, name, proc, brush=None):
+        """Registers the window class name with the window procedure proc and gives the calls make needs their types; the
+        module that owns the class."""
+        from ctypes import wintypes
+        lresult = ctypes.c_ssize_t
+        wndproc = ctypes.WINFUNCTYPE(lresult, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
+        user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+        user32.DefWindowProcW.restype = lresult
+        user32.CreateWindowExW.restype = wintypes.HWND
+        user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                                           ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND,
+                                           wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
+        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                        ctypes.c_int, wintypes.UINT]
+
+        class WNDCLASSW(ctypes.Structure):
+            _fields_ = [('style', wintypes.UINT), ('lpfnWndProc', wndproc), ('cbClsExtra', ctypes.c_int),
+                        ('cbWndExtra', ctypes.c_int), ('hInstance', wintypes.HINSTANCE), ('hIcon', wintypes.HICON),
+                        ('hCursor', wintypes.HANDLE), ('hbrBackground', wintypes.HBRUSH),
+                        ('lpszMenuName', wintypes.LPCWSTR), ('lpszClassName', wintypes.LPCWSTR)]
+
+        kernel32 = ctypes.WinDLL('kernel32')
+        kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+        instance = kernel32.GetModuleHandleW(None)
+        self._proc = wndproc(proc)  # kept while the window lives
+        user32.RegisterClassW(ctypes.byref(WNDCLASSW(lpfnWndProc=self._proc, hInstance=instance, hbrBackground=brush,
+                                                     lpszClassName=name)))
+        return instance
+
+    def close(self):
+        if self.hwnd:
+            from ctypes import wintypes
+            post = ctypes.WinDLL('user32').PostMessageW
+            post.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            post(self.hwnd, 0x0010, 0, 0)  # WM_CLOSE
+        self.thread.join(5)
+
+
+class TestWindow(OwnWindow):
     """Plain top-level windows of this process, painted COLOUR: the only windows the replay lets the helper read,
     capture or activate. second stays hidden until focus_second, crowd until show_crowd. The first holds two edits: edit
     with EDIT_TEXT and SELECTED selected, and password (ES_PASSWORD) with PASSWORD_TEXT; button, whose clicks
@@ -590,7 +711,7 @@ class TestWindow:
     inside it doc_secret, a password edit, while secret_in_document has made it."""
 
     def __init__(self):
-        self.hwnd = self.second = self.edit = self.password = self.button = self.named = None
+        self.second = self.edit = self.password = self.button = self.named = None
         self.pane = self.check = self.send = self.crowd = None
         self.combo_window = self.combo = self.combo_button = None
         self.doc_window = self.doc = self.doc_secret = None
@@ -605,19 +726,10 @@ class TestWindow:
         self.combo_bounce = False  # combo hands the keyboard focus on to combo_button as it takes it
         self.gone = None  # the id of a window created and destroyed at once
         self.text = None  # lines label paints over the first window, black on white
-        self.ready = threading.Event()
-        self.thread = threading.Thread(target=self._run, daemon=True)
-        self.thread.start()
-        self.ready.wait(10)
+        super().__init__()
 
-    def _run(self):
+    def make(self, user32):
         from ctypes import wintypes
-        user32 = ctypes.WinDLL('user32', use_last_error=True)
-        kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
-        lresult = ctypes.c_ssize_t
-        wndproc = ctypes.WINFUNCTYPE(lresult, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-        user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        user32.DefWindowProcW.restype = lresult
         user32.SendMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
         user32.SetFocus.argtypes = [wintypes.HWND]
         user32.ActivateKeyboardLayout.argtypes = [ctypes.c_void_p, wintypes.UINT]
@@ -673,6 +785,14 @@ class TestWindow:
                     user32.DestroyWindow(self.doc_secret)
                     self.doc_secret = None
                 return 0
+            if msg == WM_DOC_LABEL and hwnd == self.doc_window:
+                if wparam:
+                    self.doc_label = user32.CreateWindowExW(0, 'STATIC', NAMED_LABEL, 0x40000000 | 0x10000000, 8, 150, 48, 20,
+                                                            self.doc_window, None, instance, None)
+                    user32.SetWindowPos(self.doc_label, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010)  # first, before doc
+                else:
+                    user32.DestroyWindow(self.doc_label)
+                return 0
             if msg == WM_HANG and hwnd == self.hwnd:
                 time.sleep(wparam / 1000)
                 return 0
@@ -710,16 +830,6 @@ class TestWindow:
                 return 0
             return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
-        self._proc = wndproc(proc)
-
-        class WNDCLASSW(ctypes.Structure):
-            _fields_ = [('style', wintypes.UINT), ('lpfnWndProc', wndproc), ('cbClsExtra', ctypes.c_int),
-                        ('cbWndExtra', ctypes.c_int), ('hInstance', wintypes.HINSTANCE), ('hIcon', wintypes.HICON),
-                        ('hCursor', wintypes.HANDLE), ('hbrBackground', wintypes.HBRUSH),
-                        ('lpszMenuName', wintypes.LPCWSTR), ('lpszClassName', wintypes.LPCWSTR)]
-
-        kernel32.GetModuleHandleW.restype = wintypes.HMODULE
-        instance = kernel32.GetModuleHandleW(None)
         gdi32 = ctypes.WinDLL('gdi32')
         gdi32.CreateSolidBrush.restype = wintypes.HBRUSH
         gdi32.GetStockObject.restype = gdi32.SelectObject.restype = gdi32.CreateFontW.restype = ctypes.c_void_p
@@ -731,14 +841,7 @@ class TestWindow:
         font = gdi32.CreateFontW(-44, 0, 0, 0, 700, 0, 0, 0, 1, 0, 0, 4, 0, 'Microsoft YaHei')
         red, green, blue = COLOUR
         brush = gdi32.CreateSolidBrush(red | green << 8 | blue << 16)
-        user32.RegisterClassW(ctypes.byref(WNDCLASSW(lpfnWndProc=self._proc, hInstance=instance, hbrBackground=brush,
-                                                     lpszClassName='C12ReplayWindow')))
-        user32.CreateWindowExW.restype = wintypes.HWND
-        user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
-                                           ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND,
-                                           wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
-        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-                                        ctypes.c_int, wintypes.UINT]
+        instance = self.register(user32, 'C12ReplayWindow', proc, brush)
         user32.DestroyWindow.argtypes = [wintypes.HWND]
         self.gone = user32.CreateWindowExW(0, 'C12ReplayWindow', 'C12 gone window', 0x00CF0000, 0, 0, 100, 100,
                                            None, None, instance, None)
@@ -776,6 +879,8 @@ class TestWindow:
                                NAMED_LABEL_ID, instance, None)
         self.named = user32.CreateWindowExW(0, 'EDIT', NAMED_TEXT, style, 60, 8, 200, 24, self.second, NAMED_ID,
                                             instance, None)
+        user32.CreateWindowExW(0, 'BUTTON', RESET_TEXT, 0x40000000 | 0x10000000 | 0x00010000, 8, 40, 200, 24, self.second,
+                               RESET_ID, instance, None)
         r = CROWD_RECT
         self.crowd = user32.CreateWindowExW(0, 'C12ReplayWindow', CROWD_TITLE, 0x00CF0000, r['x'], r['y'], r['width'],
                                             r['height'], None, None, instance, None)
@@ -793,8 +898,7 @@ class TestWindow:
         self.combo_button = user32.CreateWindowExW(0, 'BUTTON', 'Other', 0x40000000 | 0x10000000 | 0x00010000, 216, 8,
                                                    80, 24, self.combo_window, COMBO_BUTTON_ID, instance, None)
         self.reset_combo()
-        kernel32.LoadLibraryW.restype = wintypes.HMODULE
-        kernel32.LoadLibraryW('Msftedit.dll')  # registers RICHEDIT50W
+        ctypes.WinDLL('Msftedit.dll')  # registers RICHEDIT50W
         r = DOC_RECT
         self.doc_window = user32.CreateWindowExW(0, 'C12ReplayWindow', DOC_TITLE, 0x00CF0000, r['x'], r['y'],
                                                  r['width'], r['height'], None, None, instance, None)
@@ -802,11 +906,6 @@ class TestWindow:
         self.doc = user32.CreateWindowExW(0, 'RICHEDIT50W', DOC_TEXT, 0x40000000 | 0x10000000 | 0x00800000
                                           | 0x00010000 | 0x00200000 | 0x0004 | 0x0040, 8, 8, 320, 140,
                                           self.doc_window, DOC_ID, instance, None)
-        self.ready.set()
-        msg = wintypes.MSG()
-        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
 
     def focus_second(self):
         """Shows the second window and gives it the foreground; whether it has it within 2 s."""
@@ -841,10 +940,23 @@ class TestWindow:
         """Makes a password edit with PASSWORD_TEXT inside doc (doc_secret), or destroys it."""
         user32().SendMessageW(self.doc_window, WM_DOC_SECRET, 1 if on else 0, 0)
 
+    def label_document(self, on):
+        """Puts a NAMED_LABEL label before doc, after which UIA names it, or takes it away."""
+        user32().SendMessageW(self.doc_window, WM_DOC_LABEL, 1 if on else 0, 0)
+
+    def fix_document(self, on):
+        """Makes doc read-only (EM_SETREADONLY), or writable again."""
+        user32().SendMessageW(self.doc, 0x00CF, 1 if on else 0, 0)
+
     def caret_in_edit(self, at):
         """Moves the keyboard focus to the edit with an empty selection at UTF-16 offset at (EM_SETSEL)."""
         self.focus_control(EDIT_ID)
         user32().SendMessageW(self.edit, 0x00B1, at, at)
+
+    def edit_selection(self):
+        """The start and end of the edit's selection, in UTF-16 units (EM_GETSEL)."""
+        got = user32().SendMessageW(self.edit, 0x00B0, 0, 0)
+        return got & 0xFFFF, got >> 16 & 0xFFFF
 
     def hang(self, seconds):
         """The windows' thread sleeps for seconds from now: UIA's calls into the test window wait meanwhile."""
@@ -919,6 +1031,21 @@ class TestWindow:
         after = (-1 if topmost else None) if on else -2
         user32().SetWindowPos(self.second, ctypes.c_void_p(after) if after else None, x, y, 120 if on else r['width'],
                               80 if on else r['height'], 0x0040 | 0x0010 if on else 0x0010)
+
+    @contextlib.contextmanager
+    def second_behind_first(self):
+        """Shows the second window on the first's exact rect, right behind it and not activated, for the block; back
+        at SECOND_RECT after it, and hidden if it was."""
+        user, r, back = user32(), WINDOW_RECT, SECOND_RECT
+        shown = user.IsWindowVisible(self.second)
+        # SWP_SHOWWINDOW | SWP_NOACTIVATE
+        user.SetWindowPos(self.second, self.hwnd, r['x'], r['y'], r['width'], r['height'], 0x0040 | 0x0010)
+        try:
+            yield
+        finally:
+            # SWP_NOACTIVATE | SWP_NOZORDER, and SWP_HIDEWINDOW
+            user.SetWindowPos(self.second, None, back['x'], back['y'], back['width'], back['height'],
+                              0x0010 | 0x0004 | (0 if shown else 0x0080))
 
     def show_crowd(self, on):
         """Shows the crowd window at CROWD_RECT, on top and not activated, or hides it."""
@@ -1003,21 +1130,13 @@ class TestWindow:
         self.thread.join(5)
 
 
-class NoiseWindow:
+class NoiseWindow(OwnWindow):
     """A borderless per-monitor-aware window of this process, NOISE_SIZE physical pixels of random colour: its PNG is
     too big for one answer line once base64 encoded. Shown without activation until close."""
 
-    def __init__(self):
-        self.hwnd = None
-        self.ready = threading.Event()
-        self.thread = threading.Thread(target=self._run, daemon=True)
-        self.thread.start()
-        self.ready.wait(10)
-
-    def _run(self):
+    def make(self, user32):
         from ctypes import wintypes
-        user32 = ctypes.WinDLL('user32', use_last_error=True)
-        kernel32, gdi32 = ctypes.WinDLL('kernel32'), ctypes.WinDLL('gdi32')
+        gdi32 = ctypes.WinDLL('gdi32')
         user32.SetThreadDpiAwarenessContext.argtypes = [ctypes.c_void_p]
         user32.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))  # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
         width, height = NOISE_SIZE
@@ -1041,10 +1160,6 @@ class NoiseWindow:
 
         header = BITMAPINFOHEADER(biSize=ctypes.sizeof(BITMAPINFOHEADER), biWidth=width, biHeight=-height, biPlanes=1,
                                   biBitCount=32)  # top-down BI_RGB
-        lresult = ctypes.c_ssize_t
-        wndproc = ctypes.WINFUNCTYPE(lresult, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-        user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        user32.DefWindowProcW.restype = lresult
         user32.BeginPaint.argtypes = user32.EndPaint.argtypes = [wintypes.HWND, ctypes.POINTER(PAINTSTRUCT)]
         user32.BeginPaint.restype = wintypes.HDC
         gdi32.SetDIBitsToDevice.argtypes = [wintypes.HDC, ctypes.c_int, ctypes.c_int, wintypes.DWORD, wintypes.DWORD,
@@ -1068,42 +1183,12 @@ class NoiseWindow:
                 return 0
             return user32.DefWindowProcW(hwnd, msg, wparam, lparam)
 
-        self._proc = wndproc(proc)
-
-        class WNDCLASSW(ctypes.Structure):
-            _fields_ = [('style', wintypes.UINT), ('lpfnWndProc', wndproc), ('cbClsExtra', ctypes.c_int),
-                        ('cbWndExtra', ctypes.c_int), ('hInstance', wintypes.HINSTANCE), ('hIcon', wintypes.HICON),
-                        ('hCursor', wintypes.HANDLE), ('hbrBackground', wintypes.HBRUSH),
-                        ('lpszMenuName', wintypes.LPCWSTR), ('lpszClassName', wintypes.LPCWSTR)]
-
-        kernel32.GetModuleHandleW.restype = wintypes.HMODULE
-        instance = kernel32.GetModuleHandleW(None)
-        user32.RegisterClassW(ctypes.byref(WNDCLASSW(lpfnWndProc=self._proc, hInstance=instance,
-                                                     lpszClassName='C12ReplayNoise')))
-        user32.CreateWindowExW.restype = wintypes.HWND
-        user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
-                                           ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND,
-                                           wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
-        user32.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-                                        ctypes.c_int, wintypes.UINT]
+        instance = self.register(user32, 'C12ReplayNoise', proc)
         # WS_EX_NOACTIVATE; WS_POPUP
         self.hwnd = user32.CreateWindowExW(0x08000000, 'C12ReplayNoise', 'C12 replay noise window',
                                            0x80000000, 0, 0, width, height, None, None, instance, None)
         # SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE | SWP_NOMOVE, as TestWindow shows its window.
         user32.SetWindowPos(self.hwnd, None, 0, 0, 0, 0, 0x0040 | 0x0010 | 0x0004 | 0x0001 | 0x0002)
-        self.ready.set()
-        msg = wintypes.MSG()
-        while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            user32.TranslateMessage(ctypes.byref(msg))
-            user32.DispatchMessageW(ctypes.byref(msg))
-
-    def close(self):
-        if self.hwnd:
-            from ctypes import wintypes
-            post = ctypes.WinDLL('user32').PostMessageW
-            post.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-            post(self.hwnd, 0x0010, 0, 0)  # WM_CLOSE
-        self.thread.join(5)
 
 
 def requests_of(path):
@@ -1128,8 +1213,8 @@ def desktop_visible():
 def find_test_window(exe, window, checks):
     """The test window's entry in windows.list, or None when no window can be visible here."""
     if not desktop_visible():
-        print('note: no visible desktop (session 0); windows.list, windows.at_point, apps.activate and '
-              'apps.running regular are checked for shape only', flush=True)
+        checks.skip('no visible desktop (session 0): no reading of a real window; windows.list, windows.at_point, '
+                    'apps.activate and apps.running regular are checked for shape only')
         return None
     helper = Helper(exe)
     helper.request(HELLO)
@@ -1315,7 +1400,7 @@ def check_answer(checks, name, request, got, hello, helper, target, window):
     if op == 'ocr.recognize':
         return check_ocr(checks, name, request, got, target)
     if op in AX:
-        return check_ax(checks, name, request, got)
+        return check_ax(checks, name, request, got, target)
     if op in CONTROL:
         return check_control(checks, name, request, got, target)
     if op == 'control.respond':
@@ -1385,18 +1470,17 @@ def check_answer(checks, name, request, got, hello, helper, target, window):
         checks.expect(set(others.values()) == {'notApplicable'}, f'{name} on Windows', f'result {result}')
         checks.expect(result.get('notifications') in ('granted', 'denied', 'notDetermined', 'notApplicable'),
                       f'{name} notifications is a protocol state', f'result {result}')
-    elif op == 'permissions.request':
-        checks.expect(result == {'state': 'notApplicable'}, f'{name} {params["kind"]} on Windows', f'result {result}')
 
 
-def check_ax(checks, name, request, got):
-    """Success, or one of the op's own codes (validate.check has checked the types); and what Windows leaves out."""
+def check_ax(checks, name, request, got, target):
+    """Success, or without a desktop one of the op's own codes (validate.check has checked the types); and what Windows
+    leaves out."""
     op, params = request['op'], request['params']
     code = got.get('error', {}).get('code')
     if not got.get('ok'):
         print(f'note: {name} answers {code} ({got.get("error", {}).get("message")})', flush=True)
-        checks.expect(code in SPEC['ops'][op]['errors'], f'{name} succeeds or fails with a code of its op',
-                      f'answer {got!r:.300}')
+        checks.expect(target is None and code in SPEC['ops'][op]['errors'],
+                      f'{name} succeeds, or without a desktop fails with a code of its op', f'answer {got!r:.300}')
         return
     result = got['result']
     if op == 'ax.watch':
@@ -1464,8 +1548,6 @@ def check_sample(checks, name, params, result):
                   and subrole in (None, 'AXDialog'),
                   f'{name} focus roles come in pairs, the window\'s of a Window',
                   f'fields {[result.get(key) for key in FOCUS_FIELDS]}')
-    checks.expect(result.get('camera_active', 'absent') in (True, False, None), f'{name} camera_active',
-                  f'camera_active {result.get("camera_active", "absent")!r}')
     pids = result.get('video_pids', 'absent')
     checks.expect((pids is None or isinstance(pids, list) and pids == sorted(set(pids)))
                   and (pids is None or params.get('include_media', True)) and result.get('screen_mode', 'absent')
@@ -1506,7 +1588,7 @@ def check_voice(checks, name, request, got):
         checks.expect(isinstance((result or {}).get('unregistered'), bool), f'{name} succeeds', f'answer {got!r:.300}')
     elif op == 'speech.model':
         result = result or {}
-        checks.expect(result.get('source') in (ALL_SOURCES, 'huggingface.co', 'github.com')
+        checks.expect(result.get('source') in (ALL_SOURCES, 'huggingface.co, hf-mirror.com', 'github.com')
                       and (result.get('state'), result.get('bytes') is None) in (('ready', True), ('missing', False)),
                       f'{name} is ready, or missing with its bytes', f'answer {got!r:.300}')
     elif op == 'speech.fetch':
@@ -1528,9 +1610,34 @@ def check_voice(checks, name, request, got):
                       f'{name} stops its session, or there is none', f'answer {got!r:.300}')
 
 
+RECORDING = dict(session='v-1', locale='en-US', transcribe=False, level_events=True, device='c12-replay-absent')
+
+
+def recording(helper, ask, checks, label, got, device):
+    """The session that got, the answer of mic.start with RECORDING, started on device: a second mic.start is mic_busy,
+    mic.level comes at most 20 a second, and mic.stop ends it once."""
+    checks.expect(got.get('result') == {'session': 'v-1', 'locale': 'en-US', 'sample_rate': 16000, 'device': device},
+                  f'{label} mic.start en-US of an absent input records the default one', f'answer {got!a:.300}')
+    busy = ask('mic.start', session='v-2', locale='zh-CN', transcribe=False)
+    checks.expect(busy.get('error', {}).get('code') == 'mic_busy', f'{label} a second mic.start is mic_busy',
+                  f'answer {busy!r:.300}')
+    helper.wait_event(lambda e: False, 1.5)
+    stop = ask('mic.stop', session='v-1')
+    levels = [e['data'] for e in helper.events if e['event'] == 'mic.level']
+    print(f'note: {label} recorded {stop.get("result", {}).get("duration_ms")} ms with {len(levels)} mic.level, rms '
+          f'{[round(d["rms"], 4) for d in levels[:5]]}...', flush=True)
+    checks.expect(stop.get('result', {}).get('text') == '' and stop['result'].get('duration_ms', 0) >= 1000,
+                  f'{label} mic.stop without transcribe answers no text and the time recorded', f'answer {stop!r:.300}')
+    checks.expect(10 <= len(levels) <= 40 and all(d['session'] == 'v-1' and 0 <= d['rms'] <= 1 for d in levels),
+                  f'{label} mic.level comes for level_events, at most 20 a second, 0..1', f'levels {levels!r:.300}')
+    got = ask('mic.stop', session='v-1')
+    checks.expect(got.get('error', {}).get('code') == 'not_recording', f'{label} a second mic.stop is not_recording',
+                  f'answer {got!r:.300}')
+
+
 def voice(exe, checks):
-    """The voice ops' own answers in one session that validate.check accepts. A microphone that records must send
-    mic.level for level_events, at most 20 a second."""
+    """The voice ops' own answers in one session that validate.check accepts, with a recording from the default input
+    where the machine has a usable one."""
     helper = Helper(exe)
     ids = iter(range(2, 1000))
 
@@ -1542,7 +1649,7 @@ def voice(exe, checks):
 
     helper.request(HELLO)
     for combo, want in (('command+space', 'bad_hotkey'), ('control+f99', 'bad_hotkey'), ('right_option', None),
-                        ('right_option', None), ('right_control', None), ('control+option+space', None)):
+                        ('right_control', None), ('control+option+space', None)):
         got = ask('ptt.register', combo=combo)
         checks.expect(code(got) == want if want else got.get('result') == {'registered': True},
                       f'voice ptt.register {combo}', f'answer {got!r:.300}')
@@ -1559,35 +1666,31 @@ def voice(exe, checks):
     default = next((d['id'] for d in inputs if d['default']), None)
     checks.expect(all(d['id'] and isinstance(d['name'], str) for d in inputs) and (not inputs or default is not None),
                   'voice mic.devices lists the active inputs, one the default', f'inputs {inputs!a:.300}')
-    got = ask('mic.start', session='v-1', locale='en-US', transcribe=False, level_events=True, device='c12-replay-absent')
-    if not got.get('ok'):
-        print(f'note: voice mic.start answers {code(got)} ({got.get("error", {}).get("message")}); not recorded',
-              flush=True)
-        checks.expect(code(got) in ('no_audio_device', 'permission_denied'),
-                      'voice mic.start records, or this machine has no usable microphone', f'answer {got!r:.300}')
+    got = ask('mic.start', **RECORDING)
+    if code(got) == 'permission_denied' or code(got) == 'no_audio_device' and not inputs:
+        checks.skip(f'no usable microphone: mic.start answers {code(got)} ({got["error"].get("message")}); a recording '
+                    'from the default input is unchecked')
     else:
-        checks.expect(got.get('result') == {'session': 'v-1', 'locale': 'en-US', 'sample_rate': 16000, 'device': default},
-                      'voice mic.start en-US of an absent input records the default one', f'answer {got!a:.300}')
-        busy = ask('mic.start', session='v-2', locale='zh-CN', transcribe=False)
-        checks.expect(code(busy) == 'mic_busy', 'voice a second mic.start is mic_busy', f'answer {busy!r:.300}')
-        helper.wait_event(lambda e: False, 1.5)
-        stop = ask('mic.stop', session='v-1')
-        levels = [e['data'] for e in helper.events if e['event'] == 'mic.level']
-        print(f'note: voice recorded {stop.get("result", {}).get("duration_ms")} ms with {len(levels)} mic.level, rms '
-              f'{[round(d["rms"], 4) for d in levels[:5]]}...', flush=True)
-        checks.expect(stop.get('result', {}).get('text') == '' and stop['result'].get('duration_ms', 0) >= 1000,
-                      'voice mic.stop without transcribe answers no text and the time recorded', f'answer {stop!r:.300}')
-        checks.expect(10 <= len(levels) <= 40 and all(d['session'] == 'v-1' and 0 <= d['rms'] <= 1 for d in levels),
-                      'voice mic.level comes for level_events, at most 20 a second, 0..1', f'levels {levels!r:.300}')
-        got = ask('mic.stop', session='v-1')
-        checks.expect(code(got) == 'not_recording', 'voice a second mic.stop is not_recording', f'answer {got!r:.300}')
-    checks.expect(helper.exit_code() == 0, 'voice session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'voice session validate.check', problem)
+        recording(helper, ask, checks, 'voice', got, default)
+    finish(helper, checks, 'voice session')
+
+
+def voice_wav(exe, checks, scratch):
+    """The recording of voice() from a WAV as the microphone (AC_HELPER_MIC_WAV), which needs no input."""
+    tone(scratch / 'tone.wav', 3)
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_MIC_WAV=str(scratch / 'tone.wav')))
+    ids = iter(range(2, 1000))
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    helper.request(HELLO)
+    recording(helper, ask, checks, 'voice of a WAV', ask('mic.start', **RECORDING), None)
+    finish(helper, checks, 'voice of a WAV session')
 
 
 def voice_model(exe, checks):
-    """With an empty models directory: speech.model says missing with the model's bytes and both hosts, and unsupported
+    """With an empty models directory: speech.model says missing with the model's bytes and every host, and unsupported
     for a language SenseVoice lacks; mic.start answers model_missing, speech.fetch locale_unsupported for that language.
     Downloads nothing. With SenseVoice's files there and Silero's not, speech.model names github.com alone."""
     empty = REPO / '.local/cache' / f'helper-models-none-{os.getpid()}'
@@ -1603,7 +1706,7 @@ def voice_model(exe, checks):
         helper.request(HELLO)
         got = ask('speech.model', locale='zh-CN')
         checks.expect(got.get('result') == {'state': 'missing', 'bytes': sum(MODEL_FILES.values()), 'source': ALL_SOURCES},
-                      'voice speech.model without the model is missing with its bytes and both hosts',
+                      'voice speech.model without the model is missing with its bytes and every host',
                       f'answer {got!r:.300}')
         got = ask('speech.model', locale='fr-FR')
         checks.expect(got.get('result') == {'state': 'unsupported', 'bytes': None, 'source': ALL_SOURCES},
@@ -1624,10 +1727,9 @@ def voice_model(exe, checks):
         checks.expect(got.get('result') == {'state': 'missing', 'bytes': MODEL_FILES['silero_vad.onnx'],
                                             'source': 'github.com'},
                       'voice speech.model with only Silero missing names github.com', f'answer {got!r:.300}')
-        checks.expect(helper.exit_code() == 0, 'voice model session exit', '')
-        problem = validate.check(helper.transcript, SPEC)
-        checks.expect(problem is None, 'voice model session validate.check', problem)
+        finish(helper, checks, 'voice model session')
     finally:
+        end_helpers()
         shutil.rmtree(empty, ignore_errors=True)
 
 
@@ -1640,8 +1742,8 @@ def taken(ask, checks):
     user.UnregisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int]
     # MOD_ALT | MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT, VK_F9
     if not user.RegisterHotKey(None, TAKEN_ID, 0x4007, 0x78):
-        print(f'note: the replay cannot hold {TAKEN_COMBO} (error {ctypes.get_last_error()}); hotkey_taken is unchecked',
-              flush=True)
+        checks.skip(f'the replay cannot hold {TAKEN_COMBO} (error {ctypes.get_last_error()}); hotkey_taken is '
+                    'unchecked')
         return
     try:
         got = ask('ptt.register', combo=TAKEN_COMBO)
@@ -1652,9 +1754,26 @@ def taken(ask, checks):
     got = ask('ptt.register', combo=TAKEN_COMBO)
     checks.expect(got.get('result') == {'registered': True}, f'voice ptt.register {TAKEN_COMBO} once it is free',
                   f'answer {got!r:.300}')
+    kept = not user.RegisterHotKey(None, TAKEN_ID, 0x4007, 0x78) and ctypes.get_last_error() == 1409  # already registered
     got = ask('ptt.unregister')
     checks.expect(got.get('result') == {'unregistered': True}, f'voice ptt.unregister of {TAKEN_COMBO}',
                   f'answer {got!r:.300}')
+    freed = bool(user.RegisterHotKey(None, TAKEN_ID, 0x4007, 0x78))
+    user.UnregisterHotKey(None, TAKEN_ID)
+    checks.expect(kept and freed, f'voice ptt.register keeps {TAKEN_COMBO} from other programs until ptt.unregister',
+                  f'kept {kept}, free after it {freed}')
+    if not user.RegisterHotKey(None, TAKEN_ID, 0x4000, 0x7A):  # MOD_NOREPEAT, VK_F11
+        checks.skip(f'the replay cannot hold f11 (error {ctypes.get_last_error()}); own_shortcut of it is unchecked')
+        return
+    try:
+        got = ask('control.act', snapshot_id='o-missing', action='key', key='f11')
+    finally:
+        user.UnregisterHotKey(None, TAKEN_ID)
+    free = ask('control.act', snapshot_id='o-missing', action='key', key='f11')
+    checks.expect(got.get('error', {}).get('code') == 'own_shortcut'
+                  and free.get('error', {}).get('code') == 'stale_snapshot',
+                  'control.act key f11 while another program holds it as a hot key is own_shortcut',
+                  f'answers {got!r:.300}, {free!r:.200}')
 
 
 def input_probe(exe, checks):
@@ -1743,9 +1862,7 @@ def input_probe(exe, checks):
                   f'{len(lost)} of 30 rounds lost it: {lost!r:.600}')
     got = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'input.watch', 'params': {'enabled': False}}) or {}
     checks.expect(got.get('result') == {'watching': False}, 'input probe input.watch off', f'answer {got!r:.300}')
-    checks.expect(helper.exit_code() == 0, 'input probe session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'input probe session validate.check', problem)
+    finish(helper, checks, 'input probe session')
 
 
 TTS = r'''
@@ -1827,9 +1944,7 @@ def spoken_session(exe, checks, wav, words, env, label):
                       f'{label} mic.level while recording, at most 20 a second, 0..1', f'levels {levels!r:.300}')
         checks.expect(bool(partials) and all(a != b for a, b in zip(partials, partials[1:]))
                       and any(w in partials[-1] for w in words), f'{label} speech.partial when the text changes', f'partials {partials!a:.300}')
-    checks.expect(helper.exit_code() == 0, f'{label} session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, f'{label} session validate.check', problem)
+    finish(helper, checks, f'{label} session')
 
 
 def voice_spoken(exe, checks, wavs):
@@ -1842,7 +1957,8 @@ def voice_spoken(exe, checks, wavs):
 def voice_silence(exe, checks, wavs, scratch):
     """mic.start's end_silence_ms and no_speech_ms: the Chinese sentence as the microphone, silence after it, gives one
     mic.silence heard true once end_silence_ms of that silence has gone by, and mic.stop the words; a silent WAV gives
-    one heard false after no_speech_ms, and mic.stop no text. Both sessions record on after it until mic.stop."""
+    one heard false after no_speech_ms, and mic.stop no text; so does one after which the microphone sends nothing more
+    (AC_HELPER_MIC_STALL). The sessions record on after it until mic.stop."""
     culture, _, words = SPEECH[0]
     if culture not in wavs:
         return
@@ -1854,10 +1970,11 @@ def voice_silence(exe, checks, wavs, scratch):
         out.writeframes(b'\0\0' * 16000)
     with wave.open(str(wavs[culture]), 'rb') as spoken:
         said = spoken.getnframes() / spoken.getframerate()
-    for wav, params, heard, earliest, label in (
-            (wavs[culture], {'end_silence_ms': 800, 'no_speech_ms': 8000}, True, said + 0.5, ''),
-            (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9, '')):
-        helper = Helper(exe, env=dict(os.environ, AC_HELPER_MIC_WAV=str(wav)))
+    for wav, params, heard, earliest, label, stall in (
+            (wavs[culture], {'end_silence_ms': 800, 'no_speech_ms': 8000}, True, said + 0.5, '', {}),
+            (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9, '', {}),
+            (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9, '-stall', {'AC_HELPER_MIC_STALL': '1'})):
+        helper = Helper(exe, env=dict(os.environ, AC_HELPER_MIC_WAV=str(wav), **stall))
         helper.request(HELLO)
         session = f'silence-{heard}{label}'.lower()
         started = time.monotonic()
@@ -1880,9 +1997,7 @@ def voice_silence(exe, checks, wavs, scratch):
             checks.expect(text is not None and (all(w in text for w in words) if heard else text == ''),
                           f'voice {session}: mic.stop after mic.silence answers {"the words" if heard else "no text"}',
                           f'answer {stop!a:.300}')
-        checks.expect(helper.exit_code() == 0, f'voice {session} session exit', '')
-        problem = validate.check(helper.transcript, SPEC)
-        checks.expect(problem is None, f'voice {session} session validate.check', problem)
+        finish(helper, checks, f'voice {session} session')
 
 
 def voice_cancel(exe, checks, wavs):
@@ -1925,9 +2040,125 @@ def voice_cancel(exe, checks, wavs):
     stop = ask('mic.stop', session='c-2')
     checks.expect((stop.get('result') or {}).get('session') == 'c-2', 'voice cancel: mic.stop of the next session',
                   f'answer {stop!a:.300}')
-    checks.expect(helper.exit_code() == 0, 'voice cancel session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'voice cancel session validate.check', problem)
+    finish(helper, checks, 'voice cancel session')
+
+
+@contextlib.contextmanager
+def models_with(name, missing=False):
+    """An own models directory with the replay's model files, but name damaged at its start, or missing."""
+    own = REPO / '.local/cache' / f'helper-models-own-{os.getpid()}'
+    shutil.rmtree(own, ignore_errors=True)
+    (own / MODEL_DIR).mkdir(parents=True)
+    try:
+        for file in MODEL_FILES:
+            if file != name:
+                os.link(MODELS / MODEL_DIR / file, own / MODEL_DIR / file)
+        if not missing:
+            with open(own / MODEL_DIR / name, 'wb') as out:
+                out.write(b'damaged\n')
+                out.truncate(MODEL_FILES[name])
+        yield own
+    finally:
+        end_helpers()
+        shutil.rmtree(own, ignore_errors=True)
+
+
+def voice_damaged(exe, checks, scratch):
+    """A damaged SenseVoice model, which sherpa-onnx does not load: mic.start answers model_missing, that file alone is
+    gone and speech.model asks for it."""
+    quiet = scratch / 'damaged.wav'
+    with wave.open(str(quiet), 'wb') as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(16000)
+        out.writeframes(b'\0\0' * 16000)
+    name = 'model.int8.onnx'
+    with models_with(name) as own:
+        helper = Helper(exe, env=dict(os.environ, AC_HELPER_MODELS_DIR=str(own), AC_HELPER_MIC_WAV=str(quiet)))
+        helper.request(HELLO)
+        got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'mic.start',
+                              'params': {'session': 'd-1', 'locale': 'zh-CN'}}) or {}
+        model = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'speech.model', 'params': {'locale': 'zh-CN'}}) or {}
+        left = {p.name for p in (own / MODEL_DIR).iterdir()}
+        ended = helper.exit_code()
+    checks.expect(got.get('error', {}).get('code') == 'model_missing'
+                  and (model.get('result') or {}).get('state') == 'missing'
+                  and model['result'].get('bytes') == MODEL_FILES[name] and left == set(MODEL_FILES) - {name}
+                  and ended == 0,
+                  f'voice mic.start with a damaged {name} is model_missing and speech.model asks for that file again',
+                  f'answers {got!r:.300}, {model!r:.200}, files {sorted(left)}, exit {ended}')
+
+
+def voice_mirror(exe, checks):
+    """speech.fetch of tokens.txt when Hugging Face takes no connection: it comes from the mirror, here a server of the
+    replay's, under the same path."""
+    asked = []
+
+    class Mirror(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            asked.append(self.path)
+            self.send_response(200)
+            self.send_header('Content-Length', str(MODEL_FILES['tokens.txt']))
+            self.end_headers()
+            self.wfile.write((MODELS / MODEL_DIR / 'tokens.txt').read_bytes())
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), Mirror)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    closed = socket.socket()
+    closed.bind(('127.0.0.1', 0))  # never listens
+    try:
+        with models_with('tokens.txt', missing=True) as own:
+            hosts = ' '.join(f'http://127.0.0.1:{port}' for port in (closed.getsockname()[1], server.server_port))
+            helper = Helper(exe, env=dict(os.environ, AC_HELPER_MODELS_DIR=str(own), AC_HELPER_MODEL_HOSTS=hosts))
+            helper.request(HELLO)
+            got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'speech.fetch',
+                                  'params': {'session': 'h-1', 'locale': 'zh-CN'}}) or {}
+            left = {p.name: p.stat().st_size for p in (own / MODEL_DIR).iterdir()}
+            helper.exit_code()
+    finally:
+        server.shutdown()
+        server.server_close()
+        closed.close()
+    checks.expect(got.get('result') == {'session': 'h-1'} and left == MODEL_FILES and len(asked) == 1
+                  and re.fullmatch(r'/csukuangfj/[^/]+/resolve/[0-9a-f]{40}/tokens\.txt', asked[0]),
+                  'voice speech.fetch takes a file from the mirror when Hugging Face does not answer',
+                  f'answer {got!r:.300}, asked {asked}, files {left}')
+
+
+def voice_idle(exe, checks, wavs):
+    """With AC_HELPER_RECOGNIZER_IDLE_MS below the recording's length: the words still come, and once the recording is
+    over and that time has gone by, the helper's memory is back near what it was."""
+    culture, _, words = SPEECH[0]
+    if culture not in wavs:
+        return
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_MIC_WAV=str(wavs[culture]), AC_HELPER_RECOGNIZER_IDLE_MS='1000'))
+    ids = iter(range(2, 1000))
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    def megabytes():
+        usage = (ask('system.usage', pids=[helper.proc.pid]).get('result') or {}).get('usage') or []
+        return next((u['memory_bytes'] >> 20 for u in usage if u['pid'] == helper.proc.pid), 0)
+
+    helper.request(HELLO)
+    fresh = megabytes()
+    ask('mic.start', session='i-1', locale='zh-CN')
+    helper.wait_event(lambda e: False, 4)
+    loaded = megabytes()
+    text = (ask('mic.stop', session='i-1').get('result') or {}).get('text') or ''
+    deadline, after = time.monotonic() + 5, loaded
+    while after > fresh + 100 and time.monotonic() < deadline:
+        time.sleep(0.2)
+        after = megabytes()
+    print(f'note: the helper uses {fresh} MB, {loaded} MB while it recognizes and {after} MB after', flush=True)
+    checks.expect(all(w in text for w in words) and loaded > fresh + 100 and after <= fresh + 100,
+                  'voice: the recognizer stays while a recording uses it and its memory is given back once it is idle',
+                  f'text {text!a}, {fresh} MB, {loaded} MB, {after} MB')
+    checks.expect(helper.exit_code() == 0, 'voice idle session exit', '')
 
 
 def voice_download(exe, checks, wavs):
@@ -1964,13 +2195,12 @@ def voice_download(exe, checks, wavs):
         got = ask('speech.model', locale='zh-CN')
         checks.expect(got.get('result') == {'state': 'ready', 'bytes': None, 'source': ALL_SOURCES},
                       'download speech.model says ready', f'answer {got!r:.300}')
-        checks.expect(helper.exit_code() == 0, 'download session exit', '')
-        problem = validate.check(helper.transcript, SPEC)
-        checks.expect(problem is None, 'download session validate.check', problem)
+        finish(helper, checks, 'download session')
         present = {p.relative_to(empty).name: p.stat().st_size for p in empty.rglob('*') if p.is_file()}
         checks.expect(present == MODEL_FILES, 'download leaves the model files and nothing else', f'files {present}')
         spoken_session(exe, checks, wavs[culture], words, env, 'download')
     finally:
+        end_helpers()
         shutil.rmtree(empty, ignore_errors=True)
 
 
@@ -2091,9 +2321,8 @@ def desktop(exe, checks, window, target):
         user32().SendMessageW(window.second, 0x0112, 0xF120, 0)  # SC_RESTORE
     print(f'note: desktop attention.sample with the second test window maximized: screen_mode {mode!r}, '
           f'taskbars {docks}', flush=True)
-    if all(docks):
-        checks.expect(mode == 'windowed', 'desktop attention.sample is windowed under a maximized window, which leaves '
-                      'the taskbar uncovered', f'screen_mode {mode!r}')
+    checks.expect(mode == 'windowed', 'desktop attention.sample is windowed under a maximized window with a title bar, also '
+                  'where no taskbar keeps it from covering its display', f'screen_mode {mode!r}')
     got = ask('permissions.status')
     print(f'note: desktop permissions.status notifications reads {(got.get("result") or {}).get("notifications")!r}',
           flush=True)
@@ -2164,12 +2393,16 @@ def desktop(exe, checks, window, target):
     desktop_input(exe, checks, window, target)
     desktop_act_guards(exe, checks, window, target)
     desktop_named(exe, checks, window)
+    desktop_slow_apps(exe, checks, window)
     desktop_document(exe, checks, window)
     desktop_observe_image(exe, checks, window)
     desktop_document_selection(exe, checks, window)
     desktop_held_keys(exe, checks, window)
     desktop_frame_window(exe, checks)
     desktop_observe_moved(exe, checks)
+    desktop_covers(exe, checks, window, target)
+    desktop_stream_sizes(exe, checks)
+    desktop_stream_pace(exe, checks)
     desktop_surfaces(exe, checks, window)
     checks.expect(window.close_second(), 'desktop: the second test window closes', '')
     got = ask('capture.window', window_id=window.second)
@@ -2177,9 +2410,7 @@ def desktop(exe, checks, window, target):
                   f'answer {got!r:.300}')
     for op in ('workspace.watch', 'presence.watch', 'input.watch'):
         ask(op, enabled=False)
-    checks.expect(helper.exit_code() == 0, 'desktop session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop session validate.check', problem)
+    finish(helper, checks, 'desktop session')
 
 
 def inside(rect, bounds):
@@ -2230,6 +2461,10 @@ def desktop_ax(exe, checks, window, target):
     checks.expect(result.get('matched') is True and EDIT_TEXT in result.get('text', '')
                   and any(n.get('value') == EDIT_TEXT for n in edits), 'desktop ax.window_text reads the edit\'s text',
                   f'answer {got!r:.400}')
+    with window.second_behind_first():
+        got = ask('ax.window_text', pid=me, level='window', window_bounds=bounds)
+    checks.expect(EDIT_TEXT in (got.get('result') or {}).get('text', ''), 'desktop ax.window_text of bounds two windows of '
+                  'the app share, as maximized ones do, reads the one in front', f'answer {got!r:.400}')
     edit = physical_rect(window.edit)
     centre = {'x': edit['x'] + edit['width'] // 2, 'y': edit['y'] + edit['height'] // 2}
     got = ask('ax.hit_chain', point=centre, exclude_pids=[helper.proc.pid])
@@ -2304,12 +2539,10 @@ def desktop_ax(exe, checks, window, target):
                       f'answer {got!r:.300}')
     print('note: input.action stays unverified: it needs a real click or key, and no synthetic input is sent to this '
           'host (the helper drops input without a device, which SendInput makes)', flush=True)
-    checks.expect(helper.exit_code() == 0, 'desktop ax session exit', '')
+    finish(helper, checks, 'desktop ax session')
     leaked = [line for line in helper.transcript if PASSWORD_TEXT in line]
     checks.expect(not leaked, 'desktop: no answer or event of the ax session holds the password edit\'s text',
                   f'{len(leaked)} lines')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop ax session validate.check', problem)
 
 
 def secure_input(ask, checks, want, focused):
@@ -2319,6 +2552,57 @@ def secure_input(ask, checks, want, focused):
         checks.expect((got.get('result') or {}).get('secure_input', 'absent') is want,
                       f'desktop attention.sample {params} secure_input is {want} with {focused} focused',
                       f'answer {got!r:.300}')
+
+
+@contextlib.contextmanager
+def child_app(script):
+    """The process of script, one of the *_APP; yields the numbers of the line it prints once its window shows."""
+    child = subprocess.Popen([sys.executable, '-I', '-c', script], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    try:
+        yield [int(number) for number in child.stdout.readline().split()]
+    finally:
+        child.stdin.close()
+        try:
+            child.wait(5)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+
+
+def desktop_slow_apps(exe, checks, window):
+    """The UI Automation reads while another app is slow (see the module docstring)."""
+    helper = Helper(exe)
+    ids = iter(range(2, 1000))
+    me = os.getpid()
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    helper.request(HELLO)
+    with child_app(YES_NO_APP) as (box, pid):
+        user = user32()
+        user.GetDlgItem.argtypes, user.GetDlgItem.restype = [ctypes.c_void_p, ctypes.c_int], ctypes.c_void_p
+        wanted = [physical_rect(user.GetDlgItem(box, button)) for button in (6, 7)]  # IDYES, IDNO
+        got = ask('ax.dialog_buttons', pid=pid)
+        checks.expect(got.get('result') == {'buttons': wanted},
+                      'desktop ax.dialog_buttons of a Yes/No message box are Yes and No', f'answer {got!r:.300}, want {wanted}')
+        window.hang(4)
+        time.sleep(0.1)
+        waiting = {next(ids): op for op in ('ax.window_tree', 'ax.dialog_buttons', 'ax.overlays')}
+        for number, op in waiting.items():
+            helper.send_request({'v': PROTOCOL, 'id': number, 'op': op,
+                                 'params': {} if op == 'ax.overlays' else {'pid': me if op == 'ax.window_tree' else pid}})
+            time.sleep(0.05)
+        answers = {waiting[number]: got for number, got in helper.answers(set(waiting), 4).items()}
+        code = {op: 'ok' if got.get('ok') else got['error']['code'] for op, got in answers.items()}
+        checks.expect(code == {'ax.window_tree': 'ax_timeout', 'ax.dialog_buttons': 'ax_timeout', 'ax.overlays': 'ok'},
+                      'desktop ax.overlays gives the banners while another op holds UI Automation', f'answers {code}')
+        time.sleep(0.4)  # the walk of the hung window has ended; the box's app would be backed off for another second
+        got = ask('ax.dialog_buttons', pid=pid)
+        checks.expect(got.get('result') == {'buttons': wanted}, 'desktop an app whose read only waited behind another '
+                      'app\'s is read again at once', f'answer {got!r:.300}')
+        time.sleep(2.5)  # the test window's thread wakes
+    finish(helper, checks, 'desktop slow apps session')
 
 
 def cancel_watch(helper, checks, ids, window, me):
@@ -2506,7 +2790,8 @@ def desktop_control(exe, checks, window, target):
                   f'focused {result.get("focused")!r}, selected_text {result.get("selected_text")!a}')
     want = 'a line' if over == window.hwnd else None
     pointer = result.get('pointer', 'absent')
-    print(f'note: the cursor is {"over" if want else "not over"} the test window', flush=True)
+    if want is None:
+        checks.skip('the cursor is not over the test window: control.observe\'s pointer is only checked to be null')
     checks.expect(pointer is None if want is None else isinstance(pointer, str) and pointer.isdigit(),
                   'desktop control.observe pointer is a line when the cursor is over the window, else null',
                   f'pointer {pointer!r}')
@@ -2602,7 +2887,11 @@ def desktop_control(exe, checks, window, target):
         deadline = time.monotonic() + 2
         while window.clicks == before and time.monotonic() < deadline:
             time.sleep(0.05)
-        front = user32().GetForegroundWindow() == window.hwnd
+        front, seen = user32().GetForegroundWindow() == window.hwnd, []
+        if not front:  # which window took it, and whether it keeps it
+            for wait in (0, 0.1, 0.2, 0.7):
+                time.sleep(wait)
+                seen.append((foreground_pid(), *front_window()[:2]))
     window.focus_first()
     window.focus_control(EDIT_ID)
     checks.expect((got.get('result') or {}).get('effect') in ('confirmed', 'unverifiable') and window.clicks > before
@@ -2610,7 +2899,7 @@ def desktop_control(exe, checks, window, target):
                   'desktop control.act press on the button with another app in front brings the test window to the front '
                   'and reaches it as WM_COMMAND',
                   f'answer {got!r:.300}, clicks {before} -> {window.clicks}, other app in front {other}, test window '
-                  f'in front {front}')
+                  f'in front {front}, else in front over the next second {seen}, replay pid {os.getpid()}')
     _, result = observe()
     check = element(result, window.check)
     try:
@@ -2640,27 +2929,21 @@ def desktop_control(exe, checks, window, target):
     other.exit_code()
     checks.expect(code(got) == 'stale_snapshot', 'desktop control.read in another helper of a live snapshot id is stale',
                   f'answer {got!r:.300}')
-    checks.expect(helper.exit_code() == 0, 'desktop control session exit', '')
+    finish(helper, checks, 'desktop control session')
     leaked = [line for line in helper.transcript if PASSWORD_TEXT in line]
     checks.expect(not leaked, 'desktop: no line of the control session holds the password edit\'s text',
                   f'{len(leaked)} lines')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop control session validate.check', problem)
 
 
 @contextlib.contextmanager
 def other_app_in_front(script=OTHER_APP):
     """OTHER_APP's window (or script's) for the block; yields whether it has the foreground within 2 s."""
-    child = subprocess.Popen([sys.executable, '-I', '-c', script], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-    try:
-        pid = int(child.stdout.readline() or 0)
+    with child_app(script) as numbers:
+        pid = numbers[0] if numbers else 0
         deadline = time.monotonic() + 2
         while foreground_pid() != pid and time.monotonic() < deadline:
             time.sleep(0.05)
         yield pid != 0 and foreground_pid() == pid
-    finally:
-        child.stdin.close()
-        child.wait(5)
 
 
 # A session's long-running process in a console: sets the console's title, writes its pid and lives until the stop file
@@ -2702,15 +2985,16 @@ def front_window():
     return os.path.basename(path.value).lower(), cls.value, title.value
 
 
-def end_sleepers(stop, pids):
-    """Writes the stop file and waits up to 10 s for each pid to exit; terminates the ones that did not."""
+def end_sleepers(work):
+    """Writes the stop file into work and waits up to 10 s for each process that wrote its pid there to exit; terminates
+    the ones that did not."""
     kernel = ctypes.WinDLL('kernel32')
     kernel.OpenProcess.restype = ctypes.c_void_p
     kernel.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
     kernel.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
     kernel.CloseHandle.argtypes = [ctypes.c_void_p]
-    stop.write_text('stop', encoding='utf-8')
-    for pid in pids:
+    (work / 'stop').write_text('stop', encoding='utf-8')
+    for pid in [int(file.read_text(encoding='utf-8')) for file in work.glob('*.pid')]:
         process = kernel.OpenProcess(0x100001, False, pid)  # SYNCHRONIZE | PROCESS_TERMINATE
         if process:
             if kernel.WaitForSingleObject(process, 10000) != 0:
@@ -2718,10 +3002,10 @@ def end_sleepers(stop, pids):
             kernel.CloseHandle(process)
 
 
-def console_jump(exe, checks):
-    """console.focus as a session jump: a process in a Windows Terminal tab (behind another tab of its window) and one
-    in a classic console window (conhost.exe), each with another app in front, come to the front: the terminal's
-    window with that tab selected, the console's window. A process that has exited is process_gone."""
+@contextlib.contextmanager
+def sleepers(checks):
+    """{name: pid} of a SLEEPER in each of two tabs of one Windows Terminal window (tab-A, behind tab-B) and in a
+    classic console window (console, conhost.exe); they have ended after the block."""
     work = REPO / '.local' / 'console-jump'
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
@@ -2729,46 +3013,54 @@ def console_jump(exe, checks):
     sleeper.write_text(SLEEPER, encoding='utf-8')
     run = lambda name: [sys.executable, '-I', str(sleeper), str(work / f'{name}.pid'), f'C12-replay-{name}', str(stop)]
     wt = shutil.which('wt.exe') or str(Path(os.environ.get('LOCALAPPDATA', '')) / 'Microsoft' / 'WindowsApps' / 'wt.exe')
-    has_wt = os.path.exists(wt)
-    if has_wt:
-        subprocess.Popen([wt, '-w', 'new', 'new-tab', *run('tab-A'), ';', 'new-tab', *run('tab-B')])
-    else:
-        print('note: no Windows Terminal (wt.exe); only the classic console is checked', flush=True)
-    conhost = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'conhost.exe'
-    subprocess.Popen([str(conhost), *run('console')], creationflags=0x8)  # DETACHED_PROCESS
-    names = ['tab-A', 'tab-B', 'console'] if has_wt else ['console']
-    deadline = time.monotonic() + 20
-    while not all((work / f'{n}.pid').exists() for n in names) and time.monotonic() < deadline:
-        time.sleep(0.2)
-    pids = {n: int((work / f'{n}.pid').read_text(encoding='utf-8')) for n in names if (work / f'{n}.pid').exists()}
-    checks.expect(len(pids) == len(names), 'console jump: the sessions\' processes start', f'started {sorted(pids)}')
-    time.sleep(1)  # the terminal shows the titles
+    try:
+        names = ['console']
+        if os.path.exists(wt):
+            names += ['tab-A', 'tab-B']
+            subprocess.Popen([wt, '-w', 'new', 'new-tab', *run('tab-A'), ';', 'new-tab', *run('tab-B')])
+        else:
+            checks.skip('no Windows Terminal (wt.exe): console.focus is checked in the classic console only')
+        conhost = Path(os.environ.get('SystemRoot', r'C:\Windows')) / 'System32' / 'conhost.exe'
+        subprocess.Popen([str(conhost), *run('console')], creationflags=0x8)  # DETACHED_PROCESS
+        deadline = time.monotonic() + 20
+        while not all((work / f'{n}.pid').exists() for n in names) and time.monotonic() < deadline:
+            time.sleep(0.2)
+        pids = {n: int((work / f'{n}.pid').read_text(encoding='utf-8')) for n in names if (work / f'{n}.pid').exists()}
+        checks.expect(len(pids) == len(names), 'console jump: the sessions\' processes start', f'started {sorted(pids)}')
+        yield pids
+    finally:
+        end_sleepers(work)
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def console_jump(exe, checks):
+    """console.focus as a session jump: a process in a Windows Terminal tab (behind another tab of its window) and one
+    in a classic console window (conhost.exe), each with another app in front, come to the front: the terminal's
+    window with that tab selected, the console's window. A process that has exited is process_gone."""
     helper = Helper(exe)
     helper.request(HELLO)
-    wanted = [('tab-A', 'terminal', 'windowsterminal.exe')] if has_wt else []
-    for n, (name, kind, host) in enumerate(wanted + [('console', 'console', None)], start=2):
-        if name not in pids:
-            continue
-        with other_app_in_front(PUMPING_APP) as took:
-            got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'console.focus', 'params': {'pid': pids[name]}}) or {}
-            time.sleep(0.5)
-            front = front_window()
-        result = got.get('result', {})
-        print(ascii(f'console.focus {name}: other app in front {took}, result {result}, front {front}'), flush=True)
-        checks.expect(took and result.get('window') == kind and result.get('activated') is True
-                      and (kind != 'terminal' or result.get('tab_selected') is True),
-                      f'console jump: console.focus of the {name} process finds its {kind} window', f'result {result}')
-        checks.expect(front[2] == f'C12-replay-{name}' and (host is None or front[0] == host),
-                      f'console jump: the {name} window is in front, showing its session', f'front {front}')
-    end_sleepers(stop, list(pids.values()))
+    with sleepers(checks) as pids:
+        time.sleep(1)  # the terminal shows the titles
+        for n, (name, kind, host) in enumerate([('tab-A', 'terminal', 'windowsterminal.exe'),
+                                                ('console', 'console', None)], start=2):
+            if name not in pids:
+                continue
+            with other_app_in_front(PUMPING_APP) as took:
+                got = helper.request({'v': PROTOCOL, 'id': n, 'op': 'console.focus', 'params': {'pid': pids[name]}}) or {}
+                time.sleep(0.5)
+                front = front_window()
+            result = got.get('result', {})
+            print(ascii(f'console.focus {name}: other app in front {took}, result {result}, front {front}'), flush=True)
+            checks.expect(took and result.get('window') == kind and result.get('activated') is True
+                          and (kind != 'terminal' or result.get('tab_selected') is True),
+                          f'console jump: console.focus of the {name} process finds its {kind} window', f'result {result}')
+            checks.expect(front[2] == f'C12-replay-{name}' and (host is None or front[0] == host),
+                          f'console jump: the {name} window is in front, showing its session', f'front {front}')
     if pids:
         gone = helper.request({'v': PROTOCOL, 'id': 9, 'op': 'console.focus', 'params': {'pid': next(iter(pids.values()))}})
         checks.expect((gone or {}).get('error', {}).get('code') == 'process_gone',
                       'console jump: console.focus of a process that exited is process_gone', f'answer {gone}')
-    checks.expect(helper.exit_code() == 0, 'console jump session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'console jump session validate.check', problem)
-    shutil.rmtree(work, ignore_errors=True)
+    finish(helper, checks, 'console jump session')
 
 
 def virtual_screen():
@@ -2863,9 +3155,9 @@ def desktop_input(exe, checks, window, target):
     checks.expect(other and took and code(behind) == 'foreground_required',
                   'desktop control.act scroll with another app in front that locks the foreground is foreground_required',
                   f'other app in front {other}, test window back in front {took}, answer {behind!r:.300}')
+
     refusals = sent(0)
     checks.expect(refusals == [], 'desktop control.act refusals record no input', f'stderr {refusals!r:.300}')
-
     swapped = user32().GetSystemMetrics(23)  # SM_SWAPBUTTON
     buttons = [0x0008, 0x0010] if swapped else [0x0002, 0x0004]  # MOUSEEVENTF_RIGHTDOWN, UP or LEFTDOWN, UP
     got = ask('control.act', snapshot_id=snap, action='click', **middle)
@@ -2907,9 +3199,7 @@ def desktop_input(exe, checks, window, target):
     window.focus_first()
     desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, middle, buttons, bounds)
     desktop_input_safety(exe, checks, window, ask, code, snapshot, sent, keys, bounds)
-    checks.expect(helper.exit_code() == 0, 'desktop input session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop input session validate.check', problem)
+    finish(helper, checks, 'desktop input session')
 
 
 def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, middle, buttons, bounds):
@@ -2984,8 +3274,6 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
     checks.expect(code(slow) == 'timeout' and late == [],
                   'desktop control.act key whose element takes the focus after the act timed out sends nothing',
                   f'answer {slow!r:.300}, records {late!r:.300}')
-    refusals = sent(0)
-    checks.expect(refusals == [], 'desktop control.act refusals of the new actions record no input', f'stderr {refusals!r:.300}')
     window.focus_control(0)
     time.sleep(0.2)
     result = (ask('control.observe', pid=os.getpid(), window_id=window.hwnd, lifetime_ms=LIFETIME_MS).get('result') or {})
@@ -3139,8 +3427,8 @@ def desktop_input_safety(exe, checks, window, ask, code, snapshot, sent, keys, b
     free = ask('control.act', snapshot_id=snapshot(), action='key', **combo)
     freed = keys(sent(8))
     if not held:
-        print(f'note: the replay cannot hold {TAKEN_COMBO} (error {ctypes.get_last_error()}); own_shortcut of a held hot '
-              'key is unchecked', flush=True)
+        checks.skip(f'the replay cannot hold {TAKEN_COMBO} (error {ctypes.get_last_error()}); own_shortcut of a held '
+                    'hot key is unchecked')
     else:
         checks.expect(code(taken) == 'own_shortcut' and refused == [] and free.get('result') == {'effect': 'unverifiable'}
                       and len(freed) == 8,
@@ -3194,8 +3482,8 @@ def desktop_input_safety(exe, checks, window, ask, code, snapshot, sent, keys, b
     window.focus_first()
     window.focus_control(EDIT_ID)
     if not switched:
-        print(f'note: no other desktop could take input (error {ctypes.get_last_error()}); desktop_unavailable is '
-              'unchecked', flush=True)
+        checks.skip(f'no other desktop could take input (error {ctypes.get_last_error()}); desktop_unavailable is '
+                    'unchecked')
     else:
         refused = sent(0)
         checks.expect([code(g) for g in hidden] == ['desktop_unavailable'] * 2 and refused == [],
@@ -3215,9 +3503,7 @@ def desktop_input_safety(exe, checks, window, ask, code, snapshot, sent, keys, b
                   and not any(b'recorded input' in line for line in low.stderr),
                   'desktop control.act click and key from a helper below the target\'s integrity level are '
                   'elevated_window', f'answers {above!r:.400}')
-    checks.expect(low.exit_code() == 0, 'desktop low-integrity helper session exit', '')
-    problem = validate.check(low.transcript, SPEC)
-    checks.expect(problem is None, 'desktop low-integrity helper session validate.check', problem)
+    finish(low, checks, 'desktop low-integrity helper session')
 
     layouts = ctypes.WinDLL('user32')
     layouts.GetKeyboardLayoutList.argtypes = [ctypes.c_int, ctypes.c_void_p]
@@ -3227,7 +3513,7 @@ def desktop_input_safety(exe, checks, window, ask, code, snapshot, sent, keys, b
     other = next((l for l in listed if l and l != before), None)
     print(f'note: keyboard layouts {[hex(l or 0) for l in listed]}, the test window\'s {hex(before or 0)}', flush=True)
     if other is None:
-        print('note: one keyboard layout only; layout_changed is unchecked', flush=True)
+        checks.skip('one keyboard layout only; layout_changed is unchecked')
         return
     # Typed groups recorded 60 ms apart: the layout changes after the first.
     gap = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_RECORD='60'))
@@ -3251,9 +3537,7 @@ def desktop_input_safety(exe, checks, window, ask, code, snapshot, sent, keys, b
                   and window.layout() == before,
                   'desktop control.act insert_text stops at layout_changed once the keyboard layout in front changes',
                   f'answer {got!r:.300}, {len(typed)} records, layout back {hex(window.layout() or 0)}')
-    checks.expect(gap.exit_code() == 0, 'desktop layout session exit', '')
-    problem = validate.check(gap.transcript, SPEC)
-    checks.expect(problem is None, 'desktop layout session validate.check', problem)
+    finish(gap, checks, 'desktop layout session')
 
 
 def select_and_insert(checks, ask, code, window, observe, element):
@@ -3280,8 +3564,9 @@ def select_and_insert(checks, ask, code, window, observe, element):
         refused = [act('select', text='bread'), act('select', on='button', text=BUTTON_TEXT),
                    act('select', start=0, length=len(EDIT_TEXT) + 1)]
         window.set_edit_text('\U0001F95A ' + EDIT_TEXT)
+        unpaired = window.edit_selection()
         after_pair = act('select', text='eggs')
-        _, paired = observe()
+        paired = window.edit_selection()
         window.set_edit_text(EDIT_TEXT)
         act('select', text='eggs')
         inserted = act('insert_text', text='tea')
@@ -3300,10 +3585,11 @@ def select_and_insert(checks, ask, code, window, observe, element):
     checks.expect([code(g) for g in refused] == ['invalid_range', 'unsupported_action', 'invalid_range'],
                   'desktop control.act select of a text the edit lacks or past its end is invalid_range, on the button '
                   'unsupported_action', f'answers {refused!r:.400}')
-    checks.expect(after_pair.get('result') == {'effect': 'confirmed'} and paired.get('selected_text') == 'eggs'
-                  or code(after_pair) == 'unsupported_action',
+    start = 3 + EDIT_TEXT.index('eggs')  # the pair and a space
+    checks.expect(paired == (start, start + 4) if after_pair.get('result') == {'effect': 'confirmed'}
+                  else code(after_pair) == 'unsupported_action' and paired == unpaired,
                   'desktop control.act select after a surrogate pair selects that text or refuses',
-                  f'answer {after_pair!r:.200}, selection {paired.get("selected_text")!a}')
+                  f'answer {after_pair!r:.200}, selection {unpaired} before, {paired} after')
     checks.expect(inserted.get('result') == {'effect': 'confirmed'} and into == EDIT_TEXT.replace('eggs', 'tea')
                   and focused.get('result') == {'effect': 'confirmed'}
                   and at_focus == EDIT_TEXT.replace('eggs', 'tea').replace('milk', 'jam'),
@@ -3426,9 +3712,7 @@ def desktop_combo(exe, checks, window):
                   'desktop control.act set_value on a combo box that does not keep the keyboard focus is action_refused '
                   'with the Mac helper\'s words, nothing changed',
                   f'answer {refused!a:.300}, text {kept!a}, owner took {kept_adopted!a}')
-    checks.expect(helper.exit_code() == 0, 'desktop combo session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop combo session validate.check', problem)
+    finish(helper, checks, 'desktop combo session')
 
 
 def desktop_crowd(exe, checks, window):
@@ -3504,8 +3788,9 @@ def desktop_crowd(exe, checks, window):
             _, under = under_cursor()
             got, covered = observe()
             window.cover(False)
-            print(f'note: with the second window over the cursor, the window under it is the second: '
-                  f'{under == window.second}', flush=True)
+            if not over or under != window.second:
+                checks.skip('the cursor is not over the crowd window, or not over the second one put on it: '
+                            'control.observe\'s pointer is only checked to be null')
             checks.expect(got.get('ok') is True and covered.get('pointer', 'absent') is None,
                           'desktop control.observe pointer is null with another window over the cursor',
                           f'answer {got!a:.300}')
@@ -3517,9 +3802,7 @@ def desktop_crowd(exe, checks, window):
                       f'answer {got!a:.300}')
     finally:
         window.show_crowd(False)
-    checks.expect(helper.exit_code() == 0, 'desktop crowd session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop crowd session validate.check', problem)
+    finish(helper, checks, 'desktop crowd session')
 
 
 def desktop_named(exe, checks, window):
@@ -3538,6 +3821,17 @@ def desktop_named(exe, checks, window):
     bounds = next((w['bounds'] for w in listed if w['window_id'] == window.second), None)
     checks.expect(bounds is not None, 'desktop windows.list finds the second test window', f'answer {got!a:.300}')
     if bounds:
+        user = ctypes.WinDLL('user32')
+        user.SetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+        user.SetWindowTextW(window.second, RESET_TITLE)
+        try:
+            got = ask('ax.window_tree', pid=me, window_bounds=bounds)
+        finally:
+            user.SetWindowTextW(window.second, SECOND_TITLE)
+        text = (got.get('result') or {}).get('text', '')
+        checks.expect(text.startswith(f'0 window {RESET_TITLE}\n') and f' button {RESET_TEXT}\n' in text,
+                      'desktop ax.window_tree keeps a window and a button whose names hold a keyword',
+                      f'answer {got!a:.600}')
         got = ask('ax.window_tree', pid=me, window_bounds=bounds)
         result = got.get('result') or {}
         lines = result.get('text', '').split('\n')
@@ -3555,11 +3849,9 @@ def desktop_named(exe, checks, window):
         elements = (got.get('result') or {}).get('elements', [])
         checks.expect(got.get('ok') is True and not any(e.get('role') == 'AXTextField' for e in elements),
                       'desktop control.observe leaves out the keyword-named edit', f'answer {got!a:.600}')
-    checks.expect(helper.exit_code() == 0, 'desktop named-edit session exit', '')
+    finish(helper, checks, 'desktop named-edit session')
     leaked = [line for line in helper.transcript if NAMED_TEXT in line]
     checks.expect(not leaked, 'desktop: no line of the named-edit session holds the edit\'s text', f'{len(leaked)} lines')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop named-edit session validate.check', problem)
 
 
 def desktop_document(exe, checks, window):
@@ -3635,9 +3927,7 @@ def desktop_document(exe, checks, window):
     finally:
         window.focus_first()
         window.show_document(False)
-    checks.expect(helper.exit_code() == 0, 'desktop document session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop document session validate.check', problem)
+    finish(helper, checks, 'desktop document session')
 
 
 def desktop_act_guards(exe, checks, window, target):
@@ -3677,8 +3967,8 @@ def desktop_act_guards(exe, checks, window, target):
     window.focus_first()
     window.focus_control(EDIT_ID)
     if not switched:
-        print(f'note: no other desktop could take input (error {ctypes.get_last_error()}); set_value under it is '
-              'unchecked', flush=True)
+        checks.skip(f'no other desktop could take input (error {ctypes.get_last_error()}); set_value under it is '
+                    'unchecked')
     else:
         checks.expect(code(hidden) == 'desktop_unavailable' and kept == EDIT_TEXT,
                       'desktop control.act set_value while another desktop takes input is desktop_unavailable and '
@@ -3703,6 +3993,18 @@ def desktop_act_guards(exe, checks, window, target):
                   'desktop control.act insert_text stops at target_changed, with the keys that went out, once another '
                   'window comes to the front', f'second window in front {took}, answer {got!r:.300}, {len(typed)} records')
 
+    snap, button = observed(window.button)
+    start = len(helper.stderr)
+    late = ask('control.act', snapshot_id=snap, action='insert_text', text='abcdefghij' * 6, element_id=button)
+    time.sleep(0.2)  # stderr is read on its own thread
+    typed = len(records(start))
+    helper.wait_event(lambda e: False, 1)
+    count = re.search(r'(\d+) of 60 keys went out', late.get('error', {}).get('message', ''))
+    checks.expect(code(late) == 'timeout' and count is not None and typed == 2 * int(count[1])
+                  and len(records(start)) == typed,
+                  'desktop control.act insert_text of more keys than its time takes stops, and says how many went out',
+                  f'answer {late!r:.300}, {typed} records at the answer, {len(records(start))} a second later')
+
     snap, _ = observed(window.edit)
     window.cover(True, topmost=True)
     try:
@@ -3720,8 +4022,8 @@ def desktop_act_guards(exe, checks, window, target):
     routing = ctypes.c_uint(0)
     user32().SystemParametersInfoW(0x201C, 0, ctypes.byref(routing), 0)  # SPI_GETMOUSEWHEELROUTING
     if routing.value == 2:  # MOUSEWHEEL_ROUTING_MOUSE_POS: no focus moves for the wheel
-        print('note: Windows routes the wheel to the window under the pointer; a cancelled scroll\'s focus is '
-              'unchecked', flush=True)
+        checks.skip('Windows routes the wheel to the window under the pointer; a cancelled scroll\'s focus is '
+                    'unchecked')
     else:
         snap, _ = observed(window.edit)
         r = physical_rect(window.send)
@@ -3741,9 +4043,7 @@ def desktop_act_guards(exe, checks, window, target):
                       'desktop control.act scroll cancelled while the focus would move for the wheel leaves the focus '
                       'where it was, or went out', f'cancelled {cancelled}, answer {got!r:.300}, focus {focus}, '
                       f'edit {window.edit}, send {window.send}')
-    checks.expect(helper.exit_code() == 0, 'desktop act guards session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop act guards session validate.check', problem)
+    finish(helper, checks, 'desktop act guards session')
 
 
 def desktop_observe_image(exe, checks, window):
@@ -3782,9 +4082,23 @@ def desktop_observe_image(exe, checks, window):
     checks.expect(got.get('ok') is True and secret.get('image_sensitive') is True and 'image' not in secret,
                   'desktop control.observe include_image of a document that holds a password edit is image_sensitive, '
                   'with no image', f'answer {got!a:.300}')
-    checks.expect(helper.exit_code() == 0, 'desktop observe image session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop observe image session validate.check', problem)
+    # A RichEdit named after a password, as an edit is: no password control by itself, whether its text may be set or not.
+    for fixed in (False, True):
+        window.show_document(True)
+        window.label_document(True)
+        window.fix_document(fixed)
+        try:
+            time.sleep(0.3)
+            got, named = observe(window.doc_window)
+        finally:
+            window.fix_document(False)
+            window.label_document(False)
+            window.show_document(False)
+        checks.expect(got.get('ok') is True and named.get('image_sensitive') is True
+                      and DOC_HEAD not in json.dumps(named, ensure_ascii=False),
+                      f'desktop control.observe gives no text of a {"read-only " if fixed else ""}RichEdit named {NAMED_LABEL}',
+                      f'answer {got!a:.400}')
+    finish(helper, checks, 'desktop observe image session')
 
 
 def desktop_document_selection(exe, checks, window):
@@ -3809,6 +4123,13 @@ def desktop_document_selection(exe, checks, window):
                 'observe': ask('control.observe', pid=me, window_id=window.doc_window, lifetime_ms=LIFETIME_MS,
                                include_text=True)}
 
+    def document_value(got):
+        """control.read of the RichEdit in got's observation; the error's code when refused."""
+        seen = got.get('observe', {}).get('result') or {}
+        doc = next((e['element_id'] for e in seen.get('elements', []) if e['role'] == 'AXTextArea'), 'e-missing')
+        answer = ask('control.read', snapshot_id=seen.get('snapshot_id', 'o-missing'), element_id=doc)
+        return (answer.get('result') or {'value': (answer.get('error') or {}).get('code')})['value']
+
     def selections(got):
         """What each read says of the selection, null when it answers without one; the read's error code when refused."""
         def of(name, find):
@@ -3829,11 +4150,13 @@ def desktop_document_selection(exe, checks, window):
         took = window.focus_document()
         time.sleep(0.3)
         secret = reads()
-        watched = ask('ax.watch', pid=me, notifications=['focus'], read_selected_text=True)
+        secret_value = document_value(secret)
+        watched = ask('ax.watch', pid=me, notifications=['focus'], read_selected_text=True, read_value=True)
         ask('ax.watch', pid=None, notifications=[])
         window.secret_in_document(False)
         time.sleep(0.3)
         plain = reads()
+        plain_value = document_value(plain)
     finally:
         window.secret_in_document(False)
         window.focus_first()
@@ -3841,16 +4164,17 @@ def desktop_document_selection(exe, checks, window):
     held, shown = selections(secret), selections(plain)
     element = (watched.get('result') or {}).get('element') or {}
     checks.expect(took and secret and set(held.values()) == {None} and element.get('role') == 'AXTextArea'
-                  and element.get('selected_text') is None,
-                  'desktop no read gives the selection of a focused document that holds a password edit',
+                  and element.get('selected_text') is None and element.get('value', 'absent') is None,
+                  'desktop no read gives the selection of a focused document that holds a password edit, nor ax.watch its text',
                   f'took the foreground {took}, selections {held!a:.600}, ax.watch element {element!a:.300}')
+    checks.expect(secret_value is None and (plain_value or '').startswith(DOC_HEAD),
+                  'desktop control.read gives a document\'s text, but not of one that holds a password edit',
+                  f'with it {secret_value!a:.200}, without {plain_value!a:.200}')
     checks.expect(took and shown.pop('focus', None) is False
                   and all(isinstance(text, str) and text.startswith(DOC_HEAD) for text in shown.values()),
                   'desktop every read gives the selection of a focused document without a password edit',
                   f'took the foreground {took}, selections {shown!a:.600}, ax.focused {plain.get("focus")!a:.300}')
-    checks.expect(helper.exit_code() == 0, 'desktop document selection session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop document selection session validate.check', problem)
+    finish(helper, checks, 'desktop document selection session')
 
 
 def desktop_held_keys(exe, checks, window):
@@ -3931,9 +4255,7 @@ def desktop_frame_window(exe, checks):
                   and (front.get('window') or {}).get('app_id') == FRAME_APP,
                   'desktop attention.sample front names a Store app\'s frame by the window\'s own AUMID',
                   f'took the foreground {took}, front {front!a:.400}')
-    checks.expect(helper.exit_code() == 0, 'desktop frame window session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop frame window session validate.check', problem)
+    finish(helper, checks, 'desktop frame window session')
 
 
 def set_window_app_id(hwnd, app_id):
@@ -3963,28 +4285,16 @@ def set_window_app_id(hwnd, app_id):
     ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(table[2])(store)
 
 
-class ClassWindow:
+class ClassWindow(OwnWindow):
     """A plain top-level window of this process registered under another program's window class, shown without activation
     at CHROMIUM_RECT until close, with the AUMID app_id when given. Under Chromium's (Chrome_WidgetWin_1) a helper's first
     control.observe of it waits for Chromium's tree."""
 
     def __init__(self, class_name='Chrome_WidgetWin_1', title=CHROMIUM_TITLE, app_id=None):
         self.class_name, self.title, self.app_id = class_name, title, app_id
-        self.hwnd = None
-        self.ready = threading.Event()
-        self.thread = threading.Thread(target=self._run, daemon=True)
-        self.thread.start()
-        self.ready.wait(10)
+        super().__init__()
 
-    def _run(self):
-        from ctypes import wintypes
-        user = ctypes.WinDLL('user32', use_last_error=True)
-        kernel = ctypes.WinDLL('kernel32')
-        lresult = ctypes.c_ssize_t
-        wndproc = ctypes.WINFUNCTYPE(lresult, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-        user.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-        user.DefWindowProcW.restype = lresult
-
+    def make(self, user):
         def proc(hwnd, msg, wparam, lparam):
             if msg == 0x0002:  # WM_DESTROY
                 if self.app_id:
@@ -3993,25 +4303,7 @@ class ClassWindow:
                 return 0
             return user.DefWindowProcW(hwnd, msg, wparam, lparam)
 
-        self._proc = wndproc(proc)
-
-        class WNDCLASSW(ctypes.Structure):
-            _fields_ = [('style', wintypes.UINT), ('lpfnWndProc', wndproc), ('cbClsExtra', ctypes.c_int),
-                        ('cbWndExtra', ctypes.c_int), ('hInstance', wintypes.HINSTANCE), ('hIcon', wintypes.HICON),
-                        ('hCursor', wintypes.HANDLE), ('hbrBackground', wintypes.HBRUSH),
-                        ('lpszMenuName', wintypes.LPCWSTR), ('lpszClassName', wintypes.LPCWSTR)]
-
-        kernel.GetModuleHandleW.restype = wintypes.HMODULE
-        instance = kernel.GetModuleHandleW(None)
-        user.RegisterClassW(ctypes.byref(WNDCLASSW(lpfnWndProc=self._proc, hInstance=instance,
-                                                   hbrBackground=6,  # COLOR_WINDOW + 1
-                                                   lpszClassName=self.class_name)))
-        user.CreateWindowExW.restype = wintypes.HWND
-        user.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
-                                         ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND,
-                                         wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID]
-        user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-                                      ctypes.c_int, wintypes.UINT]
+        instance = self.register(user, self.class_name, proc, 6)  # COLOR_WINDOW + 1
         r = CHROMIUM_RECT
         self.hwnd = user.CreateWindowExW(0, self.class_name, self.title, 0x00CF0000, r['x'], r['y'],
                                          r['width'], r['height'], None, None, instance, None)  # WS_OVERLAPPEDWINDOW
@@ -4020,19 +4312,6 @@ class ClassWindow:
             set_window_app_id(self.hwnd, self.app_id)
         # SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE | SWP_NOMOVE, as TestWindow shows its window.
         user.SetWindowPos(self.hwnd, None, 0, 0, 0, 0, 0x0040 | 0x0010 | 0x0004 | 0x0001 | 0x0002)
-        self.ready.set()
-        msg = wintypes.MSG()
-        while user.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
-            user.TranslateMessage(ctypes.byref(msg))
-            user.DispatchMessageW(ctypes.byref(msg))
-
-    def close(self):
-        if self.hwnd:
-            from ctypes import wintypes
-            post = ctypes.WinDLL('user32').PostMessageW
-            post.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
-            post(self.hwnd, 0x0010, 0, 0)  # WM_CLOSE
-        self.thread.join(5)
 
 
 def desktop_observe_moved(exe, checks):
@@ -4059,9 +4338,124 @@ def desktop_observe_moved(exe, checks):
                   and ((got.get('result') or {}).get('target') or {}).get('bounds') == moved,
                   'desktop control.observe of a Chromium window moved while its tree settles answers its new bounds',
                   f'bounds before {before}, answer {got!a:.400}')
-    checks.expect(helper.exit_code() == 0, 'desktop moved window session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop moved window session validate.check', problem)
+    finish(helper, checks, 'desktop moved window session')
+
+
+def desktop_covers(exe, checks, window, target):
+    """apps.activate of the replay with PUMPING_APP in front brings its window there. A window of alpha 0 over the test
+    window is not windows.at_point's; the same window with a display affinity is capture_failed to capture.window,
+    stream.start and ocr.recognize, and control.observe answers its tree without an image."""
+    helper = Helper(exe)
+    ids = iter(range(2, 1000))
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    helper.request(HELLO)
+    with other_app_in_front(PUMPING_APP) as took:
+        got = ask('apps.activate', pid=os.getpid())
+        front = foreground_pid()
+    checks.expect(took and got.get('result') == {'activated': True, 'pid': os.getpid()} and front == os.getpid(),
+                  'desktop apps.activate brings the app\'s window to the front from behind another app',
+                  f'other app in front {took}, answer {got!r:.300}, pid in front {front}, replay pid {os.getpid()}')
+    user, bounds = user32(), target['bounds']
+    window.focus_first()
+    shown = ClassWindow(class_name='C12ReplayCover', title='C12 replay cover window')
+    try:
+        user.SetWindowPos(shown.hwnd, None, bounds['x'], bounds['y'], bounds['width'], bounds['height'], 0x0010)
+        user.SetWindowLongPtrW(shown.hwnd, -20, 0x80000)  # GWL_EXSTYLE, WS_EX_LAYERED
+        user.SetLayeredWindowAttributes(shown.hwnd, 0, 0, 2)  # LWA_ALPHA
+        user.SetWindowPos(shown.hwnd, -1, 0, 0, 0, 0, 0x0013)  # HWND_TOPMOST, neither moved, sized nor activated
+        time.sleep(0.2)
+        listed = ask('windows.list', pid=os.getpid()).get('result', {}).get('windows', [])
+        clear = next((w for w in listed if w['window_id'] == shown.hwnd), {})
+        point = {'x': bounds['x'] + bounds['width'] // 2, 'y': bounds['y'] + bounds['height'] // 2}
+        under = ask('windows.at_point', point=point)
+        found = ((under.get('result') or {}).get('window') or {}).get('window_id')
+        checks.expect(clear.get('alpha') == 0 and under.get('ok') is True and found != shown.hwnd
+                      and listed[0]['window_id'] == shown.hwnd,
+                      'desktop windows.at_point looks through a window of alpha 0',
+                      f'window {clear}, answer {under!r:.300}, test window {window.hwnd}')
+        user.SetLayeredWindowAttributes(shown.hwnd, 0, 255, 2)
+        user.SetWindowPos(shown.hwnd, -2, 0, 0, 0, 0, 0x0013)  # HWND_NOTOPMOST: control.observe takes no topmost window
+        user.SetWindowDisplayAffinity(shown.hwnd, 1)  # WDA_MONITOR
+        time.sleep(0.2)
+        codes = [ask(op, **params).get('error', {}).get('code') for op, params in (
+            ('capture.window', {'window_id': shown.hwnd}), ('ocr.recognize', {'window_id': shown.hwnd}),
+            ('stream.start', {'window_id': shown.hwnd, 'pid': os.getpid()}))]
+        ask('stream.stop')
+        seen = ask('control.observe', pid=os.getpid(), window_id=shown.hwnd, lifetime_ms=LIFETIME_MS, include_image=True)
+        checks.expect(codes == ['capture_failed'] * 3 and seen.get('ok') is True and 'image' not in seen['result'],
+                      'desktop a window with a display affinity is capture_failed, and control.observe has no image of it',
+                      f'codes {codes}, observe {str(seen)[:300]}')
+    finally:
+        shown.close()
+    checks.expect(helper.exit_code() == 0, 'desktop covers session exit', '')
+
+
+def desktop_stream_sizes(exe, checks):
+    """stream.start on a window whose size changes all the time: every stream.frame has the size of its bounds."""
+    shown = ClassWindow(class_name='C12ReplaySizes', title='C12 replay sizes window')
+    helper = Helper(exe)
+    try:
+        helper.request(HELLO)
+        got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'stream.start',
+                              'params': {'pid': os.getpid(), 'window_id': shown.hwnd, 'max_fps': 60}}) or {}
+        for k in range(150):
+            user32().SetWindowPos(shown.hwnd, None, 0, 0, 300 + k * 37 % 300, 200 + k * 23 % 200, 0x0016)
+            helper.wait_event(lambda e: False, 0.02)
+        helper.wait_event(lambda e: False, 0.5)
+        helper.request({'v': PROTOCOL, 'id': 3, 'op': 'stream.stop', 'params': {}})
+    finally:
+        shown.close()
+    frames = [e['data'] for e in helper.events if e['event'] == 'stream.frame']
+    wrong = [f for f in frames if (f['width'], f['height']) != (f['bounds']['width'], f['bounds']['height'])]
+    print(f'note: {len(frames)} stream.frame of a window changing its size, {len(wrong)} of another size than their '
+          'bounds', flush=True)
+    checks.expect(got.get('ok') is True and frames and not wrong,
+                  'desktop: each stream.frame of a window that changes its size has the size of its bounds',
+                  f'{len(wrong)} of {len(frames)}, first {str(dict(wrong[0], jpeg="") if wrong else None)}')
+    checks.expect(helper.exit_code() == 0, 'desktop stream sizes session exit', '')
+
+
+def desktop_stream_pace(exe, checks):
+    """stream.start at 1 frame a second of a big window in which a patch too small for a stream.frame changes all the
+    time: the helper looks at it once a second, so it uses little CPU time."""
+    noise = NoiseWindow()
+    helper = Helper(exe)
+    user, gdi = user32(), ctypes.WinDLL('gdi32')
+    user.GetDC.restype = ctypes.c_void_p
+    gdi.SetPixelV.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_uint32]
+
+    def cpu_ns(request):
+        got = helper.request({'v': PROTOCOL, 'id': request, 'op': 'process.usage', 'params': {'pids': [helper.proc.pid]}})
+        return next((u['cpu_time_ns'] for u in (got.get('result') or {}).get('usage', [])), 0)
+
+    try:
+        time.sleep(0.5)  # painted and composed
+        helper.request(HELLO)
+        got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'stream.start',
+                              'params': {'pid': os.getpid(), 'window_id': noise.hwnd, 'max_fps': 1}}) or {}
+        helper.wait_event(lambda e: e['event'] == 'stream.frame', 3)
+        time.sleep(1.2)
+        seen, before, started = len(helper.events), cpu_ns(3), time.monotonic()
+        dc = user.GetDC(ctypes.c_void_p(noise.hwnd))
+        k = 0
+        while time.monotonic() - started < 4:
+            k += 1
+            gdi.SetPixelV(dc, 5, 5, 0xFFFFFF if k % 2 else 0)
+            time.sleep(0.01)
+        spent = (cpu_ns(4) - before) / 1e9
+        frames = [e for e in helper.events[seen:] if e['event'] == 'stream.frame']
+        helper.request({'v': PROTOCOL, 'id': 5, 'op': 'stream.stop', 'params': {}})
+    finally:
+        noise.close()
+    print(f'note: 4 s of changes too small to send, looked at once a second, took the helper {spent:.2f} s of CPU time',
+          flush=True)
+    checks.expect(got.get('ok') is True and not frames and spent < 1,
+                  'desktop: a stream looks at changes too small to send no more often than max_fps',
+                  f'answer {got!r:.200}, {len(frames)} frames, {spent:.2f} s of CPU time')
+    checks.expect(helper.exit_code() == 0, 'desktop stream pace session exit', '')
 
 
 def desktop_surfaces(exe, checks, window):
@@ -4103,44 +4497,32 @@ def desktop_surfaces(exe, checks, window):
         return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'windows.nudge', 'params':
             {'pid': os.getpid(), 'window_id': window.hwnd, 'direction': direction, 'expected': bounds, 'contact_y': bounds['y']+48}}) or {}
 
-    # screens.list's dock: each display's taskbar window rect, on the display its middle is on, only at its bottom and
-    # while taskbars do not auto-hide.
-    user.FindWindowExW.restype = wintypes.HWND
-    user.FindWindowExW.argtypes = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR]
-    user.IsWindowVisible.argtypes = [wintypes.HWND]
-    bars = []
-    for name in ('Shell_TrayWnd', 'Shell_SecondaryTrayWnd'):
-        bar = user.FindWindowExW(None, None, name, None)
-        while bar:
-            if user.IsWindowVisible(bar):
-                bars.append(physical_rect(bar))
-            bar = user.FindWindowExW(None, bar, name, None)
-
-    class AppBarData(ctypes.Structure):
-        _fields_ = [('cbSize', wintypes.DWORD), ('hWnd', wintypes.HWND), ('uCallbackMessage', wintypes.UINT),
-                    ('uEdge', wintypes.UINT), ('rc', wintypes.RECT), ('lParam', wintypes.LPARAM)]
-    shell = ctypes.WinDLL('shell32')
-    shell.SHAppBarMessage.restype = ctypes.c_size_t
-    state = AppBarData(cbSize=ctypes.sizeof(AppBarData))
-    hides = bool(shell.SHAppBarMessage(4, ctypes.byref(state)) & 1)  # ABM_GETSTATE & ABS_AUTOHIDE
-
-    def bottom_bar(s):
-        f = s['frame']
-        for b in bars:
-            mid = (b['x'] + b['width'] // 2, b['y'] + b['height'] // 2)
-            if f['x'] <= mid[0] < f['x'] + f['width'] and f['y'] <= mid[1] < f['y'] + f['height'] \
-                    and b['y'] > f['y'] and b['y'] + b['height'] >= f['y'] + f['height']:
-                return b
-        return None
-
+    # screens.list's dock: the rect of the taskbar in the strip the work area leaves at a display's bottom; none where it
+    # leaves none.
     shown = helper.request({'v': PROTOCOL, 'id': next(ids), 'op': 'screens.list', 'params': {}}) or {}
     screens = (shown.get('result') or {}).get('screens', [])
-    docks = [(s.get('display_id'), s.get('dock')) for s in screens]
-    print(f'note: taskbars {bars!r}, auto-hide {hides}; screens.list docks {docks!r} on frames '
-          f'{[(s.get("frame"), s.get("visible")) for s in screens]!r}', flush=True)
-    checks.expect(bool(screens) and docks == [(s.get('display_id'), None if hides else bottom_bar(s)) for s in screens],
-                  'desktop screens.list gives each display its bottom taskbar as dock, none while they auto-hide',
-                  f'{docks!r} taskbars {bars!r} auto-hide {hides}')
+
+    bars, bar = [], user32().FindWindowW('Shell_TrayWnd', None)
+    while bar:
+        bars.append(physical_rect(bar))
+        bar = user32().FindWindowExW(None, bar if len(bars) > 1 else None, 'Shell_SecondaryTrayWnd', None)
+
+    def bottom(rect):
+        return rect['y'] + rect['height']
+
+    def docked(screen):
+        frame, visible, dock = screen['frame'], screen['visible'], screen.get('dock')
+        if dock is None:
+            return bottom(visible) == bottom(frame)
+        return (dock in bars and frame['y'] < dock['y'] < bottom(frame) <= bottom(dock) and bottom(visible) < bottom(frame)
+                and frame['x'] <= dock['x'] + dock['width'] // 2 < frame['x'] + frame['width'])
+
+    if bars:
+        checks.expect(bool(screens) and all(docked(s) for s in screens),
+                      'desktop screens.list gives each display its bottom taskbar as dock, none while they auto-hide',
+                      f'taskbars {bars!r}, {[{k: s.get(k) for k in ("display_id", "frame", "visible", "dock")} for s in screens]!r:.600}')
+    else:
+        checks.skip('this desktop has no taskbar; screens.list dock is unchecked')
     # screens.list's stable_key: each display's monitor device path, which the shell's placement files name it by. While
     # Windows drives no output (the monitor off or unplugged) QueryDisplayConfig lists no path and the desktop stands on
     # Windows' stand-in display (WinDisc), which has no monitor to name.
@@ -4208,9 +4590,7 @@ def desktop_surfaces(exe, checks, window):
     checks.expect(window.second not in through and window.hwnd in through and window.second in again,
                   'desktop windows.list leaves out a click-through (layered, WS_EX_TRANSPARENT) window',
                   f'click-through {through}, after {again}')
-    checks.expect(helper.exit_code() == 0, 'desktop surfaces session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop surfaces session validate.check', problem)
+    finish(helper, checks, 'desktop surfaces session')
 
 
 def installed(exe):
@@ -4228,14 +4608,15 @@ def installed(exe):
 
 
 @contextlib.contextmanager
-def browser_windows(ask, apps, exe, args, profile=None):
+def browser_windows(ask, checks, apps, exe, args, profile=None):
     """exe (msedge.exe, chrome.exe) started with args in a profile of its own (profile, else a new directory), its windows
     once it has one with a title, closed afterwards; None when exe is missing or already has a window: no request may
     read a browser window this replay did not open."""
     path = installed(exe)
     if not path or any(a.get('app_id') == exe and a.get('regular') for a in apps):
-        print(f'note: {exe} {"has windows open" if path else "is not installed"} here; its {args} check did not run',
-              flush=True)
+        checks.skip(f'{exe} {"has windows open" if path else "is not installed"} here; its {args} check did not run')
+        if profile:
+            shutil.rmtree(profile, ignore_errors=True)
         yield None
         return
     profile = profile or Path(tempfile.mkdtemp(prefix='c12-browser-'))
@@ -4264,7 +4645,7 @@ def browser_windows(ask, apps, exe, args, profile=None):
 
 def own_browser(ask, checks, apps, exe, flag, url, wants):
     """exe started with flag on url (browser_windows), read with browser.front_tab; its answer must be one of wants."""
-    with browser_windows(ask, apps, exe, [flag, url]) as windows:
+    with browser_windows(ask, checks, apps, exe, [flag, url]) as windows:
         if windows is None:
             return
         got = ask('browser.front_tab', app_id=exe)
@@ -4293,7 +4674,7 @@ def browser_video(ask, checks, apps, test_window):
     page = profile / 'video.html'
     page.write_text(f'<!doctype html><title>{VIDEO_TITLE}</title><body style="margin:0;background:#000">'
                     '<video controls style="width:100vw;height:100vh"></video>', encoding='utf-8')
-    with browser_windows(ask, apps, 'msedge.exe', ['--start-fullscreen', '--new-window', page.as_uri()],
+    with browser_windows(ask, checks, apps, 'msedge.exe', ['--start-fullscreen', '--new-window', page.as_uri()],
                          profile) as windows:
         if windows is None:
             return
@@ -4332,7 +4713,7 @@ def tone(path, seconds):
 def browser_media(ask, checks, apps):
     """video_pids: an Edge window of its own (browser_windows) playing a local WAV in a <video> lists its pid; once the
     media has ended, with the window still open, it is no longer listed. The page puts 'playing' in its title once the
-    media's time moves: where Edge never plays it, the listing is unchecked and the window must be left out."""
+    media's time moves: where Edge never plays it, both are unchecked."""
     profile = Path(tempfile.mkdtemp(prefix='c12-browser-'))
     tone(profile / 'tone.wav', MEDIA_SECONDS)
     page = profile / 'media.html'
@@ -4340,8 +4721,8 @@ def browser_media(ask, checks, apps):
                     "<script>const v = document.querySelector('video');"
                     f"v.addEventListener('timeupdate', () => {{ if (v.currentTime > 0) document.title = "
                     f"'{MEDIA_TITLE} playing'; }});</script>", encoding='utf-8')
-    with browser_windows(ask, apps, 'msedge.exe', ['--autoplay-policy=no-user-gesture-required', '--new-window',
-                                                    page.as_uri()], profile) as windows:
+    with browser_windows(ask, checks, apps, 'msedge.exe', ['--autoplay-policy=no-user-gesture-required',
+                                                           '--new-window', page.as_uri()], profile) as windows:
         if windows is None:
             return
         started = time.monotonic()
@@ -4360,10 +4741,11 @@ def browser_media(ask, checks, apps):
         print(f'note: attention.sample while the Edge page {pid} {"plays" if plays else "does not play"} '
               f'({title!a}): video_pids {playing!r}', flush=True)
         if not plays:
-            print('note: Edge did not play the WAV here; video_pids listing a playing window is unchecked', flush=True)
             checks.expect(pid is not None and isinstance(playing, list) and pid not in playing,
                           'desktop attention.sample video_pids leaves out an Edge window whose media does not play',
                           f'edge window pid {pid}, title {title!a}, video_pids {playing!r}')
+            checks.skip('Edge did not play the WAV here; video_pids with a window that plays, and once its media has '
+                        'ended, is unchecked')
             return
         checks.expect(pid in (playing or []),
                       'desktop attention.sample video_pids lists the Edge window playing a local WAV',
@@ -4395,7 +4777,7 @@ def browser_tab(exe, checks, target, window):
     checks.expect(got.get('result') == {'url_host': None, 'incognito': None},
                   f'browser.front_tab of the replay\'s own app id {mine} has null fields', f'answer {got!r:.300}')
     if any(a.get('app_id') == 'chrome.exe' for a in apps):
-        print('note: chrome.exe runs here; browser.front_tab of an absent chrome.exe is unchecked', flush=True)
+        checks.skip('chrome.exe runs here; browser.front_tab of an absent chrome.exe is unchecked')
     else:
         got = ask('browser.front_tab', app_id='chrome.exe')
         checks.expect(got.get('error', {}).get('code') == 'process_gone',
@@ -4412,9 +4794,7 @@ def browser_tab(exe, checks, target, window):
                     [{'url_host': None, 'incognito': False}])
         browser_video(ask, checks, apps, window)
         browser_media(ask, checks, apps)
-    checks.expect(helper.exit_code() == 0, 'browser session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'browser session validate.check', problem)
+    finish(helper, checks, 'browser session')
 
 
 def permission_requests(exe, checks):
@@ -4426,9 +4806,7 @@ def permission_requests(exe, checks):
         got = helper.request(request) or {}
         checks.expect(got.get('ok') is True and got.get('result') == {'state': 'notApplicable'},
                       f'permissions.request {kind} answers notApplicable', f'answer {got!r:.300}')
-    checks.expect(helper.exit_code() == 0, 'permission requests exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'permission requests validate.check', problem)
+    finish(helper, checks, 'permission requests')
 
 
 def control_client(name, data):
@@ -4493,9 +4871,7 @@ def control_endpoint(exe, checks):
                           'params': {'conn': data.get('conn', 1), 'response': response}}) or {}
     checks.expect(got.get('error', {}).get('code') == 'conn_gone', 'control.respond again answers conn_gone',
                   f'answer {got!r:.300}')
-    checks.expect(helper.exit_code() == 0, 'control session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'control session validate.check', problem)
+    finish(helper, checks, 'control session')
 
     # Token-authenticated control.listen on Windows named pipe.
     auth_name = rf'\\.\pipe\c12-replay-{os.getpid()}-control-auth'
@@ -4529,9 +4905,7 @@ def control_endpoint(exe, checks):
         checks.expect(got.get('result') == {'sent': True} and rep.get('data', b'').endswith(b'\n')
                       and json.loads(rep['data']) == response,
                       'control.respond answers authenticated client', f'answer {got!r:.300}, got {rep!r:.300}')
-    checks.expect(auth_helper.exit_code() == 0, 'control auth session exit', '')
-    problem = validate.check(auth_helper.transcript, SPEC)
-    checks.expect(problem is None, 'control auth session validate.check', problem)
+    finish(auth_helper, checks, 'control auth session')
 
 
 def replay_ok(exe, checks, target, window):
@@ -4551,6 +4925,22 @@ def replay_ok(exe, checks, target, window):
         checks.expect(code == 0, f'{path.name} exit', f'exit code {code}')
         problem = validate.check(helper.transcript, SPEC)
         checks.expect(problem is None, f'{path.name} validate.check', problem)
+
+
+def click_target(exe, checks, window):
+    """input.actions with AC_HELPER_INPUT_PROBE, whose helper takes a click on the test window's edit as made: its target
+    has the length of the edit's text, as macOS gives it."""
+    edit = physical_rect(window.edit)
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_PROBE=f"{edit['x'] + edit['width'] // 2},{edit['y'] + edit['height'] // 2}"))
+    helper.request(HELLO)
+    for n, op in ((2, 'input.actions'), (3, 'input.watch')):
+        helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': {'enabled': True}})
+    helper.wait_event(lambda e: e['event'] == 'input.action' and e['data']['kind'] == 'click', 3)
+    clicks = [e['data'] for e in helper.events if e['event'] == 'input.action' and e['data']['kind'] == 'click']
+    target = (clicks[0].get('target') or {}) if clicks else {}
+    checks.expect(target.get('role') == 'AXTextField' and target.get('value_length') == len(EDIT_TEXT) and 'value' not in target,
+                  'desktop input.action of a click on an edit has the length of its text, not the text', clicks)
+    finish(helper, checks, 'desktop click session')
 
 
 def replay_bad(exe, checks):
@@ -4677,9 +5067,7 @@ def session_rules(exe, checks):
                   'a request cancelled in its own write answers cancelled', f'answers {answers!r:.300}')
     checks.expect(spent is not None and spent < 50, 'a request cancelled before it started never runs',
                   f'{spent} ms of CPU')
-    checks.expect(helper.exit_code() == 0, 'cancel session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'cancel session validate.check', problem)
+    finish(helper, checks, 'cancel session')
 
 
 def stream_rules(exe, checks, window):
@@ -4697,9 +5085,7 @@ def stream_rules(exe, checks, window):
         checks.expect(got.get('error', {}).get('code') == want, f'stream.start {given} answers {want}', f'answer {got!r:.200}')
     got = helper.request({'v': PROTOCOL, 'id': len(asks) + 2, 'op': 'stream.stop', 'params': {}}) or {}
     checks.expect(got.get('result') == {'stopped': False}, 'stream.stop without a stream', f'answer {got!r:.200}')
-    checks.expect(helper.exit_code() == 0, 'stream rules session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'stream rules session validate.check', problem)
+    finish(helper, checks, 'stream rules session')
 
 
 def pe_imports(path):
@@ -4850,9 +5236,7 @@ def desktop_stream(exe, checks, window, target):
                   'desktop: the noise window closing gives stream.ended window_gone', f'event {ended!r:.200}')
     got = ask('stream.stop')
     checks.expect(got.get('result') == {'stopped': False}, 'desktop stream.stop after the window went', f'answer {got!r:.200}')
-    checks.expect(helper.exit_code() == 0, 'desktop stream session exit', '')
-    problem = validate.check(helper.transcript, SPEC)
-    checks.expect(problem is None, 'desktop stream session validate.check', problem)
+    finish(helper, checks, 'desktop stream session')
 
 
 def main(argv=None):
@@ -4873,10 +5257,12 @@ def main(argv=None):
         # Before replay_ok, whose apps.activate gives the replay the foreground.
         if target:
             desktop(args.exe, checks, window, target)
+            click_target(args.exe, checks, window)
             console_jump(args.exe, checks)
             voice_download(args.exe, checks, wavs)
         browser_tab(args.exe, checks, target, window)
         voice(args.exe, checks)
+        voice_wav(args.exe, checks, Path(scratch.name))
         voice_model(args.exe, checks)
         input_probe(args.exe, checks)
         # Before replay_ok and voice_spoken, which then find the model in MODELS.
@@ -4884,6 +5270,9 @@ def main(argv=None):
         voice_spoken(args.exe, checks, wavs)
         voice_silence(args.exe, checks, wavs, Path(scratch.name))
         voice_cancel(args.exe, checks, wavs)
+        voice_damaged(args.exe, checks, Path(scratch.name))
+        voice_mirror(args.exe, checks)
+        voice_idle(args.exe, checks, wavs)
         replay_ok(args.exe, checks, target, window)
         control_endpoint(args.exe, checks)
         permission_requests(args.exe, checks)
@@ -4892,9 +5281,10 @@ def main(argv=None):
         session_rules(args.exe, checks)
         stream_rules(args.exe, checks, window)
     finally:
+        end_helpers()
         window.close()
         scratch.cleanup()
-    print(f'HELPER-WIN: {checks.total} checks, {checks.failed} failed')
+    print(f'HELPER-WIN: {checks.total} checks, {checks.skipped} skipped, {checks.failed} failed')
     return 1 if checks.failed else 0
 
 

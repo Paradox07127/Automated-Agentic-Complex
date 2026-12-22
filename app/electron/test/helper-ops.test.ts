@@ -179,6 +179,20 @@ test('open.jumpToSession on Windows brings the window of the session\'s console 
   assert.deepEqual(mac.requests, [['apps.activate', { pid: 53, ancestors: true }]]);
 });
 
+test('a Windows app that runs but may not come to the front is told apart from one that is not running', async () => {
+  const sessions = [session('code', { kind: 'vscode', bundle_id: 'com.microsoft.VSCode' })];
+  const text = async (apps: unknown[], reply: FakeAnswer) =>
+    failure(await setup({ helper: new FakeHelper({ 'apps.running': ok({ apps }), 'apps.activate': reply }), sessions, platform: 'windows' })
+      .call('open.jumpToSession', ['code'])).detail;
+  const code = [{ pid: 70, app_id: 'code.exe', path: 'C:\\VS\\Code.exe' }];
+  const refused = await text(code, ok({ activated: false, pid: 70 }));
+  assert.equal(refused, 'Windows 未允许将会话窗口切换至前台，请在任务栏中手动点击该窗口');
+  const absent = await text([], ok({ activated: false, pid: null }));
+  assert.ok(absent?.includes('VS Code'), absent);
+  assert.equal(await text(code, ok({ activated: false, pid: null })), absent);
+  assert.equal(await text(code, err('process_gone')), absent);
+});
+
 test('open.runInTerminal checks the command, asks first, then has Terminal run it', async () => {
   const { calls, call } = setup();
   assert.equal(value(await call('open.runInTerminal', ['echo "a\\b"'])), null);

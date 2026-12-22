@@ -60,8 +60,8 @@ DWORD instance_pid(const std::wstring& name) {
     return static_cast<DWORD>(std::wcstoul(name.c_str() + 4, nullptr, 10));
 }
 
-// Each process that is a root or has one above it, with the nearest such root; a parent loop or a chain past 256
-// levels ends without one.
+// Each process that is a root or has one above it, with the nearest such root; a parent loop, a chain past 256 levels or
+// a parent younger than its child (the pid of one that has exited, used again) ends without one.
 std::map<DWORD, DWORD> owners(const std::map<DWORD, DWORD>& parents, const std::set<DWORD>& roots) {
     std::map<DWORD, DWORD> memo;  // 0: none
     std::map<DWORD, DWORD> owner;
@@ -84,7 +84,13 @@ std::map<DWORD, DWORD> owners(const std::map<DWORD, DWORD>& parents, const std::
             if (parent == parents.end() || parent->second == 0 || parent->second == pid) break;
             pid = parent->second;
         }
-        for (DWORD link : chain) memo[link] = found;
+        // From the root down: below a link that does not hold, no process is the root's.
+        for (auto link = chain.rbegin(); link != chain.rend(); ++link) {
+            const uint64_t born = found ? started(pid) : UINT64_MAX;
+            if (born != UINT64_MAX && born > started(*link)) found = 0;
+            memo[*link] = found;
+            pid = *link;
+        }
         if (found) owner[entry.first] = found;
     }
     return owner;

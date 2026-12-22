@@ -340,6 +340,12 @@ inline RECT frame_rect(HWND hwnd) {
     return r;
 }
 
+// The window's display affinity has Windows leave its picture out of captures, or black.
+inline bool capture_protected(HWND hwnd) {
+    DWORD affinity = WDA_NONE;
+    return GetWindowDisplayAffinity(hwnd, &affinity) && affinity != WDA_NONE;
+}
+
 struct Window {
     HWND hwnd;
     DWORD pid;
@@ -370,6 +376,17 @@ inline std::vector<Window> screen_windows() {
         return TRUE;
     }, reinterpret_cast<LPARAM>(&found));
     return found;
+}
+
+// The process's start in FILETIME ticks, or UINT64_MAX when it cannot be read.
+inline uint64_t started(DWORD pid) {
+    uint64_t at = UINT64_MAX;
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return at;
+    FILETIME created, exited, kernel, user;
+    if (GetProcessTimes(process, &created, &exited, &kernel, &user)) at = ticks(created);
+    CloseHandle(process);
+    return at;
 }
 
 inline json::Value window_json(const Window& w, bool titles, Apps& apps) {

@@ -115,17 +115,22 @@ function windowsApp(bundleId: string, env: Readonly<Record<string, string | unde
   }
 }
 
-/** Activates the first running process of `app` that has a window. */
-async function activateWindowsApp(ctx: OpsContext, app: WindowsApp): Promise<boolean> {
+/** Activates the first running process of `app` that has a window; `refused` when Windows kept each one behind the window
+ *  in front. */
+async function activateWindowsApp(ctx: OpsContext, app: WindowsApp): Promise<'activated' | 'refused' | 'not_running'> {
   const running = (await helperReply(ctx, 'apps.running', { regular_only: true })).result;
   const apps = Array.isArray(running.apps) ? running.apps as { pid?: unknown; app_id?: unknown; path?: unknown }[] : [];
   const dirs = app.dirs.map((d) => `${d.toLowerCase()}\\`);
+  let refused = false;
   for (const a of apps) {
     const path = typeof a.path === 'string' ? a.path.toLowerCase() : '';
     const ours = app.exes.includes(win32.basename(path)) || app.exes.includes(String(a.app_id).toLowerCase()) || dirs.some((d) => path.startsWith(d));
-    if (ours && typeof a.pid === 'number' && await activate(ctx, { pid: a.pid })) return true;
+    if (!ours || typeof a.pid !== 'number') continue;
+    const r = await helperReply(ctx, 'apps.activate', { pid: a.pid }, ['process_gone']);
+    if (r.ok && r.result.activated === true) return 'activated';
+    if (r.ok && typeof r.result.pid === 'number') refused = true;  // it has a window
   }
-  return false;
+  return refused ? 'refused' : 'not_running';
 }
 
 /** Desktop's own route only accepts ids of this shape. */
@@ -224,7 +229,8 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
         } catch { /* activates Desktop below */ }
       }
       const activated = activation.app === 'process' ? await activateWindowsApp(ctx, windowsApp(DESKTOP_BUNDLE)!) : await activate(ctx, { app_id: DESKTOP_BUNDLE });
-      return activated ? i18n.t('appMain:jump.desktopActivated') : i18n.t('appMain:jump.notRunning', { name: 'Claude Desktop' });
+      if (activated === 'refused') return i18n.t('appMain:jump.foregroundRefused');
+      return activated === true || activated === 'activated' ? i18n.t('appMain:jump.desktopActivated') : i18n.t('appMain:jump.notRunning', { name: 'Claude Desktop' });
     }
     case 'tmux': {
       const r = await switchTmux(commands, plan.socket, plan.pane);
@@ -245,7 +251,11 @@ export async function jump(ctx: OpsContext, plan: JumpPlan): Promise<string> {
       return focusTerminal(ctx, 'Ghostty', 'com.mitchellh.ghostty', { app: 'ghostty', cwd: plan.cwd });
     case 'activateBundle': {
       const app = activation.app === 'process' ? windowsApp(plan.bundleId) : null;
-      if (app !== null) return (await activateWindowsApp(ctx, app)) ? JUMPED : i18n.t('appMain:jump.notRunning', { name: app.name });
+      if (app !== null) {
+        const activated = await activateWindowsApp(ctx, app);
+        if (activated === 'refused') return i18n.t('appMain:jump.foregroundRefused');
+        return activated === 'activated' ? JUMPED : i18n.t('appMain:jump.notRunning', { name: app.name });
+      }
       return (await activate(ctx, { app_id: plan.bundleId })) ? JUMPED : i18n.t('appMain:jump.notRunning', { name: plan.bundleId });
     }
     case 'activatePid':

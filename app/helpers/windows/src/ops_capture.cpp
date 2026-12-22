@@ -27,6 +27,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -44,8 +45,9 @@ using Microsoft::WRL::Wrappers::HStringReference;
 namespace wgc = ABI::Windows::Graphics::Capture;
 
 constexpr ULONGLONG kFrameWaitMs = 2000;  // inside capture.window's timeout_ms of 5000
-// capture.window's max_bytes when the request gives none: base64 of it leaves 64 KiB of max_line_bytes for the rest.
-constexpr int64_t kDefaultMaxBytes = (16777216 - 65536) / 4 * 3;
+// The most image bytes a line takes: their base64 leaves 64 KiB of max_line_bytes for the rest. capture.window's
+// max_bytes when the request gives none.
+constexpr size_t kImageBytes = (c12_generated::max_line_bytes - 65536) / 4 * 3;
 
 // Closes a capture object when it goes out of scope, which stops the capture at once.
 struct Closing {
@@ -54,12 +56,6 @@ struct Closing {
         ComPtr<ABI::Windows::Foundation::IClosable> closable;
         if (object && SUCCEEDED(object.As(&closable))) closable->Close();
     }
-};
-
-// Top-down 32-bit pixels, width * 4 bytes a row.
-struct Pixels {
-    UINT width = 0, height = 0;
-    std::vector<BYTE> data;
 };
 
 std::string base64(const std::vector<BYTE>& bytes) {
@@ -84,7 +80,8 @@ ComPtr<IWICImagingFactory> wic_factory() {
     return factory;
 }
 
-// source as premultiplied BGRA, scaled to width x height (Fant) when its size differs.
+}  // namespace
+
 bool fit(IWICImagingFactory* factory, IWICBitmapSource* source, UINT width, UINT height, Pixels& out) {
     ComPtr<IWICFormatConverter> converter;
     if (FAILED(factory->CreateFormatConverter(&converter)) ||
@@ -108,6 +105,8 @@ bool fit(IWICImagingFactory* factory, IWICBitmapSource* source, UINT width, UINT
     out.data.resize(static_cast<size_t>(width) * height * 4);
     return SUCCEEDED(sized->CopyPixels(nullptr, width * 4, static_cast<UINT>(out.data.size()), out.data.data()));
 }
+
+namespace {
 
 // Premultiplied BGRA as PNG (straight BGRA) or JPEG (jpeg_quality, transparency over white).
 bool encode(IWICImagingFactory* factory, const Pixels& pixels, bool jpeg, std::vector<BYTE>& bytes, float jpeg_quality = 0.8f) {
@@ -285,140 +284,138 @@ private:
     HANDLE event_ = nullptr;
 };
 
-// One frame capture attempt on d3d; sets device_lost when a D3D11/DXGI device reset or removal occurred.
-std::string grab_item_once(const std::shared_ptr<D3DDevice>& d3d, wgc::IGraphicsCaptureItem* item,
-                           ABI::Windows::Graphics::SizeInt32 size, Pixels& out, bool& device_lost) {
-    device_lost = false;
-    ComPtr<wgc::IDirect3D11CaptureFramePoolStatics2> pools;
+// hr says the device went, or it does so itself.
+bool lost(const D3DDevice& d3d, HRESULT hr) { return is_device_lost(hr) || !device_healthy(d3d.device.Get()); }
+
+constexpr auto kFrameFormat =
+    ABI::Windows::Graphics::DirectX::DirectXPixelFormat::DirectXPixelFormat_B8G8R8A8UIntNormalized;
+
+// A frame pool and its session, closed at the end of the scope, the session first.
+struct Capture {
+    Closing pool_closing, session_closing;
     ComPtr<wgc::IDirect3D11CaptureFramePool> pool;
     ComPtr<wgc::IGraphicsCaptureSession> session;
-    Closing pool_closing, session_closing;
-    ComPtr<FrameArrivedInterface> arrived_handler;
-    // Destroyed before session_closing and pool_closing so the callback is revoked before closing the session or pool.
-    struct TokenGuard {
-        ComPtr<wgc::IDirect3D11CaptureFramePool> pool;
-        EventRegistrationToken token{};
-        bool registered = false;
-        ~TokenGuard() {
-            if (registered && pool) pool->remove_FrameArrived(token);
-        }
-    } arrived_guard;
+};
 
-    HRESULT hr = RoGetActivationFactory(
+// A pool of buffers frames of item (size big) and a session, not started, that leaves the cursor out; empty on success,
+// else why not, with hr the call's that failed.
+std::string open_capture(const D3DDevice& d3d, wgc::IGraphicsCaptureItem* item,
+                         ABI::Windows::Graphics::SizeInt32 size, INT32 buffers, Capture& out, HRESULT& hr) {
+    ComPtr<wgc::IDirect3D11CaptureFramePoolStatics2> pools;
+    hr = RoGetActivationFactory(
         HStringReference(RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool).Get(), IID_PPV_ARGS(&pools));
-    if (SUCCEEDED(hr)) {
-        hr = pools->CreateFreeThreaded(
-            d3d->direct3d.Get(),
-            ABI::Windows::Graphics::DirectX::DirectXPixelFormat::DirectXPixelFormat_B8G8R8A8UIntNormalized, 1, size,
-            &pool);
-    }
-    if (FAILED(hr) || !pool) {
-        device_lost = is_device_lost(hr) || !device_healthy(d3d->device.Get());
-        return "cannot create a capture frame pool";
-    }
-    pool_closing.object = pool;
-
-    HANDLE event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    if (!event) return "cannot create a capture frame pool";
-    arrived_handler.Attach(static_cast<FrameArrivedInterface*>(new FrameArrivedHandler(event)));
-    hr = pool->add_FrameArrived(arrived_handler.Get(), &arrived_guard.token);
-    if (FAILED(hr)) {
-        device_lost = is_device_lost(hr) || !device_healthy(d3d->device.Get());
-        return "cannot create a capture frame pool";
-    }
-    arrived_guard.pool = pool;
-    arrived_guard.registered = true;
-
-    hr = pool->CreateCaptureSession(item, &session);
-    if (FAILED(hr) || !session) {
-        device_lost = is_device_lost(hr) || !device_healthy(d3d->device.Get());
-        return "cannot create a capture session";
-    }
-    session_closing.object = session;
+    if (SUCCEEDED(hr)) hr = pools->CreateFreeThreaded(d3d.direct3d.Get(), kFrameFormat, buffers, size, &out.pool);
+    if (FAILED(hr) || !out.pool) return "cannot create a capture frame pool";
+    out.pool_closing.object = out.pool;
+    hr = out.pool->CreateCaptureSession(item, &out.session);
+    if (FAILED(hr) || !out.session) return "cannot create a capture session";
+    out.session_closing.object = out.session;
     ComPtr<wgc::IGraphicsCaptureSession2> cursor;
-    if (SUCCEEDED(session.As(&cursor))) cursor->put_IsCursorCaptureEnabled(false);
+    if (SUCCEEDED(out.session.As(&cursor))) cursor->put_IsCursorCaptureEnabled(false);
     // Where the OS lacks IsBorderRequired or refuses it, the yellow border stays.
     ComPtr<wgc::IGraphicsCaptureSession3> border;
-    if (!borderless_denied() && SUCCEEDED(session.As(&border))) border->put_IsBorderRequired(false);
-    hr = session->StartCapture();
-    if (FAILED(hr)) {
-        device_lost = is_device_lost(hr) || !device_healthy(d3d->device.Get());
-        return "the capture session did not start";
-    }
-    ComPtr<wgc::IDirect3D11CaptureFrame> frame;
-    const ULONGLONG until = GetTickCount64() + kFrameWaitMs;
-    for (;;) {
-        hr = pool->TryGetNextFrame(&frame);
-        if (FAILED(hr)) {
-            device_lost = is_device_lost(hr) || !device_healthy(d3d->device.Get());
-            return "no frame came within the wait";
-        }
-        if (frame) break;
-        ULONGLONG now = GetTickCount64();
-        if (now >= until) break;
-        DWORD wait_ms = static_cast<DWORD>(until - now);
-        if (WaitForSingleObject(event, wait_ms) != WAIT_OBJECT_0) break;
-    }
-    if (!frame) {
-        device_lost = !device_healthy(d3d->device.Get());
-        return "no frame came within the wait";
-    }
-    Closing frame_closing{frame};
-    ABI::Windows::Graphics::SizeInt32 content{};
+    if (!borderless_denied() && SUCCEEDED(out.session.As(&border))) border->put_IsBorderRequired(false);
+    return {};
+}
+
+// Copies frame to staging, made anew when its size is another; content is the window's size then. The pool's buffers
+// keep the size they were made with: a window that has shrunk since fills only part of one, and of one that has grown
+// (grew) nothing is copied. Empty on success, else why not, with hr the call's that failed.
+std::string stage(D3DDevice& d3d, wgc::IDirect3D11CaptureFrame* frame, ComPtr<ID3D11Texture2D>& staging,
+                  ABI::Windows::Graphics::SizeInt32& content, bool& grew, HRESULT& hr) {
     ComPtr<ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DSurface> surface;
     ComPtr<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess> access;
     ComPtr<ID3D11Texture2D> texture;
-    if (FAILED(frame->get_ContentSize(&content)) || FAILED(frame->get_Surface(&surface)) ||
-        FAILED(surface.As(&access)) || FAILED(access->GetInterface(IID_PPV_ARGS(&texture)))) {
-        device_lost = !device_healthy(d3d->device.Get());
+    if (FAILED(hr = frame->get_ContentSize(&content)) || FAILED(hr = frame->get_Surface(&surface)) ||
+        FAILED(hr = surface.As(&access)) || FAILED(hr = access->GetInterface(IID_PPV_ARGS(&texture)))) {
         return "cannot read the frame's surface";
     }
-    D3D11_TEXTURE2D_DESC desc{};
+    D3D11_TEXTURE2D_DESC desc{}, staged{};
     texture->GetDesc(&desc);
-    // The pool's buffer keeps the size at the start; a window that has shrunk since fills only part of it, one that has
-    // grown is cut off.
-    if (static_cast<UINT>(content.Width) > desc.Width || static_cast<UINT>(content.Height) > desc.Height) {
-        return "the window grew while it was captured";
+    grew = static_cast<UINT>(content.Width) > desc.Width || static_cast<UINT>(content.Height) > desc.Height;
+    if (grew) return "the window grew while it was captured";
+    desc.Width = std::min(desc.Width, static_cast<UINT>(std::max(content.Width, 1)));
+    desc.Height = std::min(desc.Height, static_cast<UINT>(std::max(content.Height, 1)));
+    if (staging) staging->GetDesc(&staged);
+    if (!staging || staged.Width != desc.Width || staged.Height != desc.Height) {
+        desc.MipLevels = 1;
+        desc.ArraySize = 1;
+        desc.Usage = D3D11_USAGE_STAGING;
+        desc.BindFlags = 0;
+        desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        desc.MiscFlags = 0;
+        staging.Reset();
+        if (FAILED(hr = d3d.device->CreateTexture2D(&desc, nullptr, &staging))) return "cannot create a staging texture";
     }
-    RECT cut{0, 0, static_cast<LONG>(std::min(desc.Width, static_cast<UINT>(std::max(content.Width, 1)))),
-             static_cast<LONG>(std::min(desc.Height, static_cast<UINT>(std::max(content.Height, 1))))};
-    UINT width = static_cast<UINT>(cut.right - cut.left);
-    UINT height = static_cast<UINT>(cut.bottom - cut.top);
-    desc.Width = width;
-    desc.Height = height;
-    desc.MipLevels = 1;
-    desc.ArraySize = 1;
-    desc.Usage = D3D11_USAGE_STAGING;
-    desc.BindFlags = 0;
-    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-    desc.MiscFlags = 0;
+    D3D11_BOX box{0, 0, 0, desc.Width, desc.Height, 1};
+    std::lock_guard<std::mutex> ctx(d3d.context_lock);
+    d3d.context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, texture.Get(), 0, &box);
+    return {};
+}
+
+HRESULT read_back(D3DDevice& d3d, ID3D11Texture2D* staging, Pixels& out) {
+    D3D11_TEXTURE2D_DESC desc{};
+    staging->GetDesc(&desc);
+    std::lock_guard<std::mutex> ctx(d3d.context_lock);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    HRESULT hr = d3d.context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped);
+    if (FAILED(hr)) return hr;
+    out.width = desc.Width;
+    out.height = desc.Height;
+    const size_t row = static_cast<size_t>(out.width) * 4;
+    out.data.resize(row * out.height);
+    for (size_t y = 0; y < out.height; ++y) {
+        const BYTE* from = static_cast<const BYTE*>(mapped.pData) + y * mapped.RowPitch;
+        std::copy(from, from + row, out.data.data() + y * row);
+    }
+    d3d.context->Unmap(staging, 0);
+    return hr;
+}
+
+// One frame capture attempt on d3d; sets device_lost when a D3D11/DXGI device reset or removal occurred.
+std::string grab_item_once(D3DDevice& d3d, wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::SizeInt32 size,
+                           Pixels& out, bool& device_lost) {
+    Capture capture;
+    HRESULT hr = S_OK;
+    auto failed = [&](std::string problem) {
+        device_lost = lost(d3d, hr);
+        return problem;
+    };
+    std::string problem = open_capture(d3d, item, size, 1, capture, hr);
+    if (!problem.empty()) return failed(problem);
+    // Destroyed before capture so the callback is revoked before the session and the pool close.
+    struct TokenGuard {
+        wgc::IDirect3D11CaptureFramePool* pool = nullptr;
+        EventRegistrationToken token{};
+        ~TokenGuard() {
+            if (pool) pool->remove_FrameArrived(token);
+        }
+    } arrived_guard;
+    HANDLE event = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    if (!event) return "cannot create a capture frame pool";
+    ComPtr<FrameArrivedInterface> arrived_handler;
+    arrived_handler.Attach(static_cast<FrameArrivedInterface*>(new FrameArrivedHandler(event)));
+    hr = capture.pool->add_FrameArrived(arrived_handler.Get(), &arrived_guard.token);
+    if (FAILED(hr)) return failed("cannot create a capture frame pool");
+    arrived_guard.pool = capture.pool.Get();
+    hr = capture.session->StartCapture();
+    if (FAILED(hr)) return failed("the capture session did not start");
+    ComPtr<wgc::IDirect3D11CaptureFrame> frame;
+    const ULONGLONG until = GetTickCount64() + kFrameWaitMs;
+    for (;;) {
+        hr = capture.pool->TryGetNextFrame(&frame);
+        if (FAILED(hr) || frame) break;
+        ULONGLONG now = GetTickCount64();
+        if (now >= until || WaitForSingleObject(event, static_cast<DWORD>(until - now)) != WAIT_OBJECT_0) break;
+    }
+    if (!frame) return failed("no frame came within the wait");
+    Closing frame_closing{frame};
+    ABI::Windows::Graphics::SizeInt32 content{};
     ComPtr<ID3D11Texture2D> staging;
-    hr = d3d->device->CreateTexture2D(&desc, nullptr, &staging);
-    if (FAILED(hr)) {
-        device_lost = is_device_lost(hr) || !device_healthy(d3d->device.Get());
-        return "cannot create a staging texture";
-    }
-    D3D11_BOX box{static_cast<UINT>(cut.left), static_cast<UINT>(cut.top), 0, static_cast<UINT>(cut.right),
-                  static_cast<UINT>(cut.bottom), 1};
-    {
-        std::lock_guard<std::mutex> ctx(d3d->context_lock);
-        d3d->context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, texture.Get(), 0, &box);
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        hr = d3d->context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
-        if (FAILED(hr)) {
-            device_lost = is_device_lost(hr) || !device_healthy(d3d->device.Get());
-            return "cannot map the staging texture";
-        }
-        out.width = width;
-        out.height = height;
-        out.data.resize(static_cast<size_t>(width) * height * 4);
-        for (UINT y = 0; y < height; ++y) {
-            const BYTE* row = static_cast<const BYTE*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch;
-            std::copy(row, row + static_cast<size_t>(width) * 4,
-                      out.data.begin() + static_cast<ptrdiff_t>(y) * static_cast<ptrdiff_t>(width) * 4);
-        }
-        d3d->context->Unmap(staging.Get(), 0);
-    }
+    bool grew = false;
+    problem = stage(d3d, frame.Get(), staging, content, grew, hr);
+    if (!problem.empty()) return failed(problem);
+    if (FAILED(hr = read_back(d3d, staging.Get(), out))) return failed("cannot map the staging texture");
     return {};
 }
 
@@ -429,15 +426,20 @@ std::string grab_item(wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::S
         std::shared_ptr<D3DDevice> d3d = acquire_d3d_device();
         if (!d3d) return "no Direct3D 11 device for Windows.Graphics.Capture";
         bool device_lost = false;
-        problem = grab_item_once(d3d, item, size, out, device_lost);
+        problem = grab_item_once(*d3d, item, size, out, device_lost);
         if (problem.empty() || !device_lost) return problem;
         reset_d3d_device(d3d);
     }
     return problem;
 }
 
-// One frame of the window without the cursor, premultiplied BGRA; empty on success, else why not.
-std::string grab_window(HWND hwnd, Pixels& out) {
+constexpr const char* kProtected = "the window's display affinity keeps it out of captures";
+
+}  // namespace
+
+std::string grab_window(void* window, Pixels& out) {
+    HWND hwnd = static_cast<HWND>(window);
+    if (win32::capture_protected(hwnd)) return kProtected;
     ComPtr<IGraphicsCaptureItemInterop> interop;
     ComPtr<wgc::IGraphicsCaptureItem> item;
     ABI::Windows::Graphics::SizeInt32 size{};
@@ -449,6 +451,8 @@ std::string grab_window(HWND hwnd, Pixels& out) {
     }
     return grab_item(item.Get(), size, out);
 }
+
+namespace {
 
 // The long side scaled down to side when it is longer, the other side rounded to nearest (as on macOS).
 void fit_side(UINT& width, UINT& height, UINT side) {
@@ -462,8 +466,6 @@ void fit_side(UINT& width, UINT& height, UINT side) {
 namespace limits = c12_generated::limits;
 
 constexpr ULONGLONG kStreamPollMs = 12;  // how often the stream drains its pool and looks for its window
-// The most JPEG bytes of a frame: its base64 leaves 64 KiB of max_line_bytes for the rest of the event.
-constexpr size_t kStreamMaxBytes = (c12_generated::max_line_bytes - 65536) / 4 * 3;
 
 // A frame's luma on a grid grid_width cells wide, its rows keeping the frame's aspect, transparency over white; each
 // cell the mean of its pixels.
@@ -508,7 +510,7 @@ double grid_change(const Grid& now, const Grid& before) {
     return static_cast<double>(moved) / now.cells.size();
 }
 
-// sized (source scaled within max_side) as a JPEG at quality; over kStreamMaxBytes, encoded again at 0.5 and 0.3, then
+// sized (source scaled within max_side) as a JPEG at quality; over kImageBytes, encoded again at 0.5 and 0.3, then
 // from source at half the size each time, and downscaled then. False when it cannot be encoded or no long side of 160
 // fits.
 bool stream_jpeg(IWICImagingFactory* factory, IWICBitmapSource* source, const Pixels& sized, float quality,
@@ -533,7 +535,7 @@ bool stream_jpeg(IWICImagingFactory* factory, IWICBitmapSource* source, const Pi
             pixels = &smaller;
         }
         if (!encode(factory, *pixels, true, bytes, steps[k].quality)) return false;
-        if (bytes.size() <= kStreamMaxBytes) {
+        if (bytes.size() <= kImageBytes) {
             width = pixels->width;
             height = pixels->height;
             downscaled = k > 0;
@@ -616,22 +618,20 @@ bool window_seen(HWND hwnd, RECT& bounds, DWORD& pid) {
 }
 
 // The worker of s: sets up the capture and hands started its problem (empty when it runs), then, once stream.start has
-// answered, drains the pool every kStreamPollMs into a staging copy of the newest frame and sends that frame when
-// interval_ms has passed since the last one sent and its grid changed enough.
+// answered, drains the pool every kStreamPollMs into a staging copy of the newest frame and, every interval_ms at most,
+// looks at that frame and sends it when its grid changed enough.
 void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started) {
     win32::Com com;
     std::shared_ptr<D3DDevice> d3d;
     ComPtr<IGraphicsCaptureItemInterop> interop;
     ComPtr<wgc::IGraphicsCaptureItem> item;
-    ComPtr<wgc::IDirect3D11CaptureFramePoolStatics2> pools;
-    ComPtr<wgc::IDirect3D11CaptureFramePool> pool;
-    ComPtr<wgc::IGraphicsCaptureSession> session;
-    Closing pool_closing, session_closing;
+    std::optional<Capture> capture;
     ABI::Windows::Graphics::SizeInt32 size{};
-    const auto format = ABI::Windows::Graphics::DirectX::DirectXPixelFormat::DirectXPixelFormat_B8G8R8A8UIntNormalized;
     ComPtr<IWICImagingFactory> factory = wic_factory();
     std::string problem;
-    if (!factory) {
+    if (win32::capture_protected(s->hwnd)) {
+        problem = kProtected;
+    } else if (!factory) {
         problem = "cannot create a WIC imaging factory";
     } else if (!(d3d = acquire_d3d_device())) {
         problem = "no Direct3D 11 device for Windows.Graphics.Capture";
@@ -640,45 +640,26 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                FAILED(interop->CreateForWindow(s->hwnd, IID_PPV_ARGS(&item))) || FAILED(item->get_Size(&size)) ||
                size.Width <= 0 || size.Height <= 0) {
         problem = "Windows.Graphics.Capture cannot capture the window";
-    } else if (FAILED(RoGetActivationFactory(
-                   HStringReference(RuntimeClass_Windows_Graphics_Capture_Direct3D11CaptureFramePool).Get(),
-                   IID_PPV_ARGS(&pools)))) {
-        problem = "cannot create a capture frame pool";
     } else {
-        for (int attempt = 0; attempt < 2; ++attempt) {
-            if (!d3d && !(d3d = acquire_d3d_device())) {
-                problem = "no Direct3D 11 device for Windows.Graphics.Capture";
-                break;
-            }
-            HRESULT hr = pools->CreateFreeThreaded(d3d->direct3d.Get(), format, 2, size, &pool);
-            if (SUCCEEDED(hr) && pool) {
-                problem.clear();
-                break;
-            }
-            pool.Reset();
-            problem = "cannot create a capture frame pool";
-            if (!(is_device_lost(hr) || !device_healthy(d3d->device.Get()))) break;
+        HRESULT hr = S_OK;
+        problem = open_capture(*d3d, item.Get(), size, 2, capture.emplace(), hr);
+        if (!problem.empty() && lost(*d3d, hr)) {
             reset_d3d_device(d3d);
-            d3d.reset();
+            d3d = acquire_d3d_device();
+            problem = d3d ? open_capture(*d3d, item.Get(), size, 2, capture.emplace(), hr)
+                          : "no Direct3D 11 device for Windows.Graphics.Capture";
+            if (d3d && !problem.empty() && lost(*d3d, hr)) reset_d3d_device(d3d);
         }
-        if (problem.empty()) {
-            pool_closing.object = pool;
-            if (FAILED(pool->CreateCaptureSession(item.Get(), &session))) {
-                problem = "cannot create a capture session";
-            } else {
-                session_closing.object = session;
-                ComPtr<wgc::IGraphicsCaptureSession2> cursor;
-                if (SUCCEEDED(session.As(&cursor))) cursor->put_IsCursorCaptureEnabled(false);
-                ComPtr<wgc::IGraphicsCaptureSession3> border;
-                if (!borderless_denied() && SUCCEEDED(session.As(&border))) border->put_IsBorderRequired(false);
-                HRESULT hr = session->StartCapture();
-                if (FAILED(hr)) {
-                    if (is_device_lost(hr) || !device_healthy(d3d->device.Get())) reset_d3d_device(d3d);
-                    problem = "the capture session did not start";
-                }
-            }
+        if (problem.empty() && FAILED(hr = capture->session->StartCapture())) {
+            if (lost(*d3d, hr)) reset_d3d_device(d3d);
+            problem = "the capture session did not start";
         }
     }
+    // Whether this window's frames have the size of its bounds, as its picture's size at the start or a frame since shows.
+    RECT at_start{};
+    DWORD start_pid = 0;
+    bool fitted = window_seen(s->hwnd, at_start, start_pid) && at_start.right - at_start.left == size.Width &&
+                  at_start.bottom - at_start.top == size.Height;
     started.set_value(problem);
     if (!problem.empty()) return;
     while (!s->stop && !s->live) nap(*s);
@@ -687,7 +668,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
     double captured_at = 0;
     std::chrono::steady_clock::time_point captured{};
     bool sent_any = false;
-    ULONGLONG last_sent = 0;
+    ULONGLONG last_look = 0;
     Grid last_grid;
     capture::WindowEncoder encoder(s->video_fps);
     while (!s->stop) {
@@ -695,9 +676,9 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
         ComPtr<wgc::IDirect3D11CaptureFrame> newest;
         for (;;) {
             ComPtr<wgc::IDirect3D11CaptureFrame> next;
-            HRESULT hr = pool->TryGetNextFrame(&next);
+            HRESULT hr = capture->pool->TryGetNextFrame(&next);
             if (FAILED(hr)) {
-                if (is_device_lost(hr) || !device_healthy(d3d->device.Get())) reset_d3d_device(d3d);
+                if (lost(*d3d, hr)) reset_d3d_device(d3d);
                 return stream_ended(s, IsWindow(s->hwnd) ? "failed" : "window_gone");
             }
             if (!next) break;
@@ -708,86 +689,39 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
         if (newest) {
             Closing frame_closing{newest};
             ABI::Windows::Graphics::SizeInt32 content{};
-            ComPtr<ABI::Windows::Graphics::DirectX::Direct3D11::IDirect3DSurface> surface;
-            ComPtr<::Windows::Graphics::DirectX::Direct3D11::IDirect3DDxgiInterfaceAccess> access;
-            ComPtr<ID3D11Texture2D> texture;
-            if (FAILED(newest->get_ContentSize(&content)) || FAILED(newest->get_Surface(&surface)) ||
-                FAILED(surface.As(&access)) || FAILED(access->GetInterface(IID_PPV_ARGS(&texture)))) {
-                if (!device_healthy(d3d->device.Get())) reset_d3d_device(d3d);
+            bool grew = false;
+            HRESULT hr = S_OK;
+            if (!stage(*d3d, newest.Get(), staging, content, grew, hr).empty() && !grew) {
+                if (lost(*d3d, hr)) reset_d3d_device(d3d);
                 return stream_ended(s, "failed");
             }
-            D3D11_TEXTURE2D_DESC desc{};
-            texture->GetDesc(&desc);
-            // A window grown past the pool's buffers fills them only in part: no frame of it is staged.
-            if (static_cast<UINT>(content.Width) > desc.Width || static_cast<UINT>(content.Height) > desc.Height) {
-                resized = true;
-                size = content;
-            } else {
-                UINT width = std::min(desc.Width, static_cast<UINT>(std::max(content.Width, 1)));
-                UINT height = std::min(desc.Height, static_cast<UINT>(std::max(content.Height, 1)));
-                D3D11_TEXTURE2D_DESC staged{};
-                if (staging) staging->GetDesc(&staged);
-                if (!staging || staged.Width != width || staged.Height != height) {
-                    desc.Width = width;
-                    desc.Height = height;
-                    desc.MipLevels = 1;
-                    desc.ArraySize = 1;
-                    desc.Usage = D3D11_USAGE_STAGING;
-                    desc.BindFlags = 0;
-                    desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
-                    desc.MiscFlags = 0;
-                    staging.Reset();
-                    HRESULT hr = d3d->device->CreateTexture2D(&desc, nullptr, &staging);
-                    if (FAILED(hr)) {
-                        if (is_device_lost(hr) || !device_healthy(d3d->device.Get())) reset_d3d_device(d3d);
-                        return stream_ended(s, "failed");
-                    }
-                }
-                D3D11_BOX box{0, 0, 0, width, height, 1};
-                {
-                    std::lock_guard<std::mutex> ctx(d3d->context_lock);
-                    d3d->context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, texture.Get(), 0, &box);
-                }
+            if (!grew) {
                 FILETIME now{};
                 GetSystemTimePreciseAsFileTime(&now);
                 captured_at = win32::unix_seconds(now);
                 captured = std::chrono::steady_clock::now();
                 fresh = true;
-                resized = content.Width != size.Width || content.Height != size.Height;
-                if (resized) size = content;
             }
+            resized = grew || content.Width != size.Width || content.Height != size.Height;
+            size = content;
         }
         // The pool's buffers keep the size they were made with; a resized window gets buffers of its new size.
         if (resized) {
-            HRESULT hr = pool->Recreate(d3d->direct3d.Get(), format, 2, size);
+            HRESULT hr = capture->pool->Recreate(d3d->direct3d.Get(), kFrameFormat, 2, size);
             if (FAILED(hr)) {
-                if (is_device_lost(hr) || !device_healthy(d3d->device.Get())) reset_d3d_device(d3d);
+                if (lost(*d3d, hr)) reset_d3d_device(d3d);
                 return stream_ended(s, "failed");
             }
         }
         ULONGLONG now = GetTickCount64();
-        if (fresh && s->live && (!sent_any || now - last_sent >= s->interval_ms)) {
+        if (fresh && s->live && (!sent_any || now - last_look >= s->interval_ms)) {
             fresh = false;
-            D3D11_TEXTURE2D_DESC staged{};
-            staging->GetDesc(&staged);
+            last_look = now;
             Pixels frame;
-            {
-                std::lock_guard<std::mutex> ctx(d3d->context_lock);
-                D3D11_MAPPED_SUBRESOURCE mapped{};
-                HRESULT hr = d3d->context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped);
-                if (FAILED(hr)) {
-                    if (is_device_lost(hr) || !device_healthy(d3d->device.Get())) reset_d3d_device(d3d);
-                    return stream_ended(s, "failed");
-                }
-                frame.width = staged.Width;
-                frame.height = staged.Height;
-                frame.data.resize(static_cast<size_t>(frame.width) * frame.height * 4);
-                for (UINT y = 0; y < frame.height; ++y) {
-                    const BYTE* row = static_cast<const BYTE*>(mapped.pData) + static_cast<size_t>(y) * mapped.RowPitch;
-                    std::copy(row, row + static_cast<size_t>(frame.width) * 4,
-                              frame.data.begin() + static_cast<ptrdiff_t>(y) * static_cast<ptrdiff_t>(frame.width) * 4);
-                }
-                d3d->context->Unmap(staging.Get(), 0);
+            HRESULT hr = read_back(*d3d, staging.Get(), frame);
+            if (FAILED(hr)) {
+                if (lost(*d3d, hr)) reset_d3d_device(d3d);
+                return stream_ended(s, "failed");
             }
             UINT width = frame.width, height = frame.height;
             fit_side(width, height, s->max_side);
@@ -813,12 +747,16 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                 UINT encoded_width = width, encoded_height = height;
                 bool downscaled = false;
                 if (s->video && (!encoder.encode(sized.data.data(), width, height, s->quality, s->stop, bytes)
-                    || bytes.size() > kStreamMaxBytes)) return stream_ended(s, "failed");
+                    || bytes.size() > kImageBytes)) return stream_ended(s, "failed");
                 RECT bounds{};
                 DWORD pid = 0;
+                bool there = seen && window_seen(s->hwnd, bounds, pid);
+                bool fits = there && bounds.right - bounds.left == static_cast<LONG>(frame.width) &&
+                            bounds.bottom - bounds.top == static_cast<LONG>(frame.height);
+                fitted = fitted || fits;
                 // A move keeps the window's content; a frame of its old size or of another owner does not go, and the
                 // next one goes whatever its change.
-                if (!seen || !window_seen(s->hwnd, bounds, pid) || before_pid != s->pid || pid != s->pid ||
+                if (!there || (fitted && !fits) || before_pid != s->pid || pid != s->pid ||
                     bounds.right - bounds.left != before.right - before.left ||
                     bounds.bottom - bounds.top != before.bottom - before.top) {
                     sent_any = false;
@@ -837,7 +775,6 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                     if (!s->video) data.set("downscaled", json::boolean(downscaled));
                     send_event(s->video ? "stream.video" : "stream.frame", std::move(data), s->live);
                     sent_any = true;
-                    last_sent = now;
                     last_grid = std::move(grid);
                 } else {
                     std::fprintf(stderr, "ac-helper: dropped a stream frame that no JPEG fits a line for\n");
@@ -876,7 +813,7 @@ Outcome capture_window(const json::Value& params) {
         return failure("capture_failed", "the frame could not be scaled or encoded");
     }
     const json::Value* max_bytes = params.get("max_bytes");
-    if (static_cast<int64_t>(bytes.size()) > (max_bytes ? max_bytes->i : kDefaultMaxBytes)) {
+    if (static_cast<int64_t>(bytes.size()) > (max_bytes ? max_bytes->i : static_cast<int64_t>(kImageBytes))) {
         return failure("too_large", "the encoded image has " + std::to_string(bytes.size()) + " bytes, over " +
                                         (max_bytes ? "max_bytes" : "the default max_bytes"));
     }
@@ -980,13 +917,4 @@ Outcome stream_stop(const json::Value&) {
     json::Value result = json::object();
     result.set("stopped", json::boolean(s != nullptr));
     return success(std::move(result));
-}
-
-std::string grab_window_frame(void* hwnd, unsigned& width, unsigned& height, std::vector<unsigned char>& bgra) {
-    Pixels frame;
-    std::string problem = grab_window(static_cast<HWND>(hwnd), frame);
-    width = frame.width;
-    height = frame.height;
-    bgra = std::move(frame.data);
-    return problem;
 }

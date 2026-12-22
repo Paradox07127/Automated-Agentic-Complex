@@ -36,7 +36,7 @@ Outcome control_act(const json::Value& params);
 Outcome control_read(const json::Value& params);
 // ops_attention.cpp: without guard, the focused element is a password control (UIA's IsPassword), as macOS's secure
 // event input is on while one has the focus; false when UIA does not answer in time. With guard, true unless UIA
-// positively shows a focus of front that is not secure. front: the foreground app. Calls the UIA thread, so never
+// positively shows a focus that is not secure. front: the foreground app. Calls the UIA thread, so never
 // from it.
 bool focus_blocked(DWORD front, bool guard);
 
@@ -58,8 +58,8 @@ constexpr DWORD kSampleMs = 400;
 constexpr int kMaxTextUnits = 1 << 18;
 
 // Runs work on the UIA thread and waits up to limit_ms for it. False when it did not finish in time (pid, when not 0,
-// then gets the 2 s back-off), threw, or UIA could not start; work that starts late still runs, so it may only touch
-// what it owns.
+// then gets the 2 s back-off, unless the work was still queued behind other ops'), threw, or UIA could not start; work
+// that starts late still runs, so it may only touch what it owns.
 bool call(DWORD limit_ms, DWORD pid, std::function<void(IUIAutomation*)> work);
 bool available();
 
@@ -89,8 +89,20 @@ inline Outcome on_uia(DWORD limit_ms, DWORD pid, std::function<Outcome(IUIAutoma
 struct Reads {
     DWORD pid = 0;  // 0 until the app is known
     bool timed_out = false;
-    bool failed = false;  // a failure other than a timeout or an element that went away
     bool ok(HRESULT hr);
+};
+
+// While it lives, a UIA call waits no longer than ms (at least 1) for an app, nor than it does without one. UIA thread
+// only.
+class Patience {
+public:
+    Patience(IUIAutomation* automation, ULONGLONG ms);
+    ~Patience();
+    Patience(const Patience&) = delete;
+    Patience& operator=(const Patience&) = delete;
+
+private:
+    ComPtr<IUIAutomation2> limits_;
 };
 
 // The UIA thread's one cache request with the properties Info holds.
@@ -124,6 +136,8 @@ inline ComPtr<IUIAutomationCondition> condition(IUIAutomation* automation, PROPE
 // null when UIA cannot make the condition.
 ComPtr<IUIAutomationCondition> secure_keyword(IUIAutomation* automation, std::initializer_list<PROPERTYID> properties);
 
+// The desktop's element, which UIA answers as the focus when nothing has it.
+bool is_desktop(IUIAutomation* automation, IUIAutomationElement* element);
 // The focused element when pid (0: any app) owns it, else null; reads says why when it is null.
 ComPtr<IUIAutomationElement> focused(IUIAutomation* automation, DWORD pid, Reads& reads);
 ComPtr<IUIAutomationTextPattern> text_pattern(IUIAutomationElement* element, Reads& reads);
@@ -184,21 +198,30 @@ inline std::string first_scalars(const std::string& text, size_t n) {
 
 // ---- elements
 
-// IsPassword, or a keyword of ops.json's secure_keywords in the class name, Name or HelpText, as
-// AXRules.isSecure reads role, subrole, title and description. A Text control's Name is its text (AXStaticText's
-// value), which the rule leaves out.
-inline bool secure(bool password, CONTROLTYPEID type, const std::wstring& class_name, const std::wstring& name,
+// The FrameworkId of Chromium's elements: a read-only Document of it is a page (or a PDF in one), whose Name is its title.
+inline const wchar_t* const kPageFramework = L"Chrome";
+
+// A control one types in, as AXRules.isEditable: Edit, ComboBox, or a Document, a RichEdit's or a multi-line edit's,
+// also a read-only one as an AXTextArea, unless it is a page (`page`), macOS's AXWebArea.
+inline bool typed_in(CONTROLTYPEID type, bool page) {
+    return type == UIA_EditControlTypeId || type == UIA_ComboBoxControlTypeId ||
+           (type == UIA_DocumentControlTypeId && !page);
+}
+
+// IsPassword, or a keyword of ops.json's secure_keywords in the class name or, of a field one types in (typed_in), the
+// Name or HelpText, as AXRules.isSecure reads the role and subrole of every element and the title and description of an
+// editable one.
+inline bool secure(bool password, bool field, const std::wstring& class_name, const std::wstring& name,
                    const std::wstring& help) {
     if (password) return true;
-    std::wstring identity =
-        win32::lower(class_name + L" " + (type == UIA_TextControlTypeId ? std::wstring() : name) + L" " + help);
+    std::wstring identity = win32::lower(field ? class_name + L" " + name + L" " + help : class_name);
     for (const wchar_t* keyword : c12_generated::secure_keywords()) {
         if (identity.find(keyword) != std::wstring::npos) return true;
     }
     return false;
 }
 
-// The cached properties of an element, as cache_request() asks for them.
+// The cached properties of an element, as cache_request() asks for them; one that did not come back keeps its default.
 struct Info {
     CONTROLTYPEID type = 0;
     RECT bounds{};
@@ -223,21 +246,22 @@ inline bool cached_flag(IUIAutomationElement* element, PROPERTYID property) {
 inline Info info(IUIAutomationElement* element) {
     Info i;
     if (!element) return i;
-    element->get_CachedControlType(&i.type);
+    bool all_read = SUCCEEDED(element->get_CachedControlType(&i.type)) && i.type;
     RECT r{};
     if (SUCCEEDED(element->get_CachedBoundingRectangle(&r)) && r.right > r.left && r.bottom > r.top) {
         i.bounds = r;
         i.has_bounds = true;
     }
     BOOL on = FALSE;
-    bool all_read = SUCCEEDED(element->get_CachedIsPassword(&on));
-    if (all_read) i.password = on != FALSE;
+    bool read = SUCCEEDED(element->get_CachedIsPassword(&on));
+    if (read) i.password = on != FALSE;
+    all_read = all_read && read;
     on = FALSE;
     if (SUCCEEDED(element->get_CachedIsOffscreen(&on))) i.offscreen = on != FALSE;
     int pid = 0;
     if (SUCCEEDED(element->get_CachedProcessId(&pid)) && pid > 0) i.pid = static_cast<DWORD>(pid);
     BSTR text = nullptr;
-    bool read = SUCCEEDED(element->get_CachedName(&text));
+    read = SUCCEEDED(element->get_CachedName(&text));
     if (read) i.name = take_wide(text);
     all_read = all_read && read;
     text = nullptr;
@@ -248,11 +272,15 @@ inline Info info(IUIAutomationElement* element) {
     read = SUCCEEDED(element->get_CachedClassName(&text));
     if (read) i.class_name = take_wide(text);
     all_read = all_read && read;
-    i.editable_value = cached_flag(element, UIA_IsValuePatternAvailablePropertyId) &&
-                       !cached_flag(element, UIA_ValueIsReadOnlyPropertyId);
+    text = nullptr;
+    // One that does not answer is no page.
+    const bool chromium = SUCCEEDED(element->get_CachedFrameworkId(&text)) && take_wide(text) == kPageFramework;
+    // TRUE of an element without a value; one that does not answer counts as writable.
+    const bool fixed = cached_flag(element, UIA_ValueIsReadOnlyPropertyId);
+    i.editable_value = cached_flag(element, UIA_IsValuePatternAvailablePropertyId) && !fixed;
     i.modal = cached_flag(element, UIA_WindowIsModalPropertyId);
     // A property secure() reads that did not come back counts as sensitive.
-    i.secure = !all_read || secure(i.password, i.type, i.class_name, i.name, i.help);
+    i.secure = !all_read || secure(i.password, typed_in(i.type, chromium && fixed), i.class_name, i.name, i.help);
     return i;
 }
 

@@ -117,28 +117,16 @@ std::vector<BYTE> unbase64(const std::string& text) {
 // source as an opaque Bgra8 SoftwareBitmap (transparency over white), scaled down so that no side is over max_side.
 bool to_bitmap(IWICImagingFactory* factory, IWICBitmapSource* source, UINT max_side,
                ComPtr<imaging::ISoftwareBitmap>& out) {
-    ComPtr<IWICFormatConverter> converter;
     UINT width = 0, height = 0;
-    if (FAILED(factory->CreateFormatConverter(&converter)) ||
-        FAILED(converter->Initialize(source, GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, nullptr, 0,
-                                     WICBitmapPaletteTypeCustom)) ||
-        FAILED(converter->GetSize(&width, &height)) || width == 0 || height == 0) {
-        return false;
-    }
-    ComPtr<IWICBitmapSource> sized = converter;
+    if (FAILED(source->GetSize(&width, &height)) || width == 0 || height == 0) return false;
     if (std::max(width, height) > max_side) {
         double scale = static_cast<double>(max_side) / std::max(width, height);
         width = std::max(1u, std::min(max_side, static_cast<UINT>(width * scale + 0.5)));
         height = std::max(1u, std::min(max_side, static_cast<UINT>(height * scale + 0.5)));
-        ComPtr<IWICBitmapScaler> scaler;
-        if (FAILED(factory->CreateBitmapScaler(&scaler)) ||
-            FAILED(scaler->Initialize(converter.Get(), width, height, WICBitmapInterpolationModeFant))) {
-            return false;
-        }
-        sized = scaler;
     }
-    std::vector<BYTE> pixels(static_cast<size_t>(width) * height * 4);
-    if (FAILED(sized->CopyPixels(nullptr, width * 4, static_cast<UINT>(pixels.size()), pixels.data()))) return false;
+    Pixels sized;
+    if (!fit(factory, source, width, height, sized)) return false;
+    std::vector<BYTE>& pixels = sized.data;
     for (size_t p = 0; p < pixels.size(); p += 4) {
         BYTE alpha = pixels[p + 3];
         for (int c = 0; c < 3; ++c) pixels[p + c] = static_cast<BYTE>(std::min(255, pixels[p + c] + 255 - alpha));
@@ -285,17 +273,13 @@ Outcome ocr_recognize(const json::Value& params) {
     if (const json::Value* id = params.get("window_id")) {
         HWND hwnd = reinterpret_cast<HWND>(static_cast<uintptr_t>(id->i));
         if (!IsWindow(hwnd) || IsIconic(hwnd)) return failure("window_gone", "the window is gone or minimized");
-        DWORD affinity = WDA_NONE;
-        if (GetWindowDisplayAffinity(hwnd, &affinity) && affinity != WDA_NONE) {
-            return failure("capture_failed", "the window's display affinity keeps it out of captures");
-        }
-        unsigned width = 0, height = 0;
-        std::vector<unsigned char> frame;
-        std::string problem = grab_window_frame(hwnd, width, height, frame);
+        Pixels frame;
+        std::string problem = grab_window(hwnd, frame);
         if (!problem.empty()) return failure(IsWindow(hwnd) ? "capture_failed" : "window_gone", problem);
         ComPtr<IWICBitmap> wic;
-        if (FAILED(factory->CreateBitmapFromMemory(width, height, GUID_WICPixelFormat32bppPBGRA, width * 4,
-                                                   static_cast<UINT>(frame.size()), frame.data(), &wic)) ||
+        if (FAILED(factory->CreateBitmapFromMemory(frame.width, frame.height, GUID_WICPixelFormat32bppPBGRA,
+                                                   frame.width * 4, static_cast<UINT>(frame.data.size()),
+                                                   frame.data.data(), &wic)) ||
             !to_bitmap(factory.Get(), wic.Get(), max_side, bitmap)) {
             return failure("capture_failed", "the frame could not be made into a bitmap");
         }

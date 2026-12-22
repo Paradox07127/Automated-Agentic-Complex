@@ -6,8 +6,10 @@ replay.py's Chinese and English sentences, spoken by Windows' SAPI voices (Syste
 seconds (default 75): the Chinese one at its start, the English one ending 2 s before its end, silence between, so the
 English one lies past the first 60 s. Played as the microphone (AC_HELPER_MIC_WAV) to mic.start zh-CN with
 level_events: mic.level is loud again after the silence, a speech.partial holds the English words, and mic.stop's text
-holds both sentences' words. Prints the helper's private bytes every 30 s. The model is replay.py's MODELS, which
-speech.fetch fills when it is missing. Ends with `VOICE-LONG: <n> checks, <m> failed`; exits 1 when one failed.
+holds both sentences' words. After the first 30 s the helper's private bytes grow by at most GROWTH, and the VAD's
+buffer never. The model is replay.py's MODELS, which speech.fetch fills when it is missing. Without a SAPI voice of
+either language nothing is recorded. Ends with `VOICE-LONG: <n> checks, <k> skipped, <m> failed`; exits 1 when one
+failed.
 """
 import argparse
 import ctypes
@@ -23,6 +25,7 @@ import wave
 HERE = Path(__file__).resolve().parent
 LEAD_S, TAIL_S = 0.5, 2.0  # silence before the first sentence and after the last
 LOUD = 0.01  # a mic.level rms this loud is speech
+GROWTH = 2 << 20
 
 
 def load_replay():
@@ -59,14 +62,16 @@ def private_bytes(pid):
         kernel.CloseHandle(handle)
 
 
-def spoken(culture, sentence, path):
-    """sentence spoken by a SAPI voice of culture to path; its 16-bit samples, or None without such a voice."""
+def spoken(checks, culture, sentence, path):
+    """sentence spoken by a SAPI voice of culture to path; its 16-bit samples, or None when none speaks."""
     run = subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', replay.TTS], timeout=120,
                          capture_output=True, text=True, encoding='utf-8', errors='replace',
                          env=dict(os.environ, C12_TTS_CULTURE=culture, C12_TTS_WAV=str(path), C12_TTS_TEXT=sentence))
-    if run.returncode != 0 or not path.is_file():
-        print(ascii(f'note: no SAPI voice speaks {culture}: exit {run.returncode}, {run.stderr.strip()[:300]}'),
-              flush=True)
+    if run.returncode == 3:  # TTS found no voice of culture
+        checks.skip(f'no SAPI voice speaks {culture}, so no long recording: {run.stderr.strip()[:300]}')
+        return None
+    if not checks.expect(run.returncode == 0 and path.is_file(), f'a SAPI voice speaks {culture}',
+                         f'exit {run.returncode}, {run.stderr.strip()[:300]}'):
         return None
     with wave.open(str(path), 'rb') as got:
         return got.readframes(got.getnframes())
@@ -76,9 +81,9 @@ def long_wav(checks, scratch, seconds):
     """The WAV of the first SPEECH sentence, silence, and the last one ending TAIL_S before seconds; None when it
     cannot be made."""
     (first_culture, first, _), (last_culture, last, _) = replay.SPEECH[0], replay.SPEECH[-1]
-    head = spoken(first_culture, first, scratch / 'first.wav')
-    tail = spoken(last_culture, last, scratch / 'last.wav')
-    if not checks.expect(head is not None and tail is not None, 'SAPI voices speak both sentences'):
+    head = spoken(checks, first_culture, first, scratch / 'first.wav')
+    tail = spoken(checks, last_culture, last, scratch / 'last.wav')
+    if head is None or tail is None:
         return None
     rate = 16000
     lead, end = b'\0\0' * int(LEAD_S * rate), b'\0\0' * int(TAIL_S * rate)
@@ -149,6 +154,10 @@ def long_session(exe, checks, wav, seconds):
               f'{partials[-1:]!a:.200}; mic.stop {stop!a:.300}', flush=True)
         print('note: private bytes ' + ', '.join(f'{at:.0f} s {b / 2**20:.1f} MiB' if b else f'{at:.0f} s ?'
                                                  for at, b in memory), flush=True)
+        # The first sample is of a model that has not decoded anything yet.
+        used = [b for _, b in memory[1:]]
+        checks.expect(all(used) and max(used) - used[0] <= GROWTH, 'the helper\'s memory does not grow with the recording',
+                      f'private bytes {used}')
         checks.expect(max(gaps, default=0) > 40, 'mic.level is loud again after the silence, past 60 s of input',
                       f'loud levels at {[round(at, 1) for at in loud]!r:.300}')
         checks.expect(any(has(p, last_words) for p in partials), f'a speech.partial past 60 s holds {last_words}',
@@ -157,7 +166,7 @@ def long_session(exe, checks, wav, seconds):
                       f'mic.stop answers both sentences: {first_words} and {last_words}', f'answer {stop!a:.300}')
     checks.expect(helper.exit_code() == 0, 'long session exit', '')
     overflow = [line for line in helper.stderr if b'Overflow' in line]
-    print(f'note: the VAD\'s buffer grew {len(overflow)} times', flush=True)
+    checks.expect(not overflow, 'the VAD\'s buffer never grows', f'{len(overflow)} times {overflow[:1]}')
     problem = replay.validate.check(helper.transcript, replay.SPEC)
     checks.expect(problem is None, 'long session validate.check', problem)
 
@@ -175,7 +184,7 @@ def main(argv=None):
         wav = long_wav(checks, Path(scratch), args.seconds)
         if wav:
             long_session(args.exe, checks, wav, args.seconds)
-    print(f'VOICE-LONG: {checks.total} checks, {checks.failed} failed')
+    print(f'VOICE-LONG: {checks.total} checks, {checks.skipped} skipped, {checks.failed} failed')
     return 1 if checks.failed else 0
 
 

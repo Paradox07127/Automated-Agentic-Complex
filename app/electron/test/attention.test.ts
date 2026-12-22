@@ -7,6 +7,19 @@ import { type AttentionSample, attentionPayload, type BlacklistRules, browserAsk
   redactText, Reflex, appKitY, helperY } from '../src/common/attention.ts';
 
 const OWN = [4000];
+
+test('a call app that records from another microphone than the default one is a call', () => {
+  const client = (bundleId: string, runningInput: boolean) => ({ pid: 900, bundleId, app: null, runningInput, runningOutput: true });
+  const mic = new CallMic();
+  assert.equal(mic.update(0, false, [client('zoom.exe', false)], OWN), false);
+  assert.equal(mic.update(1, false, [client('zoom.exe', true)], OWN), true);
+  assert.equal(mic.update(2, false, [client('recorder.exe', true)], OWN), false);
+  assert.equal(mic.update(3, null, null, OWN), null);
+  // macOS: the state of the default microphone does not read, the clients do.
+  assert.equal(mic.update(4, null, [client('us.zoom.xos', true)], OWN), true);
+  assert.equal(mic.update(5, null, [client('com.apple.VoiceMemos', true)], OWN), null);
+});
+
 /** The cases agentd's brain/egress.py redact runs too. */
 const REDACTION_CASES = resolve(import.meta.dirname, '../../../protocol/C10-shared-files/fixtures/redaction-cases.json');
 

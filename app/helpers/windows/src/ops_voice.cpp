@@ -1,5 +1,6 @@
 // The voice ops (speech.model, speech.fetch, mic.start, mic.stop, ptt.register, ptt.unregister) and their events.
-// The hot key reads the keyboard Raw Input of ops_attention.cpp's watch window; the microphone is a WASAPI
+// The hot key reads the keyboard Raw Input of ops_attention.cpp's watch window, and a combo is a RegisterHotKey besides,
+// which keeps it from the program in front; the microphone is a WASAPI
 // shared-mode capture that Windows converts to 16 kHz mono float; recognition is sherpa-onnx's offline SenseVoice
 // recognizer from the DLLs beside ac-helper.exe (third_party.ps1) on the speech segments its Silero VAD cuts, with
 // models only speech.fetch downloads.
@@ -48,28 +49,33 @@ constexpr DWORD kLevelMs = 50;  // at most 20 mic.level a second
 constexpr DWORD kVadMs = 200;   // the VAD gets the new audio this often
 constexpr DWORD kPartialMs = 600;
 constexpr DWORD kDownloadMs = 250;
+constexpr DWORD kRecognizerIdleMs = 10 * 60 * 1000;
+constexpr DWORD kStallMs = 1500;  // without samples this long the microphone counts as silent, as on macOS
 
 // SenseVoice-Small int8, sherpa-onnx's export of FunAudioLLM/SenseVoice (sense-voice-zh-en-ja-ko-yue-2024-07-17),
 // at a fixed revision. Its licence is FunASR's model licence, as NOTICE says. Silero VAD (MIT) from sherpa-onnx's
 // asr-models release, which has no revision: its sha256 pins it.
 struct ModelFile {
     const wchar_t* name;
-    const wchar_t* url;
+    const wchar_t* url;  // a path is one of kHuggingFace's
     uint64_t size;
     const char* sha256;
 };
 const ModelFile kModel[] = {
     {L"model.int8.onnx",
-     L"https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/"
+     L"/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/"
      L"2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx",
      239233841, "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51"},
     {L"tokens.txt",
-     L"https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/"
+     L"/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/"
      L"2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt",
      315894, "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc"},
     {L"silero_vad.onnx", L"https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
      643854, "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6"},
 };
+
+// Hugging Face, then its mirror, which takes over where the first cannot be reached.
+const wchar_t* const kHuggingFace[] = {L"https://huggingface.co", L"https://hf-mirror.com"};
 
 // The languages SenseVoice covers, and the language subtag each stands for.
 const std::pair<const char*, const char*> kLocales[] = {
@@ -93,6 +99,7 @@ std::string hresult_text(HRESULT hr) {
 // The C API functions this file calls, from the DLL beside ac-helper.exe; nullptr when it is missing or does not load.
 struct Sherpa {
     decltype(&SherpaOnnxCreateOfflineRecognizer) create_recognizer = nullptr;
+    decltype(&SherpaOnnxDestroyOfflineRecognizer) destroy_recognizer = nullptr;
     decltype(&SherpaOnnxCreateOfflineStream) create_stream = nullptr;
     decltype(&SherpaOnnxDestroyOfflineStream) destroy_stream = nullptr;
     decltype(&SherpaOnnxAcceptWaveformOffline) accept = nullptr;
@@ -133,6 +140,7 @@ const Sherpa* sherpa() {
             return function != nullptr;
         };
         loaded = find(api.create_recognizer, "SherpaOnnxCreateOfflineRecognizer") &&
+                 find(api.destroy_recognizer, "SherpaOnnxDestroyOfflineRecognizer") &&
                  find(api.create_stream, "SherpaOnnxCreateOfflineStream") &&
                  find(api.destroy_stream, "SherpaOnnxDestroyOfflineStream") &&
                  find(api.accept, "SherpaOnnxAcceptWaveformOffline") &&
@@ -170,6 +178,19 @@ std::wstring model_dir() {
         base += L"\\AgenticComplex\\models";
     }
     return base + L"\\sensevoice-" + wide(std::string(kModel[0].sha256, 8));
+}
+
+// The file's URLs in the order they are tried. AC_HELPER_MODEL_HOSTS, the replay's switch, names the two origins that
+// stand in for kHuggingFace, separated by a space.
+std::vector<std::wstring> model_urls(const ModelFile& file) {
+    if (file.url[0] != L'/') return {file.url};
+    wchar_t hosts[256] = {};
+    if (!GetEnvironmentVariableW(L"AC_HELPER_MODEL_HOSTS", hosts, 256)) {
+        return {std::wstring(kHuggingFace[0]) + file.url, std::wstring(kHuggingFace[1]) + file.url};
+    }
+    std::wstring both(hosts);
+    size_t space = both.find(L' ');
+    return {both.substr(0, space) + file.url, both.substr(space + 1) + file.url};
 }
 
 // fetch checks a file's size and sha256 before it gives the file its name.
@@ -217,6 +238,32 @@ private:
     BCRYPT_HASH_HANDLE hash_ = nullptr;
 };
 
+// The file is there and has not its size and sha256.
+bool damaged(const std::wstring& dir, const ModelFile& file) {
+    HANDLE in = CreateFileW((dir + L"\\" + file.name).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr,
+                            OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (in == INVALID_HANDLE_VALUE) return false;
+    LARGE_INTEGER size{};
+    bool whole = GetFileSizeEx(in, &size) && static_cast<uint64_t>(size.QuadPart) == file.size;
+    Sha256 hash;
+    std::vector<char> buffer(1 << 20);
+    for (DWORD got = 1; whole && got > 0;) {
+        whole = ReadFile(in, buffer.data(), static_cast<DWORD>(buffer.size()), &got, nullptr) != FALSE;
+        hash.add(buffer.data(), got);
+    }
+    CloseHandle(in);
+    return !whole || hash.hex() != file.sha256;
+}
+
+// Deletes the damaged model files, so that speech.model says missing and speech.fetch gets them again; whether any was.
+bool drop_damaged(const std::wstring& dir) {
+    bool dropped = false;
+    for (const ModelFile& file : kModel) {
+        if (damaged(dir, file) && DeleteFileW((dir + L"\\" + file.name).c_str())) dropped = true;
+    }
+    return dropped;
+}
+
 // The download speech.fetch (or --transcribe) starts; a speech.fetch while it runs waits for the same one.
 struct Download {
     std::mutex lock;
@@ -242,14 +289,14 @@ private:
     HINTERNET handle_;
 };
 
-// Fetches file into dir under a temporary name and renames it once its size and sha256 match; empty on success, else
-// why not, with nothing left under either name.
-std::string fetch(const ModelFile& file, const std::wstring& dir) {
+// Fetches file from address into dir under a temporary name and renames it once its size and sha256 match; empty on
+// success, else why not, with nothing left under either name. begun: its first bytes came.
+std::string fetch(const ModelFile& file, const std::wstring& address, const std::wstring& dir, bool& begun) {
     std::wstring final_path = dir + L"\\" + file.name, part = final_path + L".part";
     URL_COMPONENTS url{};
     url.dwStructSize = sizeof url;
     url.dwHostNameLength = url.dwUrlPathLength = url.dwExtraInfoLength = static_cast<DWORD>(-1);
-    if (!WinHttpCrackUrl(file.url, 0, 0, &url)) return "the model URL does not parse";
+    if (!WinHttpCrackUrl(address.c_str(), 0, 0, &url)) return "the model URL does not parse";
     std::wstring host(url.lpszHostName, url.dwHostNameLength);
     std::wstring path = std::wstring(url.lpszUrlPath, url.dwUrlPathLength) +
                         std::wstring(url.lpszExtraInfo ? url.lpszExtraInfo : L"", url.dwExtraInfoLength);
@@ -260,7 +307,7 @@ std::string fetch(const ModelFile& file, const std::wstring& dir) {
     WinHttp connection(WinHttpConnect(session.get(), host.c_str(), url.nPort, 0));
     WinHttp request(connection.get() ? WinHttpOpenRequest(connection.get(), L"GET", path.c_str(), nullptr,
                                                           WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES,
-                                                          WINHTTP_FLAG_SECURE)
+                                                          url.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0)
                                      : nullptr);
     DWORD status = 0, size = sizeof status;
     if (!request.get() ||
@@ -288,6 +335,7 @@ std::string fetch(const ModelFile& file, const std::wstring& dir) {
             break;
         }
         if (got == 0) break;
+        begun = true;
         received += got;
         if (received > file.size) {
             problem = "the model file is longer than it should be";
@@ -317,10 +365,16 @@ void download_thread(std::wstring dir) {
     if (made != ERROR_SUCCESS && made != ERROR_ALREADY_EXISTS && made != ERROR_FILE_EXISTS) {
         problem = "cannot create the models directory (" + std::to_string(made) + ")";
     }
+    size_t host = 0;  // of a file's URLs; one that did not answer is not asked for the next file
     for (const ModelFile& file : kModel) {
         if (!problem.empty()) break;
-        if (g_download.cancel) problem = "the model download was cancelled";
-        else if (!file_exists(dir + L"\\" + file.name)) problem = fetch(file, dir);
+        if (file_exists(dir + L"\\" + file.name)) continue;
+        std::vector<std::wstring> urls = model_urls(file);
+        bool begun = false;
+        for (size_t at = std::min(host, urls.size() - 1); at < urls.size() && !begun; ++at) {
+            problem = g_download.cancel ? "the model download was cancelled" : fetch(file, urls[at], dir, begun);
+            if (begun && urls.size() > 1) host = at;
+        }
     }
     std::lock_guard<std::mutex> hold(g_download.lock);
     g_download.running = false;
@@ -381,14 +435,34 @@ std::string ensure_model(const std::wstring& dir, const std::string* session, bo
     return model_present(dir) ? std::string() : "the model download ended without the model";
 }
 
-// Held while the recognizer loads and while it decodes.
-std::mutex g_recognizer_lock;
-const SherpaOnnxOfflineRecognizer* g_recognizer = nullptr;  // loaded once, kept while the helper runs
+using Recognizer = std::shared_ptr<const SherpaOnnxOfflineRecognizer>;
 
-// Empty once the recognizer is loaded, else why not.
-std::string load_recognizer(const Sherpa& api, const std::wstring& dir) {
+// Held while the recognizer loads, decodes and goes.
+std::mutex g_recognizer_lock;
+Recognizer g_recognizer;           // each recording's Segments holds it too
+ULONGLONG g_recognizer_used = 0;  // the tick it was last asked for or seen in use
+
+// Gives the recognizer up, its memory and threads with it, once nothing has used it for kRecognizerIdleMs, or the
+// milliseconds of AC_HELPER_RECOGNIZER_IDLE_MS, the replay's switch.
+void release_idle_recognizer() {
+    wchar_t value[16] = {};
+    DWORD idle = GetEnvironmentVariableW(L"AC_HELPER_RECOGNIZER_IDLE_MS", value, 16) ? std::wcstoul(value, nullptr, 10)
+                                                                                     : kRecognizerIdleMs;
+    for (;;) {
+        Sleep(idle / 10);
+        std::lock_guard<std::mutex> hold(g_recognizer_lock);
+        if (g_recognizer.use_count() > 1) g_recognizer_used = GetTickCount64();
+        if (GetTickCount64() - g_recognizer_used < idle) continue;
+        g_recognizer.reset();
+        return;
+    }
+}
+
+// The recognizer, loaded when it is not; null when it does not load.
+Recognizer load_recognizer(const Sherpa& api, const std::wstring& dir) {
     std::lock_guard<std::mutex> hold(g_recognizer_lock);
-    if (g_recognizer) return {};
+    g_recognizer_used = GetTickCount64();
+    if (g_recognizer) return g_recognizer;
     std::string model = utf8(dir + L"\\model.int8.onnx"), tokens = utf8(dir + L"\\tokens.txt");
     SherpaOnnxOfflineRecognizerConfig config{};
     config.feat_config.sample_rate = kSampleRate;
@@ -400,18 +474,21 @@ std::string load_recognizer(const Sherpa& api, const std::wstring& dir) {
     config.model_config.num_threads = static_cast<int32_t>(std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u));
     config.model_config.provider = "cpu";
     config.decoding_method = "greedy_search";
-    g_recognizer = api.create_recognizer(&config);
-    return g_recognizer ? std::string() : "sherpa-onnx could not load the SenseVoice model";
+    const SherpaOnnxOfflineRecognizer* made = api.create_recognizer(&config);
+    if (!made) return nullptr;
+    g_recognizer = Recognizer(made, api.destroy_recognizer);
+    std::thread(release_idle_recognizer).detach();
+    return g_recognizer;
 }
 
-// The text of 16 kHz mono samples, decoded at once; empty without a recognizer.
-std::string transcribe(const Sherpa& api, const float* samples, size_t count) {
+// The text of 16 kHz mono samples, decoded at once.
+std::string transcribe(const Sherpa& api, const Recognizer& recognizer, const float* samples, size_t count) {
     std::lock_guard<std::mutex> hold(g_recognizer_lock);
-    if (!g_recognizer || count == 0) return {};
-    const SherpaOnnxOfflineStream* stream = api.create_stream(g_recognizer);
+    if (count == 0) return {};
+    const SherpaOnnxOfflineStream* stream = api.create_stream(recognizer.get());
     if (!stream) return {};
     api.accept(stream, kSampleRate, samples, static_cast<int32_t>(count));
-    api.decode(g_recognizer, stream);
+    api.decode(recognizer.get(), stream);
     const SherpaOnnxOfflineRecognizerResult* result = api.result(stream);
     std::string text = result && result->text ? result->text : "";
     if (result) api.destroy_result(result);
@@ -452,7 +529,8 @@ const SherpaOnnxVoiceActivityDetector* create_vad(const Sherpa& api, const std::
 // speech still going on is decoded again for a partial.
 class Segments {
 public:
-    Segments(const Sherpa& api, const SherpaOnnxVoiceActivityDetector* vad) : api_(api), vad_(vad) {}
+    Segments(const Sherpa& api, Recognizer recognizer, const SherpaOnnxVoiceActivityDetector* vad)
+        : api_(api), recognizer_(std::move(recognizer)), vad_(vad) {}
     ~Segments() { api_.destroy_vad(vad_); }
     Segments(const Segments&) = delete;
     Segments& operator=(const Segments&) = delete;
@@ -487,7 +565,7 @@ public:
     // The kept text and, when speech is going on, its text decoded now.
     std::string partial() {
         std::string text = kept_;
-        if (speaking_) append(text, transcribe(api_, pending_.data(), pending_.size()));
+        if (speaking_) append(text, transcribe(api_, recognizer_, pending_.data(), pending_.size()));
         return text;
     }
 
@@ -504,7 +582,7 @@ private:
         while (!api_.vad_empty(vad_)) {
             const SherpaOnnxSpeechSegment* segment = api_.vad_front(vad_);
             if (segment) {
-                append(kept_, transcribe(api_, segment->samples, static_cast<size_t>(segment->n)));
+                append(kept_, transcribe(api_, recognizer_, segment->samples, static_cast<size_t>(segment->n)));
                 api_.destroy_segment(segment);
             }
             api_.vad_pop(vad_);
@@ -521,6 +599,7 @@ private:
     }
 
     const Sherpa& api_;
+    const Recognizer recognizer_;
     const SherpaOnnxVoiceActivityDetector* vad_;
     size_t fed_ = 0;
     size_t quiet_ = 0;
@@ -663,7 +742,7 @@ void record(Session& s, const float* samples, size_t count) {
 }
 
 // The replay's switch for a machine without a microphone: AC_HELPER_MIC_WAV names a 16 kHz WAV that plays in place
-// of the microphone, in real time and then as silence.
+// of the microphone, in real time and then as silence, or with AC_HELPER_MIC_STALL as a microphone that sends no more.
 void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std::wstring& path) {
     const Sherpa* api = sherpa();
     const SherpaOnnxWave* wave = api ? api->read_wave(utf8(path).c_str()) : nullptr;
@@ -678,12 +757,13 @@ void play_wav(std::shared_ptr<Session> s, std::promise<Opened> opened, const std
         std::lock_guard<std::mutex> hold(s->lock);
         s->started_ms = GetTickCount64();
     }
+    const bool stalls = GetEnvironmentVariableW(L"AC_HELPER_MIC_STALL", nullptr, 0) != 0;
     const size_t chunk = kSampleRate / 20, total = static_cast<size_t>(wave->num_samples);
     size_t at = 0;
     while (WaitForSingleObject(s->done, 50) == WAIT_TIMEOUT && !start_cancelled(s)) {
         size_t take = std::min(chunk, total - at);
         record(*s, wave->samples + at, take);
-        record(*s, nullptr, chunk - take);
+        if (!stalls) record(*s, nullptr, chunk - take);
         at += take;
     }
     api->free_wave(wave);
@@ -786,6 +866,8 @@ void capture_thread(std::shared_ptr<Session> s, std::promise<Opened> opened) {
                 if (hr == E_ACCESSDENIED) result = {"permission_denied", "Windows' microphone privacy setting denies access"};
                 else if (hr == AUDCLNT_E_DEVICE_INVALIDATED || hr == HRESULT_FROM_WIN32(ERROR_NOT_FOUND))
                     result = {"no_audio_device", "the audio input device is gone"};
+                else if (hr == AUDCLNT_E_DEVICE_IN_USE)
+                    result = {"mic_busy", "another program holds the audio input in exclusive mode"};
                 else result = {"internal", "WASAPI capture failed with " + hresult_text(hr)};
             }
         }
@@ -941,15 +1023,23 @@ void send_silence(Session& s, const Segments& segments) {
 void send_partials(std::shared_ptr<Session> s) {
     Segments& segments = *s->segments;
     std::string said;
-    ULONGLONG decoded = 0;
+    ULONGLONG decoded = 0, sampled = GetTickCount64();  // sampled: when samples last came
     std::vector<float> audio;  // swapped with the session's, so both keep their capacity
     while (WaitForSingleObject(s->done, kVadMs) == WAIT_TIMEOUT) {
-        if (!s->live) continue;
+        if (!s->live) {
+            sampled = GetTickCount64();
+            continue;
+        }
         bool lost = s->stream_lost.load();
         audio.clear();
         {
             std::lock_guard<std::mutex> hold(s->lock);
             if (!s->audio.empty()) audio.swap(s->audio);
+        }
+        if (!audio.empty()) {
+            sampled = GetTickCount64();
+        } else if ((s->end_silence || s->no_speech) && GetTickCount64() - sampled >= kStallMs) {
+            audio.assign(kSampleRate * kVadMs / 1000, 0.0f);
         }
         if (!audio.empty()) {
             segments.feed(audio.data(), audio.size());
@@ -1052,35 +1142,22 @@ std::string parse_combo(const std::string& text, Combo& combo) {
     return {};
 }
 
-// The watch thread and the ptt ops; the modifier keys' state is all the helper keeps of other keys.
+// The watch thread and the ptt ops.
 std::mutex g_ptt_lock;
 bool g_ptt_registered = false, g_ptt_down = false;
 bool g_ptt_typed = false;  // ptt.typed went out for this hold
 Combo g_combo;
-unsigned g_held = 0;  // still_held's bits
 // The current registration's: each ptt.register replaces it, so an event chosen before then never goes out after.
 std::shared_ptr<std::atomic<bool>> g_ptt_live = std::make_shared<std::atomic<bool>>(false);
 
-unsigned held_modifiers() {
+// A combo's modifiers of still_held's bits.
+unsigned held_modifiers(unsigned held) {
     unsigned out = 0;
-    if (g_held & 0x03) out |= kControl;
-    if (g_held & 0x0C) out |= kAlt;
-    if (g_held & 0x30) out |= kShift;
-    if (g_held & 0xC0) out |= kWin;
+    if (held & 0x03) out |= kControl;
+    if (held & 0x0C) out |= kAlt;
+    if (held & 0x30) out |= kShift;
+    if (held & 0xC0) out |= kWin;
     return out;
-}
-
-// Another program's RegisterHotKey of the combo, found by registering it and at once giving it back; Raw Input, which
-// the hot key is read from, shows no owner. A program that takes the keys in a keyboard hook does not show.
-bool hotkey_taken(const Combo& combo) {
-    constexpr int kProbeId = 1;
-    UINT modifiers = ((combo.modifiers & kControl) ? MOD_CONTROL : 0) | ((combo.modifiers & kAlt) ? MOD_ALT : 0) |
-                     ((combo.modifiers & kShift) ? MOD_SHIFT : 0);
-    if (RegisterHotKey(nullptr, kProbeId, modifiers, combo.key)) {
-        UnregisterHotKey(nullptr, kProbeId);
-        return false;
-    }
-    return GetLastError() == ERROR_HOTKEY_ALREADY_REGISTERED;
 }
 
 // Sends ptt.up for the hold that is down when ended says so; whether a hold is down after it.
@@ -1095,6 +1172,70 @@ bool end_hold(bool (*ended)()) {
     send_event("ptt.up", json::object(), *live);
     return false;
 }
+
+// On the hot key's thread, at a WM_HOTKEY: the hold is Raw Input's to start and end; one it has not started by now is
+// started here and lasts while the key is down.
+void ptt_hotkey(const Combo& combo) {
+    auto unheard = [&combo] {
+        return g_ptt_registered && g_combo == combo && !g_ptt_down && key_down(static_cast<int>(combo.key));
+    };
+    {
+        std::lock_guard<std::mutex> hold(g_ptt_lock);
+        if (!unheard()) return;
+    }
+    Sleep(50);  // the watch thread may be a moment behind
+    std::shared_ptr<std::atomic<bool>> live;
+    {
+        std::lock_guard<std::mutex> hold(g_ptt_lock);
+        if (!unheard()) return;
+        g_ptt_down = true;
+        live = g_ptt_live;
+    }
+    send_event("ptt.down", json::object(), *live);
+    while (ptt_holding()) Sleep(20);
+}
+
+// The combo registered with RegisterHotKey, so that Windows gives its presses to no other program, until this is
+// destroyed. A hot key belongs to the thread that registered it, so it has one of its own.
+class HotKey {
+public:
+    explicit HotKey(const Combo& combo) {
+        std::promise<DWORD> registered;
+        std::future<DWORD> error = registered.get_future();
+        thread_ = std::thread([combo, registered = std::move(registered)]() mutable {
+            constexpr int kId = 1;
+            UINT modifiers = ((combo.modifiers & kControl) ? MOD_CONTROL : 0) |
+                             ((combo.modifiers & kAlt) ? MOD_ALT : 0) | ((combo.modifiers & kShift) ? MOD_SHIFT : 0);
+            MSG message;
+            PeekMessageW(&message, nullptr, WM_USER, WM_USER, PM_NOREMOVE);  // makes the queue ~HotKey posts to
+            BOOL owned = RegisterHotKey(nullptr, kId, modifiers, combo.key);
+            registered.set_value(owned ? ERROR_SUCCESS : GetLastError());
+            if (!owned) return;
+            while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+                if (message.message == WM_HOTKEY) ptt_hotkey(combo);
+            }
+            UnregisterHotKey(nullptr, kId);
+        });
+        error_ = error.get();
+    }
+    ~HotKey() {
+        PostThreadMessageW(GetThreadId(thread_.native_handle()), WM_QUIT, 0, 0);
+        thread_.join();
+    }
+    HotKey(const HotKey&) = delete;
+    HotKey& operator=(const HotKey&) = delete;
+    // Another program holds the combo. One that takes the keys in a keyboard hook does not show.
+    bool taken() const { return error_ == ERROR_HOTKEY_ALREADY_REGISTERED; }
+
+private:
+    std::thread thread_;
+    DWORD error_ = ERROR_SUCCESS;
+};
+
+// One ptt.register or ptt.unregister at a time; taken before g_ptt_lock, which g_hotkey's thread takes too, so g_hotkey
+// is made and destroyed outside g_ptt_lock.
+std::mutex g_ptt_ops;
+std::unique_ptr<HotKey> g_hotkey;  // the registered combo's; none for right Alt or right Ctrl alone
 
 void ptt_answered() {
     std::lock_guard<std::mutex> hold(g_ptt_lock);
@@ -1111,13 +1252,15 @@ Outcome speech_model(const json::Value& params) {
     // The hosts of the files speech.fetch would download, or of all of them when none is missing.
     std::vector<std::string> hosts, all;
     for (const ModelFile& file : kModel) {
-        std::string url = utf8(file.url);
-        size_t from = url.find("://") + 3;
-        std::string host = url.substr(from, url.find('/', from) - from);
-        if (std::find(all.begin(), all.end(), host) == all.end()) all.push_back(host);
-        if (file_exists(dir + L"\\" + file.name)) continue;
-        missing += file.size;
-        if (std::find(hosts.begin(), hosts.end(), host) == hosts.end()) hosts.push_back(host);
+        const bool there = file_exists(dir + L"\\" + file.name);
+        if (!there) missing += file.size;
+        for (const std::wstring& address : model_urls(file)) {
+            std::string url = utf8(address);
+            size_t from = url.find("://") + 3;
+            std::string host = url.substr(from, url.find('/', from) - from);
+            if (std::find(all.begin(), all.end(), host) == all.end()) all.push_back(host);
+            if (!there && std::find(hosts.begin(), hosts.end(), host) == hosts.end()) hosts.push_back(host);
+        }
     }
     std::string source;
     for (const std::string& host : hosts.empty() ? all : hosts) source += (source.empty() ? "" : ", ") + host;
@@ -1181,18 +1324,24 @@ Outcome mic_start(const json::Value& params) {
     if (!open.code.empty()) return abandon(s, failure(open.code, open.message));
     // Recording starts before the recognizer's first load, which takes seconds.
     SetEvent(s->go);
-    if (s->transcribe) {
-        std::string problem = load_recognizer(*api, dir);
-        if (!problem.empty()) return abandon(s, failure("asr_unavailable", problem));
-        const SherpaOnnxVoiceActivityDetector* vad = create_vad(*api, dir);
-        if (!vad) return abandon(s, failure("asr_unavailable", "sherpa-onnx could not load the Silero VAD model"));
-        s->segments = std::make_unique<Segments>(*api, vad);
-    }
+    // A session left with a running thread ends the helper: whatever fails from here on goes through abandon.
     try {
+        if (s->transcribe) {
+            Recognizer recognizer = load_recognizer(*api, dir);
+            const SherpaOnnxVoiceActivityDetector* vad = recognizer ? create_vad(*api, dir) : nullptr;
+            if (!vad) {
+                return abandon(s, drop_damaged(dir)
+                                      ? failure("model_missing", "a damaged model file is deleted; speech.fetch downloads it")
+                                      : failure("asr_unavailable", recognizer
+                                                                       ? "sherpa-onnx could not load the Silero VAD model"
+                                                                       : "sherpa-onnx could not load the SenseVoice model"));
+            }
+            s->segments = std::make_unique<Segments>(*api, std::move(recognizer), vad);
+        }
         if (s->levels) s->level_sender = std::thread(send_levels, s);
         if (s->transcribe) s->partial_sender = std::thread(send_partials, s);
-    } catch (const std::exception&) {
-        return abandon(s, failure("internal", "cannot start the session's threads"));
+    } catch (const std::exception& e) {
+        return abandon(s, failure("internal", std::string("cannot start the session: ") + e.what()));
     }
     if (!commit(*s->request)) return abandon(s, failure("cancelled", "the request was answered before it started"));
     s->committed = true;
@@ -1273,7 +1422,7 @@ Outcome mic_stop(const json::Value& params) {
     return success(std::move(result));
 }
 
-bool ptt_key(unsigned vkey, unsigned make_code, unsigned flags) {
+bool ptt_key(unsigned vkey, unsigned flags, bool modifier, unsigned held) {
     bool up = (flags & RI_KEY_BREAK) != 0, extended = (flags & RI_KEY_E0) != 0;
     const char* event = nullptr;
     bool holding = false;
@@ -1281,22 +1430,15 @@ bool ptt_key(unsigned vkey, unsigned make_code, unsigned flags) {
     {
         std::lock_guard<std::mutex> hold(g_ptt_lock);
         live = g_ptt_live;
-        unsigned bit = 0;
-        if (vkey == VK_CONTROL) bit = extended ? 0x02 : 0x01;
-        else if (vkey == VK_MENU) bit = extended ? 0x08 : 0x04;
-        else if (vkey == VK_SHIFT) bit = make_code == 0x36 ? 0x20 : 0x10;
-        else if (vkey == VK_LWIN) bit = 0x40;
-        else if (vkey == VK_RWIN) bit = 0x80;
-        g_held = up ? g_held & ~bit : still_held(g_held) | bit;
         if (!g_ptt_registered) return false;
         // A key typed while right Alt or right Ctrl is held means AltGr typing or a Ctrl shortcut, not speaking.
-        if (g_combo.lone && g_ptt_down && !up && !bit && !g_ptt_typed) {
+        if (g_combo.lone && g_ptt_down && !up && !modifier && !g_ptt_typed) {
             g_ptt_typed = true;
             event = "ptt.typed";
         }
         // AltGr's synthetic left Ctrl is another key: right_option watches right Alt alone.
         bool hit = g_combo.lone ? vkey == g_combo.lone && extended : vkey == g_combo.key;
-        if (hit && !up && !g_ptt_down && (g_combo.lone || held_modifiers() == g_combo.modifiers)) {
+        if (hit && !up && !g_ptt_down && (g_combo.lone || held_modifiers(held) == g_combo.modifiers)) {
             g_ptt_down = true;
             g_ptt_typed = false;
             event = "ptt.down";
@@ -1316,13 +1458,7 @@ bool ptt_holding() {
     });
 }
 
-void ptt_lock() {
-    {
-        std::lock_guard<std::mutex> hold(g_ptt_lock);
-        g_held = 0;
-    }
-    end_hold([] { return true; });
-}
+void ptt_lock() { end_hold([] { return true; }); }
 
 Outcome ptt_register(const json::Value& params) {
     Combo wanted;
@@ -1332,24 +1468,33 @@ Outcome ptt_register(const json::Value& params) {
     json::Value result = json::object();
     result.set("registered", json::boolean(true));
     Outcome out = success(std::move(result));
-    std::lock_guard<std::mutex> hold(g_ptt_lock);
+    std::lock_guard<std::mutex> ops(g_ptt_ops);
     if (g_ptt_registered && g_combo == wanted) return out;
-    if (!wanted.lone && hotkey_taken(wanted)) return failure("hotkey_taken", "another program holds the combo");
-    // No event of the old combo follows, and none of the new one before this answer.
-    *g_ptt_live = false;
-    g_ptt_live = std::make_shared<std::atomic<bool>>(false);
-    g_combo = wanted;
-    g_ptt_registered = true;
-    g_ptt_down = false;
+    std::unique_ptr<HotKey> hotkey = wanted.lone ? nullptr : std::make_unique<HotKey>(wanted);
+    if (hotkey && hotkey->taken()) return failure("hotkey_taken", "another program holds the combo");
+    {
+        std::lock_guard<std::mutex> hold(g_ptt_lock);
+        // No event of the old combo follows, and none of the new one before this answer.
+        *g_ptt_live = false;
+        g_ptt_live = std::make_shared<std::atomic<bool>>(false);
+        g_combo = wanted;
+        g_ptt_registered = true;
+        g_ptt_down = false;
+    }
+    g_hotkey = std::move(hotkey);
     out.answered = ptt_answered;
     return out;
 }
 
 Outcome ptt_unregister(const json::Value&) {
-    std::lock_guard<std::mutex> hold(g_ptt_lock);
+    std::lock_guard<std::mutex> ops(g_ptt_ops);
     bool had = g_ptt_registered;
-    *g_ptt_live = false;
-    g_ptt_registered = g_ptt_down = false;
+    {
+        std::lock_guard<std::mutex> hold(g_ptt_lock);
+        *g_ptt_live = false;
+        g_ptt_registered = g_ptt_down = false;
+    }
+    g_hotkey.reset();
     json::Value result = json::object();
     result.set("unregistered", json::boolean(had));
     return success(std::move(result));
@@ -1371,11 +1516,12 @@ int transcribe_file(const wchar_t* wav) {
     std::wstring dir = model_dir();
     bool retryable = false;
     std::string problem = ensure_model(dir, nullptr, retryable);
-    if (problem.empty()) problem = load_recognizer(*api, dir);
-    const SherpaOnnxVoiceActivityDetector* vad = problem.empty() ? create_vad(*api, dir) : nullptr;
-    if (problem.empty() && !vad) problem = "sherpa-onnx could not load the Silero VAD model";
     if (!problem.empty()) return fail(problem);
-    Segments segments(*api, vad);
+    Recognizer recognizer = load_recognizer(*api, dir);
+    if (!recognizer) return fail("sherpa-onnx could not load the SenseVoice model");
+    const SherpaOnnxVoiceActivityDetector* vad = create_vad(*api, dir);
+    if (!vad) return fail("sherpa-onnx could not load the Silero VAD model");
+    Segments segments(*api, std::move(recognizer), vad);
     const SherpaOnnxWave* wave = api->read_wave(utf8(std::wstring(wav)).c_str());
     if (!wave) return fail("the WAV file does not read");
     std::string text;

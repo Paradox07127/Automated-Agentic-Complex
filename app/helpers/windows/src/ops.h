@@ -91,9 +91,18 @@ Outcome capture_window(const json::Value& params);
 // The process ends the stream's capture session with it; shutdown needs no call.
 Outcome stream_start(const json::Value& params);
 Outcome stream_stop(const json::Value& params);
-// One frame of the window hwnd (an HWND) without the cursor, top-down premultiplied BGRA rows of width * 4 bytes;
-// empty on success, else why not. The calling thread has joined COM.
-std::string grab_window_frame(void* hwnd, unsigned& width, unsigned& height, std::vector<unsigned char>& bgra);
+// Top-down rows of premultiplied BGRA, width * 4 bytes each.
+struct Pixels {
+    unsigned width = 0, height = 0;
+    std::vector<unsigned char> data;
+};
+// One frame of the window (an HWND) without the cursor; empty on success, else why not. The calling thread has joined
+// COM.
+std::string grab_window(void* window, Pixels& out);
+struct IWICImagingFactory;
+struct IWICBitmapSource;
+// source as Pixels, scaled to width x height (Fant) when its size differs.
+bool fit(IWICImagingFactory* factory, IWICBitmapSource* source, unsigned width, unsigned height, Pixels& out);
 
 // ops_ocr.cpp
 Outcome ocr_recognize(const json::Value& params);
@@ -111,12 +120,12 @@ Outcome mic_start(const json::Value& params);
 Outcome mic_stop(const json::Value& params);
 Outcome ptt_register(const json::Value& params);
 Outcome ptt_unregister(const json::Value& params);
-// Every keyboard Raw Input of the watch window (RAWKEYBOARD's VKey, MakeCode and Flags), on its thread; whether a hold
-// is down after it.
-bool ptt_key(unsigned vkey, unsigned make_code, unsigned flags);
+// Every keyboard Raw Input of the watch window, on its thread: RAWKEYBOARD's VKey and Flags, whether the key is a
+// modifier, and the modifiers held after it (still_held's bits); whether a hold is down after it.
+bool ptt_key(unsigned vkey, unsigned flags, bool modifier, unsigned held);
 // Whether a hold is down; one whose key is up, its release gone to another desktop, ends first as that release ends it.
 bool ptt_holding();
-// The session locks: a hold that is down ends, and no modifier counts as held.
+// The session locks: a hold that is down ends.
 void ptt_lock();
 // The registered push-to-talk combo is the virtual key vk with exactly these modifiers.
 bool ptt_is(unsigned vk, bool ctrl, bool alt, bool shift);

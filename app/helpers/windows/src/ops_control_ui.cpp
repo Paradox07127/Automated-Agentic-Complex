@@ -55,6 +55,7 @@ constexpr int kOwnerDepth = 32;  // ancestors searched for an element's window
 // How long an action waits for its window to come to the front and uncovered, as on macOS, and for the keyboard focus
 // to land on the element it was given to.
 constexpr DWORD kFrontMs = 1000, kFocusMs = 200;
+constexpr DWORD kTypeMarginMs = 200;  // left of act's time when typing stops, for the key then going out
 constexpr UINT kSendMs = 500;  // each message to a combo box's edit, inside act's kActMs
 constexpr int64_t kScrollLimit = 600;  // |delta_y| in pixels, as on macOS
 // Pixels a wheel line scrolls, as Chromium and Edge scroll a page; a notch (120) scrolls the user's wheel-scroll lines.
@@ -601,8 +602,13 @@ Outcome read_on(IUIAutomation* automation, const Snapshot& snapshot, const std::
     if (!element) return why;
     Info i = uia::info(element.Get());
     bool is_text = i.type == UIA_TextControlTypeId;
-    json::Value value =
-        is_text ? json::str(win32::utf8(i.name)) : uia::value_text(element.Get(), i, uia::kMaxTextUnits, reads);
+    json::Value value = json::null();
+    if (is_text) {
+        value = json::str(win32::utf8(i.name));
+    } else if (i.type != UIA_DocumentControlTypeId || uia::reads_selection(automation, element.Get(), i, reads)) {
+        // The text of a Document that holds a password control holds that control's.
+        value = uia::value_text(element.Get(), i, uia::kMaxTextUnits, reads);
+    }
     // A check box's, switch's or radio button's value is its state, as its line shows it.
     ComPtr<IUIAutomationCacheRequest> states = tree::cache_request(automation, false, TreeScope_Element);
     ComPtr<IUIAutomationElement> stated;
@@ -740,7 +746,7 @@ const char* refusal(const std::string& key, const std::vector<std::string>& modi
     return nullptr;
 }
 
-// A modifier key the user holds that modifiers does not name: SendInput's keys combine with the keyboard's state, which
+// A modifier key the user holds that modifiers does not name: SendInput's input combines with the keyboard's state, which
 // the Mac helper's events, of a private event source, do not.
 bool held_modifier(const std::vector<std::string>& modifiers) {
     static const std::pair<const char*, int> kHeld[] = {
@@ -818,8 +824,11 @@ const char* own_shortcut(const std::string& key, const std::vector<std::string>&
     if (found == key_codes().end()) return nullptr;
     auto has = [&](const char* name) { return std::find(modifiers.begin(), modifiers.end(), name) != modifiers.end(); };
     if (ptt_is(found->second.vk, has("ctrl"), has("alt"), has("shift"))) return "the push-to-talk combo";
-    if (modifiers.empty()) return nullptr;
-    // Registered and at once given back, as ptt.register's check does: a combo another program holds is refused.
+    // Alone only F1 to F11 are asked after: the check takes the key from the user for a moment, and Windows holds F12 for
+    // debuggers without taking it from programs.
+    const WORD vk = found->second.vk;
+    if (modifiers.empty() && !(vk >= VK_F1 && vk <= VK_F11)) return nullptr;
+    // Registered and at once given back: a combo another program holds is refused.
     UINT mods = MOD_NOREPEAT | (has("ctrl") ? MOD_CONTROL : 0) | (has("alt") ? MOD_ALT : 0) |
                 (has("shift") ? MOD_SHIFT : 0) | (has("cmd") ? MOD_WIN : 0);
     constexpr int kProbeId = 2;
@@ -944,6 +953,10 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
         Info i = uia::info(element.Get());
         if (i.secure || i.pid != target.pid) return occluded();
     }
+    if (held_modifier({})) {
+        return failure("action_refused", "a modifier key held down would change the click or scroll; let go of it first",
+                       true);
+    }
     bool committed = false;
     if (kind == Pointer::scroll) {
         if (!request.open) return answered_before();
@@ -977,7 +990,7 @@ Outcome input_on(IUIAutomation* automation, const Snapshot& snapshot, Pointer ki
             POINT want{at[0].x + (at[1].x - at[0].x) * step / kDragSteps,
                        at[0].y + (at[1].y - at[0].y) * step / kDragSteps};
             POINT now{};
-            return !request.stop && in_front(target) && GetCursorPos(&now) && std::abs(now.x - want.x) <= 1 &&
+            return !request.stop && request.open && in_front(target) && GetCursorPos(&now) && std::abs(now.x - want.x) <= 1 &&
                    std::abs(now.y - want.y) <= 1;
         };
     }
@@ -1153,11 +1166,7 @@ bool focus_in(IUIAutomation* automation, const Target& target, Reads& reads, Com
         why = reads.timed_out ? late(true) : failure("foreground_required", "no control has the keyboard focus");
         return false;
     }
-    // With nothing focused UIA answers the desktop.
-    ComPtr<IUIAutomationElement> root;
-    BOOL desktop = FALSE;
-    if (!focus || (SUCCEEDED(automation->GetRootElement(&root)) && root &&
-                   SUCCEEDED(automation->CompareElements(focus.Get(), root.Get(), &desktop)) && desktop)) {
+    if (!focus || uia::is_desktop(automation, focus.Get())) {
         focus.Reset();
         return true;
     }
@@ -1209,10 +1218,11 @@ bool composing(IUIAutomationElement* control, Reads& reads) {
 
 // key, and insert_text: the text goes in by splice into the element (or the focused control) when it can, else, as
 // key, by SendInput to the snapshot's window, which must be in front, its focus first moved to the element by SetFocus;
-// text with a line break goes in only by splice. The focus must be in that window and no password control.
+// text with a line break goes in only by splice. The focus must be in that window and no password control. Typing stops at
+// the tick until, before act gives the work up: nothing could stop it after that.
 Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const std::string& id, bool key,
                     const std::string& name, const std::vector<std::string>& modifiers, const std::wstring& text,
-                    Request& request) {
+                    ULONGLONG until, Request& request) {
     const Target& target = snapshot.target;
     Reads reads;
     reads.pid = target.pid;
@@ -1283,6 +1293,10 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
         if (k > 0 && request.stop) {
             return failure("cancelled", "typing stopped at a cancel; " + std::to_string(k) + " of " +
                                             std::to_string(units.size()) + " keys went out");
+        }
+        if (k > 0 && (GetTickCount64() >= until || !request.open)) {
+            return failure("timeout", "typing stopped at the time limit; " + std::to_string(k) + " of " +
+                                          std::to_string(units.size()) + " keys went out");
         }
         if (k > 0 && front_layout() != layout) {
             return failure("layout_changed", "the keyboard layout of the window in front changed while typing; " +
@@ -1402,8 +1416,9 @@ Outcome control_observe(const json::Value& params) {
         result.set("selection_length", json::integer(observed.selection.length));
     }
     result.set("pointer", std::move(observed.pointer));
-    // The main process drops an image the walk cannot vouch for, so none is taken.
-    if (image && !observed.sensitive) {
+    // The main process drops an image the walk cannot vouch for, so none is taken, nor one of a window Windows keeps out of
+    // captures.
+    if (image && !observed.sensitive && !win32::capture_protected(hwnd)) {
         json::Value shot = json::object();
         shot.set("window_id", *params.get("window_id"));
         shot.set("max_bytes", json::integer(kImageBytes));
@@ -1502,6 +1517,7 @@ Outcome control_act(const json::Value& params) {
     auto out = std::make_shared<Outcome>();
     std::shared_ptr<Request> request = this_request();
     std::function<void(IUIAutomation*)> work;
+    auto until = std::make_shared<std::atomic<ULONGLONG>>(0);  // keyboard_on's
     std::vector<std::pair<double, double>> points;
     if (pointer != kPointers.end()) {
         Pointer kind = pointer->second;
@@ -1514,7 +1530,7 @@ Outcome control_act(const json::Value& params) {
         std::wstring typed = text ? win32::wide(text->s) : std::wstring();
         bool is_key = action == "key";
         work = [=](IUIAutomation* automation) {
-            *out = keyboard_on(automation, *snapshot, id, is_key, name, modifiers, typed, *request);
+            *out = keyboard_on(automation, *snapshot, id, is_key, name, modifiers, typed, *until, *request);
         };
     } else if (action == "select") {
         std::string id = element_id->s;
@@ -1546,6 +1562,7 @@ Outcome control_act(const json::Value& params) {
     // No action of any kind while a secure desktop takes input, as macOS refuses every act under secure input.
     if (!input_desktop()) return no_desktop();
     ULONGLONG started = GetTickCount64();
+    *until = started + kActMs - kTypeMarginMs;
     if (!uia::call(kActMs, snapshot->target.pid, work)) return late(false);
     // These refusals come before anything went out; with the window brought to the front the action is tried again.
     // On the caller's thread: the wait holds no UIA call up.
@@ -1560,6 +1577,7 @@ Outcome control_act(const json::Value& params) {
         ULONGLONG spent = GetTickCount64() - started;
         DWORD left = spent < kActMs + kFrontMs ? static_cast<DWORD>(kActMs + kFrontMs - spent) : 0;
         if (!left) return late(true);
+        *until = GetTickCount64() + left - std::min(left, kTypeMarginMs);
         if (!uia::call(left, snapshot->target.pid, work)) return late(false);
     }
     return *out;
