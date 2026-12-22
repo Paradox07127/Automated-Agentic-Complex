@@ -24,7 +24,7 @@ type Call = (op: string, ...args: unknown[]) => Promise<unknown>;
 
 /** A renderer that lists `actions` and `action_loop` but not `action_transport`, so no progress sample ever comes. `call` is
  *  the main window's ops, `ring` the desktop's: each its own context over the one link, as index.ts makes them. */
-async function desk(run: (o: { a: FakeAvatar; link: HostLink; userPlays: boolean[]; call: Call; ring: Call }) => Promise<void>) {
+async function desk(run: (o: { a: FakeAvatar; link: HostLink; userPlays: boolean[]; call: Call; ring: Call; now: { a: FakeAvatar } }) => Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'dance-off-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ plugins: { dance: true },
     motion_playlist: { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 } }));
@@ -34,6 +34,8 @@ async function desk(run: (o: { a: FakeAvatar; link: HostLink; userPlays: boolean
   await link.start();
   link.rendererStarted();
   const a = new FakeAvatar(link);
+  /** The renderer the link talks to; a restart replaces it. */
+  const now = { a };
   a.onReceive = (m: C3Message) => {
     if (m.type === 'get_actions') a.send({ type: 'actions', character: 'aster', switches: {}, actions: [row('mmd_a'), row('mmd_b'), row('wave')] });
     if (m.type === 'play_action') a.send({ type: 'action_played', play_id: m.play_id, id: m.id, phase: 'started', reason: null });
@@ -56,16 +58,16 @@ async function desk(run: (o: { a: FakeAvatar; link: HostLink; userPlays: boolean
     const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
     if (op === 'settings.save') {
       // A later message on the same stream reaches the avatar after any stop sent by the save.
-      const first = a.got.length;
+      const first = now.a.got.length;
       assert.ok(link.send({ v: 1, type: 'get_actions' }));
-      assert.ok(await until(2, () => a.got.slice(first).some(m => m.type === 'get_actions')));
+      assert.ok(await until(2, () => now.a.got.slice(first).some(m => m.type === 'get_actions')));
     }
     return reply.ok ? reply.value : { error: reply.error };
   };
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['actions', 'action_loop'] });
     assert.ok(await until(2, () => link.hello?.pid === 99 && link.currentCharacter === 'aster'));
-    await run({ a, link, userPlays, call, ring });
+    await run({ a, link, userPlays, call, ring, now });
   } finally {
     a.close();
     link.stop();
@@ -233,3 +235,72 @@ test('舞蹈 off while a dance the user played is sent again after busy and not 
     assert.notEqual((await played as { error?: unknown }).error, undefined);
   });
 });
+
+test('舞蹈 off while the setlist plays and another dance the user picked is not answered yet stops both', async () => {
+  await desk(async ({ a, link, call }) => {
+    assert.deepEqual(await call('avatar.playPlaylist'), { ok: true });
+    assert.ok(await until(2, () => a.last('play_action') !== undefined));
+    const listed = a.last('play_action')!.play_id;
+    const base = a.onReceive!;
+    let held: C3Message | null = null;
+    a.onReceive = (m) => { if (m.type === 'play_action') held = m; else base(m); };
+    const played = call('avatar.playAction', 'mmd_b', 1, { loop: true });
+    assert.ok(await until(2, () => held !== null));
+    assert.equal(saved(await call('settings.save', { 'plugins.dance': false })), true);
+    assert.deepEqual(stops(a), [listed]);
+    assert.notEqual((await played as { error?: unknown }).error, undefined);
+    // Given up before any answer: a start of it is stopped.
+    const dance = held!.play_id;
+    a.send({ type: 'action_played', play_id: dance, id: 'mmd_b', phase: 'started', reason: null });
+    assert.ok(await until(2, () => stops(a).length === 2));
+    assert.deepEqual(stops(a), [listed, dance]);
+    a.send({ type: 'action_played', play_id: listed, id: 'mmd_a', phase: 'interrupted', reason: 'stopped' });
+    a.send({ type: 'action_played', play_id: dance, id: 'mmd_b', phase: 'interrupted', reason: 'stopped' });
+    assert.ok(await until(2, () => link.playingAction === null));
+  });
+});
+
+/** Closes the renderer and dials one of the same character that answers nothing by itself. */
+async function restart(now: { a: FakeAvatar }, link: HostLink): Promise<FakeAvatar> {
+  now.a.close();
+  assert.ok(await until(2, () => link.hello === null));
+  const b = new FakeAvatar(link);
+  b.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['actions', 'action_loop'] });
+  assert.ok(await until(2, () => link.hello !== null && link.currentCharacter === 'aster'));
+  now.a = b;
+  return b;
+}
+
+test('a renderer restart during a setlist the desktop started ends it', async () => {
+  await desk(async ({ a, link, call, ring, now }) => {
+    assert.deepEqual(await ring('avatar.playPlaylist'), { ok: true });
+    assert.ok(await until(2, () => a.last('play_action') !== undefined));
+    const b = await restart(now, link);
+    try {
+      assert.deepEqual(await call('avatar.playlistState'), { playing: false, index: null, id: null });
+      assert.equal(link.playingAction, null);
+    } finally {
+      b.close();
+    }
+  });
+});
+
+for (const [what, stop] of [['the setlist is stopped', (call: Call) => call('avatar.stopPlaylist')],
+  ['舞蹈 turns off', (call: Call) => call('settings.save', { 'plugins.dance': false })]] as const) {
+  test(`a setlist start still loading her list after a restart does not start once ${what}`, async () => {
+    await desk(async ({ link, call, now }) => {
+      const b = await restart(now, link);
+      try {
+        const started = call('avatar.playPlaylist');
+        assert.ok(await until(2, () => b.last('get_actions') !== undefined));
+        await stop(call);
+        b.send({ type: 'actions', character: 'aster', switches: {}, actions: [row('mmd_a'), row('mmd_b'), row('wave')] });
+        assert.deepEqual(await started, { ok: false, reason: 'not_started' });
+        await sleep(100);
+        assert.equal(b.last('play_action'), undefined);
+      } finally {
+        b.close();
+      }
+    });
+  });
+}

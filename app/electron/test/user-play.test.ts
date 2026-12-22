@@ -112,6 +112,63 @@ test('a rejected play leaves the one she plays to stop; a play that starts repla
   });
 });
 
+const playActions = (a: FakeAvatar) => a.got.filter((m) => m.type === 'play_action');
+
+test('a play waiting out busy is given up, not sent again, once the user picks another', async () => {
+  await linked((_m, n) => (n === 1 ? [{ phase: 'rejected', reason: 'busy' }] : [{ phase: 'started' }]), async (link, a) => {
+    let wave: Promise<void> | null = null;
+    // Picked once the busy answer has been taken, long before its retry.
+    const off = link.on((e) => {
+      if (e.kind !== 'message' || e.message.type !== 'action_played') return;
+      off();
+      setImmediate(() => { wave = link.playAction('aster', 'wave', 1, false); });
+    });
+    const dance = link.playAction('aster', 'mmd_a', 1, true).then(() => 'played', (e: { code?: string }) => e.code);
+    assert.ok(await until(2, () => wave !== null));
+    await wave;
+    await new Promise((r) => setTimeout(r, LINK_TIMING.playRetry * 2000));
+    assert.deepEqual(playActions(a).map((m) => m.id), ['mmd_a', 'wave']);
+    assert.equal(link.playingAction, 'wave');
+    assert.equal(await dance, 'busy');
+  });
+});
+
+test('a stop before a replacement is answered gives it up and leaves the loop she still plays to stop', async () => {
+  await linked((m) => (m.id === 'loop_a' ? [{ phase: 'started' }] : []), async (link, a, posted) => {
+    await link.playAction('aster', 'loop_a', 1, true);
+    const loop = a.last('play_action')!.play_id;
+    const wave = link.playAction('aster', 'wave', 1, false);
+    assert.ok(await until(2, () => a.last('play_action')?.id === 'wave'));
+    link.stopAction();
+    await assert.rejects(wave, { code: 'stopped' });
+    assert.equal(link.playingAction, 'loop_a');
+    assert.equal(a.last('stop_action'), undefined);
+    link.stopAction();
+    assert.ok(await until(2, () => a.last('stop_action')?.play_id === loop));
+    assert.ok(await until(2, () => userPlays(posted).length >= 2));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(userPlays(posted), [{ playing: true }, { playing: true }], 'her body stays given up while the loop plays');
+  });
+});
+
+test('of two plays asked before any answer, the first that starts stays to stop when the second is refused', async () => {
+  await linked(() => [], async (link, a, posted) => {
+    const first = link.playAction('aster', 'mmd_a', 1, true);
+    const second = link.playAction('aster', 'wave', 1, false);
+    assert.ok(await until(2, () => playActions(a).length === 2));
+    const [dance, wave] = playActions(a).map((m) => m.play_id);
+    a.send({ type: 'action_played', play_id: dance, id: 'mmd_a', phase: 'started', reason: null });
+    await first;
+    a.send({ type: 'action_played', play_id: wave, id: 'wave', phase: 'rejected', reason: 'missing' });
+    await assert.rejects(second, { code: 'missing' });
+    assert.equal(link.playingAction, 'mmd_a');
+    link.stopAction();
+    assert.ok(await until(2, () => a.last('stop_action')?.play_id === dance));
+    await new Promise((r) => setTimeout(r, 50));
+    assert.ok(!userPlays(posted).some((b) => (b as { playing: boolean }).playing === false), 'her body stays given up while the dance plays');
+  });
+});
+
 test('a play still busy when the wait is over is refused busy and gives her body back; a hard refusal is not asked again', async () => {
   await linked((m) => [{ phase: 'rejected', reason: m.id === 'wave' ? 'busy' : 'not_playable' }], async (link, a, posted) => {
     await assert.rejects(link.playAction('aster', 'wave', 1, false), { code: 'busy' });

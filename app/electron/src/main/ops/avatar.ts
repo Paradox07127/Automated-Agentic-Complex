@@ -244,8 +244,9 @@ export function resendOverrides(link: Pick<AvatarHost, 'setMotionOverrides'>, co
 }
 
 /** One per renderer link so every window's pages see and stop the one list: made on first
- *  use, when it starts taking the link's `action_played`. `character` is the avatar's when the list was started. */
-interface PlaylistHost { player: PlaylistPlayer; character: string | null }
+ *  use, when it starts taking the link's `action_played`. `character` is the avatar's when the list was started; `starts`
+ *  counts the starts, stops and lost links, so a start that loaded her list meanwhile does not start. */
+interface PlaylistHost { player: PlaylistPlayer; character: string | null; starts: number }
 const playlistHosts = new WeakMap<object, PlaylistHost>();
 
 /** Null without a link that plays the setlist and listens. */
@@ -256,7 +257,7 @@ function playlistOf(ctx: OpsContext): PlaylistHost | null {
   if (known) return followCharacter(ctx, known);
   const playListed = link.playListed.bind(link);
   const supportsLoop = () => listed(link).includes('action_loop');
-  const made: PlaylistHost = { character: null, player: new PlaylistPlayer({
+  const made: PlaylistHost = { character: null, starts: 0, player: new PlaylistPlayer({
     send: (id, speed, loop) => {
       const character = link.currentCharacter;
       // decodePlaylist keeps only SPEEDS.
@@ -266,6 +267,11 @@ function playlistOf(ctx: OpsContext): PlaylistHost | null {
     supportsLoop,
   }) };
   link.on((e) => {
+    // Nothing she played lives through a lost link.
+    if (e.kind === 'lost') {
+      made.starts += 1;
+      made.player.characterChanged();
+    }
     if (e.kind !== 'message' || e.message.type !== 'action_played') return;
     const m = e.message as ActionPlayed;
     followCharacter(ctx, made).player.received(m.play_id, m.phase, m.reason ?? null);
@@ -287,13 +293,14 @@ function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
 /** 舞蹈 turned off: stops the setlist and a dance (an `mmd_` action) the user played; other motions keep playing. */
 export function stopDances(ctx: OpsContext): void {
   const link = ctx.avatar;
-  const player = link?.linkKey && playlistHosts.get(link.linkKey)?.player;
-  // The setlist's stop stops the play it sent.
-  const listing = player?.state.kind === 'playing';
-  if (!listing && !link?.playingAction?.startsWith('mmd_')) return;
+  const h = link?.linkKey ? playlistHosts.get(link.linkKey) : undefined;
+  if (h) h.starts += 1;
   try {
-    if (listing) player.stop();
-    else link!.stopAction();
+    // The setlist's stop stops the play it sent; a dance the user played over it is stopped apart.
+    if (h?.player.state.kind === 'playing') h.player.stop();
+    if (link?.playingAction?.startsWith('mmd_')) link.stopAction();
+    // A dance given up before her answer leaves the one she plays shown, which may be a dance too.
+    if (link?.playingAction?.startsWith('mmd_')) link.stopAction();
   } catch (e) {
     ctx.log(`dance off: stop_action not sent: ${errorText(e)}`);
   }
@@ -633,12 +640,15 @@ export function avatarOps(ctx: OpsContext): Ops {
       const h = playlistHost('avatar.playPlaylist'), link = ctx.avatar;
       const notStarted = { ok: false, reason: 'not_started' };
       if (h === null || !link || characterId() === null || h.character === null || link.hello === null) return notStarted;
+      const character = h.character, ticket = ++h.starts;
       let rows: ActionRow[];
       try {
-        rows = (await link.actions(h.character)).actions;
+        rows = (await link.actions(character)).actions;
       } catch {
         return notStarted;
       }
+      // A stop, 舞蹈 off, a lost link, a newer start or another character while her list loaded.
+      if (h.starts !== ticket || followCharacter(ctx, h).character !== character) return notStarted;
       // Items she cannot play are skipped; `start` counts in the whole list.
       const hers = new Set(rows.filter(playsAlone).map((a) => a.id));
       const saved = savedPlaylist(ctx);
@@ -649,7 +659,9 @@ export function avatarOps(ctx: OpsContext): Ops {
       return h.player.state.kind === 'playing' ? { ok: true } : notStarted;
     },
     'avatar.stopPlaylist': () => {
-      playlistHost('avatar.stopPlaylist')?.player.stop();
+      const h = playlistHost('avatar.stopPlaylist');
+      if (h) h.starts += 1;
+      h?.player.stop();
       return { ok: true };
     },
     'avatar.playlistState': () => {
