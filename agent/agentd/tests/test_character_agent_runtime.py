@@ -19,7 +19,7 @@ from character_agent.services.knowledge import KnowledgeService
 from character_agent.presentation import PreparedReply
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.store import RunStore
-from character_agent.services.workspace import WorkspaceService
+from character_agent.services.workspace import WorkspaceError, WorkspaceService
 from personal.history import History
 from personal.memory import Memory
 from infra.store import open_store
@@ -423,6 +423,22 @@ class RuntimeTests(unittest.TestCase):
         self.script = script; reply = self.run_agent()
         self.assertIsNotNone(reply.error); self.assertEqual(self.workspace.run_artifacts('run-1'), [])
         self.assertNotEqual(self.tasks.get(reply.task_id)['state'], 'succeeded')
+
+    def test_a_refused_write_without_a_plan_fails_and_a_plain_answer_still_passes(self):
+        def script(session, prompt, options):
+            if 'write' in prompt:
+                # A harness hands a refused tool call back to the model as an error, and the model goes on.
+                with self.assertRaisesRegex(WorkspaceError, 'invalid_path'):
+                    options['tool_handler']('artifact_write', {'path': '../outside.md', 'content': 'x'})
+            else:
+                yield from session.use(options, 'task_plan', {'title': 'Answer', 'outputs': []})
+            yield {'type': 'result', 'success': True, 'final_text': 'Done'}
+        self.script = script
+        refused = self.run_agent(text='write a report')
+        self.assertEqual(self.workspace.run_artifacts('run-1'), [])
+        self.assertEqual(self.tasks.get(refused.task_id)['state'], 'failed')
+        answered = self.run_agent('run-2', text='just answer')
+        self.assertEqual(self.tasks.get(answered.task_id)['state'], 'succeeded')
 
     def test_cancel_reaches_adapter_and_prevents_late_write(self):
         entered, release = threading.Event(), threading.Event()

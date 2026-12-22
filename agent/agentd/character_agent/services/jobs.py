@@ -212,6 +212,8 @@ class JobStore:
                 goal = self.db.execute('SELECT state FROM personal_goals WHERE goal_id=?', (row[3],)).fetchone()
                 if not goal or goal[0] != 'active': raise ValueError('goal_not_active')
             payload = json.loads(row[2])
+            # A taken-back turn's words were blanked from what it dispatched: only the user's new words can go on.
+            if not payload.get('user_request') and not text.strip(): raise ValueError('job_not_resumable')
             if text.strip():
                 payload['user_request'] = payload['user_request'] + '\nThe user adds this time: ' + text
                 payload['instruction'] = payload['instruction'] + '\nThe user adds this time: ' + text

@@ -1379,6 +1379,26 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual(self.c.jobs.store.get(job['job_id'])['state'], 'waiting_user')
         self.assertTrue(any(row['run_id'] == retry['run_id'] for row in self.c.interactions.list()))
 
+    def test_a_tasks_page_jobs_answered_question_stops_from_where_it_was_asked(self):
+        def factory(definitions):
+            def work(session, prompt, options):
+                if not options.get('ask_user_result'):
+                    yield from session.use(options, 'ask_user', {'questions': [{'id': 'q', 'question': '用途？'}]})
+                else:
+                    self.sessions[options['run_id']] = session
+                    while not self.release.wait(.01) and not options['cancelled'](): pass
+                yield from chat(session, prompt, options)
+            return FakeSession(work)
+        self.c.session_factory_override = factory
+        job = self.c.submit_job('report', 'prepare report', 'prepare report', conversation_id=None)
+        self.wait(lambda: self.c.jobs.store.get(job['job_id'])['state'] == 'waiting_user')
+        card = self.c.interactions.list()[0]
+        self.c.interactions.resume_answer(self.c.interactions.record_answer(card['request_id'], card['revision'], {'q': ['answer']}))
+        resumed = self.c.jobs.store.get(job['job_id'])
+        self.wait(lambda: resumed['run_id'] in self.sessions)
+        self.assertEqual(self.c.cancel_run(job['run_id'], job['generation'])[0], 202)
+        self.assertEqual(self.c.jobs.store.get(job['job_id'])['state'], 'cancelled')
+
     def test_continuing_with_a_note_closes_the_question_the_job_left_open(self):
         release = threading.Event(); self.addCleanup(release.set)
         def factory(definitions):
@@ -1705,6 +1725,45 @@ class JobReportTests(IntegrationFixture):
         code, here = self.request('GET', '/agent/tasks?conversation_id=' + conversation)
         self.assertEqual(code, 200, here)
         self.assertEqual([t['canonical_task_id'] for t in here['tasks']], ['job:' + handed['job_id']])
+
+    def test_a_job_writing_a_file_and_another_jobs_delivery_do_not_wait_on_each_other(self):
+        code, done = self.request('POST', '/agent/jobs', {'title': '整理', 'text': '整理本周提交'})
+        self.assertEqual(code, 202, done)
+        until(self, lambda: self.controller.jobs.store.get(done['job_id'])['state'] not in ('queued', 'running'))
+        def write(session, prompt, options):
+            yield from session.use(options, 'artifact_write', {'path': 'notes.md', 'content': '本周提交'})
+            yield {'type': 'result', 'success': True, 'final_text': '写好了 notes.md。', 'usage': {}}
+        self.script = write
+        workspace, deliveries, consent = self.controller.workspace, self.controller.deliveries, self.server.consent
+        snapshot, validate = consent.snapshot, deliveries.validate_scope
+        delivery = deliveries.produce(done['run_id'])
+        accept = lambda: deliveries.decide('job:' + done['job_id'], delivery['delivery_id'], 'accept',
+                                           expected_revision=delivery['revision'], generation=delivery['generation'])
+        for name, action in (('produce', lambda: deliveries.produce(done['run_id'])), ('decide', accept)):
+            writing, delivering, stuck = threading.Event(), threading.Event(), []
+            def snapshot_while_writing():
+                # The writing job asks whether it is still current with the workspace lock held: line both up there.
+                if workspace.lock._is_owned() and not writing.is_set():
+                    writing.set(); delivering.wait(1)
+                return snapshot()
+            def validate_while_delivering(scope_id):
+                delivering.set()
+                if not workspace.lock.acquire(timeout=2):
+                    stuck.append(scope_id); raise ValueError('deadlocked')
+                workspace.lock.release()
+                return validate(scope_id)
+            with self.subTest(name), patch.object(consent, 'snapshot', snapshot_while_writing), \
+                    patch.object(deliveries, 'validate_scope', validate_while_delivering):
+                code, job = self.request('POST', '/agent/jobs', {'title': '写', 'text': '写一份 notes.md'})
+                self.assertEqual(code, 202, job)
+                self.assertTrue(writing.wait(HANG))
+                worker = threading.Thread(target=action, daemon=True)
+                worker.start(); worker.join(HANG)
+                until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] not in ('queued', 'running'))
+                self.assertFalse(worker.is_alive())
+                self.assertEqual(stuck, [])
+                self.assertEqual([a['path'] for a in workspace.run_artifacts(job['run_id'])], ['notes.md'])
+        self.assertEqual(self.controller.jobs.store.get(done['job_id'])['state'], 'accepted')
 
     def told(self, job):
         delivery = self.controller.deliveries.produce(job['run_id'])

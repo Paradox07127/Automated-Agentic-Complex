@@ -380,6 +380,7 @@ class PersonalAgentRuntime:
         last_act = None  # effect id of the latest receipt action; a check counts only if none began while it ran
         previous = None
         planned_outputs = None
+        write_attempted = False  # a refused artifact_write leaves no artifact, yet the run did try to deliver a file
         pending_tool = None
         checkpointed = False
         suspended = False
@@ -564,7 +565,8 @@ class PersonalAgentRuntime:
             desktop_path = None
 
             def call(name, args, tool_call_id=None, **_context):
-                nonlocal desktop_path, native_verified, native_acted, last_act, planned_outputs, pending_tool, suspended, plan_title, plan_outputs
+                nonlocal desktop_path, native_verified, native_acted, last_act, planned_outputs, pending_tool, suspended, plan_title, plan_outputs, \
+                    write_attempted
                 active["answering"] = False
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
@@ -664,6 +666,7 @@ class PersonalAgentRuntime:
                         return {"error": {"code": "scope_required", "message": "Select input and output folders in Agentic Complex first."}}
                     if name == "artifact_write":
                         begin_task()
+                        write_attempted = True
                     value = self.workspace.call(name, args, scope_id=scope_id, run_id=run_id, is_current=current,
                                                 effect_id=(run_id + ":" + tool_call_id) if tool_call_id else None,
                                                 previous_run_id=resume_run_id)
@@ -877,10 +880,10 @@ class PersonalAgentRuntime:
                 # A refused desktop task settles committed but unchecked, so its task ends needs_review, not succeeded.
                 effects = self.tools.ledger.effects(run_id)
                 # A read-only answer that opened a task has nothing to verify.
-                no_deliverable = expected_outputs is None and not planned_outputs and not artifacts and not effects
+                no_deliverable = expected_outputs is None and not planned_outputs and not artifacts and not effects and not write_attempted
                 result = {"ok": True, "artifacts": [], "checks": [], "validation_scope": "no_deliverable"} if no_deliverable \
                     else self.workspace.verify_run(run_id, scope_id) if artifacts or expected_outputs is not None or planned_outputs \
-                    else None
+                    or write_attempted else None
                 if effects:
                     has_act = any(e['tool'] == 'desktop_act' for e in effects)
                     has_mcp = any(e['tool'].startswith('mcp_') for e in effects)

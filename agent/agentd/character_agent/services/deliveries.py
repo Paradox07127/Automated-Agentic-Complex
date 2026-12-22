@@ -5,6 +5,7 @@ the UI and what the user accepted; merely viewing a result grants no authority.
 """
 import base64
 from collections import Counter
+from contextlib import nullcontext
 import hashlib
 import json
 import re
@@ -89,11 +90,14 @@ def _delivery(cursor, row):
 
 
 class DeliveryService:
-    def __init__(self, memory, run_store, tasks, jobs, *, validate_scope, clock=time.time, emit=lambda event: None):
+    def __init__(self, memory, run_store, tasks, jobs, *, validate_scope, scope_lock=nullcontext(), clock=time.time,
+                 emit=lambda event: None):
+        """scope_lock: the lock validate_scope takes. A job writing a file reads the shared store under it, so it is taken
+        after the RunStore lock and before the shared-store lock."""
         self.db, self.lock = memory.db, memory.lock
         self.runs, self.tasks, self.jobs = run_store, tasks, jobs
         self.clock, self.emit = clock, emit
-        self.validate_scope = validate_scope
+        self.validate_scope, self.scope_lock = validate_scope, scope_lock
 
     def _row(self, delivery_id):
         cursor = self.db.execute('SELECT * FROM personal_deliveries WHERE delivery_id=?', (delivery_id,))
@@ -231,7 +235,7 @@ class DeliveryService:
 
     def produce(self, run_id, *, remember=True, summary=''):
         if remember is not True: return None
-        with self.runs.lock, self.lock:
+        with self.runs.lock, self.scope_lock, self.lock:
             if run_id in self.runs._redacted_runs: return None
             run = self.runs.get(run_id)
             if run is None or run['state'] not in ('completed', 'failed') or not run.get('delivery_eligible') or run.get('delivery_revoked'): return None
@@ -351,7 +355,7 @@ class DeliveryService:
 
     def decide(self, canonical_task_id, ident, action, *, expected_revision, generation):
         if action not in ('accept', 'reject'): raise DeliveryError('invalid_delivery_decision', 400)
-        with self.runs.lock, self.lock:
+        with self.runs.lock, self.scope_lock, self.lock:
             value = self._row(ident)
             if value is None: raise DeliveryError('unknown_delivery', 404)
             self._version(value, expected_revision, generation)

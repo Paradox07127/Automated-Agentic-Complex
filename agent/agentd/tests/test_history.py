@@ -92,6 +92,23 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual(left, {"personal_jobs": {running, loose}, "personal_job_events": {running, loose},
                                 "personal_job_leases": {running}, "personal_job_runs": {running, loose}})
 
+    def test_clear_keeps_the_task_of_a_tasks_page_job_still_open_and_deletes_a_conversations_ended_one(self):
+        from character_agent.services.jobs import JobStore
+        from personal.memory import Memory
+        from sessions.tasks import TaskLedger
+        jobs, tasks = JobStore(Memory(self.db)), TaskLedger(self.db)
+        task_of = {}
+        for name, conversation, state in (("talked", self.history.conversations.active, "needs_review"),
+                                          ("review", None, "needs_review"), ("checked", None, "succeeded"),
+                                          ("asking", None, "waiting_user")):
+            job = jobs.submit(name, {}, conversation_id=conversation)
+            self.assertEqual(jobs.claim()["job_id"], job["job_id"])
+            task_of[name] = "character-" + job["run_id"]
+            tasks.create(task_of[name], "character", self.tmp.name, name, "workspace_write")
+            jobs.settle(job["job_id"], state, {})
+        self.history.clear()
+        self.assertEqual({name for name, task_id in task_of.items() if tasks.get(task_id)}, {"review", "checked", "asking"})
+
     def test_window_leaves_out_a_turn_with_nothing_heard(self):
         self.add("天气", "")
         self.add("部署", "部署好了")

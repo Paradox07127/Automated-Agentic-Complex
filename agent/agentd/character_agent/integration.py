@@ -217,7 +217,8 @@ class CharacterAgentController:
             emit=self._job_event, recover=self._recover_job) if plugins.on("personal_agent") and server.memory is not None else None
         from character_agent.services.deliveries import DeliveryService
         self.deliveries = DeliveryService(server.memory, self.store, server.tasks, self.jobs.store,
-            emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope) if self.jobs else None
+            emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope,
+            scope_lock=self.workspace.lock) if self.jobs else None
         if self.jobs:
             # The jobs a later shutdown stops are the ones stopped since this start.
             server.memory.set_setting('personal_agent_started_at', repr(self.jobs.store.clock()))
@@ -1827,7 +1828,9 @@ class CharacterAgentController:
             job = None
             if continuation.get('job_id'):
                 job = self.jobs.store.get(continuation['job_id'], private=True) if self.jobs else None
-                if job is None or job['conversation_id'] != root['conversation_id'] or \
+                # A job of no conversation runs under the run ledger's own conversation, as the runtime records it.
+                owner = None if job is None else self.store.conversation_id if job['conversation_id'] is None else job['conversation_id']
+                if job is None or owner != root['conversation_id'] or \
                         (job['payload'] or {}).get('character_id') != root['character_id']:
                     return 409, {'error': 'continuation_changed'}
             target = self.store.get(next_id)

@@ -179,6 +179,19 @@ class JobTests(unittest.TestCase):
         self.assertEqual(current['run_id'],second['run_id']);self.assertEqual(current['state'],'running')
         self.assertTrue(self.store.leased(first['job_id']))
 
+    def test_a_job_whose_request_was_taken_back_continues_only_with_new_words(self):
+        job = self.job(); self.store.claim()
+        self.store.settle(job['job_id'], 'interrupted', {'reason': 'memory_changed'})
+        # As a correction blanks the instructions of a job its taken-back turn dispatched.
+        self.db.execute("UPDATE personal_jobs SET payload=json_set(payload,'$.instruction','','$.user_request','') WHERE job_id=?",
+                        (job['job_id'],)); self.db.commit()
+        for text in ('', '  '):
+            with self.assertRaisesRegex(ValueError, 'job_not_resumable'):
+                self.store.resume(job['job_id'], text=text)
+        self.assertEqual(self.store.get(job['job_id'])['state'], 'interrupted')
+        self.assertEqual(self.store.resume(job['job_id'], text='按新的要求整理')['state'], 'queued')
+        self.assertIn('按新的要求整理', self.store.get(job['job_id'], private=True)['payload']['user_request'])
+
     def test_old_worker_completion_does_not_drop_new_attempt_cancel_handle(self):
         first_started,second_started=threading.Event(),threading.Event()
         first_release,second_release=threading.Event(),threading.Event()

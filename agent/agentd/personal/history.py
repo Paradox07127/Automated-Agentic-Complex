@@ -230,7 +230,10 @@ class History:
                 run_ids = [row[0] for row in self.db.execute(
                     "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE conversation_id IS NOT NULL"
                     f" UNION SELECT run_id FROM personal_job_runs WHERE conversation_id IS NOT NULL EXCEPT {live}")]
-                settled = f"target='character' AND task_id NOT IN (SELECT 'character-' || run_id FROM ({live}))"
+                # A tasks-page job outlives the chat, so its task stays while it waits on the user's answer or review.
+                open_jobs = ("SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN"
+                             " ('queued','running') OR conversation_id IS NULL AND state IN ('waiting_user','needs_review','succeeded'))")
+                settled = f"target='character' AND task_id NOT IN (SELECT 'character-' || run_id FROM ({open_jobs}))"
                 self.db.execute(f"DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE {settled})")
                 self.db.execute(f"DELETE FROM tasks WHERE {settled}")
                 forget_index(self.db, run_ids)
