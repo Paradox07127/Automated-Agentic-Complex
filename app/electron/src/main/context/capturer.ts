@@ -531,7 +531,7 @@ export class ContextCapturer {
     }
     // The image path never required the front window, so only a look_window text request takes its own branch.
     if (request.reason === 'look_window' && request.mode === 'text') return this.readWindowText(request);
-    if (!allowsRequest(this.policy, request.mode)) {
+    if (!allowsRequest(this.policy, request.mode, request.reason)) {
       log(`CAPTURE request_blocked id=${id} reason=local_policy`);
       if (request.mode === 'image') this.reportFailure(request, namedWindow(request.windowId), 'permission_denied');
       return;
@@ -615,7 +615,7 @@ export class ContextCapturer {
         this.reportFailure(request, window, captureFailure(shot.error.code));
         return;
       }
-      if (generation !== this.consent.generation || !this.policy.allowImages) return;
+      if (generation !== this.consent.generation || !allowsRequest(this.policy, 'image', request.reason)) return;
       const image = shot.result.image;
       const jpeg = image.format === 'jpeg' ? image.data : null;
       if (jpeg === null) {
@@ -632,7 +632,7 @@ export class ContextCapturer {
         return;
       }
       this.serially(async () => {
-        if (!this.policy.allowImages) return;
+        if (!allowsRequest(this.policy, 'image', request.reason)) return;
         const now = (await this.windowNow(request.windowId))?.window ?? null;
         if (captureTargetChange(window, now, this.ports.blacklist(), this.ports.ownPids()) !== null) return;
         if (this.pausedSince(request, window) || generation !== this.consent.generation) return;

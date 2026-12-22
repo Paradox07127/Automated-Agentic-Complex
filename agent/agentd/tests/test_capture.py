@@ -387,6 +387,21 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual(reasons, [("request", "judge"), ("upload", "judge")])
         self.assertNotIn(LONG.strip(), self.log.read_text(encoding="utf-8"))
 
+    def test_a_judged_image_needs_background_screenshots_and_a_look_needs_attached_ones(self):
+        self.rules.need_image = True
+        kinds = ("window_text", "screenshots", "background_screenshots")
+        for on, judged, looked in (("screenshots", 0, 202), ("background_screenshots", 1, 409)):
+            with self.subTest(on):
+                self.feed = Feed()
+                m = self.manager(FakeVision())
+                m.consent = lambda on=on: ({k: k == on for k in kinds}, 0)
+                m.text(text(CODE, LONG))
+                self.assertEqual(len(self.requests()), judged)
+                self.now += 60
+                self.assertEqual(m.refresh("image")["state"], "pending" if judged else "resource_limited")
+                self.now += 60
+                self.assertEqual(m.look()[0], looked)
+
     NOTES = {"window_id": 77, "app": "Notes", "bundle_id": "com.apple.Notes", "title": "清单"}
 
     def test_look_window_answered_with_another_windows_text_keeps_no_text(self):

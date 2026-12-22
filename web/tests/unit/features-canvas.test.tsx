@@ -41,6 +41,17 @@ describe('功能 canvas', () => {
     expect(panel.querySelector('[data-row="shot"][aria-disabled="true"], [data-row="shot"][data-disabled]')).not.toBeNull();
   });
 
+  it('lets 附带截图 be set from 电脑操作 while 屏幕识读 is off', async () => {
+    pluginsOn('light_ai', 'computer_use');
+    await mount('&item=plugins.computer_use');
+    const panel = await screen.findByRole('complementary');
+    const toggle = await within(panel).findByRole('switch', { name: '附带截图' });
+    expect(toggle.getAttribute('aria-disabled')).not.toBe('true');
+    const before = (await window.agenticComplex!.settings.read()).saved.shot;
+    await act(async () => void fireEvent.click(toggle));
+    expect((await window.agenticComplex!.settings.read()).saved.shot).toBe(!before);
+  });
+
   it('turns a locked feature on together with its prerequisite', async () => {
     pluginsOn('light_ai');
     await mount('&item=plugins.daily_brief');

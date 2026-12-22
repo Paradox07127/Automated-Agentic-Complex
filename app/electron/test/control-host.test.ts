@@ -61,11 +61,11 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(0));
 `;
 
-async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boolean; act: boolean }; blacklist?: BlacklistRules } = {}) {
+async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boolean; act: boolean; images: boolean }; blacklist?: BlacklistRules } = {}) {
   const support = mkdtempSync(join(tmpdir(), 'cc-'));
   const endpoint = controlEndpoint(support, 'mac', process.getuid?.() ?? 0);
   let clock = 1_763_539_200_000;
-  const state = { plugins: o.plugins ?? { read: true, act: true }, blacklist: o.blacklist ?? NO_RULES, panel: false };
+  const state = { plugins: o.plugins ?? { read: true, act: true, images: true }, blacklist: o.blacklist ?? NO_RULES, panel: false };
   const requests: [string, Record<string, unknown>][] = [];
   const logs: string[] = [];
   let lastConn = 0;
@@ -192,7 +192,7 @@ test('discovery reads the live switches without asking for permissions, window m
     const start = h.requests.length;
     const switches = async () => (await h.ask('desktop_status', { switches_only: true })).result;
     assert.deepEqual(await switches(), { enabled: true, reading: true });
-    h.state.plugins = { read: true, act: false };
+    h.state.plugins = { read: true, act: false, images: true };
     assert.deepEqual(await switches(), { enabled: false, reading: true });
     assert.equal(h.requests.slice(start).some(([name]) => name !== 'control.respond'), false);
     await h.observe();
@@ -231,7 +231,7 @@ test('with computer use on, observe and act go through at once: no grant is aske
 });
 
 test('screen reading alone: observe and verify go through, an act is refused as off and names where to turn it on', async () => {
-  const h = await setup({ plugins: { read: true, act: false } });
+  const h = await setup({ plugins: { read: true, act: false, images: true } });
   try {
     const id = await h.observe({ ...TARGET, include_text: true });
     assert.deepEqual((await h.ask('desktop_verify', { snapshot_id: id, element_id: 'e1', expected_value: 'hello' })).result,
@@ -245,7 +245,7 @@ test('screen reading alone: observe and verify go through, an act is refused as 
 });
 
 test('both off: nothing is read or done, the refusal names where to turn either on, and no panel or grant is offered', async () => {
-  const h = await setup({ plugins: { read: false, act: false } });
+  const h = await setup({ plugins: { read: false, act: false, images: true } });
   try {
     const r = await h.ask('desktop_observe', TARGET);
     assert.deepEqual(r.error, { code: 'disabled', message: '「屏幕识读」与「电脑操作」均未开启：请在「功能」页开启其中至少一项', retryable: false });
@@ -253,6 +253,24 @@ test('both off: nothing is read or done, the refusal names where to turn either 
     assert.equal((await h.ask('desktop_verify', { snapshot_id: 'o-t-1', element_id: 'e1' })).error?.code, 'disabled');
     assert.deepEqual([h.sent('apps.running'), h.sent('control.observe'), h.sent('permissions.request')], [[], [], []]);
     assert.ok(!h.phases.includes('waitingPermission'), h.phases.join());
+  } finally { h.cleanup(); }
+});
+
+test('with 附带截图 off an observe that asks for the image gives the controls alone and says why, turned off during the read too', async () => {
+  const off = { read: true, act: true, images: false };
+  const h = await setup({ plugins: off });
+  try {
+    const r = await h.ask('desktop_observe', { ...TARGET, include_text: true, include_image: true });
+    assert.equal(h.sent('control.observe')[0][1].include_image, false);
+    assert.equal(r.result?.tree, 'e0 window notes.txt\n\te1 text field To = write to [已遮蔽:邮箱]');
+    assert.deepEqual([r.result?.image, r.result?.image_withheld], [undefined, 'screenshots_off']);
+    assert.equal('image_withheld' in (await h.ask('desktop_observe', TARGET)).result!, false);
+    assert.deepEqual(h.states.at(-1), { granted: ['observation', 'text', 'control'], active: false });
+    h.state.plugins = { ...off, images: true };
+    const observe = h.helper['control.observe'] as (p: Record<string, unknown>) => FakeAnswer;
+    h.helper['control.observe'] = (p) => { h.state.plugins = off; return observe(p); };
+    const raced = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+    assert.deepEqual([raced.result?.image, raced.result?.image_withheld], [undefined, 'screenshots_off']);
   } finally { h.cleanup(); }
 });
 
@@ -518,7 +536,7 @@ test('computer use turned off while a typed act waits for the user\'s typing: no
   try {
     const id = await h.observe();
     h.host.event('input.activity', { kind: 'key', own: true });
-    h.hooks.onSleep = () => { h.state.plugins = { read: true, act: false }; };
+    h.hooks.onSleep = () => { h.state.plugins = { read: true, act: false, images: true }; };
     const r = await h.ask('desktop_act', { snapshot_id: id, action: 'insert_text', text: 'bread' });
     assert.equal(h.sent('control.act').length, 0);
     const off = await h.ask('desktop_act', { snapshot_id: await h.observe(), action: 'insert_text', text: 'bread' });
@@ -856,13 +874,13 @@ test('without the input monitor nothing is acted on; once input.watch works, an 
 });
 
 test('a look whose input watch stopped before the act is not acted on, though the watch is on again', async () => {
-  const h = await setup({ plugins: { read: true, act: false } });
+  const h = await setup({ plugins: { read: true, act: false, images: true } });
   try {
     await h.observe({ ...TARGET, watch_input: true }, { session_id: 'guide' });
     const id = await h.observe();
     assert.deepEqual((await h.ask('desktop_release', {}, { session_id: 'guide' })).result, { released: true });
     assert.deepEqual(h.sent('input.watch').map(([, p]) => p), [{ enabled: true }, { enabled: false }]);
-    h.state.plugins = { read: true, act: true };
+    h.state.plugins = { read: true, act: true, images: true };
     assert.equal((await h.ask('desktop_act', { snapshot_id: id, ...PRESS })).error?.code, 'stale_snapshot');
     assert.deepEqual(h.sent('control.act'), []);
   } finally { h.cleanup(); }
@@ -1125,7 +1143,7 @@ test('failed control.listen does not overwrite or unlink another running instanc
   const host = new ControlHost({
     helper: { request: async (op) => (op === 'control.listen' ? err('already_running') : ok({})) },
     endpoint,
-    enabled: () => ({ read: true, act: true }),
+    enabled: () => ({ read: true, act: true, images: true }),
     blacklist: () => NO_RULES,
     ownPids: () => [OWN],
     panelFocused: () => false,

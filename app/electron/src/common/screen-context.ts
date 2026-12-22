@@ -19,15 +19,17 @@ const blank = (s: string) => s.trim() === '';
 
 type ScreenContextLevel = 'status' | 'focused' | 'window';
 
-/** Separate consent for text and pixels. A narrower AX policy never silently expands to OCR. Local OCR keeps only text and
+/** Separate consent for text and pixels, and for the pixels she was asked to look at (`allowImages`) and those taken in
+ *  the background (`allowBackgroundImages`). A narrower AX policy never silently expands to OCR. Local OCR keeps only text and
  *  its image never leaves the machine, so it needs the text consent, not the image one. */
-export interface ContextPolicy { allowText: boolean; allowImages: boolean; level: ScreenContextLevel; redact: boolean }
+export interface ContextPolicy { allowText: boolean; allowImages: boolean; allowBackgroundImages: boolean; level: ScreenContextLevel; redact: boolean }
 
-/** config.json's `share_window_text`, `share_screenshots`, `screen_context_level` (unknown is `focused`), `redact_sensitive`. */
+/** config.json's `share_window_text`, `share_screenshots`, `share_background_screenshots`, `screen_context_level` (unknown is `focused`), `redact_sensitive`. */
 export function contextPolicy(s: Record<string, unknown>): ContextPolicy {
   const level = s.screen_context_level;
   return {
     allowText: s.share_window_text === true, allowImages: s.share_screenshots === true,
+    allowBackgroundImages: s.share_background_screenshots === true,
     level: level === 'status' || level === 'window' ? level : 'focused',
     redact: typeof s.redact_sensitive === 'boolean' ? s.redact_sensitive : true,
   };
@@ -41,11 +43,12 @@ export function allowsOCR(p: ContextPolicy): p is ContextPolicy & { level: 'focu
   return p.allowText && p.level !== 'status';
 }
 
-/** A feed request's `mode`: `text`, `ocr` or `image`; anything else is refused. */
-export function allowsRequest(p: ContextPolicy, mode: string): boolean {
+/** A feed request's `mode`: `text`, `ocr` or `image`; anything else is refused. An image's `reason` says whether the user
+ *  asked for it. */
+export function allowsRequest(p: ContextPolicy, mode: string, reason = ''): boolean {
   switch (mode) {
     case 'text': case 'ocr': return allowsOCR(p);
-    case 'image': return p.allowImages;
+    case 'image': return reason === 'look' || reason === 'look_window' ? p.allowImages : p.allowBackgroundImages;
     default: return false;
   }
 }
@@ -62,7 +65,8 @@ export class ContextConsent {
   /** False when `next` is the policy already in force. */
   configure(next: ContextPolicy): boolean {
     const p = this.policy;
-    if (p.allowText === next.allowText && p.allowImages === next.allowImages && p.level === next.level && p.redact === next.redact) return false;
+    if (p.allowText === next.allowText && p.allowImages === next.allowImages
+      && p.allowBackgroundImages === next.allowBackgroundImages && p.level === next.level && p.redact === next.redact) return false;
     this.policy = next;
     this.generation += 1;
     return true;
@@ -79,6 +83,7 @@ export function revokedKinds(old: ContextPolicy, next: ContextPolicy): string[] 
   const out: string[] = [];
   if (allowsOCR(old) && (!allowsOCR(next) || (old.level === 'window' && next.level !== 'window'))) out.push('window_text');
   if (old.allowImages && !next.allowImages) out.push('screenshots');
+  if (old.allowBackgroundImages && !next.allowBackgroundImages) out.push('background_screenshots');
   return out;
 }
 

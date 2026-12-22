@@ -11,7 +11,7 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 让她在应用窗口里替你点击、输入和滚动。开关在[功能 › 电脑操作](app:features/plugins.computer_use)，默认关着。
 
 > [!WARNING]
-> 打开这个开关就算同意。之后你在对话里让她操作时，她会直接读窗口、截图、点击和输入，不会逐个窗口或逐次问你。不想让她碰的应用，先加进[排除名单](../privacy/filters.md)。
+> 打开这个开关就算同意。之后你在对话里让她操作时，她会直接读窗口、点击和输入，不会逐个窗口或逐次问你。不想让她碰的应用，先加进[排除名单](../privacy/filters.md)。
 
 **怎么停下**：点「电脑操作进行中」横幅上的「停止」，这次操作就作废。你自己动键盘或鼠标，她也会停下当前动作。
 
@@ -25,6 +25,8 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 | --- | --- |
 | 辅助功能 | 读窗口里的控件和文字，替你点击和输入 |
 | 屏幕录制 | 截下目标窗口的画面 |
+
+要让她看画面，再打开[附带截图](app:features/shot)。它和屏幕识读共用一个开关，关着时她只读按钮和文字。
 
 ## 让她做一件事
 
@@ -40,7 +42,7 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 
 ## 她怎么做
 
-1. 读一遍窗口里的按钮和文字，不够时才截图。
+1. 读一遍窗口里的按钮和文字，不够时才截图（要开着「附带截图」）。
 2. 做一个动作。
 3. 重新读窗口，看结果对不对，再决定下一步。
 
@@ -81,7 +83,7 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 > [!WARNING]
 > 窗口里的文字和截图会发给你正在用的模型。文字里的密钥、邮箱和电话会遮住，**截图不会**。操作前先收起不想让模型看到的内容。
 
-每一步都要问一次模型，截图又比文字贵，所以比聊天花得多。只能读文字的模型也能用，但遇到没有按钮信息、只有一张图的界面会停下来。
+每一步都要问一次模型，截图又比文字贵，所以比聊天花得多。只能读文字的模型也能用，但遇到没有按钮信息、只有一张图的界面会停下来。「附带截图」关着时也一样，她会告诉你要打开哪个开关。
 
 ## 常见问题
 

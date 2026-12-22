@@ -318,7 +318,7 @@ class ConsentPolicyTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'config.json';path.write_text(json.dumps(dict.fromkeys(
                 ('share_window_text','share_page_text','share_screenshots'),True)), encoding='utf-8')
-            policy=ConsentPolicy(lambda:path,lambda:dict.fromkeys(('window_text','page_text','screenshots','typed_text','agent_sessions'),False))
+            policy=ConsentPolicy(lambda:path,lambda:dict.fromkeys(('window_text','page_text','screenshots','background_screenshots','typed_text','agent_sessions'),False))
             self.assertFalse(any(policy.snapshot()[0].values()))
 
     def test_typed_text_needs_the_startup_capability_and_a_true_saved_switch(self):
@@ -329,7 +329,7 @@ class ConsentPolicyTest(unittest.TestCase):
                                               ({'share_typed_text':True},False,False)):
                 with self.subTest(saved=saved,capability=capability):
                     path.write_text(json.dumps(saved), encoding='utf-8')
-                    capabilities={'window_text':False,'page_text':False,'screenshots':False,'typed_text':capability,
+                    capabilities={'window_text':False,'page_text':False,'screenshots':False,'background_screenshots':False,'typed_text':capability,
                                   'agent_sessions':False}
                     self.assertIs(saved_consent(path,capabilities)[0]['typed_text'],expected)
 

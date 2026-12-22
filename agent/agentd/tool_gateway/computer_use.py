@@ -294,6 +294,10 @@ def snapshot_elements(elements):
     return table
 
 
+SCREENSHOTS_OFF = ("image none: the user has 「附带截图」 off, so only the controls can be read. When the step needs the picture, or the "
+                   "tree lists no control for it, tell the user to turn on 「附带截图」 under 功能 › 屏幕识读 or 电脑操作.")
+
+
 def observation_text(result):
     """The model's view of one observation: a header line, the tree, then the selected text; no places, no element table.
     An act's first says its effect, and whether the user's own input came in (user_acted)."""
@@ -305,6 +309,8 @@ def observation_text(result):
     lines = [f"effect {result['effect']}"] if "effect" in result else []
     if result.get("user_acted"):
         lines.append("user_acted yes: " + USER_ACTED)
+    if result.get("image_withheld"):
+        lines.append(SCREENSHOTS_OFF)
     lines += [header, result.get("tree") or ""]
     if result.get("selected_text"):
         lines.append("selected text: " + json.dumps(result["selected_text"], ensure_ascii=False))

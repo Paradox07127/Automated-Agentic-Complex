@@ -22,7 +22,7 @@ function only(...ids: PluginId[]) {
 }
 
 /** The readings and the role kernel the flow reads; a test turns on what it needs. */
-const BASE = { kernel: 'codex', wintext: false, web: false, typing: false, shot: false, agent_sessions: false, grain: 'focused', mask: true, voiceProvider: 'gsv_cpp' };
+const BASE = { kernel: 'codex', wintext: false, web: false, typing: false, shot: false, bgshot: false, agent_sessions: false, grain: 'focused', mask: true, voiceProvider: 'gsv_cpp' };
 
 const set = (vals: Record<string, unknown>) => (native = { ...native, saved: { ...native.saved, ...vals } as Native['saved'] });
 
@@ -69,6 +69,18 @@ describe('隐私与数据 › 外部数据流向', () => {
     expect(sent(plate).sort()).toEqual(['截图：送到模型服务，前往设置', '网页正文：送到模型服务，前往设置']);
     expect(node(plate, /^发送前脱敏/).getAttribute('aria-label')).toBe('发送前脱敏敏感信息：开启，前往设置');
     expect(node(plate, /^窗口标题和文字/).dataset.on).toBe('false');
+  });
+
+  it('with 附带截图 on, 电脑操作 alone sends screenshots, and 屏幕感知 alone sends them only with 后台截图 on', () => {
+    only('computer_use');
+    set({ shot: true });
+    expect(sent(flow().plate)).toEqual(['截图：送到模型服务，前往设置']);
+    cleanup();
+    only('screen_awareness');
+    expect(sent(flow().plate)).toEqual([]);
+    cleanup();
+    set({ shot: false, bgshot: true });
+    expect(sent(flow().plate)).toEqual(['后台截图：送到模型服务，前往设置']);
   });
 
   it('names an outside voice provider as the speech service, and the built-in engine as staying on this computer', () => {

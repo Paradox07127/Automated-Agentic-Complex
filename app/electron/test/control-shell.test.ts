@@ -42,10 +42,10 @@ function setup(o: { argv?: string[]; config?: string } = {}) {
     supportDir: dir, configPath, blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
     saved: (path) => {
       loads += 1;
-      const v = JSON.parse(readFileSync(path, 'utf8')) as { plugins?: { computer_use?: unknown; screen_reading?: unknown } };
+      const v = JSON.parse(readFileSync(path, 'utf8')) as { plugins?: { computer_use?: unknown; screen_reading?: unknown }; share_screenshots?: boolean };
       const on = v.plugins?.computer_use, reading = v.plugins?.screen_reading ?? false;
       if (typeof on !== 'boolean' || typeof reading !== 'boolean') throw new Error('does not load');
-      return { plugins: { ...DEFAULT_PLUGINS, computer_use: on, screen_reading: reading } };
+      return { plugins: { ...DEFAULT_PLUGINS, computer_use: on, screen_reading: reading }, shareScreenshots: v.share_screenshots === true };
     },
     ownPids: () => [process.pid], panelFocused: () => false,
     log: (line) => logs.push(line),

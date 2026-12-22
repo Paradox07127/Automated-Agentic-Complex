@@ -88,6 +88,7 @@
   {"key": "share_actions", "kind": "toggle", "default": false, "restart": "none"},
   {"key": "share_agent_sessions", "kind": "toggle", "default": false, "restart": "none"},
   {"key": "share_screenshots", "kind": "toggle", "default": false, "restart": "none"},
+  {"key": "share_background_screenshots", "kind": "toggle", "default": false, "restart": "none"},
   {"key": "sense_input_counts", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "redact_sensitive", "kind": "toggle", "default": true, "restart": "none"},
   {"key": "system_notifications", "kind": "toggle", "default": true, "restart": "none"},

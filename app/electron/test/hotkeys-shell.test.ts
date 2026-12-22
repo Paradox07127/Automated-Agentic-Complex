@@ -199,7 +199,7 @@ test('hotkey_look that reads nothing says why on the desktop and asks her nothin
     [{ secure: true }, '屏幕识读未完成：当前处于安全输入状态'],
     [{ front: { pid: 5, name: 'Finder', app_id: 'com.apple.finder', window: null } }, '屏幕识读未完成：未检测到有效前台窗口'],
     [{ blacklist: { mode: 'deny', bundle_ids: ['com.apple.TextEdit'] } }, '屏幕识读未完成：前台窗口位于排除名单内'],
-    [{ accessibility: 'denied' }, '屏幕识读未完成：请授予「辅助功能」权限，或开启「屏幕识读时附带截图」'],
+    [{ accessibility: 'denied' }, '屏幕识读未完成：请授予「辅助功能」权限，或开启「附带截图」'],
     [{ front: inFront(CHROME), windows: [CHROME] }, '屏幕识读未完成：无法确认该浏览器窗口是否为无痕模式'],
   ];
   for (const [o, why] of cases) {

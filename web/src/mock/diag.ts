@@ -112,6 +112,7 @@ export const CAPABILITIES: WireCapabilities = {
     share_window_text: { state: 'configured', reason: null },
     share_page_text: { state: 'unavailable', reason: 'off' },
     share_screenshots: { state: 'unavailable', reason: 'off' },
+    share_background_screenshots: { state: 'unavailable', reason: 'off' },
     share_typed_text: { state: 'unavailable', reason: 'off' },
     share_agent_sessions: { state: 'configured', reason: null },
   },

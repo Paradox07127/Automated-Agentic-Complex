@@ -532,7 +532,8 @@
     "outbound": [
       "wintext",
       "web",
-      "typing"
+      "typing",
+      "bgshot"
     ],
     "agentd": {
       "routes": [
@@ -568,6 +569,7 @@
         "perm.web",
         "perm.typing",
         "perm.actions",
+        "perm.bgshot",
         "privacy.exclude",
         "privacy.delrecent",
         "privacy.delact"

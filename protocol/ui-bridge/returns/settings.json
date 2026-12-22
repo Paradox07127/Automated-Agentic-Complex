@@ -76,6 +76,7 @@
         "actions": false,
         "agent_sessions": true,
         "shot": false,
+        "bgshot": false,
         "keys": false,
         "mask": false,
         "login": false,

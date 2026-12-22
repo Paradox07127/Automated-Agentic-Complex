@@ -11,13 +11,13 @@ import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
 export const PERMISSIONS: readonly ControlPermission[] = ['observation', 'text', 'image', 'control'];
 
-/** What config.json's plug-ins allow now: `read` (observe, read values, images) while screen_reading or computer_use is on,
- *  `act` while computer_use is on. Turning a plug-in on is the user's consent; no window is asked for again. */
-export interface ControlEnabled { read: boolean; act: boolean }
+/** What config.json allows now: `read` (observe, read values) while screen_reading or computer_use is on, `act` while
+ *  computer_use is on, `images` (a window's picture beside its controls) while share_screenshots is on. Turning a plug-in on is the user's consent; no window is asked for again. */
+export interface ControlEnabled { read: boolean; act: boolean; images: boolean }
 
 /** The scopes `computerUse.state` reports as given. */
 const allowedScopes = (on: ControlEnabled): ControlPermission[] =>
-  PERMISSIONS.filter((p) => (p === 'control' ? on.act : on.read));
+  PERMISSIONS.filter((p) => (p === 'control' ? on.act : on.read && (p !== 'image' || on.images)));
 
 /** One exact window of one process generation, with its geometry. */
 export interface ControlTarget { bundleId: string; pid: number; windowId: number; launchedAt: number; frame: Rect }

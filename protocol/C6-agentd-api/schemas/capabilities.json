@@ -195,6 +195,25 @@
           ],
           "additionalProperties": false
         },
+        "share_background_screenshots": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string"
+            },
+            "reason": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
         "share_typed_text": {
           "type": "object",
           "properties": {
@@ -242,6 +261,7 @@
         "share_window_text",
         "share_page_text",
         "share_screenshots",
+        "share_background_screenshots",
         "share_typed_text",
         "share_agent_sessions"
       ],
@@ -309,6 +329,10 @@
           "reason": "off"
         },
         "share_screenshots": {
+          "state": "unavailable",
+          "reason": "off"
+        },
+        "share_background_screenshots": {
           "state": "unavailable",
           "reason": "off"
         },

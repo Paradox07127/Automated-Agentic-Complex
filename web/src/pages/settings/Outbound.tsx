@@ -78,7 +78,7 @@ function useSources(): Source[] {
   const windowText = typeof grain === 'string' ? grain !== 'status' : null;
   // A setting's data is collected only while the plug-in owning its row runs.
   const read = (k: Kind, id: string, permitted: boolean | null = true) => allowed(sending(k, plugins), rowShown(id, plugins, true), on(id), permitted);
-  const label = (k: 'chat' | 'wintext' | 'web' | 'typing' | 'shot' | 'agentSessions' | 'tts' | 'motion' | 'mocap') => i18next.t(`settings:outbound.${k}`);
+  const label = (k: 'chat' | 'wintext' | 'web' | 'typing' | 'shot' | 'bgshot' | 'agentSessions' | 'tts' | 'motion' | 'mocap') => i18next.t(`settings:outbound.${k}`);
   const used = diag.screenshots;
   return [
     // AI 对话's switch runs light_ai, or harness_bridge under an outside kernel: your words always go to the role kernel then.
@@ -88,6 +88,7 @@ function useSources(): Source[] {
     { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },
     { kind: 'typing', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
     { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: read('shot', 'shot', shot ? shot === 'granted' : null) },
+    { kind: 'bgshot', label: label('bgshot'), row: 'bgshot', on: read('bgshot', 'bgshot', shot ? shot === 'granted' : null) },
     { kind: 'agent_sessions', label: label('agentSessions'), row: 'plugins.coding_sessions', on: read('agent_sessions', 'agent_sessions') },
     { kind: 'tts', label: label('tts'), row: 'plugins.voice', on: sending('tts', plugins) },
     ...(['motion', 'mocap'] as const).filter((k) => sending(k, plugins)).map((k) => ({ kind: k, label: label(k), row: k === 'motion' ? 'plugins.motion_generation' : 'plugins.motion_capture', on: true })),

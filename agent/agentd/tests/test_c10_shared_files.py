@@ -33,9 +33,9 @@ class BlacklistMatchTest(unittest.TestCase):
 class PrivacyReaderTest(unittest.TestCase):
     def test_reads_the_example(self):
         path = EXAMPLES / "privacy-config.json"
-        capabilities = dict.fromkeys(("window_text", "page_text", "screenshots", "typed_text", "agent_sessions"), True)
+        capabilities = dict.fromkeys(("window_text", "page_text", "screenshots", "background_screenshots", "typed_text", "agent_sessions"), True)
         self.assertEqual(saved_consent(path, capabilities),
-                         ({"window_text": True, "page_text": True, "screenshots": False, "typed_text": False,
+                         ({"window_text": True, "page_text": True, "screenshots": False, "background_screenshots": False, "typed_text": False,
                            "agent_sessions": False}, "window"))
         self.assertIs(saved_switch(path, "share_page_text"), True)
 

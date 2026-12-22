@@ -117,7 +117,7 @@ class ObservationTests(unittest.TestCase):
 
     def test_image_must_be_read_and_never_journaled_as_base64(self):
         self.ready();png=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(2560).to_bytes(4,'big')+(1440).to_bytes(4,'big')+b'fake-test-pixels'
-        ident=self.o.ingest_image(7,'request-one',png,{'app':'Canvas'})
+        ident=self.o.ingest_image(7,'request-one',png,{'app':'Canvas'},consent='screenshots')
         result=self.finding(ident);ev=[{'observation_id':ident,'image':True}]
         for section in ('observed_facts','work_events','task_updates'):result[section][0]['evidence']=ev
         with self.assertRaisesRegex(ValueError,'observation_image_not_read'):self.o.validate(result)
@@ -252,6 +252,16 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(worklog._frames(self.o,since),[])
         self.assertEqual(self.hooks(3,time.time()),[None]*3)
 
+    def test_a_background_screenshot_is_kept_only_while_background_screenshots_is_on(self):
+        self.ready();png=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(640).to_bytes(4,'big')+(480).to_bytes(4,'big')+b'fake-test-pixels'
+        ingest=lambda:self.o.ingest_image(7,'request-one',png,{'app':'Canvas'},consent='background_screenshots')
+        self.assertIsNone(ingest(),'attached screenshots alone keep none')
+        self.server.share_background_screenshots=True;self.server.sync_privacy()
+        ident=ingest()
+        self.assertIsNotNone(self.o.get(ident))
+        self.server.share_background_screenshots=False;self.server.sync_privacy()
+        self.assertIsNone(self.o.get(ident))
+
     def test_agent_sessions_keeps_tools_without_typed_text_but_not_human_prompts(self):
         self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
         self.server.share_agent_sessions=True;self.server.share_typed_text=False;self.server.sync_privacy()
@@ -362,7 +372,7 @@ class ObservationTests(unittest.TestCase):
     def test_retention_drops_the_screenshot_then_the_text_and_metadata_then_the_frame(self):
         self.ready();now=time.time();self.o.clock=lambda:now
         png=b'\x89PNG\r\n\x1a\n'+b'\x00\x00\x00\rIHDR'+(640).to_bytes(4,'big')+(480).to_bytes(4,'big')+b'fake-test-pixels'
-        image=self.o.ingest_image(7,'request-one',png,{'app':'Canvas','bundle_id':'fixture.canvas','title':'Private board'})
+        image=self.o.ingest_image(7,'request-one',png,{'app':'Canvas','bundle_id':'fixture.canvas','title':'Private board'},consent='screenshots')
         nodes=[{'id':n,'role':'AXStaticText','value':'row '+str(n)} for n in range(3)]
         body='Compile failed: private body'
         text=self.source(body,nodes=nodes,title='Private title')

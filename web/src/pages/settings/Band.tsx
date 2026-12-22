@@ -40,10 +40,11 @@ const TONE: Record<FeatureStateId, VisualStateKey> = {
 };
 
 /** The outbound kinds a finer switch narrows: left out while it is off. */
-const NARROWED: ReadonlySet<string> = new Set(['wintext', 'web', 'typing', 'shot', 'agent_sessions']);
+const NARROWED: ReadonlySet<string> = new Set(['wintext', 'web', 'typing', 'shot', 'bgshot', 'agent_sessions']);
 /** Outbound kinds the 外发总览 already names. */
 const OUTBOUND_LABEL: Readonly<Record<string, () => string>> = {
   shot: () => i18next.t('settings:outbound.shot'),
+  bgshot: () => i18next.t('settings:outbound.bgshot'),
   wintext: () => i18next.t('settings:outbound.wintext'),
   web: () => i18next.t('settings:outbound.web'),
   typing: () => i18next.t('settings:outbound.typing'),

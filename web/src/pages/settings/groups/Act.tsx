@@ -62,7 +62,9 @@ export function ActGroup() {
         <Band plugin="personal_agent" fold={labelOf('scope')}>
           {rows('personal_agent')}
         </Band>
-        <Band plugin="computer_use" />
+        <Band plugin="computer_use" fold={labelOf('shot')}>
+          {rows('computer_use')}
+        </Band>
         {shown(pluginKey('screen_live')) && <Band plugin="screen_live">{rows('screen_live')}</Band>}
         <Band plugin="external_access" />
         <Band plugin="card_game" />

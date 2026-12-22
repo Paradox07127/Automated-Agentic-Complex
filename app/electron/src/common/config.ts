@@ -192,6 +192,7 @@ export interface Config {
   /** `plugins`, each id it leaves out at the registry's default. */
   plugins: Plugins;
   shareActions: boolean;
+  shareScreenshots: boolean;
   /** agentd's `--voice-provider`, the TTS engine every character speaks through. */
   voiceProvider: VoiceProvider;
   /** The base model the built-in engine runs every voice on: v5turbo (4 steps) or v5dev (32 steps). */
@@ -347,6 +348,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
   const pluginsOn = optional(o, 'plugins', plugins, warnings) ?? DEFAULT_PLUGINS;
   const defaults = current({}, null, ctx.platform).values;
   const shareActions = optional(o, 'share_actions', bool, warnings) ?? defaults.share_actions as boolean;
+  const shareScreenshots = optional(o, 'share_screenshots', bool, warnings) ?? defaults.share_screenshots as boolean;
   const voiceProviderOn = optional(o, 'voice_provider', voiceProvider, warnings) ?? defaults.voice_provider as VoiceProvider;
   const gsvVariantOn = optional(o, 'gsv_variant', gsvVariant, warnings) ?? defaults.gsv_variant as GsvVariant;
   const agentdStateDir = optional(o, 'agentd_state_dir', str, warnings) ?? ctx.agentdStateDir;
@@ -358,7 +360,7 @@ export function parseConfig(text: string, ctx: ConfigContext): Config {
     ...(damagedCharacters !== undefined && { damagedCharacters }),
     ...(damagedStartup !== undefined && { damagedStartup }),
     breezeServer, missingComponents, characterLibraryMissing, agentdPort, supportDir, plugins: pluginsOn,
-    shareActions, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
+    shareActions, shareScreenshots, voiceProvider: voiceProviderOn, gsvVariant: gsvVariantOn, agentdStateDir, services: servicesOn, devResources, componentsIndex, warnings,
   };
 }
 

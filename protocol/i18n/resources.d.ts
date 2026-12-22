@@ -167,8 +167,8 @@ export interface Resources {
         "blacklisted": "前台窗口位于排除名单内",
         "incognito": "前台为无痕浏览器窗口",
         "browser_unknown": "无法确认该浏览器窗口是否为无痕模式",
-        "browser": "浏览器窗口须开启「屏幕识读时附带截图」",
-        "ax_permission": "请授予「辅助功能」权限，或开启「屏幕识读时附带截图」",
+        "browser": "浏览器窗口须开启「附带截图」",
+        "ax_permission": "请授予「辅助功能」权限，或开启「附带截图」",
         "paused": "屏幕观察已暂停"
       }
     },
@@ -1724,7 +1724,7 @@ export interface Resources {
       "offline": "{{what}}：后台服务未运行",
       "withReason": "{{what}}：{{reason}}",
       "noResponse": "后台服务未响应",
-      "lookOff": "请在「功能 › 屏幕识读」中开启「屏幕识读时附带截图」"
+      "lookOff": "请在「功能 › 屏幕识读」中开启「附带截图」"
     },
     "composer": {
       "noAttach": "{{reason}}，无法附带文件",
@@ -6027,7 +6027,7 @@ export interface Resources {
       },
       "shot": {
         "name": "屏幕截图",
-        "src": "屏幕识读附带的截图数量"
+        "src": "已发送的截图数量"
       },
       "mask": {
         "name": "发送前脱敏",
@@ -6052,7 +6052,7 @@ export interface Resources {
     },
     "switch": {
       "read": "窗口文字与网页正文",
-      "shot": "屏幕识读附带截图",
+      "shot": "截图",
       "code": "智能体会话",
       "voice": "角色语音输出"
     },
@@ -7615,6 +7615,7 @@ export interface Resources {
     },
     "outbound": {
       "shot": "截图",
+      "bgshot": "后台截图",
       "wintext": "窗口标题和文字",
       "web": "网页正文",
       "typing": "输入中的文字",
@@ -7850,7 +7851,8 @@ export interface Resources {
       "typing": "键盘 打字 输入",
       "actions": "时间线 操作 点击 窗口",
       "keys": "键盘 鼠标 键鼠计数",
-      "shot": "截图 识读 额度",
+      "shot": "截图 识读 电脑操作 额度",
+      "bgshot": "截图 后台 感知 额度",
       "hooks": "hook 审批 权限 安装 卸载",
       "brief_weekly": "简报 周报",
       "briefHour": "简报 日报 周报 时间",
@@ -8090,7 +8092,7 @@ export interface Resources {
       },
       "screen_reading": {
         "desc": "按快捷键或悬停键「让{{ta}}看屏幕」，{{ta}}读一次前台窗口并回答；也可读取选中文本或剪贴板。",
-        "tip": "仅在按快捷键、点按钮或按住说话时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读调用一次对话模型。macOS 上读取文字和按钮需要辅助功能权限。开启「屏幕识读时附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
+        "tip": "仅在按快捷键、点按钮或按住说话时读取前台窗口、选中文本或剪贴板，日常不持续采集。每次识读调用一次对话模型。macOS 上读取文字和按钮需要辅助功能权限。开启「附带截图」后，读不到文字的窗口改用截图：需要屏幕录制权限，每次消耗 1 张每日截图配额。修改后须重启后台服务生效。"
       },
       "coding_sessions": {
         "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。",
@@ -8102,7 +8104,7 @@ export interface Resources {
       },
       "computer_use": {
         "desc": "在对话或实时协作中发出指令，让{{ta}}在您授权的窗口内代为点击与输入。",
-        "tip": "电脑操作需要辅助功能与屏幕录制权限。普通对话可能向电脑模型发送目标窗口截图。实时桌面协作使用协作专用密钥，在本机核对控件与选区。应用设置后生效。"
+        "tip": "电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会向对话模型发送目标窗口截图；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。应用设置后生效。"
       },
       "personal_agent": {
         "desc": "可在对话中委托或在「任务」页新建任务，让{{ta}}在后台执行长任务或按定时计划自动运行。",
@@ -9129,17 +9131,20 @@ export interface Resources {
       "unreadTitle": "{{label}}：尚未读取后台设置",
       "unread": "未读取",
       "agentdOffRo": "后台服务未运行，此项暂为只读",
-      "awarenessFold": "窗口文本、网页正文、输入文本、操作时间线",
+      "awarenessFold": "窗口文本、网页正文、输入文本、操作时间线、后台截图",
       "wintextDesc": "读取前台窗口中可见的文本内容",
       "grain": {
-        "info": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 识读（须同时开启「{{shot}}」）。"
+        "info": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 在本机识读。"
       },
       "webDesc": "读取前台浏览器网页的正文并生成摘要",
       "webInfo": "关闭时将同步删除已收集的网页摘要及衍生记忆",
       "typingDesc": "关闭时仅统计发送时间与字数",
       "actionsDesc": "按 10 分钟分片记录工作活动轨迹",
-      "shotUsed": "今日已发送 {{used}} / {{limit}} 张，超出每日上限后仅发送文字",
-      "shotDesc": "超出每日上限后仅发送文字",
+      "shotDesc": "屏幕识读、对话和电脑操作读取窗口时附上截图",
+      "shotInfo": "仅在使用屏幕识读、在对话中让{{ta}}看窗口或操作电脑时截取该窗口。关闭时仅读取文字和按钮，没有可读内容的窗口无法识读或操作。屏幕识读的截图计入每日上限，超出后仅发送文字。",
+      "bgshotDesc": "窗口文字过少时，在后台自动截取前台窗口",
+      "bgshotInfo": "窗口文字过少时，自动截取前台窗口并发送至对话模型识别，并计入模型用量和每日截图上限。截图在本机保留 2 小时。关闭时将同步删除由后台截图生成的摘要及衍生记忆。",
+      "shotsUsed": "今日已发送 {{used}} / {{limit}} 张。",
       "sessionsFold": "Claude Code 桌面审批",
       "briefFold": "每周简报、简报时间",
       "briefWeekly": "每周 {{time}} 后生成上一周的简报",
@@ -9529,7 +9534,8 @@ export interface Resources {
       "share_typed_text": "允许读取当前输入文本",
       "share_actions": "记录操作时间线",
       "share_agent_sessions": "智能体会话",
-      "share_screenshots": "屏幕识读时附带截图",
+      "share_screenshots": "附带截图",
+      "share_background_screenshots": "后台截图",
       "sense_input_counts": "记录键鼠交互频次",
       "redact_sensitive": "发送前脱敏敏感信息",
       "system_notifications": "使用系统通知",

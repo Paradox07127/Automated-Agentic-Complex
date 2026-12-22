@@ -166,8 +166,8 @@
       "blacklisted": "The front window is on the exclusion list",
       "incognito": "The front window is a private browser window",
       "browser_unknown": "Couldn’t tell whether this browser window is private",
-      "browser": "A browser window needs “Attach Screenshots to Read My Screen” on",
-      "ax_permission": "Allow Accessibility, or turn on “Attach Screenshots to Read My Screen”",
+      "browser": "A browser window needs “Attach Screenshots” on",
+      "ax_permission": "Allow Accessibility, or turn on “Attach Screenshots”",
       "paused": "Screen watching is paused"
     }
   },

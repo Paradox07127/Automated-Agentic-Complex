@@ -4,7 +4,7 @@ import { statSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { controlEndpoint } from '../../common/agentd.ts';
 import type { ComputerUseActivity, ControlEnabled } from '../../common/computer-control.ts';
-import type { Plugins } from '../../common/plugins.ts';
+import type { Config } from '../../common/config.ts';
 import type { BlacklistFile } from '../attention/blacklist.ts';
 import { shellPlatform } from '../platform/index.ts';
 import { ControlHost, type ControlPorts } from './host.ts';
@@ -20,7 +20,7 @@ export interface ShellControlOptions {
   supportDir: string;
   configPath: string;
   /** config.json at `path` as validated now (loadConfig); throws while it does not load. */
-  saved(path: string): { plugins: Plugins };
+  saved(path: string): Pick<Config, 'plugins' | 'shareScreenshots'>;
   /** This shell's processes, never a target. */
   ownPids(): readonly number[];
   panelFocused: ControlPorts['panelFocused'];
@@ -29,10 +29,10 @@ export interface ShellControlOptions {
   onState?(state: ComputerUseActivity): void;
 }
 
-/** The `screen_reading` and `computer_use` plug-ins as the host reads them: config.json is loaded again only when its mtime,
- *  size or inode changes; both off while it is missing or does not load. */
+/** The `screen_reading` and `computer_use` plug-ins and `share_screenshots` as the host reads them: config.json is loaded
+ *  again only when its mtime, size or inode changes; all off while it is missing or does not load. */
 export function savedPlugins(path: string, saved: ShellControlOptions['saved']): () => ControlEnabled {
-  const OFF: ControlEnabled = { read: false, act: false };
+  const OFF: ControlEnabled = { read: false, act: false, images: false };
   let stamp: string | null = null, enabled = OFF;
   return () => {
     let now: string;
@@ -46,8 +46,8 @@ export function savedPlugins(path: string, saved: ShellControlOptions['saved']):
     }
     if (now !== stamp) {
       try {
-        const { plugins } = saved(path);
-        enabled = { read: plugins.screen_reading || plugins.computer_use, act: plugins.computer_use };
+        const { plugins, shareScreenshots } = saved(path);
+        enabled = { read: plugins.screen_reading || plugins.computer_use, act: plugins.computer_use, images: shareScreenshots };
       } catch {
         enabled = OFF;
       }

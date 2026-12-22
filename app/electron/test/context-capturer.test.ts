@@ -48,7 +48,7 @@ const axText = (text: string, over: Record<string, unknown> = {}) => ok({
 });
 
 const TEXT_ON: ContextPolicy = { ...contextPolicy({}), allowText: true };
-const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, level: 'window', redact: true };
+const ALL_ON: ContextPolicy = { allowText: true, allowImages: true, allowBackgroundImages: true, level: 'window', redact: true };
 const WINDOW_TEXT: ContextPolicy = { ...TEXT_ON, level: 'window' };
 
 function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; blacklist?: BlacklistRules;
@@ -354,6 +354,18 @@ test('ocr request: runs with text consent and screenshots off, never without tex
   const t = await running({ policy: { ...ALL_ON, allowText: false } });
   await t.request('ocr');
   assert.ok(!t.ops().includes('ocr.recognize'));
+});
+
+test('image request: one she was asked for needs 附带截图, one of the background 后台截图', async () => {
+  for (const [reason, allowed] of [['look', 'allowImages'], ['look_window', 'allowImages'], ['judge', 'allowBackgroundImages'],
+    ['observation_refresh', 'allowBackgroundImages']] as const) {
+    const on = await running({ policy: { ...ALL_ON, allowImages: false, allowBackgroundImages: false, [allowed]: true } });
+    await on.request('image', 640, reason);
+    assert.ok(on.ops().includes('capture.window'), reason);
+    const other = await running({ policy: { ...ALL_ON, [allowed]: false } });
+    await other.request('image', 640, reason);
+    assert.ok(!other.ops().includes('capture.window'), reason);
+  }
 });
 
 // ---- look_window text requests

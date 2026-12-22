@@ -56,6 +56,9 @@
             "screenshots": {
               "type": "boolean"
             },
+            "background_screenshots": {
+              "type": "boolean"
+            },
             "typed_text": {
               "type": "boolean"
             },
@@ -67,6 +70,7 @@
             "window_text",
             "page_text",
             "screenshots",
+            "background_screenshots",
             "typed_text",
             "agent_sessions"
           ],

@@ -24,12 +24,13 @@ import support  # noqa: E402
 # what an agentd started without a config.json runs with
 DEFAULTS = {"mute": False, "proactive_speech": True, "interaction_preset": "balanced", "redact_sensitive": True,
             "share_page_text": False, "share_window_text": False, "share_typed_text": False,
-            "share_agent_sessions": False, "share_screenshots": False, "voice_volume": 1, "ui_language": "zh-Hans"}
+            "share_agent_sessions": False, "share_screenshots": False, "share_background_screenshots": False, "voice_volume": 1, "ui_language": "zh-Hans"}
 NOON = datetime.datetime(2026, 11, 23, 12, 0)
 SWITCHES = {"share_page_text": "page_text", "share_window_text": "window_text", "share_typed_text": "typed_text",
-            "share_agent_sessions": "agent_sessions", "share_screenshots": "screenshots"}
+            "share_agent_sessions": "agent_sessions", "share_screenshots": "screenshots",
+            "share_background_screenshots": "background_screenshots"}
 PLUGINS = {"share_page_text": "screen_awareness", "share_typed_text": "screen_awareness",
-           "share_agent_sessions": "coding_sessions"}
+           "share_agent_sessions": "coding_sessions", "share_background_screenshots": "screen_awareness"}
 
 
 class LiveSettingsTest(unittest.TestCase):

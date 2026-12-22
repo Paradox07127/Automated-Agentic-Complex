@@ -232,14 +232,14 @@ curl -N -H "Authorization: Bearer $UI" http://127.0.0.1:48800/events
 
 ## 窗口内容与上传预算
 
-- 新配置的 `share_page_text`、`share_window_text`、`share_screenshots` 默认都关；授予辅助功能或屏幕录制权限不会自动打开内容分享。
+- 新配置的 `share_page_text`、`share_window_text`、`share_screenshots`、`share_background_screenshots` 默认都关；授予辅助功能或屏幕录制权限不会自动打开内容分享。
 - 开启窗口文字并授权后，外壳在切 app、焦点变化、停止打字、停止滚动、空闲时按需发 `POST /context/text`。
-- `screen_context_level` 为 `status`（不读正文）、`focused`（默认，只读焦点控件和选区）或 `window`（读可见文字摘要）。OCR 只在 `window`、文字分享和图片分享都开时用，在本机 helper 里跑，agentd 只收结果文字。
+- `screen_context_level` 为 `status`（不读正文）、`focused`（默认，只读焦点控件和选区）或 `window`（读可见文字摘要）。OCR 只要文字分享开着，在本机 helper 里跑，agentd 只收结果文字。
 - 外壳发文字或截图前先查黑名单、`secure_input` 和无痕窗口，命中就不发；agentd 的丢弃是第二道检查。一个窗口被判为黑名单、无痕或 `secure_input` 后，agentd 不再给它发请求。
 - 窗口事件触发文本更新，显式识读按需查询。文本变化后由 judge 判断是否需要图像，默认规则在 AX 和 OCR 的可读文字都少于 200 字时升级。外壳读完整窗（`window` 级）后，按 16 单位的格子算出有文字的叶子节点（有 label 或 value 的无子节点）盖住窗口面积的比例，和窗口面积一起作为 `text_area_ratio`（0–1）、`window_area` 随 `/context/text` 发来（两个都给或都不给；OCR 不给）；比例低于 0.35 且窗口面积不小于 640×480（macOS 为点，Windows 为物理像素）时也升级，字再多也一样，用于边栏字多、主体是画布、图片、视频或地图的窗口。
 - 截图上限：间隔 ≥ 30 s，滚动 1 小时 ≤ 20 张，滚动 24 小时 ≤ 200 张。
 - 持续观察把窗口文字、截图和会话 hook 载荷存进共享库，分层保留：截图保留 2 小时，文字和完整元数据保留 24 小时，之后元数据只留少数键，帧的哈希行保留 30 天；hook 载荷里超过 4096 字的字符串只留头尾各 2048 字；分析和带引用的工作事件保留 30 天。`capture.jsonl` 记每次请求、拒绝、上传的原因；`capture-judge.jsonl` 记判断，只含 app、来源、字数，外壳发来时还有文字面积比例和窗口面积。
-- `share_window_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。`share_screenshots`：才发图片请求，图交给角色内核的模型描述；关着时要看的窗口记为 `vision_off`，改要窗口文字。
+- `share_window_text`：现场情况里带上焦点窗口最近 300 s 内收到的文字。图片请求按原因看两个开关：用户要看的（`look`、`look_window`）看 `share_screenshots`，后台的（`judge`、`observation_refresh`）看 `share_background_screenshots`，后者只在「屏幕感知」开着时有效。图交给角色内核的模型描述；`share_screenshots` 关着时要看的窗口记为 `vision_off`，改要窗口文字。存下的每帧截图记着它靠哪个开关，关掉那个开关后不再可读，由它得出的摘要一并删除。
 
 ## 交互档位
 

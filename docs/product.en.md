@@ -167,7 +167,7 @@ Replies are spoken by the provider chosen under **Features › Voice**, shared a
 
 ### Computer Use & External Access
 
-- **Computer use** (off by default): turning it on is your consent for the character to observe controls, read text, take screenshots and act in native app windows, with no prompt per window or per action; apps on the exclusion list stay off limits. Your own keyboard or mouse input stops the current action, and Stop on the banner ends the whole operation. See [Tool gateway & computer use](architecture/tool-gateway.en.md).
+- **Computer use** (off by default): turning it on is your consent for the character to observe controls, read text and act in native app windows, with no prompt per window or per action; screenshots have their own switch, Attach Screenshots; apps on the exclusion list stay off limits. Your own keyboard or mouse input stops the current action, and Stop on the banner ends the whole operation. See [Tool gateway & computer use](architecture/tool-gateway.en.md).
 - **External access** (off by default): lets other local agents talk to the character via MCP or CLI using the active model configuration.
 
 ### System Permissions

@@ -83,6 +83,7 @@ def saved_consent(path, capabilities):
                                     and level in ("focused", "window")),
                 "page_text": bool(capabilities["page_text"] and setting(body, "share_page_text")),
                 "screenshots": bool(capabilities["screenshots"] and setting(body, "share_screenshots")),
+                "background_screenshots": bool(capabilities["background_screenshots"] and setting(body, "share_background_screenshots")),
                 "typed_text": bool(capabilities["typed_text"] and setting(body, "share_typed_text")),
                 "agent_sessions": bool(capabilities["agent_sessions"] and setting(body, "share_agent_sessions"))}, level
     except (OSError, ValueError, TypeError):

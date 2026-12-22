@@ -98,7 +98,7 @@ const REGISTRY_ROWS: [string, string, string][] = [
   ['grain', 'privacy', 'screen_context_level'], ['web', 'privacy', 'share_page_text'], ['typing', 'privacy', 'share_typed_text'],
   ['actions', 'privacy', 'share_actions'],
   ['agent_sessions', 'privacy', 'share_agent_sessions'],
-  ['shot', 'privacy', 'share_screenshots'], ['keys', 'privacy', 'sense_input_counts'],
+  ['shot', 'privacy', 'share_screenshots'], ['bgshot', 'privacy', 'share_background_screenshots'], ['keys', 'privacy', 'sense_input_counts'],
   ['mask', 'privacy', 'redact_sensitive'],
   ['login', 'about', 'launch_at_login'],
   ['update', 'about', 'auto_update_check'], ['updateChannel', 'about', 'update_channel'],
@@ -484,7 +484,7 @@ type SaveEffect =
 
 /** The keys a running agentd takes from config.json without a restart. */
 const AGENTD_LIVE_KEYS = ['mute', 'proactive_speech', 'interaction_preset', 'redact_sensitive', 'share_page_text', 'share_window_text',
-  'share_typed_text', 'share_agent_sessions', 'share_screenshots', 'voice_volume', 'ui_language'];
+  'share_typed_text', 'share_agent_sessions', 'share_screenshots', 'share_background_screenshots', 'voice_volume', 'ui_language'];
 /** What the running renderer takes in a `set_render`. */
 const LIVE_RENDER_KEYS = ['render_outline', 'render_light_yaw', 'render_light_pitch', 'render_light_strength',
   'render_camera_yaw', 'render_camera_pitch', 'render_facing_mode', 'render_ground_shadow',
@@ -536,7 +536,7 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
     if (id !== 'wintext' && old[key] === true && next[key] === false) effects.push({ kind: 'revoke', revoke, key });
   }
   for (const revoke of revokedKinds(contextPolicy(old), contextPolicy(next))) {
-    const key = revoke === 'screenshots' ? 'share_screenshots' : changed.includes('share_window_text') ? 'share_window_text' : 'screen_context_level';
+    const key = revoke === 'screenshots' ? 'share_screenshots' : revoke === 'background_screenshots' ? 'share_background_screenshots' : changed.includes('share_window_text') ? 'share_window_text' : 'screen_context_level';
     effects.push({ kind: 'revoke', revoke, key });
   }
   if (changed.includes('launch_at_login')) effects.push({ kind: 'loginItem', on: next.launch_at_login as boolean });

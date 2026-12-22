@@ -40,7 +40,7 @@ function WinTextRow() {
       id="wintext"
       title={labelOf('wintext')}
       desc={t('see.wintextDesc')}
-      info={t('see.grain.info', { shot: labelOf('shot') })}
+      info={t('see.grain.info')}
       indent
       control={<GameSeg label={labelOf('wintext')} value={value} options={levels} disabled={ro} onChange={pick} />}
     />
@@ -134,14 +134,15 @@ export interface FeatureSettingsProps {
 }
 
 /** The plug-ins that have no rows of their own. */
-export const NO_ROWS: ReadonlySet<PluginId> = new Set(['computer_use', 'external_access', 'card_game', 'dance']);
+export const NO_ROWS: ReadonlySet<PluginId> = new Set(['external_access', 'card_game', 'dance']);
 
 /** A plug-in's own settings rows by its id, its switch left out: under its card's 细项 on the list and in its details on the canvas. */
 export function FeatureSettings({ plugin, services, components }: FeatureSettingsProps) {
   const { t } = useTranslation('settingsGroups');
   const c = useControls();
   const { diag } = useSettings();
-  const shots = diag.screenshots;
+  const used = diag.screenshots ? t('see.shotsUsed', { used: diag.screenshots.used, limit: diag.screenshots.limit }) : '';
+  const shot = <SetRow id="shot" title={labelOf('shot')} desc={t('see.shotDesc')} info={t('see.shotInfo') + used} indent control={c.toggle('shot')} />;
   switch (plugin) {
     case 'light_ai':
       return <ProactiveRows />;
@@ -161,6 +162,7 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
           <SetRow id="web" title={labelOf('web')} desc={t('see.webDesc')} info={t('see.webInfo')} indent control={c.toggle('web')} />
           <SetRow id="typing" title={labelOf('typing')} desc={t('see.typingDesc')} indent control={c.toggle('typing')} />
           <SetRow id="actions" title={labelOf('actions')} desc={t('see.actionsDesc')} indent control={c.toggle('actions')} />
+          <SetRow id="bgshot" title={labelOf('bgshot')} desc={t('see.bgshotDesc')} info={t('see.bgshotInfo') + used} indent control={c.toggle('bgshot')} />
           <ExcludeList />
           <ForgetRows />
         </>
@@ -168,16 +170,12 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
     case 'screen_reading':
       return (
         <>
-          <SetRow
-            id="shot"
-            title={labelOf('shot')}
-            desc={shots ? t('see.shotUsed', { used: shots.used, limit: shots.limit }) : t('see.shotDesc')}
-            indent
-            control={c.toggle('shot', labelOf('shot'))}
-          />
+          {shot}
           <Hotkeys ids={['hk_look', 'hk_sel']} />
         </>
       );
+    case 'computer_use':
+      return shot;
     case 'coding_sessions':
       return <HookRows />;
     case 'daily_brief':

@@ -132,6 +132,7 @@ const RAW: Raw[] = [
   ['web', 'perm', 'sense', 'settingsItems:items.share_page_text'],
   ['typing', 'perm', 'sense', 'settingsItems:items.share_typed_text'],
   ['actions', 'perm', 'sense', 'settingsItems:items.share_actions'],
+  ['bgshot', 'perm', 'sense', 'settingsItems:items.share_background_screenshots'],
   ['plugins.screen_reading', 'perm', 'sense', 'plugins:screen_reading'],
   ['shot', 'perm', 'sense', 'settingsItems:items.share_screenshots'],
   ['plugins.coding_sessions', 'perm', 'sense', 'plugins:coding_sessions'],
@@ -392,8 +393,9 @@ export const rowOf = (id: string): string => WRITTEN_BY[id] ?? id;
 const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   light_ai: ['speakWhen', 'quiet_hours'],
   voice: ['mute', 'voice_volume', 'micDevice', 'tts', 'svc_tts', 'voiceProvider', 'gsvVariant', 'voiceModelSource', 'voiceInlineSounds', 'svc_tts_api', 'svc_tts_openai', 'svc_tts_breeze'],
-  screen_awareness: ['wintext', 'web', 'typing', 'actions'],
+  screen_awareness: ['wintext', 'web', 'typing', 'actions', 'bgshot'],
   screen_reading: ['shot'],
+  computer_use: ['shot'],
   coding_sessions: ['hooks'],
   daily_brief: ['brief_weekly', 'briefHour'],
   personal_agent: ['scope'],
@@ -419,10 +421,10 @@ export function groupOf(id: string): GroupId | null {
   return g && isGroup(g) ? g : null;
 }
 
-/** cardOf's answers: each plug-in's switch, then the rows on 功能 the first plug-in listing them holds. */
+/** cardOf's answers: each plug-in's switch, then the rows on 功能, each under the plug-in plugins.json gives it to, else the first that lists it. */
 const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
   const m = new Map<string, PluginId>(PLUGINS.map((p) => [pluginKey(p.id), p.id]));
-  for (const p of PLUGINS) for (const row of featureRows(p.id)) if (!m.has(row) && groupOf(row) === 'perm') m.set(row, p.id);
+  for (const p of PLUGINS) for (const row of featureRows(p.id)) if (!m.has(row) && groupOf(row) === 'perm') m.set(row, ROW_PLUGIN[row] ?? p.id);
   return m;
 })();
 
@@ -446,10 +448,14 @@ const KERNEL_ROWS: ReadonlySet<string> = new Set(['provider', 'routes', ...ROUTE
 
 const rowPlugin = (id: string, pi: boolean): PluginId | undefined => (pi && KERNEL_ROWS.has(id) ? 'light_ai' : ROW_PLUGIN[id]);
 
+/** Rows another plug-in reads too: its card holds them as well, and either plug-in on is enough. */
+const ROW_ALSO: Readonly<Partial<Record<string, PluginId>>> = { shot: 'computer_use' };
+
 /** Whether a row shows: its plug-in is on, and a developer row only in 开发者模式. Ids outside the registry count too. */
 export function rowShown(id: string, plugins: PluginState, devMode: boolean, pi = false): boolean {
   const p = rowPlugin(id, pi);
-  return (!p || plugins[p]) && (devMode || !DEV_ROWS.has(id));
+  const also = ROW_ALSO[id];
+  return (!p || plugins[p] || (!!also && plugins[also])) && (devMode || !DEV_ROWS.has(id));
 }
 
 /** The running switches, and those saved on that wait for the restart. */
@@ -485,7 +491,7 @@ export function useRowOff(): (id: string) => PluginId | null {
   const { plugins, pi } = usePluginsOn();
   return useCallback((id: string) => {
     const p = rowPlugin(id, pi);
-    return p && !plugins[p] && (dev(id) || !DEV_ROWS.has(id)) ? p : null;
+    return p && !rowShown(id, plugins, true, pi) && (dev(id) || !DEV_ROWS.has(id)) ? p : null;
   }, [plugins, dev, pi]);
 }
 

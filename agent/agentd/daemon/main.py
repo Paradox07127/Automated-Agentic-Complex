@@ -85,7 +85,7 @@ DESCRIBE = {"component": "agentd", "c1_contract": "v2.6", "c6_contract": C6_CONT
 
 
 def build_capture(feed, attention, state_dir, share_window_text, *, budget_db=None, budget_lock=None):
-    """Local capture judgment, with no vision until main gives it the character agent's (see share_screenshots)."""
+    """Local capture judgment, with no vision until main gives it the character agent's (see share_screenshots and share_background_screenshots)."""
     def focus():
         window = attention.focus() if attention is not None else None
         return None if window is None else {**window, "category": attention.app_category(window)}
@@ -697,6 +697,7 @@ def main(secret_store=None):
     from character_agent.services.semantic import SemanticJudge
     server.share_typed_text = awareness and args.share_typed_text
     server.share_agent_sessions = plugins.on("coding_sessions") and args.share_agent_sessions
+    server.share_background_screenshots = awareness and args.share_background_screenshots
     if awareness or plugins.on("screen_reading"):
         server.capture = build_capture(server.feed, attention, state_dir, args.share_window_text,
                                        budget_db=store_db, budget_lock=store_lock)
@@ -727,7 +728,7 @@ def main(secret_store=None):
         from observation.facing_decisions import FacingDecisions
         server.facing_decisions = FacingDecisions()
     step("character_agent.facing_decisions")
-    if args.share_screenshots and server.capture is not None:
+    if (args.share_screenshots or server.share_background_screenshots) and server.capture is not None:
         from character_agent.services.semantic import SemanticVision
         server.capture.vision=SemanticVision(server.character_agent.semantic)
     step(server.startup_stage)

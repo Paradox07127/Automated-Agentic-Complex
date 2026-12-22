@@ -139,6 +139,21 @@ class DesktopTaskTests(unittest.TestCase):
                                       {'member': 'screenshot', 'count': 3, 'code': 'ok'}])
         self.assertNotIn(self.bridge.image, json.dumps([result, self.trace]))
 
+    def test_with_screenshots_off_a_screenshot_gives_the_controls_and_says_so_and_a_point_is_refused(self):
+        class Withheld(Bridge):
+            def __call__(self, name, args, **kwargs):
+                result = super().__call__(name, args, **kwargs)
+                return {**{k: v for k, v in result.items() if k != 'image'}, 'image_withheld': 'screenshots_off'} \
+                    if args.get('include_image') else result
+        result = self.run_task(('screenshot', {}), ('click', {'x': 50, 'y': 40}), ('press', {'element_id': 'e0'}),
+                               ('done', {'result': 'ok'}), bridge=Withheld())
+        self.assertEqual(result['code'], 'completed')
+        [shown] = self.session.results[0][1]['content']
+        self.assertIn('附带截图', shown['text'])
+        self.assertIn('e0 button', shown['text'])
+        self.assertEqual(self.session.results[1][1]['error']['code'], 'element_required')
+        self.assertEqual(self.bridge.calls[-1][1], {'action': 'press', 'element_id': 'e0', 'snapshot_id': 's2'})
+
     def test_keys_right_and_double_clicks_drags_selections_and_inserted_text_map_to_bridge_actions(self):
         result = self.run_task(('screenshot', {}), ('key', {'key': 's', 'modifiers': ['cmd']}), ('right_click', {'element_id': 'e1'}),
                                ('screenshot', {}), ('double_click', {'x': 200, 'y': 100}),

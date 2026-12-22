@@ -535,7 +535,8 @@ export const PLUGINS = [
     "outbound": [
       "wintext",
       "web",
-      "typing"
+      "typing",
+      "bgshot"
     ],
     "agentd": {
       "routes": [
@@ -571,6 +572,7 @@ export const PLUGINS = [
         "perm.web",
         "perm.typing",
         "perm.actions",
+        "perm.bgshot",
         "privacy.exclude",
         "privacy.delrecent",
         "privacy.delact"

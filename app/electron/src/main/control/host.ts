@@ -458,9 +458,11 @@ export class ControlHost {
     signal: AbortSignal, streaming = false): Promise<Record<string, unknown>> {
     const input = this.inputMonitorAvailable ? this.inputRevision : null, takeover = this.takeoverRevision;
     const crop = image ? await this.ports.sharedCrop?.(target) : null;
+    // A window the user is sharing now needs no other consent for its picture.
+    const pictured = () => image && (!!crop || this.ports.enabled().images);
     throwIfAborted(signal);
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, lifetime_ms: SNAPSHOT.seconds * 1000,
-      include_text: text, include_image: image && !crop, ...(previous !== undefined && { previous }),
+      include_text: text, include_image: pictured() && !crop, ...(previous !== undefined && { previous }),
       ...(text && streaming && { selection_range: true }) }, signal);
     const current = await this.current(target, signal);
     if ((crop || streaming) && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
@@ -468,7 +470,8 @@ export class ControlHost {
     throwIfAborted(signal);
     // A shared crop must pass the native control walk too. A partial or unknown tree
     // cannot vouch for the image, even when control.observe did not capture it itself.
-    if (image && r.image_sensitive !== false) throw new ControlError('secure_input', 'secureInput');
+    const shown = pictured();
+    if (shown && r.image_sensitive !== false) throw new ControlError('secure_input', 'secureInput');
     const snapshotId = typeof r.snapshot_id === 'string' ? r.snapshot_id : '';
     if (snapshotId === '') throw new ControlError('native_error', 'toolFailed');
     this.dropObservations((o) => o.session === session && sameTarget(o.target, target));
@@ -488,7 +491,8 @@ export class ControlHost {
       result.selection_length = r.selection_length;
     }
     const picture = crop ? { format: 'png', data: crop } : asObject(r.image);
-    if (image && picture && typeof picture.data === 'string') {
+    if (image && !shown) result.image_withheld = 'screenshots_off';
+    if (shown && picture && typeof picture.data === 'string') {
       result.image = { mime_type: picture.format === 'jpeg' ? 'image/jpeg' : 'image/png', data: picture.data };
     }
     return result;

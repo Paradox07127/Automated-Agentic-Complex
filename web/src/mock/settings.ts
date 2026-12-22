@@ -57,6 +57,7 @@ const ROWS: Row[] = [
   ['actions', 'privacy', 'share_actions', false, 'none'],
   ['agent_sessions', 'privacy', 'share_agent_sessions', false, 'none'],
   ['shot', 'privacy', 'share_screenshots', false, 'none'],
+  ['bgshot', 'privacy', 'share_background_screenshots', false, 'none'],
   ['keys', 'privacy', 'sense_input_counts', true, 'none'],
   ['mask', 'privacy', 'redact_sensitive', true, 'none'],
   ['login', 'about', 'launch_at_login', true, 'none'],

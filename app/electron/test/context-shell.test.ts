@@ -38,7 +38,7 @@ function setup(o: { argv?: string[]; settings?: Record<string, unknown>; helper?
   writeFileSync(join(dir, 'blacklist.json'), JSON.stringify({ mode: 'deny' }));
   let clock = 1_763_539_200_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
-  const state = { awareness: true, settings: o.settings ?? { share_window_text: true, share_screenshots: true },
+  const state = { awareness: true, settings: o.settings ?? { share_window_text: true, share_screenshots: true, share_background_screenshots: true },
     attention: null as { user: UserAnswer; reading: boolean } | null };
   const requests: [string, Record<string, unknown>][] = [];
   const posts: [string, Record<string, unknown>][] = [];

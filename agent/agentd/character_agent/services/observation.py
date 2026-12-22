@@ -445,7 +445,7 @@ class ObservationService:
     def allowed(self, requires=()):
         if self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused_now(): return False
         permissions = self.server.consent.snapshot()[0]
-        return all(permissions.get(p,False) for p in requires) if requires else any(permissions.get(p,False) for p in ('window_text','page_text','typed_text','agent_sessions','screenshots'))
+        return all(permissions.get(p,False) for p in requires) if requires else any(permissions.get(p,False) for p in ('window_text','page_text','typed_text','agent_sessions','screenshots','background_screenshots'))
 
     def ingest_text(self, body):
         meta={k:v for k,v in body.items() if k not in ('text','png_base64','jpeg_base64')}
@@ -523,14 +523,14 @@ class ObservationService:
             for preview,raw,value in previews:self._link_hook_preview(preview,{**json.loads(raw),'value':value})
         return ident
 
-    def ingest_image(self, window_id, request_id, image, metadata, capture_valid=lambda:True, *, budget=None):
+    def ingest_image(self, window_id, request_id, image, metadata, capture_valid=lambda:True, *, consent, budget=None):
         _,width,height=image_size(image)
         settle = None if budget is None else lambda: budget.sent_in_transaction(request_id)
         ident=self.ingest('screen_keyframe',metadata=metadata|{'window_id':window_id,'request_id':request_id,
             'pixel_width':width,'pixel_height':height,
             'coverage':{'status':'complete','scope':'window_image','reasons':[]}},image=image,
             source_key=digest(['image',metadata.get('bundle_id'),window_id]),capture_valid=capture_valid,
-            settle_image_budget=settle)
+            settle_image_budget=settle,requires=(consent,))
         return ident
 
     def _allowed_row(self, row):
@@ -538,9 +538,9 @@ class ObservationService:
         return row['character_id']==self.character and row['consent_epoch']==self.server.consent.snapshot()[1] and self.allowed(row['requires']) and not (attention and attention.blacklist.hides(judged(row['metadata'])))
 
     def ingest(self, origin, text='', *, metadata=None, image=None, at=None, source_key=None,capture_valid=lambda:True,
-               settle_image_budget=None):
+               settle_image_budget=None,requires=None):
         if origin not in ORIGINS: raise ValueError('invalid_observation_origin')
-        requires = list(ORIGINS[origin])
+        requires = list(requires or ORIGINS[origin])
         if origin=='input_event' and (metadata or {}).get('kind') in ('live_hook','agent','prompt'):
             requires=['agent_sessions']
             if metadata.get('kind')=='prompt' or metadata.get('role')=='prompt_submit': requires.append('typed_text')

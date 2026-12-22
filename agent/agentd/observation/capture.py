@@ -175,6 +175,11 @@ def _drop_text(state):
         state.pop(key, None)
 
 
+def _image_consent(reason):
+    """The consent an image request of this reason needs: one the user asked for, or one of the background."""
+    return "screenshots" if reason in ("look", "look_window") else "background_screenshots"
+
+
 class CaptureManager:
     def __init__(self, feed, blacklist, focus, log_path, clock=time.time, rules=None, vision=None,
                  judge_log=None, budget_db=None, budget_lock=None, spawn=None, share_text=False, app_category=None):
@@ -439,7 +444,7 @@ class CaptureManager:
             self._log("upload", window_id, opened[1], request_id)
         if self.on_image is not None:
             try:
-                ident = self.on_image(window_id, request_id, image, meta, budget=self.budget,
+                ident = self.on_image(window_id, request_id, image, meta, consent=_image_consent(opened[1]), budget=self.budget,
                                       capture_valid=lambda: epoch == self.policy_epoch and not self._secure)
                 with self._lock:
                     state = self.windows.get(window_id)
@@ -641,7 +646,7 @@ class CaptureManager:
             if record is None:
                 return None
             blocked = self._blocked(record["window_id"]) or self.blacklist.hides(record.get("_meta") or {})
-            allowed = self._allowed("screenshots") and not blocked and record["policy_epoch"] == self.policy_epoch
+            allowed = self._allowed(_image_consent(record["_reason"])) and not blocked and record["policy_epoch"] == self.policy_epoch
             raw = record.get("text") if allowed and record["mode"] == "image" else None
             current = self.view() if allowed and not paused else None
             current = bool(current and current["request_id"] == request_id and self.clock() - current["ts"] <= fresh_seconds)
@@ -770,7 +775,7 @@ class CaptureManager:
                 had_data = bool(self.observations or self.open or self._view is not None
                                 or any("text" in s for s in self.windows.values()))
                 if had_data and ((self.share_text and not perms["window_text"])
-                                 or (self.vision is not None and not perms["screenshots"])):
+                                 or (self.vision is not None and not (perms["screenshots"] or perms["background_screenshots"]))):
                     bump = True
             else:
                 prev_perms, prev_epoch = prev
@@ -811,7 +816,7 @@ class CaptureManager:
         return "blacklisted" if self.blacklist.hides(state["meta"]) else state["block"]
 
     def _image_request(self, window_id, reason, look=False):
-        if not self._allowed("screenshots"):
+        if not self._allowed(_image_consent(reason)):
             return "vision_off", None
         for failed in tuple(self._failed_releases):
             self._release_failed_image(failed)
@@ -859,7 +864,7 @@ class CaptureManager:
         with self._lock:
             self._sync_policy()
             record = self.observations.get(request_id)
-            if not self._allowed("screenshots") or record is None or record["status"] != "pending":
+            if record is None or record["status"] != "pending" or not self._allowed(_image_consent(record["_reason"])):
                 return
             vision = self.vision  # POST /settings/changed may take it away under the lock
         try:

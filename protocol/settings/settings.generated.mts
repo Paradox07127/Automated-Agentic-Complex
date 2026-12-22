@@ -738,6 +738,12 @@ export const SETTINGS = [
     "restart": "none"
   },
   {
+    "key": "share_background_screenshots",
+    "kind": "toggle",
+    "default": false,
+    "restart": "none"
+  },
+  {
     "key": "sense_input_counts",
     "kind": "toggle",
     "default": true,

@@ -95,7 +95,7 @@
     },
     "shot": {
       "name": "Screenshots",
-      "src": "Screenshots attached by Read My Screen"
+      "src": "Screenshots sent"
     },
     "mask": {
       "name": "Masked Before Sending",
@@ -130,7 +130,7 @@
   },
   "switch": {
     "read": "Window Text and Page Text",
-    "shot": "Screenshots with Read My Screen",
+    "shot": "Screenshots",
     "code": "Agent Sessions",
     "voice": "Operator Voice Output"
   },

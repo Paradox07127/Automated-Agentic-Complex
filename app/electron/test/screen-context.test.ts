@@ -29,7 +29,8 @@ test('ContextCapturer.configure: narrowing revokes window_text and screenshots',
   assert.deepEqual(revokedKinds(policy({ allowText: true, level: 'focused' }), policy({ allowText: true, level: 'status' })), ['window_text']);
   assert.deepEqual(revokedKinds(policy({ allowText: true, level: 'status' }), policy()), []);
   assert.deepEqual(revokedKinds(policy({ allowImages: true }), policy()), ['screenshots']);
-  assert.deepEqual(revokedKinds(policy(), policy({ allowText: true, allowImages: true })), []);
+  assert.deepEqual(revokedKinds(policy({ allowBackgroundImages: true }), policy()), ['background_screenshots']);
+  assert.deepEqual(revokedKinds(policy(), policy({ allowText: true, allowImages: true, allowBackgroundImages: true })), []);
 });
 
 // ---- Windows

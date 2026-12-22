@@ -447,6 +447,7 @@
   },
   "outbound": {
     "shot": "Screenshots",
+    "bgshot": "Background screenshots",
     "wintext": "Window titles and text",
     "web": "Web text",
     "typing": "Text you are typing",
@@ -682,7 +683,8 @@
     "typing": "keyboard typing input",
     "actions": "timeline actions click window",
     "keys": "keyboard mouse input counts",
-    "shot": "screenshot read quota",
+    "shot": "screenshot read computer control quota",
+    "bgshot": "screenshot background awareness quota",
     "hooks": "hook approval permission install uninstall",
     "brief_weekly": "report weekly report",
     "briefHour": "report daily weekly time",
@@ -922,7 +924,7 @@
     },
     "screen_reading": {
       "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
-      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or hold to talk; nothing is collected continuously. Each read is one call to the chat model. On macOS, reading text and buttons needs Accessibility permission. With “Attach Screenshots to Read My Screen” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
+      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or hold to talk; nothing is collected continuously. Each read is one call to the chat model. On macOS, reading text and buttons needs Accessibility permission. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
     },
     "coding_sessions": {
       "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop.",
@@ -934,7 +936,7 @@
     },
     "computer_use": {
       "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you in windows you authorize.",
-      "tip": "Computer Control needs Accessibility and Screen Recording. Chat may send window images to the computer model. Live collaboration uses its own key and checks controls and selections locally. Apply your settings to activate changes."
+      "tip": "Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the chat model; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Apply your settings to activate changes."
     },
     "personal_agent": {
       "desc": "Ask in Chat or create jobs on Tasks to have the Operator run longer work in the background or on a schedule.",

@@ -11,7 +11,7 @@ from traces.trace_store import TURN_TRACE, new_trace_id
 
 # What apply_saved_settings takes from config.json: apply_live_settings's settings but the display language.
 SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitive", "share_page_text", "share_window_text",
-              "share_typed_text", "share_agent_sessions", "share_screenshots", "voice_volume")
+              "share_typed_text", "share_agent_sessions", "share_screenshots", "share_background_screenshots", "voice_volume")
 
 
 class SwitchesMixin:
@@ -43,7 +43,7 @@ class SwitchesMixin:
             revoked, read = self.consent.pending()
             self.sync_session_logs()  # stopped before the revoked rows go, so none comes back from a log
             if revoked:
-                if self.live is not None and {"window_text", "page_text", "screenshots", "typed_text"}.intersection(revoked):
+                if self.live is not None and {"window_text", "page_text", "screenshots", "background_screenshots", "typed_text"}.intersection(revoked):
                     self.live.stop("privacy_revoked")
                 if self.character_agent is not None:
                     self.character_agent.cancel("context_changed")
@@ -70,7 +70,7 @@ class SwitchesMixin:
                     self.thoughts.forget()
                 if self.worklog is not None:
                     self.worklog.delete_permissions(set(revoked))
-                if set(revoked).intersection(('page_text','typed_text','window_text','screenshots','agent_sessions')) and self.episodes is not None:
+                if set(revoked).intersection(('page_text','typed_text','window_text','screenshots','background_screenshots','agent_sessions')) and self.episodes is not None:
                     self._forget_derived(self.episodes.delete_permissions(set(revoked)), wait=False)
                     checkpoint(self.episodes)
                 self._assembled = None
@@ -111,9 +111,10 @@ class SwitchesMixin:
                 self.share_page_text = awareness and settings["share_page_text"]
                 self.share_typed_text = awareness and settings["share_typed_text"]
                 self.share_agent_sessions = plugins.on("coding_sessions") and settings["share_agent_sessions"]
+                self.share_background_screenshots = awareness and settings["share_background_screenshots"]
                 if capture is not None:
                     capture.share_text = settings["share_window_text"]
-                    if not settings["share_screenshots"]:
+                    if not (settings["share_screenshots"] or self.share_background_screenshots):
                         capture.vision = None
                     elif capture.vision is None:
                         from character_agent.services.semantic import SemanticVision
@@ -136,7 +137,7 @@ class SwitchesMixin:
             counts["typed_values"] = self.attention.clear_typed_text(dry=True)
         if "typed_text" in revoked and self.timeline is not None:
             counts["typed_values"] += self.timeline.clear_typed_text(dry=True)
-        if revoked.intersection(("page_text", "typed_text", "window_text", "screenshots", "agent_sessions")) and self.episodes is not None:
+        if revoked.intersection(("page_text", "typed_text", "window_text", "screenshots", "background_screenshots", "agent_sessions")) and self.episodes is not None:
             gone = self.episodes.delete_permissions(revoked, dry=True)
             facts, more = self.memory.derived_preview(gone, gone) if self.memory is not None else ((), ())
             counts["episodes"], counts["facts"] = len({str(ident) for ident in gone} | set(more)), len(facts)

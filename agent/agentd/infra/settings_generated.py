@@ -316,6 +316,7 @@ SETTINGS = [{'key': 'launch_at_login', 'kind': 'toggle', 'default': True, 'resta
  {'key': 'share_actions', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'share_agent_sessions', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'share_screenshots', 'kind': 'toggle', 'default': False, 'restart': 'none'},
+ {'key': 'share_background_screenshots', 'kind': 'toggle', 'default': False, 'restart': 'none'},
  {'key': 'sense_input_counts', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'redact_sensitive', 'kind': 'toggle', 'default': True, 'restart': 'none'},
  {'key': 'system_notifications', 'kind': 'toggle', 'default': True, 'restart': 'none'},
