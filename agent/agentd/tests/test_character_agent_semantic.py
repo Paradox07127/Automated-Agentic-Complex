@@ -219,16 +219,15 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual({f['fact_id'] for f in self.server.memory.active()},
                          {original, sibling, independent, separate['memories'][0]['fact_id']})
 
-    def assert_shared_memory_delivery_retracted(self, *, correct):
+    def test_server_delete_shared_memory_interrupts_sibling_reader_and_erases_delivered_text(self):
         from traces.trace_store import TraceStore
         result, sibling, _, _ = self.shared_memory_batch()
         original = result['memories'][0]['fact_id']
-        watched = original if correct else sibling
         line_id, run_id = 'sibling-delivery', 'sibling-reader'
-        private = self.server.memory.text(watched)
+        private = self.server.memory.text(sibling)
         self.server.history.record(turn_id=line_id, source='text', character_id='aster', persona_revision='v1',
             user_text='复述约定', reply=private, raw_reply=private, state='completed', started_at=time.time())
-        self.server.memory.record_uses([(watched, 2)], line_id, 'mentioned')
+        self.server.memory.record_uses([(sibling, 2)], line_id, 'mentioned')
         self.server.trace = TraceStore(self.db, producer_epoch=self.server.registry.epoch, lock=self.server.memory.lock)
         self.server._open_trace(line_id, self.server.turn_generation, 'text', private)
         before = self.db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
@@ -237,7 +236,7 @@ class SemanticTests(unittest.TestCase):
         read, release, replies = threading.Event(), threading.Event(), []
         def factory(definitions):
             def work(session, prompt, options):
-                value = yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': watched})
+                value = yield from session.use(options, 'knowledge_read', {'source': 'memory', 'id': sibling})
                 self.assertEqual(value['items'][0]['text'], private)
                 yield {'type': 'item', 'item_id': 'partial', 'kind': 'assistant_text', 'status': 'started'}
                 yield {'type': 'text_delta', 'item_id': 'partial', 'kind': 'assistant_text', 'status': 'delta', 'text': private}
@@ -252,11 +251,8 @@ class SemanticTests(unittest.TestCase):
         try:
             self.assertTrue(read.wait(2))
             self.assertEqual(self.c.store.get(run_id)['state'], 'running')
-            if correct:
-                self.server.memory.correct(original, '报告改为先给结论')
-            else:
-                self.server.memory.delete(original)
-            self.server._memories_changed([original], deleted=not correct)
+            self.server.memory.delete(original)
+            self.server._memories_changed([original], deleted=True)
             self.assertTrue(runtime._active['cancel'].is_set())
             self.assertGreater(runtime._session.interrupted, 0)
         finally:
@@ -266,18 +262,10 @@ class SemanticTests(unittest.TestCase):
         self.assertEqual(self.c.store.get(run_id)['state'], 'interrupted')
         self.assertEqual([(item['text'], item['summary']) for item in self.c.store.items(run_id)], [('', None)])
         row = next(row for row in history_rows(self.server.history) if row['turn_id'] == line_id)
-        if correct:
-            self.assertEqual(row['state'], 'cancelled')
-            self.assertEqual(self.server.memory.text(original), '报告改为先给结论')
-            self.assertEqual(self.server.memory.text(sibling), '会议使用中文')
-        else:
-            self.assertEqual((row['state'], row['user_text'], row['reply'], row['raw_reply']), ('cancelled', '', '', None))
-            traced = self.db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
-            self.assertEqual(len(traced), len(before))
-            self.assertTrue(all(private not in event and text is None for event, text in traced))
-
-    def test_server_delete_shared_memory_interrupts_sibling_reader_and_erases_delivered_text(self):
-        self.assert_shared_memory_delivery_retracted(correct=False)
+        self.assertEqual((row['state'], row['user_text'], row['reply'], row['raw_reply']), ('cancelled', '', '', None))
+        traced = self.db.execute('SELECT event,text FROM trace_events WHERE turn_id=?', (line_id,)).fetchall()
+        self.assertEqual(len(traced), len(before))
+        self.assertTrue(all(private not in event and text is None for event, text in traced))
 
     def test_window_permission_revocation_deletes_only_dependent_summaries(self):
         self.source();self.reply=self.findings();result=self.pipeline.run_once()

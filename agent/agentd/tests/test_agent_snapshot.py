@@ -30,7 +30,7 @@ class AgentSnapshotTest(unittest.TestCase):
 
     def setUp(self):
         enable_plugins(self)
-        self.tmp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[3])
+        self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.server = AgentdServer(("127.0.0.1", 0), HOOK, UI, tick_interval=3600)
         self.addCleanup(self.server.server_close)

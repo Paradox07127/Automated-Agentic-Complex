@@ -72,7 +72,12 @@ class StateTest(unittest.TestCase):
         from types import SimpleNamespace
         from daemon.agentd_server import StateView
         state, b = self.stated()
-        b.state = StateView(SimpleNamespace(state=state, state_affects=False))
+        state.on_event("dispatch_done")
+        state.on_event("dispatch_done")
+        server = SimpleNamespace(state=state, state_affects=True)
+        b.state = StateView(server)
+        self.assertEqual(b.mood(), "happy")
+        server.state_affects = False
         self.assertEqual(b.mood(), "normal")
 
 

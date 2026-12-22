@@ -85,23 +85,8 @@ class BoundPromptTest(BindingCase):
         self.server.mouth.refresh_system(effective(self.server))  # as main() does once the bindings exist
 
     def bind(self, cid, body):
-        from character.binding import Bindings, effective
-        path = self.state_dir / "character-bindings.json"
-        saved = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {"revision": 0, "characters": {}}
-        saved["revision"] += 1
-        record = dict(saved["characters"].get(cid, {}))
-        for key in ("voice", "motion", "persona"):
-            if key in body:
-                if body[key] is None:
-                    record.pop(key, None)
-                else:
-                    record[key] = body[key]
-        if record:
-            saved["characters"][cid] = record
-        else:
-            saved["characters"].pop(cid, None)
-        path.write_text(json.dumps(saved), encoding="utf-8")
-        self.server.bindings = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        from character.binding import effective
+        self.server.bindings.set(cid, **{key: body[key] for key in ("voice", "motion", "persona") if key in body})
         self.server.mouth.refresh_system(effective(self.server))
 
     def text(self):

@@ -26,7 +26,7 @@ from voice.voice_provider import NoVoice
 
 class BriefDayTest(unittest.TestCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1])
+        tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = self.tmp_root = Path(tmp.name)
         self.day = date(2026, 11, 20)

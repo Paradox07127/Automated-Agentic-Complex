@@ -22,6 +22,7 @@ PROTOCOL = HERE.parents[2] / "protocol/C8-harness-runner"
 sys.path.insert(0, str(HERE.parent))
 from character_agent.harness import codex_runner
 from character_agent.harness.pi_config import pi_runner_environment
+from support import link_file
 
 _spec = importlib.util.spec_from_file_location("c8_validate", PROTOCOL / "validate.py")
 c8 = importlib.util.module_from_spec(_spec)
@@ -180,7 +181,7 @@ class CodexLogDatabaseTests(unittest.IsolatedAsyncioTestCase):
             (root / "logs").mkdir()
             target = root / "target.sqlite"
             target.write_text("elsewhere", encoding="utf-8")
-            (root / "logs" / "logs_2.sqlite").symlink_to(target)
+            link_file(self, root / "logs" / "logs_2.sqlite", target)
             (root / "logs" / "logs_3.sqlite-wal").mkdir()
             codex_runner.discard_log_db(root)
             self.assertFalse((root / "logs" / "logs_2.sqlite").is_symlink())

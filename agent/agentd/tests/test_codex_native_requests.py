@@ -124,12 +124,12 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.events)
         self.assertEqual(self.client.writes, [{'id': 25, 'result': {'decision': 'decline'}}])
 
-    async def pending_question(self, cancel=False, blocking=True):
+    async def test_cancel_interrupts_without_answer_and_card_can_resume(self):
         with tempfile.TemporaryDirectory() as tmp:
             store = RunStore(Path(tmp) / 'runs.sqlite')
             service = InteractionService(store, wait_seconds=.03)
-            self.runner.config['tool_timeout'] = .02 if not cancel else 1
-            self.params['isBlocking'] = blocking
+            self.runner.config['tool_timeout'] = 1
+            self.params['isBlocking'] = True
             task = asyncio.create_task(self.client.answer({'id': 11, 'method': 'item/tool/requestUserInput', 'params': self.params}))
             await asyncio.sleep(0)
             self.assertEqual(self.events[0]['name'], 'ask_user')
@@ -145,12 +145,11 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                 if service.list(): break
                 await asyncio.sleep(.001)
             self.assertEqual(len(service.list()), 1)
-            if cancel:
-                await self.runner.interrupt('run')
+            await self.runner.interrupt('run')
             await task
             await worker
             try:
-                self.assertEqual([m for m, _ in self.client.requests], ['turn/interrupt'] if blocking else [])
+                self.assertEqual([m for m, _ in self.client.requests], ['turn/interrupt'])
                 self.assertEqual(self.client.writes, [{'id': 11, 'error': {
                     'code': -32601, 'message': 'Agentic Complex denied this request'}}])
                 [card] = service.list()
@@ -159,9 +158,6 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(service.claim(card['request_id'], answered['revision'])['answer'], {'answers': {'q': ['A']}})
             finally:
                 service.close(); store.close()
-
-    async def test_cancel_interrupts_without_answer_and_card_can_resume(self):
-        await self.pending_question(cancel=True)
 
     async def test_scope_guards_reject_native_questions(self):
         for ident, case in enumerate(('thread', 'turn', 'tool', 'inactive', 'cancelled'), 12):
@@ -175,14 +171,6 @@ class NativeRequestTests(unittest.IsolatedAsyncioTestCase):
                 self.assertFalse(self.events)
                 self.assertEqual(self.client.writes, [{'id': ident, 'error': {
                     'code': -32601, 'message': 'Agentic Complex denied this request'}}])
-
-    async def turn(self, items=(), error=None):
-        for phase, text in items:
-            await self.client.events.put({'method': 'item/agentMessage/delta', 'params': {'delta': text}})
-            await self.client.events.put({'method': 'item/completed', 'params': {'item': {'type': 'agentMessage', 'phase': phase, 'text': text}}})
-        await self.client.events.put({'method': 'turn/completed', 'params': {'turn': {'id': 'turn', 'status': 'failed' if error else 'completed', 'error': error}}})
-        await self.runner.run({'prompt': 'Synthetic'})
-        return self.events[-1]
 
 
 if __name__ == '__main__': unittest.main()

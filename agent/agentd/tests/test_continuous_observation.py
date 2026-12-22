@@ -20,7 +20,7 @@ from infra.canonical_json import digest, dump
 from observation.privacy import forget_rescoped
 from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, MIN_GAP, ObservationService, TEXT_KEEP_S
 from character_agent.services.worklog import WorkLogService
-from character_agent.services.observation_briefs import ObservationBriefs, window
+from character_agent.services.observation_briefs import ObservationBriefs, local_timezone, window
 from test_character_agent_runtime import FakeSession
 
 
@@ -282,7 +282,7 @@ class ObservationTests(unittest.TestCase):
         self.assertTrue(any(s['kind']=='authorized_observation' for s in self.pipeline.sources()))
         service=self.c.observation_briefs
         service.clock=lambda:time.time()+8*86400
-        date=time.strftime('%Y-%m-%d');sources,coverage,_=service.sources(*window('daily',date,'America/New_York')[1:],'America/New_York')
+        date,zone=time.strftime('%Y-%m-%d'),local_timezone();sources,coverage,_=service.sources(*window('daily',date,zone)[1:],zone)
         item=next(s for s in sources if s['kind']=='work_event')
         self.reply={'observed_details':[{'detail':'编译失败，测试未知','evidence':[{'source_id':item['source_id'],'quote':'编译失败'}]}],
             'recurring_problems':[],'next_steps':[],'unknowns':['测试结果未知']}
@@ -305,7 +305,7 @@ class ObservationTests(unittest.TestCase):
     def test_a_restart_keeps_the_briefs_of_a_character_that_is_not_current(self):
         self.server.character='birch';self.ready();self.reply=self.finding(self.source());self.o.run_once()
         service=self.c.observation_briefs;service.clock=lambda:time.time()+8*86400
-        date=time.strftime('%Y-%m-%d');sources,_,_=service.sources(*window('daily',date,'America/New_York')[1:],'America/New_York')
+        date,zone=time.strftime('%Y-%m-%d'),local_timezone();sources,_,_=service.sources(*window('daily',date,zone)[1:],zone)
         item=next(s for s in sources if s['kind']=='work_event')
         self.reply={'observed_details':[{'detail':'编译失败，测试未知','evidence':[{'source_id':item['source_id'],'quote':'编译失败'}]}],
             'recurring_problems':[],'next_steps':[],'unknowns':['测试结果未知']}

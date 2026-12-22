@@ -30,7 +30,7 @@ class DeliveryTests(unittest.TestCase):
         self.now = 100.; self.events = []
         self.service = DeliveryService(self.memory, self.runs, self.tasks, self.jobs,
             validate_scope=lambda scope_id: None, clock=lambda: self.now, emit=self.events.append)
-        self.server = SimpleNamespace(ui_token='ui', resetting=False, closing=False,
+        self.server = SimpleNamespace(resetting=False, closing=False,
                                       character_agent=SimpleNamespace(deliveries=self.service))
 
     def tearDown(self):
@@ -235,7 +235,7 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM personal_job_runs WHERE conversation_id=?', ('one',)).fetchone()[0], 0)
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM personal_delivery_events WHERE delivery_id=?', (first['delivery_id'],)).fetchone()[0], 0)
 
-    def test_http_requires_ui_auth_revision_generation_and_does_not_view_on_list(self):
+    def test_http_requires_revision_and_generation_and_does_not_view_on_list(self):
         job, delivery = self.produce_job()
         code, body = self.request('GET', '/agent/tasks?limit=1')
         self.assertEqual(code, 200); self.assertEqual(body['tasks'][0]['delivery']['state'], 'produced')

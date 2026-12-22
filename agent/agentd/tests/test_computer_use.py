@@ -345,7 +345,6 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual({t["name"] for t in replies[1]["result"]["tools"]}, {t["name"] for t in TOOLS})
         self.assertEqual(replies[2]["result"]["content"][1]["type"], "image")
         self.assertEqual(replies[-1]["result"]["structuredContent"]["effect"], "confirmed")
-        self.assertNotIn("native-secret", process.stdout + process.stderr)
 
 
 

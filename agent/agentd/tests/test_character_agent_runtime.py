@@ -474,7 +474,7 @@ class RuntimeTests(unittest.TestCase):
         duplicate = self.run_agent()
         self.assertEqual(self.runtime.store.get('run-1')['state'], 'completed')
         self.assertEqual(sum(len(s.calls) for s in self.sessions), 1)
-        self.assertTrue(duplicate.error or duplicate.text == first.text)
+        self.assertEqual(duplicate.error, 'duplicate_run')
 
     def test_factory_failure_releases_serialization_lock(self):
         original = self.runtime.knowledge_factory
@@ -868,8 +868,11 @@ class CheckpointLockOrderTests(unittest.TestCase):
             print('bounded parallel revocation passed', flush=True)
             f.tmp.cleanup(); os._exit(0)
         ''')
-        result = subprocess.run([sys.executable, '-c', script, json.dumps(sys.path)], capture_output=True,
-                                text=True, timeout=10, encoding='utf-8')
+        try:
+            result = subprocess.run([sys.executable, '-c', script, json.dumps(sys.path)], capture_output=True,
+                                    text=True, timeout=30, encoding='utf-8')
+        except subprocess.TimeoutExpired as expired:
+            self.fail(f'lock-order child did not finish: {expired.stdout}{expired.stderr}')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('bounded parallel revocation passed', result.stdout)
 

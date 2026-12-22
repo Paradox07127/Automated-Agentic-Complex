@@ -68,8 +68,11 @@ class IndexTest(unittest.TestCase):
                 self.assertEqual([e["id"] for e in index.entries()], ["engine.gsv"])
 
     def test_revoked_and_other_platform_entries_are_not_installable(self):
-        index = self.index(listing([entry(revoked="crashes on start"), entry("runtime.node", platform="windows-x64")]))
+        index = self.index(listing([entry(revoked="crashes on start"), entry("runtime.node", platform="windows-x64"),
+                                    entry("runtime.python")]))
         self.assertEqual(index.status()["state"], "ready")
+        self.assertEqual([(e["id"], index.installable(e)) for e in index.entries()],
+                         [("engine.gsv", False), ("runtime.node", False), ("runtime.python", True)])
 
     def test_oversized_index_fails_as_fetch(self):
         from components.index import MAX_INDEX_BYTES

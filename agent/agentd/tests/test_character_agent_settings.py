@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.settings import DEFAULTS, ROUTES, RuntimeSettings
 from fsutil import atomic_write_json, atomic_write_text
 from infra.secrets import ModelError
-from support import assert_private
+from support import assert_private, link_file
 
 
 class SettingsTests(unittest.TestCase):
@@ -105,7 +105,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_runtime_config_symlink_is_not_followed(self):
         other = self.root / 'other.json'; atomic_write_json(other, {'backend': 'codex', 'runtime_source': 'local'})
-        self.settings.path.symlink_to(other)
+        link_file(self, self.settings.path, other)
         loaded = RuntimeSettings(self.root)
         self.assertIsNotNone(loaded.error)
         self.assertEqual(loaded.snapshot(), DEFAULTS)

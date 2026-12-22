@@ -49,6 +49,12 @@ class DirectedCase(SpatialCase):
         self.stage = stage
         self.spatial.stage_event(f"stage.{stage}")
 
+    def run_clock(self, seconds):
+        for _ in range(round(seconds / spatial.MOTION_WAKE)):
+            self.now += spatial.MOTION_WAKE
+            self.spatial.motion_step()
+            self.flush()
+
 
 class LevelTest(DirectedCase):
     """One case per level, top to bottom: her routine wants an activity at each poll, and only what the winning level
@@ -105,31 +111,9 @@ class LevelTest(DirectedCase):
                 self.assertEqual(self.spatial.director.level, level)
 
 
-class SeatedThinkTest(DirectedCase):
-    """A busy session is a label and a pool: her routine still sits her down, and seated she thinks in her seat."""
-
-    def setUp(self):
-        super().setUp()
-        root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
-        self.spatial.use_motion(MotionChooser(local_pack(root)))
-        self.spatial.offers = lambda name: False  # a package without an air or boss posture
-        self.spatial._enter = False  # no entrance
-        self.flush()
-        self.use(Prefer())  # her sit on the floor
-
-    def run_clock(self, seconds):
-        for _ in range(round(seconds / spatial.MOTION_WAKE)):
-            self.now += spatial.MOTION_WAKE
-            self.spatial.motion_step()
-            self.flush()
-
-
 class FreedBodyTest(DirectedCase):
     """Her body comes free while her routine has it: the motion step that sees it starts her next activity before the
     chooser holds a loop that it would replace."""
-
-    run_clock = SeatedThinkTest.run_clock
 
     def test_her_next_activity_goes_out_in_the_step_her_body_comes_free_and_no_loop_before_it(self):
         self.spatial.use_motion(MotionChooser(PACK))
@@ -531,8 +515,6 @@ class ActivityLevelTest(DirectedCase):
     def setUp(self):
         super().setUp()
         self.directed()
-        self.given = []
-        self.spatial.set_activity = lambda name, mood: self.given.append(name)
 
     def test_a_character_switch_gives_her_activity_to_the_new_character_again(self):
         self.step(1)
@@ -665,6 +647,14 @@ class ComputerUseGlanceTest(DirectedCase):
                 arrange()
                 self.spatial.computer_use("com.apple.Notes", window_id)
                 self.assertEqual(self.glances(), [])
+
+    def test_a_glance_at_each_window_of_the_app_on_her_screen(self):
+        glance = lambda w: ("observe", {"kind": "window", "window_id": w, "side": None}, ["eyes", "head"],
+                            {"source": "session", "event": "computer_use"})
+        self.spatial.computer_use("com.apple.Notes", 101)
+        self.assertEqual(self.glances(), [glance(101)])
+        self.spatial.computer_use("com.apple.Notes", 202)
+        self.assertEqual(self.glances(), [glance(101), glance(202)])
 
 
 class ScreenGlanceTest(DirectedCase):
@@ -875,8 +865,6 @@ class GuideRiseTest(DirectedCase):
 
     scene, point, guided = GuideTest.scene, GuideTest.point, GuideTest.guided
     place = ArrivedTest.place
-    run_clock = SeatedThinkTest.run_clock
-
     def setUp(self):
         super().setUp()
         self.spatial.body_state.update(body())
@@ -982,7 +970,7 @@ class GuideRiseTest(DirectedCase):
 class AskedRiseTest(DirectedCase):
     """Seated where she can leave, a perform the user asked for stands her up first and goes out once she stands."""
 
-    seat, rises, run_clock = GuideRiseTest.seat, GuideRiseTest.rises, SeatedThinkTest.run_clock
+    seat, rises = GuideRiseTest.seat, GuideRiseTest.rises
 
     def setUp(self):
         super().setUp()
@@ -1189,8 +1177,6 @@ class UnitTest(DirectedCase):
 
     scene, point, guided = GuideTest.scene, GuideTest.point, GuideTest.guided
     place = ArrivedTest.place
-    run_clock = SeatedThinkTest.run_clock
-
     def setUp(self):
         super().setUp()
         self.spatial.body_state.update(body())

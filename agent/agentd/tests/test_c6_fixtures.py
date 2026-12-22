@@ -52,7 +52,7 @@ from sessions.tasks import TaskLedger  # noqa: E402
 from test_character_agent_runtime import FakeSession  # noqa: E402
 from observation.user_now import UserNow  # noqa: E402
 from observation.timeline import Timeline  # noqa: E402
-from test_integration_routes import IntegrationRoutesTest
+import test_integration_routes  # the module, not its TestCase, so unittest does not collect its tests here again
 from test_plugin_routes import request
 from test_route_registry import SAMPLES, concretise
 from test_user_plugins import EXAMPLE as PLUGIN_EXAMPLE, package
@@ -844,7 +844,7 @@ class C6SchemaTest(unittest.TestCase):
         # Without window text: sharing it would start a new consent epoch, which retires the seeded observation tasks.
         server.capture = CaptureManager(server.feed, blacklist, lambda: front, None, share_text=False, budget_db=self.db)
         request_id = server.capture._request(101, "text", "look")
-        IntegrationRoutesTest.performer(self)
+        test_integration_routes.IntegrationRoutesTest.performer(self)
         timeline = server.timeline = Timeline(self.dir / "timeline.sqlite", blacklist)
         self.addCleanup(timeline.close)
         record = {"ts": now - 300, "kind": "window", "pid": 42, "window_id": 101, "app": "Code",

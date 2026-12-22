@@ -56,8 +56,18 @@ class MotionGraphRouteTest(BindingCase):
         self.assertEqual(self.request("GET", "/characters/fixture/motion-graph", token=support.UI)[0], 200)
 
     def test_it_tells_whether_the_user_changed_the_chains(self):
-        self.install(GRAPH)
+        source, library = self.state_dir / "source", Library(self.state_dir / "library")
+        with_graph(source, GRAPH)
+        name = "animation/intent-motion-map.json"
+        (source / name).write_text(json.dumps({"clips": {"idle": {}}}), encoding="utf-8")
+        library.install(support.pack(source))
+        self.server.characters = Repository(library.root / "current.json")
         self.assertIs(self.request("GET", "/characters/fixture/motion-graph")[1]["chains_edited"], False)
+        stage = self.state_dir / "stage"
+        (stage / "animation").mkdir(parents=True)
+        (stage / name).write_text(json.dumps({"clips": {"idle": {"next": "idle"}}}), encoding="utf-8")
+        library.publish_overlay("fixture", stage, built_from=library.package("fixture").key_text)
+        self.assertIs(self.request("GET", "/characters/fixture/motion-graph")[1]["chains_edited"], True)
 
 
 if __name__ == "__main__":

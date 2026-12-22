@@ -329,12 +329,14 @@ class IntegrationTests(IntegrationFixture):
         self.controller._recover_jobs()
         self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'interrupted')
         resumed = self.controller.resume_job(job['job_id'])
-        self.assertEqual(resumed['job_id'], job['job_id'])
-        self.assertNotEqual(resumed['run_id'], job['run_id'])
-        deadline = time.monotonic() + 3
-        while time.monotonic() < deadline and self.controller.jobs.store.get(job['job_id'])['state'] in ('running', 'queued'): time.sleep(.01)
-        self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'needs_review')
-        self.controller.jobs.close()
+        try:
+            self.assertEqual(resumed['job_id'], job['job_id'])
+            self.assertNotEqual(resumed['run_id'], job['run_id'])
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline and self.controller.jobs.store.get(job['job_id'])['state'] in ('running', 'queued'): time.sleep(.01)
+            self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'needs_review')
+        finally:
+            self.controller.jobs.close()
 
     def test_job_still_leased_at_restart_ends_interrupted_with_its_task_once_the_lease_expires(self):
         job = self.controller.jobs.store.submit('未完成任务', {'user_request': '核查资料'})
@@ -1099,7 +1101,7 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed', timeout=3)
 
-    def test_stop_task_ends_foreground_and_side(self):
+    def test_spoken_stop_task_leaves_the_foreground_and_run_cancel_ends_it(self):
         task = self.busy_foreground()
         side = self.request('POST', '/say', {'text': '停止任务'})
         self.assertEqual(side[0], 202)

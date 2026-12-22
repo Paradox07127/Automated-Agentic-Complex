@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.workspace import WorkspaceError, WorkspaceService
+from support import link_file
 
 
 class WorkspaceCase(unittest.TestCase):
@@ -203,7 +204,7 @@ class DropScopeTests(unittest.TestCase):
 
     def test_a_link_to_an_env_file_is_not_dropped(self):
         (self.folder / '.env').write_text('TOKEN=x\n', encoding='utf-8')
-        (self.folder / 'notes').symlink_to(self.folder / '.env')
+        link_file(self, self.folder / 'notes', self.folder / '.env')
         scope = self.drop('note.md', 'notes')
         self.assertEqual(scope['unsupported'], [{'path': str(self.folder / 'notes'), 'reason': 'unsupported_type'}])
         self.assertEqual([Path(f['path']).name for f in scope['files']], ['note.md'])

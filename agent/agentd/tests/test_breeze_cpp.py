@@ -303,14 +303,15 @@ class KeepAliveUnitTest(Case):
         import http.client
         from voice.providers import breeze_cpp
 
-        calls = []
+        kept_speeches = []
 
         def responder(conn, method, path):
-            calls.append((conn.idx, path))
             if path == "/v1/voices":
                 return self._response(200, b'{"id":"v1"}')
-            if conn.idx == 0 and len(calls) == 3:
-                return http.client.RemoteDisconnected("server closed idle socket")
+            if conn.idx == 0 and path == "/v1/audio/speech":
+                kept_speeches.append(path)
+                if len(kept_speeches) == 2:
+                    return http.client.RemoteDisconnected("server closed idle socket")
             return self._response(200, chunks=[b"\x05\x06", b""])
 
         fake_connect, conns = self._fake_pool(responder)

@@ -130,10 +130,12 @@ def fed(chunks, policy="gsv", sounds=False, language="zh"):
 
 class GsvPolicyTest(unittest.TestCase):
     def test_the_gsv_policy_cuts_as_before_and_ignores_emotions(self):
-        for text in ("嗯，我们先看看报错吧，然后再说。好", "你好呀管理员，构建失败了。" * 6, "Well, the build failed. Again!"):
+        for text, clauses in (("嗯，我们先看看报错吧，然后再说。好", ["嗯，我们先看看报错吧，", "然后再说。好"]),
+                              ("你好呀管理员，构建失败了。" * 6, ["你好呀管理员，", "构建失败了。"] * 6),
+                              ("Well, the build failed. Again!", ["Well, the build failed. ", "Again!"])):
             splitter = ClauseSplitter("zh", "gsv")
             got = splitter.feed(text, [(0, "happy"), (3, "worried")]) + splitter.close()
-            self.assertEqual(got, whole(text))
+            self.assertEqual(got, clauses)
 
 
 if __name__ == "__main__":
