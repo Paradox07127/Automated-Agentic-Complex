@@ -6,13 +6,16 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within, renderHook } 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ActionProgress, PreviewPlacement } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AvatarAction, AgenticComplexBridge, MmdEntry, MotionPlaylist } from '../../src/bridge/protocol';
+import type { AvatarAction, AgenticComplexBridge, MmdDetail, MmdEntry, MotionPlaylist } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
 import { setNavRouter } from '../../src/shell/nav';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
-import { useSetlist } from '../../src/pages/mmd/useSetlist';
+import { useSetlist, type Setlist as SetlistState } from '../../src/pages/mmd/useSetlist';
+import { Inspector } from '../../src/pages/mmd/Inspector';
+import { Setlist } from '../../src/pages/mmd/Setlist';
+import i18n from '../../src/i18n';
 import { isDisabled } from './dom';
 import type { MmdSyncState } from '../../../protocol/ui-bridge/motion.mts';
 
@@ -282,6 +285,42 @@ describe('MMD page · whose it is', () => {
     expect(after.querySelector('[data-playlist-row="mmd_a"]')).toBeNull();
     await click(within(within(after).getByRole('radiogroup', { name: '连播速度' })).getByRole('radio', { name: '2×' }));
     expect(set).toHaveBeenLastCalledWith('voice_a', { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 2 });
+  });
+});
+
+describe('MMD page · English counts', () => {
+  afterEach(async () => {
+    await act(() => i18n.changeLanguage('zh-Hans'));
+  });
+
+  it('says one dance, one expression and one camera cut in the singular, more in the plural', async () => {
+    await act(() => i18n.changeLanguage('en'));
+    const detail = (n: number): MmdDetail => ({
+      id: 'mmd_a', source: null, face: { mapped: Array(n).fill('あ'), unmapped: [], blinkFromDance: false },
+      camera: { cuts: Array(n).fill(1), fovDeg: [30, 40] }, bgm: null, lanes: { bins: 0, mouth: null, loudness: null },
+    });
+    const list = (n: number): SetlistState => ({
+      items: Array.from({ length: n }, (_, i) => `mmd_${i}`), loop: 'off', speed: 1, now: { playing: false, index: null, id: null },
+      put: vi.fn(), move: vi.fn(), setLoop: vi.fn(), setSpeed: vi.fn(), toggle: vi.fn(), off: null, readError: null, retry: vi.fn(),
+    });
+    const facts = (n: number) => {
+      const { container, unmount } = render(
+        <>
+          <Inspector entry={entry('mmd_a', 'Dance A', 'baked')} detail={detail(n)} readError={null} onRetry={vi.fn()} editOff={null} onMedia={vi.fn()} onRename={vi.fn()} onRemove={vi.fn()} />
+          <Setlist who="Si" cards={[{ id: 'mmd_0', title: 'Dance A', durationS: 3.2 }]} list={list(n)} blocked={null} />
+        </>,
+      );
+      const said = [container.querySelector('[data-fact="face"]')!.textContent, container.querySelector('[data-fact="camera"]')!.textContent];
+      const sum = container.querySelector('[data-playlist]')!.textContent!;
+      unmount();
+      return { said, sum };
+    };
+    const one = facts(1);
+    expect(one.said).toEqual(['1 expression mapped', '1 camera cut']);
+    expect(one.sum).toContain('1 item │ 3.2 s total');
+    const two = facts(2);
+    expect(two.said).toEqual(['2 expressions mapped', '2 camera cuts']);
+    expect(two.sum).toContain('2 items │');
   });
 });
 

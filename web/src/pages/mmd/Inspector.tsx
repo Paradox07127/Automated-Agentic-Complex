@@ -40,7 +40,7 @@ export function Inspector({ entry, detail, readError, onRetry, editOff, onMedia,
           {face && (
             <>
               <span data-fact="face">
-                <Trans t={t} i18nKey="inspector.mapped" values={{ n: face.mapped.length }} components={b} />
+                <Trans t={t} i18nKey="inspector.mapped" count={face.mapped.length} components={b} />
               </span>
               <span data-fact="blink">{t(face.blinkFromDance ? 'inspector.danceBlink' : 'inspector.autoBlink')}</span>
             </>
@@ -48,7 +48,7 @@ export function Inspector({ entry, detail, readError, onRetry, editOff, onMedia,
           {cam && (
             <>
               <span data-fact="camera">
-                <Trans t={t} i18nKey="inspector.cuts" values={{ n: cam.cuts.length }} components={b} />
+                <Trans t={t} i18nKey="inspector.cuts" count={cam.cuts.length} components={b} />
               </span>
               <span data-fact="fov">{t('inspector.fov', { from: Math.round(cam.fovDeg[0]), to: Math.round(cam.fovDeg[1]) })}</span>
             </>

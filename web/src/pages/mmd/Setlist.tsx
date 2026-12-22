@@ -63,7 +63,7 @@ export function Setlist({ who, cards, list, blocked: off }: SetlistProps) {
   return (
     <section className={styles.band} aria-label={t('setlist.aria')} data-playlist="">
       <div className={styles.hd}>
-        <SecHead title={t('setlist.titleOf', { name: who })} count={t('setlist.sum', { n: items.length, total: Number(total.toFixed(1)) })} variant="panel" hue="ink" />
+        <SecHead title={t('setlist.titleOf', { name: who })} count={t('setlist.sum', { count: items.length, total: Number(total.toFixed(1)) })} variant="panel" hue="ink" />
       </div>
       <div className={styles.ctl}>
         <span className={styles.lab}>{t('setlist.loop')}</span>
