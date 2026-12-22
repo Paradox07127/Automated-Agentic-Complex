@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import sys
 import threading
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -127,7 +127,6 @@ class BriefHTTPTests(BriefHTTPFixture):
 
     def test_deleting_recent_observation_takes_only_the_reports_that_read_it(self):
         read,older=self.two_reports()
-        self.server.attention=Mock(delete_since=Mock(return_value=(0,0)))
         end=window('daily','2026-10-30','America/New_York')[1]+3720
         with patch.object(self.server,'clock',lambda:end+60):
             self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)

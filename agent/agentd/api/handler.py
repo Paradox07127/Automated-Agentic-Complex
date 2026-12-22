@@ -1,4 +1,5 @@
 """The HTTP Handler: the guard every request passes, the dispatch to each route's owner, replies and SSE."""
+from contextlib import ExitStack
 import datetime
 import functools
 import hashlib
@@ -31,6 +32,7 @@ from brain import look
 from brain.language import localized
 from models import capabilities
 from observation.blacklist import ALLOW_FIELDS
+from observation.privacy import forget_rescoped
 from personal.commitments import TRANSITIONS
 from daemon.constants import VIEW_FRESH, RECEIPTS_KEPT, SEEN
 from daemon.rituals_glue import TAP_REGION_TEXT
@@ -674,27 +676,27 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
         return self.json(200, {"focus": None})
 
     def _attention_delete(self):
-        if self.server.attention is None:
-            return self.json(503, {"error": "no_attention"})
-        if self.server.capture is not None:
-            self.server.capture.clear()
-        trace = self.server.trace  # T1: trace events are cleared with the attention records
-        deleted = sum(self.server.attention.clear_tables().values())
-        if self.server.timeline is not None:
-            self.server.timeline.clear()
-        self.server.forget_user_state()
-        if self.server.episodes is not None:
-            self.server.episodes.clear()
-            self.server._forget_derived(None)
-            checkpoint(self.server.episodes)
-        for kind in SEEN:
-            self.server._context_changed(kind)
-        with self.server._write_lock:  # what was written before the +1 is cleared, what comes after it is not stored
-            self.server.trace_generation += 1
-            trace_deleted = trace.clear() if trace is not None else 0
-        if trace is not None:
-            checkpoint(trace)
-        self.json(200, {"deleted": deleted, "trace_deleted": trace_deleted})
+        with ExitStack() as dormant:
+            attention, timeline = self._observed_stores(dormant)
+            if self.server.capture is not None:
+                self.server.capture.clear()
+            trace = self.server.trace  # T1: trace events are cleared with the attention records
+            deleted = sum(attention.clear_tables().values()) if attention is not None else 0
+            if timeline is not None:
+                timeline.clear()
+            self.server.forget_user_state()
+            if self.server.episodes is not None:
+                self.server.episodes.clear()
+                self.server._forget_derived(None)
+                checkpoint(self.server.episodes)
+            if getattr(self.server.character_agent, "observations", None) is None and self.server.memory is not None:
+                forget_rescoped(self.server.memory, None)  # screen awareness off: what its service's clear takes from the store
+            for kind in SEEN:
+                self.server._context_changed(kind)
+            with self.server._write_lock:  # what was written before the +1 is cleared, what comes after it is not stored
+                self.server.trace_generation += 1
+                trace_deleted = trace.clear() if trace is not None else 0
+            self._deleted({"deleted": deleted, "trace_deleted": trace_deleted}, attention, timeline, trace)
 
     def _idempotent(self, run, body):
         """With an Idempotency-Key, a repeat of the same request gets the first answer and runs nothing.

@@ -2264,6 +2264,21 @@ class UserStateForgetTest(FeedServerCase):
                      "blocker": None}, self.now)["before_away"])
 
 
+class AwarenessOffDeleteTest(FeedServerCase):
+    """With screen awareness off, the deletes take from the stores' files it left."""
+    request = SayTest.request
+
+    def test_a_delete_whose_file_a_reader_kept_is_not_reported_done(self):
+        self.server.state_dir = state = Path(self.tmp.name)
+        with contextlib.closing(AttentionStore(state / "attention.sqlite",
+                                               Blacklist(support.deny_blacklist(state / "blacklist.json")))) as attention:
+            attention.db.execute("INSERT INTO events_raw (ts, kind) VALUES (?, 'test')", (time.time(),))
+            attention.db.commit()
+        for path in ("/observation?range=15m", "/attention"):
+            with self.subTest(path), unittest.mock.patch("api.observation.checkpoint", return_value=False):
+                self.assertEqual(self.request("DELETE", path), (500, {"error": "delete_incomplete"}))
+
+
 class EpisodeServerTest(FeedServerCase):
     """Deleting observations takes the episodes written from them; beats drive the episode writer."""
     request = SayTest.request

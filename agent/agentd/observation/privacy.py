@@ -105,6 +105,15 @@ def delete_stored(db):
         db.execute("DELETE FROM " + table)
 
 
+def delete_stored_since(db, cutoff):
+    """The stored observations from cutoff on and what was read from them; the caller holds the store's lock and
+    commits."""
+    db.execute("DELETE FROM observation_processed WHERE analysis_id IN"
+               " (SELECT id FROM observation_analyses WHERE at>=?)", (cutoff,))
+    for table in ("observation_work_events", "observation_analyses", "observation_frames"):
+        db.execute("DELETE FROM " + table + " WHERE at>=?", (cutoff,))
+
+
 def scope_signature(permissions, level):
     """What stored observations are kept under, in memory_settings' `observation_permission_signature`."""
     return digest([sorted(kind for kind, on in permissions.items() if on), level])

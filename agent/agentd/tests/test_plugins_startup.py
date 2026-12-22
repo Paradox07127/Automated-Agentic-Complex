@@ -17,6 +17,7 @@ WORKERS = {"continuous-observation", "worklog", "personal-memory-maintenance", "
 
 
 def probe():
+    import sqlite3
     import threading
     import time
     from contextlib import closing
@@ -118,6 +119,34 @@ def probe():
             snapshot["frames"] = len(observations.latest()) if observations is not None else \
                 server.memory.db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
             snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
+        if clear := os.environ.get("TEST_CLEAR"):
+            def left():
+                counts = {}
+                for path, tables in ((paths.agentd_db(state), ("observation_frames", "observation_content")),
+                                     (paths.attention_db(state), ("events", "context", "events_raw")),
+                                     (paths.timeline_db(state), ("timeline",))):
+                    if path.is_file():
+                        with closing(sqlite3.connect(path)) as db:
+                            counts.update({t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in tables})
+                return counts
+            if clear in ("store", "on"):
+                png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (16).to_bytes(4, "big") * 2 + b"pixels"
+                assert agent.observations.ingest_image(7, "request", png, {"app": "Canvas"}, consent="background_screenshots")
+                with server.attention.lock:
+                    server.attention.db.execute("INSERT INTO events (bucket, start, duration, data) VALUES ('window', ?, 1, '{}')", (time.time(),))
+                    server.attention.db.execute("INSERT INTO context (ts, kind, text) VALUES (?, 'page', 'seen')", (time.time(),))
+                    server.attention.db.execute("INSERT INTO events_raw (ts, kind) VALUES (?, 'test')", (time.time(),))
+                    server.attention.db.commit()
+                with server.timeline.lock:
+                    server.timeline.db.execute("INSERT INTO timeline (ts, kind) VALUES (?, 'key')", (time.time(),))
+                    server.timeline.db.commit()
+            if clear in ("on", "off"):
+                snapshot["before"] = left()
+                snapshot["answers"] = [request(server, "DELETE", "/observation?range=15m"), request(server, "DELETE", "/attention")]
+                snapshot["left"] = left()
+                snapshot["files"] = [paths.attention_db(state).exists(), paths.timeline_db(state).exists()]
+                snapshot["after"] = {"workers": [t.name for t in threading.enumerate()], "attention": server.attention is not None,
+                                     "timeline": server.timeline is not None, "observations": agent.observations is not None}
         print("snapshot " + json.dumps(snapshot), flush=True)
         observed.set()
 
@@ -239,6 +268,31 @@ class PluginStartupTest(unittest.TestCase):
                 self.assertEqual(run("store", awareness, stored)["frames"], 1)
                 state = run(*kept or ["read"], flags, settings)
                 self.assertEqual((state["frames"], state["episodes"]), (frames, episodes))
+
+    def test_with_awareness_off_both_deletes_take_what_it_stored_and_keep_it_off(self):
+        catalog = str(AGENTD / "tests/fixtures/characters/current.json")
+        both = {"share_window_text": True, "share_screenshots": True, "share_background_screenshots": True}
+        stored = {"observation_frames": 1, "observation_content": 1, "events": 1, "context": 1, "events_raw": 1, "timeline": 1}
+        emptied = dict.fromkeys(stored, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            on = self.snapshot("--plugin-on", "screen_awareness", directory=directory, settings=both, TEST_CLEAR="on",
+                               AGENTD_DEV_CATALOG=catalog)
+        self.assertEqual((on["before"], on["left"]), (stored, emptied))
+        with tempfile.TemporaryDirectory() as directory:
+            self.snapshot("--plugin-on", "screen_awareness", directory=directory, settings=both, TEST_CLEAR="store",
+                          AGENTD_DEV_CATALOG=catalog)
+            off = self.snapshot(directory=directory, settings=both, TEST_CLEAR="off", AGENTD_DEV_CATALOG=catalog)
+        self.assertEqual((off["before"], off["left"]), (stored, emptied))
+        self.assertEqual([status for status, _ in off["answers"]], [200, 200])
+        self.assertEqual(off["answers"][0], on["answers"][0])
+        self.assertEqual(off["answers"][1][1]["deleted"], on["answers"][1][1]["deleted"])
+        self.assertEqual(off["after"] | {"workers": None}, {"workers": None, "attention": False, "timeline": False,
+                                                            "observations": False})
+        self.assertNotIn("continuous-observation", off["after"]["workers"])
+        with tempfile.TemporaryDirectory() as directory:
+            never = self.snapshot(directory=directory, TEST_CLEAR="off")
+        self.assertEqual([status for status, _ in never["answers"]], [200, 200])
+        self.assertEqual(never["files"], [False, False])
 
     def claude_settings(self, text):
         directory = tempfile.TemporaryDirectory()

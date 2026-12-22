@@ -295,7 +295,7 @@ export const AGENTD_ROUTES: readonly AgentdRoute[] = [
   { method: 'PUT', path: '^/characters/([a-z0-9_-]{1,64})/voice/breeze$', templates: ['/characters/:character_id/voice/breeze'], class: 'write', surfaces: ['main'], request: 'character-voice-breeze-request.json', response: 'character-voice-breeze-saved.json' },
   { method: 'PUT', path: '^/characters/([a-z0-9_-]{1,64})/binding$', templates: ['/characters/:character_id/binding'], class: 'write', surfaces: ['main'], request: 'character-binding-request.json', response: 'character-binding.json' },
   { method: 'PATCH', path: '^/memory/facts/([^/]{1,64})$', templates: ['/memory/facts/:fact_id'], class: 'write', surfaces: ['main'], request: 'memory-fact-patch-request.json', response: 'memory-fact-version.json' },
-  { method: 'DELETE', path: '/attention', templates: ['/attention'], class: 'write', surfaces: ['main'], plugin: 'screen_awareness', response: 'attention-delete.json' },
+  { method: 'DELETE', path: '/attention', templates: ['/attention'], class: 'write', surfaces: ['main'], response: 'attention-delete.json' },
   { method: 'DELETE', path: '/focus', templates: ['/focus'], class: 'write', surfaces: ['main', 'stack'], response: 'focus.json' },
   { method: 'DELETE', path: '/memory', templates: ['/memory'], class: 'write', surfaces: ['main'], response: 'memory-delete.json' },
   { method: 'DELETE', path: '/observation', templates: ['/observation'], class: 'write', surfaces: ['main'], response: 'observation-delete.json' },

@@ -78,5 +78,29 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
         self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
         self.assertEqual((self.count('observation_frames'),self.count('observation_content')),(0,0))
 
+    def test_observation_delete_takes_the_screenshots_and_links_of_its_frames_alone_with_awareness_on_or_off(self):
+        tables={'observation_frames':'id','observation_content':'hash','observation_input_identity':'observation_id',
+                'observation_aliases':'id'}
+        for awareness,controller in (('on',self.controller),('off',None)):
+            with self.subTest(awareness=awareness):
+                self.server.character_agent=controller
+                now=self.server.clock()
+                with self.db:
+                    for table in tables:self.db.execute('DELETE FROM '+table)
+                    for sha in ('recent','older','shared'):
+                        self.db.execute("INSERT INTO observation_content VALUES(?,'text',x'89504e47',?)",(sha,now-3600))
+                    for ident,at,sha in (('f-recent',now-60,'recent'),('f-older',now-3600,'older'),
+                                         ('f-shared-recent',now-60,'shared'),('f-shared-older',now-3600,'shared')):
+                        self.db.execute("INSERT INTO observation_frames VALUES(?,'birch',?,'screen','k','r',0,'[]','{}',?,NULL)",(ident,at,sha))
+                        self.db.execute('INSERT INTO observation_input_identity VALUES(?,?)',('fp-'+ident,ident))
+                    self.db.executemany('INSERT INTO observation_aliases VALUES(?,?)',
+                                        [('f-recent','f-older'),('f-shared-older','f-older'),('f-older','f-shared-recent')])
+                self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
+                left={table:sorted(row[0] for row in self.db.execute('SELECT '+column+' FROM '+table)) for table,column in tables.items()}
+                self.assertEqual(left,{'observation_frames':['f-older','f-shared-older'],'observation_content':['older','shared'],
+                                       'observation_input_identity':['f-older','f-shared-older'],
+                                       'observation_aliases':['f-shared-older']})
+                self.assertEqual(self.db.execute("SELECT image FROM observation_content WHERE hash='shared'").fetchone()[0],b'\x89PNG')
+
 
 if __name__=='__main__':unittest.main()

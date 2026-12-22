@@ -20,7 +20,7 @@ import uuid
 
 from infra.store import compact, path_of
 from observation.capture import image_size
-from observation.privacy import delete_stored, same_scope, scope_signature
+from observation.privacy import delete_stored, delete_stored_since, same_scope, scope_signature
 from infra.canonical_json import digest, dump
 from infra.loop_failures import LoopFailures
 from tool_gateway.registry import tool
@@ -1206,10 +1206,7 @@ class ObservationService:
             self.input_replays.clear()
         with self.lock, self.db:
             self.epoch += 1
-            self.db.execute('DELETE FROM observation_processed WHERE analysis_id IN'
-                            ' (SELECT id FROM observation_analyses WHERE at>=?)', (cutoff,))
-            for table in ('observation_work_events', 'observation_analyses', 'observation_frames'):
-                self.db.execute('DELETE FROM ' + table + ' WHERE at>=?', (cutoff,))
+            delete_stored_since(self.db, cutoff)
         self.last_signature = None
 
     def forget_hidden(self, hides, delete_existing, summaries=()):

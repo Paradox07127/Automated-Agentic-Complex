@@ -1,12 +1,14 @@
 """PUT and DELETE /observation, PUT /context/activity, DELETE /context/items and /blacklist."""
+from contextlib import ExitStack
 import re
 from urllib.parse import parse_qs, urlparse
 
 import idna
 
 from observation.blacklist import ALLOW_FIELDS, FIELDS, bare_host, entry_hides, normal_host
-from observation.privacy import PAUSE_MAX
+from observation.privacy import PAUSE_MAX, delete_stored_since
 from daemon.constants import CLEARABLE, SEEN
+from daemon.lifecycle import derived_stores
 from infra.store import checkpoint
 from infra.localtime import midnight, wall
 
@@ -80,34 +82,52 @@ class ObservationMixin:
         if span not in (*RANGES, "today"):
             return self.json(400, {"error": "invalid_range"})
         server = self.server
-        if server.attention is None:
-            return self.json(503, {"error": "no_attention"})
         now = server.clock()
         cutoff = now - RANGES[span] if span in RANGES else midnight(now)
-        events, context = server.attention.delete_since(cutoff)
-        if getattr(server, "timeline", None) is not None:
-            server.timeline.clear(since=cutoff)
-        controller = server.character_agent
-        continuous = getattr(controller, "observations", None)
-        if continuous:
-            continuous.delete_since(cutoff)
-        server.forget_user_state()
-        ids = server.episodes.delete_since(cutoff) if server.episodes is not None else []
-        observations =server.capture.forget_since(cutoff) if server.capture is not None else 0
-        if server.proactive is not None and server.proactive.judge is not None:
-            server.proactive.judge.forget_since(cutoff)
-        facts = server.memory.delete_since(cutoff, OBSERVED_SOURCES) if server.memory is not None else []
-        for fact_id in facts:
-            server.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
-        server._memories_changed(facts, deleted=True, reason="observations_deleted")
-        derived = server._forget_derived(ids, reason="observations_deleted")
-        if server.trace is not None:  # one file with the episodes' in main()
-            checkpoint(server.trace)
-        for kind in SEEN:
-            server._context_changed(kind, reason="observations_deleted")
-        body = {"events": events, "context": context, "observations": observations,
-                "facts": len(set(facts) | set(derived))}
-        self.json(200, body if server.episodes is None else {**body, "episodes": len(ids)})
+        with ExitStack() as dormant:
+            attention, timeline = self._observed_stores(dormant)
+            events, context = attention.delete_since(cutoff) if attention is not None else (0, 0)
+            if timeline is not None:
+                timeline.clear(since=cutoff)
+            controller = server.character_agent
+            continuous = getattr(controller, "observations", None)
+            if continuous:
+                continuous.delete_since(cutoff)
+            elif server.memory is not None:  # screen awareness off: no service, the frames it stored go all the same
+                with server.memory.lock, server.memory.db:
+                    delete_stored_since(server.memory.db, cutoff)
+            server.forget_user_state()
+            ids = server.episodes.delete_since(cutoff) if server.episodes is not None else []
+            observations =server.capture.forget_since(cutoff) if server.capture is not None else 0
+            if server.proactive is not None and server.proactive.judge is not None:
+                server.proactive.judge.forget_since(cutoff)
+            facts = server.memory.delete_since(cutoff, OBSERVED_SOURCES) if server.memory is not None else []
+            for fact_id in facts:
+                server.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
+            server._memories_changed(facts, deleted=True, reason="observations_deleted")
+            derived = server._forget_derived(ids, reason="observations_deleted")
+            for kind in SEEN:
+                server._context_changed(kind, reason="observations_deleted")
+            body = {"events": events, "context": context, "observations": observations,
+                    "facts": len(set(facts) | set(derived))}
+            # The trace is one file with the episodes' in main().
+            self._deleted(body if server.episodes is None else {**body, "episodes": len(ids)},
+                          attention, timeline, server.trace)
+
+    def _observed_stores(self, dormant):
+        """(attention, timeline) a delete takes from: the open ones; with screen awareness off, the files it left, opened
+        into dormant for this delete alone, None without a file."""
+        server = self.server
+        if server.state_dir is None:
+            return server.tally, server.timeline
+        return derived_stores(dormant, server.state_dir, server.errors, server.tally, server.timeline)
+
+    def _deleted(self, body, *stores):
+        """200 with body; 500 delete_incomplete when a reader kept the WAL of a store, which holds copies of the deleted
+        rows, from being emptied."""
+        if [store for store in stores if store is not None and not checkpoint(store)]:
+            return self.json(500, {"error": "delete_incomplete"})
+        self.json(200, body)
 
     def _context_item_delete(self, kind):
         """DELETE /context/items/<type>:the item she sees now goes; the live line that used it ends."""
