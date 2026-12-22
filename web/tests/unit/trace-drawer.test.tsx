@@ -290,4 +290,11 @@ describe(' 运行记录 本轮详情', () => {
     expect(onCopy).toHaveBeenCalledWith('exit 1');
     expect(screen.queryByRole('button', { name: '已复制' })).toBeNull();
   });
+
+  it('a step waiting on approval wraps its words in the narrow state cell and keeps the wait on one line', () => {
+    render(<StepRows turn={turnOf([step('wait', { dur: 12_000 })])} related={null} onCopy={() => {}} />);
+    const lamp = document.querySelector('[data-stub="StatusLamp"]')!;
+    expect(lamp.hasAttribute('data-wrap')).toBe(true);
+    expect(lamp.textContent).toBe('待批准 12\u00a0s');
+  });
 });

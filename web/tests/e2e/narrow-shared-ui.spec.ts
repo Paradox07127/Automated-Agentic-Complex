@@ -103,6 +103,21 @@ test('the features canvas legend keeps clear of the zoom bar', async ({ page }) 
 });
 
 for (const lang of ['en', 'ja']) {
+  test(`the turn list's result filter shows each choice and its count in full in ${lang}`, async ({ page }) => {
+    await open(page, 900, 600, `main.html#/diag?plugins=all&tab=turns&lang=${lang}&still=1`);
+    const opts = page.locator('[data-stub="GameSeg"] [role="radio"]');
+    await expect(opts).toHaveCount(4);
+    for (const o of await opts.all()) {
+      // The label is centred, so a cut shows on both sides and only the text's own width tells.
+      const fit = await o.evaluate((e) => {
+        const r = document.createRange();
+        r.selectNodeContents([...e.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!);
+        return r.getBoundingClientRect().width <= e.clientWidth;
+      });
+      expect(fit, await o.innerText()).toBe(true);
+    }
+  });
+
   for (const item of ['screen_awareness', 'light_ai']) {
     test(`a feature's settings rows keep their titles readable beside a wide switch in ${lang} (${item})`, async ({ page }) => {
       await open(page, 900, 600, `main.html#/features?plugins=all&item=plugins.${item}&lang=${lang}&still=1`);

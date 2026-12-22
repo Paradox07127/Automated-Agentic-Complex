@@ -130,7 +130,8 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
               </span>
               <span className={s.sm}>{parts(x.sum)}</span>
               <span>
-                {sign && <StatusLamp state={LAMP[sign]} label={sign === 'wait' ? tr('stepRows.waiting', { ms: formatMs(x.dur) }) : shapeLabel(sign)} />}
+                {/* An approval wait outgrows the cell in every language: it wraps, and the no-break space keeps the time whole on line two. */}
+                {sign && <StatusLamp state={LAMP[sign]} label={sign === 'wait' ? tr('stepRows.waiting', { ms: formatMs(x.dur).replace(' ', '\u00a0') }) : shapeLabel(sign)} wrap />}
               </span>
               <span className={s.trk} title={`${formatMs(x.t0)} – ${formatMs(x.t0 + x.dur)}`}>
                 {(x.dur > 0 || x.id === 'in') && <i data-c={c} style={{ left: pct(x.t0, total), width: `max(2px, ${pct(x.dur, total)})` }} />}
