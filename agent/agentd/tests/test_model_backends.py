@@ -1,4 +1,5 @@
 """Protocol tests use fake HTTP/SSE and RSA keys; never use a real account or paid inference."""
+import contextlib
 import http.client
 import json
 import os
@@ -182,6 +183,58 @@ class ModelsTest(unittest.TestCase):
                 self.assertTrue(reread.public()["backends"]["openai"]["has_key"])
                 self.assertEqual((reread.error, reread.snapshot()["backends"]["deepseek"]["model"]), (None, "deepseek-pro"))
 
+    def test_a_save_while_the_settings_file_does_not_read_is_refused_and_leaves_it_as_it_is(self):
+        self.config("deepseek")
+        self.config("compatible", api_key="compatible-key")
+        saved = self.settings.path.read_bytes()
+        secrets = dict(self.settings.secrets._values)
+        for damaged, code in ((None, "credential_permissions"), (saved[:-3], "settings_unreadable")):
+            with self.subTest(code=code):
+                if damaged is None:
+                    unreadable = patch("models.model_backends.read_json", side_effect=ModelError(code))
+                else:
+                    self.settings.path.write_bytes(damaged)
+                    unreadable = contextlib.nullcontext()
+                with unreadable:
+                    loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+                    self.addCleanup(loaded.auth.cancel)
+                    for body in ({"provider": "openai", "api_key": "other-key"}, {"provider": "deepseek", "model": "x"}):
+                        with self.assertRaisesRegex(ModelError, code):
+                            loaded.save(body)
+                self.assertEqual(self.settings.path.read_bytes(), damaged or saved)
+                self.assertEqual(self.settings.secrets._values, secrets)
+                self.settings.path.write_bytes(saved)
+        reread = ModelSettings(self.tmp.name, self.settings.secrets)
+        self.addCleanup(reread.auth.cancel)
+        backends = reread.public()["backends"]
+        self.assertEqual((backends["deepseek"]["has_key"], backends["compatible"]["has_key"]), (True, True))
+
+    def test_a_compatible_key_goes_only_to_the_address_it_was_saved_for(self):
+        old, new = "http://127.0.0.1:11434/v1", "http://127.0.0.1:8000/v1"
+        settings = ModelSettings(self.tmp.name, self.settings.secrets, llm_url=old)
+        self.addCleanup(settings.auth.cancel)
+        settings.save({"provider": "compatible", "model": "m", "api_key": "old-address-key"})
+
+        def at(url):
+            loaded = ModelSettings(self.tmp.name, self.settings.secrets, llm_url=url)
+            self.addCleanup(loaded.auth.cancel)
+            return loaded
+        # The settings file does not read at the start whose address moved, so the move cannot clear the key then.
+        with patch("models.model_backends.read_json", side_effect=ModelError("credential_permissions")):
+            moved = at(new)
+            moved.clear_key("compatible")
+        self.assertEqual(moved.connection()[2], "")
+        self.assertFalse(moved.public()["backends"]["compatible"]["has_key"])
+        self.assertEqual(at(old).connection()[2], "old-address-key")
+        # A key saved before keys named their address belongs to the address of the start that reads it.
+        stored = json.loads(self.settings.path.read_text(encoding="utf-8"))
+        del stored["backends"]["compatible"]["key_url"]
+        atomic_write_json(self.settings.path, stored)
+        self.assertEqual(at(new).connection()[2], "old-address-key")
+        moved.save({"provider": "compatible", "api_key": "new-address-key"})
+        self.assertEqual((at(new).connection()[2], at(old).connection()[2]), ("new-address-key", ""))
+        self.assertNotIn("key_url", json.dumps([at(new).public(), at(new).connection()[1]]))
+
     def test_fixed_addresses_and_key_names_hold_whatever_the_file_says(self):
         self.config("deepseek")
         self.config("openai")
@@ -265,6 +318,37 @@ class ModelsTest(unittest.TestCase):
                     patch("httpx.stream", return_value=self._stream(refused)), self.assertRaises(ModelError) as raised:
                 self.settings.catalog(self.no_pi)
             self.assertEqual(str(raised.exception), code)
+
+    def test_the_model_list_of_a_compatible_api_on_this_machine_skips_the_environment_s_proxy(self):
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        seen = []
+
+        class Answer(BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.server.name, self.path, self.headers.get("Authorization")))
+                body = json.dumps({"data": [{"id": "local-model"}]}).encode()
+                self.send_response(200 if self.server.name == "model" else 502)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+        servers = {}
+        for name in ("model", "proxy"):
+            servers[name] = ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+            servers[name].name = name
+            serve_in_thread(servers[name])
+            self.addCleanup(servers[name].server_close)
+            self.addCleanup(servers[name].shutdown)
+        proxy = f"http://127.0.0.1:{servers['proxy'].server_port}"
+        self.settings.llm_url = f"http://127.0.0.1:{servers['model'].server_port}/v1"
+        self.config("compatible", api_key="local-key")
+        with patch.dict(os.environ, {"HTTP_PROXY": proxy, "http_proxy": proxy, "ALL_PROXY": proxy, "all_proxy": proxy}):
+            for name in ("NO_PROXY", "no_proxy"):
+                os.environ.pop(name, None)
+            models = self.settings.catalog(self.no_pi)["models"]
+        self.assertEqual(([m["id"] for m in models], seen), (["local-model"], [("model", "/v1/models", "Bearer local-key")]))
 
     def no_pi(self, provider):
         self.fail("a compatible API or ChatGPT lists its own models")

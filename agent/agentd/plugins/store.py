@@ -18,6 +18,7 @@ from plugins.manifest import ICON_TYPES, MAX_BYTES, MAX_FILES, Manifest, PluginE
 
 STATE = "state.json"
 STAGING = ".staging"
+REPLACED = "-replaced"
 ARCHIVES = (".acplugin", ".zip")
 
 
@@ -85,11 +86,19 @@ class UserPlugins:
         self._installed = {}  # id -> Loaded
         self._state = {}  # id -> {"on", "settings", "installed_at"}
         self._staged = {}  # token -> (package folder, Loaded)
+        self._unreadable = False  # state.json is there but did not read: every plug-in off, nothing written
 
     def scan(self):
-        """Loads every installed package; one that fails is listed broken. Empties staging."""
+        """Loads every installed package; one that fails is listed broken. Empties staging, and puts back a version
+        a reimport moved aside when agentd ended before the new one took its place."""
         shutil.rmtree(self.root / STAGING, ignore_errors=True)
         (self.root / STAGING).mkdir(parents=True)
+        for aside in self.root.glob(".*" + REPLACED):
+            target = self.root / aside.name[1:-len(REPLACED)]
+            if target.exists():
+                shutil.rmtree(aside, ignore_errors=True)
+            else:
+                os.replace(aside, target)
         installed = {}
         for folder in sorted(self.root.iterdir()):
             if not folder.is_dir() or folder.name.startswith("."):
@@ -101,14 +110,28 @@ class UserPlugins:
             except PluginError as error:
                 found = Loaded(None, None, str(error))
             installed[folder.name] = found
-        try:
-            saved = read_json(self.root / STATE)
-        except (OSError, ValueError):  # missing or unreadable: every plug-in takes its defaults
-            saved = {}
-        saved = saved if isinstance(saved, dict) else {}
         with self._lock:
             self._installed = installed
-            self._state = {plugin_id: self._record(found, saved.get(plugin_id)) for plugin_id, found in installed.items()}
+            self._load_state()
+
+    def _load_state(self):
+        """Reads state.json into the records; missing, every plug-in takes its defaults."""
+        try:
+            saved = read_json(self.root / STATE)
+        except FileNotFoundError:
+            saved = {}
+        except (OSError, ValueError):
+            saved = None
+        self._unreadable = not isinstance(saved, dict)
+        self._state = {plugin_id: self._record(found, {"on": False} if self._unreadable else saved.get(plugin_id))
+                       for plugin_id, found in self._installed.items()}
+
+    def _writable(self):
+        """PluginError `state_unreadable` while state.json still does not read; a change would write over it."""
+        if self._unreadable:
+            self._load_state()
+            if self._unreadable:
+                raise PluginError("state_unreadable")
 
     @staticmethod
     def _record(found, saved):
@@ -124,6 +147,8 @@ class UserPlugins:
     def stage(self, path):
         """Copies or unpacks the folder or .acplugin/.zip file at path into staging and checks it: {token, preview}, the
         preview being its table entry once installed plus `replaces`. PluginError for a package agentd refuses."""
+        with self._lock:
+            self._writable()
         path = Path(path)
         token = secrets.token_hex(16)
         stage = self.root / STAGING / token
@@ -163,14 +188,15 @@ class UserPlugins:
                 return None
             folder, found = staged
             plugin_id = found.manifest.id
-            target, aside = self.root / plugin_id, self.root / STAGING / (token + "-replaced")
+            # Beside the installed one, not in staging, so the next scan puts it back if agentd ends in between.
+            target, aside = self.root / plugin_id, self.root / f".{plugin_id}{REPLACED}"
             replacing = target.exists()
             if replacing:
                 os.replace(target, aside)
             try:
                 os.replace(folder, target)
             except OSError:
-                if replacing:  # the next scan empties staging, where the installed version now sits
+                if replacing:
                     os.replace(aside, target)
                 raise
             shutil.rmtree(self.root / STAGING / token, ignore_errors=True)
@@ -193,6 +219,7 @@ class UserPlugins:
         with self._lock:
             if plugin_id not in self._installed:
                 return False
+            self._writable()
             folder = self.root / plugin_id
             if os.path.islink(folder) or os.path.isjunction(folder):  # rmtree refuses a link; only the link goes
                 os.unlink(folder)
@@ -208,6 +235,7 @@ class UserPlugins:
         PluginError `invalid_setting: <key>` for a key it has no row of or a value that does not fit the row."""
         with self._lock:
             found = self._installed[plugin_id]
+            self._writable()
             rows = {row["key"]: row for row in (found.manifest.settings if found.manifest else [])}
             for key, value in (settings or {}).items():
                 if key not in rows or not valid(rows[key], value):
@@ -261,4 +289,4 @@ class UserPlugins:
                 "description": manifest.description, "author": manifest.author, "version": manifest.version,
                 "settings": [{**row, "value": record["settings"][row["key"]]} for row in manifest.settings],
                 "actions": [{key: action[key] for key in ("id", "title", "inputs")} for action in manifest.actions],
-                "state": state, "requires_unmet": unmet}
+                "state": state, "reason": "state_unreadable" if self._unreadable else None, "requires_unmet": unmet}

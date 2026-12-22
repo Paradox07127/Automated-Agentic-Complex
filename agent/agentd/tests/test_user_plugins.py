@@ -1,8 +1,10 @@
 """User plug-ins: plugin.json checks, the store under <state>/plugins, the /plugins routes and a plug-in turn's tool mode."""
+import contextlib
 import copy
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 import tempfile
 from types import SimpleNamespace as NS
@@ -175,6 +177,66 @@ class StoreTest(Scratch):
             with self.assertRaises(PermissionError):
                 store.confirm(token)
         self.assertEqual([(e["id"], e["version"]) for e in self.store().entries()], [(ID, "1.0.0")])
+
+    def test_a_reimport_cut_off_by_an_exit_leaves_one_whole_version_installed(self):
+        root = self.tmp / "state" / "plugins"
+        store = self.store()
+        store.confirm(store.stage(package(self.tmp / "v1"))["token"])
+        moved, removed = os.replace, shutil.rmtree
+        # (where agentd exits, the version installed after the next start)
+        for step, version in (("between the moves", "1.0.0"), ("before the old version is deleted", "1.1.0")):
+            with self.subTest(step=step):
+                store = self.store()
+                token = store.stage(package(self.tmp / step, changed(version="1.1.0")))["token"]
+
+                def replace(src, dst):
+                    if step == "between the moves" and Path(src).name == token:
+                        raise SystemExit
+                    moved(src, dst)
+
+                def rmtree(path, *args, **kwargs):
+                    if step != "between the moves" and Path(path).name.endswith("-replaced"):
+                        raise SystemExit
+                    removed(path, *args, **kwargs)
+                with patch("plugins.store.os.replace", side_effect=replace), \
+                        patch("plugins.store.shutil.rmtree", side_effect=rmtree), self.assertRaises(SystemExit):
+                    store.confirm(token)
+                self.assertEqual([(e["id"], e["version"]) for e in self.store().entries()], [(ID, version)])
+                self.assertEqual(sorted(p.name for p in root.iterdir()), [".staging", ID, "state.json"])
+                shutil.rmtree(root / ID)
+                package(root / ID)
+
+    def test_a_state_file_that_does_not_read_keeps_every_plug_in_off_and_is_not_written_over(self):
+        root = self.tmp / "state" / "plugins"
+        store = self.store()
+        store.confirm(store.stage(package(self.tmp / "src"))["token"])
+        store.confirm(store.stage(package(self.tmp / "other", changed(id="bob.other")))["token"])
+        store.set(ID, on=False, settings={"target": "en"})
+        saved = (root / "state.json").read_bytes()
+        for damaged in (None, saved[:-3]):
+            with self.subTest(locked=damaged is None):
+                if damaged is None:
+                    unreadable = patch("plugins.store.read_json", side_effect=PermissionError(13, "in use"))
+                else:
+                    (root / "state.json").write_bytes(damaged)
+                    unreadable = contextlib.nullcontext()
+                with unreadable:
+                    store = self.store()
+                    self.assertEqual([(e["id"], e["on"], e["state"], e["reason"]) for e in store.entries()],
+                                     [(ID, False, "off", "state_unreadable"), ("bob.other", False, "off", "state_unreadable")])
+                    self.assertFalse(store.on("bob.other"))
+                    for change in (lambda: store.set("bob.other", on=True), lambda: store.remove(ID),
+                                   lambda: store.stage(package(self.tmp / "v2", changed(version="1.1.0")))):
+                        with self.assertRaisesRegex(PluginError, "state_unreadable"):
+                            change()
+                self.assertEqual((root / "state.json").read_bytes(), damaged or saved)
+                self.assertTrue((root / ID / "plugin.json").is_file())
+                (root / "state.json").write_bytes(saved)
+                # Once the file reads again, a change keeps what it holds.
+                store.set("bob.other", settings={"target": "en"})
+                self.assertEqual([(e["id"], e["on"]) for e in self.store().entries()], [(ID, False), ("bob.other", True)])
+                self.assertEqual(self.store().values(ID), {"target": "en"})
+                (root / "state.json").write_bytes(saved)
 
     def test_a_broken_plug_in_is_listed_and_the_others_load(self):
         root = self.tmp / "state" / "plugins"

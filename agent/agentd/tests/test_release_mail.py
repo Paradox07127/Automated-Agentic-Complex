@@ -1,9 +1,12 @@
 """brain.release_mail: what a sync saves, what counts as read, and when the network is asked."""
+import contextlib
 import json
 from pathlib import Path
 import sys
 import tempfile
+import threading
 import unittest
+from unittest.mock import patch
 from urllib.error import URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -75,6 +78,48 @@ class ReleaseMailTests(unittest.TestCase):
         self.mail().mark_read([f"notice:{n}" for n in range(499)])
         read = self.mail().view()["read"]
         self.assertEqual((len(read), read[0], read[-1]), (500, "notice:b", "notice:498"))
+
+    def test_a_mail_file_that_does_not_read_is_never_written_over(self):
+        self.mail().sync()
+        self.mail().mark_read(["notice:a"])
+        path = Path(self.dir) / "release-mail.json"
+        saved = path.read_bytes()
+        for damaged in (None, saved[:-5]):
+            with self.subTest(locked=damaged is None):
+                if damaged is None:
+                    unreadable = patch("brain.release_mail.read_json", side_effect=PermissionError(13, "in use"))
+                else:
+                    path.write_bytes(damaged)
+                    unreadable = contextlib.nullcontext()
+                with unreadable:
+                    with self.assertRaises((OSError, ValueError)):
+                        self.mail().mark_read(["notice:b"])
+                    self.assertFalse(self.mail().sync(force=True)["ok"])
+                self.assertEqual(path.read_bytes(), damaged or saved)
+                path.write_bytes(saved)
+        self.assertEqual(self.mail().mark_read(["notice:b"])[-2:], ["notice:a", "notice:b"])
+
+    def test_a_slower_earlier_sync_does_not_save_its_list_over_a_newer_one(self):
+        inside, release = threading.Event(), threading.Event()
+        answers = [[github(1, prerelease=False)], [github(2, prerelease=False)]]
+
+        def fetch(url, max_bytes, timeout):
+            answer = answers.pop(0)
+            if len(answers) == 1:  # the first fetch answers only after the second sync began
+                inside.set()
+                release.wait(5)
+            return json.dumps(answer).encode()
+        mail = ReleaseMail(self.dir, "https://github.com/example/app", clock=lambda: self.now, fetcher=fetch)
+        first = threading.Thread(target=mail.sync, kwargs={"force": True})
+        first.start()
+        self.assertTrue(inside.wait(5))
+        second = threading.Thread(target=mail.sync, kwargs={"force": True})
+        second.start()
+        second.join(0.3)
+        release.set()
+        first.join(5)
+        second.join(5)
+        self.assertEqual([r["tag"] for r in mail.view()["releases"]], ["v0.2.0-20261202.100"])
 
 
 if __name__ == "__main__":

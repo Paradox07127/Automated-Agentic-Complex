@@ -54,14 +54,18 @@ class ReleaseMail:
         self._clock = clock
         self._fetcher = fetcher or _http_fetch
         self._lock = threading.Lock()
+        self._sync_lock = threading.Lock()
 
     def _load(self):
+        """The saved state; OSError or ValueError when the file is there but does not read, so nothing writes over it."""
         saved = {}
         if self._path is not None:
             try:
                 saved = read_json(self._path)
-            except (OSError, ValueError):
+            except FileNotFoundError:
                 pass
+            if not isinstance(saved, dict):
+                raise ValueError("release_mail_unreadable")
         return {"releases": [], "read": [], "checked_at": None, **saved}
 
     def _save(self, state):
@@ -71,7 +75,10 @@ class ReleaseMail:
     def view(self):
         """The saved mail as GET /release-mail answers it."""
         with self._lock:
-            state = self._load()
+            try:
+                state = self._load()
+            except (OSError, ValueError):
+                state = {"releases": [], "read": [], "checked_at": None}
         checked_at = state["checked_at"]
         return {**state, "checked_at": None if checked_at is None else wall(checked_at)}
 
@@ -85,30 +92,35 @@ class ReleaseMail:
 
     def sync(self, force=False, timeout=5.0):
         """Fetches the releases, at most once an hour unless force; a failure keeps the saved ones and never raises."""
-        with self._lock:
-            checked_at = self._load()["checked_at"]
-        # A check time ahead of the clock does not count: the clock was set back.
-        if not force and checked_at is not None and 0 <= self._clock() - checked_at < COOLDOWN_S:
-            return self._answer(ok=True)
-        # Fetched outside the lock so readers never wait for the network.
-        try:
-            releases = _releases(self._fetcher(self._url, RELEASES_MAX_BYTES, timeout))
-        except (OSError, HTTPException):
-            return self._answer(ok=False, offline=True)
-        except ValueError:  # not GitHub's releases, or over the size cap (FetchTooLargeError)
-            return self._answer(ok=False)
-        with self._lock:
-            state = self._load()
-            if not state["releases"]:
-                newest = [next((r for r in releases if r["prerelease"] is kind), None) for kind in (False, True)]
-                state["read"] = _with_read(state["read"], [f"release:{r['tag']}" for r in reversed(releases) if r not in newest])
-            state.update(releases=releases, checked_at=self._clock())
+        # One sync at a time, so a slower earlier fetch never saves its list over a newer one.
+        with self._sync_lock:
+            with self._lock:
+                try:
+                    checked_at = self._load()["checked_at"]
+                except (OSError, ValueError):
+                    checked_at = None
+            # A check time ahead of the clock does not count: the clock was set back.
+            if not force and checked_at is not None and 0 <= self._clock() - checked_at < COOLDOWN_S:
+                return self._answer(ok=True)
+            # Fetched outside the lock so readers never wait for the network.
             try:
-                self._save(state)
-                saved = True
-            except OSError:
-                saved = False
-        return self._answer(ok=saved)
+                releases = _releases(self._fetcher(self._url, RELEASES_MAX_BYTES, timeout))
+            except (OSError, HTTPException):
+                return self._answer(ok=False, offline=True)
+            except ValueError:  # not GitHub's releases, or over the size cap (FetchTooLargeError)
+                return self._answer(ok=False)
+            with self._lock:
+                try:
+                    state = self._load()
+                    if not state["releases"]:
+                        newest = [next((r for r in releases if r["prerelease"] is kind), None) for kind in (False, True)]
+                        state["read"] = _with_read(state["read"], [f"release:{r['tag']}" for r in reversed(releases) if r not in newest])
+                    state.update(releases=releases, checked_at=self._clock())
+                    self._save(state)
+                    saved = True
+                except (OSError, ValueError):
+                    saved = False
+            return self._answer(ok=saved)
 
     def _answer(self, ok, offline=False):
         return {"ok": ok, "offline": offline, **self.view()}

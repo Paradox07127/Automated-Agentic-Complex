@@ -120,9 +120,12 @@ def pi_runner_environment(state_dir):
     for key in ("SSL_CERT_FILE", "SSL_CERT_DIR", "NODE_EXTRA_CA_CERTS"):
         if os.environ.get(key):
             env[key] = os.environ[key]
-    proxies = {key: os.environ[key] for name in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY")
+    proxies = {key: os.environ[key] for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY")
                for key in (name, name.lower()) if os.environ.get(key)}
     if proxies:
         # Node's fetch reads the proxy variables only with this set.
         env.update(proxies, NODE_USE_ENV_PROXY="1")
+    # Chat to a compatible model on this machine never goes through a proxy. Node reads no_proxy before NO_PROXY.
+    bypass = ",".join(filter(None, (os.environ.get("no_proxy") or os.environ.get("NO_PROXY"), "localhost,127.0.0.1,::1")))
+    env.update(NO_PROXY=bypass, no_proxy=bypass)
     return env

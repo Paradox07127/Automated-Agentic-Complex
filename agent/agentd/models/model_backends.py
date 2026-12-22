@@ -18,7 +18,7 @@ from infra import service_ensure
 from infra.secrets import ModelError, setting_secret
 from infra.paths import model_settings
 from infra.tokens import ensure_state_dir
-from infra.urls import api_url_problem
+from infra.urls import api_url_problem, is_loopback
 
 _BUDGET = {"max_output_tokens": 4096, "reasoning_effort": ""}
 DEFAULTS = {
@@ -69,10 +69,11 @@ class ModelSettings:
         self.directory = Path(directory)
         self.path = model_settings(self.directory)
         self.lock = threading.RLock()
-        self.data, self.error = self._load()
+        self.data, self.error = self._load(start=True)
         self.auth = ChatGPTAuth(directory, secrets)
 
-    def _load(self):
+    def _load(self, start=False):
+        """start: the read at agentd's start, before a moved --llm-url clears the compatible key."""
         error, stored = None, None
         try:
             stored = read_json(self.path, None)
@@ -87,7 +88,7 @@ class ModelSettings:
             backends = stored.get("backends")
             if isinstance(backends, dict):
                 for provider, config in data["backends"].items():
-                    fields = (*config, "key_refs")
+                    fields = (*config, "key_refs", "key_url")
                     saved = backends.get(provider, {})
                     if not isinstance(saved, dict) or not isinstance(saved.get("key_refs", {}), dict):
                         # This entry stays at its defaults; the others load, so a later save keeps them.
@@ -98,6 +99,9 @@ class ModelSettings:
                         # Keys live in the secret store under names save() made.
                         config["key_refs"] = {slot: ref for slot, ref in config["key_refs"].items()
                                               if isinstance(ref, str) and ref.startswith("provider-")}
+                        if provider == "compatible" and start:
+                            # A key saved without its address: the start's own, as the move check right after sees it.
+                            config.setdefault("key_url", self.llm_url)
             if data["provider"] not in DEFAULTS:
                 data["provider"], error = defaults["provider"], error or "settings_unreadable"
         # A key for these services only ever goes to the service's own address.
@@ -113,6 +117,8 @@ class ModelSettings:
                     self.data, self.error = data, None
 
     def _key(self, provider, config):
+        if provider == "compatible" and config.get("key_url") != self.llm_url:
+            return ""  # a compatible key goes only to the address it was saved for
         ref = config.get("key_refs", {}).get(config.get("pi_provider", provider))
         value = self.secrets.get(ref) if ref else None
         return value.decode() if value else ""
@@ -123,6 +129,7 @@ class ModelSettings:
             for provider, config in data["backends"].items():
                 key = self._key(provider, config)
                 config.pop("key_refs", None)
+                config.pop("key_url", None)
                 if key:
                     config["api_key"] = key
             return data
@@ -145,6 +152,12 @@ class ModelSettings:
             "model", "base_url", "max_output_tokens", "reasoning_effort", "supports_images", "context_window", "reasoning"))
         self._recover()
         with self.lock:
+            if self.error:
+                try:
+                    read_json(self.path, None)
+                except (ModelError, ValueError):
+                    # The whole file did not read: a save would write defaults over every provider in it.
+                    raise ModelError(self.error) from None
             updated = copy.deepcopy(self.data)
             config = updated["backends"][provider]
             host = urlparse(config.get("base_url", "")).hostname
@@ -214,6 +227,8 @@ class ModelSettings:
             with setting_secret(self.secrets, old_ref, "provider-", None if key_value is None else key_value.encode()) as ref:
                 if ref:
                     config.setdefault("key_refs", {})[slot] = ref
+                    if provider == "compatible" and key_value:
+                        config["key_url"] = self.llm_url
                 elif old_ref:
                     config["key_refs"].pop(slot)
                 atomic_write_json(self.path, updated, ensure_ascii=False)
@@ -242,6 +257,7 @@ class ModelSettings:
             config = self.data["backends"][provider].copy()
             key = self._key(provider, config)
             config.pop("key_refs", None)
+            config.pop("key_url", None)
         if provider == "chatgpt":
             key = self.auth.access_token()
         if not key and provider != "compatible":
@@ -288,7 +304,8 @@ class ModelSettings:
         headers = {"Authorization": "Bearer " + key} if key else {}
         max_bytes = 4 * 1024 * 1024
         try:
-            with httpx.stream("GET", url, headers=headers, timeout=20) as raw:
+            # A request to this machine never goes through the environment's proxy.
+            with httpx.stream("GET", url, headers=headers, timeout=20, trust_env=not is_loopback(url)) as raw:
                 chunks, total = [], 0
                 for chunk in raw.iter_bytes():
                     total += len(chunk)

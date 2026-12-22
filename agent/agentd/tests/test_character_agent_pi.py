@@ -47,6 +47,21 @@ class PiConfigTests(unittest.TestCase):
             self.assertEqual(env['HOME'], str(Path(root).resolve() / 'home'))
             self.assertEqual(env['PI_OFFLINE'], '1')
 
+    def test_chat_to_a_model_on_this_machine_bypasses_the_environment_s_proxy(self):
+        proxy = 'http://proxy.example:3128'
+        # (the user's NO_PROXY, no_proxy; the bypass list Pi gets in both)
+        for upper, lower, kept in ((None, None, ''), ('corp.example', None, 'corp.example,'),
+                                   ('ignored.example', 'lan.example', 'lan.example,')):
+            with self.subTest(upper=upper, lower=lower), tempfile.TemporaryDirectory() as root, \
+                    patch.dict(os.environ, {'HTTPS_PROXY': proxy, 'http_proxy': proxy}):
+                for key, value in (('NO_PROXY', upper), ('no_proxy', lower)):
+                    os.environ.pop(key, None)
+                    if value:
+                        os.environ[key] = value
+                env = pi_runner_environment(root)
+                self.assertEqual((env['HTTPS_PROXY'], env['http_proxy'], env['NODE_USE_ENV_PROXY']), (proxy, proxy, '1'))
+                self.assertEqual((env['NO_PROXY'], env['no_proxy']), (kept + 'localhost,127.0.0.1,::1',) * 2)
+
     @unittest.skipUnless(sys.platform == "win32", "Windows install directories")
     def test_windows_environment_keeps_where_pi_finds_git_bash_and_powershell(self):
         with tempfile.TemporaryDirectory() as root:
