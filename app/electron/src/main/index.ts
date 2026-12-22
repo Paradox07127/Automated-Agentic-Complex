@@ -7,7 +7,7 @@ import {
 } from 'electron';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { cpus, homedir, release } from 'node:os';
+import { cpus, release } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import routes from '../../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appearanceOf, applyAppearance, glassSupported, mainWindowGround } from '../common/appearance.ts';
@@ -25,7 +25,7 @@ import type { KeepClearRect } from '../common/keepclear.ts';
 import type { Point, Rect } from '../common/placement.ts';
 import { rendererPreflight } from '../common/components.ts';
 import {
-  componentStoreDir, type Config, launchCharacter, startupCharacter, statusTitle,
+  componentStoreDir, type Config, IDS, launchCharacter, startupCharacter, statusTitle,
 } from '../common/config.ts';
 import { FeedSource, SharedSource } from '../common/feed.ts';
 import { Inbox, processStatus } from '../common/menus.ts';
@@ -74,7 +74,7 @@ import { CollaborationPanel } from './stream/panel.ts';
 import { LiveStream } from './stream/live.ts';
 import { matchPage, measurePage } from './stream/page-surface.ts';
 import { shellControl } from './control/shell.ts';
-import { HOST_KEYS, removeHostKeysSync, syncBrowserHost } from './browser-host.ts';
+import { HOST_KEYS, regExe, removeHostKeysSync, syncBrowserHost } from './browser-host.ts';
 import { DesktopAssembly } from './desktop/assembly.ts';
 import { type GroupPorts, PanelGroup } from './desktop/group.ts';
 import { trayClick, trayClickOf } from './desktop/tray.ts';
@@ -120,7 +120,7 @@ import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/st
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays,
   chromiumSwitches, fileFilter, filesOrFolderProperties, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
-  pageWindowOptions, preparingWindowOptions, privacyListsTakeDrops, qualityGpus, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
+  pageWindowOptions, picturesFolder, preparingWindowOptions, privacyListsTakeDrops, qualityGpus, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
   watchForeground,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
@@ -146,6 +146,7 @@ import { uiServer, type UiServe } from './ui-scheme.ts';
 import { githubManager, packedChannel, type UpdateChannel, Updater } from './updater.ts';
 import { velopackStartup } from './velopack.ts';
 import { installedWindowsLauncher, windowsDesktopShortcut } from './platform/windows-installation.ts';
+import { portableWindowsCopy, registerNotifications } from './platform/windows-notifications.ts';
 import { guardWebContents, type WebGuardPorts } from './web-guard.ts';
 import { c3Cursor, currentCharacterOf, handleNudge, handleSettingsChanged, postAnnotation, pagesRoot, savedDevModeReader,
   webMissing } from './wiring.ts';
@@ -230,7 +231,7 @@ const configPath = (() => {
 // A packaged config.json sits in its support dir, also before preparePackaged first writes it.
 const supportDir = supportDirOf(configPath, explicitConfig ? DEFAULT_SUPPORT_DIR : dirname(configPath));
 /** Where the renderer writes `photo.capture`'s files. */
-const CAPTURE_DIR = join(homedir(), 'Pictures/Agentic Complex');
+const CAPTURE_DIR = join(picturesFolder(app), 'Agentic Complex');
 // Chromium's profile stays with the support dir, so a `--config` run touches nothing of the installed app.
 app.setPath('userData', join(supportDir, 'electron'));
 for (const name of chromiumSwitches()) app.commandLine.appendSwitch(name);
@@ -2035,6 +2036,10 @@ void app.whenReady().then(async () => {
     log(`mmd scans not deleted: ${errorText(e)}`);
   }
   setNotificationId(app);
+  // Before the helper starts, which reads whether this id's notifications are allowed.
+  if (!explicitConfig && portableWindowsCopy(process.execPath, shellPlatform())) {
+    await registerNotifications({ id: IDS.appId, name: app.getName(), icon: join(RESOURCES, 'AppIcon.png'), registry: regExe(), log });
+  }
   hideFromDock(app);
   // SIGTERM and SIGINT quit as the tray's 退出 does (`will-quit` stops the renderer, agentd and the helper), on every signal.
   // Electron installs its handlers once the app is ready; they quit once and then restore the default action, so a second

@@ -24,7 +24,8 @@ export function macHostKeys(home: string): string[] {
 
 /** Where a browser finds the manifest: a registry key's default value, or a directory holding a copy of it. */
 export interface RegistryPort {
-  set(key: string, value: string): Promise<void>;
+  /** Sets the key's value `name`; without one, its default value. */
+  set(key: string, value: string, name?: string): Promise<void>;
   /** Fails when the key is not there. */
   remove(key: string): Promise<void>;
 }
@@ -34,7 +35,7 @@ export function regExe(env: NodeJS.ProcessEnv = process.env): RegistryPort {
   const reg = win32.join(windowsFolders(env).systemRoot, 'System32', 'reg.exe');
   const run = (args: string[]) => new Promise<void>((resolve, reject) =>
     execFile(reg, args, { windowsHide: true }, (e) => (e ? reject(e) : resolve())));
-  return { set: (key, value) => run(['add', key, '/ve', '/t', 'REG_SZ', '/d', value, '/f']), remove: (key) => run(['delete', key, '/f']) };
+  return { set: (key, value, name) => run(['add', key, ...(name === undefined ? ['/ve'] : ['/v', name]), '/t', 'REG_SZ', '/d', value, '/f']), remove: (key) => run(['delete', key, '/f']) };
 }
 
 /** Takes `keys` away before Velopack's uninstaller ends the process, which it does as soon as its hook returns; a key that

@@ -6,7 +6,7 @@ import { GameFrame, GameSeg } from '../../ui/game';
 import { localMidnight } from '../../domain';
 import { clockOf, dayOf } from './data';
 import { LevelMark } from './Glyphs';
-import { levelName, LOG_IDS, logName, type Logs, type Seq } from './useLogs';
+import { levelName, logIds, logName, type Logs, type Seq } from './useLogs';
 import type { LogLevel, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import g from './Logs.module.css';
 import ra from './Rail.module.css';
@@ -179,6 +179,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
     [logs.lines, logs.sources, f.on, f.levels, f.q, f.win, f.follow, f.pausedAt],
   );
   const dirs = logs.dirs;
+  const ids = logIds();
   const sourceById = useMemo(() => new Map(logs.sources.map((s) => [s.id, s])), [logs.sources]);
   const errsBySource = useMemo(() => {
     const map = new Map<LogSourceId, number>();
@@ -292,9 +293,9 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   return (
     <div className={t.logs}>
       <aside className={ra.rail} aria-label={tr('logs.view.sources')} data-hidden={hidden || undefined}>
-        <SecHead title={tr('logs.view.sources')} count={on.size} right={tr('logs.view.total', { count: LOG_IDS.length })} info={tr('logs.view.altHint', { key: keyText('⌥') })} />
+        <SecHead title={tr('logs.view.sources')} count={on.size} right={tr('logs.view.total', { count: ids.length })} info={tr('logs.view.altHint', { key: keyText('⌥') })} />
         <div className={ra.srcs}>
-          {LOG_IDS.map((id) => {
+          {ids.map((id) => {
             const s = info(id);
             const e = errsBySource.get(id) ?? 0;
             const empty = !s || !s.exists || s.bytes === 0;
@@ -346,7 +347,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
               <SearchField value={f.q} label={tr('logs.view.search')} placeholder={tr('logs.view.search')} inputRef={searchRef} shortcut={keyText('⌘F')} onChange={(q) => onF({ q, follow: false, pausedAt: f.follow ? logs.last : f.pausedAt })} />
             </span>
             <span className={g.srcdd}>
-              <Menu label={tr('logs.view.sourcesShown', { on: on.size, all: LOG_IDS.length })} icon="tune" narrowed={fewer} items={[{ kind: 'head', label: tr('logs.view.sources') }, ...LOG_IDS.map((id): MenuItem => ({ kind: 'item', label: `${logName(id)} │ ${info(id)?.file ?? id}`, checked: on.has(id), onSelect: () => toggle(id, false) }))]} />
+              <Menu label={tr('logs.view.sourcesShown', { on: on.size, all: ids.length })} icon="tune" narrowed={fewer} items={[{ kind: 'head', label: tr('logs.view.sources') }, ...ids.map((id): MenuItem => ({ kind: 'item', label: `${logName(id)} │ ${info(id)?.file ?? id}`, checked: on.has(id), onSelect: () => toggle(id, false) }))]} />
             </span>
             <Menu label={tr('logs.view.levelsShown', { on: levels, all: LEVELS.length })} narrowed={LEVELS.some((l) => f.levels[l] !== DEFAULT_LEVELS[l])} items={levelItems} />
             {f.win && (

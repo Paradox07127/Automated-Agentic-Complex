@@ -69,6 +69,7 @@ RUNTIME_IMPORTS = ('ssl, sqlite3, ctypes, httpx, jwt, mcp, numpy, pydantic_core,
                    'fast_langdetect, split_lang, requests')
 # The UI art's square icon, from which the macOS release's AppIcon.icns is made too.
 ICON_SOURCE = 'brand/AppIcon-1024.png'
+NOTIFICATION_ICON = 'resources/AppIcon.png'
 # Electron's locales\*.pak the package keeps: Chromium falls back to en-US.pak for any other system language.
 LOCALES = ('en-US', 'ja', 'zh-CN', 'zh-TW')
 # contents() lists every file at least this large.
@@ -103,8 +104,9 @@ def stage_host(host, electron_runtime, electron_dir, helper, product_name, app_v
 
 
 def stage_renderer(renderer, build):
-    """Copy efw.exe and the product .spv it loads from its own directory, not efw-qa.exe beside them. Return their names, efw.exe first."""
-    shaders = sorted(path.name for path in Path(build).glob('*.spv'))
+    """Copy efw.exe and the product .spv it loads from its own directory, not efw-qa.exe and its selftest_*.spv beside them.
+    Return their names, efw.exe first."""
+    shaders = sorted(path.name for path in Path(build).glob('*.spv') if not path.name.startswith('selftest_'))
     if not shaders: raise ValueError('renderer_shaders_missing: ' + str(build))
     renderer.mkdir(parents=True)
     for name in [RENDERER, *shaders]: shutil.copy2(Path(build) / name, renderer / name)
@@ -228,6 +230,11 @@ def stage(*, library, python, harness_runtime, web_dist, electron_runtime, elect
             platform=PLATFORM, game_ui=game_ui, props=props)
         host = component_stage / 'host/payload'
         host_paths = stage_host(host, electron_runtime, electron_dir, helper, product_name, app_version)
+        if ui_art:
+            # The shell registers it for a portable copy's notifications (main/platform/windows-notifications.ts).
+            art_icon = windows_exe.icon((Path(ui_art) / ICON_SOURCE).read_bytes())
+            (host / NOTIFICATION_ICON).write_bytes(art_icon[max(art_icon)])
+            host_paths.append(NOTIFICATION_ICON)
         renderer_paths = stage_renderer(component_stage / 'renderer/payload', renderer)
         # Before the fuses: the resource update rewrites the exe.
         branding = {path.name: brand(path, ui_art, product_name, app_version, build_version)

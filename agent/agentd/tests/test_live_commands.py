@@ -784,6 +784,19 @@ class DesktopStream(unittest.TestCase):
         launch.assert_not_called()
         self.assertEqual(results, ["blocked"])
 
+    def test_system_settings_opens_the_settings_app_by_its_name_on_either_system(self):
+        for said, installed in (("打开系统设置", "System Settings"), ("打开系统设置", "Settings"), ("打开系统设置", "设置"),
+                                ("open System Settings", "System Settings"), ("open System Settings", "Settings"),
+                                ("open System Settings", "设置")):
+            with self.subTest(said=said, installed=installed):
+                results = self.results()
+                with patch("live.turn.applications", return_value=[(installed, "settings-id", "settings-id")]), \
+                        patch("live.turn.launch") as launch:
+                    self.request(said, "auto")
+                    self.assertTrue(support.wait_for(lambda: results))
+                launch.assert_called_once()
+                self.assertEqual(launch.call_args.args[0], "settings-id")
+
 
 class SessionRecord(unittest.TestCase):
     """The session's record of desktop writes across the replies of one request and across requests."""

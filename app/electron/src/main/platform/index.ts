@@ -125,13 +125,22 @@ export function ownSshListeners(listeners: Listener[], platform: ShellPlatform =
   return listeners.length > 0 && listeners.every(ours);
 }
 
+/** The user's 图片 folder, which Windows may have moved (OneDrive, another drive); `~/Pictures` while the system gives none. */
+export function picturesFolder(app: Pick<App, 'getPath'>, home = homedir()): string {
+  try {
+    return app.getPath('pictures');
+  } catch {
+    return join(home, 'Pictures');
+  }
+}
+
 /** No Dock icon on macOS. */
 export function hideFromDock(app: App): void {
   if (mac) app.setActivationPolicy('accessory');
 }
 
-/** Windows shows a toast only for an app with an AppUserModelID, which the portable exe has no installer to set; macOS
- *  takes the bundle's id. Before the first `Notification`. */
+/** Windows shows a toast only for an app with an AppUserModelID, known to Windows from the installed
+ *  app's shortcut or a portable copy's own key (windows-notifications.ts); macOS takes the bundle's id. Before the first `Notification`. */
 export function setNotificationId(app: Pick<App, 'setAppUserModelId'>, platform: ShellPlatform = shellPlatform()): void {
   if (platform === 'windows') app.setAppUserModelId(IDS.appId);
 }

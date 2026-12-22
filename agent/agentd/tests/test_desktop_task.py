@@ -139,6 +139,13 @@ class DesktopTaskTests(unittest.TestCase):
                                       {'member': 'screenshot', 'count': 3, 'code': 'ok'}])
         self.assertNotIn(self.bridge.image, json.dumps([result, self.trace]))
 
+    def test_the_examples_of_a_shortcut_and_an_app_id_are_ones_this_system_takes(self):
+        from infra.platform import SHORTCUT_MODIFIER
+        from tool_gateway.computer_use import TARGET as TARGET_SCHEMA
+        key = next(tool for tool in self.module().TOOLS if tool['name'] == 'key')
+        self.assertIn(f'such as {SHORTCUT_MODIFIER}+s.', key['description'])
+        self.assertIn('notepad.exe' if sys.platform == 'win32' else 'com.apple.mail', TARGET_SCHEMA['properties']['bundle_id']['description'])
+
     def test_with_screenshots_off_a_screenshot_gives_the_controls_and_says_so_and_a_point_is_refused(self):
         class Withheld(Bridge):
             def __call__(self, name, args, **kwargs):

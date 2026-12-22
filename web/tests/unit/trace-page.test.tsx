@@ -42,6 +42,17 @@ describe(' 运行记录 page', () => {
     expect(detail.textContent).toContain(`trace ${old.trace_id.slice(0, 8)}`);
   });
 
+  it('日志: Windows lists no 动作 source, which nothing writes there', async () => {
+    for (const platform of ['mac', 'windows'] as const) {
+      window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true, routes: [] }), platform };
+      mount(DiagPage, '&tab=logs');
+      const rail = await screen.findByRole('complementary', { name: '来源' });
+      await waitFor(() => expect(rail.textContent).toContain('avatar.log'));
+      expect(rail.textContent!.includes('motion.jsonl')).toBe(platform === 'mac');
+      cleanup();
+    }
+  });
+
   it('日志: lines from the bridge with debug off by default; 看日志 on a turn narrows to its time', async () => {
     mount(DiagPage, '&tab=logs');
     const log = await screen.findByRole('log', { name: '日志行' });

@@ -62,7 +62,7 @@ OWN_OBSERVE_FLAGS = ("fresh", "watch_input", "streaming")
 WINDOW_GONE = frozenset({"target_ambiguous", "target_changed"})
 USER_ACTED = ("The user just used their own mouse or keyboard, so your action may not have run; the tree is the window now. "
               "Check it against the goal before the next step.")
-TARGET = {"type": "object", "properties": {"bundle_id": {"type": "string", "maxLength": MAX_ID, "description": "App bundle identifier, e.g. com.apple.mail."},
+TARGET = {"type": "object", "properties": {"bundle_id": {"type": "string", "maxLength": MAX_ID, "description": "App id: a bundle identifier on a Mac, e.g. com.apple.mail; the exe name on Windows, e.g. notepad.exe."},
           "pid": {"type": "integer", "minimum": 1, "maximum": MAX_PID, "description": "Process id of the app, instead of bundle_id."},
           "window_id": {"type": "integer", "minimum": 1, "maximum": MAX_WINDOW_ID, "description": "One window of that app, from desktop_status."}},
           "additionalProperties": False, "description": "The app the user named: bundle_id or pid, optionally window_id."}

@@ -34,7 +34,8 @@ class BlacklistTest(unittest.TestCase):
                              ("wechat.exe", "WeChat"), ("weixin.exe", "Weixin"), ("qq.exe", "QQ"),
                              ("telegram.exe", "Telegram Desktop"), ("whatsapp.exe", "WhatsApp"),
                              ("5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "WhatsApp"),
-                             ("line.exe", "LINE")):
+                             ("line.exe", "LINE"), ("phoneexperiencehost.exe", "Phone Link"),
+                             ("Microsoft.YourPhone_8wekyb3d8bbwe!App", "手机连接")):
             with self.subTest(app_id=app_id):
                 self.assertTrue(blacklist.hides({"app": name, "bundle_id": app_id, "title": "chat"}))
                 self.assertEqual(blacklist.scrub({"app": name, "bundle_id": app_id, "pid": 4}), HIDDEN)

@@ -1,6 +1,6 @@
 // The shell's log files 诊断's 日志 tab reads (`logs.*`): each source's fixed file name, and its lines read as time,
 // level, text and continuation lines. The page names a source by id, never by path.
-import type { LogLevel, LogLine, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
+import type { LogLevel, LogLine, LogSourceId, ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 import { isAgentdError, isCompanionError } from './diagnostics.ts';
 
 /** `dir`: `support` is `<support dir>/logs`, `web` the pages' logs dir (config.ts `webLogsDir`), `agentd` agentd's state dir
@@ -17,6 +17,9 @@ export const LOG_SOURCES: ReadonlyArray<{ id: LogSourceId; file: string; dir: 's
   { id: 'ui', file: 'ui.log', dir: 'web' },
   { id: 'motion', file: 'motion.jsonl', dir: 'support' },
 ];
+
+/** The sources the 日志 tab has on `platform`: the Windows renderer writes no motion journal. */
+export const logSources = (platform: ShellPlatform) => LOG_SOURCES.filter((s) => s.id !== 'motion' || platform !== 'windows');
 
 export const isLogSource = (v: unknown): v is LogSourceId => LOG_SOURCES.some((s) => s.id === v);
 

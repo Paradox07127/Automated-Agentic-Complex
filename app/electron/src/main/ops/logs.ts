@@ -5,7 +5,7 @@ import { closeSync, openSync, readSync, type Stats, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
-import { ERROR_FILES, isLogSource, LOG_SOURCES, parseLog, type RawLine } from '../../common/log-line.ts';
+import { ERROR_FILES, isLogSource, LOG_SOURCES, logSources, parseLog, type RawLine } from '../../common/log-line.ts';
 import { logPath, webLogs } from '../log.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
@@ -77,7 +77,7 @@ export function logsOps(ctx: OpsContext): Ops {
       const support = supportDir();
       return {
         dirs: { support: join(support, 'logs'), web: webLogs(support) },
-        sources: LOG_SOURCES.map((s) => logInfo(s, statOf(pathOf(support, s.id)))),
+        sources: logSources(ctx.platform).map((s) => logInfo(s, statOf(pathOf(support, s.id)))),
       };
     },
     // `after` holds the cursor a source's last read returned: lines written since; without one, the file's last lines.

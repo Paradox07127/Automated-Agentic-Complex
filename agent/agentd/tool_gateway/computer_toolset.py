@@ -7,7 +7,7 @@ from tool_gateway.computer_use import (ComputerUseError, ID, KEY_HELP, KEYS, MAX
                                        SCREENSHOTS_OFF, SHOW_TEXT, TASK_MODES, TEXT, WAIT_DEFAULT, WAIT_MAX, observation_text, png, schema,
                                        snapshot_elements, validate)
 from infra.numbers import finite_number
-from infra.platform import USER_MACHINE
+from infra.platform import SHORTCUT_MODIFIER, USER_MACHINE
 
 log = logging.getLogger(__name__)
 
@@ -41,7 +41,7 @@ TOOLS = [
      'input_schema': schema({**POINT, 'direction': {'type': 'string', 'enum': ['up', 'down']},
                              'amount': {'type': 'integer', 'minimum': 1, 'maximum': 15}}, ('direction', 'amount'))},
     {'name': 'key', 'description': 'Press one key or key combination in the control with keyboard focus, or in element_id after focusing it: '
-        'return to confirm, escape to cancel, tab to move on, a shortcut such as cmd+s.',
+        f'return to confirm, escape to cancel, tab to move on, a shortcut such as {SHORTCUT_MODIFIER}+s.',
      'input_schema': schema({'key': {'type': 'string', 'enum': list(KEYS)},
                              'modifiers': {'type': 'array', 'items': {'type': 'string', 'enum': list(MODIFIERS)}, 'uniqueItems': True,
                                            'description': KEY_HELP},

@@ -30,7 +30,8 @@ if ($got -ne $sha256) {
 }
 $unpacked = Join-Path $dir $name
 if (Test-Path -LiteralPath $unpacked) { Remove-Item -LiteralPath $unpacked -Recurse -Force }
-& tar.exe -xjf $archive -C $dir
+# Windows' own bsdtar: a GNU tar first on PATH, as in Git Bash, takes the drive letter for a remote host.
+& "$env:SystemRoot\System32\tar.exe" -xjf $archive -C $dir
 if ($LASTEXITCODE -ne 0) { throw "third_party.ps1: unpacking $archive failed ($LASTEXITCODE)" }
 foreach ($dll in 'sherpa-onnx-c-api.dll', 'onnxruntime.dll') {
     Copy-Item -LiteralPath (Join-Path $unpacked "lib\$dll") -Destination (Join-Path $Out $dll) -Force

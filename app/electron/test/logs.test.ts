@@ -49,6 +49,13 @@ test('logs.read over MAX_LINES new lines in two sources returns the rest at the 
   assert.deepEqual(read({ sources: ['agentd', 'companion'], after: second.cursor }).lines, []);
 });
 
+test('logs.sources lists the motion journal only where a renderer writes it, on macOS', () => {
+  const ids = (platform: 'mac' | 'windows') =>
+    (logsOps({ ...ctx, platform })['logs.sources']!([], null as never) as { sources: Array<{ id: string }> }).sources.map((s) => s.id);
+  assert.ok(ids('mac').includes('motion'));
+  assert.deepEqual(ids('windows'), ids('mac').filter((id) => id !== 'motion'));
+});
+
 test('logs.read takes source ids only: a path, an unknown id or a bad cursor is refused', () => {
   for (const req of [{ sources: ['../config.json'] }, { sources: ['/etc/hosts'] }, { sources: [] }, {}, { sources: ['agentd'], after: { agentd: -1 } },
     { sources: ['agentd'], after: { 'config.json': 0 } }]) {

@@ -31,7 +31,7 @@ import { buildTurn } from './steps';
 import { TurnDetail } from './TurnDetail';
 import { TurnList, visibleTurns } from './TurnList';
 import { logReport } from './logReport';
-import { LOG_IDS, useLogs } from './useLogs';
+import { logIds, useLogs } from './useLogs';
 import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import bs from './Bars.module.css';
 import t from './Trace.module.css';
@@ -54,7 +54,7 @@ async function laneStretch(now: number): Promise<TraceEvent[]> {
 }
 
 const UPDATES_LIST = new Set(['input.received', 'model.finished', 'playback.ended', 'playback.interrupted', 'turn.settled']);
-const isLogId = (v: string | null): v is LogSourceId => v != null && (LOG_IDS as string[]).includes(v);
+const isLogId = (v: string | null): v is LogSourceId => v != null && (logIds() as string[]).includes(v);
 
 export interface TraceViewProps {
   tab: 'turns' | 'lanes' | 'logs';

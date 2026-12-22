@@ -63,7 +63,7 @@ APPS = (
     ("chat", ("com.hnc.Discord",), ("discord.exe",)),
     ("chat", ("ru.keepcoder.Telegram", "org.telegram.desktop"), ("telegram.exe",)),
     ("chat", ("net.whatsapp.WhatsApp",), ("whatsapp.exe",)),
-    ("chat", ("com.apple.MobileSMS",), ()),
+    ("chat", ("com.apple.MobileSMS",), ("microsoft.yourphone",)),
     ("chat", ("com.apple.mail", "com.microsoft.Outlook"), ("outlook.exe", "olk.exe")),
     ("chat", ("org.mozilla.thunderbird",), ("thunderbird.exe",)),
     ("meeting", ("us.zoom.xos",), ("zoom.exe",)),

@@ -133,6 +133,18 @@ class PackageWindowsTests(unittest.TestCase):
             self.assertTrue((package / name).is_file(), name)
         check.assert_called_once_with(package / runtime)
 
+    def test_the_self_tests_shaders_stay_out_of_the_release(self):
+        (self.renderer / 'selftest_pattern_2d.spv').write_text('renderer', encoding='utf-8')
+        self.assertEqual(package_windows.stage_renderer(self.root / 'staged', self.renderer),
+                         ['efw.exe', 'depth_copy.spv', 'premultiply_alpha.spv'])
+
+    def test_the_ui_arts_icon_is_beside_the_app_for_a_portable_copys_notifications(self):
+        art = self.root / 'ui-art'; (art / 'brand').mkdir(parents=True)
+        (art / 'art-manifest.json').write_text(json.dumps(dict(files=[])), encoding='utf-8')
+        (art / 'brand/AppIcon-1024.png').write_bytes(windows_exe.write_png(256, 256, [bytes(1024)] * 256))
+        self.stage(ui_art=art)
+        self.assertEqual(windows_exe.read_png((self.output / 'Agentic Complex/resources/AppIcon.png').read_bytes())[:2], (256, 256))
+
     def test_an_existing_output_or_a_renderer_without_shaders_is_refused(self):
         self.output.mkdir()
         with self.assertRaisesRegex(ValueError, 'output already exists'): self.stage()

@@ -13,7 +13,8 @@ _ALIASES = {
     "计算器": ("Calculator",), "電卓": ("Calculator",), "文本编辑": ("TextEdit",),
     "テキストエディット": ("TextEdit",), "记事本": ("Notepad",), "メモ帳": ("Notepad",),
     "备忘录": ("Notes",), "日历": ("Calendar",), "设置": ("System Settings", "Settings"),
-    "系统设置": ("System Settings",), "chrome": ("Google Chrome",), "谷歌浏览器": ("Google Chrome",),
+    "系统设置": ("System Settings", "Settings", "设置"), "system settings": ("Settings", "设置"),
+    "chrome": ("Google Chrome",), "谷歌浏览器": ("Google Chrome",),
     "edge": ("Microsoft Edge",), "vscode": ("Visual Studio Code",), "火狐": ("Firefox",),
 }
 _PREFIX = r"(?:(?:请|麻烦|帮我|替我|给我|直接|你来|一下|please\b|for me\b|help me\b|could you\b|can you\b|would you\b|I (?:want|need) (?:you )?to\b)\s*)*"

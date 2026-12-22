@@ -10,7 +10,7 @@ import { type Catalog, componentStoreDir, type ConfigContext, launchCharacter, p
 import { DEFAULT_SUPPORT_DIR, loadConfig, supportDirOf } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
-import { defaultDirs } from '../src/main/platform/index.ts';
+import { defaultDirs, picturesFolder } from '../src/main/platform/index.ts';
 import { hostSocketPath } from '../src/main/renderer/link.ts';
 import { rendererArguments } from '../src/main/renderer/supervisor.ts';
 import { writeLibrary } from './character-package.ts';
@@ -217,4 +217,11 @@ test('a service address agentd would refuse is refused: not http or https, with 
   }
   assert.throws(() => serviceRecord('tts', { mode: 'ssh', url: 'http://127.0.0.1:9888 ', ssh_host: 'gpu' }), (e) => e instanceof ServiceRecordError && e.field === 'url');
   assert.equal(serviceRecord('motion', { ...SERVICE_DEFAULTS.motion, mode: 'url', url: 'https://gpu:48830/m' }).url, 'https://gpu:48830/m');
+});
+
+test('photos go to the system\'s own pictures folder, which Windows may have moved; without one, to ~/Pictures', () => {
+  const app = (getPath: () => string) => ({ getPath }) as unknown as Parameters<typeof picturesFolder>[0];
+  const moved = join('D:', 'OneDrive', '图片');
+  assert.equal(picturesFolder(app(() => moved), '/home/u'), moved);
+  assert.equal(picturesFolder(app(() => { throw new Error("Failed to get 'pictures' path"); }), '/home/u'), join('/home/u', 'Pictures'));
 });

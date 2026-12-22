@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { LOG_IDS, useLogs } from '../../src/pages/trace/useLogs';
+import { logIds, useLogs } from '../../src/pages/trace/useLogs';
 import type { LogRead } from '../../src/bridge/logs';
 
 it('keeps one read in flight and retries a failed cursor without a separate sources request', async () => {
@@ -15,14 +15,14 @@ it('keeps one read in flight and retries a failed cursor without a separate sour
   try {
     await act(async () => {});
     expect(hook.result.current.status).toBe('ok');
-    expect(read).toHaveBeenCalledTimes(LOG_IDS.length);
+    expect(read).toHaveBeenCalledTimes(logIds().length);
     let fail!: (e: Error) => void;
     read.mockImplementationOnce(() => new Promise((_resolve, reject) => { fail = reject; }));
     await act(() => vi.advanceTimersByTimeAsync(6000));
-    expect(read).toHaveBeenCalledTimes(LOG_IDS.length + 1);
+    expect(read).toHaveBeenCalledTimes(logIds().length + 1);
     await act(async () => fail(new Error('disconnected')));
     await act(() => vi.advanceTimersByTimeAsync(1500));
-    expect(read).toHaveBeenCalledTimes(LOG_IDS.length + 2);
+    expect(read).toHaveBeenCalledTimes(logIds().length + 2);
     expect(read.mock.lastCall?.[0].after).toEqual({ agentd: 10 });
     expect(read.mock.lastCall?.[0].includeSources).toBe(true);
     expect(sources).toHaveBeenCalledTimes(1);
@@ -45,15 +45,15 @@ it('stops reading when no view needs logs or while the window is hidden, and res
     expect(read).not.toHaveBeenCalled();
     hook.rerender({ enabled: true });
     await act(async () => {});
-    expect(read).toHaveBeenCalledTimes(LOG_IDS.length);
+    expect(read).toHaveBeenCalledTimes(logIds().length);
     visibility.mockReturnValue(true);
     act(() => document.dispatchEvent(new Event('visibilitychange')));
     await act(() => vi.advanceTimersByTimeAsync(6000));
-    expect(read).toHaveBeenCalledTimes(LOG_IDS.length);
+    expect(read).toHaveBeenCalledTimes(logIds().length);
     visibility.mockReturnValue(false);
     act(() => document.dispatchEvent(new Event('visibilitychange')));
     await act(async () => {});
-    expect(read).toHaveBeenCalledTimes(LOG_IDS.length + 1);
+    expect(read).toHaveBeenCalledTimes(logIds().length + 1);
     expect(read.mock.lastCall?.[0].after).toEqual({ agentd: 40 });
   } finally {
     hook.unmount();
