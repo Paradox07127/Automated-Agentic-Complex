@@ -33,7 +33,7 @@ export function turnsView(rows: readonly WireTraceTurn[], start: number, end: nu
 
 /** input.received sources (trace_format.py). */
 const SOURCE_LABEL: Readonly<Record<string, string>> = labelTable(
-  ['text', 'voice', 'proactive', 'announce', 'ritual', 'gift', 'background'] as const,
+  ['text', 'voice', 'proactive', 'announce', 'ritual', 'tap', 'gift', 'background'] as const,
   (id) => i18next.t(`diag:source.${id}`),
 );
 export const sourceLabel = (source: string): string => SOURCE_LABEL[source] ?? source;

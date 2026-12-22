@@ -129,7 +129,7 @@ export function Behavior(p: BehaviorProps) {
               </div>
             ) : (
               <StateDecisionChart
-                log={s ? p.log : []}
+                log={p.log}
                 causes={causes}
                 beats={p.beats ?? []}
                 t0={p.t0}

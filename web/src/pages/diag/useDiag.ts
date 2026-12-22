@@ -70,6 +70,8 @@ export function useDiagStream(live: boolean, onItem: (kind: 'trace' | 'decision'
           void qc.invalidateQueries({ queryKey: ['diag', 'supervisor'] });
           void qc.invalidateQueries({ queryKey: AGENTD_CONNECTION_KEY });
           void qc.invalidateQueries({ queryKey: ['diag', 'avatar'] });
+          void qc.invalidateQueries({ queryKey: ['diag', 'capabilities'] });
+          void qc.invalidateQueries({ queryKey: ['diag', 'permissions'] });
         } else if (e.event === 'trace' || e.event === 'decision') item.current(e.event, JSON.parse(e.data) as WireDiagItem);
         else if (e.event === 'reset' || e.event === 'gap') reset();
       },

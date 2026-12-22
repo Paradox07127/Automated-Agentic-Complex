@@ -57,7 +57,8 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   };
   const stateError = state === 'error' || (cs.isError && !disconnected);
   const none = state === 'empty' || cs.data === null;
-  const charState = state === 'loading' ? undefined : none ? null : cs.data;
+  // A failed first read shows its error bar; the chart still draws what the other reads brought.
+  const charState = state === 'loading' ? undefined : none || (cs.isError && cs.data === undefined) ? null : cs.data;
   const t0 = startOf(range, now);
   const askRestart = () => {
     const c = confirmOf('agentd');
@@ -152,7 +153,7 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
       )}
       <Behavior
         state={charState}
-        log={log.data ?? []}
+        log={none ? [] : (log.data ?? [])}
         beats={beats.data}
         capped={(beats.data?.length ?? 0) >= BEAT_LIMIT ? BEAT_LIMIT : null}
         range={range}

@@ -17,7 +17,16 @@ const CHANNEL: Readonly<Record<string, string>> = {
 };
 const channelName = (k: string): string =>
   CHANNEL[k] ?? (k === 'compatible_api' ? i18next.t('diag:usage.channel.compatible') : k === 'unknown' ? i18next.t('diag:usage.channel.unknown') : k);
-const CALL_LABEL: Readonly<Record<string, string>> = labelTable(['mouth', 'character_agent', 'observe_summary', 'decision', 'judge'] as const, (id) => i18next.t(`diag:usage.call.${id}`));
+/** usage.record call names: character_agent, desktop_task, live_voice and semantic.py PURPOSES; mouth, observe_summary, decision and judge
+ *  only the demo data still uses. */
+const CALL_LABEL: Readonly<Record<string, string>> = labelTable(
+  [
+    'mouth', 'character_agent', 'observe_summary', 'decision', 'judge', 'desktop_task', 'live_voice', 'memory_extract', 'observation_interpret',
+    'observation_vision', 'observation_brief', 'observation_summary', 'user_vision', 'proactive_decide', 'facing_decide', 'review', 'thought',
+    'look', 'repeat', 'worklog_fast', 'worklog_deep',
+  ] as const,
+  (id) => i18next.t(`diag:usage.call.${id}`),
+);
 
 const parts = (u: WireUsage) => ({ in: u.input_tokens, cache: u.cache_read_input_tokens + u.cache_creation_input_tokens, out: u.output_tokens });
 

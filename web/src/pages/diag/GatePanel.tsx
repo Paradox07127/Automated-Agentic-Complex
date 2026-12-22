@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { type HeldLines, type WireDiagGate } from '../../domain';
 import i18next from '../../i18n';
-import { useDevMode } from '../../shell/devMode';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn } from '../../ui';
@@ -41,7 +40,6 @@ const pct = (n: number, total: number): string => (total > 0 ? `${Math.round((n 
 /** One lamp per gate condition, one row per category with lines waiting and what for, today's count with «被拦 N». */
 export function GatePanel({ waiting, gate }: GatePanelProps) {
   const { t } = useTranslation(['diag', 'common']);
-  const dev = useDevMode();
   const chat = usePlugins().light_ai;
   const [visible, setVisible] = useState(() => !document.hidden);
   const [stats, setStats] = useState<ProactiveStats | null>(null);
@@ -56,11 +54,6 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
   }, []);
 
   useEffect(() => {
-    if (!dev) {
-      setStats(null);
-      setFailed(null);
-      return;
-    }
     // /proactive/stats belongs to light_ai; a hidden page keeps what it read.
     if (!chat || !visible) return;
     let live = true;
@@ -80,7 +73,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
       live = false;
       window.clearInterval(id);
     };
-  }, [dev, chat, visible, retryKey]);
+  }, [chat, visible, retryKey]);
 
   const entries = stats ? Object.entries(stats) : [];
   const shown = entries.reduce((s, [, v]) => s + v.shown, 0);
@@ -126,7 +119,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
         <span className={styles.k}>{t('gate.quiet.name')}</span>
         <span className={styles.v}>{gate.quiet_now ? t('gate.quiet.now') : gate.quiet_hours.length > 0 ? t('gate.quiet.set') : t('gate.quiet.unset')}</span>
       </div>
-      {dev && stats == null && failed != null && (
+      {stats == null && failed != null && (
         <>
           <MicroLabel>LAST 7 DAYS</MicroLabel>
           <div className={styles.gr}>
@@ -137,7 +130,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
           </div>
         </>
       )}
-      {dev && stats != null && (
+      {stats != null && (
         <>
           <MicroLabel>LAST 7 DAYS</MicroLabel>
           <span className={styles.dim}>

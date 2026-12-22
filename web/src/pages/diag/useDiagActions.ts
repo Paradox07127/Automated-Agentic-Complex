@@ -4,7 +4,7 @@ import { getBridge } from '../../bridge';
 import type { ProcessState, SupervisorTarget } from '../../bridge/protocol';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
-import { navigate } from '../../shell/nav';
+import { navigate, type NavTarget } from '../../shell/nav';
 import { useToast, type PushToast } from '../../shell/toast';
 import { parseChild, procName, type ProcKey } from './status';
 import { appNow } from '../../bridge/clock';
@@ -22,7 +22,8 @@ const LOG_OF: Record<ProcKey, string> = { agentd: 'agentd', avatar: 'avatar', vo
 export const viewLogs = (key: ProcKey) => navigate({ page: 'diag', tab: 'logs', src: LOG_OF[key] });
 
 /** A service's card in 功能, the compatible API's in 设置 › AI 引擎; the voice interfaces' services share the voice card. */
-export const serviceSettings = (key: ServiceId) => navigate({ page: 'settings', group: key === 'llm' ? 'kernel' : 'perm', item: `svc_${key.startsWith('tts') ? 'tts' : key}` });
+export const serviceTarget = (key: ServiceId): NavTarget => ({ page: 'settings', group: key === 'llm' ? 'kernel' : 'perm', item: `svc_${key.startsWith('tts') ? 'tts' : key}` });
+export const serviceSettings = (key: ServiceId) => navigate(serviceTarget(key));
 
 /** The restart dialog of a target. */
 export const confirmOf = (target: RestartTarget): { title: string; note: string; danger: boolean; label: string } => ({

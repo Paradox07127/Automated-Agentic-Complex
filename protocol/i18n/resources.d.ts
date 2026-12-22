@@ -2213,6 +2213,7 @@ export interface Resources {
       "proactive": "主动发言",
       "announce": "消息",
       "ritual": "仪式",
+      "tap": "点击角色",
       "gift": "礼物",
       "background": "后台任务"
     },
@@ -2371,7 +2372,8 @@ export interface Resources {
         "plugin_off": "所属功能已关闭",
         "not_configured": "未配置语音合成服务",
         "start_failed": "语音模块启动失败",
-        "breeze_model_absent": "尚未安装 Breeze 语音模型"
+        "breeze_model_absent": "尚未安装 Breeze 语音模型",
+        "llm_service_off": "尚未填写自建模型接口（兼容 API）的服务地址"
       },
       "reasonPrefix": {
         "notConfigured": "语音合成服务未配置完整",
@@ -2751,7 +2753,23 @@ export interface Resources {
         "character_agent": "角色运行",
         "observe_summary": "观察摘要",
         "decision": "动作决策",
-        "judge": "主动判断"
+        "judge": "主动判断",
+        "desktop_task": "桌面任务",
+        "live_voice": "实时语音",
+        "memory_extract": "记忆提炼",
+        "observation_interpret": "观察理解",
+        "observation_vision": "屏幕识图",
+        "observation_brief": "观察简报",
+        "observation_summary": "观察摘要",
+        "user_vision": "识读你的图片",
+        "proactive_decide": "主动判断",
+        "facing_decide": "朝向判断",
+        "review": "审阅",
+        "thought": "内心想法",
+        "look": "查看屏幕",
+        "repeat": "重复操作识别",
+        "worklog_fast": "工作日志（快速）",
+        "worklog_deep": "工作日志（深度）"
       }
     },
     "chart": {

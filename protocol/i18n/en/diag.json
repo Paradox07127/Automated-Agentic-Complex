@@ -35,6 +35,7 @@
     "proactive": "Proactive Speech",
     "announce": "Message",
     "ritual": "Ritual",
+    "tap": "Clicking the Operator",
     "gift": "Gift",
     "background": "Background Task"
   },
@@ -193,7 +194,8 @@
       "plugin_off": "The feature it belongs to is off",
       "not_configured": "No voice synthesis service set up",
       "start_failed": "The voice module failed to start",
-      "breeze_model_absent": "No Breeze voice model yet"
+      "breeze_model_absent": "No Breeze voice model yet",
+      "llm_service_off": "No address is set for the Self-Hosted Model API (Compatible API)"
     },
     "reasonPrefix": {
       "notConfigured": "Voice synthesis service not fully set up",
@@ -588,7 +590,23 @@
       "character_agent": "Operator",
       "observe_summary": "Observing",
       "decision": "Motions",
-      "judge": "Proactive"
+      "judge": "Proactive",
+      "desktop_task": "Desktop tasks",
+      "live_voice": "Live voice",
+      "memory_extract": "Memory extraction",
+      "observation_interpret": "Understanding observations",
+      "observation_vision": "Reading the screen",
+      "observation_brief": "Observation briefs",
+      "observation_summary": "Observation summaries",
+      "user_vision": "Reading your images",
+      "proactive_decide": "Proactive",
+      "facing_decide": "Facing",
+      "review": "Review",
+      "thought": "Thoughts",
+      "look": "Looking at the screen",
+      "repeat": "Spotting repeated work",
+      "worklog_fast": "Work log (quick)",
+      "worklog_deep": "Work log (deep)"
     }
   },
   "chart": {

@@ -83,6 +83,8 @@ const GROUP_OF: Record<string, CatGroup> = {
   coding: 'work',
   terminal: 'work',
   writing: 'work',
+  spreadsheet: 'work',
+  assistant: 'work',
   canvas: 'work',
   reading: 'work',
   remote_desktop: 'work',

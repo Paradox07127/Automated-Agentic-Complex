@@ -9,7 +9,8 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { Processes } from '../../src/pages/diag/Processes';
 import { cpuText, memText } from '../../src/pages/diag/procText';
 import { SettingsPage } from '../../src/pages/settings/Page';
-import { processesOf } from '../../src/pages/diag/status';
+import { issuesOf, processesOf } from '../../src/pages/diag/status';
+import type { WireCapabilities } from '../../src/pages/diag/wire';
 
 afterEach(() => {
   cleanup();
@@ -50,6 +51,13 @@ describe('diag processes', () => {
     expect(row('agentd')).toMatch(/3\.42\s*%/);
     expect(row('agentd')).toContain('pid 1');
     expect(row('avatar')).toMatch(/1\.2\s*GB/);
+  });
+});
+
+describe('diag issues', () => {
+  it('a compatible API with no address says so, not 其他原因', () => {
+    const [issue] = issuesOf({ items: { generation: { state: 'unavailable', reason: 'llm_service_off' } } } as unknown as WireCapabilities);
+    expect(issue?.detail).toBe('尚未填写自建模型接口（兼容 API）的服务地址');
   });
 });
 

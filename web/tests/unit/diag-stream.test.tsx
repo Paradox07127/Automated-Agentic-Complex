@@ -11,7 +11,7 @@ import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { createQueryClient } from '../../src/data/queryClient';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { DiagPage } from '../../src/pages/diag/Page';
-import { useDiagSnap, useDiagStream } from '../../src/pages/diag/useDiag';
+import { useDiagSnap, useDiagStream, useSideReads } from '../../src/pages/diag/useDiag';
 import { refetchFailedWhenAgentdUp } from '../../src/data/agentdUp';
 
 afterEach(() => {
@@ -35,6 +35,22 @@ it('a streamed state outlives a /diag/state read that was under way when it came
   act(() => push({ event: 'state', id: 'b-1', data: JSON.stringify(newer) } as StreamEvent));
   await act(async () => answer());
   expect(client.getQueryData(DIAG_STATE_KEY)).toEqual(newer);
+});
+
+it('a streamed state reads /capabilities and the permissions again: a voice that degraded or a permission granted meanwhile shows', async () => {
+  let push: (e: StreamEvent) => void = () => {};
+  const fake = createFakeBridge({ surface: 'main' });
+  const request = vi.spyOn(fake.agentd, 'request');
+  const perms = vi.spyOn(fake.permissions, 'status');
+  window.agenticComplex = { ...fake, diag: { subscribe: (on) => ((push = on), () => {}) } };
+  const client = createQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result } = renderHook(() => (useDiagStream(true, () => {}), useSideReads(true)), { wrapper });
+  await waitFor(() => expect(result.current.caps.isSuccess && result.current.perms.isSuccess).toBe(true));
+  const caps = () => request.mock.calls.filter(([, p]) => p === '/capabilities').length;
+  expect([caps(), perms.mock.calls.length]).toEqual([1, 1]);
+  act(() => push({ event: 'state', id: 'b-1', data: JSON.stringify(DIAG_STATE) } as StreamEvent));
+  await waitFor(() => expect([caps(), perms.mock.calls.length]).toEqual([2, 2]));
 });
 
 it('agentd leaving running in the shell\'s runtime push turns the header off 实时 and shows the offline banner; its return re-reads', async () => {

@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { AppInfo } from '../../bridge/protocol';
 import { formatDuration, type Health, type VisualStateKey, type WireDiagState, type WireRuntimePublic } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { ttsText, voiceSource, voiceText } from '../../domain/voiceState';
+import { ttsText, voiceShort, voiceSource, voiceText } from '../../domain/voiceState';
 import i18next from '../../i18n';
 import { Btn, ErrBar, SecHead, Skel } from '../../ui';
 import { Barcode, DeviceRow, ReadTick, type DeviceRowProps } from '../../ui/game';
@@ -13,6 +13,8 @@ import { STATE_TEXT } from './flow';
 import { gateHolds, SPEAK_WHEN } from './GatePanel';
 import { cpuParts, memParts } from './procText';
 import { CAP_REASON, LIMITS, lampOf, levelOf, SERVICE_ROWS, type DiagIssue, type DiagProcess } from './status';
+import { serviceTarget } from './useDiagActions';
+import type { ServiceId } from '../../../../protocol/ui-bridge/shell.mts';
 import styles from './Diag.module.css';
 
 export type DiagTab = 'overview' | 'proc' | 'render' | 'flow' | 'state';
@@ -249,6 +251,8 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
   const v = h?.voice.state ?? 'unknown';
   const voiceIssue = caps((id) => id === 'voice')[0];
   const retry = h?.voice.retryAfterS;
+  const reason = h?.voice.reason;
+  const said = voiceText(v, null, reason);
   const voiceRow: Row = {
     key: 'voice',
     icon: 'voice',
@@ -277,8 +281,13 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
           }
         : {
             state: (v === 'ready' ? 'ok' : v === 'probing' ? 'waiting' : 'idle') as VisualStateKey,
-            stateLabel: v === 'ready' ? t('common:status.ready') : voiceText(v, null),
-            why: v === 'off' ? CAP_REASON.no_tts : tts?.at ? t('diag:overview.voice.lastLine', { time: formatClock(Date.parse(tts.at)) }) : voiceText(v, null),
+            stateLabel: v === 'ready' ? t('common:status.ready') : reason ? voiceShort(v, reason) : voiceText(v, null),
+            why:
+              v === 'off'
+                ? reason && reason !== 'not_configured' ? said : CAP_REASON.no_tts
+                : said !== voiceText(v, null)
+                  ? said
+                  : tts?.at ? t('diag:overview.voice.lastLine', { time: formatClock(Date.parse(tts.at)) }) : said,
           }),
   };
 
@@ -293,7 +302,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     why: s.backoff_s != null ? t('diag:overview.restartIn', { count: s.backoff_s }) : t('diag:overview.service.why'),
     actions:
       lampOf(s) === 'ok' ? undefined : (
-        <Btn size="sm" go onClick={() => p.go({ page: 'settings', group: s.key === 'llm' ? 'kernel' : 'perm', item: `svc_${s.key}` })}>
+        <Btn size="sm" go onClick={() => p.go(serviceTarget(s.key as ServiceId))}>
           {t('common:actions.goToSettings')}
         </Btn>
       ),

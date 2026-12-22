@@ -34,6 +34,7 @@
     "proactive": "自発的な発言",
     "announce": "メッセージ",
     "ritual": "儀式",
+    "tap": "オペレーターをクリック",
     "gift": "ギフト",
     "background": "バックグラウンドタスク"
   },
@@ -192,7 +193,8 @@
       "plugin_off": "所属する機能がオフです",
       "not_configured": "音声合成サービスが未設定です",
       "start_failed": "音声モジュールの起動に失敗しました",
-      "breeze_model_absent": "Breeze 音声モデルがまだありません"
+      "breeze_model_absent": "Breeze 音声モデルがまだありません",
+      "llm_service_off": "自前のモデルAPI（互換API）のアドレスが未設定です"
     },
     "reasonPrefix": {
       "notConfigured": "音声合成サービスの設定が不完全です",
@@ -572,7 +574,23 @@
       "character_agent": "オペレーター",
       "observe_summary": "観察要約",
       "decision": "動作判断",
-      "judge": "自発判断"
+      "judge": "自発判断",
+      "desktop_task": "デスクトップタスク",
+      "live_voice": "リアルタイム音声",
+      "memory_extract": "記憶の抽出",
+      "observation_interpret": "観察の理解",
+      "observation_vision": "画面の読み取り",
+      "observation_brief": "観察ブリーフ",
+      "observation_summary": "観察要約",
+      "user_vision": "あなたの画像の読み取り",
+      "proactive_decide": "自発判断",
+      "facing_decide": "向きの判断",
+      "review": "レビュー",
+      "thought": "思考",
+      "look": "画面を見る",
+      "repeat": "繰り返し作業の検出",
+      "worklog_fast": "作業ログ（クイック）",
+      "worklog_deep": "作業ログ（詳細）"
     }
   },
   "chart": {

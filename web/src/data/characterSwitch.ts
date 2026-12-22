@@ -3,8 +3,8 @@ import type { Unsubscribe } from '../bridge/protocol';
 import type { RuntimeSnapshot } from '../bridge/runtimeSnapshot';
 import { ROSTER_KEY } from './roster';
 
-/** What a switch changes: the roster's active one and her appearances, her actions, state and imported motions. */
-export const PER_CHARACTER = [ROSTER_KEY, ['character', 'motions'], ['character', 'state'], ['character', 'importedMotions']];
+/** What a switch changes: the roster's active one and her appearances, her actions, state, state log and imported motions. */
+export const PER_CHARACTER = [ROSTER_KEY, ['character', 'motions'], ['character', 'state'], ['character', 'history'], ['character', 'importedMotions']];
 
 /**
  * Each time the host's character changes, re-reads what the pages read of her: her own data and the overview's role

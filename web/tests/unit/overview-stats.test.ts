@@ -9,7 +9,7 @@ import type { WireRuntimePublic } from '../../src/domain';
 import i18next from '../../src/i18n';
 import type { BriefRangeDay } from '../../src/pages/overview/briefDay';
 import { useKernelRead } from '../../src/pages/overview/kernel';
-import { hm, hourAvg, ms } from '../../src/pages/overview/stats';
+import { groupOf, hm, hourAvg, ms } from '../../src/pages/overview/stats';
 import { pluginsOn, pluginsReset } from './plugins';
 
 afterEach(() => {
@@ -33,6 +33,10 @@ it('ignores missing days and shows no hourly comparison until there is activity'
 it('carries rounded seconds into minutes and hours', () => {
   expect(ms(59.6)).toBe(i18next.t('overview:stats.ms', { m: 1, s: '00' }));
   expect(ms(3599.8)).toBe(hm(60));
+});
+
+it('counts spreadsheets, slides and AI assistants as work, as it does writing', () => {
+  expect(['writing', 'spreadsheet', 'assistant'].map(groupOf)).toEqual(['work', 'work', 'work']);
 });
 
 describe("the overview's runtime read", () => {

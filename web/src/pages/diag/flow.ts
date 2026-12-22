@@ -1,5 +1,5 @@
 // Pipeline flow model: node layout, the path a turn takes, and last-hour counts from /trace/turns and /trace/decisions.
-import type { Turn, TurnResult } from '../../domain';
+import type { Turn } from '../../domain';
 import { isoToMs } from '../../domain/units';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
@@ -88,17 +88,21 @@ const MAIN: NodeId[] = ['input', 'ctx', 'judge', 'model', 'line', 'tts', 'play',
 /** input.received sources that start from an observation rather than the user. */
 const PROACTIVE = new Set(['proactive', 'announce', 'ritual', 'tap']);
 
-/** The nodes a turn walks: proactive turns enter from the observation lane; a skip stops at the judge, a failure where it failed. */
-function pathOf(source: string, result: TurnResult, failAt: NodeId | null = null): NodeId[] {
-  let p: NodeId[] = PROACTIVE.has(source) ? ['obs', 'interp', ...MAIN.slice(1)] : [...MAIN];
+/** The nodes a turn walks: proactive turns enter from the observation lane; a skip stops at the judge, a failure where it failed,
+ *  a turn agentd saw no speech in (text_generated, or a background run, which has no speech lane) at the line. */
+function pathOf(t: Turn, failAt: NodeId | null = null): NodeId[] {
+  let p: NodeId[] = PROACTIVE.has(t.source) ? ['obs', 'interp', ...MAIN.slice(1)] : [...MAIN];
   const cut = (id: NodeId) => {
     const i = p.indexOf(id);
     if (i >= 0) p = p.slice(0, i + 1);
   };
-  if (result === 'skipped') cut('judge');
-  else if (result === 'failed') cut(failAt ?? 'model');
-  else if (result === 'interrupted') cut('play');
-  else if (result === 'running' || result === 'unknown') cut('model');
+  if (t.result === 'skipped') cut('judge');
+  // A user's look turn fails on the observation lane, off its own path.
+  else if (t.result === 'failed' && failAt && !p.includes(failAt)) p = [p[0]!, failAt];
+  else if (t.result === 'failed') cut(failAt ?? 'model');
+  else if (t.result === 'interrupted') cut('play');
+  else if (t.result === 'running' || t.result === 'unknown') cut('model');
+  else if (t.trace_result === 'text_generated' || t.source === 'background') cut('line');
   return p;
 }
 
@@ -163,7 +167,7 @@ export function flowOf(f: FlowInput): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const add = <K>(m: Map<K, number>, k: K, n = 1) => m.set(k, (m.get(k) ?? 0) + n);
   for (const t of f.turns) {
     if (t.started_at < f.since) continue;
-    const p = pathOf(t.source, t.result, f.failAt[t.id] ?? null);
+    const p = pathOf(t, f.failAt[t.id] ?? null);
     p.forEach((id, i) => {
       add(count, id);
       if (i > 0) add(edgeN, `${p[i - 1]}>${id}`);
@@ -181,7 +185,7 @@ export function flowOf(f: FlowInput): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const nodes = NODE_DEF.map(([id, xi, yi]): FlowNode => {
     const label = i18next.t(`diag:flow.node.${id}`);
     const station = STATION[id];
-    if (station) return { id, label, xi, yi, stat: null, state: 'idle', station };
+    if (station) return { id, label, xi, yi, stat: null, state: fail.get(id) ? 'fail' : 'idle', station };
     const h = f.hourly?.[id];
     const n = h?.count ?? count.get(id) ?? 0;
     const stat: NodeStat | null = h ?? (n > 0 ? { count: n, p50: f.p50?.[id] ?? null, fail: fail.get(id) ?? 0 } : null);

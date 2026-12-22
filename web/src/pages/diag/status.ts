@@ -185,7 +185,7 @@ export const CAP_REASON: Readonly<Record<string, string>> = labelTable(
     'product_login_required', 'product_login_checking', 'pi_provider_model_required', 'character_context_unavailable', 'unsupported_openai_endpoint',
     'missing_provider_api_key', 'local_no_auth_requires_compatible', 'unauthenticated_provider_requires_loopback',
     'native_login_requires_native_provider', 'exited', 'timeout', 'plugin_off', 'not_configured', 'start_failed',
-    'breeze_model_absent',
+    'breeze_model_absent', 'llm_service_off',
   ] as const,
   (id) => (id === 'not_running' ? i18next.t('common:status.notRunning') : i18next.t(`diag:cap.reason.${id}`)),
 );

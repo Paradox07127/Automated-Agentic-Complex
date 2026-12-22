@@ -57,6 +57,32 @@ describe('diag read failures', () => {
     await waitFor(() => expect(restart).toHaveBeenCalledWith('agentd'));
   });
 
+  it('行为决策 whose state read fails still draws the state log and the decisions it read, under the error bar', async () => {
+    const fake = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request: async (m, p, b) => (m === 'GET' && p === '/character/state' ? { status: 500, body: null } : fake.agentd.request(m, p, b)) } };
+    mount(DiagPage, '&tab=behavior');
+    await screen.findByText(/读取角色状态失败/);
+    const chart = await screen.findByRole('img', { name: /精力和心情曲线/ });
+    expect(document.querySelector('[data-stub="Skel"][data-shape="chart"]')).toBeNull();
+    expect(chart.querySelectorAll('rect[data-at]').length).toBeGreaterThan(0);
+    expect(chart.querySelectorAll('path').length).toBeGreaterThan(0);
+  });
+
+  it('行为决策 whose state re-read fails keeps showing the state it read before, under the error bar', async () => {
+    let fail = false;
+    const fake = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request: async (m, p, b) => (fail && m === 'GET' && p === '/character/state' ? { status: 500, body: null } : fake.agentd.request(m, p, b)) } };
+    const client = createQueryClient();
+    mount(DiagPage, '&tab=behavior', client);
+    const plate = () => document.querySelector('[data-stub="ReadoutPlate"]')?.textContent ?? '';
+    await waitFor(() => expect(plate()).toMatch(/精力\D*\d\.\d/));
+    const before = plate();
+    fail = true;
+    await client.invalidateQueries({ queryKey: ['character', 'state'] });
+    await screen.findByText(/读取角色状态失败/);
+    expect(plate()).toBe(before);
+  });
+
   it('a failed /capabilities does not call the kernel ready', async () => {
     install('/capabilities');
     mount(DiagPage, '');

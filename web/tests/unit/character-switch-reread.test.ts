@@ -24,3 +24,19 @@ it('reads the overview\'s role again after a switch that ends while its first re
   await vi.waitFor(() => expect(client.getQueryData(['overview', null, 'role'])).toEqual({ read: 'after' }));
   expect(role).toHaveBeenCalledTimes(2);
 });
+
+it("reads 行为决策's state log again after a switch: agentd keeps one per character", async () => {
+  const before = await createFakeBridge({ surface: 'main', still: true }).app.runtime();
+  const client = createQueryClient();
+  const log = vi.fn(() => Promise.resolve([]));
+  new QueryObserver(client, { queryKey: ['character', 'history', '24h'], queryFn: log }).subscribe(() => {});
+  let push: (s: RuntimeSnapshot) => void = () => {};
+  rereadOnCharacterSwitch(client, (cb) => {
+    push = cb;
+    return () => {};
+  });
+  await vi.waitFor(() => expect(client.getQueryState(['character', 'history', '24h'])?.status).toBe('success'));
+  push({ ...before, character: { ...before.character, current: 'a', switching: false } });
+  push({ ...before, character: { ...before.character, current: 'b', switching: false } });
+  await vi.waitFor(() => expect(log).toHaveBeenCalledTimes(2));
+});
