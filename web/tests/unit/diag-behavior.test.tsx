@@ -46,6 +46,23 @@ describe(' 诊断 · 行为决策', () => {
     await waitFor(() => expect(screen.getByRole('region', { name: '角色当前状态' }).textContent).toContain('平稳'));
   });
 
+  it('a redraw that read nothing new leaves the chart\'s time axis where it was', async () => {
+    install();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      behavior();
+      await screen.findByText('低落');
+      const chart = () => screen.getByRole('img', { name: /今天/ }).innerHTML;
+      const before = chart();
+      vi.setSystemTime(Date.now() + 10 * 60_000);
+      await click(screen.getByRole('button', { name: '重置状态…' }));
+      expect(screen.getByRole('dialog', { name: '重置角色状态？' })).toBeTruthy();
+      expect(chart()).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('without a state the reset is off and the chart says why', async () => {
     window.location.hash = '#/diag?tab=behavior&demo=state-none';
     behavior('&demo=state-none');

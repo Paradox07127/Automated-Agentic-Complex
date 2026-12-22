@@ -1,6 +1,6 @@
 // 诊断 › 总览 › 错误: the shell's error.jsonl and agentd's agentd-error.jsonl (`logs.errors`), one row per component and code
 // with its total, last time and last message, newest first; a row opens its records, a record with a turn jumps to 对话轮次.
-import { useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -36,11 +36,11 @@ function when(at: number, now: number): string {
   return d.toDateString() === new Date(now).toDateString() ? formatClock(at) : `${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${formatClock(at)}`;
 }
 
-export function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => void }) {
+export const ErrorPanel = memo(function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => void }) {
   const { t } = useTranslation('diag');
   const q = useQuery({ queryKey: ['diag', 'errors'], queryFn: () => getBridge().logs.errors() });
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const groups = q.data && groupsOf(q.data.records);
+  const groups = useMemo(() => q.data && groupsOf(q.data.records), [q.data]);
   const toggle = (key: string) =>
     setOpen((o) => {
       const n = new Set(o);
@@ -50,7 +50,7 @@ export function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => vo
   return (
     <>
       <SecHead title={t('errors.title')} count={groups?.length} micro="ERROR RECORD" />
-      <Region q={{ ...q, data: groups }} what={t('errors.what')} reserve={{ rows: 3 }} empty={{ text: t('errors.none') }}>
+      <Region q={{ status: q.status, data: groups, error: q.error, isFetching: q.isFetching, dataUpdatedAt: q.dataUpdatedAt, refetch: q.refetch }} what={t('errors.what')} reserve={{ rows: 3 }} empty={{ text: t('errors.none') }}>
         {(list) => (
           <ul className={s.list} aria-label={t('errors.title')}>
             {list.map(({ key, total, records }) => {
@@ -96,4 +96,4 @@ export function ErrorPanel({ now, go }: { now: number; go: (to: NavTarget) => vo
       </Region>
     </>
   );
-}
+});

@@ -3,6 +3,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, typ
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { demoTraceEvents } from '../../src/bridge/fake/traceEvents';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { isoToMs } from '../../src/domain';
@@ -102,6 +103,25 @@ describe(' 运行记录 page', () => {
     act(() => push({ event: 'trace', id: 'b-2', data: JSON.stringify(item('e2')) } as StreamEvent));
     release();
     await waitFor(() => expect(reads()).toBe(3));
+  });
+
+  it('事件线 read again with nothing new leaves its marks where they were', async () => {
+    let push: (e: StreamEvent) => void = () => {};
+    const stretch = demoTraceEvents(Date.now());
+    const route = { method: 'GET' as const, path: '/trace/events', handler: () => ({ status: 200, body: { events: stretch, cursor: null } }) };
+    const fake = createFakeBridge({ surface: 'main', still: true, routes: [route] });
+    const request = vi.spyOn(fake.agentd, 'request');
+    window.agenticComplex = { ...fake, diag: { subscribe: (on) => ((push = on), () => {}) } };
+    mount(DiagPage, '&tab=lanes');
+    const reads = () => request.mock.calls.filter(([, p]) => p.startsWith('/trace/events')).length;
+    await waitFor(() => expect(document.querySelectorAll('[data-id]').length).toBeGreaterThan(0));
+    const lefts = () => [...document.querySelectorAll<HTMLElement>('[data-id]')].map((m) => m.style.left);
+    const before = lefts();
+    const item = { event_id: 'e1', trace_id: 'tr-new', turn_id: 'turn-new', kind: 'tool.started', producer: 'agentd', status: 'ok', duration_ms: null, at: new Date().toISOString(), attrs: {} };
+    act(() => push({ event: 'trace', id: 'b-1', data: JSON.stringify(item) } as StreamEvent));
+    await waitFor(() => expect(reads()).toBe(2));
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(lefts()).toEqual(before);
   });
 
   it('日志: a copy or 在 Finder 中显示 the shell refused says why and what to do instead', async () => {

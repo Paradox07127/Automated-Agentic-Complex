@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { MINUTE } from '../../domain/units';
@@ -14,6 +15,7 @@ import styles from './Proc.module.css';
 const GLYPH: Record<ProcKey, IconName> = { agentd: 'data', avatar: 'user', tts: 'sync', tts_api: 'sync', tts_openai: 'sync', tts_breeze: 'sync', motion: 'sync', mocap: 'sync', llm: 'sync', voice: 'voice', voiceText: 'keys' };
 /** Fits the row's shortest height. */
 const CHART_H = 96;
+const fmtT = (at: number) => formatClock(at, { seconds: true });
 
 export interface ProcRowProps {
   p: DiagProcess;
@@ -40,12 +42,20 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
   const lim = { mem: thresholds.mem, cpu: [thresholds.cpu[0] / cores, thresholds.cpu[1] / cores] as [number, number] };
   const metricName = metric === 'cpu' ? 'CPU' : t('shared.memory');
   const [warn, bad] = lim[metric];
-  const pts = samples.map((s) => [s.at, (metric === 'cpu' ? s.cpu : s.mem)[p.key] ?? null] as const);
+  const pts = useMemo(() => samples.map((s): Pt => [s.at, (metric === 'cpu' ? s.cpu : s.mem)[p.key] ?? null]), [samples, metric, p.key]);
   const t0 = samples[0]?.at ?? now;
   const peak = Math.max(0, ...pts.map(([, v]) => v ?? 0));
   const max = Math.max(bad * 1.15, peak * 1.05);
   const mins = Math.max(1, Math.round((now - t0) / MINUTE));
   const fmt = metric === 'cpu' ? cpuText : memText;
+  const series = useMemo(() => [{ id: p.key, label: metricName, pts }], [p.key, metricName, pts]);
+  const limit = useMemo(
+    () => [
+      { v: warn, label: t('proc.warnAt', { value: fmt(warn) }), tone: 'warning' as const, name: t('proc.warnLine') },
+      { v: bad, label: t('proc.badAt', { value: fmt(bad) }), tone: 'danger' as const, name: t('proc.badLine') },
+    ],
+    [warn, bad, fmt, t],
+  );
   const cpuL = stale ? null : levelOf(p.cpu_percent, lim.cpu);
   const memL = stale ? null : levelOf(p.memory_mb, lim.mem);
   const [cpuV, cpuU] = stale ? ['—', undefined] : cpuParts(p.cpu_percent);
@@ -73,19 +83,16 @@ export function ProcRow({ p, metric, samples, now, uptime, stale, action, highli
       <div className={styles.cv}>
         <LineChart
           label={t('proc.chartLabel', { name: p.name, metric: metricName, count: mins })}
-          series={[{ id: p.key, label: metricName, pts: pts.map(([at, v]) => [at, v] as Pt) }]}
+          series={series}
           t0={t0}
           t1={now}
           yMin={0}
           yMax={max}
           h={CHART_H}
           area
-          limit={[
-            { v: warn, label: t('proc.warnAt', { value: fmt(warn) }), tone: 'warning', name: t('proc.warnLine') },
-            { v: bad, label: t('proc.badAt', { value: fmt(bad) }), tone: 'danger', name: t('proc.badLine') },
-          ]}
+          limit={limit}
           fmtY={fmt}
-          fmtT={(at) => formatClock(at, { seconds: true })}
+          fmtT={fmtT}
           st={few ? 'empty' : stale ? 'disconnected' : 'ok'}
           empty={t('proc.justStarted')}
           {...(stale && !few ? { stoppedAt: samples.at(-1)?.at ?? now } : {})}

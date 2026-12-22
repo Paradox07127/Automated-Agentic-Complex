@@ -1,5 +1,5 @@
 // 诊断 › 行为决策: her state and her behavior decisions on one time axis.
-import { useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -29,7 +29,6 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   const fb = useFeedback();
   const qc = useQueryClient();
   const [range, setRange] = useState<Range>('today');
-  const now = appNow();
   // Page clock of the last state read: where the curves stop when agentd goes away.
   const [readAt, setReadAt] = useState<number>();
   const cs = useQuery({
@@ -42,6 +41,9 @@ export function BehaviorView({ tabs }: { tabs: ReactNode }) {
   });
   const log = useQuery({ queryKey: ['character', 'history', '24h'], queryFn: () => readHistory('24h', appNow()) });
   const beats = useQuery({ queryKey: ['character', 'beats', range], queryFn: () => readBeats(startOf(range, appNow())) });
+  // The chart's end moves when a read comes back, not on every redraw: a redraw then rewrites none of the chart.
+  const reads = [cs, log, beats].map((q) => `${q.dataUpdatedAt}:${q.errorUpdatedAt}`).join();
+  const now = useMemo(() => appNow(), [reads, range]);
   const conn = useAgentdConnection();
   const host = useHostCharacter(getBridge().capabilities.avatar);
   const sup = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => getBridge().supervisor.state(), staleTime: Number.POSITIVE_INFINITY });

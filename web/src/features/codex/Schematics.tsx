@@ -1,5 +1,6 @@
 // Pure geometric Endfield-inspired industrial SVG blueprints for capabilities, guides, and core concept diagrams.
 // Zero copyrighted game textures: crisp structural vectors, coordinate ticks, contour arcs, and #FFF100 highlights.
+import { useEffect, useRef, useState } from 'react';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 import styles from './Schematics.module.css';
 
@@ -208,9 +209,35 @@ function glyphFor(id: PluginId) {
   }
 }
 
+/** Out of view or in a hidden window nothing shows the endless animations, so they are paused; each frame of one restyles and repaints the SVG. */
+function usePaused() {
+  const ref = useRef<SVGSVGElement>(null);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+    let inView = true;
+    const update = () => setPaused(!inView || document.visibilityState === 'hidden');
+    const observer = new IntersectionObserver((entries) => {
+      inView = entries.some((e) => e.target === node && e.isIntersecting);
+      update();
+    });
+    observer.observe(node);
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, []);
+  return [ref, paused] as const;
+}
+
 export function CodexSchematic({ id, compact = false, className }: SchematicProps) {
+  const [ref, paused] = usePaused();
   return (
     <svg
+      ref={ref}
+      data-paused={paused || undefined}
       viewBox="0 0 220 92"
       className={`${styles.svg} ${className ?? ''}`}
       role="img"

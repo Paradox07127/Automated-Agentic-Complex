@@ -24,13 +24,14 @@ it('a streamed state outlives a /diag/state read that was under way when it came
   let push: (e: StreamEvent) => void = () => {};
   let answer = () => {};
   const fake = createFakeBridge({ surface: 'main' });
+  let asked = false;
   const request = ((method, path, body) =>
-    path === '/diag/state' ? new Promise<unknown>((r) => (answer = () => r({ status: 200, body: DIAG_STATE }))) : fake.agentd.request(method, path, body)) as AgenticComplexBridge['agentd']['request'];
+    path === '/diag/state' ? new Promise<unknown>((r) => ((asked = true), (answer = () => r({ status: 200, body: DIAG_STATE })))) : fake.agentd.request(method, path, body)) as AgenticComplexBridge['agentd']['request'];
   window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request }, diag: { subscribe: (on) => ((push = on), () => {}) } };
   const client = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const { result } = renderHook(() => (useDiagStream(true, () => {}), useDiagSnap(true)), { wrapper });
-  await waitFor(() => expect(result.current.fetchStatus).toBe('fetching'));
+  renderHook(() => (useDiagStream(true, () => {}), useDiagSnap(true)), { wrapper });
+  await waitFor(() => expect(asked).toBe(true));
   const newer = { ...DIAG_STATE, observation: { ...DIAG_STATE.observation, paused_until: '2026-11-30T15:00:00+08:00' } };
   act(() => push({ event: 'state', id: 'b-1', data: JSON.stringify(newer) } as StreamEvent));
   await act(async () => answer());
@@ -45,12 +46,50 @@ it('a streamed state reads /capabilities and the permissions again: a voice that
   window.agenticComplex = { ...fake, diag: { subscribe: (on) => ((push = on), () => {}) } };
   const client = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const { result } = renderHook(() => (useDiagStream(true, () => {}), useSideReads(true)), { wrapper });
+  const { result } = renderHook(() => (useDiagStream(true, () => {}), useSideReads(true, 'overview')), { wrapper });
   await waitFor(() => expect(result.current.caps.isSuccess && result.current.perms.isSuccess).toBe(true));
   const caps = () => request.mock.calls.filter(([, p]) => p === '/capabilities').length;
   expect([caps(), perms.mock.calls.length]).toEqual([1, 1]);
   act(() => push({ event: 'state', id: 'b-1', data: JSON.stringify(DIAG_STATE) } as StreamEvent));
   await waitFor(() => expect([caps(), perms.mock.calls.length]).toEqual([2, 2]));
+});
+
+it('a streamed state on a tab that shows neither the permissions nor the renderer\'s details reads neither of them', async () => {
+  let push: (e: StreamEvent) => void = () => {};
+  const fake = createFakeBridge({ surface: 'main' });
+  const perms = vi.spyOn(fake.permissions, 'status');
+  const details = vi.spyOn(fake.avatar, 'details');
+  const sup = vi.spyOn(fake.supervisor, 'state');
+  window.agenticComplex = { ...fake, diag: { subscribe: (on) => ((push = on), () => {}) } };
+  const client = createQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  const { result } = renderHook(() => (useDiagStream(true, () => {}), useSideReads(true, 'flow')), { wrapper });
+  await waitFor(() => expect(result.current.supervisor.isSuccess).toBe(true));
+  act(() => push({ event: 'state', id: 'b-1', data: JSON.stringify(DIAG_STATE) } as StreamEvent));
+  await waitFor(() => expect(sup).toHaveBeenCalledTimes(2));
+  expect([perms.mock.calls.length, details.mock.calls.length]).toEqual([0, 0]);
+});
+
+it('/diag/state read again with the same answer draws once, not again when the read starts', async () => {
+  const fake = createFakeBridge({ surface: 'main' });
+  let answer: (() => void) | null = null;
+  const request = ((method, path, body) =>
+    answer === null || path !== '/diag/state' ? fake.agentd.request(method, path, body) : new Promise((r) => (answer = () => r(fake.agentd.request(method, path, body))))) as AgenticComplexBridge['agentd']['request'];
+  window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request } };
+  const client = createQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+  let drawn = 0;
+  const { result } = renderHook(() => (drawn++, useDiagSnap(true)), { wrapper });
+  await waitFor(() => expect(result.current.data).toBeTruthy());
+  answer = () => {};
+  // react-query hands its updates to the page on a later task.
+  const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
+  const before = drawn;
+  act(() => void client.refetchQueries({ queryKey: DIAG_STATE_KEY }));
+  await settle();
+  act(() => answer?.());
+  await settle();
+  expect(drawn - before).toBe(1);
 });
 
 it('agentd leaving running in the shell\'s runtime push turns the header off 实时 and shows the offline banner; its return re-reads', async () => {

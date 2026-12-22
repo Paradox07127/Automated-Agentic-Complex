@@ -9,7 +9,7 @@ import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { formatAgo } from '../../domain/time';
-import { formatDuration, type WireDiagState, type WireVoice } from '../../domain';
+import { formatDuration, type RenderSample, type WireDiagState, type WireVoice } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { ttsText, voiceLamp, voiceState } from '../../domain/voiceState';
 import { HOUR, isoToMsOrNull } from '../../domain/units';
@@ -65,6 +65,11 @@ const TURNS_READ_MS = 1000;
 const USER = new Set(['text', 'voice']);
 /** Failed turns whose events are read, newest first: the rows a node's failure table shows on one screen; older ones stay on 模型. */
 const FAIL_READS = 12;
+/** What 总览 shows of the renderer's samples: its frame rate and P95 readings and the seconds over budget. */
+const overviewReads = (samples: readonly RenderSample[]) => {
+  const last = samples.at(-1);
+  return `${last?.fps != null ? Math.round(last.fps) : ''}│${last?.p95_ms?.toFixed(1) ?? ''}│${overBudget(samples)}`;
+};
 
 export interface NowViewProps {
   tab: DiagTab;
@@ -92,11 +97,11 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const base = useMemo(() => appNow(), []);
   const now = useNow(base, still);
   const ds = useDiagSnap(enabled);
-  const side = useSideReads(enabled);
+  const side = useSideReads(enabled, tab);
   const turns = useTurns(range, enabled);
   const decisions = useDecisions(enabled);
   const renderAvailable = getBridge().capabilities.avatar;
-  const samples = useRenderStats(renderAvailable && !paused, tab === 'overview' || tab === 'render');
+  const samples = useRenderStats(renderAvailable && !paused, tab === 'overview' || tab === 'render', tab === 'overview' ? overviewReads : undefined);
   const act = useDiagActions(now, toast, side.supervisor.data ?? null);
   const seed = useMemo(() => seedOf(full), [full]);
   const load = useLoad(enabled && !paused && (tab === 'proc' || tab === 'overview'));
@@ -111,7 +116,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     }));
   }, [side.supervisor.data, load]);
   const sampledAt = useMemo(() => load ? Date.now() : 0, [load]);
-  const procSamples = useProcSamples({ ...side.supervisor, data: sup }, base, enabled && !paused && !still && (tab === 'proc' || tab === 'overview'), seed, sampledAt);
+  const procSamples = useProcSamples({ data: sup, dataUpdatedAt: side.supervisor.dataUpdatedAt, refetch: side.supervisor.refetch }, base, enabled && !paused && !still && (tab === 'proc' || tab === 'overview'), seed, sampledAt);
 
   const turnsRead = useRef<{ at: number; timer?: ReturnType<typeof setTimeout> }>({ at: -TURNS_READ_MS });
   useEffect(() => {

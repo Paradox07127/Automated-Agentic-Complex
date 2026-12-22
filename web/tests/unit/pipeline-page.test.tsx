@@ -2,12 +2,13 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
 import { Belt } from '../../src/pages/pipeline/Belt';
+import { useInterp } from '../../src/pages/pipeline/data';
 import { InterpView } from '../../src/pages/pipeline/InterpView';
 import { PipelineView } from '../../src/pages/pipeline/Page';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
@@ -151,6 +152,23 @@ describe('管线页签', () => {
       expect(poll('interp')).toBe(30_000);
       expect(poll('task')).toBe(30_000);
     }, T);
+  });
+
+  it('a poll of the interpretation runs that brings nothing new does not draw the page again', async () => {
+    const real = getBridge().agentd.request.bind(getBridge().agentd);
+    const req = vi.spyOn(getBridge().agentd, 'request').mockImplementation((async (method: string, path: string, body?: unknown) =>
+      path.includes('observation_interpret')
+        ? new Promise<{ status: number; body: unknown }>((r) => setTimeout(() => r({ status: 200, body: { date: '', runs: [sumRow('i1', 'observation_interpret', 'completed', 5)] } }), 10))
+        : real(method as 'GET', path, body)) as Request);
+    const client = createQueryClient();
+    let draws = 0;
+    const { result } = renderHook(() => (draws++, useInterp(true, '2026-01-01')), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+    await waitFor(() => expect(result.current.data).toHaveLength(1), T);
+    const [data, before] = [result.current.data, draws];
+    await act(() => client.refetchQueries({ queryKey: ['pipeline', 'interp'] }));
+    expect(req.mock.calls.filter(([, p]) => String(p).includes('observation_interpret'))).toHaveLength(2);
+    expect(draws).toBe(before);
+    expect(result.current.data).toBe(data);
   });
 
   it('with 轻量 AI off, 整理 says its plug-in is off and reads no runs agentd would refuse', async () => {

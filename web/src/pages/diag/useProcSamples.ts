@@ -14,6 +14,9 @@ const KEEP_MS = 30 * 60_000;
 /** Without a diag stream push supervisor.state is read again this often. */
 const POLL_MS = 2000;
 
+const same = (a: ProcSample | undefined, b: ProcSample) =>
+  a?.at === b.at && (['cpu', 'mem'] as const).every((m) => Object.keys(b[m]).length === Object.keys(a[m]).length && Object.entries(b[m]).every(([k, v]) => a[m][k as ProcKey] === v));
+
 interface SupervisorRead {
   data: Partial<Record<ProcKey, ProcessState>> | null | undefined;
   dataUpdatedAt: number;
@@ -52,7 +55,7 @@ export function useProcSamples(read: SupervisorRead, base: number, poll: boolean
       cpu: Object.fromEntries(keys.map((k) => [k, data[k]?.cpuPercent ?? null])),
       mem: Object.fromEntries(keys.map((k) => [k, data[k]?.memoryMB ?? null])),
     };
-    setSamples((x) => [...x.filter((p) => p.at > at - KEEP_MS && p.at < at), s]);
+    setSamples((x) => (same(x.at(-1), s) ? x : [...x.filter((p) => p.at > at - KEEP_MS && p.at < at), s]));
   }, [data, sampledAt, base]);
 
   const latest = useRef(read);

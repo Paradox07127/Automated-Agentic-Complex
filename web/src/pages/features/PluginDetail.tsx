@@ -15,16 +15,25 @@ import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entrie
 import { TAG_TONE, unmet, type FeatureGraph, type FeatureItem } from './graph';
 import styles from './board.module.css';
 
-/** A text row: the typed text until it is saved; the saved one again when agentd refuses it or the table brings another. */
+/**
+ * A text row: the typed text until it is saved; the saved one again when agentd refuses it or the table brings another, unless
+ * more was typed while the save ran.
+ */
 function TextSetting({ title, value, onSave }: { title: string; value: string; onSave: (value: unknown) => Promise<boolean> }) {
   const [draft, setDraft] = useState(value);
   const [was, setWas] = useState(value);
+  const [sent, setSent] = useState<string | null>(null);
   if (was !== value) {
     setWas(value);
-    setDraft(value);
+    if (draft === was || draft === sent) setDraft(value);
   }
   const save = async () => {
-    if (draft !== value && !(await onSave(draft))) setDraft(value);
+    if (draft === value) return;
+    const v = draft;
+    setSent(v);
+    const ok = await onSave(v);
+    setSent(null);
+    if (!ok) setDraft((d) => (d === v ? value : d));
   };
   return <Field label={title} size="sm" value={draft} onChange={setDraft} onBlur={() => void save()} />;
 }

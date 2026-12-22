@@ -22,9 +22,9 @@ interface HourBucket {
 /** 24 hourly or 7 daily buckets ending at `end`. */
 export function bucketsOf(turns: readonly Turn[], range: '24h' | '7d', end: number): HourBucket[] {
   const week = range === '7d';
-  const top = new Date(end);
-  if (week) top.setHours(0, 0, 0, 0);
-  else top.setMinutes(0, 0, 0);
+  const d = new Date(end);
+  // The hour by subtraction: setMinutes in the hour a fall-back repeats lands on its first run.
+  const top = week ? new Date(d.getFullYear(), d.getMonth(), d.getDate()) : new Date(end - (d.getMinutes() * 60_000 + d.getSeconds() * 1000 + d.getMilliseconds()));
   // `k` buckets before the last one, by the local calendar: a day across a daylight-saving change is 23 or 25 hours.
   const startOf = (k: number) => (week ? new Date(top.getFullYear(), top.getMonth(), top.getDate() - k).getTime() : top.getTime() - k * HOUR);
   const len = week ? 7 : 24;

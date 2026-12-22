@@ -214,10 +214,10 @@ describe('diag reads off the tabs that show them', () => {
     window.location.hash = `#/diag?tab=${tab}`;
     const root = createRootRoute({ component: DiagPage });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/?tab=${tab}`] }) });
-    const drawn = { n: 0 };
+    const drawn = { n: 0, client: createQueryClient() };
     render(
       <Profiler id="diag" onRender={() => void (drawn.n += 1)}>
-        <QueryClientProvider client={createQueryClient()}>
+        <QueryClientProvider client={drawn.client}>
           <RouterProvider router={router} />
         </QueryClientProvider>
       </Profiler>,
@@ -235,6 +235,44 @@ describe('diag reads off the tabs that show them', () => {
     const before = drawn.n;
     for (let i = 1; i <= 5; i++) act(() => push({ at: NOW + i * 1000, fps: 60 } as never));
     expect(drawn.n).toBe(before);
+  });
+
+  it('总览 draws a second of the renderer\'s stats only when its frame rate or P95 reading changes', async () => {
+    const fake = window.agenticComplex!;
+    let push: (s: Parameters<Parameters<typeof fake.avatar.onStats>[0]>[0]) => void = () => {};
+    vi.spyOn(fake.avatar, 'onStats').mockImplementation((cb) => ((push = cb), () => {}));
+    const drawn = moving('overview');
+    await screen.findByRole('tablist', { name: '诊断页签' });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    act(() => push({ at: NOW + 1000, fps: 60.2, frameMsP95: 8.31 } as never));
+    const row = () => document.querySelector('[data-row="avatar"]')?.textContent ?? '';
+    await waitFor(() => expect(row()).toContain('8.3'));
+    const before = drawn.n;
+    for (let i = 2; i <= 5; i++) act(() => push({ at: NOW + i * 1000, fps: 59.9, frameMsP95: 8.27 } as never));
+    expect(drawn.n).toBe(before);
+    act(() => push({ at: NOW + 6000, fps: 58.4, frameMsP95: 8.27 } as never));
+    expect(drawn.n).toBeGreaterThan(before);
+    expect(row()).toContain('58');
+  });
+
+  it('a supervisor.state read that brings the same processes draws the page once, not again when the read starts', async () => {
+    const drawn = moving('state');
+    await screen.findByRole('tablist', { name: '诊断页签' });
+    await waitFor(() => expect(drawn.client.getQueryData(['diag', 'supervisor'])).toBeTruthy());
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    const sup = window.agenticComplex!.supervisor;
+    const read = sup.state.bind(sup);
+    let answer = () => {};
+    vi.spyOn(sup, 'state').mockImplementation(() => new Promise((r) => (answer = () => r(read()))));
+    // react-query hands its updates to the page on a later task.
+    const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
+    const before = drawn.n;
+    act(() => void drawn.client.refetchQueries({ queryKey: ['diag', 'supervisor'] }));
+    await settle();
+    vi.setSystemTime(NOW + 2000);
+    act(() => answer());
+    await settle();
+    expect(drawn.n - before).toBe(1);
   });
 
   it('reads supervisor.state every 2 s only on 总览 and 进程, the tabs that show the processes', async () => {

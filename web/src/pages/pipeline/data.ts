@@ -1,5 +1,6 @@
 // 记忆管线读的接口，照 agentd 的回包：/summary/runs、/episodes、/memory/runs(/{id})。
 import { useQueries, useQuery } from '@tanstack/react-query';
+import { useMemo } from 'react';
 import { get, seg } from '../../bridge/agentd';
 import { useEpisodes } from '../../data/episodes';
 import { dayKey, fromSummaryRun, type SummaryRun, type WireSummaryRun } from '../../domain';
@@ -24,12 +25,15 @@ export function useInterp(enabled: boolean, day: string) {
     refetchInterval: INTERP_POLL_MS,
   });
   const eps = useEpisodes(day, { enabled: enabled && (runs.data ?? []).some((r) => r.episodeId != null), select: (r) => r.episodes });
-  const piece = (id: number | null) => {
-    const e = id == null ? undefined : eps.data?.find((x) => x.id === id);
-    return e ? [e.apps?.[0], e.title].filter(Boolean).join(' │ ') : null;
-  };
-  const data: InterpRun[] | undefined = runs.data?.map((r) => ({ ...r, piece: piece(r.episodeId) }));
-  return { ...runs, data };
+  const data = useMemo((): InterpRun[] | undefined => {
+    const piece = (id: number | null) => {
+      const e = id == null ? undefined : eps.data?.find((x) => x.id === id);
+      return e ? [e.apps?.[0], e.title].filter(Boolean).join(' │ ') : null;
+    };
+    return runs.data?.map((r) => ({ ...r, piece: piece(r.episodeId) }));
+  }, [runs.data, eps.data]);
+  // Reading only these keeps react-query from drawing the page again for a poll that changed nothing.
+  return { data, error: runs.error, isError: runs.isError };
 }
 
 /** GET /memory/runs row (memory_service.py `list`); times are epoch seconds. */

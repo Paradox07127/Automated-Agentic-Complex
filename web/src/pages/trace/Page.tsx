@@ -151,6 +151,20 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     laneMissed.current = false;
     void qc.invalidateQueries({ queryKey: ['trace-lane-events'] });
   }, [lanes.isFetching, qc]);
+  // The lanes' right edge moves when a read brings something new, else once a minute: any other redraw leaves the marks in place.
+  const [laneNow, setLaneNow] = useState(now);
+  const [laneData, setLaneData] = useState(lanes.data);
+  if (laneData !== lanes.data) {
+    setLaneData(lanes.data);
+    setLaneNow(now);
+  }
+  useEffect(() => {
+    if (tab !== 'lanes') return;
+    setLaneNow(appNow());
+    if (still) return;
+    const id = setInterval(() => setLaneNow(appNow()), 60_000);
+    return () => clearInterval(id);
+  }, [tab, still]);
   const laneEvents = state === 'empty' ? [] : (lanes.data ?? []);
   const laneSt: ChartStatus = state === 'loading' || (live && lanes.isPending) ? 'loading' : state === 'error' || lanes.isError ? 'error' : 'ok';
 
@@ -352,7 +366,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
         }
       />
       {tab === 'lanes' ? (
-        <LaneView events={laneEvents} st={laneSt} error={lanes.error} now={now} onRetry={() => void lanes.refetch()} />
+        <LaneView events={laneEvents} st={laneSt} error={lanes.error} now={laneNow} onRetry={() => void lanes.refetch()} />
       ) : tab === 'turns' ? (
         <div className={t.turns}>
           <TurnList

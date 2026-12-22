@@ -214,6 +214,51 @@ describe('功能 canvas from GET /plugins', () => {
       await waitFor(() => expect(box.value).toBe('old'));
     });
 
+    // The table read after a save, or the refusal, must not overwrite what was typed while the save ran.
+    it.each(['taken', 'refused'] as const)('keeps text typed while an earlier save ran when that save is %s', async (how) => {
+      let saved = 'old';
+      let reads: string[] = [];
+      let answer: (() => void) | undefined;
+      const routes: MockRoute[] = [
+        {
+          method: 'GET',
+          path: '/plugins',
+          handler: () => {
+            reads.push(saved);
+            return { status: 200, body: pluginsBody({ light_ai: true, screen_reading: true }, null, false, [{ ...USER_PLUGIN, settings: [{ ...TEXT, value: saved }] }]) };
+          },
+        },
+        {
+          method: 'PUT',
+          path: '/plugins/:id',
+          handler: ({ body }) =>
+            new Promise((r) => void (answer = () => {
+              if (how === 'refused') return r({ status: 400, body: { error: 'invalid_setting' } });
+              saved = (body as { settings: { prefix: string } }).settings.prefix;
+              r({ status: 200, body: {} });
+            })),
+        },
+      ];
+      window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
+      pluginsOn('light_ai', 'screen_reading');
+      await mount(`&item=${encodeURIComponent(USER_PLUGIN.id)}`);
+      const panel = await screen.findByRole('complementary');
+      const box = (await within(panel).findByRole('textbox', { name: '前缀' })) as HTMLInputElement;
+      fireEvent.change(box, { target: { value: 'A' } });
+      await act(async () => void fireEvent.blur(box));
+      await waitFor(() => expect(answer).toBeDefined());
+      fireEvent.focus(box);
+      fireEvent.change(box, { target: { value: 'AB' } });
+      reads = [];
+      await act(async () => void answer!());
+      if (how === 'taken') await waitFor(() => expect(reads).toContain('A'));
+      else await screen.findAllByText(/^没存上/);
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 20));
+      });
+      expect(box.value).toBe('AB');
+    });
+
     it('says why it cannot run while the AI engine is not ready, though switched on', async () => {
       const panel = await open({ ...USER_PLUGIN, state: 'missing_account' });
       expect(panel.textContent).toContain(i18n.t('userPlugins:why.account'));

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
+import { Fragment, memo, useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useWidth } from '../../charts/useWidth';
 import type { StateCause, StatePoint } from '../../domain';
@@ -80,7 +80,7 @@ function hourTicks(t0: number, t1: number, step: number): number[] {
 }
 
 /** 精力（实线）和心情（虚线）曲线、变化原因竖线和小牌，下面两条决策泳道，共用一条时间轴和一根光标；图下一行读那一刻。 */
-export function StateDecisionChart(p: StateDecisionChartProps) {
+export const StateDecisionChart = memo(function StateDecisionChart(p: StateDecisionChartProps) {
   const { t } = useTranslation('diag');
   const [box, width] = useWidth<HTMLDivElement>(720);
   const CH = useCurveHeight();
@@ -246,7 +246,7 @@ export function StateDecisionChart(p: StateDecisionChartProps) {
       <PickLine at={cur} {...p} pts={pts} />
     </div>
   );
-}
+});
 
 /** One line for the cursor: the time, the cause there, the decision in force and who made it, energy and mood then. */
 function PickLine({ at, pts, causes, beats, t0, t1 }: StateDecisionChartProps & { at: number | null; pts: StatePoint[] }) {

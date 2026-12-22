@@ -71,6 +71,16 @@ describe('功能 canvas', () => {
     expect(await opened()).toEqual(['computer_use']);
   });
 
+  it('picks 语音 for a link that names the voice plug-in by its id, its switch or a row of its card', async () => {
+    for (const item of ['voice', 'plugins.voice', 'tts']) {
+      pluginsOn('light_ai');
+      await mount(`&item=${item}`);
+      await screen.findByRole('complementary');
+      await waitFor(() => expect(node('voice')!.getAttribute('aria-pressed')).toBe('true'));
+      cleanup();
+    }
+  });
+
   it('turns a locked feature on together with its prerequisite', async () => {
     setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), false])));
     await mount('&item=plugins.external_access');

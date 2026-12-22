@@ -82,6 +82,10 @@
   }
 }
 
+.svg[data-paused] * {
+  animation-play-state: paused;
+}
+
 :global(.still) .pulse,
 :global(.still) .flow,
 :global(.still) .scan,

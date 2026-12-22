@@ -104,7 +104,7 @@ export function FeatureBoard() {
   // A link to a plug-in or one of its rows picks its node; otherwise the first one.
   // A node's own switch picks that node: cardOf sends plugins.harness_bridge to 「AI 对话」, where 设置 draws it.
   const own = item ? entries.find((e) => !e.user && pluginKey(e.id as PluginId) === item)?.id : undefined;
-  const linked = item ? (byId.get(item)?.user ? item : (own ?? cardOf(item, on))) : null;
+  const linked = item ? (byId.has(item) ? item : (own ?? cardOf(item, on))) : null;
   const [picked, setPicked] = useState<{ from: string | null; id: string | null } | null>(null);
   // A pick holds until the next link, to another row of the same card too.
   const sel = picked && picked.from === (item ?? null) ? picked.id : (linked ?? graph.nodes[0]?.id ?? null);

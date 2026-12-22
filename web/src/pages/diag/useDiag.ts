@@ -9,6 +9,7 @@ import type { RenderSample, WireTraceTurn } from '../../domain';
 import { DAY, HOUR, isoWithOffset } from '../../domain/units';
 import { turnsView, TURN_LIMIT, type DiagTurns } from './model';
 import type { WireCapabilities, WireDiagItem, WireTraceEvent, WireTurnEvents } from './wire';
+import type { DiagTab } from './Overview';
 import { AGENTD_CONNECTION_KEY, useAgentdConnection } from '../../data/agentdConnection';
 
 const opts = { staleTime: Number.POSITIVE_INFINITY } as const;
@@ -18,18 +19,19 @@ export function useDiagSnap(enabled: boolean) {
   const q = useDiagState({ enabled, ...opts, refetchOnMount: 'always' });
   // dataUpdatedAt is wall time; moved onto the page clock, which the fake bridge pins.
   const at = useMemo(() => q.dataUpdatedAt - Date.now() + appNow(), [q.dataUpdatedAt]);
-  return { ...q, at };
+  // Named fields only: reading every field of the result would redraw the page when a read merely starts.
+  return { data: q.data, isError: q.isError, error: q.error, at };
 }
 
-/** Bridge-side readings the page needs besides `/diag/state`; each push of the diag stream re-reads them. */
-export function useSideReads(enabled: boolean) {
+/** Bridge-side readings the page needs besides `/diag/state`; each push of the diag stream re-reads those `tab` shows. */
+export function useSideReads(enabled: boolean, tab: DiagTab) {
   const bridge = getBridge();
   const supervisor = useQuery({ queryKey: ['diag', 'supervisor'], queryFn: () => bridge.supervisor.state(), enabled, ...opts });
   const connection = useAgentdConnection(enabled);
   const caps = useQuery({ queryKey: ['diag', 'capabilities'], queryFn: () => get<WireCapabilities>('/capabilities'), enabled, ...opts });
-  const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar, ...opts });
+  const avatar = useQuery({ queryKey: ['diag', 'avatar'], queryFn: () => bridge.avatar.details(), enabled: enabled && bridge.capabilities.avatar && (tab === 'overview' || tab === 'render'), ...opts });
   const runtime = useRuntimePublic({ enabled });
-  const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), enabled, ...opts });
+  const perms = useQuery({ queryKey: ['diag', 'permissions'], queryFn: () => bridge.permissions.status(), enabled: enabled && tab === 'overview', ...opts });
   const app = useQuery({ queryKey: ['diag', 'app'], queryFn: () => bridge.app.info(), enabled, ...opts });
   return { supervisor, connection, caps, runtime, avatar, perms, app };
 }
@@ -112,15 +114,16 @@ export function useDecisions(enabled: boolean) {
 }
 
 /** The last 60 one-second avatar.onStats samples; nothing is read while paused or without the avatar capability.
- *  While not `shown` they are kept without drawing the page, and handed back whole once it is. */
-export function useRenderStats(enabled: boolean, shown = true): RenderSample[] {
+ *  While not `shown` they are kept without drawing the page, and handed back whole once it is; with `reads`, a sample
+ *  that leaves what the page shows of them unchanged is kept without drawing it. */
+export function useRenderStats(enabled: boolean, shown = true, reads?: (samples: readonly RenderSample[]) => string): RenderSample[] {
   const kept = useRef<RenderSample[]>([]);
   const [samples, setSamples] = useState<RenderSample[]>([]);
-  const showing = useRef(shown);
-  showing.current = shown;
+  const showing = useRef({ shown, reads, drawn: samples });
+  showing.current = { shown, reads, drawn: samples };
   useEffect(() => {
     if (shown) setSamples(kept.current);
-  }, [shown]);
+  }, [shown, reads]);
   useEffect(() => {
     if (!enabled) return;
     return getBridge().avatar.onStats((s) => {
@@ -129,7 +132,8 @@ export function useRenderStats(enabled: boolean, shown = true): RenderSample[] {
       const next: RenderSample = { at, fps: s.fps, p95_ms: s.frameMsP95 ?? null, gpu_ms: s.gpuMs ?? null };
       const last = x.at(-1);
       kept.current = (last && at - last.at < 1000 ? [...x.slice(0, -1), next] : [...x, next]).slice(-60);
-      if (showing.current) setSamples(kept.current);
+      const { shown, reads, drawn } = showing.current;
+      if (shown && !(reads && reads(kept.current) === reads(drawn))) setSamples(kept.current);
     });
   }, [enabled]);
   return samples;
