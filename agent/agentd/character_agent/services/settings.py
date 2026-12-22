@@ -244,6 +244,8 @@ class RuntimeSettings:
         with self.lock:
             if self.path.is_symlink():
                 raise ValueError("runtime_settings_symlink")
+            # Before the copy set aside too: on Windows a new file takes its directory's access list.
+            ensure_state_dir(self.path.parent)
             if self.error:
                 # Callers merge a change onto the snapshot, here the defaults.
                 data = self._read()
@@ -257,7 +259,6 @@ class RuntimeSettings:
                     _set_aside(self.path)
                 except OSError:
                     raise ValueError(self.error) from None
-            ensure_state_dir(self.path.parent)
             atomic_write_json(self.path, value, ensure_ascii=False)
             self.data, self.error, self.saved = value, None, True
         return self.snapshot()

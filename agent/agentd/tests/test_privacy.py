@@ -738,3 +738,16 @@ class ConsentPolicyTest(unittest.TestCase):
                        side_effect=lambda fd: NS(st_ino=-1, st_mtime_ns=-1, st_size=real_fstat(fd).st_size)):
                 self.assertIs(saved_switch(path, 'share_actions'), False)
             self.assertIs(saved_switch(path, 'share_actions'), True)
+
+    def test_a_switch_turned_off_in_place_within_one_clock_tick_reads_off(self):
+        import os
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'config.json'
+            path.write_text(json.dumps({'share_typed_text': True}), encoding='utf-8')
+            self.assertIs(saved_switch(path, 'share_typed_text'), True)
+            kept = path.stat()
+            path.write_text(json.dumps({'share_typed_text': None}), encoding='utf-8')  # the same length
+            os.utime(path, ns=(kept.st_atime_ns, kept.st_mtime_ns))  # as Windows stamps two writes within one tick
+            now = path.stat()
+            self.assertEqual((now.st_ino, now.st_mtime_ns, now.st_size), (kept.st_ino, kept.st_mtime_ns, kept.st_size))
+            self.assertIs(saved_switch(path, 'share_typed_text'), False)

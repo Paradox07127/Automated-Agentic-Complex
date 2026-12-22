@@ -582,7 +582,12 @@ class ListsRun:
         world, capture = self.world, self.world.server.capture
         places = {}
         for path in sorted(world.root.rglob("*")):
-            if path.is_file() and path.read_bytes()[:16] == b"SQLite format 3\x00":
+            if not path.is_file():
+                continue
+            # The header only, unbuffered: on Windows SQLite holds byte-range locks past it in an open -shm file.
+            with path.open("rb", buffering=0) as stream:
+                header = stream.read(16)
+            if header == b"SQLite format 3\x00":
                 places.update(tables(path, path.relative_to(world.root).as_posix()))
         with capture._lock:
             places["capture"] = json.dumps([capture.windows, capture.observations], ensure_ascii=False, default=str)

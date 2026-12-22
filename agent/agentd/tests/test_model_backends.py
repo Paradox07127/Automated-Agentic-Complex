@@ -679,9 +679,8 @@ class ModelEndpointsTest(unittest.TestCase):
                        "usage": {"input_tokens": 100, "output_tokens": 10, "cache_creation_input_tokens": 0,
                                  "cache_read_input_tokens": 0}}
             def close(self): pass
-        with tempfile.TemporaryDirectory() as directory:
-            db = open_store(Path(directory) / "agentd.sqlite")
-            self.addCleanup(db.close)
+        with tempfile.TemporaryDirectory() as directory, \
+                contextlib.closing(open_store(Path(directory) / "agentd.sqlite")) as db:
             meter = UsageMeter(db)
             handler = SettingsMixin()
             handler.server = NS(usage=meter, character_agent=NS(

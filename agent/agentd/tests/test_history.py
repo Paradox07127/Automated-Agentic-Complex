@@ -41,6 +41,7 @@ def tables(db, indexes=True):
 class HistoryTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)  # after the stores a test opens and closes by addCleanup
         make_private_dir(self.tmp.name)  # as agentd makes its state directory
         self.path = Path(self.tmp.name) / "agentd.db"
         self.db = open_store(self.path)
@@ -49,7 +50,6 @@ class HistoryTest(unittest.TestCase):
 
     def tearDown(self):
         self.db.close()
-        self.tmp.cleanup()
 
     def add(self, user_text, reply, state="completed", character_id="aster", source="text"):
         self.now += 1

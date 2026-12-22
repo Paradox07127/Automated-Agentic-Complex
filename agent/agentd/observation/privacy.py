@@ -17,29 +17,29 @@ SPECS = {entry["key"]: entry for entry in SETTINGS}
 _KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
 SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))  # the kinds earlier versions signed, each with its true or false
 PAUSE_MAX = 1440  # minutes the user's observation pause may last
-_PARSED = {}  # path -> ((st_ino, st_mtime_ns, st_size), body) of its last good read; callers only read the body
+_PARSED = {}  # path -> (bytes, body) of its last good read; callers only read the body
 _PARSED_LOCK = threading.Lock()
 
 
 def _saved(path):
     path = Path(path)
     key_path = str(path)
-    current = path.stat()
-    key = (current.st_ino, current.st_mtime_ns, current.st_size)
-    with _PARSED_LOCK:
-        cached = _PARSED.get(key_path)
-    if cached is not None and cached[0] == key:
-        return cached[1]
     for attempt in range(4):
-        with path.open(encoding="utf-8") as source:
-            body = json.load(source)
+        with path.open("rb") as source:
+            data = source.read()
             read = os.fstat(source.fileno())
         current = path.stat()
         if (read.st_ino, read.st_mtime_ns) == (current.st_ino, current.st_mtime_ns):
+            # Keyed by the bytes: a same-size rewrite within one clock tick (15.6 ms on Windows) keeps inode and mtime.
+            with _PARSED_LOCK:
+                cached = _PARSED.get(key_path)
+            if cached is not None and cached[0] == data:
+                return cached[1]
+            body = json.loads(data.decode("utf-8"))
             if not isinstance(body, dict):
                 raise ValueError("changing policy")
             with _PARSED_LOCK:
-                _PARSED[key_path] = ((read.st_ino, read.st_mtime_ns, read.st_size), body)
+                _PARSED[key_path] = (data, body)
             return body
         if attempt < 3:
             time.sleep(0.01)
