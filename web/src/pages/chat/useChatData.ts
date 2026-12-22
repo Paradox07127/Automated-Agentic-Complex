@@ -222,16 +222,6 @@ export function kernelState(r: ChatRuntime | undefined) {
   return { selected, kernel };
 }
 
-/** `/capabilities` share_screenshots (capabilities.py): why 附加窗口 cannot attach the window, or null when it can or nothing was read. */
-export function useLookOff(enabled: boolean) {
-  return useQuery({
-    queryKey: ['chat-look-off'],
-    queryFn: async () =>
-      (await get<{ items: { share_screenshots: { state: string; reason: string | null } } }>('/capabilities')).items.share_screenshots.reason === 'off' ? i18next.t('chat:load.lookOff') : null,
-    enabled,
-  });
-}
-
 export interface ChatCharacter {
   id: string;
   name: string;

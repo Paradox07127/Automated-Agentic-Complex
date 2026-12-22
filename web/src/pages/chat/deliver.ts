@@ -5,6 +5,7 @@ import { formatScheduleTime } from '../../domain/schedules';
 import i18next from '../../i18n';
 import { conversationCreate, conversationDelete, fromConversation, type Conversation, type WireConversation } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import { lookTarget } from '../../shell/desktopOps';
 import type { WireScope } from '../settings/wire';
 import type { ChatDeps, SendTarget } from './actions';
 import { moveDraft, type SendOptions, type SendResult } from './Composer';
@@ -78,6 +79,11 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
   const who = to.character;
   const away = who != null && d.present != null && who !== d.present;
   if (away && !(await d.askSwap(text))) return 'kept';
+  const target = options.look ? await lookTarget() : null;
+  if (target && 'why' in target) {
+    if ((to.conv ?? newTopic(who)) === d.shown()) d.setNotice(i18next.t('appCommon:look.fail', { reason: target.why }));
+    return 'kept';
+  }
   let convId = to.conv;
   // Where the line is kept until it has a topic: her no-topic-yet key.
   const from = convId ?? newTopic(who);
@@ -122,8 +128,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
             d.setSending(marked, true);
             d.reload.list();
           }
-          // A flag goes out only when on: an explicit look:false would also stop agentd's own 看一下 keyword.
-          const body = { text, ...(sent.look ? { look: true } : {}), ...(scope_id ? { scope_id } : {}), ...(sent.quote_turn ? { quote_turn: sent.quote_turn } : {}) };
+          const body = { text, ...(target ? { look: true, look_window: target.window } : {}), ...(scope_id ? { scope_id } : {}), ...(sent.quote_turn ? { quote_turn: sent.quote_turn } : {}) };
           const id = convId;
           const say = () => post<SayReply>(`/conversations/${seg(id)}/messages${demoQuery(fail, '?fail=1')}`, body);
           // Whether the topic is active is agentd's to say: the cached row lags an opening's activation and other clients.

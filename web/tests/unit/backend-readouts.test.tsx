@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { StreamEvent } from '../../src/bridge';
+import { getBridge, type StreamEvent } from '../../src/bridge';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse } from '../../src/bridge/protocol';
@@ -143,8 +143,9 @@ describe('coding review in the main window', () => {
 });
 
 describe('chat composer look', () => {
-  it('send posts look only when on', async () => {
+  it('send names the window she reads only when look is on, and keeps the line when it may not be read', async () => {
     const { calls } = install();
+    const notices: Array<string | null> = [];
     const { fromConversation } = await import('../../src/domain');
     const { WIRE_CONVERSATIONS } = await import('../../src/mock/fixtures');
     const deps: ChatDeps = {
@@ -152,12 +153,12 @@ describe('chat composer look', () => {
       character: 'si',
       present: 'si',
       askSwap: async () => true,
-      shown: () => null,
+      shown: () => WIRE_CONVERSATIONS[0]!.id,
       busy: false,
       setFailed: () => {},
       dropFailed: () => {},
       setSending: () => {},
-      setNotice: () => {},
+      setNotice: (n) => void notices.push(n),
       select: () => {},
       editTitle: () => {},
       addReply: () => {},
@@ -167,11 +168,15 @@ describe('chat composer look', () => {
       failSend: false,
     };
     const a = createChatActions(deps);
+    const window_ = await getBridge().app.lookTarget();
     await a.send('看下这个', { look: true });
     await a.send('随便聊聊', { look: false });
+    vi.spyOn(getBridge().app, 'lookTarget').mockRejectedValue({ code: 'blocked', detail: 'blacklisted' });
+    expect(await a.send('再看一个', { look: true })).toBe('kept');
+    expect(notices.at(-1)).toBe('屏幕识读未完成：前台窗口位于排除名单内');
     const posts = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/messages')).map((c) => c.body);
     expect(posts).toEqual([
-      { text: '看下这个', look: true },
+      { text: '看下这个', look: true, look_window: window_ },
       { text: '随便聊聊' },
     ]);
   });

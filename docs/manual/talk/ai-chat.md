@@ -92,7 +92,7 @@ related: voice, reply-language, other-kernels, model-offline
 - 点回复里的网址，会先给你看完整地址，确认后才用浏览器打开。
 - 要停下正在生成的回复，点标题右边的「⋯」，选「停止」；打字或说一句「停下」也行。
 - 「＋」可以加文件和图片。要先打开[功能 › 派发任务与定时任务](app:features)，这项默认关着。一张图片最大 5 MiB。
-- 「＋」里的「附带当前屏幕识读」，把你正在用的窗口一起带给她。要打开[屏幕识读](app:features/plugins.screen_reading)、[屏幕感知](app:features/plugins.screen_awareness)和[附带截图](app:features/shot)。只想看一次窗口，用[快速输入](../her/quick-input.md)的「附上当前窗口」更省事，不用开屏幕感知。
+- 「＋」里的「附带当前屏幕识读」，把主窗口后面那个窗口一起带给她。要打开[屏幕识读](app:features/plugins.screen_reading)；窗口没有能读的文字时，还要开着[附带截图](app:features/shot)。窗口不能读时，这一句不会发出，输入框旁边会写明原因。
 
 **不知道怎么弄时直接问她**，比如「帮我开启屏幕识读」「刚刚为什么没声音？」。她会查手册和当前状态，再给你可以点的按钮。改设置之前，她一定先出确认卡。
 

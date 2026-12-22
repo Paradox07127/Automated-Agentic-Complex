@@ -72,7 +72,7 @@ def route(h, method, path):
         if conversation and conversation[2] == 'messages' and method == 'POST':
             answered = None
             with server._switch_lock:
-                if 'reply_to' not in body and ('text' not in body or set(body) - {'text', 'look', 'scope_id', 'quote_turn'} or not say_text(body.get('text'), MAX_MESSAGE)):
+                if 'reply_to' not in body and ('text' not in body or set(body) - {'text', 'look', 'look_window', 'scope_id', 'quote_turn'} or not say_text(body.get('text'), MAX_MESSAGE)):
                     raise ValueError('invalid_text')
                 if 'reply_to' not in body:
                     if 'look' in body and not isinstance(body['look'], bool): raise ValueError('invalid_look')
@@ -99,7 +99,7 @@ def route(h, method, path):
                         raise ValueError('invalid_reply_target')
                     answered = controller.interactions.record_answer(card['request_id'], target['revision'], body['answers'])
                 else:
-                    options = {'look': body['look']} if 'look' in body else {}
+                    options = {k: body[k] for k in ('look', 'look_window') if k in body}
                     if 'scope_id' in body: options['scope_id'] = body['scope_id']
                     if 'quote_turn' in body:
                         quote = body['quote_turn']

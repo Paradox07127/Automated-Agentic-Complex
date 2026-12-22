@@ -4912,7 +4912,11 @@ export interface PluginsInstallDecisionRequest { confirm: boolean }
 export interface PluginPutRequestRequest { on?: boolean; settings?: Record<string, unknown> }
 
 /** protocol/C6-agentd-api/schemas/plugin-action.json */
-export interface PluginActionRequest { typed?: unknown; quote?: unknown }
+export interface PluginActionRequest {
+  typed?: unknown;
+  quote?: unknown;
+  look_window?: { window_id: number; pid: number; app?: string | null; bundle_id?: string | null; title?: string | null };
+}
 
 /** protocol/C6-agentd-api/schemas/schedules-request.json */
 export interface SchedulesRequestRequest {
@@ -5411,7 +5415,13 @@ export interface CommitmentSeenRequestRequest { revision: number }
 export interface ConversationCreateRequestRequest { title?: string; character_id?: string }
 
 /** protocol/C6-agentd-api/schemas/conversation-action-request.json */
-export type ConversationActionRequestRequest = { expected_version: number } | { text: string; look?: boolean; scope_id?: string; quote_turn?: { turn_id: string; part: 'user' | 'reply' } } | { reply_to: { request_id: string; revision: number }; answers: unknown } | { run_id: string; generation: number };
+export type ConversationActionRequestRequest = { expected_version: number } | {
+  text: string;
+  look?: boolean;
+  look_window?: { window_id: number; pid: number; app?: string | null; bundle_id?: string | null; title?: string | null };
+  scope_id?: string;
+  quote_turn?: { turn_id: string; part: 'user' | 'reply' };
+} | { reply_to: { request_id: string; revision: number }; answers: unknown } | { run_id: string; generation: number };
 
 /** protocol/C6-agentd-api/schemas/agent-scope-request.json */
 export type AgentScopeRequestRequest = { roots: string[]; output_root?: string | null; files?: string[] } | { roots?: string[]; output_root?: string | null; files: string[] };

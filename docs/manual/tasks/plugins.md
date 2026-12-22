@@ -40,7 +40,7 @@ related: quick-input, screen-reading, ai-chat
 | 选中的文字 | 同上，只送你选中的那段 |
 
 > [!NOTE]
-> 用到截图的插件，要另外打开[屏幕感知](app:features/plugins.screen_awareness)，她才知道最前面是哪个窗口。窗口没有能读的文字时，还要开着[附带截图](app:features/shot)。安装窗口不会提醒你。
+> 用到截图的插件，遇到没有能读的文字的窗口时，要开着[附带截图](app:features/shot)。安装窗口不会提醒你。
 
 ## 使用
 
@@ -90,7 +90,7 @@ related: quick-input, screen-reading, ai-chat
 | 没有开着的插件动作 | 先导入一个，或在功能页把它打开 |
 | 「……」要你在后面打一句话再发 | 在动作名后面写上内容，再按回车 |
 | 「……」要先选中一段文字，再打开快速输入 | 关掉输入框，选中文字后按 {key:hk_sel}。一次最多 2000 字，超过也是这句提示 |
-| 她说看不到窗口 | 看[屏幕感知](app:features/plugins.screen_awareness)和[附带截图](app:features/shot)是不是都开着 |
+| 她说看不到窗口 | 那个窗口没有能读的文字，打开[附带截图](app:features/shot)再试 |
 | AI 引擎还没就绪 | 先接好模型，见[AI 对话](../talk/ai-chat.md) |
 | 读不了 | 插件的文件坏了或缺了，重新导入 |
 

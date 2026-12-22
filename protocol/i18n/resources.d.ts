@@ -1723,8 +1723,7 @@ export interface Resources {
       "tasks": "读取任务失败",
       "offline": "{{what}}：后台服务未运行",
       "withReason": "{{what}}：{{reason}}",
-      "noResponse": "后台服务未响应",
-      "lookOff": "请在「功能 › 屏幕识读」中开启「附带截图」"
+      "noResponse": "后台服务未响应"
     },
     "composer": {
       "noAttach": "{{reason}}，无法附带文件",

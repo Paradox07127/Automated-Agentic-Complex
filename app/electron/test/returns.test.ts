@@ -37,7 +37,7 @@ const cases: ReturnCase[] = readdirSync(RETURNS).filter((f) => f.endsWith('.json
 
 /** The implemented ops that have a fixture. */
 const IMPLEMENTED = [
-  'agentd.connection', 'agentd.request', 'app.info', 'app.action', 'app.look', 'app.runtime', 'supervisor.state', 'supervisor.restart', 'supervisor.usage', 'settings.schema',
+  'agentd.connection', 'agentd.request', 'app.info', 'app.action', 'app.look', 'app.lookTarget', 'app.runtime', 'supervisor.state', 'supervisor.restart', 'supervisor.usage', 'settings.schema',
   'settings.read', 'settings.desktopShortcut', 'settings.save', 'settings.confirmDestructive', 'settings.previewDestructive', 'settings.validateHotkey', 'settings.microphones',
   'settings.wipeLocalData', 'files.pickFile', 'files.pickFolder', 'files.saveAgentdExport', 'open.url', 'open.artifact',
   'open.revealInFinder', 'clipboard.writeText', 'character.list', 'character.importPackage', 'character.removePackage', 'character.listImportedMotions',
@@ -290,6 +290,7 @@ function context(surface: Surface): OpsContext {
     settingsChanges: silentSource,
     runtime: { snapshot: () => runtimeJson(coordinator.snapshot), events: runtimeEvents },
     look: async () => ({ kind: 'asked', lineId: 'line-1', title: 'notes.txt' }),
+    lookTarget: async () => ({ title: 'notes.txt', window: { window_id: 640, pid: 7, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } }),
     openQuickInput: () => { calls.push('openQuickInput'); },
     log: () => {},
     // A recording ended by Esc.

@@ -62,6 +62,21 @@ describe('快速输入 「/」', () => {
     expect(q.posted).toEqual([]);
   });
 
+  it('names the window an action that reads the screen looks at, and sends nothing when it may not be read', async () => {
+    const q = mount([USER_PLUGIN]);
+    const target = vi.spyOn(window.agenticComplex!.app, 'lookTarget').mockRejectedValueOnce({ code: 'blocked', detail: 'blacklisted' });
+    await q.type('/翻译截图');
+    await list();
+    await q.key('Enter');
+    expect(await screen.findByText(/前台窗口位于排除名单内/)).toBeTruthy();
+    expect(q.posted).toEqual([]);
+    await q.key('Enter');
+    await waitFor(() => expect(q.posted).toEqual([
+      { path: '/plugins/alice.screenshot-translate/actions/translate', body: { look_window: { window_id: 7, pid: 70, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } } },
+    ]));
+    expect(target).toHaveBeenCalledTimes(2);
+  });
+
   it('sends nothing for an action that reads the selection while none is attached', async () => {
     const q = mount([USER_PLUGIN]);
     await q.type('/日语');

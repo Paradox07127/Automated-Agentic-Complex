@@ -138,6 +138,15 @@ class ChatRouteTests(unittest.TestCase):
                                 {'text': 'why?', 'quote_turn': {'turn_id': ident, 'part': 'reply'}}),
                          (400, {'error': 'invalid_quote_turn'}))
 
+    def test_a_look_from_the_page_names_its_window(self):
+        s = self.server
+        path = '/conversations/' + s.history.conversations.active + '/messages'
+        window = {'window_id': 5, 'pid': 7, 'app': 'TextEdit', 'bundle_id': None, 'title': None}
+        with patch.object(s, 'say', return_value=(202, {'line_id': 'l1', 'generation': 1, 'trace_id': 't1'})) as say:
+            self.assertEqual(request(s, 'POST', path, {'text': 'hi', 'look': True, 'look_window': window})[0], 202)
+            self.assertEqual(request(s, 'POST', path, {'text': 'hi', 'look': True, 'look_window': {**window, 'window_id': 0}})[0], 400)
+        say.assert_called_once_with('hi', conversation_id=s.history.conversations.active, look=True, look_window=window)
+
     def test_cancel_interrupts_chat_stream(self):
         started, release = threading.Event(), threading.Event()
 

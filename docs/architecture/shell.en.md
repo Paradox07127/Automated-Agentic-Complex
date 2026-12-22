@@ -168,6 +168,7 @@ An empty value registers nothing. Names that fail to register (taken by another 
 - It reads the front window from the helper at the press; with a window of the shell's own in front, it takes the first window behind it in `windows.list`.
 - `lookRefusal` first judges whether the window may be read. The blacklist and secure input always refuse. Controls go through `control.observe`, which needs the Accessibility grant and reads no browser. Without controls it takes 附带截图 (attach screenshots) on, no private browser window (or one that cannot be told apart), and observation not paused. A refusal sends nothing: the desktop entries say why in the bubble, the main window in a toast.
 - Otherwise it sends `POST /say` with the text 请查看当前窗口 ("Please check this window"), `look: true`, and `look_window` with the window id, pid, app and title. agentd reads the controls first and asks for the window's screenshot when there are none; the app and title are only matched against the blacklist and stay out of the trace.
+- The chat page's 附带当前屏幕识读 and a plug-in action that reads the screen (「/」 in quick input, ⌘K) take the same window through `app.lookTarget` before sending and name it as the line's `look_window`. When the same rules refuse it, the line is not sent and the reason is shown.
 
 ## External services
 

@@ -20,7 +20,7 @@ import { FeatureIcon, FootBar, isKitGlyph, KitGlyph, PalRow } from '../ui/game';
 import { isStill } from '../ui/still';
 import { paletteItems, usePaletteIndex, type PaletteItem, type PaletteRun } from './CmdPalette.data';
 import { PLUGIN_TABLE_KEY, pluginActions, readPluginTable } from './pluginTable';
-import { look, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
+import { look, lookTarget, openQuickInput, stopSpeech, useDesktopOff } from './desktopOps';
 import { dailyOnAfter } from '../pages/settings/flip';
 import { labelOf } from '../pages/settings/registry';
 import { useDevMode } from './devMode';
@@ -157,8 +157,10 @@ async function dispatch(text: string) {
 async function runPluginAction(r: Extract<PaletteRun, { kind: 'pluginAction' }>) {
   if (r.inputs.includes('typed') && !r.text) return toast(i18next.t('userPlugins:quick.needTyped', { name: r.name }), { severity: 'warning' });
   if (r.inputs.includes('selection')) return toast(i18next.t('userPlugins:quick.needSelection', { name: r.name }), { severity: 'warning' });
+  const target = r.inputs.includes('screenshot') ? await lookTarget() : null;
+  if (target && 'why' in target) return toast(i18next.t('userPlugins:quick.failed', { reason: target.why }), { severity: 'danger' });
   try {
-    await post(`/plugins/${seg(r.plugin)}/actions/${seg(r.action)}`, r.inputs.includes('typed') ? { typed: r.text } : {});
+    await post(`/plugins/${seg(r.plugin)}/actions/${seg(r.action)}`, { ...(r.inputs.includes('typed') && { typed: r.text }), ...(target && { look_window: target.window }) });
   } catch (e) {
     toast(i18next.t('userPlugins:quick.failed', { reason: errText(e) }), { severity: 'danger' });
   }

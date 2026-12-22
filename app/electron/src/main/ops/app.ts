@@ -1,4 +1,4 @@
-// `app.info`, `app.action`, `app.look`, `app.openQuickInput`, `app.runtime` and `app.onRuntime`.
+// `app.info`, `app.action`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.runtime` and `app.onRuntime`.
 import { readFileSync } from 'node:fs';
 import { availableParallelism, loadavg } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -64,6 +64,12 @@ export function appOps(ctx: OpsContext): Ops {
         case 'rejected': throw new BridgeFailure('failed', `POST /say status ${r.status} ${r.error}`);
         default: throw new BridgeFailure('offline', '');
       }
+    },
+    'app.lookTarget': async () => {
+      if (!ctx.lookTarget) throw new BridgeFailure('offline', i18n.t('appMain:app.lookUnavailable'));
+      const target = await ctx.lookTarget();
+      if ('why' in target) throw new BridgeFailure('blocked', target.why);
+      return target.window;
     },
     'app.info': () => {
       const hook = ctx.library?.hookCommand ?? '';

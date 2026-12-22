@@ -29,8 +29,7 @@
     "tasks": "タスクを読み込めませんでした",
     "offline": "{{what}}：バックグラウンドサービスが停止しています",
     "withReason": "{{what}}：{{reason}}",
-    "noResponse": "バックグラウンドサービスが応答しません",
-    "lookOff": "「機能 › 画面読み取り」で「スクリーンショットを添付」をONにしてください"
+    "noResponse": "バックグラウンドサービスが応答しません"
   },
   "composer": {
     "noAttach": "{{reason}}。ファイルの添付に必要です",

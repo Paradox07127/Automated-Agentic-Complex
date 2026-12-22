@@ -12,6 +12,8 @@ import { useToast } from '../../shell/toast';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { usePageParams } from '../../shell/feedback';
+import { usePlugins } from '../../shell/plugins';
+import { pluginBlock } from '../../shell/switches';
 import { Btn, ErrBar, Skel } from '../../ui';
 import { MoreMenu, SnsHead, TimeMark } from '../../ui/game';
 import { navigate } from '../../shell/nav';
@@ -29,7 +31,7 @@ import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
 import { tabMenu } from './tabMenu';
-import { demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, useLookOff, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
+import { demoQuery, kernelState, useCharacters, useChatTasks, useConversations, useConvOwner, usePresent, useRuntime, useTurns, type ChatCharacter, type ChatTasks } from './useChatData';
 import { useChatFeed } from './useChatFeed';
 import { demoSource, learnedOf, useTraceRows, useTurnFacts } from './useTurnData';
 import styles from './Chat.module.css';
@@ -89,7 +91,7 @@ export function ChatPage() {
   const turns = useTurns(live ? conv : null);
   const { query: tasksQ, refetch: refetchTasks } = useChatTasks(conv, live);
   const { query: runtime, recheck: recheckRuntime } = useRuntime(demo === 'kernel', live);
-  const lookOff = useLookOff(live);
+  const lookOff = pluginBlock('screen_reading', usePlugins())?.reason ?? null;
   const traceRows = useTraceRows(live, src);
   const facts = useTurnFacts(live, src);
   const [stopAsk, setStopAsk] = useState<{ target: StopTarget; task: Task | null; title: string } | null>(null);
@@ -334,7 +336,7 @@ export function ChatPage() {
               busy={waiting}
               kernel={kernel}
               failed={failed} sending={sending} notice={notice}
-              lookOff={lookOff.data ?? null}
+              lookOff={lookOff}
               topicId={slot}
               quote={quote} onClearQuote={() => setQuote(null)}
               onSend={(t, o) => actions.send(t, o)}

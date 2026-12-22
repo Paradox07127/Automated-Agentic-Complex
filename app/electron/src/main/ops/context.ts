@@ -6,7 +6,7 @@ import type { ImportProgress } from '../../common/import-state.ts';
 import type { MmdSync } from '../../common/mmd-sync.ts';
 import type { Route } from '../../common/routes.ts';
 import type { ServiceView, VoicePids } from '../../common/runtime.ts';
-import type { LookResult } from '../../common/screen-context.ts';
+import type { LookResult, LookTarget } from '../../common/screen-context.ts';
 import type { AgentdClient } from '../agentd/client.ts';
 import type { AgentStore } from '../agentd/store.ts';
 import type { ComponentInUse } from '../components.ts';
@@ -171,6 +171,8 @@ export interface OpsContext {
   runtime?: { snapshot(): unknown; events: EventSource } | null;
   /** `app.look`: ContextCapturer.look for a page; null or absent without the capturer. */
   look?: (() => Promise<LookResult>) | null;
+  /** `app.lookTarget`: ContextCapturer.lookTarget; null or absent without the capturer. */
+  lookTarget?: (() => Promise<LookTarget>) | null;
   /** The computer control host; null or absent leaves `computerUse.*` unimplemented. */
   computerUse?: ComputerUseHost | null;
   /** 拖进系统设置 (src/main/grant/guide.ts); null or absent leaves `permissions.guide` unimplemented. */

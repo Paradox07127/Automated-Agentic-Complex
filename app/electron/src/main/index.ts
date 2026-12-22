@@ -1531,6 +1531,7 @@ function opsContext(surface: Surface): OpsContext {
     } : null,
     runtime: { snapshot: () => runtimeJson(runtime.snapshot), events: runtimeEvents },
     look: context && (() => context.look(true)),
+    lookTarget: context && (() => context.lookTarget()),
     computerUse: control,
     grantGuide,
     log,

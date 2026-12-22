@@ -242,10 +242,15 @@ class RoutesTest(Scratch):
     def test_an_action_runs_as_one_turn_without_memory(self):
         self.install()
         request(self.server, "PUT", f"/plugins/{ID}", {"settings": {"target": "en"}})
+        window = {"window_id": 5, "pid": 7, "app": "TextEdit", "bundle_id": "com.apple.TextEdit", "title": "notes.txt"}
         with running("light_ai", "screen_reading"):
-            self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/translate", {}), (202, {"line_id": "l1"}))
+            self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/translate", {}),
+                             (400, {"error": "input_missing", "input": "screenshot"}))
+            self.assertEqual(self.said, [])
+            self.assertEqual(request(self.server, "POST", f"/plugins/{ID}/actions/translate", {"look_window": window}),
+                             (202, {"line_id": "l1"}))
         self.assertEqual(self.said, [("把截图里的字翻成en，用一两句话告诉我。", {
-            "source": "text", "remember": False, "look": True, "quote": None,
+            "source": "text", "remember": False, "look": True, "look_window": window, "quote": None,
             "surface": f"plugin:{ID}.translate", "plugin": f"{ID}.translate"})])
 
 

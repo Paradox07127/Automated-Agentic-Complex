@@ -64,4 +64,5 @@ class PluginsMixin:
         return self.json(200, {"removed": plugin_id})
 
     def _plugin_action(self, plugin_id, action_id, body):
-        return self.json(*actions.run(self.server, plugin_id, action_id, typed=body.get("typed"), quote=body.get("quote")))
+        return self.json(*actions.run(self.server, plugin_id, action_id, typed=body.get("typed"), quote=body.get("quote"),
+                                      look_window=body.get("look_window")))

@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { getBridge } from '../bridge';
+import { getBridge, type LookWindow } from '../bridge';
 import { failureText } from '../domain/errorText';
 import i18next from '../i18n';
 import { toast } from './toast';
@@ -51,6 +51,10 @@ async function runOp<T>(op: DesktopOp, call: () => Promise<T>, done: string | ((
 export const look = () =>
   runOp('look', () => getBridge().app.look(), (r) => i18next.t('appCommon:stack.lookReceipt', { title: r.title }), (e) =>
     i18next.t('appCommon:look.fail', { reason: lookWhy(e) }));
+
+/** The window a line that reads the screen names to agentd, or why none may be read. */
+export const lookTarget = (): Promise<{ window: LookWindow } | { why: string }> =>
+  getBridge().app.lookTarget().then((window) => ({ window }), (e: unknown) => ({ why: lookWhy(e) }));
 
 export const openQuickInput = () =>
   runOp('quickInput', () => getBridge().app.openQuickInput(), i18next.t('shell:desktop.quickInput.done'), () => i18next.t('shell:desktop.quickInput.fail'));

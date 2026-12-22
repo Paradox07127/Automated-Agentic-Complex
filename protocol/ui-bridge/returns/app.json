@@ -32,6 +32,22 @@
     }
   },
   {
+    "op": "app.lookTarget",
+    "surface": "main",
+    "nullable": [
+      "app",
+      "bundle_id",
+      "title"
+    ],
+    "value": {
+      "window_id": 640,
+      "pid": 7,
+      "app": "TextEdit",
+      "bundle_id": "com.apple.TextEdit",
+      "title": "notes.txt"
+    }
+  },
+  {
     "op": "app.runtime",
     "surface": "main",
     "nullable": [

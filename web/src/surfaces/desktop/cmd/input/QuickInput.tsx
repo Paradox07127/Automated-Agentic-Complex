@@ -4,6 +4,7 @@ import { getBridge, type SayReplyTo, type SayRequest, type SayResult, type SaySu
 import { get, post, seg } from '../../../../bridge/agentd';
 import type { WireRuntimePublic } from '../../../../domain';
 import { bridgeFailure, codeText, failureText } from '../../../../domain/errorText';
+import { lookTarget } from '../../../../shell/desktopOps';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { pluginActions, usePluginTableOnce, type PluginAction } from '../../../../shell/pluginTable';
 import { FeatureIcon, PalList, PalRow } from '../../../../ui/game';
@@ -201,13 +202,18 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
     turn.current++;
     setSending(true);
     let failed: SayFailure | null = null;
-    try {
-      await post(`/plugins/${seg(a.plugin)}/actions/${seg(a.action)}`, {
-        ...(a.inputs.includes('typed') && { typed: words }),
-        ...(a.inputs.includes('selection') && quote && { quote }),
-      });
-    } catch (e) {
-      failed = { ok: false, reason: 'rejected', detail: failureText({ status: 0, ...bridgeFailure(e) }).text };
+    const target = a.inputs.includes('screenshot') ? await lookTarget() : null;
+    if (target && 'why' in target) failed = { ok: false, reason: 'rejected', detail: target.why };
+    else {
+      try {
+        await post(`/plugins/${seg(a.plugin)}/actions/${seg(a.action)}`, {
+          ...(a.inputs.includes('typed') && { typed: words }),
+          ...(a.inputs.includes('selection') && quote && { quote }),
+          ...(target && { look_window: target.window }),
+        });
+      } catch (e) {
+        failed = { ok: false, reason: 'rejected', detail: failureText({ status: 0, ...bridgeFailure(e) }).text };
+      }
     }
     inFlight.current = false;
     setSending(false);

@@ -149,7 +149,7 @@ agentd 是角色一侧的后台服务，Python 3.12 实现，只监听 127.0.0.1
 - `GET /plugins` 返回 `{"plugins": [条目...], "usage", "at"}`：先是按 `plugins.json` 顺序的内置插件（`kind: "builtin"`、`icon`、`section`、`entries`（`<位置>.<键>`）、`on`，以及 `running`、`state`、`requires_unmet`、`account`、`services`），再是按名字排的用户插件（`kind: "user"`、`section: "custom"`、`icon` 是 `data:` URL 或 null、`name`、`description`、`author`、`version`、`source: "file"`、带每项当前 `value` 的 `settings`、`actions` `{id, title, inputs}`、`state` 取 `off`、`missing_prerequisite`、`missing_account`、`usable` 或 `broken`、`reason`、`requires_unmet`）。
 - `POST /plugins/install` `{path}`（绝对路径）暂存一个包：200 `{token, preview}`，preview 是它的条目加 `replaces`（null，或对已装的 id 是 `{version, added: {requires, outbound, permissions}}`，即新版本比旧版本多要的）；400 带 `invalid_manifest: <字段>` 或 `invalid_package: <原因>`；404 `not_found`。`POST /plugins/install/<token>` `{confirm}` 安装并打开它，保留旧版本的设置（`{"plugin": 条目}`），或丢弃（`{"cancelled": true}`）；404 `unknown_token`。
 - `PUT /plugins/<id>` `{on?, settings?}` 改一个用户插件（值不合设置项或没有这个 key 时 400 `invalid_setting: <key>`）；`DELETE /plugins/<id>` 删掉它和它的状态。对内置 id 两者都回 404 `unknown_plugin`：内置插件仍用 `config.json` 的开关。
-- `POST /plugins/<id>/actions/<action>` `{typed?, quote?: {text, app}}` 把动作当作她的一句 `/say` 用回复语言来跑，输入的文字接在 prompt 后面；回复同 `/say`，或 409 `plugin_off`（或 `plugin_broken`），或声明的输入没给时 400 `input_missing`。这一句不给她任何工具（它的工具模式 `plugin` 不在任何工具族的模式里），也不写记忆。
+- `POST /plugins/<id>/actions/<action>` `{typed?, quote?: {text, app}, look_window?}` 把动作当作她的一句 `/say` 用回复语言来跑，输入的文字接在 prompt 后面，要屏幕的动作读 `look_window` 这个窗口；回复同 `/say`，或 409 `plugin_off`（或 `plugin_broken`），或声明的输入没给时 400 `input_missing`。这一句不给她任何工具（它的工具模式 `plugin` 不在任何工具族的模式里），也不写记忆。
 
 ## 会话与焦点
 

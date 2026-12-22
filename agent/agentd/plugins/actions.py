@@ -16,7 +16,7 @@ def _quote(value):
         and isinstance(value["app"], (str, type(None)))
 
 
-def run(server, plugin_id, action_id, typed=None, quote=None):
+def run(server, plugin_id, action_id, typed=None, quote=None, look_window=None):
     """(status, body): what server.say answers, or the refusal of a plug-in that cannot run or an input not handed over."""
     store = server.user_plugins
     found = store.installed(plugin_id)
@@ -34,6 +34,8 @@ def run(server, plugin_id, action_id, typed=None, quote=None):
         return 400, {"error": "input_missing", "input": "typed"}
     if "selection" in inputs and not _quote(quote):
         return 400, {"error": "input_missing", "input": "selection"}
+    if "screenshot" in inputs and look_window is None:
+        return 400, {"error": "input_missing", "input": "screenshot"}
     prompt = pick(action["prompt"], server.reply_language_now())
     values = store.values(plugin_id)
     # One pass: a value holding "{key}" stays as it is.
@@ -42,4 +44,5 @@ def run(server, plugin_id, action_id, typed=None, quote=None):
         prompt += "\n\n" + typed
     name = f"{plugin_id}.{action_id}"
     return server.say(prompt, source="text", remember=False, look="screenshot" in inputs,
+                      look_window=look_window if "screenshot" in inputs else None,
                       quote=quote if "selection" in inputs else None, surface="plugin:" + name, plugin=name)

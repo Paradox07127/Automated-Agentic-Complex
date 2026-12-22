@@ -152,6 +152,14 @@ interface LookReply {
   title: string;
 }
 
+export interface LookWindow {
+  window_id: number;
+  pid: number;
+  app: string | null;
+  bundle_id: string | null;
+  title: string | null;
+}
+
 /** What the user decided on one of the shell's own stack cards: 下载 or 重试 on the voice hint's recognition model ask or
  *  failed download, which the native side downloads. agentd's cards are decided at agentd. */
 export type StackDecision = { kind: 'download' };
@@ -195,6 +203,9 @@ export interface AgenticComplexBridge {
     action(name: AppActionName): Promise<void>;
     /** 屏幕识读; rejects `blocked` (detail: why nothing was read), `failed` or `offline`. */
     look(): Promise<LookReply>;
+    /** The window 屏幕识读 reads now, as agentd's `look_window`: the one in front, or the nearest behind a window of the app's.
+     *  Rejects as `look`. */
+    lookTarget(): Promise<LookWindow>;
     /** 打开就地输入: the native quick input panel. */
     openQuickInput(): Promise<void>;
     runtime(): Promise<RuntimeSnapshot>;

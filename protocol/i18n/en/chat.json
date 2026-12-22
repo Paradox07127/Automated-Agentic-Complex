@@ -29,8 +29,7 @@
     "tasks": "Couldn’t load tasks",
     "offline": "{{what}}: the background service isn’t running",
     "withReason": "{{what}}: {{reason}}",
-    "noResponse": "The background service isn’t responding",
-    "lookOff": "Turn on “Attach Screenshots” in Features › Read My Screen"
+    "noResponse": "The background service isn’t responding"
   },
   "composer": {
     "noAttach": "{{reason}}; files can’t be attached",
