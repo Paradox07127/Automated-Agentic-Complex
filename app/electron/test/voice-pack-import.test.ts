@@ -6,16 +6,13 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
-import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { characterOps, type ImportPicker } from '../src/main/ops/character.ts';
-import type { OpsContext } from '../src/main/ops/context.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
+import { opsContext } from './ops-context.ts';
 
 const PACK = '/Users/demo/Downloads/si-20261130.1.endfield-voice';
 const OK = { event: 'result', ok: true, voice_id: 'si', version: '20261130.1', languages: ['ja', 'zh'], bound: { voice_id: 'si', language: 'zh' } };
@@ -75,15 +72,8 @@ async function fixture(o: { idleTimeout?: number; agentd?: false | 'gone' } = {}
     filesOrFolder: async () => [],
     saveAs: async () => null,
   };
-  const ctx: OpsContext = {
-    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null },
-    agentd: o.agentd === false ? null : new AgentdClient(join(dir, 'ui-runtime.json'), o.idleTimeout), store: null, diag: null,
-    avatar: null, switcher: null, supervisor: null, library: null, confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
-  };
+  const ctx = opsContext(dir, { agentd: o.agentd === false ? null : new AgentdClient(join(dir, 'ui-runtime.json'), o.idleTimeout),
+    avatar: null, switcher: null });
   const ops = new Map(Object.entries(characterOps(ctx, picker)));
   const page = new PageSession((_id, stream, kind, payload) => {
     if (stream === 'character.onImport' && kind === 'event') f.pushed.push(JSON.parse(payload!.data));

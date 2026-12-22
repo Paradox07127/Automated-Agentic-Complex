@@ -143,7 +143,6 @@
       "protocolUnavailable": "AI 引擎协议不可用，请更新对应 CLI 工具后重新检测"
     },
     "rejected": {
-      "no_reminder_time": "未识别到提醒时间，请重新说明",
       "no_commitments": "当前暂不支持创建提醒",
       "switching": "正在切换角色，消息未发送",
       "no_llm": "对话功能未启用，消息未发送",

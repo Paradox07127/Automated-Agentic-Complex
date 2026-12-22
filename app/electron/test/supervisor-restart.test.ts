@@ -2,7 +2,7 @@
 // does not load. Fake agentd and renderer are Node scripts.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, fstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,6 +35,19 @@ function freePort(): Promise<number> {
 }
 
 const lines = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8').split('\n').filter(Boolean) : []);
+
+/** This process's descriptors open on `path`, by device and inode. */
+function openOn(path: string): number[] {
+  const { dev, ino } = statSync(path);
+  return readdirSync('/dev/fd').map(Number).filter((fd) => {
+    try {
+      const s = fstatSync(fd);
+      return s.dev === dev && s.ino === ino;
+    } catch {
+      return false;
+    }
+  });
+}
 
 test('restarting agentd passes config.json as saved since launch; an unreadable one leaves agentd running', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'agentd-')), support = join(dir, 's');
@@ -233,13 +246,10 @@ test('a log whose mode cannot be set fails the agentd launch without keeping its
       agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
     const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: join(dir, 'none.cjs'), character: '' });
     try {
-      const before = readdirSync('/dev/fd').length;
       supervisor.start();
       assert.ok(await until(10, () => supervisor.state.kind === 'failed'), JSON.stringify(supervisor.state));
       await flushLogs();
-      await new Promise((r) => setTimeout(r, 100));
-      // At most: a descriptor something else closes meanwhile is not a leak.
-      assert.ok(readdirSync('/dev/fd').length <= before, `${readdirSync('/dev/fd').length} > ${before}`);
+      assert.deepEqual(openOn(log), []);
     } finally {
       await supervisor.stop();
       await flushLogs();
@@ -317,10 +327,9 @@ test('a log whose mode cannot be set fails the renderer launch without keeping i
     writeFileSync(log, '');
     execFileSync('chflags', ['uappnd', log], { timeout: 30_000 });
     try {
-      const before = readdirSync('/dev/fd').length;
       renderer.start();
       assert.equal(renderer.state.kind, 'failed', JSON.stringify(renderer.state));
-      assert.equal(readdirSync('/dev/fd').length, before);
+      assert.deepEqual(openOn(log), []);
     } finally {
       await renderer.stop();
       await flushLogs();

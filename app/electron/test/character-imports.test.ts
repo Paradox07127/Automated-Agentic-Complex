@@ -4,11 +4,9 @@ import { flushLogs } from '../src/main/log.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { CATALOG_CHANGED } from '../../../protocol/ui-bridge/shell.mts';
 import { handle } from '../src/common/bridge.ts';
 import type { Actions, AvatarHello } from '../src/common/c3.ts';
-import { silentSource } from '../src/common/feed.ts';
 import type { ImportProgress } from '../src/common/import-state.ts';
 import { MmdSync } from '../src/common/mmd-sync.ts';
 import { PageSession } from '../src/common/page.ts';
@@ -20,9 +18,9 @@ import { characterOps, dropMmdScans, handDroppedDance, handDroppedImport, type I
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import type { PreviewHost } from '../src/main/ops/preview.ts';
 import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
+import { opsContext } from './ops-context.ts';
 import { sleep, until } from './wait.ts';
 import { writeCharacter, writeLibrary } from './character-package.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 class Link implements AvatarHost {
   hello: AvatarHello | null = { v: 1, type: 'hello', role: 'avatar', pid: 1, protocol: 1, capabilities: ['actions'] };
@@ -116,10 +114,8 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
       return typeof next === 'string' ? next : null;
     },
   };
-  const ctx: OpsContext = {
-    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: o.agentd ?? null, store: null,
-    diag: null, avatar: o.link === false ? null : link, switcher: o.link === false ? null : switcher, mmdSync: o.mmdSync, preview: o.preview,
+  const ctx = opsContext(dir, { agentd: o.agentd ?? null,
+    avatar: o.link === false ? null : link, switcher: o.link === false ? null : switcher, mmdSync: o.mmdSync, preview: o.preview,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => { calls.push(`restart held=${switcher.held}`); }, avatar: () => ({ kind: 'running' }),
       restartAvatar: () => {
         calls.push(`restartAvatar held=${switcher.held}`);
@@ -135,12 +131,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
         calls.push(`tool held=${switcher.held}`);
         return f.tool(script, args, progress, signal);
       } },
-    confirm: o.confirm ?? (async () => true),
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource,
-    log: (line) => calls.push(`log ${line}`),
-  };
+    confirm: o.confirm ?? (async () => true), log: (line) => calls.push(`log ${line}`) });
   f.ctx = ctx;
   const ops = new Map(Object.entries({ ...characterOps(ctx, picker), ...mmdOps(ctx, picker, join(dir, 'scans')) }));
   const page = new PageSession((_id, stream, kind, payload) => {

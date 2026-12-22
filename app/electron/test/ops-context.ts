@@ -1,0 +1,21 @@
+// The OpsContext the op tests start from.
+import { join } from 'node:path';
+import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
+import { silentSource } from '../src/common/feed.ts';
+import type { OpsContext } from '../src/main/ops/context.ts';
+import { ProcessHistory } from '../src/main/ops/supervisor.ts';
+
+/** The main window on macOS over `dir`/config.json, with nothing behind it: no agentd, store, supervisor or library; confirms
+ *  say yes, pickers and saves cancel, the shell, clipboard and log take everything. */
+export function opsContext(dir: string, extra: Partial<OpsContext> = {}): OpsContext {
+  return {
+    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
+    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null,
+    store: null, diag: null, supervisor: null, library: null, confirm: async () => true,
+    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
+    clipboard: { writeText: () => {} },
+    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
+    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
+    ...extra,
+  };
+}

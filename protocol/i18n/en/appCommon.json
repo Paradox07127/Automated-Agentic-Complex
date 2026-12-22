@@ -144,7 +144,6 @@
       "protocolUnavailable": "The AI Engine protocol is unavailable; update the CLI and check again"
     },
     "rejected": {
-      "no_reminder_time": "Couldn’t find a reminder time; please say it again",
       "no_commitments": "Creating reminders isn’t supported yet",
       "switching": "Switching Operators; message not sent",
       "no_llm": "Chat is off; message not sent",

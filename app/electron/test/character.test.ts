@@ -4,9 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle, type Surface } from '../src/common/bridge.ts';
-import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import type { AgentdClient } from '../src/main/agentd/client.ts';
@@ -16,7 +14,7 @@ import type { ToolResult } from '../src/main/ops/context.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { characterOps, type ImportPicker } from '../src/main/ops/character.ts';
 import { writeLibrary } from './character-package.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
+import { opsContext } from './ops-context.ts';
 
 interface Fake {
   /** agentd's `GET /state` character; undefined: agentd does not answer. */
@@ -61,9 +59,7 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
       return { status: reply.status, body: JSON.parse(reply.body.toString('utf8')) as Record<string, unknown> };
     },
   } as unknown as AgentdClient;
-  const ctx: OpsContext = {
-    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface, routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd, store: null, diag: null,
+  const ctx = opsContext(dir, { surface, agentd,
     avatar: fake.avatar as AvatarHost | undefined, switcher: fake.switcher, lookThumbs: fake.thumbs,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => { fake.restarts += 1; }, avatar: () => ({ kind: 'stopped' }),
       restartAvatar: () => { fake.avatarRestarts += 1; } },
@@ -71,13 +67,7 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
       catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: "'py' hooks.py",
       runTool: async (script, args) => { fake.tools.push([script, ...args]); return fake.tool(args); },
       rosterChanged: () => { fake.rosters += 1; },
-    },
-    confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
-    clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
-  };
+    } });
   const picker: ImportPicker = { files: async () => [], folder: async () => null,
     filesOrFolder: async () => (fake.picked === null ? [] : [fake.picked]), saveAs: async () => null };
   const ops = new Map([...registry(ctx), ...Object.entries(characterOps(ctx, picker))]), page = new PageSession(() => {});

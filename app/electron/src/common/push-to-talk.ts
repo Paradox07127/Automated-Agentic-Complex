@@ -198,7 +198,7 @@ function shortRecovery(code: string, runtime: string | null): string | null {
   return null;
 }
 
-const REJECTED = ['no_reminder_time', 'no_commitments', 'switching', 'no_llm', 'invalid_text', 'no_pending_approval', 'ambiguous_approval',
+const REJECTED = ['no_commitments', 'switching', 'no_llm', 'invalid_text', 'no_pending_approval', 'ambiguous_approval',
   'no_task', 'ambiguous_task', 'shutting_down', 'resetting'] as const;
 
 /** What a `/say` refusal shows; `runtime` is the role runtime a 503 names. */

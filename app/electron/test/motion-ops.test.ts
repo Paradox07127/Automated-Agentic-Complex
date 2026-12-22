@@ -3,19 +3,17 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
 import type { ActionRow, Actions, AvatarHello, C3Message, MotionOverridesReceipt } from '../src/common/c3.ts';
 import type { A2c } from '../src/common/c3.generated.ts';
-import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { type AvatarHost } from '../src/main/ops/avatar.ts';
 import type { ToolResult } from '../src/main/ops/context.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { ActionFailure, type CommandResult, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
+import { opsContext } from './ops-context.ts';
 import { sleep } from './wait.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const ALL = ['actions', 'ack', 'action_loop', 'motion_overrides', 'play_chain'];
 const row = (id: string, o: Partial<ActionRow> = {}): ActionRow =>
@@ -111,10 +109,7 @@ function fixture(o: { link?: FakeLink | null; config?: Record<string, unknown>; 
   const link = o.link === undefined ? new FakeLink() : o.link;
   const tool: string[][] = [], calls: string[] = [];
   const switcher = { busy: false, held: false, current: null, hold: () => assert.fail('unused'), switchOutcome: async () => assert.fail('unused') };
-  const ctx: OpsContext = {
-    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
-    diag: null, avatar: link, switcher,
+  const ctx = opsContext(dir, { avatar: link, switcher,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }),
       restartAvatar: () => {
         calls.push(`restartAvatar held=${switcher.held}`);
@@ -131,12 +126,7 @@ function fixture(o: { link?: FakeLink | null; config?: Record<string, unknown>; 
         calls.push(`tool held=${switcher.held}`);
         return o.tool ? o.tool(args) : { last: '', status: 1, stderr: 'no tool' };
       } },
-    confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource,
-    log: (line) => calls.push(`log ${line}`),
-  };
+    log: (line) => calls.push(`log ${line}`) });
   const ops = registry(ctx), page = new PageSession(() => {});
   return {
     dir, link, tool, calls, switcher, ctx,

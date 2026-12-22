@@ -5,16 +5,14 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { BridgeFailure } from '../src/common/bridge.ts';
 import type { ActionRow, Actions } from '../src/common/c3.ts';
-import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { interactionShell } from '../src/main/interaction/shell.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settingsOps } from '../src/main/ops/settings.ts';
+import { opsContext } from './ops-context.ts';
 import { settle } from './wait.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 const row = (id: string, o: Partial<ActionRow> = {}): ActionRow => ({ id, name: id, section: 'react', duration: null, trigger: '',
   required_reason: null, missing: null, ...o });
@@ -37,21 +35,14 @@ function harness(o: { status?: number; body?: unknown; offline?: boolean; settin
     return { status: o.status ?? 202, body: JSON.stringify(o.body ?? {}) };
   };
   // The main window's settings ops over this config.json, as index.ts gives free roam.
-  const ctx: OpsContext = {
-    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'main', routes, config: { path: configPath, supportDir: dir, devResources: null },
+  const ctx = opsContext(dir, {
     agentd: { request: async (method: string, path: string, json: unknown) => {
       const r = await request(method, path, json);
       return { status: r.status, body: Buffer.from(r.body) };
     } } as unknown as OpsContext['agentd'],
-    store: null, diag: null, supervisor: null, library: null, confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
-    clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource,
     saved: { fps: () => {}, hotkey: () => {}, renderLive: (keys) => calls.push(`renderLive ${keys.join(',')}`) },
     log: (line) => lines.push(line),
-  };
+  });
   const save = settingsOps(ctx)['settings.save']!;
   const shell = interactionShell({
     request,

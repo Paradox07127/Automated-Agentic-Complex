@@ -43,6 +43,7 @@ const PYTHON_REJECTS = new Set(['(unclosed', '[unclosed', '(?<w>bank)', '\\p{L}'
 type Judged = [rules: unknown, window: Window, hidden: boolean, at: string];
 
 test('the shared blacklist cases agentd\'s Blacklist.hides runs too', () => {
+  assert.ok(shared.cases.length > 0, MATCHES);
   for (const c of shared.cases) assert.equal(hides(parseBlacklist(c.rules), window(c.window), []), c.hidden, c.name);
 });
 

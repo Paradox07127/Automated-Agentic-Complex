@@ -6,7 +6,6 @@ import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { mismatches } from '../../../web/tests/unit/shape.ts';
 import { handle, type Reply, type Surface } from '../src/common/bridge.ts';
 import { silentSource } from '../src/common/feed.ts';
@@ -22,9 +21,9 @@ import type { LinkEvent } from '../src/main/renderer/link.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { generatedClipDir } from '../src/main/ops/preview.ts';
 import { writeLibrary } from './character-package.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { FakeLiveSocket } from './fake-live-socket.ts';
+import { opsContext } from './ops-context.ts';
 
 const RETURNS = new URL('../../../protocol/ui-bridge/returns/', import.meta.url);
 
@@ -230,9 +229,8 @@ const picker: ImportPicker = { files: async (o) => (o.title === '导入动作' ?
 
 function context(surface: Surface): OpsContext {
   const runtime = join(dir, 'agentd', 'ui-runtime.json');
-  return {
-    platform: 'mac', feedSource: null, processHistory: new ProcessHistory(),
-    surface, routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null },
+  return opsContext(dir, {
+    surface,
     agentd: Object.assign(new AgentdClient(runtime), { socket: liveSocket }), store, diag: silentSource,
     components: () => [{ id: 'harness.pi', version: '1.2.0', bytes: 1024, source: 'store' }],
     // supervisor.state lists the voice engine's two processes only while agentd names their pids.
@@ -283,25 +281,19 @@ function context(surface: Surface): OpsContext {
     helper: { request: async (op: string): Promise<FakeAnswer> => (HELPER[op] ? { ok: true, result: HELPER[op] } : { ok: false, error: { code: 'unsupported', message: op } }) },
     // No terminal runs: osascript stands answered.
     commands: { executable: () => null, run: async (file, args) => { calls.push(`run ${file} ${args.length}`); return { ok: true, stdout: '' }; } },
-    confirm: async () => true,
     shell: {
       openExternal: async (url) => { calls.push(`openExternal ${url}`); },
       openPath: async (path) => { calls.push(`openPath ${path}`); return ''; },
       showItemInFolder: (path) => { calls.push(`showItemInFolder ${path}`); },
     },
     clipboard: { writeText: (text) => { calls.push(`clipboard ${text}`); } },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
-    app: { version: '0.0.0', os: 'test' },
-    loginItem: { enabled: () => null, set: () => {} },
-    settingsChanges: silentSource,
     runtime: { snapshot: () => runtimeJson(coordinator.snapshot), events: runtimeEvents },
     look: async () => ({ kind: 'asked', lineId: 'line-1', title: 'notes.txt' }),
     lookTarget: async () => ({ title: 'notes.txt', window: { window_id: 640, pid: 7, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } }),
     openQuickInput: () => { calls.push('openQuickInput'); },
-    log: () => {},
     // A recording ended by Esc.
     recordHotkey: async () => null,
-  };
+  });
 }
 
 before(async () => {

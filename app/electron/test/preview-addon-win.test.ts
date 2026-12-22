@@ -16,6 +16,7 @@ import { type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
 import type { PreviewSurface } from '../src/main/preview/session.ts';
 import { previewPipePath } from '../src/main/renderer/link.ts';
 import { buildFakeEfw } from './preview-fake-efw.ts';
+import { until } from './wait.ts';
 
 const win = process.platform === 'win32';
 const SKIP = win ? false : 'the Windows preview addon builds and runs on Windows only';
@@ -42,12 +43,6 @@ after(() => {
   }
 });
 
-const spin = async (ms: number, until: () => boolean) => {
-  const deadline = Date.now() + ms;
-  while (!until() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 20));
-  return until();
-};
-
 interface Efw { child: ChildProcess; out: () => string[]; exit: number | null }
 
 /** A fake efw on `name`, once it has said hello. */
@@ -59,7 +54,7 @@ async function spawnEfw(name: string): Promise<Efw> {
   child.stdout!.on('data', (b: Buffer) => { text += b.toString(); });
   child.stderr!.on('data', (b: Buffer) => { text += b.toString(); });
   child.on('exit', (code) => { efw.exit = code ?? -1; });
-  assert.ok(await spin(10_000, () => efw.out().length > 0 || efw.exit !== null));
+  assert.ok(await until(10, () => efw.out().length > 0 || efw.exit !== null));
   assert.match(efw.out()[0]!, /^hello [0-9a-f]{8}:[0-9a-f]{8}$/, `fake efw exited ${efw.exit}: ${text}`);
   return efw;
 }
@@ -105,32 +100,32 @@ test('the pipe serves one efw at a time: kept sends after connected, a ring\'s h
     assert.equal(t.send(JSON.stringify({ op: 'load', load_id: 1, output: [256, 240] })), true);
     const efw = await spawnEfw(name);
     assert.equal(efw.out()[0], `hello ${hardware.luid}`);
-    assert.ok(await spin(10_000, () => got.some((g) => g.surface !== null)), `${JSON.stringify(got)} ${efw.out().join('|')} ${logs.join('|')}`);
+    assert.ok(await until(10, () => got.some((g) => g.surface !== null)), `${JSON.stringify(got)} ${efw.out().join('|')} ${logs.join('|')}`);
     assert.deepEqual(ops(efw).slice(0, 3), ['connected', 'view', 'load']);
     const first = got.find((g) => g.surface !== null)!;
     assert.deepEqual({ ...first.surface!, handle: null }, { handle: null, width: 256, height: 240, pixelFormat: 87, bytesPerRow: 1024, id: 3 });
     const pixel = execFileSync(fakeEfw, ['--read', String(process.pid), String(first.surface!.handle.readBigUInt64LE())], { encoding: 'utf8', timeout: 30_000 }).trim();
     assert.equal(pixel, COLOR, 'the duplicated handle is the efw\'s texture');
     assert.equal(t.send(JSON.stringify({ op: 'ack', sequence: first.sequence })), true);
-    assert.ok(await spin(5000, () => got.filter((g) => g.surface !== null).length >= 2));
+    assert.ok(await until(5, () => got.filter((g) => g.surface !== null).length >= 2));
     const second = got.filter((g) => g.surface !== null)[1]!;
     assert.equal(second.sequence, first.sequence + 1);
     assert.notEqual(second.surface!.handle.readBigUInt64LE(), first.surface!.handle.readBigUInt64LE(), 'the next slot');
 
     t.stop();
-    assert.ok(await spin(5000, () => ops(efw).includes('disconnected')));
+    assert.ok(await until(5, () => ops(efw).includes('disconnected')));
     const again: Got[] = [];
     t.start(name, listen(again));
-    assert.ok(await spin(5000, () => ops(efw).filter((o) => o === 'connected').length === 2), 'connected at once to the efw that said hello');
+    assert.ok(await until(5, () => ops(efw).filter((o) => o === 'connected').length === 2), 'connected at once to the efw that said hello');
     efw.child.kill();
-    assert.ok(await spin(5000, () => again.some((g) => g.message.event === 'disconnected')), 'the efw\'s end is one disconnected');
+    assert.ok(await until(5, () => again.some((g) => g.message.event === 'disconnected')), 'the efw\'s end is one disconnected');
     assert.equal(again.filter((g) => g.message.event === 'disconnected').length, 1);
 
     const next: Got[] = [];
     t.start(name, listen(next));
     assert.equal(t.send(JSON.stringify({ op: 'load', load_id: 2, output: [320, 240] })), true);
     const efw2 = await spawnEfw(name);
-    assert.ok(await spin(10_000, () => next.some((g) => g.surface !== null)), efw2.out().join('|'));
+    assert.ok(await until(10, () => next.some((g) => g.surface !== null)), efw2.out().join('|'));
     assert.deepEqual(ops(efw2).slice(0, 2), ['connected', 'load']);
     assert.equal(next.find((g) => g.surface !== null)!.surface!.width, 320);
     t.stop();

@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
-import { type EventFeed, FeedSource, silentSource } from '../src/common/feed.ts';
+import { type EventFeed, FeedSource } from '../src/common/feed.ts';
 import { type Cancel, PageSession, type StreamEvent } from '../src/common/page.ts';
 import { checkRequest, HandleRequired, isExportPath, RouteTable, swapHandles } from '../src/common/routes.ts';
 import { behaviorSwitches, current, planSave, ROWS, schema, settingValues, snapshot } from '../src/common/settings.ts';
@@ -27,7 +27,7 @@ import { bundleBuild } from '../src/main/ops/app.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { configStore } from '../src/main/config-store.ts';
 import { localPath, shellPlatform } from '../src/main/platform/index.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
+import { opsContext } from './ops-context.ts';
 import { until } from './wait.ts';
 
 const page0 = { mainFrame: true, origin: ORIGIN };
@@ -163,18 +163,9 @@ test('agentd.request and an export check the path the client sends: one that URL
   assert.equal(isExportPath('/memory/export?owner=a/b'), false);
 });
 
-function context(dir: string, extra: Partial<OpsContext> = {}): OpsContext {
-  return {
-    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null,
-    store: null, diag: null, supervisor: null, library: null, confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
-    clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => '/picked/file', pickFolder: async () => '/picked', saveFile: async () => true },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
-    ...extra,
-  };
-}
+/** Pickers answer /picked/file and /picked; saves go through. */
+const context = (dir: string, extra: Partial<OpsContext> = {}): OpsContext => opsContext(dir,
+  { dialog: { pickFile: async () => '/picked/file', pickFolder: async () => '/picked', saveFile: async () => true }, ...extra });
 
 test('复制诊断信息 is a summary: version, build, platform, process states, error codes with their counts, no free text', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'diag-'));
@@ -1334,7 +1325,7 @@ test('open.artifact allows expanded artifact extensions and symlinked parent dir
 test('agentd.request preserves picked handle and pasted file on 4xx/5xx errors so the user can retry', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'retry-handle-'));
   try {
-    let status = 500, discarded = 0;
+    let status = 0, discarded = 0;
     const agentd = {
       request: async () => ({ status, body: Buffer.from('{"error":"busy"}') }),
     } as unknown as OpsContext['agentd'];
@@ -1342,10 +1333,13 @@ test('agentd.request preserves picked handle and pasted file on 4xx/5xx errors s
     const handleId = 'picked-1';
     page.picked.set(handleId, { purpose: 'session_cwd', path: '/picked/pasted.png', discard: () => { discarded += 1; } });
     const send = () => handle('main', page0, { op: 'agentd.request', args: ['POST', '/sessions', { cwd: { handle: handleId } }] }, ops, page);
-    const first = await send() as { ok: true; value: { status: number } };
-    assert.equal(first.value.status, 500);
-    assert.equal(discarded, 0);
-    assert.ok(page.picked.has(handleId), 'handle kept on 500');
+    for (const refused of [400, 404, 409, 500]) {
+      status = refused;
+      const first = await send() as { ok: true; value: { status: number } };
+      assert.equal(first.value.status, refused);
+      assert.equal(discarded, 0, `discarded on ${refused}`);
+      assert.ok(page.picked.has(handleId), `handle kept on ${refused}`);
+    }
     status = 201;
     const second = await send() as { ok: true; value: { status: number } };
     assert.equal(second.value.status, 201);

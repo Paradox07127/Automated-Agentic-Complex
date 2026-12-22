@@ -5,17 +5,15 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
-import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { type OpsContext, registry } from '../src/main/ops/index.ts';
+import { registry } from '../src/main/ops/index.ts';
 import { linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
+import { opsContext } from './ops-context.ts';
 import { until } from './wait.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 test('an open speech makes avatar.state speaking until it ends, and avatar.onState pushes each change', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'speak-'));
@@ -25,14 +23,7 @@ test('an open speech makes avatar.state speaking until it ends, and avatar.onSta
   link.rendererStarted();
   const a = new FakeAvatar(link);
   const pushed: boolean[] = [];
-  const ctx: OpsContext = {
-    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
-    diag: null, supervisor: null, library: null, avatar: linkAvatarHost(link, () => true), confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
-  };
+  const ctx = opsContext(dir, { avatar: linkAvatarHost(link, () => true) });
   const ops = registry(ctx);
   const page = new PageSession((_id, stream, kind, payload) => {
     if (stream === 'avatar.onState' && kind === 'event') pushed.push((JSON.parse(payload!.data) as { speaking: boolean }).speaking);

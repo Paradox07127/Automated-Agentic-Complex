@@ -8,16 +8,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { type Handler, handle } from '../src/common/bridge.ts';
-import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { onboardingWindow, type OnboardingDestination } from '../src/main/onboarding/window.ts';
-import { coalescedRestart, ProcessHistory } from '../src/main/ops/supervisor.ts';
+import { coalescedRestart } from '../src/main/ops/supervisor.ts';
 import type { WebGuardPorts } from '../src/main/web-guard.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { newGuide } from '../src/main/ops/onboarding.ts';
+import { opsContext } from './ops-context.ts';
 
 const sender = { mainFrame: true, origin: ORIGIN };
 
@@ -118,18 +117,7 @@ test('the guide\'s page has the main window\'s guards: links to the system brows
   }
 });
 
-function context(dir: string, extra: Partial<OpsContext> = {}): OpsContext {
-  return {
-    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'onboarding', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null,
-    store: null, diag: null, supervisor: null, library: null, confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
-    clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
-    ...extra,
-  };
-}
+const context = (dir: string, extra: Partial<OpsContext> = {}) => opsContext(dir, { surface: 'onboarding', ...extra });
 
 async function call(ops: ReadonlyMap<string, Handler<PageSession>>, op: string, args: unknown[] = [], page = new PageSession(() => {}),
   surface: 'main' | 'onboarding' = 'onboarding') {

@@ -7,17 +7,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
 import type { C3Message } from '../src/common/c3.ts';
-import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
-import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
+import { registry } from '../src/main/ops/index.ts';
 import { linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { HostLink, LINK_TIMING } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
+import { opsContext } from './ops-context.ts';
 import { settle, sleep, until } from './wait.ts';
 
 const WAITS_OUT = "play_action's busy window";
@@ -129,14 +127,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['actions', 'action_loop'] });
     assert.ok(await until(2, () => link.hello !== null && link.currentCharacter === 'aster'));
   };
-  const ctx: OpsContext = {
-    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'main', routes, config: { path: config, supportDir: dir, devResources: null }, agentd: null, store: null,
-    diag: null, supervisor: null, library: null, avatar: linkAvatarHost(link, () => true), confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {},
-  };
+  const ctx = opsContext(dir, { avatar: linkAvatarHost(link, () => true) });
   const ops = registry(ctx), ringOps = registry({ ...ctx, surface: 'stack', avatar: linkAvatarHost(link, () => true) });
   const page = new PageSession(() => {});
   /** The main window's ops, and the desktop's over the same link. */

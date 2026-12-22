@@ -4,10 +4,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
 import type { Actions, AvatarHello, C3Message, MotionOverridesReceipt, Stats } from '../src/common/c3.ts';
-import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { type AvatarHost } from '../src/main/ops/avatar.ts';
@@ -15,8 +13,8 @@ import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { type AvatarLink, linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { type CommandResult, HostLink, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
+import { opsContext } from './ops-context.ts';
 import { until } from './wait.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
 
 type Shot = { file: string; width: number; height: number };
@@ -63,17 +61,9 @@ function fixture(avatar: AvatarHost | null, extra: Partial<OpsContext> = {}): Fi
   const dir = mkdtempSync(join(tmpdir(), 'capture-'));
   writeFileSync(join(dir, 'config.json'), JSON.stringify({ mute: false }));
   const calls: string[] = [];
-  const ctx: OpsContext = {
-    platform: 'mac', feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: dir, devResources: null }, agentd: null, store: null,
-    diag: null, avatar,
+  const ctx = opsContext(dir, { avatar,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restartSoon: () => {}, restart: () => {}, avatar: () => ({ kind: 'running' }) },
-    library: null, confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} }, clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => true },
-    app: { version: '0', os: 'test' }, loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource,
-    log: (line) => calls.push(`log ${line}`), ...extra,
-  };
+    log: (line) => calls.push(`log ${line}`), ...extra });
   const ops = registry(ctx), page = new PageSession(() => {});
   return {
     dir, calls, ops,

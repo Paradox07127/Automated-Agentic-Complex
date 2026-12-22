@@ -6,15 +6,13 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle, type Reply } from '../src/common/bridge.ts';
-import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import type { FakeAnswer } from './fake-helper.ts';
-import { type OpsContext, registry } from '../src/main/ops/index.ts';
+import { registry } from '../src/main/ops/index.ts';
 import { askForPluginGrants } from '../src/main/ops/permissions.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
+import { opsContext } from './ops-context.ts';
 
 const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 
@@ -38,21 +36,8 @@ const NONE = { accessibility: 'denied', screenRecording: 'denied', microphone: '
 
 function setup(helper: FakeHelper, platform: 'mac' | 'windows' = 'mac') {
   const dir = mkdtempSync(join(tmpdir(), 'plugin-grants-'));
-  const ctx: OpsContext = {
-    feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: 'main', routes, config: { path: join(dir, 'config.json'), supportDir: null, devResources: null },
-    agentd: null, store: null, diag: null, supervisor: null, library: null,
-    confirm: async () => true,
-    shell: { openExternal: async () => {}, openPath: async () => '', showItemInFolder: () => {} },
-    clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
-    app: { version: '0.0.0', os: 'test' },
-    loginItem: { enabled: () => false, set: () => {} },
-    settingsChanges: silentSource,
-    log: () => {},
-    helper,
-    platform,
-  };
+  const ctx = opsContext(dir, { config: { path: join(dir, 'config.json'), supportDir: null, devResources: null },
+    loginItem: { enabled: () => false, set: () => {} }, helper, platform });
   const ops = registry(ctx), page = new PageSession(() => {});
   const call = async (op: string, args: unknown[] = []) => {
     const r = (await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page)) as Reply;

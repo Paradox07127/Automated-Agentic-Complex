@@ -5,9 +5,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle, type Reply, type Surface } from '../src/common/bridge.ts';
-import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import type { AgentdClient } from '../src/main/agentd/client.ts';
@@ -15,7 +13,7 @@ import type { FakeAnswer } from './fake-helper.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { type Commands, systemCommands } from '../src/main/ops/jump.ts';
 import { windowsTerminalLaunch, windowsTerminalPaths } from '../src/main/platform/index.ts';
-import { ProcessHistory } from '../src/main/ops/supervisor.ts';
+import { opsContext } from './ops-context.ts';
 
 const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
 const err = (code: string): FakeAnswer => ({ ok: false, error: { code, message: code } });
@@ -57,25 +55,20 @@ interface Fakes {
 
 function setup(f: Fakes = {}) {
   const calls: string[] = [], lines: string[] = [], routes_: string[] = [];
-  const ctx: OpsContext = {
-    feedSource: null, components: () => [], processHistory: new ProcessHistory(),
-    surface: f.surface ?? 'main', routes, config: { path: join(tmpdir(), 'helper-ops-none', 'config.json'), supportDir: null, devResources: null },
+  const none = join(tmpdir(), 'helper-ops-none');
+  const ctx = opsContext(none, {
+    surface: f.surface ?? 'main', config: { path: join(none, 'config.json'), supportDir: null, devResources: null },
     agentd: { json: async (method: string, path: string) => {
       calls.push(`agentd ${method} ${path}`);
       return { status: f.sessionsStatus ?? 200, body: { sessions: f.sessions ?? [] } };
     } } as unknown as AgentdClient,
-    store: null, diag: null, supervisor: null, library: null,
     confirm: async (text) => { calls.push(`confirm ${text}`); return f.confirm ?? true; },
     shell: {
       openExternal: f.openExternal ?? (async (url) => { calls.push(`openExternal ${url}`); }),
       openPath: f.openPath ?? (async (path) => { calls.push(`openPath ${path}`); return ''; }),
       showItemInFolder: () => {},
     },
-    clipboard: { writeText: () => {} },
-    dialog: { pickFile: async () => null, pickFolder: async () => null, saveFile: async () => false },
-    app: { version: '0.0.0', os: 'test' },
     loginItem: { enabled: () => (f.loginItem === undefined ? false : f.loginItem), set: (on) => { calls.push(`loginItem ${on}`); } },
-    settingsChanges: silentSource,
     log: (line) => lines.push(line),
     helper: f.helper,
     openMain: f.openMain,
@@ -88,7 +81,7 @@ function setup(f: Fakes = {}) {
         return f.run ? f.run(file, args, ...rest) : { ok: true, stdout: '' };
       },
     },
-  };
+  });
   // The page's `window.onRoute` gets each pushed route.
   const ops = registry(ctx), page = new PageSession((_id, _stream, _kind, payload) => { if (payload?.event === 'route') routes_.push(payload.data); });
   page.onRoute(page.generation, 1);
