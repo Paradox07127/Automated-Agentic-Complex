@@ -73,7 +73,7 @@ export function sayText(text: string, prefix: string | undefined, blank: string 
 }
 
 export function QuickInputBox(p: QuickInputBoxProps) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'shell']);
   const onAttach = p.onAttach;
   const tooLongText = t('quickInput.tooLong', { max: MAX_SAY });
   const ta = useRef<HTMLTextAreaElement>(null);
@@ -179,14 +179,14 @@ export function QuickInputBox(p: QuickInputBoxProps) {
       {err && (
         <div className={styles.err} data-theme="dark">
           {err.reason === 'agentd' && (
-            <ErrBar message={t('agentd.notRunning')} detail={p.restarting ? t('quickInput.restarting') : (err.detail ?? t('quickInput.kept'))}
+            <ErrBar message={t('shell:agentdOffline')} detail={p.restarting ? t('quickInput.restarting') : (err.detail ?? t('quickInput.kept'))}
               actions={<Btn variant="ghost" size="sm" disabled={p.restarting} onClick={p.onRestartBackend}>{t('common:actions.restartBackgroundService')}</Btn>} />
           )}
           {err.reason === 'kernel' && (
             <ErrBar tone="warning" message={t('agentd.kernelNotReady')} detail={err.detail ?? (err.code ? refusalText(err) : t('quickInput.kept'))}
               actions={<Btn variant="ghost" size="sm" icon="refresh" onClick={p.onRecheck}>{t('quickInput.retrySend')}</Btn>} />
           )}
-          {err.reason === 'rejected' && <ErrBar message={t('shared.sendFailed', { reason: err.detail || err.status != null ? refusalText(err) : t('quickInput.notAccepted') })} detail={t('quickInput.kept')} />}
+          {err.reason === 'rejected' && <ErrBar message={t('shared.sendFailed', { reason: err.detail || err.status != null ? refusalText(err) : t('shell:desktop.notAccepted') })} detail={t('quickInput.kept')} />}
         </div>
       )}
     </div>

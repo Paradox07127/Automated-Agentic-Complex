@@ -330,7 +330,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       () => setRestarting('waiting'),
       (e: unknown) => {
         setRestarting(null);
-        setError({ ok: false, reason: 'agentd', detail: t('quickInput.restartFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) });
+        setError({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: failureText({ status: 0, ...bridgeFailure(e) }).text }) });
       },
     );
   };
@@ -344,7 +344,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     }
     const timer = setTimeout(() => {
       setRestarting(null);
-      setError({ ok: false, reason: 'agentd', detail: t('quickInput.restartFailed', { reason: t('quickInput.restartNoAnswer') }) });
+      setError({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: t('quickInput.restartNoAnswer') }) });
     }, RESTART_WAIT_MS);
     return () => clearTimeout(timer);
   }, [restarting, offline, t]);

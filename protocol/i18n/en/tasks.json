@@ -200,7 +200,7 @@
     "track": "Tracking",
     "groups": {
       "wait": "Waiting on you",
-      "run": "Character is on it"
+      "run": "The Operator is on it"
     },
     "left": "{{time}} left"
   },

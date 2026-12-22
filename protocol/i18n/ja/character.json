@@ -82,7 +82,7 @@
       "yaw": "水平",
       "pitch": "上下"
     },
-    "adjustView": "視点移動",
+    "adjustView": "カメラ調整",
     "offWhy": "先に「{{name}}」をオンにしてください",
     "touch": {
       "title": "タッチへの反応",
@@ -530,7 +530,7 @@
     "offlineRetry": "オペレータープロセスが停止しています。{{seconds}} 秒後に再試行します",
     "offlinePaused": "オペレータープロセスが停止しているため、リアルタイムプレビューを一時停止しています",
     "none": "オペレーターがいません。選択するか再インポートしてください",
-    "resetView": "視点リセット",
+    "resetView": "カメラリセット",
     "stoppedHere": "ここで停止",
     "done": "完了",
     "switchFailed": "{{name}} への切り替えが完了しませんでした",

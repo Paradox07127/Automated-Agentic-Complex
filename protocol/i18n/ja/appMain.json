@@ -114,7 +114,7 @@
     "danceOff": "ダンスはOFF：「機能」で「ダンス」をONにしてください"
   },
   "camera": {
-    "ended": "視点移動は終了しました"
+    "ended": "カメラ調整は終了しました"
   },
   "photo": {
     "ended": "写真撮影は終了しました",
@@ -230,7 +230,7 @@
     "lookUnavailable": "今回の起動でデスクトップアプリが画面読み取りを準備できませんでした。アプリを終了して開き直してください",
     "hookPreview": "変更内容をプレビュー",
     "hookInstall": "確定してインストール",
-    "cameraUnavailable": "オペレーターが非表示か、視点移動に対応していません",
+    "cameraUnavailable": "オペレーターが非表示か、カメラ調整に対応していません",
     "quickInputUnavailable": "クイック入力は使用できません（設定エラー）"
   },
   "avatar": {

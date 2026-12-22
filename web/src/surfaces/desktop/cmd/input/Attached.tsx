@@ -19,7 +19,7 @@ interface AttachedProps {
 
 /** What 快速输入 opened with: a selection with its six actions, a drop scope, a window, or why nothing was read. */
 export function Attached({ attachment: a, typed, sending, onDrop, onSend }: AttachedProps) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'shell']);
   const [action, setAction] = useState<SelectionAction | null>(null);
   const [when, setWhen] = useState<RemindAt | null>(null);
 
@@ -35,7 +35,7 @@ export function Attached({ attachment: a, typed, sending, onDrop, onSend }: Atta
           }),
       ),
     ];
-    const unreadable = types.length > 0 ? t('quickInput.unreadable', { types: types.join(t('quickInput.listSep')) }) : null;
+    const unreadable = types.length > 0 ? t('quickInput.unreadable', { types: types.join(t('shell:listSep')) }) : null;
     const words = (a.items ?? []).filter((i) => i.kind !== 'file').map((i) => (i.kind === 'url' ? i.url : i.text));
     return (
       <div className={styles.att}>

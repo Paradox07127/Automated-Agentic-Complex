@@ -7,11 +7,10 @@
     "sendFailed": "Couldn't send: {{reason}}"
   },
   "agentd": {
-    "offline": "Background service not running",
     "unreachable": "Can't reach the background service",
-    "notRunning": "The background service isn't running",
     "noResponse": "The background service isn't responding",
-    "kernelNotReady": "The AI engine isn't ready"
+    "kernelNotReady": "The AI engine isn't ready",
+    "restartFailed": "Couldn't restart the background service: {{reason}}"
   },
   "bubble": {
     "kind": {
@@ -38,7 +37,6 @@
     "you": "You",
     "fullReply": "Full reply, scrollable",
     "expand": "Show All",
-    "notAccepted": "The background service didn’t accept the request; it may be busy or restarting. Try again in a moment",
     "sentToOperator": "Sent to the Operator",
     "dropFailed": "Couldn't open Quick Input: {{reason}}",
     "stopFailed": "Couldn't stop: {{reason}}",
@@ -83,7 +81,6 @@
     "offlineTip": "Background service not running. Click to restart.",
     "waiting_one": "{{count}} awaiting approval",
     "waiting_other": "{{count}} awaiting approval",
-    "waitingCap": "Approve {{count}}",
     "reminders_one": "{{count}} reminder",
     "reminders_other": "{{count}} reminders",
     "unread_one": "{{count}} unread",
@@ -105,7 +102,6 @@
     "loadSettings": "Picture quality exceeds GPU capacity; lower it in Settings › Graphics",
     "moodDoing": "{{mood}}: {{doing}}",
     "actionFailed": "Action failed: {{reason}}",
-    "restartFailed": "Couldn't restart background service: {{reason}}",
     "restarting": "Restarting the background service…"
   },
   "dock": {
@@ -122,9 +118,9 @@
     "talkHoldDraft": "Dictating… release to review",
     "talkTapDraft": "Dictating… click again to review",
     "actionFailed": "Action failed: {{reason}}",
-    "say": "Say something to the character",
+    "say": "Say something to the Operator",
     "holdToTalk": "Hold to talk",
-    "lookScreen": "Let the character see the screen",
+    "lookScreen": "Let the Operator see the screen",
     "agentdOff": "Not connected: the background service isn’t running. Try again in a moment; if it doesn’t come back, quit and reopen Agentic Complex"
   },
   "camera": {
@@ -139,8 +135,8 @@
     "coverWindows": "Cover the Taskbar",
     "reset": "Reset Camera",
     "resetDone": "Camera reset",
-    "actionFailed": "Couldn't adjust view: {{reason}}",
-    "title": "Adjust View",
+    "actionFailed": "Couldn't adjust the camera: {{reason}}",
+    "title": "Adjust Camera",
     "presets": "Presets",
     "yaw": "Yaw",
     "pitch": "Pitch",
@@ -265,7 +261,7 @@
     "hideDesc": "Show the Operator again with Show in the Agentic Complex Menu",
     "stop": "Stop Motion",
     "framing": "Upper Body",
-    "adjustCamera": "Adjust View",
+    "adjustCamera": "Adjust Camera",
     "adjustBust": "Adjust Upper Body",
     "adjustBustDesc": "Adjust camera, head height, size, and height above the edge",
     "roam": "Free Roam",
@@ -334,7 +330,6 @@
       "selection": "Selected Text",
       "clipboard": "Clipboard"
     },
-    "listSep": ", ",
     "unreadable": "Can't read {{types}} files; only their paths will be sent",
     "readable_one": "{{count}} file can be read",
     "readable_other": "{{count}} files can be read",
@@ -389,19 +384,17 @@
     "tooLong": "Up to {{max}} characters. Send longer text from Chat.",
     "pluginOff": "A feature this needs is off. Turn it on in Features and try again.",
     "placeholder": "Type a message…",
-    "replyPlaceholder": "Reply to the character",
+    "replyPlaceholder": "Reply to the Operator",
     "fieldLabel": "What to say to {{name}}",
     "current_one": "Now {{count}} character",
     "current_other": "Now {{count}} characters",
     "kept": "Your text is kept",
     "retrySend": "Retry Sending",
-    "notAccepted": "The background service didn't accept the message",
     "attachWindow": "Attach Current Window",
     "end": "End",
     "voiceLive": "Recording, click to send",
     "voiceFailed": "Voice input failed: {{reason}}",
     "micDenied": "No microphone permission. Turn it on in Settings › Privacy & Data › System Permissions.",
-    "restartFailed": "Couldn't restart the background service: {{reason}}",
     "restarting": "Restarting the background service…",
     "restartNoAnswer": "it still can't be reached 30 seconds after the restart, for an unknown reason",
     "sendMessage": "Send Message",
@@ -492,7 +485,7 @@
     "focus": "Open collaboration bar"
   },
   "track": {
-    "tag": "Character is on it",
+    "tag": "The Operator is on it",
     "open": "Open in Tasks: {{title}}",
     "needOne": "A question waits for your answer",
     "needMany": "{{n}} questions wait for your answer"

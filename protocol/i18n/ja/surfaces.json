@@ -7,11 +7,10 @@
     "sendFailed": "送信失敗：{{reason}}"
   },
   "agentd": {
-    "offline": "バックグラウンドサービスが停止しています",
     "unreachable": "バックグラウンドサービスに接続できません",
-    "notRunning": "バックグラウンドサービスが停止しています",
     "noResponse": "バックグラウンドサービスが応答しません",
-    "kernelNotReady": "AIエンジンの準備ができていません"
+    "kernelNotReady": "AIエンジンの準備ができていません",
+    "restartFailed": "バックグラウンドサービスの再起動に失敗しました：{{reason}}"
   },
   "bubble": {
     "kind": {
@@ -38,7 +37,6 @@
     "you": "あなた",
     "fullReply": "返答全文（スクロール可）",
     "expand": "全文表示",
-    "notAccepted": "バックグラウンドサービスがリクエストを受け付けませんでした。処理中か再起動中の可能性があります。しばらくしてから再試行してください",
     "sentToOperator": "オペレーターに送信済み",
     "dropFailed": "クイック入力を開けませんでした：{{reason}}",
     "stopFailed": "停止できませんでした：{{reason}}",
@@ -81,7 +79,6 @@
     "offlineCap": "未接続",
     "offlineTip": "バックグラウンドサービスが停止しています。クリックで再起動",
     "waiting_other": "承認待ち {{count}} 件",
-    "waitingCap": "承認待ち {{count}}",
     "reminders_other": "リマインダー {{count}} 件",
     "unread_other": "未読 {{count}} 件",
     "watching": "デスクトップを観察中",
@@ -100,7 +97,6 @@
     "loadSettings": "画質がGPUの負荷を超えています。「設定 › グラフィック」で下げられます",
     "moodDoing": "{{mood}}：{{doing}}",
     "actionFailed": "操作に失敗しました：{{reason}}",
-    "restartFailed": "バックグラウンドサービスの再起動に失敗：{{reason}}",
     "restarting": "バックグラウンドサービスを再起動しています…"
   },
   "dock": {
@@ -117,9 +113,9 @@
     "talkHoldDraft": "聞き取り中…離して確認",
     "talkTapDraft": "聞き取り中…もう一度クリックで確認",
     "actionFailed": "操作を完了できませんでした：{{reason}}",
-    "say": "キャラクターに話しかける",
+    "say": "オペレーターに話しかける",
     "holdToTalk": "押して話す",
-    "lookScreen": "キャラクターに画面を見せる",
+    "lookScreen": "オペレーターに画面を見せる",
     "agentdOff": "未接続：バックグラウンドサービスが停止しています。しばらくしてから再試行してください。復旧しない場合は Agentic Complex を終了して開き直してください"
   },
   "camera": {
@@ -132,10 +128,10 @@
     "rise": "持ち上げ",
     "cover": "Dock に重ねる",
     "coverWindows": "タスクバーに重ねる",
-    "reset": "視点リセット",
-    "resetDone": "視点をリセットしました",
-    "actionFailed": "視点の調整に失敗しました：{{reason}}",
-    "title": "視点移動",
+    "reset": "カメラリセット",
+    "resetDone": "カメラをリセットしました",
+    "actionFailed": "カメラの調整に失敗しました：{{reason}}",
+    "title": "カメラ調整",
     "presets": "プリセット",
     "yaw": "水平角",
     "pitch": "仰角",
@@ -258,7 +254,7 @@
     "hideDesc": "Agentic Complex メニューの「表示」で再表示できます",
     "stop": "モーションを停止",
     "framing": "上半身",
-    "adjustCamera": "視点移動",
+    "adjustCamera": "カメラ調整",
     "adjustBust": "上半身を調整",
     "adjustBustDesc": "カメラ、頭の高さ、サイズ、下端からの高さを調整",
     "roam": "自由行動",
@@ -327,7 +323,6 @@
       "selection": "選択テキスト",
       "clipboard": "クリップボード"
     },
-    "listSep": "、",
     "unreadable": "{{types}} の内容は読み取れないため、ファイルパスのみ送信します",
     "readable_other": "{{count}} 件のファイルを読み取れます",
     "attached_other": "{{count}} 件を添付済み",
@@ -379,18 +374,16 @@
     "tooLong": "最大 {{max}} 文字です。長文は会話ページから送信してください",
     "pluginOff": "必要な機能がOFFです。「機能」でONにしてから再試行してください",
     "placeholder": "メッセージを入力…",
-    "replyPlaceholder": "キャラクターに返事する",
+    "replyPlaceholder": "オペレーターに返事する",
     "fieldLabel": "{{name}} に話すこと",
     "current_other": "現在 {{count}} 文字",
     "kept": "入力内容は保持されています",
     "retrySend": "送信を再試行",
-    "notAccepted": "バックグラウンドサービスがメッセージを受け付けませんでした",
     "attachWindow": "現在のウィンドウを添付",
     "end": "終了",
     "voiceLive": "録音中、クリックで送信",
     "voiceFailed": "音声入力に失敗しました：{{reason}}",
     "micDenied": "マイクの権限がありません。「設定 › プライバシーとデータ › システム権限」でONにしてください",
-    "restartFailed": "バックグラウンドサービスの再起動に失敗しました：{{reason}}",
     "restarting": "バックグラウンドサービスを再起動しています…",
     "restartNoAnswer": "再起動から 30 秒たっても接続できません（原因不明）",
     "sendMessage": "メッセージを送信",
@@ -480,7 +473,7 @@
     "focus": "協力バーを開く"
   },
   "track": {
-    "tag": "キャラクターが作業中",
+    "tag": "オペレーターが作業中",
     "open": "タスクで開く：{{title}}",
     "needOne": "あなたの回答を待つ質問が 1 件",
     "needMany": "あなたの回答を待つ質問が {{n}} 件"

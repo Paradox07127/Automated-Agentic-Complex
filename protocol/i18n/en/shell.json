@@ -10,7 +10,7 @@
   },
   "desktop": {
     "unsupported": "Not available on this platform or version",
-    "notAccepted": "The background service did not accept the request",
+    "notAccepted": "The background service didn’t accept the request; it may be busy or restarting. Try again in a moment",
     "quickInput": {
       "done": "Quick Input opened",
       "fail": "Couldn’t open Quick Input"
@@ -128,12 +128,12 @@
     "searchAll": "Search everything",
     "use": {
       "search": "Find pages, features, tasks, memory and actions here",
-      "home": "Current character status and quick entry points",
-      "overview": "What your character did and what happened that day",
-      "character": "Switch characters, outfits, motions, voice and persona",
+      "home": "Current Operator status and quick entry points",
+      "overview": "What the Operator did and what happened that day",
+      "character": "Switch Operators, outfits, motions, voice and persona",
       "dance": "Import and play dances",
-      "chat": "Talk with your character and look back on past chats",
-      "memory": "What your character remembers and items awaiting confirmation",
+      "chat": "Talk with the Operator and look back on past chats",
+      "memory": "What the Operator remembers and items awaiting confirmation",
       "tasks": "Assigned tasks: pending, running, and scheduled",
       "features": "Turn each ability on or off",
       "inbox": "What changed in each version, and a check for new ones",

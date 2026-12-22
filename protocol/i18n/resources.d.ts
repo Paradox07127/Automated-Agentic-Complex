@@ -10128,7 +10128,7 @@ export interface Resources {
     },
     "desktop": {
       "unsupported": "当前平台或版本暂不支持此功能",
-      "notAccepted": "后台服务未接收该请求",
+      "notAccepted": "后台服务未接收该请求，可能正忙或正在重启，请稍后重试",
       "quickInput": {
         "done": "已打开快速输入",
         "fail": "无法打开快速输入"
@@ -10301,11 +10301,10 @@ export interface Resources {
       "sendFailed": "发送失败：{{reason}}"
     },
     "agentd": {
-      "offline": "后台服务未运行",
       "unreachable": "无法连接后台服务",
-      "notRunning": "后台服务未运行",
       "noResponse": "后台服务无响应",
-      "kernelNotReady": "AI 引擎未就绪"
+      "kernelNotReady": "AI 引擎未就绪",
+      "restartFailed": "重启后台服务失败：{{reason}}"
     },
     "bubble": {
       "kind": {
@@ -10332,7 +10331,6 @@ export interface Resources {
       "you": "你",
       "fullReply": "完整回复，可滚动",
       "expand": "展开全文",
-      "notAccepted": "后台服务未接收该请求，可能正忙或正在重启，请稍后重试",
       "sentToOperator": "已发送至{{ta}}",
       "dropFailed": "无法打开快速输入：{{reason}}",
       "stopFailed": "未能停止：{{reason}}",
@@ -10375,7 +10373,6 @@ export interface Resources {
       "offlineCap": "未接入",
       "offlineTip": "后台服务未运行，点击重启",
       "waiting_other": "待批准 {{count}} 项",
-      "waitingCap": "待批准 {{count}}",
       "reminders_other": "提醒 {{count}} 条",
       "unread_other": "未读 {{count}} 条",
       "watching": "观察桌面",
@@ -10394,7 +10391,6 @@ export interface Resources {
       "loadSettings": "当前画质超出显卡负载，可在「设置 › 画面」调低",
       "moodDoing": "{{mood}}：{{doing}}",
       "actionFailed": "操作失败：{{reason}}",
-      "restartFailed": "重启后台服务失败：{{reason}}",
       "restarting": "正在重启后台服务…"
     },
     "dock": {
@@ -10621,7 +10617,6 @@ export interface Resources {
         "selection": "选中文字",
         "clipboard": "剪贴板"
       },
-      "listSep": "、",
       "unreadable": "无法读取 {{types}} 内容，将仅发送文件路径",
       "readable_other": "可读取 {{count}} 个文件",
       "attached_other": "已附带 {{count}} 项内容",
@@ -10678,13 +10673,11 @@ export interface Resources {
       "current_other": "当前 {{count}} 字",
       "kept": "已保留输入内容",
       "retrySend": "重试发送",
-      "notAccepted": "后台服务未接收该消息",
       "attachWindow": "附上当前窗口",
       "end": "结束",
       "voiceLive": "录音中，点击发送",
       "voiceFailed": "语音输入失败：{{reason}}",
       "micDenied": "缺少麦克风权限，请在「设置 › 隐私与数据 › 系统权限」开启",
-      "restartFailed": "重启后台服务失败：{{reason}}",
       "restarting": "正在重启后台服务…",
       "restartNoAnswer": "重启 30 秒后仍连不上，原因未知",
       "sendMessage": "发送消息",

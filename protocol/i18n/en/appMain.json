@@ -114,7 +114,7 @@
     "danceOff": "Dance is off: turn on “Dance” in Features"
   },
   "camera": {
-    "ended": "Adjust View has ended"
+    "ended": "Adjust Camera has ended"
   },
   "photo": {
     "ended": "Take Photo has ended",
@@ -230,7 +230,7 @@
     "lookUnavailable": "The desktop app didn’t set up Read My Screen when it started; quit and reopen the app",
     "hookPreview": "Preview Changes",
     "hookInstall": "Confirm and Install",
-    "cameraUnavailable": "The Operator is hidden or doesn’t support Adjust View",
+    "cameraUnavailable": "The Operator is hidden or doesn’t support Adjust Camera",
     "quickInputUnavailable": "Quick Input is unavailable (config error)"
   },
   "avatar": {

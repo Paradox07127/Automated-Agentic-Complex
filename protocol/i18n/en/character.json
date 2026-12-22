@@ -86,7 +86,7 @@
       "yaw": "Horizontal",
       "pitch": "Vertical"
     },
-    "adjustView": "Adjust View",
+    "adjustView": "Adjust Camera",
     "offWhy": "Turn on “{{name}}” first",
     "touch": {
       "title": "Touch Interaction",
@@ -547,7 +547,7 @@
     "offlineRetry": "The Operator process isn’t running; retrying in {{seconds}} s",
     "offlinePaused": "The Operator process isn’t running; live preview is paused",
     "none": "No Operator: pick one or re-import",
-    "resetView": "Reset View",
+    "resetView": "Reset Camera",
     "stoppedHere": "Stopped here",
     "done": "Done",
     "switchFailed": "Switch to {{name}} didn’t finish",

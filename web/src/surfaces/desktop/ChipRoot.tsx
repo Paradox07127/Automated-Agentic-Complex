@@ -168,7 +168,7 @@ export function ChipRoot() {
           onClick: () =>
             void bridge.supervisor.restart('agentd').then(
               () => bridge.desktop.notice(t('chip.restarting')),
-              (e: unknown) => bridge.desktop.notice(t('chip.restartFailed', { reason: failReason(e) })),
+              (e: unknown) => bridge.desktop.notice(t('agentd.restartFailed', { reason: failReason(e) })),
             ),
         };
       case 'review':

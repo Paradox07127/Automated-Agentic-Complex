@@ -10,7 +10,7 @@
   },
   "desktop": {
     "unsupported": "当前平台或版本暂不支持此功能",
-    "notAccepted": "后台服务未接收该请求",
+    "notAccepted": "后台服务未接收该请求，可能正忙或正在重启，请稍后重试",
     "quickInput": {
       "done": "已打开快速输入",
       "fail": "无法打开快速输入"
