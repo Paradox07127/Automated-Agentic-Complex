@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from sessions.approvals import ApprovalBroker  # noqa: E402
 from sessions.own import SessionRun  # noqa: E402
-from sessions.own import MODES, ClaudeProcess, CodexProcess, OwnSession, SessionManager  # noqa: E402
+from sessions.own import MODES, ClaudeProcess, CodexProcess, OwnSession, SessionManager, installed_argv, real_argv  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from support import exists, kill, program  # noqa: E402
@@ -184,6 +184,23 @@ sys.stderr.flush()
 print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "hi"}]}}), flush=True)
 sys.exit(1)
 '''
+
+
+class ProgramTest(OwnSessionTestCase):
+    def test_a_program_found_outside_path_is_started_and_the_name_alone_when_none_was(self):
+        argv = installed_argv({"codex": "/apps/codex"}.get)
+        self.assertEqual(argv("codex"), ["/apps/codex", "app-server"])
+        self.assertEqual(argv("claude", "s.json", None, mode="read_only"), real_argv("claude", "s.json", None, mode="read_only"))
+
+    def test_a_missing_program_is_named_in_the_transcript_and_in_the_bubble(self):
+        gone = str(Path(self.folder) / "gone")
+        for cwd, line in ((self.folder, "这台电脑上没有找到 claude，装好它的命令行程序后再试"), (gone, "claude 启动失败（")):
+            manager = self.manager(lambda *_, **__: [str(Path(self.folder) / "no-such-cli")])
+            session = OwnSession("claude", cwd, "hi")
+            manager.sessions[session.session_id] = session
+            self.assertEqual(manager.message(session.session_id, "hi"), "failed")
+            self.assertIn(line, session.last_line)
+            self.assertIn(line, self.announced[-1]["detail"])
 
 
 class UnwritableTranscriptTest(OwnSessionTestCase):

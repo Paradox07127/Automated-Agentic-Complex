@@ -551,6 +551,17 @@ class CharacterAgentController:
         candidates.sort(key=lambda r: (not r.get("entry_supported", False), not r["authenticated"]))
         return candidates[0] if candidates else None
 
+    def program(self, backend):
+        """The executable of a session dispatched to codex or claude: the one AI engine settings name, else the best found;
+        None when there is none."""
+        if self.discovery is None:
+            return None
+        config = self.settings.snapshot()
+        mine = config["backend"] == backend and config["runtime_source"] == "local"
+        found = self._selected_runtime({"backend": backend, "runtime_source": "local",
+                                        "executable": config["executable"] if mine else None})
+        return found["path"] if found else None
+
     def _auto_select(self, refresh=False, *, wait=True):
         """Without a saved choice, keep the bundled pi; only when it is unavailable or 「pi 账号与凭据」 gives it no
         connection, take a logged-in local Codex.

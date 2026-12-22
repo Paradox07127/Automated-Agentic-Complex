@@ -54,15 +54,18 @@ DECLINES = {"item/commandExecution/requestApproval": {"decision": "decline"},
 # Transcript error lines and announcement headlines by reply language code; "harness" (None) takes the Chinese ones.
 TEXT = {
     "zh-Hans": {"turn_failed": "codex 回合启动失败（{error}）", "start_failed": "{target} 启动失败（{error}）",
+                "missing": "这台电脑上没有找到 {target}，装好它的命令行程序后再试",
                 "dispatch_failed": "{target} 的任务失败了", "session_failed": "{target} 的会话出错了",
                 "succeeded": "{target} 的任务完成了，验证通过", "failed": "{target} 的任务验证没过",
                 "needs_review": "{target} 回话了，结果待你确认"},
     "en": {"turn_failed": "codex turn failed to start ({error})", "start_failed": "{target} failed to start ({error})",
+           "missing": "{target} was not found on this computer. Install its command line program, then try again",
            "dispatch_failed": "{target}'s task failed", "session_failed": "{target}'s session hit an error",
            "succeeded": "{target}'s task is done and passed verification",
            "failed": "{target}'s task did not pass verification",
            "needs_review": "{target} replied; the result needs your review"},
     "ja": {"turn_failed": "codex のターンを開始できませんでした（{error}）", "start_failed": "{target} を起動できませんでした（{error}）",
+           "missing": "このコンピューターに {target} が見つかりません。コマンドラインプログラムをインストールしてから、もう一度お試しください",
            "dispatch_failed": "{target} のタスクが失敗しました", "session_failed": "{target} のセッションでエラーが起きました",
            "succeeded": "{target} のタスクが完了し、検証を通りました", "failed": "{target} のタスクは検証を通りませんでした",
            "needs_review": "{target} から返事がありました。結果を確認してください"}}
@@ -95,6 +98,13 @@ def real_argv(target, settings=None, resume=None, mode="read_only"):
     return ["claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
             "--permission-mode", MODES[mode]["claude"], "--settings", settings] + (
         ["--resume", resume] if resume else [])
+
+
+def installed_argv(program):
+    """real_argv that starts program(target), the executable found outside PATH, or PATH's when that is None."""
+    def argv(target, *args, **options):
+        return [program(target) or target, *real_argv(target, *args, **options)[1:]]
+    return argv
 
 
 def title_of(prompt):
@@ -753,8 +763,11 @@ class SessionManager:
                     self.turn_ended(session, "interrupted", None, run=run)
                     return "interrupted"
                 session.backend = None
-                self.error_line(session, self.text("start_failed", target=session.target, error=type(e).__name__))
-                self.turn_ended(session, "failed", tail or None, run=run)
+                # On POSIX a cwd that is gone gives this error too.
+                missing = isinstance(e, FileNotFoundError) and Path(session.cwd).is_dir()
+                line = self.text("missing" if missing else "start_failed", target=session.target, error=type(e).__name__)
+                self.error_line(session, line)
+                self.turn_ended(session, "failed", tail or line, run=run)
                 return "failed"
         finally:
             run.started.set()

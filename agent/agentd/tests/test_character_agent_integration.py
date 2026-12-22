@@ -1384,6 +1384,15 @@ class RuntimeAutoSelectTests(test_server.FeedServerCase):
         self.assertEqual(next(row for row in status['available_backends'] if row['id'] == 'codex')['available'], True)
         self.assertEqual((status['error'], status['selected_runtime']['path']), (None, picked))
 
+    def test_a_dispatched_session_starts_the_executable_picked_or_found_for_its_target(self):
+        self.controller.settings.save({'backend': 'pi'})
+        self.rows = [{**self.found('codex', 'local_cli', False), 'path': '/old/codex'},
+                     {**self.found('codex', 'app_cli', True), 'path': '/store/codex'}]
+        self.assertEqual((self.controller.program('codex'), self.controller.program('claude')), ('/store/codex', None))
+        self.controller.discovery.inspect_runtime = lambda path, backend, refresh=False, *, wait=True: {'path': path}
+        self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local', 'executable': '/picked/codex'})
+        self.assertEqual(self.controller.program('codex'), '/picked/codex')
+
     def test_a_windows_login_command_is_quoted_for_cmd(self):
         from infra.platform import windows_shell_quote
         self.rows = [{**self.found('codex', 'local_cli', False), 'path': path} for path in

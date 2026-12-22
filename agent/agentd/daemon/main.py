@@ -57,7 +57,7 @@ from character_agent.services.worklog_digest import project
 from character.thoughts import Thoughts
 from personal.rituals import Rituals
 from sessions.logs import SessionLogs
-from sessions.own import SessionManager
+from sessions.own import SessionManager, installed_argv, real_argv
 from sessions import approval_hooks
 from infra.platform import (COMPONENT_PLATFORM, MODEL_MEMORY, make_private_tree,
                             watch_parent as watch_parent_process)
@@ -780,7 +780,8 @@ def main(secret_store=None):
     if plugins.on("coding_sessions") or plugins.on("personal_agent"):
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state_dir, f"http://127.0.0.1:{server.server_port}", hook_token,
-            args.hook_timeout, store=store_db, computer_control=server.computer_control if plugins.on("computer_use") else None,
+            args.hook_timeout, argv=installed_argv(server.character_agent.program) if server.character_agent else real_argv,
+            store=store_db, computer_control=server.computer_control if plugins.on("computer_use") else None,
             reply_language=server.reply_language_code, egress=egress)
         server.sessions.on_change = lambda ev: server.feed.publish("session", ev)
         server.registry.on_session = server.sessions.on_change
