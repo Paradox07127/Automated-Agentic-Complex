@@ -118,6 +118,19 @@ class ObservationQueueTests(unittest.TestCase):
         for table in ('observation_analyses','observation_work_events'):
             self.assertEqual(self.db.execute('SELECT id FROM '+table).fetchall(),[],table)
 
+    def test_window_text_pages_join_only_pages_of_the_same_window_and_snapshot(self):
+        # Both helpers number snapshots from s-1 in each process, so an id comes back after a restart.
+        self.ready();body={'app':'Xcode','bundle_id':'fixture.editor','source':'ax','snapshot_pages':2,
+            'coverage':{'status':'complete','scope':'window'}}
+        pages=lambda:self.db.execute("SELECT count(*) FROM observation_frames WHERE source_key LIKE 'page:%'").fetchone()[0]
+        self.o.ingest_text({**body,'window_id':7,'pid':1,'snapshot_id':'s-7','snapshot_page':1,'text':'OLD WINDOW TAIL'})
+        self.o.ingest_text({**body,'window_id':9,'pid':2,'snapshot_id':'s_7','snapshot_page':1,'text':'OTHER SNAPSHOT TAIL'})
+        self.o.ingest_text({**body,'window_id':9,'pid':2,'snapshot_id':'s-7','snapshot_page':0,'text':'new head '})
+        self.assertEqual(self.o.latest(),[])
+        ident=self.o.ingest_text({**body,'window_id':9,'pid':2,'snapshot_id':'s-7','snapshot_page':1,'text':'new tail'})
+        self.assertEqual(self.o.get(ident)['text'],'new head new tail')
+        self.assertEqual(pages(),2)  # the joined snapshot's pages go; the two unfinished ones stay
+
 
 if __name__=='__main__':
     unittest.main()

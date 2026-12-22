@@ -459,15 +459,21 @@ class ObservationService:
         if count==1: return self.ingest(origin,body['text'],metadata=meta,source_key=key)
         if not isinstance(snapshot,str) or len(snapshot)>128: raise ValueError('invalid_observation_snapshot')
         meta['transport_page']=True
-        ident=self.ingest(origin,body['text'],metadata=meta,source_key='page:'+snapshot+':'+str(page))
+        # Snapshot ids restart in each helper process, so a page is keyed by its window too.
+        keys=dump(['page:'+key+':'+snapshot+':'+str(i) for i in range(count)])
+        ident=self.ingest(origin,body['text'],metadata=meta,source_key='page:'+key+':'+snapshot+':'+str(page))
         with self.lock:
-            ids=[r[0] for r in self.db.execute('SELECT id FROM observation_frames WHERE character_id=? AND source_key LIKE ?',
-                (self.character,'page:'+snapshot+':%'))]
+            ids=[r[0] for r in self.db.execute('SELECT id FROM observation_frames WHERE character_id=? AND source_key IN (SELECT value FROM json_each(?))',
+                (self.character,keys))]
         rows=[r for ident in ids if (r:=self.get(ident)) is not None]
         pages={r['metadata']['snapshot_page']:r for r in rows if r['metadata']['snapshot_pages']==count}
         if len(pages)==count:
             meta.pop('transport_page');meta['snapshot_page']=0
-            return self.ingest(origin,''.join(pages[i]['text'] for i in range(count)),metadata=meta,source_key=key)
+            ident=self.ingest(origin,''.join(pages[i]['text'] for i in range(count)),metadata=meta,source_key=key)
+            with self.lock, self.db:
+                hashes=[r[0] for r in self.db.execute('SELECT content_hash FROM observation_frames WHERE id IN (SELECT value FROM json_each(?))',(dump(ids),))]
+                self.db.execute('DELETE FROM observation_frames WHERE id IN (SELECT value FROM json_each(?))',(dump(ids),))
+                self.db.execute('DELETE FROM observation_content WHERE hash IN (SELECT value FROM json_each(?)) AND hash NOT IN (SELECT content_hash FROM observation_frames)',(dump(hashes),))
         return ident
 
     def ingest_inputs(self, events):
