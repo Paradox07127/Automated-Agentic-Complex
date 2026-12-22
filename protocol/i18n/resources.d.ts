@@ -3399,8 +3399,8 @@ export interface Resources {
       "next": "无需处理"
     },
     "not_connected": {
-      "reason": "app 还没有连上角色渲染程序",
-      "next": "等角色出现后再试"
+      "reason": "角色还没在桌面上运行",
+      "next": "先让角色出现在桌面上，再试一次"
     },
     "connection_lost": {
       "reason": "app 与角色渲染程序的连接中断了",
@@ -3449,6 +3449,10 @@ export interface Resources {
     "import_failed": {
       "reason": "角色包没有导入成功",
       "next": "看提示里的原因，换一个完整的角色包再导入"
+    },
+    "disk_full": {
+      "reason": "磁盘空间不足，这次修改没有保存",
+      "next": "腾出一些空间后再试"
     },
     "no_state": {
       "reason": "后台服务尚未就绪",

@@ -420,7 +420,10 @@ export const PLUGINS = [
     ],
     "cost": "model",
     "outbound": [
-      "kernel"
+      "kernel",
+      "activity",
+      "wintext",
+      "web"
     ],
     "agentd": {
       "routes": [

@@ -164,8 +164,8 @@
     "next": "No action needed"
   },
   "not_connected": {
-    "reason": "The app hasn’t connected to the Operator renderer yet",
-    "next": "Try again once the Operator appears"
+    "reason": "The Operator isn’t running on the desktop yet",
+    "next": "Bring the Operator onto the desktop first, then try again"
   },
   "connection_lost": {
     "reason": "The app lost its connection to the Operator renderer",
@@ -214,6 +214,10 @@
   "import_failed": {
     "reason": "The Operator pack wasn’t imported",
     "next": "Read the reason in the notice, then import a complete Operator pack"
+  },
+  "disk_full": {
+    "reason": "The disk is full, so this change wasn’t saved",
+    "next": "Free up some space, then try again"
   },
   "no_state": {
     "reason": "The background service isn’t ready yet",

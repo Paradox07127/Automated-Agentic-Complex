@@ -159,7 +159,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `preview_disconnected` | preview | 实时预览服务断开了 | 点击重试 | — |
 | `preview_failed` | preview | 实时预览没有显示出来 | 点击重试；反复出现时重新导入这个角色包 | `open_import` |
 | `superseded` | shell | 这次请求已被之后的请求取代 | 无需处理 | — |
-| `not_connected` | shell | app 还没有连上角色渲染程序 | 等角色出现后再试 | — |
+| `not_connected` | shell | 角色还没在桌面上运行 | 先让角色出现在桌面上，再试一次 | — |
 | `connection_lost` | shell | app 与角色渲染程序的连接中断了 | 稍后重试；app 会自动重连 | — |
 | `switch_timeout` | shell | 角色渲染程序没有在限定时间内完成角色切换 | 重试；仍失败时查看日志 | `reveal_logs` |
 | `same_character` | shell | 当前已是这个角色 | 无需处理 | — |
@@ -172,6 +172,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `switch_failed` | shell | 角色没有切换成功 | 看提示里的原因后再切换一次 | `reveal_logs` |
 | `import_failed` | shell | 角色包没有导入成功 | 看提示里的原因，换一个完整的角色包再导入 | `open_import` |
+| `disk_full` | shell | 磁盘空间不足，这次修改没有保存 | 腾出一些空间后再试 | — |
 | `no_state` | agentd | 后台服务尚未就绪 | 稍后重试 | — |
 | `no_library` | agentd | 后台服务没有角色库 | 导入一个角色包 | `open_import` |
 | `character_changed` | agentd | 角色状态已变更 | 刷新后重试 | — |

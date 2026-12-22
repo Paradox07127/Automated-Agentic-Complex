@@ -73,6 +73,7 @@ export type FailureCode =
   | 'page_exception'
   | 'switch_failed'
   | 'import_failed'
+  | 'disk_full'
   | 'no_state'
   | 'no_library'
   | 'character_changed'

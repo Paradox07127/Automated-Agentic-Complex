@@ -87,7 +87,7 @@ describe(' 观察: 外部数据流向', () => {
     await act(async () => fireEvent.click(within(plate()).getByRole('button', { name: new RegExp(`^${activity}：`) })));
     expect(goRow).toHaveBeenCalledWith('plugins.screen_awareness');
     cleanup();
-    pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'screen_awareness'));
+    pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'screen_awareness' && id !== 'external_access'));
     render(
       <Harness>
         <SeeGroup />
