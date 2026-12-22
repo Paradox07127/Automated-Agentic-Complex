@@ -16,6 +16,8 @@ related: motion-graph, motion-generation, mmd, look-and-motion
 | 表情 | 预览她的表情 |
 | 生成 | 用一句话做新动作，见[动作生成](motion-generation.md) |
 
+窗口不够宽时，放不下的页签收在最右边的「+1」这类按钮里，点开再选。
+
 右边的「动作编排」是进阶功能，见[动作编排](motion-graph.md)。跳舞的动作不在这里，在[舞蹈](mmd.md)。
 
 ## 预览动作
