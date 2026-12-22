@@ -131,6 +131,37 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(window.location.hash).toContain('item=apikey');
   });
 
+  it('a failed turn read back from the conversation offers the retry its reason asks for', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const at = NOW / 1000 - 60;
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+      { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, turn_id: 'line-old', user_text: '早上好', reply: '', state: 'failed' },
+      { id: 2, event_id: 'e2', source: 'proactive', character_id: 'aster', persona_revision: null, started_at: at + 10, ended_at: at + 12, conversation_id: C1, turn_id: 'line-cue', user_text: '<event kind="idle" at="x">\n她安静了一会儿\n</event>', reply: '', state: 'failed' },
+    ] } }) };
+    const said: unknown[] = [];
+    const say: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: ({ body }) => (said.push(body), { status: 202, body: { line_id: 'line-1', generation: 43, run_id: 'run-1', runtime: 'codex' } }) };
+    const base = createFakeBridge({ surface: 'main', still: true, routes: [stored, say] });
+    const errors = async () => ({ records: [
+      { source: 'agentd' as const, component: 'provider', message: 'text turn failed', trace_id: null, req: null, count: 1, at: NOW - 60_000, code: 'network', detail: null, turn_id: 'line-old' },
+      { source: 'agentd' as const, component: 'provider', message: 'proactive turn failed', trace_id: null, req: null, count: 1, at: NOW - 50_000, code: 'network', detail: null, turn_id: 'line-cue' },
+    ] });
+    window.agenticComplex = { ...base, logs: { ...base.logs, errors }, feed: { subscribe: () => () => {} } };
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const thread = await screen.findByRole('region', { name: '消息' });
+    // A proactive turn's user_text is her cue, not something he said: it has no 重试.
+    expect(await within(thread).findAllByText(/无法连接网络服务，请检查网络与代理设置后重试/)).toHaveLength(2);
+    expect(within(thread).getAllByRole('button', { name: '重试' })).toHaveLength(1);
+    fireEvent.click(within(thread).getByRole('button', { name: '重试' }));
+    await waitFor(() => expect(said).toEqual([expect.objectContaining({ text: '早上好' })]));
+  });
+
   it('an unknown code shows the backend public_message', async () => {
     const emit = bridge();
     const thread = await mount();

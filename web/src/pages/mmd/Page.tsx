@@ -22,7 +22,7 @@ import { GO } from '../character/Side';
 import { stageFrame } from '../character/useInspect';
 import type { SwitchState } from '../character/useSwitch';
 import { Off } from '../memory/Power';
-import { motionImportReason, PLAY_REFUSED, playRefusedSeverity } from '../../features/character/labels';
+import { motionImportReason, PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
 import { MotionEditDialog, type MotionEdit } from '../../features/character/MotionEditDialog';
 import { useActionTransport } from '../../features/character/Transport';
 import { currentOf, RUNTIME_DOWN, useHostCharacter, useMmdSync } from '../../features/character/useHostCharacter';
@@ -226,7 +226,10 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     const of = current;
     void (loop ? getBridge().avatar.playAction(id, 1, { loop: true }) : getBridge().avatar.playAction(id, 1)).then(
       () => setLooping(loop ? { character: of, id } : null),
-      (e: unknown) => toast(PLAY_REFUSED[codeOf(e) ?? ''] ?? i18next.t('mmd:page.playFailed'), { severity: playRefusedSeverity(codeOf(e) ?? '') }),
+      (e: unknown) => {
+        const code = codeOf(e) ?? '';
+        if (!playStopped(code)) toast(PLAY_REFUSED[code] ?? i18next.t('mmd:page.playFailed'), { severity: playRefusedSeverity(code) });
+      },
     );
   };
   const stop = () => void stopDesk().then((ok) => ok && setLooping(null));

@@ -65,6 +65,8 @@ const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 type LineUpdate = Pick<LiveReply, 'text' | 'final' | 'error' | 'cancelled' | 'provider' | 'account_label' | 'guide_actions'>;
 const EARLY_LINES = 12;
+/** The error of a line that was open when agentd restarted; the desktop bubble's `LOST`. */
+const LOST = 'feed_lost';
 
 /** `/feed` for one conversation: live replies, the latest run end, and whether live text has gaps. */
 export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
@@ -92,6 +94,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
 
   useEffect(() => {
     const onEvent = (e: StreamEvent) => {
+      if (e.event === 'reset') ended();
       if (e.event === 'reset' || e.event === 'gap') return lost();
       if (!EVENTS.has(e.event)) return;
       let d: Data;
@@ -151,6 +154,12 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
     const lost = () => {
       setGapped(new Set(live.current.filter((r) => !r.final).map((r) => r.key ?? r.line_id)));
       on.current.reload();
+    };
+    // After a reset no open line ever ends; live.current is set at once so that lost() sees none still coming.
+    const ended = () => {
+      const end = (r: LiveReply): LiveReply => (r.final ? r : { ...r, final: true, error: LOST, failure: { code: LOST, public_message: null, retryable: true, detail: null } });
+      live.current = live.current.map(end);
+      setReplies((rs) => rs.map(end));
     };
     return getBridge().feed.subscribe(onEvent, lost);
   }, []);

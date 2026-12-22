@@ -64,3 +64,6 @@ export const PLAY_REFUSED: Record<string, string> = labelTable(
 const PLAY_WAIT = new Set(['switching', 'releasing', 'busy', 'not_ready']);
 
 export const playRefusedSeverity = (code: string): 'warning' | 'danger' => (PLAY_WAIT.has(code) ? 'warning' : 'danger');
+
+/** The shell's answer to a play the user stopped while it waited for the renderer: no refusal, nothing to report. */
+export const playStopped = (code: string): boolean => code === 'stopped';

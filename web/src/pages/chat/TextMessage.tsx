@@ -20,7 +20,7 @@ export interface TextMessageProps extends MessageMenuProps {
   /** Turn end state; cancelled, interrupted and failed show at the reply's end. */
   state?: string;
   /** Why a failed turn failed, its next step and the model service's own text, in place of the bare 失败. */
-  failure?: { reason: string; detail: string | null; next: { label: string; to: NavTarget } | null } | null;
+  failure?: { reason: string; detail: string | null; next: { label: string; to: NavTarget } | null; retry?: () => void } | null;
   /** Turn source; anything but typed text is read out with the time. */
   source?: string;
   /** Live reply still coming in. */
@@ -54,7 +54,7 @@ export function Who({ name, at, via }: { name: string; at: number; via?: string 
 
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
 export function TextMessage({ mine, at, text, roleName, latest, state, failure, source, streaming, selected, mems, learned = [], guideActions = [], headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
-  const { t } = useTranslation('chat');
+  const { t } = useTranslation(['chat', 'common']);
   const via = source ? turnSource(source) : undefined;
   const ended = state ? turnState(state) : undefined;
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, menuProps, mine ? [] : mems);
@@ -71,6 +71,11 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
             {failure?.next && (
               <Btn size="sm" variant="text" onClick={() => navigate(failure.next!.to)}>
                 {failure.next.label}
+              </Btn>
+            )}
+            {failure?.retry && (
+              <Btn size="sm" variant="text" onClick={failure.retry}>
+                {t('common:actions.retry')}
               </Btn>
             )}
           </p>

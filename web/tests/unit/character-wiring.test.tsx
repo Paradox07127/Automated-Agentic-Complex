@@ -117,6 +117,16 @@ describe('motions (avatar.actions shape)', () => {
     expect(said[1]).toContain('角色渲染程序未能完成该操作（代码 table_locked）');
     expect(said[0]).not.toContain('queue_full');
   });
+
+  it('says nothing when the user stopped a play still waiting for her', async () => {
+    const toast = vi.fn();
+    const play = vi.spyOn(bridge.avatar, 'playAction').mockRejectedValue({ code: 'stopped' });
+    render(<Op toast={toast} />, { wrapper: WithQuery });
+    fireEvent.click(screen.getByRole('button', { name: /桌面预览/ }));
+    await waitFor(() => expect(play).toHaveBeenCalled());
+    await act(() => new Promise((done) => setTimeout(done, 0)));
+    expect(toast).not.toHaveBeenCalled();
+  });
 });
 
 const stageProps: StageProps = {

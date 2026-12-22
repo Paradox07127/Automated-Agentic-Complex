@@ -4,7 +4,7 @@ import { getBridge, type ActionProgress, type ActionSpeed, type AvatarAction } f
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { bridgeFailure, failureLine } from '../../domain/errorText';
-import { PLAY_REFUSED, playRefusedSeverity } from '../../features/character/labels';
+import { PLAY_REFUSED, playRefusedSeverity, playStopped } from '../../features/character/labels';
 import { ADJUSTED, SECTIONS } from './labels';
 import type { MotionGroup } from './MotionTable';
 import type { StageStatus } from './Stage';
@@ -200,7 +200,7 @@ export function useMotions(o: { character: string; actions: AvatarAction[]; toas
       setPlay({ id: a.id, t0: Date.now(), speed, loop });
     } catch (e) {
       const code = bridgeFailure(e).code ?? '';
-      o.toast(PLAY_REFUSED[code] ?? i18next.t('character:preview.unconfirmed'), { severity: playRefusedSeverity(code) });
+      if (!playStopped(code)) o.toast(PLAY_REFUSED[code] ?? i18next.t('character:preview.unconfirmed'), { severity: playRefusedSeverity(code) });
     } finally { setPreviewing(false); }
   };
 

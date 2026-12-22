@@ -47,7 +47,7 @@ function sameShallowRecord(a: object, b: object): boolean {
 function sameFailure(a: TextMessageProps['failure'], b: TextMessageProps['failure']): boolean {
   if (a === b) return true;
   if (!a || !b) return false;
-  if (a.reason !== b.reason || a.detail !== b.detail) return false;
+  if (a.reason !== b.reason || a.detail !== b.detail || !a.retry !== !b.retry) return false;
   if (a.next === b.next) return true;
   if (!a.next || !b.next) return false;
   return a.next.label === b.next.label && sameShallowRecord(a.next.to, b.next.to);

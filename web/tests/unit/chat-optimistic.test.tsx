@@ -8,7 +8,9 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { fromConversation } from '../../src/domain';
 import type { MockResponse, MockRoute } from '../../src/mock';
 import { NOW, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
+import { atS } from '../../src/mock/fixtures/clock';
 import { C1 } from '../../src/mock/fixtures/ids';
+import { wireTurn } from '../../src/mock/fixtures/wire/chat';
 import { WIRE_TURNS } from './chatTurns';
 import { createChatActions, type ChatDeps } from '../../src/pages/chat/actions';
 import { ChatPage } from '../../src/pages/chat/Page';
@@ -22,12 +24,12 @@ afterEach(() => {
 });
 
 /** A fake bridge whose n-th send waits until `reply(n, res)` answers it; `emit` plays a feed event. */
-function bridge() {
+function bridge(routes: MockRoute[] = []) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   const held: Array<(res: MockResponse) => void> = [];
   const say: MockRoute = { method: 'POST', path: '/conversations/:id/messages', handler: () => new Promise<MockResponse>((resolve) => held.push(resolve)) };
-  const base = createFakeBridge({ surface: 'main', still: true, routes: [say] });
+  const base = createFakeBridge({ surface: 'main', still: true, routes: [say, ...routes] });
   let onEvent: ((e: StreamEvent) => void) | null = null;
   window.agenticComplex = { ...base, feed: { subscribe: (e) => ((onEvent = e), () => {}) } };
   return {
@@ -92,6 +94,37 @@ describe('a chat line shows the moment it is sent', () => {
     expect(live(thread)).toEqual([row]);
     expect(await within(row!).findByText('已经核对。共三条。')).toBeTruthy();
     expect(within(row!).queryByText(/在想|另一个会话/)).toBeNull();
+  });
+
+  it('a reply cut off by a backend restart ends with why and a retry, not a promise of the rest', async () => {
+    const { emit, reply } = bridge();
+    const thread = await mount();
+    send(thread, '讲讲这周的提交');
+    await reply(1, accepted(1));
+    emit('line', { line_id: 'line-1', text_delta: '先看一下', final: false, conversation_id: C1 });
+    emit('reset', { reason: 'other_process' });
+
+    const [row] = live(thread);
+    expect(await within(row!).findByText(/后台服务已重启，本轮回复未完成/)).toBeTruthy();
+    expect(within(thread).queryByText(/回复完成后将显示完整内容/)).toBeNull();
+    expect(within(row!).getByRole('button', { name: '重试' })).toBeTruthy();
+  });
+
+  it('a stop said mid-reply does not stay below the lines that came after it', async () => {
+    let landed = false;
+    const later = wireTurn(C1, 309, 'line-2', 'text', '换个话题', '好的。', atS(14, 30), atS(14, 30, 5));
+    const turns: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { turns: landed ? [...WIRE_TURNS, later] : WIRE_TURNS, before: null } }) };
+    const { emit, reply } = bridge([turns]);
+    const thread = await mount();
+    send(thread, '停下');
+    await reply(1, { status: 200, body: { command: 'stop', generation: 43 } });
+    send(thread, '换个话题');
+    await reply(2, accepted(2));
+    landed = true;
+    emit('line', { line_id: 'line-2', text_delta: '好的。', final: true, conversation_id: C1 });
+
+    await waitFor(() => expect(live(thread)).toHaveLength(0));
+    expect([...thread.querySelectorAll('[data-kind="me"]')].at(-1)?.textContent).toContain('换个话题');
   });
 
   it('two quick lines each take their own 202', async () => {

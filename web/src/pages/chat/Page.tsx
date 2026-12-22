@@ -131,7 +131,9 @@ export function ChatPage() {
   // A line shows under her no-topic key only until the list names the topic it opened: once that topic is deleted it stays gone.
   const named = useRef(new Set<string>());
   for (const c of [...list, ...archived]) named.current.add(c.id);
-  const replies = feed.replies.filter((r) => (r.conversation_id === slot || (r.opened === slot && !named.current.has(r.conversation_id ?? ''))) && !turns.turnIds.has(r.line_id));
+  const sentHere = feed.replies.filter((r) => r.conversation_id === slot || (r.opened === slot && !named.current.has(r.conversation_id ?? '')));
+  // A command's note is never a turn: it goes once a line sent after it is, or it would sit below that line.
+  const replies = sentHere.filter((r, i) => !turns.turnIds.has(r.line_id) && !(r.note != null && sentHere.slice(i + 1).some((x) => turns.turnIds.has(x.line_id))));
   // The foreground line's run from its send reply: with 派发任务与定时任务 off there is no /agent/runs to name it.
   const liveTurn = replies.find((r) => r.run_id != null && !r.final && !r.side);
   const turnRun = activeTurn ?? (liveTurn?.run_id != null ? { run_id: liveTurn.run_id, generation: liveTurn.generation } : null);
@@ -156,7 +158,11 @@ export function ChatPage() {
   const failureOf = (turnId: string) => {
     if (errorLog.isPending) return null;
     const f = errorLog.data && storedFailure(errorLog.data.records, turnId);
-    return f ? { reason: f.reason, detail: dev ? f.detail : null, next: nextOf(f.code, dev) ?? null } : { reason: t('turn.failedUnknown'), detail: null, next: null };
+    const turn = history ? undefined : wire.find((w) => w.turn_id === turnId);
+    // Other sources store her cue as user_text, which he never said.
+    const said = turn && (turn.source === 'text' || turn.source === 'voice') ? turn.user_text : undefined;
+    const retry = said ? { retry: () => void resend.current(said) } : {};
+    return f ? { reason: f.reason, detail: dev ? f.detail : null, next: nextOf(f.code, dev) ?? null, ...retry } : { reason: t('turn.failedUnknown'), detail: null, next: null, ...retry };
   };
   const memsOf = (turnId: string | undefined) => ({ mems: (turnId && facts.data?.get(turnId)) || [], learned: turnId ? learnedOf(src, turnId) : [] });
 
@@ -195,6 +201,9 @@ export function ChatPage() {
     push,
     failSend: demo === 'sendfail',
   });
+  // A stored reply's retry keeps the closure of the render it first showed in (sameFailure): it sends with this render's.
+  const resend = useRef(actions.resend);
+  resend.current = actions.resend;
 
   const manage = (c: Conversation) =>
     manageItems(c, topBusy, { restore: () => void actions.restore(c), pin: () => void actions.pin(c), archive: () => void actions.archive(c), rename: () => setRenaming(c.id), remove: () => setDeleting(c) });

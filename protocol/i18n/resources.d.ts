@@ -2946,7 +2946,8 @@ export interface Resources {
         "op_not_allowed": "当前平台暂不支持此操作",
         "scope_revoked": "资料访问授权已撤销",
         "interrupted": "任务已中断",
-        "cancelled": "已取消"
+        "cancelled": "已取消",
+        "feed_lost": "后台服务已重启，本轮回复未完成。可点「重试」再发一次"
       },
       "byStatus": {
         "notSent": "应用未能完成该请求",
