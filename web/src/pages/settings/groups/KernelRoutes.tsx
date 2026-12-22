@@ -46,7 +46,12 @@ export function useKernelModels(keys: readonly string[], stamp: string): KernelM
       round.keys.add(k);
       readKernelModels(...split(k)).then(
         (r) => asked.current === round && setLists((l) => ({ ...l, [k]: r.models })),
-        (e) => asked.current === round && setFailed((f) => ({ ...f, [k]: failure(e).reason })),
+        (e) => {
+          if (asked.current !== round) return;
+          // Read again on the next change of the route kernels.
+          round.keys.delete(k);
+          setFailed((f) => ({ ...f, [k]: failure(e).reason }));
+        },
       );
     }
   }, [wanted, stamp]);
@@ -102,11 +107,30 @@ export function KernelRoutes({ agents, models }: { agents: AcpAgent[]; models: K
             const list = kernel ? (models.lists[kernel] ?? null) : null;
             const purpose = t(`kernelRoutes.purpose.${p}`);
             const follow = <span className={styles.t3}>{t('kernelRoutes.sameAsMain')}</span>;
-            const modelCell = list ? c.select(id.model, modelOptions(list, picked), [], false, t('kernelRoutes.modelOf', { purpose })) : c.text(id.model, t('kernelRoutes.modelOf', { purpose }), t('shared.defaultModel'));
+            const field = c.text(id.model, t('kernelRoutes.modelOf', { purpose }), t('shared.defaultModel'));
+            const why = models.failed[kernel];
+            const modelCell = list ? (
+              c.select(id.model, modelOptions(list, picked), [], false, t('kernelRoutes.modelOf', { purpose }))
+            ) : why ? (
+              <>
+                {field}
+                <div className={styles.t3}>{t('shared.modelsFetchFailed', { error: why })}</div>
+              </>
+            ) : (
+              field
+            );
+            // A model or effort kept from another kernel would be sent to this one; the saved kernel gets its saved ones back.
+            const pickKernel = (k: string) => {
+              if (k === kernel) return;
+              const back = k === String(model.vals[id.kernel] ?? '');
+              model.set(id.kernel, k);
+              model.set(id.model, back ? (model.vals[id.model] ?? '') : '');
+              model.set(id.effort, back ? (model.vals[id.effort] ?? '') : '');
+            };
             return (
               <TableRow key={p} id={p}>
                 <TableCell>{purpose}</TableCell>
-                <TableCell>{c.select(id.kernel, optionsFor(kernel), [], false, t('kernelRoutes.kernelOf', { purpose }))}</TableCell>
+                <TableCell>{c.select(id.kernel, optionsFor(kernel), [], false, t('kernelRoutes.kernelOf', { purpose }), pickKernel)}</TableCell>
                 <TableCell>{kernel ? modelCell : follow}</TableCell>
                 <TableCell>
                   {kernel ? (

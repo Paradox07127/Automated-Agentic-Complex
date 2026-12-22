@@ -81,8 +81,8 @@ const RUNS: Partial<Record<VoiceInterface, { builtin: string; service: string }>
   breeze: { builtin: 'breeze_cpp', service: 'breeze_api' },
   gsv: { builtin: 'gsv_cpp', service: 'gsv_api' },
 };
-/** The service a provider in RUNS runs on. */
-const SERVICE_OF: Readonly<Record<string, VoiceService>> = { breeze_api: 'tts_breeze', gsv_api: 'tts_api' };
+/** The service a provider that is not built in runs on. */
+const SERVICE_OF: Readonly<Record<string, VoiceService>> = { breeze_api: 'tts_breeze', gsv_api: 'tts_api', openai_speech: 'tts_openai', gsv_remote: 'tts' };
 /** Built-in GPT-SoVITS' graphics memory while it speaks on Windows (plan §3.6); not measured on macOS yet. */
 const GSV_SPEAKING_GIB = 2.7;
 
@@ -357,11 +357,16 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
     : !diag.voice ? ['idle', t('shared.unread')]
     : breeze && diag.voice.reason === 'breeze_model_absent' ? ['waiting', t('breeze.noModel')]
     : voiceLamp(diag.voice, null);
-  // breeze_api or gsv_api on a service not saved yet is part of that service's draft, so 撤销 or a refused 应用 keeps the engine that works.
+  // A provider on a service not saved yet is part of that service's draft, so 撤销 or a refused 应用 keeps the engine that works.
+  // Leaving it drops the draft of every other unsaved service, whose fields are no longer shown.
   const setProvider = (v: string) => {
     const own = SERVICE_OF[v];
     const drafted = own !== undefined && records[own].mode === 'off';
-    model.setDraft(({ voiceProvider: _old, ...rest }) => (drafted && v !== model.vals.voiceProvider ? { ...rest, voiceProvider: v } : rest));
+    const left = new Set(Object.values(SERVICE_OF).filter((s) => s !== own && records[s].mode === 'off').map(serviceRow));
+    model.setDraft(({ voiceProvider: _old, ...rest }) => {
+      const kept = Object.fromEntries(Object.entries(rest).filter(([row]) => !left.has(row)));
+      return drafted && v !== model.vals.voiceProvider ? { ...kept, voiceProvider: v } : kept;
+    });
     if (!drafted) model.set('voiceProvider', v);
   };
   const pick = (i: VoiceInterface) => {

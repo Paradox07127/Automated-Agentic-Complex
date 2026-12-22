@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { type QueryClient, useQueryClient } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -14,6 +15,7 @@ import { PiSections } from '../../src/pages/settings/groups/Model';
 import type { ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
+import { PLUGIN_TABLE_KEY } from '../../src/shell/pluginTable';
 import { isDisabled } from './dom';
 import { pluginsOn, pluginsReset } from './plugins';
 import { openSteps, SettingsHost } from './settingsHarness';
@@ -83,6 +85,16 @@ describe('实时桌面协作', () => {
     expect(isDisabled(button('测试连接'))).toBe(false);
     expect(isDisabled(button('开始协作'))).toBe(false);
     expect(document.body.textContent).not.toContain('mock-credential');
+  });
+
+  it('reads the feature cards again once a key is saved, so 实时屏幕 no longer says its key is missing', async () => {
+    let client: QueryClient | undefined;
+    const Grab = () => ((client = useQueryClient()), null);
+    render(<Harness d={d}><Grab /><LiveScreen /></Harness>);
+    const table = [...PLUGIN_TABLE_KEY, 'switches'];
+    client!.setQueryData(table, []);
+    await save('test-live-key');
+    expect(client!.getQueryState(table)?.isInvalidated).toBe(true);
   });
 
   it('keeps the independent key editor even when the chat endpoint is custom and has a key', async () => {

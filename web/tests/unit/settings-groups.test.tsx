@@ -417,6 +417,35 @@ describe('settings › 角色内核 › ACP', () => {
     expect(screen.getByTestId('toast').textContent).toBe('安装 Gemini CLI 失败：本机未安装 npm 或 uv');
   });
 
+  it('says a failed 重新检测 over the last list, and that an install is under way until it ends', async () => {
+    let installed: (r: { status: number; body: unknown }) => void = () => {};
+    window.agenticComplex = createFakeBridge({
+      surface: 'main',
+      still: true,
+      routes: [
+        { method: 'GET', path: '/character/acp/agents', handler: ({ query }) => (query.get('refresh') ? { status: 503, body: { error: 'runtime_unavailable' } } : { status: 200, body: AGENTS }) },
+        { method: 'POST', path: '/character/acp/install', handler: () => new Promise((r) => (installed = r)) },
+      ],
+    });
+    render(
+      <Harness runtime={acp({ acp_agent: 'claude-acp' })}>
+        <KernelGroup />
+      </Harness>,
+    );
+    openSteps();
+    const grid = await screen.findByRole('grid', { name: 'ACP 智能体' });
+    const slab = grid.closest('[data-row="acpAgent"]') as HTMLElement;
+    await act(async () => fireEvent.click(within(slab).getByRole('button', { name: '重新检测' })));
+    expect(slab.textContent).toMatch(/未能重新检测：.+。下面是上次的结果，可稍后重试/);
+    expect(screen.getByRole('grid', { name: 'ACP 智能体' })).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '更多（需下载）' })));
+    const [gemini] = within(screen.getByRole('grid', { name: '更多（需下载）' })).getAllByRole('row').slice(1);
+    await act(async () => fireEvent.click(within(gemini!).getByRole('button', { name: '安装' })));
+    expect(screen.getByTestId('toast').textContent).toBe('正在安装 Gemini CLI，可能需要几分钟，完成后会提示');
+    await act(async () => installed({ status: 200, body: { ok: true, agent_id: 'gemini', command: ['npm'], exit: 0, output_tail: '' } }));
+    expect(screen.getByTestId('toast').textContent).toBe('已安装 Gemini CLI');
+  });
+
   it('signs a signed-out ACP agent in from the app with its own method, without a terminal', async () => {
     const started: unknown[] = [];
     window.agenticComplex = createFakeBridge({

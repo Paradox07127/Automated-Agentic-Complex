@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { AgentdCallError } from '../../../bridge/agentd';
+import { bridgeFailure, codeText } from '../../../domain/errorText';
 import i18next from '../../../i18n';
 import { clearAttention, failure, forgetRecent, type Range } from '../api';
 import { useControls } from '../controls';
@@ -50,10 +51,13 @@ const RESET_GROUPS = ['speak', 'keys', 'privacy', 'plugins', 'display'];
 
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
 
+/** A rejected bridge op's reason in words; its detail is the shell's raw error, so it is not shown. */
+const reasonOf = (e: unknown) => codeText(bridgeFailure(e).code) ?? i18next.t('settingsGroups:shared.unknownReason');
+
 /** 屏幕感知's records: forget the last span of observations, or clear the whole activity record (each confirmed on the white card; through agentd). */
 export function ForgetRows() {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro: groupRo, agentdOff } = useSettings();
+  const { model, ro: groupRo, agentdOff, reload } = useSettings();
   const ro = groupRo || agentdOff;
   /** `run` resolves to the success line; a failure toasts its reason instead. */
   const ask = (spec: Omit<ConfirmSpec, 'onConfirm'>, run: () => Promise<string>, failed: (error: string) => string) =>
@@ -61,7 +65,11 @@ export function ForgetRows() {
       ...spec,
       onConfirm: () =>
         run().then(
-          (done) => model.notify({ message: done, severity: 'success' }),
+          (done) => {
+            // agentd sends no feed reset for these deletes, so cached overview and palette reads would still show them.
+            reload('purged');
+            model.notify({ message: done, severity: 'success' });
+          },
           (e) => model.notify({ message: failed(e instanceof AgentdCallError && e.code === 'delete_incomplete' ? t('data.incomplete') : failure(e).text), severity: 'danger', persistent: true }),
         ),
     });
@@ -107,7 +115,7 @@ export function DataSections() {
       onConfirm: () =>
         bridge.settings.wipeLocalData().then(
           () => model.notify({ message: t('data.wipe.done'), severity: 'success' }),
-          () => model.notify({ message: t('data.wipe.failed'), severity: 'danger', persistent: true }),
+          (e) => model.notify({ message: t('data.wipe.failed', { reason: reasonOf(e) }), severity: 'danger', persistent: true }),
         ),
     });
 
@@ -125,7 +133,10 @@ export function DataSections() {
               onClick={() =>
                 void bridge.app.action('open_data_folder').then(
                   () => model.notify({ message: t('data.folderOpened') }),
-                  () => model.notify({ message: t('data.folderUnsupported'), severity: 'warning' }),
+                  (e) =>
+                    bridgeFailure(e).code === 'not_implemented'
+                      ? model.notify({ message: t('data.folderUnsupported'), severity: 'warning' })
+                      : model.notify({ message: t('data.folderFailed', { reason: reasonOf(e) }), severity: 'danger', persistent: true }),
                 )
               }
             >

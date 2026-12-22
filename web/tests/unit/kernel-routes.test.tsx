@@ -122,6 +122,43 @@ describe('settings › 角色内核 › 按用途指定', () => {
     }, undefined);
   });
 
+  it('clears a purpose’s model and effort when its kernel changes, and puts the saved ones back on its saved kernel', async () => {
+    const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    const chat = { backend: 'codex' as const, acp_agent: null, model: 'fast-model', effort: 'high' as const };
+    render(
+      <Harness view={runtime({ chat: { ...chat, follows_main: false, ready: true, error: null } })}>
+        <KernelGroup />
+        <ApplyBar />
+      </Harness>,
+    );
+    openSteps();
+    await act(async () => {});
+    await pick('对话的内核', 'Claude Code');
+    expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('');
+    await pick('对话的内核', 'Codex');
+    expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('fast-model');
+    expect(screen.getByRole('button', { name: '对话的强度' }).textContent).toBe('高');
+    expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
+    await pick('对话的内核', 'Claude Code');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用' })));
+    expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { routes: { chat: { backend: 'claude', acp_agent: null, model: null, effort: null } } }, undefined);
+  });
+
+  it('says why a purpose’s kernel lists no models, and reads them again when a route kernel changes', async () => {
+    render(
+      <Harness view={runtime({ judge: { backend: 'claude', acp_agent: null, model: null, effort: null, follows_main: false, ready: true, error: null } })}>
+        <KernelGroup />
+      </Harness>,
+    );
+    openSteps();
+    await act(async () => {});
+    const cell = screen.getByRole('textbox', { name: '主动判断的模型' }).closest('[role="gridcell"], td') as HTMLElement;
+    expect(cell.textContent).toMatch(/未能获取模型列表：.+/);
+    lists = MODELS;
+    await pick('记忆与日志的内核', 'Goose');
+    expect(await openOptions('主动判断的模型')).toEqual(['内核默认', 'Opus']);
+  });
+
   it('drops a route set back to 跟随主内核', () => {
     const view = runtime({ chat: { backend: 'claude', acp_agent: null, model: 'sonnet', effort: 'low', follows_main: false, ready: true, error: null } });
     expect(runtimeBody(view.wire, { route_chat: '' })).toEqual({ routes: {} });

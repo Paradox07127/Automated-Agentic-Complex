@@ -65,7 +65,8 @@ export function useControls() {
       unread(id) ? unreadMark(label) : (
         <GameSeg label={label} value={String(v(id) ?? '')} options={opts(id, given)} width={compact ? undefined : segWidth(opts(id, given), width)} disabled={lock(id) || dis} onChange={(x) => model.set(id, x)} />
       ),
-    select: (id: string, given?: Opt[], risky: string[] = [], dis?: boolean, label = labelOf(id)) => unread(id) ? unreadMark(label) : (
+    /** `set` in place of writing the row alone. */
+    select: (id: string, given?: Opt[], risky: string[] = [], dis?: boolean, label = labelOf(id), set?: (v: string) => void) => unread(id) ? unreadMark(label) : (
       <Select
         label={label}
         width={compact ? undefined : DROP_W}
@@ -73,7 +74,7 @@ export function useControls() {
         options={opts(id, given).map((o) => ({ value: o.value, label: o.label, risky: risky.includes(o.value) }))}
         open={demo === 'dropdown-open' && (item ?? 'replyLang') === id}
         disabled={lock(id) || dis}
-        onChange={(x) => model.set(id, x)}
+        onChange={set ?? ((x) => model.set(id, x))}
       />
     ),
     /** Free text written on blur or Enter (model ids, URLs). */

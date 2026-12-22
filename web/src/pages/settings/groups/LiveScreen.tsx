@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { AgentdCallError } from '../../../bridge/agentd';
+import { PLUGIN_TABLE_KEY } from '../../../shell/pluginTable';
 import { usePlugins } from '../../../shell/plugins';
 import { GameSeg } from '../../../ui/game';
 import { Btn, SRow } from '../../../ui';
@@ -84,7 +85,7 @@ export function LiveScreen() {
       setTested(false);
       await client.cancelQueries({ queryKey: keyQuery });
       client.setQueryData(keyQuery, status);
-      void client.invalidateQueries({ queryKey: ['plugins', 'state'] });
+      void client.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
     } finally {
       setWriting(false);
     }

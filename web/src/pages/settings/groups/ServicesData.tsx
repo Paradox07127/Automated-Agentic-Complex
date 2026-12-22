@@ -52,6 +52,8 @@ export function useServices() {
     setBusy(true);
     const name = SERVICE_NAME[id];
     const failed = t(`servicesData.failed.${act}`, { name });
+    // A start can take longer than ten seconds; the line stays until the result replaces it.
+    model.notify({ message: t(`servicesData.pending.${act}`, { name }), persistent: true });
     try {
       const r = await getBridge().services[act](id);
       const reason = r.ok ? null : ACT_REASON[r.error];

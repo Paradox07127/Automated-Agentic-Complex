@@ -272,6 +272,30 @@ describe('settings › 服务 cards', () => {
     await waitFor(() => expect(breezeModel()).toContain('标准 │ Q8_0'));
   });
 
+  it('drops the Breeze 服务 draft that 地址 started when 应用内置 is picked again before 应用', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_cpp' } };
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    draw({ ...ALL_OFF, tts_breeze: { ...OFF, url: 'http://127.0.0.1:8090' } }, NONE);
+    await pickVoice('地址', 'Breeze');
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('未应用 2 项');
+    await pickVoice('应用内置', 'Breeze');
+    expect(pickedVoice('Breeze')).toBe('应用内置');
+    expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('holds OpenAI 兼容接口 picked on a service that has no 接法 as a draft, as Breeze and the GPT-SoVITS 接口 are', async () => {
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    draw(ALL_OFF, NONE);
+    const grid = () => within(card(VOICE)).getByRole('grid', { name: '语音合成接口' });
+    await click(within(grid()).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('未应用 1 项');
+    await click(within(grid()).getByRole('radio', { name: SYNC }));
+    expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('saves the Breeze 服务\'s token for that service, and lights it as Breeze 服务未填写地址 when agentd says so', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_api' } };
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, provider: 'breeze-api', reason: 'not_configured:breeze_api' } } } as WireDiagSlice;
@@ -454,5 +478,22 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(toast()).toBe('未能启动动作生成服务：所需功能已关闭，请在「功能」中开启');
     await click(within(tts).getByRole('button', { name: `${SYNC}日志` }));
     expect(goPage).toHaveBeenCalledWith({ page: 'diag', tab: 'logs', src: 'services' });
+  });
+
+  it('says a start is under way until it ends', async () => {
+    await bridge().services.save('motion', { mode: 'local', url: 'http://127.0.0.1:7860', ssh_host: '', start_script: '', command: ['run'], cwd: '' });
+    const runtime = bridge().app.runtime.bind(bridge().app);
+    vi.spyOn(bridge().app, 'runtime').mockImplementation(async () => {
+      const r = await runtime();
+      return { ...r, services: { ...r.services, motion: { mode: 'local', state: { kind: 'stopped' }, pid: null, detail: null, reachable: null } } };
+    });
+    let started: (r: { ok: true; line: null }) => void = () => {};
+    vi.spyOn(bridge().services, 'start').mockImplementation(() => new Promise((r) => (started = r)));
+    await mount();
+    const motion = await vi.waitFor(() => within(head('动作生成服务')).getByRole('button', { name: '启动动作生成服务' }));
+    await click(motion);
+    expect(toast()).toBe('正在启动动作生成服务，请稍候');
+    await act(async () => started({ ok: true, line: null }));
+    expect(toast()).toBe('已启动动作生成服务');
   });
 });

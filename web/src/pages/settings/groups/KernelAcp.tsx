@@ -72,6 +72,7 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
   const acpSel = `${String(model.value('acpLauncher'))}:${String(model.value('acpAgent'))}`;
   const installAcp = (a: AcpAgent) => {
     setInstalling(a.id);
+    model.notify({ message: t('kernelAcp.installStarted', { name: a.name }), persistent: true });
     const fail = (why: string) => model.notify({ message: t('kernelAcp.installFailed', { name: a.name, error: why }), severity: 'danger', persistent: true });
     const exitWhy = (r: AcpInstall) => [r.exit == null ? t('common:status.timedOut') : t('kernelAcp.exitCode', { code: r.exit }), r.output_tail.trim().split('\n').pop()].filter(Boolean).join(' │ ');
     return installAcpAgent(a.id)
@@ -157,6 +158,7 @@ export function AcpAgentSlab({ acp, onSwitch }: { acp: AcpState; onSwitch: (id: 
         <p className={styles.note}>{t('kernelAcp.none')}</p>
       ) : (
         <>
+          {acp.error && <p className={styles.note}>{t('kernelAcp.recheckFailed', { error: acp.error })}</p>}
           {installed.length > 0 && acpTable(t('kernelAcp.tableLabel'), installed)}
           {more.length > 0 && <Fold label={t('kernelAcp.more')}>{acpTable(t('kernelAcp.more'), more)}</Fold>}
         </>

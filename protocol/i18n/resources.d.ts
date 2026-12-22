@@ -9065,7 +9065,7 @@ export interface Resources {
         "note": "设置项与 API Key 将予保留。",
         "confirm": "删除全部",
         "done": "已删除所有本地数据",
-        "failed": "未能删除所有本地数据"
+        "failed": "未能删除所有本地数据：{{reason}}。请关闭其他占用本应用数据的程序后重试；反复失败时在「关于」复制诊断信息"
       },
       "range": {
         "15m": "15 分钟",
@@ -9092,6 +9092,7 @@ export interface Resources {
       "datadirDesc": "设置、日志与角色文件的本地存储位置",
       "folderOpened": "已打开数据文件夹",
       "folderUnsupported": "当前环境暂不支持打开数据文件夹",
+      "folderFailed": "未能打开数据文件夹：{{reason}}。请稍后重试；反复失败时在「关于」复制诊断信息",
       "cleanup": "数据清理",
       "deletedRecent_other": "已删除最近 {{span}} 的屏幕观察记录（共 {{count}} 条）",
       "deleteFailed": "未能删除：{{error}}",
@@ -9303,10 +9304,12 @@ export interface Resources {
       "downloadRun": "下载并运行",
       "install": "安装",
       "installing": "正在安装",
+      "installStarted": "正在安装 {{name}}，可能需要几分钟，完成后会提示",
       "notProbed": "未检测",
       "needLogin": "需登录：{{methods}}",
       "probeFailed": "检测失败",
       "readFailed": "无法读取 ACP 智能体列表：{{error}}",
+      "recheckFailed": "未能重新检测：{{error}}。下面是上次的结果，可稍后重试",
       "reading": "正在读取 ACP 智能体列表…",
       "none": "本机未检测到 ACP 智能体，且未安装 npx 或 uvx",
       "tableLabel": "ACP 智能体",
@@ -9717,6 +9720,11 @@ export interface Resources {
         "start": "未能启动{{name}}",
         "stop": "未能停止{{name}}",
         "restart": "未能重启{{name}}"
+      },
+      "pending": {
+        "start": "正在启动{{name}}，请稍候",
+        "stop": "正在停止{{name}}，请稍候",
+        "restart": "正在重启{{name}}，请稍候"
       },
       "reason": {
         "not_supervised": "该连接方式不由应用负责启停",

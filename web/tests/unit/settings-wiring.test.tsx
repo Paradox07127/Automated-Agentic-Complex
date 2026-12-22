@@ -192,6 +192,25 @@ describe('native app actions', () => {
     expect(wipe).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId('toast').textContent).toBe('已删除所有本地数据');
   });
+
+  it('says why deleting all local data failed and what to do next', async () => {
+    vi.spyOn(window.agenticComplex!.settings, 'wipeLocalData').mockRejectedValue({ code: 'offline', detail: 'agentd is unreachable' });
+    render(<Harness d={d}><DataSections /><ActGroup /></Harness>);
+    await click(screen.getByRole('button', { name: '删除全部' }));
+    await click(within(screen.getByRole('dialog', { name: '确认删除所有本地数据？' })).getByRole('button', { name: '删除全部' }));
+    expect(screen.getByTestId('toast').textContent).toBe('未能删除所有本地数据：后台服务未运行。请关闭其他占用本应用数据的程序后重试；反复失败时在「关于」复制诊断信息');
+  });
+
+  it('tells a data folder that failed to open from one this app cannot open', async () => {
+    const action = vi.spyOn(window.agenticComplex!.app, 'action').mockRejectedValue({ code: 'failed', detail: 'Failed to open path' });
+    render(<Harness d={d}><DataSections /><ActGroup /></Harness>);
+    const open = within(document.querySelector('[data-row="datadir"]') as HTMLElement).getByRole('button', { name: '打开' });
+    await click(open);
+    expect(screen.getByTestId('toast').textContent).toBe('未能打开数据文件夹：未知原因。请稍后重试；反复失败时在「关于」复制诊断信息');
+    action.mockRejectedValue({ code: 'not_implemented', detail: 'open_data_folder' });
+    await click(open);
+    expect(screen.getByTestId('toast').textContent).toBe('当前环境暂不支持打开数据文件夹');
+  });
 });
 
 describe('hot keys', () => {
@@ -387,12 +406,14 @@ describe('隐私 and 数据 through agentd', () => {
     expect(screen.getByText('当前列表为空，不会读取任何应用或网站')).toBeTruthy();
   });
 
-  it('deletes recent records and the activity log, and says how many', async () => {
-    render(<Harness d={d}><DataSections /><ActGroup /></Harness>);
+  it('deletes recent records and the activity log, says how many, and drops the cached reads of them', async () => {
+    const reload = vi.fn();
+    render(<Harness d={d} reload={reload}><DataSections /><ActGroup /></Harness>);
     await click(screen.getByRole('button', { name: '1 小时' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
     expect(request).toHaveBeenCalledWith('DELETE', '/observation?range=1h', undefined, undefined);
     expect(screen.getByTestId('toast').textContent).toBe('已删除最近 1 小时 的屏幕观察记录（共 28 条）');
+    expect(reload.mock.calls).toEqual([['purged']]);
     expect(document.querySelector('[data-row="delact"]')?.textContent).toContain('Trace 事件');
     await click(screen.getByRole('button', { name: '清空' }));
     const ask = screen.getByRole('dialog');
@@ -400,6 +421,7 @@ describe('隐私 and 数据 through agentd', () => {
     await click(within(ask).getByRole('button', { name: '清空' }));
     expect(request).toHaveBeenCalledWith('DELETE', '/attention', undefined, undefined);
     expect(screen.getByTestId('toast').textContent).toBe('已清空活动记录 1180 条、Trace 事件 96 条');
+    expect(reload.mock.calls).toEqual([['purged'], ['purged']]);
   });
 });
 

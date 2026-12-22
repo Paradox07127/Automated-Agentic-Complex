@@ -330,7 +330,7 @@
       "note": "Settings and API Keys are kept.",
       "confirm": "Delete All",
       "done": "All local data deleted",
-      "failed": "Couldn’t delete all local data"
+      "failed": "Couldn’t delete all local data: {{reason}}. Close anything else using the app’s data and try again; if it keeps failing, copy the diagnostic info in About"
     },
     "range": {
       "15m": "15 min",
@@ -359,6 +359,7 @@
     "datadirDesc": "Where settings, logs and character files are stored on this computer",
     "folderOpened": "Opened the data folder",
     "folderUnsupported": "Opening the data folder isn’t supported here",
+    "folderFailed": "Couldn’t open the data folder: {{reason}}. Try again later; if it keeps failing, copy the diagnostic info in About",
     "cleanup": "Data Cleanup",
     "deletedRecent_one": "Deleted screen observations from the last {{span}} ({{count}} record)",
     "deletedRecent_other": "Deleted screen observations from the last {{span}} ({{count}} records)",
@@ -571,10 +572,12 @@
     "downloadRun": "Download and Run",
     "install": "Install",
     "installing": "Installing",
+    "installStarted": "Installing {{name}}. This can take a few minutes; you’ll be told when it’s done",
     "notProbed": "Not checked",
     "needLogin": "Sign-in needed: {{methods}}",
     "probeFailed": "Check failed",
     "readFailed": "Couldn’t read the ACP agent list: {{error}}",
+    "recheckFailed": "Couldn’t check again: {{error}}. Showing the last results; try again later",
     "reading": "Reading the ACP agent list…",
     "none": "No ACP agents found on this computer, and neither npx nor uvx is installed",
     "tableLabel": "ACP Agents",
@@ -986,6 +989,11 @@
       "start": "Couldn’t start {{name}}",
       "stop": "Couldn’t stop {{name}}",
       "restart": "Couldn’t restart {{name}}"
+    },
+    "pending": {
+      "start": "Starting {{name}}, please wait",
+      "stop": "Stopping {{name}}, please wait",
+      "restart": "Restarting {{name}}, please wait"
     },
     "reason": {
       "not_supervised": "the app doesn’t start or stop this connection type",
