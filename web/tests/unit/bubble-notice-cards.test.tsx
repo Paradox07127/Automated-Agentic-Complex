@@ -127,4 +127,13 @@ describe('the notice strip draws native voice and loading cards', () => {
     fireEvent.click(within(card).getByRole('button', { name: '稍后再说' }));
     expect(collapse).toHaveBeenCalledWith('voice-hint');
   });
+
+  it('a recognition model download the shell did not take says so on the card', async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.stack, 'decide').mockRejectedValue(new Error('card changed'));
+    await b.cards([voice({ phase: 'download_failed', title: '语音识别模型下载失败', text: '网络下载失败' })]);
+    const card = screen.getByRole('status', { name: '语音：语音识别模型下载失败' });
+    await flush(async () => fireEvent.click(within(card).getByRole('button', { name: '重试' })));
+    expect(within(card.closest<HTMLElement>('[data-strip]')!).getByRole('alert').textContent).toMatch(/^未能送达：/);
+  });
 });

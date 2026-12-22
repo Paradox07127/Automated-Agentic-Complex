@@ -355,6 +355,48 @@ describe('the bubble’s thought and acts', () => {
     await b.presence(presenceOf());
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '有帮助' })));
     expect(screen.getByRole('button', { name: '有帮助' }).hasAttribute('disabled')).toBe(false);
+    screen.getByText(/^反馈没有发出去（.+），可以再点一次。$/);
+  });
+
+  it('a second vote before agentd answers the first is not sent, and the first stays pressed', async () => {
+    const b = mountBubble();
+    let answer: (r: AgentdResponse<unknown>) => void = () => {};
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockImplementation(() => new Promise((r) => (answer = r)));
+    await b.presence(presenceOf());
+    fireEvent.click(screen.getByRole('button', { name: '有帮助' }));
+    fireEvent.click(screen.getByRole('button', { name: '减少此类提示' }));
+    await flush(async () => answer({ status: 200, body: {} }));
+    expect(request.mock.calls.filter(([, path]) => path === '/feedback')).toEqual([['POST', '/feedback', { line_id: 't1', value: 'useful' }]]);
+    screen.getByRole('button', { name: '有帮助（已发送）' });
+  });
+
+  it('while she is hidden, a 停止 or a vote that failed says so under the subtitle bar', async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (_method, path) =>
+      path === '/turn/cancel' || path === '/feedback' ? { status: 0, body: null, error: { code: 'offline' } }
+        : { status: 200, body: path === '/stack?watched=1' ? { cards: [], history: [], pending_count: 0, notes: [], now: 0 } : {} });
+    b.dock();
+    await b.accepted('u1');
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(screen.getByRole('alert').textContent).toMatch(/^未能停止：/);
+    await b.line('u1', '', true);
+    await b.line('d-2', '要不要我帮你把报错整理一下？', true, { code: 'long_dwell', kind: 'comment', text: '你在这个窗口停了 12 分钟', dwell_min: 12 });
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '有帮助' })));
+    screen.getByText(/^反馈没有发出去（/);
+  });
+
+  it('while she is hidden, her finished line in the subtitle bar still runs out when a due reminder comes', async () => {
+    vi.useFakeTimers();
+    const LINE = '我先去看看日志。';
+    const b = mountBubble();
+    vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (_method, path) =>
+      ({ status: 200, body: path === '/stack?watched=1' ? { cards: [], history: [], pending_count: 0, notes: [], now: 0 } : {} }));
+    b.dock();
+    await b.line('c1', LINE, true);
+    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } }]);
+    expect(document.querySelector('[data-subtitle]')?.textContent).toContain(LINE);
+    await flush(async () => vi.advanceTimersByTime(lingerMs(LINE) + 100));
+    expect(document.querySelector('[data-subtitle]')).toBeNull();
   });
 
   it('while she is hidden an accepted turn shows 在想 in the subtitle bar, then her line there', async () => {
@@ -495,6 +537,15 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     expect(said('再说一句。')).toBeNull();
     expect(request).not.toHaveBeenCalled();
   });
+
+  it('停止 that agentd did not take says it could not stop', async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 0, body: null, error: { code: 'offline' } });
+    await b.presence(presenceOf({ thought: null }));
+    await b.accepted('u1');
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(screen.getByRole('alert').textContent).toMatch(/^未能停止：/);
+  });
 });
 
 /** The bodies the bubble posted to agentd's `/desktop/inbox/unread`, one call each, read from a pass-through spy. */
@@ -526,6 +577,23 @@ describe('her own line or thought put away unseen goes unread for the status chi
     await b.line('d-2', ASK, true, OWN);
     await run(lingerMs(ASK) + 100);
     expect(unread.mock.calls).toHaveLength(2);
+  });
+
+  it('her own line held back by an approval the user worked on goes unread once it shows and runs out', async () => {
+    vi.useFakeTimers();
+    const approval = bubbleCards('confirm')!.cards[0]!;
+    const b = mountBubble();
+    const unread = unreadCalls(vi.spyOn(b.bridge.agentd, 'request'));
+    await b.presence(presenceOf({ thought: null }));
+    await b.line('d-pro', ASK, true, OWN);
+    await b.cards([approval]);
+    const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
+    fireEvent.mouseEnter(card);
+    fireEvent.mouseLeave(card);
+    await b.cards([]);
+    screen.getByText(ASK);
+    await run(lingerMs(ASK) + 100);
+    expect(unread.mock.calls).toEqual([[{ kind: 'line', id: 'd-pro', text: ASK }]]);
   });
 });
 

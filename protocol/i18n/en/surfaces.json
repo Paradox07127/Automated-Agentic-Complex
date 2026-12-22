@@ -26,7 +26,7 @@
     "talkMeta": "{{time}} │ {{count}} lines",
     "expandPast": "Show full text: {{text}}",
     "reply": "Reply",
-    "feedbackFailed": "Couldn't send feedback. Please try again.",
+    "feedbackFailed": "Feedback wasn't sent ({{reason}}). You can click it again.",
     "vote": {
       "useful": "Helpful",
       "less": "Show fewer like this",

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
+import { getBridge, type AgentdResponse, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
 import { post } from '../../bridge/agentd';
 import { collapseCard } from '../../bridge/stackCards';
 import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import { failureText } from '../../domain/errorText';
 import { formatAgo } from '../../domain/time';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -80,6 +81,8 @@ const LONG_W = 560;
 const TALK_ROW_MS = 1500;
 const MAX_TALK_MS = 20_000;
 
+/** Why a request agentd or the bridge answered without success did not go through, in words. */
+const refusal = (res: AgentdResponse<unknown>) => failureText({ status: res.status, code: res.error?.code, detail: res.error?.detail }).text;
 const collapseFailed = (e: unknown) => console.error('bubble: card not put away', e);
 const dismissFailed = (e: unknown) => console.error('bubble: dismissed feedback failed', e);
 
@@ -136,7 +139,7 @@ export function BubbleRoot() {
   // Her own lines and thoughts the user hovered or voted on while they showed, and those already gone unread: not again.
   const seen = useRef(new Set<string>());
   const reported = useRef(new Set<string>());
-  const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackError, setFeedbackError] = useState<{ id: string; reason: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   useEffect(() => {
     if (!actionError) return;
@@ -154,14 +157,15 @@ export function BubbleRoot() {
   // 对话气泡 off: her lines and thoughts draw nothing here, and her own go unread once finished.
   const quiet = state?.showBubble === false;
   const all = cards.all;
-  // A decision that did not go out (a declined native confirm, busy, offline) shows on the approval card for NOTICE_MS.
-  const [decideNote, setDecideNote] = useState<{ text: string } | null>(null);
+  // A decision that did not go out (a declined native confirm, busy, offline) shows on the approval card, else under the
+  // card that asked, for NOTICE_MS.
+  const [decideNote, setDecideNote] = useState<{ text: string; danger: boolean } | null>(null);
   useEffect(() => {
     if (!decideNote) return;
     const t = setTimeout(() => setDecideNote(null), NOTICE_MS);
     return () => clearTimeout(t);
   }, [decideNote]);
-  const { act } = useStackActions({ toast: (t) => setDecideNote(t && { text: t.text }) }, (id) => all.find((c) => c.id === id));
+  const { act } = useStackActions({ toast: (t) => setDecideNote(t && { text: t.text, danger: t.tone === 'danger' }) }, (id) => all.find((c) => c.id === id));
 
   // 去处理 from the status mark unfolds the approval ✕ put away, until the next one is folded.
   const [unfolded, setUnfolded] = useState(0);
@@ -186,9 +190,12 @@ export function BubbleRoot() {
     if (!turn && !speaking) return null;
     return () => {
       if (turn) {
-        void bridge.agentd.request('POST', '/turn/cancel', { reason: 'client_cancel', line_id: b.id }).catch((e: unknown) => {
-          setActionError(t('bubble.stopFailed', { reason: why(e) }));
-        });
+        void bridge.agentd.request('POST', '/turn/cancel', { reason: 'client_cancel', line_id: b.id }).then(
+          (res) => {
+            if (res.status < 200 || res.status >= 300) setActionError(t('bubble.stopFailed', { reason: refusal(res) }));
+          },
+          (e: unknown) => setActionError(t('bubble.stopFailed', { reason: why(e) })),
+        );
       }
       if (speaking) {
         void bridge.avatar.stopSpeech().catch((e: unknown) => {
@@ -203,10 +210,15 @@ export function BubbleRoot() {
     send: (value) => {
       seen.current.add(id);
       setFeedbackError(null);
+      // Pressed at once, so a second vote cannot go out before agentd answers the first.
+      setVoted({ id, value });
+      const failed = (reason: string) => {
+        setVoted((v) => (v?.id === id && v.value === value ? null : v));
+        setFeedbackError({ id, reason });
+      };
       void feedback(id, value).then((res) => {
-        if (res.status === 200) setVoted({ id, value });
-        else setFeedbackError(id);
-      }, () => setFeedbackError(id));
+        if (res.status !== 200) failed(refusal(res));
+      }, (e: unknown) => failed(why(e)));
     },
   });
   const docked = anchor?.docked && SUBTITLE.includes(anchor.docked) ? anchor.docked : null;
@@ -249,7 +261,10 @@ export function BubbleRoot() {
     [cards.usage && `card:${cards.usage.id}`, 7],
     [hint && `card:${hint.id}`, 7],
   ];
-  const queue = ranked.filter((e): e is [string, number] => typeof e[0] === 'string' && !putAway.has(e[0])).sort((a, b) => a[1] - b[1]);
+  // Docked, only her line draws (in the subtitle bar), so nothing else may take its place and stop its time.
+  const queue = ranked
+    .filter((e): e is [string, number] => typeof e[0] === 'string' && !putAway.has(e[0]) && (!docked || e[0].startsWith('line:')))
+    .sort((a, b) => a[1] - b[1]);
   const showing = useRef<Shown>({ pick: null, waited: new Map() });
   showing.current = pickShown(queue, showing.current.pick, showing.current.waited);
   const { pick } = showing.current;
@@ -284,11 +299,17 @@ export function BubbleRoot() {
   useEffect(() => {
     if (commOpen) for (const r of floatRows.current) hear(r.bar, r.of);
   }, [commOpen, hear]);
-  // While the 通讯窗 is open her lines go into its log.
+  // While the 通讯窗 is open her lines go into its log, one replaced within the same render first; a line in the log goes on
+  // taking its words while the 通讯窗 is closed.
+  const logged = useRef<readonly Bar[]>(before);
+  const inLog = input.log;
   useEffect(() => {
-    if (!commOpen) return;
-    for (const b of [bar, side]) if (b && b.phase !== 'fading') hear(b);
-  }, [commOpen, bar, side, hear]);
+    const replaced = before.filter((b) => !logged.current.includes(b));
+    logged.current = before;
+    for (const b of [...replaced, bar, side]) {
+      if (b && b.phase !== 'fading' && (commOpen || inLog.some((e) => e.kind === 'her' && e.bar.id === b.id))) hear(b);
+    }
+  }, [commOpen, bar, side, before, inLog, hear]);
 
   let kind: BubbleKind = 'speech';
   /** A system event shows in the notice strip, with its kind's colour, icon and word. */
@@ -493,9 +514,11 @@ export function BubbleRoot() {
 
   const said = main != null && !collapsed;
   const ownIds = owns.map((o) => o.id).join('\n');
+  // Hovering a drop card or an approval in its place is not seeing her line.
+  const covered = Boolean(cards.drop || confirm || docked);
   useEffect(() => {
-    if (said && ownIds && hovered && !commOpen) for (const id of ownIds.split('\n')) seen.current.add(id);
-  }, [said, ownIds, hovered, commOpen]);
+    if (said && ownIds && hovered && !commOpen && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
+  }, [said, ownIds, hovered, commOpen, covered]);
   // The reminder is seen only where a body below draws `main`: when neither the 通讯窗, a drop card nor an approval covers it and she is on screen.
   useSeenReceipt(due?.commitment_revisions, !demoCards && due != null && pick === `card:${due.id}` && said && !commOpen && !cards.drop && !confirm && !docked);
   // A thought shown once, then replaced or put away, does not come back.
@@ -507,7 +530,7 @@ export function BubbleRoot() {
     if (showingThought != null) keepShownThought(showingThought);
     if (was != null && was !== showingThought) setGoneThoughts((g) => new Set(g).add(was));
   }, [showingThought]);
-  const extra = notice != null || cards.dropError != null || input.error != null || actionError != null || (replyTo?.id != null && feedbackError === replyTo.id);
+  const extra = notice != null || cards.dropError != null || input.error != null || actionError != null || decideNote != null || (replyTo?.id != null && feedbackError?.id === replyTo.id);
   const tail = docked ? null : tailOf(anchor);
   const acts = replyTo || onClose ? (
     <Acts key={replyTo?.id ?? 'idle'} replyLabel={t('bubble.reply')} onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
@@ -528,7 +551,8 @@ export function BubbleRoot() {
       for (const e of input.log) {
         if (e.kind !== 'her') continue;
         if (e.of === 'thought') setGoneThoughts((s) => new Set(s).add(e.bar.id));
-        else dispatch({ type: 'close', id: e.bar.id });
+        // A line still coming would lose the rest of its words: it goes on over her head.
+        else if (!isLive(e.bar)) dispatch({ type: 'close', id: e.bar.id });
         if (again?.id === e.bar.id) setAgain(null);
       }
     };
@@ -565,9 +589,10 @@ export function BubbleRoot() {
             {notice.text}
           </p>
         )}
-        {replyTo?.id != null && feedbackError === replyTo.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed')}</p>}
+        {replyTo?.id != null && feedbackError?.id === replyTo.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>}
         {cards.dropError && <p className={bubble.err} role="alert">{cards.dropError}</p>}
         {actionError && <p className={bubble.err} role="alert">{actionError}</p>}
+        {decideNote && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
         {input.error && <p className={bubble.err} role="alert">{input.error}</p>}
       </>
     );
@@ -686,6 +711,8 @@ export function BubbleRoot() {
             speaking={playing}
             hovered={subHover.hovered}
           />
+          {actionError && <p className={bubble.err} role="alert">{actionError}</p>}
+          {feedbackError?.id === bar.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>}
         </div>
       )}
       {shown && (

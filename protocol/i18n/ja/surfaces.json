@@ -26,7 +26,7 @@
     "talkMeta": "{{time}} │ {{count}} 件",
     "expandPast": "全文を表示：{{text}}",
     "reply": "返信",
-    "feedbackFailed": "フィードバックを送信できませんでした。再試行してください。",
+    "feedbackFailed": "フィードバックを送信できませんでした（{{reason}}）。もう一度押してください。",
     "vote": {
       "useful": "役に立った",
       "less": "この種の提示を減らす",

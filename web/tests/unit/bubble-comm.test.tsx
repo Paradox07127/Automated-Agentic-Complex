@@ -67,6 +67,14 @@ function mountBubble() {
     open: () => flush(async () => commands.forEach((cb) => cb({ kind: 'open', mode: 'input' }))),
     line: (id: string, text: string, final = false) =>
       event('line', { line_id: id, text_delta: text, final, cancelled: false, error: null, lane: 'character', reason: null }),
+    /** `line` events that arrive within one render. */
+    lines: (list: [id: string, text: string, final: boolean][]) =>
+      flush(async () => {
+        for (const [id, text, final] of list) {
+          const data = JSON.stringify({ line_id: id, text_delta: text, final, cancelled: false, error: null, lane: 'character', reason: null });
+          feed.forEach((cb) => cb({ event: 'line', id, data }));
+        }
+      }),
     accepted: (id: string, extra: Record<string, unknown> = {}) =>
       event('turn_accepted', { line_id: id, conversation_id: null, source: 'text', trace_id: `tr-${id}`, side: false, ...extra }),
   };
@@ -126,5 +134,40 @@ describe('the 通讯窗', () => {
     const mark = await within(comm()!).findByText('截图翻译 · 那一屏');
     expect(mark.compareDocumentPosition(within(comm()!).getByText('第 3 章 初始设置。')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(comm()!).getAllByText(/那一屏/)).toHaveLength(1);
+  });
+
+  it('her answer still coming when the 通讯窗 closes reads whole when it opens again', async () => {
+    const b = mountBubble();
+    await b.open();
+    await b.accepted('l1');
+    await b.line('l1', '第一段，');
+    fireEvent.keyDown(within(comm()!).getByRole('textbox'), { key: 'Escape' });
+    await b.line('l1', '第二段。', true);
+    await b.open();
+    within(comm()!).getByText('第一段，第二段。');
+  });
+
+  it('her answer that ended over her head after the 通讯窗 closed reads whole in it later', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    await b.open();
+    await b.accepted('l1');
+    await b.line('l1', '第一段，');
+    fireEvent.keyDown(within(comm()!).getByRole('textbox'), { key: 'Escape' });
+    await b.line('l1', '第二段。', true);
+    await run(60_000);
+    await run(1_000);
+    expect(document.querySelector('[data-bubble]')).toBeNull();
+    await b.open();
+    within(comm()!).getByText('第一段，第二段。');
+  });
+
+  it('her line that ends in the same render as her next one is whole in the log, above it', async () => {
+    const b = mountBubble();
+    await b.open();
+    await b.line('l1', '前半，');
+    await b.lines([['l1', '后半。', true], ['l2', '新的一句。', false]]);
+    const first = within(comm()!).getByText('前半，后半。');
+    expect(first.compareDocumentPosition(within(comm()!).getByText('新的一句。')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

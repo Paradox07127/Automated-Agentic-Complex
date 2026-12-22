@@ -10195,7 +10195,7 @@ export interface Resources {
       "talkMeta": "{{time}} │ {{count}} 句",
       "expandPast": "展开全文：{{text}}",
       "reply": "回复",
-      "feedbackFailed": "反馈发送失败，请重试",
+      "feedbackFailed": "反馈没有发出去（{{reason}}），可以再点一次。",
       "vote": {
         "useful": "有帮助",
         "less": "减少此类提示",
