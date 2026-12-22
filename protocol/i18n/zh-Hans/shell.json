@@ -18,8 +18,8 @@
     "stopSpeech": {
       "done": "已停止语音输出",
       "fail": "未能停止语音输出：{{reason}}",
-      "notConnected": "角色渲染进程未连接",
-      "notResponding": "角色渲染进程无响应"
+      "notConnected": "角色还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
+      "notResponding": "角色没有回应，请稍后再试；仍不行请在托盘菜单选「重启后台服务与角色」"
     }
   },
   "palette": {
@@ -48,7 +48,7 @@
     "recheck": {
       "label": "重新检测 AI 引擎",
       "words": "kernel runtime recheck 运行时 内核",
-      "noEngine": "重新检测失败：未选择 AI 引擎",
+      "noEngine": "重新检测失败：还没选择 AI 引擎，请先到「设置 › AI 引擎」选一个",
       "notSignedIn": "已重新检测：{{name}} 未登录",
       "notReady": "已重新检测：{{name}} 尚未就绪",
       "notReadyWhy": "已重新检测：{{name}} 尚未就绪 │ {{why}}",
@@ -77,6 +77,8 @@
       "wordsOff": "off disable 关闭 停用 禁用",
       "turnedOn": "已开启「{{name}}」，重启后台服务后生效",
       "turnedOff": "已关闭「{{name}}」，重启后台服务后生效",
+      "turnedOnAuto": "已开启「{{name}}」，后台服务将自动重启后生效",
+      "turnedOffAuto": "已关闭「{{name}}」，后台服务将自动重启后生效",
       "fail": "「{{name}}」没有保存：{{reason}}。可以到功能页手动开关",
       "goCard": "去功能页"
     },

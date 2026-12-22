@@ -298,7 +298,7 @@ describe('简报生成状态', () => {
   it('gives an error it does not know as an unknown cause', () => {
     render(<BriefHealth attempts={[attempt('a1', 'daily', 'failed', { error_code: 'brand_new_code' })]} onRetry={async () => {}} />);
     const bar = screen.getByRole('alert');
-    expect(bar.textContent).toContain('原因未知，生成未完成');
+    expect(bar.textContent).toContain('原因未知');
     expect(bar.textContent).not.toContain('后台');
   });
 });

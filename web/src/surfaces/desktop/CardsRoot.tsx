@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type CardFaces, type CardsSeat } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
-import { failureText } from '../../domain/errorText';
+import { bridgeFailure, failureText } from '../../domain/errorText';
 import { Btn } from '../../ui/Btn';
 import { Dialog } from '../../ui/Dialog';
 import { useCountdown } from '../../ui/useCountdown';
@@ -55,7 +55,7 @@ function useTable() {
       }
     } catch (e) {
       if (mine !== asked.current) return;
-      const reason = e instanceof AgentdCallError ? failureText(e).text : String(e);
+      const reason = failureText(e instanceof AgentdCallError ? e : { status: 0, ...bridgeFailure(e) }).text;
       readFailed.current = true;
       setFailure(t('error.read', { reason }));
     }

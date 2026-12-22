@@ -18,7 +18,7 @@
       "incognito": "Private window, always excluded",
       "budget": "Screenshot allowance used up",
       "paused": "Observation paused",
-      "other": "Not finished"
+      "other": "Unknown cause"
     },
     "blocked": "Blocked │ {{reason}}"
   },
@@ -31,8 +31,8 @@
     "no_attention": "Observation is off",
     "invalid_range": "Invalid time range",
     "invalid_payload": "Invalid request",
-    "bridgeRefused": "This window isn’t allowed to send this request",
-    "rejected": "The background service didn’t accept it ({{status}})"
+    "bridgeRefused": "This window can’t do that; try again from the main window",
+    "rejected": "The request wasn’t accepted. Try again; if it still fails, restart the app"
   },
   "briefErrors": {
     "brief_busy": "A report is already being written; try again later",
@@ -105,11 +105,11 @@
       "usage_cap": "Usage limit reached",
       "timeout": "Writing timed out",
       "brief_sources_changed": "Sources or permissions changed while writing",
-      "invalid_semantic_json": "The model didn’t return valid JSON",
+      "invalid_semantic_json": "The model’s reply couldn’t be understood",
       "semantic_repair_budget": "Structure repairs reached this run’s limit",
       "semantic_output_limit": "The output was too long"
     },
-    "errorOther": "Unknown cause; it didn’t finish",
+    "errorOther": "Unknown cause",
     "empty": "No usable records for this day, so no report was written",
     "label": "Report status",
     "failedField": "Failed output field: {{path}}",

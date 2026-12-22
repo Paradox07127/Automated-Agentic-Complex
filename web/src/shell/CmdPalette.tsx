@@ -97,9 +97,12 @@ async function flipPlugin(qc: QueryClient, id: PluginId, on: boolean, withIds: r
       toast(i18next.t('settings:model.savedNeedsRestart', { list: r.notApplied.map(labelOf).join(i18next.t('settings:listSep')) }), { severity: 'warning' });
       return;
     }
+    const auto = r.restart === 'backend';
     toast(
-      i18next.t(on ? 'shell:palette.plugin.turnedOn' : 'shell:palette.plugin.turnedOff', { name }),
-      r.restart === 'backend'
+      auto
+        ? i18next.t(on ? 'shell:palette.plugin.turnedOnAuto' : 'shell:palette.plugin.turnedOffAuto', { name })
+        : i18next.t(on ? 'shell:palette.plugin.turnedOn' : 'shell:palette.plugin.turnedOff', { name }),
+      auto
         ? {}
         : {
             action: {

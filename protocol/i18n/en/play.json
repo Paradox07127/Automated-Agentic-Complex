@@ -1,18 +1,18 @@
 {
   "side": {
     "user": "You",
-    "character": "Character"
+    "character": "Operator"
   },
   "aria": {
     "table": "Card table",
     "side": "{{name}}, {{points}} points",
     "handUser": "Your hand",
-    "handCharacter": "The character's hand",
+    "handCharacter": "The Operator's hand",
     "card": "{{rank}} of {{suit}}",
     "cardEnh": "{{card}}, {{enh}}",
     "cardTemp": "{{card}}, temporary",
     "hp": "Carrot points {{hp}}/{{max}}",
-    "seat": "The character's seat",
+    "seat": "The Operator's seat",
     "plate": "Player info of {{name}}"
   },
   "suit": {
@@ -32,20 +32,20 @@
     "stood": "Stood"
   },
   "status": {
-    "none": "Aim closer to the 21-point cap than the character, each drawing from a 10-card deck. Going over the cap is a bust; any side that busts or does not hold the highest score loses carrot points, and the first to run out is eliminated.",
+    "none": "Aim closer to the 21-point cap than the Operator, each drawing from a 10-card deck. Going over the cap is a bust; any side that busts or does not hold the highest score loses carrot points, and the first to run out is eliminated.",
     "turn": "Decide quickly: when time runs out, you stand automatically.",
-    "wait": "You stood. Waiting for the character to finish drawing.",
-    "waitDone": "Your turn is over. Waiting for the character.",
-    "timedOut": "Time expired—you stood automatically. Waiting for the character.",
-    "roundWon": "You won this round. The character loses {{n}} carrot points.",
-    "roundLost": "The character won this round. You lose {{n}} carrot points.",
+    "wait": "You stood. Waiting for the Operator to finish drawing.",
+    "waitDone": "Your turn is over. Waiting for the Operator.",
+    "timedOut": "Time expired—you stood automatically. Waiting for the Operator.",
+    "roundWon": "You won this round. The Operator loses {{n}} carrot points.",
+    "roundLost": "The Operator won this round. You lose {{n}} carrot points.",
     "roundTie": "This round is a tie. Nobody loses carrot points.",
     "roundBothLost": "Both sides went bust this round. Each loses {{n}} carrot points.",
-    "gameWon": "The character is out of carrot points. You win the match.",
-    "gameLost": "You are out of carrot points. The character wins the match.",
+    "gameWon": "The Operator is out of carrot points. You win the match.",
+    "gameLost": "You are out of carrot points. The Operator wins the match.",
     "gameTie": "Both sides ran out of carrot points simultaneously. The match is a tie.",
-    "shop": "Shop open: choose your upgrades before the next round.",
-    "shopWait": "Shopping complete. Waiting for the character to ready up."
+    "shop": "The shop is open. You and the Operator can each buy items.",
+    "shopWait": "Shopping complete. Waiting for the Operator to ready up."
   },
   "key": {
     "start": "Start",
@@ -65,7 +65,7 @@
     "notNow": "Action unavailable in the current phase"
   },
   "error": {
-    "read": "Could not load table state: {{reason}}",
+    "read": "Couldn’t load the table: {{reason}}. Try again or reopen the table.",
     "noGame": "This match has already ended. Table state refreshed.",
     "illegal": "That action is not allowed right now. Table state refreshed.",
     "other": "{{reason}} Table state refreshed."
@@ -207,7 +207,7 @@
     "extra": "Extra points",
     "rule": "Without a bust, the settled points = points + extra points",
     "selfTag": "You",
-    "aiTag": "Character",
+    "aiTag": "Operator",
     "relics": "Witch blessings",
     "hand": "Hand",
     "deck": "Deck",

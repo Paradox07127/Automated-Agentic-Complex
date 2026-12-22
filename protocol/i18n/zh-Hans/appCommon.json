@@ -88,7 +88,7 @@
     },
     "switching": "正在切换角色",
     "unsupported": "当前版本角色不支持动作设置",
-    "timeout": "角色渲染进程无响应",
+    "timeout": "角色画面没有响应，请稍后重试；仍不行请重启应用",
     "disconnected": "角色连接已断开",
     "invalid": "角色不含该动作编排链",
     "notSaved": "正在切换角色，设置未保存"
@@ -139,7 +139,7 @@
     "recovery": {
       "codexLogin": "AI 引擎未登录：请在终端运行 codex login 后重试",
       "claudeLogin": "AI 引擎未登录：请在终端运行 claude auth login 后重试",
-      "runtimeMissing": "未检测到 Codex CLI 或 ACP 智能体",
+      "runtimeMissing": "没有找到可用的 AI 引擎，请在「设置 › AI 引擎」安装或选择一个后重试",
       "protocolUnavailable": "AI 引擎协议不可用，请更新对应 CLI 工具后重新检测"
     },
     "rejected": {

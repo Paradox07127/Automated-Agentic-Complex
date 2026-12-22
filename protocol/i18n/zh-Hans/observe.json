@@ -18,7 +18,7 @@
       "incognito": "无痕窗口，始终排除",
       "budget": "已达今日截图配额上限",
       "paused": "观察暂停中",
-      "other": "未完成"
+      "other": "原因未知"
     },
     "blocked": "已拦截 │ {{reason}}"
   },
@@ -31,8 +31,8 @@
     "no_attention": "观察功能未开启",
     "invalid_range": "时间范围无效",
     "invalid_payload": "请求内容无效",
-    "bridgeRefused": "当前窗口无权发送此请求",
-    "rejected": "后台服务未接受（{{status}}）"
+    "bridgeRefused": "此窗口无法执行该操作，请从主窗口再试",
+    "rejected": "操作未被接受，请重试；仍不行请重启应用"
   },
   "briefErrors": {
     "brief_busy": "已有简报正在生成，请稍后再试",
@@ -104,11 +104,11 @@
       "usage_cap": "已达用量上限",
       "timeout": "生成超时",
       "brief_sources_changed": "生成期间来源或授权发生变化",
-      "invalid_semantic_json": "模型未返回有效 JSON",
+      "invalid_semantic_json": "模型返回的内容无法识别",
       "semantic_repair_budget": "结构修复已达到本次限额",
       "semantic_output_limit": "输出超过长度上限"
     },
-    "errorOther": "原因未知，生成未完成",
+    "errorOther": "原因未知",
     "empty": "这一天没有可用的记录，没有生成简报",
     "label": "简报生成状态",
     "failedField": "失败的输出字段：{{path}}",

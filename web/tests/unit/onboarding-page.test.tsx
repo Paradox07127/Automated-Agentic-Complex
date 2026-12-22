@@ -687,7 +687,7 @@ describe('onboarding page', () => {
       },
     });
     mount();
-    const alert = await within(document.body).findByText('未能连接应用主进程，请重试');
+    const alert = await within(document.body).findByText('这一步未能完成：本窗口暂时连不上应用。请重试；仍失败时请退出并重新打开应用。');
     fail = false;
     fireEvent.click(within(alert.closest('[role="alert"]') as HTMLElement).getByRole('button', { name: '重试' }));
     await waitFor(() => expect(step()).toBe('1'));

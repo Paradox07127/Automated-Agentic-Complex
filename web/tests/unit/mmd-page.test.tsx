@@ -330,7 +330,7 @@ describe('MMD page · 失败与未接入', () => {
     const list = vi.spyOn(bridge.mmd, 'list');
     await mount();
     expect(screen.queryByRole('button', { name: /^导入(中…| MMD…)$/ })).toBeNull();
-    expect(within(screen.getByRole('region', { name: '舞蹈库' })).getByText('未接入角色渲染进程', { selector: 'p' })).toBeTruthy();
+    expect(within(screen.getByRole('region', { name: '舞蹈库' })).getByText('这次启动没有加载角色显示，无法在桌面播放动作；请重新安装或更新应用', { selector: 'p' })).toBeTruthy();
     expect(list).not.toHaveBeenCalled();
   });
 });

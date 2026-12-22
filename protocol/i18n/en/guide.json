@@ -59,12 +59,12 @@
     "teach-dance": {
       "title": "Dance & Motion Import",
       "1": "Make sure 「Dance」 is enabled. Then open Character › Dance or drop VMD/audio files onto me on the desktop.",
-      "2": "All set! You can import VMD, BVH, or full MMD stage folders anytime."
+      "2": "All set! Import VMD dances or zipped MMD packs under Operator › Dance anytime; import BVH and other motion files under Operator › Motions."
     },
     "teach-cardgame": {
       "title": "Desktop Card Game",
-      "1": "This is the 「Card Game」 toggle. Enable it to open the desktop 21-point tabletop match.",
-      "2": "Once enabled, open the Quick Wheel on the desktop or ask me in chat to play a round."
+      "1": "This is the 「Cards with the Character」 toggle. Enable it to open the desktop 21-point tabletop match.",
+      "2": "Once enabled, right-click me on the desktop and pick Play › Cards, or ask me in chat to play a round."
     },
     "teach-live": {
       "title": "Live Desktop Collaboration",

@@ -18,8 +18,8 @@
     "stopSpeech": {
       "done": "Voice output stopped",
       "fail": "Couldn’t stop voice output: {{reason}}",
-      "notConnected": "the Operator’s renderer is not connected",
-      "notResponding": "the Operator’s renderer is not responding"
+      "notConnected": "the Operator isn’t ready yet. Wait a few seconds and try again, or choose “Restart Background Service and Operator” from the tray menu",
+      "notResponding": "the Operator isn’t responding. Try again in a moment, or choose “Restart Background Service and Operator” from the tray menu"
     }
   },
   "palette": {
@@ -48,7 +48,7 @@
     "recheck": {
       "label": "Recheck AI Engine",
       "words": "kernel runtime recheck ai engine",
-      "noEngine": "Recheck failed: no AI engine selected",
+      "noEngine": "Recheck failed: no AI Engine is selected. Pick one in Settings › AI Engine",
       "notSignedIn": "Rechecked: {{name}} is not signed in",
       "notReady": "Rechecked: {{name}} is not ready yet",
       "notReadyWhy": "Rechecked: {{name}} is not ready yet │ {{why}}",
@@ -77,6 +77,8 @@
       "wordsOff": "off disable",
       "turnedOn": "{{name}} is on; it takes effect after the background service restarts",
       "turnedOff": "{{name}} is off; it takes effect after the background service restarts",
+      "turnedOnAuto": "{{name}} is on; the background service restarts by itself to apply it",
+      "turnedOffAuto": "{{name}} is off; the background service restarts by itself to apply it",
       "fail": "Couldn’t save “{{name}}”: {{reason}}. You can switch it on the Features page.",
       "goCard": "Go to Features"
     },

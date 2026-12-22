@@ -153,6 +153,19 @@ describe('⌘K plug-in switches save what the feature card saves', () => {
     window.location.hash = '';
   });
 
+  it('a switch the app applies by restarting the background service itself says so and offers no restart button', async () => {
+    serve();
+    savedAs({ [pluginKey('voice')]: true });
+    saves({ restart: 'backend', notApplied: [] });
+    mount();
+    search('关闭 语音');
+    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^关闭 语音/ })));
+    await waitFor(() => expect(vi.mocked(pushToast)).toHaveBeenCalled());
+    const [text, opts] = vi.mocked(pushToast).mock.calls.at(-1)!;
+    expect(text).toBe('已关闭「语音」，后台服务将自动重启后生效');
+    expect(opts?.action).toBeUndefined();
+  });
+
   it('an off plug-in with an unmet prerequisite says it turns on with it and saves both', async () => {
     serve();
     savedAs({ [pluginKey('external_access')]: false, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });

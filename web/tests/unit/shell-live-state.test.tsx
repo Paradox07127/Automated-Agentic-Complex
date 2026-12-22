@@ -92,7 +92,7 @@ describe('⌘K 停止说话', () => {
       ui.unmount();
     }
     expect(stop).toHaveBeenCalledTimes(2);
-    expect(toasts()).toEqual(['已停止语音输出', '未能停止语音输出：角色渲染进程未连接']);
+    expect(toasts()).toEqual(['已停止语音输出', '未能停止语音输出：角色还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」']);
   });
 });
 

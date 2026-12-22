@@ -365,6 +365,16 @@ describe('CardsRoot HUD', () => {
     }
   });
 
+  it('says in words why a table read the bridge did not complete failed and what to do, never the raw error', async () => {
+    const { feed } = mount(game());
+    await settle();
+    agentdRequest().mockImplementationOnce(async () => { throw new TypeError('ipc channel closed'); });
+    feed('blackjack');
+    await settle();
+    expect(screen.getByRole('status').textContent).toContain('无法读取牌桌状态：应用未能完成该请求。请稍后重试或重新打开牌桌');
+    expect(screen.getByRole('status').textContent).not.toContain('ipc channel closed');
+  });
+
   it('closes a seat\'s details when a choice arrives, so the choice and its countdown show', async () => {
     const { answer, feed } = mount(shopGame(), undefined, SEAT, FACES);
     await settle();

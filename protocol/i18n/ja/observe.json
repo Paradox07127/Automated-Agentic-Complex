@@ -18,7 +18,7 @@
       "incognito": "シークレットウィンドウは常に除外",
       "budget": "スクリーンショットの枠を使い切りました",
       "paused": "観察を一時停止中",
-      "other": "未完了"
+      "other": "原因不明"
     },
     "blocked": "ブロック済み │ {{reason}}"
   },
@@ -31,8 +31,8 @@
     "no_attention": "観察機能がOFFです",
     "invalid_range": "時間範囲が無効です",
     "invalid_payload": "リクエストの内容が無効です",
-    "bridgeRefused": "このウィンドウにはこのリクエストを送る権限がありません",
-    "rejected": "バックグラウンドサービスが受け付けませんでした（{{status}}）"
+    "bridgeRefused": "このウィンドウではこの操作を実行できません。メインウィンドウからもう一度お試しください",
+    "rejected": "リクエストが受け付けられませんでした。もう一度お試しいただき、解決しない場合はアプリを再起動してください"
   },
   "briefErrors": {
     "brief_busy": "別の簡易レポートを作成中です。しばらくしてからもう一度お試しください",
@@ -104,11 +104,11 @@
       "usage_cap": "利用上限に達しました",
       "timeout": "作成がタイムアウトしました",
       "brief_sources_changed": "作成中に出典または権限が変わりました",
-      "invalid_semantic_json": "モデルが有効な JSON を返しませんでした",
+      "invalid_semantic_json": "モデルの応答を解釈できませんでした",
       "semantic_repair_budget": "構造の修復が今回の上限に達しました",
       "semantic_output_limit": "出力が長さの上限を超えました"
     },
-    "errorOther": "原因不明で完了しませんでした",
+    "errorOther": "原因不明",
     "empty": "この日は使える記録がないため、レポートは作成されませんでした",
     "label": "簡易レポートの作成状況",
     "failedField": "失敗した出力フィールド：{{path}}",

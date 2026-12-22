@@ -89,7 +89,7 @@
     },
     "switching": "Switching Operators",
     "unsupported": "This Operator version doesn’t support motion settings",
-    "timeout": "The Operator’s renderer isn’t responding",
+    "timeout": "The Operator isn’t responding on screen. Try again in a moment; if it still doesn’t work, restart the app",
     "disconnected": "Lost the connection to the Operator",
     "invalid": "The Operator doesn’t have this motion chain",
     "notSaved": "Switching Operators; the settings weren’t saved"
@@ -140,7 +140,7 @@
     "recovery": {
       "codexLogin": "AI Engine not signed in: run codex login in a terminal and try again",
       "claudeLogin": "AI Engine not signed in: run claude auth login in a terminal and try again",
-      "runtimeMissing": "No Codex CLI or ACP agent found",
+      "runtimeMissing": "No usable AI Engine was found. Install or choose one in Settings › AI Engine, then try again",
       "protocolUnavailable": "The AI Engine protocol is unavailable; update the CLI and check again"
     },
     "rejected": {

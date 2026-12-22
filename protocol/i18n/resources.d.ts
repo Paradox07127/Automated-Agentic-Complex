@@ -90,7 +90,7 @@ export interface Resources {
       },
       "switching": "正在切换角色",
       "unsupported": "当前版本角色不支持动作设置",
-      "timeout": "角色渲染进程无响应",
+      "timeout": "角色画面没有响应，请稍后重试；仍不行请重启应用",
       "disconnected": "角色连接已断开",
       "invalid": "角色不含该动作编排链",
       "notSaved": "正在切换角色，设置未保存"
@@ -141,7 +141,7 @@ export interface Resources {
       "recovery": {
         "codexLogin": "AI 引擎未登录：请在终端运行 codex login 后重试",
         "claudeLogin": "AI 引擎未登录：请在终端运行 claude auth login 后重试",
-        "runtimeMissing": "未检测到 Codex CLI 或 ACP 智能体",
+        "runtimeMissing": "没有找到可用的 AI 引擎，请在「设置 › AI 引擎」安装或选择一个后重试",
         "protocolUnavailable": "AI 引擎协议不可用，请更新对应 CLI 工具后重新检测"
       },
       "rejected": {
@@ -4497,12 +4497,12 @@ export interface Resources {
       },
       "teach-dance": {
         "1": "确认「舞蹈」开关已开启；之后在「角色 › 舞蹈」或直接把 VMD/音乐文件拖给桌面角色即可开跳。",
-        "2": "已就绪！随时可以到舞蹈页导入 VMD、BVH 或整包 MMD 舞台工程。",
+        "2": "已就绪！随时可以到「角色 › 舞蹈」导入 VMD 舞蹈或打包好的 MMD 压缩包；BVH 等动作文件请在「角色 › 动作」导入。",
         "title": "舞蹈与动作导入"
       },
       "teach-cardgame": {
-        "1": "这是「打牌」开关，开启后即可在桌面展开 21 点实景牌桌。",
-        "2": "开好后右键桌面角色打开快捷轮盘选「打牌」，或在对话里叫我陪你打一局。",
+        "1": "这是「和角色打牌」开关，开启后即可在桌面展开 21 点实景牌桌。",
+        "2": "开好后右键桌面角色，在「玩法 › 打牌」里开局，或在对话里叫我陪你打一局。",
         "title": "和她打牌"
       },
       "teach-live": {
@@ -5070,7 +5070,7 @@ export interface Resources {
     "page": {
       "tabLibrary": "舞蹈库",
       "tabMocap": "视频动捕",
-      "noRenderer": "未接入角色渲染进程",
+      "noRenderer": "这次启动没有加载角色显示，无法在桌面播放动作；请重新安装或更新应用",
       "noOperators": "当前无可用角色",
       "loadingOperator": "正在加载角色",
       "processDown": "角色进程未运行",
@@ -5078,7 +5078,7 @@ export interface Resources {
       "editBusy": "上一项修改尚未完成",
       "importing": "导入中",
       "saveFailed": "未能保存「{{label}}」",
-      "playFailed": "播放失败：角色渲染进程未确认播放，请检查角色是否已显示且连接正常",
+      "playFailed": "播放失败：角色没有确认开始播放。请确认角色已显示在桌面后重试",
       "stopFailed": "停止失败：{{reason}}",
       "previewControlFailed": "预览控制失败：{{reason}}",
       "unknownReason": "原因未知，请重试；反复出现时复制诊断信息反馈",
@@ -5173,7 +5173,7 @@ export interface Resources {
       "stopFailed": "停止连播失败：{{reason}}",
       "playFailed": "开始连播失败：{{reason}}",
       "emptyList": "无法开始连播：列表中无舞蹈",
-      "refused": "无法开始连播：角色进程未接受请求",
+      "refused": "无法开始连播：角色没有接受请求。请确认角色已显示在桌面后重试",
       "reading": "正在读取演出列表",
       "unread": "演出列表未能读取，请先重试"
     },
@@ -5228,7 +5228,7 @@ export interface Resources {
         "capture_unavailable": "未能获取屏幕或窗口画面",
         "retarget_failed": "提取的动作未能套用至当前角色",
         "plugin_off": "请先在「功能」开启视频动捕",
-        "other": "动捕失败，原因未知。请重试；反复出现时复制诊断信息反馈",
+        "other": "原因未知。请稍后重试；仍失败请在「设置 › 关于」复制诊断信息",
         "timeout": "动捕服务响应超时，请稍后重试",
         "unreachable": "无法连通动捕服务",
         "ensure_failed": "动捕服务未能启动",
@@ -5271,7 +5271,7 @@ export interface Resources {
       "engineDesc": "自动按环境选择；高精度模式需连接显卡服务",
       "previewAria": "实时共享画面预览",
       "stopLive": "停止跟跳",
-      "noLivePose": "当前渲染器不支持实时跟跳",
+      "noLivePose": "当前版本的角色显示不支持实时跟跳，请更新应用后再试",
       "startLive": "开始实时跟跳",
       "statsAria": "实时动捕状态",
       "statsTitle": "{{fps}} FPS │ 延迟 {{ms}} ms",
@@ -5785,7 +5785,7 @@ export interface Resources {
         "incognito": "无痕窗口，始终排除",
         "budget": "已达今日截图配额上限",
         "paused": "观察暂停中",
-        "other": "未完成"
+        "other": "原因未知"
       },
       "blocked": "已拦截 │ {{reason}}"
     },
@@ -5798,8 +5798,8 @@ export interface Resources {
       "no_attention": "观察功能未开启",
       "invalid_range": "时间范围无效",
       "invalid_payload": "请求内容无效",
-      "bridgeRefused": "当前窗口无权发送此请求",
-      "rejected": "后台服务未接受（{{status}}）"
+      "bridgeRefused": "此窗口无法执行该操作，请从主窗口再试",
+      "rejected": "操作未被接受，请重试；仍不行请重启应用"
     },
     "briefErrors": {
       "brief_busy": "已有简报正在生成，请稍后再试",
@@ -5871,11 +5871,11 @@ export interface Resources {
         "usage_cap": "已达用量上限",
         "timeout": "生成超时",
         "brief_sources_changed": "生成期间来源或授权发生变化",
-        "invalid_semantic_json": "模型未返回有效 JSON",
+        "invalid_semantic_json": "模型返回的内容无法识别",
         "semantic_repair_budget": "结构修复已达到本次限额",
         "semantic_output_limit": "输出超过长度上限"
       },
-      "errorOther": "原因未知，生成未完成",
+      "errorOther": "原因未知",
       "empty": "这一天没有可用的记录，没有生成简报",
       "label": "简报生成状态",
       "failedField": "失败的输出字段：{{path}}",
@@ -6061,8 +6061,8 @@ export interface Resources {
       "keyTooShort": "API Key 长度过短，未保存",
       "keySaved": "API Key 已保存",
       "keyFailed": "未能保存 API Key：{{reason}}",
-      "keyStoredWin": "仅传至后台服务并加密保存在本机，不回显",
-      "keyStoredMac": "仅传至后台服务并加密存入系统钥匙串，不回显",
+      "keyStoredWin": "仅保存在本机系统凭据存储中，不会显示",
+      "keyStoredMac": "仅保存在本机系统钥匙串中，不会显示",
       "keyNotSaved": "尚未保存",
       "replace": "更换",
       "newKey": "输入新 Key 以更换",
@@ -6188,7 +6188,7 @@ export interface Resources {
     "op": {
       "busy": "上一步操作仍在处理，请稍候重试",
       "invalid_state": "当前步骤无法执行该操作，请重新打开首次设置",
-      "offline": "未能连接应用主进程，请重试",
+      "offline": "这一步未能完成：本窗口暂时连不上应用。请重试；仍失败时请退出并重新打开应用。",
       "switchFailed": "切换角色失败：{{reason}}"
     }
   };
@@ -6968,7 +6968,7 @@ export interface Resources {
       "notNow": "当前阶段无法执行此操作"
     },
     "error": {
-      "read": "无法读取牌桌状态：{{reason}}",
+      "read": "无法读取牌桌状态：{{reason}}。请稍后重试或重新打开牌桌",
       "noGame": "本局已结束，已重新同步牌桌状态。",
       "illegal": "当前无法执行此操作，已重新同步牌桌状态。",
       "other": "{{reason}} 已重新同步牌桌状态。"
@@ -9849,8 +9849,8 @@ export interface Resources {
       "stopSpeech": {
         "done": "已停止语音输出",
         "fail": "未能停止语音输出：{{reason}}",
-        "notConnected": "角色渲染进程未连接",
-        "notResponding": "角色渲染进程无响应"
+        "notConnected": "角色还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
+        "notResponding": "角色没有回应，请稍后再试；仍不行请在托盘菜单选「重启后台服务与角色」"
       }
     },
     "palette": {
@@ -9879,7 +9879,7 @@ export interface Resources {
       "recheck": {
         "label": "重新检测 AI 引擎",
         "words": "kernel runtime recheck 运行时 内核",
-        "noEngine": "重新检测失败：未选择 AI 引擎",
+        "noEngine": "重新检测失败：还没选择 AI 引擎，请先到「设置 › AI 引擎」选一个",
         "notSignedIn": "已重新检测：{{name}} 未登录",
         "notReady": "已重新检测：{{name}} 尚未就绪",
         "notReadyWhy": "已重新检测：{{name}} 尚未就绪 │ {{why}}",
@@ -9908,6 +9908,8 @@ export interface Resources {
         "wordsOff": "off disable 关闭 停用 禁用",
         "turnedOn": "已开启「{{name}}」，重启后台服务后生效",
         "turnedOff": "已关闭「{{name}}」，重启后台服务后生效",
+        "turnedOnAuto": "已开启「{{name}}」，后台服务将自动重启后生效",
+        "turnedOffAuto": "已关闭「{{name}}」，后台服务将自动重启后生效",
         "fail": "「{{name}}」没有保存：{{reason}}。可以到功能页手动开关",
         "goCard": "去功能页"
       },

@@ -95,8 +95,8 @@
     "keyTooShort": "API Key 长度过短，未保存",
     "keySaved": "API Key 已保存",
     "keyFailed": "未能保存 API Key：{{reason}}",
-    "keyStoredWin": "仅传至后台服务并加密保存在本机，不回显",
-    "keyStoredMac": "仅传至后台服务并加密存入系统钥匙串，不回显",
+    "keyStoredWin": "仅保存在本机系统凭据存储中，不会显示",
+    "keyStoredMac": "仅保存在本机系统钥匙串中，不会显示",
     "keyNotSaved": "尚未保存",
     "replace": "更换",
     "newKey": "输入新 Key 以更换",
@@ -222,7 +222,7 @@
   "op": {
     "busy": "上一步操作仍在处理，请稍候重试",
     "invalid_state": "当前步骤无法执行该操作，请重新打开首次设置",
-    "offline": "未能连接应用主进程，请重试",
+    "offline": "这一步未能完成：本窗口暂时连不上应用。请重试；仍失败时请退出并重新打开应用。",
     "switchFailed": "切换角色失败：{{reason}}"
   }
 }

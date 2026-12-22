@@ -95,8 +95,8 @@
     "keyTooShort": "API key is too short and was not saved",
     "keySaved": "API key saved",
     "keyFailed": "Could not save API key: {{reason}}",
-    "keyStoredWin": "Sent only to the background service and stored encrypted on this computer; never shown again",
-    "keyStoredMac": "Sent only to the background service and stored encrypted in the system keychain; never shown again",
+    "keyStoredWin": "Stored only in your system Credential Manager and never shown again",
+    "keyStoredMac": "Stored only in your system Keychain and never shown again",
     "keyNotSaved": "Not saved yet",
     "replace": "Replace",
     "newKey": "Enter a new key to replace it",
@@ -222,7 +222,7 @@
   "op": {
     "busy": "The last step is still being processed; please try again shortly",
     "invalid_state": "This step can’t do that; please reopen first-time setup",
-    "offline": "Couldn’t reach the app’s main process; please try again",
+    "offline": "This step didn’t go through: this window can’t reach the app right now. Try again; if it keeps failing, quit and reopen the app.",
     "switchFailed": "Couldn’t switch the Operator: {{reason}}"
   }
 }

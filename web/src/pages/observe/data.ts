@@ -161,5 +161,5 @@ export const errorText = (e: unknown): string =>
     isConflict,
     bridgeRefused: BRIDGE_REFUSED,
     bridgeRefusedText: i18next.t('observe:errors.bridgeRefused'),
-    fallback: (err) => i18next.t('observe:errors.rejected', { status: err.status }),
+    fallback: () => i18next.t('observe:errors.rejected'),
   });
