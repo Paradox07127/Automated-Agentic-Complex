@@ -62,7 +62,7 @@ export function ErrorNotice({ failure, component, title, inline = false, onDark 
     </>
   );
   const details = (
-    <Fold label={t('common:actions.details')} summary={failure.code ? t('errorNotice.codeSummary', { code: failure.code }) : undefined}>
+    <Fold label={t('common:actions.details')}>
       <dl className={styles.facts}>
         <dt>{t('errorNotice.code')}</dt>
         <dd data-part="code">{failure.code || t('errorNotice.none')}</dd>

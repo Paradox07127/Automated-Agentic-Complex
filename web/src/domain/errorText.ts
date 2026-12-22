@@ -1,4 +1,4 @@
-// agentd and bridge error codes as one sentence for the user; a code no table has words for is shown beside neutral words.
+// agentd and bridge error codes as one sentence for the user; a code no table has words for gets neutral words, never the code.
 import errors from '../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureComponent, FailureEntry, FailureSeverity, FailureTable } from '../../../protocol/errors/errors.generated.ts';
 import i18next, { tKey } from '../i18n';
@@ -21,7 +21,7 @@ export const failureEntry = (code: string | null | undefined): FailureEntry | nu
 const CJK = /[一-鿿]/;
 
 /** What the user reads for a failure: the table's reason and next step; for a code it lacks, neutral words naming `component`
- *  (or the layer's own Chinese detail, for a layer that still sends one). `code` is set only when the page should show it; `logs`
+ *  (or the layer's own Chinese detail, for a layer that still sends one). `code` is set only for a code the table lacks, for raw details; `logs`
  *  when the next step points to the log. */
 export function failureWords(f: Failure, component?: FailureComponent): { reason: string; next: string; severity: FailureSeverity; code: string | null; logs: boolean } {
   const entry = failureEntry(f.code);
@@ -40,16 +40,15 @@ export function failureWords(f: Failure, component?: FailureComponent): { reason
   return { reason, next: i18next.t('domain:errorText.checkLogDetails'), severity: 'error', code: f.code || null, logs: true };
 }
 
-/** `reason`, then `code` and `next` when given, as one line. */
-function line(reason: string, code: string | null, next: string): string {
-  if (code) return next ? i18next.t('domain:errorText.line.reasonCodeNext', { reason, code, next }) : i18next.t('domain:errorText.line.reasonCode', { reason, code });
+/** `reason`, then `next` when given, as one line. */
+function line(reason: string, next: string): string {
   return next ? i18next.t('domain:errorText.line.reasonNext', { reason, next }) : reason;
 }
 
-/** A failure as one line, for a toast or a status line: reason, next step, and the code when the table lacks it. */
+/** A failure as one line, for a toast or a status line: reason and next step; the code stays out of it. */
 export function failureLine(f: Failure, component?: FailureComponent): string {
   const w = failureWords(f, component);
-  return line(w.reason, w.code, w.next);
+  return line(w.reason, w.next);
 }
 
 /** `<code>: <detail>`, as character_tool and the renderer's `error:` line write it, or a bare code; other text is all detail. */
@@ -84,7 +83,7 @@ export function codeText(code: string | null | undefined): string | null {
   const key = `domain:errorText.code.${code}`;
   if (i18next.exists(key)) return tKey(key);
   const entry = failureEntry(code);
-  return entry && line(i18next.t(`errors:${entry.code}.reason`), null, i18next.t(`errors:${entry.code}.next`));
+  return entry && line(i18next.t(`errors:${entry.code}.reason`), i18next.t(`errors:${entry.code}.next`));
 }
 
 

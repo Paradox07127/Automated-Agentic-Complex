@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
+import { shellFailure } from '../character/labels';
 import { navigate } from '../../shell/nav';
 import { switchRoute } from '../../shell/switches';
 import { toast } from '../../shell/toast';
@@ -30,8 +31,8 @@ export function Unlinked({ title, reason, children }: { title: string; reason: s
       .supervisor.restart('agentd')
       .then(
         () => toast(i18next.t('memory:power.restartRequested')),
-        () =>
-          toast(i18next.t('memory:power.restartFailed'), {
+        (e: unknown) =>
+          toast(i18next.t('memory:power.restartFailed', { reason: shellFailure(e) }), {
             severity: 'danger',
             action: { label: i18next.t('memory:power.openDiag'), onClick: () => navigate({ page: 'diag', item: 'agentd' }) },
           }),

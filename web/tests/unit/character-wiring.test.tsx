@@ -103,7 +103,7 @@ describe('motions (avatar.actions shape)', () => {
     expect(isOn(toggle('点头附和'))).toBe(true);
   });
 
-  it('says an unconfirmed play in Chinese, and a save refused with a code it does not know with that code', async () => {
+  it('says an unconfirmed play in Chinese, and a save refused with a code it does not know without showing that code', async () => {
     const toast = vi.fn();
     vi.spyOn(bridge.avatar, 'playAction').mockRejectedValue({ code: 'queue_full' });
     vi.spyOn(bridge.avatar, 'setActionSwitches').mockResolvedValue({ switches: {}, adjusted: [], error: 'table_locked' });
@@ -116,7 +116,8 @@ describe('motions (avatar.actions shape)', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
     const said = toast.mock.calls.map((c) => String(c[0]));
     expect(said[0]).toContain('角色没有响应，请确认角色已显示后再试');
-    expect(said[1]).toContain('角色渲染程序未能完成该操作（代码 table_locked）');
+    expect(said[1]).toContain('角色渲染程序未能完成该操作');
+    expect(said[1]).not.toContain('table_locked');
     expect(said[0]).not.toContain('queue_full');
   });
 

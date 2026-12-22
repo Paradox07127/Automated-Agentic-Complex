@@ -72,21 +72,22 @@ describe('记忆页未通电', () => {
     expect(restart).toHaveBeenCalledWith('agentd');
   });
 
-  it('重启后台服务 shows it is restarting, and a failed restart offers the diagnostics page', async () => {
+  it('重启后台服务 shows it is restarting, and a failed restart says why and offers the diagnostics page', async () => {
     const bridge = getBridge();
     const read = bridge.agentd.request.bind(bridge.agentd);
     vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: 'GET', path: string) =>
       path.startsWith('/memory?') || path === '/memory'
         ? Promise.resolve({ status: 0, body: null, error: { code: 'offline', detail: 'agentd 没有响应' } })
         : read(method, path)) as typeof bridge.agentd.request);
-    let fail: ((e: Error) => void) | null = null;
+    let fail: ((e: unknown) => void) | null = null;
     vi.spyOn(bridge.supervisor, 'restart').mockImplementation(() => new Promise<void>((_, reject) => (fail = reject)));
     mount();
     render(<ToastHost />);
     const status = await screen.findByRole('status', { name: '后台服务' }, T);
     fireEvent.click(within(status).getByRole('button', { name: /重启后台/ }));
     expect(within(status).getByRole('button', { name: /正在重启/ })).toBeTruthy();
-    await act(async () => fail?.(new Error('down')));
+    await act(async () => fail?.({ code: 'agentd_exit', detail: 'exit 1' }));
+    expect(await screen.findByText(/未能重启后台服务：后台服务意外退出/)).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: '查看诊断' }));
     expect(window.location.hash).toMatch(/^#\/diag/);
   });

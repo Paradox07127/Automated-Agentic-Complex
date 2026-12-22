@@ -41,7 +41,7 @@ describe('voiceText', () => {
     expect(voiceText('off', null, 'not_configured')).toBe('未配置');
     expect(voiceText('off', null, 'start_failed')).toBe('启动失败：语音模块启动失败');
     expect(voiceText('off', null, 'secret_store_unavailable')).toBe('启动失败：系统凭据存储无法访问');
-    expect(voiceText('unreachable', null, 'http_401')).toBe('无法连接：令牌无效');
+    expect(voiceText('unreachable', null, 'http_401')).toBe('无法连接：语音服务拒绝了令牌，请在「功能 › 语音」检查令牌');
     expect(voiceText('unreachable', 9, 'probe:http_503')).toBe('无法连接：服务暂不可用或模型未就绪 │ 9 秒后可重试');
     expect(voiceText('unreachable', null, 'connection_lost')).toBe('无法连接：连接断开');
     expect(voiceText('unreachable', null, 'base_failed:download:gsv-ar-q8.gguf')).toBe('无法连接：底模下载失败');

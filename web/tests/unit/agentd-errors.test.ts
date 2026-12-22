@@ -42,6 +42,15 @@ describe('409 reads as a conflict only for the conflict codes', () => {
   });
 });
 
+describe('a request the bridge did not send', () => {
+  it('a native confirm the user cancelled says it was not confirmed, not that the app blocked it', () => {
+    const cancelled = new AgentdCallError(0, 'declined', 'POST /approvals/a1/decision', null, 'declined');
+    expect(tasksText(cancelled)).toMatch(/^未确认，请求未发送/);
+    expect(tasksText(cancelled)).not.toMatch(/拦下|重启应用|诊断/);
+    expect(codeText('route_class')).toContain('请求被应用拦下');
+  });
+});
+
 describe('a model connection test', () => {
   it('says a model that cannot use tools leaves her only chat, and where to change it', () => {
     const e = new AgentdCallError(400, 'model_no_tools', undefined, { error: 'model_no_tools' }, 'model_no_tools');

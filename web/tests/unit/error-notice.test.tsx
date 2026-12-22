@@ -30,7 +30,7 @@ describe('ErrorNotice', () => {
     const box = screen.getByRole('alert');
     expect(box.textContent).toContain(row('load_failed').user_reason);
     expect(box.textContent).toContain(row('load_failed').user_next);
-    expect(box.textContent).toContain('代码 load_failed');
+    expect(box.textContent).not.toContain('load_failed');
     expect(box.textContent).not.toContain('missing clip');
     fireEvent.click(within(box).getByRole('button', { name: /详情/ }));
     expect(box.querySelector('[data-part="code"]')?.textContent).toBe('load_failed');
@@ -52,11 +52,13 @@ describe('ErrorNotice', () => {
     expect((await screen.findByRole('status')).textContent).toBe('当前环境暂不支持复制诊断信息');
   });
 
-  it('names the part a code the table lacks came from, never the renderer by default, and keeps the code', () => {
+  it('names the part a code the table lacks came from, never the renderer by default, and keeps the code under 详情 only', () => {
     render(<ErrorNotice failure={{ code: 'queue_full', detail: 'agentd: queue full' }} component="agentd" />);
     const box = screen.getByRole('alert');
     expect(box.textContent).toContain('后台服务未能完成该操作');
-    expect(box.textContent).toContain('代码 queue_full');
+    expect(box.textContent).not.toContain('queue_full');
+    fireEvent.click(within(box).getByRole('button', { name: /详情/ }));
+    expect(box.querySelector('[data-part="code"]')?.textContent).toBe('queue_full');
     expect(box.textContent).not.toMatch(/角色渲染/);
   });
 });
