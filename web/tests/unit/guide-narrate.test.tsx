@@ -7,7 +7,7 @@ import { GuideRun } from '../../src/guide/GuideRun';
 import { narrator, type Narrator } from '../../src/guide/narrate';
 import type { GuideTour } from '../../src/guide/tours';
 import i18n from '../../src/i18n';
-import { FakeAudio, started } from './fakeAudio';
+import { FakeAudio, played } from './fakeAudio';
 
 vi.mock('../../src/bridge/agentd', async (orig) => ({ ...(await orig<typeof import('../../src/bridge/agentd')>()), get: vi.fn(), previewVoice: vi.fn(), readCharacterVoice: vi.fn() }));
 
@@ -20,7 +20,7 @@ function setUp({ voice = { state: 'ready', reason: null as string | null }, visi
 }
 
 beforeEach(() => {
-  started.length = 0;
+  played.length = 0;
   vi.stubGlobal('AudioContext', FakeAudio);
 });
 
@@ -52,7 +52,7 @@ describe('narrator', () => {
     n.stop();
     await vi.waitFor(() => expect(agentd.previewVoice).toHaveBeenCalledTimes(1));
     await act(async () => {});
-    expect(started).toHaveLength(0);
+    expect(played).toHaveLength(0);
   });
 
   it('keeps the newest 32 lines read and asks again for an older one', async () => {

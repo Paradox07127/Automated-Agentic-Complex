@@ -16,6 +16,14 @@ vi.mock('../../src/locales/en.ts', async (importOriginal) => {
   return importOriginal();
 });
 
+/** The ja tables' import: `asked` is called when it starts, and it waits for `hold`. */
+const jaChunk = vi.hoisted(() => ({ asked: undefined as (() => void) | undefined, hold: undefined as Promise<void> | undefined }));
+vi.mock('../../src/locales/ja.ts', async (importOriginal) => {
+  jaChunk.asked?.();
+  await jaChunk.hold;
+  return importOriginal();
+});
+
 /** Text read outside a hook must refresh too. */
 function Plain() {
   return <span>{i18n.t('common:actions.cancel')}</span>;
@@ -60,12 +68,28 @@ describe('display language', () => {
 
   it('ends on the language asked for last when <html lang> changes again before the first one has loaded', async () => {
     const root = document.documentElement;
-    root.lang = 'ja';
-    await Promise.resolve();
-    root.lang = 'zh-CN';
-    await vi.dynamicImportSettled();
-    expect(language()).toBe('zh-Hans');
-    expect(root.lang).toBe('zh-CN');
+    const shown: string[] = [];
+    const note = (lng: string) => void shown.push(lng);
+    i18n.on('languageChanged', note);
+    let release!: () => void;
+    jaChunk.hold = new Promise<void>((resolve) => (release = resolve));
+    const asked = new Promise<void>((resolve) => (jaChunk.asked = resolve));
+    try {
+      root.lang = 'ja';
+      await asked;
+      root.lang = 'zh-CN';
+      await Promise.resolve();
+      release();
+      await i18n.loadLanguages('ja');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(shown).not.toContain('ja');
+      expect(language()).toBe('zh-Hans');
+      expect(root.lang).toBe('zh-CN');
+    } finally {
+      i18n.off('languageChanged', note);
+      jaChunk.asked = undefined;
+      jaChunk.hold = undefined;
+    }
   });
 
   it('follows a shell change while the starting language is still loading', async () => {

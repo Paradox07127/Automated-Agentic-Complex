@@ -34,7 +34,8 @@ describe('canvas geometry', () => {
     const at = { x: 240, y: 120 };
     const z = zoomAt(v, 1.5, at);
     expect(z).toEqual({ x: -60, y: -30, zoom: 1.5 });
-    expect(((at.x - z.x) / z.zoom)).toBe((at.x - v.x) / v.zoom);
+    expect(zoomAt(v, 0.5, at)).toEqual({ x: 140, y: 70, zoom: 0.5 });
     expect(zoomAt(v, 9, at).zoom).toBe(2);
+    expect(zoomAt(v, 0.01, at).zoom).toBe(0.1);
   });
 });

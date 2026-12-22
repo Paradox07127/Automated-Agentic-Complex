@@ -7,7 +7,11 @@ import type { CharTab } from '../../src/pages/character/sections';
 import type { Native } from '../../src/pages/settings/native';
 import { isDisabled } from './dom';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  delete window.agenticComplex;
+});
 
 const draw = (n: Native, tab: CharTab, over: Partial<Parameters<typeof SettingRows>[0]> = {}) =>
   render(<SettingRows n={n} tab={tab} set={vi.fn()} setMany={vi.fn(async () => true)} pending={new Set()} offline={false} toast={vi.fn()} {...over} />);
@@ -98,6 +102,5 @@ describe('SettingRows', () => {
     draw(await demoNative(null), 'render', { toast });
     fireEvent.click(screen.getByRole('button', { name: '调整镜头' }));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('调整镜头未完成：当前版本暂不支持', { severity: 'danger' }));
-    delete window.agenticComplex;
   });
 });

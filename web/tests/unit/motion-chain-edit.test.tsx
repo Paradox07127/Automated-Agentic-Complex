@@ -9,13 +9,10 @@ import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
 import { poseGap } from '../../src/pages/character/graph/chainEdit';
 import { indexGraph } from '../../src/pages/character/graph/chainPath';
 import type { MotionGraph } from '../../src/pages/character/graph/graph';
-import { click, FIDGET, IDLE, inspector, mount, node, nodes, openFold, pick, PAT, PONDER, PONDER_END, PONDER_LOOP, save, THINK, toView, unsaved, WAVE } from './graphPage';
+import { click, FIDGET, IDLE, inspector, mount, node, nodes, openFold, pick, PAT, PONDER, PONDER_END, PONDER_LOOP, pose, save, still, THINK, toView, unsaved, WAVE } from './graphPage';
 
 const KEY = 'si@1.2.42#0';
 
-/** 17 key bones stacked 10 cm apart and moved `dx` cm sideways: two such poses are |dx₁ − dx₂| cm apart. */
-const pose = (dx: number) => Array.from({ length: 17 }, (_, i) => [dx, i * 10, 0]);
-const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
 const POSES = {
   [IDLE]: still(0),
   [THINK]: still(1),

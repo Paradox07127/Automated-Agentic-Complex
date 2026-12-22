@@ -1,12 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas, type CanvasNodeSpec, type CanvasProps } from '../../src/ui/canvas';
 
-// jsdom has no pointer capture and no hit testing.
-beforeEach(() => {
-  Element.prototype.setPointerCapture = () => undefined;
-  Element.prototype.releasePointerCapture = () => undefined;
-});
 afterEach(() => {
   cleanup();
   vi.useRealTimers();

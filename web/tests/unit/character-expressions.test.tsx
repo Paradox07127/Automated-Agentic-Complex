@@ -67,6 +67,27 @@ describe('表情', () => {
     await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('这套外观没有这个表情'), { severity: 'danger' }));
     expect(facial).toHaveBeenCalledTimes(2);
   });
+
+  it('a refused hold leaves the row unlit and toasts the failure', async () => {
+    vi.spyOn(bridge.avatar.preview, 'facial').mockRejectedValue({ code: 'not_implemented' });
+    render(<Expressions />);
+    await screen.findByRole('list', { name: '表情' });
+    await click(row('害羞'));
+    expect(row('害羞').getAttribute('aria-pressed')).toBe('false');
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast.mock.calls[0]![1]).toEqual({ severity: 'danger' });
+  });
+
+  it('a refused release keeps the held row lit', async () => {
+    const facial = vi.spyOn(bridge.avatar.preview, 'facial');
+    render(<Expressions />);
+    await screen.findByRole('list', { name: '表情' });
+    await click(row('害羞'));
+    facial.mockRejectedValue({ code: 'failed' });
+    await click(row('害羞'));
+    expect(row('害羞').getAttribute('aria-pressed')).toBe('true');
+    expect(toast).toHaveBeenCalledTimes(1);
+  });
 });
 
 const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' });

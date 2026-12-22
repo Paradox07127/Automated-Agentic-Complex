@@ -56,7 +56,7 @@ let runtimePuts: unknown[];
 function install(
   over: Partial<OnboardingOps> = {},
   opts: {
-    testOk?: boolean; base?: Record<string, unknown>; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; signedOut?: boolean; bridge?: boolean; testGate?: Promise<void>; kernelsGate?: Promise<void>; accountFails?: boolean; refuse?: string; down?: { on: boolean };
+    testOk?: boolean; base?: Record<string, unknown>; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; signedOut?: boolean; bridge?: boolean; testGate?: Promise<void>; kernelsGate?: Promise<void>; refuse?: string; down?: { on: boolean };
     voiceTestOk?: boolean; baseDown?: boolean; diagDown?: boolean; permsFail?: boolean; compatible?: WireCatalog[];
   } = {},
 ) {
@@ -99,8 +99,6 @@ function install(
         return (opts.kernelsGate ?? Promise.resolve()).then(() => ({ status: 200, body: { kernels: opts.local ? LOCAL_KERNELS : [] } }));
       if (opts.signedOut && method === 'GET' && path === '/character/runtime')
         return fake.agentd.request(method, path, body).then((r) => ({ ...r, body: { ...(r.body as object), error: 'product_login_required' } }));
-      if (opts.accountFails && method === 'GET' && path === '/model/settings')
-        return Promise.resolve({ status: 500, body: null, error: { code: 'internal_error', detail: 'internal_error' } });
       if (opts.compatible && path === '/model/settings')
         return Promise.resolve({ status: 200, body: { ...MODELS, provider: 'compatible', backends: { ...MODELS.backends, compatible: { ...MODELS.backends.compatible, has_key: true } } } });
       // Each key answers its own list, the first one before the second.
@@ -497,7 +495,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(2);
-    const kernels = await screen.findByRole('radiogroup', { name: '内核' });
+    const kernels = await screen.findByRole('radiogroup', { name: 'AI 引擎' });
     const cell = (name: RegExp) => within(kernels).getByRole('radio', { name });
     await waitFor(() => expect(cell(/^DeepSeek Harness/).hasAttribute('disabled')).toBe(false));
     fireEvent.click(cell(/^DeepSeek Harness/));

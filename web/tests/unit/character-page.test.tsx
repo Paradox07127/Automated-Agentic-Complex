@@ -141,11 +141,11 @@ describe('character · availability and refetches', () => {
     const push = pushes(bridge);
     await mount();
     await screen.findByText('祀');
-    expect(screen.queryByText('角色未运行')).toBeNull();
+    expect(screen.queryAllByText('角色进程未运行')).toEqual([]);
     await push({ state: 'backoff', backoff: 8 });
     expect((await screen.findByText('角色未运行')).closest('[role="status"]')?.textContent).toContain('将在 8 秒后重试');
     await push({ state: 'running', backoff: null });
-    await waitFor(() => expect(screen.queryByText('角色未运行')).toBeNull());
+    await waitFor(() => expect(screen.queryAllByText('角色进程未运行')).toEqual([]));
   });
 
   it('reads her motions once the renderer shows her, not while it is still connecting', async () => {

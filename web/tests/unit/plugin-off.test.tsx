@@ -1,4 +1,4 @@
-// A feature whose plug-in is off reads nothing and says 已关闭, and agentd's 409 plugin_off for it is no edit conflict and shows nothing.
+// agentd's 409 plugin_off is no edit conflict, and a page whose plug-in agentd still has off shows no list, no error and nothing to create.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, render, screen } from '@testing-library/react';

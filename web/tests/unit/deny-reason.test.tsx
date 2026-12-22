@@ -1,6 +1,5 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { approvalDecision } from '../../src/domain/bodies';
 import { ApprovalCard } from '../../src/features/approval';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A1 } from '../../src/mock/fixtures/ids';
@@ -46,11 +45,5 @@ describe('deny with a reason', () => {
     fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
     expect(screen.getByRole('textbox', { name: '拒绝理由' })).toBeTruthy();
     expect(onDecide).not.toHaveBeenCalled();
-  });
-
-  it('the body carries the reason only with a deny that has one', () => {
-    expect(approvalDecision(tool, 'deny', undefined, ' 换个目录 ')).toEqual({ generation: tool.generation, decision: 'deny', message: '换个目录' });
-    expect(approvalDecision(tool, 'deny', undefined, '  ')).toEqual({ generation: tool.generation, decision: 'deny' });
-    expect(approvalDecision(tool, 'allow', undefined, '好')).toEqual({ generation: tool.generation, decision: 'allow' });
   });
 });

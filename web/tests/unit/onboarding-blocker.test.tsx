@@ -1,4 +1,4 @@
-// First-run guide: what holds 下一步 on 对话, where its jumps lead, and 声音 without a voice service.
+// First-run guide: what holds 下一步 on 对话, what 完成 says about the account, and where its jumps lead.
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,11 +6,9 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { MODELS } from '../../src/mock/fixtures/modelSettings';
-import { WIRE_TTS } from '../../src/mock/fixtures/wire/system';
 
-/** `key`/`model`: DeepSeek's saved key and model; `testOk`: what POST /model/test answers; `voiceNone`: /diag/state has no voice service;
- *  `unread`: GET /model/settings fails. */
-function install(opts: { key?: boolean; model?: string; testOk?: boolean; voiceNone?: boolean; noPtt?: boolean; unread?: boolean; permsUnsupported?: boolean } = {}) {
+/** `key`/`model`: DeepSeek's saved key and model; `testOk`: what POST /model/test answers; `unread`: GET /model/settings fails. */
+function install(opts: { key?: boolean; model?: string; testOk?: boolean; noPtt?: boolean; unread?: boolean; permsUnsupported?: boolean } = {}) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   const deepseek = { ...MODELS, provider: 'deepseek', backends: { ...MODELS.backends, deepseek: { ...MODELS.backends.deepseek, has_key: opts.key ?? true, model: opts.model ?? '' } } };
   const agentd = {
@@ -20,11 +18,6 @@ function install(opts: { key?: boolean; model?: string; testOk?: boolean; voiceN
       if (path === '/model/settings') return Promise.resolve({ status: 200, body: deepseek });
       if (path === '/model/test' && opts.testOk === false)
         return Promise.resolve({ status: 200, body: { ok: false, kernel: 'pi', provider: null, model: '', elapsed_ms: 0, tokens: null, cost_usd: null } });
-      if (path === '/diag/state' && opts.voiceNone)
-        return fake.agentd.request(method, path, body).then((r) => {
-          const d = r.body as { connections: Record<string, unknown> };
-          return { ...r, body: { ...d, connections: { ...d.connections, tts: WIRE_TTS.off } } };
-        });
       return fake.agentd.request(method, path, body);
     }) as AgenticComplexBridge['agentd']['request'],
   };

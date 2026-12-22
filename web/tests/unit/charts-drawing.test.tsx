@@ -7,7 +7,7 @@ afterEach(cleanup);
 
 const full = LineChartDemos.find((d) => d.name !== 'empty' && !('st' in d.props))!;
 
-describe('charts: drawing, empty state, table view', () => {
+describe('charts: table view', () => {
   it('LineChart switches to the table and back', () => {
     const { container } = render(<LineChart {...full.props} />);
     const root = container.querySelector('[data-stub="LineChart"]') as HTMLElement;

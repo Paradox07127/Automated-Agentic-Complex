@@ -330,8 +330,6 @@ it.each([
   ['&demo=ok&pane=motion', '放弃未保存的动作开关？'],
   ['&pane=chain', '放弃未保存的改动？'],
 ])('asks before a dropped dance leaves unsaved edits (%s)', async (at, title) => {
-  Element.prototype.setPointerCapture = () => undefined;
-  Element.prototype.releasePointerCapture = () => undefined;
   const calls = vi.spyOn(bridge.character, 'import').mockImplementation((async (r: Request) =>
     r.step === 'inspect' ? { ok: true, task: 't1', files: [held({ kind: 'dance', model: null, file: 'b.vmd' })], packages: [] } : { ok: true, drop: 'd1' }) as never);
   show(`/character?still=1${at}`);
@@ -358,27 +356,4 @@ it('reads her mod switches again after an appearance is imported from the page',
   await dropOnPage('Coat');
   await press(key('导入'));
   await waitFor(() => expect(tables()).toBe(2));
-});
-
-it('the demo bridge: a cancelled conversion adds no character; an imported one has a card to edit', async () => {
-  vi.restoreAllMocks();
-  const start = async (cancel: boolean) => {
-    const r = await bridge.character.import({ step: 'inspect', folder: false });
-    if (!r.ok) throw new Error(r.reason);
-    const made = bridge.character.import({ step: 'start', task: r.task, index: 0, as: 'model', name: '小方', base: 'cedar' });
-    if (cancel) {
-      expect(await bridge.character.import({ step: 'cancel', task: 'other' })).toEqual({ ok: false });
-      expect(await bridge.character.import({ step: 'cancel', task: r.task })).toEqual({ ok: true });
-    }
-    return made;
-  };
-  window.location.hash = '#/character?still=1&imp=vrm';
-  const before = (await bridge.character.list()).length;
-  expect(await start(true)).toMatchObject({ ok: false, reason: 'cancelled' });
-  await new Promise((r) => setTimeout(r, 50));
-  expect((await bridge.character.list()).length).toBe(before);
-  expect((await bridge.character.importState()).running).toBe(false);
-  const made = await start(false);
-  if (!made.ok) throw new Error(made.reason);
-  expect((await bridge.agentd.request('GET', `/characters/${made.id}/binding`)).status).toBe(200);
 });

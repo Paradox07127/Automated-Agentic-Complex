@@ -4,13 +4,10 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { isDisabled } from './dom';
-import { canvas, click, FIDGET, IDLE, inspector, mount, node, nodes, openFold, pick, PONDER, PONDER_END, PONDER_LOOP, save, THINK, toView } from './graphPage';
+import { canvas, click, FIDGET, IDLE, inspector, mount, node, nodes, openFold, pick, PONDER, PONDER_END, PONDER_LOOP, pose, save, still, THINK, toView } from './graphPage';
 
 const SIT_DOWN = 'sit_down_a';
 const STAND_UP = 'stand_up_a';
-
-const pose = (dx: number) => Array.from({ length: 17 }, (_, i) => [dx, i * 10, 0]);
-const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
 
 let bridge: AgenticComplexBridge;
 

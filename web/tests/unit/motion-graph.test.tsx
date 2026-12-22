@@ -6,13 +6,12 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
-import { MotionGraph } from '../../src/pages/character/graph/MotionGraph';
 import { CharacterPage } from '../../src/pages/character/Page';
 import type { ConfirmSpec, Toast } from '../../src/shell/feedback';
 import { setDevMode } from '../../src/shell/devMode';
 import { setNavRouter } from '../../src/shell/nav';
+import { FIDGET, canvas, click, inspector, mount as mountGraph, node, nodes, toView, unsaved } from './graphPage';
 
-const FIDGET = 'fidget_a';
 const SIT_DOWN = 'sit_down_a';
 const STAND_UP = 'stand_up_a';
 
@@ -20,31 +19,10 @@ let bridge: AgenticComplexBridge;
 let toast: Mock<Toast>;
 let ask: Mock<(s: ConfirmSpec) => void>;
 
-const click = (el: Element) => act(async () => void fireEvent.click(el));
-const canvas = () => screen.getByRole('group', { name: '动作图' });
-const nodes = () => [...canvas().querySelectorAll<HTMLElement>('[data-node]')];
-const node = (label: RegExp) => nodes().find((n) => label.test(n.getAttribute('aria-label') ?? ''))!;
-const inspector = () => screen.getByRole('complementary', { name: '检视' });
 const library = () => screen.getByRole('complementary', { name: '片段库' });
-const unsaved = () => document.querySelector('[data-unsaved]')?.textContent ?? '';
-
-async function mount() {
-  render(
-    <QueryClientProvider client={createQueryClient()}>
-      <MotionGraph character="si" name="祀" switching={false} offline={false} toast={toast} ask={ask} />
-    </QueryClientProvider>,
-  );
-  await screen.findByRole('group', { name: '动作图' });
-}
-
-async function toView(title: string) {
-  await click(screen.getByRole('button', { name: /^动作图分组/ }));
-  await click(screen.getByRole('option', { name: title }));
-}
+const mount = () => mountGraph(toast, { ask });
 
 beforeEach(() => {
-  Element.prototype.setPointerCapture = () => undefined;
-  Element.prototype.releasePointerCapture = () => undefined;
   bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   toast = vi.fn<Toast>();
@@ -80,11 +58,11 @@ describe('动作编排 · 拖进画布', () => {
     // On where ponder_start comes back: after its last segment.
     await dropOn('pat_a', nodes().find((n) => n.dataset.node === 'back/ponder_start')!);
     expect(unsaved()).toContain('未保存 1 处');
-    expect(node(/^pat_a，/)).toBeTruthy();
+    expect(node('pat_a')).toBeTruthy();
     // On a segment: before it.
-    await dropOn('spin_gen_a', node(/^ponder_end，/));
+    await dropOn('spin_gen_a', node('ponder_end'));
     expect(unsaved()).toContain('未保存 2 处');
-    expect(node(/^spin_gen_a，/)).toBeTruthy();
+    expect(node('spin_gen_a')).toBeTruthy();
     await click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() =>
       expect(apply).toHaveBeenCalledWith(
@@ -158,7 +136,7 @@ describe('动作编排 · 检视', () => {
     const sequence = vi.spyOn(bridge.avatar.preview, 'sequence');
     await mount();
     await toView('思考');
-    await click(node(/^ponder_end，/));
+    await click(node('ponder_end'));
     await click(screen.getByRole('button', { name: '播放' }));
     await waitFor(() => expect(sequence).toHaveBeenCalled());
     const { clips, blend_s } = sequence.mock.calls[0]![0];
@@ -169,7 +147,7 @@ describe('动作编排 · 检视', () => {
     const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
     await mount();
     await toView('点击与进场');
-    await click(node(/^挥手，/));
+    await click(node('挥手'));
     const on = within(inspector()).getByRole('switch', { name: '所有动作池触发「挥手」时' });
     expect(on.getAttribute('aria-checked')).toBe('true');
     await click(on);

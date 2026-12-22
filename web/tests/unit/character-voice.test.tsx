@@ -11,6 +11,7 @@ import type { MockRoute } from '../../src/mock/types';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { pageProps } from './operatorPage';
 import { setPlugins } from '../../src/shell/plugins';
+import { FakeAudio, UNSET_TUNING, played, type AudioNode } from './fakeAudio';
 
 const noop = () => {};
 
@@ -32,29 +33,6 @@ const props: OperatorProps = {
   toast: noop,
   pane: 'voice',
 };
-
-type Node = { gain?: { value: number }; to: unknown[]; connect: (to: unknown) => void };
-const node = (more: object = {}): Node => {
-  const n: Node = { ...more, to: [], connect: (to) => void n.to.push(to) };
-  return n;
-};
-/** What each source played through: the gain node it was connected to, and where that went. */
-let played: Array<{ source: Node; destination: unknown }> = [];
-
-/** A Web Audio stand-in: a source plays until the test ends it. */
-class FakeAudio {
-  state = 'running';
-  currentTime = 0;
-  destination = {};
-  createBuffer = (_c: number, n: number, rate: number) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) });
-  createBufferSource = () => {
-    const source = node({ buffer: null, onended: null, stop: noop });
-    return Object.assign(source, { start: () => void played.push({ source, destination: this.destination }) });
-  };
-  createGain = () => node({ gain: { value: 1 } });
-  resume = async () => {};
-  close = async () => {};
-}
 
 const sent = (method: string, path: string) =>
   vi.mocked(window.agenticComplex!.agentd.request).mock.calls.filter(([m, p]) => m === method && String(p).startsWith(path)).map(([, , body]) => body);
@@ -79,8 +57,6 @@ async function open(over: Partial<OperatorProps> = {}, routes: MockRoute[] = [],
   );
 }
 
-const UNSET_TUNING: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
-
 /** One profile of a pack installed without a version. */
 const PROFILE: WireVoiceProfile = { id: '', variant: 'v5turbo', postprocess: 'fix', defaults: { temperature: 0.7, top_k: 5, sample_steps: 4, cfg_rate: 0 }, default_reference_id: null, references: [], version: null };
 
@@ -95,7 +71,7 @@ const toCfg = async () => {
 };
 
 beforeEach(() => {
-  played = [];
+  played.length = 0;
   vi.stubGlobal('AudioContext', FakeAudio);
 });
 afterEach(() => {
@@ -260,7 +236,7 @@ describe('响度补偿', () => {
     await act(async () => void fireEvent.click(line('早安')));
     await waitFor(() => expect(played).toHaveLength(1));
     const [{ source, destination }] = played as [(typeof played)[number]];
-    const [amp] = source.to as [Node];
+    const [amp] = source.to as [AudioNode];
     expect(amp.gain?.value).toBeCloseTo(0.5 * 10 ** (6 / 20), 10);
     expect(amp.to).toEqual([destination]);
     expect((sent('POST', '/voice/preview')[0] as { tuning: WireVoiceTuning }).tuning.loudness_db).toBe(6);

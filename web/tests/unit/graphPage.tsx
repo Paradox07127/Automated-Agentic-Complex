@@ -17,6 +17,11 @@ export const PAT = 'pat_a';
 export const WAVE = 'wave_a';
 export const FIDGET = 'fidget_a';
 
+/** 17 key bones stacked 10 cm apart and moved `dx` cm sideways: two such poses are |dx₁ − dx₂| cm apart. */
+export const pose = (dx: number) => Array.from({ length: 17 }, (_, i) => [dx, i * 10, 0]);
+/** A clip that starts and ends in `pose(dx)`. */
+export const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
+
 export const click = (el: Element) => act(async () => void fireEvent.click(el));
 export const save = () => click(screen.getByRole('button', { name: '保存' }));
 
@@ -31,8 +36,6 @@ function page(toast: Toast, o: { character?: string; offline?: boolean; switchin
 }
 
 export async function mount(toast: Toast = vi.fn<Toast>(), o: Parameters<typeof page>[1] = {}) {
-  Element.prototype.setPointerCapture = () => undefined;
-  Element.prototype.releasePointerCapture = () => undefined;
   const qc = createQueryClient();
   const r = render(<QueryClientProvider client={qc}>{page(toast, o)}</QueryClientProvider>);
   await screen.findByRole('group', { name: '动作图' });

@@ -8,22 +8,10 @@ import type { WireVoiceProfile, WireVoiceTuning } from '../../src/domain/wire';
 import type { MockResponse, MockRoute } from '../../src/mock/types';
 import { VoicePane } from '../../src/pages/character/VoicePane';
 import { isDisabled } from './dom';
+import { FakeAudio, UNSET_TUNING } from './fakeAudio';
 
 const noop = () => {};
 
-/** A Web Audio stand-in: a source plays until the test ends it. */
-class FakeAudio {
-  state = 'running';
-  currentTime = 0;
-  destination = {};
-  createBuffer = (_c: number, n: number, rate: number) => ({ duration: n / rate, getChannelData: () => new Float32Array(n) });
-  createBufferSource = () => ({ buffer: null, onended: null, connect: noop, start: noop, stop: noop });
-  createGain = () => ({ gain: { value: 1 }, connect: noop });
-  resume = async () => {};
-  close = async () => {};
-}
-
-const UNSET_TUNING: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
 const PROFILE: WireVoiceProfile = {
   id: '',
   variant: 'v5turbo',

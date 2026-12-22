@@ -7,16 +7,8 @@ import type { MotionGraph } from '../../src/pages/character/graph/graph';
 import { junctions } from '../../src/pages/character/graph/joints';
 import { layoutView } from '../../src/pages/character/graph/layout';
 import { packEntries, poolsOf } from '../../src/pages/character/graph/pools';
+import { IDLE, PAT, PONDER, PONDER_END, PONDER_LOOP, pose, still, WAVE } from './graphPage';
 
-const IDLE = 'idle_a';
-const PONDER = 'ponder_start';
-const PONDER_LOOP = 'ponder_loop';
-const PONDER_END = 'ponder_end';
-const PAT = 'pat_a';
-const WAVE = 'wave_a';
-
-const pose = (dx: number) => Array.from({ length: 17 }, (_, i) => [dx, i * 10, 0]);
-const still = (dx: number) => ({ start: pose(dx), end: pose(dx) });
 const G0 = MOTION_GRAPH as unknown as MotionGraph;
 const graph = (extra: Partial<MotionGraph> = {}) => ({ ...G0, ...extra });
 
