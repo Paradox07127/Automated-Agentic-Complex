@@ -349,11 +349,10 @@ export class PushToTalk {
     if (this.name === null) ports.log(`VOICE bad_hotkey ${name}`);
   }
 
-  /** `desktop.onState`'s `pips.voice`: off while 说话 would do nothing (agentd not running with voice, or no capable helper),
-   *  and while the helper refused the key with none kept from before. */
+  /** `desktop.onState`'s `pips.voice`: off while 说话 would do nothing (agentd not running with voice, or no capable helper).
+   *  A refused key leaves it on: 说话 records without the key, and `failedHotkey` tells of the refusal. */
   get voice(): 'off' | 'on' | 'denied' {
     if (this.name === null || !this.agentdRunning || !this.helperCapable) return 'off';
-    if (this.registered === null && this.failedHotkey !== null) return 'off';
     return this.mic === 'denied' ? 'denied' : 'on';
   }
 
@@ -571,6 +570,8 @@ export class PushToTalk {
   event(name: string, data: Record<string, unknown>): void {
     // A keyboard release or modifier chord cannot finish a press from a different surface.
     if (name.startsWith('ptt.') && (this.dock || this.tapping)) return;
+    // While a hot key is recorded the key is being let go: its press would wait on a release the helper never sends.
+    if (name === 'ptt.down' && this.paused) return;
     if (name === 'ptt.down') return this.pressed();
     if (name === 'ptt.up') return this.released();
     if (name === 'ptt.typed') return this.typed();

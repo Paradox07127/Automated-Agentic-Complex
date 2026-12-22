@@ -260,10 +260,12 @@ export class StackSource implements EventSource {
     this.put(id, { kind: 'notice' }, card, card.title as string);
   }
 
-  /** P0 电脑操作 while a session is at work; 收起 only folds it, 停止 is `computerUse.stop`. Between the acts of a task that is
-   *  not over (`active`) it keeps the last one; any other phase, or null, sends the card to history. */
+  /** P0 电脑操作 while a session is at work; 收起 only folds it, 停止 is `computerUse.stop`. A refusal in a task that is not
+   *  over (`active`) shows what the host said; between its acts it keeps the last one; any other phase, or null, sends the
+   *  card to history. */
   setComputerUse(state: ComputerUseActivity | null): void {
-    const id = COMPUTER_USE_ID, title = state && COMPUTER_USE_TITLES[state.phase];
+    const id = COMPUTER_USE_ID;
+    const title = state && (COMPUTER_USE_TITLES[state.phase] ?? (state.phase === 'failed' && state.active ? state.action : undefined));
     if (!state || title === undefined) {
       if (this.entries.has(id) && !state?.active) {
         this.toHistory(id, this.clock());

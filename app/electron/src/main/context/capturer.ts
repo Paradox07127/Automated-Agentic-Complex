@@ -7,6 +7,7 @@ import {
   type AttentionSample, type BlacklistRules, browserAsks, browserState, decodeAttention, mayBePrivate, type RawWindow, type Rect, sampleKnown,
 } from '../../common/attention.ts';
 import { type CaptureWindow, captureBlockReason, readGate } from '../../common/capture-rules.ts';
+import { decodeApps } from '../../common/computer-control.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import {
@@ -301,8 +302,9 @@ export class ContextCapturer {
   async readSelection(): Promise<{ decision: SelectionDecision; app: string | null }> {
     const { secureInput, front } = await this.frontNow();
     const pid = front?.window.pid ?? null;
+    const exe = secureInput || pid === null ? null : await this.exeOf(pid);
     const decision = await decideSelection(secureInput,
-      secureInput ? null : selectionBlockReason(front, this.ports.blacklist(), this.ports.ownPids()),
+      secureInput ? null : selectionBlockReason(front, this.ports.blacklist(), this.ports.ownPids(), exe),
       async () => {
         if (pid === null) return null;
         const r = await this.ports.helper.request('ax.selected_text', { pid });
@@ -312,7 +314,7 @@ export class ContextCapturer {
         const again = await this.frontNow();
         if (again.secureInput) return 'secure_input';
         if (again.front?.window.windowId !== front?.window.windowId || again.front?.window.pid !== pid) return 'no_window';
-        return selectionBlockReason(again.front, this.ports.blacklist(), this.ports.ownPids());
+        return selectionBlockReason(again.front, this.ports.blacklist(), this.ports.ownPids(), exe);
       },
       async () => {
         const r = await this.ports.helper.request('clipboard.read', { first_only: true });
@@ -437,6 +439,12 @@ export class ContextCapturer {
   private screenOff(): boolean {
     const s = this.sample;
     return s !== null && (s.locked || s.asleep);
+  }
+
+  /** The program file name of process `pid` by `apps.running` (Windows only); null when the helper does not give one. */
+  private async exeOf(pid: number): Promise<string | null> {
+    const r = await this.ports.helper.request('apps.running', { pid });
+    return r.ok ? decodeApps(r.result).find((a) => a.pid === pid)?.exe ?? null : null;
   }
 
   /** AXIsProcessTrusted: `permissions.status`'s accessibility (Windows has none to grant). */
@@ -729,6 +737,8 @@ export class ContextCapturer {
         if (!allowsRequest(this.policy, 'image', request.reason)) return;
         const now = (await this.windowNow(request.windowId))?.window ?? null;
         if (captureTargetChange(window, now, this.ports.blacklist(), this.ports.ownPids()) !== null) return;
+        // Consent saved during that wait holds.
+        this.refreshPolicy();
         if (this.pausedSince(request, window) || generation !== this.consent.generation) return;
         const body = contextImageBody(window, id, jpeg, this.ports.blacklist(), this.ports.ownPids());
         this.logRequest(request, body === null ? null : imageResult(await this.ports.post('/context/image', body), 202));

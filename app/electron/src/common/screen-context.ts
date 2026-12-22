@@ -1,7 +1,7 @@
 // The screen context capture's rules over the platform helper's answers, and the bodies of agentd's `/context/text`, `/context/image`, and 屏幕识读's own ask.
 // The privacy rules are attention.ts's and capture-rules.ts's; this file only applies them.
 import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
-import { type AttentionSample, type BlacklistRules, decodeRect, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
+import { type AttentionSample, type BlacklistRules, decodeRect, hides, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode, readGate } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -481,11 +481,15 @@ export function firstClipItem(result: Obj): ClipItem | null {
 }
 
 /** captureBlockReason for the front window, except that an incognito window refuses whatever the blacklist says. The
- *  selection is read from the controls, as lookRefusal reads them: only a browser's window can be of unknown private state. */
-export function selectionBlockReason(front: CaptureWindow | null, rules: BlacklistRules, ownPids: readonly number[]): string | null {
+ *  selection is read from the controls, as lookRefusal reads them: only a browser's window can be of unknown private state,
+ *  and a packaged app's while its program file `exe` (`apps.running`'s) is unknown. An exclusion by that file name holds for
+ *  any app, as controlRefusal holds it. */
+export function selectionBlockReason(front: CaptureWindow | null, rules: BlacklistRules, ownPids: readonly number[], exe: string | null): string | null {
   if (!front) return 'no_window';
-  const w = isBrowser(front.window.bundleId) ? front : { ...front, incognito: front.incognito ?? false };
-  return captureBlockReason(w, rules, ownPids) ?? (w.incognito === true ? 'incognito' : null);
+  const id = front.window.bundleId;
+  const w = isBrowser(id) || (exe === null && mayBePrivate(id)) ? front : { ...front, incognito: front.incognito ?? false };
+  const byExe = exe !== null && hides({ ...rules, mode: 'deny' }, { ...front.window, bundleId: exe.toLowerCase() }, ownPids);
+  return captureBlockReason(w, rules, ownPids) ?? (byExe ? 'blacklisted' : null) ?? (w.incognito === true ? 'incognito' : null);
 }
 
 function selectionMessage(reason: string): string {

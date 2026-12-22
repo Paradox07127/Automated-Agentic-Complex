@@ -136,6 +136,9 @@ export class Updater {
       manager = await this.manager.made;
       found = await manager.checkForUpdatesAsync();
       this.failures = 0;
+      // A 检查更新 that got through answers for a scheduled retry still waiting.
+      clearTimeout(this.retry);
+      this.retry = undefined;
     } catch (e) {
       this.failures += 1;
       this.o.log(`update check failed: ${errorText(e)}`);

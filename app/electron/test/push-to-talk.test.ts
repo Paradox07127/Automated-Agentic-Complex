@@ -353,7 +353,7 @@ test('a saved name replaces the key; an empty one turns push-to-talk off; one th
   assert.deepEqual(keys().at(-1), ['ptt.register', { combo: 'control+option+v' }]);
 });
 
-test('a saved name another program holds keeps the old key recording, says so once, and voice shows off once no key is left', async () => {
+test('a saved name another program holds keeps the old key recording, says so once, and voice stays on once no key is left', async () => {
   let refuse = false;
   const s = setup({ savedHotkey: () => 'control+option+k', helper: { 'ptt.register': () => (refuse ? err('hotkey_taken') : ok({ registered: true })) } });
   await s.up();
@@ -376,7 +376,22 @@ test('a saved name another program holds keeps the old key recording, says so on
   s.ptt.helper(false);
   s.ptt.helper(true);
   await s.settle(20);
-  assert.equal(s.ptt.voice, 'off', 'the restarted helper holds no key');
+  assert.equal(s.ptt.failedHotkey, 'control+option+space', 'the restarted helper holds no key');
+  assert.equal(s.ptt.voice, 'on', 'the page\'s microphone needs no key');
+});
+
+test('a key refused with none kept from before is still reported, and the page\'s microphone records and sends without it', async () => {
+  const s = setup({ name: 'right_option', savedHotkey: () => 'right_option', helper: { 'ptt.register': err('permission_denied') } });
+  await s.up();
+  assert.equal(s.ptt.failedHotkey, 'right_option');
+  assert.ok(s.refusalCodes.includes('permission_denied'));
+  assert.equal(s.ptt.voice, 'on');
+  void s.ptt.talk('start');
+  await s.advance(900);
+  assert.ok(s.ops().includes('mic.start'));
+  void s.ptt.talk('stop');
+  await s.advance(900);
+  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
 });
 
 test('a refused key leaves config.json alone once it names another key; the key still held stays in use', async () => {
@@ -552,7 +567,7 @@ test('after any run of hot key saves and helper or agentd restarts, the key that
         const voiceSaved = saved.voice_hotkey as string, up = agentdOn && helperOn;
         if (!up || voiceSaved === '') assert.equal(held, null, `${at}: no key while voice cannot record`);
         else if (held === null) {
-          assert.deepEqual([view.saved.hk_ptt, view.statuses.hk_ptt, s.ptt.voice], ['', unregistered(voiceSaved), 'off'], `${at}: none runs`);
+          assert.deepEqual([view.saved.hk_ptt, view.statuses.hk_ptt, s.ptt.voice], ['', unregistered(voiceSaved), 'on'], `${at}: none runs`);
         } else {
           assert.deepEqual([held, view.saved.hk_ptt, s.ptt.voice], [voiceSaved, webHotkey(voiceSaved, platform), 'on'], `${at}: the saved key runs`);
           assert.equal(view.statuses.hk_ptt, refusedVoice === '' ? undefined
@@ -710,8 +725,8 @@ test('after any run of saves, helper replies of every kind, restarts, holds, los
       // The page shows the saved key as running, or another refused with the saved one kept: the helper holds the saved one.
       if (saved === '') assert.equal(held, null, `${at}: no key`);
       else if (failed !== saved) assert.equal(held, saved, `${at}: the page names ${saved} as running`);
-      // Else the page says the saved key did not register: voice reads off until it registers, at the latest at a restart.
-      else assert.equal(s.ptt.voice, 'off', `${at}: ${saved} waits to register`);
+      // Else the page says the saved key did not register, until it does at the latest at a restart; the page's microphone stays on.
+      else assert.equal(s.ptt.voice, 'on', `${at}: ${saved} waits to register`);
       // Only a key the helper refused takes the user's last save back.
       if (saved !== lastSave) assert.ok(lastRefused, `${at}: config.json names ${saved} though the helper never refused the last save ${lastSave}`);
     }
@@ -1471,6 +1486,27 @@ test('while a hot key is recorded the helper holds no hold-to-talk key; once it 
   await s.settle(20);
   assert.deepEqual(keys().slice(4), [['ptt.register', { combo: 'control+option+v' }]]);
   assert.equal(s.ptt.voice, 'on');
+});
+
+test('a press the helper sends while the key is let go for a recording starts nothing; its release is taken', async () => {
+  const unregistered = later<FakeAnswer>();
+  const s = setup({ helper: { 'ptt.unregister': () => unregistered.promise } });
+  await s.up();
+  s.ptt.pause(true);
+  await s.settle(20);
+  await s.event('ptt.down');
+  assert.equal(s.ptt.held, false);
+  unregistered.resolve(ok({ unregistered: true }));
+  await s.advance(900);
+  assert.ok(!s.ops().includes('mic.start'), 'no recording waits for a release that never comes');
+  await s.event('ptt.up');
+  await s.advance(900);
+  assert.deepEqual([s.ptt.held, s.posts.filter(([p]) => p === 'POST /say').length], [false, 0]);
+  s.ptt.pause(false);
+  await s.settle(20);
+  await s.hold(900);
+  await s.advance(900);
+  assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1, 'the key registered again records');
 });
 
 test('the microphone prompt\'s answer goes to the press that asked: a press begun while it was up records, sends and answers its own caller', async () => {

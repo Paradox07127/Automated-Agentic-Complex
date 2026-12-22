@@ -359,6 +359,30 @@ test('image request: the window changed after the capture is reported, the image
   assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'window_gone' }]);
 });
 
+test('image and ocr requests: consent narrowed, the window excluded or a pause during the last check before the send sends nothing; unchanged, it is sent', async () => {
+  const sent = (s: Awaited<ReturnType<typeof running>>, mode: string) =>
+    mode === 'image' ? imagePosts(s.posts).some((b) => 'jpeg_base64' in b) : textPosts(s.posts).some((b) => b.source === 'ocr');
+  for (const mode of ['image', 'ocr']) {
+    for (const change of ['none', 'consent', 'excluded', 'paused'] as const) {
+      const s = await running({ policy: ALL_ON });
+      const read = mode === 'image' ? 'capture.window' : 'ocr.recognize';
+      // The second list after the read is the one the queued send checks.
+      let after = 0;
+      s.helper['windows.list'] = () => {
+        if (s.ops().includes(read) && ++after === 2) {
+          if (change === 'consent') s.state.policy = { ...ALL_ON, allowText: false, allowImages: false, allowBackgroundImages: false };
+          if (change === 'excluded') s.state.blacklist = parseBlacklist({ mode: 'deny', app_names: ['TextEdit'] });
+          if (change === 'paused') s.state.user = { ...NO_ANSWER, paused: true };
+        }
+        return list(TEXTEDIT, NOTES);
+      };
+      await s.request(mode);
+      assert.ok(s.ops().includes(read), `${mode} ${change}`);
+      assert.equal(sent(s, mode), change === 'none', `${mode} ${change}`);
+    }
+  }
+});
+
 /** Google Chrome in front, and a beat of it on `host`. */
 const CHROME = { ...TEXTEDIT, window_id: 90, pid: 900, title: 'Docs', app_name: 'Google Chrome', app_id: 'com.google.Chrome' };
 const chromeOn = (urlHost: string) => sample({ front: win({ app: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 900, windowId: 90,
@@ -895,8 +919,12 @@ test('selection: secure input, incognito and the blacklist refuse before reading
   }
 });
 
+/** A Store-packaged Notepad window, and `apps.running`'s answer for its process with the program file at `path`. */
+const NOTEPAD = { ...TEXTEDIT, title: 'a.txt', app_name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' };
+const NOTEPAD_EXE = 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad_11.2410.21.0_x64__8wekyb3d8bbwe\\Notepad\\Notepad.exe';
+const appsRunning = (path: string) => ok({ apps: [{ pid: NOTEPAD.pid, name: NOTEPAD.app_name, app_id: NOTEPAD.app_id, path, launched_at: 1, regular: true }] });
+
 test('selection: a window of an app that is no browser, packaged or not, is read; a browser of unknown or incognito state is refused', async () => {
-  const NOTEPAD = { ...TEXTEDIT, title: 'a.txt', app_name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' };
   const FIREFOX = { ...TEXTEDIT, title: 'Docs', app_name: 'Firefox', app_id: 'Mozilla.Firefox_n80bbvh6b1yt2!App' };
   const unknown = '无法确认该浏览器窗口是否为无痕模式，未读取内容';
   for (const [w, incognito, decision] of [
@@ -906,12 +934,38 @@ test('selection: a window of an app that is no browser, packaged or not, is read
     [CHROME, null, { kind: 'refused', message: unknown }],
     [CHROME, true, { kind: 'refused', message: '当前为无痕浏览器窗口，未读取内容' }],
   ] as const) {
-    const s = setup({ helper: { 'windows.list': list(w), 'ax.selected_text': ok({ text: 'hello' }),
+    const s = setup({ helper: { 'windows.list': list(w), 'ax.selected_text': ok({ text: 'hello' }), 'apps.running': appsRunning(NOTEPAD_EXE),
       'attention.sample': ok({ ts: 0, locked: false, secure_input: false, front: { pid: w.pid, name: w.app_name, app_id: w.app_id, window: w } }) } });
     const beat = sample({ front: win({ app: w.app_name, bundleId: w.app_id, pid: w.pid, windowId: w.window_id, title: w.title }), frontIncognito: incognito });
     const read = s.c.readSelection();
     for (let i = 0; i < 3; i++) await s.beat(beat);
     assert.deepEqual((await read).decision, decision, w.app_id);
+  }
+});
+
+test('selection: a packaged app excluded by its program file name is refused as computer use refuses it; one of unknown program file is not read', async () => {
+  const read = { kind: 'read', read: { source: 'selection', text: 'hello', truncated: false } };
+  const excluded = { kind: 'refused', message: '当前窗口位于排除名单内，未读取内容' };
+  const unknown = { kind: 'refused', message: '无法确认该浏览器窗口是否为无痕模式，未读取内容' };
+  for (const [mode, bundles, apps, decision] of [
+    ['deny', ['notepad.exe'], appsRunning(NOTEPAD_EXE), excluded],
+    ['allow', ['notepad.exe'], appsRunning(NOTEPAD_EXE), excluded],
+    ['deny', ['wordpad.exe'], appsRunning(NOTEPAD_EXE), read],
+    ['deny', [], appsRunning(NOTEPAD_EXE), read],
+    ['deny', ['notepad.exe'], err('unsupported'), unknown],
+    ['deny', [], ok({ apps: [] }), unknown],
+    ['deny', [], appsRunning('C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad\\Notepad'), unknown],
+  ] as const) {
+    // Allow mode reads the window by its app name, which the allow list holds.
+    const blacklist = parseBlacklist({ mode, bundle_ids: bundles, allow: { app_names: [NOTEPAD.app_name] } });
+    const s = setup({ blacklist, helper: { 'windows.list': list(NOTEPAD), 'ax.selected_text': ok({ text: 'hello' }), 'apps.running': apps,
+      'attention.sample': ok({ ts: 0, locked: false, secure_input: false, front: { pid: NOTEPAD.pid, name: NOTEPAD.app_name, app_id: NOTEPAD.app_id, window: NOTEPAD } }) } });
+    const beat = sample({ front: win({ app: NOTEPAD.app_name, bundleId: NOTEPAD.app_id, pid: NOTEPAD.pid, windowId: NOTEPAD.window_id, title: NOTEPAD.title }), frontIncognito: null });
+    const answer = s.c.readSelection();
+    for (let i = 0; i < 3; i++) await s.beat(beat);
+    const at = `${mode} ${JSON.stringify(bundles)} ${JSON.stringify(apps)}`;
+    assert.deepEqual((await answer).decision, decision, at);
+    assert.equal(s.ops().includes('ax.selected_text'), decision === read, at);
   }
 });
 
