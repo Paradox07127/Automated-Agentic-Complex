@@ -755,6 +755,20 @@ describe('her own line or thought put away unseen goes unread for the status chi
     expect(unread.mock.calls).toEqual([[{ kind: 'line', id: 'd-pro', text: ASK }]]);
   });
 
+  it('her own line a due reminder jumped ahead of goes unread once it runs out under the reminder', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    const unread = unreadCalls(vi.spyOn(b.bridge.agentd, 'request'));
+    await b.presence(presenceOf({ thought: null }));
+    await b.line('d-pro', ASK, true, OWN);
+    screen.getByText(ASK);
+    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } }]);
+    expect(said(ASK)).toBeNull();
+    await run(lingerMs(ASK));
+    await run(500);
+    expect(unread.mock.calls).toEqual([[{ kind: 'line', id: 'd-pro', text: ASK }]]);
+  });
+
   it('a thought agentd did not keep as unread stays in the bubble and goes unread when its time runs out again', async () => {
     vi.useFakeTimers();
     const b = mountBubble();
@@ -792,6 +806,24 @@ describe('her lines one after another come together in the talk float', () => {
     });
     screen.getByText(LATER);
     expect(past()).toEqual([REPLY, LOOK]);
+  });
+
+  it('a line a card without a timer jumped ahead of runs out by its own time, and her next line 90 s on comes alone', async () => {
+    vi.useFakeTimers();
+    const broken = { id: 'avatar-loading', kind: 'notice', variant: 'loading', at: SAMPLED * 1000, phase: 'failed', title: '角色进程没能启动' } as const;
+    const b = mountBubble();
+    await b.presence(presenceOf({ thought: null }));
+    await b.line('p1', REPLY, true);
+    screen.getByText(REPLY);
+    await b.cards([broken]);
+    await flush(async () => vi.advanceTimersByTime(lingerMs(REPLY)));
+    await flush(async () => vi.advanceTimersByTime(500));
+    await b.cards([]);
+    expect(said(REPLY)).toBeNull();
+    await flush(async () => vi.advanceTimersByTime(91_000));
+    await b.line('p2', LOOK, true);
+    screen.getByText(LOOK);
+    expect(past()).toEqual([]);
   });
 });
 

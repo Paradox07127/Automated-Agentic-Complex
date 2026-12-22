@@ -1,5 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
-import { getBridge } from '../../bridge';
+import { getBridge, type PointerState, type Unsubscribe } from '../../bridge';
+
+const hovers = new Set<(p: PointerState) => void>();
+let stopPointer: Unsubscribe | null = null;
+let lastPointer: PointerState | null = null;
+
+/**
+ * One native pointer subscription for every hover on the page: the shell sends a copy of each push per subscription.
+ * A hover that joins later gets the last push, as the shell gives a new subscriber.
+ */
+function onPointer(cb: (p: PointerState) => void): Unsubscribe {
+  hovers.add(cb);
+  if (stopPointer && lastPointer) cb(lastPointer);
+  stopPointer ??= getBridge().window.onPointer((p) => {
+    lastPointer = p;
+    hovers.forEach((h) => h(p));
+  });
+  return () => {
+    hovers.delete(cb);
+    if (hovers.size || !stopPointer) return;
+    stopPointer();
+    stopPointer = null;
+    lastPointer = null;
+  };
+}
 
 /**
  * Hover for timers that pause under the pointer (life line, delivery 20 s). A non-key panel gets no mouse events,
@@ -12,7 +36,7 @@ export function useHover<T extends HTMLElement>() {
 
   useEffect(
     () =>
-      getBridge().window.onPointer((p) => {
+      onPointer((p) => {
         const r = ref.current?.getBoundingClientRect();
         const inside = !!r && p.inside && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
         setPointer(inside);

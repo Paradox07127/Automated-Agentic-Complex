@@ -30,18 +30,19 @@ export const rowId = (r: TalkRow) => (r.kind === 'her' ? r.bar.id : r.id);
 
 const same = (a: Bar, b: Bar) => a === b || (a.text === b.text && a.phase === b.phase && a.error === b.error);
 
-function add(log: TalkLog, row: TalkRow, now: number): TalkLog {
+function add(log: TalkLog, row: TalkRow, now: number, since = now): TalkLog {
   const kept = now > log.until ? [] : log.rows;
-  const at = row.kind === 'you' ? sentAt(kept) : kept.length;
+  const at = row.kind === 'you' ? sentAt(kept, since) : kept.length;
   return { rows: [...kept.slice(0, at), row, ...kept.slice(at)].slice(-TALK_KEEP), until: Infinity };
 }
 
-/** Where a line the user sent goes: her answer can be accepted before the send returns, so above her lines still thinking. */
-export function sentAt(rows: readonly ({ kind: 'you' } | { kind: 'her'; bar: Bar })[]): number {
+/** Where a line the user sent at `since` goes: her answer can be accepted before the send returns, so above her lines that
+ *  came since and still think; one that already thought then answers an earlier line. */
+export function sentAt(rows: readonly ({ kind: 'you' } | { kind: 'her'; bar: Bar; at: number })[], since: number): number {
   let at = rows.length;
   while (at > 0) {
     const r = rows[at - 1]!;
-    if (r.kind !== 'her' || r.bar.phase !== 'thinking') break;
+    if (r.kind !== 'her' || r.bar.phase !== 'thinking' || r.at < since) break;
     at -= 1;
   }
   return at;
@@ -73,9 +74,10 @@ export function useTalkLog(initial: readonly TalkRow[] = []) {
   const [, bump] = useState(0);
   const [api] = useState(() => ({
     hear: (heard: readonly Heard[], now = Date.now()) => (log.current = talkHear(log.current, heard, now)).rows,
-    said: (text: string) => {
+    /** `since`: when the line went out. */
+    said: (text: string, since: number) => {
       const now = Date.now();
-      log.current = add(log.current, { kind: 'you', id: `you:${(sent.current += 1)}`, text, at: now }, now);
+      log.current = add(log.current, { kind: 'you', id: `you:${(sent.current += 1)}`, text, at: now }, now, since);
       bump((n) => n + 1);
     },
     /** Nothing of hers shows from now: the rows stay TALK_TTL_MS for her next line to come back with. */
@@ -85,6 +87,10 @@ export function useTalkLog(initial: readonly TalkRow[] = []) {
     clear: () => {
       log.current = EMPTY_TALK;
       bump((n) => n + 1);
+    },
+    /** The user deleted the conversation: her rows of it go. Runs during render, before `hear`. */
+    forget: (conversation: string) => {
+      log.current = { ...log.current, rows: log.current.rows.filter((r) => r.kind === 'you' || r.bar.conversation !== conversation) };
     },
   }));
   return api;

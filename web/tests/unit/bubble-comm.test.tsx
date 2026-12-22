@@ -71,6 +71,7 @@ function mountBubble() {
     flush(async () => feed.forEach((cb) => cb({ event, id: String(data.line_id), data: JSON.stringify(data) })));
   return {
     bridge,
+    event,
     /** The shell's native pointer push. */
     pointer: (p: PointerState) =>
       flush(async () => {
@@ -222,6 +223,17 @@ describe('the 通讯窗', () => {
     within(comm()!).getByText('第一段，第二段。');
   });
 
+  it('her lines of a conversation the user deletes leave its log', async () => {
+    const b = mountBubble();
+    await b.open();
+    await b.event('line', { line_id: 'l1', text_delta: '旧话题的答案。', final: true, lane: 'character', conversation_id: 'c1' });
+    await b.event('line', { line_id: 'l2', text_delta: '别的话题。', final: true, lane: 'character', conversation_id: 'c2' });
+    within(comm()!).getByText('旧话题的答案。');
+    await b.event('conversation', { action: 'deleted', conversation_id: 'c1' });
+    expect(within(comm()!).queryByText('旧话题的答案。')).toBeNull();
+    within(comm()!).getByText('别的话题。');
+  });
+
   it('her line that ends in the same render as her next one is whole in the log, above it', async () => {
     const b = mountBubble();
     await b.open();
@@ -229,5 +241,35 @@ describe('the 通讯窗', () => {
     await b.lines([['l1', '后半。', true], ['l2', '新的一句。', false]]);
     const first = within(comm()!).getByText('前半，后半。');
     expect(first.compareDocumentPosition(within(comm()!).getByText('新的一句。')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe('the talk float', () => {
+  it('drops her lines of a conversation the user deletes', async () => {
+    const b = mountBubble();
+    const say = (id: string, text: string, final: boolean, conversation: string) =>
+      b.event('line', { line_id: id, text_delta: text, final, lane: 'character', conversation_id: conversation });
+    await say('l1', '旧话题第一句。', true, 'c1');
+    await say('l2', '旧话题第二句。', true, 'c1');
+    await say('l3', '新话题在说', false, 'c2');
+    const talk = () => document.querySelector<HTMLElement>('[data-talk]');
+    within(talk()!).getByText('旧话题第二句。');
+    await b.event('conversation', { action: 'deleted', conversation_id: 'c1' });
+    expect(screen.queryByText('旧话题第一句。')).toBeNull();
+    expect(screen.queryByText('旧话题第二句。')).toBeNull();
+    screen.getByText('新话题在说');
+  });
+
+  it('shows none of a conversation the user ended when her next line comes', async () => {
+    const b = mountBubble();
+    await b.open();
+    await b.line('l1', '第一句回答。', true);
+    await b.line('l2', '第二句回答。', true);
+    fireEvent.click(within(comm()!).getByRole('button', { name: '结束' }));
+    expect(comm()).toBeNull();
+    await b.line('l3', '新的一句。', true);
+    expect(screen.queryByText('第一句回答。')).toBeNull();
+    expect(screen.queryByText('第二句回答。')).toBeNull();
+    screen.getByText('新的一句。');
   });
 });

@@ -15,8 +15,8 @@ export interface OpenInput {
   replyTo?: SayReplyTo;
 }
 
-/** A row of the 通讯窗's log: a line the user sent, or one of hers (a line or a thought) as it last showed. */
-export type CommEntry = { kind: 'you'; id: number; text: string } | { kind: 'her'; of: SayReplyTo['kind']; bar: Bar };
+/** A row of the 通讯窗's log: a line the user sent, or one of hers (a line or a thought) as it last showed; `at` is when it first came. */
+export type CommEntry = { kind: 'you'; id: number; text: string } | { kind: 'her'; of: SayReplyTo['kind']; bar: Bar; at: number };
 
 /** Three rounds of the user's line and her answer. */
 const KEEP = 6;
@@ -55,10 +55,15 @@ export function useQuickInput(initialLog: CommEntry[] = []) {
   const hear = useCallback((bar: Bar, of: SayReplyTo['kind'] = 'line') => {
     setLog((l) => {
       const at = l.findIndex((e) => e.kind === 'her' && e.bar.id === bar.id);
-      if (at < 0) return [...l, { kind: 'her' as const, of, bar }].slice(-KEEP);
+      if (at < 0) return [...l, { kind: 'her' as const, of, bar, at: Date.now() }].slice(-KEEP);
       const old = l[at]!;
-      return old.kind === 'her' && old.bar === bar ? l : l.map((e, i) => (i === at ? { kind: 'her' as const, of: old.kind === 'her' ? old.of : of, bar } : e));
+      return old.kind === 'her' && old.bar === bar ? l : l.map((e, i) => (i === at && e.kind === 'her' ? { ...e, bar } : e));
     });
+  }, []);
+
+  /** The user deleted the conversation: her lines of it leave the log. */
+  const forget = useCallback((conversation: string) => {
+    setLog((l) => (l.some((e) => e.kind === 'her' && e.bar.conversation === conversation) ? l.filter((e) => e.kind === 'you' || e.bar.conversation !== conversation) : l));
   }, []);
 
   /** Unfolds it here at once and asks native for the key. */
@@ -76,6 +81,7 @@ export function useQuickInput(initialLog: CommEntry[] = []) {
     error,
     log,
     hear,
+    forget,
     attachment: attachment === dropped ? null : attachment,
     drop: () => setDropped(attachment),
     /** 回复: `quote`, the line or thought `replyTo` names, goes in the log, and the next line sent answers it. */
@@ -88,9 +94,10 @@ export function useQuickInput(initialLog: CommEntry[] = []) {
       hear(bar);
       unfold({});
     },
-    said: (text: string) =>
+    /** `since`: when the line went out. */
+    said: (text: string, since: number) =>
       setLog((l) => {
-        const at = sentAt(l);
+        const at = sentAt(l, since);
         return [...l.slice(0, at), { kind: 'you' as const, id: (sent.current += 1), text }, ...l.slice(at)].slice(-KEEP);
       }),
     /** 结束: the log goes, so the next open is the capsule again. */

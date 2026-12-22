@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TalkFloat } from '../../src/surfaces/desktop/bubble/TalkFloat';
 import { saidBar, useQuickInput } from '../../src/surfaces/desktop/bubble/useQuickInput';
-import { useTalkLog, type TalkRow } from '../../src/surfaces/desktop/bubble/useTalkLog';
+import { sentAt, useTalkLog, type TalkRow } from '../../src/surfaces/desktop/bubble/useTalkLog';
 import { messageBlocks } from '../../src/features/message';
 import { stubMatchMedia } from './mediaStub';
 
@@ -68,16 +68,48 @@ describe('the user line sent while her answer is already accepted', () => {
   const thinking = { ...saidBar('h-2', ''), phase: 'thinking' as const };
 
   it('goes above that answer in the 通讯窗 log', () => {
-    const { result } = renderHook(() => useQuickInput([{ kind: 'her', of: 'line', bar: saidBar('h-1', '在！') }]));
+    const { result } = renderHook(() => useQuickInput([{ kind: 'her', of: 'line', bar: saidBar('h-1', '在！'), at: 0 }]));
+    const since = Date.now();
     act(() => result.current.hear(thinking));
-    act(() => result.current.said('用两句话说说你今天的心情。'));
+    act(() => result.current.said('用两句话说说你今天的心情。', since));
     expect(result.current.log.map((e) => (e.kind === 'you' ? e.text : e.bar.id))).toEqual(['h-1', '用两句话说说你今天的心情。', 'h-2']);
   });
 
   it('goes above that answer in the talk float', () => {
     const { result } = renderHook(() => useTalkLog());
+    const since = Date.now();
     act(() => void result.current.hear([{ of: 'line', bar: saidBar('h-1', '在！') }, { of: 'line', bar: thinking }]));
-    act(() => result.current.said('用两句话说说你今天的心情。'));
+    act(() => result.current.said('用两句话说说你今天的心情。', since));
     expect(result.current.hear([]).map((r) => (r.kind === 'you' ? r.text : r.bar.id))).toEqual(['h-1', '用两句话说说你今天的心情。', 'h-2']);
+  });
+});
+
+describe('a second line sent while her answer to the first still thinks', () => {
+  const thinking = (id: string, at: number) => ({ kind: 'her' as const, bar: { ...saidBar(id, ''), phase: 'thinking' as const }, at });
+
+  it('goes below the answer that was already thinking when it was sent', () => {
+    expect(sentAt([{ kind: 'you' }, thinking('h-a', 100)], 200)).toBe(2);
+  });
+
+  it('goes above an answer that came only after it was sent', () => {
+    expect(sentAt([{ kind: 'you' }, thinking('h-a', 100)], 50)).toBe(1);
+  });
+
+  it('leaves the first answer under the first line in the 通讯窗 log', () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useQuickInput());
+      vi.setSystemTime(1_000);
+      const sinceA = Date.now();
+      act(() => result.current.said('问题A', sinceA));
+      act(() => result.current.hear(thinking('h-a', 0).bar));
+      vi.setSystemTime(2_000);
+      const sinceB = Date.now();
+      act(() => result.current.said('问题B', sinceB));
+      act(() => result.current.hear(thinking('h-b', 0).bar));
+      expect(result.current.log.map((e) => (e.kind === 'you' ? e.text : e.bar.id))).toEqual(['问题A', 'h-a', '问题B', 'h-b']);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

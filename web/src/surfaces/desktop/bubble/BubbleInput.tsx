@@ -20,8 +20,8 @@ export interface BubbleInputProps {
   onClose: () => void;
   /** 结束 beside the 通讯窗's input. */
   onEnd: () => void;
-  /** A line went out: the box starts afresh for the next one. */
-  onSent: (text: string) => void;
+  /** A line went out at `since`: the box starts afresh for the next one. */
+  onSent: (text: string, since: number) => void;
   /** Why a drop was not taken, to show for a moment. */
   onNote: (text: string) => void;
 }
@@ -64,8 +64,8 @@ export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, 
         onDrop={onDrop}
         onClose={onClose}
         onEnd={onEnd}
-        onSent={(text) => {
-          onSent(text);
+        onSent={(text, since) => {
+          onSent(text, since);
           setSent({ n: open.n, count: rounds + 1 });
         }}
       />

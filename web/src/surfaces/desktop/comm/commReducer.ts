@@ -33,6 +33,8 @@ export interface LineEvent {
   speak: boolean;
   /** The utterance her voice plays it in, from the event after the first clause was voiced. */
   utterance: string | null;
+  /** The conversation the line belongs to; absent outside one. */
+  conversation?: string;
 }
 
 /** thinking: agentd accepted the user's turn and no word of the answer has come yet. */
@@ -56,6 +58,8 @@ export interface Bar {
   utterance?: string | null;
   /** `<id>.<action>` of the user plug-in action the line answers. */
   plugin?: string;
+  /** The conversation the line belongs to; absent outside one. */
+  conversation?: string;
 }
 
 export interface CommState {
@@ -66,24 +70,30 @@ export interface CommState {
   closed: readonly string[];
   /** Her main lines with words a newer main bar took the place of, oldest first: several can go within one render. */
   before: readonly Bar[];
+  /** Conversations the user deleted, last last: the talk and the 通讯窗 log drop their lines too. */
+  deleted: readonly string[];
 }
 
 export type CommAction =
   | { type: 'line'; line: LineEvent }
-  | { type: 'accepted'; id: string; side: boolean; plugin?: string }
+  | { type: 'accepted'; id: string; side: boolean; plugin?: string; conversation?: string }
   /** The line's run stopped to ask the user a question: its question card answers, and its final comes empty. */
   | { type: 'asking'; id: string }
   | { type: 'tick'; dt: number }
   | { type: 'hold'; id: string; held: boolean }
   | { type: 'close'; id: string }
   /** The feed sent `reset` or `gap`: the open lines' ends may never come. */
-  | { type: 'lost' };
+  | { type: 'lost' }
+  /** The user deleted the conversation: its lines go, and an open one's later deltas are dropped. */
+  | { type: 'deleted'; conversation: string };
 
 const INTERRUPTED_MS = 4000;
 export const ERROR_MS = 8000;
 export const FADE_MS = 200;
 /** A thinking bar whose line never came turns into a `NO_REPLY` error after this long. */
 export const THINKING_MAX_MS = 120_000;
+/** A streaming bar that gets no event of its line for this long turns into a `LOST` error. */
+const STREAM_IDLE_MS = THINKING_MAX_MS;
 
 /** Error codes of lines the panel ended itself. */
 export const LOST = 'feed_lost';
@@ -95,7 +105,7 @@ const ENDED = {
   [EMPTY]: 'domain:reply.empty',
 } as const;
 
-export const INITIAL: CommState = { bars: [], run: null, closed: [], before: [] };
+export const INITIAL: CommState = { bars: [], run: null, closed: [], before: [], deleted: [] };
 
 /** How many replaced lines `before` keeps. */
 const BEFORE_KEEP = 12;
@@ -134,11 +144,12 @@ export function parseLine(data: string): LineEvent | null {
     reason: r && typeof r.code === 'string' ? (r as unknown as LineReason) : null,
     speak: d.speak === true,
     utterance: typeof d.utterance_id === 'string' && d.utterance_id ? d.utterance_id : null,
+    ...(typeof d.conversation_id === 'string' && d.conversation_id ? { conversation: d.conversation_id } : {}),
   };
 }
 
-/** The line id, side flag and plug-in action of a `turn_accepted` event; null when it is not one. */
-export function parseAccepted(data: string): { id: string; side: boolean; plugin?: string } | null {
+/** The line id, side flag, plug-in action and conversation of a `turn_accepted` event; null when it is not one. */
+export function parseAccepted(data: string): { id: string; side: boolean; plugin?: string; conversation?: string } | null {
   let d: Record<string, unknown> | null;
   try {
     d = asObject(JSON.parse(data));
@@ -146,7 +157,19 @@ export function parseAccepted(data: string): { id: string; side: boolean; plugin
     return null;
   }
   if (!d || typeof d.line_id !== 'string' || !d.line_id || typeof d.side !== 'boolean') return null;
-  return { id: d.line_id, side: d.side, ...(typeof d.plugin === 'string' && d.plugin ? { plugin: d.plugin } : {}) };
+  return { id: d.line_id, side: d.side, ...(typeof d.plugin === 'string' && d.plugin ? { plugin: d.plugin } : {}),
+    ...(typeof d.conversation_id === 'string' && d.conversation_id ? { conversation: d.conversation_id } : {}) };
+}
+
+/** The id of a conversation a `conversation` event says was deleted; else null. */
+export function parseDeleted(data: string): string | null {
+  let d: Record<string, unknown> | null;
+  try {
+    d = asObject(JSON.parse(data));
+  } catch {
+    return null;
+  }
+  return d && d.action === 'deleted' && typeof d.conversation_id === 'string' && d.conversation_id ? d.conversation_id : null;
 }
 
 /** The line id of an `agent_run` whose foreground run waits for the user (run_id is the line's id); else null. */
@@ -188,21 +211,22 @@ function onLine(s: CommState, e: LineEvent): CommState {
     if (waiting ? !e.delta && !e.final : old.phase !== 'streaming') return { ...s, run };
     // An accepted turn that ends without a word or an error: the model sent nothing, and the bar must not just vanish.
     const empty = waiting && e.final && !e.error && !e.cancelled && !(old.text + e.delta).trim();
-    const next = empty ? { ...old, phase: 'error' as const, error: EMPTY, left: ERROR_MS, total: ERROR_MS } : settle({ ...old, phase: 'streaming', error: null, text: old.text + e.delta, speak: e.speak, utterance: old.utterance ?? e.utterance }, e);
+    const next = empty ? { ...old, phase: 'error' as const, error: EMPTY, left: ERROR_MS, total: ERROR_MS } : settle({ ...old, phase: 'streaming', error: null, text: old.text + e.delta, speak: e.speak, utterance: old.utterance ?? e.utterance, left: STREAM_IDLE_MS, total: STREAM_IDLE_MS }, e);
     return { ...s, run, bars: next ? s.bars.map((b, i) => (i === at ? next : b)) : s.bars.filter((_, i) => i !== at) };
   }
   if (!e.delta && !(e.final && e.error)) return { ...s, run };
   const kind = e.lane === 'side' || (e.lane === 'character' && s.run !== null) ? 'side' : 'main';
-  const fresh = settle({ id: e.id, kind, text: e.delta, phase: 'streaming', reason: e.reason, error: null, held: false, left: 0, total: 0,
-    speak: e.speak, utterance: e.utterance }, e);
+  const fresh = settle({ id: e.id, kind, text: e.delta, phase: 'streaming', reason: e.reason, error: null, held: false, left: STREAM_IDLE_MS, total: STREAM_IDLE_MS,
+    speak: e.speak, utterance: e.utterance, ...(e.conversation ? { conversation: e.conversation } : {}) }, e);
   if (!fresh) return { ...s, run };
   return { ...s, ...add(s, s.bars, fresh), run };
 }
 
-function onAccepted(s: CommState, id: string, side: boolean, plugin?: string): CommState {
+function onAccepted(s: CommState, id: string, side: boolean, plugin?: string, conversation?: string): CommState {
   if (s.bars.some((b) => b.id === id)) return s;
   const kind = side ? 'side' : 'main';
-  const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, held: false, left: THINKING_MAX_MS, total: THINKING_MAX_MS, ...(plugin ? { plugin } : {}) };
+  const fresh: Bar = { id, kind, text: '', phase: 'thinking', reason: null, error: null, held: false, left: THINKING_MAX_MS, total: THINKING_MAX_MS,
+    ...(plugin ? { plugin } : {}), ...(conversation ? { conversation } : {}) };
   return { ...s, ...add(s, s.bars.filter((b) => b.phase !== 'thinking' || b.kind !== kind), fresh) };
 }
 
@@ -215,11 +239,18 @@ function onLost(s: CommState): CommState {
   return { ...s, bars, run: null };
 }
 
+function onDeleted(s: CommState, conversation: string): CommState {
+  const gone = s.bars.filter((b) => b.conversation === conversation);
+  const open = gone.filter(isLive).map((b) => b.id);
+  return { ...s, bars: s.bars.filter((b) => b.conversation !== conversation), before: s.before.filter((b) => b.conversation !== conversation),
+    closed: open.length ? [...s.closed, ...open].slice(-CLOSED_KEEP) : s.closed, deleted: [...s.deleted, conversation].slice(-CLOSED_KEEP) };
+}
+
 function onTick(s: CommState, dt: number): CommState {
   let changed = false;
   const bars: Bar[] = [];
   for (const b of s.bars) {
-    if (b.phase === 'streaming' || (b.phase !== 'fading' && b.held)) {
+    if (b.phase !== 'fading' && b.held) {
       bars.push(b);
       continue;
     }
@@ -227,6 +258,7 @@ function onTick(s: CommState, dt: number): CommState {
     const left = b.left - dt;
     if (left > 0) bars.push({ ...b, left });
     else if (b.phase === 'thinking') bars.push({ ...b, phase: 'error', error: NO_REPLY, left: ERROR_MS, total: ERROR_MS });
+    else if (b.phase === 'streaming') bars.push({ ...b, phase: 'error', error: LOST, left: ERROR_MS, total: ERROR_MS });
     else if (b.phase !== 'fading') bars.push({ ...b, phase: 'fading', left: FADE_MS });
   }
   return changed ? { ...s, bars } : s;
@@ -237,7 +269,7 @@ export function commReducer(s: CommState, a: CommAction): CommState {
     case 'line':
       return onLine(s, a.line);
     case 'accepted':
-      return onAccepted(s, a.id, a.side, a.plugin);
+      return onAccepted(s, a.id, a.side, a.plugin, a.conversation);
     case 'asking':
       return s.bars.some((b) => b.id === a.id && !b.text.trim()) ? { ...s, bars: s.bars.filter((b) => b.id !== a.id) } : s;
     case 'tick':
@@ -252,6 +284,8 @@ export function commReducer(s: CommState, a: CommAction): CommState {
     }
     case 'lost':
       return onLost(s);
+    case 'deleted':
+      return onDeleted(s, a.conversation);
   }
 }
 

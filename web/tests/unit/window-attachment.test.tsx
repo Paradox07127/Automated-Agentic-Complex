@@ -92,7 +92,68 @@ describe('window attachment', () => {
     rerender(box(2));
     expect(screen.getByRole('textbox')).toHaveProperty('value', '');
     await flush(async () => land({ ok: true }));
-    expect(sent).toHaveBeenCalledWith('发出的');
+    expect(sent).toHaveBeenCalledWith('发出的', expect.any(Number));
+  });
+
+  it('a line that fails after the box reopened comes back into the new box with its reason, and again on the next opening', async () => {
+    const { bridge } = withCommands();
+    let land: (r: { ok: false; reason: 'rejected'; detail: string }) => void = () => {};
+    vi.spyOn(bridge.desktop, 'say').mockImplementation(() => new Promise((resolve) => (land = resolve)));
+    const box = (key: number) => <QuickInput key={key} kind="capsule" role="她" autoFocus={false} look surface="quick_input" onClose={() => {}} onSent={() => {}} />;
+    const { unmount } = render(box(1));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '要发的话' } });
+    await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
+    unmount();
+    const again = render(box(2));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '');
+    await flush(async () => land({ ok: false, reason: 'rejected', detail: '坏了' }));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '要发的话');
+    screen.getByText(/坏了/);
+    again.unmount();
+    render(box(3));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '要发的话');
+    screen.getByText(/坏了/);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
+  });
+
+  it('a line that fails while a prefilled box is open, or before one opens, waits for the next plain box', async () => {
+    const { bridge } = withCommands();
+    let land: (r: { ok: false; reason: 'rejected'; detail: string }) => void = () => {};
+    vi.spyOn(bridge.desktop, 'say').mockImplementation(() => new Promise((resolve) => (land = resolve)));
+    const box = (key: number, prefill?: string) => <QuickInput key={key} kind="capsule" role="她" autoFocus={false} look surface="quick_input" prefill={prefill} onClose={() => {}} onSent={() => {}} />;
+    const { unmount } = render(box(1));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '要发的话' } });
+    await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
+    unmount();
+    const prefilled = render(box(2, '派发任务：'));
+    await flush(async () => land({ ok: false, reason: 'rejected', detail: '坏了' }));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '派发任务：');
+    expect(screen.queryByText(/坏了/)).toBeNull();
+    prefilled.unmount();
+    const again = render(box(3, '派发任务：'));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '派发任务：');
+    expect(screen.queryByText(/坏了/)).toBeNull();
+    again.unmount();
+    render(box(4));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '要发的话');
+    screen.getByText(/坏了/);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
+  });
+
+  it('a line that returns after 结束 does not go back into the ended conversation', async () => {
+    const { bridge } = withCommands();
+    let land: (r: { ok: true }) => void = () => {};
+    vi.spyOn(bridge.desktop, 'say').mockImplementation(() => new Promise((resolve) => (land = resolve)));
+    const sent = vi.fn();
+    const end = vi.fn();
+    const { unmount } = render(<QuickInput kind="comm" role="她" autoFocus={false} look surface="quick_input" onClose={() => {}} onEnd={end} onSent={sent} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '再一句' } });
+    await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
+    fireEvent.click(screen.getByRole('button', { name: '结束' }));
+    expect(end).toHaveBeenCalledTimes(1);
+    unmount();
+    await flush(async () => land({ ok: true }));
+    expect(sent).not.toHaveBeenCalled();
   });
 
   it('a line that returns after the box closed leaves the next opening empty', async () => {
@@ -177,18 +238,63 @@ describe('QuickInput model check', () => {
 });
 
 describe('QuickInput 重启后台服务', () => {
-  it('asks once while the restart runs, says so, and clears the error once agentd answers', async () => {
+  function restartBox() {
     const bridge = createFakeBridge({ surface: 'stack', still: true });
     window.agenticComplex = bridge;
+    const presence = new Set<(p: unknown) => void>();
+    vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => {
+      presence.add(cb);
+      return () => presence.delete(cb);
+    });
+    const push = (p: unknown) => flush(async () => presence.forEach((cb) => cb(p)));
     let done: () => void = () => {};
     const restart = vi.spyOn(bridge.supervisor, 'restart').mockImplementation(() => new Promise<void>((resolve) => (done = resolve)) as never);
     render(<QuickInput kind="capsule" role="她" autoFocus={false} look initial={{ text: '你好', error: { ok: false, reason: 'agentd' } }} surface="quick_input" onClose={() => {}} onSent={() => {}} />);
     const button = () => screen.getByRole('button', { name: '重启后台服务' });
+    return { bridge, push, restart, done: () => flush(async () => done()), button };
+  }
+
+  it('asks once while the restart runs, says so until agentd went away and answers again, then clears the error', async () => {
+    const { push, restart, done, button } = restartBox();
+    await push({});
     await flush(async () => fireEvent.click(button()));
     expect(screen.getByText('正在重启后台服务…')).toBeTruthy();
     await flush(async () => fireEvent.click(button()));
     expect(restart).toHaveBeenCalledTimes(1);
-    await flush(async () => done());
+    await done();
+    // The presence still shown is the one from before the restart: no proof agentd came back.
+    expect(screen.getByText('正在重启后台服务…')).toBeTruthy();
+    expect(button().getAttribute('aria-disabled')).toBe('true');
+    await push({ offline: true });
+    await push({});
+    expect(screen.queryByText('正在重启后台服务…')).toBeNull();
     expect(screen.queryByText('后台服务未运行')).toBeNull();
+  });
+
+  it('never seen away, at the wait’s end it is done if agentd answers and failed if it does not', async () => {
+    vi.useFakeTimers();
+    try {
+      const { push, done, button } = restartBox();
+      await push({});
+      await flush(async () => fireEvent.click(button()));
+      await done();
+      await flush(async () => void vi.advanceTimersByTime(30_000));
+      await flush(async () => {});
+      expect(screen.queryByText('正在重启后台服务…')).toBeNull();
+      expect(screen.queryByText('后台服务未运行')).toBeNull();
+
+      cleanup();
+      const failing = restartBox();
+      vi.spyOn(failing.bridge.agentd, 'request').mockRejectedValue(new Error('connect ECONNREFUSED'));
+      await failing.push({});
+      await flush(async () => fireEvent.click(failing.button()));
+      await failing.done();
+      await flush(async () => void vi.advanceTimersByTime(30_000));
+      await flush(async () => {});
+      expect(screen.queryByText('正在重启后台服务…')).toBeNull();
+      expect(screen.getByText(/重启 30 秒后仍连不上/)).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

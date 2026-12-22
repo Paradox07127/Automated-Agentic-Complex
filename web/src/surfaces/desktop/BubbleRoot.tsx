@@ -38,7 +38,7 @@ import { useBubbleCards } from './bubble/useBubbleCards';
 import { CARD_W, useCardWidth } from './bubble/useCardWidth';
 import { useCollapse, type CollapseTarget } from './bubble/useCollapse';
 import { saidBar, useQuickInput } from './bubble/useQuickInput';
-import { useSpeech } from './bubble/useSpeech';
+import { useHold, useSpeech } from './bubble/useSpeech';
 import { rowId, useTalkLog, type Heard, type TalkRow } from './bubble/useTalkLog';
 import { asksFeedback, ERROR_MS, failOf, isLive, lingerMs, type Bar } from './comm/commReducer';
 import { Subtitle } from './comm/Subtitle';
@@ -162,7 +162,7 @@ export function BubbleRoot() {
   const subHover = useHover<HTMLDivElement>();
   // agentd's `speak` already leaves out a character without a voice profile and 静音.
   const voiceOn = state?.tts !== 'off' && state?.tts !== 'unreachable';
-  const { bar, side, before, dispatch, preparing, heldForVoice } = useSpeech(demoLine, still, hovered || subHover.hovered, state?.playback ?? NO_PLAYBACK, voiceOn);
+  const { bar, side, before, deleted, dispatch, preparing, heldForVoice } = useSpeech(demoLine, still, hovered || subHover.hovered, state?.playback ?? NO_PLAYBACK, voiceOn);
   // After useSpeech: the shell replays the events that woke the bubble to the first `/feed` subscriber alone.
   const cards = useBubbleCards(demoCards, plugins.personal_agent);
   const commOpen = input.open != null;
@@ -305,10 +305,34 @@ export function BubbleRoot() {
   const showing = useRef<Shown>({ pick: null, waited: new Map() });
   showing.current = pickShown(queue, showing.current.pick, showing.current.waited);
   const { pick } = showing.current;
+  const lineShown = bar != null && pick === `line:${bar.id}`;
+  // Her voice still saying a line is not its words stopping.
+  useHold(bar, lineShown || heldForVoice, hovered || subHover.hovered || playing, dispatch);
 
   // Her lines and thoughts go into the talk as they come, each replaced line too; once she has said two or more lately
   // the talk float shows them together.
   const talk = useTalkLog(demoTalk);
+  // Her line that ran out by the reducer's clock while something else showed goes as one put away does: a finished one of
+  // her own the user did not see goes unread.
+  const lingered = useRef<string | null>(null);
+  if (bar?.phase === 'linger') lingered.current = bar.id;
+  const ranOut = bar?.phase === 'fading' && !lineShown ? bar : null;
+  useEffect(() => {
+    if (!ranOut) return;
+    talk.hide();
+    const { id, text, reason } = ranOut;
+    if (id !== lingered.current || !asksFeedback(reason) || seen.current.has(id) || reported.current.has(id)) return;
+    post('/desktop/inbox/unread', { kind: 'line', id, text })
+      .then(() => void (reported.current = keepRecent(reported.current, id)))
+      .catch((e) => console.error('unread not kept', e));
+  }, [ranOut?.id, talk]);
+  const forgotten = useRef<readonly string[]>([]);
+  for (const c of deleted) if (!forgotten.current.includes(c)) talk.forget(c);
+  forgotten.current = deleted;
+  const forget = input.forget;
+  useEffect(() => {
+    for (const c of deleted) forget(c);
+  }, [deleted, forget]);
   const head = useHead();
   const beforeSeen = useRef<readonly Bar[]>([]);
   const fresh = before.filter((b) => !beforeSeen.current.includes(b));
@@ -616,10 +640,11 @@ export function BubbleRoot() {
       >
         <BubbleInput open={input.open} inComm={input.log.length > 0 || input.error != null} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeComm} onNote={(text) => setDecideNote({ text, danger: false })} onEnd={() => {
           closeComm();
+          talk.clear();
           input.end();
-        }} onSent={(said) => {
-          input.said(said);
-          talk.said(said);
+        }} onSent={(said, since) => {
+          input.said(said, since);
+          talk.said(said, since);
         }} />
       </CommWindow>
     );

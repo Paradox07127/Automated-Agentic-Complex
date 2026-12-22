@@ -10,10 +10,13 @@ const VOICE_MAX_MS = 60_000;
 
 type Playback = NonNullable<DesktopState['playback']>;
 
-/** The reducer's own linger clock is held so the line stays until the user closes it or a new line replaces it. */
-function useHold(bar: Bar | null, paused: boolean, dispatch: Dispatch<CommAction>) {
+/**
+ * The reducer's own linger clock is held while the line `shown`, so the bubble's timer puts it away; a line something
+ * else took the place of runs out by the reducer's clock.
+ */
+export function useHold(bar: Bar | null, shown: boolean, paused: boolean, dispatch: Dispatch<CommAction>) {
   const id = bar?.id ?? null;
-  const held = bar?.phase === 'linger' || paused;
+  const held = (bar?.phase === 'linger' && shown) || paused;
   useEffect(() => {
     if (id) dispatch({ type: 'hold', id, held });
   }, [id, held, dispatch]);
@@ -39,15 +42,15 @@ function useVoice(bar: Bar | null, playback: Playback, voiceOn: boolean) {
 
 /**
  * Her line for the bubble, from `/feed` `line` events through the comm reducer, and a side session's answer under it.
- * A finished line stays held in the reducer so the collapsed icon can reopen it; other phases keep their clocks unless `paused`.
+ * A finished side answer stays held in the reducer while it lingers; other phases keep their clocks unless `paused`.
+ * The caller holds the main line with `useHold` once it knows whether that line shows.
  * `playback` and `voiceOn` give her voice for the main line (`useVoice`).
  */
 export function useSpeech(demo: Parameters<typeof useComm>[0], still: boolean, paused: boolean, playback: Playback, voiceOn: boolean) {
   const [comm, dispatch] = useComm(demo, still);
   const bar = comm.bars.find((b) => b.kind === 'main') ?? comm.bars[0] ?? null;
   const side = comm.bars.find((b) => b !== bar && b.kind === 'side') ?? null;
-  useHold(bar, paused, dispatch);
-  useHold(side, paused, dispatch);
+  useHold(side, true, paused, dispatch);
   const voice = useVoice(bar, playback, voiceOn);
-  return { bar, side, before: comm.before, dispatch, ...voice };
+  return { bar, side, before: comm.before, deleted: comm.deleted, dispatch, ...voice };
 }

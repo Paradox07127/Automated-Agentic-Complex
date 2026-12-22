@@ -144,7 +144,7 @@ describe('快速输入 「/」', () => {
     await q.key('Enter');
     await waitFor(() => expect(q.posted).toHaveLength(1));
     expect(q.posted[0]).toEqual({ path: '/plugins/carol.rewrite/actions/redo', body: { typed: '客气点', quote: { text: SELECTION.text, app: '备忘录' } } });
-    expect(q.sent).toHaveBeenCalledWith('/改一下 客气点');
+    expect(q.sent).toHaveBeenCalledWith('/改一下 客气点', expect.any(Number));
   });
 
   it('runs the action with the longest name the line starts with', async () => {

@@ -90,22 +90,22 @@ export function commLog(demo: string | null): CommEntry[] | undefined {
   if (window.agenticComplex) return undefined;
   if (demo === 'comm-plugin') {
     const said = saidBar('d-comm-p1', '第 3 章 初始设置：用之前先接上附带的电源适配器。电源灯变绿后，按住设置键 3 秒。');
-    return [{ kind: 'her', of: 'line', bar: { ...said, plugin: 'alice.screenshot-translate.translate' } }];
+    return [{ kind: 'her', of: 'line', bar: { ...said, plugin: 'alice.screenshot-translate.translate' }, at: 0 }];
   }
   if (demo !== 'comm') return undefined;
   // `board=1`: the design board's 通讯浮窗.
   if (pageQuery().get('board') === '1') {
     return [
-      { kind: 'her', of: 'line', bar: saidBar('d-comm-b1', '构建失败在 HostLink.swift，少了一个 retry 方法。') },
-      { kind: 'her', of: 'line', bar: saidBar('d-comm-b2', '要我查一下是哪次提交删掉的吗？') },
+      { kind: 'her', of: 'line', bar: saidBar('d-comm-b1', '构建失败在 HostLink.swift，少了一个 retry 方法。'), at: 0 },
+      { kind: 'her', of: 'line', bar: saidBar('d-comm-b2', '要我查一下是哪次提交删掉的吗？'), at: 0 },
       { kind: 'you', id: 1, text: '查一下' },
     ];
   }
   return [
     { kind: 'you', id: 1, text: '构建为什么失败了？' },
-    { kind: 'her', of: 'line', bar: saidBar('d-comm-1', COMM_LONG) },
+    { kind: 'her', of: 'line', bar: saidBar('d-comm-1', COMM_LONG), at: 0 },
     { kind: 'you', id: 2, text: '补上分号就够了吗？' },
-    { kind: 'her', of: 'line', bar: { ...saidBar('d-comm-2', '够了。补上之后我会先打开通讯窗，'), phase: 'streaming' } },
+    { kind: 'her', of: 'line', bar: { ...saidBar('d-comm-2', '够了。补上之后我会先打开通讯窗，'), phase: 'streaming' }, at: 0 },
   ];
 }
 

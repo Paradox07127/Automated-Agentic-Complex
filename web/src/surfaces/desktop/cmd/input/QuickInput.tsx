@@ -22,6 +22,12 @@ const RESTART_WAIT_MS = 30_000;
 let draft = '';
 /** The draft a line now going out was sent from: a box opened meanwhile does not offer it again. */
 let outgoing: string | null = null;
+/** A line that failed after its box closed, with its draft untouched since: the plain box open now, or the next one, shows it. */
+let failedSend: { draft: string; res: SayFailure } | null = null;
+/** The open plain box's way to take `failedSend` in. */
+let showFailure: ((f: { draft: string; res: SayFailure }) => void) | null = null;
+/** Bumped by 结束: a line that returns after it does not go back into the ended conversation. */
+let ends = 0;
 
 /** Why no model can answer (`GET /character/runtime`'s chat route, the one `/say` uses, not ready), or why that could not be
  *  read (`unread`), read at open and on recheck; null while one can or nothing was read. */
@@ -98,8 +104,8 @@ export interface QuickInputProps {
   onClose: () => void;
   /** 结束 in the 通讯窗's input row. */
   onEnd?: () => void;
-  /** A sent line goes here at once. */
-  onSent: (text: string) => void;
+  /** A sent line goes here at once, with when it went out. */
+  onSent: (text: string, since: number) => void;
 }
 
 /** 快速输入 through `desktop.say`: a sent line goes to `onSent`; a failed one stays with its reason and a fix. Without
@@ -111,7 +117,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   const [attach, setAttach] = useState(false);
   // A window toggled on before 屏幕识读 was turned off goes out no more.
   const attachOn = look && attach;
-  const [error, setError] = useState<SayFailure | null>(initial?.error ?? null);
+  const [error, setError] = useState<SayFailure | null>(initial?.error ?? (prefill == null && failedSend?.draft === draft ? failedSend.res : null));
   const [sending, setSending] = useState(false);
   /** 重启后台服务: asked, or done and waiting for agentd to answer. */
   const [restarting, setRestarting] = useState<'asked' | 'waiting' | null>(null);
@@ -126,7 +132,16 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
-    return () => void (mounted.current = false);
+    const show = (f: { draft: string; res: SayFailure }) => {
+      setText(f.draft);
+      setError(f.res);
+    };
+    // A prefilled box keeps its prefix: the failed line waits for the next plain box.
+    if (prefill == null) showFailure = show;
+    return () => {
+      mounted.current = false;
+      if (showFailure === show) showFailure = null;
+    };
   }, []);
   const offline = readPresence(usePresence()).offline;
   // 「/」: the actions of the user's plug-ins that are on (shell/pluginTable.ts, the list ⌘K shows too).
@@ -188,12 +203,15 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
 
   const send = async (sent: SayRequest) => {
     if (inFlight.current) return;
+    const since = Date.now();
     inFlight.current = true;
     turn.current++;
     const r = { ...sent, surface, ...(replyTo && { replyTo }) };
     last.current = r;
     const sentDraft = draft;
+    const era = ends;
     outgoing = sentDraft;
+    failedSend = null;
     setSending(true);
     let res: SayResult;
     try {
@@ -208,10 +226,14 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       // Retyped while it went out: the box now holds a newer line and attachment. Closed or reopened since: the line still goes to the log.
       const retyped = draft !== sentDraft;
       if (!retyped) draft = '';
-      if (retyped || !mounted.current) return onSent(r.text);
+      if (era !== ends) return;
+      if (retyped || !mounted.current) return onSent(r.text, since);
       setError(null);
       onDrop?.();
-      onSent(r.text);
+      onSent(r.text, since);
+    } else if (!mounted.current && draft === sentDraft) {
+      failedSend = { draft: sentDraft, res };
+      showFailure?.(failedSend);
     } else setError(res);
   };
 
@@ -228,6 +250,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     if (a.inputs.includes('selection') && !quote) return setMissing(t('userPlugins:quick.needSelection', { name: a.label }));
     const said = text.trim();
     const sentDraft = draft;
+    const since = Date.now();
     inFlight.current = true;
     turn.current++;
     setSending(true);
@@ -263,7 +286,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     if (!mounted.current) return;
     setError(null);
     onDrop?.();
-    onSent(said);
+    onSent(said, since);
   };
 
   const tableReason = tableFailed == null ? null : tableFailed instanceof AgentdCallError ? failureText(tableFailed).text : failureText({ status: 0, ...bridgeFailure(tableFailed) }).text;
@@ -309,8 +332,11 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     },
   };
 
+  /** agentd was seen offline since 重启后台服务 was asked. */
+  const sawDown = useRef(false);
   const restartBackend = () => {
     if (restarting) return;
+    sawDown.current = false;
     setRestarting('asked');
     void bridge.supervisor.restart('agentd').then(
       () => setRestarting('waiting'),
@@ -320,20 +346,38 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       },
     );
   };
-  // Restarted: done once agentd answers again, failed if it still does not after RESTART_WAIT_MS.
+  // Restarted: done once agentd was seen offline and answers again; the presence from before the restart proves nothing.
   useEffect(() => {
-    if (restarting !== 'waiting') return;
-    if (!offline) {
+    if (restarting == null) return;
+    if (offline) sawDown.current = true;
+    else if (restarting === 'waiting' && sawDown.current) {
       setRestarting(null);
       setError(null);
-      return;
     }
+  }, [restarting, offline]);
+  // Not back by RESTART_WAIT_MS, or a restart too quick for native to see it offline: one read of agentd decides.
+  useEffect(() => {
+    if (restarting !== 'waiting') return;
+    let live = true;
     const timer = setTimeout(() => {
-      setRestarting(null);
-      setError({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: t('quickInput.restartNoAnswer') }) });
+      void get('/character/runtime').then(
+        () => {
+          if (!live) return;
+          setRestarting(null);
+          setError(null);
+        },
+        () => {
+          if (!live) return;
+          setRestarting(null);
+          setError({ ok: false, reason: 'agentd', detail: t('agentd.restartFailed', { reason: t('quickInput.restartNoAnswer') }) });
+        },
+      );
     }, RESTART_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [restarting, offline, t]);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [restarting, t]);
   const settings = (target: NavTarget) => {
     bridge.window.openMain(navRoute(target));
     onClose();
@@ -361,6 +405,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       text={text}
       onText={(t) => {
         draft = t;
+        failedSend = null;
         turn.current++;
         setText(t);
         setError(null);
@@ -383,7 +428,10 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       autoFocus={autoFocus}
       onSend={(r) => void send(typed(r))}
       onClose={onClose}
-      onEnd={onEnd}
+      onEnd={onEnd && (() => {
+        ends++;
+        onEnd();
+      })}
       restarting={restarting != null}
       onRestartBackend={restartBackend}
       onRecheck={() => {

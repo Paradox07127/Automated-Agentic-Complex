@@ -117,6 +117,18 @@ describe('comm reducer: 在想 from turn_accepted to the first word', () => {
     expect(s.bars).toEqual([]);
   });
 
+  it('a line whose words stop coming for the cap turns into a lost-connection error that goes after the error time; each word starts the cap over', () => {
+    let s = tick(run(INITIAL, ev('a', '先说')), THINKING_MAX_MS - 1);
+    s = tick(run(s, ev('a', '一半')), THINKING_MAX_MS - 1);
+    expect(s.bars[0]).toMatchObject({ id: 'a', phase: 'streaming', text: '先说一半' });
+    s = tick(s, 1);
+    expect(s.bars[0]).toMatchObject({ id: 'a', phase: 'error', error: LOST, left: ERROR_MS });
+    s = tick(s, ERROR_MS);
+    expect(s.bars[0]?.phase).toBe('fading');
+    s = tick(s, FADE_MS);
+    expect(s.bars).toEqual([]);
+  });
+
   it('a late first word after the cap still fills the bar', () => {
     const s = run(tick(accept(INITIAL, 't'), THINKING_MAX_MS), ev('t', '好的'));
     expect(s.bars[0]).toMatchObject({ id: 't', phase: 'streaming', text: '好的' });
@@ -141,7 +153,7 @@ describe('parseLine', () => {
     };
     expect(parseLine(JSON.stringify(data))).toEqual({
       id: 'ab12', delta: '嗨', final: true, cancelled: false, error: null, lane: 'agent',
-      reason: { code: 'long_dwell', activity: 'coding', dwell_min: 12 }, speak: true, utterance: null,
+      reason: { code: 'long_dwell', activity: 'coding', dwell_min: 12 }, speak: true, utterance: null, conversation: 'c1',
     });
     expect(parseLine(JSON.stringify({ ...data, utterance_id: 'u1' }))?.utterance).toBe('u1');
     expect(parseLine(JSON.stringify({ line_id: 'x', text_delta: '嗨' }))?.speak).toBe(false);
@@ -181,5 +193,45 @@ describe('useComm', () => {
       act(() => vi.advanceTimersByTime(100));
     }
     expect(result.current[0].bars.map((b) => b.id)).toEqual(['s']);
+  });
+
+  it('a line whose end never comes turns into an error once its words stop for the cap, not while they keep coming', () => {
+    vi.useFakeTimers();
+    const bridge = createFakeBridge({ surface: 'stack', still: true });
+    const feed = new Set<(e: StreamEvent) => void>();
+    vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feed.add(cb), () => feed.delete(cb)));
+    window.agenticComplex = bridge;
+    const { result } = renderHook(() => useComm(null, false));
+    const send = () => act(() => feed.forEach((cb) => cb({ event: 'line', id: 'x', data: JSON.stringify({ line_id: 'a', text_delta: '字', final: false, lane: 'character' }) })));
+    send();
+    for (let s = 1; s <= 15; s += 1) {
+      act(() => vi.advanceTimersByTime(10_000));
+      send();
+    }
+    expect(result.current[0].bars[0]).toMatchObject({ id: 'a', phase: 'streaming', text: '字'.repeat(16) });
+    act(() => vi.advanceTimersByTime(THINKING_MAX_MS - 1));
+    expect(result.current[0].bars[0]?.phase).toBe('streaming');
+    act(() => vi.advanceTimersByTime(1));
+    expect(result.current[0].bars[0]).toMatchObject({ id: 'a', phase: 'error', error: LOST });
+  });
+
+  it('a deleted conversation takes its lines, the lines they replaced and its waiting turn out of the bubble', () => {
+    const bridge = createFakeBridge({ surface: 'stack', still: true });
+    const feed = new Set<(e: StreamEvent) => void>();
+    vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feed.add(cb), () => feed.delete(cb)));
+    window.agenticComplex = bridge;
+    const { result } = renderHook(() => useComm(null, true));
+    const send = (event: string, data: object) => act(() => feed.forEach((cb) => cb({ event, id: 'x', data: JSON.stringify(data) })));
+    send('line', { line_id: 'a', text_delta: '旧话题的话', final: true, lane: 'character', conversation_id: 'c1' });
+    send('line', { line_id: 'b', text_delta: '在说', final: false, lane: 'character', conversation_id: 'c2' });
+    send('turn_accepted', { line_id: 't', conversation_id: 'c1', source: 'text', trace_id: 'tr', side: true });
+    expect(result.current[0].bars.map((b) => b.id)).toEqual(['b', 't']);
+    expect(result.current[0].before.map((b) => b.id)).toEqual(['a']);
+    send('conversation', { action: 'deleted', conversation_id: 'c1' });
+    expect(result.current[0].bars.map((b) => b.id)).toEqual(['b']);
+    expect(result.current[0].before).toEqual([]);
+    send('conversation', { action: 'deleted', conversation_id: 'c2' });
+    send('line', { line_id: 'b', text_delta: '接着说', final: false, lane: 'character', conversation_id: 'c2' });
+    expect(result.current[0].bars).toEqual([]);
   });
 });
