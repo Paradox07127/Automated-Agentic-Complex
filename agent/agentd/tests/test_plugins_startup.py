@@ -100,7 +100,10 @@ def probe():
                 for consent in consents:
                     add_episode(server.episodes, time.time() - 60, time.time(), consent, projects=[{"subject": consent}],
                                 requires=[consent])
-            snapshot["frames"] = None if observations is None else len(observations.latest())
+            else:
+                server.sync_privacy({"background_screenshots"} if kept == "revoke" else ())
+            snapshot["frames"] = len(observations.latest()) if observations is not None else \
+                server.memory.db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
             snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
         print("snapshot " + json.dumps(snapshot), flush=True)
         observed.set()
@@ -191,19 +194,21 @@ class PluginStartupTest(unittest.TestCase):
         background, attached, text = "background_screenshots", "screenshots", "window_text"
         awareness, reading = ("--plugin-on", "screen_awareness"), ("--plugin-off", "screen_awareness", "--plugin-on", "screen_reading")
         both = {"share_window_text": True, "share_screenshots": True, "share_background_screenshots": True}
-        for name, flags, stored, settings, frames, episodes in (
+        for name, flags, stored, settings, frames, episodes, *kept in (
                 ("unchanged", awareness, both, both, 1, [background, attached, text]),
                 ("background alone, unchanged", awareness, {**both, "share_screenshots": False},
                  {**both, "share_screenshots": False}, 1, [background, text]),
                 ("background off", awareness, both, {**both, "share_background_screenshots": False}, 0, [attached, text]),
                 ("all off", awareness, both, {}, 0, []),
-                ("screen reading alone", reading, both, both, None, [attached, text])):
+                ("screen reading alone", reading, both, both, 1, [attached, text]),
+                ("screen reading alone, background off", reading, both, {**both, "share_background_screenshots": False}, 0, [attached, text]),
+                ("screen reading alone, background turned off live", reading, both, both, 0, [attached, text], "revoke")):
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:
                 catalog = str(AGENTD / "tests/fixtures/characters/current.json")
                 run = lambda kept, flags, settings: self.snapshot(  # noqa: E731
                     *flags, directory=directory, settings=settings, TEST_KEPT=kept, AGENTD_DEV_CATALOG=catalog)
                 self.assertEqual(run("store", awareness, stored)["frames"], 1)
-                state = run("read", flags, settings)
+                state = run(*kept or ["read"], flags, settings)
                 self.assertEqual((state["frames"], state["episodes"]), (frames, episodes))
 
     def claude_settings(self, text):

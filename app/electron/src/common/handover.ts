@@ -63,16 +63,16 @@ export class DropBacklog {
 }
 
 /** The `window` desktop command the 快速输入 page attaches (web `bridge/desktop.ts`). */
-export type WindowCommand = { kind: 'window'; windowId: number; pid: number; app: string | null; title: string | null };
+export type WindowCommand = { kind: 'window'; windowId: number; pid: number; app: string | null; bundleId: string | null; title: string | null };
 
-interface PointWindow { windowId: number; pid: number; title: string | null; app: string | null }
+interface PointWindow { windowId: number; pid: number; title: string | null; app: string | null; bundleId: string | null }
 
 /** `windows.at_point`'s `window` asked with `include_titles`; null for none. */
 export function pointWindow(result: Json): PointWindow | null {
   const w = result.window;
   if (!isObject(w) || typeof w.window_id !== 'number' || typeof w.pid !== 'number') return null;
   return { windowId: w.window_id, pid: w.pid, title: typeof w.title === 'string' ? w.title : null,
-    app: typeof w.app_name === 'string' ? w.app_name : null };
+    app: typeof w.app_name === 'string' ? w.app_name : null, bundleId: typeof w.app_id === 'string' ? w.app_id : null };
 }
 
 /** An Option-held drag release over `window`; `allowsText` is the screen context policy's `text`. */

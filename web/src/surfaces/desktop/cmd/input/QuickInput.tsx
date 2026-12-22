@@ -206,7 +206,7 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
     const target = !a.inputs.includes('screenshot')
       ? null
       : attachment?.kind === 'window'
-        ? { window: { window_id: attachment.windowId, pid: attachment.pid, app: attachment.app, title: attachment.title } }
+        ? { window: { window_id: attachment.windowId, pid: attachment.pid, app: attachment.app, bundle_id: attachment.bundleId, title: attachment.title } }
         : await lookTarget();
     if (target && 'why' in target) failed = { ok: false, reason: 'rejected', detail: target.why };
     else {

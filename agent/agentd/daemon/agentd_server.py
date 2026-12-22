@@ -250,13 +250,14 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.share_page_text = share_page_text
         self.share_typed_text = False  # share_typed_text: AX field text and hook prompts may be kept
         self.share_agent_sessions = False  # share_agent_sessions: live coding-session content may be kept
+        self.share_screenshots = True  # share_screenshots; the vision also serves background screenshots alone
         self.share_background_screenshots = False  # share_background_screenshots: images she was not asked for
         self.privacy_config = None
         self._live_lock = threading.Lock()  # one POST /settings/changed applies at a time
         self.consent = ConsentPolicy(lambda: self.privacy_config, lambda: {
             "window_text": self.capture is not None and self.capture.share_text,
             "page_text": self.share_page_text,
-            "screenshots": self.capture is not None and self.capture.vision is not None,
+            "screenshots": self.share_screenshots and self.capture is not None and self.capture.vision is not None,
             "background_screenshots": self.share_background_screenshots and self.capture is not None
                                       and self.capture.vision is not None,
             "typed_text": self.share_typed_text,

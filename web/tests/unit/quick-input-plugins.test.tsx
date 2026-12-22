@@ -78,13 +78,13 @@ describe('快速输入 「/」', () => {
   });
 
   it('names the attached window, not the one in front, for an action that reads the screen', async () => {
-    const q = mount([USER_PLUGIN], { kind: 'window', windowId: 42, pid: 420, app: 'Preview', title: 'scan.pdf' });
+    const q = mount([USER_PLUGIN], { kind: 'window', windowId: 42, pid: 420, app: 'Preview', bundleId: 'com.apple.Preview', title: 'scan.pdf' });
     const front = vi.spyOn(window.agenticComplex!.app, 'lookTarget');
     await q.type('/翻译截图');
     await list();
     await q.key('Enter');
     await waitFor(() => expect(q.posted).toEqual([
-      { path: '/plugins/alice.screenshot-translate/actions/translate', body: { look_window: { window_id: 42, pid: 420, app: 'Preview', title: 'scan.pdf' } } },
+      { path: '/plugins/alice.screenshot-translate/actions/translate', body: { look_window: { window_id: 42, pid: 420, app: 'Preview', bundle_id: 'com.apple.Preview', title: 'scan.pdf' } } },
     ]));
     expect(front).not.toHaveBeenCalled();
   });

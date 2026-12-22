@@ -126,14 +126,14 @@ test('importDroppedMotion runs character.importMotion on the dropped files witho
 test('dragRelease: with Option down, the layer-0 window under the release point, outside her pids, opens 快速输入', async () => {
   const helper = fakeHelper({
     'input.modifiers': { ok: true, result: { alt: true, shift: false, control: false, meta: false } },
-    'windows.at_point': { ok: true, result: { window: { window_id: 7, pid: 42, bounds: {}, layer: 0, alpha: 1, title: 'Doc', app_name: 'Pages' } } },
+    'windows.at_point': { ok: true, result: { window: { window_id: 7, pid: 42, bounds: {}, layer: 0, alpha: 1, title: 'Doc', app_name: 'Pages', app_id: 'com.apple.Pages' } } },
   });
   const desktop = fakeDesktop();
   const ports = { helper, settings: () => ({ share_window_text: true }), helperY: appKitY, mainHeight: () => 1000, desktop: () => desktop };
   await dragRelease(ports, { x: 300, y: 200 }, [11, 12]);
   assert.deepEqual(helper.asked, [{ op: 'input.modifiers', params: undefined },
     { op: 'windows.at_point', params: { point: { x: 300, y: 800 }, exclude_pids: [11, 12], layer0_only: true, include_titles: true } }]);
-  assert.deepEqual(desktop.calls, ['quickInput {"kind":"window","windowId":7,"pid":42,"title":"Doc","app":"Pages"}']);
+  assert.deepEqual(desktop.calls, ['quickInput {"kind":"window","windowId":7,"pid":42,"title":"Doc","app":"Pages","bundleId":"com.apple.Pages"}']);
   helper.asked.length = 0;
   await dragRelease({ ...ports, helperY }, { x: 5, y: 6 }, []);
   assert.deepEqual(helper.asked[1]!.params!.point, { x: 5, y: 6 });
@@ -161,7 +161,7 @@ test('dragRelease: no Option asks for no window; text sharing off or level statu
   assert.deepEqual(none.desktop.calls, ['notice 当前位置没有可读取的窗口']);
   const untitled = up(true, window, { share_window_text: true });
   await dragRelease(untitled.ports, { x: 1, y: 1 }, []);
-  assert.deepEqual(untitled.desktop.calls, ['quickInput {"kind":"window","windowId":1,"pid":2,"title":null,"app":null}']);
+  assert.deepEqual(untitled.desktop.calls, ['quickInput {"kind":"window","windowId":1,"pid":2,"title":null,"app":null,"bundleId":null}']);
   const failed = fakeHelper({ 'input.modifiers': { ok: false, error: { code: 'helper_exited', message: 'gone' } } });
   const quiet = fakeDesktop();
   await dragRelease({ helper: failed, settings: () => ({ share_window_text: true }), helperY: appKitY, mainHeight: () => 900,

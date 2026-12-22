@@ -15,7 +15,7 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-const WINDOW: Extract<DesktopCommand, { kind: 'window' }> = { kind: 'window', windowId: 77, pid: 123, app: '预览', title: 'a.pdf' };
+const WINDOW: Extract<DesktopCommand, { kind: 'window' }> = { kind: 'window', windowId: 77, pid: 123, app: '预览', bundleId: 'com.apple.Preview', title: 'a.pdf' };
 
 function withCommands() {
   const bridge = createFakeBridge({ surface: 'stack', still: true });

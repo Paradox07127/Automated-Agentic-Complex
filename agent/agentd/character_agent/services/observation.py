@@ -20,6 +20,7 @@ import uuid
 
 from infra.store import compact, path_of
 from observation.capture import image_size
+from observation.privacy import delete_stored
 from infra.canonical_json import digest, dump
 from infra.loop_failures import LoopFailures
 from tool_gateway.registry import tool
@@ -367,7 +368,7 @@ class ObservationService:
         epoch=self.server.consent.snapshot()[1]
         with self.lock:
             if old!=self._permission_signature():
-                for table in ('observation_frames','observation_content','observation_analyses','observation_work_events','observation_processed','observation_input_identity','observation_aliases'): self.db.execute('DELETE FROM '+table)
+                delete_stored(self.db)
             else:
                 self.permissions_restored=True
                 # The consent counter is process-local. Rebase only when all saved grants and scope match.
@@ -1227,7 +1228,7 @@ class ObservationService:
         self.epoch+=1
         with self.input_replay_lock:self.input_replays.clear()
         with self.lock:
-            for table in ('observation_frames','observation_content','observation_analyses','observation_work_events','observation_processed','observation_input_identity','observation_aliases'): self.db.execute('DELETE FROM '+table)
+            delete_stored(self.db)
             self.db.commit()
         self.last_signature=None;self.phase='pending'
 

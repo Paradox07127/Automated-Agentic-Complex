@@ -90,6 +90,23 @@ def saved_consent(path, capabilities):
         return dict.fromkeys(capabilities, False), "status"
 
 
+def delete_stored(db):
+    """Every stored observation and what was read from it; the caller holds the store's lock and commits."""
+    for table in ("observation_frames", "observation_content", "observation_analyses", "observation_work_events",
+                  "observation_processed", "observation_input_identity", "observation_aliases"):
+        db.execute("DELETE FROM " + table)
+
+
+def forget_unshared(memory, off):
+    """With Screen Awareness off no ObservationService applies a revocation to what is stored: a frame that needs a
+    permission in `off` takes all of it, as there."""
+    with memory.lock:
+        if memory.db.execute("SELECT 1 FROM observation_frames f, json_each(f.requires) r WHERE r.value IN "
+                             "(SELECT value FROM json_each(?)) LIMIT 1", (json.dumps(sorted(off)),)).fetchone():
+            delete_stored(memory.db)
+            memory.db.commit()
+
+
 class ConsentPolicy:
     def __init__(self, path, capabilities):
         self.path, self.capabilities = path, capabilities

@@ -354,7 +354,9 @@ export class ContextCapturer {
     if (raw.secureInput) return { secureInput: true, front: null };
     const pid = raw.front?.pid ?? null, windowId = raw.front?.window?.windowId ?? null;
     const shows = (s: AttentionSample | null) => s !== null && (s.front?.pid ?? null) === pid && (s.front?.windowId ?? null) === windowId;
-    const s = shows(this.sample) && !(this.ports.aware() && mayBePrivate(raw.front?.appId)) ? this.sample : await this.nextSample();
+    const held = shows(this.sample) && !(this.ports.aware() && mayBePrivate(raw.front?.appId));
+    const s = held ? this.sample : await this.nextSample();
+    if (!held && s?.secureInput) return { secureInput: true, front: null };
     return { secureInput: false, front: s !== null && shows(s) ? frontWindow({ ...s, secureInput: false }) : null };
   }
 

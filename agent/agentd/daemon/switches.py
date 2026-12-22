@@ -5,7 +5,7 @@ import math
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import saved_settings
+from observation.privacy import forget_unshared, saved_settings
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -47,6 +47,8 @@ class SwitchesMixin:
                     self.live.stop("privacy_revoked")
                 if self.character_agent is not None:
                     self.character_agent.cancel("context_changed")
+                if self.memory is not None and (self.character_agent is None or self.character_agent.observations is None):
+                    forget_unshared(self.memory, revoked)
                 if self.capture is not None:
                     self.capture.clear()
                 if "page_text" in revoked and self.attention is not None:
@@ -111,10 +113,11 @@ class SwitchesMixin:
                 self.share_page_text = awareness and settings["share_page_text"]
                 self.share_typed_text = awareness and settings["share_typed_text"]
                 self.share_agent_sessions = plugins.on("coding_sessions") and settings["share_agent_sessions"]
+                self.share_screenshots = settings["share_screenshots"]
                 self.share_background_screenshots = awareness and settings["share_background_screenshots"]
                 if capture is not None:
                     capture.share_text = settings["share_window_text"]
-                    if not (settings["share_screenshots"] or self.share_background_screenshots):
+                    if not (self.share_screenshots or self.share_background_screenshots):
                         capture.vision = None
                     elif capture.vision is None:
                         from character_agent.services.semantic import SemanticVision

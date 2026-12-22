@@ -67,7 +67,7 @@ export type DesktopCommand =
   /** 快速输入 opens with a drop scope of `files` files; what is sent from it carries `scopeId`. Sent like `selection`. */
   | { kind: 'scope'; scopeId: string; files: number }
   /** 快速输入 opens with the window she was dragged onto; what is sent from it carries `lookWindow`. Sent like `selection`. */
-  | { kind: 'window'; windowId: number; pid: number; app: string | null; title: string | null }
+  | { kind: 'window'; windowId: number; pid: number; app: string | null; bundleId: string | null; title: string | null }
   /** A short line the bubble shows for a few seconds, such as why a click on her asked nothing. */
   | { kind: 'notice'; text: string }
   /** The status chip's 未读 opened: the bubble shows it again, once. */

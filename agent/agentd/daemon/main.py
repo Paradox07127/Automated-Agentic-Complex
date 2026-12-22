@@ -22,7 +22,7 @@ from character.binding import Bindings, effective
 from observation.blacklist import Blacklist
 from brain import characters
 from observation.capture import CaptureManager
-from observation.privacy import saved_settings, saved_value
+from observation.privacy import forget_unshared, saved_consent, saved_settings, saved_value
 from character.character_state import CharacterState
 from character.desk_log import DeskLog
 from personal.commitments import Commitments
@@ -283,6 +283,10 @@ def startup_privacy(server):
     stopped then, so the first snapshot never sees the revocation. Only summaries that depend on a switch now off go,
     with what was derived from them."""
     permissions = server.consent.snapshot()[0]
+    if server.memory is not None:
+        # By the saved switches alone: a plug-in that is off revokes nothing.
+        saved = saved_consent(server.privacy_config, dict.fromkeys(permissions, True))[0]
+        forget_unshared(server.memory, {kind for kind, on in saved.items() if not on})
     if not permissions["typed_text"]:
         if server.attention is not None:
             server.attention.clear_typed_text()
@@ -699,11 +703,12 @@ def main(secret_store=None):
     from character_agent.services.semantic import SemanticJudge, SemanticVision
     server.share_typed_text = awareness and args.share_typed_text
     server.share_agent_sessions = plugins.on("coding_sessions") and args.share_agent_sessions
+    server.share_screenshots = args.share_screenshots
     server.share_background_screenshots = awareness and args.share_background_screenshots
     if awareness or plugins.on("screen_reading"):
         capture = build_capture(server.feed, attention, state_dir, args.share_window_text,
                                 budget_db=store_db, budget_lock=store_lock)
-        if args.share_screenshots or server.share_background_screenshots:
+        if server.share_screenshots or server.share_background_screenshots:
             # The screenshot grants must hold before startup_privacy and the controller read them; its service comes after.
             capture.vision = SemanticVision(None)
         server.capture = capture

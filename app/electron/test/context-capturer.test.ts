@@ -571,6 +571,16 @@ test('selection: secure input, incognito and the blacklist refuse before reading
   }
 });
 
+test('selection: a password field that takes the focus while a browser is asked for its page refuses the read', async () => {
+  const s = setup({ policy: ALL_ON, helper: { ...CHROME_FRONT, 'ax.selected_text': ok({ text: 'balance' }) } });
+  const read = s.c.readSelection();
+  await settle(30);
+  await s.beat({ ...chromeOn('docs.com'), secureInput: true });
+  await s.beat(chromeOn('docs.com'));
+  assert.equal((await read).decision.kind, 'refused');
+  assert.ok(!s.ops().includes('ax.selected_text'));
+});
+
 test('selection: the front window is checked again before the clipboard is read', async () => {
   const s = setup({ helper: { 'clipboard.read': ok({ items: [{ types: ['public.utf8-plain-text'], text: 'copied' }] }) } });
   s.helper['ax.selected_text'] = () => {
