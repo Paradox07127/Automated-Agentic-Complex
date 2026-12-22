@@ -28,7 +28,7 @@ Agentic Complex uses modular capability switches. Only **AI Chat**, **Voice** an
   - **Agent Sessions** (`Features`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
   - **Daily Brief** (`Features`): generates scheduled daily and weekly briefings from screen awareness records.
   - **External AI Engines** (`Settings › AI Engine`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
-  - **Tasks & Schedules** (`Features`): background tasks and recurring schedules scoped to user-authorized folders.
+  - **Tasks & Schedules** (`Features`): longer tasks and recurring schedules in the background; she reads your files only after you give them to her.
   - **Computer Use** (`Features`): inspection, reading, screenshots, and UI actions on native windows; it stops when you touch the keyboard or mouse.
   - **External Access** (`Features`): allows other local agents to talk to the character via MCP or CLI.
   - **Motion Generation** (`Features`): calls an external motion generation service to synthesize character animations from text prompts.

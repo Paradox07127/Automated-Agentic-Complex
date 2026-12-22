@@ -11,15 +11,35 @@ The app has 15 features, each with its own switch on the Features page. Only AI 
 | [Dance](manual/character/mmd.md) | Import an MMD dance and she performs it on your desktop with music | A character pack with a 3D model, and the dance files | On |
 | [Cards with the Character](manual/her/card-game.md) | Sets up a card table on your desktop for a game of twenty-one with her | No account | Off |
 | [Read My Screen](manual/sense/screen-reading.md) | When you press a shortcut, she looks at your screen or the selected text, and can draw boxes on the screen to show you where things are | A model account; Screen Recording permission, plus Accessibility to point at things | Off |
-| [Live Desktop Collaboration](manual/sense/screen-live.md) | She watches the screen you share and explains, guides, or acts as you go | An OpenAI API key, billed separately, with heavy usage; Screen Recording permission | Off |
+| [Live Desktop Collaboration](manual/sense/screen-live.md) | Start a session and she explains, guides, or acts while looking at your screen, until you end it | An OpenAI API key, billed separately, with heavy usage; Screen Recording and Accessibility permissions; Computer Control turned on if she is to act | Off |
 | [Screen Awareness](manual/sense/screen-awareness.md) | She knows which window you are using and what you are busy with, and picks a good moment to talk | Accessibility and Screen Recording permissions | Off |
-| [Daily Report](manual/sense/daily-brief.md) | Writes up what you did each day, and each week if you like | Screen Awareness turned on; a model account | Off |
-| [Tasks & Schedules](manual/tasks/dispatch-tasks.md) | Give her longer work such as sorting files or writing a report, to do in the background or on a schedule | AI Chat or External AI Engines turned on; a model account; at least one folder she may use | Off |
-| [Computer Control](manual/tasks/computer-use.md) | She clicks and types for you in windows you allow, and stops as soon as you move the mouse | AI Chat, External AI Engines, or Live Desktop Collaboration turned on; Accessibility and Screen Recording permissions; heavy usage | Off |
+| [Daily Report](manual/sense/daily-brief.md) | Writes a report every day and every week: what you did and what you could do next | Screen Awareness turned on; a model account | Off |
+| [Tasks & Schedules](manual/tasks/dispatch-tasks.md) | Give her longer work such as sorting files or writing a report, to do in the background or on a schedule | AI Chat or External AI Engines turned on; a model account; to let her read your files, give them to her first | Off |
+| [Computer Control](manual/tasks/computer-use.md) | When you ask in chat, she clicks and types for you in app windows, and stops as soon as you move the mouse. Turning it on is your consent; she does not ask each time | AI Chat, External AI Engines, or Live Desktop Collaboration turned on; Accessibility and Screen Recording permissions; heavy usage | Off |
 | [External AI Engines](manual/tasks/other-kernels.md) | Claude Code, Codex, or another compatible agent on your computer answers and does the work instead | That program installed and signed in; it uses its own account and quota | Off |
-| [Agent Sessions](manual/sense/coding-sessions.md) | Follows the tasks you gave Claude Code and Codex, and tells you on the desktop when Claude Code waits for your approval | Claude Code or Codex in use on your computer; no model cost | Off |
-| [External Agent Access](manual/tasks/external-agents.md) | Lets other agent programs on your computer talk to her | AI Chat or External AI Engines turned on; a model account | Off |
+| [Agent Sessions](manual/sense/coding-sessions.md) | While you use Claude Code or Codex in a terminal, she tells you when one fails or waits for you, and you can approve Claude Code's requests on the desktop | Claude Code or Codex in use on your computer; no model cost | Off |
+| [External Agent Access](manual/tasks/external-agents.md) | Lets other agents on your computer talk to her and ask her to remind you; they can also look up her memories and the apps you used | AI Chat or External AI Engines turned on; a model account | Off |
 | [Motion Generation](manual/character/motion-generation.md) | Write one sentence and get a new motion for her | A motion generation service you host, usually on a computer with a dedicated GPU | Off |
-| [Video Motion Capture](manual/character/motion-capture.md) | Takes the motion from a video of a person and has her follow it | A motion capture service, on your computer or on one with a GPU | Off |
+| [Video Motion Capture](manual/character/motion-capture.md) | Play a video and she moves along with the person in it on your desktop, or take the motion from a video file and preview it | A motion capture service you install, on your computer or on one with a GPU; Screen Recording permission to follow live | Off |
 
 After you change a switch, the background service restarts by itself about 2 seconds later and applies it.
+
+## Always there
+
+These need no switch. The linked pages are in Chinese.
+
+| What you want to do | Where to read |
+| --- | --- |
+| Drag her, click her, pat her head, give her a file | [Moving and resizing her](manual/her/move.md), [touching her](manual/her/touch.md), [dropping files on her](manual/her/drop-file.md) |
+| Read the bubbles and icons beside her, use the quick wheel | [Bubbles and icons](manual/her/bubble.md), [the quick wheel](manual/her/wheel.md) |
+| Know what she does by herself and with your windows | [What she does](manual/her/behavior.md), [playing with windows](manual/look/window-play.md) |
+| Change the character, her outfit, or add an outfit mod | [Switching characters](manual/character/switch-character.md), [outfits and mods](manual/character/look-and-motion.md) |
+| Pick motions, import motion files, change how motions connect | [Motions and expressions](manual/character/motions.md), [arranging motions](manual/character/motion-graph.md) |
+| Change her personality, what she calls you, and how she speaks | [Her profile and voice](manual/character/profile.md) |
+| Set picture quality and the camera, take a photo of her | [Picture quality](manual/look/picture.md), [camera and photos](manual/look/camera.md) |
+| Set reminders, focus together, see what she remembers | [Reminders](manual/talk/reminders.md), [focus](manual/talk/focus.md), [memory](manual/talk/memory.md) |
+| Import plug-ins for one-press questions | [Your own plug-ins](manual/tasks/plugins.md) |
+| Turn on Do Not Disturb, choose how you are notified | [Notifications](manual/basics/notifications.md) |
+| Look after your privacy and local data | [Exclusions and masking](manual/privacy/filters.md), [local data](manual/privacy/local-data.md) |
+
+All pages are listed in the [user manual](manual/README.md).

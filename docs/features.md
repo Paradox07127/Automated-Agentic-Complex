@@ -11,15 +11,35 @@
 | [舞蹈](manual/character/mmd.md) | 导入 MMD 舞蹈，她在桌面上配着音乐跳 | 有 3D 画面的角色包和舞蹈文件 | 开 |
 | [和角色打牌](manual/her/card-game.md) | 在桌面上摆开牌桌，和她玩 21 点 | 不需要账号 | 关 |
 | [屏幕识读](manual/sense/screen-reading.md) | 你按快捷键时她读最前面的窗口并回答，也能读选中的文字，还能在屏幕上画框指给你看 | 模型账号；辅助功能权限，看截图还要屏幕录制权限 | 关 |
-| [实时桌面协作](manual/sense/screen-live.md) | 她连续看着你共享的屏幕，边看边讲解、指路或替你操作 | OpenAI API Key，单独计费，用量较高；屏幕录制权限 | 关 |
+| [实时桌面协作](manual/sense/screen-live.md) | 你发起一次协作，她看着你的屏幕讲解、指路或替你操作，直到你结束 | OpenAI API Key，单独计费，用量较高；屏幕录制和辅助功能权限；要她动手，还要打开电脑操作 | 关 |
 | [屏幕感知](manual/sense/screen-awareness.md) | 她知道你正在用哪个窗口、忙什么，挑合适的时候开口 | 辅助功能和屏幕录制权限 | 关 |
-| [每日简报](manual/sense/daily-brief.md) | 把你一天做过的事写成日报，也可以写周报 | 先打开屏幕感知；模型账号 | 关 |
-| [派发任务与定时任务](manual/tasks/dispatch-tasks.md) | 整理文件、写报告这类花时间的事交给她在后台做，也可以定时做 | 先打开 AI 对话或外部内核接入；模型账号；至少授权一个文件夹 | 关 |
-| [电脑操作](manual/tasks/computer-use.md) | 在你允许的窗口里替你点击和输入，你一动鼠标她就停 | 先打开 AI 对话、外部内核接入或实时桌面协作；辅助功能和屏幕录制权限；用量较高 | 关 |
+| [每日简报](manual/sense/daily-brief.md) | 每天写一份日报，每周写一份周报，告诉你做了什么、下一步可以做什么 | 先打开屏幕感知；模型账号 | 关 |
+| [派发任务与定时任务](manual/tasks/dispatch-tasks.md) | 整理文件、写报告这类花时间的事交给她在后台做，也可以定时做 | 先打开 AI 对话或外部内核接入；模型账号；想让她读你的文件，要先把文件给她 | 关 |
+| [电脑操作](manual/tasks/computer-use.md) | 你在对话里开口后，她在应用窗口里替你点击和输入，你一动鼠标她就停。打开就算同意，不会每次再问 | 先打开 AI 对话、外部内核接入或实时桌面协作；辅助功能和屏幕录制权限；用量较高 | 关 |
 | [外部内核接入](manual/tasks/other-kernels.md) | 改用你电脑上的 Claude Code、Codex 或其他兼容的智能体来回答和做事 | 装好并登录对应的程序，用它自己的账号和额度 | 关 |
-| [智能体会话](manual/sense/coding-sessions.md) | 跟进你交给 Claude Code 和 Codex 的任务，Claude Code 等你批准时在桌面上提醒 | 电脑上在用 Claude Code 或 Codex；不花模型的钱 | 关 |
-| [外部智能体接入](manual/tasks/external-agents.md) | 让你电脑上的其他智能体程序来找她对话 | 先打开 AI 对话或外部内核接入；模型账号 | 关 |
+| [智能体会话](manual/sense/coding-sessions.md) | 你在终端里用 Claude Code 或 Codex 时，出错了、在等你，她会告诉你；Claude Code 的请求可以在桌面上批准 | 电脑上在用 Claude Code 或 Codex；不花模型的钱 | 关 |
+| [外部智能体接入](manual/tasks/external-agents.md) | 让你电脑上的其他智能体找她说话、请她提醒你，也能查到她的记忆和你用过的应用 | 先打开 AI 对话或外部内核接入；模型账号 | 关 |
 | [动作生成](manual/character/motion-generation.md) | 写一句话，为她生成新动作 | 你自己搭的动作生成服务，一般要有独立显卡的电脑 | 关 |
-| [视频动捕](manual/character/motion-capture.md) | 从一段人物视频里提取动作，让她照着做 | 动捕服务，可以在本机运行，也可以连到有显卡的电脑 | 关 |
+| [视频动捕](manual/character/motion-capture.md) | 你播放视频，桌面上的她跟着里面的人动；也可以从一段视频里提取动作来看 | 你自己装的动捕服务，在本机或有显卡的电脑上；实时跟跳要屏幕录制权限 | 关 |
 
 改了开关以后，后台服务大约 2 秒后自己重启，新的设置就生效了。
+
+## 不用开关的部分
+
+这些一直都在，不用打开什么。
+
+| 想做什么 | 看这里 |
+| --- | --- |
+| 拖动她、点她、摸头，把文件拖给她 | [拖动她、调大小](manual/her/move.md)、[点她、摸头和其他触碰](manual/her/touch.md)、[把文件、文字或链接拖给她](manual/her/drop-file.md) |
+| 看懂她身边的气泡和图标，用快捷轮盘 | [她身边的气泡和图标](manual/her/bubble.md)、[快捷轮盘](manual/her/wheel.md) |
+| 知道她平时会做什么，怎么和窗口互动 | [她平时会做什么](manual/her/behavior.md)、[和窗口互动](manual/look/window-play.md) |
+| 换角色、换衣服、装外观模组 | [切换角色](manual/character/switch-character.md)、[外观和外观模组](manual/character/look-and-motion.md) |
+| 挑动作，导入动作文件，改动作怎么接 | [动作和表情](manual/character/motions.md)、[动作编排](manual/character/motion-graph.md) |
+| 改她的性格、称呼和说话方式 | [总览、设定和语音面板](manual/character/profile.md) |
+| 调画质、镜头，给她拍照 | [画质、帧率、光照和天气](manual/look/picture.md)、[全身、半身和拍照](manual/look/camera.md) |
+| 设提醒、陪你专注、看她记住了什么 | [提醒](manual/talk/reminders.md)、[陪你专注](manual/talk/focus.md)、[记忆](manual/talk/memory.md) |
+| 导入插件，多几个一键的问法 | [自定义插件](manual/tasks/plugins.md) |
+| 免打扰，选通知怎么送达 | [通知送达和免打扰](manual/basics/notifications.md) |
+| 管隐私和本地数据 | [排除名单与脱敏](manual/privacy/filters.md)、[本地数据](manual/privacy/local-data.md) |
+
+全部文章见[用户手册](manual/README.md)。
