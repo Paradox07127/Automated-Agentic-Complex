@@ -69,11 +69,13 @@
   align-items: baseline;
 }
 
-/* The title opens the page list; it is drawn as the screen's title, not as a key. */
+/* The title opens the page list; it is drawn as the screen's title, not as a key. Its key reaches past the words by its
+   padding (taken back by the margin, so nothing moves): 24 high, the ink centred, room at both ends. */
 .title [data-stub='Menu'] > button {
   --bg: transparent;
   height: auto;
-  padding: 0;
+  margin: -3.75px calc(-1 * var(--ef-sp-10)) -2px;
+  padding: 3.75px var(--ef-sp-10) 2px;
   border-radius: 0;
   color: inherit;
   white-space: nowrap;
@@ -103,6 +105,11 @@
   letter-spacing: 0.02em;
 }
 
+.top[data-look='mark'] .title [data-stub='Menu'] > button {
+  margin: 0 calc(-1 * var(--ef-sp-12)) calc(-1 * var(--ef-sp-10));
+  padding: var(--ef-sp-12) var(--ef-sp-12) var(--ef-sp-10);
+}
+
 .top[data-look='mark'] .title :is([data-stub='Menu'] > button, .name)::before {
   margin-right: 3px;
   content: '//';
@@ -124,7 +131,8 @@
 
 .top[data-look='stage'] .title [data-stub='Menu'] > button {
   align-items: flex-start;
-  padding-left: calc(var(--ef-h-md) + 2 * var(--ef-sp-6));
+  margin: -2.4px calc(-1 * var(--ef-sp-12)) 0 0;
+  padding: 2.4px var(--ef-sp-12) 0 calc(var(--ef-h-md) + 2 * var(--ef-sp-6));
   font: inherit;
 }
 
@@ -175,14 +183,22 @@
   font-style: normal;
 }
 
-/* The page's name, on a dark block. */
+/* The page's name, on a dark block: 2 px above centres the ink; the pointer finds it anywhere in the 24 px band around it. */
 .path .title [data-stub='Menu'] > button {
   --bg: var(--ef-g-btn-dark-press);
-  padding: 0 var(--ef-sp-8);
+  position: relative;
+  margin: 0;
+  padding: var(--ef-sp-2) var(--ef-sp-10) 0;
   color: var(--ef-tag-fg);
   font-size: var(--ef-fs-body);
   font-weight: var(--ef-fw-medium);
   line-height: calc(var(--ef-sp-16) + var(--ef-sp-2));
+}
+
+.path .title [data-stub='Menu'] > button::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px)) 0;
 }
 
 .path .title [data-stub='Menu'] > button:hover,

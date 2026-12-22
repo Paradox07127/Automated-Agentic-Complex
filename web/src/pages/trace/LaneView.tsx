@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import type { ChartStatus } from '../../charts';
 import { isoToMs } from '../../domain';
@@ -37,6 +37,8 @@ interface Mark {
   e: LaneEvent;
   x: number;
   row: number;
+  /** Half the distance to the nearest mark of the lane before and after it, any sub-row, as a fraction of the width. */
+  room: [number, number];
 }
 
 export interface LaneViewProps {
@@ -66,7 +68,7 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
       const list = all.filter((e) => laneOf(e) === id);
       const xs = list.map((e) => Math.min(1, Math.max(0, (isoToMs(e.t_wall) - t0) / (t1 - t0))));
       const rows = pack(xs, GAP, ROWS_MAX);
-      by.set(id, list.map((e, i) => ({ e, x: xs[i]!, row: rows[i]! })));
+      by.set(id, list.map((e, i) => ({ e, x: xs[i]!, row: rows[i]!, room: [i > 0 ? (xs[i]! - xs[i - 1]!) / 2 : 1, i < xs.length - 1 ? (xs[i + 1]! - xs[i]!) / 2 : 1] })));
     }
     return by;
   }, [all, lanes, t0, t1]);
@@ -197,7 +199,7 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
                         aria-pressed={sel === m.e.event_id}
                         aria-label={`${clockOf(isoToMs(m.e.t_wall))} ${labelOf(m.e)}`}
                         title={labelOf(m.e)}
-                        style={{ left: `${m.x * 100}%`, top: PAD + m.row * ROW }}
+                        style={{ left: `${m.x * 100}%`, top: PAD + m.row * ROW, '--before': m.room[0], '--after': m.room[1] } as CSSProperties}
                         onClick={() => setSel(sel === m.e.event_id ? null : m.e.event_id)}
                       />
                     ))}

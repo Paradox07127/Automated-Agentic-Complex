@@ -47,7 +47,8 @@
   gap: var(--dr-gap);
   min-width: 0;
   margin: 0;
-  padding: 0;
+  /* 2 px above centres the ink. */
+  padding: var(--ef-sp-2) 0 0;
   border: 0;
   background: none;
   color: inherit;

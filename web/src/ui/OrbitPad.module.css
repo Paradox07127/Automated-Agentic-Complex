@@ -18,11 +18,13 @@
 }
 
 /* A reading and its typing box take one width, so the disc does not move when the box opens. */
+/* 10 px room on the left, the 6 px more taken back by the margin; 2 px above centres the ink. */
 .value,
 .edit {
-  width: 52px;
+  width: 58px;
   height: 22px;
-  padding: 0 var(--ef-sp-4);
+  margin-left: -6px;
+  padding: var(--ef-sp-2) var(--ef-sp-4) 0 var(--ef-sp-10);
   border: 0;
   border-radius: 0;
   background: none;

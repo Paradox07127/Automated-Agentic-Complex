@@ -178,7 +178,7 @@
 }
 
 .chip {
-  padding: var(--ef-sp-2) var(--ef-sp-8);
+  padding: var(--ef-sp-2) var(--ef-sp-10);
   border: 0;
   border-radius: var(--ef-r-cap);
   background: var(--ef-kit-wrow);
@@ -249,8 +249,9 @@
   gap: 6px;
 }
 
+/* 1 px more room above than below centres the ink. */
 .goalPill {
-  padding: 4px 11px;
+  padding: 5px 11px 3px;
   background: rgba(255, 255, 255, 0.88);
   border: 1px solid rgba(25, 25, 25, 0.2);
   color: #2b2b2b;

@@ -32,6 +32,8 @@
   box-sizing: border-box;
   border: 1px solid var(--ef-kit-info-mark-rim);
   border-radius: 50%;
+  /* The glyph's ink sits 1 px high in its line: 2 px room above. */
+  padding-top: var(--ef-sp-2);
   font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
 }
 

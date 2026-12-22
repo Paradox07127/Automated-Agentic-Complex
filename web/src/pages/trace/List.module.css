@@ -180,7 +180,7 @@
 .no {
   position: absolute;
   top: 4px;
-  right: 10px;
+  right: 12px;
   color: var(--ef-text-3);
   font: 600 9px var(--ef-font-num);
   letter-spacing: 0.1em;

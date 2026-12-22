@@ -25,10 +25,13 @@
   letter-spacing: 0;
 }
 
-/* bar (.cr-bar i): the strip's own size and weight, as wide as the dots. */
+/* bar (.cr-bar i): the strip's own size and weight, as wide as the dots. The key reaches past the dots by its padding, taken
+   back by the margin: 24 high with the ink centred, 10 px each side. */
 .more[data-size='bar'] > button {
   width: auto;
   height: auto;
+  margin: -3.5px calc(-1 * var(--ef-sp-10)) -1.5px;
+  padding: 3.5px var(--ef-sp-10) 1.5px;
   font-size: inherit;
   line-height: var(--ef-lh-caption);
 }

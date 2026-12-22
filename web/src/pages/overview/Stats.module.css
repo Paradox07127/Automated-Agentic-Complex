@@ -424,6 +424,8 @@
   gap: 0 var(--ef-sp-32);
   align-content: start;
   min-height: 0;
+  margin-inline: calc(-1 * var(--ef-sp-10));
+  padding-inline: var(--ef-sp-10);
   overflow-y: auto;
 }
 
@@ -440,7 +442,11 @@
   gap: var(--ef-sp-8);
   align-items: center;
   height: 29px;
-  border-bottom: 1px solid var(--ef-k-w08);
+  /* The key and its hover band reach 10 px past the text on both sides; the rule under the row stays as wide as the text. */
+  margin-inline: calc(-1 * var(--ef-sp-10));
+  padding-inline: var(--ef-sp-10);
+  border-bottom: 1px solid transparent;
+  background: linear-gradient(var(--ef-k-w08), var(--ef-k-w08)) var(--ef-sp-10) 100% / calc(100% - 2 * var(--ef-sp-10)) 1px no-repeat border-box;
   font: var(--ef-fw-medium) var(--ef-fs-body) / 19px var(--ef-font-sans);
 }
 
@@ -453,7 +459,7 @@
 }
 
 .ev:has(> button):hover {
-  background: var(--ef-k-w06);
+  background-color: var(--ef-k-w06);
 }
 
 .ev > button:focus-visible {

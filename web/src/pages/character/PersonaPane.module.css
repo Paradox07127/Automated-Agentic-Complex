@@ -4,10 +4,13 @@
 }
 
 /* A field's text read whole: pressing it turns it into the box to type in. */
+/* The key reaches 12 px past the words each side and 1.5 / 0.5 px above and below (ink centred, 24 high); the margin takes it
+   back, so the words stay in the column. */
 .v {
   display: block;
-  width: 100%;
-  padding: 0;
+  width: calc(100% + 2 * var(--ef-sp-12));
+  margin: -1.5px calc(-1 * var(--ef-sp-12)) -0.5px;
+  padding: 1.5px var(--ef-sp-12) 0.5px;
   border: 0;
   background: none;
   color: inherit;

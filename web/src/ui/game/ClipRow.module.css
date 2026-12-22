@@ -8,7 +8,7 @@
   width: 100%;
   height: 27px;
   margin: 0 0 var(--ef-sp-2);
-  padding: 0 var(--ef-sp-7) 0 var(--ef-sp-10);
+  padding: 0 var(--ef-sp-10);
   border: 0;
   background: var(--ef-overlay-hover);
   color: var(--ef-kit-wrow-on-ink);

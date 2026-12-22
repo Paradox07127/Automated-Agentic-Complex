@@ -168,6 +168,7 @@
 .track {
   position: relative;
   margin-right: 8px;
+  container-type: inline-size;
 }
 
 .track::before {
@@ -192,6 +193,15 @@
   box-shadow: 0 0 0 1px var(--ef-base);
   cursor: pointer;
   transition: opacity var(--ef-dur-g-btn), transform var(--ef-dur-g-btn);
+}
+
+/* Hit area: up to 8 px each side, never past halfway to the next mark; 6 px above and below only where both sides have room. */
+.mark::before {
+  --side: clamp(0px, min(var(--before), var(--after)) * 100cqw - 5px, 6px);
+
+  content: '';
+  position: absolute;
+  inset: calc(-1 * var(--side)) calc(5px - clamp(5px, var(--after) * 100cqw, 13px)) calc(-1 * var(--side)) calc(5px - clamp(5px, var(--before) * 100cqw, 13px));
 }
 
 .mark[data-tone='bad'] {

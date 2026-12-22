@@ -35,7 +35,7 @@
 }
 
 .kv[data-look='need'] .row {
-  padding: var(--ef-sp-7) 0;
+  padding: var(--ef-sp-8) 0;
   border-top: var(--ef-lw-hair) solid var(--ef-slab);
   border-bottom: 0;
 }

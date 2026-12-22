@@ -25,7 +25,7 @@
 
 .bar > button[data-word] {
   width: auto;
-  padding: 0 var(--ef-sp-8);
+  padding: 0 var(--ef-sp-10);
   font-size: var(--ef-fs-12h);
 }
 
@@ -57,7 +57,7 @@
   display: inline-flex;
   align-items: center;
   height: 22px;
-  padding: 0 var(--ef-sp-8);
+  padding: 0 var(--ef-sp-10);
   border: 0;
   border-radius: var(--ef-r-11);
   background: var(--ef-cv-chip);

@@ -41,6 +41,10 @@ button.item {
   inset: min(0px, calc(50% - 12px));
 }
 
+.status[data-placed] button.item {
+  min-height: 24px;
+}
+
 button.item:hover {
   background: color-mix(in srgb, var(--ef-g-btn-hover) 75%, transparent);
 }

@@ -101,11 +101,13 @@
   pointer-events: none;
 }
 
+/* 10 px room each side; the margin takes back the 6 px more, so the number stays where it was. */
 .readout,
 .edit {
-  min-width: 48px;
+  min-width: 60px;
   height: 24px;
-  padding: 0 var(--ef-sp-4);
+  margin-inline: -6px;
+  padding: 0 var(--ef-sp-10);
   border: 0;
   border-radius: 0;
   background: none;

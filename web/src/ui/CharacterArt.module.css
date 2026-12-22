@@ -75,6 +75,8 @@
 /* Her name's first letter, where there is a name. */
 .empty[data-initial]::before {
   content: attr(data-initial);
+  /* The glyph's ink sits 1 px low in its line at the head strip's size: room below lifts it. */
+  padding-bottom: 0.08em;
   color: var(--ef-k-w85);
   font: var(--ef-fw-medium) calc(var(--art-min, 40px) * 0.5) / 1 var(--ef-font-sans);
 }

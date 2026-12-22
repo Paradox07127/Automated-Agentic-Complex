@@ -54,7 +54,8 @@
   gap: var(--gt-gap);
   min-width: 0;
   height: 40px;
-  padding: 0 var(--gt-pad);
+  /* The words' ink sits 2 px high in the line: 4 px more room above. */
+  padding: var(--ef-sp-4) var(--gt-pad) 0;
   border: 0;
   background: var(--ef-kit-ttab);
   color: var(--ef-kit-ttab-ink);
