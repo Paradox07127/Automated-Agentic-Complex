@@ -225,6 +225,8 @@ const RAW: Raw[] = [
   ['dev', 'about', 'troubleshooting'],
   ['agentd', 'about', 'troubleshooting'],
   ['devparams', 'about', 'troubleshooting'],
+  ['look-scale', 'render', 'quality', 'settingsGroups:character.size'],
+  ['render-load', 'render', 'quality', 'character:renderLoad.title'],
   ['beh.stay', 'behavior', 'common', 'settingsItems:items.stay_mode'],
   ['beh.framing', 'behavior', 'common', 'settingsItems:items.framing'],
   ['avatar_click', 'behavior', 'common', 'settingsItems:items.avatar_click'],
@@ -244,9 +246,9 @@ const RAW: Raw[] = [
   ['beh.bubble', 'behavior', 'overlays', 'settingsItems:items.desktop_bubble'],
   ['beh.bubbleOpacity', 'behavior', 'overlays', 'settingsItems:items.desktop_bubble_opacity'],
   ['beh.hint', 'behavior', 'overlays', 'settingsItems:items.desktop_hover_hints'],
-  ['rnd.yaw', 'render', 'camera', 'settingsItems:items.render_camera_yaw'],
+  ['rnd.yaw', 'render', 'camera', 'character:rows.camera.title'],
   ['rnd.pitch', 'render', 'camera', 'settingsItems:items.render_camera_pitch'],
-  ['rnd.lightYaw', 'render', 'light', 'settingsItems:items.render_light_yaw'],
+  ['rnd.lightYaw', 'render', 'light', 'character:rows.light.title'],
   ['rnd.lightPitch', 'render', 'light', 'settingsItems:items.render_light_pitch'],
   ['rnd.lightStrength', 'render', 'light', 'settingsItems:items.render_light_strength'],
   ['rnd.outline', 'render', 'light', 'settingsItems:items.render_outline'],
@@ -451,6 +453,8 @@ const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
 /** Rows their group draws only under a condition the other gates do not cover; search lists them only while it holds. */
 export const DRAWN_WHEN: Readonly<Record<string, (value: (id: string) => unknown) => boolean>> = {
   desktopShortcut: () => hasDesktopShortcut(),
+  'look-scale': () => getBridge().capabilities.avatar,
+  'render-load': () => getBridge().capabilities.avatar,
   acpAgent: (value) => value('kernel') === 'acp',
   apiBase: (value) => !['chatgpt', 'deepseek', 'xai', 'pi_catalog', 'compatible'].includes(String(value('svc') ?? 'chatgpt')),
 };

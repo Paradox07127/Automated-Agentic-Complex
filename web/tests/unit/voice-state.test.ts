@@ -3,6 +3,7 @@ import { composeHealth } from '../../src/domain/adapt';
 import { ttsText, voiceInterface, voiceLamp, voiceShort, voiceSource, voiceState, voiceText, VOICE_INTERFACES, VOICE_PROVIDERS } from '../../src/domain/voiceState';
 import type { WireDiagConnections, WireVoice } from '../../src/domain/wire';
 import { WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
+import { DIAG_STATE } from '../../src/mock/diag';
 import { issuesOf } from '../../src/pages/diag/status';
 import type { WireCapabilities } from '../../src/pages/diag/wire';
 import { diagView } from '../../src/pages/settings/diag';
@@ -26,13 +27,13 @@ describe('voiceState', () => {
   it('passes retry_after_s through as retryAfterS', () => {
     expect(voiceState(tts('unreachable', 42.5))).toEqual({ state: 'unreachable', retryAfterS: 42.5, reason: null });
     expect(composeHealth('connected', null, null, { connections: connections(tts('unreachable', 7)) }).voice.retryAfterS).toBe(7);
-    expect(diagView({ connections: connections(tts('unreachable', 7)) }).voice?.retryAfterS).toBe(7);
+    expect(diagView({ ...DIAG_STATE, connections: connections(tts('unreachable', 7)) }).voice?.retryAfterS).toBe(7);
   });
 
   it('notes a build without a voice only for provider none and not_configured', () => {
-    expect(diagView({ connections: connections(WIRE_TTS.off) }).voiceNone).toBe(true);
-    expect(diagView({ connections: connections({ ...WIRE_TTS.off, reason: 'start_failed' }) }).voiceNone).toBe(false);
-    expect(diagView({ connections: connections(WIRE_TTS.ready) }).voiceNone).toBe(false);
+    expect(diagView({ ...DIAG_STATE, connections: connections(WIRE_TTS.off) }).voiceNone).toBe(true);
+    expect(diagView({ ...DIAG_STATE, connections: connections({ ...WIRE_TTS.off, reason: 'start_failed' }) }).voiceNone).toBe(false);
+    expect(diagView({ ...DIAG_STATE, connections: connections(WIRE_TTS.ready) }).voiceNone).toBe(false);
   });
 });
 

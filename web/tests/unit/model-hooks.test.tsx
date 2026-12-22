@@ -3,7 +3,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AppInfo, AgenticComplexBridge } from '../../src/bridge/protocol';
-import { WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_OBSERVATION } from '../../src/mock/fixtures';
+import { WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE } from '../../src/mock/fixtures';
+import { DIAG_STATE } from '../../src/mock/diag';
 import { diagView } from '../../src/pages/settings/diag';
 import { HookRows } from '../../src/pages/settings/groups/Hooks';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -14,7 +15,7 @@ beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
 
 const HOOKS = { claude: { installed: false, last_at: null } };
-const DIAG = diagView({ gate: WIRE_DIAG_GATE, budget: WIRE_DIAG_BUDGET, hooks: HOOKS, connections: WIRE_DIAG_CONNECTIONS, observation: WIRE_OBSERVATION });
+const DIAG = diagView({ gate: WIRE_DIAG_GATE, budget: WIRE_DIAG_BUDGET, hooks: HOOKS, connections: WIRE_DIAG_CONNECTIONS, mouth_voice: DIAG_STATE.mouth_voice });
 
 function Harness() {
   return (
@@ -80,7 +81,7 @@ describe('approval hook 重新检测', () => {
   it('shows the check running, then says what it found even when nothing changed', async () => {
     let answer: () => void = () => {};
     vi.spyOn(bridge.agentd, 'request').mockImplementation(
-      () => new Promise((resolve) => (answer = () => resolve({ status: 200, body: { hooks: HOOKS } }))),
+      () => new Promise((resolve) => (answer = () => resolve({ status: 200, body: { ...DIAG_STATE, hooks: HOOKS } }))),
     );
     render(<Harness />);
     const again = screen.getByRole('button', { name: '重新检测' });

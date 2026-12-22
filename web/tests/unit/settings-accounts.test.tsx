@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireRuntimePublic } from '../../src/domain/wire';
-import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION } from '../../src/mock/fixtures';
+import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS } from '../../src/mock/fixtures';
+import { DIAG_STATE } from '../../src/mock/diag';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView, SettingsCtx } from '../../src/pages/settings/ctx';
@@ -12,14 +13,14 @@ import { diagView } from '../../src/pages/settings/diag';
 import { ResetRow } from '../../src/pages/settings/groups/Data';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
-import { ActGroup } from '../../src/pages/settings/groups/Act';
+import { FeatureList } from '../../src/pages/features/List';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import type { ModelInit } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import { usePerms } from '../../src/pages/settings/perms';
 import type { WireDiagSlice, WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { InFeatures, SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -27,7 +28,7 @@ afterEach(() => pluginsReset());
 
 type Loaded = { native: Native; runtime: WireRuntimePublic; models: WireModelSettings | null; diag: WireDiagSlice };
 
-const DIAG: WireDiagSlice = { gate: WIRE_DIAG_GATE, budget: WIRE_DIAG_BUDGET, hooks: WIRE_DIAG_HOOKS, connections: WIRE_DIAG_CONNECTIONS, observation: WIRE_OBSERVATION };
+const DIAG: WireDiagSlice = { gate: WIRE_DIAG_GATE, budget: WIRE_DIAG_BUDGET, hooks: WIRE_DIAG_HOOKS, connections: WIRE_DIAG_CONNECTIONS, mouth_voice: DIAG_STATE.mouth_voice };
 
 async function load(): Promise<Loaded> {
   const get = async <T,>(p: string) => (await window.agenticComplex!.agentd.request<T>('GET', p)).body as T;
@@ -109,6 +110,14 @@ describe('kernel readiness reasons', () => {
     expect(screen.getByText('未就绪：尚未保存该服务的 API Key')).toBeTruthy();
     await click(screen.getByRole('button', { name: '填写 API Key' }));
     expect(goRow).toHaveBeenCalledWith('apikey');
+    expect(screen.queryByRole('button', { name: '复制诊断信息' })).toBeNull();
+  });
+
+  it('offers 复制诊断信息 beside an unknown reason, through the app action', async () => {
+    const action = vi.spyOn(window.agenticComplex!.app, 'action');
+    render(<Harness d={{ ...d, runtime: unready('codex', 'brand_new_reason') }}><KernelGroup /></Harness>);
+    await click(within(document.querySelector('[data-row="kcur"]') as HTMLElement).getByRole('button', { name: '复制诊断信息' }));
+    expect(action).toHaveBeenCalledWith('copy_diagnostics');
   });
 
   it('an unknown code reads as a plain sentence; the code stays off screen', () => {
@@ -203,8 +212,8 @@ describe('permission rows', () => {
 
   it('the 操作电脑 band switch in 能做 can be turned on in the native main window, and there is no second switch for it', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
-    render(<Harness d={d}><ActGroup /></Harness>);
-    const band = document.querySelector('[data-row="plugins.computer_use"]') as HTMLElement;
+    render(<InFeatures><Harness d={d}><FeatureList /></Harness></InFeatures>);
+    const band = (await screen.findByRole('switch', { name: '电脑操作' })).closest('[data-row="plugins.computer_use"]') as HTMLElement;
     expect(screen.getAllByRole('switch', { name: '电脑操作' })).toEqual([within(band).getByRole('switch', { name: '电脑操作' })]);
     expect(band.textContent).not.toContain('不支持');
     await click(within(band).getByRole('switch', { name: '电脑操作' }));

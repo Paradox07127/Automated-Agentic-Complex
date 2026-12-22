@@ -6,11 +6,11 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireVoiceBaseModel, WireVoiceModels } from '../../src/domain/wire';
 import { WIRE_DIAG_CONNECTIONS, WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
+import { DIAG_STATE } from '../../src/mock/diag';
 import { demoNative } from '../../src/mock/settings';
 import { diagView } from '../../src/pages/settings/diag';
 import type { Native } from '../../src/pages/settings/native';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
-import type { WireDiagSlice } from '../../src/pages/settings/wire';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
@@ -54,7 +54,7 @@ function stubAgentd() {
 }
 
 function Harness({ children, tts }: { children: ReactNode; tts: typeof WIRE_TTS.ready }) {
-  const diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts } } as WireDiagSlice;
+  const diag = { ...DIAG_STATE, connections: { ...WIRE_DIAG_CONNECTIONS, tts } };
   return (
     <SettingsHost native={native} agentdOff={false} item={null} diag={diagView(diag)} goPage={vi.fn()} recheckPerms={async () => 'denied'}>
       {children}

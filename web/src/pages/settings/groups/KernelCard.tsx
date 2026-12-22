@@ -1,10 +1,11 @@
 import { useTranslation } from 'react-i18next';
 import { type RuntimeInfo } from '../../../domain';
 import { codeText } from '../../../domain/errorText';
+import { FixActions } from '../../../features/fix';
 import { KernelChain, kernelBreak } from '../../../features/kernel';
 import { Btn, Fold, Pill, StatusTag } from '../../../ui';
 import { useSettings } from '../ctx';
-import { RUNTIME_ERROR, type RuntimeError } from '../../../domain/runtimeError';
+import { RUNTIME_ERROR, RUNTIME_ERROR_UNKNOWN, type RuntimeError } from '../../../domain/runtimeError';
 import { labelOf } from '../registry';
 import { Slab } from '../Slab';
 import i18next from '../../../i18n';
@@ -53,6 +54,7 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
   const code = !ready && saved ? runtime!.error : null;
   const reason: RuntimeError | null = ready ? null
     : code ? runtimeProblem(code, cur.id, model.vals) : cur.pending ? RUNTIME_ERROR.runtime_discovery_pending! : { label: breakLabel(kernelBreak(cur)) || t('shared.unknownReason') };
+  const unknown = reason === RUNTIME_ERROR_UNKNOWN || reason?.label === t('shared.unknownReason');
   const chain = !readyOf(cur) && (!code || DISCOVERY_CODES.has(code));
   const computerUse = model.value('plugins.computer_use') === true;
   const shown = FEATURE.filter((key) => features[key]?.implemented);
@@ -71,6 +73,7 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
             </span>
           )}
           {reason?.fix && <Btn variant="link" onClick={() => goRow(reason.fix!.row)}>{reason.fix.action}</Btn>}
+          {unknown && <FixActions code={code ?? 'unknown'} ids={['copy_diagnostics']} />}
         </span>
         <Btn loading={runtimeChecking} disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => void k.recheck(cur.name, cur.id)}>
           {t('shared.recheck')}

@@ -7,11 +7,11 @@ import { demoNative } from '../../src/mock/settings';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { runtimeView } from '../../src/pages/settings/ctx';
 import { usePluginFlip } from '../../src/pages/settings/flip';
-import { ActGroup } from '../../src/pages/settings/groups/Act';
+import { FeatureList } from '../../src/pages/features/List';
 import type { Native } from '../../src/pages/settings/native';
 import { pluginKey } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { InFeatures, SettingsHost } from './settingsHarness';
 import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 
 const piRuntime = () => runtimeView({ ...WIRE_RUNTIME, backend: 'pi', provider: 'anthropic', auth_source: 'api_key' } as WireRuntimePublic);
@@ -168,11 +168,14 @@ describe('「AI 对话」 while the kernel is not read', () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const done = vi.fn();
     render(
-      <SettingsHost native={native} runtime={null}>
-        <Flip id="light_ai" on={false} onDone={done} />
-        <ActGroup />
-      </SettingsHost>,
+      <InFeatures>
+        <SettingsHost native={native} runtime={null}>
+          <Flip id="light_ai" on={false} onDone={done} />
+          <FeatureList />
+        </SettingsHost>
+      </InFeatures>,
     );
+    await screen.findByRole('switch', { name: 'AI 对话' });
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
     expect(save).not.toHaveBeenCalled();
     expect(done).toHaveBeenCalledWith(false);
@@ -185,11 +188,14 @@ describe('「AI 对话」 while the kernel is not read', () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const done = vi.fn();
     render(
-      <SettingsHost native={{ ...native, saved: { ...native.saved, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false } }} runtime={null}>
-        <Flip id="light_ai" on onDone={done} />
-        <ActGroup />
-      </SettingsHost>,
+      <InFeatures>
+        <SettingsHost native={{ ...native, saved: { ...native.saved, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false } }} runtime={null}>
+          <Flip id="light_ai" on onDone={done} />
+          <FeatureList />
+        </SettingsHost>
+      </InFeatures>,
     );
+    await screen.findByRole('switch', { name: 'AI 对话' });
     expect(screen.getByRole('switch', { name: 'AI 对话' }).getAttribute('aria-disabled')).not.toBe('true');
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
     await waitFor(() => expect(done).toHaveBeenCalledWith(true));

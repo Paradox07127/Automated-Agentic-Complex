@@ -16,7 +16,7 @@ import { usePlugins } from '../../shell/plugins';
 
 const once = { refetchOnWindowFocus: false } as const;
 /** The blocks this page reads: a pushed state that changes none of them leaves the page undrawn (the selection is shared structurally). */
-const slice = ({ gate, budget, hooks, connections }: WireDiagState): WireDiagSlice => ({ gate, budget, hooks, connections });
+const slice = ({ gate, budget, hooks, connections, mouth_voice }: WireDiagState): WireDiagSlice => ({ gate, budget, hooks, connections, mouth_voice });
 /** How often the model settings are read again while a browser sign-in is open, as the guide does. */
 const PENDING_POLL_MS = 2000;
 
@@ -63,6 +63,6 @@ export function useSettingsData(demo: string | null) {
   // A menu changed config.json (e.g. 自由活动): read the native values again.
   useEffect(() => bridge.settings.onChange(() => void qc.invalidateQueries({ queryKey: ['settings', 'native'] })), [bridge, qc]);
 
-  const view = useMemo(() => diagView(fake ? demoDiag(demo, diag.data ?? null) : (diag.data ?? null)), [diag.data, fake, demo]);
+  const view = useMemo(() => diagView(fake ? demoDiag(demo, diag.data ?? null) : (diag.data ?? null), diag.error), [diag.data, diag.error, fake, demo]);
   return { native, schema, connection, runtime, models, diag, view, blacklist, scopes };
 }

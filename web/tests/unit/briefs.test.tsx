@@ -12,11 +12,11 @@ import { demoNative } from '../../src/mock/settings';
 import type { MockRoute } from '../../src/mock/types';
 import { BriefHealth } from '../../src/pages/observe/BriefHealth';
 import { BriefsSec } from '../../src/pages/observe/BriefsSec';
-import { ActGroup } from '../../src/pages/settings/groups/Act';
+import { FeatureList } from '../../src/pages/features/List';
 import { setRunningPlugins } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
-import { SettingsHost } from './settingsHarness';
+import { FeatureRows, InFeatures, SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -65,9 +65,12 @@ describe('settings › 观察 › 每日简报', () => {
     const spy = install();
     const native = await demoNative(null);
     render(
-      <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-        <ActGroup />
-      </SettingsHost>,
+      <InFeatures>
+        <SettingsHost native={native} recheckPerms={async () => 'denied'}>
+          <FeatureList />
+          <FeatureRows />
+        </SettingsHost>
+      </InFeatures>,
     );
     // The 每日简报 band is the daily report's switch: no row of its own.
     const weekly = await screen.findByRole('switch', { name: '启用每周简报' });
@@ -85,9 +88,12 @@ describe('settings › 观察 › 每日简报', () => {
     const spy = install(dailyOff);
     const native = await demoNative(null);
     render(
-      <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-        <ActGroup />
-      </SettingsHost>,
+      <InFeatures>
+        <SettingsHost native={native} recheckPerms={async () => 'denied'}>
+          <FeatureList />
+          <FeatureRows />
+        </SettingsHost>
+      </InFeatures>,
     );
     await screen.findByRole('switch', { name: '启用每周简报' });
     expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([]);
@@ -101,11 +107,14 @@ describe('settings › 观察 › 每日简报', () => {
     const base = await demoNative(null);
     const native = { ...base, saved: { ...base.saved, 'plugins.daily_brief': false } };
     render(
-      <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-        <ActGroup />
-      </SettingsHost>,
+      <InFeatures>
+        <SettingsHost native={native} recheckPerms={async () => 'denied'}>
+          <FeatureList />
+          <FeatureRows />
+        </SettingsHost>
+      </InFeatures>,
     );
-    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报' })));
+    await act(async () => fireEvent.click(await screen.findByRole('switch', { name: '每日简报' })));
     expect(sent(spy, 'POST', '/observation/briefs/settings')).toEqual([]);
     // The backend comes up running the plug-in and answers the read.
     await act(async () => up());
@@ -117,9 +126,12 @@ describe('settings › 观察 › 每日简报', () => {
     const base = await demoNative(null);
     const native = { ...base, saved: { ...base.saved, 'plugins.daily_brief': false } };
     render(
-      <SettingsHost native={native} recheckPerms={async () => 'denied'}>
-        <ActGroup />
-      </SettingsHost>,
+      <InFeatures>
+        <SettingsHost native={native} recheckPerms={async () => 'denied'}>
+          <FeatureList />
+          <FeatureRows />
+        </SettingsHost>
+      </InFeatures>,
     );
     await screen.findByRole('switch', { name: '启用每周简报' });
     await act(async () => fireEvent.click(screen.getByRole('switch', { name: '每日简报' })));

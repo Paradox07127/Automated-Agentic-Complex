@@ -85,7 +85,7 @@ Any online service that offers an OpenAI-compatible voice API (`/v1/audio/speech
 2. Paste the key from the provider into “API Key” and click “Save”.
 3. Click “Choose a Voice”, enter the model and the voice in the Operator’s “Voice Style”, and click “Apply”. OpenAI models include `tts-1` and `gpt-4o-mini-tts`, and voices include `alloy` and `nova`. For other providers, see their documentation.
 
-Before a voice is chosen, “Test” checks only the address and the key. “No voice chosen” means both work. “No API Key saved” or “Invalid token” means you should paste the key again.
+Before a voice is chosen, “Test” checks only that the address can be reached. “No voice chosen” means the address answered; the key is only verified when you test again after choosing a voice. “No API Key saved” or “Invalid token” means you should paste the key again.
 
 Every line she says is sent to that provider, and you pay by its price list.
 

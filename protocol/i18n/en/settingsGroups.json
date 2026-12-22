@@ -479,9 +479,6 @@
   "kernel": {
     "offHint": "Turn this on to set the AI engine, account and model",
     "readingState": "Reading AI engine status…",
-    "ai": {
-      "notRead": "Settings haven’t been read yet"
-    },
     "loginHead": "Sign-In",
     "status": {
       "restartToUse": "Usable after restarting the background service",
@@ -617,6 +614,7 @@
     "openedBrowser": "Opened the sign-in page in your browser. Finish signing in there",
     "pendingDeepseek": "Finish signing in in the DeepSeek app, then come back",
     "notYet": "Not signed in yet",
+    "failedUnknown": "Sign-in didn’t finish, for an unknown reason. Sign in again; if it still fails, copy diagnostic info in Settings › About",
     "relogin": "Sign In Again",
     "login": "Sign In",
     "reloginWith": "Sign In Again: {{method}}",
@@ -737,9 +735,9 @@
     "keysDesc": "Counts presses only, not which keys",
     "notSaved": "Didn’t save “{{label}}”: {{error}}",
     "unreadTitle": "{{label}}: the background setting hasn’t been read yet",
+    "unreadFailed": "Couldn’t read “{{label}}”: {{error}}. Click “Retry” to read it again",
     "unread": "Not read",
     "agentdOffRo": "The background service isn’t running, so this is read-only for now",
-    "awarenessFold": "Window text, web page text, typed text, action timeline, background screenshots",
     "wintextDesc": "Reads the text visible in the front window",
     "grain": {
       "info": "App Only: records only the front app, without reading window text. Focused: also reads the visible text around the focus. Summary: on top of that, uses OCR on windows whose text can’t be taken directly, on this computer.",
@@ -750,12 +748,10 @@
     "typingDesc": "When off, counts only send times and characters",
     "actionsDesc": "Records your work activity in 10-minute slices",
     "shotDesc": "Adds a screenshot when Read My Screen, chat or Computer Control reads a window",
-    "shotInfo": "Captures the window only when you use Read My Screen, or ask in chat to look at or operate a window. When off, only text and buttons are read, so a window without readable content can’t be read or operated. Screenshots from Read My Screen count toward the daily limit; past it only text is sent.",
+    "shotInfo": "Captures the window only when you use Read My Screen, or ask in chat to look at or operate a window. When off, only text and buttons are read, so a window without readable content can’t be read or operated. Screenshots from Read My Screen count toward the daily limit; past it only text is sent. ",
     "bgshotDesc": "Captures the front window in the background when it has too little text",
-    "bgshotInfo": "When the front window has too little text, it is captured automatically and sent to the model that understands the screen (AI Engine › AI Engine by Purpose shows which one). Each one counts toward model usage and the daily screenshot limit. Screenshots stay on this computer for 2 hours. Turning this off also deletes the summaries and memories made from them.",
+    "bgshotInfo": "When the front window has too little text, it is captured automatically and sent to the model that understands the screen (AI Engine › AI Engine by Purpose shows which one). Each one counts toward model usage and the daily screenshot limit. Screenshots stay on this computer for 2 hours. Turning this off also deletes the summaries and memories made from them. ",
     "shotsUsed": "Sent in the last 24 hours: {{used}} / {{limit}}.",
-    "sessionsFold": "Claude Code desktop approval",
-    "briefFold": "Weekly report, report time",
     "briefWeekly": "Written after {{time}} each week for the week before",
     "briefHour": {
       "desc": "Both reports wait until this time",
@@ -1008,7 +1004,8 @@
     "reason": {
       "not_supervised": "the app doesn’t start or stop this connection type",
       "unknown_service": "the app doesn’t recognize this service",
-      "plugin_off": "the feature it needs is off; turn it on in Features"
+      "plugin_off": "the feature it needs is off; turn it on in Features",
+      "unknown": "the reason is unknown. Try again; if it keeps failing, copy diagnostic info in Settings › About"
     },
     "noReply": "the app didn’t respond. Try again; if it keeps failing, copy diagnostic info in Settings › About"
   },
@@ -1039,7 +1036,7 @@
     "passed": "Passed │ First audio in {{ms}} ms",
     "ttsOff": "Voice synthesis isn’t enabled",
     "noOpenaiVoice": "No voice chosen",
-    "noOpenaiVoiceNote": "The address and API Key work, but nothing was read aloud because the current Operator has no voice on this interface. Click Choose a Voice to enter a model and a voice",
+    "noOpenaiVoiceNote": "The service at this address answered with its model list. Nothing was read aloud, so the API Key is only checked once a voice is chosen. Click Choose a Voice to enter a model and a voice",
     "noKey": "No API Key saved",
     "noKeyNote": "The service refused the test because no API Key is saved. Paste the key your provider gave you, save it, then test again",
     "keyRefusedNote": "The service refused this API Key. Check the key your provider gave you, paste and save it again, then test again",

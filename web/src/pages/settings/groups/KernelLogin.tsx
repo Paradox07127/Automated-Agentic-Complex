@@ -34,7 +34,9 @@ export function KernelLoginRow({ backend, methods = [], before }: { backend: str
   const deepseek = backend === 'deepseek';
   const start = (method?: Method) =>
     act(`start:${method?.id ?? ''}`, async () => (await before?.(), loginStart(method?.id)), deepseek ? t('kernelLogin.openedDeepseek') : t('kernelLogin.openedBrowser'), (error) => t('shared.loginStartFailed', { error }));
-  const errorLabel = login.error ? (RUNTIME_ERROR[login.error]?.label ?? codeText(login.error) ?? login.error) : null;
+  const known = login.error ? (RUNTIME_ERROR[login.error]?.label ?? codeText(login.error)) : null;
+  const unknown = login.error != null && known == null;
+  const errorLabel = unknown ? t('kernelLogin.failedUnknown') : known;
   const failed = errorLabel && login.detail ? t('shared.withDetail', { text: errorLabel, detail: login.detail }) : errorLabel;
   const desc = login.pending
     ? deepseek

@@ -10,12 +10,12 @@ import { runtimeView, useSettings, type RuntimeView } from '../../src/pages/sett
 import type { Native } from '../../src/pages/settings/native';
 import { AboutGroup } from '../../src/pages/settings/groups/About';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
-import { ActGroup } from '../../src/pages/settings/groups/Act';
+import { FeatureList } from '../../src/pages/features/List';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { Band } from '../../src/pages/settings/Band';
 import { ProactiveRows, VoiceRows } from '../../src/pages/settings/groups/Speak';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
-import { openSteps, SettingsHost } from './settingsHarness';
+import { FeatureRows, InFeatures, openSteps, SettingsHost } from './settingsHarness';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -75,13 +75,16 @@ describe('settings › 功能 and 隐私与数据', () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
     render(
-      <Harness>
-        <ActGroup />
-      </Harness>,
+      <InFeatures>
+        <Harness>
+          <FeatureList />
+          <FeatureRows />
+        </Harness>
+      </InFeatures>,
     );
     // The band is the reading's switch: on saves the reading on with it; it has no row of its own.
     expect(document.querySelector('[data-row="agent_sessions"]')).toBeNull();
-    const toggle = screen.getByRole('switch', { name: '智能体会话' });
+    const toggle = await screen.findByRole('switch', { name: '智能体会话' });
     expect(toggle.getAttribute('aria-checked')).toBe('false');
     await act(async () => fireEvent.click(toggle));
     expect(save).toHaveBeenCalledWith({ agent_sessions: true, 'plugins.coding_sessions': true });
@@ -94,11 +97,15 @@ describe('settings › 功能 and 隐私与数据', () => {
     const preview = vi.spyOn(window.agenticComplex!.settings, 'previewDestructive');
     const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
     render(
-      <Harness>
-        <ActGroup />
-      </Harness>,
+      <InFeatures>
+        <Harness>
+          <FeatureList />
+          <FeatureRows />
+        </Harness>
+      </InFeatures>,
     );
     const toggle = () => screen.getByRole('switch', { name: '智能体会话' });
+    await screen.findByRole('switch', { name: '智能体会话' });
     await act(async () => fireEvent.click(toggle()));
     let dialog = await screen.findByRole('dialog');
     expect(preview).toHaveBeenCalledWith('agent_sessions');
@@ -118,11 +125,14 @@ describe('settings › 功能 and 隐私与数据', () => {
   it('撤销 after turning 智能体会话 on puts its reading back too, asking first', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(
-      <Harness>
-        <ActGroup />
-      </Harness>,
+      <InFeatures>
+        <Harness>
+          <FeatureList />
+          <FeatureRows />
+        </Harness>
+      </InFeatures>,
     );
-    await act(async () => fireEvent.click(screen.getByRole('switch', { name: '智能体会话' })));
+    await act(async () => fireEvent.click(await screen.findByRole('switch', { name: '智能体会话' })));
     await act(async () => fireEvent.click(screen.getByTestId('toast-action')));
     const dialog = await screen.findByRole('dialog');
     await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '关闭并删除' })));
@@ -269,6 +279,15 @@ describe('settings › 角色内核', () => {
     );
     openSteps();
     expect(within(row()).getByText(/：Use the other client$/)).toBeTruthy();
+    cleanup();
+    render(
+      <Harness runtime={claude({ product_login: { ...signedIn, error: 'login_flow_vanished' } })}>
+        <KernelGroup />
+      </Harness>,
+    );
+    openSteps();
+    expect(row().textContent).not.toContain('login_flow_vanished');
+    expect(within(row()).getByText('登录没有完成，原因未知。请再登录一次；仍不行请在「设置 › 关于」复制诊断信息')).toBeTruthy();
     cleanup();
     render(
       <Harness runtime={claude({ auth_source: 'existing_login' })}>
@@ -579,6 +598,40 @@ describe('rows for 简报时间 and 代理', () => {
       await click(within(screen.getByRole('listbox', { name: '简报生成时间 分' })).getByRole('option', { name: '45' }));
       await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/observation/briefs/settings', { minute: 8 * 60 + 45 }, undefined));
       await waitFor(() => expect(row('brief_weekly').textContent).toContain('每周 08:45 后'));
+    });
+
+    it('says why the brief settings were not read, and reads them again when the page is opened again', async () => {
+      const bridge = window.agenticComplex!;
+      const real = bridge.agentd.request.bind(bridge.agentd);
+      let fail = true;
+      vi.spyOn(bridge.agentd, 'request').mockImplementation((m, p, b, h) =>
+        fail && m === 'GET' && p === '/observation/briefs/settings' ? Promise.resolve({ status: 0, body: null, error: { code: 'offline' } } as never) : real(m, p, b, h));
+      await mount('&item=briefHour');
+      await waitFor(() => expect(row('brief_weekly')).not.toBeNull());
+      expect(await within(row('brief_weekly')).findByTitle('未能读取「启用每周简报」：后台服务未运行。点「重试」再读一次')).toBeTruthy();
+      fail = false;
+      cleanup();
+      await mount('&item=briefHour');
+      expect(await screen.findByRole('switch', { name: '启用每周简报' })).toBeTruthy();
+    });
+
+    it('offers 重试 when the brief settings were not read, and shows them once the second read succeeds', async () => {
+      const bridge = window.agenticComplex!;
+      const real = bridge.agentd.request.bind(bridge.agentd);
+      let fail = true;
+      const request = vi.spyOn(bridge.agentd, 'request').mockImplementation((m, p, b, h) =>
+        fail && m === 'GET' && p === '/observation/briefs/settings' ? Promise.resolve({ status: 0, body: null, error: { code: 'offline' } } as never) : real(m, p, b, h));
+      const reads = () => request.mock.calls.filter(([m, p]) => m === 'GET' && p === '/observation/briefs/settings').length;
+      await mount('&item=briefHour');
+      await waitFor(() => expect(row('brief_weekly')).not.toBeNull());
+      const retry = await within(row('brief_weekly')).findByRole('button', { name: '重试' });
+      expect(reads()).toBe(1);
+      fail = false;
+      await click(retry);
+      expect(reads()).toBe(2);
+      expect(await screen.findByRole('switch', { name: '启用每周简报' })).toBeTruthy();
+      expect(row('brief_weekly').textContent).not.toContain('未读取');
+      expect(within(row('brief_weekly')).queryByRole('button', { name: '重试' })).toBeNull();
     });
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
@@ -24,7 +24,6 @@ import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
 import type { Target } from './fields';
 import { AboutGroup } from './groups/About';
-import { FeaturesGroup } from './groups/Act';
 import { BehaviorGroup, RenderGroup } from './groups/Character';
 import { GeneralGroup } from './groups/General';
 import { KernelGroup } from './groups/Kernel';
@@ -46,11 +45,10 @@ import { useSettingsData } from './useSettingsData';
 import { SHOWN_WHEN } from '../character/sections';
 import styles from './Page.module.css';
 
-const GROUPS: Record<GroupId, ComponentType> = {
+const GROUPS: Record<Exclude<GroupId, 'perm'>, ComponentType> = {
   general: GeneralGroup,
   behavior: BehaviorGroup,
   render: RenderGroup,
-  perm: FeaturesGroup,
   kernel: KernelGroup,
   privacy: SeeGroup,
   keys: KeysGroup,
@@ -316,7 +314,8 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     shown.current = view;
     startClip(gameClips.settingChange, main.current);
   }, [view]);
-  const Group = GROUPS[group];
+  // 功能 ('perm') draws its board in place of a group.
+  const Group = group === 'perm' ? Fragment : GROUPS[group];
   const focusRow = (e: FocusEvent<HTMLElement>) => {
     const row = (e.target as Element).closest(ROW)?.getAttribute('data-row');
     if (row) setSel(row);

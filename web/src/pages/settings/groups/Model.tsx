@@ -20,7 +20,7 @@ import { ChatgptRow } from './ModelChatgpt';
 import { useModelTest } from './useModelTest';
 
 const CONNECTION_DRAFTS = ['apiBase', 'chatModel', 'ctxWindow', 'maxOut', 'images', 'reasoning', 'think'];
-const MODEL_DRAFTS = ['svc', 'piProvider', ...CONNECTION_DRAFTS, 'acct', 'kernel', 'provider'];
+const MODEL_DRAFTS = ['svc', 'piProvider', ...CONNECTION_DRAFTS, 'acct', 'kernel', 'provider', 'mainModel'];
 /** The compatible API's model options, folded under 更多. */
 const MORE = ['ctxWindow', 'maxOut', 'images', 'reasoning'];
 
@@ -42,7 +42,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   const [fetching, setFetching] = useState(false);
   const savedCfg = models ? models.backends[models.provider] : undefined;
   const [keySaves, setKeySaves] = useState(0);
-  const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key, savedCfg?.model, savedCfg?.base_url, keySaves, model.vals.provider, model.vals.acct].join('\n'));
+  const { test, testing, runTest } = useModelTest([models?.provider, savedCfg?.pi_provider, savedCfg?.has_key, savedCfg?.model, savedCfg?.base_url, keySaves, model.vals.provider, model.vals.acct, model.vals.mainModel].join('\n'));
   // The compatible service's address is the shell's `services.llm`: its card's draft or what 应用 saved, else as read here.
   const [llmUrl, setLlmUrl] = useState<string | null>(null);
   useEffect(() => {

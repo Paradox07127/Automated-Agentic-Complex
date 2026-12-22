@@ -1,5 +1,5 @@
 // agentd shapes the settings page reads that the shared wire layer does not carry.
-import type { WireDiagBudget, WireDiagConnections, WireDiagGate, WireDiagHooks, WireDiagVoice, WireObservation } from '../../domain/wire';
+import type { WireDiagBudget, WireDiagConnections, WireDiagGate, WireDiagHooks, WireDiagVoice } from '../../domain/wire';
 
 export type ModelProvider = 'anthropic' | 'chatgpt' | 'openai' | 'compatible' | 'deepseek' | 'xai' | 'pi_catalog';
 
@@ -89,10 +89,9 @@ export const scopeLive = (s: WireScope, nowMs: number) => !s.revoked && (s.expir
 
 /** The `/diag/state` blocks this page reads; the diag stream's `state` event carries the same object. */
 export interface WireDiagSlice {
-  gate?: WireDiagGate;
-  budget?: WireDiagBudget;
-  hooks?: WireDiagHooks;
-  connections?: WireDiagConnections;
-  observation?: WireObservation;
-  mouth_voice?: WireDiagVoice;
+  gate: WireDiagGate;
+  budget: WireDiagBudget;
+  hooks: WireDiagHooks;
+  connections: WireDiagConnections;
+  mouth_voice: WireDiagVoice;
 }

@@ -13,7 +13,7 @@ import { ServicesGroup, type ServiceCard } from './Services';
 import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 type Act = 'start' | 'stop' | 'restart';
-/** ensure_failed and stop_failed say nothing beyond the verb; the script's line, when there is one, says why. */
+/** ensure_failed and stop_failed say nothing beyond the verb; the script's line, when there is one, says why, else the reason is unknown. */
 const ACT_REASON: Record<Extract<ServiceActionResult, { ok: false }>['error'], 'not_supervised' | 'unknown_service' | 'plugin_off' | null> = {
   not_supervised: 'not_supervised',
   unknown_service: 'unknown_service',
@@ -56,7 +56,7 @@ export function useServices() {
     model.notify({ message: t(`servicesData.pending.${act}`, { name }), persistent: true });
     try {
       const r = await getBridge().services[act](id);
-      const reason = r.ok ? null : ACT_REASON[r.error];
+      const reason = r.ok ? null : (ACT_REASON[r.error] ?? (r.line ? null : 'unknown'));
       const head = r.ok ? t(`servicesData.done.${act}`, { name }) : reason ? t('shared.withDetail', { text: failed, detail: t(`servicesData.reason.${reason}`) }) : failed;
       model.notify({ message: [head, r.line].filter(Boolean).join(' │ '), ...(r.ok ? { severity: 'success' as const } : { severity: 'danger' as const, persistent: true }) });
       rereadRuntimes();

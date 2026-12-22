@@ -5,12 +5,18 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { DIAG_STATE_KEY } from '../../src/data/diag';
 import { DIAG_STATE } from '../../src/mock/diag';
 import { createQueryClient } from '../../src/data/queryClient';
-import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
+import { WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { demoNative } from '../../src/mock/settings';
+import { runtimeView, SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { CharGroup } from '../../src/pages/settings/groups/Character';
+import { HookRows } from '../../src/pages/settings/groups/Hooks';
+import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
+import { SeeGroup } from '../../src/pages/settings/groups/See';
 import { searchSettings } from '../../src/pages/settings/registry';
 import { useSettingsData } from '../../src/pages/settings/useSettingsData';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
+import { FeatureRows, SettingsHost } from './settingsHarness';
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -34,14 +40,14 @@ describe("the settings page's diag stream", () => {
     let land!: () => void;
     const real = bridge.agentd.request.bind(bridge.agentd);
     vi.spyOn(bridge.agentd, 'request').mockImplementation((m, p, b) =>
-      m === 'GET' && p === '/diag/state' ? new Promise((res) => (land = () => res({ status: 200, body: { rev: 'old' } } as never))) : real(m, p, b));
+      m === 'GET' && p === '/diag/state' ? new Promise((res) => (land = () => res({ status: 200, body: { ...DIAG_STATE, rev: 'old' } } as never))) : real(m, p, b));
     window.agenticComplex = bridge;
     const qc = client();
     renderHook(() => useSettingsData(null), { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> });
     await waitFor(() => expect(land).toBeTypeOf('function'));
-    act(() => push({ event: 'state', data: JSON.stringify({ rev: 'new', seq: 7 }) }));
+    act(() => push({ event: 'state', data: JSON.stringify({ ...DIAG_STATE, rev: 'new', seq: 7 }) }));
     await act(async () => land());
-    expect(qc.getQueryData(DIAG_STATE_KEY)).toEqual({ rev: 'new' });
+    expect(qc.getQueryData(DIAG_STATE_KEY)).toEqual({ ...DIAG_STATE, rev: 'new' });
   });
 
   it('draws the page again for a pushed state only when a block it reads has changed', async () => {
@@ -76,6 +82,36 @@ describe("the settings page's diag stream", () => {
     await act(async () => push(state({ sessions: { n: 2 }, hooks: { claude: { installed: false, last_at: null } } })));
     await settle();
     expect(r.result.current.view.hooks).toEqual({ claude: { installed: false, last_at: null } });
+  });
+
+  it('names each block a failed GET /diag/state left unread and why, where the rows drew a blank or —', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    vi.spyOn(bridge.diag, 'subscribe').mockReturnValue(() => {});
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    // agentd's answer to a handler that raised (api/handler.py).
+    const fault = { error: 'internal_error', route: 'GET /diag/state' };
+    vi.spyOn(bridge.agentd, 'request').mockImplementation((m, p, b) => (m === 'GET' && p === '/diag/state' ? Promise.resolve({ status: 500, body: fault } as never) : real(m, p, b)));
+    window.agenticComplex = bridge;
+    const qc = client();
+    const r = renderHook(() => useSettingsData(null), { wrapper: ({ children }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider> });
+    await waitFor(() => expect(r.result.current.diag.isError).toBe(true));
+    render(
+      <SettingsHost native={await demoNative(null)} runtime={runtimeView(WIRE_RUNTIME)} diag={r.result.current.view}>
+        <HookRows />
+        <KernelGroup />
+        <SeeGroup />
+        <FeatureRows />
+      </SettingsHost>,
+    );
+    const reason = '后台服务处理出错（500）';
+    expect(document.querySelector('[data-row="hooks"]')!.textContent).toContain(`没读到审批 hook 状态：${reason}。稍后重新打开本页再试。`);
+    expect(within(screen.getByRole('list', { name: 'AI 引擎设置步骤' })).getByText(`没读到今日用量：${reason}。稍后重新打开本页再试。`)).toBeTruthy();
+    for (const id of ['capUsd', 'capTokens']) expect(document.querySelector(`[data-row="${id}"]`)!.textContent).toContain(`没读到今日用量：${reason}`);
+    expect(screen.getByRole('region', { name: '外发总览' }).textContent).toContain(`没读到今日截图数：${reason}`);
+    for (const id of ['shot', 'bgshot']) {
+      expect(within(document.querySelector<HTMLElement>(`[data-row="${id}"]`)!).getByRole('tooltip', { hidden: true }).textContent).toContain(`没读到今日截图数：${reason}`);
+    }
+    expect(document.body.textContent).not.toContain('GET /diag/state');
   });
 });
 
@@ -132,5 +168,22 @@ describe('点击角色 row', () => {
     expect(row).toMatchObject({ group: '@character', default: 'interact', restart: 'none' });
     expect(searchSettings('点击角色')).toEqual([expect.objectContaining({ id: 'avatar_click', group: 'behavior', section: '常用' })]);
     expect(searchSettings('快速输入').some((r) => r.id === 'avatar_click')).toBe(true);
+  });
+});
+
+describe('画面 in the settings search', () => {
+  it('finds each of its rows by the title it shows', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    render(
+      <QueryClientProvider client={client()}>
+        <SettingsCtx.Provider value={{ item: null } as unknown as SettingsCtxValue}>
+          <CharGroup tab="render" />
+        </SettingsCtx.Provider>
+      </QueryClientProvider>,
+    );
+    await screen.findByText('镜头角度');
+    const titles = [...document.querySelectorAll('[id^="set-"][id$="-title"]')].map((el) => [el.id.slice(4, -6), el.textContent ?? ''] as const);
+    expect(titles.map(([id]) => id)).toEqual(expect.arrayContaining(['look-scale', 'render-load', 'rnd.yaw', 'rnd.lightYaw']));
+    expect(titles.filter(([id, title]) => !searchSettings(title).some((r) => r.id === id))).toEqual([]);
   });
 });

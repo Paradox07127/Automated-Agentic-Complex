@@ -59,14 +59,6 @@ interface BandProps {
   open?: boolean;
   /** 重启后台服务 beside the restart mark; the first-run guide, which may not restart it, offers its own 重新连接. */
   restartable?: boolean;
-  /** The capability's one reading, saved on and off with it: no row of its own. */
-  also?: string;
-  /** Runs as the user flips the switch, with its save, for a value agentd keeps rather than config.json. */
-  onFlip?: (on: boolean, saved: void | Promise<boolean>) => void;
-  /** A switch of its own in place of the plug-in's: 「AI 对话」 turns two plug-ins on and off. */
-  control?: ReactNode;
-  /** The plug-in whose state, needs and costs the card shows, when not `plugin`. */
-  stateOf?: PluginId;
   children?: ReactNode;
 }
 
@@ -183,7 +175,7 @@ function Restart() {
 }
 
 /** The card's name, ⓘ, state word and line; on 功能, also why it cannot be used and its tags. */
-function Head({ plugin, stateOf, on, restartable, page }: { plugin: PluginId; stateOf: PluginId; on: boolean; restartable: boolean; page: boolean }) {
+function Head({ plugin, on, restartable, page }: { plugin: PluginId; on: boolean; restartable: boolean; page: boolean }) {
   const id = pluginKey(plugin);
   const b = BAND[plugin];
   const title = (state: ReactNode) => (
@@ -193,25 +185,25 @@ function Head({ plugin, stateOf, on, restartable, page }: { plugin: PluginId; st
       {state}
     </h4>
   );
-  return page ? <CardHead stateOf={stateOf} on={on} restartable={restartable} title={title} desc={b.desc} /> : <SwitchHead plugin={plugin} restartable={restartable} title={title} desc={b.desc} />;
+  return page ? <CardHead plugin={plugin} on={on} restartable={restartable} title={title} desc={b.desc} /> : <SwitchHead plugin={plugin} restartable={restartable} title={title} desc={b.desc} />;
 }
 
 type HeadParts = { restartable: boolean; title: (state: ReactNode) => ReactNode; desc: string };
 
-function CardHead({ stateOf, on, restartable, title, desc }: HeadParts & { stateOf: PluginId; on: boolean }) {
+function CardHead({ plugin, on, restartable, title, desc }: HeadParts & { plugin: PluginId; on: boolean }) {
   const { t } = useTranslation('settings');
-  const f = useFeature(stateOf);
+  const f = useFeature(plugin);
   return (
     <>
       {title(
         <>
-          <StatusTag state={TONE[f.state]} label={(stateOf === 'screen_live' || f.missing.includes('screen_live')) && f.state === 'missing_account' ? t('feature.liveKey') : t(`feature.state.${f.state}`, { n: f.missing.length })} />
+          <StatusTag state={TONE[f.state]} label={(plugin === 'screen_live' || f.missing.includes('screen_live')) && f.state === 'missing_account' ? t('feature.liveKey') : t(`feature.state.${f.state}`, { n: f.missing.length })} />
           {f.state === 'restart' && restartable && <Restart />}
         </>,
       )}
       <div className={band.bw}>{desc}</div>
-      {on && <Why f={f} plugin={stateOf} />}
-      <Tags plugin={stateOf} />
+      {on && <Why f={f} plugin={plugin} />}
+      <Tags plugin={plugin} />
     </>
   );
 }
@@ -241,7 +233,7 @@ function SwitchHead({ plugin, restartable, title, desc }: HeadParts & { plugin: 
 
 /** A feature card (TitleNode): name, ⓘ, its state and the switch; what it does; a tag per permission, prerequisite, what it sends, cost
  *  and hot key; its rows below while on, one folded line while off. */
-export function Band({ plugin, fold, open, restartable = true, also, onFlip, control, stateOf = plugin, children }: BandProps) {
+export function Band({ plugin, fold, open, restartable = true, children }: BandProps) {
   const { hl, native, model } = useSettings();
   const { t } = useTranslation('settings');
   const c = useControls();
@@ -252,14 +244,10 @@ export function Band({ plugin, fold, open, restartable = true, also, onFlip, con
   const running = usePlugins()[plugin];
   const saved = model.vals[id] === true;
   const on = open ?? (saved || running);
-  const flip = (next: boolean) => {
-    const write = model.set(id, next, also ? { [also]: next } : undefined);
-    onFlip?.(next, write);
-  };
-  const ctl = control ?? c.toggle(id, labelOf(id), !native, t('bandRow.unread'), flip);
+  const ctl = c.toggle(id, labelOf(id), !native, t('bandRow.unread'));
   if (cards)
     return (
-      <Card plugin={plugin} on={on} fold={fold} control={ctl} head={<Head plugin={plugin} stateOf={stateOf} on={on} restartable={restartable} page={page} />}>
+      <Card plugin={plugin} on={on} fold={fold} control={ctl} head={<Head plugin={plugin} on={on} restartable={restartable} page={page} />}>
         {children}
       </Card>
     );
@@ -274,7 +262,7 @@ export function Band({ plugin, fold, open, restartable = true, also, onFlip, con
         data-nav-target={`set-${id}`}
       >
         <div>
-          <Head plugin={plugin} stateOf={stateOf} on={on} restartable={restartable} page={page} />
+          <Head plugin={plugin} on={on} restartable={restartable} page={page} />
         </div>
         <div className={band.bctl}>{ctl}</div>
       </div>

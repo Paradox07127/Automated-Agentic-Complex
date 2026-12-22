@@ -7,6 +7,7 @@ import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { WIRE_DIAG_BUDGET, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { DIAG_STATE } from '../../src/mock/diag';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView, useSettings, type RuntimeView } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
@@ -36,7 +37,7 @@ afterEach(() => {
 type Opts = { saved?: Vals; goRow?: (id: string) => void; agentdOff?: boolean };
 
 function Harness({ runtime, o = {}, children }: { runtime: RuntimeView; o?: Opts; children: ReactNode }) {
-  const diag = useMemo(() => diagView({ budget: WIRE_DIAG_BUDGET }), []);
+  const diag = useMemo(() => diagView({ ...DIAG_STATE, budget: WIRE_DIAG_BUDGET }), []);
   const n = { ...native, saved: { ...native.saved, ...o.saved } };
   // The page makes the whole group read-only while the backend is down.
   return (

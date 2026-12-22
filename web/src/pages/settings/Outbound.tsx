@@ -6,6 +6,7 @@ import { usePlugins, type PluginState } from '../../shell/plugins';
 import { chatRuns } from '../../shell/switches';
 import { Btn } from '../../ui';
 import { useSettings } from './ctx';
+import { unreadText } from './diag';
 import { KERNEL_LABEL, SVC } from './fields';
 import { optionsOf } from './native';
 import { labelOf, REGISTRY, rowShown } from './registry';
@@ -178,10 +179,12 @@ export function OutboundPlate() {
           ];
         })}
       </div>
-      {diag.screenshots && (
+      {diag.screenshots ? (
         <div className={styles.foot}>
           <Btn variant="link" onClick={() => goPage({ page: 'overview', tab: 'tm' })}>{t('outbound.shots')}</Btn>
         </div>
+      ) : (
+        diag.unread != null && <div className={styles.foot}>{unreadText(diag, 'screenshots')}</div>
       )}
     </Slab>
   );

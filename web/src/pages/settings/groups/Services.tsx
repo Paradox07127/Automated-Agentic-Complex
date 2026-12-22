@@ -435,7 +435,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
           label={t('services.runModeOf', { name: label })}
           value={modeValue}
           options={runs ? builtinModes() : modeOptions(SERVICE_MODES)}
-          disabled={run.disabled || ro}
+          disabled={run.disabled || ro || model.applying}
           onChange={setMode}
         />
       }
@@ -492,7 +492,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
               label={t('services.interfaceLabel')}
               value={picked ?? ''}
               options={VOICE_INTERFACES.map((i) => ({ value: i.value, label: i.label }))}
-              disabled={ro}
+              disabled={ro || model.applying}
               onChange={(v) => v !== picked && pick(v as VoiceInterface)}
             />
           }
@@ -522,7 +522,8 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
           <Table
             label={t('services.interfaceLabel')}
             selected={picked}
-            onSelect={(v) => !ro && v !== picked && pick(v as VoiceInterface)}
+            // 应用 saves the provider it started with; a pick while it runs would be overwritten.
+            onSelect={(v) => !ro && !model.applying && v !== picked && pick(v as VoiceInterface)}
             head={
               <TableHead>
                 <TableCell head />
@@ -540,7 +541,7 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
               return (
                 <TableRow key={i.value} id={i.value}>
                   <TableCell>
-                    <RadioDot size="sm" checked={on} label={i.label} disabled={ro} />
+                    <RadioDot size="sm" checked={on} label={i.label} disabled={ro || model.applying} />
                   </TableCell>
                   <TableCell>
                     {i.label}

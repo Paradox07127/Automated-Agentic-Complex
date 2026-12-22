@@ -11,6 +11,7 @@ import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
 import { useControls } from '../controls';
 import { SettingsCtx, useSettings } from '../ctx';
+import { unreadText } from '../diag';
 import { acctOptions, effortOptions, modelOptions, providerOptions, ROUTES, routeIds, RUNSRC, RUNTIME_EFFORT, type ProviderProfile } from '../fields';
 import { selectedKernel } from '../flip';
 import { labelOf, useRowShown } from '../registry';
@@ -389,6 +390,10 @@ function ProviderRow() {
     model.set('provider', x);
     const need = profiles.find((p) => p.id === x)?.auth_source;
     if (need && model.value('acct') !== need) model.set('acct', need);
+    // The default account hides the runtime model row; a model left there would still override the connection's.
+    if (x === '' && model.value('kernel') === 'pi') model.set('mainModel', '');
+    // Leaving the default account undoes that clearing; set drops the draft when it equals the saved model.
+    else if (x !== '' && model.draft.mainModel === '') model.set('mainModel', model.vals.mainModel ?? '');
   };
   return (
     <SetRow
@@ -414,7 +419,7 @@ function CapsSection() {
       <SetRow
         id="capUsd"
         title={labelOf('capUsd')}
-        desc={i18next.t('settings:rowDesc.capUsd')}
+        desc={(!used && unreadText(diag, 'usage')) || i18next.t('settings:rowDesc.capUsd')}
         control={
           <>
             {used && <Used label={t('kernel.usedUsd')} used={used.usd} cap={cap('capUsd')} text={`$${used.usd.toFixed(2)}`} />}
@@ -425,7 +430,7 @@ function CapsSection() {
       <SetRow
         id="capTokens"
         title={labelOf('capTokens')}
-        desc={i18next.t('settings:rowDesc.capTokens')}
+        desc={(!used && unreadText(diag, 'usage')) || i18next.t('settings:rowDesc.capTokens')}
         control={
           <>
             {used && <Used label={t('kernel.usedTokens')} used={used.tokens} cap={cap('capTokens')} text={formatTokens(used.tokens)} />}

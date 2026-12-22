@@ -8,6 +8,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../src/domain/wire';
 import { WIRE_DIAG_CONNECTIONS, WIRE_TTS } from '../../src/mock/fixtures';
+import { DIAG_STATE } from '../../src/mock/diag';
 import { demoNative } from '../../src/mock/settings';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { diagView } from '../../src/pages/settings/diag';
@@ -103,7 +104,7 @@ beforeEach(async () => {
   window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
   const n = await demoNative(null);
   native = { ...n, saved: { ...n.saved, voiceProvider: 'breeze_cpp' } };
-  diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: BREEZE_OFF } } as WireDiagSlice;
+  diag = { ...DIAG_STATE, connections: { ...WIRE_DIAG_CONNECTIONS, tts: BREEZE_OFF } };
   lib = NONE;
   calls = [];
   pluginsOn();

@@ -5,6 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeService } from '../../src/bridge/runtimeSnapshot';
 import type { WireDiagSlice } from '../../src/pages/settings/wire';
 import { WIRE_DIAG_CONNECTIONS, WIRE_TTS } from '../../src/mock/fixtures';
+import { DIAG_STATE } from '../../src/mock/diag';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { diagView } from '../../src/pages/settings/diag';
@@ -316,6 +317,25 @@ describe('settings › 服务 cards', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('holds the voice interface while 应用 writes its service, so the one saved is the one last picked', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_cpp' } };
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    let written = () => {};
+    vi.spyOn(window.agenticComplex!.services, 'save').mockImplementation(() => new Promise((ok) => (written = () => ok({ ok: true }))));
+    draw({ ...ALL_OFF, tts_openai: { ...OFF, url: 'http://127.0.0.1:8000' } }, NONE);
+    const grid = () => within(card(VOICE)).getByRole('grid', { name: '语音合成接口' });
+    await click(within(grid()).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    await pickVoice('地址', 'OpenAI 兼容接口');
+    await apply();
+    expect(within(grid()).getByRole('radio', { name: 'Breeze' }).getAttribute('aria-disabled')).toBe('true');
+    expect(voiceSeg('OpenAI 兼容接口').getAttribute('aria-disabled')).toBe('true');
+    await click(within(grid()).getByRole('radio', { name: 'Breeze' }));
+    expect(within(grid()).getByRole('radio', { name: 'OpenAI 兼容接口' }).getAttribute('aria-checked')).toBe('true');
+    await act(async () => written());
+    expect(save).toHaveBeenLastCalledWith({ voiceProvider: 'openai_speech' });
+    expect(within(grid()).getByRole('radio', { name: 'Breeze' }).getAttribute('aria-disabled')).toBeNull();
+  });
+
   it('brings Breeze back on the 运行方式 it was left on, though its 服务 still has an address', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_cpp' } };
     draw({ ...ALL_OFF, tts_breeze: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8090' } }, NONE);
@@ -336,7 +356,7 @@ describe('settings › 服务 cards', () => {
 
   it('saves the Breeze 服务\'s token for that service, and lights it as Breeze 服务未填写地址 when agentd says so', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_api' } };
-    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, provider: 'breeze-api', reason: 'not_configured:breeze_api' } } } as WireDiagSlice;
+    diag = { ...DIAG_STATE, connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, provider: 'breeze-api', reason: 'not_configured:breeze_api' } } };
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     draw({ ...ALL_OFF, tts_breeze: { ...OFF, mode: 'url', url: 'http://10.0.0.5:8090' } }, NONE);
     expect(pickedVoice('Breeze')).toBe('地址');
@@ -410,19 +430,19 @@ describe('settings › 服务 cards', () => {
 
   it('offers 选择音色 while the OpenAI 兼容接口 has no voice for her, landing on 音色 in her 声线', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'openai_speech' } };
-    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, provider: 'openai-speech', reason: 'unsupported:no_openai_voice' } } } as WireDiagSlice;
+    diag = { ...DIAG_STATE, connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, provider: 'openai-speech', reason: 'unsupported:no_openai_voice' } } };
     draw({ ...ALL_OFF, tts_openai: { ...OFF, mode: 'url', url: 'https://api.example.com' } }, NONE);
     await click(within(card(VOICE)).getByRole('button', { name: '选择音色' }));
     expect(goPage).toHaveBeenCalledWith({ page: 'character', pane: 'voice', row: 'voice_openai_voice', focus: 'set-voice_openai_voice' });
     cleanup();
-    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.ready, provider: 'openai-speech' } } } as WireDiagSlice;
+    diag = { ...DIAG_STATE, connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.ready, provider: 'openai-speech' } } };
     draw({ ...ALL_OFF, tts_openai: { ...OFF, mode: 'url', url: 'https://api.example.com' } }, NONE);
     expect(within(card(VOICE)).queryByRole('button', { name: '选择音色' })).toBeNull();
   });
 
   it('after a switch of interface, says 重启后台服务后生效 in place of the lamp and the test until the backend restarts', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_api' } };
-    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.ready } } as WireDiagSlice;
+    diag = { ...DIAG_STATE, connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.ready } };
     draw({ ...ALL_OFF, tts_api: { ...OFF, mode: 'url', url: 'http://127.0.0.1:9880' }, tts_openai: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8880' } }, NONE);
     expect(providerLamp('gsv')).toBe('就绪');
     await click(within(within(card(VOICE)).getByRole('grid', { name: '语音合成接口' })).getByRole('radio', { name: 'OpenAI 兼容接口' }));
@@ -578,6 +598,9 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     await click(within(tts).getByRole('button', { name: `停止${SYNC}` }));
     expect(stop).toHaveBeenCalledWith('tts');
     expect(toast()).toBe(`未能停止${SYNC} │ ssh: connect to host gpu-box port 22: Connection refused`);
+    stop.mockResolvedValueOnce({ ok: false, error: 'stop_failed', line: null });
+    await click(within(tts).getByRole('button', { name: `停止${SYNC}` }));
+    expect(toast()).toBe(`未能停止${SYNC}：原因未知。请重试；仍失败时在「设置 › 关于」复制诊断信息`);
     await click(within(tts).getByRole('button', { name: `重启${SYNC}` }));
     expect(restart).toHaveBeenCalledWith('tts');
     expect(toast()).toBe(`已重启${SYNC}`);

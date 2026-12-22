@@ -6,6 +6,7 @@ import { Btn, Switch, TimeField, timeText } from '../../../ui';
 import { failure, readBriefSettings, saveBriefSettings, type BriefSettings } from '../api';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
+import { unreadText } from '../diag';
 import { ExcludeList } from '../ExcludeList';
 import { optionsOf } from '../native';
 import { labelOf, useRowShown } from '../registry';
@@ -51,25 +52,38 @@ function WinTextRow() {
 const STATUS = 'status';
 
 /** 每日简报's rows, from agentd's brief settings: the weekly report and the hour both are written. Read again when agentd comes
- *  back; a failed read leaves them at「未读到」. */
+ *  back; a failed read leaves them at「未读取」with its reason and 重试. */
 function BriefRows() {
-  const { t } = useTranslation('settingsGroups');
+  const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff } = useSettings();
   const shown = useRowShown();
   const briefsOn = shown('brief_weekly');
   const [briefs, setBriefs] = useState<BriefSettings | null>(null);
+  const [readFailed, setReadFailed] = useState<string | null>(null);
+  const [reads, setReads] = useState(0);
+  const [reading, setReading] = useState(false);
 
   useEffect(() => {
     if (!briefsOn) return;
     let live = true;
+    setReading(true);
     readBriefSettings().then(
-      (b) => live && setBriefs(b),
-      () => {},
+      (b) => {
+        if (!live) return;
+        setBriefs(b);
+        setReadFailed(null);
+        setReading(false);
+      },
+      (e: unknown) => {
+        if (!live) return;
+        setReadFailed(failure(e).reason);
+        setReading(false);
+      },
     );
     return () => {
       live = false;
     };
-  }, [agentdOff, briefsOn]);
+  }, [agentdOff, briefsOn, reads]);
 
   const notSaved = (id: string) => (e: unknown) =>
     model.notify({ message: t('see.notSaved', { label: labelOf(id), error: failure(e).text }), severity: 'danger', persistent: true });
@@ -82,9 +96,16 @@ function BriefRows() {
       notSaved(id),
     );
   const unread = (id: string) => (
-    <span className={styles.t3} title={t('see.unreadTitle', { label: labelOf(id) })}>
-      {t('see.unread')}
-    </span>
+    <>
+      <span className={styles.t3} title={readFailed ? t('see.unreadFailed', { label: labelOf(id), error: readFailed }) : t('see.unreadTitle', { label: labelOf(id) })}>
+        {t('see.unread')}
+      </span>
+      {readFailed && (
+        <Btn variant="link" loading={reading} onClick={() => setReads((n) => n + 1)}>
+          {t('common:actions.retry')}
+        </Btn>
+      )}
+    </>
   );
   const at = timeText(briefs?.minute ?? 9 * 60);
   return (
@@ -142,7 +163,7 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
   const { t } = useTranslation('settingsGroups');
   const c = useControls();
   const { diag } = useSettings();
-  const used = diag.screenshots ? t('see.shotsUsed', { used: diag.screenshots.used, limit: diag.screenshots.limit }) : '';
+  const used = diag.screenshots ? t('see.shotsUsed', { used: diag.screenshots.used, limit: diag.screenshots.limit }) : (unreadText(diag, 'screenshots') ?? '');
   const shot = <SetRow id="shot" title={labelOf('shot')} desc={t('see.shotDesc')} info={t('see.shotInfo') + used} indent control={c.toggle('shot')} />;
   switch (plugin) {
     case 'light_ai':

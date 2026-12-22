@@ -7,14 +7,15 @@ import type { WireRuntimePublic } from '../../src/domain/wire';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { runtimeView, useSettings, type RuntimeView } from '../../src/pages/settings/ctx';
-import { ActGroup } from '../../src/pages/settings/groups/Act';
 import { KernelGroup } from '../../src/pages/settings/groups/Kernel';
 import { PiSections } from '../../src/pages/settings/groups/Model';
 import { useSettingsModel, type ModelInit, type SettingsModel } from '../../src/pages/settings/model';
 import type { Native } from '../../src/pages/settings/native';
 import type { WireModelSettings } from '../../src/pages/settings/wire';
 import { pluginsOn, pluginsReset } from './plugins';
-import { openSteps, SettingsHost } from './settingsHarness';
+import { InFeatures, openSteps, SettingsHost } from './settingsHarness';
+import { FeatureBoard } from '../../src/pages/features/Board';
+import { FeatureList } from '../../src/pages/features/List';
 
 beforeEach(() => pluginsOn());
 afterEach(() => pluginsReset());
@@ -284,11 +285,14 @@ describe('settings › 功能 › AI 对话', () => {
   it('writes light_ai alone for Pi and turns harness_bridge on with it for another kernel', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
     render(
-      <Harness runtime={piRuntime()}>
-        <ActGroup />
-      </Harness>,
+      <InFeatures>
+        <Harness runtime={piRuntime()}>
+          <FeatureList />
+        </Harness>
+      </InFeatures>,
     );
     const sw = () => screen.getByRole('switch', { name: 'AI 对话' });
+    await screen.findByRole('switch', { name: 'AI 对话' });
     expect(sw().getAttribute('aria-checked')).toBe('true');
     await click(sw());
     expect(save).toHaveBeenLastCalledWith({ 'plugins.light_ai': false });
@@ -297,17 +301,18 @@ describe('settings › 功能 › AI 对话', () => {
     cleanup();
     save.mockClear();
 
-    // The demo config has harness_bridge off: Codex cannot answer, so the switch reads off.
+    // The demo config has harness_bridge off: Codex cannot answer, so its details read off and offer 开启.
     render(
-      <Harness runtime={codex()}>
-        <ActGroup />
-      </Harness>,
+      <InFeatures>
+        <SettingsHost native={native} runtime={codex()} models={models} item="plugins.light_ai">
+          <FeatureBoard />
+        </SettingsHost>
+      </InFeatures>,
     );
-    expect(sw().getAttribute('aria-checked')).toBe('false');
-    await click(sw());
+    const details = await screen.findByRole('complementary', { name: 'AI 对话' });
+    await click(within(details).getByRole('button', { name: '开启' }));
     expect(save).toHaveBeenLastCalledWith({ 'plugins.harness_bridge': true });
-    expect(sw().getAttribute('aria-checked')).toBe('true');
-    await click(sw());
+    await click(await within(details).findByRole('button', { name: '关闭' }));
     expect(save).toHaveBeenLastCalledWith({ 'plugins.light_ai': false, 'plugins.harness_bridge': false });
   });
 });

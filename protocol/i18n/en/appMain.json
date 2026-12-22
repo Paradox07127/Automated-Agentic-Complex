@@ -186,7 +186,7 @@
   },
   "configReset": {
     "title": "Settings file was damaged; defaults have been restored",
-    "detail": "Shortcuts, switches, and other preferences were reset to defaults. Your Operators and chat history are unaffected. A backup of the damaged file was saved—click “Open Containing Folder” to locate it. Screen observation and the other features are all off; turn them back on before the next start and the observations saved so far are kept.",
+    "detail": "Shortcuts, switches, and other preferences were reset to defaults. Your Operators and chat history are unaffected. A backup of the damaged file was saved—click “Open Containing Folder” to locate it. Features are back to their defaults too: AI Chat, Voice and Dance are on, and Screen Awareness and the other features are off; turn them back on before the next start and the observations saved so far are kept.",
     "show": "Open Containing Folder"
   },
   "diskFull": {

@@ -210,6 +210,12 @@
       "key": "Keys",
       "email": "Emails",
       "phone": "Phone numbers"
+    },
+    "unread": "Couldn’t load {{block}}: {{reason}}. Reopen this page later to try again.",
+    "block": {
+      "hooks": "the approval hook status",
+      "usage": "today’s usage",
+      "screenshots": "today’s screenshot count"
     }
   },
   "kit": {
@@ -360,6 +366,7 @@
     "drafts_other": "<num>{{count}}</num> changes not applied │ Click “Apply” to save them together",
     "readOnly": "AI settings are read-only for now",
     "agentdDown": "The background service isn’t running",
+    "restarting": "The background service is starting",
     "restartNow": "Restart Background Now",
     "applying": "Applying",
     "resetPage": "Restore This Page’s Defaults",
@@ -803,6 +810,8 @@
       "stepsGround": "footsteps floor ground wood concrete material sound"
     },
     "avatar_click": "operator interaction head pat greet open quick input typing",
+    "look-scale": "operator size scale bigger smaller desktop",
+    "render-load": "load frame rate fps gpu graphics card performance",
     "rnd": {
       "fps": "fps graphics render display quality resolution performance",
       "yaw": "camera orbit horizontal rotate facing yaw",
@@ -938,7 +947,7 @@
       "tip": "At the set daily or weekly time, what memory kept from your chats and the Screen Awareness records are summed up into a report. Each report uses the model, a few more times when it retries after a failure or looks something up. Without Screen Awareness on, the report covers only what memory kept from chats, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
     },
     "computer_use": {
-      "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in any window not on the exclude list.",
+      "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in app windows not on the exclude list; browser windows are not supported.",
       "tip": "On macOS, Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once."
     },
     "personal_agent": {
@@ -1119,7 +1128,7 @@
       "coding_sessions": "Follows the tasks of your coding agents",
       "personal_agent": "Runs longer jobs & schedules in background",
       "harness_bridge": "Uses an installed local agent as engine",
-      "computer_use": "Clicks and types in any window not on the exclude list",
+      "computer_use": "Clicks and types in app windows off the exclude list, not browsers",
       "external_access": "Lets other agents here talk to the Operator",
       "motion_generation": "Makes the Operator a new motion from one sentence",
       "motion_capture": "Applies a video's motion to the Operator",
@@ -1288,7 +1297,7 @@
       "coding_sessions": "The Operator reads the Claude Code and Codex sessions on this computer and keeps track of them for you.",
       "daily_brief": "The Operator writes a report of each day and week, with a tally of what it did itself.",
       "personal_agent": "The Operator does longer jobs in the background, on a schedule too.",
-      "computer_use": "The Operator clicks and types for you in any window not on the exclude list."
+      "computer_use": "The Operator clicks and types for you in app windows not on the exclude list; browser windows are not supported."
     }
   },
   "load": {

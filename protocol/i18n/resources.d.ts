@@ -466,7 +466,7 @@ export interface Resources {
     },
     "configReset": {
       "title": "设置文件损坏，已恢复默认设置",
-      "detail": "快捷键、功能开关等偏好已恢复为默认值，您的角色与对话记录不受影响。损坏的原文件已另存备份，点击「打开所在文件夹」即可定位查看。屏幕观察等功能已全部关闭；在下次启动前重新打开，之前保存的观察数据会保留。",
+      "detail": "快捷键、功能开关等偏好已恢复为默认值，您的角色与对话记录不受影响。损坏的原文件已另存备份，点击「打开所在文件夹」即可定位查看。功能开关也回到默认：AI 对话、语音和舞蹈开着，屏幕感知等其余功能关着；在下次启动前重新打开，之前保存的观察数据会保留。",
       "show": "打开所在文件夹"
     },
     "diskFull": {
@@ -7304,6 +7304,12 @@ export interface Resources {
         "key": "密钥",
         "email": "邮箱",
         "phone": "电话"
+      },
+      "unread": "没读到{{block}}：{{reason}}。稍后重新打开本页再试。",
+      "block": {
+        "hooks": "审批 hook 状态",
+        "usage": "今日用量",
+        "screenshots": "今日截图数"
       }
     },
     "kit": {
@@ -7446,6 +7452,7 @@ export interface Resources {
       "drafts_other": "未应用 <num>{{count}}</num> 项 │ 点击「应用」统一保存生效",
       "readOnly": "AI 设置暂时只读",
       "agentdDown": "后台服务未运行",
+      "restarting": "后台服务正在启动",
       "restartNow": "立即重启后台服务",
       "applying": "正在应用",
       "resetPage": "恢复这一页的默认值",
@@ -7885,6 +7892,8 @@ export interface Resources {
         "stepsGround": "脚步 地板 木地板 混凝土 水泥 材质 声音"
       },
       "avatar_click": "角色互动 摸头 问候 打开快速输入 打字",
+      "look-scale": "角色 大小 缩放 放大 缩小 桌面",
+      "render-load": "负载 帧率 fps 显卡 GPU 性能",
       "rnd": {
         "fps": "fps 画面 渲染 显示 画质 分辨率 性能",
         "yaw": "镜头 绕转 水平 旋转 朝向 yaw",
@@ -8020,7 +8029,7 @@ export interface Resources {
         "tip": "每日/每周到达设定时间后，根据记忆里记下的聊天内容和屏幕感知记录写成总结。每次生成要用模型，遇到失败重试或要查资料时会多用几次。屏幕感知关着时，日报只写从聊天里记下的事，电脑和应用的使用时长留空；暂停记录记忆时，这段时间的聊天不会写进日报。修改后需重启后台服务生效。"
       },
       "computer_use": {
-        "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的任何窗口。",
+        "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的应用窗口，浏览器窗口除外。",
         "tip": "macOS 上，电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会把目标窗口截图发给负责操作电脑的模型；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。开启后须重启后台服务生效；关闭后立即停止代为操作。"
       },
       "personal_agent": {
@@ -8201,7 +8210,7 @@ export interface Resources {
         "coding_sessions": "跟进你交给编程智能体的任务",
         "personal_agent": "在后台执行长任务与定时计划",
         "harness_bridge": "使用本机已安装的外部 AI 引擎",
-        "computer_use": "在排除名单以外的窗口里代为点击与输入",
+        "computer_use": "在排除名单以外的应用窗口里代为点击与输入，浏览器除外",
         "external_access": "本机其他智能体能和{{ta}}对话",
         "motion_generation": "用一句话为{{ta}}生成新动作",
         "motion_capture": "提取视频动作并应用到角色",
@@ -8370,7 +8379,7 @@ export interface Resources {
         "coding_sessions": "{{ta}}读本机 Claude Code 和 Codex 的会话记录，替你盯它们的进度。",
         "daily_brief": "每天写好前一天的日报，每周写好周报，还统计{{ta}}这一天做了什么。",
         "personal_agent": "让{{ta}}在后台办比较长的事，也可以定时办。",
-        "computer_use": "在排除名单以外的窗口里，{{ta}}替你点击和输入。"
+        "computer_use": "在排除名单以外的应用窗口里，{{ta}}替你点击和输入；浏览器窗口除外。"
       }
     },
     "load": {
@@ -8859,9 +8868,6 @@ export interface Resources {
     "kernel": {
       "offHint": "开启后可设置 AI 引擎、账号与模型",
       "readingState": "正在读取 AI 引擎状态…",
-      "ai": {
-        "notRead": "尚未读取设置"
-      },
       "loginHead": "登录",
       "status": {
         "restartToUse": "重启后台服务后可用",
@@ -8997,6 +9003,7 @@ export interface Resources {
       "openedBrowser": "已在浏览器中打开登录页面，请完成登录",
       "pendingDeepseek": "请在 DeepSeek 客户端中完成登录后返回",
       "notYet": "尚未登录",
+      "failedUnknown": "登录没有完成，原因未知。请再登录一次；仍不行请在「设置 › 关于」复制诊断信息",
       "relogin": "重新登录",
       "login": "登录",
       "reloginWith": "重新登录：{{method}}",
@@ -9117,9 +9124,9 @@ export interface Resources {
       "keysDesc": "仅统计按键与点击次数，不记录具体按键内容",
       "notSaved": "未能保存「{{label}}」：{{error}}",
       "unreadTitle": "{{label}}：尚未读取后台设置",
+      "unreadFailed": "未能读取「{{label}}」：{{error}}。点「重试」再读一次",
       "unread": "未读取",
       "agentdOffRo": "后台服务未运行，此项暂为只读",
-      "awarenessFold": "窗口文本、网页正文、输入文本、操作时间线、后台截图",
       "wintextDesc": "读取前台窗口中可见的文本内容",
       "grain": {
         "info": "仅应用状态：仅记录当前前台应用，不读取窗口内文字。焦点内容：额外读取前台焦点区域可见文本。窗口摘要：在此基础上，对无法直接提取文本的窗口使用 OCR 在本机识读。",
@@ -9134,8 +9141,6 @@ export interface Resources {
       "bgshotDesc": "窗口文字过少时，在后台自动截取前台窗口",
       "bgshotInfo": "窗口文字过少时，自动截取前台窗口，发给负责看懂屏幕的模型识别（在「AI 引擎 › 按用途分配 AI 引擎」里可以看到是哪一个），计入模型用量和每日截图上限。截图在本机保留 2 小时。关闭时会一并删除由后台截图生成的摘要和记忆。",
       "shotsUsed": "最近 24 小时已发送 {{used}} / {{limit}} 张。",
-      "sessionsFold": "Claude Code 桌面审批",
-      "briefFold": "每周简报、简报时间",
       "briefWeekly": "每周 {{time}} 后生成上一周的简报",
       "briefHour": {
         "desc": "每日简报与每周简报均在此时间后生成",
@@ -9387,7 +9392,8 @@ export interface Resources {
       "reason": {
         "not_supervised": "该连接方式不由应用负责启停",
         "unknown_service": "应用未识别该服务",
-        "plugin_off": "所需功能已关闭，请在「功能」中开启"
+        "plugin_off": "所需功能已关闭，请在「功能」中开启",
+        "unknown": "原因未知。请重试；仍失败时在「设置 › 关于」复制诊断信息"
       },
       "noReply": "应用没有响应。请重试；仍失败时在「设置 › 关于」复制诊断信息"
     },
@@ -9418,7 +9424,7 @@ export interface Resources {
       "passed": "通过 │ 首包延迟 {{ms}} ms",
       "ttsOff": "语音合成未启用",
       "noOpenaiVoice": "尚未选择音色",
-      "noOpenaiVoiceNote": "地址和 API Key 可用，但当前角色还没有这个接口的音色，所以没有试读。点「选择音色」填写模型和音色",
+      "noOpenaiVoiceNote": "这个地址的服务回应了模型列表；还没试读，所以 API Key 要等选好音色再测才算验证。点「选择音色」填写模型和音色",
       "noKey": "未保存 API Key",
       "noKeyNote": "服务拒绝了测试：还没有保存 API Key。粘贴服务商给的 Key，保存后再测试",
       "keyRefusedNote": "服务拒绝了这个 API Key。请核对服务商给的 Key，重新粘贴并保存后再测试",

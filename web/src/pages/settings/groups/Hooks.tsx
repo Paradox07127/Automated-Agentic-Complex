@@ -7,7 +7,7 @@ import { DIAG_STATE_KEY, readDiagState } from '../../../data/diag';
 import { bridgeFailure } from '../../../domain/errorText';
 import { disconnectHooks, failure } from '../api';
 import { useSettings } from '../ctx';
-import { diagView, type Hook } from '../diag';
+import { diagView, unreadText, type Hook } from '../diag';
 import { Btn, StatusTag } from '../../../ui';
 import { SetRow } from '../SetRow';
 import { runInTerminal } from '../terminal';
@@ -84,8 +84,7 @@ export function HookRows() {
     <SetRow
       id="hooks"
       title={t('hooks.title')}
-      desc={h == null ? '—' : t('hooks.desc')}
-      indent
+      desc={h == null ? (unreadText(diag, 'hooks') ?? '—') : t('hooks.desc')}      indent
       control={
         <>
           {h && tag(h)}

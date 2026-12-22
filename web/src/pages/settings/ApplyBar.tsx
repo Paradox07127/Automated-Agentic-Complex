@@ -1,6 +1,7 @@
 import { Trans, useTranslation } from 'react-i18next';
 import { Btn, Kbd, SRowFoot, StatusTag } from '../../ui';
 import { FootBar } from '../../ui/game';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import type { GroupId } from '../../domain/pageTabs';
 import { useSettings, type PageReset } from './ctx';
 import { labelOf, REGISTRY, useRowOff, useRowShown } from './registry';
@@ -21,6 +22,10 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
   const needsAgentd = draftNeedsAgentd(Object.keys(model.draft));
   const pending = Object.keys(model.pending);
   const waits = drafts > 0 || pending.length > 0;
+  const [rt] = useRuntimeSnapshot();
+  // The shell restarts agentd through `stopped` and `starting`; a start that fails or times out leaves them. Without its
+  // config the shell never starts agentd, and `stopped` stays.
+  const restarting = rt?.phase !== 'config_failed' && (rt?.processes.agentd.state === 'stopped' || rt?.processes.agentd.state === 'starting');
   const status = (
     <span className={styles.status} role="status">
       {pending.length > 0 && (
@@ -45,7 +50,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
       )}
       {!waits && agentdOff && (
         <span className={styles.tip}>
-          <StatusTag state="broken" label={t('api.offline')} /> {t('applyBar.readOnly')}
+          {restarting ? <StatusTag state="waiting" label={t('applyBar.restarting')} /> : <StatusTag state="broken" label={t('api.offline')} />} {t('applyBar.readOnly')}
         </span>
       )}
     </span>
@@ -68,7 +73,7 @@ export function ApplyBar({ group = null, features = false }: { group?: GroupId |
         </>
       )}
       {!waits && agentdOff && (
-        <Btn size="sm" loading={model.restarting} onClick={() => void model.restartBackend()}>
+        <Btn size="sm" loading={model.restarting || restarting} onClick={() => void model.restartBackend()}>
           {t('common:actions.restartBackgroundService')}
         </Btn>
       )}

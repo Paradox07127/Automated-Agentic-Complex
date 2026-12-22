@@ -1,12 +1,20 @@
 // One settings group's context for tests: nothing loaded, agentd up, every row writable; a test overrides only what differs.
 import { useState, type ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 import { createQueryClient } from '../../src/data/queryClient';
 import { fireEvent } from '@testing-library/react';
 import { PERMISSIONS } from '../../src/mock/fixtures';
-import { SettingsCtx, type SettingsCtxValue } from '../../src/pages/settings/ctx';
+import { SettingsCtx, useSettings, type SettingsCtxValue } from '../../src/pages/settings/ctx';
 import { diagView } from '../../src/pages/settings/diag';
+import { FeatureServices } from '../../src/pages/settings/featureState';
+import { useComponents } from '../../src/pages/settings/groups/Components';
+import { FeatureSettings } from '../../src/pages/settings/groups/FeatureRows';
+import { useServices } from '../../src/pages/settings/groups/ServicesData';
 import { useSettingsModel, type ModelInit } from '../../src/pages/settings/model';
+import { useRowShown } from '../../src/pages/settings/registry';
+import { pluginKey, usePlugins } from '../../src/shell/plugins';
 
 const DIAG = diagView(null);
 
@@ -23,6 +31,33 @@ export type SettingsHostProps = Over & {
   agentdStartedAt?: number | null;
   children: ReactNode;
 };
+
+/** 功能's list (what FeaturesPage draws at `?view=list`) under a router, for a SettingsHost around it in place of the page's own reads. */
+export function InFeatures({ children }: { children: ReactNode }) {
+  const [router] = useState(() =>
+    createRouter({ routeTree: createRootRoute({ component: () => children }), history: createMemoryHistory({ initialEntries: ['/?view=list'] }) }),
+  );
+  return <RouterProvider router={router} />;
+}
+
+/** Each plug-in's own rows as 功能's details draw them, for a plug-in saved or running on. */
+export function FeatureRows() {
+  const { model } = useSettings();
+  const running = usePlugins();
+  const shown = useRowShown();
+  const services = useServices();
+  const components = useComponents();
+  const ids: PluginId[] = ['light_ai', 'voice', 'screen_awareness', 'screen_reading', 'coding_sessions', 'daily_brief', 'personal_agent', 'computer_use', 'screen_live', 'motion_generation', 'motion_capture'];
+  return (
+    <FeatureServices.Provider value={services.runtimes}>
+      {ids
+        .filter((id) => (model.vals[pluginKey(id)] === true || running[id]) && shown(pluginKey(id)))
+        .map((id) => (
+          <FeatureSettings key={id} plugin={id} services={services} components={components} />
+        ))}
+    </FeatureServices.Provider>
+  );
+}
 
 /** The model starts from the context's native, runtime and models; its confirm card and toast are drawn after `children`. */
 export function SettingsHost({ init = {}, agentdStartedAt, children, ...over }: SettingsHostProps) {

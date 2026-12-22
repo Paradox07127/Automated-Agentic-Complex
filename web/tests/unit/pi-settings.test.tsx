@@ -217,7 +217,7 @@ describe('测试连接 result', () => {
 
   it("waits for a drafted kernel, runtime provider or compatible address, and clears once the runtime's provider changes", async () => {
     const llm = JSON.stringify({ mode: 'url', url: 'http://127.0.0.1:1234/v1', ssh_host: '', start_script: '', command: '', cwd: '' });
-    for (const draft of [{ kernel: 'acp' }, { provider: 'deepseek' }, { svc_llm: llm }] as Record<string, string>[]) {
+    for (const draft of [{ kernel: 'acp' }, { provider: 'deepseek' }, { svc_llm: llm }, { mainModel: 'claude-sonnet-4-5' }] as Record<string, string>[]) {
       render(<Harness d={{ ...pi(), models: compatible('http://127.0.0.1:11434/v1') }} init={{ draft }}><PiSections /></Harness>);
       expect(within(row('mtest')!).getByRole('button', { name: '测试' }).getAttribute('aria-disabled'), Object.keys(draft)[0]).toBe('true');
       expect(row('mtest')!.textContent).toContain('请先应用上方更改再进行测试');
@@ -227,6 +227,15 @@ describe('测试连接 result', () => {
     await click(screen.getByRole('button', { name: '测试' }));
     expect(row('mtest')?.textContent).toContain('已连通');
     ui.rerender(<Harness d={pi({ provider: 'deepseek' })}><PiSections /></Harness>);
+    await settle();
+    expect(row('mtest')?.textContent).not.toContain('已连通');
+  });
+
+  it("clears the result once the runtime provider's own model is applied", async () => {
+    const ui = render(<Harness d={pi({ provider: 'anthropic', model: 'claude-old' })}><PiSections /></Harness>);
+    await click(screen.getByRole('button', { name: '测试' }));
+    expect(row('mtest')?.textContent).toContain('已连通');
+    ui.rerender(<Harness d={pi({ provider: 'anthropic', model: 'claude-new' })}><PiSections /></Harness>);
     await settle();
     expect(row('mtest')?.textContent).not.toContain('已连通');
   });
@@ -545,6 +554,26 @@ describe('Pi account rows', () => {
     render(<Harness d={pi({ provider: '' })}><KernelGroup /></Harness>);
     openSteps();
     expect(row('mainModel')).toBeNull();
+  });
+
+  it("clears the runtime model on the way back to the default account, so Pi runs the connection's model", async () => {
+    render(<Harness d={pi({ provider: 'anthropic', model: 'claude-sonnet-4-5' })}><KernelGroup /><ApplyBar /></Harness>);
+    openSteps();
+    await click(screen.getByRole('button', { name: '服务提供方' }));
+    await click(screen.getByRole('option', { name: '默认账号' }));
+    await click(screen.getByRole('button', { name: '应用' }));
+    expect(sent('PUT', '/character/runtime')).toEqual({ provider: '', model: '' });
+  });
+
+  it('keeps the saved runtime model when the default account is picked and the saved provider picked again', async () => {
+    render(<Harness d={pi({ provider: 'anthropic', model: 'claude-sonnet-4-5' })}><KernelGroup /><ApplyBar /></Harness>);
+    openSteps();
+    await click(screen.getByRole('button', { name: '服务提供方' }));
+    await click(screen.getByRole('option', { name: '默认账号' }));
+    await click(screen.getByRole('button', { name: '服务提供方' }));
+    await click(screen.getByRole('option', { name: 'Anthropic API' }));
+    expect(row('mainModel')!.querySelector('input')!.value).toBe('claude-sonnet-4-5');
+    expect(screen.queryByRole('button', { name: '应用' })).toBeNull();
   });
 });
 

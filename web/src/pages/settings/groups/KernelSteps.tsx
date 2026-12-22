@@ -6,6 +6,7 @@ import i18next from '../../../i18n';
 import { Btn, Fold, StatusTag } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { useSettings, type RuntimeView } from '../ctx';
+import { unreadText } from '../diag';
 import { ROUTES, routeIds, SVC, type Vals } from '../fields';
 import { runtimeProblem, useKernelActions } from '../useKernelActions';
 import type { WireModelSettings } from '../wire';
@@ -195,7 +196,7 @@ export function KernelSteps({ cells, onOpen, anchor }: { cells: StepCell[]; onOp
             <span className={styles.name}>{tr('engineSteps.cost')}</span>
           </span>
           <b className={styles.value}>
-            {!usage ? tr('engineSteps.noUsage') : capUsd != null ? tr('engineSteps.today', { used: usd, cap: `$${capUsd.toFixed(2)}` }) : tr('engineSteps.todayNoCap', { used: usd })}
+            {!usage ? (unreadText(diag, 'usage') ?? tr('engineSteps.noUsage')) : capUsd != null ? tr('engineSteps.today', { used: usd, cap: `$${capUsd.toFixed(2)}` }) : tr('engineSteps.todayNoCap', { used: usd })}
           </b>
         </button>
         {usage && capUsd != null && <LoadBar variant="port" fraction={usage.usd / capUsd} label={tr('engineSteps.cost')} thresholds={[0.8]} />}
