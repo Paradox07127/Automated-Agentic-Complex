@@ -28,7 +28,7 @@ function install(extra: AvatarAction[]) {
   vi.spyOn(bridge.avatar, 'actions').mockImplementation(async () => [...(await real()), ...extra.map((a) => ({ ...a }))]);
 }
 
-const SHELL: MmdShell = { pending: null, onPick: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
+const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 
 /** The MMD page by default; 角色's 动作 pane with `'&pane=motion'`. */
 async function mount(search = '') {

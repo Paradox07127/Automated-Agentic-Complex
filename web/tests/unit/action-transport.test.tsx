@@ -77,7 +77,7 @@ describe('Transport', () => {
 const DANCE: MmdEntry = { id: 'mmd_a', title: '舞蹈甲', durationS: 12.5, hasBgm: true, hasCamera: false, hasFace: false, project: null, role: null,
   createdAt: '2026-11-17T10:00:00+00:00', characters: [{ id: 'si', state: 'baked', reason: null }] };
 
-const SHELL: MmdShell = { pending: null, onPick: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
+const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 
 async function mountMmd() {
   vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [DANCE] });

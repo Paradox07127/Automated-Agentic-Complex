@@ -78,10 +78,11 @@ export function fakeImports(character: () => string, board = false) {
     importing = s;
     importWatchers.forEach((cb) => cb({ ...s }));
   };
-  /** As native: the tool's stages spread over `ms`, then `reload`, then idle just before `done`'s result. */
-  const progressed = async <T>(kind: NonNullable<ImportState['kind']>, title: string, ms: number, done: () => T | Promise<T>): Promise<T> => {
+  /** As native: the tool's stages spread over `ms`, then `reload`, then idle just before `done`'s result; once `stopped`, no further stage. */
+  const progressed = async <T>(kind: NonNullable<ImportState['kind']>, title: string, ms: number, done: () => T | Promise<T>, stopped = () => false): Promise<T> => {
     const stages = TOOL_STAGES[kind];
     for (const [i, stage] of [...stages, 'reload' as const].entries()) {
+      if (stopped()) break;
       report({ running: true, kind, title, stage, fraction: stage === 'reload' ? 1 : i / stages.length });
       await new Promise((r) => setTimeout(r, ms / (stages.length + 1)));
     }

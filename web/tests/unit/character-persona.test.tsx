@@ -36,14 +36,14 @@ const DEFAULTS = {
 };
 
 /** agentd's binding for si: `overrides` as saved; a PUT replaces them whole and answers the effective binding. */
-function binding(overrides: Record<string, unknown>): MockRoute[] {
+function binding(overrides: Record<string, unknown>, defaults: object = DEFAULTS): MockRoute[] {
   let saved = overrides;
   const body = () => ({
     character_id: 'si',
     revision: 1,
     voice: null,
     motion: { driver: 'game', source: 'global' },
-    persona: { overrides: saved, defaults: DEFAULTS, source: Object.keys(saved).length ? 'user' : 'package' },
+    persona: { overrides: saved, defaults, source: Object.keys(saved).length ? 'user' : 'package' },
   });
   return [
     { method: 'GET', path: '/characters/:character_id/binding', handler: () => ({ status: 200, body: body() }) },
@@ -58,8 +58,8 @@ function binding(overrides: Record<string, unknown>): MockRoute[] {
   ];
 }
 
-async function open(overrides: Record<string, unknown> = {}, over: Partial<OperatorProps> = {}) {
-  window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: binding(overrides) });
+async function open(overrides: Record<string, unknown> = {}, over: Partial<OperatorProps> = {}, defaults?: object) {
+  window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: binding(overrides, defaults) });
   vi.spyOn(window.agenticComplex.agentd, 'request');
   render(
     <QueryClientProvider client={createQueryClient()}>
@@ -214,4 +214,11 @@ describe('角色 › 设定', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
     expect(screen.getByRole('textbox', { name: '身份' })).toHaveProperty('value', '新的身份。');
   });
+});
+
+it('edits the card of a character made from a model, which names no 对你的称呼', async () => {
+  // model_tool.py CARD's editable fields.
+  await open({}, {}, { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] });
+  await edit(await opened('对你的称呼'), '老师');
+  expect(puts()).toEqual([{ persona: { overrides: { user_title: '老师' } } }]);
 });

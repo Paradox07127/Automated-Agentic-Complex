@@ -134,12 +134,14 @@ function motionFailure(e: unknown): MotionFailure {
   return { reason: 'internal', detail: errorText(e) };
 }
 
-/** Direct motion_tool import on the current character while the switch is held, then the renderer restarts. */
+/** Direct motion_tool import on the current character while the switch is held, then the renderer restarts. With `expected`,
+ *  `character_changed` when another character is current. */
 async function importMotionWithFiles(
   ctx: OpsContext,
   kind: ImportKind,
   noLibrary: string,
   chooseFiles: () => Promise<{ source: string; extras: string[]; bgm: string | null } | null>,
+  expected: string | null = null,
 ): Promise<Record<string, unknown>> {
   try {
     const catalog = ctx.library?.catalog, link = ctx.avatar, sw = ctx.switcher;
@@ -149,6 +151,7 @@ async function importMotionWithFiles(
       ctx.mmdSync?.sync.checkIdle();
       const missing = missingComponent(ctx);
       if (missing !== null) throw new MotionFailureError({ reason: 'internal', detail: missing });
+      if (expected !== null && character !== expected) throw new MotionFailureError({ reason: 'character_changed', detail: CHANGED() });
       const chosen = await chooseFiles();
       if (chosen === null) return { ok: false, reason: 'cancelled' };
       const action = await imports(ctx).tracker.run(kind, motionImportTitle(chosen.source), async (progress) => {
@@ -192,8 +195,9 @@ async function addHerMotion(ctx: OpsContext, expected: string, motion: string, t
 export function importDroppedMotion(
   ctx: OpsContext,
   files: { source: string; bgm: string | null },
+  expected: string | null = null,
 ): Promise<Record<string, unknown>> {
-  return importMotionWithFiles(ctx, 'motion', NO_LIBRARY(), async () => ({ ...files, extras: [] }));
+  return importMotionWithFiles(ctx, 'motion', NO_LIBRARY(), async () => ({ ...files, extras: [] }), expected);
 }
 
 /** The panels and motion_tool import on the current character while
@@ -232,9 +236,9 @@ async function onOutfit<T>(ctx: OpsContext, expected: string | null,
   }
 }
 
-/** outfit_tool's import of the mod folder `choose` answers, on the current character; null cancels. */
-function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>): Promise<Record<string, unknown>> {
-  return onOutfit(ctx, null, async (library, character, link) => {
+/** outfit_tool's import of the mod folder `choose` answers, on the current character (`expected`: onOutfit); null cancels. */
+function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>, expected: string | null = null): Promise<Record<string, unknown>> {
+  return onOutfit(ctx, expected, async (library, character, link) => {
     const missing = missingComponent(ctx);
     if (missing !== null) throw new BridgeFailure('internal', missing);
     const source = await choose();
@@ -956,7 +960,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
   }
 
-  /** `character.import`'s second step: `items` of the inspected packages, or the file `index` as one of the kinds it holds. */
+  /** `character.import`'s second step: `items` of the inspected packages, or the file `index` (dances: the files `indices`) as one
+   *  of the kinds it holds. */
   async function startImport(catalog: string, request: Record<string, unknown>): Promise<unknown> {
     if (inspected === null || inspected.task !== request.task) throw new MotionFailureError(SCAN_GONE());
     const { task, files, rebuild } = inspected;
@@ -964,13 +969,18 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const items = packagePlan(request.items);
       return items === null ? null : installPackages(catalog, task, items);
     }
-    const file = files[request.index as number], kind = request.as;
-    if (file === undefined || (kind !== file.held.kind && !file.held.also.some((k) => k === kind))) return null;
+    const kind = request.as;
+    const chosen = (kind !== 'dance' ? [request.index] : Array.isArray(request.indices) ? request.indices : []).map((i) => files[i as number]);
+    const known = chosen.filter((f) => f !== undefined && (kind === f.held.kind || f.held.also.some((k) => k === kind))) as typeof files;
+    const [file] = known;
+    if (file === undefined || known.length !== chosen.length) return null;
+    const { character } = request;
+    if ((kind === 'motion' || kind === 'outfit') && typeof character !== 'string') return null;
     switch (kind) {
-      case 'motion': return importDroppedMotion(ctx, { source: file.path, bgm: null });
-      // The dance page's mmd.scan takes the inspected dance files together, as those of a drop.
-      case 'dance': return { ok: true, drop: handDroppedDance(ctx, files.filter((f) => f === file || f.held.kind === 'dance').map((f) => f.path)) };
-      case 'outfit': return importOutfit(ctx, async () => file.path);
+      case 'motion': return importDroppedMotion(ctx, { source: file.path, bgm: null }, character as string);
+      // The dance page's mmd.scan takes the files together, as those of a drop.
+      case 'dance': return { ok: true, drop: handDroppedDance(ctx, known.map((f) => f.path)) };
+      case 'outfit': return importOutfit(ctx, async () => file.path, character as string);
       case 'model': {
         const name = rebuild?.name ?? motionTitle(request.name), base = motionID(request.base);
         if (name === null || base === null) return null;
@@ -1135,7 +1145,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     /** The one import of any file or folder. `{step: 'inspect'}` tells what each holds, by a panel (`folder`), a drop on her (`drop`,
      *  its token), a drop on the page (`paths`, from the preload), the source kept of an installed character (`rebuild`, its id) or
      *  another model file of an inspected one (`task`, `index`, `member`). `{step: 'start', task}` imports the packages `items`, or the
-     *  file `index` `as` a kind it holds, a model with its `name` and `base`; a dance answers the `drop` token its page scans.
+     *  file `index` `as` a kind it holds: a model with its `name` and `base`, a motion or an outfit for `character`, else
+     *  `character_changed`. Dances start together by their `indices` and answer the `drop` token their page scans.
      *  `{step: 'cancel', task}` stops a model's conversion. */
     'character.import': async ([request, paths]) => {
       const bad = new BridgeFailure('bad_args', 'character.import');

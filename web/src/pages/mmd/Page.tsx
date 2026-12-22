@@ -15,7 +15,6 @@ import { usePageParams } from '../../shell/feedback';
 import { HeadStrip } from '../character/HeadStrip';
 import opStyles from '../character/Operator.module.css';
 import { useSceneReport, type SceneReport } from '../character/operatorScene';
-import { usePackageImport } from '../character/PackageImport';
 import { Panel } from '../character/Panel';
 import { Rail } from '../character/Rail';
 import { saveSettings, useCharSettings } from '../character/settings';
@@ -58,6 +57,8 @@ export interface MmdShell {
   /** The head a switch runs to; '' locks every head (a switch from the tray). */
   pending: string | null;
   onPick: (c: CharacterProfile) => void;
+  /** The heads row's 「+」: the page's import. */
+  onImport: () => void;
   /** The page's switch: a failed one is said on the stage, with 重试. */
   sw: SwitchState;
   onRetry: () => void;
@@ -97,12 +98,13 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
   };
   const mmdImport = useMmdImport(refresh);
-  // The heads row's 「+」 runs the character page's import.
-  const packages = usePackageImport(toast, () => void qc.invalidateQueries({ queryKey: ['character'] }), { current: ch, onSwitch: shell.onPick });
-  // Files dropped on her open this page with `?drop=`: they are scanned as if picked here.
+  // Files dropped on her open this page with `?drop=`: they are scanned as if picked here, once, as the token is good for one scan.
   const dropped = params.get('drop');
+  const scanned = useRef('');
   useEffect(() => {
-    if (dropped && dance) mmdImport.scan({ drop: dropped });
+    if (!dropped || !dance || scanned.current === dropped) return;
+    scanned.current = dropped;
+    mmdImport.scan({ drop: dropped });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dropped]);
   const importing = useImportState();
@@ -292,10 +294,9 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   return (
     <div ref={opRef} className={`${opStyles.op} ${styles.page}`} data-page="mmd" data-view="mmd" data-panel="wide" data-deck={(lib && entries.length > 0) || undefined} data-drawer={drawer ? undefined : 'closed'} data-theme="light">
       <PageHeaderSlot
-        tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} onImport={() => packages.start()} />}
+        tabs={<HeadStrip roster={roster ?? NO_ROSTER} current={current} pending={shell.pending} offline={offline} importing={mmdImport.running || importing.running} onPick={shell.onPick} onImport={shell.onImport} />}
       />
       {bar}
-      {packages.node}
       {(roster || !rosterError) && (
         <>
           <div className={styles.left}>

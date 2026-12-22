@@ -171,11 +171,16 @@ export function inspectedFile(line: string, picture: (path: string) => string): 
     missingTextures: o.missing_textures, triangles: o.triangles, bytes: o.bytes, bases: o.bases, base: o.base } };
 }
 
-/** What character_tool check's `row`, asked with a scratch directory, tells of a package beside its relation to the installed one. */
+/** What character_tool check's `row`, asked with a scratch directory, tells of a package beside its relation to the installed one. The
+ *  package's own words are strings to the page whatever its files hold in their place. */
 export function heldPackage(row: Json, picture: (path: string) => string): Json {
   const shown = (path: unknown) => (isString(path) ? picture(path) : null);
-  return { head: shown(row.head), portrait: shown(row.portrait), profile: row.profile, appearances: row.appearances, motions: row.motions,
-    expressions: row.expressions, voiceLanguages: row.voice_languages, persona: row.persona, bytes: row.bytes, origin: row.origin };
+  const text = (v: unknown) => (isString(v) ? v : null), said = (v: unknown) => text(v) ?? '';
+  const origin = isObject(row.origin) ? { ...row.origin, author: text(row.origin.author), version: text(row.origin.version) } : null;
+  return { head: shown(row.head), portrait: shown(row.portrait),
+    profile: (row.profile as Json[]).map((f) => ({ key: said(f.key), label: said(f.label), value: text(f.value) })),
+    appearances: (row.appearances as Json[]).map((a) => ({ id: said(a.id), name: text(a.name) })), motions: row.motions, expressions: row.expressions,
+    voiceLanguages: (row.voice_languages as unknown[]).filter(isString), persona: said(row.persona), bytes: row.bytes, origin };
 }
 
 /** The new character `name` from a model file, or the installed character `rebuild` again from the source the library keeps of it. */

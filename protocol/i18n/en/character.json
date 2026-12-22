@@ -342,6 +342,7 @@
     "install_other": "Import {{count}}",
     "intro": "All selected packs have been verified. For each installed Operator, choose whether to replace it.",
     "list": "Operator packs",
+    "own": "This replaces your own model and also deletes the original file kept to rebuild it",
     "chainsLost": "Your rebuilt motion chain changes will be lost",
     "noteJoin": "; ",
     "repair": "Repair Installed Pack",
@@ -998,6 +999,7 @@
     },
     "mine": "I have the right to use this model",
     "same": "The same pack is already installed",
+    "none": "No file that can be imported was found",
     "noBase": "No installed Operator can lend this model its motions",
     "noCharacter": "Import an Operator first; motions and appearances need one",
     "left": {
@@ -1012,6 +1014,10 @@
       "aim_constraint": "Aim constraints",
       "stiff_hair": "Hair that stays still: the file has no bones for it, and which part should move is unclear",
       "stiff_cloth": "A skirt that stays still: the file has no bones for it, and which part should move is unclear",
+      "expressions": "Expressions: the file has none that can be used",
+      "gaze": "Gaze: which part is the iris is unclear, so the eyes stay still",
+      "approximate_expression": "Expressions that are only approximate",
+      "constraint": "Bone constraints that couldn’t be kept",
       "primitive": "Lines and points",
       "image_format": "Unreadable textures",
       "height": "Original height in meters; resized to a person’s height"

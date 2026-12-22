@@ -79,6 +79,15 @@ describe('the import confirm', () => {
     expect(row(1).textContent).not.toContain('你导入的');
   });
 
+  it('leaves 覆盖 off for a character made from the user\'s own model, however new the package, and says what it deletes', async () => {
+    const roster = await bridge.character.list();
+    vi.spyOn(bridge.character, 'list').mockResolvedValue(roster.map((c) => (c.id === 'si' ? { ...c, origin: { kind: 'model', base: 'cedar', author: null, version: null, license: {} } } : c)));
+    const { dialog } = await confirm(CANDIDATES.slice(0, 2));
+    expect(replace(1)?.getAttribute('aria-checked')).toBe('false');
+    expect(row(1).textContent).toContain('会换掉你自己的模型，留着用来重做的原文件也会删除');
+    expect(within(dialog).getByRole('button', { name: '导入 1 个' })).toBeTruthy();
+  });
+
   it('warns that the changed motion chains do not come along, while 覆盖 is on', async () => {
     await confirm([{ ...CANDIDATES[1]!, chainsLost: true } as PackageCandidate, CANDIDATES[2]!]);
     expect(row(1).textContent).toContain('动作编排里重建过的改动会丢失');
@@ -115,7 +124,7 @@ async function confirm(candidates: PackageCandidate[]) {
   const calls = answer(candidates, []);
   render(<Harness toast={noop} onInstalled={noop} />);
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
-  const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个文件$/ });
+  const dialog = await screen.findByRole('dialog');
   return { dialog, installed: () => (requests(calls).at(-1) as { items?: unknown }).items };
 }
 
@@ -138,7 +147,7 @@ describe('usePackageImport', () => {
 
   it('asks about a batch, then lists each failure with its reason', async () => {
     const calls = answer(CANDIDATES, [
-      { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'installed' },
+      { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'failed', reason: 'invalid_package', detail: 'body.bin' },
       { index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'failed', reason: '角色包校验未通过' },
       { index: 4, source: '/picked/dahlia', name: '已装', id: 'dahlia', outcome: 'skipped', reason: 'same' },
     ]);
@@ -148,7 +157,16 @@ describe('usePackageImport', () => {
     const dialog = await screen.findByRole('dialog', { name: '导入 6 个文件' });
     expect(requests(calls)).toEqual([{ step: 'inspect', folder: true }]);
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 4、失败 1；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 4、失败 2；新角色：角色包内容损坏或格式不对，重新导入这个角色包（body.bin）；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('says when nothing chosen can be imported, and opens no window', async () => {
+    answer([], []);
+    const toast = vi.fn();
+    render(<Harness toast={toast} onInstalled={noop} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('导入未完成：没有找到能导入的文件', { severity: 'danger', persistent: true }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 

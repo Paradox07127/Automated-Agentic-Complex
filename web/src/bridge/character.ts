@@ -93,7 +93,7 @@ export type PackageCandidate = { index: number; source: string; file: string } &
 );
 
 /** `reason` is `cancelled`, or why nothing was found or checked. */
-export type PackageCheckResult = { ok: true; token: string; candidates: PackageCandidate[] } | { ok: false; reason: string };
+export type PackageCheckResult = { ok: true; token: string; candidates: PackageCandidate[] } | { ok: false; reason: string; detail?: string };
 
 /** Each candidate of the check, in its order: a skipped one's `reason` is `not_selected`, `same` or `not_replaced`, a failed
  *  one's the tool's failure. */
@@ -105,12 +105,14 @@ export interface PackageOutcome {
   id: string | null;
   outcome: 'installed' | 'skipped' | 'failed';
   reason?: string;
+  /** What the tool said of its failure beside the code in `reason`. */
+  detail?: string;
   /** An installed one's: the names of the replaced package's imports it could not take. */
   notCarriedOver?: string[];
 }
 
 /** `reason` when nothing ran: a stale token, a running switch or import, a missing library or component. */
-export type PackageInstallResult = { ok: true; results: PackageOutcome[] } | { ok: false; reason: string };
+export type PackageInstallResult = { ok: true; results: PackageOutcome[] } | { ok: false; reason: string; detail?: string };
 
 export type HeldKind = 'package' | 'model' | 'motion' | 'dance' | 'outfit';
 
@@ -192,11 +194,11 @@ export type CharacterOps = ImportStateOps & {
   import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;
   /** Makes a character of the model `index`, outside the switch; a rebuild keeps her name. */
   import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string }): Promise<ModelImportResult>;
-  /** Adds the motion or the appearance to the current character. */
-  import(request: { step: 'start'; task: string; index: number; as: 'motion' }): Promise<MotionImportResult>;
-  import(request: { step: 'start'; task: string; index: number; as: 'outfit' }): Promise<OutfitImportResult | Refused>;
-  /** All dances of the inspection, handed to the dance page as `drop`. */
-  import(request: { step: 'start'; task: string; index: number; as: 'dance' }): Promise<{ ok: true; drop: string } | Refused>;
+  /** Adds the motion or the appearance to the current character; `character_changed` when she is not `character`. */
+  import(request: { step: 'start'; task: string; index: number; as: 'motion'; character: string }): Promise<MotionImportResult>;
+  import(request: { step: 'start'; task: string; index: number; as: 'outfit'; character: string }): Promise<OutfitImportResult | Refused>;
+  /** The files `indices` handed to the dance page together as `drop`. */
+  import(request: { step: 'start'; task: string; indices: number[]; as: 'dance' }): Promise<{ ok: true; drop: string } | Refused>;
   /** Stops a model's conversion and answers once it is gone; false once it installs. */
   import(request: { step: 'cancel'; task: string }): Promise<{ ok: boolean }>;
   /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. `catalog_changed`

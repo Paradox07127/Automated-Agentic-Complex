@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } from '../../bridge';
@@ -93,6 +93,10 @@ export interface OperatorProps {
   toast: Toast;
   /** The page's confirm: MMD, which unmounts this, asks before unsaved switches are dropped. */
   ask: (spec: ConfirmSpec) => void;
+  /** Gets what asks before unsaved switches are dropped, then leaves by `go`. */
+  leaveRef?: Ref<(go: () => void) => void>;
+  /** Grows with each import into her: the mod switches are read again. */
+  imported?: number;
   /** A switch runs, the page's own or one from the tray or menu bar. */
   switching: boolean;
   /** Gets the drawn scene's deck and compact layout, for the room under it. */
@@ -174,6 +178,12 @@ export function Operator(p: OperatorProps) {
   // 导入 (motions) sits under 动作.
   const at: RailItem = pane === 'overview' || pane === 'manage' ? 'overview' : pane === 'persona' ? 'persona' : pane === 'look' ? 'look' : pane === 'voice' ? 'voice' : 'motion';
   const modTable = useModTable(p.current, at === 'look');
+  const importsSeen = useRef(p.imported);
+  useEffect(() => {
+    if (importsSeen.current === p.imported) return;
+    importsSeen.current = p.imported;
+    void modTable.reload();
+  }, [p.imported]);
   // An import opens 模组设置 only while the user is still where they started it.
   const place = useRef('');
   place.current = `${at}/${pane}`;
@@ -262,17 +272,18 @@ export function Operator(p: OperatorProps) {
   const deck = mode === 'detail' && (her != null || (pane === 'motion' && motionTab === 'motion') || (dev && changes.length > 0));
   const play = m.play;
   const saves = { offline: p.offline, lock: switching ? t('shared.switchLock') : null, changes: dev ? changes : [], saving: m.saving, onUndo: m.undo, onSave: m.save };
-  const toMmd = (to: NavTarget) => {
-    const leave = () => navigate(to);
-    if (changes.length === 0) return leave();
+  const leave = (go: () => void, note: 'operator.leave.note' | 'operator.leave.toFeatures' = 'operator.leave.note') => {
+    if (changes.length === 0) return go();
     p.ask({
       title: t('operator.leave.title'),
-      note: t(to.page === 'features' ? 'operator.leave.toFeatures' : 'operator.leave.note', { count: changes.length }),
+      note: t(note, { count: changes.length }),
       danger: true,
       confirmLabel: t('operator.leave.confirm'),
-      onConfirm: leave,
+      onConfirm: go,
     });
   };
+  useImperativeHandle(p.leaveRef, () => (go: () => void) => leave(go));
+  const toMmd = (to: NavTarget) => leave(() => navigate(to), to.page === 'features' ? 'operator.leave.toFeatures' : 'operator.leave.note');
   const asked = previewAction?.character === p.current ? previewAction : undefined;
 
   const tabs: GameTab[] =

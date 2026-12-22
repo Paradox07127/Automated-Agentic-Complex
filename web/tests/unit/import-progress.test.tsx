@@ -28,7 +28,7 @@ async function mount(search: string) {
   await screen.findByRole('navigation', { name: '角色分区' });
 }
 
-const SHELL: MmdShell = { pending: null, onPick: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
+const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 
 async function mountMmd() {
   const root = createRootRoute({ component: () => <MmdPage shell={SHELL} /> });

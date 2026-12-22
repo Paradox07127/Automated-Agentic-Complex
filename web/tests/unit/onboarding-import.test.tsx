@@ -47,9 +47,9 @@ describe('首次设置 · 01 角色', () => {
     mount();
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
-    const reads = list.mock.calls.length;
     fireEvent.click(within(roster).getByRole('button', { name: /导入/ }));
     const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个文件$/ });
+    const reads = list.mock.calls.length;
     expect(importPackage).toHaveBeenCalledWith({ step: 'check', folder: false });
     fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));

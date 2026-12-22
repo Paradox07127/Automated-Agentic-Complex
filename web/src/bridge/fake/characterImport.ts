@@ -2,6 +2,7 @@
 // `vrm`, `pmx`, `denied` (its author forbids changes), `nobase` (no character is installed), `motion`, `bad`, `file`, else `many`.
 // `own=1`: the roster also holds a character made from the user's own model.
 import type { CharacterEntry, CharacterOps, HeldFile, HeldModel, ImportInspection, ModelBase, ModelOrigin, PackageAbout, PackageCandidate, PackageImportRequest, PackageInstallResult } from '../character';
+import { routes as packaged } from '../../mock/binding';
 import type { MockRoute } from '../../mock/types';
 import type { fakeImports } from './imports';
 import type { fakeOutfit } from './outfit';
@@ -80,13 +81,14 @@ const own = (id: string, name: string, origin: ModelOrigin): CharacterEntry => (
   installedAt: Date.parse('2026-12-21T12:00:00'), imports: { outfits: 0, motions: 0 }, origin,
 });
 const origin = (m: HeldModel): ModelOrigin => ({ kind: 'model', base: 'voice_a', author: m.info.author, version: m.info.version, license: m.info.license });
-const BLANK = { user_title: '', identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
+/** The editable fields of model_tool.py's CARD. */
+const BLANK = { identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
 
 export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean, query: () => URLSearchParams, outfit: ReturnType<typeof fakeOutfit>['ops']) {
   const mine: CharacterEntry[] = query().get('own') === '1' ? [own('whale', '大肥鱼', origin(DENIED))] : [];
   const overrides: Record<string, Record<string, unknown>> = {};
   let last: { task: string; files: HeldFile[]; packages: PackageCandidate[]; rebuild: string | null } | null = null;
-  let stop: (() => void) | null = null;
+  let converting: { task: string; stopped: boolean } | null = null;
   const inspected = (h: { files: HeldFile[]; packages: PackageCandidate[] }, rebuild: string | null = null): ImportInspection => {
     last = { task: `fake-${Math.random().toString(36).slice(2)}`, ...h, rebuild };
     return { ok: true, task: last.task, files: h.files, packages: h.packages };
@@ -108,8 +110,9 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
   type Request = { step: string; task?: string; index?: number; member?: string; rebuild?: string; as?: string; name?: string; items?: { index: number; replace: boolean }[] };
   const run = async (r: Request) => {
     if (r.step === 'cancel') {
-      stop?.();
-      return { ok: stop !== null };
+      if (converting === null || converting.task !== r.task) return { ok: false };
+      converting.stopped = true;
+      return { ok: true };
     }
     if (r.step === 'inspect' && r.task === undefined) {
       const again = mine.find((c) => c.id === r.rebuild);
@@ -118,22 +121,22 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
     if (last === null || last.task !== r.task) return refuse('scan_gone', '识别结果已失效，请重新导入');
     const { files, packages, rebuild } = last;
     if (r.items) return install(r.items, packages);
+    if (r.as === 'dance') return { ok: true, drop: 'fake-drop' };
     const f = files.find((x) => x.index === r.index)!;
     if (r.step === 'inspect') {
       f.model = PMX(r.member!, r.member!.includes('light') ? 'ジェネ / Gene (light)' : 'ジェネ / Gene');
       return { ok: true, task: last.task, files, packages };
     }
-    if (r.as === 'dance') return { ok: true, drop: 'fake-drop' };
     if (r.as === 'outfit') return outfit.importOutfit();
     if (r.as === 'motion') return progressed('motion', f.file, 600, () => ({ ok: true, action: { id: 'imported_wave', title: 'wave', durationS: 3, hasBgm: false, format: 'vrma', warnings: [] } }));
-    const cancelled = new Promise<ReturnType<typeof refuse>>((done) => (stop = () => done(refuse('cancelled'))));
-    const made = progressed('package', r.name!, still ? 0 : 8000, () => {
+    const conversion = (converting = { task: r.task!, stopped: false });
+    return progressed('package', r.name!, still ? 0 : 8000, () => {
+      if (conversion.stopped) return refuse('cancelled');
       if (rebuild !== null) return { ok: true, id: rebuild, name: r.name!, leftOut: [] };
       const id = `model${mine.length + 1}`;
       mine.push(own(id, r.name!, origin(f.model!)));
       return { ok: true, id, name: r.name!, leftOut: [] };
-    });
-    return Promise.race([made, cancelled]).finally(() => (stop = null));
+    }, () => conversion.stopped).finally(() => (converting = null));
   };
   const importPackage = async (r: PackageImportRequest) => {
     if (r.step === 'install') return last?.task === r.token ? install(r.items, last.packages) : { ok: false, reason: '识别结果已失效，请重新导入' };
@@ -144,15 +147,17 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
     persona: { overrides: overrides[id] ?? {}, defaults: BLANK, source: overrides[id] ? 'user' : 'package' } });
   return {
     ops: { import: run, importPackage } as unknown as Pick<CharacterOps, 'import' | 'importPackage'>,
-    /** Her binding, blank until the user writes it. */
-    routes: (['GET', 'PUT'] as const).map((method): MockRoute[] => mine.map(({ id }) => ({
-      method, path: `/characters/${id}/binding`,
-      handler: ({ body }) => {
-        const p = (body as { persona?: { overrides: Record<string, unknown> } | null } | undefined)?.persona;
-        if (method === 'PUT' && p !== undefined) overrides[id] = p?.overrides ?? {};
+    /** Their bindings, blank until the user writes them; every other character's is the mock's. */
+    routes: packaged.map((route): MockRoute => ({
+      ...route,
+      handler: (request) => {
+        const id = request.params.character_id ?? '';
+        if (!mine.some((c) => c.id === id)) return route.handler(request);
+        const p = (request.body as { persona?: { overrides: Record<string, unknown> } | null } | undefined)?.persona;
+        if (route.method === 'PUT' && p !== undefined) overrides[id] = p?.overrides ?? {};
         return { status: 200, body: binding(id) };
       },
-    }))).flat(),
+    })),
     roster: (current: string) => mine.map((c) => ({ ...c, active: c.id === current })),
   };
 }

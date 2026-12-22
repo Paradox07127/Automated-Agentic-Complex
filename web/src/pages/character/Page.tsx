@@ -122,7 +122,7 @@ function initialSwitch(demo: string | null, roster: Roster | undefined): SwitchS
 
 /** 角色：训练场上的实机舞台。默认（`?pane=overview`）是总览，`?pane=manage` 是角色管理；`?pane=motion|look|import|voice` 是外观、动作、声线的详情，`?pane=chain` 是占满页面的动作编排；她的状态曲线在诊断 › 行为决策。 */
 export function CharacterPage() {
-  const { t } = useTranslation(['character', 'common', 'features']);
+  const { t } = useTranslation(['character', 'common', 'features', 'motions']);
   const { state, demo } = useDemo();
   const fb = useFeedback();
   const params = usePageParams();
@@ -228,10 +228,19 @@ export function CharacterPage() {
       );
   // A package installed over hers keeps her id: what the page read of her is read again, and the operator starts anew.
   const [replaced, setReplaced] = useState(0);
+  const [imported, setImported] = useState(0);
+  const leaveOperator = useRef<(go: () => void) => void>(null);
+  // The dance page takes the place of the operator or 动作编排, whose unsaved edits would go with them.
+  const leave = (go: () => void) => {
+    if (leaveOperator.current) return leaveOperator.current(go);
+    if (!document.querySelector('[data-motion-graph] [data-unsaved]')) return go();
+    fb.ask({ title: t('motions:graph.leave.title'), danger: true, confirmLabel: t('operator.leave.confirm'), onConfirm: go });
+  };
   const packages = usePackageImport(fb.toast, (ids) => {
     void qc.invalidateQueries({ queryKey: ['character'] });
     if (ids.includes(cur)) setReplaced((n) => n + 1);
-  }, { current: her, onSwitch: (c) => sw.request(c, cur, name) });
+    else if (ids.length === 0) setImported((n) => n + 1);
+  }, { current: her, onSwitch: (c) => (switching ? fb.toast(t('heads.switching'), { severity: 'warning' }) : sw.request(c, cur, name)), leave });
   // Files dropped on her open this page with `?import=`: they are read as if picked here.
   const handed = params.get('import');
   useEffect(() => {
@@ -403,6 +412,7 @@ export function CharacterPage() {
             // A switch from the tray has no target here: '' locks every head.
             pending: sw.state.phase === 'running' ? sw.state.target.id : switching ? '' : null,
             onPick: (c) => sw.request(c, cur, name),
+            onImport: () => packages.start(),
             sw: sw.state,
             onRetry: sw.retry,
             onDismiss: sw.dismiss,
@@ -447,6 +457,8 @@ export function CharacterPage() {
           playing={demo === 'playing' ? 'nod' : null}
           toast={fb.toast}
           ask={fb.ask}
+          leaveRef={leaveOperator}
+          imported={imported}
         />
       </div>
     );

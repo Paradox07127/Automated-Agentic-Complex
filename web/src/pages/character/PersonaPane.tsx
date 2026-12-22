@@ -28,11 +28,13 @@ type Key = keyof Persona;
 const TEXT_KEYS = ['user_title', 'identity', 'personality', 'relationship', 'tone_rules'] as const;
 type TextKey = (typeof TEXT_KEYS)[number];
 
-/** GET and PUT /characters/:id/binding's persona: the user's overrides and her package's text in the reply language. */
+/** GET and PUT /characters/:id/binding's persona: the user's overrides and her package's text in the reply language, without the
+ *  fields its card does not have. */
 interface WirePersona {
   overrides: Partial<Persona>;
-  defaults: Persona;
+  defaults: Partial<Persona>;
 }
+const BLANK: Persona = { user_title: '', identity: '', personality: '', relationship: '', tone_rules: [], catchphrases: [] };
 
 /** A link's fields (`?edit=`, `?more=`): the one open to type in and the one whose ··· menu is open. */
 export interface PersonaOpen {
@@ -78,11 +80,12 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   if (q.isError) return panel(<ErrBar message={t('persona.readFailed', { reason: failure(q.error).text })} onRetry={() => void q.refetch()} />);
   const p = q.data;
   if (!p) return panel(<Skel rows={6} />);
+  const defaults = { ...BLANK, ...p.defaults };
   /** `value` for `k`: an override equal to her package's text is dropped. */
   const set = (k: Key, value: Persona[Key]) => {
     const { [k]: _old, ...rest } = p.overrides;
-    if (same(value, p.overrides[k] ?? p.defaults[k])) return Promise.resolve(true);
-    return save(same(value, p.defaults[k]) ? rest : { ...rest, [k]: value });
+    if (same(value, p.overrides[k] ?? defaults[k])) return Promise.resolve(true);
+    return save(same(value, defaults[k]) ? rest : { ...rest, [k]: value });
   };
   const changed = (k: Key) => Object.hasOwn(p.overrides, k);
   const restore = (k: Key): RowMenuItem => ({
@@ -100,8 +103,8 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
       {TEXT_KEYS.map((k) => {
         const title = t(`persona.fields.${k}`);
         const rules = k === 'tone_rules';
-        const lines = rules ? (p.overrides.tone_rules ?? p.defaults.tone_rules) : null;
-        const value = lines ? lines.join('\n') : (p.overrides[k as Exclude<TextKey, 'tone_rules'>] ?? p.defaults[k as Exclude<TextKey, 'tone_rules'>]);
+        const lines = rules ? (p.overrides.tone_rules ?? defaults.tone_rules) : null;
+        const value = lines ? lines.join('\n') : (p.overrides[k as Exclude<TextKey, 'tone_rules'>] ?? defaults[k as Exclude<TextKey, 'tone_rules'>]);
         const on = open === k;
         return (
           <div key={k} className={styles.field} data-row={`persona.${k}`} data-open={on || undefined} data-modified={changed(k) || undefined}>
@@ -132,7 +135,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
           </div>
         );
       })}
-      <Catchphrases items={p.overrides.catchphrases ?? p.defaults.catchphrases} restore={restore('catchphrases')} onSave={(v) => set('catchphrases', v)} />
+      <Catchphrases items={p.overrides.catchphrases ?? defaults.catchphrases} restore={restore('catchphrases')} onSave={(v) => set('catchphrases', v)} />
     </DocCard>,
   );
 }

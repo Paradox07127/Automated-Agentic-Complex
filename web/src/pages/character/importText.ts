@@ -1,16 +1,16 @@
 // Words for what an import inspection says: why a file cannot be imported, a model's licence, the parts it does without.
-import type { HeldModel, ModelBase } from '../../bridge/character';
-import { failureEntry, failureLine } from '../../domain/errorText';
-import { motionImportReason } from '../../features/character/labels';
+import type { HeldKind, HeldModel, ModelBase } from '../../bridge/character';
+import { failureLine } from '../../domain/errorText';
+import { hostReason, motionImportReason } from '../../features/character/labels';
 import { labelTable } from '../../features/labelTable';
 import i18next, { tKey } from '../../i18n';
+import { outfitImportReason } from './labels';
 
 const model = <K extends string>(ids: readonly K[]) => labelTable(ids, (id) => tKey(`features:character.modelImport.${id}`));
 
 /** model_tool's reasons with a sentence of their own, by what comes after `unsupported_model:`. */
-const REASON: Record<string, string> = {
-  ...model(['no_skeleton', 'motion', 'no_mesh', 'encrypted', 'too_large', 'too_many_files', 'proportions', 'format', 'unknown_file', 'no_source', 'archive'] as const),
-};
+const REASON: Record<string, string> =
+  model(['no_skeleton', 'motion', 'no_mesh', 'encrypted', 'too_large', 'too_many_files', 'proportions', 'format', 'unknown_file', 'no_source', 'archive'] as const);
 /** Reasons that read as another one. */
 const SAME: Record<string, string> = { no_model: 'no_mesh', archive_format: 'archive', archive_names: 'archive', pmx_version: 'format', extension: 'format' };
 
@@ -26,8 +26,17 @@ export const baseReason = (reason: ModelBase['reason'], lacks: readonly string[]
   reason === 'no_material' ? i18next.t('features:character.modelImport.base.no_material', { kind: list(lacks.map((k) => word('kind', k))) })
     : i18next.t(`features:character.modelImport.base.${reason ?? 'damaged'}`);
 
-/** A failure of `character.import` in words; `raw` is the tool's own text where the words do not name the cause. */
-export function importReason({ code, detail = '' }: { code: string; detail?: string | undefined }): { text: string; raw?: string } {
+/** A failure of `character.import`; `as` is what the file was imported as, once it was. */
+export interface ImportFailure { code: string; detail?: string | undefined; as?: HeldKind | undefined }
+
+/** `failure` in words; `raw` is the tool's own text where the words do not name the cause. */
+export function importReason({ code, detail = '', as }: ImportFailure): { text: string; raw?: string } {
+  const withRaw = (text: string) => ({ text, ...(detail && !text.includes(detail) ? { raw: detail } : {}) });
+  if (code === 'scan_gone') return { text: motionImportReason(code, detail) };
+  if (as === 'motion' || as === 'outfit') {
+    const text = as === 'motion' ? motionImportReason(code, detail) : outfitImportReason(code, detail);
+    return text === hostReason(code) || text === i18next.t('features:character.outfitImportUnknown') ? withRaw(text) : { text };
+  }
   const [kind, own = ''] = code.split(':', 2);
   if (kind === 'unsupported_archive') return { text: REASON.archive! };
   if (kind === 'unsupported_texture') return { text: i18next.t('features:character.modelImport.texture', { file: detail }) };
@@ -38,10 +47,8 @@ export function importReason({ code, detail = '' }: { code: string; detail?: str
     const known = SAME[own] ?? own;
     return Object.hasOwn(REASON, known) ? { text: REASON[known]! } : { text: i18next.t('features:character.modelImport.unreadable'), raw: detail ? `${own}: ${detail}` : own };
   }
-  if (failureEntry(code)) return { text: failureLine({ code, detail }, 'import') };
-  if (code === 'busy' || code === 'scan_gone') return { text: motionImportReason(code, detail) };
-  const text = failureLine({ code, detail }, 'import');
-  return { text, ...(detail && !text.includes(detail) ? { raw: detail } : {}) };
+  if (code === 'busy') return { text: motionImportReason(code, detail) };
+  return withRaw(failureLine({ code, detail }, 'import'));
 }
 
 /** The licence in one line: its name, who may use the model, whether it may be changed, whether it asks for credit; null when the file
@@ -69,7 +76,9 @@ export function leftOutGroups(codes: readonly string[]): { what: string; names: 
     const kind = at < 0 ? code : code.slice(0, at);
     const key = `character:importer.left.${kind}`;
     const what = i18next.exists(key) ? tKey(key) : kind;
-    groups.set(what, [...(groups.get(what) ?? []), ...(at < 0 ? [] : [code.slice(at + 1)])]);
+    const names = groups.get(what) ?? [];
+    groups.set(what, names);
+    if (at >= 0) names.push(code.slice(at + 1));
   }
   return [...groups].map(([what, names]) => ({ what, names: list(names) }));
 }

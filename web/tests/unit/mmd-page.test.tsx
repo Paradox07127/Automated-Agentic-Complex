@@ -34,7 +34,7 @@ function install(over: Partial<Parameters<typeof createFakeBridge>[0]> = {}) {
   window.agenticComplex = bridge;
 }
 
-const SHELL: MmdShell = { pending: null, onPick: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
+const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 
 /** The MMD page; `ready: false` does not wait for the library panel. */
 async function mount(search = '', ready = true) {
@@ -88,12 +88,11 @@ afterEach(() => {
 });
 
 describe('MMD inspector and timeline', () => {
-  it('opens the import picker from the character heads on the dance page', async () => {
-    const pick = vi.spyOn(bridge.character, 'import');
+  it('hands the import of the character heads on the dance page to the page around it, which has the one flow', async () => {
     await mount();
     const heads = await screen.findByRole('group', { name: '角色头像' });
     await click(await within(heads).findByRole('button', { name: '导入角色…' }));
-    expect(pick).toHaveBeenCalledTimes(1);
+    expect(SHELL.onImport).toHaveBeenCalledTimes(1);
   });
 
   it('says a failed read of the dance’s details with its reason and 重试, and reads it again', async () => {

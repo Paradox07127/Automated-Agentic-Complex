@@ -1082,6 +1082,7 @@ export interface Resources {
       "install_other": "导入 {{count}} 个",
       "intro": "已完成所选角色包校验，请逐项确认是否覆盖已安装的角色。",
       "list": "角色包",
+      "own": "会换掉你自己的模型，留着用来重做的原文件也会删除",
       "chainsLost": "动作编排里重建过的改动会丢失",
       "noteJoin": "；",
       "repair": "修复已安装角色包",
@@ -1716,6 +1717,7 @@ export interface Resources {
       },
       "mine": "我有权使用这个模型",
       "same": "已经装了同一个角色包",
+      "none": "没有找到能导入的文件",
       "noBase": "没有一个已装角色能给这个模型提供动作",
       "noCharacter": "先导入一个角色，才能导入动作和外观",
       "left": {
@@ -1730,6 +1732,10 @@ export interface Resources {
         "aim_constraint": "朝向约束",
         "stiff_hair": "不会飘动的头发：文件没有带骨头，也分不清哪部分该动",
         "stiff_cloth": "不会摆动的裙摆：文件没有带骨头，也分不清哪部分该动",
+        "expressions": "表情：文件里没有能用的",
+        "gaze": "眼神：分不清哪部分是眼珠，眼睛不会转动",
+        "approximate_expression": "只能做得大致相像的表情",
+        "constraint": "没能保留的骨骼约束",
         "primitive": "线和点",
         "image_format": "读不出的贴图",
         "height": "原来的身高（米），已改成常人身高"

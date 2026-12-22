@@ -6,16 +6,18 @@ import { parseFailure } from '../../domain/errorText';
 import { cancelConversion, installing, useConversion } from '../../features/character/conversion';
 import { importPct, importStageLabel, useImportState } from '../../features/character/useImportState';
 import i18next, { pronounOf } from '../../i18n';
+import { getPlugins } from '../../shell/plugins';
+import { offReason } from '../../shell/switches';
 import { Btn, CharacterArt, Field, Fold, KV, Pill, Select, Switch } from '../../ui';
 import { FactCells, GameSeg, LoadBar, PanelHead, Pop } from '../../ui/game';
-import { baseReason, formatText, importReason, leftOutGroups, licenseText, originText } from './importText';
+import { baseReason, formatText, importReason, leftOutGroups, licenseText, originText, type ImportFailure } from './importText';
 import { sizeText } from './Manage';
 import { voiceLanguage } from './NameBlock';
 import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import styles from './PackageImport.module.css';
 
-/** An inspection that answered. */
-export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files' | 'packages'>;
+/** An inspection that answered. `own`: the installed characters made from the user's own models; null when the roster could not be read. */
+export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files' | 'packages'> & { own: ReadonlySet<string> | null };
 type Readable = Exclude<PackageCandidate, { error: string }>;
 
 /** What the user set for one file: `as` the kind it is imported as; for a model its name, whose motions and light it takes, and
@@ -39,18 +41,18 @@ const nameOk = (name: string) => {
 const stem = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/(.)\.[^.]*$/, '$1');
 
 /** Whether a package has the 覆盖 switch: one whose id is installed, unless it is the same package, which the install skips. */
-const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
+export const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
 
 export const firstChoice = (f: HeldFile): FileChoice => ({
-  as: f.error ? (f.also[0] ?? f.kind) : f.kind,
+  as: f.kind,
   name: letters(f.model?.info.name?.trim() || stem(f.model?.member ?? f.file)).slice(0, NAME_MAX).join(''),
   base: f.model?.base ?? '',
   mine: false,
 });
 
-/** 覆盖 at first: on for a newer package only. */
-export const firstChoices = ({ files, packages }: Held): Choices => ({
-  replace: Object.fromEntries(packages.filter(replaceable).map((c) => [c.index, !('error' in c) && c.relation === 'newer'])),
+/** 覆盖 at first: on for a newer package only, and never over a character made from the user's own model. */
+export const firstChoices = ({ files, packages, own }: Held): Choices => ({
+  replace: Object.fromEntries(packages.filter(replaceable).map((c) => [c.index, !('error' in c) && c.relation === 'newer' && own !== null && !own.has(c.id)])),
   files: Object.fromEntries(files.map((f) => [f.index, firstChoice(f)])),
 });
 
@@ -72,16 +74,17 @@ const packageOff = (c: PackageCandidate, replace: boolean): string | null =>
   'error' in c ? i18next.t('character:packages.nothing') : c.relation === 'same' ? i18next.t('character:importer.same')
     : replaceable(c) && !replace ? (note(c.relation) ?? i18next.t('character:packages.nothing')) : null;
 
+const noBase = () => i18next.t('character:importer.noBase');
 /** No installed character can lend the model its motions. */
 const baseless = (f: HeldFile, c: FileChoice) => c.as === 'model' && f.error === null && c.base === '';
 
 /** Why a file is not imported as things stand; null when it is. `who`: the current character's name. */
 function fileOff(f: HeldFile, c: FileChoice, who: string | null): string | null {
   if (c.as === null) return importReason(f.error ?? { code: 'unsupported_model:unreadable' }).text;
-  if (c.as === 'dance') return null;
+  if (c.as === 'dance') return getPlugins().dance ? null : offReason('dance');
   if (c.as !== 'model') return who === null ? i18next.t('character:importer.noCharacter') : null;
   if (f.error) return importReason(f.error).text;
-  if (c.base === '') return i18next.t(f.model?.bases?.length ? 'character:importer.noBase' : 'features:character.modelImport.no_base');
+  if (c.base === '') return f.model?.bases?.length ? noBase() : i18next.t('features:character.modelImport.no_base');
   if (!nameOk(c.name)) return i18next.t('features:character.motionImport.bad_title');
   return f.model?.info.mayChange === false && !c.mine ? i18next.t('features:character.modelImport.not_permitted') : null;
 }
@@ -90,8 +93,7 @@ const planOf = ({ files, packages }: Held, choices: Choices, who: string | null)
   const chosen = files.map((file) => ({ file, choice: choices.files[file.index]! })).filter(({ file, choice }) => fileOff(file, choice, who) === null);
   return {
     items: packages.filter((c) => packageOff(c, choices.replace[c.index] === true) === null).map((c) => ({ index: c.index, replace: replaceable(c) })),
-    // The dance page opens over this one: its files go last, and one start takes them all.
-    files: [...chosen.filter((x) => x.choice.as !== 'dance'), ...chosen.filter((x) => x.choice.as === 'dance').slice(0, 1)],
+    files: [...chosen.filter((x) => x.choice.as !== 'dance'), ...chosen.filter((x) => x.choice.as === 'dance')],
   };
 };
 
@@ -108,7 +110,7 @@ export const genderOf = (c: Readable) => {
 };
 
 /** Why a file cannot be imported and what to do, with the tool's own words when ours do not name the cause. */
-function Reason({ failure }: { failure: { code: string; detail?: string } }) {
+function Reason({ failure }: { failure: ImportFailure }) {
   const { text, raw } = importReason(failure);
   return (
     <div className={styles.reason} role="alert">
@@ -118,14 +120,13 @@ function Reason({ failure }: { failure: { code: string; detail?: string } }) {
   );
 }
 
-function Who({ art, name, tags, children }: { art: ReactNode; name: ReactNode; tags: ReactNode; children?: ReactNode }) {
+function Who({ art, name, tags }: { art: ReactNode; name: ReactNode; tags: ReactNode }) {
   return (
     <div className={styles.who}>
       {art}
       <div className={styles.names}>
         {name}
         <span className={styles.tags}>{tags}</span>
-        {children}
       </div>
     </div>
   );
@@ -142,16 +143,16 @@ function ReplaceRow({ c, on, onChange, size }: { c: Readable; on: boolean; onCha
   );
 }
 
-const replaceNote = (c: Readable, on: boolean) =>
-  [note(c.relation), ...(on ? [importsNote(c.installedImports), c.chainsLost ? i18next.t('character:packages.chainsLost') : null] : [])].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
+const replaceNote = (c: Readable, on: boolean, own: boolean) =>
+  [note(c.relation), own ? i18next.t('character:packages.own') : null, ...(on ? [importsNote(c.installedImports), c.chainsLost ? i18next.t('character:packages.chainsLost') : null] : [])].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
 
 /** A package before it is installed: everything it says of its character. */
-function PackageView({ c, on, onReplace }: { c: Readable; on: boolean; onReplace: (on: boolean) => void }) {
+function PackageView({ c, on, own, onReplace }: { c: Readable; on: boolean; own: boolean; onReplace: (on: boolean) => void }) {
   const { t } = useTranslation(['character', 'common']);
   const a = c.about;
   const field = (label: string) => a?.profile.find((f) => f.label === label)?.value ?? '';
   const cells = PROFILE_CHIPS.filter((label) => field(label) && !(label === CODE_NAME && field(label) === c.name));
-  const why = replaceable(c) ? replaceNote(c, on) : c.relation === 'same' ? t('importer.same') : '';
+  const why = replaceable(c) ? replaceNote(c, on, own) : c.relation === 'same' ? t('importer.same') : '';
   return (
     <div className={styles.view} data-package={c.index} data-relation={c.relation}>
       <Who
@@ -219,12 +220,36 @@ const baseOptions = (bases: NonNullable<HeldModel['bases']>) =>
     ...(b.usable ? {} : { off: baseReason(b.reason, b.lacks) }),
   }));
 
+/** The parts of a model that are not used, by what they are. */
+function LeftOut({ codes }: { codes: readonly string[] }) {
+  const { t } = useTranslation('character');
+  return codes.length === 0 ? null : (
+    <Fold label={t('importer.fields.leftOut')} count={codes.length}>
+      <dl className={styles.left}>
+        {leftOutGroups(codes).map(({ what, names }) => (
+          <div key={what}>
+            <dt>{what}</dt>
+            <dd>{names}</dd>
+          </div>
+        ))}
+      </dl>
+    </Fold>
+  );
+}
+
+/** The model files of an archive by name, those of one name by their whole path. */
+const memberOptions = (members: readonly string[]) => {
+  const names = members.map((m) => m.slice(m.lastIndexOf('/') + 1)), seen = new Set<string>(), twice = new Set<string>();
+  for (const name of names) (seen.has(name) ? twice : seen).add(name);
+  return members.map((m, i) => ({ value: m, label: twice.has(names[i]!) ? m : names[i]! }));
+};
+
 /** The user's own model: what the file says of it, what is asked for it, and — for what no model has. */
 function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }: FileViewProps & { model: HeldModel }) {
   const { t } = useTranslation(['character', 'features']);
   const { info, body } = model;
   const read = file.error === null;
-  const left = leftOutGroups(model.leftOut);
+  const missing = [...new Set(model.missingTextures)];
   const fields = [
     { key: t('importer.fields.author'), value: long(info.author) },
     { key: t('name.version'), value: long(info.version) },
@@ -260,7 +285,7 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
       {model.members.length > 1 && (
         <div className={styles.pick}>
           <span aria-hidden="true">{t('importer.fields.member')}</span>
-          <Select label={t('importer.fields.member')} value={model.member} disabled={reading} options={model.members.map((m) => ({ value: m, label: m.slice(m.lastIndexOf('/') + 1) }))} onChange={onMember} />
+          <Select label={t('importer.fields.member')} value={model.member} disabled={reading} options={memberOptions(model.members)} onChange={onMember} />
         </div>
       )}
       {file.error && <Reason failure={file.error} />}
@@ -283,24 +308,18 @@ function ModelView({ file, model, choice, onChoice, onMember, reading, rebuild }
           <p>{t('features:character.modelImport.no_base')}</p>
         </div>
       ))}
+      {read && model.bases?.length && !model.bases.some((b) => b.usable) ? (
+        <div className={styles.ask} data-tone="warn">
+          <p>{noBase()}</p>
+        </div>
+      ) : null}
       <KV look="pop" items={fields} />
-      {model.missingTextures.length > 0 && (
-        <Fold label={t('importer.fields.missing')} count={model.missingTextures.length} defaultOpen>
-          <ul className={styles.files}>{model.missingTextures.map((n) => <li key={n}>{n}</li>)}</ul>
+      {missing.length > 0 && (
+        <Fold label={t('importer.fields.missing')} count={missing.length} defaultOpen>
+          <ul className={styles.files}>{missing.map((n) => <li key={n}>{n}</li>)}</ul>
         </Fold>
       )}
-      {left.length > 0 && (
-        <Fold label={t('importer.fields.leftOut')} count={model.leftOut.length}>
-          <dl className={styles.left}>
-            {left.map(({ what, names }) => (
-              <div key={what}>
-                <dt>{what}</dt>
-                <dd>{names}</dd>
-              </div>
-            ))}
-          </dl>
-        </Fold>
-      )}
+      <LeftOut codes={model.leftOut} />
       {info.comment && (
         <Fold label={t('importer.fields.comment')}>
           <p className={styles.comment}>{info.comment}</p>
@@ -314,6 +333,7 @@ function FileView(p: FileViewProps) {
   const { t } = useTranslation('character');
   const { file, choice, onChoice } = p;
   const kinds = [file.kind, ...file.also].filter((k) => k !== null);
+  const off = choice.as === 'dance' ? fileOff(file, choice, p.who) : null;
   return (
     <div className={styles.view} data-file={file.index} data-kind={choice.as ?? 'none'}>
       {file.also.length > 0 && (
@@ -333,6 +353,7 @@ function FileView(p: FileViewProps) {
           <>
             {file.also.length === 0 && <Pill tone="neutral">{t(`importer.kind.${choice.as}`)}</Pill>}
             <b className={styles.big}>{file.file}</b>
+            {off && <p className={styles.note}>{off}</p>}
             {choice.as !== 'dance' && <KV look="pop" items={[{ key: t('importer.fields.to'), value: long(p.who) }]} />}
           </>
         )}
@@ -345,7 +366,7 @@ export interface ImportWindowProps {
   choices: Choices;
   onChoices: (c: Choices) => void;
   /** Why the last start failed. */
-  failure: { code: string; detail?: string } | null;
+  failure: ImportFailure | null;
   reading: boolean;
   who: string | null;
   rebuild: string | null;
@@ -362,6 +383,7 @@ export function ImportWindow(p: ImportWindowProps) {
   const { held, choices, onChoices, who } = p;
   const [open, setOpen] = useState<string | null>(null);
   const replaceOf = (c: PackageCandidate) => choices.replace[c.index] === true;
+  const ownOf = (c: Readable) => held.own?.has(c.id) === true;
   const setReplace = (c: PackageCandidate, on: boolean) => onChoices({ ...choices, replace: { ...choices.replace, [c.index]: on } });
   const setFile = (f: HeldFile, c: Partial<FileChoice>) => onChoices({ ...choices, files: { ...choices.files, [f.index]: { ...choices.files[f.index]!, ...c } } });
   const entries = [
@@ -372,9 +394,9 @@ export function ImportWindow(p: ImportWindowProps) {
           <b className={styles.big}>{c.file}</b>
           <Reason failure={parseFailure(c.error)} />
         </div>
-      ) : <PackageView c={c} on={replaceOf(c)} onReplace={(on) => setReplace(c, on)} />,
+      ) : <PackageView c={c} on={replaceOf(c)} own={ownOf(c)} onReplace={(on) => setReplace(c, on)} />,
       row: 'error' in c ? <PackageRow key={`p${c.index}`} c={c} /> : (
-        <PackageRow key={`p${c.index}`} c={c} on={replaceOf(c)} onReplace={(on) => setReplace(c, on)} onOpen={() => setOpen(`p${c.index}`)} />
+        <PackageRow key={`p${c.index}`} c={c} on={replaceOf(c)} own={ownOf(c)} onReplace={(on) => setReplace(c, on)} onOpen={() => setOpen(`p${c.index}`)} />
       ),
     })),
     ...held.files.map((f) => {
@@ -431,7 +453,7 @@ export function ImportWindow(p: ImportWindowProps) {
 }
 
 /** One package of several: its head and name open the details, then its versions and 覆盖. */
-function PackageRow({ c, on = false, onReplace, onOpen }: { c: PackageCandidate; on?: boolean; onReplace?: (on: boolean) => void; onOpen?: () => void }) {
+function PackageRow({ c, on = false, own = false, onReplace, onOpen }: { c: PackageCandidate; on?: boolean; own?: boolean; onReplace?: (on: boolean) => void; onOpen?: () => void }) {
   const { t } = useTranslation('character');
   if ('error' in c)
     return (
@@ -440,7 +462,7 @@ function PackageRow({ c, on = false, onReplace, onOpen }: { c: PackageCandidate;
         <Reason failure={parseFailure(c.error)} />
       </li>
     );
-  const why = replaceable(c) ? replaceNote(c, on) : c.relation === 'same' ? t('importer.same') : '';
+  const why = replaceable(c) ? replaceNote(c, on, own) : c.relation === 'same' ? t('importer.same') : '';
   return (
     <li className={styles.row} data-package={c.index} data-relation={c.relation} data-on={packageOff(c, on) === null || undefined}>
       <RowName name={c.name} art={c.about?.head ?? undefined} sub={c.relation === 'new' ? `${t('packages.new')} · ${c.incomingVersion}` : versions(c)} onOpen={onOpen} />
@@ -531,6 +553,8 @@ export interface Made {
   rebuilt: boolean;
   /** What the rebuilt one could not take over. */
   lost: string[];
+  /** The parts of the model the conversion did without that the confirm did not name. */
+  leftOut: string[];
 }
 
 export const madeText = (m: Made) => i18next.t(m.rebuilt ? 'character:importer.rebuilt' : 'character:importer.done', { name: m.name });
@@ -557,9 +581,12 @@ export function MadeWindow({ made, onSwitch, onClose }: { made: Made; onSwitch: 
         </>
       }
     >
-      <div className={styles.made}>
-        <CharacterArt src={made.art} name={made.name} kind="head" w={132} h={132} />
-        {made.lost.map((name) => <p key={name} className={styles.note}>{t('importer.lost', { name })}</p>)}
+      <div className={styles.body}>
+        <div className={styles.made}>
+          <CharacterArt src={made.art} name={made.name} kind="head" w={132} h={132} />
+          {made.lost.map((name, i) => <p key={i} className={styles.note}>{t('importer.lost', { name })}</p>)}
+        </div>
+        <LeftOut codes={made.leftOut} />
       </div>
     </Pop>
   );

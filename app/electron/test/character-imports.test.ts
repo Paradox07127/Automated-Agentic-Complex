@@ -1070,7 +1070,7 @@ test('character.import inspect tells what each dropped file holds by model_tool 
       if (args[0] === 'inspect') {
         switch (args[1]) {
           case vrm: return done(modelLine('Box.vrm', { info: { name: 'Box', may_change: false, thumbnail: picture('thumbnail.png') } }));
-          case walk: return done(modelLine('walk.glb', { also: ['motion'], error: { code: 'unsupported_model:no_skeleton', detail: '' } }));
+          case walk: return done(modelLine('walk.glb', { also: ['motion', 'dance'], error: { code: 'unsupported_model:no_skeleton', detail: '' } }));
           case dance: return done({ kind: 'dance' });
           case mod: return done({ kind: 'outfit' });
           case notes: return done({ kind: null, error: { code: 'unsupported_model:unknown_file', detail: 'notes.txt' } });
@@ -1079,8 +1079,9 @@ test('character.import inspect tells what each dropped file holds by model_tool 
       }
       if (args[0] === 'check') {
         return done([{ source: pack, id: 'aster', name: '阿斯特', incoming_version: '1.0.0', installed_version: null, relation: 'new',
-          installed_imports: { outfits: 0, motions: 0 }, head: picture('head.png'), portrait: null, profile: [], appearances: [], motions: 3, expressions: 2,
-          voice_languages: ['zh'], persona: '', bytes: 9, origin: null }]);
+          installed_imports: { outfits: 0, motions: 0 }, head: picture('head.png'), portrait: null,
+          profile: [{ key: 'basic_1', label: '性别', value: { zh: '女' } }], appearances: [{ id: 'default', name: ['默认'] }], motions: 3, expressions: 2,
+          voice_languages: ['zh', 1], persona: { zh: '她' }, bytes: 9, origin: { kind: 'model', base: 'si', author: {}, version: null, license: {} } }]);
       }
       if (args[0] === 'mmd-scan') return { last: scanLine(arg(args, '--unpack-to')), status: 0, stderr: '' };
       if (args[0] === 'install') return done({ revision: 1, ids: ['si', 'aster'], not_carried_over: [] });
@@ -1089,27 +1090,33 @@ test('character.import inspect tells what each dropped file holds by model_tool 
     const drop = handDroppedImport(f.ctx, [vrm, walk, dance, mod, notes, pack]);
     const reply = await f.import({ step: 'inspect', drop }) as { task: string; files: Record<string, unknown>[]; packages: Record<string, unknown>[] };
     assert.deepEqual(reply.files.map((x) => [x.index, x.file, x.kind, x.also, x.error]), [
-      [0, 'Box.vrm', 'model', [], null], [1, 'walk.glb', 'model', ['motion'], { code: 'unsupported_model:no_skeleton', detail: '' }],
+      [0, 'Box.vrm', 'model', [], null], [1, 'walk.glb', 'model', ['motion', 'dance'], { code: 'unsupported_model:no_skeleton', detail: '' }],
       [2, 'dance.zip', 'dance', [], null], [3, 'Mod', 'outfit', [], null],
       [4, 'notes.txt', null, [], { code: 'unsupported_model:unknown_file', detail: 'notes.txt' }]]);
     const image = `data:image/png;base64,${Buffer.from('png').toString('base64')}`;
     assert.deepEqual((reply.files[0]!.model as { info: unknown }).info, { name: 'Box', mayChange: false, thumbnail: image });
-    assert.deepEqual([reply.packages[0]!.id, (reply.packages[0]!.about as { head: unknown }).head], ['aster', image]);
+    const about = { head: image, portrait: null, profile: [{ key: 'basic_1', label: '性别', value: null }], appearances: [{ id: 'default', name: null }], motions: 3,
+      expressions: 2, voiceLanguages: ['zh'], persona: '', bytes: 9, origin: { kind: 'model', base: 'si', author: null, version: null, license: {} } };
+    assert.deepEqual([reply.packages[0]!.id, reply.packages[0]!.about], ['aster', about], 'text that is no text is left out');
     assert.deepEqual(readdirSync(MODELS(f)), [], 'the tools\' files are gone');
     assert.ok(f.tools[0]!.includes('--character=si'), 'the current character is the base to start with');
     assert.deepEqual(await f.import({ step: 'inspect', drop }), { ok: false, reason: 'cancelled', detail: '' }, 'a token is used once');
     const { task } = reply;
     f.tools.length = 0;
-    assert.equal((await f.import({ step: 'start', task, index: 1, as: 'motion' })).ok, true);
-    assert.equal((await f.import({ step: 'start', task, index: 3, as: 'outfit' })).ok, true);
-    const { drop: token } = await f.import({ step: 'start', task, index: 2, as: 'dance' });
+    for (const [index, as] of [[1, 'motion'], [3, 'outfit']]) {
+      assert.equal((await f.import({ step: 'start', task, index, as, character: 'aster' })).reason, 'character_changed', 'she is not the one it was confirmed for');
+      assert.equal((await f.import({ step: 'start', task, index, as, character: 'si' })).ok, true);
+    }
+    const { drop: token } = await f.import({ step: 'start', task, indices: [2, 1], as: 'dance' });
     assert.equal((await f.call('mmd.scan', { drop: token }) as { ok: boolean }).ok, true);
     assert.deepEqual(await f.import({ step: 'start', task, items: [{ index: 0, replace: false }] }), { ok: true, results: [
       { index: 0, source: pack, name: '阿斯特', id: 'aster', outcome: 'installed' }] });
     assert.deepEqual(f.tools.map((t) => [t[0], t[1], t.includes('--source') ? arg(t, '--source') : t[2]]), [['motion_tool.py', 'import', walk],
       ['outfit_tool.py', 'import', mod], ['motion_tool.py', 'mmd-scan', dance], ['character_tool.py', 'install', pack]]);
-    await assert.rejects(f.import({ step: 'start', task, index: 2, as: 'motion' }), /bad_args/, 'not a kind the file holds');
-    assert.equal((await f.import({ step: 'start', task: 'other', index: 0, as: 'motion' })).reason, 'scan_gone');
+    assert.equal(arg(f.tools[2]!, '--extra'), walk, 'every file chosen as a dance goes to one scan');
+    await assert.rejects(f.import({ step: 'start', task, index: 2, as: 'motion', character: 'si' }), /bad_args/, 'not a kind the file holds');
+    await assert.rejects(f.import({ step: 'start', task, indices: [2, 3], as: 'dance' }), /bad_args/, 'not a kind the file holds');
+    assert.equal((await f.import({ step: 'start', task: 'other', index: 0, as: 'motion', character: 'si' })).reason, 'scan_gone');
   } finally {
     await f.done();
   }

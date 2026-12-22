@@ -13,7 +13,7 @@ import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsReset, pluginsSaved } from './plugins';
 
 let bridge: AgenticComplexBridge;
-const SHELL: MmdShell = { pending: null, onPick: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
+const SHELL: MmdShell = { pending: null, onPick: vi.fn(), onImport: vi.fn(), sw: { phase: 'idle' }, onRetry: vi.fn(), onDismiss: vi.fn() };
 const danceOff = () => setPlugins({ [pluginKey('dance')]: false });
 
 function mount(page: () => React.ReactNode, search = '') {
