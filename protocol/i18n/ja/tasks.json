@@ -208,9 +208,6 @@
       "review": "確認待ち"
     }
   },
-  "model": {
-    "reviewSource": "オペレータータスク │ {{title}}"
-  },
   "data": {
     "noFirstPage": "タスク一覧の初回読み込みがまだ完了していません"
   },
@@ -289,7 +286,6 @@
     "requirementNote": "タスクの目標と完了の基準を書いてください",
     "instructionPlaceholder": "定期タスクに渡す実行の指示",
     "dirPlaceholder": "フォルダが選ばれていません",
-    "noPicker": "この環境ではフォルダを選択できません",
     "trigger": "きっかけ",
     "trig": {
       "daily": "曜日ごと",
@@ -321,8 +317,7 @@
       "session": "次回：{{tool}} のセッション終了時",
       "sessionIn": "次回：{{project}} での {{tool}} のセッション終了時",
       "at": "次回：{{when}} │ あと {{left}}"
-    },
-    "badTime": "時刻を HH:MM 形式（例：18:30）で入力し、曜日を1つ以上選択してください"
+    }
   },
   "schedule": {
     "toggle": "「{{title}}」をON",

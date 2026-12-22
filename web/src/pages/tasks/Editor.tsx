@@ -130,7 +130,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
                 <span className={styles.dir}>
                   <Field label={t('form.dir')} mono readOnly value={d.cwd?.displayName ?? ''} placeholder={t('editor.dirPlaceholder')} />
                 </span>
-                <Btn size="sm" variant="ghost" icon="folder" disabled={!canPick} disabledReason={t('editor.noPicker')} onClick={onPickFolder}>
+                <Btn size="sm" variant="ghost" icon="folder" disabled={!canPick} disabledReason={t('create.noPicker')} onClick={onPickFolder}>
                   {t('form.pick')}
                 </Btn>
               </Row>
@@ -214,7 +214,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
             ) : next != null ? (
               <b>{t('editor.next.at', { when: dayText(next, now), left: spanText(next - now) })}</b>
             ) : (
-              <span className={styles.err}>{t('editor.badTime')}</span>
+              <span className={styles.err}>{t('draft.badTime')}</span>
             )}
           </div>
         )}

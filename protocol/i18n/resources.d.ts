@@ -10640,9 +10640,6 @@ export interface Resources {
         "review": "等你复核"
       }
     },
-    "model": {
-      "reviewSource": "角色任务 │ {{title}}"
-    },
     "data": {
       "noFirstPage": "任务列表尚未完成首次加载"
     },
@@ -10721,7 +10718,6 @@ export interface Resources {
       "requirementNote": "请描述任务目标与完成标准",
       "instructionPlaceholder": "提供给定时任务的执行指令",
       "dirPlaceholder": "尚未选择目录",
-      "noPicker": "当前客户端环境暂不支持原生目录选择",
       "trigger": "触发",
       "trig": {
         "daily": "按星期重复",
@@ -10753,8 +10749,7 @@ export interface Resources {
         "session": "下一次：{{tool}} 的会话结束时",
         "sessionIn": "下一次：{{tool}} 在 {{project}} 的会话结束时",
         "at": "下一次：{{when}} │ 还有 {{left}}"
-      },
-      "badTime": "请按 HH:MM 格式填写时间（如 18:30）并至少选择一天"
+      }
     },
     "schedule": {
       "toggle": "启用「{{title}}」",
@@ -10887,7 +10882,7 @@ export interface Resources {
       "opened": "已打开",
       "noFiles": "该版本不包含产物文件",
       "strip": "交付的东西",
-      "sub": "{{version}}，{{seen}} · 点格子打开",
+      "sub": "{{version}}，{{seen}} │ 点格子打开",
       "seenYes": "看过了",
       "seenNo": "还没看过"
     },

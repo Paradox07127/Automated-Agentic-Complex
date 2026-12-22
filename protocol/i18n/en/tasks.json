@@ -213,9 +213,6 @@
       "review": "Waiting for your review"
     }
   },
-  "model": {
-    "reviewSource": "Operator Task │ {{title}}"
-  },
   "data": {
     "noFirstPage": "The task list hasn’t finished its initial load yet"
   },
@@ -295,7 +292,6 @@
     "requirementNote": "Describe the goal and when it counts as done",
     "instructionPlaceholder": "Instructions for the scheduled task",
     "dirPlaceholder": "No folder chosen",
-    "noPicker": "Choosing a folder isn’t supported here",
     "trigger": "Trigger",
     "trig": {
       "daily": "On Specific Days",
@@ -327,8 +323,7 @@
       "session": "Next: when a {{tool}} session ends",
       "sessionIn": "Next: when a {{tool}} session in {{project}} ends",
       "at": "Next: {{when}} │ in {{left}}"
-    },
-    "badTime": "Enter the time in HH:MM format (e.g. 18:30) and pick at least one day"
+    }
   },
   "schedule": {
     "toggle": "Turn on “{{title}}”",
