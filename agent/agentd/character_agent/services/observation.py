@@ -344,7 +344,7 @@ class ObservationService:
         if character != self.character:
             return {**identity, 'available': False, 'reason': 'character_changed', 'segments': [], 'hypotheses': []}
         now = self.clock()
-        current = self.context()
+        current = self.understanding()
         hypotheses = []
         for task in current.get('tasks', []):
             created = task.get('last_observed_at') or task.get('last_interpreted_at') or current.get('interpreted_at')
@@ -751,6 +751,8 @@ class ObservationService:
         now, character = self.clock(), self.character
         batch_size = 64
         results = []
+        # One read per cited id for the whole search: the events of one analysis cite the same frames.
+        memo = {}
         timeline = self.server.timeline if character == self.server.character else None
         while len(results) <= limit:
             candidates = []
@@ -781,7 +783,7 @@ class ObservationService:
             candidates.sort(key=lambda row: (row[1], row[0]), reverse=True)
             scanned = candidates[:batch_size]
             for ident, at in scanned:
-                row = self.get(ident)
+                row = self.get(ident, memo=memo)
                 if row is None:
                     continue
                 index = max(0, row['text'].lower().find(query.lower())-200) if query else 0
@@ -871,13 +873,33 @@ class ObservationService:
         if not self.allowed(): return {'available':False,'state':'paused','tasks':[]}
         with self.lock:
             raw = self.db.execute('SELECT at,body,dependencies FROM observation_analyses WHERE character_id=? ORDER BY at DESC,rowid DESC LIMIT 1',(self.character,)).fetchone()
-        body = json.loads(raw[1]) if raw and self.valid_dependencies(json.loads(raw[2])) else {}
+        body = json.loads(raw[1]) if raw and self._valid_latest(raw[2]) else {}
         if body and sources is not None: sources.extend(d['id'] for d in json.loads(raw[2]))
         return {'available':True,'character_id':self.character,'processing_character_id':getattr(getattr(self,'_owner',self),'_processing_character',None),'state':self.phase,'error':self.error,'interpreted_at':raw[0] if body else None,
             'last_batch':body.get('batch'),
             'tasks':[dict(t,id='hyp-'+digest(t['task_key'])[:32],revision=body.get('task_corrections',{}).get(t['task_key'],{}).get('revision',1)) for t in body.get('task_updates',[]) if body.get('task_corrections',{}).get(t['task_key'],{}).get('action')!='reject'],
             'observed_facts':body.get('observed_facts',[]),'uncertainties':body.get('uncertainties',[]),'task_corrections':body.get('task_corrections',{}),
             'authority':'observed_analysis','not_user_authorization':True}
+
+    def _valid_latest(self, stored):
+        """valid_dependencies() of an analysis's stored dependencies, held while the store, the consent switches and
+        epoch, the blacklist's rules and the generation stay and none of its frames ages out."""
+        deps=json.loads(stored)
+        # A work event or timeline summary is judged by more than this key holds: read each time.
+        if any(d['id'].startswith(('work-','tl-')) for d in deps): return self.valid_dependencies(deps)
+        attention=self.server.attention
+        rules=attention.blacklist.rules() if attention is not None else None  # a reload makes a new dict
+        permissions,epoch=self.server.consent.snapshot()
+        with self.lock: stamp=(self.db.total_changes,self.db.execute('PRAGMA data_version').fetchone()[0])
+        state=(stamp,stored,epoch,sorted(permissions.items()),self.generation)
+        key=('understanding',self.character);held=self.memo.get(key)
+        if held is not None and held[0]==state and held[1] is rules and self.clock()<held[2]: return held[3]
+        rows={}
+        valid=self.valid_dependencies(deps,memo=rows)
+        until=min((rows[d['id']]['at']+FRAME_KEEP_S for d in deps),default=math.inf) if valid else math.inf
+        # A pause begun meanwhile may have hidden rows that are shown again once it ends.
+        if self.allowed(): self.memo[key]=(state,rules,until,valid)
+        return valid
 
     def context(self, sources=None):
         """sources: see understanding()."""

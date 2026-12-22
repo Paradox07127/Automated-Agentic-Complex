@@ -1,5 +1,7 @@
 """The observation queue reads and the activity's understanding read."""
 import contextlib
+import json
+import math
 from pathlib import Path
 import sqlite3
 import sys
@@ -10,7 +12,10 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_continuous_observation as base
 from infra.canonical_json import dump
-from character_agent.services.observation import CHANGED_PENDING, FRESH, MIN_GAP, TEXT_KEEP_S
+from observation.attention import AttentionStore
+from observation.blacklist import Blacklist
+from support import deny_blacklist
+from character_agent.services.observation import CHANGED_PENDING, FRAME_KEEP_S, FRESH, MIN_GAP, TEXT_KEEP_S
 
 # The plain queries the queue answered before it was memoized; every read must still equal them.
 PENDING = "FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0"
@@ -135,6 +140,105 @@ class ObservationQueueTests(unittest.TestCase):
         self.o.forget_hidden(lambda window:window.get('app')=='Xcode',True)
         for table in ('observation_analyses','observation_work_events'):
             self.assertEqual(self.db.execute('SELECT id FROM '+table).fetchall(),[],table)
+
+    def test_a_search_reads_the_sources_its_work_events_share_once(self):
+        self.ready();frames=[self.source('Compile failed: missing RenderTarget declaration '+str(n),key='editor-'+str(n)) for n in range(6)]
+        events=['work-shared-%02d'%n for n in range(12)]
+        for ident in events: self.store_event(ident,frames,'analysis-'+ident)
+        with patch.object(self.o,'get',wraps=self.o.get) as get:
+            found=self.o.search(kind='work_events',limit=30)['items']
+        self.assertEqual(sorted(item['id'] for item in found),events)
+        self.assertEqual(get.call_count,len(events)+len(frames))
+
+    def understood(self, attention=False):
+        """Six frames and their analysis, whose understanding has been read once."""
+        if attention:
+            store=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+            self.addCleanup(store.db.close);self.addCleanup(setattr,self.server,'attention',None)
+        ids=self.frames()
+        self.reply=self.finding(ids[-1]);self.assertEqual(self.o.run_once()['state'],'completed')
+        self.assertEqual(self.tasks(),['render-fix'])
+        return ids
+
+    def tasks(self):
+        current=self.o.understanding()
+        if not current['tasks']: self.assertNotIn('Compile failed',dump(current))
+        return [t['task_key'] for t in current['tasks']]
+
+    def test_the_understanding_read_reads_its_sources_again_only_after_a_write(self):
+        self.understood()
+        deps=len(json.loads(self.db.execute('SELECT dependencies FROM observation_analyses').fetchone()[0]))
+        with patch.object(self.o,'get',wraps=self.o.get) as get:
+            self.assertEqual([self.tasks() for _ in range(10)],[['render-fix']]*10)
+        self.assertEqual(get.call_count,0)
+        self.source('Build succeeded; tests not run',key='terminal',app='Terminal')
+        with patch.object(self.o,'get',wraps=self.o.get) as get:
+            self.assertEqual(self.tasks(),['render-fix'])
+        self.assertEqual(get.call_count,deps)
+
+    def test_the_understanding_read_drops_an_analysis_whose_frame_ages_out_without_a_write(self):
+        self.understood()
+        oldest=self.db.execute('SELECT min(at) FROM observation_frames').fetchone()[0]
+        self.o.clock=lambda:oldest+FRAME_KEEP_S+1
+        self.assertEqual(self.tasks(),[])
+
+    def test_the_understanding_read_follows_a_consent_revocation_that_leaves_the_switches_on(self):
+        self.understood()
+        self.server.consent.revoke({'window_text'})
+        self.assertEqual(self.tasks(),[])
+
+    def test_the_understanding_read_follows_a_consent_switch_turned_off(self):
+        self.understood()
+        self.server.capture.share_text=False
+        self.assertEqual(self.tasks(),[])
+
+    def test_the_understanding_read_follows_a_blacklist_entry_added_without_a_store_write(self):
+        self.understood(attention=True)
+        self.server.attention.blacklist.add('app_names','Xcode')
+        self.assertEqual(self.tasks(),[])
+        self.server.attention.blacklist.remove('app_names','Xcode')
+        self.assertEqual(self.tasks(),['render-fix'])
+
+    def test_the_understanding_read_follows_a_pause_and_its_end(self):
+        self.understood()
+        self.server.paused_until=self.server.clock()+60
+        self.assertFalse(self.o.understanding()['available'])
+        self.server.paused_until=None
+        self.assertEqual(self.tasks(),['render-fix'])
+        self.source('Build succeeded; tests not run',key='terminal',app='Terminal')
+        get=self.o.get
+        def paused_meanwhile(*args,**kwargs):
+            self.server.paused_until=self.server.clock()+60;return get(*args,**kwargs)
+        with patch.object(self.o,'get',paused_meanwhile): self.o.understanding()
+        self.server.paused_until=None
+        self.assertEqual(self.tasks(),['render-fix'])
+
+    def test_the_understanding_read_follows_a_character_switch(self):
+        self.understood()
+        self.server.character='birch'
+        self.assertEqual(self.tasks(),[]);self.assertEqual(self.o.understanding()['character_id'],'birch')
+
+    def test_task_understanding_reads_no_current_source_or_queue(self):
+        self.understood()
+        with patch.object(self.o,'latest',side_effect=AssertionError),patch.object(self.o,'backlog_count',side_effect=AssertionError):
+            current=self.o.task_understanding_context()
+        self.assertTrue(current['available'])
+        self.assertEqual([(h['task'],h['goal'],h['status']) for h in current['hypotheses']],[('修复渲染编译','恢复构建','blocked')])
+        self.assertEqual(current['uncertainties'],['尚无测试证据'])
+
+    def test_an_understanding_that_cites_a_timeline_summary_goes_when_the_summary_does(self):
+        # The summary lives in another store: its deletion moves nothing the held validity is keyed on.
+        self.understood();segment=int(time.time())-60;summaries={segment:{'text':'Coding in Xcode for an hour'}}
+        class Timeline:
+            def summary(self,at):return summaries.get(at)
+        self.server.timeline=Timeline();self.addCleanup(setattr,self.server,'timeline',None)
+        row=self.db.execute('SELECT * FROM observation_analyses ORDER BY rowid DESC LIMIT 1').fetchone()
+        cited=json.loads(row[5])+[self.o.dependency(self.o.get('tl-%d'%segment))]
+        self.db.execute('INSERT INTO observation_analyses VALUES(?,?,?,?,?,?)',('analysis-tl',row[1],row[2]+1,row[3],row[4],dump(cited)));self.db.commit()
+        first,again=self.tasks(),self.tasks()
+        self.assertTrue(first);self.assertEqual(again,first)
+        summaries.clear()
+        self.assertEqual(self.tasks(),[])
 
     def test_window_text_pages_join_only_pages_of_the_same_window_and_snapshot(self):
         # Both helpers number snapshots from s-1 in each process, so an id comes back after a restart.
