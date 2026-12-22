@@ -381,6 +381,25 @@ describe('settings › 服务 cards', () => {
     expect(card('动作生成服务').textContent).not.toContain('生成延迟 900 ms');
   });
 
+  it('drop the motion test\'s last result while a new test runs', async () => {
+    const request = window.agenticComplex!.agentd.request.bind(window.agenticComplex!.agentd);
+    let answer: (() => void) | null = null;
+    vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(async (method, path, body) =>
+      path === '/motion/test'
+        ? answer === null
+          ? ({ status: 200, body: { ok: true, total_ms: 900 } } as never)
+          : new Promise<never>(() => {})
+        : request(method, path, body));
+    render(<Harness><ServicesGroup ids={ALL} records={{ ...ALL_OFF, motion: { ...OFF, mode: 'url', url: 'http://10.0.0.5:7860' } }} runtimes={NONE} onStart={vi.fn()} onStop={vi.fn()} onRestart={vi.fn()} onLogs={vi.fn()} disabled={false} /></Harness>);
+    const test = within(card('动作生成服务')).getByRole('button', { name: '测试连接' });
+    await waitFor(() => expect(test.getAttribute('aria-disabled')).toBeNull());
+    await click(test);
+    await waitFor(() => expect(card('动作生成服务').textContent).toContain('生成延迟 900 ms'));
+    answer = () => {};
+    await click(test);
+    expect(card('动作生成服务').textContent).not.toContain('生成延迟 900 ms');
+  });
+
   it('a token typed on one interface is not carried to another', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_api' } };
     draw({ ...ALL_OFF, tts_api: { ...OFF, mode: 'url', url: 'http://127.0.0.1:9880' }, tts_openai: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8880' } }, NONE);

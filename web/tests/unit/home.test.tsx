@@ -301,6 +301,18 @@ describe('home status row', () => {
     await mountRead();
     expect(cell().textContent).toBe('屏幕感知已关闭');
   });
+
+  it('says she is hidden, not running or stopped, while the user has hidden her', async () => {
+    await getBridge().avatar.setVisible(false);
+    try {
+      await mountRead();
+      const row = screen.getByRole('group', { name: '组件状态' });
+      expect(row.textContent).toContain('角色已隐藏');
+      expect(row.textContent).not.toMatch(/角色(运行中|未运行)/);
+    } finally {
+      await getBridge().avatar.setVisible(true);
+    }
+  });
 });
 
 describe('home after a character switch', () => {

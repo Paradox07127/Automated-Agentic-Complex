@@ -83,7 +83,7 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
   const rows: Array<[string, [Lamp, string], NavTarget | null]> = [[i18next.t('home:status.backend'), backend(rt?.processes.agentd.state, conn), dev ? { page: 'diag', item: 'agentd' } : null]];
   if (rt) {
     rows.push(
-      [i18next.t('common:nav.operator'), processState(rt.processes.avatar.state), dev ? { page: 'diag', item: 'avatar' } : null],
+      [i18next.t('common:nav.operator'), rt.visibility.hidden ? ['idle', i18next.t('home:status.process.hidden')] : processState(rt.processes.avatar.state), dev ? { page: 'diag', item: 'avatar' } : null],
       [i18next.t('plugins:voice'), [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)], { page: 'features', item: 'tts' }],
     );
     // The shell does not know whether the app's own service (应用内置) is installed.

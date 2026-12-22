@@ -4558,7 +4558,8 @@ export interface Resources {
         "starting": "启动中",
         "backoff": "等待重启",
         "portInUse": "端口占用",
-        "failed": "异常"
+        "failed": "异常",
+        "hidden": "已隐藏"
       },
       "conn": {
         "failed": "读取失败",

@@ -66,6 +66,7 @@ function VoiceTestRow({ token, pending, waiting, apiKey }: { token: string; pend
   useEffect(() => setTest(null), [diag.voiceSource?.provider, diag.voiceTokenSet]);
   const runTest = async () => {
     setTesting(true);
+    setTest(null);
     const typed = token.trim();
     try {
       const r = await testVoice(typed ? { token: typed } : {});

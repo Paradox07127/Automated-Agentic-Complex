@@ -73,6 +73,7 @@ describe('总览', () => {
     const status = await screen.findByText('角色已隐藏');
     const row = status.closest('[role="status"]') as HTMLElement;
     expect(row.textContent).not.toContain('角色未运行');
+    expect(screen.queryByText('在桌面上')).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: '显示角色' }));
     expect(show).toHaveBeenCalledWith(true);
     expect(restart).not.toHaveBeenCalled();

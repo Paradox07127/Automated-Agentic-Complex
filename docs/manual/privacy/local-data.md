@@ -70,8 +70,11 @@ related: filters, memory, copy-diagnostics, install
 - **检查更新**：启动后和之后每 6 小时，连 GitHub。在[自动检查更新](app:settings/about/update)里关。
 - **信箱和公告**：打开主页、信箱或公告窗时，从 GitHub 和文档网站取。
 - **下载模型**：你点了下载才会开始。
+- **组件列表**：后台服务每次启动后，第一次打开设置的[关于](app:settings/about)，或在功能页开着语音、视频动捕时，从 GitHub 取一次能装的组件和版本。
 
 它们不带你的账号和内容。应用没有使用统计，也不会上报崩溃。
+
+AI 引擎换成 [Codex](../tasks/other-kernels.md) 后，还有 Codex 自己的连接，它们不经过本应用：Codex 用你的登录（ChatGPT 账号或 OpenAI 的 API Key）连 OpenAI，也会连 GitHub 查新版本。
 
 ## 清得干干净净
 

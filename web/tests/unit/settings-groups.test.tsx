@@ -674,6 +674,34 @@ describe('groups follow live state and the agentd-off lock', () => {
       }
     });
 
+    it('MocapTokenRow drops the last result while a new test runs', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const realRequest = bridge.agentd.request.bind(bridge.agentd);
+      let read = false;
+      let tests = 0;
+      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+        if (path === '/mocap/health') return (tests++ === 0 ? { status: 200, body: { ok: false, configured: true, reason: 'unreachable' } } : new Promise<never>(() => {})) as never;
+        const r = await realRequest(method, path, body);
+        if (path === '/mocap/settings') read = true;
+        return r;
+      });
+      window.agenticComplex = bridge;
+      pluginsOn('motion_capture');
+      render(
+        <SettingsHost native={await demoNative(null)}>
+          <MocapTokenRow pending={false} app />
+        </SettingsHost>,
+      );
+      await waitFor(() => expect(read).toBe(true));
+      await act(async () => {});
+      const row = () => document.querySelector<HTMLElement>('[data-row="svc_mocap_test"]')!;
+      fireEvent.click(screen.getByRole('button', { name: '测试' }));
+      await waitFor(() => expect(row().textContent).toContain('无法连接'));
+      fireEvent.click(screen.getByRole('button', { name: '测试' }));
+      await act(async () => {});
+      expect(row().textContent).not.toContain('无法连接');
+    });
+
     it('MocapTokenRow on a service the user runs tells them to connect it when none is set up', async () => {
       const bridge = createFakeBridge({ surface: 'main', still: true });
       const realRequest = bridge.agentd.request.bind(bridge.agentd);

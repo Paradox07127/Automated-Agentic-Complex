@@ -215,6 +215,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   };
   const runTest = async () => {
     setTesting(true);
+    setTest(null);
     const typed = token.trim();
     try {
       const r = await testMotion(typed ? { token: typed } : {});
@@ -382,6 +383,7 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
 
   const runTest = async () => {
     setTesting(true);
+    setTest(null);
     try {
       const r: MocapHealth = await testMocap();
       const detail = r.service_backend ? `${r.service_backend}${r.device ? ` (${r.device})` : ''}` : '';

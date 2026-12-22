@@ -36,7 +36,8 @@
       "starting": "起動中",
       "backoff": "再起動待ち",
       "portInUse": "ポート使用中",
-      "failed": "異常"
+      "failed": "異常",
+      "hidden": "非表示"
     },
     "conn": {
       "failed": "読み込み失敗",

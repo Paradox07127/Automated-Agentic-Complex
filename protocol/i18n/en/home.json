@@ -40,7 +40,8 @@
       "starting": "Starting",
       "backoff": "Waiting to Restart",
       "portInUse": "Port in Use",
-      "failed": "Error"
+      "failed": "Error",
+      "hidden": "Hidden"
     },
     "conn": {
       "failed": "Couldn’t Load",

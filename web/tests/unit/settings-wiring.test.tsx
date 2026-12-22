@@ -605,6 +605,22 @@ describe('外部语音服务', () => {
     expect(row.textContent).toContain('这个地址没有响应。请确认服务已启动、地址填写正确，再测试');
   });
 
+  it('drops the last test result while a new test runs', async () => {
+    let tests = 0;
+    request.mockImplementation((method, p, body) =>
+      method === 'POST' && p === '/voice/test'
+        ? tests++ === 0
+          ? Promise.resolve({ status: 200, body: { ok: false, first_audio_ms: null, total_ms: null, reason: 'unreachable' } })
+          : new Promise<never>(() => {})
+        : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+    render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
+    const row = document.querySelector('[data-row="ttsTest"]') as HTMLElement;
+    await click(screen.getByRole('button', { name: '测试' }));
+    await waitFor(() => expect(row.textContent).toContain('无法连接'));
+    await click(screen.getByRole('button', { name: '测试' }));
+    expect(row.textContent).not.toContain('无法连接');
+  });
+
   it('says under the test row what to do when the failure has no known reason, and not for a reason of its own', async () => {
     let reason = 'engine_crashed';
     request.mockImplementation((method, p, body) =>
