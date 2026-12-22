@@ -147,5 +147,47 @@ class MemoryAuthorityTests(unittest.TestCase):
         self.assertIn('用户说过报告要先给证据', self.sent_existing())
         self.assertNotIn('屏幕上看到用户在改报告', self.sent_existing())
 
+    def test_not_to_remember_or_to_forget_is_heard_in_every_reply_language(self):
+        withheld = ('这个不用记', '刚才那句别记下来', '帮我把这件事忘掉', '无需保存这段',
+                    "can you forget what I said", "ok, don't remember this", "That was private, don't save it",
+                    "You don't need to remember that", "please forget my address",
+                    'これは覚えないで', '今の話は記録しないでください', 'さっきのことは忘れて')
+        kept = ('别忘了记这个', '记得别迟到', '不要记错时间', '要不要记一下', '我忘记带钥匙了',
+                "don't forget this", "Please don't forget to save the file", "I don't remember where I parked",
+                'これは覚えておいて', '忘れないでね', '昨日のことを忘れてしまった')
+        now = time.time()
+        for i, text in enumerate(withheld + kept):
+            self.server.history.record(turn_id='deny-'+str(i), source='text', character_id='aster', persona_revision='v1',
+                user_text=text, reply='好', state='completed', started_at=now-8*3600+i)
+        self.assertEqual([row['user'] for row in self.pipeline.sources()], list(kept))
+
+    def test_another_word_ending_in_bie_is_not_a_request_not_to_remember(self):
+        withheld = ('别记这个', '这个别记了', '你别记下来')
+        kept = ('你要特别记住我对花生过敏', '分别记录两次的结果', '我特别记得那天')
+        now = time.time()
+        for i, text in enumerate(withheld + kept):
+            self.server.history.record(turn_id='bie-'+str(i), source='text', character_id='aster', persona_revision='v1',
+                user_text=text, reply='好', state='completed', started_at=now-8*3600+i)
+        self.assertEqual([row['user'] for row in self.pipeline.sources()], list(kept))
+
+    def test_unclear_kinship_and_negated_titles_do_not_name_the_user(self):
+        from character_agent.services.memory_pipeline import called_as, names_self
+        # 叫我妈 can mean "call my mom"; a whole kinship title such as 哥哥 or 老公 cannot.
+        for text in ('叫我妈来', '叫我妈', '叫我哥来一下', '叫我爸接电话', '叫我老公来接我', '叫我哥哥过来', 'call me your friend'):
+            self.assertIsNone(called_as(text), text)
+        for text, title in (('叫我小林就行', '小林'), ('以后叫我阿林吧', '阿林'), ('call me Lin', 'Lin'), ('リンと呼んでください', 'リン'),
+                            ('叫我哥哥', '哥哥'), ('以后叫我姐姐吧', '姐姐'), ('叫我老公', '老公'), ('叫我老妈就行', '老妈'), ('叫我阿姨', '阿姨'),
+                            ('call me Daddy', 'Daddy'), ('お兄ちゃんと呼んで', 'お兄ちゃん'), ('ママって呼んで', 'ママ')):
+            self.assertEqual(called_as(text), title, text)
+        for quote, title in (('别叫我小林', '小林'), ('不要再叫我小林了', '小林'), ('我不是小林', '小林'), ('我是你爸爸', '你爸爸'),
+                             ('我是你爸爸', '爸爸'), ("don't call me Lin", 'Lin'), ('Never call me Lin', 'Lin'), ("I'm not Lin", 'Lin'),
+                             ('リンと呼ばないで', 'リン'), ('リンと呼んでほしくない', 'リン'), ('私はリンではありません', 'リン'),
+                             ('叫我妈来', '妈'), ('叫我哥哥过来', '哥哥'), ('叫我老公来接我吧', '老公'), ('call me your friend', 'your friend')):
+            self.assertFalse(names_self(quote, title), quote)
+        for quote, title in (('叫我小林就行', '小林'), ('我是小林', '小林'), ('call me Lin', 'Lin'), ("I'm Lin", 'Lin'),
+                             ('リンって呼んで', 'リン'), ('私はリンです', 'リン'), ('以后叫我哥哥就行了', '哥哥'), ('叫我老婆', '老婆'),
+                             ('call me Dad', 'Dad'), ('パパと呼んで', 'パパ'), ('お兄ちゃんって呼んで', 'お兄ちゃん')):
+            self.assertTrue(names_self(quote, title), quote)
+
 
 if __name__ == '__main__': unittest.main()

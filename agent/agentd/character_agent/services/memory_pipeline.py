@@ -16,9 +16,15 @@ from personal.memory import TRUSTED, normalized_text
 from infra.canonical_json import digest
 
 # A turn whose user says not to keep it, or asks to forget, delete or correct a memory, is never extracted.
-DENY_WRITE = re.compile(r"^\s*(?:请|这轮|这一轮|本轮|请在这轮)?\s*(?:不要|别|不必)(?:再)?(?:记住|记录|保存)|"
-                        r"^\s*(?:please\s+)?(?:do not|don't)\s+(?:remember|save|store)", re.I)
-FORGET_REQUEST = re.compile(r"^\s*(?:请)?(?:忘记|删除.{0,12}记忆|更正.{0,12}记忆|forget\b)", re.I)
+# 别 after 特, 分, 区 ... is part of another word (特别记住, 分别记录), not "don't"; 这个别记 still is.
+DENY_WRITE = re.compile(r"(?<![要用必])(?:不要|(?<![特分区性级类识辨告离道送差])(?<!(?<![这那])个)别|不用|不必|无需|不需要)(?:再)?(?:帮我)?(?:记住|记录|记下|保存|记(?![错仇恨]))|"
+                        r"(?:^|[,.;:!?，。]\s*|\b(?:please|just|and|but|so|ok|okay|hey)\s+)(?:do not|don[\'’]?t)\s+(?:remember|save|store|memori[sz]e)\b|"
+                        r"\b(?:no need to|you (?:do not|don[\'’]?t) (?:need|have) to)\s+(?:remember|save|store|memori[sz]e)\b|"
+                        r"(?:覚え|記憶し|記録し|保存し|メモし)(?:ないで|なくて(?:いい|良い)|ちゃだめ)", re.I)
+# Searched: a mid-sentence ask to forget counts, a statement that one forgot (我忘记带钥匙了, 忘れてしまった) does not.
+FORGET_REQUEST = re.compile(r"^\s*(?:请)?(?:忘记|删除.{0,12}记忆|更正.{0,12}记忆|forget\b)|(?:请|帮我)(?:把.{0,12})?(?:忘记|忘掉)|"
+                            r"\b(?:please|(?:can|could|would|will) you(?: please)?)\s+forget\b|"
+                            r"(?:忘れて|記憶から消して)(?:ください|下さい|ほしい|欲しい|くれ)?[ねよ]?\s*[。！!]*$", re.I)
 
 INSTRUCTIONS = '''Extract from sources the memories that will be useful later. The reader is the character days or weeks from now: it relies on projects to carry on the user's work and on memories to remember who the user is, what they like and what they agreed on with the character. Empty lines like "you are using some app" or "opened some page" are of no use to it.
 projects keep the project's goal, constraints, decisions and their reasons, actual results, commits, test results, temporary paths, open issues and next steps; these are not copied into memories again. Write each project so whoever takes it over can continue directly, such as "the export endpoint now pages because a single request timed out; the paged version passes its tests, the front end is not wired yet", not "worked on the export". Leave fields without evidence empty.
@@ -128,7 +134,9 @@ def asserted_user_quote(source, text, quote):
 # The words right before a title the user gives themself: 叫我小林, 我是小林, call me Lin.
 SELF_NAMED = re.compile(r'(?:叫我|我叫|我是|我的?名字(?:叫|是)|称呼我为?|call me|my name is|i[\'’]m|i am)\s*["“「『\']?\s*$', re.I)
 # Japanese puts the verb after the title: リンと呼んで, リンって呼んで.
-CALL_ME_AFTER = re.compile(r'^\s*["”」』\']?\s*(?:と|って)\s*(?:呼んで|よんで)')
+CALL_ME_AFTER = re.compile(r'^\s*["”」』\']?\s*(?:と|って)\s*(?:呼んで|よんで)(?!ほしくない|欲しくない)')
+# Right before 叫我 / call me, it turns the request around: 别叫我小林, don't call me Lin.
+NEGATED = re.compile(r'(?:别|不要|不用|不许|不准|不能|甭|勿|don[\'’]?t|do not|never|not)\s*再?\s*$', re.I)
 # 私はリンです: the title sits between these two.
 I_AM_BEFORE = re.compile(r'(?:私|わたし|僕|ぼく|俺|おれ)(?:の名前)?は\s*[「『]?\s*$')
 I_AM_AFTER = re.compile(r'^\s*[」』]?\s*です')
@@ -141,23 +149,37 @@ CALL_ME = (
     re.compile(r'^["「『]?([^\s「『」』"]{1,12}?)["」』]?\s*(?:と|って)\s*(?:呼んで|よんで)(?:ください|下さい|ね|よ)?\s*[。！!]*$'),
 )
 # What follows 叫我 / call me when it asks for something else: 叫我起床, 叫我七点, call me later, call me a taxi.
+# Your relation to her is not your name: 我是你爸爸, call me your friend.
 NOT_A_TITLE = re.compile(r'^(?:[去来起做吃回别不0-9一二三四五六七八九十两]|[明今昨][天早晚]|[早晚][上点饭]|[上下中]午)|'
-                         r'^(?:later|back|tomorrow|tonight|now|anytime|sometime|soon|when|if|a|an|the|at|in|on|by|after|before|around|maybe)\b', re.I)
+                         r'^(?:later|back|tomorrow|tonight|now|anytime|sometime|soon|when|if|a|an|the|at|in|on|by|after|before|around|maybe|your)\b|'
+                         r'^[你您]', re.I)
+# 叫我妈 / 叫我老公来 can mean "call my mom / my husband"; a whole kinship title alone (哥哥, 老公) cannot.
+ZH_KIN_START = re.compile(r'[妈爸娘爹爷奶姥哥姐弟妹叔伯舅姨姑婶嫂兄母父]|阿姨|外[公婆]|儿子|女儿|孙[子女]|老[公婆爸妈爹娘]')
+ZH_KIN_TITLE = re.compile(r'([妈爸娘爹爷奶姥哥姐弟妹叔伯舅姨姑婶嫂公婆])\1|阿姨|外[公婆]|儿子|女儿|孙[子女]|老[公婆爸妈爹娘]')
+# What follows a title after 叫我 up to the end of the clause, less closing particles: 来接我 in 叫我老公来接我吧.
+ZH_TITLE_TAIL = re.compile(r'[^\s，。！？!?,.、"”」』~～]*?(?=(?:就行|就好|就可以|好了|吧|啦|呀|哦|喔|嘛|了)*(?:[\s，。！？!?,.、"”」』~～]|$))')
+
+
+def unclear_kin(text):
+    return bool(ZH_KIN_START.match(text)) and not ZH_KIN_TITLE.fullmatch(text)
 
 
 def called_as(text):
     """The title text, the user's whole message, asks to be called, else None."""
-    for pattern in CALL_ME:
+    for i, pattern in enumerate(CALL_ME):
         match = pattern.match(text.strip())
-        if match and not NOT_A_TITLE.match(match.group(1)): return match.group(1)
+        if match and not NOT_A_TITLE.match(match.group(1)) and not (i == 0 and unclear_kin(match.group(1))): return match.group(1)
     return None
 
 
 def names_self(quote, title):
+    if NOT_A_TITLE.match(title): return False
     start = quote.find(title)
     while start >= 0:
         before, after = quote[:start], quote[start + len(title):]
-        if SELF_NAMED.search(before) or CALL_ME_AFTER.match(after): return True
+        named = SELF_NAMED.search(before)
+        if named and not named.group()[:1].isascii() and (unclear_kin(title) or unclear_kin(title + ZH_TITLE_TAIL.match(after).group())): named = None
+        if named and not NEGATED.search(before[:named.start()]) or CALL_ME_AFTER.match(after): return True
         if I_AM_BEFORE.search(before) and I_AM_AFTER.match(after): return True
         start = quote.find(title, start + 1)
     return False
@@ -241,7 +263,7 @@ class MemoryPipeline:
                 for raw in rows:
                     row = dict(zip(COLUMNS, raw))
                     if row['started_at'] < cutoff or row['source'] not in ('text','voice') or row['state'] not in ('completed','interrupted','cancelled') or not row['user_text']: continue
-                    if DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.match(row['user_text']): continue
+                    if DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.search(row['user_text']): continue
                     page.append((row, knowledge.sanitize({'source_id':'history:'+str(row['turn_id'] or row['id']), 'user':row['user_text'],
                         'character_id':row['character_id'], 'assistant':row['reply'] if row['state'] != 'cancelled' else '',
                         'at':row['started_at'], 'verified':False, 'kind':'conversation', 'requires':[], '_history_id':row['id']}, part='memory_source')))
@@ -406,7 +428,7 @@ class MemoryPipeline:
                                             " AND state IN ('completed','interrupted') ORDER BY id", (lo, hi, s.character)).fetchall()
             for raw in rows:
                 row = dict(zip(COLUMNS, raw))
-                if row['started_at'] < since or not row['user_text'] or DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.match(row['user_text']): continue
+                if row['started_at'] < since or not row['user_text'] or DENY_WRITE.search(row['user_text']) or FORGET_REQUEST.search(row['user_text']): continue
                 result.append({'source_id':'history:'+str(row['turn_id'] or row['id']), 'kind':'conversation', 'at':row['started_at'],
                                'user':row['user_text'], 'assistant':row['reply']})
         with s.memory.lock:
