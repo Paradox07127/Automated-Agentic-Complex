@@ -161,6 +161,33 @@ class MemoryAuthorityTests(unittest.TestCase):
                 user_text=text, reply='好', state='completed', started_at=now-8*3600+i)
         self.assertEqual([row['user'] for row in self.pipeline.sources()], list(kept))
 
+    def test_a_refusal_after_spaces_a_dash_or_a_greeting_is_heard(self):
+        withheld = ("  don't remember this password", "This is private — don't remember it", "That's private - don't save it",
+                    "Hi, forget my address", "OK — forget what I said about my job", "Notes:\nDon't store this",
+                    '  别记这个', '这是隐私——不要记下来', '对了，忘掉我的地址',
+                    '  これは覚えないで', '秘密です——記録しないで')
+        kept = ("I don't remember where I parked", "Hi, don't forget the meeting", "Sorry, I forgot my keys",
+                '昨天，忘记带伞了', '我忘掉了那件事的细节', '忘れないでね')
+        now = time.time()
+        for i, text in enumerate(withheld + kept):
+            self.server.history.record(turn_id='clause-'+str(i), source='text', character_id='aster', persona_revision='v1',
+                user_text=text, reply='好', state='completed', started_at=now-8*3600+i)
+        self.assertEqual([row['user'] for row in self.pipeline.sources()], list(kept))
+
+    def test_a_name_quote_cut_from_a_refusal_does_not_name_the_user(self):
+        def named(message, quote, title):
+            source = {'source_id':'history:one', 'kind':'conversation', 'user':message, 'assistant':'', 'at':time.time()}
+            value = {'no_new_knowledge':False, 'title':'称呼', 'summary':'用户说了称呼。', 'projects':[],
+                     'memories':[{'scope':'shared', 'kind':'name', 'text':title, 'evidence':[{'source_id':'history:one', 'quote':quote}]}]}
+            result = self.pipeline.validate(value, [source])
+            return [item['text'] for item in result['accepted']], [item['reason'] for item in result['rejected']]
+        for message, quote, title in (("don't call me Lin", 'call me Lin', 'Lin'), ('不要叫我哥哥', '叫我哥哥', '哥哥'),
+                                      ('リンと呼んでほしくない', 'リンと呼んで', 'リン'), ('叫我老公来接我吧', '叫我老公', '老公')):
+            self.assertEqual(named(message, quote, title), ([], ['name_not_from_user']), message)
+        for message, quote, title in (('以后叫我哥哥就行了', '叫我哥哥', '哥哥'), ('Please call me Lin', 'call me Lin', 'Lin'),
+                                      ('リンと呼んでください', 'リンと呼んで', 'リン')):
+            self.assertEqual(named(message, quote, title), ([title], []), message)
+
     def test_another_word_ending_in_bie_is_not_a_request_not_to_remember(self):
         withheld = ('别记这个', '这个别记了', '你别记下来')
         kept = ('你要特别记住我对花生过敏', '分别记录两次的结果', '我特别记得那天')

@@ -184,6 +184,33 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual(denied['error']['code'], 'user_declined')
         self.approve.assert_called_once()
 
+    def test_a_correction_quoting_words_that_are_not_the_new_text_waits_for_the_card(self):
+        ident = self.memory.add('My name is Lin', 'asserted_by_user', kind='fact')
+        self.approve.side_effect = ValueError('approval_denied')
+        result = self.turn('Tell me the time', 'unrelated').call('memory_propose', {'operation': 'correct', 'text': 'User lives on Mars',
+            'evidence_quote': 'the time', 'fact_id': ident, 'expected_version': 1})
+        self.assertEqual(result['error']['code'], 'user_declined')
+        self.approve.assert_called_once()
+        self.assertEqual([f['text'] for f in self.memory.active()], ['My name is Lin'])
+        result = self.turn('My name is Lin Cheng now', 'stated').call('memory_propose', {'operation': 'correct', 'text': 'my name is lin cheng',
+            'evidence_quote': 'My name is Lin Cheng', 'fact_id': ident, 'expected_version': 1})
+        self.assertEqual((result['outcome'], result['source']), ('corrected', 'current_user_message'))
+        self.approve.assert_called_once()
+
+    def test_a_forget_card_takes_only_the_facts_it_showed(self):
+        episodes = Episodes(self.db, lock=self.memory.lock, clock=lambda: self.now)
+        shared = f"episode:{add_episode(episodes, self.now - 1800, self.now - 1200, '写代码')}@2027-01-15"
+        target = self.memory.add('可能常在晚上写代码', 'inferred_hypothesis', evidence=[shared])
+        shown = self.memory.add('周末去爬山', 'inferred_hypothesis', evidence=[shared])
+        def replaced(*a, **k):
+            self.db.execute("UPDATE facts SET state='corrected' WHERE fact_id=?", (shown,)); self.db.commit()
+            self.memory.add('周末去爬山', 'inferred_hypothesis', evidence=[shared])
+            return {}
+        self.approve.side_effect = replaced
+        result = self.turn('忘掉晚上写代码那条', 'replaced').call('memory_propose', {'operation': 'forget', 'fact_id': target, 'expected_version': 1})
+        self.assertEqual(result['error']['code'], 'memory_version_changed')
+        self.assertEqual(sorted(f['text'] for f in self.memory.active()), sorted(['周末去爬山', '可能常在晚上写代码']))
+
     def test_temporary_pause_and_cancellation_do_not_store_new_content(self):
         for run, allowed, paused in [('temp', False, False), ('paused', True, True)]:
             self.memory.set_paused(paused)

@@ -14,7 +14,7 @@ import uuid
 import weakref
 
 from character_agent.services.interactions import REFUSED, approved
-from personal.memory import KINDS
+from personal.memory import KINDS, normalized_text
 from tool_gateway.registry import tool_error
 from brain.language import localized
 from infra.canonical_json import dump
@@ -166,7 +166,7 @@ class MemoryTurn:
             "An add is stored as the user's own when evidence_quote is a verbatim excerpt of the current user message; "
             "otherwise it is kept as a candidate for the user to review. "
             "For correct and forget, first find the fact (personal_profile or knowledge_read), then pass its fact_id and current version "
-            "as expected_version; an explicit user-quoted correction (evidence_quote matching the current user message) applies directly, "
+            "as expected_version; an explicit user-quoted correction (evidence_quote, a verbatim excerpt of the current user message that contains the new text) applies directly, "
             "while an inferred correction or forget shows a confirmation card and changes nothing until allowed (otherwise error user_declined, approval_expired when the card went unanswered, or user_dismissed). "
             "Read the receipt's outcome (stored, candidate, unchanged, corrected, forgotten) before telling the user what happened.",
             "input_schema": {"type": "object", "properties": {
@@ -334,10 +334,17 @@ class MemoryTurn:
         quote = args.get("evidence_quote")
         return isinstance(quote, str) and len(quote.strip()) >= 2 and quote in self.text
 
+    def _is_explicit_correction(self, args):
+        """The user's own words in the current message state the new text."""
+        text = args.get("text")
+        return self._is_explicit_change(args) and isinstance(text, str) and bool(text.strip()) \
+            and normalized_text(text) in normalized_text(args["evidence_quote"])
+
     def _card(self, args):
         """Under lock: what the approval card for a correct or forget shows (the fact's text, then the new text; for a forget,
-        the fact's text and, one per line, every fact its episodes take with it), or None when none is due: another operation,
-        explicit user-quoted correction, no approval service, or a call the store refuses anyway."""
+        the fact's text and, one per line, every fact its episodes take with it, then the (fact_id, version) of each, which
+        the card leaves out and the approval is bound to), or None when none is due: another operation, explicit
+        correction, no approval service, or a call the store refuses anyway."""
         op = args.get('operation')
         if op not in ('correct', 'forget') or self.journal.interactions is None:
             return None
@@ -347,13 +354,14 @@ class MemoryTurn:
         if row is None or args.get('expected_version') != row[0] or self.memory._locked(args['fact_id']):
             return None
         if op == 'correct':
-            return None if self._is_explicit_change(args) else (row[1], args.get('text', ''))
+            return None if self._is_explicit_correction(args) else (row[1], args.get('text', ''))
         cascade = self.memory._cascade(args['fact_id'])
         if any(self.memory._locked(ident) for ident in cascade):
             return None
-        texts = [db.execute("SELECT text FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()[0]
+        shown = [db.execute("SELECT text,version FROM facts WHERE fact_id=? AND state IN ('active','candidate')", (ident,)).fetchone()
                  for ident in cascade]
-        return ('\n'.join([row[1], *texts]),)
+        return ('\n'.join([row[1], *(text for text, _ in shown)]),
+                ((args['fact_id'], row[0]), *((ident, version) for ident, (_, version) in zip(cascade, shown))))
 
     def _change(self, args, approved=None):
         """approved: the card (of _card) the user allowed this correct or forget on."""
@@ -381,7 +389,7 @@ class MemoryTurn:
                 raise ValueError("memory_version_changed")
             if self.memory._locked(ident) or op == "forget" and any(map(self.memory._locked, self.memory._cascade(ident))):
                 raise ValueError("memory_locked")
-            explicit_change = op == "correct" and self._is_explicit_change(args)
+            explicit_change = op == "correct" and self._is_explicit_correction(args)
             # No card was shown: the fact only now matches expected_version; or the forget would now take other facts than it showed.
             if self.journal.interactions is not None and not explicit_change and (not approved or op == "forget" and self._card(args) != approved):
                 raise ValueError("memory_version_changed")

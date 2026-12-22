@@ -79,6 +79,13 @@ class SaidNameTest(Fixture):
         [second] = self.names()
         self.assertEqual((second["fact_id"], second["text"], second["version"]), (first["fact_id"], "阿林", 2))
 
+    def test_call_me_with_do_not_remember_stores_no_name(self):
+        for text in ("叫我小林别记住", "叫我小林不用记"):
+            self.turn(text)
+            self.assertEqual(self.names(), [], text)
+        self.turn("叫我小林")
+        self.assertEqual([fact["text"] for fact in self.names()], [TITLE])
+
     def test_a_late_extraction_of_an_older_name_does_not_undo_a_newer_one(self):
         self.turn("叫我小林")
         time.sleep(0.05)  # Windows' clock ticks in 15.6 ms steps: in one tick the newer name would not be after the older turn.

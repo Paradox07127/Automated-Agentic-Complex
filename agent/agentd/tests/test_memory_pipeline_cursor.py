@@ -84,6 +84,44 @@ class MemoryCursorTests(unittest.TestCase):
         self.assertIsNone(self.pipeline.run_once());self.assertEqual(len(self.sessions),calls)
         self.assertTrue(self.db.execute('SELECT version FROM agent_memory_processed').fetchone()[0].startswith('quarantined:'))
 
+    def test_a_source_forgotten_during_the_last_unreadable_reply_stays_forgotten(self):
+        self.source(text='我住在杭州',ident='forgotten');self.source(text='周五要交报告',ident='kept');self.reply=['not an object']
+        for _ in range(2):self.pipeline.run_once()
+        def forget():
+            with self.server.memory.lock:
+                self.db.execute("INSERT OR REPLACE INTO agent_memory_processed VALUES('history:forgotten','forgotten')");self.db.commit()
+        self.during=forget
+        self.assertEqual(self.pipeline.run_once()['reason'],'semantic_object_required')
+        marks=dict(self.db.execute('SELECT source_id,version FROM agent_memory_processed'))
+        self.assertEqual(marks['history:forgotten'],'forgotten')
+        self.assertTrue(marks['history:kept'].startswith('quarantined:'))
+
+    def test_history_cleared_while_sources_are_read_sends_nothing(self):
+        self.source()
+        read=self.pipeline.sources
+        def cleared():
+            selected=read();self.server.history_generation+=1;return selected
+        with patch.object(self.pipeline,'sources',cleared):
+            with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_once()
+        read_day=self.pipeline.day_sources
+        def cleared_day(day):
+            selected=read_day(day);self.server.history_generation+=1;return selected
+        self.pipeline.clock=lambda:time.time()+86400
+        with patch.object(self.pipeline,'sources',lambda:[]),patch.object(self.pipeline,'day_sources',cleared_day):
+            with self.assertRaisesRegex(ValueError,'semantic_cancelled'):self.pipeline.run_day()
+        self.assertEqual(len(self.sessions),0)
+
+    def test_a_held_owners_line_before_a_running_turn_is_read_once_she_is_repaired(self):
+        at=time.time()-8*3600
+        self.server.history.record(turn_id='held',source='text',character_id='birch',persona_revision='v1',
+            user_text='请记住周五需要交付报告',reply='好的',state='completed',started_at=at)
+        event_id=self.server.history.record(turn_id='live',source='text',character_id='aster',persona_revision='v1',
+            user_text='我住在杭州',reply='',state='failed',started_at=at+1,unfinished=True)
+        with patch.object(self.server.characters,'available',lambda cid:cid!='birch'):
+            self.assertFalse(self.pipeline.sources())
+        self.server.history.finish(event_id,persona_revision='v1',reply='好的',state='completed',started_at=at+1)
+        self.assertEqual([row['source_id'] for row in self.pipeline.candidates()[0]],['history:held','history:live'])
+
     def test_hypotheses_are_not_memory_sources_or_readable_extraction_tools(self):
         self.server.share_page_text=True
         self.c.observations=SimpleNamespace(task_understanding_context=lambda *_:{'available':True,'segments':[],

@@ -18,11 +18,11 @@ from infra.canonical_json import digest
 # A turn whose user says not to keep it, or asks to forget, delete or correct a memory, is never extracted.
 # 别 after 特, 分, 区 ... is part of another word (特别记住, 分别记录), not "don't"; 这个别记 still is.
 DENY_WRITE = re.compile(r"(?<![要用必])(?:不要|(?<![特分区性级类识辨告离道送差])(?<!(?<![这那])个)别|不用|不必|无需|不需要)(?:再)?(?:帮我)?(?:记住|记录|记下|保存|记(?![错仇恨]))|"
-                        r"(?:^|[,.;:!?，。]\s*|\b(?:please|just|and|but|so|ok|okay|hey)\s+)(?:do not|don[\'’]?t)\s+(?:remember|save|store|memori[sz]e)\b|"
+                        r"(?:^|[,.;:!?，。…—–\n]|\s-|\b(?:please|just|and|but|so|ok|okay|hey)\s)\s*(?:do not|don[\'’]?t)\s+(?:remember|save|store|memori[sz]e)\b|"
                         r"\b(?:no need to|you (?:do not|don[\'’]?t) (?:need|have) to)\s+(?:remember|save|store|memori[sz]e)\b|"
                         r"(?:覚え|記憶し|記録し|保存し|メモし)(?:ないで|なくて(?:いい|良い)|ちゃだめ)", re.I)
 # Searched: a mid-sentence ask to forget counts, a statement that one forgot (我忘记带钥匙了, 忘れてしまった) does not.
-FORGET_REQUEST = re.compile(r"^\s*(?:请)?(?:忘记|删除.{0,12}记忆|更正.{0,12}记忆|forget\b)|(?:请|帮我)(?:把.{0,12})?(?:忘记|忘掉)|"
+FORGET_REQUEST = re.compile(r"^\s*(?:请)?(?:忘记|删除.{0,12}记忆|更正.{0,12}记忆)|(?:^|[,.;:!?，。…—–\n]|\s-)\s*(?:请)?(?:忘掉|forget\b)|(?:请|帮我)(?:把.{0,12})?(?:忘记|忘掉)|"
                             r"\b(?:please|(?:can|could|would|will) you(?: please)?)\s+forget\b|"
                             r"(?:忘れて|記憶から消して)(?:ください|下さい|ほしい|欲しい|くれ)?[ねよ]?\s*[。！!]*$", re.I)
 
@@ -172,11 +172,14 @@ def called_as(text):
     return None
 
 
-def names_self(quote, title):
+def names_self(quote, title, message=None):
+    """message: the whole message quote was cut from; the words around quote there count as well (不要|叫我哥哥)."""
     if NOT_A_TITLE.match(title): return False
+    cut = message.find(quote) if message else -1
+    lead, tail = (message[:cut], message[cut + len(quote):]) if cut >= 0 else ('', '')
     start = quote.find(title)
     while start >= 0:
-        before, after = quote[:start], quote[start + len(title):]
+        before, after = lead + quote[:start], quote[start + len(title):] + tail
         named = SELF_NAMED.search(before)
         if named and not named.group()[:1].isascii() and (unclear_kin(title) or unclear_kin(title + ZH_TITLE_TAIL.match(after).group())): named = None
         if named and not NEGATED.search(before[:named.start()]) or CALL_ME_AFTER.match(after): return True
@@ -229,7 +232,7 @@ class MemoryPipeline:
         """Before the reply to line_id: when text asks to be called a title (called_as), make it the name now, as the
         next version of the current one; the extraction that reads the turn later finds the same name."""
         title, memory = called_as(text), self.server.memory
-        if title is None or memory is None: return
+        if title is None or memory is None or DENY_WRITE.search(text) or FORGET_REQUEST.search(text): return
         with memory.lock:
             db = memory.db
             old = current_name(db)
@@ -278,7 +281,7 @@ class MemoryPipeline:
                     version = source_version(item)
                     if processed.get(item['source_id']) in ('forgotten', version, 'quarantined:'+version): continue
                     if item['character_id'] in held:
-                        if held_row is None: held_row = row['id']
+                        held_row = row['id'] if held_row is None else min(held_row, row['id'])
                         continue
                     # A line after a held one is recorded as processed but cannot move the cursor past the held line.
                     if held_row is not None: del item['_history_id']
@@ -359,10 +362,11 @@ class MemoryPipeline:
     def _run_once(self):
         s, c = self.server, self.controller
         if self.stopped.is_set() or s.memory.paused() or not s.avatar['visible'] or s.resetting or s.closing: return None
+        # Taken before the read: a forget or chat clear during it voids the batch.
+        epoch, history = s.memory.content_epoch, s.history_generation
         sources = self.sources()
         if not sources or not self.due(sources): return None
-        epoch, history = s.memory.content_epoch, s.history_generation
-        valid = lambda: s.memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and s.avatar['visible']
+        valid =lambda: s.memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and s.avatar['visible']
         findings = None
         def validate_output(value):
             nonlocal findings
@@ -466,8 +470,9 @@ class MemoryPipeline:
         if s.character in cursors:
             day = max(day, dt.date.fromisoformat(cursors[s.character]) + dt.timedelta(days=1))
         if day > last: return None
+        epoch, history = memory.content_epoch, s.history_generation
         # The batch pass may still be writing the day's episodes: a day waits for its own and earlier sources.
-        pending = min((dt.datetime.fromtimestamp(item['at']).date() for item in self.sources()), default=None)
+        pending =min((dt.datetime.fromtimestamp(item['at']).date() for item in self.sources()), default=None)
         while True:
             if pending is not None and pending <= day: return None
             mark_id = f'day:{day.isoformat()}:{s.character}'
@@ -481,7 +486,6 @@ class MemoryPipeline:
             day += dt.timedelta(days=1)
         if not s.characters.available(s.character): return None
         mark = (mark_id, digest([(r['source_id'], r['version']) for r in sources]))
-        epoch, history = memory.content_epoch, s.history_generation
         valid = lambda: memory.content_epoch == epoch and s.history_generation == history and not s.resetting and not s.closing and not self.stopped.is_set() and s.avatar['visible']
         findings = None
         def validate_output(value):
@@ -524,7 +528,9 @@ class MemoryPipeline:
         memory.set_setting('agent_memory_rejection', json.dumps({'batch':batch, 'attempts':attempts, 'reason':reason[:80]}))
         if attempts < 3 and reason != 'unknown_character': return
         with memory.lock:
-            memory.db.executemany('INSERT OR REPLACE INTO agent_memory_processed VALUES(?,?)',
+            # A source the user forgot while the batch ran stays forgotten.
+            memory.db.executemany("INSERT INTO agent_memory_processed VALUES(?,?) ON CONFLICT(source_id) DO UPDATE"
+                                  " SET version=excluded.version WHERE version!='forgotten'",
                 [(r['source_id'], 'quarantined:'+r['version']) for r in sources])
             ids = [r['_history_id'] for r in sources if '_history_id' in r]
             if ids: memory.db.execute("INSERT OR REPLACE INTO memory_settings VALUES('agent_memory_history_cursor',?)", (str(max(ids)),))
@@ -592,7 +598,7 @@ class MemoryPipeline:
                 if reason is None and item['kind'] == 'name':
                     if item['scope'] != 'shared':
                         reason = 'name_not_shared'
-                    elif not any(asserted_user_quote(src,quote,quote) and names_self(quote, item['text'].strip()) for src,quote in supports):
+                    elif not any(asserted_user_quote(src,quote,quote) and names_self(quote, item['text'].strip(), src['user']) for src,quote in supports):
                         reason = 'name_not_from_user'
             if reason:
                 rejected.append({'proposal':item,'reason':reason}); continue
