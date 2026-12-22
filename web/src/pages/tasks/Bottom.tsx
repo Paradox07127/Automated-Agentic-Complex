@@ -59,6 +59,8 @@ export interface BottomBarProps {
   onDelete: () => void;
   /** The note a rejected version goes back with is open in the detail. */
   reject: boolean;
+  /** The confirmed stop of the selected task is on its way. */
+  stopping: boolean;
   onReject: () => void;
 }
 
@@ -140,7 +142,7 @@ export function BottomBar(p: BottomBarProps) {
         live && (
           <Fragment key="stop">
             <InfoTip label={t('bottom.stopTip')}>{t('bottom.stopTipBody')}</InfoTip>
-            <Btn variant="secondary" size="lg" tail="close" onClick={() => act({ kind: 'stop' })}>
+            <Btn variant="secondary" size="lg" tail="close" loading={p.stopping} onClick={() => act({ kind: 'stop' })}>
               {t('bottom.stop')}
             </Btn>
           </Fragment>

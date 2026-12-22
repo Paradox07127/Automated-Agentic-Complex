@@ -1,8 +1,8 @@
 // 任务页（游戏任务面板）：页签 进行中 / 定时 / 已完成，左列表右详情，底栏放对选中项的操作；地址里是 tab=、sel=、create=。
 // 新任务在对话里交代；派发任务与定时任务开着时，底栏的新建、⌘N、create= 也打开新建任务和定时任务的编辑器。只开智能体会话时没有定时和新建。
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { useBlocker, useNavigate, useRouterState } from '@tanstack/react-router';
 import { getBridge } from '../../bridge';
 import { resumeOf, StopConfirm } from '../../features/task';
 import { useDemo } from '../../shell/demo';
@@ -16,7 +16,7 @@ import { useToast } from '../../shell/toast';
 import { Btn, Dialog, Empty, isTyping, overlayOpen, SearchField, Skel, Tabs } from '../../ui';
 import { PowerState } from '../../ui/game';
 import { TasksLoadError } from '../../data/tasksBase';
-import type { Approval, Question } from '../../domain';
+import type { Approval, Question, Task } from '../../domain';
 import { route as chatRoute } from '../chat/route';
 import { useCharacters } from '../chat/useChatData';
 import { failMessage } from './actions';
@@ -89,10 +89,13 @@ export function TasksPage() {
   const [limit, setLimit] = useState(PAGE);
   const [busy, setBusy] = useState(false);
   const [del, setDel] = useState<string | null>(null);
+  const [stopping, setStopping] = useState<readonly Task['id'][]>([]);
 
   const chars = useCharacters();
   const who = (chars.data?.shown && chars.data.names[chars.data.shown]) || t('common:nav.operator');
-  const desk = useTaskDesk(state, demo, params.sel, (id) => {
+  // The task in the detail, known only after the desk's rows are read; the feed asks for it per event.
+  const shown = useRef<string | null>(null);
+  const desk = useTaskDesk(state, demo, () => shown.current, (id) => {
     setNote(false);
     setReject(false);
     put({ sel: id ?? undefined });
@@ -105,6 +108,7 @@ export function TasksPage() {
   const now = desk.now;
 
   const ended = useMemo(() => (view ? endedTasks(view) : []), [view]);
+  const hits = useMemo(() => ended.filter((t) => matches(t, q.trim())), [ended, q]);
   const scheds = agentOn ? (sched.data ?? []) : [];
   // A bare `sel` picks the tab it belongs to.
   const tab: TasksTab = (params.tab === 'sched' && !agentOn ? undefined : params.tab) ?? (params.sel && scheds.some((s) => s.schedule_id === params.sel) ? 'sched' : params.sel && ended.some((t) => t.id === params.sel) ? 'done' : 'run');
@@ -113,14 +117,15 @@ export function TasksPage() {
     if (tab === 'sched') return schedGroups(scheds, now);
     if (!view) return [];
     if (tab === 'run') return runList;
-    return doneGroups(ended.filter((t) => matches(t, q.trim())).slice(0, limit), view, now);
-  }, [tab, scheds, view, runList, ended, q, limit, now]);
+    return doneGroups(hits.slice(0, limit), view, now);
+  }, [tab, scheds, view, runList, hits, limit, now]);
   const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
   // A `sel` naming an open item or an external session picks the row that holds it.
   const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
   // An explicit `sel` that is not in the tab selects nothing; the detail says so. 已完成 knows it past the search and the page shown.
   const sel = params.sel ? (keyed ?? (ids.includes(params.sel) || (tab === 'done' && ended.some((t) => t.id === params.sel)) ? params.sel : null)) : (ids[0] ?? null);
   const task = tab !== 'sched' && sel ? (view?.tasks.find((t) => t.id === sel) ?? null) : null;
+  shown.current = task?.id ?? null;
   const item = tab === 'run' && sel && !task ? (view?.pending.find((p): p is Approval | Question => p.id === sel && p.kind !== 'review') ?? null) : null;
   const openTurn = dev ? (turn: string) => go({ page: 'diag', tab: 'turns', turn }) : undefined;
   const schedule = tab === 'sched' && sel ? (scheds.find((s) => s.schedule_id === sel) ?? null) : null;
@@ -183,17 +188,22 @@ export function TasksPage() {
   const submit = async () => {
     if (!draft || problem || busy) return;
     setBusy(true);
+    const sent = draft;
+    // A draft changed or opened while the request was on its way stays open, and the selection stays with it.
+    const untouched = () => latest.current.draft === sent || latest.current.draft === null;
     try {
       if (draft.when === 'now') {
         const r = await submitDraft(draft);
         push(t('page.dispatched', { label: r.label }));
-        close();
         void desk.reload();
-        put({ tab: 'run', sel: r.select });
+        if (untouched()) {
+          close();
+          put({ tab: 'run', sel: r.select });
+        }
       } else {
         const body = schedulePayload(draft);
         const id = body ? await writes.save(draft.scheduleId, body) : null;
-        if (id) {
+        if (id && untouched()) {
           close();
           put({ tab: 'sched', sel: id });
         }
@@ -249,6 +259,28 @@ export function TasksPage() {
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
   }, []);
+
+  // Going to another page over a changed draft asks the same leave question.
+  const blocked = useRef<((stay: boolean) => void) | null>(null);
+  const shouldBlockFn = useCallback(({ current, next }: { current: { pathname: string }; next: { pathname: string } }) => {
+    if (!latest.current.dirty || next.pathname === current.pathname) return false;
+    return new Promise<boolean>((resolve) => {
+      blocked.current = resolve;
+      setLeave(() => () => {
+        blocked.current = null;
+        setDraft(null);
+        setLeave(null);
+        resolve(false);
+      });
+    });
+  }, []);
+  // Off while nothing is changed: a blocker makes every navigation wait a tick.
+  useBlocker({ shouldBlockFn, enableBeforeUnload: false, disabled: !dirty });
+  const keep = () => {
+    blocked.current?.(true);
+    blocked.current = null;
+    setLeave(null);
+  };
 
   const pick = (id: string) => goTo({ tab, sel: id });
   const setTab = (t: string) => goTo({ tab: t as TasksTab, sel: undefined });
@@ -332,7 +364,7 @@ export function TasksPage() {
         />
       )}
       {empty && <Empty inline title={emptyText} />}
-      {tab === 'done' && !q.trim() && ended.length > limit && (
+      {tab === 'done' && hits.length > limit && (
         <span className={styles.more}>
           <Btn size="sm" variant="text" onClick={() => setLimit(limit + PAGE)}>
             {t('page.loadMore', { count: PAGE })}
@@ -431,6 +463,7 @@ export function TasksPage() {
         schedule={schedule}
         onNote={() => setNote(true)}
         reject={reject}
+        stopping={!!task && stopping.includes(task.id)}
         onReject={() => setReject(!reject)}
         onAgain={agentOn ? () => task && openNew(task.source === 'code' ? 'code' : 'role', task.source === 'code' ? '' : task.title) : undefined}
         onGoChat={(c) => go({ page: 'chat', conv: c })}
@@ -448,7 +481,8 @@ export function TasksPage() {
         onConfirm={() => {
           const stop = stopTasks.filter((t) => t.source !== 'ext').map((t) => t.id);
           desk.setStopIds(null);
-          void desk.actions?.stopNow(stop);
+          setStopping((s) => [...s, ...stop]);
+          void desk.actions?.stopNow(stop).finally(() => setStopping((s) => s.filter((id) => !stop.includes(id))));
         }}
       />
       <Dialog
@@ -459,7 +493,7 @@ export function TasksPage() {
         footer={
           <>
             <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setDel(null)}>{t('common:actions.cancel')}</Btn>
-            <Btn variant="danger" tail="del" onClick={() => { if (delSched) void writes.remove(delSched); setDel(null); }}>{t('common:actions.delete')}</Btn>
+            <Btn variant="danger" tail="del" onClick={() => { if (delSched) void writes.remove(delSched); if (del === sel) put({ tab: 'sched', sel: undefined }); setDel(null); }}>{t('common:actions.delete')}</Btn>
           </>
         }
       >
@@ -468,10 +502,10 @@ export function TasksPage() {
       <Dialog
         open={leave != null}
         title={t('page.leave.title')}
-        onClose={() => setLeave(null)}
+        onClose={keep}
         footer={
           <>
-            <Btn variant="secondary" tail="close" kbd="esc" onClick={() => setLeave(null)}>{t('page.leave.keep')}</Btn>
+            <Btn variant="secondary" tail="close" kbd="esc" onClick={keep}>{t('page.leave.keep')}</Btn>
             <Btn variant="primary" onClick={() => leave?.()}>{t('page.leave.discard')}</Btn>
           </>
         }

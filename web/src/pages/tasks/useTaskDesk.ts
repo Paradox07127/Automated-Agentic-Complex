@@ -16,8 +16,8 @@ import { useKernelName, useTasksFeed, useTasksList, type TaskExtras } from './us
 const EMPTY_LIST: TasksList = { tasks: [], deliveries: [], sessions: [], goals: [], activeRuns: {}, roleMissing: false };
 const NO_PENDING: PendingBase = { approvals: [], questions: [] };
 
-/** `selected` is the task the page shows; its run's live events refresh its steps. `select` moves the page's selection. */
-export function useTaskDesk(state: DemoState | null, demo: string | null, selected: string | null, select: (id: string | null) => void) {
+/** `selected` reads the task the page shows; its run's live events refresh its steps. `select` moves the page's selection. */
+export function useTaskDesk(state: DemoState | null, demo: string | null, selected: () => string | null, select: (id: string | null) => void) {
   const loading = state === 'loading';
   const roleFail = state === 'error';
   const live = !loading && state !== 'empty';
@@ -91,11 +91,14 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
       })
     : null;
 
-  const openT = view?.tasks.find((t) => t.id === selected) ?? null;
-  selectedRun.current = (runId) =>
-    openT != null &&
-    (view?.activeRuns[openT.id]?.run_id === runId ||
-      queryClient.getQueriesData<TaskExtras>({ queryKey: ['task-extras', openT.id] }).some(([, x]) => !!x && (x.steps.some((s) => s.run_id === runId) || x.runs.some((r) => r.run_id === runId))));
+  selectedRun.current = (runId) => {
+    const id = selected();
+    return (
+      id != null &&
+      (view?.activeRuns[id]?.run_id === runId ||
+        queryClient.getQueriesData<TaskExtras>({ queryKey: ['task-extras', id] }).some(([, x]) => !!x && (x.steps.some((s) => s.run_id === runId) || x.runs.some((r) => r.run_id === runId))))
+    );
+  };
 
   return {
     now,

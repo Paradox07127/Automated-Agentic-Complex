@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seg } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -49,10 +50,13 @@ afterEach(() => {
   pluginsReset();
 });
 
-/** The whole tasks page at `/tasks?still=1<search>`, its feeds quiet; the bottom bar renders in place. */
-function mountPage(bridge: ReturnType<typeof createFakeBridge>, search: string) {
+/** The whole tasks page at `/tasks?still=1<search>`, its feeds quiet unless `feed` takes the subscriptions; the bottom bar renders in place. */
+function mountPage(bridge: ReturnType<typeof createFakeBridge>, search: string, feed: (on: (e: StreamEvent) => void) => void = () => {}) {
   resetSchedules();
-  vi.spyOn(bridge.feed, 'subscribe').mockImplementation(() => () => {});
+  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on) => {
+    feed(on);
+    return () => {};
+  });
   vi.spyOn(bridge.diag, 'subscribe').mockImplementation(() => () => {});
   const root = createRootRoute({
     component: () => (
@@ -132,6 +136,24 @@ describe('tasks: stop goes to the route of the task source', () => {
     ]);
     expect(d.reload).toHaveBeenCalled();
     expect(String(d.push.mock.calls[0]?.[0])).toContain('已停止');
+  });
+});
+
+describe('tasks: stop on the page', () => {
+  it('a confirmed stop holds 停止任务 busy until agentd answers', async () => {
+    pluginsOn('personal_agent', 'coding_sessions');
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    let land: ((r: AgentdResponse<unknown>) => void) | null = null;
+    const { bridge } = install((m, p) => (m === 'POST' && p.endsWith('/interrupt') ? (new Promise((r) => (land = r)) as never) : null));
+    mountPage(bridge, `&sel=${encodeURIComponent(T2)}`);
+    const bar = await screen.findByRole('group', { name: '任务操作' });
+    fireEvent.click(await within(bar).findByRole('button', { name: '停止任务' }));
+    const ask = await screen.findByRole('dialog');
+    fireEvent.click(within(ask).getAllByRole('button').at(-1)!);
+    await waitFor(() => expect(land).not.toBeNull());
+    expect(within(bar).getByRole('button', { name: '停止任务' }).getAttribute('aria-busy')).toBe('true');
+    await act(async () => land!({ status: 200, body: {} }));
+    await waitFor(() => expect(within(screen.getByRole('group', { name: '任务操作' })).queryByRole('button', { name: '停止任务', busy: true })).toBeNull());
   });
 });
 
@@ -395,6 +417,28 @@ describe('tasks: feed reads only what changed', () => {
     act(() => reset());
     expect(result.current.plans).toEqual({});
   });
+
+  it('opened without sel, an item of the run of the task selected by default reads its steps again', async () => {
+    pluginsOn('personal_agent');
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const ons: ((e: StreamEvent) => void)[] = [];
+    const { bridge, calls } = install();
+    mountPage(bridge, '', (on) => ons.push(on));
+    const row = await waitFor(() => {
+      const r = document.querySelector('[data-row][aria-pressed="true"]')?.getAttribute('data-row');
+      expect(r).toBeTruthy();
+      return r!;
+    });
+    const steps = () => calls.filter((c) => c.path.startsWith(`/agent/tasks/${seg(row)}/steps`)).length;
+    await waitFor(() => expect(steps()).toBe(1));
+    const run = await waitFor(() => {
+      const r = calls.find((c) => /^\/agent\/runs\/[^/?]+\/items$/.test(c.path))?.path.split('/')[3];
+      expect(r).toBeTruthy();
+      return decodeURIComponent(r!);
+    });
+    act(() => ons.forEach((on) => on({ event: 'agent_item', id: 'i1', data: JSON.stringify({ run_id: run, kind: 'assistant_text' }) })));
+    await waitFor(() => expect(steps()).toBe(2), { timeout: 2000 });
+  });
 });
 
 describe('tasks: the list past its first page', () => {
@@ -462,7 +506,7 @@ describe('tasks: the list past its first page', () => {
     });
     const client = createQueryClient();
     const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const desk = renderHook(() => useTaskDesk(null, null, null, () => {}), { wrapper });
+    const desk = renderHook(() => useTaskDesk(null, null, () => null, () => {}), { wrapper });
     const titles = () => desk.result.current.view?.tasks.map((t) => t.title) ?? [];
     await waitFor(() => expect(titles()).toContain('旧任务 150'));
     title = '周报（新）';
@@ -586,6 +630,22 @@ describe('tasks: 看那次任务 opens that job where it is', () => {
     expect(await screen.findByRole('heading', { name: '旧任务 25' })).toBeTruthy();
     expect(screen.queryByText('未在当前列表中找到该项')).toBeNull();
   });
+
+  it('a search with more hits than the page shows offers 加载更多, which lists the rest', async () => {
+    const t6 = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T6)!;
+    const old = Array.from({ length: 25 }, (_, i) => {
+      const hex = (i + 1).toString(16).padStart(32, '0');
+      return { ...t6, canonical_task_id: `job:${hex}`, job_id: hex, run_id: null, run_count: 0, title: `旧任务 ${i + 1}`, created_at: t6.created_at - 3600 * (i + 1), updated_at: t6.updated_at - 3600 * (i + 1) };
+    });
+    const { bridge } = install((m, p) => (m === 'GET' && p.startsWith('/agent/tasks?') ? { status: 200, body: { tasks: [...WIRE_TASK_ROWS, ...old], next_cursor: null } } : null));
+    mountPage(bridge, '&tab=done');
+    const list = await screen.findByRole('region', { name: '任务列表' });
+    await within(list).findByText('旧任务 1');
+    fireEvent.change(screen.getByLabelText('搜索历史任务'), { target: { value: '旧任务' } });
+    await waitFor(() => expect(within(list).queryByText('旧任务 21')).toBeNull());
+    fireEvent.click(within(list).getByRole('button', { name: /加载更多/ }));
+    expect(await within(list).findByText('旧任务 25')).toBeTruthy();
+  });
 });
 
 describe('tasks: a pending read that half failed', () => {
@@ -612,7 +672,7 @@ describe('tasks: a receipt reply against a newer delivery', () => {
     );
     const client = createQueryClient();
     const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-    const desk = renderHook(() => useTaskDesk(null, null, null, () => {}), { wrapper });
+    const desk = renderHook(() => useTaskDesk(null, null, () => null, () => {}), { wrapper });
     await waitFor(() => expect(desk.result.current.view?.deliveries.find((d) => d.id === DLV_T1_V2)?.viewed_at).toBeNull());
     act(() => desk.result.current.receipt(DLV_T1_V2, 'viewed'));
     await waitFor(() => expect(writes(calls).map((c) => c.path)).toEqual([`/agent/deliveries/${DLV_T1_V2}/viewed`]));

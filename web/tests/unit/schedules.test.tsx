@@ -138,6 +138,8 @@ describe('tasks page 定时 tab', () => {
     });
     await waitFor(() => expect(sent(spy, 'DELETE', '/schedules/schedule-1')).toHaveLength(1));
     await waitFor(() => expect(within(screen.getByRole('region', { name: '任务列表' })).queryByText('日报')).toBeNull());
+    expect(screen.queryByText('未在当前列表中找到该项')).toBeNull();
+    expect(document.querySelector('[data-row][aria-pressed="true"]')).not.toBeNull();
     bottom.remove();
   });
 
