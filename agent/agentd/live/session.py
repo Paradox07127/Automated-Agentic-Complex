@@ -23,6 +23,7 @@ from live.turn import Turn, message
 from live.provider import CLOUD, Config, Ended, Interrupted, ProviderError, Say, Transcript, open_session
 from live.reactor import Reactor
 from live.router import BUDGET
+from live.steps import form_route
 
 LOG = logging.getLogger(__name__)
 PLUGIN = "screen_live"
@@ -1235,6 +1236,8 @@ class LiveSessions:
                         self._notice(live, error.code)
                 if lost is not None:
                     self._dequeue(live)
+                    if not live.turn and not live.waiting:
+                        self._release_view(live, "connection_lost")
                 self._announce()
                 if live.waiting or live.turn:
                     journal = live.waiting or live.turn.journal
@@ -1356,9 +1359,10 @@ class LiveSessions:
 
     def _take_up(self, live, turn):
         """Under _lock, on the new connection: an act the model was carrying out is asked again with what was dispatched
-        of it, on the same view; a question is asked again; anything else was interrupted."""
+        of it, on the same view; a question is asked again; anything else was interrupted. A form is not: with receipts
+        the model would get its private value and window picture."""
         try:
-            if turn.mode == "act" and turn.asked and live.last:
+            if turn.mode == "act" and turn.asked and live.last and not form_route(turn.goal):
                 self._request(live, turn.goal, "auto", decided=("act", True, "local", None, turn.granted, False, turn.many),
                               carry=turn)
             elif turn.mode in ("ask", "guide") and turn.goal:

@@ -689,9 +689,9 @@ class ReconnectTest(unittest.TestCase):
         self.addCleanup(mock.stop)
         return opened
 
-    def acting(self, s):
-        self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=self.GOAL), None)[0], 200)
-        self.assertTrue(support.wait_for(lambda: s.provider.texts == [self.GOAL]))
+    def acting(self, s, goal=GOAL):
+        self.assertEqual(s.live.input(dict(phase="text", session_id=s.session, mode="auto", text=goal), None)[0], 200)
+        self.assertTrue(support.wait_for(lambda: s.provider.texts == [goal]))
         return s.live._live.turn
 
     @staticmethod
@@ -756,11 +756,15 @@ class ReconnectTest(unittest.TestCase):
                 self.assertEqual(opened[0].texts, [])
                 self.assertTrue(opened[0].closed.is_set())
 
-    def reconnected_after(self, s, texts, asked=True):
-        """The new connection and the notices since the loss, once texts typed while it reconnects were replayed."""
+    def reconnected_after(self, s, texts, asked=True, goal=GOAL, capture=False):
+        """The new connection and the notices since the loss, once texts typed while it reconnects were replayed;
+        capture: the cut turn holds a host capture at the loss."""
         gate = threading.Event()
         opened = self.connections(s, gate)
-        self.acting(s).asked = asked
+        self.acting(s, goal).asked = asked
+        if capture:
+            with s.live._lock:
+                s.live._acquire_view(s.live._live)
         s.provider.emit(Ended("connection_lost"), wait=False)
         self.assertTrue(support.wait_for(lambda: s.live.state()["phase"] == "reconnecting"))
         since = len(s.events)
@@ -783,6 +787,17 @@ class ReconnectTest(unittest.TestCase):
         fresh, notices = self.reconnected_after(s, ["停下"], asked=False)
         self.assertEqual((s.live.state()["on"], s.live.state()["ended"], notices), (True, None, ["interrupted"]))
         self.assertIsNone(s.live._live.turn)
+
+    def test_a_cut_form_fill_or_unasked_act_is_not_sent_again_and_its_capture_ends(self):
+        # A form's private value and window picture leave the device only on its own form request.
+        form = 'Fill Item with "BLUE", then click Review. Check the page shows "Ready".'
+        for goal, asked in ((form, True), (self.GOAL, False)):
+            with self.subTest(goal=goal):
+                s = self.stream()
+                fresh, notices = self.reconnected_after(s, [], asked=asked, goal=goal, capture=True)
+                self.assertFalse(support.wait_for(lambda: fresh.texts, timeout=.5))
+                self.assertEqual((notices, s.live._live.turn), (["interrupted"], None))
+                self.assertNotIn("capture_id", s.live.state())
 
 
 if __name__ == "__main__":
