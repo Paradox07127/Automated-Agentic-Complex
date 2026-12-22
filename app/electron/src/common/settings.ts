@@ -502,12 +502,13 @@ interface SavePlan {
 }
 
 /** Merges `changes` into the current values of `saved`. A broken stored hot key stays the old value, so saving the default
- *  writes over it. */
+ *  writes over it; a refused one is its name when it is cleared, so the clear is written. */
 export function planSave(saved: Record<string, SettingValue>, login: boolean | null, changes: Record<string, SettingValue>,
   platform: ShellPlatform, refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): SavePlan {
   const state = current(saved, login, platform, refused, packed);
   const old = { ...state.values };
   for (const row of ROWS) if (state.broken[row.id] !== undefined) old[row.item.key] = saved[row.item.key]!;
+  for (const row of ROWS) if (state.unregistered[row.id] !== undefined && changes[row.item.key] === '') old[row.item.key] = state.unregistered[row.id]!;
   const next = { ...old, ...changes };
   // A tier writes its rows; one of them changed alone makes 画质总档 自定义.
   const tier = qualityPreset(changes.render_quality);
