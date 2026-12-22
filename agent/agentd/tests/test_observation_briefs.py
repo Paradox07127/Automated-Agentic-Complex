@@ -74,8 +74,14 @@ class BriefTests(unittest.TestCase):
 
     def test_empty_day_costs_no_model_call(self):
         self.ready()
-        self.assertEqual(self.generate()['state'],'empty')
+        result = self.generate()
+        self.assertEqual(result['state'],'empty')
         self.assertFalse(self.sessions)
+        # The page learns of the empty day from its attempt, not from a report, when the feed says it is settled.
+        self.assertEqual(self.service.list(),[])
+        self.assertEqual([(a['id'],a['state'],a['date']) for a in self.service.attempts()],[(result['id'],'empty','2026-10-30')])
+        self.assertIn({'id':result['id'],'period':'daily','date':'2026-10-30','state':'empty'},
+                      [{k:v for k,v in i['data'].items() if k!='seq'} for i in self.server.feed.since(0) if i['event']=='observation_brief'])
 
     def test_consent_change_or_configuration_change_in_flight_discards_result(self):
         for change in ('consent','configuration'):

@@ -417,6 +417,39 @@ class ObservationTests(unittest.TestCase):
             self.assertIsNone(self.o.ingest_hook(event,body,typed_generation=attention.typed_generation))
         finally: attention.db.close();self.server.attention=None
 
+    def test_a_coding_session_source_is_listed_with_a_readable_summary(self):
+        self.ready();attention=self.server.attention=AttentionStore(self.root/'attention.sqlite',Blacklist(deny_blacklist(self.root/'blacklist.json')))
+        try:
+            hooks=[({'session_id':'readable','tool_name':'exec_command','tool_input':{'command':'cargo build'},'tool_output':'ok'},'PostToolUse','cargo build'),
+                   ({'session_id':'readable','prompt':'修一下渲染'},'UserPromptSubmit','修一下渲染')]
+            expected={}
+            for body,kind,summary in hooks:
+                ident=self.o.ingest_hook(normalize_codex({**body,'hook_event_name':kind}),body,origin='human',typed_generation=attention.typed_generation)
+                self.assertIsNotNone(ident);expected[ident]=summary
+            items=self.o.search(kind='raw')['items']
+            self.assertEqual({item['id']:item['metadata'].get('summary') for item in items},expected)
+            self.assertTrue(all(item['excerpt'].startswith('{') for item in items))  # the stored content itself is unchanged
+        finally: attention.db.close();self.server.attention=None
+
+    def test_sharing_one_more_kind_keeps_what_is_stored_readable_and_a_revocation_takes_its_kind(self):
+        self.ready();config=self.root/'privacy.json';self.server.privacy_config=config
+        config.write_text(dump({'share_window_text':True,'share_screenshots':False}), encoding='utf-8')
+        self.server.sync_privacy()
+        ident=self.source();self.reply=self.finding(ident)
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        self.assertTrue(self.o.events())
+        config.write_text(dump({'share_window_text':True,'share_screenshots':True}), encoding='utf-8')
+        self.server.sync_privacy()
+        self.assertTrue(self.server.consent.snapshot()[0]['screenshots'])
+        self.assertIsNotNone(self.o.get(ident))
+        self.assertTrue(self.o.events())
+        self.assertEqual([item['id'] for item in self.o.search(kind='raw')['items']],[ident])
+        config.write_text(dump({'share_window_text':False,'share_screenshots':True}), encoding='utf-8')
+        self.server.sync_privacy()
+        self.assertIsNone(self.o.get(ident))
+        for table in ('observation_frames','observation_work_events'):
+            self.assertEqual(self.db.execute('SELECT count(*) FROM '+table).fetchone()[0],0,table)
+
     def test_character_switch_during_packet_build_never_egresses_mixed_roles(self):
         self.ready();self.source();build=self.o._evidence
         def racing_build():

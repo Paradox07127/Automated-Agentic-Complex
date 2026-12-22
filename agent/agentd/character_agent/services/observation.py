@@ -20,6 +20,7 @@ import uuid
 
 from infra.store import compact, path_of
 from observation.capture import image_size
+from character_agent.services.worklog_digest import _content as hook_content, _line as hook_line
 from observation.privacy import delete_stored, delete_stored_since, same_scope, scope_signature
 from infra.canonical_json import digest, dump
 from infra.loop_failures import LoopFailures
@@ -777,8 +778,12 @@ class ObservationService:
                 if row is None:
                     continue
                 index = max(0, row['text'].lower().find(query.lower())-200) if query else 0
+                metadata = {k: v for k, v in row['metadata'].items() if k not in ('nodes', 'text_blocks')}
+                # A coding session's content is stored as JSON; the page lists it by this line.
+                if metadata.get('kind') == 'live_hook' and (line := hook_line(metadata.get('role'), metadata.get('subrole'), hook_content(row))):
+                    metadata['summary'] = line[1]
                 results.append({'id': ident, 'revision': row['revision'], 'origin': row['origin'], 'at': at,
-                    'metadata': {k: v for k, v in row['metadata'].items() if k not in ('nodes', 'text_blocks')},
+                    'metadata': metadata,
                     'total_chars': len(row['text']), 'excerpt': row['text'][index:index+1200]})
                 if len(results) > limit:
                     break

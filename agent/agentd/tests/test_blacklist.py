@@ -71,8 +71,10 @@ class BlacklistTest(unittest.TestCase):
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
     def test_control_panel_is_always_excluded_even_when_the_file_lists_nothing(self):
+        # Every default was offered and the user removed them all.
+        offered = {field: DEFAULTS[field] for field in ("bundle_ids", "app_names", "domains")}
         self.path.write_text(json.dumps({"schema": 1, "bundle_ids": [], "app_names": [], "domains": [], "incognito": False,
-                                         "mode": "deny"}), encoding="utf-8")
+                                         "mode": "deny", "defaults_offered": offered}), encoding="utf-8")
         before = self.path.read_bytes()
         blacklist = Blacklist(self.path)
         bundle = "local.agenticcomplex.companion"
@@ -203,6 +205,38 @@ class BlacklistTest(unittest.TestCase):
                      lambda: bl.set_mode("deny"), bl.restore_defaults):
             with self.assertRaises(RuntimeError):
                 edit()
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "{not json")
+
+    def test_defaults_new_to_this_version_join_an_existing_file_and_removed_ones_stay_out(self):
+        fields = ("bundle_ids", "app_names", "domains")
+        offered = {field: list(DEFAULTS[field]) for field in fields}
+        old = {field: [v for v in DEFAULTS[field] if v not in ("dashlane.exe", "consent.exe", "Dashlane")]
+               for field in fields}
+        for name, stored, kept_out in (
+                # No record of what was offered: what the file lacks may be new or removed; it is hidden to be safe.
+                ("no record", {**self.deny, **old, "bundle_ids": old["bundle_ids"] + ["com.bank.app"]}, ()),
+                ("removed by the user", {**self.deny, **old, "defaults_offered": {**offered}},
+                 (("bundle_ids", "dashlane.exe"), ("bundle_ids", "consent.exe"), ("app_names", "Dashlane"))),
+                ("new in this version", {**self.deny, **old, "defaults_offered": old}, ())):
+            with self.subTest(name):
+                self.path.write_text(json.dumps(stored), encoding="utf-8")
+                bl = Blacklist(self.path)
+                data = json.loads(self.path.read_text(encoding="utf-8"))
+                for field in fields:
+                    expected = [v for v in DEFAULTS[field] if (field, v) not in kept_out]
+                    self.assertEqual(sorted(set(data[field]) & set(DEFAULTS[field])), sorted(expected), field)
+                    self.assertEqual(data["defaults_offered"][field], DEFAULTS[field])
+                self.assertEqual(bl.hides({"app": "Dashlane", "bundle_id": "dashlane.exe"}), not kept_out)
+                if name == "no record":
+                    self.assertIn("com.bank.app", data["bundle_ids"])
+                # A second start adds nothing back.
+                bl.remove("bundle_ids", "lastpass.exe")
+                Blacklist(self.path)
+                self.assertNotIn("lastpass.exe", json.loads(self.path.read_text(encoding="utf-8"))["bundle_ids"])
+
+    def test_an_unreadable_file_gets_no_new_defaults(self):
+        self.path.write_text("{not json", encoding="utf-8")
+        self.recording()
         self.assertEqual(self.path.read_text(encoding="utf-8"), "{not json")
 
 

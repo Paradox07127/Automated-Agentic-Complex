@@ -167,9 +167,12 @@ class ConsentPolicy:
             # The first read revokes nothing: startup_privacy covers what was turned off while agentd was stopped.
             before = permissions if self.permissions is None else self.permissions
             if permissions != self.permissions or level != self.level or not self.readable:
-                self.epoch += 1
-                self._revoke({k for k in before if before[k] and not permissions[k]}
-                             | ({"window_text"} if self.level == "window" and level != "window" else set()))
+                revoked = {k for k in before if before[k] and not permissions[k]} \
+                    | ({"window_text"} if self.level == "window" and level != "window" else set())
+                # Sharing more keeps the epoch, so what is stored stays readable; only a narrowing hides it.
+                if revoked or self.permissions is None or not self.readable:
+                    self.epoch += 1
+                self._revoke(revoked)
                 self.permissions = permissions
                 self.level = level
                 self.readable = True

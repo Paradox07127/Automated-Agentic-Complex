@@ -474,6 +474,7 @@ class ObservationBriefs:
             self.db.commit()
         if not validation_sources:
             self._settle(ident,'empty')
+            self.server.feed.publish('observation_brief',{'id':ident,'period':period,'date':date,'state':'empty'})
             return {'id':ident,'state':'empty','coverage':coverage}
         self.server.feed.publish('observation_brief',{'id':ident,'period':period,'date':date,'state':'running'})
         run = None

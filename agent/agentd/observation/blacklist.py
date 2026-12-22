@@ -72,6 +72,23 @@ class Blacklist:
         # One add() reads and rewrites the file at a time; a reload publishes its lists under it.
         self._lock = threading.RLock()
         self._load()
+        self._offer_new_defaults()
+
+    def _offer_new_defaults(self):
+        """Adds the DEFAULTS entries not yet in the file's defaults_offered, so one the user removed stays removed;
+        a file without that record gets every default it lacks."""
+        with self._lock:
+            if self._rules is HIDE_ALL:
+                return
+            offered = self.data.get("defaults_offered")
+            offered = offered if isinstance(offered, dict) else {}
+            fields = ("bundle_ids", "app_names", "domains")
+            if all(offered.get(field) == DEFAULTS[field] for field in fields):
+                return
+            new = {field: [v for v in DEFAULTS[field] if v not in (offered.get(field) or [])
+                           and v not in self.data.get(field, [])] for field in fields}
+            self._write({**self.data, **{field: self.data.get(field, []) + new[field] for field in fields},
+                         "defaults_offered": {field: DEFAULTS[field] for field in fields}})
 
     def _load(self):
         """The current lists, read again when the file changed; a caller judges a window by one result."""

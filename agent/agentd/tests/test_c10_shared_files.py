@@ -15,7 +15,7 @@ sys.path.insert(0, str(AGENTD))
 from daemon.main import parse_args  # noqa: E402
 from infra.secrets import MemorySecrets
 from voice.credential import TtsCredential  # noqa: E402
-from observation.blacklist import Blacklist  # noqa: E402
+from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from observation.privacy import saved_consent, saved_switch  # noqa: E402
 
 
@@ -26,7 +26,9 @@ class BlacklistMatchTest(unittest.TestCase):
             for case in json.loads(MATCHES.read_text(encoding="utf-8"))["cases"]:
                 with self.subTest(case["name"]):
                     path = Path(tmp) / "blacklist.json"
-                    path.write_text(json.dumps(case["rules"]), encoding="utf-8")
+                    # Every default already offered, so the case's own rules are all the file holds.
+                    offered = {field: DEFAULTS[field] for field in ("bundle_ids", "app_names", "domains")}
+                    path.write_text(json.dumps({**case["rules"], "defaults_offered": offered}), encoding="utf-8")
                     self.assertEqual(Blacklist(path).hides(case["window"]), case["hidden"])
 
 
