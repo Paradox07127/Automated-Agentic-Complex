@@ -1,7 +1,7 @@
 import { useTranslation } from 'react-i18next';
-import { formatMs, localMidnight, type Turn } from '../../domain';
+import { formatMs, type Turn } from '../../domain';
 import { pad2 } from '../../../../protocol/ui-bridge/time.mts';
-import { DAY, HOUR } from '../../domain/units';
+import { HOUR } from '../../domain/units';
 import { SecHead } from '../../ui';
 import { GameFrame, GameSeg } from '../../ui/game';
 import { median } from '../pipeline/model';
@@ -21,12 +21,17 @@ interface HourBucket {
 
 /** 24 hourly or 7 daily buckets ending at `end`. */
 export function bucketsOf(turns: readonly Turn[], range: '24h' | '7d', end: number): HourBucket[] {
-  const step = range === '7d' ? DAY : HOUR;
-  const last = range === '7d' ? localMidnight(end) : Math.floor(end / HOUR) * HOUR;
-  const len = range === '7d' ? 7 : 24;
+  const week = range === '7d';
+  const top = new Date(end);
+  if (week) top.setHours(0, 0, 0, 0);
+  else top.setMinutes(0, 0, 0);
+  // `k` buckets before the last one, by the local calendar: a day across a daylight-saving change is 23 or 25 hours.
+  const startOf = (k: number) => (week ? new Date(top.getFullYear(), top.getMonth(), top.getDate() - k).getTime() : top.getTime() - k * HOUR);
+  const len = week ? 7 : 24;
   return Array.from({ length: len }, (_, i) => {
-    const at = last - (len - 1 - i) * step;
-    const own = turns.filter((t) => t.started_at >= at && t.started_at < at + step);
+    const at = startOf(len - 1 - i);
+    const next = startOf(len - 2 - i);
+    const own = turns.filter((t) => t.started_at >= at && t.started_at < next);
     const first = own.reduce<Turn | null>((a, t) => (a && a.started_at <= t.started_at ? a : t), null);
     const ok = own.filter((t) => t.result === 'ok');
     return { at, n: own.length, ok: ok.length, fail: own.filter((t) => t.result === 'failed').length, p50: median(ok.map((t) => t.duration_ms).filter((d) => d > 0)), first: first?.turn_id ?? null };

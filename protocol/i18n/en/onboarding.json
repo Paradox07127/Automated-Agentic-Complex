@@ -23,7 +23,7 @@
     "textOnly": "text replies only",
     "pttReady": "Hold to Talk permissions ready",
     "pttOff": "Hold to Talk not set up yet",
-    "note": "You can change all of this in Settings at any time, or open this guide again from Settings › About › Run First-Time Setup Again.",
+    "note": "Skipping opens no main window; the app keeps running from its icon in the menu bar (on Windows, the lower right of the taskbar). Click the icon, then Open App. You can change all of this in Settings at any time, or open this guide again from Settings › About › Run First-Time Setup Again.",
     "continue": "Continue Setup"
   },
   "backend": {
