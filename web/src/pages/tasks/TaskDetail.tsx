@@ -21,7 +21,7 @@ import { dayText } from './schedules';
 import { SessionMenu } from './SessionMenu';
 import { Steps } from './Steps';
 import type { TaskDesk } from './useTaskDesk';
-import { useJobReason, useSessionLines, useTaskExtras } from './useTasksData';
+import { SHOWN_LINES, useJobReason, useSessionLines, useTaskExtras } from './useTasksData';
 import page from './Page.module.css';
 import paper from './Paper.module.css';
 import styles from './Detail.module.css';
@@ -209,7 +209,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
                 )
               }
             />
-            <pre className={styles.logs}>{lines.isError ? t('detail.linesFailed') : lines.data == null ? <><Spinner label={t('detail.linesLoading')} /> {t('detail.linesLoadingText')}</> : lines.data.length ? lines.data.slice(-6).map((l) => `› ${l}`).join('\n') : t('detail.noOutput')}</pre>
+            <pre className={styles.logs}>{lines.isError ? t('detail.linesFailed') : lines.data == null ? <><Spinner label={t('detail.linesLoading')} /> {t('detail.linesLoadingText')}</> : lines.data.length ? lines.data.slice(-SHOWN_LINES).map((l) => `› ${l}`).join('\n') : t('detail.noOutput')}</pre>
             {!session.archived && (
               <div className={styles.send}>
                 <Field label={t('detail.sendLabel')} placeholder={t('detail.sendPlaceholder')} value={msg} onChange={setMsg} />

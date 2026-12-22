@@ -6,7 +6,7 @@ import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { S_C07A } from '../../src/mock/fixtures/ids';
-import { useSessionLines, watchTasksFeed } from '../../src/pages/tasks/useTasksData';
+import { SHOWN_LINES, useSessionLines, watchTasksFeed } from '../../src/pages/tasks/useTasksData';
 
 afterEach(() => {
   cleanup();
@@ -71,6 +71,25 @@ describe('an own coding session’s lines are read on its session line feed even
     await act(async () => land());
     await waitFor(() => expect(result.current.data).toEqual(['读文件', '改完了']));
     expect(reads[1]).toContain('after=1');
+    client.clear();
+  });
+
+  it('keeps only the lines the detail shows, however many the session has written', async () => {
+    let onEvent: ((e: StreamEvent) => void) | null = null;
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    let seq = 0;
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async () => {
+      const lines = Array.from({ length: 10 }, () => ({ seq: (seq += 1), role: 'agent', text: `行 ${seq}`, ts: seq }));
+      return { status: 200, body: { lines, next: seq } } as never;
+    });
+    window.agenticComplex = { ...bridge, feed: { subscribe: (e: (x: StreamEvent) => void) => ((onEvent = e), () => {}) } } as never;
+    const client = createQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useSessionLines(S_C07A, 0), { wrapper });
+    await waitFor(() => expect(result.current.data).toHaveLength(SHOWN_LINES));
+    act(() => onEvent?.({ event: 'session', id: null, data: JSON.stringify({ kind: 'line', session_id: S_C07A, seq: 11 }) }));
+    await waitFor(() => expect(result.current.data?.at(-1)).toBe('行 20'));
+    expect(result.current.data).toEqual(['行 15', '行 16', '行 17', '行 18', '行 19', '行 20']);
     client.clear();
   });
 

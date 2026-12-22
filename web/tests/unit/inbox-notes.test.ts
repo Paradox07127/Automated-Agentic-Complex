@@ -1,5 +1,21 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { inline, readNote } from '../../src/pages/inbox/notes';
+import { dayText } from '../../src/pages/inbox/when';
+
+describe('dayText', () => {
+  it('writes dates with one formatter per language, not a new one per call', () => {
+    const perCall = vi.spyOn(Date.prototype, 'toLocaleDateString');
+    const made = vi.spyOn(Intl, 'DateTimeFormat');
+    try {
+      const days = [new Date(2026, 11, 20, 12), new Date(2026, 9, 28, 12), new Date(2025, 0, 2, 12)].map((d) => dayText(d.getTime()));
+      expect(days[0]).toMatch(/2026.12.20/);
+      expect(perCall).not.toHaveBeenCalled();
+      expect(made.mock.calls.length).toBeLessThanOrEqual(1);
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+});
 
 const BOTH = `**App 1.2** · Beta / 开发版
 

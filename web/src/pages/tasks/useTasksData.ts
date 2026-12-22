@@ -98,9 +98,11 @@ export interface TaskExtras {
   stepsFailed: boolean;
   /** `/steps` has a next page. */
   moreSteps: boolean;
+  /** Items of runs that had ended before they were read, which no later read changes. */
+  endedItems: Record<string, WireRunItem[]>;
 }
 
-const NONE: TaskExtras = { steps: [], tools: [], files: [], plan: null, runs: [], failure: null, stepsFailed: false, moreSteps: false };
+const NONE: TaskExtras = { steps: [], tools: [], files: [], plan: null, runs: [], failure: null, stepsFailed: false, moreSteps: false, endedItems: {} };
 
 
 function outcomeOf(w: WireRun): RunOutcome {
@@ -128,8 +130,8 @@ function planOf(items: readonly WireRunItem[]): Plan | null {
   return { revision: plans.length, steps: planSteps(last.steps as unknown[]), run_id: last.run_id, status: last.status, at: secToMs(last.updated_at) };
 }
 
-/** Steps (`pages` pages of them), the tool and plan items of every run in them, files and the runs' results. */
-export async function loadTaskExtras(task: Pick<Task, 'id'>, stepsFail: boolean, pages = 1): Promise<TaskExtras> {
+/** Steps (`pages` pages of them), the tool and plan items of every run in them, files and the runs' results; `prev`, the last read of the same pages, lends its `endedItems`. */
+export async function loadTaskExtras(task: Pick<Task, 'id'>, stepsFail: boolean, pages = 1, prev?: TaskExtras): Promise<TaskExtras> {
   if (!isAgentdTask(task.id)) return NONE;
   const id = seg(task.id);
   // `?fail=1` picks the mock's 404 demo; real agentd answers an unknown query with 400.
@@ -153,7 +155,15 @@ export async function loadTaskExtras(task: Pick<Task, 'id'>, stepsFail: boolean,
   const wireSteps = steps.status === 'fulfilled' ? steps.value.steps : [];
   const runIds = [...new Set(wireSteps.flatMap((s) => (s.run_id ? [s.run_id] : [])))];
   const readRuns = Promise.allSettled([runIds.length > 0 ? get<{ runs: WireRun[] }>(`/agent/runs?${runIds.map((r) => `run_id=${encodeURIComponent(r)}`).join('&')}`) : { runs: [] }]);
-  const items = await Promise.allSettled(runIds.map((r) => get<{ items: WireRunItem[] }>(`/agent/runs/${seg(r)}/items`)));
+  const kept = prev?.endedItems ?? {};
+  // store.redact_items blanks an ended run's items and marks it delivery_revoked: lent items count only while this read's run is not marked.
+  const unrevoked = readRuns.then(([x]) => new Set(x.status === 'fulfilled' ? x.value.runs.flatMap((w) => (w.delivery_revoked ? [] : [w.run_id])) : []));
+  const items = await Promise.allSettled(
+    runIds.map(async (r) => (kept[r] && (await unrevoked).has(r) ? { items: kept[r] } : get<{ items: WireRunItem[] }>(`/agent/runs/${seg(r)}/items`))),
+  );
+  // Ended when this read began, so these items are the run's last; a run that ends during a read may lack its final items.
+  const endedBefore = new Set(prev?.runs.flatMap((r) => (r.ended_at != null ? [r.run_id] : [])) ?? []);
+  const endedItems = Object.fromEntries(items.flatMap((x, k) => (x.status === 'fulfilled' && (kept[runIds[k]!] || endedBefore.has(runIds[k]!)) ? [[runIds[k]!, x.value.items]] : [])));
   const [runs] = await readRuns;
   const wireItems = items.flatMap((x) => (x.status === 'fulfilled' ? x.value.items : []));
   const taskRuns = runs.status === 'fulfilled' ? [...runs.value.runs].sort((a, b) => a.started_at - b.started_at) : [];
@@ -173,13 +183,16 @@ export async function loadTaskExtras(task: Pick<Task, 'id'>, stepsFail: boolean,
     failure: runFailure(taskRuns.at(-1)),
     stepsFailed: steps.status === 'rejected',
     moreSteps: steps.status === 'fulfilled' && steps.value.more,
+    endedItems,
   };
 }
 
 export function useTaskExtras(task: Pick<Task, 'id'> | null, stepsFail: boolean, retry: number, pages: number) {
+  const qc = useQueryClient();
+  const key = ['task-extras', task?.id ?? null, stepsFail, retry, pages];
   return useQuery({
-    queryKey: ['task-extras', task?.id ?? null, stepsFail, retry, pages],
-    queryFn: () => loadTaskExtras(task!, stepsFail, pages),
+    queryKey: key,
+    queryFn: () => loadTaskExtras(task!, stepsFail, pages, qc.getQueryData<TaskExtras>(key)),
     enabled: task != null,
     staleTime: Number.POSITIVE_INFINITY,
     placeholderData: (prev) => prev,
@@ -210,6 +223,9 @@ export function useKernelName() {
     enabled: chatRuns(usePlugins()),
   });
 }
+
+/** How many of a coding session's last lines the detail shows, and all the page keeps of them. */
+export const SHOWN_LINES = 6;
 
 interface SessionLines {
   lines: string[];
@@ -247,7 +263,7 @@ export function useSessionLines(sessionId: string | null, retry: number) {
       const after = had?.next ?? 0;
       const r = await get<{ lines: WireSessionLine[]; next: number }>(`/sessions/${seg(sessionId!)}/lines${after > 0 ? `?after=${after}` : ''}`);
       const lines = r.lines.map((l) => l.text);
-      return { lines: had ? [...had.lines, ...lines] : lines, next: r.next };
+      return { lines: [...(had?.lines ?? []), ...lines].slice(-SHOWN_LINES), next: r.next };
     },
     select: (d) => d.lines,
     enabled: sessionId != null,
@@ -290,16 +306,19 @@ const BASE_EVENTS: ReadonlySet<string> = new Set(['delivery', 'background_job', 
 /** agent_run phases (runtime.py _emit) that happen inside a running run and change no row. */
 const IN_RUN_PHASES: ReadonlySet<string> = new Set(['capabilities_checked', 'first_token', 'tool_started', 'tool_finished']);
 
+/** agent_run phases after which runtime.py announces nothing more of the run. */
+const END_PHASES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled', 'interrupted']);
+
 type FeedChange = 'base' | 'extras' | 'reminders';
 
 /** Subscribes to `/feed`: plans by run id, `base` when a row may change, `extras` when an item of a run of the selected task arrives, `reminders` when a reminder is set, re-armed or settled. */
-/** `onTools` gets each change to the tool per run (toolsAfter); a feed reset or gap empties it and calls `onPlansGone`, as plan events may have been missed. */
+/** `onTools` gets each change to the tool per run (toolsAfter); a feed reset or gap empties it and calls `onPlansGone()`, as plan events may have been missed; a run's end calls `onPlansGone(runId)`. */
 export function watchTasksFeed(
   onPlan: (runId: string, plan: Plan) => void,
   onChange: (what: FeedChange) => void,
   isSelectedRun: (runId: string) => boolean,
   onTools: (next: (tools: RunTools) => RunTools) => void,
-  onPlansGone: () => void,
+  onPlansGone: (runId?: string) => void,
 ): () => void {
   const phases = new Map<string, string>();
   return getBridge().feed.subscribe(
@@ -320,7 +339,11 @@ export function watchTasksFeed(
         const runId = typeof o?.run_id === 'string' ? o.run_id : null;
         const phase = typeof o?.phase === 'string' ? (IN_RUN_PHASES.has(o.phase) ? 'running' : o.phase) : null;
         if (runId == null || phase == null) onChange('base');
-        else if (phases.get(runId) !== phase) {
+        else if (END_PHASES.has(phase)) {
+          phases.delete(runId);
+          onPlansGone(runId);
+          onChange('base');
+        } else if (phases.get(runId) !== phase) {
           phases.set(runId, phase);
           onChange('base');
         }
@@ -358,6 +381,8 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
     const due = new Set<FeedChange>();
     const reading = new Set<FeedChange>();
     const dirty = new Set<FeedChange>();
+    // Runs that ended: their plans go once a row read that began after the end lands, so the row has left 进行中 by then.
+    const ended = new Set<string>();
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let since = 0;
@@ -367,7 +392,10 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
         return;
       }
       reading.add(w);
+      const gone = w === 'base' ? [...ended] : [];
+      for (const r of gone) ended.delete(r);
       void Promise.resolve(latest.current(w)).finally(() => {
+        if (live && gone.length > 0) setPlans((p) => (gone.some((r) => r in p) ? Object.fromEntries(Object.entries(p).filter(([r]) => !gone.includes(r))) : p));
         reading.delete(w);
         if (live && dirty.delete(w)) read(w);
       });
@@ -389,7 +417,10 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
       schedule,
       (runId) => selected.current(runId),
       setTools,
-      () => setPlans({}),
+      (runId) => {
+        if (runId === undefined) setPlans({});
+        else ended.add(runId);
+      },
     );
     return () => {
       live = false;

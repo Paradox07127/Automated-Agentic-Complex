@@ -48,6 +48,10 @@ export function useReceipts(deliveries: readonly Delivery[], onDelivery: (d: Del
     const known = latest.current.get(d.id);
     if (!known || d.revision >= known.revision) latest.current.set(d.id, d);
   }
+  // A delivery no longer listed (deleted) gets no receipt.
+  const listed = new Set<string>(deliveries.map((d) => d.id));
+  for (const id of latest.current.keys()) if (!listed.has(id)) latest.current.delete(id);
+  for (const set of [sent.current, retried.current]) for (const key of set) if (!listed.has(key.slice(0, key.lastIndexOf(':')))) set.delete(key);
   return useCallback((id: string, kind: ReceiptKind) => {
     const key = `${id}:${kind}`;
     if (sent.current.has(key)) return;
@@ -75,5 +79,8 @@ export function useReceipts(deliveries: readonly Delivery[], onDelivery: (d: Del
       }
     });
     chain.current.set(id, next);
+    void next.then(() => {
+      if (chain.current.get(id) === next) chain.current.delete(id);
+    });
   }, []);
 }

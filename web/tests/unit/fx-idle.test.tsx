@@ -3,6 +3,8 @@ import { useMemo, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gameClips, type GameClip } from '../../src/design/gameClips.generated';
 import { Sway } from '../../src/pages/home/watchMotion';
+import { Group } from '../../src/pages/tasks/List';
+import type { ListRow } from '../../src/pages/tasks/rows';
 import { delayClip, useGameClip } from '../../src/ui/fx/useGameClip';
 import { IndexCell } from '../../src/ui/game';
 
@@ -172,5 +174,23 @@ describe('useGameClip', () => {
     rerender(<IndexCell label="偏好" i={0} />);
     await settle();
     expect([...live]).toEqual(entry);
+  });
+});
+
+describe('task list rings', () => {
+  it("a tracked row's rings stop while the window is not in front and turn again when it is", async () => {
+    const focus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    const row: ListRow = { id: 'a', title: '周报', state: '进行中', sub: [], shape: 'trk', category: 'doing', src: 'role' };
+    render(<Group group={{ key: 'g', title: '进行中', rows: [row] }} start={0} selected={null} onSelect={() => {}} />);
+    await settle();
+    const loops = [...live].filter((a) => a.iterations === Infinity);
+    expect(loops.length).toBeGreaterThan(0);
+    expect(loops.every((a) => a.playState === 'running')).toBe(true);
+    focus.mockReturnValue(false);
+    act(() => void window.dispatchEvent(new Event('blur')));
+    expect(loops.every((a) => a.playState === 'paused')).toBe(true);
+    focus.mockReturnValue(true);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    expect(loops.every((a) => a.playState === 'running')).toBe(true);
   });
 });

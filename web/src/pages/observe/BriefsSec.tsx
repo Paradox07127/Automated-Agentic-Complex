@@ -169,7 +169,7 @@ export function BriefsSec({ no }: { no: string }) {
   const sensing = usePlugins().screen_awareness;
   // The report 立即生成 asked for, until its attempt has ended: `before` is the updated_at of the day's attempt listed before the click.
   const [asked, setAsked] = useState<{ id: string; before: number | undefined; at: number } | null>(null);
-  const b = useBriefs(asked != null);
+  const b = useBriefs(asked?.at ?? null);
   const [open, setOpen] = useState<string | null>(null);
   // A report agentd no longer lists closes its sheet.
   const shown = open != null && b.reports.some((r) => r.id === open) ? open : null;

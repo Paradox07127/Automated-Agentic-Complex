@@ -100,6 +100,25 @@ describe('memory › 待确认 inbox', () => {
     expect(p.onFix).not.toHaveBeenCalled();
   });
 
+  it('keeps no place or timer for a candidate once it is neither listed nor on its way out', async () => {
+    // The inbox's own bookkeeping maps hold numbers (places, timer handles) or functions under a candidate's id.
+    const kept = new Set<Map<unknown, unknown>>();
+    const set = Map.prototype.set;
+    vi.spyOn(Map.prototype, 'set').mockImplementation(function (this: Map<unknown, unknown>, k: unknown, v: unknown) {
+      if (k === 'a' && (typeof v === 'number' || typeof v === 'function')) kept.add(this);
+      return set.call(this, k, v);
+    });
+    const props: VotesProps = { asks: [A, B], now: NOW, still: true, interactive: true, onConfirm: vi.fn(() => Promise.resolve(true)), onFix: vi.fn(() => Promise.resolve(true)), onDeny: vi.fn(() => Promise.resolve(true)) };
+    const client = createQueryClient();
+    const { rerender } = render(<QueryClientProvider client={client}><Votes {...props} /><ToastHost /></QueryClientProvider>);
+    fireEvent.click(key('不记录'));
+    fireEvent.click(await screen.findByRole('button', { name: '撤销' }));
+    await waitFor(() => expect(isDisabled(askRow('a'))).toBe(false));
+    rerender(<QueryClientProvider client={client}><Votes {...props} asks={[B]} /><ToastHost /></QueryClientProvider>);
+    expect(kept.size).toBeGreaterThan(0);
+    expect([...kept].filter((m) => m.has('a'))).toEqual([]);
+  });
+
   it('the row on show stays on show when an undo puts an earlier row back', async () => {
     mount();
     fireEvent.click(key('不记录'));

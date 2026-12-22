@@ -14,6 +14,7 @@ import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3 } from '../../src/mock/fixtures/ids';
 import { Disc } from '../../src/pages/home/Disc';
 import { HomePage } from '../../src/pages/home/Page';
+import { readNote } from '../../src/pages/inbox/notes';
 import { RIGHT, rightBlock } from '../../src/pages/home/rightKeys';
 import { setDevMode } from '../../src/shell/devMode';
 import { setPlugins, type PluginState } from '../../src/shell/plugins';
@@ -22,6 +23,11 @@ import { pluginBlock } from '../../src/shell/switches';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { NewsBanner } from '../../src/ui/game';
 import { pluginsOn, pluginsReset } from './plugins';
+
+vi.mock('../../src/pages/inbox/notes', async (original) => {
+  const real = await original<typeof import('../../src/pages/inbox/notes')>();
+  return { ...real, readNote: vi.fn(real.readNote) };
+});
 
 // Every plug-in on, so each group shows all its rows.
 beforeEach(() => pluginsOn());
@@ -272,6 +278,17 @@ describe('home banner with no reminder or delivery', () => {
       client.setQueryData<ReleaseMailResponse>(RELEASE_MAIL_KEY, (old) => old && { ...old, read: [...old.releases.map((r) => `release:${r.tag}`), ...BUILTIN_NOTICES.map((n) => `notice:${n.id}`)] });
     });
     expect(await screen.findByRole('button', { name: '没有新消息' })).toHaveProperty('disabled', true);
+  });
+
+  it('reads the release note it names once, not again on each render of the page', async () => {
+    const client = await mountRead();
+    const reads = vi.mocked(readNote).mock.calls.length;
+    expect(reads).toBeGreaterThan(0);
+    act(() => {
+      client.setQueryData<ReleaseMailResponse>(RELEASE_MAIL_KEY, (old) => old && { ...old, read: [...old.read, `notice:${BUILTIN_NOTICES[0]!.id}`] });
+    });
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(vi.mocked(readNote).mock.calls.length).toBe(reads);
   });
 });
 

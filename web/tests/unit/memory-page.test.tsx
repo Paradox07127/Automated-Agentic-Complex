@@ -292,6 +292,30 @@ describe('memory › 档案', () => {
     expect(sent('PUT', '/memory/paused')).toEqual([]);
   });
 
+  it('a fact that leaves the list loses its 新 mark, so it does not have one when it is listed again', async () => {
+    let hide = false;
+    const request = vi.mocked(getBridge().agentd.request);
+    const inner = request.getMockImplementation()!;
+    request.mockImplementation((async (method: string, path: string, body?: unknown) => {
+      const res = (await inner(method as 'GET', path, body)) as { status: number; body: { facts?: { fact_id: string }[] } };
+      if (!hide || method !== 'GET' || path.split('?')[0] !== '/memory') return res;
+      return { ...res, body: { ...res.body, facts: res.body.facts?.filter((f) => f.fact_id !== v31Id('p2')) } };
+    }) as typeof request);
+    mount(`?still=1&sel=${v31Id('p1')}`);
+    const row = () => document.querySelector(`[data-fact="${v31Id('p2')}"]`);
+    await waitFor(() => expect(row()).not.toBeNull());
+    const memory = (action: string) => act(() => emit?.({ event: 'memory', id: action, data: JSON.stringify({ action, fact_id: v31Id('p2') }) }));
+    memory('added');
+    await waitFor(() => expect(within(row() as HTMLElement).queryByRole('img', { name: '新' })).not.toBeNull());
+    hide = true;
+    memory('deleted');
+    await waitFor(() => expect(row()).toBeNull());
+    hide = false;
+    memory('corrected');
+    await waitFor(() => expect(row()).not.toBeNull());
+    expect(within(row() as HTMLElement).queryByRole('img', { name: '新' })).toBeNull();
+  });
+
   it('a /feed memory change other than an add re-reads the run a quote came from', async () => {
     mount(`?still=1&sel=${v31Id('g2')}`);
     const detail = await screen.findByRole('complementary', { name: '记忆详情' });

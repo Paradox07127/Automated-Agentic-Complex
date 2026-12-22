@@ -1,5 +1,5 @@
 // Mission list pieces: list title, chapter groups and their task rows on the shared Row.
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import { Btn, Icon, Pill, pickTracks, Row as Cell, useCountdown, useGameClip } from '../../ui';
@@ -29,7 +29,18 @@ const TRACK = pickTracks(gameClips.missionTrackLoop, ['ring', 'ring2']);
 
 function Rings() {
   const ref = useRef<HTMLSpanElement>(null);
-  useGameClip(TRACK, ref, { autoplay: true });
+  const clip = useGameClip(TRACK, ref, { autoplay: true });
+  // They turn only while the window is in front.
+  useEffect(() => {
+    const sync = () => void (document.hasFocus() ? clip.play() : clip.pause());
+    sync();
+    window.addEventListener('focus', sync);
+    window.addEventListener('blur', sync);
+    return () => {
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('blur', sync);
+    };
+  }, [clip]);
   return (
     <span ref={ref} className={styles.rings} aria-hidden="true">
       <i data-g="ring" />

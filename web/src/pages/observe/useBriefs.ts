@@ -27,15 +27,22 @@ export type BriefStatus = Partial<Brief> & { id: string; state: string };
 
 const LIST = ['observe', 'briefs'] as const;
 
+export const POLL_MS = 5 * 60_000;
+
 const REASONS = ['brief_busy', 'brief_disabled', 'brief_period_incomplete', 'brief_period_expired', 'brief_not_found', 'observation_briefs_unavailable'] as const;
 
 export const briefError = (e: unknown): string =>
   e instanceof AgentdCallError && (REASONS as readonly string[]).includes(e.code) ? i18next.t(`observe:briefErrors.${e.code as (typeof REASONS)[number]}`) : errorText(e);
 
-/** `poll`: a report asked for is being written; agentd announces no report it found nothing to write from. */
-export function useBriefs(poll = false) {
+/** `pollSince`: when a report was asked for, read every 2 s for POLL_MS from then; agentd announces no report it found nothing to write from. */
+export function useBriefs(pollSince: number | null = null) {
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: LIST, queryFn: () => get<ObservationBriefsResponse>('/observation/briefs'), refetchOnWindowFocus: false, refetchInterval: poll ? 2000 : false });
+  const list = useQuery({
+    queryKey: LIST,
+    queryFn: () => get<ObservationBriefsResponse>('/observation/briefs'),
+    refetchOnWindowFocus: false,
+    refetchInterval: () => (pollSince != null && Date.now() - pollSince < POLL_MS ? 2000 : false),
+  });
   // observation_briefs.py publishes when a report is written, dismissed or deleted; 现在生成 answers before the model is done.
   useEffect(
     () =>

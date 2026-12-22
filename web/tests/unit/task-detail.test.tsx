@@ -303,4 +303,16 @@ describe('delivery receipts follow visibility', () => {
     expect(vi.mocked(sendReceipt).mock.calls.map(([d,k])=>[d.revision,k])).toEqual([[1,'presented'],[2,'viewed']]);
     await act(async()=>intersect(1)); expect(sendReceipt).toHaveBeenCalledTimes(2);
   });
+
+  it('forgets a delivery the list no longer holds: a late receipt for it sends nothing', async () => {
+    vi.mocked(sendReceipt).mockImplementation(async (d) => ({ ...d, revision: d.revision + 1, presented_at: 10 }));
+    const unseen = { ...delivery, presented_at: null, viewed_at: null };
+    const { result, rerender } = renderHook(({ list }) => useReceipts(list, () => {}, () => {}), { initialProps: { list: [unseen] } });
+    rerender({ list: [] });
+    await act(async () => {
+      result.current(unseen.id, 'presented');
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(sendReceipt).not.toHaveBeenCalled();
+  });
 });

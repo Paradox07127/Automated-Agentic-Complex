@@ -52,19 +52,24 @@ export function Votes({ asks, now, still, interactive, initialSel = null, onConf
   const [sel, setSel] = useState<string | null>(initialSel);
   // First-seen order, so a confirmed row keeps its place after the reread drops it from `asks`.
   const order = useRef(new Map<string, number>());
-  for (const a of asks) if (!order.current.has(a.id)) order.current.set(a.id, order.current.size);
+  const seen = useRef(0);
+  for (const a of asks) if (!order.current.has(a.id)) order.current.set(a.id, (seen.current += 1));
+  for (const id of order.current.keys()) if (!held.has(id) && !asks.some((a) => a.id === id)) order.current.delete(id);
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   const denies = useRef(new Map<string, () => void>());
   const field = useRef<HTMLTextAreaElement>(null);
 
-  const put = (id: string, h: Held | null) =>
+  const put = (id: string, h: Held | null) => {
+    // Every way out of a decision ends here, its timer run or cleared.
+    if (!h) timers.current.delete(id);
     setHeld((m) => {
       const n = new Map(m);
       if (h) n.set(id, h);
       else n.delete(id);
       return n;
     });
-  const later = (id: string, ms: number, run: () => void) => {
+  };
+  const later =(id: string, ms: number, run: () => void) => {
     clearTimeout(timers.current.get(id));
     if (still || ms === 0) return run();
     timers.current.set(id, setTimeout(run, ms));

@@ -21,8 +21,8 @@ import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { draftProblem, submitDraft } from '../../src/pages/tasks/create';
 import { newDraft, type EditDraft } from '../../src/pages/tasks/draft';
 import { deriveView, emptyLocal, pendingOf, type TasksView } from '../../src/pages/tasks/model';
-import { useTaskDesk } from '../../src/pages/tasks/useTaskDesk';
-import { loadTaskExtras, useTasksFeed, useTasksList } from '../../src/pages/tasks/useTasksData';
+import { REST_GAP_MS, useTaskDesk } from '../../src/pages/tasks/useTaskDesk';
+import { loadTaskExtras, useTasksFeed, useTasksList, watchTasksFeed } from '../../src/pages/tasks/useTasksData';
 import { ToastHost } from '../../src/shell/toast';
 import { actionDeps, mountDetailIn } from './taskDetailMount';
 
@@ -355,6 +355,39 @@ describe('tasks: reads', () => {
     expect(x.tools.map((t) => t.status)).toEqual(['failed']);
   });
 
+  it('extras: a run that had ended at the last read lends its items to the next read instead of being read again', async () => {
+    const { calls } = install();
+    const items = () => calls.filter((c) => c.path === '/agent/runs/run-0f11/items').length;
+    let x = await loadTaskExtras(pick(TASKS, T6), false);
+    x = await loadTaskExtras(pick(TASKS, T6), false, 1, x);
+    const tools = x.tools;
+    x = await loadTaskExtras(pick(TASKS, T6), false, 1, x);
+    x = await loadTaskExtras(pick(TASKS, T6), false, 1, x);
+    expect(items()).toBe(2);
+    expect(x.tools).toEqual(tools);
+  });
+
+  it('extras: an ended run whose items were taken back shows them blank on the next read', async () => {
+    let taken = false;
+    const { bridge } = install();
+    const prior = vi.mocked(bridge.agentd.request).getMockImplementation()!;
+    // store.redact_items blanks the run's items and marks the run delivery_revoked in one step.
+    vi.mocked(bridge.agentd.request).mockImplementation(async (m, p, b) => {
+      const res = (await prior(m, p, b)) as AgentdResponse<{ items?: Array<Record<string, unknown>>; runs?: Array<Record<string, unknown>> }>;
+      if (!taken || !res.body) return res as never;
+      if (res.body.items) return { ...res, body: { items: res.body.items.map((i) => ({ ...i, text: '', summary: null, steps: null })) } } as never;
+      if (res.body.runs) return { ...res, body: { runs: res.body.runs.map((r) => ({ ...r, delivery_revoked: 1 })) } } as never;
+      return res as never;
+    });
+    let x = await loadTaskExtras(pick(TASKS, T6), false);
+    x = await loadTaskExtras(pick(TASKS, T6), false, 1, x);
+    expect(x.plan).not.toBeNull();
+    taken = true;
+    x = await loadTaskExtras(pick(TASKS, T6), false, 1, x);
+    expect(x.plan).toBeNull();
+    expect(x.tools.every((t) => t.summary == null)).toBe(true);
+  });
+
   it('an external task reads nothing', async () => {
     const { calls } = install();
     const x = await loadTaskExtras(pick(TASKS, T5), false);
@@ -510,6 +543,47 @@ describe('tasks: feed reads only what changed', () => {
     expect(result.current.plans).toEqual({});
   });
 
+  it("a run's end drops its live plan once the row read after it lands", async () => {
+    vi.useFakeTimers();
+    try {
+      let emit: (e: StreamEvent) => void = () => {};
+      const { bridge } = install();
+      vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on) => {
+        emit = on;
+        return () => {};
+      });
+      const { result } = renderHook(() => useTasksFeed(() => Promise.resolve(), () => false));
+      const plan = (run: string) => ({ event: 'plan', id: run, data: JSON.stringify({ run_id: run, revision: 1, steps: [{ text: '读资料', status: 'in_progress' }] }) });
+      act(() => emit(plan('run-1')));
+      act(() => emit(plan('run-2')));
+      act(() => emit({ event: 'agent_run', id: 'e', data: JSON.stringify({ run_id: 'run-1', phase: 'completed' }) }));
+      expect(Object.keys(result.current.plans)).toEqual(['run-1', 'run-2']);
+      await act(() => vi.advanceTimersByTimeAsync(300));
+      expect(Object.keys(result.current.plans)).toEqual(['run-2']);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('an ended run is forgotten: its end names it to onPlansGone, and a later event of it counts as new', () => {
+    let emit: (e: StreamEvent) => void = () => {};
+    const { bridge } = install();
+    vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on) => {
+      emit = on;
+      return () => {};
+    });
+    const changes: string[] = [];
+    const gone = vi.fn();
+    const stop = watchTasksFeed(() => {}, (what) => changes.push(what), () => false, () => {}, gone);
+    const phase = (p: string) => emit({ event: 'agent_run', id: p, data: JSON.stringify({ run_id: 'run-1', phase: p }) });
+    phase('running');
+    phase('completed');
+    expect(gone).toHaveBeenCalledWith('run-1');
+    phase('completed');
+    expect(changes).toEqual(['base', 'base', 'base']);
+    stop();
+  });
+
   it('opened without sel, an item of the run of the task selected by default reads its steps again', async () => {
     pluginsOn('personal_agent');
     vi.spyOn(Date, 'now').mockReturnValue(NOW);
@@ -613,6 +687,74 @@ describe('tasks: the list past its first page', () => {
   // SessionMenu invalidates every ['tasks-page'] entry after a rename, so the first page and the rest are read at once.
   it('a receipt after all task list reads were invalidated keeps the revision it returned', () =>
     receiptAfter((_, client) => client.invalidateQueries({ queryKey: ['tasks-page'] })));
+
+  it('feed events read the pages past the first at most once per REST_GAP_MS, and what they held back at its end', async () => {
+    vi.useFakeTimers();
+    try {
+      const t6 = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T6)!;
+      const old = { ...t6, canonical_task_id: OLD, job_id: 'f'.repeat(32), run_id: null, run_count: 0, title: '旧任务 150' };
+      const { bridge, calls } = install((m, p) =>
+        m === 'GET' && p.startsWith('/agent/tasks?') ? { status: 200, body: p.includes('cursor=') ? { tasks: [old], next_cursor: null } : { tasks: WIRE_TASK_ROWS, next_cursor: 'c2' } } : null,
+      );
+      let emit: (e: StreamEvent) => void = () => {};
+      vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on) => {
+        emit = on;
+        return () => {};
+      });
+      const client = createQueryClient();
+      renderHook(() => useTaskDesk(null, null, () => null, () => {}), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+      const read = (later: boolean) => calls.filter((c) => c.path.startsWith('/agent/tasks?') && c.path.includes('cursor=') === later).length;
+      await act(() => vi.advanceTimersByTimeAsync(100));
+      expect([read(false), read(true)]).toEqual([1, 1]);
+      for (const id of ['1', '2', '3']) {
+        act(() => emit({ event: 'delivery', id, data: '{}' }));
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+      }
+      expect([read(false), read(true)]).toEqual([4, 1]);
+      await act(() => vi.advanceTimersByTimeAsync(REST_GAP_MS));
+      expect(read(true)).toBe(2);
+      client.clear();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a row a new task pushes from the first page to the second stays listed after the feed read', async () => {
+    vi.useFakeTimers();
+    try {
+      const last = WIRE_TASK_ROWS.at(-1)!;
+      const row = (id: string, title: string) => ({ ...last, canonical_task_id: id, job_id: id.slice(4), run_id: null, run_count: 0, title });
+      const old = row(OLD, '旧任务 150');
+      const fresh = row(`job:${'e'.repeat(32)}`, '新任务');
+      let added = false;
+      const { bridge } = install((m, p) => {
+        if (m !== 'GET' || !p.startsWith('/agent/tasks?')) return null;
+        const later = p.includes('cursor=');
+        const body = !added
+          ? later ? { tasks: [old], next_cursor: null } : { tasks: WIRE_TASK_ROWS, next_cursor: 'c2' }
+          : later ? { tasks: [last, old], next_cursor: null } : { tasks: [fresh, ...WIRE_TASK_ROWS.slice(0, -1)], next_cursor: 'c3' };
+        return { status: 200, body };
+      });
+      let emit: (e: StreamEvent) => void = () => {};
+      vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on) => {
+        emit = on;
+        return () => {};
+      });
+      const client = createQueryClient();
+      const { result } = renderHook(() => useTaskDesk(null, null, () => null, () => {}), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+      const ids = () => result.current.list.data?.wire.rows.map((r) => r.canonical_task_id) ?? [];
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(ids()).toContain(last.canonical_task_id);
+      added = true;
+      act(() => emit({ event: 'task', id: '1', data: '{}' }));
+      await act(() => vi.advanceTimersByTimeAsync(2000));
+      expect(ids()).toContain(fresh.canonical_task_id);
+      expect(ids()).toContain(last.canonical_task_id);
+      client.clear();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it('a later page that fails says the list is incomplete and offers to read it again', async () => {
     const { bridge } = install((m, p) =>

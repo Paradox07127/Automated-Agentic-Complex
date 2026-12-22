@@ -16,6 +16,7 @@ import { useKernelName, useTasksFeed, useTasksList, type TaskExtras } from './us
 
 const EMPTY_LIST: TasksList = { tasks: [], deliveries: [], sessions: [], goals: [], activeRuns: {}, roleMissing: false };
 const NO_PENDING: PendingBase = { approvals: [], questions: [] };
+export const REST_GAP_MS = 30_000;
 
 /** `selected` reads the task the page shows; its run's live events refresh its steps. `select` moves the page's selection. */
 export function useTaskDesk(state: DemoState | null, demo: string | null, selected: () => string | null, select: (id: string | null) => void) {
@@ -29,9 +30,32 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   const kernel = useKernelName();
   // The rest of the pages are read after the first, from the first's cursors.
   const { key } = list;
-  const reload = useCallback(() => {
+  const restTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(restTimer.current), []);
+  const readRest = useCallback(() => queryClient.refetchQueries({ queryKey: [...key, 'rest'], exact: true }), [queryClient, key]);
+  // A feed event reads every page past the first at most once per REST_GAP_MS; the wait's end reads the changes it held back.
+  // A first page with other cursors ends where the held pages do not begin: a row it pushed down is in neither, so they are read at once.
+  const feedRest = useCallback((moved: boolean) => {
+    if (moved) {
+      clearTimeout(restTimer.current);
+      restTimer.current = undefined;
+      return readRest();
+    }
+    if (restTimer.current !== undefined) return;
+    const wait = (queryClient.getQueryState([...key, 'rest'])?.dataUpdatedAt ?? 0) + REST_GAP_MS - Date.now();
+    if (wait <= 0) return readRest();
+    restTimer.current = setTimeout(() => {
+      restTimer.current = undefined;
+      void readRest();
+    }, wait);
+  }, [queryClient, key, readRest]);
+  const read = useCallback((later: (moved: boolean) => unknown) => {
+    const from = queryClient.getQueryData<TasksListPage>(key)?.next;
     return Promise.all([
-      queryClient.refetchQueries({ queryKey: key, exact: true }).then(() => queryClient.refetchQueries({ queryKey: [...key, 'rest'], exact: true })),
+      queryClient.refetchQueries({ queryKey: key, exact: true }).then(() => {
+        const to = queryClient.getQueryData<TasksListPage>(key)?.next;
+        return later(from?.tasks !== to?.tasks || from?.deliveries !== to?.deliveries);
+      }),
       queryClient.refetchQueries({ queryKey: PENDING_KEY }),
       queryClient.invalidateQueries({ queryKey: ['task-extras'] }),
       queryClient.invalidateQueries({ queryKey: ['session-lines'] }),
@@ -40,9 +64,10 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
       queryClient.invalidateQueries({ queryKey: ['reminders'] }),
     ]);
   }, [queryClient, key]);
+  const reload = useCallback(() => read(readRest), [read, readRest]);
   const selectedRun = useRef<(runId: string) => boolean>(() => false);
   const { plans, tools } = useTasksFeed(
-    (what) => (what === 'base' ? reload() : queryClient.invalidateQueries({ queryKey: what === 'reminders' ? ['reminders'] : ['task-extras'] })),
+    (what) => (what === 'base' ? read(feedRest) : queryClient.invalidateQueries({ queryKey: what === 'reminders' ? ['reminders'] : ['task-extras'] })),
     (runId) => selectedRun.current(runId),
   );
   useEffect(() => {
