@@ -11,7 +11,8 @@ import { DayView, type DayViewProps } from '../../src/pages/overview/DayView';
 import { ErrorSheet } from '../../src/pages/overview/ErrorSheet';
 import { dayEvents, type EventInput } from '../../src/pages/overview/events';
 import { clock } from '../../src/pages/overview/load';
-import type { DayConv } from '../../src/pages/overview/loadBrief';
+import { readConvs, type DayConv } from '../../src/pages/overview/loadBrief';
+import { dayStart, shift } from '../../src/pages/overview/stats';
 import { setDevMode } from '../../src/shell/devMode';
 
 beforeEach(() => {
@@ -67,6 +68,13 @@ describe('这一天发生的事', () => {
     expect(ask.who).toBe('待批准');
   });
 
+  it('says a reminder that never went off was missed, not reminded', async () => {
+    const day = await read(today());
+    const rem = events({ ...day, reminders: [{ title: '交周报', due_at: clock() / 1000, state: 'missed' }] }).find((e) => e.kind === 'rem')!;
+    expect(rem.note).not.toBe(i18n.t('overview:events.note.reminded'));
+    expect(rem.note).toBe(i18n.t('overview:events.note.missed'));
+  });
+
   it('lists no conversation that had no turn that day', async () => {
     const day = await read(today());
     const conv: DayConv = { id: 'conv-x', title: '改名后的话题', busy: false, updated_at: clock(), turn_count: 4, turns: [], last: null };
@@ -95,6 +103,44 @@ describe('这一天发生的事', () => {
     setDevMode(true);
     render(<ErrorSheet errors={[raw]} isToday go={() => {}} onClose={() => {}} />);
     expect(document.body.textContent).toContain('Traceback: KeyError boom');
+  });
+});
+
+describe('the conversations of a day', () => {
+  const D = () => shift(today(), -3);
+  /** Seconds at `h` o'clock of `date`. */
+  const at = (date: string, h: number, m = 0) => new Date(dayStart(date)).setHours(h, m) / 1000;
+  const noon = (date: string) => new Date(dayStart(date)).setHours(12);
+  const conv = (id: string, created: number, updated: number) => ({ id, character_id: 'c', title: id, preview: '', pinned: false, archived: false, revision: 1, created_at: created, updated_at: updated, turn_count: 1, active: false });
+  const turn = (id: number, start: number) => ({ id, started_at: start, ended_at: start + 30, reply: 'ok' });
+  /** agentd's /conversations and its turn pages, newest page first, `before` the cursor of the next older page. */
+  function serve(convs: ReturnType<typeof conv>[], pages: (id: string, before: string | null) => { turns: unknown[]; before: number | null }) {
+    return vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (_m, path) => {
+      if (path === '/conversations') return { status: 200, body: { character: 'c', conversations: convs, busy: false } } as never;
+      const [, id, before] = /^\/conversations\/([^/]+)\/turns(?:\?before=(\d+))?/.exec(path)!;
+      return { status: 200, body: pages(id!, before ?? null) } as never;
+    });
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('keeps a conversation that went on the day after, with the turns of the day asked', async () => {
+    serve([conv('c1', at(D(), 9), at(shift(D(), 1), 10))], () => ({ turns: [turn(1, at(D(), 9)), turn(2, at(shift(D(), 1), 10))], before: null }));
+    const convs = (await readConvs(noon(D())))!;
+    expect(convs.map((c) => c.id)).toEqual(['c1']);
+    expect(convs[0]!.turns.map((x) => x.t0)).toEqual([at(D(), 9) * 1000]);
+  });
+
+  it('reads every conversation of the day and all of its turn pages', async () => {
+    const convs = Array.from({ length: 9 }, (_, i) => conv(`c${i}`, at(D(), 8), at(D(), 9 + i)));
+    serve(convs, (id, before) => {
+      if (id !== 'c0') return { turns: [turn(1, at(D(), 9))], before: null };
+      // 130 turns that day, 1 a minute from 08:00; agentd answers the newest 100 first.
+      const all = Array.from({ length: 130 }, (_, i) => turn(i + 1, at(D(), 8, i)));
+      return before == null ? { turns: all.slice(30), before: 31 } : { turns: all.slice(0, 30), before: null };
+    });
+    const out = (await readConvs(noon(D())))!;
+    expect(out).toHaveLength(9);
+    expect(out.find((c) => c.id === 'c0')!.turns).toHaveLength(130);
   });
 });
 

@@ -17,9 +17,11 @@
     "offlineReason": "{{lost}}; below is cached data read at {{time}}",
     "reread": "Read Again",
     "refreshed": "Data refreshed",
-    "stillOffline": "The background service still isn’t running; keeping the data read last time",
+    "stillOffline": "Couldn’t refresh: {{lost}}. Still showing the data read last time; restart the background service and try again",
     "restarting": "Restarting the background service…",
-    "restartFailed": "Couldn’t restart the background service; try restarting the app",
+    "restarted": "Background service is back",
+    "restartTimeout": "The background service still isn’t connected 30 seconds after the restart; cause unknown. Restart the app",
+    "restartFailed": "Couldn’t restart the background service: {{reason}}. Try restarting the app",
     "runningOff": "Neither feature is on yet. Turn them on in Features to see tasks and sessions in progress here.",
     "turnOn": "Turn On {{name}}",
     "gateOff": "Daily Report isn’t on yet. Turn it on in Features for a daily summary of {{name}}’s activity and tasks.",
@@ -587,7 +589,8 @@
       "open": "{{who}}: {{title}}, {{note}}",
       "emptyToday": "Nothing recorded yet today.",
       "emptyDay": "Nothing recorded this day.",
-      "unavailable": "Could not read tasks and requests; some may be missing here."
+      "unavailable": "Could not read tasks and requests; some may be missing here.",
+      "talkUnavailable": "Could not read conversations; this day’s conversations may be missing here."
     },
     "weekday": {
       "0": "Sun",
@@ -669,6 +672,7 @@
         "review": "Waiting for your review"
       },
       "reminded": "Reminded",
+      "missed": "Missed, not reminded",
       "ahead": "Not due yet",
       "turns_one": "{{count}} turn",
       "turns_other": "{{count}} turns",

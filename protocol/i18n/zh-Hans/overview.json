@@ -16,9 +16,11 @@
     "offlineReason": "{{lost}}，以下为 {{time}} 读取的缓存数据",
     "reread": "重新读取",
     "refreshed": "已刷新数据",
-    "stillOffline": "后台服务仍未连接，保留上次读取的数据",
+    "stillOffline": "未能刷新：{{lost}}。仍显示上次读取的数据，可重启后台服务后再试",
     "restarting": "正在重启后台服务…",
-    "restartFailed": "未能重启后台服务，请尝试重启应用",
+    "restarted": "后台服务已恢复",
+    "restartTimeout": "后台服务重启后 30 秒仍未连上，原因未知。请重启应用",
+    "restartFailed": "未能重启后台服务：{{reason}}。请尝试重启应用",
     "runningOff": "相关功能均尚未开启。请在「功能」中开启，开启后此处将显示进行中的任务与会话。",
     "turnOn": "开启{{name}}",
     "gateOff": "每日简报尚未开启。请在「功能」中开启，开启后将每日汇总{{name}}的互动与任务动态。",
@@ -550,7 +552,8 @@
       "open": "{{who}}：{{title}}，{{note}}",
       "emptyToday": "今日尚无事件记录。",
       "emptyDay": "当日无事件记录。",
-      "unavailable": "未能读取任务与待处理请求，部分事件可能未显示。"
+      "unavailable": "未能读取任务与待处理请求，部分事件可能未显示。",
+      "talkUnavailable": "未能读取对话记录，这一天的对话可能未显示。"
     },
     "weekday": {
       "0": "日",
@@ -632,6 +635,7 @@
         "review": "等你复核"
       },
       "reminded": "已提醒",
+      "missed": "已错过，未提醒",
       "ahead": "未到时间",
       "turns_other": "{{count}} 轮",
       "line": {

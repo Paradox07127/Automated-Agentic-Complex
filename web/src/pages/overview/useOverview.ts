@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type StreamEvent } from '../../bridge';
 import { toolsAfter } from '../../data/runTools';
-import type { ActiveRun, Plan, StepStatus } from '../../domain';
+import { dayKey, type ActiveRun, type Plan, type StepStatus } from '../../domain';
 import type { DemoState } from '../../shell/demo';
 import { usePlugins } from '../../shell/plugins';
 import { errText } from '../../features/error';
@@ -119,7 +119,8 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
   // The reads a feed event changes share this key prefix; a feed reset re-reads all overview queries.
   const all = useMemo(() => ['overview', demo], [demo]);
   const work = useMemo(() => ['overview', demo, 'work'], [demo]);
-  const q = useQuery<SnapshotRead, Error>({ queryKey: [...work, 'snapshot'], queryFn: said(() => readSnapshot(demo, demo === 'fail' || failRefresh.current)), ...core, enabled: core.enabled && snapshotOn });
+  // The pages' clocks (useNow) start from the snapshot's `now`: a page that mounts reads it again rather than start from a cached one.
+  const q = useQuery<SnapshotRead, Error>({ queryKey: [...work, 'snapshot'], queryFn: said(() => readSnapshot(demo, demo === 'fail' || failRefresh.current)), ...core, enabled: core.enabled && snapshotOn, refetchOnMount: 'always' });
   const plugins = usePlugins();
   const runOn = { sessions: plugins.coding_sessions, runs: plugins.personal_agent };
   const running = useQuery<RunningRead, Error>({
@@ -157,7 +158,11 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
           dirty.current = wait;
           if (!wait) full.current = false;
           // Variants no one reads now are marked stale and read when they come back.
-          await client.invalidateQueries({ queryKey, refetchType: 'active' }, { cancelRefetch: false });
+          await Promise.all([
+            client.invalidateQueries({ queryKey, refetchType: 'active' }, { cancelRefetch: false }),
+            // 每日简报's figures for today count the same tasks, requests and reminders.
+            client.invalidateQueries({ queryKey: ['brief', 'day', dayKey(clock())], refetchType: 'active' }, { cancelRefetch: false }),
+          ]);
         }
         busy.current = false;
       })();

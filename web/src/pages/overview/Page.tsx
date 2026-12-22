@@ -19,6 +19,7 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns } from '../../shell/switches';
 import { useToast } from '../../shell/toast';
+import { shellFailure } from '../character/labels';
 import { readBriefDay, readBriefRange } from './briefDay';
 import { EpisodeSheet, SummarySheet } from './DayTimeline';
 import { DayView } from './DayView';
@@ -44,6 +45,9 @@ function noonOf(day: string): number {
   return new Date(dayStart(day)).setHours(12);
 }
 
+/** How long a restart may take before the page says agentd did not come back. */
+const RESTART_WAIT_MS = 30_000;
+
 /** Old links name a tab of the four-tab brief: 当日动态 opens her column, 时间 the apps. */
 const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
 
@@ -56,11 +60,10 @@ export function OverviewPage() {
   const plugins = usePlugins();
   const ov = useOverview(demo, state, SCOPE);
   const { q, data: snap, brief } = ov;
-  const loading = !q.data;
+  const loading = !q.data && !q.isError;
   const offline = !!q.data && snap.connection !== 'connected';
-  // A failed refresh keeps the last data; its section tags the time it was read.
-  const stale = !!q.data && (q.isError || offline);
-  const lostText = t(snap.connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
+  const lostOf = (connection: string | undefined) => t(connection === 'unauthorized' ? 'page.lostUnauthorized' : 'page.lostNoResponse');
+  const lostText = lostOf(snap.connection);
   // A jump elsewhere keeps this page on screen under the new URL until the next page loads; only its own path's query counts.
   const [path] = useState(useRouterState({ select: (x) => x.location.pathname }));
   const search = useRouterState({ select: (x) => (x.location.pathname === path ? x.location.searchStr : '') });
@@ -84,21 +87,28 @@ export function OverviewPage() {
     void navigate({ to: path, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
   const reads = state !== 'loading';
 
-  const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: reads && view === 'd' });
+  // Today goes on while the page is open: hour bars, reminders and new memories send no feed event.
+  const dayQ = useQuery({ queryKey: ['brief', 'day', date], queryFn: () => readBriefDay(date), enabled: reads && view === 'd', refetchInterval: () => (isToday && !document.hidden ? 60_000 : false) });
   // The 7 days before, for each hour's mean; only while there are hour bars to draw it over.
   const before = { from: shift(date, -7) < shift(today, -MAX_BACK) ? shift(today, -MAX_BACK) : shift(date, -7), to: shift(date, -1) };
+  const avgOn = reads && view === 'd' && !!dayQ.data?.focus.enabled && before.from <= before.to;
   const avgQ = useQuery({
     queryKey: ['brief', 'range', before.from, before.to],
     queryFn: () => readBriefRange(before.from, before.to),
-    enabled: reads && view === 'd' && !!dayQ.data?.focus.enabled && before.from <= before.to,
+    enabled: avgOn,
   });
   const span = view === 'd' ? null : rangeOf(view, date, today);
   const rangeQ = useQuery({ queryKey: ['brief', 'range', span?.from, span?.to], queryFn: () => readBriefRange(span!.from, span!.to), enabled: reads && span != null });
 
   const [side, setSide] = useState<SideTab>(SIDE_OF[url.get('tab') ?? ''] ?? 'her');
   const work = plugins.personal_agent || plugins.coding_sessions;
-  const convQ = useQuery({ queryKey: ['overview', demo, 'convs', date], queryFn: () => readConvs(noonOf(date)), enabled: reads && view === 'd' && !isToday && chatRuns(plugins) });
-  const convs = (isToday ? brief?.convs : convQ.data) ?? [];
+  const chat = chatRuns(plugins);
+  const convQ = useQuery({ queryKey: ['overview', demo, 'convs', date], queryFn: () => readConvs(noonOf(date)), enabled: reads && view === 'd' && !isToday && chat });
+  // A disabled query still holds what it read while 对话 was on.
+  const convRead = chat ? (isToday ? brief?.convs : convQ.data) : [];
+  const convs = convRead ?? [];
+  // null: the list could not be read; `last` undefined: that conversation's turns could not.
+  const talkLost = convRead === null || convs.some((c) => c.last === undefined);
   const waiting = isToday && (work || plugins.external_access) ? snap.pending.filter((p) => !p.resolved) : [];
   // Approval windows run out by the second; the list drops one as soon as it has.
   const now = useNow(snap.now, still, waiting.length > 0 ? 1000 : 60_000);
@@ -118,6 +128,8 @@ export function OverviewPage() {
   useEffect(() => setSum(params.sum), [params.sum]);
   const sumRow = sumQ.data?.find((r) => r.id === sum) ?? null;
   const [errs, setErrs] = useState(false);
+  const [rereading, setRereading] = useState(false);
+  const [restarting, setRestarting] = useState(false);
 
   const views = VIEWS.map((v) => ({ value: v, label: t(`stats.range.${v}`) }));
   const content =
@@ -135,7 +147,9 @@ export function OverviewPage() {
             onErrors={() => setErrs(true)}
             onCost={dev ? () => go({ page: 'diag', tab: 'flow', item: 'usage' }) : undefined}
             unavailable={q.isError && !q.data}
+            talkUnavailable={talkLost}
             onReread={reread}
+            rereading={rereading}
           />
         )}
       </Region>
@@ -144,19 +158,47 @@ export function OverviewPage() {
         {(r) => <RangeView range={r} view={view} today={today} min={shift(today, -back)} minReason={t('page.backLimit', { count: back })} side={side} onSide={setSide} go={go} onDay={(d) => put({ range: 'd', date: d })} />}
       </Region>
     );
-  const reread = () =>
-    void q.refetch().then((result) => {
-      if (result.isSuccess && result.data.connection === 'connected') {
-        void (view === 'd' ? dayQ.refetch() : rangeQ.refetch());
-        if (view === 'd' && !isToday && chatRuns(plugins)) void convQ.refetch();
-        toast(t('page.refreshed'));
-      } else toast(t('page.stillOffline'), { severity: 'warning' });
-    });
-  const restart = () =>
-    void getBridge().supervisor.restart('agentd').then(
+  const reread = () => {
+    if (rereading) return;
+    setRereading(true);
+    void (async () => {
+      const result = await q.refetch();
+      if (!result.isSuccess || result.data.connection !== 'connected') {
+        toast(t('page.stillOffline', { lost: lostOf(result.data?.connection) }), { severity: 'warning' });
+        return;
+      }
+      const parts: Promise<boolean>[] = [(view === 'd' ? dayQ.refetch() : rangeQ.refetch()).then((r) => r.isSuccess)];
+      if (avgOn) parts.push(avgQ.refetch().then((r) => r.isSuccess));
+      if (view === 'd' && chat) parts.push(isToday ? ov.reads.brief.refetch().then((r) => r.isSuccess && r.data.convs !== null) : convQ.refetch().then((r) => r.isSuccess && r.data !== null));
+      // A read that failed says so in its own section.
+      if ((await Promise.all(parts)).every(Boolean)) toast(t('page.refreshed'));
+    })().finally(() => setRereading(false));
+  };
+  const restart = () => {
+    if (restarting) return;
+    setRestarting(true);
+    getBridge().supervisor.restart('agentd').then(
       () => toast(t('page.restarting')),
-      () => toast(t('page.restartFailed'), { severity: 'danger' }),
+      (e: unknown) => {
+        setRestarting(false);
+        toast(t('page.restartFailed', { reason: shellFailure(e) }), { severity: 'danger' });
+      },
     );
+  };
+  // The page comes back on its own reads; the restart is done when they find agentd connected.
+  useEffect(() => {
+    if (!restarting) return;
+    if (!offline) {
+      setRestarting(false);
+      toast(t('page.restarted'));
+      return;
+    }
+    const id = setTimeout(() => {
+      setRestarting(false);
+      toast(t('page.restartTimeout'), { severity: 'danger' });
+    }, RESTART_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [restarting, offline, toast, t]);
 
   return (
     <div className={s.page} data-page="overview">
@@ -172,7 +214,7 @@ export function OverviewPage() {
               <IconBtn icon="chev" label={t('page.nextDay')} shape="square" disabled={isToday} disabledReason={t('page.latestDay')} onClick={() => put({ date: shift(date, 1) })} />
             </span>
             {/* The top bar says 已连接. */}
-            {(loading || (stale && !offline)) && <StatusLamp size="sm" state={loading ? 'idle' : 'broken'} label={loading ? t('common:status.loading') : t('page.refreshFailed')} />}
+            {(loading || (q.isError && !offline)) && <StatusLamp size="sm" state={loading ? 'idle' : 'broken'} label={loading ? t('common:status.loading') : t('page.refreshFailed')} />}
           </span>
         }
       />
@@ -185,7 +227,7 @@ export function OverviewPage() {
             reason={t('page.offlineReason', { lost: lostText, time: formatClock(snap.now) })}
             action={{ label: t('common:actions.restartBackgroundService'), onClick: restart }}
             more={
-              <Btn variant="ghost" size="sm" icon="refresh" onClick={reread}>
+              <Btn variant="ghost" size="sm" icon="refresh" loading={rereading} onClick={reread}>
                 {t('page.reread')}
               </Btn>
             }

@@ -7,12 +7,12 @@ import { getBridge, type StreamEvent } from '../../src/bridge';
 import { createDispatcher } from '../../src/bridge/fake/agentd';
 import { exampleRoutes } from '../../src/bridge/fake/endpoints';
 import { createQueryClient } from '../../src/data/queryClient';
-import { fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
+import { dayKey, fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
 import { MINUTE, NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL, T1 } from '../../src/mock/fixtures/ids';
 import { runtimeOf, withRuntime } from '../../src/pages/overview/kernel';
-import { readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
+import { clock, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
 import { useOverview, type OverviewScope } from '../../src/pages/overview/useOverview';
 import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
 import { loadOverview } from './overviewReads';
@@ -212,6 +212,24 @@ describe('overview feed', () => {
     await waitFor(() => expect(snapshots()).toBe(n + 2));
     await waitFor(() => expect(hook.result.current.q.isFetching).toBe(false));
     expect(snapshots()).toBe(n + 2);
+  });
+
+  it('marks today’s /brief/day stale on a task event, so 每日简报 reads it again', async () => {
+    const { hook, client, send } = live();
+    await waitFor(() => expect(hook.result.current.q.data).toBeDefined());
+    const key = ['brief', 'day', dayKey(clock())];
+    client.setQueryData(key, {});
+    send('task', { id: T1 });
+    await waitFor(() => expect(client.getQueryState(key)?.isInvalidated).toBe(true));
+  });
+
+  it('reads the snapshot again when a page comes back to a cached one, so its clock starts from now', async () => {
+    const client = createQueryClient();
+    serve();
+    client.setQueryData(['overview', null, 'work', 'snapshot'], await readSnapshot(null, false));
+    vi.restoreAllMocks();
+    const { snapshots } = live(undefined, undefined, client);
+    await waitFor(() => expect(snapshots()).toBe(1));
   });
 
   it('ignores malformed JSON in plan and agent_item feed events', async () => {

@@ -85,7 +85,7 @@ export function dayEvents({ day, done, pending, convs, dev }: EventInput): DayEv
     out.push({ key: `ask:${item.id}`, at: item.since, kind: review ? 'done' : 'ask', who: t(`who.ask.${wait === 'approve' ? 'approval' : item.kind}`), title: item.title, note: danger ? `${tKey('overview:pending.danger')} · ${note}` : note, ...(danger ? { tone: 'err' as const } : !review && { tone: 'ask' as const }), open: { page: 'tasks', sel: selOf(item) }, land: i === 0 ? 'pending' : undefined });
   });
   day.reminders.forEach((r, i) => {
-    out.push({ key: `rem:${r.due_at}:${i}`, at: secToMs(r.due_at), kind: 'rem', who: t('who.rem'), title: r.title, note: t(r.state === 'armed' ? 'note.ahead' : 'note.reminded') });
+    out.push({ key: `rem:${r.due_at}:${i}`, at: secToMs(r.due_at), kind: 'rem', who: t('who.rem'), title: r.title, note: t(r.state === 'armed' ? 'note.ahead' : r.state === 'missed' ? 'note.missed' : 'note.reminded') });
   });
   for (const c of convs) {
     // A failed turns read or a topic whose turns were all on another day has nothing of this day to show.
