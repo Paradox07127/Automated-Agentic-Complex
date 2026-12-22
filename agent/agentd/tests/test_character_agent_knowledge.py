@@ -155,6 +155,54 @@ class KnowledgeTests(unittest.TestCase):
         self.assertNotIn("private@example.com", json.dumps(clean))
         self.assertTrue(service.valid())
 
+    def test_observation_results_follow_current_redaction_and_register_every_observation(self):
+        frames = {f"obs-{n:032x}": {"id": f"obs-{n:032x}", "text": f"第{n}帧 联系 private@example.com", "origin": "accessibility",
+                                    "revision": f"r{n}", "at": self.now - n, "metadata": {"title": "邮件"},
+                                    "content_hash": f"{n:064x}", "previous_id": None} for n in (1, 2, 3)}
+        old, current, _ = frames
+        frames[current]["previous_id"] = old
+
+        class Observations:
+            def get(self, ident):
+                return frames.get(ident)
+
+            def search(self, query="", **_):
+                return {"items": [{"id": r["id"], "revision": r["revision"], "excerpt": r["text"]} for r in frames.values()
+                                  if query in r["text"]], "next_cursor": None}
+
+            def context(self):
+                return {"available": True, "current_sources": [{"id": r["id"], "preview": r["text"]} for r in frames.values()]}
+
+            def read(self, ident, *_):
+                return {"observation_id": ident, "text": frames[ident]["text"]}
+
+            def changes(self, ident, *_):
+                return {"observation_id": ident, "previous_id": frames[ident]["previous_id"], "previous_available": True,
+                        "text": "+" + frames[ident]["text"]}
+
+        self.permissions["observations"] = True
+        egress = EgressPolicy(redact=False)
+        service = self.make_service(egress=egress, observations=Observations())
+        calls = [("observation_status", {}), ("observation_search", {"query": "联系"}),
+                 ("observation_read", {"observation_id": current}), ("observation_changes", {"observation_id": current})]
+        self.assertIn("private@example.com", json.dumps(service.call(*calls[1]), ensure_ascii=False))
+        egress._redact = True
+        for name, args in calls:
+            with self.subTest(name):
+                result = json.dumps(service.call(name, args), ensure_ascii=False)
+                self.assertNotIn("private@example.com", result)
+                self.assertIn("[已遮蔽:", result)
+        for name, args, carried in [("observation_status", {}, set(frames)), ("observation_search", {"query": "联系"}, set(frames)),
+                                    ("observation_changes", {"observation_id": current}, {current, old})]:
+            with self.subTest(name):
+                service = self.make_service(egress=egress, observations=Observations())
+                service.call(name, args)
+                self.assertEqual({d["id"] for d in service.dependencies() if d["source"] == "observations"}, carried)
+                self.assertTrue(service.valid())
+                hidden = frames.pop(old)
+                self.assertFalse(service.valid())
+                frames[old] = hidden
+
     def test_permission_revoked_during_egress_does_not_return_material(self):
         test = self
 

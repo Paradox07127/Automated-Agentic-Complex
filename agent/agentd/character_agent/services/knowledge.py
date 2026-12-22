@@ -546,10 +546,23 @@ class KnowledgeService:
             if row is not None:
                 record=self._observation(row)
                 self._remember(record,self.sanitize(record))
-            if name=='observation_status': return self.observations.context()
-            if name=='observation_search': return self.observations.search(**args)
-            if name=='observation_read': return self.observations.read(source_id,args.get('offset',0),args.get('max_chars',16000),args.get('query'),args.get('part','text'))
-            if name=='observation_changes': return self.observations.changes(source_id,args.get('max_chars',16000),args.get('offset',0))
+            result=None
+            if name=='observation_status':
+                result=self.observations.context();carried=[r['id'] for r in result.get('current_sources',[])]
+            if name=='observation_search':
+                result=self.observations.search(**args);carried=[r['id'] for r in result['items']]
+            if name=='observation_read':
+                result=self.observations.read(source_id,args.get('offset',0),args.get('max_chars',16000),args.get('query'),args.get('part','text'));carried=[]
+            if name=='observation_changes':
+                result=self.observations.changes(source_id,args.get('max_chars',16000),args.get('offset',0))
+                carried=[result['previous_id']] if result.get('previous_available') else []
+            if result is not None:
+                for ident in carried:
+                    row=self.observations.get(ident)
+                    if row is None: return tool_error('source_changed')
+                    record=self._observation(row)
+                    self._remember(record,self.sanitize(record))
+                return self.sanitize(result,part='observations')
             if name=='observation_image':
                 result=self.observations.image(source_id)
                 if 'content' in result: self.observation_images.add(source_id)
