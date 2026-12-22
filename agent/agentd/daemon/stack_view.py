@@ -210,13 +210,13 @@ class StackView:
 
     # Reads
 
-    def refresh(self):
-        """Reads every source; one that fails keeps its cards."""
+    def refresh(self, feed=None):
+        """Reads every source; one that fails keeps its cards. feed: the one a delivery found hidden is taken out of."""
         with self._lock:
             now = self._clock()
             for part, read, sync in (("approvals", "approvals", self._sync_approvals), ("coding", "coding", self._sync_coding),
                                      ("questions", "questions", self._sync_questions),
-                                     ("deliveries", "tasks", self._sync_deliveries),
+                                     ("deliveries", "tasks", lambda rows, now: self._sync_deliveries(rows, now, feed)),
                                      ("reminders", "commitments", self._sync_reminders)):
                 try:
                     rows = getattr(self._sources, read)()
@@ -243,7 +243,9 @@ class StackView:
                                coding_card(t), ms(t.get("updated_at")), t.get("title") or "")
                               for t in rows if t["state"] == "needs_review" and t["target"] != "character"], now)
 
-    def _sync_deliveries(self, rows, now):
+    def _sync_deliveries(self, rows, now, feed=None):
+        # A hidden one goes as a revoked one does, whether or not its redaction event came: not to history.
+        self._forget({row["delivery"]["delivery_id"] for row in rows if row.get("delivery") and _is_hidden(row)} & self._held(), feed)
         fresh = []
         for row in rows:
             d = row.get("delivery")
@@ -477,19 +479,37 @@ class StackView:
                 kept.clear()
             self._changed()
 
+    def forget_runs(self, run_ids, feed):
+        """Chat history cleared: the delivery cards of run_ids go as a revoked delivery's do."""
+        with self._lock:
+            cards = [*(e["card"] for e in self._entries.values()), *(h["card"] for h in self._history)]
+            self._forget({c["delivery"]["id"] for c in cards if (c.get("delivery") or {}).get("run_id") in run_ids}, feed)
+
     def _revoke(self, delivery_id, feed):
         """A delivery whose scope or permission was revoked: its cards, history and notification go, and with them the feed's
         `stack` events that still carry it."""
+        self._forget({delivery_id}, feed)
+
+    def _held(self):
+        """The delivery ids a card, history entry or notification still carries."""
+        cards = [*(e["card"] for e in self._entries.values()), *(h["card"] for h in self._history)]
+        return {c["delivery"]["id"] for c in cards if c.get("delivery")} | {x[2:] for x in self._notes if x.startswith("d-")}
+
+    def _forget(self, delivery_ids, feed):
+        """See _revoke; feed None leaves the feed as it is."""
+        if not delivery_ids:
+            return
         def carries(card):
-            return (card.get("delivery") or {}).get("id") == delivery_id
+            return (card.get("delivery") or {}).get("id") in delivery_ids
         with self._lock:
-            for ident in (f"r-{delivery_id}", f"d-{delivery_id}"):
+            for ident in (f"{kind}-{d}" for d in delivery_ids for kind in ("r", "d")):
                 self._entries.pop(ident, None)
             self._history = [h for h in self._history if not carries(h["card"])]
-            self._notes = [x for x in self._notes if x != f"d-{delivery_id}"]
+            self._notes = [x for x in self._notes if x not in {f"d-{d}" for d in delivery_ids}]
             self._changed()
-        feed.discard(lambda item: item.get("event") == "stack" and any(
-            map(carries, (*item["data"]["cards"], *(h["card"] for h in item["data"]["history"])))))
+        if feed is not None:
+            feed.discard(lambda item: item.get("event") == "stack" and any(
+                map(carries, (*item["data"]["cards"], *(h["card"] for h in item["data"]["history"])))))
 
     def _revision(self, e):
         r = e["record"]
@@ -535,7 +555,10 @@ class StackView:
             return
         if e["record"]["kind"] == "delivery":
             self._retired.add(e["record"]["delivery"]["delivery_id"])
-        self._history.insert(0, {"id": f"h-{ident}-{ms(now)}", "at": ms(now), "title": e["title"], "card": self._render(e)})
+        card = self._render(e)
+        if e["record"]["kind"] == "question":  # what it asked about, a forget's facts too, is kept only while it is listed
+            card["item"] = {k: v for k, v in card["item"].items() if k != "preview_text"}
+        self._history.insert(0, {"id": f"h-{ident}-{ms(now)}", "at": ms(now), "title": e["title"], "card": card})
         del self._history[HISTORY_LIMIT:]
 
     def sweep(self):
@@ -624,7 +647,7 @@ class StackView:
         """Places each `announce` and reads again on each record change the feed publishes from now until stopped is set,
         every SAFETY_READ seconds without one, and sweeps each second; main runs it on its own thread."""
         seq, last = feed.seq, self._clock()
-        self.refresh()
+        self.refresh(feed)
         while not stopped.is_set():
             feed.wait(seq, 1.0)
             read = False
@@ -640,7 +663,7 @@ class StackView:
                         self._revoke(item["data"]["delivery_id"], feed)
             if read or self._clock() - last >= SAFETY_READ:
                 last = self._clock()
-                self.refresh()
+                self.refresh(feed)
             else:
                 self.sweep()
 

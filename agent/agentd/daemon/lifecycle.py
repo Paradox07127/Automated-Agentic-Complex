@@ -212,18 +212,31 @@ class LifecycleMixin:
                 from character_agent.services.store import RunStore
                 runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))  # the ledger chat left
             with (runs.lock if runs is not None else nullcontext()):
-                with history.lock:  # the run ids History.clear forgets, a queued or running job's kept
-                    run_ids = [row[0] for row in history.db.execute(
-                        "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries"
-                        " WHERE conversation_id IS NOT NULL UNION SELECT run_id FROM personal_job_runs"
-                        " WHERE conversation_id IS NOT NULL EXCEPT SELECT run_id FROM personal_job_runs WHERE job_id IN"
-                        " (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))")]
+                # The run ids History.clear forgot: those it left (a job still queued or running then) are linked after.
+                linked = ("SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE"
+                          " conversation_id IS NOT NULL UNION SELECT run_id FROM personal_job_runs WHERE conversation_id IS NOT NULL")
+                with history.lock:
+                    run_ids = {row[0] for row in history.db.execute(linked)}
                 deleted = history.clear()
+                with history.lock:
+                    run_ids -= {row[0] for row in history.db.execute(linked)}
                 if runs is not None:
                     runs.forget_runs(run_ids)
+        self.stack_view.forget_runs(run_ids, self.feed)
+        if self.memory is not None:
+            with self.memory.lock:  # the memory runs' copies of what was said, as MemoryJournal.redact
+                self.memory.content_epoch += 1
+                # The page words context_changed; it has no wording for a cleared history yet.
+                self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='context_changed'"
+                                       " WHERE detail IS NOT NULL")
+                self.memory.db.commit()
         self.inbox.forget_unread()
         if self.mouth is not None:
             self.mouth.history.clear()
+        if self.character_agent is not None:
+            for runtime in (self.character_agent.runtime, self.character_agent._embodied):
+                if runtime is not None:
+                    runtime.invalidate("history_cleared")  # her harness session holds the cleared lines
         if self.trace is not None:
             self.trace.clear()
             checkpoint(self.trace)

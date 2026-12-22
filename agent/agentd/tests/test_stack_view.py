@@ -196,6 +196,55 @@ class StackViewTest(unittest.TestCase):
         self.assertEqual((view.view()["history"], view.view()["notes"]), ([], []))
         self.assertEqual([i["data"]["cards"] for i in feed.since(0) if i["event"] == "stack"][-1], [])
 
+    def test_a_delivery_a_read_finds_hidden_leaves_the_stack_its_history_and_the_feed_and_the_others_stay(self):
+        feed, stopped = Feed(), threading.Event()
+        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        rows = self.sources.rows["tasks"] = [produced("on-stack"), produced("in-history"), produced("kept")]
+        rows[2]["delivery"]["summary"] = "另一份"
+        view.refresh()
+        view.collapse("d-in-history")
+        thread = threading.Thread(target=view.follow, args=(feed, stopped), daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, support.HANG)
+        self.addCleanup(stopped.set)
+        for row in rows[:2]:  # their run's words were taken back: no delivery event, the row still holds its text
+            row["redacted"] = True
+        feed.publish("task", {})
+        support.until(self, lambda: "写好了" not in json.dumps([view.view(), feed.since(0)], ensure_ascii=False),
+                      message="a hidden delivery's summary is still in the view or the feed")
+        self.assertEqual(([c["id"] for c in view.view()["cards"]], view.view()["history"]), (["d-kept"], []))
+
+    def test_history_clear_takes_its_runs_delivery_cards_out_of_the_stack_its_history_and_the_feed(self):
+        feed = Feed()
+        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        rows = self.sources.rows["tasks"] = [produced("on-stack"), produced("in-history"), produced("kept")]
+        for row, run in zip(rows, ("run-a", "run-b", "run-c")):
+            row["delivery"]["run_id"] = run
+        rows[2]["delivery"]["summary"] = "另一份"
+        view.refresh()
+        view.collapse("d-in-history")
+        view.forget_runs({"run-a", "run-b"}, feed)
+        self.sources.rows["tasks"] = [rows[2]]  # the cleared runs' rows are gone
+        view.refresh()
+        self.assertNotIn("写好了", json.dumps([view.view(), feed.since(0)], ensure_ascii=False))
+        self.assertEqual(([c["id"] for c in view.view()["cards"]], view.view()["history"]), (["d-kept"], []))
+
+    def test_a_decided_approval_keeps_its_preview_out_of_history(self):
+        self.sources.rows["questions"] = [{"request_id": "q" * 32, "kind": "approval", "state": "pending", "revision": 1,
+                                          "created_at": 990.0, "expires_at": 0,
+                                          "data": {"questions": [{"id": "decision", "question": "忘记记忆",
+                                                                  "options": [{"label": "允许"}, {"label": "拒绝"}]}],
+                                                   "preview_text": '{"内容": "我住在杭州"}'}}]
+        self.view.refresh()
+        self.assertIn("我住在杭州", self.cards()["q" * 32]["item"]["preview_text"])
+        self.sources.rows["questions"] = []  # allowed: the fact it names is deleted
+        self.view.refresh()
+        self.now = 1010.0
+        self.view.sweep()
+        [entry] = self.view.view()["history"]
+        self.assertEqual((entry["title"], entry["card"]["item"]["title"]), ("忘记记忆", "忘记记忆"))
+        self.assertNotIn("我住在杭州", json.dumps(self.view.view(), ensure_ascii=False))
+
     def test_a_due_announcement_replaces_the_listed_reminder_it_covers_and_leaves_once_handled(self):
         commitment = {"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered", "handled_at": None}
         self.sources.rows["commitments"] = [commitment]

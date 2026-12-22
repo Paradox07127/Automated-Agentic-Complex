@@ -549,6 +549,46 @@ class ResetTest(unittest.TestCase):
         self.assertEqual([r[0] for r in controller.store.db.execute("SELECT run_id FROM character_runs")],
                          [job['run_id']])
 
+    def test_a_job_that_settles_while_history_clears_leaves_no_run_behind(self):
+        from character_agent.integration import CharacterAgentController
+        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
+        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
+        history = self.server.history
+        conversation = history.conversations.active
+        job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'}, conversation_id=conversation)
+        controller.store.begin(job['run_id'], conversation, 'aster', 0)
+        clear = history.clear
+        def settled_meanwhile():  # its worker settles it after clear_history read which jobs still run
+            with history.lock, history.db:
+                history.db.execute("UPDATE personal_jobs SET state='completed' WHERE job_id=?", (job['job_id'],))
+            return clear()
+        with patch.object(history, "clear", settled_meanwhile):
+            status, body = self.request("DELETE", "/memory?scope=history")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(controller.store.db.execute("SELECT run_id FROM character_runs").fetchall(), [])
+
+    def test_history_clear_takes_the_cleared_runs_delivery_cards_off_the_stack_and_keeps_a_queued_jobs(self):
+        from test_stack_view import Sources, produced
+        from character_agent.integration import CharacterAgentController
+        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
+        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
+        conversation = self.server.history.conversations.active
+        self.turn("你好")
+        job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'}, conversation_id=conversation)
+        sources = self.server.stack_view._sources = Sources()
+        cleared, kept = produced("cleared"), produced("kept")
+        cleared["delivery"]["run_id"] = "t"  # the turn's
+        kept["delivery"].update(run_id=job['run_id'], summary="另一份")
+        sources.rows["tasks"] = [cleared, kept]
+        self.server.stack_view.refresh()
+        status, body = self.request("DELETE", "/memory?scope=history")
+        self.assertEqual(status, 200, body)
+        sources.rows["tasks"] = [kept]
+        self.server.stack_view.refresh()
+        view = self.server.stack_view.view()
+        self.assertNotIn("写好了", json.dumps([view, self.server.feed.since(0)], ensure_ascii=False))
+        self.assertEqual([c["id"] for c in view["cards"]], ["d-kept"])
+
     def test_a_motion_generating_at_reset_stores_no_library_row(self):
         performer, client = self.motion(gate=threading.Event())
         ended = []

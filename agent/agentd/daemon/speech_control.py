@@ -292,20 +292,25 @@ class SpeechControlMixin:
             return self._cut(reason, generation)
 
     def _keeping(self, kind, line_id=None):
-        """kind, or its KEEPS row while the role's foreground run works: talking over her spares that run, and a stop
-        spares it only while a side line answers beside it and the stop names no other line; that side line ends."""
+        """kind, or its KEEPS row while the role's foreground run works: talking over her spares that run, and so does a
+        stop that names another line (a side line, one still speaking) or, naming none, comes while a side line answers
+        beside it; that side line ends."""
         if self.character_agent is None or not self.character_agent.busy():
             return kind
-        sides = {c.line_id for c in tuple(self._side_lines) if c in self._live_lines and not c.is_set()}
-        return KEEPS[kind] if kind == "barge_in" or sides and (line_id is None or line_id in sides) else kind
+        if line_id is not None:
+            spare = line_id != getattr(self._line_cancel, "line_id", None)
+        else:
+            spare = any(c in self._live_lines and not c.is_set() for c in tuple(self._side_lines))
+        return KEEPS[kind] if kind == "barge_in" or spare else kind
 
     def stop_turn(self, kind, generation=None, line_id=None):
         """A user's stop: cancel_turn of kind as _keeping gives it, then ("not_stopped",) when the harness run of a
         line it ended still runs STOP_WAIT seconds later."""
         with self._turn_lock:
             kind = self._keeping(kind, line_id)
+            # One an earlier stop already cut counts too: a stop repeated after not_stopped waits for it again.
             ending = {c.line_id for c in ([self._line_cancel] if CUTS[kind]["line"] else []) + list(self._side_lines)
-                      if c in self._live_lines and not c.is_set()}
+                      if c in self._live_lines}
             result = self.cancel_turn(kind, generation, line_id)
         deadline = time.monotonic() + STOP_WAIT
         while result[0] == "cancelled" and self._harness_runs(ending):

@@ -235,6 +235,28 @@ class IntegrationTests(IntegrationFixture):
         self.server.clear_history()
         self.assertEqual(self.request('GET', '/memory/runs')[1]['runs'], [])
 
+    def test_history_clear_takes_what_was_said_out_of_a_memory_extraction_s_detail_and_keeps_the_run(self):
+        detail = {'user_input': '', 'request': json.dumps({'evidence': {'turns': ['我住在杭州']}}, ensure_ascii=False),
+                  'request_truncated': False, 'proposals': [], 'context_refs': [], 'output': '{"facts": []}'}
+        with self.server.memory.lock:
+            self.server.memory.db.execute("INSERT INTO memory_agent_runs VALUES(?,?,?,?,?,?,'committed',?,?,?,NULL)",
+                ('extract', 'pi', 'native', 'aster', time.time(), time.time(), 'memory_extract-v2', 'sha',
+                 json.dumps(detail, ensure_ascii=False)))
+            self.server.memory.db.commit()
+        self.assertIn('我住在杭州', json.dumps(self.request('GET', '/memory/runs/extract')[1], ensure_ascii=False))
+        self.server.clear_history()
+        status, run = self.request('GET', '/memory/runs/extract')
+        self.assertEqual((status, run['detail'], run['redacted_reason'], run['state']), (200, None, 'context_changed', 'committed'))
+
+    def test_after_history_clear_her_next_turn_starts_a_session_without_the_cleared_lines(self):
+        self.line('第一句清掉的话')
+        self.server.clear_history()
+        with self.server._mouth_lock:  # a line of hers that added nothing to the emptied window, as a scripted one
+            self.controller.delivered(self.server.mouth.history, 'her-line')
+        self.line('清空之后的话')
+        self.assertEqual(len(self.sessions), 2)
+        self.assertNotIn('第一句清掉的话', str(self.sessions[-1].calls))
+
     def test_chat_backend_switch_and_targeted_cancel_do_not_abort_other_background_work(self):
         started = {'后台甲': threading.Event(), '后台乙': threading.Event()}
         release = threading.Event()
@@ -793,6 +815,22 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
 
+    def test_stopping_a_side_reply_still_speaking_leaves_her_long_task_running(self):
+        task = self.busy_foreground()
+        status, side = self.request('POST', '/say', {'text': '顺便问一句'})
+        self.assertEqual(status, 202, side)
+        until(self, lambda: not self.server._side_lines, timeout=3)
+        # Its worker is done; its speech still plays.
+        self.server.speech = SimpleNamespace(busy=lambda: True, cancel=lambda reason, immediate: None, epoch=1,
+                                             generation=self.server.turn_generation)
+        self.server._voiced = (side['line_id'], 'u-side', 'immediate')
+        status, answer = self.request('POST', '/turn/cancel', {'reason': 'client_cancel', 'line_id': side['line_id']})
+        self.server.speech = None
+        self.assertEqual(status, 202, answer)
+        self.assertEqual((self.controller.busy(), self.sessions[0].interrupted), (True, 0))
+        self.gates['TASK'].set()
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
+
     def lock_probe(self, thread_name):
         """Swap the controller lock for one that signals when thread_name has to wait for it."""
         controller, lock, waiting = self.controller, self.controller._lock, threading.Event()
@@ -946,6 +984,7 @@ class IntegrationTests(IntegrationFixture):
             with self.subTest(entry=entry), patch('daemon.speech_control.STOP_WAIT', .3):
                 body = self.streaming_answer(obey=False)
                 self.assertEqual(stop(body), (409, {'error': 'not_stopped'}))
+                self.assertEqual(self.request('POST', '/say', {'text': '停下'}), (409, {'error': 'not_stopped'}))
                 self.release.set()
                 until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=3)
                 self.assertEqual(self.said(body['line_id']), '第一段。')
