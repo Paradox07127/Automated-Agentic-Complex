@@ -287,6 +287,12 @@
     "note": "This computer has no suitable dedicated graphics card, so Voice will be slow: each line may take five or six seconds to start.",
     "confirm": "Turn On Anyway"
   },
+  "awarenessOff": {
+    "title": "Turn off {{name}}?",
+    "note": "No new observations are recorded after it’s off; the observation records already saved are kept. To delete them, clear them first.",
+    "clear": "Clear Records First",
+    "confirm": "Turn Off"
+  },
   "model": {
     "noRuntime": "AI Engine settings haven’t been read yet",
     "noModels": "Model settings haven’t been read yet",

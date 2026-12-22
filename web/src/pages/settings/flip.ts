@@ -1,6 +1,8 @@
+import { createElement, Fragment } from 'react';
 import { AgentdCallError } from '../../bridge/agentd';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
+import { Btn } from '../../ui';
 import { pluginSaveChanges } from '../../shell/switches';
 import { failure, readBriefSettings, saveBriefSettings } from './api';
 import { useSettings, type RuntimeView } from './ctx';
@@ -57,7 +59,7 @@ export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: Run
  * is not read yet, or the save failed or was cancelled at its ask.
  */
 export function usePluginFlip() {
-  const { model, runtime } = useSettings();
+  const { model, runtime, goRow } = useSettings();
   const known = kernelKnown(model, runtime);
   const pi = selectedKernel(model, runtime) === 'pi';
   return (id: PluginId, next: boolean, withIds: readonly PluginId[] = []): Promise<boolean> => {
@@ -75,8 +77,26 @@ export function usePluginFlip() {
       });
     }
     const extra: Vals = Object.assign({}, id === 'coding_sessions' ? { agent_sessions: next } : undefined, prereqs);
-    const saved = model.set(pluginKey(id), next, Object.keys(extra).length ? extra : undefined);
-    if (id === 'daily_brief' && next) dailyOnAfter(saved, model);
-    return Promise.resolve(saved).then((ok) => ok !== false);
+    const write = () => {
+      const saved = model.set(pluginKey(id), next, Object.keys(extra).length ? extra : undefined);
+      if (id === 'daily_brief' && next) dailyOnAfter(saved, model);
+      return Promise.resolve(saved).then((ok) => ok !== false);
+    };
+    if (id !== 'screen_awareness' || next) return write();
+    // Turning it off keeps what it observed: asked once, with the way to clear those records first.
+    return new Promise((resolve) => {
+      const clear = () => {
+        resolve(false);
+        model.ask(null);
+        goRow('delrecent');
+      };
+      model.ask({
+        title: i18next.t('settings:awarenessOff.title', { name: labelOf(pluginKey(id)) }),
+        note: createElement(Fragment, null, i18next.t('settings:awarenessOff.note'), ' ', createElement(Btn, { variant: 'link', size: 'sm', onClick: clear, children: i18next.t('settings:awarenessOff.clear') })),
+        confirmLabel: i18next.t('settings:awarenessOff.confirm'),
+        onConfirm: async () => resolve(await write()),
+        onCancel: () => resolve(false),
+      });
+    });
   };
 }

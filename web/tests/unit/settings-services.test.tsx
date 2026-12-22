@@ -28,6 +28,7 @@ afterEach(() => {
   delete window.agenticComplex;
   // A voice interface switched in one test waits for a restart in the next one's page otherwise.
   localStorage.removeItem('ef.settings.pendingRestart');
+  localStorage.removeItem('ef.settings.voiceRunMode');
   agentdOff = false;
   item = null;
 });
@@ -294,6 +295,24 @@ describe('settings › 服务 cards', () => {
     await click(within(grid()).getByRole('radio', { name: SYNC }));
     expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
     expect(save).not.toHaveBeenCalled();
+  });
+
+  it('brings Breeze back on the 运行方式 it was left on, though its 服务 still has an address', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_cpp' } };
+    draw({ ...ALL_OFF, tts_breeze: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8090' } }, NONE);
+    expect(pickedVoice('Breeze')).toBe('应用内置');
+    const grid = () => within(card(VOICE)).getByRole('grid', { name: '语音合成接口' });
+    await click(within(grid()).getByRole('radio', { name: 'OpenAI 兼容接口' }));
+    await click(within(grid()).getByRole('radio', { name: 'Breeze' }));
+    expect(pickedVoice('Breeze')).toBe('应用内置');
+  });
+
+  it('selects the whole voice service address on focus, so typing replaces it', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'breeze_api' } };
+    draw({ ...ALL_OFF, tts_breeze: { ...OFF, mode: 'url', url: 'http://127.0.0.1:8090' } }, NONE);
+    const url = screen.getByRole('textbox', { name: 'Breeze 服务 地址' }) as HTMLInputElement;
+    act(() => url.focus());
+    expect([url.selectionStart, url.selectionEnd]).toEqual([0, url.value.length]);
   });
 
   it('saves the Breeze 服务\'s token for that service, and lights it as Breeze 服务未填写地址 when agentd says so', async () => {

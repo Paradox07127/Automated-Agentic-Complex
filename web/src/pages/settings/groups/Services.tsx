@@ -83,6 +83,8 @@ const RUNS: Partial<Record<VoiceInterface, { builtin: string; service: string }>
 };
 /** The service a provider that is not built in runs on. */
 const SERVICE_OF: Readonly<Record<string, VoiceService>> = { breeze_api: 'tts_breeze', gsv_api: 'tts_api', openai_speech: 'tts_openai', gsv_remote: 'tts' };
+const LAST_RUN = 'ef.settings.voiceRunMode';
+const lastRuns = (): Partial<Record<VoiceInterface, string>> => JSON.parse(localStorage.getItem(LAST_RUN) ?? '{}') as Partial<Record<VoiceInterface, string>>;
 /** Built-in GPT-SoVITS' graphics memory while it speaks on Windows (plan §3.6); not measured on macOS yet. */
 const GSV_SPEAKING_GIB = 2.7;
 
@@ -161,6 +163,7 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
             value={draft[key]}
             disabled={disabled}
             spellCheck={false}
+            onFocus={key === 'url' && id.startsWith('tts') ? (e) => e.currentTarget.select() : undefined}
             onChange={(v) => put({ [key]: v })}
           />
         }
@@ -370,8 +373,9 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
     if (!drafted) model.set('voiceProvider', v);
   };
   const pick = (i: VoiceInterface) => {
+    if (picked && runs && (provider === runs.builtin || provider === runs.service)) localStorage.setItem(LAST_RUN, JSON.stringify({ ...lastRuns(), [picked]: provider }));
     const r = RUNS[i];
-    setProvider(r ? (cards[INTERFACE_SERVICE[i]].draft.mode === 'off' ? r.builtin : r.service) : i === 'openai' ? 'openai_speech' : 'gsv_remote');
+    setProvider(r ? (lastRuns()[i] === r.builtin || cards[INTERFACE_SERVICE[i]].draft.mode === 'off' ? r.builtin : r.service) : i === 'openai' ? 'openai_speech' : 'gsv_remote');
   };
 
   // 运行方式: 应用内置 is the built-in provider; a service's 接法 is its record's mode, and on an interface that also runs built in

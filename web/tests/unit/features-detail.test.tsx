@@ -78,6 +78,36 @@ describe('a plug-in\'s details', () => {
     for (const row of ['地址', '令牌', '测试连接']) expect(within(panel).getByRole('group', { name: row })).toBeTruthy();
   });
 
+  it('leads 前往连接服务 to the voice service\'s address and puts the cursor in it', async () => {
+    window.location.hash = '#/?feature=service';
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    pluginsOn('voice');
+    await window.agenticComplex.services.save('tts', { mode: 'url', url: 'http://10.0.0.5:9888', ssh_host: '', start_script: '', command: [], cwd: '' });
+    await mount('&item=plugins.voice', FeaturesPage, { voiceProvider: 'gsv_remote' });
+    const panel = await screen.findByRole('complementary');
+    await act(async () => void fireEvent.click(await within(panel).findByRole('button', { name: i18n.t('settings:feature.action.service') })));
+    await waitFor(() => expect(document.activeElement).toBe(within(panel).getByRole('textbox', { name: '口型同步接口 地址' })));
+  });
+
+  it('asks before turning Screen Awareness off, says its records stay, and leads to clearing them first', async () => {
+    pluginsOn('screen_awareness');
+    await mount('&item=plugins.screen_awareness');
+    const panel = await screen.findByRole('complementary');
+    const turnOff = async () => {
+      await act(async () => void fireEvent.click(await within(panel).findByRole('button', { name: '关闭' })));
+      return screen.findByRole('dialog');
+    };
+    const asked = await turnOff();
+    expect(asked.textContent).toContain(i18n.t('settings:awarenessOff.note'));
+    expect((await savedVals())[pluginKey('screen_awareness')]).toBe(true);
+    await act(async () => void fireEvent.click(within(asked).getByRole('button', { name: i18n.t('settings:awarenessOff.clear') })));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-row="delrecent"]')?.getAttribute('data-sel')).toBe('true'));
+    expect((await savedVals())[pluginKey('screen_awareness')]).toBe(true);
+    await act(async () => void fireEvent.click(within(await turnOff()).getByRole('button', { name: i18n.t('settings:awarenessOff.confirm') })));
+    await waitFor(async () => expect((await savedVals())[pluginKey('screen_awareness')]).toBe(false));
+  });
+
   it('leaves a linked feature behind when 列表 is picked, so the list opens', async () => {
     const router = await mount('&item=plugins.voice', () => <ViewSeg view="canvas" />);
     await act(async () => void fireEvent.click(await screen.findByRole('radio', { name: '列表' })));

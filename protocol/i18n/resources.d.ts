@@ -4346,6 +4346,7 @@ export interface Resources {
       "searchEmpty": "没有找到，换个词试试",
       "setUp": "让{{ta}}帮我配置",
       "teach": "带我用",
+      "deployGuide": "部署指南",
       "go": "去设置",
       "replay": "重看本页导览",
       "on": "已开启",
@@ -7735,6 +7736,12 @@ export interface Resources {
       "title": "仍要开启语音？",
       "note": "当前设备未检测到合适的独立显卡，语音合成速度可能较慢，每句话预计需等待 5–6 秒方可开始播放。",
       "confirm": "仍然开启"
+    },
+    "awarenessOff": {
+      "title": "关闭{{name}}？",
+      "note": "关闭后不再记录新的观察；已存的观察记录会保留。若要删除它们，可先去清除。",
+      "clear": "先去清除记录",
+      "confirm": "关闭"
     },
     "model": {
       "noRuntime": "尚未读取 AI 引擎设置",

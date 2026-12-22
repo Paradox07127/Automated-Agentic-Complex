@@ -148,6 +148,12 @@ export function Why({ f, plugin }: { f: Feature; plugin: PluginId }) {
   const { goRow } = useSettings();
   if (!f.why) return null;
   const service = f.missing[0];
+  const card = service?.startsWith('tts') ? 'svc_tts' : `svc_${service}`;
+  // The voice card shows the address of the interface picked, whichever of its services that is.
+  const connect = () => {
+    goRow(card);
+    requestAnimationFrame(() => document.querySelector<HTMLInputElement>(`[data-row^="${card}_"][data-row$="_url"] input`)?.focus());
+  };
   return (
     <div className={band.why}>
       <span>{f.why}</span>
@@ -157,7 +163,7 @@ export function Why({ f, plugin }: { f: Feature; plugin: PluginId }) {
         </Btn>
       )}
       {f.state === 'missing_service' && service && (
-        <Btn variant="link" size="sm" onClick={() => goRow(service.startsWith('tts') ? 'svc_tts' : `svc_${service}`)}>
+        <Btn variant="link" size="sm" onClick={connect}>
           {t('feature.action.service')}
         </Btn>
       )}
