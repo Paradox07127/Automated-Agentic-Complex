@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import { END_SILENCE_MS, NO_SPEECH_MS, PushToTalk, replyLocale, type VoiceHint, type SharedVoicePress } from '../src/common/push-to-talk.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { i18n } from '../src/common/i18n.ts';
-import { itemLabel } from '../src/common/settings.ts';
 import { TurnMarks } from '../src/common/turn-marks.ts';
 import { settle } from './wait.ts';
 
@@ -52,6 +51,8 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
   const logs: string[] = [];
   /** Each notification posted, as title and body. */
   const notices: [string, string][] = [];
+  /** Each `refused` port call: the key kept, or null. */
+  const refusals: (string | null)[] = [];
   /** Esc's holds and releases, and the press of the one held. */
   const escape = { calls: [] as string[], pressed: null as (() => void) | null };
   const helper: Record<string, Answer> = {
@@ -101,6 +102,7 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
     },
     log: (line) => logs.push(line),
     notify: (title, body) => notices.push([title, body]),
+    refused: (kept) => refusals.push(kept),
     escape: {
       hold: (pressed) => {
         escape.calls.push('hold');
@@ -118,7 +120,7 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
     ...(o.frontWindow && { frontWindow: o.frontWindow }),
   });
   const s = {
-    ptt, requests, signals, posts, headers, stops, hints, logs, notices, settle, escape,
+    ptt, requests, signals, posts, headers, stops, hints, logs, notices, refusals, settle, escape,
     ops: () => requests.map(([op]) => op),
     /** The hints so far as phases; a download has none. */
     states: () => hints.map(pushToTalkState),
@@ -317,6 +319,7 @@ test('a saved name replaces the key; an empty one turns push-to-talk off; one th
   s.ptt.hotkeySaved('right_option');
   await s.settle(20);
   assert.deepEqual(keys().slice(1), [['ptt.register', { combo: 'right_option' }]], 'the helper swaps the key only once the new one registers');
+  assert.deepEqual([s.notices, s.refusals], [[], []], 'a key that registers keeps its saved name and posts nothing');
   s.ptt.hotkeySaved('hyper+k');
   await s.settle(20);
   assert.equal(keys().length, 2);
@@ -340,19 +343,29 @@ test('a saved name another program holds keeps the old key recording, says so on
   await s.settle(20);
   assert.deepEqual(s.ops().filter((op) => op.startsWith('ptt.')), ['ptt.register', 'ptt.register'], 'no ptt.unregister of the old key');
   assert.equal(s.ptt.failedHotkey, 'control+option+k');
-  assert.deepEqual(s.notices, [[itemLabel('voice_hotkey'), i18n.t('appCommon:hotkey.taken', { name: 'control+option+k' })]]);
+  assert.deepEqual(s.notices, [[i18n.t('appCommon:hotkey.voiceTitle'), '快捷键「⌃⌥K」未能注册，可能已被其他应用占用；仍在使用「⌃⌥Space」']]);
+  assert.deepEqual(s.refusals, ['control+option+space'], 'config.json goes back to the key still held');
   assert.equal(s.ptt.voice, 'on');
-  // Another sync tries the name again; the old key's press goes on through it, and no second notification comes.
+  // Another sync keeps the old key; its press goes on through it, and no second notification comes.
   await s.event('ptt.down');
   s.ptt.agentd(true);
   await s.advance(900);
   await s.event('ptt.up');
   assert.equal(s.posts.filter(([p]) => p === 'POST /say').length, 1);
+  assert.equal(s.ops().filter((op) => op === 'ptt.register').length, 2, 'the refused name is not tried again');
   assert.equal(s.notices.length, 1);
   s.ptt.helper(false);
   s.ptt.helper(true);
   await s.settle(20);
   assert.equal(s.ptt.voice, 'off', 'the restarted helper holds no key');
+});
+
+test('a key refused with none held before says only that it did not register, and config.json keeps it', async () => {
+  const s = setup({ helper: { 'ptt.register': err('hotkey_taken') } });
+  await s.up();
+  assert.deepEqual(s.notices, [[i18n.t('appCommon:hotkey.voiceTitle'), i18n.t('appCommon:hotkey.taken', { name: 'control+option+space' })]]);
+  assert.deepEqual(new Set(s.refusals), new Set([null]), 'no key to go back to');
+  assert.equal(s.ptt.voice, 'off');
 });
 
 test('a hold sends the window in front at its press as look_window, though another came to the front before the release', async () => {

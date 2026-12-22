@@ -883,6 +883,16 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
     },
     log: (line) => appendLog(config!.supportDir, 'companion', line),
     notify: (title, body) => new Notification({ title, body }).show(),
+    refused: (kept) => {
+      if (kept !== null) {
+        try {
+          saveSettings(configPath, { voice_hotkey: kept });
+        } catch (e) {
+          appendLog(config!.supportDir, 'companion', `VOICE kept hotkey not saved: ${errorText(e)}`);
+        }
+      }
+      settingsChanges.changed(['voice_hotkey']);
+    },
   });
 })() : null;
 let collaborating = false;

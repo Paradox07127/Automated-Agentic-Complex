@@ -8,7 +8,7 @@ import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
 import { i18n } from './i18n.ts';
 import { oneOf } from './json.ts';
-import { canonicalHotkey, itemLabel } from './settings.ts';
+import { canonicalHotkey, hotkeyCaps } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -108,6 +108,8 @@ interface PushToTalkPorts {
   log(line: string): void;
   /** A system notification, as quick input posts for a refused key. */
   notify?(title: string, body: string): void;
+  /** The helper refused a saved key: config.json goes back to `kept`, the key it still holds, and the settings page reads again. */
+  refused?(kept: string | null): void;
   /** Esc as a global hot key while 按一下说话 listens: `hold` takes it with what a press does, `release` gives it back. */
   escape?: { hold(pressed: () => void): void; release(): void };
   /** Asked once at each press (voiceFrontWindow): the window in front then, which its `/say` names as `look_window`; null
@@ -525,10 +527,15 @@ export class PushToTalk {
     const reply = await this.ports.helper.request('ptt.register', { combo: wanted });
     if (epoch !== this.helperEpoch) return;
     if (!reply.ok) {
+      const kept = this.registered;
       if (this.failedHotkey !== wanted && reply.error.code === 'hotkey_taken') {
-        this.ports.notify?.(itemLabel('voice_hotkey'), i18n.t('appCommon:hotkey.taken', { name: wanted }));
+        const caps = (name: string) => hotkeyCaps(name, this.ports.platform);
+        this.ports.notify?.(i18n.t('appCommon:hotkey.voiceTitle'), kept === null ? i18n.t('appCommon:hotkey.taken', { name: wanted })
+          : i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: caps(wanted), kept: caps(kept) }));
       }
       this.failedHotkey = wanted;
+      if (kept !== null) this.name = kept;
+      this.ports.refused?.(kept);
       return this.ports.log(`VOICE hotkey_failed ${wanted} code=${reply.error.code}`);
     }
     if (this.registered !== null) this.dropRelease();

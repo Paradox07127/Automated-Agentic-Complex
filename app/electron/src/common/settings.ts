@@ -235,6 +235,10 @@ const WINDOWS_CAPS: Readonly<Record<string, string>> = { '⌃': 'Ctrl', '⌥': '
 /** web/src/bridge/platformText.ts `hotkeyText`: `Ctrl+Alt+H`, `右Alt`, `带 Ctrl、Alt 或 Win 的`. */
 const windowsCaps = (caps: string) => caps.replace(/[⌃⌥⇧⌘]/g, (cap, at: number) => WINDOWS_CAPS[cap] + (/^[^\s、，。）)]/.test(caps.slice(at + 1)) ? '+' : ''));
 
+/** A config.json name as the page shows it: key caps, in words on Windows; the name itself when it is no hot key. */
+export const hotkeyCaps = (name: string, platform: ShellPlatform): string =>
+  (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name, platform) ?? name);
+
 /** `desktop.onState`'s `hotkeys`: these rows' key caps by web id, in words on Windows; a name that is no hot key is left out. */
 export function desktopHotkeys(saved: Record<string, unknown>, platform: ShellPlatform): Record<string, string> {
   const caps: Record<string, string> = {};
@@ -319,6 +323,8 @@ export interface Current {
   broken: Record<string, string>;
   /** Web ids of stored hot keys the system refused, with their names. */
   unregistered: Record<string, string>;
+  /** Web ids of stored hot keys still held after the system refused a name saved over them, with that name. */
+  kept: Record<string, string>;
   loginFromSystem: boolean;
 }
 
@@ -328,6 +334,7 @@ export interface Current {
 export function current(saved: Record<string, SettingValue>, login: boolean | null, platform: ShellPlatform,
   refused: Record<string, string> = {}, packed: 'stable' | 'beta' = 'stable'): Current {
   const values: Record<string, SettingValue> = {}, broken: Record<string, string> = {}, unregistered: Record<string, string> = {};
+  const kept: Record<string, string> = {};
   for (const row of ROWS) {
     const key = row.item.key, fallback = defaultOf(row.item, platform);
     const stored: SettingValue | undefined = saved[key];
@@ -340,6 +347,8 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
         // Saving the same name again then counts as a change, which registers it again.
         unregistered[row.id] = refused[key];
         values[key] = '';
+      } else if (values[key] !== '' && refused[key] !== undefined) {
+        kept[row.id] = refused[key];
       }
     } else {
       values[key] = stored !== undefined && accepts(row.item, stored) ? stored : fallback;
@@ -350,7 +359,7 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
     || (values.render_quality !== 'custom' && tierOf(values) !== values.render_quality)) values.render_quality = tierOf(values);
   if (login !== null) values.launch_at_login = login;
   if (saved.update_channel === undefined) values.update_channel = packed;
-  return { values, broken, unregistered, loginFromSystem: login !== null };
+  return { values, broken, unregistered, kept, loginFromSystem: login !== null };
 }
 
 /** protocol.ts `SettingsSnapshot`; without `glass` 窗口背景 reads 不透明 with the reason. */
@@ -359,8 +368,11 @@ export function snapshot(saved: Record<string, SettingValue>, login: boolean | n
   const state = current(saved, login, platform, refused, packed);
   const statuses: Record<string, string> = {};
   for (const [id, raw] of Object.entries(state.broken)) statuses[id] = i18n.t('settingsItems:messages.brokenHotkey', { raw });
-  const caps = (name: string) => (platform === 'windows' ? windowsCaps(webHotkey(name, platform) ?? name) : webHotkey(name, platform) ?? name);
+  const caps = (name: string) => hotkeyCaps(name, platform);
   for (const [id, name] of Object.entries(state.unregistered)) statuses[id] = i18n.t('settingsItems:messages.unregisteredHotkey', { keys: caps(name) });
+  for (const [id, name] of Object.entries(state.kept)) {
+    statuses[id] = i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: caps(name), kept: caps(String(state.values[rowById(id)!.item.key])) });
+  }
   if (!state.loginFromSystem) statuses.login = i18n.t('settingsItems:messages.loginDev');
   if (!cameraBust) statuses['beh.framing'] = i18n.t('settingsItems:messages.noBust');
   const values = Object.fromEntries(ROWS.map((row) => [row.id, webValue(row, state.values[row.item.key]!, platform)]));

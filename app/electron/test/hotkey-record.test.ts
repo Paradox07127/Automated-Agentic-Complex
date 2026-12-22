@@ -173,3 +173,15 @@ test('settings: a stored or default hot key the system refused reads as none wit
     assert.equal(JSON.parse(readFileSync(s.path, 'utf8')).hotkey_click_through, 'control+option+p');
   } finally { s.done(); }
 });
+
+test('settings: a refused 按住说话 key with the old one kept reads as the old key, with a status naming both', async () => {
+  const s = settings({ refused: { voice_hotkey: 'control+option+k' } });
+  try {
+    writeFileSync(s.path, JSON.stringify({ voice_hotkey: 'control+option+space' }));
+    const read = await s.call('settings.read');
+    assert.ok(read.ok);
+    const value = read.value as { saved: Record<string, unknown>; statuses: Record<string, string> };
+    assert.equal(value.saved.hk_ptt, '⌃⌥Space');
+    assert.equal(value.statuses.hk_ptt, '快捷键「⌃⌥K」未能注册，可能已被其他应用占用；仍在使用「⌃⌥Space」');
+  } finally { s.done(); }
+});
