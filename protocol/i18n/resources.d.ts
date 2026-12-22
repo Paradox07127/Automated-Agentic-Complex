@@ -4591,6 +4591,10 @@ export interface Resources {
         "refused": "拒绝访问",
         "lost": "未连接",
         "stale": "刷新失败"
+      },
+      "observe": {
+        "watching": "在看",
+        "pausedUntil": "暂停到 {{time}}"
       }
     },
     "right": {

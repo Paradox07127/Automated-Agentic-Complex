@@ -47,6 +47,10 @@
       "refused": "Access Denied",
       "lost": "Not Connected",
       "stale": "Refresh Failed"
+    },
+    "observe": {
+      "watching": "Watching",
+      "pausedUntil": "Paused Until {{time}}"
     }
   },
   "right": {

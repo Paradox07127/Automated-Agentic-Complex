@@ -43,6 +43,10 @@
       "refused": "アクセス拒否",
       "lost": "未接続",
       "stale": "更新失敗"
+    },
+    "observe": {
+      "watching": "見ている",
+      "pausedUntil": "{{time}} まで一時停止"
     }
   },
   "right": {

@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getBridge } from '../../src/bridge';
+import { getBridge, type DesktopState } from '../../src/bridge';
 import type { ReleaseMailResponse } from '../../src/bridge/agentd-routes.generated';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { rereadOnCharacterSwitch } from '../../src/data/characterSwitch';
@@ -16,7 +16,8 @@ import { Disc } from '../../src/pages/home/Disc';
 import { HomePage } from '../../src/pages/home/Page';
 import { RIGHT, rightBlock } from '../../src/pages/home/rightKeys';
 import { setDevMode } from '../../src/shell/devMode';
-import type { PluginState } from '../../src/shell/plugins';
+import { setPlugins, type PluginState } from '../../src/shell/plugins';
+import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { pluginBlock } from '../../src/shell/switches';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { NewsBanner } from '../../src/ui/game';
@@ -271,6 +272,34 @@ describe('home banner with no reminder or delivery', () => {
       client.setQueryData<ReleaseMailResponse>(RELEASE_MAIL_KEY, (old) => old && { ...old, read: [...old.releases.map((r) => `release:${r.tag}`), ...BUILTIN_NOTICES.map((n) => `notice:${n.id}`)] });
     });
     expect(await screen.findByRole('button', { name: '没有新消息' })).toHaveProperty('disabled', true);
+  });
+});
+
+describe('home status row', () => {
+  it('says whether she watches the screen, until when a pause holds, and that 屏幕感知 is off; its tab opens that switch', async () => {
+    const desktop = getBridge().desktop;
+    const real = desktop.onState.bind(desktop);
+    const onState = vi.spyOn(desktop, 'onState');
+    const as = (patch: Partial<DesktopState>) => onState.mockImplementation((cb) => real((s) => cb({ ...s, ...patch })));
+    const cell = () => within(screen.getByRole('group', { name: '组件状态' })).getByRole('button', { name: /^屏幕感知/ });
+    const until = Date.now() + 30 * 60_000;
+    as({ pausedUntil: until, meeting: false });
+    await mountRead();
+    expect(cell().textContent).toBe(`屏幕感知暂停到 ${formatClock(until)}`);
+    fireEvent.click(cell());
+    expect(window.location.hash).toBe('#/features?item=plugins.screen_awareness&focus=set-plugins.screen_awareness');
+    cleanup();
+    as({ pausedUntil: null, meeting: true });
+    await mountRead();
+    expect(cell().textContent).toBe('屏幕感知已暂停');
+    cleanup();
+    as({ pausedUntil: null, meeting: false });
+    await mountRead();
+    expect(cell().title).toBe('在看');
+    cleanup();
+    setPlugins({ 'plugins.screen_awareness': false });
+    await mountRead();
+    expect(cell().textContent).toBe('屏幕感知已关闭');
   });
 });
 

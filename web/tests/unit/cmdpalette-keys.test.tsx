@@ -59,4 +59,16 @@ describe('⌘K keyboard selection', () => {
       quick.mockRestore();
     }
   });
+
+  it('lists 动作生成 once, and ArrowDown moves past it', () => {
+    mount();
+    const input = screen.getByRole('combobox', { name: '命令' });
+    fireEvent.change(input, { target: { value: '生成' } });
+    const rows = screen.getAllByRole('option');
+    // Its place row: label and page, the selected row with ↩ after them.
+    expect(rows.filter((r) => /^动作生成角色↩?$/.test(r.textContent ?? ''))).toHaveLength(1);
+    expect(screen.getByRole('option', { selected: true })).toBe(rows[0]);
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(screen.getByRole('option', { selected: true })).toBe(rows[1]);
+  });
 });

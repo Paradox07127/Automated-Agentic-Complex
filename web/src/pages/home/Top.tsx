@@ -1,4 +1,7 @@
+import { useEffect, useState } from 'react';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
+import { getBridge, type DesktopState } from '../../bridge';
 import type { RuntimeChildState, RuntimeService, RuntimeSnapshot } from '../../bridge/runtimeSnapshot';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { voiceShort } from '../../domain/voiceState';
@@ -6,6 +9,7 @@ import i18next from '../../i18n';
 import { useDevMode } from '../../shell/devMode';
 import { useGo, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
+import { switchRoute } from '../../shell/switches';
 import { StatusLamp, StatusRow } from '../../ui/game';
 import type { Box } from './geometry';
 
@@ -54,17 +58,28 @@ function service(s: RuntimeService): [Lamp, string] {
   return s.state ? processState(s.state.kind) : ['idle', i18next.t('common:status.loading')];
 }
 
+/** 屏幕感知 from the desktop state her wheel reads: the shell drops `pausedUntil` once it has passed and holds `meeting` while
+ *  quiet lasts. Undefined while it is on and no state has come. */
+function observing(on: boolean, s: DesktopState | null): [Lamp, string] | undefined {
+  if (!on) return ['idle', i18next.t('common:status.off')];
+  if (!s) return undefined;
+  if (s.pausedUntil != null) return ['paused', i18next.t('home:status.observe.pausedUntil', { time: formatClock(s.pausedUntil) })];
+  return s.meeting ? ['paused', i18next.t('common:status.paused')] : ['ok', i18next.t('home:status.observe.watching')];
+}
+
 /** The plug-ins other than 语音 (a tab of its own) that run on a service, each with the service its card sets. */
 const SERVICE_PLUGINS = PLUGINS.flatMap((p) => (p.id === 'voice' ? [] : p.required_services.slice(0, 1).map((svc) => ({ id: p.id, svc }))));
 
 /** The components the shell runs, each with its state, across the top of the watch, then each plug-in on that runs on a
- *  service; without app.runtime, 后台 alone. A tab goes where its state is set: 语音 and the services to their settings,
+ *  service; without app.runtime, 后台 alone; last 屏幕感知. A tab goes where its state is set: 语音, the services and 屏幕感知 to their settings,
  *  后台 and 角色 to their 诊断 row in 开发者模式 only, as the console's cells do. */
 export function Status({ box, conn }: { box: Box; conn: Conn }) {
   const [rt] = useRuntimeSnapshot();
   const plugins = usePlugins();
   const dev = useDevMode();
   const go = useGo();
+  const [desk, setDesk] = useState<DesktopState | null>(null);
+  useEffect(() => getBridge().desktop.onState(setDesk), []);
   const rows: Array<[string, [Lamp, string], NavTarget | null]> = [[i18next.t('home:status.backend'), backend(rt?.processes.agentd.state, conn), dev ? { page: 'diag', item: 'agentd' } : null]];
   if (rt) {
     rows.push(
@@ -74,6 +89,8 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
     // The shell does not know whether the app's own service (应用内置) is installed.
     for (const p of SERVICE_PLUGINS) if (plugins[p.id] && rt.services[p.svc].mode !== 'app') rows.push([i18next.t(`plugins:${p.id}`), service(rt.services[p.svc]), { page: 'features', item: `svc_${p.svc}` }]);
   }
+  const seeing = observing(plugins.screen_awareness, desk);
+  if (seeing) rows.push([i18next.t('plugins:screen_awareness'), seeing, switchRoute('screen_awareness')]);
   return (
     <StatusRow
       box={box}

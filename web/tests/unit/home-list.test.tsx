@@ -93,4 +93,22 @@ describe('home right list keys', () => {
     expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(query().get('item')).toBe('plugins.screen_awareness');
   });
+
+  it('opens 动作生成 where ⌘K does, and while its plug-in is off draws it locked, opening its switch', async () => {
+    let list = await mount();
+    fireEvent.click(key(list, '动作生成'));
+    expect(window.location.hash).toMatch(/^#\/character\?/);
+    expect(query().get('pane')).toBe('motion');
+    expect(query().get('view')).toBe('generate');
+    cleanup();
+    window.location.hash = '';
+    setPlugins({ 'plugins.motion_generation': false });
+    list = await mount();
+    const b = key(list, '动作生成');
+    expect(b.hasAttribute('data-dormant')).toBe(true);
+    expect(b.querySelector('[data-icon="lock"]')).toBeTruthy();
+    fireEvent.click(b);
+    expect(window.location.hash).toMatch(/^#\/features\?/);
+    expect(query().get('item')).toBe('plugins.motion_generation');
+  });
 });
