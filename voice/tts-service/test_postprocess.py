@@ -23,6 +23,14 @@ class FixTest(unittest.TestCase):
         self.assertEqual(len(out),len(y))
         self.assertLess(level(out,8000),level(y,8000)/2)
         self.assertAlmostEqual(level(out,220)/level(y,220),1.,places=2)
+
+    def test_a_segment_shorter_than_six_frames_or_the_fade_is_returned_whole(self):
+        for n in (1000,2000):
+            pcm=np.round(voiced(n,n)*32768).astype(np.int16)
+            for last in (False,True):
+                out=postprocess.segment(pcm,SR,last)
+                if last:self.assertLessEqual(len(out),n)
+                else:np.testing.assert_array_equal(out,pcm)
 class SendFragmentTest(unittest.TestCase):
     """serve_tts.send_fragment, taken from the source because serve_tts needs FastAPI and a token file to import."""
     def setUp(self):

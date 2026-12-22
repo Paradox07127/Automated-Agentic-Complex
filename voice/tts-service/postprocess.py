@@ -23,12 +23,14 @@ def trim_tail(y,sr):
     rms=np.sqrt(np.mean(np.square(windows(np.pad(y,hop),2*hop)[::hop],dtype='float32'),axis=1))
     db=20*np.log10(np.maximum(rms,1e-7));db-=np.percentile(db,95)
     end=min(len(y),(int(np.flatnonzero(db>-35)[-1])+15)*hop)
-    y=y[:end].copy();fo=int(sr*.04);y[-fo:]*=np.linspace(1,0,fo)
+    y=y[:end].copy();fo=min(int(sr*.04),len(y));y[-fo:]*=np.linspace(1,0,fo)
     return y
 
 def suppress_lines(y,sr):
     """A 5-12 kHz bin more than 3 dB above the median over +-300 Hz for >= 6 consecutive frames is lowered to that median + 3 dB."""
-    Z=stft(y);f=np.fft.rfftfreq(N_FFT,1/sr);band=(f>=5000)&(f<12000)
+    Z=stft(y)
+    if Z.shape[1]<6:return y  # too short for a line
+    f=np.fft.rfftfreq(N_FFT,1/sr);band=(f>=5000)&(f<12000)
     M=np.abs(Z[band]);k=int(300/(f[1]-f[0]))
     cap=np.median(windows(np.pad(M,((k,k),(0,0)),mode='symmetric'),2*k+1,axis=0),axis=2)*10**(3/20)
     over=M>cap;full=windows(over,6,axis=1).all(2)
