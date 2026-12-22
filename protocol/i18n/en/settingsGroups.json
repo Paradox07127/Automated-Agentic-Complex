@@ -542,7 +542,15 @@
     "today": "Today {{used}} / cap {{cap}}",
     "todayNoCap": "Today {{used}} │ no cap set",
     "noUsage": "Today's use not read",
-    "agentdOff": "The background service is not running: the settings above in Who Answers, Account, Model, Usage Limit and Run can't be changed for now. The self-hosted model API is kept in this computer's config, not in the service, and stays editable."
+    "agentdOff": "The background service is not running: the settings above in Who Answers, Account, Model, Usage Limit and Run can't be changed for now. The self-hosted model API is kept in this computer's config, not in the service, and stays editable.",
+    "localPreset": {
+      "title": "Local Model Presets",
+      "desc": "Fill in the address and auth for an Ollama or LM Studio server running on this computer",
+      "fillOllama": "Use Ollama",
+      "fillLmStudio": "Use LM Studio",
+      "guide": "Setup Guide",
+      "filled": "Filled in the local {{name}} address ({{url}}). Click Apply, then refresh the model list."
+    }
   },
   "kernelAcp": {
     "exitCode": "Exit code {{code}}",

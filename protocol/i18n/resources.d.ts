@@ -9184,7 +9184,15 @@ export interface Resources {
       "today": "今日 {{used}} / 上限 {{cap}}",
       "todayNoCap": "今日 {{used}} │ 未设上限",
       "noUsage": "未能读取今日用量",
-      "agentdOff": "后台服务未运行：上方「谁来回答」「账号」「模型」「用量上限」与「运行」设置暂不可修改。自建模型接口保存于本机配置文件中，不依赖后台服务，仍可正常修改。"
+      "agentdOff": "后台服务未运行：上方「谁来回答」「账号」「模型」「用量上限」与「运行」设置暂不可修改。自建模型接口保存于本机配置文件中，不依赖后台服务，仍可正常修改。",
+      "localPreset": {
+        "title": "本地模型一键预设",
+        "desc": "免手填地址与认证：选择本机运行中的 Ollama 或 LM Studio 即可自动填入",
+        "fillOllama": "填入 Ollama",
+        "fillLmStudio": "填入 LM Studio",
+        "guide": "接入指南",
+        "filled": "已填入 {{name}} 本地地址（{{url}}），点击底部「应用」后刷新模型列表"
+      }
     },
     "kernelAcp": {
       "exitCode": "退出码 {{code}}",

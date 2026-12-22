@@ -80,7 +80,7 @@ related: other-kernels, screen-awareness, memory, reminders
 | 系统 | 位置 |
 | --- | --- |
 | macOS | `~/Library/Application Support/local.agenticcomplex.companion/bin/agentic-complex` |
-| Windows | `%APPDATA%\Agentic Complex\bin\agentic-complex.cmd` |
+| Windows | `%APPDATA%\local.agenticcomplex.companion\bin\agentic-complex.cmd` |
 
 它能替你改好四种智能体的用户设置。先不带 `--write` 运行，只看会改什么。
 
@@ -95,7 +95,7 @@ AC="$HOME/Library/Application Support/local.agenticcomplex.companion/bin/agentic
 Windows（PowerShell）：
 
 ```powershell
-$AC = "$env:APPDATA\Agentic Complex\bin\agentic-complex.cmd"
+$AC = "$env:APPDATA\local.agenticcomplex.companion\bin\agentic-complex.cmd"
 & $AC install-mcp --client claude
 & $AC install-mcp --client claude --write
 ```

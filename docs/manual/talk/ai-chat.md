@@ -23,7 +23,7 @@ related: voice, reply-language, other-kernels, model-offline
 | --- | --- | --- |
 | 有 ChatGPT 账号 | ChatGPT 订阅 | 用账号自己的额度 |
 | 有 API Key | Anthropic、OpenAI、DeepSeek、Grok 等 | 按用量付给服务商 |
-| 想离线用，或不想花钱 | 兼容 API，接 Ollama 或 LM Studio | 不花模型的钱，要一台配置够的电脑 |
+| 想离线用，或不想花钱 | 兼容 API，接 Ollama 或 LM Studio | 不花模型的钱；电脑至少要 16 GB 内存或 8 GB 显存 |
 | 电脑上已登录 Claude Code 或 Codex | 更换内核 | 用它们原来的账号 |
 
 ## 接上模型
@@ -51,10 +51,20 @@ related: voice, reply-language, other-kernels, model-offline
 
 ### 用本机的 Ollama 或 LM Studio
 
-1. 在 Ollama 或 LM Studio 里下载一个**支持工具调用**的模型，并让服务开着。
-2. 在「账号」里选「兼容 API」，点「填入 Ollama」或「填入 LM Studio」，再点「应用」。后台服务会自动重启，等几秒。
-3. 在「模型」里点「刷新列表」，选中模型，再点一次「应用」。
-4. 点「测试」，然后去和她说一句话。
+先看电脑够不够：7B–9B 的模型要 16 GB 内存（Apple 芯片的 Mac）或 8 GB 显存的独立显卡；14B–32B 的模型要 32 GB 内存或 16–24 GB 显存。本机语音也占内存，两样一起开时，把语音模型换成「精简」。
+
+1. 装一个本机模型程序：从 [ollama.com](https://ollama.com) 下载 Ollama，或从 [lmstudio.ai](https://lmstudio.ai) 下载 LM Studio，按普通应用安装。
+2. 下载一个**支持工具调用**的模型，并让服务开着。用 Ollama 时在终端里运行：
+
+   ```bash
+   ollama pull qwen3
+   ollama serve
+   ```
+
+   `qwen3` 约 5 GB，下载要几分钟到半小时，看网速。用 LM Studio 时，在它的搜索里下载模型，再到 Local Server 页点 Start Server。
+3. 在「账号」里选「兼容 API」，点「填入 Ollama」或「填入 LM Studio」，再点「应用」。后台服务会自动重启，等几秒。
+4. 在「模型」里点「刷新列表」，选中模型，再点一次「应用」。
+5. 点「测试」，然后去和她说一句话。模型第一次载入时，第一句回复可能要等十几秒到一分钟。
 
 > [!WARNING]
 > 「测试连接」只检查能不能连上，不检查工具调用。测试通过、一聊天却报错，多半是模型不支持工具调用，换一个就好。

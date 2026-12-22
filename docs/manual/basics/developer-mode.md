@@ -108,7 +108,7 @@ related: copy-diagnostics, model-offline, usage-cap, memory, local-data
 | 系统 | 位置 |
 | --- | --- |
 | Mac | `~/Library/Application Support/local.agenticcomplex.companion/logs/` |
-| Windows | `%APPDATA%\Agentic Complex\logs\` |
+| Windows | `%APPDATA%\local.agenticcomplex.companion\logs\` |
 
 > [!WARNING]
 > 日志里可能有文件名和报错原文，发给别人之前先看一遍。求助时一般只要[复制诊断信息](../trouble/copy-diagnostics.md)。

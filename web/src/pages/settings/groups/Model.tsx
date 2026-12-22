@@ -146,7 +146,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
     const preset = JSON.stringify({ mode: 'url', url, ssh_host: '', start_script: '', command: '', cwd: '' });
     model.setDraft((d) => ({ ...d, svc: 'compatible', svc_llm: preset, acct: 'local_no_auth' }));
     setLlmUrl(url);
-    model.notify({ message: `已填入 ${name} 本地地址（${url}），点击底部「应用」后刷新模型列表` });
+    model.notify({ message: t('engineSteps.localPreset.filled', { name, url }) });
   };
 
   return (
@@ -163,18 +163,18 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
         {svc === 'compatible' && (
           <SetRow
             id="svc_llm_presets"
-            title="本地模型一键预设"
-            desc="免手填地址与认证：选择本机运行中的 Ollama 或 LM Studio 即可自动填入"
+            title={t('engineSteps.localPreset.title')}
+            desc={t('engineSteps.localPreset.desc')}
             control={
               <>
                 <Btn size="sm" variant="secondary" disabled={off} onClick={() => applyLocalPreset('Ollama', 'http://127.0.0.1:11434/v1')}>
-                  填入 Ollama
+                  {t('engineSteps.localPreset.fillOllama')}
                 </Btn>
                 <Btn size="sm" variant="secondary" disabled={off} onClick={() => applyLocalPreset('LM Studio', 'http://127.0.0.1:1234/v1')}>
-                  填入 LM Studio
+                  {t('engineSteps.localPreset.fillLmStudio')}
                 </Btn>
                 <Btn size="sm" variant="text" onClick={() => openHelp({ guideId: 'local-models' })}>
-                  接入指南
+                  {t('engineSteps.localPreset.guide')}
                 </Btn>
               </>
             }

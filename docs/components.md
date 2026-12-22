@@ -2,7 +2,7 @@
 
 [English](components.en.md)
 
-Agentic Complex 由 7 种组件组成（`characters.<id>` 每个角色一个）。macOS `Agentic Complex.app` 是当前主发行形态：一个自包含的 `Agentic Complex.app`，装着全部组件。C11 清单与组合锁同样支持 `windows-x64`（用于开发中的 Windows 便携目录构建 `tools/release/package_windows.py`，见 [Windows 便携版](../tools/release/README.md#windows-便携版)）。
+Agentic Complex 由 7 种组件组成（`characters.<id>` 每个角色一个）。macOS 和 Windows 都有发行版：macOS 是一个自包含的 `Agentic Complex.app`，装着全部组件；Windows 是 `tools/release/package_windows.py` 装出的 `Agentic Complex\` 目录，以 Velopack 的 `Setup.exe` 和便携 zip 发行（目录结构见 [Windows 便携版](../tools/release/README.md#windows-便携版)），C11 清单与组合锁的平台是 `windows-x64`。下文的文件位置按 macOS 写。
 
 ## 1. 组件
 
@@ -21,13 +21,13 @@ Agentic Complex 由 7 种组件组成（`characters.<id>` 每个角色一个）�
 
 ## 2. 安装和运行
 
-支持目录是 `~/Library/Application Support/<发行 ID>/`，发行 ID 写在 app 的 `Contents/Resources/distribution.json` 的 `id` 里，正式版是 `local.agenticcomplex.companion`。设置、角色库和日志都在这里，换 app 不影响它们。
+支持目录是 `~/Library/Application Support/<发行 ID>/`（Windows 是 `%APPDATA%\<发行 ID>\`），发行 ID 写在 app 的 `Contents/Resources/distribution.json`（Windows 是 `resources\distribution.json`）的 `id` 里，正式版是 `local.agenticcomplex.companion`。设置、角色库和日志都在这里，换 app 不影响它们。
 
-退出 Agentic Complex，用新的 `Agentic Complex.app` 替换旧的，再启动。
+升级：正式安装的 app 启动后每 6 小时检查一次更新，发现新版本时先提示，确认后再下载；在「设置 › 关于」可立即检查，并在「更新渠道」选稳定版或开发版。也可以手动升级：macOS 退出 Agentic Complex，用新的 `Agentic Complex.app` 替换旧的，再启动；Windows 运行新版的 `Setup.exe`。
 
 ## 3. 缺组件时
 
-宿主每次启动都读组合锁，逐个核对组件清单、入口和依赖。没通过的组件写进 `<支持目录>/config.json` 的 `missing_components`（ID → 原因），它的子进程不启动，也不进重启循环。`web-ui` 例外：它没通过时启动准备直接失败，主窗口显示「界面组件无法使用」和原因，不写 config.json。打包版的页面只来自 `web-ui`，不读仓库的 `web/dist`。
+宿主每次启动都读组合锁，逐个核对组件清单、入口和依赖。没通过的组件写进 `<支持目录>/config.json` 的 `missing_components`（ID → 原因），它的子进程不启动，也不进重启循环。`web-ui` 例外：它没通过时启动准备直接失败，主窗口显示「界面组件无法加载」、原因和下一步（重新下载完整安装包），不写 config.json。打包版的页面只来自 `web-ui`，不读仓库的 `web/dist`。
 
 原因的取值：`componentMissing`、`manifestInvalid`、`manifestMismatch`、`entrypointMissing`、`requirementUnmet`。依赖没满足的组件也记为缺：缺 `runtime.python` 时，`agentd` 记为 `requirementUnmet`。
 
@@ -35,12 +35,12 @@ Agentic Complex 由 7 种组件组成（`characters.<id>` 每个角色一个）�
 
 | 缺的组件 | 状态栏菜单 | 照常工作的 |
 |---|---|---|
-| `renderer` | 「角色」：失败：缺 renderer 组件 | 后台、网页面板 |
-| `agentd` | 「后台」：失败：缺 agentd 组件。导入角色包、导入动作时提示「缺 agentd 组件」 | 角色照常显示 |
-| `runtime.python` | 「后台」：失败：缺 agentd 组件 | 角色照常显示 |
+| `renderer` | 「角色」：失败：缺少 renderer 组件 | 后台、网页面板 |
+| `agentd` | 「后台」：失败：缺少 agentd 组件。导入角色包、导入动作时提示「缺少 agentd 组件」 | 角色照常显示 |
+| `runtime.python` | 「后台」：失败：缺少 agentd 组件 | 角色照常显示 |
 | 某个 `characters.<id>`，已有角色库 | 无 | 全部。宿主继续用已有的角色库，日志记 `seed migration deferred` |
-| `agentd`、`runtime.python` 或某个 `characters.<id>`，首次启动、还没有角色库 | 「角色」「后台」：失败：没有角色库：缺 `<ID>` 组件 | 状态栏菜单。补上组件后，下次启动自动建角色库 |
-| `web-ui` | 主窗口打开后备页：读不到网页接口表 routes.json：<路径> | 角色、后台 |
+| `agentd`、`runtime.python` 或某个 `characters.<id>`，首次启动、还没有角色库 | 「角色」「后台」：失败：未找到角色库：缺少 `<ID>` 组件 | 状态栏菜单。补上组件后，下次启动自动建角色库 |
+| `web-ui` | 主窗口打开后备页「启动准备失败」：界面组件无法加载（`web-ui <原因>`），请重新下载完整安装包；状态栏菜单：配置错误：同一句 | 只有状态栏菜单；角色和后台都不启动 |
 
 子进程崩溃时按退避重启：300 秒内崩 5 次就停在「失败」。渲染器以退出码 78（角色包和程序版本不符）或 69（无法使用 GPU）退出时直接进「失败」，不重启。
 

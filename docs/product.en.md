@@ -4,7 +4,7 @@
 
 **Agentic Complex** is an experimental desktop character companion and modular personal agent app for Apple Silicon macOS and Windows x64. The desktop character handles live companionship and spatial interaction, while the main window serves as the control panel. It opens to the 3D watch-face **Home** (`主页`, `⌘0` / `Ctrl+0`: page keys on the left, tool keys on the right, a center disc switching between Pending and Running, today's task progress below, a character card showing current status, outfit, and render FPS, and the clock, connection status, and reminder banner at the top right).
 
-The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), **Chat** (`对话`, `⌘2`), **Memory** (`记忆`, `⌘3`), **Character** (`角色`, `⌘4`), **Tasks** (`任务`), and **Settings** (`设置`, `⌘,`) (`Ctrl+0`–`Ctrl+4` and `Ctrl+,` on Windows). Press `⌘K` / `Ctrl+K` for the global **Search** (`搜索`) and `Esc` to return Home. Enabling **Developer mode** adds **Diagnostics** (`诊断`) to the top bar and **Pipeline** (`管线`) to Memory. The Home disc's Pending/Running views and today's task progress require the **Daily Brief** plug-in to be enabled.
+The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), **Chat** (`对话`, `⌘2`), **Memory** (`记忆`, `⌘3`), **Character** (`角色`, `⌘4`), **Tasks** (`任务`, `⌘5`), **Features** (`功能`, `⌘6`), and **Settings** (`设置`, `⌘,`) (`Ctrl+0`–`Ctrl+6` and `Ctrl+,` on Windows). Press `⌘K` / `Ctrl+K` for the global **Search** (`搜索`) and `Esc` to return Home. Enabling **Developer mode** adds **Diagnostics** (`诊断`) to the top bar and **Pipeline** (`管线`) to Memory. The Home disc's Pending/Running views and today's task progress require the **Daily Brief** plug-in to be enabled.
 
 > [!CAUTION]
 > **Experimental & Early-Stage Notice**
@@ -15,16 +15,17 @@ The top navigation bar switches between **Briefing** (`每日简报`, `⌘1`), *
 
 ## Modular Plug-ins & Settings Layout
 
-Agentic Complex uses modular capability switches. Only **AI Chat**, **Voice** and **Dance** are enabled by default; all heavier features start off, do zero background polling or model calls while disabled, and keep only their switch in Settings, with the rows beneath folded into one line until the switch is on; their keys on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. After you change a plug-in switch, the background service restarts by itself and applies it.
+Each capability is a plug-in with its own switch, managed on the separate **Features** page (`⌘6` / `Ctrl+6`, with a skill-tree canvas, a list view and import of local custom plug-ins). Only **AI Chat**, **Voice** (turned off at first launch on slower machines; you can turn it on any time) and **Dance** are on by default; everything else starts off. A disabled plug-in does no background polling or model calls, keeps only its switch in the feature detail, and its settings stay greyed out until it is on; their keys on the home page, page tabs and the menu bar console are drawn with a padlock, and a click goes to the switch. After you change a plug-in switch, the background service restarts by itself and applies it.
 
-### All 15 Plug-ins
+### 15 Built-in Plug-ins (+ Custom Plug-ins)
 
 - **Enabled by default**:
-  - **Light AI (Chat & Memory)** (`Settings › AI Engine`): character conversations, memory, and proactive interaction.
-  - **Voice** (`Features`): spoken replies and push-to-talk voice input.
+  - **AI Chat** (`Features`): character conversations, memory, and proactive interaction.
+  - **Voice** (`Features`): spoken replies and push-to-talk or tap-to-talk voice input (turned off at first launch on slower machines).
+  - **Dance** (`Features`): drop .vmd or MMD dance files onto the desktop Operator, or import them in Operator › Dance, to dance with music; read on this computer only, no model calls.
 - **Opt-in (off by default)**:
   - **Screen Awareness** (`Features`): local foreground window and activity summaries for proactive companionship and briefings.
-  - **Screen Reading** (`Features`): reads the screen, selected text, or clipboard only when triggered by hotkey.
+  - **Screen Reading** (`Features`): reads the foreground window, selected text, or clipboard only when you press its hotkey, click a button, or hold to talk; it can point at the screen with a box and guide you step by step.
   - **Agent Sessions** (`Features`): reads local Claude Code and Codex session logs for task tracking, with optional desktop approval.
   - **Daily Brief** (`Features`): generates scheduled daily and weekly briefings and tallies the character’s day; screen awareness is not required.
   - **External AI Engines** (`Settings › AI Engine`): routes conversations and tasks through locally installed Claude Code, Codex, or ACP agents.
@@ -33,11 +34,11 @@ Agentic Complex uses modular capability switches. Only **AI Chat**, **Voice** an
   - **External Access** (`Features`): allows other local agents to talk to the character via MCP or CLI.
   - **Motion Generation** (`Features`): calls an external motion generation service to synthesize character animations from text prompts.
   - **Motion Capture** (`Features`): calls an external video mocap service to extract body, 3D fingers, face, and gaze onto the character.
-  - **Dance** (`Features`): drop .vmd or MMD dance files onto the desktop Operator, or import them in Operator › Dance, to dance with music; read on this computer only, no model calls.
   - **Cards with the Character** (`Features`): pick Play › Cards from the right-click wheel to open the table and play twenty-one with the character.
   - **Live Desktop Collaboration** (`Features`): start from Play › Collaborate on the right-click wheel to ask the Operator to explain, guide, or act live; shared views and text go to OpenAI, billed by usage.
+- **Custom plug-ins**: on the Features page, click **Import plug-in…** to import a local plug-in package or folder; then call its actions by typing `/` in quick input or from `⌘K`.
 
-### Settings Groups Overview
+### Settings Groups Overview (7 groups; plug-ins live on the Features page)
 
 | Group | What It Controls |
 | --- | --- |
@@ -162,7 +163,7 @@ Replies are spoken by the provider chosen under **Features › Voice**, shared a
 ### Privacy & Local Storage
 
 - Window text, page text, typed text, agent sessions, screenshots, input counts, and microphone-using apps each have independent switches, plus outbound sensitive-data redaction.
-- Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\Agentic Complex\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention, cleanup, and reset-to-defaults (preserving AI Engine and credentials) under **Settings › Privacy & Data**.
+- Settings and local records live in OS support directories (macOS: `~/Library/Application Support/local.agenticcomplex.companion/` and `AgenticComplex/agentd/`; Windows: `%APPDATA%\local.agenticcomplex.companion\` and `%LOCALAPPDATA%\Agentic Complex\`). Manage retention, cleanup, and reset-to-defaults (preserving AI Engine and credentials) under **Settings › Privacy & Data**.
 - API keys, OAuth tokens, and service tokens are stored in the OS credential store (macOS Keychain / Windows DPAPI) and never returned in plaintext to the UI.
 
 ### Computer Use & External Access

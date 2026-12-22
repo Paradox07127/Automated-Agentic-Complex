@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import i18n from '../../src/i18n';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { demoNative } from '../../src/mock/settings';
@@ -314,6 +315,19 @@ describe('compatible API on this machine', () => {
     expect(row('apikey')!.querySelector('input[aria-label="API Key"]')).toBeNull();
     await click(screen.getByRole('button', { name: '应用' }));
     expect(sent('PUT', '/character/runtime')).toEqual({ auth_source: 'local_no_auth' });
+  });
+
+  it('names the local presets and the address they filled in the page language', async () => {
+    try {
+      await act(() => i18n.changeLanguage('en'));
+      render(<Harness d={{ ...pi(), models: compatible('http://127.0.0.1:11434/v1') }}><PiSections /></Harness>);
+      const presets = row('svc_llm_presets')!;
+      expect(presets.textContent).not.toMatch(/[\u4e00-\u9fff]/);
+      await click(within(presets).getByRole('button', { name: 'Use LM Studio' }));
+      expect(screen.getByTestId('toast').textContent).toBe('Filled in the local LM Studio address (http://127.0.0.1:1234/v1). Click Apply, then refresh the model list.');
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
   });
 
   it('keeps the plain key row on a remote address or off Pi', async () => {

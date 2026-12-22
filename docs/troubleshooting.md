@@ -11,7 +11,7 @@ app 里的每条失败都带一个稳定的错误码。界面显示这个码对�
 | 平台 | 应用数据目录 | 后台服务状态目录 | 页面日志目录 |
 |---|---|---|---|
 | macOS | `~/Library/Application Support/local.agenticcomplex.companion` | `~/Library/Application Support/AgenticComplex/agentd` | `~/Library/Logs/AgenticComplex` |
-| Windows | `%APPDATA%\Agentic Complex` | `%LOCALAPPDATA%\Agentic Complex\agentd` | `%LOCALAPPDATA%\Agentic Complex\Logs` |
+| Windows | `%APPDATA%\local.agenticcomplex.companion` | `%LOCALAPPDATA%\Agentic Complex\agentd` | `%LOCALAPPDATA%\Agentic Complex\Logs` |
 
 config.json 在应用数据目录里；它的 `support_dir`、`agentd_state_dir` 可以把前两个目录换到别处，换了 `support_dir` 时页面日志改在 `<应用数据目录>/logs`。开发控制台用的是另一套目录，见[开发](development.md#开发运行dev-console)。
 

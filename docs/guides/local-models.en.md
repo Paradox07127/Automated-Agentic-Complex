@@ -7,6 +7,8 @@ Prefer local inference without cloud API billing, or want to reuse your existing
 - **Everyday chat (7B–9B quantized)**: 16 GB unified memory (Apple Silicon) or 8 GB VRAM GPU.
 - **Screen reading & tool calling (14B–32B)**: 32 GB unified memory or 16–24 GB VRAM GPU.
 
+These figures cover the model alone, not local Breeze voice (the Standard model takes about 3.8 GB memory / 4.7 GB VRAM) or a long context (64000 tokens needs several GB more). With 8 GB VRAM or 16 GB memory, switch the voice model to Compact or use a remote voice, and lower the context length.
+
 > [!TIP]
 > Pick a model with solid function/tool-calling support (e.g. `qwen2.5:14b`, `qwen3`, `llama3.3`) so the character can use memory, self-guided docs search, and screen guidance tools reliably.
 
@@ -20,13 +22,13 @@ ollama pull qwen2.5:14b
 ollama serve
 ```
 
-3. Open **Settings › AI Engine**, choose **Compatible API** in Step ②, and click the one-click **Ollama** preset (`http://127.0.0.1:11434/v1`, local keyless mode).
+3. Open **Settings › AI Engine**, choose **Compatible API** in Step ②, and click **Use Ollama** under Local Model Presets (`http://127.0.0.1:11434/v1`, local keyless mode).
 4. Click **Apply** at the bottom (the backend restarts by itself), click **Refresh List** to pick your model, click **Apply** again, and run **Test Connection**. The test does not check tool calling, so also say something to the character.
 
 ## Option 2: LM Studio
 
 1. Download a model in LM Studio and start **Local Server** on default port `1234`.
-2. In **Settings › AI Engine**, choose **Compatible API**, click the **LM Studio** preset (`http://127.0.0.1:1234/v1`), apply, refresh the models and pick one, apply again, and test.
+2. In **Settings › AI Engine**, choose **Compatible API**, click **Use LM Studio** (`http://127.0.0.1:1234/v1`), apply, refresh the models and pick one, apply again, and test.
 
 ## Option 3: Reuse Local Claude Code / Codex / ACP
 

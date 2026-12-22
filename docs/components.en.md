@@ -2,7 +2,7 @@
 
 [简体中文](components.md)
 
-Agentic Complex has seven component types, with a separate `characters.<id>` component for each character. The macOS `Agentic Complex.app` is the primary packaged format: one self-contained `Agentic Complex.app` that bundles every component. C11 manifests and composition locks also support `windows-x64` for the work-in-progress Windows portable directory build (`tools/release/package_windows.py`; see [Windows portable directory](../tools/release/README.en.md#windows-portable-directory)).
+Agentic Complex has seven component types, with a separate `characters.<id>` component for each character. Both macOS and Windows have releases: on macOS one self-contained `Agentic Complex.app` bundles every component; on Windows `tools/release/package_windows.py` assembles the `Agentic Complex\` directory, released as a Velopack `Setup.exe` and a portable zip (layout in [Windows portable directory](../tools/release/README.en.md#windows-portable-directory)), and the C11 manifests and composition locks name the platform `windows-x64`. File locations below are the macOS ones.
 
 ## 1. Components
 
@@ -21,13 +21,13 @@ Agentic Complex has seven component types, with a separate `characters.<id>` com
 
 ## 2. Install and run
 
-The support directory is `~/Library/Application Support/<distribution-id>/`. The ID comes from the `id` field in `Contents/Resources/distribution.json`. The release ID is `local.agenticcomplex.companion`. Settings, the character library, and logs stay in this directory when the app is replaced.
+The support directory is `~/Library/Application Support/<distribution-id>/` (`%APPDATA%\<distribution-id>\` on Windows). The ID comes from the `id` field in `Contents/Resources/distribution.json` (`resources\distribution.json` on Windows). The release ID is `local.agenticcomplex.companion`. Settings, the character library, and logs stay in this directory when the app is replaced.
 
-Quit Agentic Complex, replace the old `Agentic Complex.app` with the new one, and launch it.
+Updates: an installed app checks for updates after launch and every 6 hours, tells you when a new version is out, and downloads it only after you confirm. Under Settings › About you can check now and pick the stable or development **Update Channel**. To update by hand, on macOS quit Agentic Complex, replace the old `Agentic Complex.app` with the new one, and launch it; on Windows run the new version's `Setup.exe`.
 
 ## 3. Missing components
 
-On launch, the host reads the composition lock and checks every component's manifest, entrypoints, and dependencies. It records failed components in the `missing_components` map (ID to reason) in `<support-dir>/config.json`. Their subprocesses stay stopped. `web-ui` is the exception: when it fails, the launch preparation fails, the main window shows 「界面组件无法使用」 with the reason, and config.json is not written. A packaged app serves pages only from `web-ui` and never reads the repo's `web/dist`.
+On launch, the host reads the composition lock and checks every component's manifest, entrypoints, and dependencies. It records failed components in the `missing_components` map (ID to reason) in `<support-dir>/config.json`. Their subprocesses stay stopped. `web-ui` is the exception: when it fails, the launch preparation fails, the main window shows that the interface component can't be used, the reason, and the next step (download the full installer again), and config.json is not written. A packaged app serves pages only from `web-ui` and never reads the repo's `web/dist`.
 
 Reasons include `componentMissing`, `manifestInvalid`, `manifestMismatch`, `entrypointMissing`, and `requirementUnmet`. An unmet dependency also marks a component as missing. For example, missing `runtime.python` marks `agentd` with `requirementUnmet`.
 
@@ -40,7 +40,7 @@ The menu bar shows one row per subprocess. The renderer is labeled 「角色」,
 | `runtime.python` | 「后台」 reports missing agentd. | Character display |
 | A `characters.<id>` component, with an existing character library | — | The host continues with the existing library and logs `seed migration deferred`. |
 | `agentd`, `runtime.python`, or a `characters.<id>` component on first launch without a character library | 「角色」 and 「后台」 report that the missing `<ID>` component prevents character library setup. | Menu bar. Supply the component and relaunch to build the library. |
-| `web-ui` | The main window opens a fallback page showing the unreadable `routes.json` path. | Character and background service |
+| `web-ui` | The main window opens the fallback page Startup Preparation Failed: the interface component can't be used (`web-ui <reason>`), download the full installer again; the menu bar shows Config error: with the same sentence. | Only the menu bar; neither the character nor the background service starts. |
 
 The host restarts crashed subprocesses with backoff and marks them as failed after five crashes in 300 seconds. Renderer exit code 78 (package and program version mismatch) or 69 (GPU unavailable) goes directly to the failed state.
 
