@@ -159,6 +159,45 @@ class HistoryTest(unittest.TestCase):
         self.assertEqual([(r["user_text"], r["reply"], r["state"]) for r in history_rows(self.history)],
                          [("一", "壹", "completed"), ("二", "贰叁", "completed")])
 
+    def test_a_turn_still_running_does_not_title_its_conversation_until_it_ends(self):
+        event_id = self.begin("明天几点开会")
+        self.assertEqual([(c["title"], c["turn_count"]) for c in self.history.conversations.list()], [("新对话", 0)])
+        self.history.finish(event_id, persona_revision="abc", reply="九点", state="completed", started_at=self.now)
+        self.assertEqual([(c["title"], c["turn_count"]) for c in self.history.conversations.list()],
+                         [("明天几点开会", 1)])
+
+    def test_a_running_turn_taken_back_stays_taken_back_when_it_ends(self):
+        for blank in (True, False):
+            with self.subTest(blank=blank):
+                self.history.clear()
+                kept = self.history.record(turn_id="t-kept", source="text", character_id="aster", persona_revision="abc",
+                                           user_text="天气怎么样", reply="", state="failed", started_at=self.now,
+                                           unfinished=True)
+                event_id = self.begin("我的门禁密码", "菠萝")
+                self.history.retract("t-live", blank=blank)
+                self.history.finish(event_id, persona_revision="abc", reply="菠萝 pineapple", state="completed",
+                                    started_at=self.now, raw_reply="菠萝 pineapple")
+                self.history.finish(kept, persona_revision="abc", reply="今天晴", state="completed", started_at=self.now)
+                words = ("", "", None) if blank else ("我的门禁密码", "菠萝 pineapple", "菠萝 pineapple")
+                self.assertEqual([(r["turn_id"], r["state"], r["user_text"], r["reply"], r["raw_reply"])
+                                  for r in history_rows(self.history)],
+                                 [("t-kept", "completed", "天气怎么样", "今天晴", None), ("t-live", "cancelled", *words)])
+                self.assertEqual(self.history.search("pineapple 菠萝 门禁", skip_recent=0), [])
+                self.assertEqual([turn[1]["content"] for turn in self.history.window("aster", 8, NAMES)], ["今天晴"])
+                self.assertEqual([c["title"] for c in self.history.conversations.list()],
+                                 ["天气怎么样" if blank else "我的门禁密码"])
+
+    def test_a_clear_that_fails_keeps_a_running_turn_out_of_the_lists(self):
+        self.add("一", "壹")
+        event_id = self.begin()
+        before = self.listed(self.history)
+        with mock.patch.object(self.history.conversations, "clear", side_effect=sqlite3.OperationalError("stuck")):
+            with self.assertRaises(sqlite3.OperationalError):
+                self.history.clear()
+        self.db.commit()
+        self.assertEqual(self.history.unfinished, {event_id})
+        self.assertEqual(self.listed(self.history), before)
+
     def test_a_turn_its_process_never_ended_is_listed_failed_with_what_it_wrote(self):
         self.begin()
         reopened = History(open_store(self.path), character_id="aster")  # as main() opens it after a restart

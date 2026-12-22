@@ -78,7 +78,8 @@ class History:
                raw_reply=None, conversation_id=None, resume_run_id=None, unfinished=False):
         """reply: the text shown; raw_reply: the model's text with its markers, which the window re-sends.
         resume_run_id: the character-agent run this line resumes; page and turns then show no user_text.
-        unfinished: the row of a turn still running, kept out of the lists until finish() ends it."""
+        unfinished: the row of a turn still running, kept out of the lists and from titling its conversation until
+        finish() ends it."""
         if source not in SOURCES:
             raise ValueError(f"unknown source {source!r}")
         if state not in STATES:
@@ -94,12 +95,17 @@ class History:
                                 (row_id, _body(user_text, reply)))
             conversation_id = conversation_id or self.conversations._active(character_id)
             self.db.execute("INSERT INTO conversation_turns VALUES(?,?)", (event_id, conversation_id))
-            if source in ("text", "voice") and user_text.strip():
-                self.db.execute("UPDATE conversations SET title=?,revision=revision+1 WHERE id=? AND title='新对话'",
-                                (_title_of(user_text), conversation_id))
             if unfinished:
                 self.unfinished.add(event_id)
+            else:
+                self._title(conversation_id, source, user_text)
         return event_id
+
+    def _title(self, conversation_id, source, user_text):
+        """An untitled conversation takes its title from a said turn's user_text; the caller holds the lock."""
+        if source in ("text", "voice") and user_text.strip():
+            self.db.execute("UPDATE conversations SET title=?,revision=revision+1 WHERE id=? AND title='新对话'",
+                            (_title_of(user_text), conversation_id))
 
     def progress(self, event_id, reply, raw_reply):
         """The reply written so far onto a turn's row that is still failed, as record(state="failed") left it;
@@ -110,17 +116,27 @@ class History:
 
     def finish(self, event_id, *, persona_revision, reply, state, started_at, raw_reply=None):
         """The row record(state="failed") began, ended as record() at the turn's end would have written it; its
-        user_text, conversation and title stay as they are. The row is listed from here on, failed if this fails."""
+        user_text and conversation stay as they are. The row is listed from here on, failed if this fails; a row
+        retracted meanwhile stays cancelled, and one whose words retract blanked is left as it is."""
         if state not in STATES:
             raise ValueError(f"unknown state {state!r}")
         with self.lock, self.db:
             self.unfinished.discard(event_id)
-            row = self.db.execute("UPDATE history_turns SET persona_revision = ?, reply = ?, state = ?, started_at = ?,"
-                                  " ended_at = ?, raw_reply = ? WHERE event_id = ? RETURNING id, user_text",
+            row = self.db.execute("UPDATE history_turns SET persona_revision = ?, reply = ?,"
+                                  " state = CASE state WHEN 'failed' THEN ? ELSE state END, started_at = ?, ended_at = ?,"
+                                  " raw_reply = ? WHERE event_id = ?"
+                                  " AND (state = 'failed' OR state = 'cancelled' AND user_text != '')"
+                                  " RETURNING id, user_text, source, state",
                                   (persona_revision, reply, state, started_at, self.clock(), raw_reply,
                                    event_id)).fetchone()
-            if row is not None and state in ("completed", "interrupted"):
+            if row is None:
+                return
+            if row[3] in ("completed", "interrupted"):
                 self.db.execute("INSERT INTO history_fts (rowid, body) VALUES (?, ?)", (row[0], _body(row[1], reply)))
+            linked = self.db.execute("SELECT conversation_id FROM conversation_turns WHERE event_id = ?",
+                                     (event_id,)).fetchone()
+            if linked is not None:
+                self._title(linked[0], row[2], row[1])
 
     def window(self, character_id, max_turns, names, with_ids=False):
         """The last max_turns completed or interrupted turns (those as heard), oldest first, as Mouth.history;
@@ -194,20 +210,21 @@ class History:
     def clear(self):
         """Every conversation goes with the shared-store copies deleting it removes (Conversations.begin_delete), except
         a queued or running job's run ids and character tasks; the run ledger in runs.sqlite is the caller's."""
-        with self.lock, self.db:
-            live = "SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))"
-            run_ids = [row[0] for row in self.db.execute(
-                "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE conversation_id IS NOT NULL"
-                f" UNION SELECT run_id FROM personal_job_runs WHERE conversation_id IS NOT NULL EXCEPT {live}")]
-            settled = f"target='character' AND task_id NOT IN (SELECT 'character-' || run_id FROM ({live}))"
-            self.db.execute(f"DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE {settled})")
-            self.db.execute(f"DELETE FROM tasks WHERE {settled}")
-            forget_index(self.db, run_ids)
-            deleted = self.db.execute("DELETE FROM history_turns").rowcount
-            self.db.execute("DELETE FROM history_fts")
-            self.unfinished.clear()
-            self.conversations._forget_journal()
-            self.conversations.clear()
+        with self.lock:
+            with self.db:
+                live = "SELECT run_id FROM personal_job_runs WHERE job_id IN (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))"
+                run_ids = [row[0] for row in self.db.execute(
+                    "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries WHERE conversation_id IS NOT NULL"
+                    f" UNION SELECT run_id FROM personal_job_runs WHERE conversation_id IS NOT NULL EXCEPT {live}")]
+                settled = f"target='character' AND task_id NOT IN (SELECT 'character-' || run_id FROM ({live}))"
+                self.db.execute(f"DELETE FROM task_events WHERE task_id IN (SELECT task_id FROM tasks WHERE {settled})")
+                self.db.execute(f"DELETE FROM tasks WHERE {settled}")
+                forget_index(self.db, run_ids)
+                deleted = self.db.execute("DELETE FROM history_turns").rowcount
+                self.db.execute("DELETE FROM history_fts")
+                self.conversations._forget_journal()
+                self.conversations.clear()
+            self.unfinished.clear()  # once committed: a rolled-back clear leaves running rows running
         return deleted
 
     def search(self, query, k=2, skip_recent=8, character_id=None):
