@@ -316,7 +316,7 @@
     },
     "all": {
       "title": "Clear all activity and observation records?",
-      "note": "Deletes all screen observations, the action timeline, activity summaries, the memories made from them, and all Trace events.",
+      "note": "Deletes all screen observations, the action timeline, activity summaries, the memories made from them, and all Trace events. Every daily and weekly report already written goes too.",
       "confirm": "Clear"
     },
     "wipe": {

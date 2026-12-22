@@ -13,7 +13,7 @@ related: screen-awareness, coding-sessions, review, usage-cap
 ## 打开它
 
 1. 在[功能 › 每日简报](app:features/plugins.daily_brief)点「开启」，等几秒。
-2. 点开「每周简报、简报时间」，把[简报生成时间](app:features/briefHour)改成你通常开着电脑的钟点。默认 09:00。
+2. 点开卡片下方的「细项」，里面有「启用每周简报」和「简报生成时间」。把[简报生成时间](app:features/briefHour)改成你通常开着电脑的钟点。默认 09:00。
 3. 打开主窗口的[每日简报](app:overview)。右下角写着「将于 09:00 生成」这样的字，就设好了。
 
 > [!TIP]

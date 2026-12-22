@@ -84,7 +84,7 @@
     "started": "Started writing yesterday’s daily report; it appears here when done",
     "generateFailed": "Couldn’t write the report: {{reason}}",
     "generate": "Write Now",
-    "empty": "No reports yet. With Screen Awareness on, one is generated daily from {{hour}} based on the previous day, or click “Write Now”.",
+    "empty": "No reports yet. One is generated daily from {{hour}} from the previous day’s chats and tasks, plus your computer activity when Screen Awareness is on, or click “Write Now”.",
     "otherState": "Other status"
   },
   "health": {

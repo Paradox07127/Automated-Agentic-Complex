@@ -76,7 +76,7 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 | 只让她看窗口，不动手 | [屏幕识读](../sense/screen-reading.md) |
 | 在对话里让她替你点 | 电脑操作 |
 | 边看画面边说话，连着做一串事 | [实时桌面协作](../sense/screen-live.md)，用单独的 OpenAI 账号计费；要她动手，这里的开关也得开着 |
-| 在后台整理文件、写报告 | [派发任务](dispatch-tasks.md)，后台任务不能操作你的桌面 |
+| 在后台整理文件、写报告 | [派发任务](dispatch-tasks.md)。她自己在后台做的任务不能操作你的桌面；交给 Claude Code 或 Codex 的任务可以，要开着电脑操作 |
 
 ## 数据和花费
 

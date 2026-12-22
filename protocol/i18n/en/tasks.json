@@ -48,7 +48,7 @@
     },
     "deleteSchedule": {
       "title": "Delete “{{title}}”?",
-      "body": "Its run records are deleted too. This can’t be undone."
+      "body": "Its run records are deleted too. This can’t be undone. Tasks it already started stay in In Progress and History."
     },
     "leave": {
       "title": "Discard unsaved changes?",

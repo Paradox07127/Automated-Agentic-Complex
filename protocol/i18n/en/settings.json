@@ -487,7 +487,7 @@
     "shotsToday": "Today {{used}}/{{limit}}",
     "erase": {
       "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries, derived memories and the daily and weekly reports that used them; can’t be undone",
-      "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories and Trace events; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours and work segments 30 days",
+      "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories, all daily and weekly reports and Trace events; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours and work segments 30 days",
       "all": "Deletes memories, chats, tasks, activity records, Trace and logs, keeping settings and API keys; can’t be undone"
     }
   },
@@ -989,8 +989,8 @@
     "agentd": "Shows whether the background service is running; restart it here when something goes wrong",
     "mainEffort": "How much the model thinks before it answers",
     "provider": "Which service the models are called through",
-    "capUsd": "Once today’s model spending reaches this, background tasks pause; chat goes on",
-    "capTokens": "Once today’s token use reaches this, background tasks pause; chat goes on",
+    "capUsd": "Once today’s model spending reaches this, background work such as tidying memory, speaking up unprompted and writing reports pauses; chat and the tasks you assign go on",
+    "capTokens": "Once today’s token use reaches this, background work such as tidying memory, speaking up unprompted and writing reports pauses; chat and the tasks you assign go on",
     "unpricedIn": "Estimates input cost for models without a published price",
     "unpricedOut": "Estimates output cost for models without a published price",
     "mainModel": "The model this AI engine uses by default",
