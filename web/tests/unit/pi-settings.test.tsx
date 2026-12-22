@@ -162,6 +162,19 @@ describe('实时桌面协作', () => {
     expect(screen.getByRole('button', { name: '开始协作' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '结束协作' })).toBeNull();
   });
+
+  it('keeps 结束协作 when the stop returned but sharing is still on', async () => {
+    vi.spyOn(window.agenticComplex!.desktop, 'action').mockResolvedValue(undefined);
+    request.mockImplementation(async (_, path) => {
+      if (path === '/live/key') return { status: 200, body: { has_key: true } };
+      return { status: 200, body: { on: true, receiving: true, ended: null } };
+    });
+    render(<Harness d={d}><LiveScreen /></Harness>);
+    await screen.findByRole('button', { name: '替换' });
+    await click(button('结束协作'));
+    expect(screen.getByRole('button', { name: '结束协作' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '开始协作' })).toBeNull();
+  });
 });
 
 describe('测试连接 result', () => {

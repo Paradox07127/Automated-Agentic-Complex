@@ -115,9 +115,10 @@ export function LiveScreen() {
     setPhase(active ? 'stopping' : 'starting');
     try {
       if (active) {
-        // The host's stop also cancels a start still awaiting its notice or grant checks.
+        // The host's stop also cancels a start still awaiting its notice or grant checks. It returns even when agentd did not stop, so the state is read.
         await getBridge().desktop.action('collaborate', 'stop');
-        if (at === generation.current) setPhase('idle');
+        const s = await liveState();
+        if (at === generation.current) setPhase(phaseOf(s));
       } else {
         // The host's start, as her wheel's: its first-start notice and grant checks, on the saved scope; it tells why it did not start.
         await getBridge().desktop.action('collaborate', JSON.stringify({ fps: Number(fps), video: format === 'video' }));
