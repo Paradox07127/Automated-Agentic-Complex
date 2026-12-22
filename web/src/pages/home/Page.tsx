@@ -69,6 +69,13 @@ const z = (px: number): CSSProperties => ({ transform: `translateZ(${px}px)` });
 /** The fit's lower bound: at this scale the keys' 12px names, the stage's smallest text, render about 11px on the tipped face. */
 const K_MIN = 0.925;
 
+const ACTS: Record<ActId, () => void> = {
+  search: () => window.dispatchEvent(new Event(OPEN_PALETTE)),
+  look: () => void look(),
+  quickInput: () => void openQuickInput(),
+  stopSpeech: () => void stopSpeech(),
+};
+
 /** `/health`, which no plug-in owns, and the connection it was read at. */
 async function readHealth(): Promise<AgentdConnection> {
   const connection = await getBridge().agentd.connection();
@@ -155,36 +162,47 @@ export function HomePage() {
     };
   }, [watchIn]);
 
-  const acts: Record<ActId, () => void> = {
-    search: () => window.dispatchEvent(new Event(OPEN_PALETTE)),
-    look: () => void look(),
-    quickInput: () => void openQuickInput(),
-    stopSpeech: () => void stopSpeech(),
-  };
-  const left = LEFT.flatMap((id): ListKey[] => {
-    const r = listed(id);
-    const closed = r && routeBlock(r, plugins);
-    if (!r?.icon) return [];
-    const base = { id, icon: r.icon, title: pageTitle(r), hotkey: r.hotkey };
-    if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
-    // 任务 with 派发任务与定时任务 off and 每日简报 on: today's runs are on 每日简报.
-    if (id === 'tasks' && todayOn) return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
-    return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
-  });
+  // The watch's keys, banner, card and bar are built again only when what they show changes, not on each minute of `now`.
+  const leftKeys = useMemo(() => {
+    const left = LEFT.flatMap((id): ListKey[] => {
+      const r = listed(id);
+      const closed = r && routeBlock(r, plugins);
+      if (!r?.icon) return [];
+      const base = { id, icon: r.icon, title: pageTitle(r), hotkey: r.hotkey };
+      if (!closed) return [{ ...base, dormant: undefined, onClick: () => go({ page: id as PageId }) }];
+      // 任务 with 派发任务与定时任务 off and 每日简报 on: today's runs are on 每日简报.
+      if (id === 'tasks' && todayOn) return [{ ...base, dormant: undefined, onClick: () => go(resolveWorkRoute(plugins, { kind: 'jobs' })) }];
+      return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
+    });
+    return (
+      <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
+        {left.map((t, i) => {
+          const k = LEFT_KEYS[i]!;
+          return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
+        })}
+      </div>
+    );
+    // `listed` reads `routes`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routes, plugins, todayOn, go, t]);
   // A disabled read still returns what it cached while 档案 was on.
   const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
-  const keys: ListKey[] = RIGHT.flatMap((k): ListKey[] => {
-    const { to } = k;
-    if ((k.dev && !dev) || (to && !listed(to.page))) return [];
-    const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
-    const cant = k.act && k.act in off ? off[k.act as keyof typeof off] : undefined;
-    const closed = rightBlock(k, plugins);
-    if (closed && !cant) return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
-    if (k.act) return [{ ...base, off: cant, onClick: acts[k.act] }];
-    return [{ ...base, dot: k.id === 'facts' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined, onClick: () => to && go(to) }];
-  });
-  // The keys of switched-off plug-ins go to the list's end, under what can be used now.
-  const right = [...keys.filter((k) => !k.dormant), ...keys.filter((k) => k.dormant)];
+  const right = useMemo(() => {
+    const keys: ListKey[] = RIGHT.flatMap((k): ListKey[] => {
+      const { to } = k;
+      if ((k.dev && !dev) || (to && !listed(to.page))) return [];
+      const base = { id: k.id, icon: k.icon, title: k.title, hotkey: k.hotkey };
+      const cant = k.act && k.act in off ? off[k.act as keyof typeof off] : undefined;
+      const closed = rightBlock(k, plugins);
+      if (closed && !cant) return [{ ...base, dormant: closed.reason, onClick: () => go(closed.to) }];
+      if (k.act) return [{ ...base, off: cant, onClick: ACTS[k.act] }];
+      return [{ ...base, dot: k.id === 'facts' && asks > 0 ? t('page.factsDot', { count: asks }) : undefined, onClick: () => to && go(to) }];
+    });
+    // The keys of switched-off plug-ins go to the list's end, under what can be used now.
+    return [...keys.filter((k) => !k.dormant), ...keys.filter((k) => k.dormant)];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routes, plugins, dev, off, asks, go, t]);
+  const rightKeys = useMemo(() => <RightList keys={right} scale={k} style={z(40)} />, [right, k]);
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
   const t0 = localMidnight(now);
   const delivered = deliveriesOn && q.data ? snap.deliveries.filter((d) => !d.redacted && d.produced_at >= t0).sort((a, b) => b.produced_at - a.produced_at)[0] : undefined;
@@ -216,18 +234,22 @@ export function HomePage() {
   const notices = unreadNotices.length;
   const { mails: releases, read, unread: mails, sync } = useReleaseMail();
   const { sync: syncNotices } = useCodex();
-  const news: NewsItem[] = [
-    ...(next ? [{ kind: t('page.news.reminder'), title: next.title, at: reminderTime(next.due_at, now), go: () => go(resolveWorkRoute(plugins, { kind: 'reminders' })) }] : []),
-    ...(delivered ? [{ kind: t('page.news.delivery'), title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'tasks', sel: delivered.task_id }) }] : []),
-  ];
+  const nextAt = next ? reminderTime(next.due_at, now) : null;
   // With neither, the banner names the newest unread notice and mail.
   const notice = unreadNotices[0];
   const mail = releases.find((m) => !read.has(m.id));
-  if (news.length === 0) {
-    const lang = language();
-    if (notice) news.push({ kind: t('common:nav.notice'), title: noticeText(notice).title, at: dayText(new Date(`${notice.date}T00:00`).getTime()), go: () => openHelp({ tab: 'notice', noticeId: notice.id }) });
-    if (inbox && mail) news.push({ kind: pageTitle(inbox), title: readNote(mail.body, mail.name, lang).title, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
-  }
+  const banner = useMemo(() => {
+    const news: NewsItem[] = [
+      ...(next && nextAt ? [{ kind: t('page.news.reminder'), title: next.title, at: nextAt, go: () => go(resolveWorkRoute(plugins, { kind: 'reminders' })) }] : []),
+      ...(delivered ? [{ kind: t('page.news.delivery'), title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'tasks', sel: delivered.task_id }) }] : []),
+    ];
+    if (news.length === 0) {
+      const lang = language();
+      if (notice) news.push({ kind: t('common:nav.notice'), title: noticeText(notice).title, at: dayText(new Date(`${notice.date}T00:00`).getTime()), go: () => openHelp({ tab: 'notice', noticeId: notice.id }) });
+      if (inbox && mail) news.push({ kind: pageTitle(inbox), title: readNote(mail.body, mail.name, lang).title, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
+    }
+    return <NewsBanner box={BANNER} items={news} still={still} />;
+  }, [next, nextAt, delivered, notice, mail, inbox, plugins, go, t, still]);
   // New versions' mails and notices are fetched once a visit, and only while 自动检查更新 is on.
   const saved = useSavedSettingsRead();
   // The cached settings of an earlier visit may predate its being turned off.
@@ -242,10 +264,30 @@ export function HomePage() {
   // Her state on the disc, from /character/state, which no plug-in owns.
   const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: state !== 'loading', refetchInterval: 60_000 }).data;
   const herNow = her ? [doingWord(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;
-  // As the 对话 key: locked while every chat plug-in is off, and then it opens the first one's switch.
-  const chat = routeOf('chat');
-  const chatOff = chat && routeBlock(chat, plugins);
-  const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff?.reason, onClick: () => go(chatOff ? chatOff.to : { page: 'chat' }) } as const;
+  const card = useMemo(
+    () =>
+      character && (
+        <CharCard
+          box={CARD}
+          name={snap.character.name ?? pageTitle(character)}
+          en={false}
+          head={snap.character.head ?? null}
+          doing={doing}
+          meta={<LiveCharMeta outfit={outfit} />}
+          onClick={() => go({ page: 'character' })}
+        />
+      ),
+    [character, snap.character.name, snap.character.head, doing, outfit, go],
+  );
+  const bar = useMemo(() => {
+    // As the 对话 key: locked while every chat plug-in is off, and then it opens the first one's switch.
+    const chat = routeOf('chat');
+    const chatOff = chat && routeBlock(chat, plugins);
+    const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff?.reason, onClick: () => go(chatOff ? chatOff.to : { page: 'chat' }) } as const;
+    return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today), dormant: todayOff?.reason, onClick: () => go(todayOff ? todayOff.to : { page: 'overview' }) }} />;
+    // `routeOf` reads `routes`; `todayOff` follows `plugins`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routes, plugins, today, go, t]);
 
   return (
     <div ref={fit} className={styles.page} data-page="home" onPointerMove={onMove} onPointerLeave={onLeave} onScroll={keepPut}>
@@ -277,33 +319,20 @@ export function HomePage() {
               onRetry={() => void q.refetch()}
             />
             </div>
-            <div className={styles.layer} style={z(40)} role="group" aria-label={t('page.mainPages')} data-guide="home-pages" data-guide-fit="">
-              {left.map((t, i) => {
-                const k = LEFT_KEYS[i]!;
-                return <WatchKey key={t.id} box={k.box} pts={k.pts} mid={k.mid} big shift={KEY_SHIFT} plate={(i + 1) as 1 | 2 | 3 | 4} glyph={GLYPH[t.id as keyof typeof GLYPH]} icon={t.icon} title={t.title} hotkey={t.hotkey} dormant={t.dormant} g={LEFT_G[i]} onClick={t.onClick} />;
-              })}
-            </div>
-            <RightList keys={right} scale={k} style={z(40)} />
+            {leftKeys}
+            {rightKeys}
             <div className={styles.layer} style={z(40)}>
-              <NewsBanner box={BANNER} items={news} still={still} />
+              {banner}
             </div>
             {character && (
               <div className={styles.layer} style={z(43)}>
-              <CharCard
-                box={CARD}
-                name={snap.character.name ?? pageTitle(character)}
-                en={false}
-                head={snap.character.head ?? null}
-                doing={doing}
-                meta={<LiveCharMeta outfit={outfit} />}
-                onClick={() => go({ page: 'character' })}
-              />
+              {card}
               </div>
             )}
             <div className={styles.layer} style={z(12)}>
-            <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today), dormant: todayOff?.reason, onClick: () => go(todayOff ? todayOff.to : { page: 'overview' }) }} />
+            {bar}
             </div>
-            <Counters box={COUNTERS} now={now} still={still} />
+            <Counters box={COUNTERS} now={snap.now} still={still} />
             <CloseKey box={QUIT} icon="power" danger label={t('common:actions.quitAgenticComplex')} onClick={() => setQuitting(true)} />
             <CloseKey box={CLOSE} />
             <Status box={STATUS} conn={conn} />

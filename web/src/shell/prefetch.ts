@@ -16,10 +16,14 @@ export const prefetchPage = (r: PageRoute): Promise<void> => (r.component.preloa
 export const pageLoads = (routes: readonly PageRoute[], skip: string, plugins: () => PluginState): Array<() => Promise<void>> =>
   routes.filter((r) => r.id !== skip).map((r) => () => (prefetchable(r, plugins()) ? prefetchPage(r) : Promise.resolve()));
 
+/** The id of an animation that plays for as long as its page shows, as a clock does: the loads do not wait for it to end. */
+export const LIFELONG = 'lifelong';
+
 /** Runs the loads one per idle moment, in order, after the clips playing now have ended. */
 export async function prefetchIdle(loads: ReadonlyArray<() => Promise<unknown>>): Promise<void> {
   // jsdom has no Web Animations.
-  const playing = document.getAnimations?.().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity) ?? [];
+  const playing =
+    document.getAnimations?.().filter((a) => a.playState === 'running' && a.id !== LIFELONG && a.effect?.getTiming().iterations !== Infinity) ?? [];
   await Promise.all(playing.map((a) => a.finished.catch(() => undefined)));
   for (const load of loads) {
     await idle();

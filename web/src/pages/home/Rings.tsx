@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { memo, type CSSProperties, type ReactNode } from 'react';
 import { GlowLayer, MaskSweep, RadialFill } from '../../ui';
 import { WatchDeco } from '../../ui/game';
 import { around, CROSSES, GLOWS, RING_DOTS, TECHLINES, TICKS, TRIANGLES, type Box } from './geometry';
@@ -26,7 +26,7 @@ function Flat({ children }: { children: ReactNode }) {
 const ARCS = [-20.1, 165.8] as const;
 
 /** MiddleDecoNode under the map's content: out ring, side frames, yellow ring, mesh ring, triangles, main ring, arcs, tech lines, blue ring, ticks. */
-export function Rings() {
+export const Rings = memo(function Rings() {
   return (
     <div className={styles.rings} aria-hidden="true">
       <Node g="outRing">
@@ -101,10 +101,10 @@ export function Rings() {
       </Node>
     </div>
   );
-}
+});
 
 /** EndfieldLogo over the map's centre; it turns in watchLoop. */
-export function Logo() {
+export const Logo = memo(function Logo() {
   return (
     <div className={styles.rings} aria-hidden="true">
       <Node g="logo" y={6.35}>
@@ -112,10 +112,10 @@ export function Logo() {
       </Node>
     </div>
   );
-}
+});
 
 /** Watch_Dot crosses and the bloom behind the key columns. */
-export function Backdrop() {
+export const Backdrop = memo(function Backdrop() {
   return (
     <div className={styles.rings} aria-hidden="true">
       <Node g="dots">
@@ -132,4 +132,4 @@ export function Backdrop() {
       ))}
     </div>
   );
-}
+});
