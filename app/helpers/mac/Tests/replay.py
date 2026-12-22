@@ -1234,7 +1234,8 @@ def window_checks(exe, checks, trusted):
 def ax_watch_checks(exe, checks, trusted):
     """ax.watch on the replay's own window (ac-helper-testwindow, whose app reports its text field as the focus without
     taking the keyboard): the focus and the window read as it subscribes, element_key, read_value, manual_accessibility,
-    two watch ids and the default one side by side, source_key of the focused element and of another one, the window of a
+    no text of a focus inside the password field and the text of the same one inside the field (and ax.focused's selection
+    of each), two watch ids and the default one side by side, source_key of the focused element and of another one, the window of a
     title notification, and stopping one watch id. Needs the Accessibility grant; prints a note and checks nothing
     without."""
     if not trusted:
@@ -1279,6 +1280,26 @@ def ax_watch_checks(exe, checks, trusted):
                       and isinstance(result.get('manual_accessibility'), bool),
                       'ax.watch reads the focused field, its text and the window of the replay window as it subscribes',
                       f'answer {shape(got)!r:.300}')
+        inner, focused = {}, {}
+        for parent in ('secret', 'field'):
+            tell(f'focus inner {parent}')
+            got = ask('ax.watch', {'pid': pid, 'notifications': ['focus'], 'watch_id': 'inner', 'read_value': True})
+            inner[parent] = got.get('result', {}).get('element') or {}
+            focused[parent] = ask('ax.focused', {'pid': pid, 'check_selection': True}).get('result', {}).get('focus') or {}
+        tell('focus field')
+        ask('ax.watch', {'pid': None, 'notifications': [], 'watch_id': 'inner'})
+        hidden, shown = inner['secret'], inner['field']
+        checks.expect(hidden.get('role') == 'AXTextField' and 'value' in hidden and hidden.get('value') is None
+                      and hidden.get('value_length') is None and hidden.get('label') is None
+                      and shown.get('role') == 'AXTextField' and shown.get('value') == 'c12-replay-inner'
+                      and shown.get('value_length') == 16,
+                      'ax.watch reads no text of a focus inside a password field, and reads it inside a plain field',
+                      f'inside the password field {shape(hidden)!r:.200}, inside the field {shape(shown)!r:.200}')
+        hidden, shown = focused['secret'], focused['field']
+        checks.expect(hidden.get('role') == 'AXTextField' and 'selection_empty' not in hidden and 'caret_offset' not in hidden
+                      and shown.get('role') == 'AXTextField' and shown.get('selection_empty') is False,
+                      'ax.focused reads no selection of a focus inside a password field, and reads it inside a plain field',
+                      f'inside the password field {shape(hidden)!r:.200}, inside the field {shape(shown)!r:.200}')
         got = ask('ax.watch', {'pid': pid, 'notifications': ['value'], 'watch_id': 'context'})
         result = got.get('result', {})
         checks.expect(result.get('watch_id') == 'context' and (result.get('element') or {}).get('element_key') == key
@@ -1532,6 +1553,73 @@ def own_input_checks(exe, checks, trusted):
     checks.expect(problem is None, 'own input session validate.check', problem)
 
 
+def inner_action_checks(exe, checks, trusted):
+    """input.actions' target of a person's click on a text element inside the replay window's password field: no label and
+    no value length; inside its plain field it has both. The window (ac-helper-testwindow raised, above resident desktop
+    overlays) posts the press on an empty strip whose AX hit test answers that element, so the keyboard stays where it is.
+    Needs the Accessibility grant; prints a note and checks nothing without."""
+    if not trusted:
+        print('note: no Accessibility grant; input.actions inside the password field is not checked', flush=True)
+        return
+    window = subprocess.Popen([str(TEST_WINDOW), 'raised'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                              encoding='utf-8', errors='replace')
+
+    def tell(command):
+        window.stdin.write(command + '\n')
+        window.stdin.flush()
+        ready, _, _ = select.select([window.stdout], [], [], 10)
+        return window.stdout.readline().strip() if ready else ''
+
+    helper = Helper(exe)
+    try:
+        ready, _, _ = select.select([window.stdout], [], [], 10)
+        first = window.stdout.readline().split() if ready else []
+        pid = int(first[0]) if len(first) == 2 else 0
+        helper.request(win.HELLO)
+        n = 1
+
+        def ask(op, params):
+            nonlocal n
+            n += 1
+            return helper.request({'v': PROTOCOL, 'id': n, 'op': op, 'params': params}) or {}
+
+        frame = None
+        for _ in range(20):
+            listed = ask('windows.list', {'pid': pid}).get('result', {}).get('windows', []) if pid else []
+            if listed:
+                frame = listed[0]['bounds']
+                break
+            helper.events_named('input.action', 0.1)  # the window server lists a window a moment after it shows
+        if not checks.expect(frame is not None, 'the replay window starts and is listed for input.actions', f'pid {pid}'):
+            return
+        # The strip above the button, 8 points below the top of the panel's content.
+        at = (frame['x'] + 55, frame['y'] + frame['height'] - 82)
+        targets = {}
+        ask('input.actions', {'enabled': True})
+        for parent in ('secret', 'field'):
+            posted = tell(f'focus inner {parent}') == 'done' and tell(f'click {at[0]} {at[1]}') == 'done'
+            clicks, deadline = [], time.monotonic() + 1.0
+            while posted and not clicks and (left := deadline - time.monotonic()) > 0:
+                clicks = [e.get('target') or {} for e in helper.events_named('input.action', min(0.1, left))
+                          if e.get('kind') == 'click' and e.get('pid') == pid]
+            targets[parent] = clicks[0] if clicks else {}
+        ask('input.actions', {'enabled': False})
+        hidden, shown = targets['secret'], targets['field']
+        checks.expect(hidden.get('role') == 'AXTextField' and hidden.get('label', '') is None and hidden.get('value_length', 0) is None
+                      and 'value' not in hidden
+                      and shown.get('role') == 'AXTextField' and shown.get('label') == 'c12 inner' and shown.get('value_length') == 16
+                      and 'value' not in shown,
+                      'input.actions names no label of a click inside a password field, and names it inside a plain field',
+                      f'inside the password field {shape(hidden)!r:.200}, inside the field {shape(shown)!r:.200}')
+    finally:
+        status = helper.exit_code()
+        window.stdin.close()
+        window.wait(10)
+    checks.expect(status == 0, 'inner action session exit', '')
+    problem = win.validate.check(helper.transcript, win.SPEC)
+    checks.expect(problem is None, 'inner action session validate.check', problem)
+
+
 def voice_probe_checks(exe, checks):
     """ptt.typed and speech.download without a key pressed or a model downloaded: with AC_HELPER_PTT_PROBE right_option's
     poll reads a scripted hold with a key typed inside it; with AC_HELPER_DOWNLOAD_PROBE speech.fetch, of a locale
@@ -1603,6 +1691,7 @@ def main(argv=None):
         denied_checks(args.exe, checks)
         watch_order_checks(args.exe, checks, trusted)
         own_input_checks(args.exe, checks, trusted)
+        inner_action_checks(args.exe, checks, trusted)
         voice_probe_checks(args.exe, checks)
         control_checks(args.exe, checks)
         window_checks(args.exe, checks, trusted)

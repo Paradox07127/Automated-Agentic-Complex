@@ -5,7 +5,9 @@ import AppKit
 // panel is the focused window, without taking the keyboard. Prints "<pid> <window number>" once it is on screen; stdin
 // lines: "move" moves it 40 points and prints "moved"; "title <text>" retitles the panel, "value <text>" sets the field,
 // "other" posts a value change of the button, "focus secret" or "focus field" tells AX that the password field or the
-// field has the focus, and "secret off" or "secret on" takes the password field out of the panel or puts it back, each
+// field has the focus, "focus inner secret" or "focus inner field" that a text element whose AX parent is the password
+// field or the field has it, and that a click on the empty strip above the button goes to that element, and "secret off"
+// or "secret on" takes the password field out of the panel or puts it back, each
 // printing "done"; "click <x> <y>" posts a move, press and release at that CG point without
 // control.act's marker, as a person's from the HID state, puts the pointer back and prints "done"; stdin closing ends it.
 // With the argument "raised" the panel shows at the pop-up menu level. With the argument "cover" it shows, in place of the
@@ -42,6 +44,29 @@ button.frame = NSRect(x: 10, y: 10, width: 100, height: 30)
 panel.contentView?.addSubview(field)
 panel.contentView?.addSubview(button)
 panel.contentView?.addSubview(secret)
+// As in apps whose password field holds its text in a child element: one in the password field, one in the field.
+let inners: [String: (element: NSAccessibilityElement, parent: NSTextField)] = ["secret": secret, "field": field].mapValues { parent in
+    let inner = NSAccessibilityElement()
+    inner.setAccessibilityElement(true)
+    inner.setAccessibilityRole(.textField)
+    inner.setAccessibilityLabel("c12 inner")
+    inner.setAccessibilityValue("c12-replay-inner")
+    inner.setAccessibilityNumberOfCharacters(16)
+    inner.setAccessibilitySelectedText("inner")
+    inner.setAccessibilitySelectedTextRange(NSRange(location: 11, length: 5))
+    inner.setAccessibilityParent(parent.cell)
+    return (inner, parent)
+}
+
+/// An empty strip whose AX hit test answers the inner element focused last.
+final class Spot: NSView {
+    var hit: NSAccessibilityElement?
+
+    override func accessibilityHitTest(_ point: NSPoint) -> Any? { hit ?? super.accessibilityHitTest(point) }
+}
+
+let spot = Spot(frame: NSRect(x: 10, y: 76, width: 90, height: 12))
+panel.contentView?.addSubview(spot)
 let cover = NSWindow(contentRect: panel.frame, styleMask: .borderless, backing: .buffered, defer: false)
 cover.isOpaque = false
 cover.backgroundColor = .clear
@@ -88,7 +113,13 @@ Thread {
                 NSAccessibility.post(element: button.cell!, notification: .valueChanged)
                 say("done")
             case "focus":
-                app.setAccessibilityApplicationFocusedUIElement(text == "secret" ? secret.cell : field.cell)
+                if let inner = text.hasPrefix("inner ") ? inners[String(text.dropFirst(6))] : nil {
+                    inner.element.setAccessibilityFrame(panel.convertToScreen(inner.parent.convert(inner.parent.bounds, to: nil)))
+                    spot.hit = inner.element
+                    app.setAccessibilityApplicationFocusedUIElement(inner.element)
+                } else {
+                    app.setAccessibilityApplicationFocusedUIElement(text == "secret" ? secret.cell : field.cell)
+                }
                 say("done")
             case "secret":
                 if text == "off" { secret.removeFromSuperview() } else { panel.contentView?.addSubview(secret) }

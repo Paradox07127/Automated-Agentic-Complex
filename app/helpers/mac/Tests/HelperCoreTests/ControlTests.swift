@@ -299,7 +299,7 @@ final class ControlTests: XCTestCase {
                     let info = AXWatch.elementJSON(role: a[0], subrole: a[1], title: a[2], description: a[3], placeholder: "hint", key: "9",
                                                    window: (title: "Login", doc: nil), valueLength: { ran.append("length"); return 7 },
                                                    selected: { ran.append("selection"); return "chosen" },
-                                                   value: { ran.append("value"); return node.value }, secureInput: false, failed: read.failed)
+                                                   value: { ran.append("value"); return node.value }, secureInput: false, failed: read.failed, inSecure: false)
                     XCTAssertEqual(ran, kept ? ["length", "selection", "value"] : [], "what ax_element read of \(label)")
                     XCTAssertEqual(info["label"] is NSNull, !kept, "the label of \(label)")
                     XCTAssertEqual(info["value_length"] as? Int, kept ? 7 : nil, "the value's length of \(label)")

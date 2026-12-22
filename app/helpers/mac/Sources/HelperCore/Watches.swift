@@ -334,6 +334,7 @@ enum ActionWatch {
     private static let reads = DispatchQueue(label: "ac-helper.input-actions")
     /// On `reads`.
     private static var throttle = ClickThrottle()
+    private static let ancestors = AncestorCache.ofElements()
     static let types: [CGEventType] = [.leftMouseUp, .rightMouseDown, .keyDown]
     private static let returnKeys: Set<Int64> = [36, 76]
     private static let named: [Int64: String] = [36: "return", 76: "return", 48: "tab", 49: "space", 51: "delete", 53: "escape",
@@ -431,7 +432,8 @@ enum ActionWatch {
         let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                             kAXPlaceholderValueAttribute])
         let failed = Control.failed(reader, since: 0)
-        let text = v[0] as? String == kAXStaticTextRole
+        let inSecure = AXOps.secureOrUnder(element, reader: reader, known: ancestors)
+        let text = v[0] as? String == kAXStaticTextRole && !inSecure
             && Control.vouched(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
                                failed: failed)
             ? reader.string(element, kAXValueAttribute).map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(textLabel))) } : nil
@@ -440,7 +442,8 @@ enum ActionWatch {
                                        placeholder: AXRules.label([v[4] as? String, text]), key: String(CFHash(element)),
                                        window: (w?[0] as? String, AXRules.doc(w?[1] as? String)),
                                        valueLength: { (reader.value(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue },
-                                       selected: nil, value: nil, secureInput: IsSecureEventInputEnabled(), failed: failed)
+                                       selected: nil, value: nil, secureInput: IsSecureEventInputEnabled(), failed: failed,
+                                       inSecure: inSecure)
         return reader.timedOut ? nil : info
     }
 
@@ -472,6 +475,7 @@ enum AXWatch {
         let selected: Bool
         let value: Bool
         let geometry: Bool
+        let ancestors = AncestorCache.ofElements()
     }
 
     private static let lock = NSLock()
@@ -623,6 +627,7 @@ enum AXWatch {
             let state = state(current.id)
             guard state.live(current.generation) else { return }
             if current.geometry && kind == "window" { _ = watchGeometry(current) }
+            noted(kind, in: current.ancestors)
             let skipped = AX.skipped(current.pid)
             let element = skipped || kind == "geometry" ? nil : focusedElement(current)
             // Window and title notifications carry the focused window.
@@ -630,6 +635,11 @@ enum AXWatch {
             state.send("ax.notification", notificationData(pid: current.pid, kind: kind, element: element ?? NSNull(), sourceKey: sourceKey,
                                                            window: window, watchId: current.id), current.generation)
         }
+    }
+
+    /// What a notification of `kind` leaves in `ancestors`: after a focus change the elements above the focus are read again.
+    static func noted(_ kind: String, in ancestors: AncestorCache<AXUIElement>) {
+        if kind == "focus" { ancestors.clear() }
     }
 
     /// The app's focused element as an `ax_element`.
@@ -641,6 +651,7 @@ enum AXWatch {
         let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                             kAXPlaceholderValueAttribute])
         let failed = Control.failed(reader, since: failures)
+        let inSecure = AXOps.secureOrUnder(element, reader: reader, known: subscription.ancestors)
         let window = reader.element(element, kAXWindowAttribute) ?? reader.element(app, kAXFocusedWindowAttribute)
         let length = { (reader.value(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue }
         let value = { () -> String? in
@@ -656,20 +667,22 @@ enum AXWatch {
                                window: (window.flatMap { reader.string($0, kAXTitleAttribute) },
                                         AXRules.doc(window.flatMap { reader.string($0, kAXDocumentAttribute) })),
                                valueLength: length, selected: subscription.selected ? { reader.string(element, kAXSelectedTextAttribute) } : nil,
-                               value: subscription.value ? value : nil, secureInput: IsSecureEventInputEnabled(), failed: failed)
+                               value: subscription.value ? value : nil, secureInput: IsSecureEventInputEnabled(), failed: failed,
+                               inSecure: inSecure)
         return reader.timedOut ? nil : info
     }
 
-    /// An `ax_element`. A password node, or one whose read of these attributes had an AX error (`failed`) that may hide one,
-    /// gives its roles, key and window only: none of the closures runs for it, and `value` is null when asked. While secure
-    /// input is on, the selection and the value are null when asked and not read.
+    /// An `ax_element`. A password node, one whose read of these attributes had an AX error (`failed`) that may hide one, or
+    /// one that may be in a password control (`inSecure`, `AXOps.secureOrUnder`) gives its roles, key and window only: none
+    /// of the closures runs for it, and `value` is null when asked. While secure input is on, the selection and the value
+    /// are null when asked and not read.
     static func elementJSON(role: String?, subrole: String?, title: String?, description: String?, placeholder: String?, key: String,
                             window: (title: String?, doc: String?), valueLength: () -> Int?, selected: (() -> String?)?,
-                            value: (() -> String?)?, secureInput: Bool, failed: Bool) -> [String: Any] {
+                            value: (() -> String?)?, secureInput: Bool, failed: Bool, inSecure: Bool) -> [String: Any] {
         var info: [String: Any] = ["role": JSON.optional(role), "native_role": JSON.optional(role), "subrole": JSON.optional(subrole),
                                    "label": NSNull(), "value_length": NSNull(), "window_title": JSON.optional(window.title),
                                    "doc": JSON.optional(window.doc), "element_key": key]
-        if AXRules.isSecure(role: role, subrole: subrole, title: title, description: description)
+        if inSecure || AXRules.isSecure(role: role, subrole: subrole, title: title, description: description)
             || !Control.vouched(role: role, subrole: subrole, title: title, description: description, failed: failed) {
             if value != nil { info["value"] = NSNull() }
             return info

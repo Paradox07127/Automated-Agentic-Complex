@@ -7,8 +7,10 @@ enum AXOps {
     private static let notificationCenter = "com.apple.notificationcenterui"
     private static let imeLock = NSLock()
     private static var inputMethod: [Int32: Bool] = [:]
+    private static let focusAncestors = AncestorCache.ofElements()
 
-    /// `ax.focused`: the focused element of `pid`, else of the app that has the system focus.
+    /// `ax.focused`: the focused element of `pid`, else of the app that has the system focus; without its selection and
+    /// caret when it may be in a password control.
     static func focused(_ params: [String: Any]) -> Outcome {
         guard AX.trusted else { return AX.denied }
         let reader: AXReader
@@ -46,7 +48,8 @@ enum AXOps {
         let editable = AXRules.isEditable(role: role, subrole: subrole)
         let secure = AXOps.secure(v, reader: reader, since: failures)
         let check = flag(params, "check_selection")
-        let range = (editable || check) && !secure ? selectionRange(element, reader: reader) : nil
+        let range = (editable || check) && !secure && !secureOrUnder(element, reader: reader, known: focusAncestors)
+            ? selectionRange(element, reader: reader) : nil
         let caret = editable ? range.flatMap { caretBounds(element, field: frame, selection: $0, reader: reader) } : nil
         if reader.timedOut { return AX.timeout(AX.probe) }
         var focus: [String: Any] = [
@@ -201,22 +204,74 @@ enum AXOps {
         return .success(["pid": Int(pid), "chain": chain])
     }
 
-    /// `ax.selected_text`: the selection of the system-wide focused element when it belongs to `pid`.
+    /// `ax.selected_text`: the selection of the system-wide focused element when it belongs to `pid`, none when it may be
+    /// in a password control.
     static func selectedText(_ params: [String: Any]) -> Outcome {
+        selectedText(params, focus: { $0.element(AX.systemWide, kAXFocusedUIElementAttribute) })
+    }
+
+    /// `ax.selected_text` of the element `focus` reads with the op's reader.
+    static func selectedText(_ params: [String: Any], focus: (AXReader) -> AXUIElement?) -> Outcome {
         guard AX.trusted else { return AX.denied }
         guard let pid = AX.livePid(params["pid"]) else { return .success(["text": NSNull()]) }
         guard !AX.skipped(pid) else { return AX.timeout(AX.text) }
         let reader = AXReader(pid: pid, limit: AX.text)
         var owner: pid_t = 0
-        guard let element = reader.element(AX.systemWide, kAXFocusedUIElementAttribute),
-              AXUIElementGetPid(element, &owner) == .success, owner == pid else {
+        guard let element = focus(reader), AXUIElementGetPid(element, &owner) == .success, owner == pid else {
             return reader.timedOut ? AX.timeout(AX.text) : .success(["text": NSNull()])
         }
-        let failures = reader.failures
-        let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
-        let text = secure(v, reader: reader, since: failures) ? nil : reader.string(element, kAXSelectedTextAttribute)
+        let text = secureOrUnder(element, reader: reader) ? nil : reader.string(element, kAXSelectedTextAttribute)
         if reader.timedOut { return AX.timeout(AX.text) }
         return .success(["text": JSON.optional(text)])
+    }
+
+    /// The attributes `secure` judges an element by.
+    static let judged = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute]
+
+    /// How many elements, a focus and those above it, `secureOrUnder` reads before it takes the focus for one that may be
+    /// in a password control.
+    static let ancestorLimit = 64
+
+    /// How long `secureOrUnder` goes on asking for elements above the focus. `ax.selected_text` has 1 s: its focus, the last
+    /// message of the walk and its selection can each take a whole 250 ms message, and this leaves 100 ms to spare.
+    static let ancestorSeconds: TimeInterval = 0.15
+
+    /// How long an `AncestorCache` keeps what was found above an element: one walk for a burst of typing, and a password
+    /// control that comes to be above the same element is found within this long.
+    static let ancestorCacheSeconds: TimeInterval = 2
+
+    /// Whether `element` or an element above it may be a password control, as `secure` judges each element's `judged`
+    /// attributes (`values`) read by `reader`. The walk goes up `parent`, read by `reader` too, to the app or to an element
+    /// with no parent; a parent that failed to read, `ancestorLimit` elements, as on a cyclic tree, or `ancestorSeconds` of
+    /// `now` end it with a password control. `known` keeps what was found above `element`; `element` itself is read every time.
+    static func secureOrUnder<Node>(_ element: Node, reader: AXReader, values: (Node) -> [CFTypeRef?], parent: (Node) -> Node?,
+                                    known: AncestorCache<Node>? = nil,
+                                    now: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) -> Bool {
+        let deadline = now() + ancestorSeconds
+        let above = { (secure: Bool) -> Bool in
+            known?.keep(element, secure)
+            return secure
+        }
+        var node = element
+        for depth in 0..<ancestorLimit {
+            if depth > 0, now() >= deadline { return above(true) }
+            let failures = reader.failures
+            let v = values(node)
+            if secure(v, reader: reader, since: failures) { return depth == 0 || above(true) }
+            if v[0] as? String == kAXApplicationRole { return depth == 0 ? false : above(false) }
+            if depth == 0, let kept = known?.verdict(element) { return kept }
+            if now() >= deadline { return above(true) }
+            let up = reader.failures
+            guard let next = parent(node) else { return above(Control.failed(reader, since: up)) }
+            node = next
+        }
+        return above(true)
+    }
+
+    /// `secureOrUnder` of an AX element, read by `reader`.
+    static func secureOrUnder(_ element: AXUIElement, reader: AXReader, known: AncestorCache<AXUIElement>? = nil) -> Bool {
+        secureOrUnder(element, reader: reader, values: { reader.attributes($0, judged) },
+                      parent: { reader.element($0, kAXParentAttribute) }, known: known)
     }
 
     /// Whether the element whose role, subrole, title and description `v` begins with may be a password control: it is
@@ -277,4 +332,35 @@ enum AXOps {
         }
         return .none
     }
+}
+
+/// What `AXOps.secureOrUnder` last found above one element (`same` tells elements apart), for `AXOps.ancestorCacheSeconds`
+/// of `now`.
+final class AncestorCache<Node> {
+    private let lock = NSLock()
+    private let same: (Node, Node) -> Bool
+    private let now: () -> TimeInterval
+    private var kept: (node: Node, secure: Bool, at: TimeInterval)?
+
+    init(same: @escaping (Node, Node) -> Bool, now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.same = same
+        self.now = now
+    }
+
+    /// Whether an element above `node` may be a password control, when `node` is the element kept and is still young.
+    func verdict(_ node: Node) -> Bool? {
+        lock.withLock {
+            guard let kept, same(kept.node, node), now() - kept.at < AXOps.ancestorCacheSeconds else { return nil }
+            return kept.secure
+        }
+    }
+
+    func keep(_ node: Node, _ secure: Bool) { lock.withLock { kept = (node, secure, now()) } }
+
+    func clear() { lock.withLock { kept = nil } }
+}
+
+extension AncestorCache where Node == AXUIElement {
+    /// The cache the watches and ops keep for accessibility elements: two references to one element are the same node.
+    static func ofElements() -> AncestorCache { AncestorCache(same: { CFEqual($0, $1) }) }
 }
