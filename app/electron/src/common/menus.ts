@@ -137,7 +137,7 @@ export interface MenuBarStatus {
   agentdConnected: boolean;
   /** A child process failed or the config failed to load. */
   childFailed: boolean;
-  /** agentd or the avatar is stopped, starting or waiting out a backoff. */
+  /** agentd is stopped, starting or waiting out a backoff, or the avatar is starting or waiting out a backoff. */
   restarting: boolean;
   pendingApprovals: number;
   recording: boolean;
@@ -156,7 +156,8 @@ export function processStatus(configFailed: boolean, agentd: ChildState, avatar:
   return {
     agentdConnected: agentd.kind === 'running',
     childFailed: configFailed || shown.some((s) => childLevel(s) === 'failed'),
-    restarting: [agentd, avatar].some((s) => childLevel(s) === 'recovering'),
+    // The renderer stops on purpose with nothing to draw (a text-only character, or none) or when turned off.
+    restarting: childLevel(agentd) === 'recovering' || (avatar.kind !== 'stopped' && childLevel(avatar) === 'recovering'),
   };
 }
 

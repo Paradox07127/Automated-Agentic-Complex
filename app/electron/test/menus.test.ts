@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
-import { MENU_STATE_DEFAULTS, type MenuState } from '../src/common/menus.ts';
+import type { ChildState } from '../src/common/agentd.ts';
+import { iconState, MENU_STATE_DEFAULTS, processStatus, type MenuBarStatus, type MenuState } from '../src/common/menus.ts';
 import { PLUGIN_IDS, type Plugins } from '../src/common/plugins.ts';
 import { appMenu, pageShortcut } from '../src/main/menus/app.ts';
 import { makeOverlay } from '../src/main/platform/index.ts';
@@ -96,4 +97,20 @@ test('menus: on Windows Ctrl+0–4 and Ctrl+, open the app menu\'s pages, gated 
   }
   assert.equal(pageShortcut('windows', key('2', { control: true }, 'keyUp'), on), null);
   assert.equal(pageShortcut('mac', key('2'), on), null);
+});
+
+test('menu bar icon: a renderer stopped with nothing to draw is not restarting; agentd stopped and the renderer starting or in backoff are', () => {
+  const status = (agentd: ChildState, avatar: ChildState): MenuBarStatus => ({
+    ...processStatus(false, agentd, avatar, [avatar, agentd]), pendingApprovals: 0, recording: false, avatarHidden: false,
+    switching: false, observationPaused: false, meetingMode: false, clickThroughAll: false, quietUntil: null,
+  });
+  const running = { kind: 'running' } as const;
+  assert.equal(status(running, { kind: 'stopped' }).restarting, false);
+  assert.equal(iconState(status(running, { kind: 'stopped' })), 'normal');
+  assert.equal(iconState({ ...status(running, { kind: 'stopped' }), quietUntil: 1 }), 'quiet');
+  assert.equal(iconState({ ...status(running, { kind: 'stopped' }), avatarHidden: true }), 'hidden');
+  assert.equal(iconState(status(running, running)), 'normal');
+  assert.equal(iconState(status(running, { kind: 'starting' })), 'restarting');
+  assert.equal(iconState(status(running, { kind: 'backoff', seconds: 1 })), 'restarting');
+  assert.equal(iconState(status({ kind: 'stopped' }, running)), 'restarting');
 });
