@@ -111,9 +111,6 @@ class FakeRetarget:
     def skeleton(self, doc):
         self.doc = doc
 
-    def stand_keyframe(self, t_sec):
-        return None
-
     def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
         self.geometry = geometry
         keys = b"EFKEY001" + npz_bytes
@@ -314,6 +311,20 @@ class MatchTest(MotionCase):
                                                                       "length_s": action["length_s"], "seconds": 3.0})])
         self.assertEqual(self.texts, [{"prompt": "waves her hand"}])
 
+    def test_a_listed_act_is_asked_for_in_its_tested_wording_and_any_other_act_as_written(self):
+        self.root = PACKAGES / "birch"  # has no such gesture
+        own = "swings both arms out like flippers and steps from side to side"
+        for written, asked in (("Points at herself.", "touches her own chest with her right hand"), (own, own)):
+            with self.subTest(written=written):
+                self.client.calls.clear()
+                self.traced.clear()
+                self.texts.clear()
+                self.server.motion.start(written, 3.0, 4, "trace-1")
+                self.assertTrue(wait_for(lambda: self.traced and not self.server.motion.generating()))
+                self.assertEqual([call[2] for call in self.client.calls], [asked])
+                self.assertEqual(self.texts, [{"prompt": written}])
+                self.assertEqual(self.server.motion.library()[0]["prompt"], written)
+
     def test_near_misses_never_play_the_wrong_gesture(self):
         for prompt, wrong in (("points her toes and does a ballet spin", "point_forward_a"),
                               ("touches her earpiece and listens", "touch_ear_a")):
@@ -450,7 +461,7 @@ class MotionTurnTest(MotionCase):
 
 
 class QualityAndConstraintTest(MotionCase):
-    """Keyframes, target-rig pelvis/floor quality gates and retry once."""
+    """Unpinned ends, target-rig pelvis/floor quality gates and retry once."""
 
     def _setup_capable(self, qualities):
         class CapableClient(FakeClient):
@@ -466,12 +477,6 @@ class QualityAndConstraintTest(MotionCase):
                 return super().generate(url, token, prompt, seconds, timeout=timeout)
 
         class CapableRetarget(FakeRetarget):
-            stand_t = []
-
-            def stand_keyframe(self, t_sec):
-                self.stand_t.append(t_sec)
-                return {"t": t_sec, "joints": [[0.0, 0.9, 0.0]] * 30, "rotations": [[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]] * 30}
-
             def clip(self, npz_bytes, motion_id, kind="perform", geometry=None, *, model):
                 self.quality = dict(FakeRetarget.quality, **qualities.pop(0))
                 return super().clip(npz_bytes, motion_id, kind=kind, geometry=geometry, model=model)
@@ -484,7 +489,7 @@ class QualityAndConstraintTest(MotionCase):
                                        service_url=SERVICE_URL)
         return self.server.motion
 
-    def test_keyframes_sent_and_retry_recovers_collapsed_pelvis(self):
+    def test_acts_are_asked_for_without_pinned_ends_and_retry_recovers_collapsed_pelvis(self):
         performer = self._setup_capable([
             {"pelvis_min_m": 0.2},
             {"pelvis_min_m": 0.85, "target_toe_min_cm": 0.5},
@@ -496,7 +501,8 @@ class QualityAndConstraintTest(MotionCase):
         self.assertEqual(len(self.client.kwargs), 2)
         self.assertIsNone(self.client.kwargs[0]["seed"])
         self.assertIsNotNone(self.client.kwargs[1]["seed"])
-        self.assertEqual([kf["t"] for kf in self.client.kwargs[0]["constraints"]["keyframes"]], [0.0, 2.0])
+        # A standing keyframe at an end flattens a dance or a waddle; the renderer blends her in and out.
+        self.assertEqual([call["constraints"] for call in self.client.kwargs], [None, None])
 
 
 if __name__ == "__main__":

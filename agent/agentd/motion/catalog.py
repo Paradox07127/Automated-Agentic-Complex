@@ -13,6 +13,9 @@ DEFAULT_SECONDS = 3.0
 _LEADING_PRONOUNS = ("she ", "her ")
 _DURATION = re.compile(r"^\d+(?:\.\d+)?$")
 GROUPS = json.loads((Path(__file__).with_name("phrases.json")).read_text(encoding="utf-8"))
+# Acts tried on the motion service. en: how she writes it; ask: the wording the service does it from (absent: en); also:
+# other ways to write it; listed false: it comes out weak or not at all, so her prompt does not offer it.
+ACTS = json.loads((Path(__file__).with_name("acts.json")).read_text(encoding="utf-8"))
 
 
 def load(package_root):

@@ -1,11 +1,13 @@
-"""ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60 and its Qwen3-8B text path, loaded once on cuda, mps or cpu.
+"""ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60 and its text path, loaded once on cuda, mps or cpu.
 
 Output is the native SOMA-30 KimodoMotionRep inverse, matching `endfield-soma30-npz/v1` without post-processing.
-Text: by default uses Qwen3-8B mean-pooled last hidden state through the community projection (same 4096-d LLM2Vec
-space as Kimodo, needing MOTION_QWEN and MOTION_QWEN_PROJECTION). text_encoder='mlx' runs an MLX Qwen3-8B
-(text_model, 8-bit or 6-bit) in this process instead: loaded on the first prompt missing from the embed_cache file and
-released after text_idle_s idle seconds; text_encoder='llama' does the same with a Qwen3-8B GGUF (text_model) in a process of the llama_server executable. Model checkpoints are read
-from CHECKPOINTS_DIR (ARDY_MODEL overrides the default checkpoint name); set HF_HUB_OFFLINE=1 for offline runs.
+Text vectors are in the 4096-d LLM2Vec space ARDY was trained on. text_encoder='torch' (default) uses Qwen3-8B
+mean-pooled last hidden state through the community projection (needing MOTION_QWEN and MOTION_QWEN_PROJECTION).
+text_encoder='adapter' runs Qwen3-Embedding-0.6B (text_model) with the kimodo-qwen3-0.6b adapter (text_projection) in torch
+on device, translating Chinese with an MLX Qwen3.5 (translate_model): loaded on the first prompt missing from the
+embed_cache file and released after text_idle_s idle seconds; text_encoder='llama' does the same with a Qwen3-8B GGUF
+(text_model) in a process of the llama_server executable. Model checkpoints are read from CHECKPOINTS_DIR (ARDY_MODEL
+overrides the default checkpoint name); set HF_HUB_OFFLINE=1 for offline runs.
 """
 import contextlib
 import os
@@ -37,7 +39,7 @@ class ArdyBackend:
 
     def __init__(self, device='cuda', half='none', mmap_vocab=False, warm_prompts=(), model_name=None, checkpoints_dir=None,
                  text_encoder='torch', text_model=None, text_projection=None, text_idle_s=IDLE_S, embed_cache=None,
-                 llama_server=None):
+                 llama_server=None, translate_model=None):
         self.device = device
         self.half = half
         self.lora = None
@@ -49,10 +51,12 @@ class ArdyBackend:
         self.sk = self.model.skeleton
         self.text_kind = text_encoder
         self.tok = self.qwen = self.vocab = self.proj = self.text = None
-        if self.text_kind == 'mlx':
-            from text_encoder_mlx import EmbedCache, LazyTextEncoder, MLXQwen3Encoder
+        if self.text_kind == 'adapter':
+            from text_encoder_adapter import AdapterEncoder
+            from text_encoder_mlx import EmbedCache, LazyTextEncoder
             self.cache = EmbedCache(embed_cache)
-            self.text = LazyTextEncoder(lambda: MLXQwen3Encoder(text_model, text_projection), text_idle_s, self.cache)
+            self.text = LazyTextEncoder(lambda: AdapterEncoder(text_model, text_projection, translate_model, device),
+                                        text_idle_s, self.cache)
         elif self.text_kind == 'llama':
             import text_encoder_llama
             from text_encoder_mlx import EmbedCache, LazyTextEncoder
@@ -87,7 +91,7 @@ class ArdyBackend:
         return {'kind': self.text_kind, 'loaded': loaded, 'cache_size': len(self.cache)}
 
     def warm_text(self):
-        """Loads the mlx text encoder if it is closed and restarts its idle clock; True when it loaded now. Torch keeps
+        """Loads the lazy text encoder if it is closed and restarts its idle clock; True when it loaded now. Torch keeps
         its encoder loaded: False."""
         return self.text is not None and self.text.warm()
 

@@ -121,6 +121,15 @@ class BoundPromptTest(BindingCase):
         self.assertEqual(self.server.character, "aster")
         self.assertIn(persona.MOTION_RULE, self.text())
 
+    def test_a_generated_prompt_offers_the_acts_that_come_out_and_her_own(self):
+        card, own = self.server.characters.load_card("aster"), ["waves both hands above her head"]
+        text = persona.render_persona(card, True, own)
+        self.assertEqual(text.count(own[0]), 1)  # her clip's phrase is not listed twice
+        self.assertIn("claps her hands", text)
+        self.assertNotIn("tai chi", text)  # does not come out
+        self.assertIn(persona.MOTION_OWN, text)
+        self.assertNotIn(persona.MOTION_OWN, persona.render_persona(card, "game", own))
+
     def test_a_persona_override_reaches_the_next_turn_prompt(self):
         overrides = {"identity": self.IDENTITY, "post_history_instructions": "回答控制在两句以内。"}
         self.bind("aster", {"revision": 0, "persona": {"overrides": overrides}})

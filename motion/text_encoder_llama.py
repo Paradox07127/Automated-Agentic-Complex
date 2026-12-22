@@ -1,6 +1,6 @@
 """Qwen3-8B GGUF text encoder for ARDY on llama.cpp's llama-server (Vulkan on Windows, Metal on macOS).
 
-The same embedding as MLXQwen3Encoder: Qwen3's last hidden state after its final norm, mean-pooled over the prompt's
+The same embedding as backend_common.encode_qwen: Qwen3's last hidden state after its final norm, mean-pooled over the prompt's
 tokens and put through the kimodo-qwen3-projection linear layer. One llama-server started with
 `--embeddings --pooling none` answers both: /embedding returns that hidden state per token, and /v1/chat/completions
 translates a Chinese prompt with text_encoder_mlx's prompt first. `server.py --text-encoder llama` runs it through

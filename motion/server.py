@@ -7,9 +7,10 @@ Generations run one at a time on one worker thread; one more may wait, further r
 usage: server.py --token-file PATH [--backend ardy|kimodo] [--host 127.0.0.1] [--port 48830] [--device cuda|mps|cpu]
                  [--default-steps N] [--half fp16|none] [--fast-sampler on|off (kimodo only)] [--mmap-vocab on|off]
                  [--warm-prompts PATH (JSON list of prompts)]
-                 [--text-encoder torch|mlx|llama --text-model DIR|GGUF --text-projection FILE --text-idle-s S
-                  --embed-cache PATH (ardy only; mlx and llama load on demand and close after S idle seconds, 0 never;
-                  the cache file takes the text model's name: embed-cache.npz -> embed-cache-Qwen3-8B-8bit.npz)]
+                 [--text-encoder torch|llama|adapter --text-model DIR|GGUF --text-projection FILE --text-idle-s S
+                  --embed-cache PATH --translate-model DIR (MLX Qwen3 for --text-encoder adapter)
+                  (ardy only; llama and adapter load on demand and close after S idle seconds, 0 never;
+                  the cache file takes the text model's name: embed-cache.npz -> embed-cache-Qwen3-Embedding-0.6B.npz)]
                  [--llama-server PATH (llama-server executable for --text-encoder llama)]
                  [--lora PATH (kimodo only: lora.pt from lora/train.py)]
 """
@@ -330,25 +331,28 @@ def main():
     p.add_argument('--fast-sampler', choices=('on', 'off'), default='off')
     p.add_argument('--mmap-vocab', choices=('on', 'off'), default='off')
     p.add_argument('--warm-prompts')
-    p.add_argument('--text-encoder', choices=('torch', 'mlx', 'llama'), default='torch')
+    p.add_argument('--text-encoder', choices=('torch', 'llama', 'adapter'), default='torch')
     p.add_argument('--text-model')
     p.add_argument('--text-projection')
     p.add_argument('--text-idle-s', type=float, default=IDLE_S)
     p.add_argument('--embed-cache')
     p.add_argument('--llama-server')
+    p.add_argument('--translate-model')
     p.add_argument('--lora')
     args = p.parse_args()
     if args.backend == 'ardy' and (args.fast_sampler == 'on' or args.lora):
         p.error('--fast-sampler and --lora are kimodo only')
     if args.backend == 'kimodo' and args.text_encoder != 'torch':
-        p.error('--backend kimodo has its own text encoder: --text-encoder mlx and llama are ardy only')
+        p.error('--backend kimodo has its own text encoder: --text-encoder llama and adapter are ardy only')
     if args.text_encoder == 'torch' and (args.text_model or args.text_projection or args.llama_server or args.embed_cache):
-        p.error('--text-model, --text-projection, --llama-server and --embed-cache are for --text-encoder mlx or llama')
+        p.error('--text-model, --text-projection, --llama-server and --embed-cache are for --text-encoder llama or adapter')
     text_encoder = args.text_encoder
-    if text_encoder in ('mlx', 'llama') and not (args.text_model and args.text_projection):
+    if text_encoder in ('llama', 'adapter') and not (args.text_model and args.text_projection):
         p.error(f'--text-encoder {text_encoder} needs --text-model and --text-projection')
     if text_encoder == 'llama' and not args.llama_server:
         p.error('--text-encoder llama needs --llama-server')
+    if (text_encoder == 'adapter') != bool(args.translate_model):
+        p.error('--translate-model is for, and needed by, --text-encoder adapter')
     if args.text_idle_s < 0:
         p.error('--text-idle-s must be 0 (never release) or more')
     token = Path(args.token_file).read_text(encoding='utf-8').strip()
@@ -358,12 +362,13 @@ def main():
     embed_cache = args.embed_cache
     if embed_cache and args.text_model:  # one file per encoder: another quantization encodes a prompt differently
         embed_cache = Path(embed_cache)
-        embed_cache = str(embed_cache.with_name(f'{embed_cache.stem}-{Path(args.text_model).stem}{embed_cache.suffix}'))
+        embed_cache = str(embed_cache.with_name(f'{embed_cache.stem}-{Path(args.text_model).name.removesuffix(".gguf")}{embed_cache.suffix}'))
     if args.backend == 'ardy':
         from backend_ardy import ArdyBackend
         backend = ArdyBackend(args.device, half=args.half, mmap_vocab=args.mmap_vocab == 'on', warm_prompts=warm,
                               text_encoder=text_encoder, text_model=args.text_model, text_projection=args.text_projection,
-                              text_idle_s=args.text_idle_s, embed_cache=embed_cache, llama_server=args.llama_server)
+                              text_idle_s=args.text_idle_s, embed_cache=embed_cache, llama_server=args.llama_server,
+                              translate_model=args.translate_model)
     else:
         from backend_kimodo import KimodoBackend
         backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',

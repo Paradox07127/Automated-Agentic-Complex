@@ -39,7 +39,11 @@ MOTION_REMINDER = ("A [motion:...|seconds] marker may follow the intent marker w
 MOTION_RECENT_NOTE = "Motions in your last replies: {}. Pick a different motion this time, or none."
 # Follows MOTION_RECENT_NOTE: her library's prompts but those, which play at once when written again.
 MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, copy its description exactly."
-# In place of the three above while her posture holds her body (Spatial.holds_posture), which plays no [motion:].
+# Follows the style note, right before the user's words, while the motion driver is generated.
+MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate something or play a game with you. Then your marker is no "
+                     "listed act: write it yourself for exactly that thing, the arms first, then the legs or body. Asked for a "
+                     "swan, for example: [motion:spreads both arms wide and flaps them slowly up and down like wings|4].")
+# In place of all of the above while her posture holds her body (Spatial.holds_posture), which plays no [motion:].
 MOTION_BUSY_NOTE = "No [motion:] marker this turn: your body is busy."
 
 # Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
@@ -445,6 +449,7 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
         (MOTION_RECENT_NOTE.format(json.dumps(recent)) + "\n" if recent else "") + \
         (MOTION_LIBRARY_NOTE.format(json.dumps(known)) + "\n" if known else "") + \
         "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \
+        ("\n" + MOTION_ASKED_NOTE if motion is True and not held else "") + \
         ("\n" + controller.reply_language.tag(setting) if setting != "harness" else "") + ("\n" + mine if mine else "")
     missed = [{'user': turn[0]['content'], 'you': turn[1]['content']} for index, turn in enumerate(history) if index in unheard]
     unheard_text = '\nTurns this session has not seen, since its last reply here (oldest first; the user may answer them): ' + \

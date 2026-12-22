@@ -37,7 +37,8 @@ python3 packaging/native_bundle.py verify NEW_DIRECTORY --deny-external-reads
 |---|---|
 | `server.py` | HTTP service: `GET /v1/health`, `GET /v1/skeleton`, `POST /v1/generate`; every request must carry `Authorization: Bearer <token>`; defaults to `--backend ardy` (4-step autoregressive diffusion) and also supports `--backend kimodo` |
 | `backend_ardy.py` | Loading and generation for ARDY with a Qwen3-8B text encoder (`--text-encoder torch`, `mlx` or `llama`) |
-| `text_encoder_mlx.py` | Apple Silicon MLX 8-bit (6-bit on a Mac with 16 GB or less) Qwen3-8B + linear projection text encoder, run in-process by `server.py --text-encoder mlx` |
+| `text_encoder_adapter.py` | Qwen3-Embedding-0.6B + kimodo-qwen3-0.6b adapter text encoder (torch), run in-process by `server.py --text-encoder adapter` |
+| `text_encoder_mlx.py` | What the text encoders share: the embedding cache, load on demand with idle release, and the MLX translation of Chinese motion descriptions into English on Apple Silicon |
 | `backend_kimodo.py` | Loading and generation for Kimodo and the Qwen3-8B text encoder |
 | `geometry-prompts.json` | Geometry prompts encoded at startup (`--warm-prompts`) |
 | `bench.py` | Acceptance benchmark |
@@ -52,7 +53,7 @@ python3 -I -u motion/server.py --token-file <token> --host 127.0.0.1 --port 4883
 
 The backend needs the environment variables `CHECKPOINTS_DIR` (or `CHECKPOINT_DIR`), `MOTION_QWEN`, `MOTION_QWEN_PROJECTION` and `HF_HUB_OFFLINE=1`, described at the top of `motion/backend_ardy.py` and `motion/backend_kimodo.py`. The `server.py` arguments are in the usage text at the top of that file.
 
-On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python 3.12: it makes `<deploy dir>/venv`, installs the hash-pinned `motion/requirements-mac.lock` and ARDY (the same commit as `setup_windows.py`), puts the ARDY weights, the projection and Qwen3-8B converted to MLX in `<deploy dir>/models`, and prints the local command for `motion/run_mac.sh`. On Windows use `motion/setup_windows.py`, described in [External motion generation interface](motion-provider.md).
+On an Apple Silicon Mac, run `motion/setup_mac.py <deploy dir>` once with Python 3.12: it makes `<deploy dir>/venv`, installs the hash-pinned `motion/requirements-mac.lock` and ARDY (the same commit as `setup_windows.py`), puts the ARDY weights, Qwen3-Embedding-0.6B, the kimodo-qwen3-0.6b adapter and Qwen3.5-2B converted to MLX in `<deploy dir>/models`, and prints the local command for `motion/run_mac.sh`. On Windows use `motion/setup_windows.py`, described in [External motion generation interface](motion-provider.md).
 
 ## Video motion capture service (optional add-on)
 

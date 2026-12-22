@@ -3,6 +3,7 @@
 from brain.language import SUPPORTED
 from brain.markers import EMOTIONS, INTENTS
 from infra.platform import USER_MACHINE
+from motion.catalog import ACTS
 
 HAIKU_RULE = "The rules in this system prompt hold for the whole conversation."
 SECTIONS = ("identity", "personality", "relationship", "knowledge", "tone_rules", "catchphrases", "do_dont", "examples")
@@ -54,6 +55,11 @@ MOTION_RULE = ("You also have a body on the desktop: a marker [motion:English de
 # Follows MOTION_RULE when the character has game gestures (motion.catalog.phrases).
 MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy that phrase "
                   "into [motion:] exactly; it plays most naturally. Otherwise describe your own in English.")
+# Follows both: {} the acts of motion.catalog.ACTS that come out and are none of her phrases, then her freedom to make her own.
+MOTION_ACTS = " These also come out well: {}."
+MOTION_OWN = (" Your own act is welcome when the moment asks for something none of them shows: say in one short clause what "
+              "each arm does and where the hand ends, with big arm or whole-body movement. A nod, a shake or a tilt of the "
+              "head alone does not show; give the arms something to do with it.")
 # Follows INTENT_RULE while the driver is game and the character has game gestures: {0} the first phrase, {1} all.
 GAME_MOTION_RULE = ("You also have a body on the desktop: a marker [motion:phrase|seconds] makes your whole body play one of "
                     "your ready motions. A whole greeting with one reads [intent:greet][emotion:happy][motion:{0}|3] and then "
@@ -138,8 +144,8 @@ def render_guide_examples(card):
 
 
 def render_persona(card, motion=False, motion_phrases=None, language=None, embodied=False, sounds=None, own_model=False):
-    """motion: True adds MOTION_RULE after INTENT_RULE, "game" adds GAME_MOTION_RULE when there are motion_phrases;
-    motion_phrases: the English phrases of the character's game gestures, listed after either rule.
+    """motion: True adds MOTION_RULE, MOTION_ACTS and MOTION_OWN after INTENT_RULE, "game" adds GAME_MOTION_RULE
+    when there are motion_phrases; motion_phrases: the English phrases of the character's game gestures, listed after either rule.
     language: the reply language (brain.language code) whose i18n entry applies; None renders the card as written.
     embodied: the character has a body on the user's desktop (its package has a render component).
     sounds: the reply language whose SOUND_RULES sentence follows EMOTION_RULE; None, or one without a sentence: none.
@@ -156,7 +162,9 @@ def render_persona(card, motion=False, motion_phrases=None, language=None, embod
     if motion == "game":
         motion_rule = "\n" + GAME_MOTION_RULE.format(motion_phrases[0], "; ".join(motion_phrases)) if motion_phrases else ""
     else:
-        motion_rule = "\n" + MOTION_RULE + (MOTION_PHRASES.format("; ".join(motion_phrases)) if motion_phrases else "")
+        listed = [act["en"] for act in ACTS if act.get("listed", True) and act["en"] not in (motion_phrases or ())]
+        motion_rule = "\n" + MOTION_RULE + (MOTION_PHRASES.format("; ".join(motion_phrases)) if motion_phrases else "") \
+            + MOTION_ACTS.format("; ".join(listed)) + MOTION_OWN
     body = {
         "identity": card["identity"], "personality": card["personality"], "relationship": card["relationship"],
         "knowledge": f"Knows: {card['knowledge']['knows']}\nDoes not know: {card['knowledge']['does_not_know']}",

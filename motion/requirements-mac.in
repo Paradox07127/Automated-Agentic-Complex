@@ -1,4 +1,4 @@
-# Direct dependencies of the motion service on a Mac (run_mac.sh: ARDY on MPS, MLX text encoder in process).
+# Direct dependencies of the motion service on a Mac (run_mac.sh: ARDY and the text encoder on MPS, MLX translator in process).
 # setup_mac.py installs requirements-mac.lock, then ARDY itself without its dependencies, which are listed here
 # because ARDY declares numpy<2 while the rest of this set runs on numpy 2.
 # lock: MACOSX_DEPLOYMENT_TARGET=14.0 uv pip compile --generate-hashes --python-platform aarch64-apple-darwin --python-version 3.12 requirements-mac.in -o requirements-mac.lock
@@ -20,6 +20,6 @@ tqdm==4.70.1
 transformers==5.8.1
 vector-quantize-pytorch==1.25.2
 
-# text_encoder_mlx.py
+# text_encoder_mlx.py: the translator for Chinese prompts
 mlx==0.32.5
 mlx-lm==0.32.2

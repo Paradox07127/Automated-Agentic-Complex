@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""Apple Silicon MLX Qwen3-8B (8-bit, or 6-bit at 16 GB or less) + linear projection text encoder for ARDY / Kimodo.
-
-`server.py --text-encoder mlx` runs it in-process through LazyTextEncoder and EmbedCache, holding a quantized text
-encoder instead of ~16.5 GB BF16 PyTorch weights.
+"""What the lazily loaded text encoders share: the embedding cache file, load on demand with idle release, and the
+translation of Chinese motion descriptions, here by an MLX Qwen3 or Qwen3.5 on Apple Silicon.
 """
 import gc
 import os
@@ -22,7 +20,7 @@ IDLE_S = 900.0
 MAX_TOKENS = 512
 TEXT_DIM = 4096
 CJK = re.compile(r'[\u3400-\u9fff]')
-# The projection and the motion model only know English captions: a prompt with Chinese is translated before it is embedded.
+# The text encoders and the motion model only know English captions: a prompt with Chinese is translated before it is embedded.
 TRANSLATE_SYSTEM = (
     "You translate a Chinese description of a human body motion into English for a text-to-motion model.\n"
     "Rules: write one plain English sentence that starts with 'A person'. Translate only what is said: never add a side "
@@ -204,30 +202,15 @@ class LazyTextEncoder:
             return True
 
 
-class MLXQwen3Encoder:
-    def __init__(self, model_dir, projection_path):
+class MLXTranslator:
+    """An MLX Qwen3 that turns Chinese motion descriptions into English."""
+
+    def __init__(self, model_dir):
         import mlx.core as mx
         from mlx_lm import load as mlx_load
-        from safetensors.numpy import load_file
 
         self._mx = mx
         self.lm, self.tokenizer = mlx_load(str(model_dir))
-        sd = load_file(str(projection_path))
-        self.proj_w = mx.array(np.asarray(sd['weight'], dtype=np.float32))
-        self.proj_b = mx.array(np.asarray(sd['bias'], dtype=np.float32))
-        mx.eval(self.proj_w, self.proj_b)
-
-    def embed(self, text):
-        """Uncached float32 [4096] embedding of text."""
-        mx = self._mx
-        ids = self.tokenizer.encode(text, add_special_tokens=True)[:MAX_TOKENS]
-        if not ids:
-            ids = [self.tokenizer.eos_token_id or 0]
-        h = self.lm.model(mx.array([ids], dtype=mx.int32))  # [1, T, 4096]
-        pooled = mx.mean(h.astype(mx.float32), axis=1)[0]  # [4096]
-        feat = pooled @ self.proj_w.T + self.proj_b
-        mx.eval(feat)
-        return np.asarray(feat, dtype=np.float32)
 
     def translate(self, text):
         """English for a Chinese motion description: a greedy, non-thinking turn of the loaded Qwen3."""
@@ -239,6 +222,7 @@ class MLXQwen3Encoder:
 
     def close(self):
         """Drops the weights and returns MLX's buffer cache to the system."""
-        self.lm = self.tokenizer = self.proj_w = self.proj_b = None
+        self.lm = self.tokenizer = None
         gc.collect()
         self._mx.clear_cache()
+

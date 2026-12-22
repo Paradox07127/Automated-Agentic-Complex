@@ -274,11 +274,10 @@ class Performer:
         cleared, url, token = self._cleared, self.service_url, self.settings.token()
         package = self.package()
         retarget, model = self._retarget_for(package, url, token)
-        constraints = self._stand_constraints(url, retarget, seconds)
         npz = self._background_generate(lambda: self.client.generate(
-            url, token, prompt, seconds, seed=secrets.randbelow(2**31 - 1), timeout=TRY_BUDGET, **constraints))
+            url, token, asked(prompt), seconds, seed=secrets.randbelow(2**31 - 1), timeout=TRY_BUDGET))
         motion_id, meta, keys, _, length = _retargeted(retarget, npz, model)
-        if _failed_checks(meta["curve_provenance"]["quality"], prompt, "perform"):
+        if _failed_checks(meta["curve_provenance"]["quality"], asked(prompt), "perform"):
             raise ServiceError("quality")
         if not self._put_row(cleared, package, motion_id, json.dumps(meta).encode(), keys, prompt=prompt,
                              source=source, length_s=length, checks=[]):
@@ -360,13 +359,6 @@ class Performer:
             with self._lock:
                 self._varying = False
         done(motion_id, reason, ms_between(began, self.clock()))
-
-    def _stand_constraints(self, url, retarget, seconds):
-        """generate's constraints keyword: standing keyframes at both ends when the service takes keyframes, else {}."""
-        if self.client.capabilities(url).get("keyframes") is not True:
-            return {}
-        kfs = [kf for kf in (retarget.stand_keyframe(0.0), retarget.stand_keyframe(float(seconds))) if kf is not None]
-        return {"constraints": {"keyframes": kfs}} if kfs else {}
 
     def _current(self):
         """The current character's Package, or None without one or when hers does not load."""
@@ -648,15 +640,14 @@ class Performer:
             package = self.package()
             retarget, model = self._retarget_for(package, url, token)
             stage = "generate"
-            constraints = self._stand_constraints(url, retarget, seconds)
             began = self.clock()
             for seed in (None, secrets.randbelow(2**31 - 1)):
                 stage = "generate"
                 npz = self._foreground_generate(lambda: TRY_BUDGET - (self.clock() - began), lambda timeout: self.client.generate(
-                    url, token, prompt, seconds, seed=seed, timeout=timeout, **constraints))
+                    url, token, asked(prompt), seconds, seed=seed, timeout=timeout))
                 stage = "retarget"
                 motion_id, meta, keys, _, length = _retargeted(retarget, npz, model)
-                checks = _failed_checks(meta["curve_provenance"]["quality"], prompt, "perform")
+                checks = _failed_checks(meta["curve_provenance"]["quality"], asked(prompt), "perform")
                 if "skin" not in checks:
                     break
                 if TRY_BUDGET - (self.clock() - began) <= RETARGET_RESERVE + 0.5:
@@ -686,17 +677,14 @@ class Performer:
             retarget, model = self._retarget_for(package, url, token)
             self._in_time(began, self.perform_budget)
             stage = "generate"
-            kwargs = self._stand_constraints(url, retarget, seconds)
             attempt = 0
             while True:
                 stage = "generate"
                 called = self.clock()
-                call_kwargs = dict(kwargs)
-                if attempt > 0:
-                    call_kwargs["seed"] = secrets.randbelow(2**31 - 1)
+                seed = secrets.randbelow(2**31 - 1) if attempt > 0 else None
                 npz = self._foreground_generate(lambda: self._generate_timeout(began, self.perform_budget),
-                                                lambda timeout: self.client.generate(url, token, prompt, seconds,
-                                                                                     timeout=timeout, **call_kwargs))
+                                                lambda timeout: self.client.generate(url, token, asked(prompt), seconds,
+                                                                                     timeout=timeout, seed=seed))
                 generated = self.clock()
                 self._in_time(began, self.perform_budget)
                 stage = "retarget"
@@ -704,7 +692,7 @@ class Performer:
                 retargeted = self.clock()
                 self._in_time(began, self.perform_budget)
                 quality = meta["curve_provenance"]["quality"]
-                checks = _failed_checks(quality, prompt, "perform")
+                checks = _failed_checks(quality, asked(prompt), "perform")
                 if not checks:
                     break
                 if attempt == 0 and (began + self.perform_budget - self.clock()) > RETARGET_RESERVE + 0.5:
@@ -833,6 +821,14 @@ def prompt_key(prompt):
     text = " ".join(re.sub(r"[^\w\s]", " ", prompt.lower()).split())
     lead = next((lead for lead in _KEY_LEADS if text.startswith(lead)), "")
     return text[len(lead):]
+
+
+_ASKED = {prompt_key(written): act.get("ask", act["en"]) for act in catalog.ACTS for written in (act["en"], *act.get("also", ()))}
+
+
+def asked(prompt):
+    """What the service is asked for prompt: the tested wording of a listed act, any other prompt as written."""
+    return _ASKED.get(prompt_key(prompt), prompt)
 
 
 def _last_played(row):

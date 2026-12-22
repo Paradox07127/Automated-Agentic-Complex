@@ -107,12 +107,15 @@ class ServerTest(unittest.TestCase):
             return backend.call_args.kwargs['embed_cache']
 
         self.assertNotEqual(cache('model-q4.gguf'), cache('model-q6.gguf'))
+        self.assertNotEqual(cache('Embedding-0.6B'), cache('Embedding-0.8B'))
 
     def test_a_text_encoder_option_the_backend_would_ignore_is_refused(self):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
         token = tmp / 'token'
         token.write_text(TOKEN, encoding='utf-8')
-        for extra in (['--backend', 'kimodo', '--text-encoder', 'mlx', '--text-model', 'm', '--text-projection', 'p'],
+        for extra in (['--backend', 'kimodo', '--text-encoder', 'adapter', '--text-model', 'm', '--text-projection', 'p',
+                       '--translate-model', 't'],
+                      ['--backend', 'ardy', '--text-encoder', 'adapter', '--text-model', 'm', '--text-projection', 'p'],
                       ['--backend', 'kimodo', '--text-model', 'm'], ['--backend', 'kimodo', '--llama-server', 'l'],
                       ['--backend', 'ardy', '--text-projection', 'p'], ['--backend', 'ardy', '--embed-cache', 'c']):
             with self.subTest(extra=extra):
@@ -413,15 +416,14 @@ class SetupFetchTest(unittest.TestCase):
             self.setup.fetch_hf_repo(repo, rev, self.dir)
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ['config.json', 'model.safetensors'])
 
-    def test_setup_mac_converts_qwen_from_a_checked_download_at_the_pinned_revision(self):
+    def test_setup_mac_converts_the_translator_from_a_checked_download_at_the_pinned_revision(self):
         import setup_mac
         models = self.dir.resolve() / 'models'
         (self.dir / 'venv' / 'bin').mkdir(parents=True)
         (self.dir / 'venv' / 'bin' / 'python3').touch()
-        projection = (models / 'kimodo-qwen3-projection' / self.setup.PROJECTION[2]).with_suffix('.safetensors')
-        mlx = models / 'Qwen3-8B-8bit'
+        mlx = models / 'Qwen3.5-2B-8bit'
         (mlx.with_name(mlx.name + '.part') / 'stale').mkdir(parents=True)
-        fetched, commands = [], []
+        fetched, files, commands = [], [], []
 
         def fetch_hf_repo(repo, revision, dest):
             fetched.append((repo, revision, dest))
@@ -429,40 +431,33 @@ class SetupFetchTest(unittest.TestCase):
             (dest / 'config.json').write_text('{}', encoding='utf-8')
 
         def fetch_hf(repo, revision, name, dest):
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.touch()
+            files.append((repo, revision, name, dest))
 
         def run(step, command, **kwargs):
-            # mlx_lm convert refuses an existing directory; save_file writes one file
+            # mlx_lm convert refuses an existing directory
             commands.append((step, command))
-            if step == 'qwen':
+            if step == 'translator':
                 Path(command[5]).mkdir()
-            if step == 'projection':
-                Path(command[-1]).touch()
 
-        memsize = types.SimpleNamespace(stdout=str(32 * 1024 ** 3))
         with mock.patch.object(sys, 'argv', ['setup_mac.py', str(self.dir)]), \
                 mock.patch.object(sys, 'platform', 'darwin'), mock.patch.object(sys, 'version_info', (3, 12)), \
                 mock.patch.object(setup_mac.os, 'uname', lambda: types.SimpleNamespace(machine='arm64')), \
-                mock.patch.object(setup_mac.subprocess, 'run', lambda *a, **k: memsize), \
                 mock.patch.object(self.setup, 'fetch_hf_repo', fetch_hf_repo), \
                 mock.patch.object(self.setup, 'fetch_hf', fetch_hf), \
                 mock.patch.object(self.setup, 'run', run), \
                 redirect_stdout(io.StringIO()):
             setup_mac.main()
-        source = models / 'Qwen3-8B'
-        self.assertIn((*setup_mac.QWEN, source), fetched)
-        qwen = next(command for step, command in commands if step == 'qwen')
-        self.assertIn(str(source), qwen)
-        self.assertNotIn(setup_mac.QWEN[0], qwen)
-        self.assertNotIn(str(mlx), qwen)
+        source = models / 'Qwen3.5-2B'
+        self.assertIn((*setup_mac.TRANSLATOR, source), fetched)
+        self.assertIn((*setup_mac.EMBEDDING, models / 'Qwen3-Embedding-0.6B'), fetched)
+        self.assertIn((*setup_mac.ADAPTER, 'adapter.safetensors', models / 'kimodo-qwen3-0.6b-adapter' / 'adapter.safetensors'), files)
+        translator = next(command for step, command in commands if step == 'translator')
+        self.assertIn(str(source), translator)
+        self.assertNotIn(setup_mac.TRANSLATOR[0], translator)
+        self.assertNotIn(str(mlx), translator)
         self.assertFalse(source.exists())
-        projection_command = next(command for step, command in commands if step == 'projection')
-        self.assertNotIn(str(projection), projection_command)
         self.assertEqual([p.name for p in models.iterdir() if p.name.endswith('.part')], [])
-        self.assertEqual([p.name for p in projection.parent.iterdir()], [projection.name])
         self.assertEqual(list(mlx.iterdir()), [])
-
 
 class ReadLoraTest(unittest.TestCase):
     def test_a_lora_without_a_base_checkpoint_hash_loads(self):

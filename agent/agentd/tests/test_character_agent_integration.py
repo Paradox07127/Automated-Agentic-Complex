@@ -89,6 +89,7 @@ class IntegrationTests(IntegrationFixture):
     def test_role_main_session_uses_the_current_characters_binding(self):
         from brain.persona import MOTION_RULE, SOUND_RULES
         from character.binding import Bindings
+        from character_agent.turn_context import MOTION_ASKED_NOTE
         (self.root / 'character-bindings.json').write_text(json.dumps({
             'revision': 1,
             'characters': {self.server.character: {'motion': {'driver': 'generated'},
@@ -109,6 +110,8 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('<reply_style>\n回答控制在两句以内。\n</reply_style>', self.sessions[0].calls[0]['prompt'])
         self.assertIn(MOTION_RULE, system)
         self.assertNotIn('Motions you have done', self.sessions[0].calls[0]['prompt'])
+        # Further from the user's words, the model answers a request to act something out with a listed act.
+        self.assertIn('</reply_style>\n' + MOTION_ASKED_NOTE, self.sessions[0].calls[0]['prompt'])
 
     def desktop_bridge(self):
         """Route desktop tools to a fake native client; returns (session_id, method, client) per call."""

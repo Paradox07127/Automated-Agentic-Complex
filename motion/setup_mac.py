@@ -3,20 +3,20 @@
 
 usage: python3 setup_mac.py DIR
 Makes DIR/venv (this Python 3.12's venv with requirements-mac.lock and ARDY) and DIR/models:
-ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60, the Qwen3-8B projection as safetensors and Qwen3-8B converted to MLX 8-bit
-(6-bit on a Mac with 16 GB or less, which run_mac.sh then finds). ARDY's code and weights and the projection are the commits
+ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60, Qwen3-Embedding-0.6B with the kimodo-qwen3-0.6b adapter (the text encoder) and
+Qwen3.5-2B converted to MLX 8-bit (the translator for Chinese prompts). ARDY's code and weights are the commits
 setup_windows.py pins. Files already in place are kept, so a failed run can be repeated. Prints the command run_mac.sh
 is started with.
 """
 import argparse
 import os
 import shutil
-import subprocess
 import sys
 from pathlib import Path
 
-QWEN = ('Qwen/Qwen3-8B', 'b968826d9c46dd6066d109eabc6255188de91218')
-SMALL_MAC = 16 * 1024 ** 3
+EMBEDDING = ('Qwen/Qwen3-Embedding-0.6B', '97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3')
+ADAPTER = ('ubaada/kimodo-qwen3-0.6b-adapter', '96a6b9eb31a396d2c3600e874cada0a82a0ea94d')
+TRANSLATOR = ('Qwen/Qwen3.5-2B', '15852e8c16360a2fea060d615a32b45270f8a8fc')
 
 
 def main():
@@ -25,7 +25,7 @@ def main():
     args = p.parse_args()
     here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here))
-    from setup_windows import ARDY_CODE, ARDY_MODEL, PROJECTION, fail, fetch_hf, fetch_hf_repo, run
+    from setup_windows import ARDY_CODE, ARDY_MODEL, fail, fetch_hf, fetch_hf_repo, run
     if sys.platform != 'darwin' or os.uname().machine != 'arm64':
         fail('this sets up an Apple Silicon Mac; on Windows use setup_windows.py')
     if sys.version_info[:2] != (3, 12):
@@ -45,28 +45,19 @@ def main():
 
     fetch_hf_repo(*ARDY_MODEL, models / ARDY_MODEL[0].split('/')[1])
 
-    repo, revision, name = PROJECTION
-    pt = models / 'kimodo-qwen3-projection' / name
-    projection = pt.with_suffix('.safetensors')
-    if not projection.exists():
-        fetch_hf(repo, revision, name, pt)
-        part = projection.with_name(projection.name + '.part')
-        run('projection', [str(python), '-I', '-c', 'import sys, torch; from safetensors.torch import save_file; '
-                           'save_file(torch.load(sys.argv[1], weights_only=True), sys.argv[2])', str(pt), str(part)])
-        part.replace(projection)
-        pt.unlink()
+    fetch_hf_repo(*EMBEDDING, models / EMBEDDING[0].split('/')[1])
+    for name in ('adapter.safetensors', 'config.json'):
+        fetch_hf(*ADAPTER, name, models / ADAPTER[0].split('/')[1] / name)
 
-    memsize = int(subprocess.run(['sysctl', '-n', 'hw.memsize'], capture_output=True, text=True, check=True).stdout)
-    bits = 6 if memsize <= SMALL_MAC else 8
-    mlx = models / f'Qwen3-8B-{bits}bit'
+    mlx = models / 'Qwen3.5-2B-8bit'
     if not mlx.exists():
-        source = models / QWEN[0].split('/')[1]
-        fetch_hf_repo(*QWEN, source)
+        source = models / TRANSLATOR[0].split('/')[1]
+        fetch_hf_repo(*TRANSLATOR, source)
         part = mlx.with_name(mlx.name + '.part')
         if part.exists():
             shutil.rmtree(part)
-        run('qwen', [str(python), '-I', '-c', 'import sys; from mlx_lm import convert; convert(sys.argv[1], sys.argv[2], '
-                     'quantize=True, q_group_size=64, q_bits=int(sys.argv[3]))', str(source), str(part), str(bits)])
+        run('translator', [str(python), '-I', '-c', 'import sys; from mlx_lm import convert; convert(sys.argv[1], sys.argv[2], '
+                           'quantize=True, q_group_size=64, q_bits=8)', str(source), str(part)])
         part.rename(mlx)
         shutil.rmtree(source)
 
