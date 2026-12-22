@@ -19,7 +19,7 @@ related: screen-awareness, screen-reading, local-data, permissions
 | 类型 | 怎么填 |
 | --- | --- |
 | 应用名 | 和系统里显示的名字一模一样，比如「钉钉」 |
-| 应用 ID | 比如 `com.tencent.xinWeChat` |
+| 应用 ID | Mac 上比如 `com.tencent.xinWeChat`；Windows 上是程序文件名，比如 `wechat.exe` |
 | 网站 | 只填域名，比如 `mail.qq.com`。填 `qq.com` 会连同它的子网站一起挡住 |
 | 窗口标题 | 标题里有这个词就挡住，比如「工资」。支持正则表达式 |
 

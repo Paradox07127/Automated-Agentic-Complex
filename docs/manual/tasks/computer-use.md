@@ -34,6 +34,7 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 
 - 「在备忘录里新建一条，标题写『周会』」
 - 「把文本编辑里选中的这行加粗」
+- Windows 上：「在记事本里另起一行，输入『周会』」
 - 「带我一步一步做，你别动手」：她只指给你看，等你自己点
 
 说清楚是哪个应用、做到什么样算完。有两个一样的窗口时，也说一下是哪一个。
