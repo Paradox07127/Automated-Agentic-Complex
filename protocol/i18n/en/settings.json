@@ -40,6 +40,7 @@
     "web": "web page summaries and the memories drawn from them",
     "typing": "typing records",
     "agent_sessions": "agent session content",
+    "shot": "activity summaries and memories made from screenshots",
     "default": "content"
   },
   "draftLabel": {
@@ -272,10 +273,10 @@
     "openConfig": "Open Config File"
   },
   "deleteConfirm": {
-    "counting": "Counting the {{what}} to delete… Collection stops right away.",
-    "unknown": "The collected {{what}} will be deleted; how much is unknown. Collection stops right away.",
-    "counted_one": "{{count}} collected record of {{what}} will be deleted. Collection stops right away.",
-    "counted_other": "{{count}} collected records of {{what}} will be deleted. Collection stops right away.",
+    "counting": "Counting the {{what}} to delete… All screen observations, daily and weekly reports go with it. Collection stops right away.",
+    "unknown": "The collected {{what}} (amount unknown) will be deleted, along with all screen observations, daily and weekly reports. Collection stops right away.",
+    "counted_one": "{{count}} collected record of {{what}} will be deleted, along with all screen observations, daily and weekly reports. Collection stops right away.",
+    "counted_other": "{{count}} collected records of {{what}} will be deleted, along with all screen observations, daily and weekly reports. Collection stops right away.",
     "title": "Turn off “{{label}}” and delete what it collected?",
     "warning": "This can’t be undone",
     "confirm": "Turn Off and Delete"
@@ -483,7 +484,7 @@
     "goNode": "{{label}}: {{state}}, go to setting",
     "shotsToday": "Today {{used}}/{{limit}}",
     "erase": {
-      "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries and derived memories; can’t be undone",
+      "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries, derived memories and the daily and weekly reports that used them; can’t be undone",
       "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories and Trace events; can’t be undone",
       "all": "Deletes memories, chats, tasks, activity records, Trace and logs, keeping settings and API keys; can’t be undone"
     }

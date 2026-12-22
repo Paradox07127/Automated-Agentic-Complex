@@ -124,7 +124,7 @@ const ROWS: Row[] = [
   ['rnd.bustEdge', '@character', 'bust_edge', 'auto', 'none', ['auto', 'fade', 'cut']],
 ];
 
-const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions']);
+const DESTRUCTIVE = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'shot', 'bgshot']);
 
 /** A row's name and an option's in the display language, as app/electron/src/common/settings.ts reads them. */
 const itemLabel = (key: string) => tKey(itemKey(key));

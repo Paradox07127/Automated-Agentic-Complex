@@ -1746,8 +1746,9 @@ class CharacterAgentController:
     def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None):
         if reason in ('context_changed','scope_revoked') and self.observations:
             self.observations.clear()
-        if reason in ('context_changed', 'scope_revoked', 'observations_deleted') and self.observation_briefs:
-            self.observation_briefs.clear()
+        if self.observation_briefs:
+            if reason in ('context_changed', 'scope_revoked'): self.observation_briefs.clear()
+            elif reason == 'observations_deleted': self.observation_briefs.forget_changed()
         if fact_ids is not None or context_kind is not None:
             affected = set()
             if fact_ids is not None:

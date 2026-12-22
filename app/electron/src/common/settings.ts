@@ -189,7 +189,7 @@ export const allowsRightOption = (row: Row) => row.id === 'hk_ptt';
 
 /** agentd's `POST /context/privacy/sync` revoke kind of each destructive id. */
 export const REVOKE_KINDS: Readonly<Record<string, string>> = { wintext: 'window_text', web: 'page_text', typing: 'typed_text',
-  agent_sessions: 'agent_sessions' };
+  agent_sessions: 'agent_sessions', shot: 'screenshots', bgshot: 'background_screenshots' };
 const DESTRUCTIVE_IDS: ReadonlySet<string> = new Set(Object.keys(REVOKE_KINDS));
 /** config.json keys that start the app's processes: only the file may change them. */
 const LAUNCH_KEYS: ReadonlySet<string> = new Set(['avatar_app', 'avatar_executable', 'python', 'agentd_dir', 'avatar_args', 'support_dir',
@@ -530,10 +530,10 @@ export function planSave(saved: Record<string, SettingValue>, login: boolean | n
   const write: Record<string, SettingValue> = {};
   for (const key of changed) write[key] = next[key]!;
   const effects: SaveEffect[] = [];
-  // revokedKinds takes window text.
+  // revokedKinds takes window text and the screenshots.
   for (const [id, revoke] of Object.entries(REVOKE_KINDS)) {
     const key = rowById(id)!.item.key;
-    if (id !== 'wintext' && old[key] === true && next[key] === false) effects.push({ kind: 'revoke', revoke, key });
+    if (!['wintext', 'shot', 'bgshot'].includes(id) && old[key] === true && next[key] === false) effects.push({ kind: 'revoke', revoke, key });
   }
   for (const revoke of revokedKinds(contextPolicy(old), contextPolicy(next))) {
     const key = revoke === 'screenshots' ? 'share_screenshots' : revoke === 'background_screenshots' ? 'share_background_screenshots' : changed.includes('share_window_text') ? 'share_window_text' : 'screen_context_level';

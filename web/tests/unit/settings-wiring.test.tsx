@@ -142,12 +142,13 @@ describe('native rows (settings.schema / read / save)', () => {
 
   it('the delete confirm says how many records go, from settings.previewDestructive', async () => {
     const preview = vi.spyOn(window.agenticComplex!.settings, 'previewDestructive').mockResolvedValue({ total: 214, counts: { task_understanding: 214 } });
-    for (const [id, label] of [['web', '允许读取网页正文'], ['typing', '允许读取当前输入文本']] as const) {
+    for (const [id, label] of [['web', '允许读取网页正文'], ['typing', '允许读取当前输入文本'], ['shot', '附带截图'], ['bgshot', '后台截图']] as const) {
       const on = { ...d, native: { ...d.native, saved: { ...d.native.saved, [id]: true } } };
       const ui = render(<Harness d={on}><ActGroup /></Harness>);
-      await click(screen.getByRole('switch', { name: label }));
+      // 附带截图 has a row under each plug-in that uses it.
+      await click(screen.getAllByRole('switch', { name: label })[0]!);
       expect(preview).toHaveBeenLastCalledWith(id);
-      expect(screen.getByRole('dialog', { name: `关闭「${label}」并删除已收集的内容？` }).textContent).toContain('将删除 214 条');
+      expect(screen.getByRole('dialog', { name: `关闭「${label}」并删除已收集的内容？` }).textContent).toMatch(/将删除 214 条.*以及全部屏幕观察记录、日报和周报/);
       ui.unmount();
     }
   });
@@ -170,7 +171,7 @@ describe('native rows (settings.schema / read / save)', () => {
     render(<Harness d={d}><ResetRow /></Harness>);
     await click(screen.getByRole('button', { name: '恢复默认' }));
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '恢复默认' }));
-    expect(consent.mock.calls.map((c) => c[0]).sort()).toEqual(['web', 'wintext']);
+    expect(consent.mock.calls.map((c) => c[0]).sort()).toEqual(['shot', 'web', 'wintext']);
     expect(save).toHaveBeenCalledWith({ wintext: false, web: false, shot: false });
     expect(screen.getByTestId('toast').textContent).toBe('已恢复默认设置');
   });

@@ -7219,6 +7219,7 @@ export interface Resources {
       "web": "网页正文摘要，以及由它推出的记忆",
       "typing": "输入记录",
       "agent_sessions": "智能体会话内容",
+      "shot": "截图中得出的活动摘要与记忆",
       "default": "内容"
     },
     "draftLabel": {
@@ -7449,9 +7450,9 @@ export interface Resources {
       "openConfig": "打开配置文件"
     },
     "deleteConfirm": {
-      "counting": "正在统计将删除的{{what}}…采集立即停止。",
-      "unknown": "将删除已收集的{{what}}，条数未知。采集立即停止。",
-      "counted_other": "将删除 {{count}} 条已收集的{{what}}。采集立即停止。",
+      "counting": "正在统计将删除的{{what}}…全部屏幕观察记录、日报和周报会一并删除。采集立即停止。",
+      "unknown": "将删除已收集的{{what}}（条数未知），以及全部屏幕观察记录、日报和周报。采集立即停止。",
+      "counted_other": "将删除 {{count}} 条已收集的{{what}}，以及全部屏幕观察记录、日报和周报。采集立即停止。",
       "title": "关闭「{{label}}」并删除已收集的内容？",
       "warning": "删除后无法恢复",
       "confirm": "关闭并删除"
@@ -7650,7 +7651,7 @@ export interface Resources {
       "goNode": "{{label}}：{{state}}，前往设置",
       "shotsToday": "今日 {{used}}/{{limit}} 张",
       "erase": {
-        "recent": "删除最近 15 分钟、1 小时或今天的屏幕观察记录，连同关联的活动摘要与衍生记忆；删除后无法恢复",
+        "recent": "删除最近 15 分钟、1 小时或今天的屏幕观察记录，连同关联的活动摘要与衍生记忆；用到这些记录的日报和周报也会删除，需重新生成；删除后无法恢复",
         "act": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆与 Trace 事件；删除后无法恢复",
         "all": "删除记忆、对话、任务、活动记录、Trace 与日志，设置项与 API Key 保留；删除后无法恢复"
       }
@@ -8731,7 +8732,7 @@ export interface Resources {
       "noUndo": "删除后无法恢复",
       "recent": {
         "title": "删除最近 {{span}} 的屏幕观察记录？",
-        "note": "将删除最近 {{span}} 的屏幕观察记录，连同关联的活动摘要与衍生记忆。"
+        "note": "将删除最近 {{span}} 的屏幕观察记录，连同关联的活动摘要与衍生记忆，以及用到这些记录的日报和周报。其他日期的报告保留。"
       },
       "all": {
         "title": "清空所有活动与观察记录？",

@@ -47,9 +47,10 @@ describe('功能 canvas', () => {
     const panel = await screen.findByRole('complementary');
     const toggle = await within(panel).findByRole('switch', { name: '附带截图' });
     expect(toggle.getAttribute('aria-disabled')).not.toBe('true');
-    const before = (await window.agenticComplex!.settings.read()).saved.shot;
+    expect((await window.agenticComplex!.settings.read()).saved.shot).toBe(true);
     await act(async () => void fireEvent.click(toggle));
-    expect((await window.agenticComplex!.settings.read()).saved.shot).toBe(!before);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '关闭并删除' })));
+    expect((await window.agenticComplex!.settings.read()).saved.shot).toBe(false);
   });
 
   it('turns a locked feature on together with its prerequisite', async () => {

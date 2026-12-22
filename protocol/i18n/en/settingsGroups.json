@@ -297,7 +297,7 @@
     "noUndo": "Deleted data can’t be restored",
     "recent": {
       "title": "Delete screen observations from the last {{span}}?",
-      "note": "Deletes screen observations from the last {{span}}, along with the activity summaries and memories made from them."
+      "note": "Deletes screen observations from the last {{span}}, along with the activity summaries and memories made from them and the daily and weekly reports that used them. Other reports stay."
     },
     "all": {
       "title": "Clear all activity and observation records?",

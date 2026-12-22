@@ -64,6 +64,8 @@ export const DELETE_WHAT: Record<string, string> = {
   get web() { return i18next.t('settings:deleteWhat.web'); },
   get typing() { return i18next.t('settings:deleteWhat.typing'); },
   get agent_sessions() { return i18next.t('settings:deleteWhat.agent_sessions'); },
+  get shot() { return i18next.t('settings:deleteWhat.shot'); },
+  get bgshot() { return i18next.t('settings:deleteWhat.shot'); },
 };
 
 /** Pages a search result can live on besides this one. */
@@ -283,7 +285,7 @@ const RAW: Raw[] = [
   ['about-you', '@memory', 'memoryProfile'],
 ];
 
-const DELETES = new Set(['wintext', 'web', 'typing', 'delrecent', 'delact', 'delall']);
+const DELETES = new Set(['wintext', 'web', 'typing', 'agent_sessions', 'shot', 'bgshot', 'delrecent', 'delact', 'delall']);
 
 /** The other kernels' rows, which protocol/plugins/plugins.json names by their group alone. */
 const KERNEL_BRIDGE_ROWS: Readonly<Record<string, PluginId>> = Object.fromEntries(

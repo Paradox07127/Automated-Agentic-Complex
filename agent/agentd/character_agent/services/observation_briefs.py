@@ -338,6 +338,20 @@ class ObservationBriefs:
                 "SELECT id FROM observation_briefs b WHERE state='completed' AND EXISTS (SELECT 1 FROM json_each(b.dependencies) d"
                 f" WHERE json_extract(d.value,'$.kind')='episode' AND json_extract(d.value,'$.id') IN ({','.join('?'*len(wanted))}))",
                 wanted)]
+        self._invalidate(ids)
+
+    def forget_changed(self):
+        """Invalidate the completed briefs any of whose sources is gone or changed, so a retry regenerates them, and drop
+        a brief being written."""
+        self.epoch += 1
+        with self.lock:
+            rows = self.db.execute("SELECT id,dependencies FROM observation_briefs WHERE state='completed'").fetchall()
+            ids = [ident for ident, deps in rows
+                   if any(self._stored_hash(d['kind'], d['id']) != d['stored_hash'] for d in json.loads(deps))]
+        self._invalidate(ids)
+
+    def _invalidate(self, ids):
+        with self.lock:
             for ident in ids:
                 self.db.execute("UPDATE observation_briefs SET state='invalidated',body=NULL,dependencies=NULL WHERE id=?", (ident,))
             self.db.commit()
