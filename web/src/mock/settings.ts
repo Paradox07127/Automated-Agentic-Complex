@@ -8,7 +8,7 @@ import type { AllowField, BlacklistField, WireBlacklist, WireProductLogin } from
 import type { Native, SchemaRow } from '../pages/settings/native';
 import { tKey } from '../i18n';
 import { pluginKey } from '../shell/plugins';
-import type { WireChatgpt, WireModelSettings, WireModelTest, WireScope } from '../pages/settings/wire';
+import type { ModelProvider, WireChatgpt, WireModelSettings, WireModelTest, WireScope } from '../pages/settings/wire';
 import { atS, KERNEL_MODELS, NOW } from './fixtures';
 import { ACP_AGENTS, ACP_INSTALL } from './fixtures/acpAgents';
 import { CATALOG, CHATGPT, MODELS } from './fixtures/modelSettings';
@@ -280,7 +280,17 @@ export const routes: MockRoute[] = [
       if (typeof b.provider !== 'string' || !(b.provider in MODELS.backends)) return bad('invalid_provider');
       // agentd: a body of only the provider and a key writes that key slot and keeps the active provider.
       const keyOnly = ('api_key' in b || b.clear_key === true) && Object.keys(b).every((k) => ['provider', 'pi_provider', 'api_key', 'clear_key'].includes(k));
-      return ok(keyOnly ? MODELS : { ...MODELS, provider: b.provider });
+      if (keyOnly) return ok({ ...MODELS, key_cleared: false });
+      // agentd: a stored key never follows the address to another host.
+      const cfg = MODELS.backends[b.provider as ModelProvider];
+      const host = (url: unknown) => (typeof url === 'string' && URL.canParse(url) ? new URL(url).hostname : '');
+      const cleared = cfg.has_key && typeof b.base_url === 'string' && !('api_key' in b) && host(b.base_url) !== host(cfg.base_url);
+      return ok({
+        ...MODELS,
+        provider: b.provider,
+        backends: cleared ? { ...MODELS.backends, [b.provider as ModelProvider]: { ...cfg, has_key: false } } : MODELS.backends,
+        key_cleared: cleared,
+      });
     },
   },
   { method: 'POST', path: '/model/test', handler: () => ok(modelTest(runtime(hashQuery().get('demo')).backend)) },

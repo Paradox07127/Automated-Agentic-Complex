@@ -377,6 +377,21 @@ describe('onboarding page', () => {
     await waitFor(async () => expect(await options()).toEqual(['new-account-model']));
   });
 
+  it('兼容 API takes its address on the 对话 step and saves it as the model service', async () => {
+    install({}, { compatible: [{ providers: [], models: [] }] });
+    const save = vi.spyOn(window.agenticComplex!.services, 'save');
+    mount();
+    await roster();
+    await toStep(2);
+    const row = await waitFor(() => document.querySelector('[data-row="svc_llm"]') as HTMLElement);
+    const field = within(row).getByRole('textbox');
+    await waitFor(() => expect(field.hasAttribute('disabled')).toBe(false));
+    expect((field as HTMLInputElement).value).toBe('');
+    fireEvent.change(field, { target: { value: 'http://127.0.0.1:1234/v1' } });
+    fireEvent.click(within(row).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith('llm', { mode: 'url', url: 'http://127.0.0.1:1234/v1', ssh_host: '', start_script: '', command: [], cwd: '' }));
+  });
+
   it('完成 does not call 对话 configured while the background service is down', async () => {
     const opts = { diagDown: false };
     install({}, opts);

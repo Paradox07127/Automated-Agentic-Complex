@@ -305,6 +305,7 @@
     "applied_other": "Applied {{count}} changes",
     "restartFailed": "Couldn’t restart the background service: the desktop app isn’t responding",
     "restarting": "The background service is restarting; changes take effect when it’s done",
+    "keyCleared": "The model service URL changed and the API key saved for the old one was cleared. Enter the key again in the API Key row.",
     "defaults": "Default settings"
   },
   "services": {

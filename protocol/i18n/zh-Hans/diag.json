@@ -554,7 +554,8 @@
       "look": "查看屏幕",
       "repeat": "重复操作识别",
       "worklog_fast": "工作日志（快速）",
-      "worklog_deep": "工作日志（深度）"
+      "worklog_deep": "工作日志（深度）",
+      "model_test": "测试连接"
     }
   },
   "chart": {

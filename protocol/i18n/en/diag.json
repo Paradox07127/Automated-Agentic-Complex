@@ -608,7 +608,8 @@
       "look": "Looking at the screen",
       "repeat": "Spotting repeated work",
       "worklog_fast": "Work log (quick)",
-      "worklog_deep": "Work log (deep)"
+      "worklog_deep": "Work log (deep)",
+      "model_test": "Connection test"
     }
   },
   "chart": {

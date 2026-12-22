@@ -236,6 +236,20 @@ describe('settings › 应用', () => {
     await act(async () => void (await m.applyAll()));
     expect(m.draft).toEqual({ chatModel: 'claude-sonnet-5' });
   });
+
+  it('says the key saved for the old address was cleared when a new address took it away', async () => {
+    const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    render(
+      <Harness runtime={piRuntime()} init={{ draft: { apiBase: 'https://gateway.example' } }}>
+        <Grab />
+      </Harness>,
+    );
+    await act(async () => void (await m.applyAll()));
+    expect(m.toast).toMatchObject({ message: '模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写', severity: 'warning' });
+    // The Key row reads has_key from this reply.
+    const at = request.mock.calls.findIndex(([method, path]) => method === 'POST' && path === '/model/settings');
+    await expect(request.mock.results[at]!.value).resolves.toMatchObject({ body: { key_cleared: true, backends: { anthropic: { has_key: false } } } });
+  });
 });
 
 describe('settings › 功能 › AI 对话', () => {

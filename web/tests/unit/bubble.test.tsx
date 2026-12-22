@@ -632,6 +632,16 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     expect(request).not.toHaveBeenCalled();
   });
 
+  it('停止 on a side answer cancels that line, and a 停止 agentd could not carry out says so', async () => {
+    const b = mountBubble();
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 409, body: null, error: { code: 'not_stopped' } });
+    await b.presence(presenceOf({ thought: null }));
+    await b.send('line', { line_id: 's1', text_delta: '我先查一下。', lane: 'side' });
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(request.mock.calls).toEqual([['POST', '/turn/cancel', { reason: 'client_cancel', line_id: 's1' }]]);
+    expect(screen.getByRole('alert').textContent).toMatch(/^未能停止：.*再点一次「停止」/);
+  });
+
   it('停止 that agentd did not take says it could not stop', async () => {
     const b = mountBubble();
     vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 0, body: null, error: { code: 'offline' } });

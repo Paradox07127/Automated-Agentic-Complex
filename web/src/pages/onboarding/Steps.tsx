@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { OnboardingStep } from '../../bridge';
+import { getBridge, type OnboardingStep } from '../../bridge';
 import { tKey } from '../../i18n';
 import { hotkeyText, keyStoredText } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
@@ -24,6 +24,7 @@ import { ChatgptRow } from '../settings/groups/ModelChatgpt';
 import { KeyCell, Masked } from '../settings/kit';
 import type { PermRow } from '../settings/perms';
 import { labelOf } from '../settings/registry';
+import { applyService } from '../settings/servicesDraft';
 import { SetRow } from '../settings/SetRow';
 import { Slab } from '../settings/Slab';
 import type { WireCatalog } from '../settings/wire';
@@ -183,8 +184,49 @@ function LocalRows({ g }: { g: GuideSettings }) {
   );
 }
 
+/** 兼容 API's address: config.json's model service, which the shell saves by its address alone and restarts the backend with. */
+function LlmUrlRow({ onSaved }: { onSaved: () => void }) {
+  const { t } = useTranslation(['settings', 'common']);
+  const { model, ro } = useSettings();
+  // null until the shell answers.
+  const [url, setUrl] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let live = true;
+    getBridge().services.read().then((r) => live && setUrl(r.llm?.mode === 'url' ? r.llm.url : ''), () => live && setUrl(''));
+    return () => {
+      live = false;
+    };
+  }, []);
+  const save = () => {
+    setSaving(true);
+    void applyService('llm', { mode: 'url', url: url ?? '', ssh_host: '', start_script: '', command: '', cwd: '' })
+      .then((r) => {
+        if (r.ok) {
+          model.notify({ message: t('model.changed', { label: labelOf('apiBase') }), severity: 'success' });
+          onSaved();
+        } else if (r.message) model.notify({ message: r.message, severity: 'danger', persistent: true });
+      })
+      .finally(() => setSaving(false));
+  };
+  return (
+    <SetRow
+      id="svc_llm"
+      title={labelOf('apiBase')}
+      control={
+        <>
+          <Field label={labelOf('apiBase')} placeholder="http://127.0.0.1:11434/v1" value={url ?? ''} disabled={ro || url === null || saving} onChange={setUrl} />
+          <Btn loading={saving} disabled={ro || !url?.trim() || saving} onClick={save}>
+            {t('common:actions.save')}
+          </Btn>
+        </>
+      }
+    />
+  );
+}
+
 /** The service's account row: ChatGPT sign-in, or an API key kept by agentd and never read back. */
-function AccountRows({ connected, missingModel, onKey }: { connected: boolean; missingModel: boolean; onKey: () => void }) {
+function AccountRows({ connected, missingModel, onKey, onService }: { connected: boolean; missingModel: boolean; onKey: () => void; onService: () => void }) {
   const { t } = useTranslation(['onboarding', 'common']);
   const { model, ro, models, reload } = useSettings();
   const c = useControls();
@@ -222,6 +264,7 @@ function AccountRows({ connected, missingModel, onKey }: { connected: boolean; m
         control={<Select label={labelOf('svc')} value={svc} options={GUIDE_SVC} disabled={ro} onChange={(v) => model.set('svc', v)} />}
       />
       {(svc === 'anthropic' || svc === 'openai') && <SetRow id="apiBase" title={labelOf('apiBase')} control={c.text('apiBase', labelOf('apiBase'), 'https://…', ro)} />}
+      {svc === 'compatible' && <LlmUrlRow onSaved={onService} />}
       {svc === 'chatgpt' ? (
         <ChatgptRow list={false} />
       ) : (
@@ -275,7 +318,7 @@ export function StepChat({ g }: { g: GuideSettings }) {
       <Band plugin="light_ai" open={g.talks} fold={t('chat.fold')} restartable={false}>
         <SettingsCtx.Provider value={{ ...ctx, ro, roReason }}>
           <KernelRow g={g} />
-          {pi ? <AccountRows connected={connected} missingModel={g.blocker === 'missing_model'} onKey={g.touched} /> : bridge && <LocalRows g={g} />}
+          {pi ? <AccountRows connected={connected} missingModel={g.blocker === 'missing_model'} onKey={g.touched} onService={g.serviceSaved} /> : bridge && <LocalRows g={g} />}
           {!ro && <SetRow
             id="mtest"
             title={labelOf('mtest')}

@@ -37,6 +37,8 @@ export interface WireModelSettings {
   chatgpt: WireChatgpt;
   error: string | null;
   mouth_ready?: boolean;
+  /** POST only: a new address dropped the key saved for the old one. */
+  key_cleared?: boolean;
 }
 
 /** POST /model/test: `provider`, `tokens` and `cost_usd` are null off Pi, and `cost_usd` also on an unpriced connection. */

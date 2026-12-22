@@ -591,7 +591,8 @@
       "look": "画面を見る",
       "repeat": "繰り返し作業の検出",
       "worklog_fast": "作業ログ（クイック）",
-      "worklog_deep": "作業ログ（詳細）"
+      "worklog_deep": "作業ログ（詳細）",
+      "model_test": "接続テスト"
     }
   },
   "chart": {

@@ -524,6 +524,14 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(said).not.toContain('https://');
   });
 
+  it('disk_full: says the disk is full and what to do, and keeps the draft', async () => {
+    vi.spyOn(bridge().services, 'save').mockResolvedValue({ ok: false, error: 'disk_full', message: 'ENOSPC: no space left on device' } as never);
+    await mount();
+    await applyLlmUrl('https://llm.example:8000/v1');
+    expect(toast()).toMatch(new RegExp(`^未能保存${LLM}：磁盘空间不足，这次修改没有保存.*腾出一些空间后再试`));
+    expect(head(LLM).textContent).toContain('未应用');
+  });
+
   it('ttsTokenCleared: names the voice card, where the token is saved again', async () => {
     vi.spyOn(bridge().services, 'save').mockResolvedValue({ ok: true, ttsTokenCleared: true });
     await mount();

@@ -6,11 +6,11 @@ import { UsageCard } from '../../src/pages/diag/UsageCard';
 
 afterEach(cleanup);
 
-it("names the calls agentd records (memory extraction, a desktop task, live voice), not by their ids", () => {
+it("names the calls agentd records (memory extraction, a desktop task, live voice, a connection test), not by their ids", () => {
   const m = WIRE_DIAG_BUDGET.model!;
   const one = m.by_call.character_agent!;
-  render(<UsageCard budget={{ ...WIRE_DIAG_BUDGET, model: { ...m, by_call: { memory_extract: one, desktop_task: one, live_voice: one } } }} loading={false} unread={null} />);
+  render(<UsageCard budget={{ ...WIRE_DIAG_BUDGET, model: { ...m, by_call: { memory_extract: one, desktop_task: one, live_voice: one, model_test: one } } }} loading={false} unread={null} />);
   const bars = within(screen.getByRole('list', { name: /调用/ })).getAllByRole('listitem').map((b) => b.textContent ?? '');
-  expect(bars).toHaveLength(3);
-  for (const id of ['memory_extract', 'desktop_task', 'live_voice']) expect(bars.join(' ')).not.toContain(id);
+  expect(bars).toHaveLength(4);
+  for (const id of ['memory_extract', 'desktop_task', 'live_voice', 'model_test']) expect(bars.join(' ')).not.toContain(id);
 });

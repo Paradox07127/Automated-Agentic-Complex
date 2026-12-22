@@ -105,6 +105,14 @@ describe('native rows (settings.schema / read / save)', () => {
     expect(warn).toHaveBeenCalledWith('settings.save refused', 'app_theme: light');
   });
 
+  it('a save the shell could not write for a full disk says so and what to do', async () => {
+    vi.spyOn(window.agenticComplex!.settings, 'save').mockResolvedValue({ restart: 'none', notApplied: [], error: 'disk_full' });
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<Harness d={d}><GeneralGroup /></Harness>);
+    await click(within(screen.getByRole('radiogroup', { name: '界面主题' })).getByRole('radio', { name: '浅色' }));
+    expect(screen.getByTestId('toast').textContent).toMatch(/^未能保存「界面主题」：磁盘空间不足，这次修改没有保存.*腾出一些空间后再试/);
+  });
+
   it('asks before a destructive switch goes off, logs consent, then saves', async () => {
     const consent = vi.spyOn(window.agenticComplex!.settings, 'confirmDestructive');
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');

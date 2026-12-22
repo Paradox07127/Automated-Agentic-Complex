@@ -2764,7 +2764,8 @@ export interface Resources {
         "look": "查看屏幕",
         "repeat": "重复操作识别",
         "worklog_fast": "工作日志（快速）",
-        "worklog_deep": "工作日志（深度）"
+        "worklog_deep": "工作日志（深度）",
+        "model_test": "测试连接"
       }
     },
     "chart": {
@@ -7388,6 +7389,7 @@ export interface Resources {
       "applied_other": "已应用 {{count}} 项",
       "restartFailed": "未能重启后台服务：桌面端无响应",
       "restarting": "后台服务正在重启，完成后改动生效",
+      "keyCleared": "模型服务地址已更改，原来的 API Key 已清除，请在「API Key」一行重新填写",
       "defaults": "默认设置"
     },
     "services": {

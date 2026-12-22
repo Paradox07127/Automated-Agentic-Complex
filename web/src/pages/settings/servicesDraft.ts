@@ -2,6 +2,7 @@
 import { SERVICE_IDS, type ServiceId, type ServiceRecord } from '../../../../protocol/ui-bridge/shell.mts';
 import { getBridge } from '../../bridge';
 import type { ServicesSaveResult } from '../../bridge/services';
+import { failureLine } from '../../domain/errorText';
 import i18next from '../../i18n';
 import { isLoopback } from './fields';
 
@@ -112,7 +113,7 @@ export function problem(d: ServiceRecord, id: ServiceId): ['url' | 'ssh_host' | 
   return null;
 }
 
-type SaveError = Exclude<Extract<ServicesSaveResult, { ok: false }>['error'], 'invalid_record' | 'declined'>;
+type SaveError = Exclude<Extract<ServicesSaveResult, { ok: false }>['error'], 'invalid_record' | 'declined' | 'disk_full'>;
 
 /** A field the check or the shell refused, with its reason. */
 export interface ServiceRejected { field: string; message: string }
@@ -139,6 +140,7 @@ export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<
   if (r.ok) return { ok: true, record, tokenCleared: r.ttsTokenCleared === true };
   if (r.error === 'declined') return { ok: false, message: null };
   if (r.error === 'invalid_record') return fail(r.message, { field: r.field, message: r.message });
+  if (r.error === 'disk_full') return fail(failureLine({ code: r.error }));
   const reason: SaveError = r.error;
   return fail(i18next.t(`settings:services.saveReason.${reason}`));
 }

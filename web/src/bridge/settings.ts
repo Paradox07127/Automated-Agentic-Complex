@@ -1,4 +1,5 @@
 // The bridge's `settings` ops: the editable rows' schema, the saved values, and the checks a save or a destructive change needs.
+import { codeText } from '../domain/errorText';
 import i18next from '../i18n';
 import type { Unsubscribe } from './protocol';
 
@@ -33,11 +34,11 @@ export interface SettingsSaveResult {
   error?: string;
 }
 
-/** What every page says when the shell refused a settings.save. The shell's `error` may carry an option key or a system
- *  message: logged, not shown. */
+/** What every page says when the shell refused a settings.save: a known code's sentence, else fixed words. The shell's `error`
+ *  may carry an option key or a system message: logged, not shown. */
 export function saveRefused(error: string): string {
   console.warn('settings.save refused', error);
-  return i18next.t('shell:saveRefused');
+  return codeText(error) ?? i18next.t('shell:saveRefused');
 }
 
 /** `settings.onChange`: saved values changed, by any page, window or menu. */

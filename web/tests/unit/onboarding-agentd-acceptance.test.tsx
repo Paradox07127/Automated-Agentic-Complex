@@ -108,6 +108,14 @@ describe('onboarding recovery contract', () => {
     expect(h.restricted).toEqual([]);
   });
 
+  it('takes a diagnostics read that timed out as a backend not reached, and keeps the account rows read-only', async () => {
+    const late = () => Promise.resolve(failure(0, 'timeout'));
+    openGuide({ diag: late, models: late });
+    await openChat();
+    expect(lamp()).toBe(offline);
+    expect(noTest()).toBe(true);
+  });
+
   it('keeps unauthorized account settings read-only and avoids automatic retries for a refusal', async () => {
     const denied = () => Promise.resolve(failure(401, 'unauthorized'));
     const h = openGuide({ diag: denied, models: denied });

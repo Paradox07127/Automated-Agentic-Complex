@@ -18,7 +18,7 @@ export const backendReachable = (status: GuideBackendStatus) => status === 'read
 function failedCheck(error: unknown): GuideBackendStatus {
   const code = error != null && typeof error === 'object' && 'code' in error ? error.code : undefined;
   if (error instanceof AgentdCallError) {
-    if (error.status === 0 && code === 'offline') return 'offline';
+    if (error.status === 0 && (code === 'offline' || code === 'timeout')) return 'offline';
     if (error.status === 401 || error.status === 403) return 'refused';
   }
   if (typeof code === 'string' && (code === 'unauthorized' || code === 'op_not_allowed' || BRIDGE_REFUSED.has(code))) return 'refused';

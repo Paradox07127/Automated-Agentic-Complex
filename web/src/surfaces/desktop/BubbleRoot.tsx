@@ -193,9 +193,9 @@ export function BubbleRoot() {
   const bridge = getBridge();
   const openChat = (id: string) => bridge.window.openMain(`/chat?turn=${encodeURIComponent(id)}`);
   const go = (to: NavTarget) => bridge.window.openMain(navRoute(to));
-  // 停止 ends the foreground turn in agentd and her voice while it plays; ✕ only hides the line.
+  // 停止 ends the line in agentd (a side line's spares the foreground run) and her voice while it plays; ✕ only hides the line.
   const stopOf = (b: Bar) => {
-    const turn = b.kind === 'main' && isLive(b);
+    const turn = isLive(b);
     const speaking = b.utterance != null && state?.playback?.[b.utterance] === 'playing';
     if (!turn && !speaking) return null;
     return () => {

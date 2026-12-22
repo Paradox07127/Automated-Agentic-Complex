@@ -201,8 +201,9 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     for (const id of took) delete handles.current[id];
   }, []);
 
-  /** agentd: one request per target, the reply folded back into the read; each target's drafts go once it took them. */
-  const saveAgentd = useCallback(async (changes: Vals, what: string): Promise<boolean> => {
+  /** agentd: one request per target, the reply folded back into the read; each target's drafts go once it took them.
+   *  `keyCleared`: a new model address dropped the key saved for the old one. */
+  const saveAgentd = useCallback(async (changes: Vals, what: string): Promise<{ saved: boolean; keyCleared: boolean }> => {
     const by: Partial<Record<Target, Vals>> = {};
     for (const [id, v] of Object.entries(changes)) {
       const t = targetOf(id);
@@ -210,6 +211,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     }
     const cur = s.current;
     const sentHandles = { ...handles.current };
+    let keyCleared = false;
     try {
       if (by.runtime) {
         if (!cur.runtime) throw new Error(NO_READ.runtime);
@@ -222,19 +224,20 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         const reply = await saveModels(modelsBody(cur.models, by.models));
         cur.merge?.('models', reply);
         settle(by.models, sentHandles);
+        keyCleared = reply.key_cleared === true;
       }
     } catch (e) {
       const f = e instanceof Error && Object.values(NO_READ).includes(e.message) ? { text: e.message, conflict: false } : failure(e);
       if (f.conflict) (Object.keys(by) as Target[]).forEach((t) => cur.reload?.(t));
       setToast({ message: i18next.t('settings:model.notSaved', { what, reason: f.text }), severity: 'danger', persistent: true });
-      return false;
+      return { saved: false, keyCleared: false };
     }
-    return true;
+    return { saved: true, keyCleared };
   }, [settle]);
 
   const commit = useCallback(
     async (changes: Vals, what: string) =>
-      Object.keys(changes).every((id) => targetOf(id)) ? { saved: await saveAgentd(changes, what), notApplied: false } : saveNative(changes, what),
+      Object.keys(changes).every((id) => targetOf(id)) ? { saved: (await saveAgentd(changes, what)).saved, notApplied: false } : saveNative(changes, what),
     [saveAgentd, saveNative],
   );
   const save = useCallback(async (changes: Vals, what: string) => (await commit(changes, what)).saved, [commit]);
@@ -345,7 +348,12 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     setApplying(true);
     try {
       const agentd = Object.fromEntries(Object.entries(sent).filter(([id]) => targetOf(id)));
-      if (Object.keys(agentd).length && !(await saveAgentd(agentd, i18next.t('settings:model.nChanges', { count: n })))) return false;
+      const notes: ToastSpec[] = [];
+      if (Object.keys(agentd).length) {
+        const res = await saveAgentd(agentd, i18next.t('settings:model.nChanges', { count: n }));
+        if (!res.saved) return false;
+        if (res.keyCleared) notes.push({ message: i18next.t('settings:model.keyCleared'), severity: 'warning', persistent: true });
+      }
       // A config.json row drafted with them (e.g. plugins.harness_bridge) is saved only once agentd took the kernel it serves.
       const native = Object.fromEntries(Object.entries(sent).filter(([id]) => !targetOf(id) && !serviceOf(id) && id !== VOICE_PROVIDER));
       let nativeNotApplied = false;
@@ -357,7 +365,6 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       }
       let left = 0;
       const refused: Record<string, ServiceRejected> = {};
-      const notes: ToastSpec[] = [];
       for (const [row, v] of Object.entries(sent)) {
         const id = serviceOf(row);
         if (!id) continue;

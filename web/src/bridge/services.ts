@@ -6,7 +6,7 @@ export type ServicesSaveResult =
   | { ok: true; /** The TTS address moved to another scheme, host or port, or off: the old service's token is gone. */ ttsTokenCleared?: true }
   | { ok: false; error: 'unknown_service' | 'config_unreadable' | 'declined' }
   | { ok: false; error: 'invalid_record'; field: string; message: string }
-  | { ok: false; error: 'token_not_cleared' | 'write_failed'; message: string };
+  | { ok: false; error: 'token_not_cleared' | 'write_failed' | 'disk_full'; message: string };
 
 /** `line`: the remote start script's first line, null without one. */
 export type ServiceActionResult =

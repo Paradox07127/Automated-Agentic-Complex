@@ -88,6 +88,8 @@ export interface GuideSettings {
   /** The service's name for the result board. */
   service: string | null;
   retryAgentd: () => void;
+  /** The model service's address was saved: the shell restarts the backend with it. */
+  serviceSaved: () => void;
 }
 
 /** The kinds the guide asks for (按住说话), and what a grant unlocks. */
@@ -387,6 +389,11 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     if (what === 'runtime') void loadRuntime();
   }, [loadModels, refresh, loadRuntime]);
   const useAppLogin = runtime?.error === 'native_login_required' ? () => saveRuntime({ auth_source: 'product_login' }).then(setRuntime) : undefined;
+  const serviceSaved = useCallback(() => {
+    invalidateAccount();
+    waitForRestart(startedAt.current);
+    touched();
+  }, [invalidateAccount, waitForRestart, touched]);
 
   const ctx = useMemo<SettingsCtxValue>(
     () => ({
@@ -418,5 +425,5 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const service = local
     ? (kernels?.find((k) => kernelId(k) === kernel)?.name ?? KERNEL_LABEL[kernel] ?? kernel.replace(/^acp:/, ''))
     : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, service, retryAgentd };
+  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, service, retryAgentd, serviceSaved };
 }
