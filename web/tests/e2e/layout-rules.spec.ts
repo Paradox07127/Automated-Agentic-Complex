@@ -16,16 +16,24 @@ import { settle } from './shots.ts';
 // A row is compact when the row, or the shared part whose own CSS module draws it, carries its compact variant.
 // A key's text is centred by its ink (ui-rules.md R4 v2, decisions.md 16): CJK characters by their glyphs, Latin letters and
 // digits from the cap top to the baseline; other marks by their glyphs only in a text that has neither.
-// What a rule is not applied to is EXCEPTIONS; layout.json lists each entry with the faults it excused.
+// Text cut with an ellipsis is measured to the end of the ellipsis, not to the end of its whole line (R4 v3).
+// A key with no text of its own laid over a row or tile is measured with the text it covers (R4 v3).
+// On a canvas board every length is divided by the board's zoom (v3: the rules hold at zoom 1).
+// What a rule is not applied to is EXCEPTIONS, each picked by a measured property; layout.json lists each entry with the faults
+// it excused.
 
 /** The size rules of ui-rules.md; the row gap is the --ef-row-pad-y token. */
 const RULES = {
   /** px a control in a row keeps above and below it, in a normal and in a compact row. */
   rowControlGap: { row: 8, compact: 6 },
-  /** px by which a key's text ink may sit off its vertical middle. */
+  /** px by which a one-line key's text ink may sit off its vertical middle (R4). */
   buttonTextCentered: 1,
-  /** px between a key's text and its left and right edges, for keys lower than 32 and for 32 and up (keys without text are exempt). */
+  /** px between a one-line key's text and its left and right edges (R4): keys lower than 32, the 28-31 band included (v3), and
+   *  keys 32 and up (keys without text are exempt). */
   buttonTextPad: { low: 10, tall: 12 },
+  /** px from every text of a card, a key whose text stands on two or more lines or that draws a picture with its text (R4 v3),
+   *  to the card's edges: ink above and below, the visible text box at the sides (R6). */
+  cardTextPad: 8,
   /** Smallest clickable width and height, px: what the pointer hits, a pseudo-element grown past the drawn box included. */
   hitArea: 24,
   /** px a control in a row may reach past the row's box. */
@@ -33,32 +41,20 @@ const RULES = {
 } as const;
 type Rule = keyof typeof RULES;
 
-/** Measured properties an exception can name instead of a part. */
-type Property = 'coversRow' | 'oneGlyph';
-/** `part` is the element as the report names it without its text: `button[Tabs].tab` is a button inside data-stub="Tabs" with CSS module class `tab`; `when` keeps only those matching a selector. */
-/** `floor` keeps a buttonTextPad entry from excusing text nearer the edge than that (ui-rules.md R6, text to container edge). */
-type Exception = { part: string; rule: Rule; reason: string; when?: string; property?: Property; floor?: number };
+/** Measured properties that keep a rule from a key. */
+type Property = 'coversRow' | 'oneGlyph' | 'card' | 'axisMark';
+/** `part` says which keys the property picks, in words. */
+type Exception = { part: string; rule: Rule; reason: string; property: Property };
 /** Height from which a key needs the tall text padding. */
 const TALL_KEY = 32;
-/** px from text to its container's edges, for what is not a key (ui-rules.md R6). */
-const TEXT_EDGE = 8;
+/** px between the points a hit area is probed at. */
+const HIT_STEP = 0.25;
 
 const EXCEPTIONS: Exception[] = [
-  // Cells the rules file names as not keys (ui-rules.md R4 v2): a picture or icon with a name and often more lines.
-  { part: 'button[Tabs].tab', when: '[data-icon]', rule: 'buttonTextCentered', reason: 'tab cell: the name sits under a 24 px icon, low in the cell' },
-  { part: 'button[Tabs].tab', when: '[data-icon]', rule: 'buttonTextPad', floor: TEXT_EDGE, reason: 'tab cell, not a key: its name, under the icon, is held to R6 (8 px to the cell edge) instead of R4' },
-  { part: 'button[RailCell].cell', rule: 'buttonTextCentered', reason: 'side rail cell: the name sits under a 20 px glyph' },
-  { part: 'button[RailCell].cell', rule: 'buttonTextPad', reason: 'side rail cell: the name is centred under its glyph in a rail of fixed width' },
-  { part: 'div[TopicCell].card', rule: 'buttonTextCentered', reason: 'topic card: a title over a one-line summary, a tag or time at the right' },
-  { part: 'div[TopicCell].card', rule: 'buttonTextPad', reason: 'topic card: title and summary end in … at the card edge' },
-  { part: 'button[FitCell].cell', rule: 'buttonTextCentered', reason: 'wardrobe cell: the name is a caption in a band under a 128 px picture' },
-  { part: 'button[FitCell].cell', rule: 'buttonTextPad', reason: 'wardrobe cell: the caption starts at the band edge under the picture' },
-  { part: 'button[PkgRow].who', rule: 'buttonTextCentered', reason: 'package row head: an avatar block beside a name over its English name' },
-  { part: 'button[PkgRow].who', rule: 'buttonTextPad', reason: 'package row head: avatar and name fill the first column of the row' },
-  { part: 'button[MailRow]', rule: 'buttonTextCentered', reason: 'mail row: a vertical kind block, a title over a sub line' },
-  { part: 'button[MailRow]', rule: 'buttonTextPad', reason: 'mail row: title and sub line end in … at the row edge' },
-  { part: 'button[Canvas].node', when: '[data-shape="card"]', rule: 'buttonTextCentered', reason: 'canvas card node: an icon block beside a title over tag, length or description lines' },
-  { part: 'button[Canvas].node', when: '[data-shape="card"]', rule: 'buttonTextPad', reason: 'canvas card node: the title ends in … and the lines wrap at the node edge' },
+  // Rules of ui-rules.md v3 that measure a key another way.
+  { part: 'a card: a key whose text stands on two or more lines, or that draws a picture over or under its text', property: 'card', rule: 'buttonTextCentered', reason: 'a title over more lines, or a name under or over a picture, is not a one-line key (R4 v3); it is held to cardTextPad (R6) instead' },
+  { part: 'a card: a key whose text stands on two or more lines, or that draws a picture over or under its text', property: 'card', rule: 'buttonTextPad', reason: 'a title over more lines, or a name under or over a picture, is not a one-line key (R4 v3); it is held to cardTextPad (R6) instead' },
+  { part: 'a data mark on a time axis (a key its track places at a % of its width) with a mark nearer than 24 px along the axis', property: 'axisMark', rule: 'hitArea', reason: 'the mark stands at its time (R5 v3): along the axis its hit area reaches half-way to each near mark, across it is still 24' },
   // The rule cannot apply by its own words.
   { part: 'a key that covers its row (full height, the row\'s only control, no text of the row off the key)', property: 'coversRow', rule: 'rowControlGap', reason: 'the row is itself one key: no control stands inside a row' },
   { part: 'a key whose only text is one character hidden from screen readers (an icon drawn as a glyph: i, +, ↩)', property: 'oneGlyph', rule: 'buttonTextPad', reason: 'no label to pad; the glyph is still held to the centre' },
@@ -101,28 +97,34 @@ const THEMES = ['dark', 'light'];
 type Ctl = { name: string; stub: string | null; h: number; w: number; top: number; bottom: number; left: number; right: number };
 type RowM = { name: string; kind: string; compact: boolean; h: number; w: number; padTop: number; padBottom: number; labelLeft: number | null; ctlRight: number | null; controls: Ctl[] };
 type Box = { top: number; bottom: number; left: number; right: number };
-/** `text` is the line boxes of the key's text and `ink` its ink, both as distances in from the key's edges. */
+/** `text` is the visible line boxes of the key's text and `ink` its ink, both as distances in from the key's edges; on a canvas
+ *  board every length is divided by `zoom`. */
 type BtnM = {
   name: string;
   stub: string | null;
   h: number;
   w: number;
+  zoom?: number;
   text: Box | null;
   /** The text is one character hidden from screen readers: an icon drawn as a glyph. */
   glyph: boolean;
+  /** Lines its text stands on, and whether it draws a picture over or under its text, both in the key's own untransformed frame:
+   *  with 2 lines or a picture it is a card. */
+  lines: number;
+  picture: boolean;
   ink: { top: number; bottom: number } | null;
   centered: boolean | null;
-  /** Indexes into EXCEPTIONS of the part entries that name this key. */
-  excusedBy: number[];
 };
-type Hit = { name: string; w: number; h: number };
+/** `axis`, for a data mark on a time axis: how far its hit area reaches from its middle toward each end of the axis, and how far
+ *  the nearest mark of its track is on that side (null: none). */
+type Hit = { name: string; w: number; h: number; axis?: { reach: [number, number]; next: [number | null, number | null] } };
 type Measured = { rows: RowM[]; buttons: BtnM[]; hits: Hit[]; clickable: number };
 type Violation = { rule: Rule; where: string; measured: string; need: string };
 type Excused = Violation & { by: number };
 type PageReport = { route: string; viewport: string; lang: string; theme: string; rows: RowM[]; buttons: BtnM[]; clickable: number; violations: Violation[]; excused: Excused[]; textless: string[] };
 
 /** Runs in the page: rows, keys and undersized click targets. */
-function measure(arg: { shared: string[]; words: string[]; controls: string; hitMin: number; parts: ({ part: string; when?: string | undefined } | null)[] }): Measured {
+function measure(arg: { shared: string[]; words: string[]; controls: string; hitMin: number; step: number }): Measured {
   const r1 = (n: number) => Math.round(n * 10) / 10;
   const drawn = (e: Element) => {
     if (!e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return false;
@@ -206,22 +208,68 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
       hide.remove();
     }
   };
-  /** Union of the line boxes of the drawn text inside `e` (aria-hidden text is drawn too), the top and bottom of its ink, and
-   *  whether that text is one character hidden from screen readers (an icon drawn as a glyph); null when it has none. */
+  const contentBox = (a: Element) => {
+    const b = a.getBoundingClientRect();
+    const cs = getComputedStyle(a);
+    const px = (s: string) => parseFloat(s) || 0;
+    return {
+      top: b.top + px(cs.borderTopWidth) + px(cs.paddingTop),
+      bottom: b.bottom - px(cs.borderBottomWidth) - px(cs.paddingBottom),
+      left: b.left + px(cs.borderLeftWidth) + px(cs.paddingLeft),
+      right: b.right - px(cs.borderRightWidth) - px(cs.paddingRight),
+    };
+  };
+  /** The line boxes of text node `n` as drawn: in a box from `n`'s parent up to `stop` that cuts its text with an ellipsis, a line
+   *  that runs past the box ends where the ellipsis ends (the browser gives the cut line as a second box: the characters left
+   *  before the ellipsis), or at the box's edge when there is no such box; a box that clamps its lines drops the lines past its
+   *  bottom. */
+  const visibleRects = (n: Text, stop: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    let rects = [...range.getClientRects()].filter((b) => b.width > 0 && b.height > 0);
+    for (let a: Element | null = n.parentElement; a && rects.length; a = a === stop ? null : a.parentElement) {
+      const cs = getComputedStyle(a);
+      const cut = cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible';
+      const clamp = cs.getPropertyValue('-webkit-line-clamp') !== 'none' && cs.overflowY !== 'visible';
+      if (!cut && !clamp) continue;
+      const c = contentBox(a);
+      if (clamp) rects = rects.filter((b) => b.top + b.height / 2 <= c.bottom);
+      const long = rects.filter((b) => b.right > c.right + 0.5);
+      if (!cut || !long.length) continue;
+      // The ellipsis is drawn in the cutting box's font, falling back as its text does.
+      const probe = document.createElement('span');
+      probe.style.all = 'unset';
+      probe.textContent = '…';
+      a.append(probe);
+      const dots = probe.getBoundingClientRect().width;
+      probe.remove();
+      const kept = rects.filter((b) => !long.includes(b) && b.left < c.right);
+      rects = [
+        ...kept.filter((b) => !long.some((l) => Math.abs(l.top - b.top) < 0.5 && Math.abs(l.left - b.left) < 0.5)),
+        ...long.filter((l) => l.left < c.right).map((l) => {
+          const left = kept.find((b) => Math.abs(l.top - b.top) < 0.5 && Math.abs(l.left - b.left) < 0.5);
+          return new DOMRect(l.left, l.top, (left ? Math.min(c.right, left.right + dots) : c.right) - l.left, l.height);
+        }),
+      ];
+    }
+    return rects;
+  };
+  /** Union of the visible line boxes of the drawn text inside `e` (aria-hidden text is drawn too), the top and bottom of its ink,
+   *  whether that text is one character hidden from screen readers (an icon drawn as a glyph), and on how many lines it stands
+   *  (a piece of text whose ink shares at most half its height with another's stands on another line); null when it has none. */
   /** `area` keeps only text whose middle lies in it. */
-  const textBox = (e: Element, skip?: (t: Element) => boolean, area?: DOMRect) => withPseudo(e, (): { box: Box; inkTop: number; inkBottom: number; glyph: boolean } | null => {
+  const textBox = (e: Element, skip?: (t: Element) => boolean, area?: DOMRect) => withPseudo(e, (): { box: Box; inkTop: number; inkBottom: number; glyph: boolean; lines: number } | null => {
     const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
     let box: Box | null = null;
     let inkTop = Infinity;
     let inkBottom = -Infinity;
     let chars = 0;
     let spoken = false;
+    const blocks: { top: number; bottom: number }[] = [];
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
       const p = n.parentElement;
       if (!p || !n.textContent?.trim() || p.closest('svg') || !drawn(p) || skip?.(p)) continue;
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      const rects = [...range.getClientRects()].filter((b) => !area || (b.left + b.width / 2 >= area.left && b.left + b.width / 2 <= area.right && b.top + b.height / 2 >= area.top && b.top + b.height / 2 <= area.bottom));
+      const rects = visibleRects(n as Text, e).filter((b) => !area || (b.left + b.width / 2 >= area.left && b.left + b.width / 2 <= area.right && b.top + b.height / 2 >= area.top && b.top + b.height / 2 <= area.bottom));
       if (!rects.length) continue;
       chars += [...n.textContent.replace(/\s/g, '')].length;
       spoken ||= !p.closest('[aria-hidden="true"]');
@@ -235,12 +283,75 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
         // Unscaled text is painted on the whole pixel nearest its baseline.
         const scale = b.height / (ink.ascent + ink.descent);
         const baseline = Math.abs(scale - 1) < 0.01 ? Math.round(b.top + ink.ascent) : b.top + ink.ascent * scale;
+        blocks.push({ top: baseline - ink.up * scale, bottom: baseline + ink.down * scale });
         inkTop = Math.min(inkTop, baseline - ink.up * scale);
         inkBottom = Math.max(inkBottom, baseline + ink.down * scale);
       }
     }
-    return box && { box, inkTop, inkBottom, glyph: chars === 1 && !spoken };
+    // Lines are the longest run of pieces each under the one before, so a tall glyph beside two lines does not join them.
+    const under = (a: { top: number; bottom: number }, b: { top: number; bottom: number }) =>
+      b.top > a.top && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) <= Math.min(a.bottom - a.top, b.bottom - b.top) / 2;
+    blocks.sort((x, y) => x.top - y.top);
+    const run = blocks.map(() => 1);
+    blocks.forEach((b, i) => blocks.slice(0, i).forEach((a, j) => under(a, b) && (run[i] = Math.max(run[i]!, run[j]! + 1))));
+    return box && { box, inkTop, inkBottom, glyph: chars === 1 && !spoken, lines: Math.max(0, ...run) };
   });
+  /** Whether `e` draws a picture with its text: an image, canvas, video or SVG, or a box without text that it or its ::before or
+   *  ::after paints (a fill, an image, a mask), at least 12 px each way, over or under the text: across from it, its middle above
+   *  or below the text's ink, not reaching across all of it (an icon beside a one-line label or a badge in a corner is part of a
+   *  key; a plate under the text is not a picture). */
+  const pictured = (e: Element, text: Box & { inkTop: number; inkBottom: number }, area: DOMRect) => {
+    const fills = (cs: CSSStyleDeclaration) =>
+      cs.backgroundImage !== 'none' || !/^(transparent|rgba\(.*, 0\))$/.test(cs.backgroundColor) || (cs.maskImage || cs.getPropertyValue('-webkit-mask-image') || 'none') !== 'none';
+    const painted = (g: Element) =>
+      !g.textContent?.trim() && (fills(getComputedStyle(g)) || (['::before', '::after'] as const).some((at) => getComputedStyle(g, at).content !== 'none' && fills(getComputedStyle(g, at))));
+    for (const g of e.querySelectorAll('*')) {
+      if (g.parentElement?.closest('svg') || !drawn(g)) continue;
+      if (!['IMG', 'CANVAS', 'VIDEO'].includes(g.tagName) && g.tagName.toLowerCase() !== 'svg' && !painted(g)) continue;
+      const b = g.getBoundingClientRect();
+      const x = b.left + b.width / 2;
+      const y = b.top + b.height / 2;
+      if (b.width < 12 || b.height < 12 || x < area.left || x > area.right || y < area.top || y > area.bottom) continue;
+      if (b.left < text.right && b.right > text.left && ((y < text.inkTop && b.bottom < text.inkBottom) || (y > text.inkBottom && b.top > text.inkTop))) return true;
+    }
+    return false;
+  };
+  /** The zoom a canvas board draws `e` at: the scale of every transform between `e` and the board; 1 outside a board. */
+  const zoomOf = (e: Element) => {
+    const board = e.closest('[data-stub="Canvas"]');
+    let z = 1;
+    for (let p = e.parentElement; board && p && p !== board; p = p.parentElement) {
+      const tf = getComputedStyle(p).transform;
+      if (tf === 'none') continue;
+      const m = new DOMMatrixReadOnly(tf);
+      z *= Math.hypot(m.a, m.b);
+    }
+    return z;
+  };
+  /** Runs `read` with `e` and every box above it drawn untransformed (no tilt, no scale; each still a containing block), so
+   *  `e` is read in its own frame; null, without running it, when nothing above `e` is transformed. */
+  const inOwnFrame = <T,>(e: Element, read: () => T): T | null => {
+    const props = ['transition', 'transform', 'rotate', 'scale', 'translate'];
+    const moved: { s: CSSStyleDeclaration; was: [string, string][] }[] = [];
+    for (let p: Element | null = e; p; p = p.parentElement) {
+      const cs = getComputedStyle(p);
+      if (props.slice(1).every((x) => cs.getPropertyValue(x) === 'none')) continue;
+      const s = (p as HTMLElement).style;
+      moved.push({ s, was: props.map((x) => [s.getPropertyValue(x), s.getPropertyPriority(x)]) });
+      s.setProperty('transition', 'none', 'important');
+      s.setProperty('transform', 'translate(0)', 'important');
+      for (const x of props.slice(2)) s.setProperty(x, 'none', 'important');
+    }
+    if (!moved.length) return null;
+    try {
+      return read();
+    } finally {
+      // The transforms come back while transitions are still off, so none of them is animated back in.
+      for (const { s, was } of moved) props.slice(1).forEach((x, i) => s.setProperty(x, was[i + 1]![0], was[i + 1]![1]));
+      void getComputedStyle(e).transform;
+      for (const { s, was } of moved) s.setProperty('transition', was[0]![0], was[0]![1]);
+    }
+  };
   /** The first drawn text in `e` outside `skip` and not drawn over one of `over` (a placeholder or tag laid on a control is the control's). */
   const firstText = (e: Element, skip: (t: Element) => boolean, over: DOMRect[]) => withPseudo(e, () => {
     const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
@@ -301,29 +412,30 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
     const label = firstText(row, inCtl, ctls.map((c) => c.getBoundingClientRect()));
     if (kind.startsWith('page:') && (!label || ctls.length === 0)) continue;
     const s = getComputedStyle(row);
+    const z = zoomOf(row);
     const controls: Ctl[] = ctls.map((c) => {
       const b = c.getBoundingClientRect();
       const st = c.closest('[data-stub]');
       return {
         name: say(c),
         stub: st && st !== row && row.contains(st) ? stubOf(st) : null,
-        h: r1(b.height),
-        w: r1(b.width),
-        top: r1(b.top - rb.top),
-        bottom: r1(rb.bottom - b.bottom),
-        left: r1(b.left - rb.left),
-        right: r1(rb.right - b.right),
+        h: r1(b.height / z),
+        w: r1(b.width / z),
+        top: r1((b.top - rb.top) / z),
+        bottom: r1((rb.bottom - b.bottom) / z),
+        left: r1((b.left - rb.left) / z),
+        right: r1((rb.right - b.right) / z),
       };
     });
     rows.push({
       name: `${kind} "${label?.text ?? ''}"`,
       kind,
       compact: compactOf(row),
-      h: r1(rb.height),
-      w: r1(rb.width),
+      h: r1(rb.height / z),
+      w: r1(rb.width / z),
       padTop: r1(parseFloat(s.paddingTop)),
       padBottom: r1(parseFloat(s.paddingBottom)),
-      labelLeft: label ? r1(label.left - rb.left) : null,
+      labelLeft: label ? r1((label.left - rb.left) / z) : null,
       ctlRight: controls.length ? Math.min(...controls.map((c) => c.right)) : null,
       controls,
     });
@@ -335,22 +447,34 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
     const bb = b.getBoundingClientRect();
     // A key with no text of its own laid over its parent (a tile's or a row's hit area) is the key of the text drawn under it.
     const host = getComputedStyle(b).position === 'absolute' ? b.parentElement : null;
-    const t = textBox(b) ?? (host && textBox(host, (p) => !!p.closest(arg.controls) && host.contains(p.closest(arg.controls)), bb));
-    const text = t && { top: r1(t.box.top - bb.top), bottom: r1(bb.bottom - t.box.bottom), left: r1(t.box.left - bb.left), right: r1(bb.right - t.box.right) };
-    const ink = t && { top: r1(t.inkTop - bb.top), bottom: r1(bb.bottom - t.inkBottom) };
+    const own = textBox(b);
+    const under = (p: Element) => !!p.closest(arg.controls) && host!.contains(p.closest(arg.controls));
+    const t = own ?? (host && textBox(host, under, bb));
+    const z = zoomOf(b);
+    const text = t && { top: r1((t.box.top - bb.top) / z), bottom: r1((bb.bottom - t.box.bottom) / z), left: r1((t.box.left - bb.left) / z), right: r1((bb.right - t.box.right) / z) };
+    const ink = t && { top: r1((t.inkTop - bb.top) / z), bottom: r1((bb.bottom - t.inkBottom) / z) };
+    const picturedBy = (x: NonNullable<typeof t>, box: DOMRect) => pictured(own ? b : host!, { ...x.box, inkTop: x.inkTop, inkBottom: x.inkBottom }, box);
+    // Whether it is a card is read in its own frame: a tilt above it draws the pieces of one line at different heights.
+    const form =
+      t &&
+      (inOwnFrame(b, () => {
+        const fb = b.getBoundingClientRect();
+        const ft = own ? textBox(b) : textBox(host!, under, fb);
+        return { lines: ft?.lines ?? 0, picture: !!ft && picturedBy(ft, fb) };
+      }) ?? { lines: t.lines, picture: picturedBy(t, bb) });
     const st = b.closest('[data-stub]');
-    const part = partOf(b);
-    const excusedBy = arg.parts.flatMap((x, i) => (x && x.part === part && (!x.when || b.matches(x.when)) ? [i] : []));
     buttons.push({
       name: say(b),
       stub: st ? stubOf(st) : null,
-      h: r1(bb.height),
-      w: r1(bb.width),
+      h: r1(bb.height / z),
+      w: r1(bb.width / z),
+      ...(z !== 1 && { zoom: Math.round(z * 1000) / 1000 }),
       text,
       glyph: !!t?.glyph,
+      lines: form?.lines ?? 0,
+      picture: !!form?.picture,
       ink,
       centered: ink && Math.abs(ink.top - ink.bottom) <= 1,
-      excusedBy,
     });
   }
 
@@ -358,8 +482,9 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
   // so a pseudo-element grown past the drawn box counts and a neighbour drawn over it does not. A target found short where
   // it stands, out of sight or under the page's edge bars, is scrolled to the middle and measured again (this runs after
   // rows and keys are measured); one whose middle is then under something else keeps the first reading, or its drawn box.
-  const STEP = 0.25;
-  const hitBox = (e: Element, drawn: DOMRect) => {
+  // `reach` is how far the hit area goes from the middle to the left and to the right.
+  const STEP = arg.step;
+  const hitBox = (e: Element, drawn: DOMRect, min: number) => {
     const on = (x: number, y: number) => {
       const t = document.elementFromPoint(x, y);
       return !!t && (t === e || e.contains(t));
@@ -370,25 +495,41 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
       if (!on(cx, cy)) return null;
       const run = (dx: number, dy: number) => {
         let n = 0;
-        while (n * STEP < arg.hitMin && on(cx + dx * (n + 1) * STEP, cy + dy * (n + 1) * STEP)) n += 1;
+        while (n * STEP < min && on(cx + dx * (n + 1) * STEP, cy + dy * (n + 1) * STEP)) n += 1;
         return n;
       };
-      return { w: (1 + run(-1, 0) + run(1, 0)) * STEP, h: (1 + run(0, -1) + run(0, 1)) * STEP };
+      const left = run(-1, 0);
+      const right = run(1, 0);
+      return { w: (1 + left + right) * STEP, h: (1 + run(0, -1) + run(0, 1)) * STEP, reach: [(left + 0.5) * STEP, (right + 0.5) * STEP] as [number, number] };
     };
     const here = probe(drawn);
-    if (here && here.w >= arg.hitMin && here.h >= arg.hitMin) return here;
+    if (here && here.w >= min && here.h >= min) return here;
     e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
-    return probe(e.getBoundingClientRect()) ?? here ?? { w: drawn.width, h: drawn.height };
+    return probe(e.getBoundingClientRect()) ?? here ?? { w: drawn.width, h: drawn.height, reach: [drawn.width / 2, drawn.width / 2] as [number, number] };
   };
+  /** A data mark on a time axis: a key its track places at a share of its width (`left` in %), its time. */
+  const onAxis = (e: Element) => e instanceof HTMLElement && e.style.left.endsWith('%') && getComputedStyle(e).position === 'absolute';
   const hits: Hit[] = [];
   let clickable = 0;
   for (const e of document.querySelectorAll(`${arg.controls}, [tabindex]:not([tabindex="-1"])`)) {
     if (!shown(e)) continue;
     clickable += 1;
     const b = e.getBoundingClientRect();
-    if (b.width >= arg.hitMin && b.height >= arg.hitMin) continue;
-    const h = hitBox(e, b);
-    if (h.w < arg.hitMin || h.h < arg.hitMin) hits.push({ name: say(e), w: r1(h.w), h: r1(h.h) });
+    const z = zoomOf(e);
+    if (b.width / z >= arg.hitMin && b.height / z >= arg.hitMin) continue;
+    // Where the other marks of its track stand, read before measuring scrolls the page.
+    const mid = (x: Element) => {
+      const r = x.getBoundingClientRect();
+      return r.left + r.width / 2;
+    };
+    const others = onAxis(e) ? [...e.parentElement!.children].filter((x) => x !== e && onAxis(x) && shown(x)).map((x) => mid(x) - mid(e)) : null;
+    const h = hitBox(e, b, arg.hitMin * z);
+    if (h.w / z >= arg.hitMin && h.h / z >= arg.hitMin) continue;
+    const near = (side: number) => {
+      const d = others!.map((x) => x * side).filter((x) => x >= 0);
+      return d.length ? r1(Math.min(...d) / z) : null;
+    };
+    hits.push({ name: say(e), w: r1(h.w / z), h: r1(h.h / z), ...(others && { axis: { reach: [r1(h.reach[0] / z), r1(h.reach[1] / z)], next: [near(-1), near(1)] } }) });
   }
   return { rows, buttons, hits, clickable };
 }
@@ -399,7 +540,7 @@ function violations(m: Measured): { faults: Violation[]; excused: Excused[]; tex
   const excused: Excused[] = [];
   const textless: string[] = [];
   const byProperty = (p: Property, rule: Rule) => EXCEPTIONS.findIndex((x) => x.property === p && x.rule === rule);
-  const file = (v: Violation, by: number[]) => (by.length ? excused.push({ ...v, by: by[0]! }) : faults.push(v));
+  const file = (v: Violation, by: number | null) => (by != null ? excused.push({ ...v, by }) : faults.push(v));
   for (const row of m.rows) {
     const g = row.compact ? RULES.rowControlGap.compact : RULES.rowControlGap.row;
     for (const c of row.controls) {
@@ -407,32 +548,45 @@ function violations(m: Measured): { faults: Violation[]; excused: Excused[]; tex
       const covers = c.top <= 1 && c.bottom <= 1 && row.controls.length === 1 && row.labelLeft === null;
       if (c.top < g || c.bottom < g) {
         const v: Violation = { rule: 'rowControlGap', where, measured: `top ${c.top} / bottom ${c.bottom} in ${row.h}`, need: `≥ ${g} each${row.compact ? ' (compact row)' : ''}` };
-        file(v, covers ? [byProperty('coversRow', 'rowControlGap')] : []);
+        file(v, covers ? byProperty('coversRow', 'rowControlGap') : null);
       }
       const past = Math.max(-c.top, -c.bottom, -c.left, -c.right);
       if (past > RULES.noClip) faults.push({ rule: 'noClip', where, measured: `${past} px past the row`, need: `≤ ${RULES.noClip}` });
     }
   }
   for (const b of m.buttons) {
-    const own = (rule: Rule) => b.excusedBy.filter((i) => EXCEPTIONS[i]!.rule === rule);
     if (!b.text || !b.ink) {
       textless.push(b.name);
       continue;
     }
-    const off = Math.abs(b.ink.top - b.ink.bottom);
-    if (off > RULES.buttonTextCentered) {
-      file({ rule: 'buttonTextCentered', where: b.name, measured: `ink top ${b.ink.top} / bottom ${b.ink.bottom}`, need: `differ ≤ ${RULES.buttonTextCentered}` }, own('buttonTextCentered'));
+    const card = b.lines >= 2 ? `${b.lines} lines: ` : b.picture ? 'picture and text: ' : null;
+    if (card != null && Math.min(b.ink.top, b.ink.bottom, b.text.left, b.text.right) < RULES.cardTextPad) {
+      faults.push({ rule: 'cardTextPad', where: b.name, measured: `${card}ink top ${b.ink.top} / bottom ${b.ink.bottom}, text left ${b.text.left} / right ${b.text.right}`, need: `≥ ${RULES.cardTextPad} each` });
+    }
+    if (Math.abs(b.ink.top - b.ink.bottom) > RULES.buttonTextCentered) {
+      const v: Violation = { rule: 'buttonTextCentered', where: b.name, measured: `${card ?? ''}ink top ${b.ink.top} / bottom ${b.ink.bottom}`, need: `differ ≤ ${RULES.buttonTextCentered}` };
+      file(v, card != null ? byProperty('card', 'buttonTextCentered') : null);
     }
     const pad = Math.round(b.h) >= TALL_KEY ? RULES.buttonTextPad.tall : RULES.buttonTextPad.low;
     if (b.text.left < pad || b.text.right < pad) {
-      const by = own('buttonTextPad');
-      const floor = by.length ? EXCEPTIONS[by[0]!]!.floor : undefined;
-      const v: Violation = { rule: 'buttonTextPad', where: b.name, measured: `left ${b.text.left} / right ${b.text.right}`, need: `≥ ${pad} each` };
-      if (floor != null && (b.text.left < floor || b.text.right < floor)) faults.push({ ...v, need: `≥ ${floor} each (R6, not a key)` });
-      else file(v, by.length || !b.glyph ? by : [byProperty('oneGlyph', 'buttonTextPad')]);
+      const v: Violation = { rule: 'buttonTextPad', where: b.name, measured: `${card ?? ''}left ${b.text.left} / right ${b.text.right}`, need: `≥ ${pad} each` };
+      file(v, card != null ? byProperty('card', 'buttonTextPad') : b.glyph ? byProperty('oneGlyph', 'buttonTextPad') : null);
     }
   }
-  for (const h of m.hits) faults.push({ rule: 'hitArea', where: h.name, measured: `${h.w}×${h.h}`, need: `≥ ${RULES.hitArea}×${RULES.hitArea}` });
+  for (const h of m.hits) {
+    const v: Violation = { rule: 'hitArea', where: h.name, measured: `${h.w}×${h.h}`, need: `≥ ${RULES.hitArea}×${RULES.hitArea}` };
+    const a = h.axis;
+    if (!a || h.h < RULES.hitArea || !a.next.some((d) => d != null && d < RULES.hitArea)) {
+      faults.push(v);
+      continue;
+    }
+    // Along the axis it needs to reach half-way to the nearest mark on each side, and half of 24 where that mark is farther.
+    // The browser hit-tests on whole pixels, so where two hit areas meet, the one drawn later takes up to 1 px past the midline.
+    const need = a.next.map((d) => Math.min(RULES.hitArea, d ?? Infinity) / 2);
+    const short = a.reach.some((r, i) => r < need[i]! - 1);
+    const at = { ...v, measured: `${h.w}×${h.h}; reaches ${a.reach[0]} / ${a.reach[1]} toward marks ${a.next[0] ?? '–'} / ${a.next[1] ?? '–'} away`, need: `across ≥ ${RULES.hitArea}; along, half-way to a mark nearer than ${RULES.hitArea} (${need.map((x) => Math.round(x * 10) / 10).join(' / ')})` };
+    file(at, short ? null : byProperty('axisMark', 'hitArea'));
+  }
   return { faults, excused, textless };
 }
 
@@ -462,8 +616,7 @@ for (const [win, route] of cases) {
           await open(page, url, w, h);
           if (win === 'main') await expect(page.locator('main').first()).toBeVisible();
           else await expect(page.locator('[data-surface-root]').first()).toBeAttached();
-          const parts = EXCEPTIONS.map((x) => (x.property ? null : { part: x.part, when: x.when }));
-          const m = await page.evaluate(measure, { shared: SHARED_ROWS, words: ROW_WORDS, controls: CONTROLS, hitMin: RULES.hitArea, parts });
+          const m = await page.evaluate(measure, { shared: SHARED_ROWS, words: ROW_WORDS, controls: CONTROLS, hitMin: RULES.hitArea, step: HIT_STEP });
           expect(m.rows.length + m.buttons.length + m.clickable, 'rows, keys and click targets measured').toBeGreaterThan(0);
           const { faults: v, excused, textless } = violations(m);
           if (OUT) {
@@ -510,10 +663,9 @@ test.afterAll(async ({}, info) => {
     byRule,
     byPage,
   };
-  const exceptions = EXCEPTIONS.map(({ part, when, rule, reason, floor }, i) => ({
-    part: when ? `${part}${when}` : part,
+  const exceptions = EXCEPTIONS.map(({ part, rule, reason }, i) => ({
+    part,
     rule,
-    ...(floor != null && { floor }),
     reason,
     excused: pages.reduce((n, p) => n + p.excused.filter((x) => x.by === i).length, 0),
   }));
