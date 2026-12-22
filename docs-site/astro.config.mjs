@@ -46,7 +46,7 @@ export default defineConfig({
       locales: { root: { label: '简体中文', lang: 'zh-CN' }, en: { label: 'English', lang: 'en' } },
       sidebar: [
         group('开始', 'Start', [page('index', '简介', 'Introduction'), ...start]),
-        group('使用手册', 'Manual', [page('manual', '手册目录', 'Contents (Chinese)'), ...manual.map(({ id, label }) => group(label, MANUAL_EN[id], [folder(`manual/${id}`)], { collapsed: true }))]),
+        group('使用手册', 'Manual', [page('manual', '手册目录', 'Contents'), ...manual.map(({ id, label }) => group(label, MANUAL_EN[id], [folder(`manual/${id}`)], { collapsed: true }))]),
         group('部署与微调', 'Deployment & Tuning', [folder('guides')]),
         'troubleshooting',
         group('架构与开发', 'Architecture & Development', pageFiles().map(pageId).filter((id) => !listed(id)), { collapsed: true }),

@@ -14,6 +14,10 @@ export interface CodexGroup {
   labelEn?: string;
 }
 
+/** A manual page's text in one language. */
+export type CodexEntryText = Pick<CodexEntry, 'title' | 'body' | 'more'>;
+
+/** title, body and more are those of the display language: English and Japanese read `en`, or `zh` while the page has no `.en.md`. */
 export interface CodexEntry {
   id: string;
   group: string;
@@ -28,6 +32,8 @@ export interface CodexEntry {
   body: string;
   /** The website shows more of it. */
   more?: true;
+  zh: CodexEntryText;
+  en?: CodexEntryText;
 }
 
 export interface CodexGuide {

@@ -6,6 +6,7 @@ import i18next, { language } from '../../i18n';
 import type { NavTarget } from '../../shell/nav';
 import type {
   CodexEntry,
+  CodexEntryText,
   CodexGroup,
   CodexGuide,
   CodexNotice,
@@ -57,7 +58,7 @@ function parseManual(file: string, text: string): ManualSource {
     head[key] = m[2]!.trim();
   }
   // The website's address of the page has the file's name in it, the app's link to it the id.
-  if (!file.endsWith(`/${head.id}.md`)) throw new Error(`${file}: the file is not named after its id`);
+  if (!file.replace(/\.en\.md$/, '.md').endsWith(`/${head.id}.md`)) throw new Error(`${file}: the file is not named after its id`);
   return { head, body: lines.slice(end + 1).join('\n') };
 }
 
@@ -72,17 +73,24 @@ const manualFiles = import.meta.glob<string>('../../../../docs/manual/*/*.md', {
   eager: true,
 });
 
-/** The part of a manual text the app shows: what stands before its `<!-- web -->` line, and whether the website has more. */
-function inApp(text: string): Pick<CodexEntry, 'body' | 'more'> {
+/** The title of a manual text, and the part of it the app shows: what stands before its `<!-- web -->` line, and whether the website has more. */
+function inApp({ head, body: text }: ManualSource): CodexEntryText {
   const [body = '', ...rest] = text.split(/^<!-- web -->$/m);
-  return { body: body.trim(), ...(rest.length ? { more: true } : {}) };
+  return { title: head.title!, body: body.trim(), ...(rest.length ? { more: true } : {}) };
 }
 
-function entryOf({ head, body }: ManualSource): CodexEntry {
+/** A page from its Chinese file and its `.en.md`, whose head is the Chinese one with the title translated. */
+function entryOf(zh: ManualSource, en: ManualSource | undefined): CodexEntry {
+  const { head } = zh;
+  const texts = { zh: inApp(zh), ...(en ? { en: inApp(en) } : {}) };
+  const shown = () => (language() !== 'zh-Hans' && texts.en) || texts.zh;
   return {
     id: head.id!,
     group: head.group!,
-    title: head.title!,
+    get title() { return shown().title; },
+    get body() { return shown().body; },
+    get more() { return shown().more; },
+    ...texts,
     order: Number(head.order),
     ...(head.plugin ? { plugin: head.plugin as PluginId } : {}),
     ...(head.target ? { target: JSON.parse(head.target) as NavTarget } : {}),
@@ -91,7 +99,6 @@ function entryOf({ head, body }: ManualSource): CodexEntry {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),
-    ...inApp(body),
   };
 }
 
@@ -100,8 +107,14 @@ export const groupLabel = (g: CodexGroup): string => (language() !== 'zh-Hans' &
 
 const groupAt = (id: string) => CODEX_GROUPS.findIndex((g) => g.id === id);
 
-export const BUILTIN_ENTRIES: readonly CodexEntry[] = Object.entries(manualFiles)
-  .map(([path, text]) => entryOf(parseManual(path.slice(path.indexOf('docs/manual/') + 'docs/manual/'.length), text)))
+const manualSource = (path: string): ManualSource => parseManual(path.slice(path.indexOf('docs/manual/') + 'docs/manual/'.length), manualFiles[path]!);
+
+export const BUILTIN_ENTRIES: readonly CodexEntry[] = Object.keys(manualFiles)
+  .filter((path) => !path.endsWith('.en.md'))
+  .map((path) => {
+    const en = path.replace(/\.md$/, '.en.md');
+    return entryOf(manualSource(path), en in manualFiles ? manualSource(en) : undefined);
+  })
   .sort((a, b) => groupAt(a.group) - groupAt(b.group) || a.order - b.order);
 
 /** A guide's title and subtitle are read in the display language each time. */

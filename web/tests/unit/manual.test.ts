@@ -55,6 +55,19 @@ it('a guide ⌘K finds carries its title and subtitle in the display language', 
   expect(searchCodex('GPT-SoVITS').guides.map((g) => g.title)).toEqual(['音声サービスのデプロイとボイスパック']);
 });
 
+it('a manual page reads its .en.md in English and Japanese, and its Chinese text where it has none', async () => {
+  const first = codexEntry('first-steps')!;
+  const han = /\p{Script=Han}/u;
+  expect(first.title).toBe('第一次使用');
+  await i18n.changeLanguage('en');
+  expect(first.title).not.toMatch(han);
+  expect(first.body).not.toMatch(han);
+  expect(searchCodex('wizard').entries.map((e) => e.id)).toContain('first-steps');
+  for (const e of BUILTIN_ENTRIES) expect([e.title, e.body], e.id).toEqual(e.en ? [e.en.title, e.en.body] : [e.zh.title, e.zh.body]);
+  await i18n.changeLanguage('ja');
+  expect(first.title).toBe(first.en!.title);
+});
+
 it('a website link with a heading opens the page in its file’s language, any other in the app’s', async () => {
   const site = ids.urls.docs_site;
   expect(webUrlOf('../../troubleshooting.en.md#voice')).toBe(`${site}/en/troubleshooting/#voice`);

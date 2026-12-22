@@ -22,7 +22,7 @@ function manualEntry(rel) {
 const { groups } = JSON.parse(readFileSync(join(DOCS, 'manual/index.json'), 'utf8'));
 const manual = groups.flatMap((g) =>
   readdirSync(join(DOCS, 'manual', g.id))
-    .filter((file) => file.endsWith('.md'))
+    .filter((file) => file.endsWith('.md') && !file.endsWith('.en.md'))
     .map((file) => manualEntry(`manual/${g.id}/${file}`))
     .sort((a, b) => a.order - b.order),
 );

@@ -16,7 +16,9 @@ Not sure what she can do? Ask her: "What else can you do?", "Help me turn on scr
 
 ## Popular pages
 
-The manual is in Chinese; the feature list, the guides, and troubleshooting are in English.
+The [manual](manual/README.en.md) is in English for its First Steps group and in Chinese for the rest so far; the feature list, the guides, and troubleshooting are in English.
+
+- [Getting started](manual/start/first-steps.en.md) and [the main window](manual/start/main-window.en.md)
 
 - [Features](features.en.md): what each of the 15 features does and needs
 - [AI chat](manual/talk/ai-chat.md) and [voice](manual/talk/voice.md)

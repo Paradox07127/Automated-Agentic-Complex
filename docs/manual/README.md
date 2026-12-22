@@ -110,7 +110,7 @@
 
 ## 写手册和公告
 
-手册和公告只写一份，应用和文档网站读同一个文件。
+应用和文档网站读同一个文件，不另抄一份。
 
 - 应用只显示随它一起安装的手册；公告还会从网站取新的，所以旧版应用也会收到新公告。公告讲到只有新版才有的功能时，写上 `min_version`。
 - 地址以 `app:` 开头的链接打开应用内的页面，在网站上显示成加粗的文字；应用里没有这个位置时，只显示文字，不能点。写法是 `app:<页面>[/<位置>]`：`app:settings/<分组>/<设置行>`、`app:features/<设置行>`（功能的开关是 `plugins.<功能>`）、`app:character/<页签>`、`app:memory/<页签>`、`app:tasks/<页签>`。
@@ -119,3 +119,36 @@
 - 图片放在 `docs/images/`（png、jpg、webp 或 svg，文件名只用英文、数字、点和横线），单独写一行 `![图片说明](../../images/<文件名>)`，公告里是 `../images/`。图片会打进安装包，先压缩到 300 KB 以内；说明写清图里是什么，图片还没随应用更新时，应用用它做链接。
 - 单独一行的 `<!-- web -->` 之后的内容只在网站上显示，应用只显示它前面的部分。
 - 公告放在 `docs/notices/<yyyy-mm-dd>-<英文短名>.md`。头部每行一个 `键: 值`：`id`、`tag`（`SYSTEM`、`GUIDE` 或 `RELEASE`）、`date`（和文件名里的日期相同）、`title`、`titleEn`，以及可选的 `banner`、`bannerEn`（配图上的一句短话）、`min_version` 和 `max_version`（适用的第一个和最后一个应用版本，写 `0.3.0` 或 `0.3.0-20261221.1`；只写 `0.3.0` 时包括它的所有构建）。头部后面先写中文正文，再写单独一行的 `<!-- en -->`，然后写英文正文；两种正文的第一段都用作摘要。
+
+## 手册的英文版
+
+- 英文版和 `docs/guides` 一样另放一个文件：每页旁边放同名的 `<id>.en.md`，头部和中文页相同，只把 `title` 译成英文；正文全写英文，不在一个文件里混两种语言。
+- 英文和日文界面读 `.en.md`，还没有时显示中文页；搜索查的是界面上显示的那种语言。网站的英文目录（`en/`）同样：有 `.en.md` 的页显示英文，其他页显示中文。
+- 英文页里的链接：指向的页已有 `.en.md` 时链到 `.en.md`，没有时链到中文的 `.md`。新译完一页，把其他英文页里指向它的链接改成 `.en.md`，并把它加进 [英文目录](README.en.md)。
+- `{key:…}`、`app:` 链接、图片和 `<!-- web -->` 的写法和中文页相同。
+- 界面上的叫法一律照 `protocol/i18n/en` 里的英文，常用的见下表；表里没有的，先在那里查同一个中文词的英文，不要自己另起一个译名。
+
+| 中文 | 英文 |
+| --- | --- |
+| 她（桌面上的角色） | she / her |
+| 角色 | Operator |
+| 角色包、导入角色包 | Operator pack、Import Operator Pack |
+| AI 引擎 | AI Engine |
+| 后台服务 | Background Service |
+| 主窗口、打开主窗口 | main window、Open App |
+| 首次设置向导 | First-Time Setup |
+| 主页、对话、记忆、任务、功能、设置 | Home、Chat、Memory、Tasks、Features、Settings |
+| 公告、信箱、排障 | Notices、Mailbox、Troubleshooting |
+| AI 对话、语音、舞蹈 | AI Chat、Voice、Dance |
+| 按住说话、点按语音输入 | Hold to Talk、Tap to Talk |
+| 快速输入、快捷轮盘、鼠标穿透 | Quick Input、Quick Wheel、Click-Through |
+| 屏幕识读、屏幕感知、实时桌面协作 | Read My Screen、Screen Awareness、Live Desktop Collaboration |
+| 每日简报 | Daily Report |
+| 派发任务与定时任务、派发任务 | Tasks & Schedules、Assign Task |
+| 电脑操作 | Computer Control |
+| 智能体会话、外部智能体接入、外部 AI 引擎接入 | Agent Sessions、External Agent Access、External AI Engines |
+| 动作生成、视频动捕 | Motion Generation、Video Motion Capture |
+| 免打扰 | Do Not Disturb |
+| 档案、回顾 | Profile、Recap |
+| 开发者模式 | Developer Mode |
+| 系统权限 | System Permissions |

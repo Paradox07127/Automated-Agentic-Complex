@@ -69,3 +69,10 @@ it('an app: link to a place this build lacks is plain text', () => {
   expect([...root.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Volume']);
   expect(root.textContent).toBe('Volume Later Page Group');
 });
+
+it('a link to a manual page’s English file opens that entry', () => {
+  const onEntry = vi.fn();
+  const root = render(<MarkdownView text="[Install](install.en.md) [Voice](../talk/voice.md#a)" place={{ ...place, isEntry: () => true, onEntry }} />).container;
+  for (const b of root.querySelectorAll('button')) fireEvent.click(b);
+  expect(onEntry.mock.calls).toEqual([['install'], ['voice']]);
+});

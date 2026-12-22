@@ -42,4 +42,4 @@ These need no switch. The linked pages are in Chinese.
 | Turn on Do Not Disturb, choose how you are notified | [Notifications](manual/basics/notifications.md) |
 | Look after your privacy and local data | [Exclusions and masking](manual/privacy/filters.md), [local data](manual/privacy/local-data.md) |
 
-All pages are listed in the [user manual](manual/README.md).
+All pages are listed in the [user manual](manual/README.en.md).

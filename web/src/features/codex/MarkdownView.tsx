@@ -37,7 +37,7 @@ function link(label: string, href: string, place: MarkdownPlace): ReactNode {
       </button>
     );
   }
-  const file = /(?:^|\/)([\w-]+)\.md(?:#.*)?$/.exec(href)?.[1];
+  const file = /(?:^|\/)([\w-]+)(?:\.en)?\.md(?:#.*)?$/.exec(href)?.[1];
   if (file && place.isEntry(file)) {
     return (
       <button type="button" className={styles.jump} onClick={() => place.onEntry(file)}>
