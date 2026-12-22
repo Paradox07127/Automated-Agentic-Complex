@@ -447,6 +447,61 @@ filename = Meshes/vb0.buf
         _, drawn, _ = efmi_geometry.index_groups(shell, part, 8)
         self.assertEqual(list(drawn), [5, 6, 7])
 
+    def test_a_negative_or_too_large_base_vertex_refuses_only_its_component(self):
+        mod = self.mod(component('drawindexed = 3, 0, -1'))
+        self.assertEqual([s.base for s in mod.components[0].segments], [-1])
+        (self.root/'ib.buf').write_bytes(struct.pack('<3I', 0, 1, 2))
+        shell = SimpleNamespace(files={'ib.buf': self.root/'ib.buf'}, custom_shaders={})
+        def part(base):
+            return SimpleNamespace(ib={'file': 'ib.buf', 'format': 'R32_UINT'}, section='TextureOverride_Component0', id=0,
+                                   segments=[efmi_mod.Segment(0, 3, (), {}, base=base)])
+        for base in (-1, -3, 2**32):
+            with self.subTest(base=base), self.assertRaisesRegex(ValueError, r'^geometry_invalid:index_range:TextureOverride_Component0$'):
+                efmi_geometry.index_groups(shell, part(base), 8)
+        self.assertEqual(list(efmi_geometry.index_groups(shell, part(5), 8)[1]), [5, 6, 7])
+
+    def reach_counted(self, sections, root, bound):
+        """efmi_mod.reach of `root`'s lines over `sections`, failing once it has looked at more than `bound` lines."""
+        by_name = {s.name.lower(): s for s in sections}
+        looked = []
+        def target(value):
+            looked.append(value)
+            if len(looked) > bound:raise AssertionError('reach looked at more lines than the lists hold')
+            return real(value)
+        real = efmi_mod.target
+        with mock.patch.object(efmi_mod, 'target', target):
+            return efmi_mod.reach(by_name[root].entries, by_name, {root})
+
+    def test_command_lists_that_all_run_each_other_are_each_entered_once(self):
+        names = [f'CommandList{n}' for n in range(25)]
+        lists = [efmi_mod.Section(n, [efmi_mod.Entry('drawindexed', f'3, {i}, 0')]+[efmi_mod.Entry('run', m) for m in names if m != n])
+                 for i, n in enumerate(names)]
+        root = efmi_mod.Section('TextureOverrideRoot', [efmi_mod.Entry('run', names[0])])
+        lines = self.reach_counted([root, *lists], 'textureoverrideroot', 4*25*25)
+        self.assertEqual(sorted(e.value for e in lines if e.key == 'drawindexed'), sorted(f'3, {i}, 0' for i in range(25)))
+
+    def test_a_command_list_that_runs_itself_through_another_stops_at_the_loop(self):
+        sections = [efmi_mod.Section('TextureOverrideRoot', [efmi_mod.Entry('run', 'CommandListA')]),
+                    efmi_mod.Section('CommandListA', [efmi_mod.Entry('$a', '1'), efmi_mod.Entry('run', 'CommandListB')]),
+                    efmi_mod.Section('CommandListB', [efmi_mod.Entry('$b', '1'), efmi_mod.Entry('run', 'CommandListA'), efmi_mod.Entry('run', 'CommandListB')])]
+        lines = self.reach_counted(sections, 'textureoverrideroot', 20)
+        self.assertEqual([(e.key, e.value) for e in lines],
+                         [('run', 'CommandListA'), ('$a', '1'), ('run', 'CommandListB'), ('$b', '1'), ('run', 'CommandListA'), ('run', 'CommandListB')])
+
+    def test_a_command_list_run_from_several_places_without_a_loop_is_spliced_at_each(self):
+        ini = ('[Constants]\nglobal $x = 0\n'
+               + component('if $x == 1\n    run = CommandListA\nelse\n    run = CommandListB\nendif\nrun = CommandListC', count=3)
+               + '\n[CommandListA]\n$a = 1\nrun = CommandListC\n\n[CommandListB]\nrun = CommandListC\nrun = CommandListA\n'
+               + '\n[CommandListC]\nrun = CommandListD\n\n[CommandListD]\ndrawindexed = 3, 0, 0\n')
+        override = self.mod(ini).overrides[0]
+        self.assertEqual([(e.key, e.value, len(e.conditions)) for e in override.lines if e.key in ('run', '$a', 'drawindexed')],
+                         [('run', 'CommandList_Draw0', 0),
+                          ('run', 'CommandListA', 1), ('$a', '1', 1), ('run', 'CommandListC', 1), ('run', 'CommandListD', 1), ('drawindexed', '3, 0, 0', 1),
+                          ('run', 'CommandListB', 1), ('run', 'CommandListC', 1), ('run', 'CommandListD', 1), ('drawindexed', '3, 0, 0', 1),
+                          ('run', 'CommandListA', 1), ('$a', '1', 1), ('run', 'CommandListC', 1), ('run', 'CommandListD', 1), ('drawindexed', '3, 0, 0', 1),
+                          ('run', 'CommandListC', 0), ('run', 'CommandListD', 0), ('drawindexed', '3, 0, 0', 0)])
+        self.assertEqual(len(override.draws), 4)
+
     def test_a_local_variable_of_a_called_list_does_not_change_the_caller_s(self):
         ini = ('[Constants]\nglobal $x = 1\n'+component('run = CommandListL\nif $x == 1\n    drawindexed = 3, 0, 0\nendif', count=3)
                + '\n[CommandListL]\nlocal $x = 2\n')

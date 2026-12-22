@@ -211,7 +211,8 @@ def concat_ranges(indices, ranges, vertex_count):
     for first, count, base in ranges:
         if first < 0 or count < 0 or first + count > len(indices):raise ValueError(f'range {first}+{count} exceeds {len(indices)} indices')
         part = indices[first:first + count]
+        if base < 0:raise ValueError(f'base vertex {base} is negative')
+        if part and max(part) + base >= vertex_count:raise ValueError(f'index {max(part) + base} is not below the vertex count {vertex_count}')
         if base:part = array('I', [v + base for v in part])
-        if part and max(part) >= vertex_count:raise ValueError(f'index {max(part)} is not below the vertex count {vertex_count}')
         out += part
     return out
