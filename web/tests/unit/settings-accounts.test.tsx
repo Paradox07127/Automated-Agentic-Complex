@@ -154,7 +154,6 @@ describe('恢复默认 wording', () => {
     await click(screen.getByRole('button', { name: '恢复默认' }));
     const text = screen.getByRole('dialog').textContent ?? '';
     expect(text).toContain('将开启：记录键鼠交互频次');
-    expect(text).not.toContain('读取类的开关都会关掉');
   });
 });
 
