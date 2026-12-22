@@ -5,18 +5,20 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
-from observation.blacklist import Blacklist  # noqa: E402
+from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from support import deny_blacklist, HANG, NO_LOG, NO_SESSIONS  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from brain.persona import PROMPT_USER  # noqa: E402
 from character.gate import LESS_STEP, Gate  # noqa: E402
 from character.judge import Judge  # noqa: E402
 from character.proactive import DWELL, Proactive  # noqa: E402
+from daemon.main import named_sessions  # noqa: E402
 from sessions.registry import Registry  # noqa: E402
 import test_server  # noqa: E402
 import test_turn  # noqa: E402
@@ -421,6 +423,17 @@ class WorkResultTest(unittest.TestCase):
         self.assertEqual((self.backend.states, self.lines, self.nudges("comment")), ([], [], []))
 
 
+HIDDEN_NAMES = ("vault-ledger", "bank transfer", "payroll-sync", "payroll plan")
+
+
+class EchoMouth(test_server.FakeMouth):
+    """Says the text it is given, so what reaches the model reaches her line."""
+
+    def stream(self, text, context):
+        self.calls.append((text, context))
+        yield text
+
+
 class ProactiveServerTest(test_server.FeedServerCase):
     request = test_server.SayTest.request
     lines_until_final = test_server.SayTest.lines_until_final
@@ -501,6 +514,67 @@ class ProactiveServerTest(test_server.FeedServerCase):
         self.assertFalse(any(line["cancelled"] for line in lines))
         # Idle again: the next claim starts its line.
         self.assertTrue(self.server.claim_line("p2", "（主动搭话）"))
+
+    def away(self):
+        """Three logged sessions that finished or began to wait while the user was away, the blacklist hiding titles
+        with "bank" and "payroll": vault-ledger (finished) hidden by its first prompt, payroll-sync (waiting) by the
+        title it kept, garden-notes (finished) shown. Proactive
+        reads the sessions as main() passes them; self.claims keeps (cue, material) of each line it claims."""
+        self.request("PUT", "/observation/paused", {"minutes": 0})
+        self.server.attention.blacklist.path.write_text(json.dumps({**DEFAULTS, "mode": "deny"}), encoding="utf-8")
+        self.server.share_agent_sessions = self.server.share_typed_text = True
+        self.server.mouth = EchoMouth([])
+        self.server.gate = Gate(enabled=True)
+        self.server.gate.set_companion(True)
+        hidden = set()
+        self.server.session_logs = types.SimpleNamespace(
+            running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,
+            hide=lambda *key: hidden.add(key), start=lambda titles_allowed: None, stop=hidden.clear)
+        self.server.attention.blacklist.add("title_patterns", "bank")
+        log = lambda *args, **extra: test_server.ServerTest.log(self, *args, **extra)  # noqa: E731
+        asks = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"}
+        for session, cwd, prompt, end in (("A", "/w/vault-ledger", "bank transfer", {"hook_event_name": "Stop"}),
+                                          ("B", "/w/payroll-sync", "payroll plan", asks),
+                                          ("C", "/w/garden-notes", "garden notes", {"hook_event_name": "Stop"})):
+            self.assertTrue(log("UserPromptSubmit", session=session, cwd=cwd, prompt=prompt))
+            self.assertTrue(log(end.pop("hook_event_name"), session=session, cwd=cwd, **end))
+        self.assertEqual(sorted(self.server.registry.titles().values()), ["garden notes", "payroll plan"])
+        self.server.attention.blacklist.add("title_patterns", "payroll")
+        self.claims = []
+        claim = self.server.claim_line
+
+        def claimed(line_id, text, recheck, reason, material=None):
+            self.claims.append((text, material))
+            return claim(line_id, text, recheck, reason, material=material)
+
+        self.server.proactive = Proactive(self.server.attention, self.server.gate, self.server.feed.publish,
+                                          self.server.busy, claim=claimed, activity=lambda: None,
+                                          sessions=lambda: named_sessions(self.server), log=NO_LOG, spawn=lambda f: f())
+
+    def test_a_back_line_names_no_coding_session_the_blacklist_hides(self):
+        self.away()
+        self.server.proactive.back(1200.0)
+        [(cue, _)] = self.claims
+        self.assertIn('While away: "garden-notes" finished.', cue)
+        self.assertTrue(test_turn.wait_for(lambda: self.server.mouth.calls and not self.server._live_lines))
+        said = "".join(i["data"]["text_delta"] for i in self.server.feed.since(0) if i["event"] == "line")
+        # The turn context the mouth also gets comes from the registry, not from this line.
+        sent = json.dumps([self.claims, [text for text, _ in self.server.mouth.calls]], ensure_ascii=False)
+        for text in (sent, said):
+            self.assertIn("garden-notes", text)
+            for name in HIDDEN_NAMES:
+                self.assertNotIn(name, text)
+
+    def test_a_back_line_names_no_coding_session_without_sharing_while_paused_or_unreadable_rules(self):
+        unreadable = lambda: self.server.attention.blacklist.path.write_text("{", encoding="utf-8")  # noqa: E731
+        for case, hide in (("sharing off", lambda: setattr(self.server, "share_agent_sessions", False)),
+                           ("paused", lambda: self.request("PUT", "/observation/paused", {"minutes": 5})),
+                           ("unreadable blacklist", unreadable)):
+            with self.subTest(case):
+                self.away()
+                hide()
+                self.server.proactive.back(1200.0)
+                self.assertEqual(self.claims, [], "nothing to say: no session she may name, no scene before leaving")
 
 
 if __name__ == "__main__":

@@ -460,6 +460,20 @@ def thought_work(server, allowed, cwds):
     return "\n".join(lines)[:400]
 
 
+def named_sessions(server):
+    """The registry snapshot with only the sessions, and outcomes, the coding-session consent, pause and blacklist let
+    her name: each judged by _signals_allowed with its kept title; one the session logs hid by a prompt stays out."""
+    snapshot, titles, logs = server.registry.snapshot(), server.registry.titles(), server.session_logs
+
+    def allowed(row):
+        return server._signals_allowed({**row, "title": titles.get(row["display_session"])}) \
+            and not (logs is not None and logs.hidden(row["source"], row["session_id"]))
+
+    hidden = {s["display_session"] for s in snapshot["sessions"] if not allowed(s)}
+    return {**snapshot, "sessions": [s for s in snapshot["sessions"] if s["display_session"] not in hidden],
+            "outcomes": [o for o in snapshot["outcomes"] if o["display_session"] not in hidden and allowed(o)]}
+
+
 def main(secret_store=None):
     started = last = time.perf_counter()
     steps = []
@@ -859,7 +873,7 @@ def main(secret_store=None):
                                      lambda: server.live.active() or server.busy(),
                                      judge=Judge(SemanticJudge(server.character_agent.semantic, "proactive_decide"),
                                                  paths.proactive_judge_log(state_dir)), activity=server.activity, claim=server.claim_line,
-                                     sessions=server.registry.snapshot,
+                                     sessions=lambda: named_sessions(server),
                                      log=server.proactive_log, user=server.user_title,
                                      language=server.character_agent.semantic.reply,
                                      absence=lambda: server.user_now.snapshot()["absence"],
@@ -869,8 +883,7 @@ def main(secret_store=None):
     if light:
         server.thoughts = Thoughts(server.gate, server._proactive_publish, server.character_agent.semantic,
                                    scene=server.activity, context=server._attention_context,
-                                   sessions=lambda: {"sessions": [row for row in server.registry.snapshot()["sessions"]
-                                                                  if server._signals_allowed(row)]},
+                                   sessions=lambda: named_sessions(server),
                                    consent=server.page_text_allowed,
                                    egress=egress, work=(lambda cwds: thought_work(server, lambda row: work_row_allowed(server, row), cwds)) if server.worklog else None,
                                    log=server.proactive_log, user=server.user_title,
