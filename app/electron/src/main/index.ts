@@ -877,6 +877,7 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
       return () => clearTimeout(timer);
     },
     log: (line) => appendLog(config!.supportDir, 'companion', line),
+    notify: (title, body) => new Notification({ title, body }).show(),
   });
 })() : null;
 let collaborating = false;

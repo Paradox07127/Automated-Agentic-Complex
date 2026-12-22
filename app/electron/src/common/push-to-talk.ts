@@ -8,7 +8,7 @@ import type { AgentdApi } from './c6.ts';
 import { postSay } from './desktop-say.ts';
 import { i18n } from './i18n.ts';
 import { oneOf } from './json.ts';
-import { canonicalHotkey } from './settings.ts';
+import { canonicalHotkey, itemLabel } from './settings.ts';
 import { markNow, type TurnMarks } from './turn-marks.ts';
 import type { UiLanguage } from '../../../../protocol/i18n/language.mts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -106,6 +106,8 @@ interface PushToTalkPorts {
   /** Runs `fn` after `ms`; the returned function cancels it. */
   after(ms: number, fn: () => void): () => void;
   log(line: string): void;
+  /** A system notification, as quick input posts for a refused key. */
+  notify?(title: string, body: string): void;
   /** Esc as a global hot key while 按一下说话 listens: `hold` takes it with what a press does, `release` gives it back. */
   escape?: { hold(pressed: () => void): void; release(): void };
   /** Asked once at each press (voiceFrontWindow): the window in front then, which its `/say` names as `look_window`; null
@@ -314,9 +316,11 @@ export class PushToTalk {
     if (this.name === null) ports.log(`VOICE bad_hotkey ${name}`);
   }
 
-  /** `desktop.onState`'s `pips.voice`: off while 说话 would do nothing (agentd not running with voice, or no capable helper). */
+  /** `desktop.onState`'s `pips.voice`: off while 说话 would do nothing (agentd not running with voice, or no capable helper),
+   *  and while the helper refused the key with none kept from before. */
   get voice(): 'off' | 'on' | 'denied' {
     if (this.name === null || !this.agentdRunning || !this.helperCapable) return 'off';
+    if (this.registered === null && this.failedHotkey !== null) return 'off';
     return this.mic === 'denied' ? 'denied' : 'on';
   }
 
@@ -507,30 +511,38 @@ export class PushToTalk {
     this.registering = this.registering.then(() => this.register()).finally(() => this.ports.onAvailability?.());
   }
 
-  /** The helper holds the wanted name, or none. */
+  /** The helper holds the wanted name, or none; a refused name leaves the key held before, as the helper does. */
   private async register(): Promise<void> {
     const wanted = this.name !== null && this.agentdRunning && this.helperCapable ? this.name : null;
-    if (this.registered !== null && this.registered !== wanted) {
+    if (this.registered === wanted) return;
+    if (wanted === null) {
+      this.dropRelease();
       this.registered = null;
-      // Only the registered key loses its release. Never submit a live utterance on a settings change.
-      if (!this.dock && !this.tapping) {
-        if (this.share) this.dropAs = '';
-        this.released();
-      }
       await this.ports.helper.request('ptt.unregister');
+      return;
     }
-    if (wanted === null || this.registered === wanted) return;
     const epoch = this.helperEpoch;
     const reply = await this.ports.helper.request('ptt.register', { combo: wanted });
     if (epoch !== this.helperEpoch) return;
     if (!reply.ok) {
+      if (this.failedHotkey !== wanted && reply.error.code === 'hotkey_taken') {
+        this.ports.notify?.(itemLabel('voice_hotkey'), i18n.t('appCommon:hotkey.taken', { name: wanted }));
+      }
       this.failedHotkey = wanted;
       return this.ports.log(`VOICE hotkey_failed ${wanted} code=${reply.error.code}`);
     }
+    if (this.registered !== null) this.dropRelease();
     this.registered = wanted;
     this.failedHotkey = null;
     const grants = await this.ports.helper.request('permissions.status');
     if (grants.ok) this.mic = grants.result.microphone;
+  }
+
+  /** Only the registered key loses its release. Never submit a live utterance on a settings change. */
+  private dropRelease(): void {
+    if (this.dock || this.tapping) return;
+    if (this.share) this.dropAs = '';
+    this.released();
   }
 
   private pressed(): void {
