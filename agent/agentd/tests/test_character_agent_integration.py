@@ -302,6 +302,25 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'needs_review')
         self.controller.jobs.close()
 
+    def test_job_still_leased_at_restart_ends_interrupted_with_its_task_once_the_lease_expires(self):
+        job = self.controller.jobs.store.submit('未完成任务', {'user_request': '核查资料'})
+        self.controller.jobs.store.claim('crashed-owner')
+        self.controller.store.begin(job['run_id'], 'c' * 32, self.server.character, 0)
+        task = self.server.tasks.create('e' * 32, 'character', self.tmp.name, '核查', 'read_only')
+        self.server.tasks.transition(task['task_id'], 'approved'); self.server.tasks.transition(task['task_id'], 'running')
+        runs = self.controller.store
+        with runs.lock:
+            runs.db.execute('UPDATE character_runs SET task_id=? WHERE run_id=?', (task['task_id'], job['run_id'])); runs.db.commit()
+        try:
+            self.controller._recover_jobs()
+            self.assertEqual(self.controller.jobs.store.get(job['job_id'])['state'], 'running')
+            with self.server.memory.lock:
+                self.db.execute('UPDATE personal_job_leases SET expires_at=0'); self.db.commit()
+            until(self, lambda: self.controller.jobs.store.get(job['job_id'])['state'] == 'interrupted', timeout=8)
+            self.assertEqual(self.server.tasks.get(task['task_id'])['state'], 'interrupted')
+        finally:
+            self.controller.jobs.close()
+
     def test_memory_change_revokes_retained_generation_details(self):
         self.line('查一下生成记录中已授权的来源')
         ident = self.controller.memory_journal.list()[0]['run_id']

@@ -247,9 +247,12 @@ class JobStore:
 
 
 class JobCoordinator:
-    def __init__(self, store, execute, cancel_runner, emit=lambda e: None, concurrency=2):
+    def __init__(self, store, execute, cancel_runner, emit=lambda e: None, concurrency=2, recover=None):
         self.store, self.execute, self.cancel_runner, self.emit = store, execute, cancel_runner, emit
         self.concurrency = concurrency
+        # (job) settles a running job that no worker holds and no lease covers
+        self.recover = recover or (lambda job: self.store.settle(job['job_id'], 'interrupted', {'reason': 'process_restarted'},
+                                                                 expected_run_id=job['run_id']))
         self.lock = threading.RLock(); self.stopped = threading.Event()
         self.workers, self.cancels = [], {}
         self.owner = uuid.uuid4().hex
@@ -313,7 +316,7 @@ class JobCoordinator:
                     self.store.heartbeat(self.owner, run_ids=list(self.cancels))
                     for job in self.store.list(states=('running',), limit=None):
                         if self.is_active(job['job_id'], job['run_id']) or self.store.leased(job['job_id']): continue
-                        self.store.settle(job['job_id'], 'interrupted', {'reason': 'process_restarted'}, expected_run_id=job['run_id'])
+                        self.recover(job)
                     self.publish()
             except Exception:
                 LOG.exception('job lease heartbeat failed')

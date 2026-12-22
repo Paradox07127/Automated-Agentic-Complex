@@ -202,7 +202,7 @@ class CharacterAgentController:
         self._turn = threading.local()  # native_tools: False while this thread runs a side or unremembered role turn
         self._foreground_request = ''  # the start of the latest foreground input, for a side line's brief
         self.jobs = JobCoordinator(JobStore(server.memory), self._execute_job, self._cancel_job,
-            emit=self._job_event) if plugins.on("personal_agent") and server.memory is not None else None
+            emit=self._job_event, recover=self._recover_job) if plugins.on("personal_agent") and server.memory is not None else None
         from character_agent.services.deliveries import DeliveryService
         self.deliveries = DeliveryService(server.memory, self.store, server.tasks, self.jobs.store,
             emit=lambda event: server.feed.publish("delivery", event), validate_scope=self.workspace.validate_scope) if self.jobs else None
@@ -278,20 +278,27 @@ class CharacterAgentController:
                     'validation_scope': 'child_tasks_only', 'child_states': {j['job_id']: j['state'] for j in jobs}})
         if self.deliveries: self.deliveries.produce(run_id)
 
+    def _recover_job(self, job):
+        """Settles a running job, and its task, that no worker holds and no lease covers: at startup and in the lease heartbeat."""
+        run = self.store.get(job['run_id'])
+        task = self.server.tasks.get(run['task_id']) if run and run.get('task_id') and self.server.tasks else None
+        if run and run['state'] == 'completed' and task:
+            self.jobs.store.settle(job['job_id'], task['state'] if task['state'] in ('succeeded', 'failed', 'needs_review') else 'interrupted',
+                {'task_id': task['task_id'], 'recovered': True, 'validation': task['result']}, expected_run_id=job['run_id'])
+        else:
+            if task and task['state'] in ('running', 'returned', 'verifying'):
+                self.server.tasks.transition(task['task_id'], 'interrupted')
+            self.jobs.store.settle(job['job_id'], 'interrupted', {'reason': 'process_restarted'}, expected_run_id=job['run_id'])
+
     def _recover_jobs(self):
+        leased = False
         for job in self.jobs.store.list(states=('running',), limit=None):
             if self.jobs.is_active(job['job_id'], job['run_id']): continue
-            if self.jobs.store.leased(job['job_id']): continue
-            run = self.store.get(job['run_id'])
-            task = self.server.tasks.get(run['task_id']) if run and run.get('task_id') and self.server.tasks else None
-            if run and run['state'] == 'completed' and task:
-                self.jobs.store.settle(job['job_id'], task['state'] if task['state'] in ('succeeded', 'failed', 'needs_review') else 'interrupted',
-                    {'task_id': task['task_id'], 'recovered': True, 'validation': task['result']}, expected_run_id=job['run_id'])
-            else:
-                if task and task['state'] in ('running', 'returned', 'verifying'):
-                    self.server.tasks.transition(task['task_id'], 'interrupted')
-                self.jobs.store.settle(job['job_id'], 'interrupted', {'reason': 'process_restarted'}, expected_run_id=job['run_id'])
-        if self.jobs.store.list(states=('queued',), limit=1): self.jobs.start()
+            if self.jobs.store.leased(job['job_id']):
+                leased = True; continue
+            self._recover_job(job)
+        # Only the heartbeat settles a job once the previous process's lease expires.
+        if leased or self.jobs.store.list(states=('queued',), limit=1): self.jobs.start()
         self.jobs.publish()
         for parent_id in self.jobs.store.source_parents():
             self._settle_background_parent(parent_id)
