@@ -75,7 +75,7 @@
       "archived": "The session is archived",
       "start_failed": "The agent tool failed to start. Make sure it’s installed and runs in a terminal, then try again",
       "character_busy": "The Operator is busy; try again later",
-      "personal_runtime_required": "The AI Engine isn’t ready yet. Try again in a moment, or check again in Settings › AI Engine",
+      "personal_runtime_required": "The AI engine isn’t ready yet. Try again in a moment, or check again in Settings › AI Engine",
       "checkpoint_missing": "No saved progress to continue from",
       "invalid_payload": "Something is missing; check what you entered and try again",
       "invalid_answers": "Every question needs an answer",

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon } from '../Icon';
+import { PickBox } from './PickBar';
 import styles from './PkgRow.module.css';
 
 /** 角色包列表的标题行（样机 .cr-pkh）：返回圆键、18 px 标题、一条细线、「共占用 n MB」，右端操作键。 */
@@ -98,6 +99,9 @@ export function PkgRow({ head, mark, name, en, version, sub, own, tags, size, ac
       {pick ? (
         <label className={styles.all}>
           <input type="checkbox" className={styles.box} checked={pick.checked} aria-label={pick.label} onChange={pick.onChange} />
+          <span className={styles.lead}>
+            <PickBox picked={pick.checked} />
+          </span>
           {who}
           {rest}
         </label>

@@ -45,7 +45,7 @@
     "chat": {
       "label": "Chat",
       "title": "Set Up AI Chat",
-      "lead": "Choose an AI Engine and connect an account to enable chat. Your setup is tested automatically (using a small amount of account quota). You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine. Chat also needs an Operator: if you skipped the previous step, import one on the Operator page first."
+      "lead": "Choose an AI engine and connect an account to enable chat. Your setup is tested automatically (using a small amount of account quota). You can skip this to stay in desktop-companion mode and configure it later under Settings › AI Engine. Chat also needs an Operator: if you skipped the previous step, import one on the Operator page first."
     },
     "voice": {
       "label": "Voice",
@@ -73,7 +73,7 @@
     "checking": "Checking…",
     "unread": "Unavailable",
     "needsAccount": "Needs an account",
-    "switched": "AI Engine switched to {{name}}; chat now runs on it"
+    "switched": "AI engine switched to {{name}}; chat now runs on it"
   },
   "char": {
     "roster": "Roster",
@@ -105,7 +105,7 @@
     "accountReading": "Reading the account settings",
     "readOnly": "{{notice}}; account settings are read-only for now",
     "reconnect": "Reconnect",
-    "fold": "AI Engine, account, model, connection test",
+    "fold": "AI engine, account, model, connection test",
     "testing": "Testing connection…",
     "untested": "Not tested yet",
     "notConnected": "Not connected",
@@ -125,7 +125,7 @@
     "failed": "Couldn’t save “{{label}}”: {{reason}}",
     "restartApp": "Saved. {{list}} takes effect after restarting Agentic Complex",
     "noResponse": "Couldn’t save “{{label}}”: the settings service isn’t responding",
-    "kernelFailed": "Couldn’t switch the AI Engine: {{reason}}"
+    "kernelFailed": "Couldn’t switch the AI engine: {{reason}}"
   },
   "test": {
     "ok": "Connected │ took {{seconds}} s",

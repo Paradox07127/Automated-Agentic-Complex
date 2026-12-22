@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -240,6 +240,23 @@ describe('Screen Awareness\'s pause in its details', () => {
     await act(async () => void fireEvent.click(resume));
     expect(sent).toHaveBeenCalledWith('PUT', '/observation/paused', { minutes: 0 }, undefined);
     await within(panel).findByRole('button', { name: i18n.t('settings:featureBoard.observePause') });
+  });
+
+  it('offers the pause again the moment the hour is up, before the shell says so', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    onTestFinished(() => void vi.useRealTimers());
+    const end = Date.now() + 60 * 60_000;
+    const real = window.agenticComplex!.agentd.request;
+    vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation((method, path, body) =>
+      path === '/observation/paused' ? Promise.resolve({ status: 200, body: { paused_until: new Date(end).toISOString() } }) : real(method, path, body),
+    );
+    pluginsOn('screen_awareness');
+    await mount('&item=plugins.screen_awareness');
+    const panel = await screen.findByRole('complementary');
+    await act(async () => void fireEvent.click(await within(panel).findByRole('button', { name: i18n.t('settings:featureBoard.observePause') })));
+    await within(panel).findByRole('button', { name: i18n.t('settings:featureBoard.observeResume', { time: formatClock(end) }) });
+    act(() => void vi.advanceTimersByTime(60 * 60_000));
+    expect(within(panel).getByRole('button', { name: i18n.t('settings:featureBoard.observePause') })).toBeTruthy();
   });
 });
 

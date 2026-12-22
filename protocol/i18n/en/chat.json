@@ -204,7 +204,7 @@
     "failed": "Couldn’t load the Operator list: the background service isn’t responding",
     "import": "Import on the Operator Page",
     "empty": "No Operators Yet",
-    "emptyDesc": "Chat needs an Operator to reply, and none is imported yet. Your AI Engine setup is kept; import an Operator Pack on the Operator page, then come back here to chat."
+    "emptyDesc": "Chat needs an Operator to reply, and none is imported yet. Your AI engine setup is kept; import an Operator Pack on the Operator page, then come back here to chat."
   },
   "actions": {
     "failed": "{{what}}: {{reason}}",
@@ -232,10 +232,10 @@
     "swapping": "Bringing {{name}} out…",
     "swapped": "Switched to {{name}}",
     "activateFailed": "Couldn’t switch chats",
-    "kernelReady": "The AI Engine is ready",
-    "mainKernelNotReady": "Checked again: the main AI Engine still isn’t ready",
-    "chatKernelNotReady": "Checked again: the AI Engine set for chat still isn’t ready. Check it in Settings › AI Engine › AI Engine by Purpose",
-    "kernelNotReady": "Checked again: the AI Engine still isn’t ready",
+    "kernelReady": "The AI engine is ready",
+    "mainKernelNotReady": "Checked again: the main AI engine still isn’t ready",
+    "chatKernelNotReady": "Checked again: the AI engine set for chat still isn’t ready. Check it in Settings › AI Engine › AI Engine by Purpose",
+    "kernelNotReady": "Checked again: the AI engine still isn’t ready",
     "rejected": "Rejected v{{version}}",
     "copiedMessage": "Message copied",
     "copyMessageFailed": "Couldn’t copy the message",
@@ -250,8 +250,8 @@
     "unknown_conversation": "The chat no longer exists",
     "invalid_text": "The message is empty or longer than {{max}} characters",
     "invalid_title": "Titles must be 1–{{max}} characters",
-    "native_harness_required": "The current AI Engine can’t queue background tasks",
-    "character_runtime_unavailable": "The AI Engine isn’t running. Check it in Settings › AI Engine, then try again",
+    "native_harness_required": "The current AI engine can’t queue background tasks",
+    "character_runtime_unavailable": "The AI engine isn’t running. Check it in Settings › AI Engine, then try again",
     "invalid_answers": "Every question needs an answer",
     "invalid_approval": "Approvals can only be allowed or denied",
     "approval_expired": "The approval has expired and the action didn’t run; start it again if you still need it",
@@ -270,7 +270,7 @@
     "not_stopped": "The background service didn’t stop the task: its state may have changed",
     "unfinished": "Unknown cause. Try again; if it keeps happening, copy the diagnostics from Diagnostics",
     "offline": "The background service isn’t running",
-    "kernelNotReady": "The AI Engine isn’t ready",
+    "kernelNotReady": "The AI engine isn’t ready",
     "refused": "The background service refused the request for an unknown reason. Try again; if it keeps happening, copy the diagnostics from Diagnostics"
   }
 }

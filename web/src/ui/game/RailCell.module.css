@@ -155,6 +155,11 @@
   display: none;
 }
 
+/* charMenuSelectIn's last deco frame, so the band does not jump when the clip ends. */
+.cell[aria-current] .band {
+  opacity: 0.2;
+}
+
 /* Unsaved work behind the cell: an orange diamond over its top-right corner. */
 .dia {
   position: absolute;
@@ -193,7 +198,7 @@
 }
 
 .cell[aria-current] {
-  --rc-tick: var(--ef-k-b25);
+  --rc-tick: var(--rc-black);
 
   color: var(--ef-k-rail-on-ink);
   cursor: default;

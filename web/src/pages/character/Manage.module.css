@@ -12,33 +12,8 @@
   color: var(--ef-g-label);
 }
 
-/* The multi-select bar: what is chosen and what goes, then its keys. */
-.bar {
-  display: flex;
+.pick {
   flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--ef-sp-8);
-  min-height: 40px;
-  padding: var(--ef-sp-4) var(--ef-sp-6) var(--ef-sp-4) var(--ef-sp-12);
-  background: var(--ef-hud-row-head);
-  color: var(--ef-hud-text-2);
-  border-radius: var(--ef-r-card);
-  font-size: var(--ef-fs-body);
-}
-
-/* 已选 n/total, then what goes. */
-.sum {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--ef-sp-6);
-  min-width: 0;
-}
-
-.sum > span:last-child:not([data-stub]) {
-  color: var(--ef-text-2);
 }
 
 .run {

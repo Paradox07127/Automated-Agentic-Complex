@@ -65,6 +65,12 @@ function ObservePause() {
   const [until, setUntil] = useState<number | null>(null);
   useEffect(() => getBridge().desktop.onState((s) => setUntil(s.pausedUntil ?? null)), []);
   const on = until !== null && until > appNow();
+  // At the end the button turns back without waiting for the shell's next state.
+  useEffect(() => {
+    if (until === null || until <= appNow()) return;
+    const timer = setTimeout(() => setUntil(null), until - appNow());
+    return () => clearTimeout(timer);
+  }, [until]);
   const send = (minutes: number) =>
     put<{ paused_until: string | null }>('/observation/paused', paused(minutes)).then(
       (r) => {

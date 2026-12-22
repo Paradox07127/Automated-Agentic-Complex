@@ -7,6 +7,9 @@ import {
   AlertTip, CharCard, CharMeta, ChatLine, CommFloat, DarkRow, FeatureCard, FitCell, GameSeg, GameTabs, GameWheel, LoadBar, MailNote, MoreMenu, NewsBanner, OptionStack, PkgRow, RowMenu, SideKV,
   StateGlyph, StationCard, StatusMark, Stepper, WatchKey, YellowKey, type GameWheelItem,
 } from '../../src/ui/game';
+import { gameClips } from '../../src/design/gameClips.generated';
+import { RailCell } from '../../src/ui/game/RailCell';
+import railStyles from '../../src/ui/game/RailCell.module.css';
 import keyStyles from '../../src/ui/game/WatchKey.module.css';
 import { uiCatalog } from '../fixtures/catalog/catalog';
 import { isDisabled } from './dom';
@@ -577,6 +580,25 @@ describe('WatchKey hover', () => {
       expect(getComputedStyle(face).getPropertyValue('--sink')).toBe('');
       key.disabled = false;
       expect(getComputedStyle(face).getPropertyValue('--sink').trim()).toBe('0.5');
+    } finally {
+      sheet.remove();
+    }
+  });
+});
+
+describe('RailCell select clip', () => {
+  it('the current cell\'s barcode rests at the opacity charMenuSelectIn ends it on, so it does not jump when the clip lets go', () => {
+    const css = readFileSync(join(process.cwd(), 'src/ui/game/RailCell.module.css'), 'utf8')
+      .replace(/:global\(([^)]*)\)/g, '$1')
+      .replace(/\.([a-z]\w*)\b/gi, (m, n: string) => (railStyles[n] ? `.${railStyles[n]}` : m));
+    const sheet = document.head.appendChild(document.createElement('style'));
+    sheet.textContent = css;
+    try {
+      render(<RailCell label="外观" icon="backpack_icon" current />);
+      const band = screen.getByRole('button', { name: '外观' }).querySelector<HTMLElement>('[data-g="deco"]')!;
+      const deco = gameClips.charMenuSelectIn.tracks.find((tr) => tr.key === 'deco' && tr.property === 'opacity')!;
+      const rest = getComputedStyle(band).opacity;
+      expect(Number(rest === '' ? 1 : rest)).toBe(deco.keyframes.at(-1)!.value);
     } finally {
       sheet.remove();
     }

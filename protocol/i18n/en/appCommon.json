@@ -138,10 +138,10 @@
       "locale_unsupported": "Speech recognition doesn’t support this language"
     },
     "recovery": {
-      "codexLogin": "AI Engine not signed in: run codex login in a terminal and try again",
-      "claudeLogin": "AI Engine not signed in: run claude auth login in a terminal and try again",
-      "runtimeMissing": "No usable AI Engine was found. Install or choose one in Settings › AI Engine, then try again",
-      "protocolUnavailable": "The AI Engine protocol is unavailable; update the CLI and check again"
+      "codexLogin": "AI engine not signed in: run codex login in a terminal and try again",
+      "claudeLogin": "AI engine not signed in: run claude auth login in a terminal and try again",
+      "runtimeMissing": "No usable AI engine was found. Install or choose one in Settings › AI Engine, then try again",
+      "protocolUnavailable": "The AI engine protocol is unavailable; update the CLI and check again"
     },
     "rejected": {
       "no_commitments": "Creating reminders isn’t supported yet",

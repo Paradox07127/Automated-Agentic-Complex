@@ -55,10 +55,10 @@ voice.json
   "base": {"gsv-v5-pretrained/s2Gv5turbo.pth": "<sha256>"},
   "languages": {
     "zh": {
-      "s1": {"file": "zh/s1.ckpt", "sha256": "…", "bytes": 0},
-      "s2": {"file": "zh/s2.pth", "sha256": "…", "bytes": 0},
+      "s1": {"file": "zh/s1.ckpt"},
+      "s2": {"file": "zh/s2.pth"},
       "game_lexicon": true,
-      "references": [{"id": "…", "file": "zh/ref/<id>.wav", "sha256": "…", "bytes": 0, "text": "…", "duration_s": 4.2}],
+      "references": [{"id": "…", "file": "zh/ref/<id>.wav", "text": "…", "duration_s": 4.2}],
       "default_reference_id": "…",
       "profiles": {
         "":    {"variant": "v5turbo", "postprocess": "fix", "inference_parameters": {"temperature": 0.7, "top_k": 5, "text_split_method": "cut3", "sample_steps": 4, "cfg_rate": 0}},
@@ -70,17 +70,17 @@ voice.json
 ```
 
 - `voice_id` 匹配 `^[a-z0-9_-]{1,64}$`，`version` 匹配 `^[0-9A-Za-z._-]{1,32}$`；`languages` 的键是 `zh`、`ja` 中的一个或两个；`gpt_sovits_commit` 只记录，不比对。
-- `base` 列出包依赖的共用底模（相对 GPT-SoVITS 的 `pretrained_models`）和它们的 sha256。底模随服务装，不进包。
+- `base` 列出包依赖的共用底模（相对 GPT-SoVITS 的 `pretrained_models`）和导出时算的 sha256；服务只看这些文件在不在，不比对 sha256。底模随服务装，不进包。
 - `profiles` 的键匹配 `^[a-z0-9_-]{0,32}$`，必须有默认档位 `""`。`default_reference_id` 必须是 `references` 里的一个 `id`。
 
-`PUT /voices/<voice_id>` 的 body 是包本身，必须带 `Content-Length`。服务把它写到 `<TTS 根目录>/voices/.incoming/`，校验成员、每个文件的 sha256 和字节数、`voice.json` 的格式和 `base`（底模的 sha256 按路径、大小、修改时间缓存在 `voices/.base-sha256.json`），然后在 GPU 锁下逐出这个声线的常驻模型，把新目录换成 `<TTS 根目录>/voices/<voice_id>/`，删掉旧目录和上传的 tar。同一时间只装一个包。
+`PUT /voices/<voice_id>` 的 body 是包本身，必须带 `Content-Length`。服务把它写到 `<TTS 根目录>/voices/.incoming/`，校验 `voice.json` 的格式（名字、路径和各字段，见上）、包里的成员正好是 `voice.json` 列出的文件、`base` 列出的底模文件在服务上存在，然后在 GPU 锁下逐出这个声线的常驻模型，把新目录换成 `<TTS 根目录>/voices/<voice_id>/`，删掉旧目录和上传的 tar。同一时间只装一个包。
 
 | 状态 | body | 原因 |
 |---|---|---|
 | 200 | `{"voice_id","version","languages":{"zh":{"profiles":["","dev"]}},"bytes"}` | 装好；`bytes` 是装好的目录大小 |
-| 400 | `{"error":"invalid_pack","detail":…}` | 不是 tar、成员或 `voice.json` 不合格式、sha256 或字节数不符 |
+| 400 | `{"error":"invalid_pack","detail":…}` | 不是 tar、成员或 `voice.json` 不合格式 |
 | 400 | `{"error":"voice_id_mismatch","detail":…}` | URL 的 `voice_id` 和 `voice.json` 的不同 |
-| 409 | `{"error":"base_mismatch","detail":<底模路径>}` | 服务缺少 `base` 里的底模，或 sha256 不符 |
+| 409 | `{"error":"base_mismatch","detail":<底模路径>}` | 服务缺少 `base` 里的底模 |
 | 411 | `{"error":"length_required"}` | 没有 `Content-Length` |
 | 413 | `{"error":"too_large"}` | 超过 4 GiB |
 | 503 | `Busy` | 另一个包正在安装 |

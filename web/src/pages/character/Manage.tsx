@@ -5,7 +5,7 @@ import { getBridge, type CharacterEntry } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
 import { Btn, CharacterArt, Fraction, Pill } from '../../ui';
-import { FormationMark, PkgHead, PkgRow, RoundKey } from '../../ui/game';
+import { FormationMark, PickBar, PkgHead, PkgRow, RoundKey } from '../../ui/game';
 import { headState, packBusy } from './HeadStrip';
 import { sizeText } from './labels';
 import styles from './Manage.module.css';
@@ -130,29 +130,37 @@ export function Manage(p: ManageProps) {
         </div>
       )}
       {multi && (
-        <div className={styles.bar} role="toolbar" aria-label={t('manage.multi')} data-theme="dark">
-          <span className={styles.sum} role="status">
-            <b>{t('manage.picked')}</b>
-            <Fraction value={chosen.length} total={p.roster.length} label={t('manage.picked')} />
-            {freed !== null && <span>{t('manage.freed', { size: sizeText(freed) })}</span>}
-          </span>
-          <Btn variant="secondary" size="sm" onClick={() => setPicked(new Set(p.roster.map((c) => c.id)))}>
-            {t('manage.selectAll')}
-          </Btn>
-          <Btn ref={cancelKey} variant="secondary" size="sm" onClick={leave}>
-            {t('manage.leave')}
-          </Btn>
-          {p.onRemove && (
-            <Btn
-              variant="danger"
-              size="sm"
-              disabled={chosen.length === 0 || busy != null}
-              disabledReason={busy ?? t('manage.pickFirst')}
-              onClick={() => p.onRemove?.(chosen)}
-            >
-              {t('manage.removePicked')}
-            </Btn>
-          )}
+        <div className={styles.pick}>
+          <PickBar
+            label={t('manage.multi')}
+            count={
+              <span role="status">
+                {t('manage.picked')} <Fraction value={chosen.length} total={p.roster.length} label={t('manage.picked')} />
+                {freed !== null && <> {t('manage.freed', { size: sizeText(freed) })}</>}
+              </span>
+            }
+            actions={
+              <>
+                <Btn variant="text" size="sm" onClick={() => setPicked(new Set(p.roster.map((c) => c.id)))}>
+                  {t('manage.selectAll')}
+                </Btn>
+                <Btn ref={cancelKey} variant="text" size="sm" onClick={leave}>
+                  {t('manage.leave')}
+                </Btn>
+                {p.onRemove && (
+                  <Btn
+                    variant="danger"
+                    size="sm"
+                    disabled={chosen.length === 0 || busy != null}
+                    disabledReason={busy ?? t('manage.pickFirst')}
+                    onClick={() => p.onRemove?.(chosen)}
+                  >
+                    {t('manage.removePicked')}
+                  </Btn>
+                )}
+              </>
+            }
+          />
         </div>
       )}
       {p.run && (

@@ -430,7 +430,7 @@ describe('隐私 and 数据 through agentd', () => {
     expect(sent('POST', '/blacklist')).toBeUndefined();
     const ask = screen.getByRole('dialog', { name: '添加「微信」并删除既有记录？' });
     expect(ask.textContent).toContain('删除后无法恢复');
-    expect(ask.textContent).toContain('将删除来自这些窗口的活动、上下文、观察记录与操作时间线，连同由此生成的活动摘要、工作记录与记忆，删除后无法恢复。');
+    expect(ask.textContent).toContain('将删除来自这些窗口的活动、上下文、观察记录与操作时间线，连同由此生成的活动摘要、工作记录与记忆。由这些窗口和其他窗口一起生成的日总结、周总结和项目会整条删除，你改过目标的项目也一样。删除后无法恢复。');
     await click(within(ask).getByRole('button', { name: '添加并删除' }));
     expect(sent('POST', '/blacklist')).toEqual({ field: 'app_names', value: '微信', delete_existing: true });
     expect(reload).toHaveBeenLastCalledWith('purged');

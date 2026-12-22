@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -6,10 +8,12 @@ import type { HeldFile, PackageCandidate } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { Manage, type ManageProps } from '../../src/pages/character/Manage';
+import manageStyles from '../../src/pages/character/Manage.module.css';
 import { usePackageImport } from '../../src/pages/character/PackageImport';
 import { CharacterPage } from '../../src/pages/character/Page';
 import { setNavRouter } from '../../src/shell/nav';
 import { ToastHost } from '../../src/shell/toast';
+import pickStyles from '../../src/ui/game/PickBar.module.css';
 
 const noop = () => {};
 const src = (file: string) => ({ source: `/picked/${file}`, file });
@@ -274,6 +278,37 @@ describe('the heads row and 角色管理', () => {
     expect(keys().map((k) => k.getAttribute('aria-disabled'))).toEqual([null, null]);
     fireEvent.click(keys()[1]!);
     expect(onImport).toHaveBeenCalledWith(true);
+  });
+
+  it('多选 draws the motion table\'s bar and tick boxes: the shared PickBar and PickBox', () => {
+    render(<Manage {...props} onRemove={noop} />);
+    fireEvent.click(manage().getByRole('button', { name: '多选' }));
+    const bar = manage().getByRole('toolbar', { name: '多选' });
+    expect(bar.getAttribute('data-stub')).toBe('PickBar');
+    expect(within(bar).getByRole('status').textContent).toBe('已选 0/4');
+    fireEvent.click(manage().getByRole('checkbox', { name: '佩丽卡' }));
+    expect(within(bar).getByRole('status').textContent).toBe('已选 1/4 │ 释放 276 MB');
+    const ticks = manage().getAllByRole('listitem').map((row) => row.querySelector('[data-stub="PickBox"]')?.hasAttribute('data-picked'));
+    expect(ticks).toEqual([false, true, false, false]);
+  });
+
+  it('多选\'s bar keeps its height when the list overflows: it does not shrink in the 角色管理 column', () => {
+    const css = ([['pages/character/Manage.module.css', manageStyles],['ui/game/PickBar.module.css', pickStyles]] as const)
+      .map(([file, names]) =>
+        readFileSync(join(process.cwd(), 'src', file), 'utf8').replace(/\.([a-z]\w*)\b/gi, (m, n: string) => (names[n] ? `.${names[n]}` : m)),
+      )
+      .join('\n');
+    const sheet = document.head.appendChild(document.createElement('style'));
+    sheet.textContent = css;
+    try {
+      render(<Manage {...props} onRemove={noop} />);
+      fireEvent.click(manage().getByRole('button', { name: '多选' }));
+      const column = screen.getByRole('region', { name: '角色管理' });
+      const item = [...column.children].find((el) => el.contains(manage().getByRole('toolbar', { name: '多选' })))!;
+      expect(getComputedStyle(item).flexShrink).toBe('0');
+    } finally {
+      sheet.remove();
+    }
   });
 });
 

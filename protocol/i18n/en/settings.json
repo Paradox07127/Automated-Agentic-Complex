@@ -108,7 +108,7 @@
   "api": {
     "reason": {
       "invalid_runtime_settings": "The settings are not valid",
-      "provider_not_supported_by_harness": "This AI Engine doesn’t support that provider",
+      "provider_not_supported_by_harness": "This AI engine doesn’t support that provider",
       "handle_required": "Pick the executable again with “Choose”",
       "invalid_base_url": "The API URL must start with https:// (http works on this computer)",
       "invalid_output_budget": "Reply length must be between 128 and 32768",
@@ -126,9 +126,9 @@
       "no_attention": "The background observation module isn’t running",
       "acp_install_unsupported": "This agent has no package to install",
       "acp_installer_missing": "npm or uv isn’t installed on this computer",
-      "runtime_unavailable": "The AI Engine is unavailable",
-      "auth_required": "The AI Engine isn’t signed in",
-      "models_unavailable": "The AI Engine didn’t provide a model list",
+      "runtime_unavailable": "The AI engine is unavailable",
+      "auth_required": "The AI engine isn’t signed in",
+      "models_unavailable": "The AI engine didn’t provide a model list",
       "account_mismatch": "The signed-in account is not the one this sign-in profile belongs to",
       "auth_unavailable": "The sign-in service can’t be reached right now",
       "invalid_api_key": "The API Key is malformed or too long",
@@ -379,7 +379,7 @@
   },
   "fold": {
     "service": "{{name}}: turn on {{plugin}} in {{group}} to set this up",
-    "llm": "{{name}}: set up here when the AI Engine is Pi and the model provider is Compatible API",
+    "llm": "{{name}}: set up here when the AI engine is Pi and the model provider is Compatible API",
     "changeKernel": "Change AI Engine",
     "notify_one": "{{count}} more type can be set once its feature is on",
     "notify_other": "{{count}} more types can be set once their features are on"
@@ -434,7 +434,7 @@
     "addedPurged_other": "Added “{{value}}” and deleted {{count}} records already kept, with the related activity summaries, work records and memories",
     "purgeTitle": "Add “{{value}}” and delete what was already kept?",
     "purgeWarning": "This can’t be undone",
-    "purgeNote": "Deletes the activity, context, observation records and action timeline kept from these windows, along with the activity summaries, work records and memories made from them. This can’t be undone.",
+    "purgeNote": "Deletes the activity, context, observation records and action timeline kept from these windows, along with the activity summaries, work records and memories made from them. Daily summaries, weekly summaries and projects made from these windows together with others are deleted whole, including projects whose goal you changed. This can’t be undone.",
     "purgeConfirm": "Add and Delete",
     "removed": "Removed “{{value}}”; it will be read normally again",
     "removeFailed": "Couldn’t remove “{{value}}”",
@@ -448,8 +448,8 @@
     "modeFailed": "Couldn’t switch the list mode",
     "mode": "List Mode",
     "title": "Excluded Apps and Sites",
-    "descIncognito": "Listed apps, sites and private windows are not read or sent out, except in a picture you pick for motion capture",
-    "desc": "Listed apps and sites are not read or sent out, except in a picture you pick for motion capture",
+    "descIncognito": "Listed apps, sites and private windows are not read or sent out, except in a picture you pick for motion capture. Records already kept are only hidden, and show again when you remove the entry",
+    "desc": "Listed apps and sites are not read or sent out, except in a picture you pick for motion capture. Records already kept are only hidden, and show again when you remove the entry",
     "type": "Exclude Type",
     "value": "What to Exclude",
     "purge": "Also delete what’s kept",
@@ -845,30 +845,30 @@
     "about-you": "profile"
   },
   "runtimeError": {
-    "native_login_required": "This AI Engine isn’t signed in",
+    "native_login_required": "This AI engine isn’t signed in",
     "missing_api_key": "No API key saved for this service",
     "credentials_rejected": "The service rejected the current credentials; sign in again or update the API key",
     "subscription_sharing_usage_limit_exceeded": "The shared subscription quota is used up",
     "subscription_sharing_usage_unavailable": "The shared subscription quota is unavailable for now",
     "sign_in_required": "Sign in to ChatGPT first",
     "plan_usage_not_enabled": "ChatGPT hasn’t allowed subscription usage yet",
-    "runtime_protocol_unavailable": "The AI Engine’s entry is unavailable; go to Settings › AI Engine and click “Check Again”",
-    "codex_model_catalog_unavailable": "Can’t read the AI Engine’s model list; go to Settings › AI Engine and click “Check Again”",
+    "runtime_protocol_unavailable": "The AI engine’s entry is unavailable; go to Settings › AI Engine and click “Check Again”",
+    "codex_model_catalog_unavailable": "Can’t read the AI engine’s model list; go to Settings › AI Engine and click “Check Again”",
     "provider_profile_requires_api_key": "The selected model service needs an API key",
     "local_runtime_missing": "No executable found on this computer",
-    "bundled_runtime_missing": "This AI Engine isn’t bundled with the app",
+    "bundled_runtime_missing": "This AI engine isn’t bundled with the app",
     "runtime_missing": "Not installed",
     "plugin_off": "Takes effect after the background service restarts",
-    "runtime_discovery_pending": "Looking for local AI Engines…",
+    "runtime_discovery_pending": "Looking for local AI engines…",
     "runtime_probe_pending": "Checking the selected executable…",
     "character_context_unavailable": "The Operator’s chat context isn’t ready yet",
-    "product_login_required": "This AI Engine isn’t signed in within the app, or the sign-in has expired",
+    "product_login_required": "This AI engine isn’t signed in within the app, or the sign-in has expired",
     "product_login_checking": "Checking sign-in status…",
     "product_login_not_selected": "The account source isn’t set to “Sign In Within the App”",
     "login_pending": "A sign-in is already in progress; finish or cancel it first",
     "login_denied": "Sign-in not completed: canceled or not authorized in the browser",
     "login_timeout": "Sign-in timed out (not completed in the browser within 5 minutes); try again",
-    "login_rejected": "The AI Engine refused to start sign-in; update the tool and try again",
+    "login_rejected": "The AI engine refused to start sign-in; update the tool and try again",
     "login_failed": "The sign-in process quit unexpectedly; try again. If it still fails, sign in from a terminal and switch to “Reuse Local CLI Sign-In”",
     "browser_unavailable": "Can’t open the system browser; set a default browser first",
     "deepseek_desktop_missing": "DeepSeek app not found; download and install it from deepseek.com first",
@@ -886,7 +886,7 @@
     "unsupported_openai_endpoint": "API credentials only work with OpenAI’s official URL",
     "secret_store_unavailable": "Can’t access the system credential store",
     "credential_permissions": "Can’t read the local credentials file",
-    "runtime_settings_unreadable": "Can’t read the AI Engine settings file",
+    "runtime_settings_unreadable": "Can’t read the AI engine settings file",
     "model_no_tools": "This model can’t use tools: the Operator can only chat. Choose another model in AI Engine",
     "local_no_auth_requires_compatible": "“Local, No Key Needed” only works with a compatible API",
     "unauthenticated_provider_requires_loopback": "A connection without a key only works with a local loopback address",
@@ -895,10 +895,10 @@
     "credentials_missing": "No API key set up for this connection",
     "pi_model_unavailable": "Pi can’t find the selected model",
     "pi_runtime_unavailable": "Pi failed to start; check again",
-    "sdk_startup_timeout": "The AI Engine took too long to start; check again",
+    "sdk_startup_timeout": "The AI engine took too long to start; check again",
     "pi_runner_error": "Pi ran into an error; check again",
     "pi_node_version_mismatch": "Node is too old; Pi needs 22.19 or later",
-    "unknown": "The AI Engine is unavailable for an unknown reason. Click Check Again; if it persists, copy diagnostic info in Settings › About"
+    "unknown": "The AI engine is unavailable for an unknown reason. Click Check Again; if it persists, copy diagnostic info in Settings › About"
   },
   "runtimeFix": {
     "apiKey": "Enter API Key",
@@ -915,7 +915,7 @@
   "band": {
     "light_ai": {
       "desc": "Chat with the Operator from Chat, desktop Quick Input, or voice, remember what you say, and check in proactively.",
-      "tip": "Everyday chat, memory and proactive interaction all depend on this switch (whichever AI Engine you choose). Chat content is sent to the selected AI Engine and model and billed by the model’s actual usage; set up a model account first. When off, the Operator can’t chat. Takes effect after the background service restarts."
+      "tip": "Everyday chat, memory and proactive interaction all depend on this switch (whichever AI engine you choose). Chat content is sent to the selected AI engine and model and billed by the model’s actual usage; set up a model account first. When off, the Operator can’t chat. Takes effect after the background service restarts."
     },
     "voice": {
       "desc": "Hear the Operator speak replies aloud, and hold your shortcut or click Voice Input on hover to talk.",
@@ -971,7 +971,7 @@
     },
     "harness_bridge": {
       "desc": "Switch in Settings › AI Engine to run chats and tasks with Claude Code, Codex, or an ACP agent installed on this computer.",
-      "tip": "When on, the AI Engine can be switched to the Codex, Claude Code or ACP agent on this computer; install and sign in to that CLI first, and it uses its own account and quota. When off, only the built-in Pi engine is used. Takes effect after the background service restarts."
+      "tip": "When on, the AI engine can be switched to the Codex, Claude Code or ACP agent on this computer; install and sign in to that CLI first, and it uses its own account and quota. When off, only the built-in Pi engine is used. Takes effect after the background service restarts."
     }
   },
   "webSearch": {
@@ -1070,7 +1070,7 @@
       "voice_audio": "Your voice as you speak"
     },
     "action": {
-      "account": "Go to AI engine",
+      "account": "Go to AI Engine",
       "service": "Connect the service"
     },
     "rows": {

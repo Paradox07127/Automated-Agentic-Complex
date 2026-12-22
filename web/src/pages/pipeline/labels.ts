@@ -29,7 +29,7 @@ export const isBad = (state: string) => state === 'failed' || state === 'rejecte
 export const reasonText = (code: string): string => codeText(code) ?? i18next.t('pipeline:reasonUnknown');
 
 /** Runtime backends (integration.py available_backends). */
-export const BACKEND: Readonly<Record<string, string>> = { claude_agent_sdk: 'Claude Agent SDK', codex: 'Codex', pi: 'Pi', acp: 'ACP', claude: 'Claude Code' };
+export const BACKEND: Readonly<Record<string, string>> = { claude_agent_sdk: 'Claude Agent SDK', codex: 'Codex', pi: 'Pi', get acp() { return i18next.t('settings:rows.acpAgent'); }, claude: 'Claude Code' };
 
 /** Observation request modes and results (server.py OBSERVED, capture.py settle reasons). */
 const MODES = ['image', 'text', 'ocr'] as const;

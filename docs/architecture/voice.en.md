@@ -55,10 +55,10 @@ voice.json
   "base": {"gsv-v5-pretrained/s2Gv5turbo.pth": "<sha256>"},
   "languages": {
     "zh": {
-      "s1": {"file": "zh/s1.ckpt", "sha256": "…", "bytes": 0},
-      "s2": {"file": "zh/s2.pth", "sha256": "…", "bytes": 0},
+      "s1": {"file": "zh/s1.ckpt"},
+      "s2": {"file": "zh/s2.pth"},
       "game_lexicon": true,
-      "references": [{"id": "…", "file": "zh/ref/<id>.wav", "sha256": "…", "bytes": 0, "text": "…", "duration_s": 4.2}],
+      "references": [{"id": "…", "file": "zh/ref/<id>.wav", "text": "…", "duration_s": 4.2}],
       "default_reference_id": "…",
       "profiles": {
         "":    {"variant": "v5turbo", "postprocess": "fix", "inference_parameters": {"temperature": 0.7, "top_k": 5, "text_split_method": "cut3", "sample_steps": 4, "cfg_rate": 0}},
@@ -70,17 +70,17 @@ voice.json
 ```
 
 - `voice_id` matches `^[a-z0-9_-]{1,64}$` and `version` matches `^[0-9A-Za-z._-]{1,32}$`; the keys of `languages` are one or both of `zh` and `ja`; `gpt_sovits_commit` is recorded, not compared.
-- `base` lists the shared base models the pack depends on (relative to GPT-SoVITS's `pretrained_models`) with their sha256. Base models are installed with the service, not shipped in packs.
+- `base` lists the shared base models the pack depends on (relative to GPT-SoVITS's `pretrained_models`) with the sha256 computed at export; the service only checks that these files exist and does not compare the sha256. Base models are installed with the service, not shipped in packs.
 - The keys of `profiles` match `^[a-z0-9_-]{0,32}$`, and the default profile `""` is required. `default_reference_id` must be the `id` of one of the `references`.
 
-The body of `PUT /voices/<voice_id>` is the pack itself, with a `Content-Length`. The service writes it to `<TTS root>/voices/.incoming/`, checks the members, each file's sha256 and byte count, the format of `voice.json` and its `base` (base model sha256 values are cached in `voices/.base-sha256.json` by path, size and modification time), then, under the GPU lock, evicts the voice's resident models, moves the new directory to `<TTS root>/voices/<voice_id>/`, and deletes the old directory and the uploaded tar. One pack installs at a time.
+The body of `PUT /voices/<voice_id>` is the pack itself, with a `Content-Length`. The service writes it to `<TTS root>/voices/.incoming/`, checks the format of `voice.json` (names, paths and fields, as above), that the pack's members are exactly the files `voice.json` lists, and that the base models listed in `base` exist on the service, then, under the GPU lock, evicts the voice's resident models, moves the new directory to `<TTS root>/voices/<voice_id>/`, and deletes the old directory and the uploaded tar. One pack installs at a time.
 
 | Status | Body | Reason |
 |---|---|---|
 | 200 | `{"voice_id","version","languages":{"zh":{"profiles":["","dev"]}},"bytes"}` | Installed; `bytes` is the size of the installed directory |
-| 400 | `{"error":"invalid_pack","detail":…}` | Not a tar, members or `voice.json` out of format, or a sha256 or byte count differs |
+| 400 | `{"error":"invalid_pack","detail":…}` | Not a tar, or members or `voice.json` out of format |
 | 400 | `{"error":"voice_id_mismatch","detail":…}` | The URL's `voice_id` differs from the one in `voice.json` |
-| 409 | `{"error":"base_mismatch","detail":<base model paths>}` | The service lacks a base model listed in `base`, or its sha256 differs |
+| 409 | `{"error":"base_mismatch","detail":<base model paths>}` | The service lacks a base model listed in `base` |
 | 411 | `{"error":"length_required"}` | No `Content-Length` |
 | 413 | `{"error":"too_large"}` | Over 4 GiB |
 | 503 | `Busy` | Another pack is being installed |

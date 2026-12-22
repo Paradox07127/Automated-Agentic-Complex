@@ -108,6 +108,59 @@ describe('试听', () => {
     expect(sent('POST', '/voice/preview')).toHaveLength(1);
   });
 
+  it('marks a line played through built-in Breeze 已缓存', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    vi.spyOn(window.agenticComplex.agentd, 'request');
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Operator {...props} />
+      </QueryClientProvider>,
+    );
+    // Pressed before her Breeze reference and model are read.
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(playing('早安')).toBe(true));
+    await waitFor(() => expect(within(line('早安')).getByText('已缓存')).toBeTruthy());
+    await act(async () => void fireEvent.click(line('早安')));
+    await act(async () => void fireEvent.click(line('早安')));
+    expect(playing('早安')).toBe(true);
+    expect(sent('POST', '/voice/preview')).toHaveLength(1);
+  });
+
+  it('does not mark a Breeze line 已缓存 when her tuning changed while it was synthesized', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    const agentd = window.agenticComplex.agentd;
+    const real = agentd.request.bind(agentd);
+    let release = noop;
+    vi.spyOn(agentd, 'request').mockImplementation((m, p, b) =>
+      p === '/voice/preview' ? new Promise((res) => (release = () => void real(m, p, b).then(res))) : real(m, p, b),
+    );
+    const client = createQueryClient();
+    render(
+      <QueryClientProvider client={client}>
+        <Operator {...props} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('list', { name: '语音记录' });
+    const tuning = ['character', 'voice', 'si', 'breeze', 'tuning'];
+    await waitFor(() => expect(client.getQueryData(tuning)).toBeTruthy());
+    await waitFor(() => expect(client.getQueryData(['character', 'voice', 'si', 'breeze', 'references', 'zh'])).toBeTruthy());
+    await waitFor(() => expect(client.getQueryData(['voice', 'models'])).toBeTruthy());
+    await act(async () => void fireEvent.click(line('早安')));
+    // A 声线 slider's saved tuning lands while the line is still synthesizing.
+    // The query cache tells the pane on a later timer tick, so each step lets one pass.
+    const settle = () => act(() => new Promise((r) => setTimeout(r, 20)));
+    await act(async () => void client.setQueryData<{ tuning: object }>(tuning, (old) => old && { ...old, tuning: { ...old.tuning, temperature: 0.9 } }));
+    await settle();
+    await act(async () => release());
+    await waitFor(() => expect(playing('早安')).toBe(true));
+    await settle();
+    expect(within(line('早安')).queryByText('已缓存')).toBeNull();
+    await act(async () => void fireEvent.click(line('早安')));
+    await act(async () => void fireEvent.click(line('早安')));
+    expect(sent('POST', '/voice/preview')).toHaveLength(2);
+  });
+
   it('drops the clips a few minutes after the pane closes', async () => {
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
     await window.agenticComplex.settings.save({ voiceProvider: 'gsv_cpp' });

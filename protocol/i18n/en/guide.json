@@ -48,7 +48,7 @@
     "teach-model": {
       "title": "Connect a Model",
       "1": "This is the 「AI Chat」 toggle. Enable it to chat and save memories; if it is off, turn it on first.",
-      "2": "Shows the active AI Engine and readiness. If not ready, follow the link beside it to sign in or configure an account.",
+      "2": "Shows the active AI engine and readiness. If not ready, follow the link beside it to sign in or configure an account.",
       "3": "Once connected, open the 「Chat」 page or press {key:hk_quick} to start talking with me."
     },
     "teach-kernel": {

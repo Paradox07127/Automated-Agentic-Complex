@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { SETTINGS } from '../../../../protocol/settings/settings.generated.mts';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge, type CameraAction, type CameraOverlayState, type CameraValue } from '../../bridge';
 import { bridgeFailure, failureText } from '../../domain/errorText';
@@ -18,15 +19,27 @@ const NOTE_MS = 2500;
 
 /** AvatarCameraModel.pointsPerScrollLine. */
 const POINTS_PER_LINE = 10;
-/** The pitch each framing's camera keeps to (render_camera_pitch, bust_camera_pitch). */
-const PITCH_MAX = { full: 20, bust: 30 } as const;
+/** A camera slider's range and default as the settings schema has them. */
+function schema(key: string) {
+  const s = SETTINGS.find((r) => r.key === key);
+  if (s?.kind !== 'slider') throw new Error(`${key} is not a slider setting`);
+  return { min: s.min, max: s.max, initial: s.default };
+}
+/** Each framing's camera rows (render_camera_*, bust_*). */
+const RANGE = {
+  full: { yaw: schema('render_camera_yaw'), pitch: schema('render_camera_pitch'), zoom: schema('render_camera_zoom') },
+  bust: { yaw: schema('bust_camera_yaw'), pitch: schema('bust_camera_pitch'), fov: schema('bust_camera_fov'), head: schema('bust_head'),
+    size: schema('bust_size'), rise: schema('bust_rise') },
+};
+/** A share as the whole percent the boxes show. */
+const pct = (share: number) => Math.round(share * 100);
 
 /** `turn` brought into −180–180 by one whole turn; the cube's faces land at most one turn off. */
 const wrapYaw = (turn: number) => (turn > 180 ? turn - 360 : turn < -180 ? turn + 360 : turn);
 
 /** The camera `set` for the cube's `turn` and `tilt`, the tilt kept in the framing's pitch. */
 const fromCube = (turn: number, tilt: number, framing: CameraOverlayState['framing']) =>
-  ({ yaw: wrapYaw(turn), pitch: clamp(tilt, -PITCH_MAX[framing], PITCH_MAX[framing]) });
+  ({ yaw: wrapYaw(turn), pitch: clamp(tilt, RANGE[framing].pitch.min, RANGE[framing].pitch.max) });
 
 /** `stack.html#/camera`: 调整镜头 (AvatarCameraOverlayView). Native covers her screen with the page and owns the camera; the
  *  page draws the receiving area over her (drag turns, wheel and pinch zoom) and one panel beside her: the view cube, the
@@ -90,13 +103,14 @@ export function CameraRoot() {
   if (!state) return <div ref={ref} className={styles.root} />;
   const { area, editing, closeup, value, framing } = state;
   const bust = framing === 'bust';
-  const pitchMax = PITCH_MAX[framing];
+  const { yaw, pitch } = RANGE[framing];
   const at = panelBeside(area, { width: window.innerWidth, height: window.innerHeight }, { width: size.w, height: size.h });
   const set = (v: Partial<CameraValue>) => {
     setNote(null);
     void camera.set(v).catch(fail);
   };
-  const zoom = Math.round((value.zoom ?? 1) * 100);
+  const zoom = pct(value.zoom ?? RANGE.full.zoom.initial);
+  const { fov } = RANGE.bust;
   // 全身 and 近景 frame her one way or the other; 半身 has neither.
   const framings: Array<{ value: CameraAction; label: string; disabled: boolean }> = bust ? [] : [
     { value: 'fullBody', label: t('camera.fullBody'), disabled: !editing },
@@ -104,11 +118,12 @@ export function CameraRoot() {
   ];
   const yawLabel = t('camera.yaw'), pitchLabel = t('camera.pitch'), zoomLabel = t('camera.zoom'), fovLabel = t('camera.fov'), coverLabel = coverBarText();
   // 半身's box: each a share shown in percent.
-  const share = (field: 'head' | 'size' | 'rise', label: string, min: number, max: number, step: number, initial: number) => {
-    const now = Math.round((value[field] ?? initial) * 100);
+  const share = (field: 'head' | 'size' | 'rise', label: string, step: number) => {
+    const { initial } = RANGE.bust[field], min = pct(RANGE.bust[field].min), max = pct(RANGE.bust[field].max);
+    const now = pct(value[field] ?? initial);
     return (
       <DeskRow label={label} value={<ValueBox label={label} value={now} min={min} max={max} unit="%" onCommit={(p) => set({ [field]: p / 100 })} onNote={setNote} />}>
-        <Slider label={label} min={min} max={max} step={step} value={now} defaultValue={initial * 100} unit="%" onChange={(p) => set({ [field]: p / 100 })} />
+        <Slider label={label} min={min} max={max} step={step} value={now} defaultValue={pct(initial)} unit="%" onChange={(p) => set({ [field]: p / 100 })} />
       </DeskRow>
     );
   };
@@ -144,27 +159,27 @@ export function CameraRoot() {
             </Btn>
           </div>
         </div>
-        <DeskRow label={yawLabel} value={<ValueBox label={yawLabel} value={value.yaw} min={-180} max={180} unit="°" digits={1} onCommit={(yaw) => set({ yaw })} onNote={setNote} />}>
-          <Slider label={yawLabel} min={-180} max={180} step={0.5} value={value.yaw} defaultValue={0} unit="°" onChange={(yaw) => set({ yaw })} />
+        <DeskRow label={yawLabel} value={<ValueBox label={yawLabel} value={value.yaw} min={yaw.min} max={yaw.max} unit="°" digits={1} onCommit={(yaw) => set({ yaw })} onNote={setNote} />}>
+          <Slider label={yawLabel} min={yaw.min} max={yaw.max} step={0.5} value={value.yaw} defaultValue={yaw.initial} unit="°" onChange={(yaw) => set({ yaw })} />
         </DeskRow>
-        <DeskRow label={pitchLabel} value={<ValueBox label={pitchLabel} value={value.pitch} min={-pitchMax} max={pitchMax} unit="°" digits={1} onCommit={(pitch) => set({ pitch })} onNote={setNote} />}>
-          <Slider label={pitchLabel} min={-pitchMax} max={pitchMax} step={0.5} value={value.pitch} defaultValue={0} unit="°" onChange={(pitch) => set({ pitch })} />
+        <DeskRow label={pitchLabel} value={<ValueBox label={pitchLabel} value={value.pitch} min={pitch.min} max={pitch.max} unit="°" digits={1} onCommit={(pitch) => set({ pitch })} onNote={setNote} />}>
+          <Slider label={pitchLabel} min={pitch.min} max={pitch.max} step={0.5} value={value.pitch} defaultValue={pitch.initial} unit="°" onChange={(pitch) => set({ pitch })} />
         </DeskRow>
         {bust ? (
           <>
-            <DeskRow label={fovLabel} value={<ValueBox label={fovLabel} value={value.fov ?? 35} min={20} max={60} unit="°" onCommit={(fov) => set({ fov })} onNote={setNote} />}>
-              <Slider label={fovLabel} min={20} max={60} step={1} value={value.fov ?? 35} defaultValue={35} unit="°" onChange={(fov) => set({ fov })} />
+            <DeskRow label={fovLabel} value={<ValueBox label={fovLabel} value={value.fov ?? fov.initial} min={fov.min} max={fov.max} unit="°" onCommit={(fov) => set({ fov })} onNote={setNote} />}>
+              <Slider label={fovLabel} min={fov.min} max={fov.max} step={1} value={value.fov ?? fov.initial} defaultValue={fov.initial} unit="°" onChange={(fov) => set({ fov })} />
             </DeskRow>
-            {share('head', t('camera.head'), 40, 75, 1, 0.62)}
+            {share('head', t('camera.head'), 1)}
             <div className={styles.group} role="group" aria-label={t('ring.place')}>
-              {share('size', t('camera.size'), 50, 200, 5, 1)}
-              {share('rise', t('camera.rise'), 0, 70, 1, 0)}
+              {share('size', t('camera.size'), 5)}
+              {share('rise', t('camera.rise'), 1)}
               <DeskRow label={coverLabel} value={<Switch size="sm" label={coverLabel} checked={value.cover ?? false} onChange={(cover) => set({ cover })} />} />
             </div>
           </>
         ) : (
-          <DeskRow label={zoomLabel} value={<ValueBox label={zoomLabel} value={zoom} min={100} max={400} unit="%" onCommit={(p) => set({ zoom: p / 100 })} onNote={setNote} />}>
-            <Slider label={zoomLabel} min={100} max={400} step={5} value={zoom} defaultValue={100} unit="%" onChange={(p) => set({ zoom: p / 100 })} />
+          <DeskRow label={zoomLabel} value={<ValueBox label={zoomLabel} value={zoom} min={pct(RANGE.full.zoom.min)} max={pct(RANGE.full.zoom.max)} unit="%" onCommit={(p) => set({ zoom: p / 100 })} onNote={setNote} />}>
+            <Slider label={zoomLabel} min={pct(RANGE.full.zoom.min)} max={pct(RANGE.full.zoom.max)} step={5} value={zoom} defaultValue={pct(RANGE.full.zoom.initial)} unit="%" onChange={(p) => set({ zoom: p / 100 })} />
           </DeskRow>
         )}
         {note && (

@@ -159,7 +159,7 @@
     "unreachable": "Not reached",
     "reason": {
       "notInstalled": "No executable found. Install it, then click “Check Again”",
-      "noEntry": "The AI Engine’s entry is unavailable. Update this command-line tool in a terminal, then click “Check Again”",
+      "noEntry": "The AI engine’s entry is unavailable. Update this command-line tool in a terminal, then click “Check Again”",
       "noLoginCommand": "No automatic sign-in command. Sign in as the tool’s docs describe, then click “Check Again”"
     },
     "runLead": "Run in a terminal",
@@ -208,8 +208,8 @@
       "noteContinue": "Your request (applies to this card only)",
       "placeholderReject": "e.g. split the table by author into another column",
       "placeholderContinue": "e.g. keep two decimal places for amounts",
-      "useKernel": "Use the selected AI Engine",
-      "useKernelNamed": "Use the selected AI Engine ({{name}})",
+      "useKernel": "Use the selected AI engine",
+      "useKernelNamed": "Use the selected AI engine ({{name}})",
       "noteEmpty": "Write your request first",
       "submit": "Reject and Continue"
     }

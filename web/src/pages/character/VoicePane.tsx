@@ -1,7 +1,7 @@
 // 角色页「语音」: 语音记录 plays fixed lines or the user's own in her voice, 声线 sets her voice on the interface in use (设置 ›
 // 服务 › 语音合成) and tunes it; the changes are a draft until 应用 in the foot bar. A voice pack, for the 口型同步接口, is
 // imported from 声线 or from the empty pane of a character the service has no voice for.
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
@@ -287,11 +287,20 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const changed = tuned + diffs(api, savedApi) + diffs(openai, savedOpenai);
   const listen = tuned > 0 && against === 'draft' ? cur : saved;
   // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another saved voice or pack is not.
-  const source = JSON.stringify([
-    provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version), pack.imported, breezeVoice.data?.tuning ?? null,
-    breeze ? (breezeRefs.data?.find((r) => r.current)?.id ?? null) : null, provider === 'breeze_cpp' ? (breezeModels.data?.current ?? null) : null,
-  ]);
-  const clipKey = (t: string) => `${t}\n${source}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
+  // The Breeze reads that name a clip; undefined while one has not arrived yet.
+  const reads = [
+    breezeVoice.data && (breezeVoice.data.tuning ?? null),
+    !breeze ? null : breezeRefs.data && (breezeRefs.data.find((r) => r.current)?.id ?? null),
+    provider !== 'breeze_cpp' ? null : breezeModels.data && (breezeModels.data.current ?? null),
+  ];
+  const sourceOf = (r: typeof reads) => JSON.stringify([provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version), pack.imported, ...r.map((x) => x ?? null)]);
+  const source = sourceOf(reads);
+  const clipKey = (t: string, src = source) => `${t}\n${src}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
+  // A line pressed before a Breeze read arrives is filed under what that read says when its clip comes back.
+  const readsNow = useRef(reads);
+  useLayoutEffect(() => {
+    readsNow.current = reads;
+  });
   // Synthesized clips by text and tuning, in the query cache so the pane opened again within a few minutes still has them; an
   // import or a package change invalidates the voice key and so drops them.
   const clipsKey = ['character', 'voice', character, 'clips'];
@@ -336,7 +345,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         setBusy(null);
         if (!r.ok || r.pcm_base64 == null || r.sample_rate == null) return fail(voiceFailure(r.reason));
         const clip = { pcm: r.pcm_base64, rate: r.sample_rate };
-        qc.setQueryData<Record<string, Clip>>(clipsKey, (c) => Object.fromEntries([...Object.entries(c ?? {}).filter(([x]) => x !== k), [k, clip]].slice(-CLIPS_KEPT)));
+        const got = clipKey(line, sourceOf(reads.map((x, i) => (x === undefined ? readsNow.current[i] : x))));
+        qc.setQueryData<Record<string, Clip>>(clipsKey, (c) => Object.fromEntries([...Object.entries(c ?? {}).filter(([x]) => x !== got), [got, clip]].slice(-CLIPS_KEPT)));
         setLast({ first: r.first_audio_ms, rtf: r.rtf });
         player.play(id, clip.pcm, clip.rate, gain);
       },

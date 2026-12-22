@@ -48,7 +48,7 @@
     "recheck": {
       "label": "Recheck AI Engine",
       "words": "kernel runtime recheck ai engine",
-      "noEngine": "Recheck failed: no AI Engine is selected. Pick one in Settings › AI Engine",
+      "noEngine": "Recheck failed: no AI engine is selected. Pick one in Settings › AI Engine",
       "notSignedIn": "Rechecked: {{name}} is not signed in",
       "notReady": "Rechecked: {{name}} is not ready yet",
       "notReadyWhy": "Rechecked: {{name}} is not ready yet │ {{why}}",
