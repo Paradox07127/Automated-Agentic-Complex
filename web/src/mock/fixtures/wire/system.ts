@@ -114,10 +114,10 @@ const usage = (calls: number, input: number, cacheWrite: number, cacheRead: numb
 });
 
 const BY_CALL = {
-  mouth: usage(61, 412_000, 88_000, 300_000, 40_000, 0.29),
+  desktop_task: usage(61, 412_000, 88_000, 300_000, 40_000, 0.29),
   character_agent: usage(12, 150_000, 30_000, 60_000, 10_000, 0, 12),
-  observe_summary: usage(96, 80_000, 2000, 10_000, 8000, 0.08),
-  decision: usage(45, 38_000, 3000, 5000, 4000, 0.05),
+  observation_summary: usage(96, 80_000, 2000, 10_000, 8000, 0.08),
+  proactive_decide: usage(45, 38_000, 3000, 5000, 4000, 0.05),
 };
 
 const sum = (rows: WireUsage[]): WireUsage =>

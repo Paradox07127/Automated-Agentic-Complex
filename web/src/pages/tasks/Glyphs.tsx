@@ -1,7 +1,7 @@
 // Self-drawn marks of the mission panel: type icons (mission/typeicon), the location pin, the clock and the warning mark.
 
-/** Type icon: the downward triangle plate with a person (role task), code brackets (coding session) or a clock (schedule). */
-export function TypeIcon({ kind }: { kind: 'role' | 'code' | 'sched' }) {
+/** Type icon: the downward triangle plate with a person (role task) or a clock (schedule). */
+export function TypeIcon({ kind }: { kind: 'role' | 'sched' }) {
   return (
     <svg viewBox="0 0 48 48" fill="currentColor" aria-hidden="true">
       <path d="M4 6h40L24 44z" opacity=".9" />
@@ -11,7 +11,6 @@ export function TypeIcon({ kind }: { kind: 'role' | 'code' | 'sched' }) {
           <path d="M17 31a7 7 0 0 1 14 0z" />
         </g>
       )}
-      {kind === 'code' && <path d="M18 14l3 3-5 5 5 5-3 3-8-8zM30 14l8 8-8 8-3-3 5-5-5-5z" fill="var(--ef-canvas)" />}
       {kind === 'sched' && (
         <g fill="var(--ef-canvas)">
           <path fillRule="evenodd" d="M24 10a9 9 0 1 1 0 18 9 9 0 0 1 0-18zm0 3a6 6 0 1 0 0 12 6 6 0 0 0 0-12z" />

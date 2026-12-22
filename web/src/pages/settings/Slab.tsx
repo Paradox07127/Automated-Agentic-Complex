@@ -10,8 +10,8 @@ export interface SlabProps {
   title?: ReactNode;
   desc?: ReactNode;
   right?: ReactNode;
-  /** row: a full-width row plate (default); plate: a readout plate with corner ticks; plain: no fill. */
-  variant?: 'row' | 'plate' | 'plain';
+  /** row: a full-width row plate (default); plate: a readout plate with corner ticks. */
+  variant?: 'row' | 'plate';
   /** Child of the band or row above, drawn indented. */
   indent?: boolean;
   /** Screen-reader name when the title is not a string. */

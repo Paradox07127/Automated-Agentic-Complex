@@ -13,8 +13,6 @@ interface DecisionAction {
   kbd?: string;
   /** 禁用 */
   disabled?: boolean;
-  /** 禁用原因 */
-  disabledReason?: string;
   /** 正在提交 */
   loading?: boolean;
   /** 点击 */
@@ -38,11 +36,9 @@ export interface DecisionBarProps {
   onEscape?: () => void;
   /** 外层（例如获得焦点的卡片）收到回车时要求显示「只能用鼠标点」 */
   hint?: boolean;
-  /** 放在白纸卡上：按钮用 sm 胶囊 */
-  size?: 'sm';
 }
 
-export function DecisionBar({ meta, dangerous, primary, secondary = [], onEscape, hint, size }: DecisionBarProps) {
+export function DecisionBar({ meta, dangerous, primary, secondary = [], onEscape, hint }: DecisionBarProps) {
   const { t } = useTranslation('features');
   // Esc decides from anywhere in the bar; the dangerous approve's mouse-only Btn swallows Enter/Space and says so itself.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -62,18 +58,17 @@ export function DecisionBar({ meta, dangerous, primary, secondary = [], onEscape
       <div className={styles.acts}>
         {secondary.map((a, i) => (
           // Index key: a toggling label must not remount the button and drop focus.
-          <Btn key={i} variant="secondary" size={size} kbd={a.kbd} disabled={a.disabled} disabledReason={a.disabledReason} loading={a.loading} aria-expanded={a.expanded} aria-controls={a.expanded ? a.controls : undefined} onClick={a.onClick}>
+          <Btn key={i} variant="secondary" size="sm" kbd={a.kbd} disabled={a.disabled} loading={a.loading} aria-expanded={a.expanded} aria-controls={a.expanded ? a.controls : undefined} onClick={a.onClick}>
             {a.label}
           </Btn>
         ))}
         <span data-approve="" className={styles.approve}>
           <Btn
             variant={dangerous ? 'danger' : 'primary'}
-            size={size}
+            size="sm"
             kbd={dangerous ? undefined : primary.kbd}
             mouseOnly={dangerous}
             disabled={primary.disabled}
-            disabledReason={primary.disabledReason}
             loading={primary.loading}
             onClick={primary.onClick}
           >

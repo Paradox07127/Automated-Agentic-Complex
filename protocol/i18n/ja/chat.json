@@ -227,7 +227,6 @@
     "mainKernelNotReady": "再チェック：メインのAIエンジンはまだ準備できていません",
     "chatKernelNotReady": "再チェック：会話用のAIエンジンはまだ準備できていません。設定 › AIエンジン › 用途別のAIエンジン で確認してください",
     "kernelNotReady": "再チェック：AIエンジンはまだ準備できていません",
-    "rejected": "v{{version}} を差し戻しました",
     "copiedMessage": "メッセージをコピーしました",
     "copyMessageFailed": "メッセージをコピーできませんでした",
     "voiceFailed": "音声入力を開始できませんでした。原因不明です。診断情報をコピーして報告できます"

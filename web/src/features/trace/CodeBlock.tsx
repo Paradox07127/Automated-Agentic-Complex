@@ -24,29 +24,25 @@ export function useCopy(text: string, onCopy?: (text: string) => void) {
   return { copied, copy };
 }
 
-/** 代码块：行号、换行开关、复制；超过 preview 行先显示前 preview 行，加「全部 N 行」。 */
+/** 代码块：行号、换行开关（默认换行）、复制；超过 20 行先显示前 20 行，加「全部 N 行」。 */
 export interface CodeBlockProps {
   /** 原文 */
   code: string;
-  /** 收起时显示的行数，默认 20 */
-  preview?: number;
-  /** 默认自动换行，默认 true */
-  wrap?: boolean;
   /** 读屏名称，例如文件名 */
   label?: string;
   /** 复制并自己告知结果；不给就写系统剪贴板 */
   onCopy?: (code: string) => void;
 }
 
-export function CodeBlock({ code, preview = 20, wrap: wrapInit = true, label, onCopy }: CodeBlockProps) {
+export function CodeBlock({ code, label, onCopy }: CodeBlockProps) {
   const { t } = useTranslation(['features', 'common']);
   const [all, setAll] = useState(false);
-  const [wrap, setWrap] = useState(wrapInit);
+  const [wrap, setWrap] = useState(true);
   const { copied, copy } = useCopy(code, onCopy);
   const preId = useId();
   const lines = useMemo(() => code.replace(/\n$/, '').split('\n'), [code]);
-  const cut = !all && lines.length > preview;
-  const shown = cut ? lines.slice(0, preview) : lines;
+  const cut = !all && lines.length > 20;
+  const shown = cut ? lines.slice(0, 20) : lines;
 
   return (
     <div data-stub="CodeBlock" data-selectable="" className={styles.root} data-wrap={wrap || undefined} role="group" aria-label={label ?? t('trace.raw')}>
@@ -66,7 +62,7 @@ export function CodeBlock({ code, preview = 20, wrap: wrapInit = true, label, on
           </span>
         ))}
       </pre>
-      {lines.length > preview && <MoreLines total={lines.length} open={all} controls={preId} onToggle={() => setAll((a) => !a)} />}
+      {lines.length > 20 && <MoreLines total={lines.length} open={all} controls={preId} onToggle={() => setAll((a) => !a)} />}
     </div>
   );
 }

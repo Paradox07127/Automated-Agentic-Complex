@@ -1,6 +1,5 @@
 {
   "shared": {
-    "moreActions": "More Actions",
     "unverified": "▲ Not verified",
     "listSep": ", ",
     "clauseSep": "; "
@@ -119,7 +118,6 @@
     }
   },
   "delivery": {
-    "artifacts": "Outputs",
     "check": {
       "artifact_current": "File content changed",
       "nonempty": "File is empty",
@@ -638,7 +636,6 @@
     "searchEmpty": "Nothing found. Try another word",
     "setUp": "Let the Operator set it up",
     "teach": "Show me how",
-    "deployGuide": "Deployment Guide",
     "go": "Open settings",
     "replay": "Replay this page's tour",
     "on": "On",

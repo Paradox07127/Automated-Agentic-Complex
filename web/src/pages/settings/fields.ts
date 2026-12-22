@@ -5,7 +5,7 @@ import { formatTokens } from '../../domain';
 import i18next from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
 import type { WireEffortLevel, WireKernelModel, WireRoute, WireRoutePurpose, WireRuntimePublic, WireRuntimeSettings } from '../../domain/wire';
-import type { ModelProvider, ThinkingLevel, WireBackendConfig, WireCatalogModel, WireModelSettings, WireModelTest } from './wire';
+import type { ThinkingLevel, WireBackendConfig, WireCatalogModel, WireModelSettings, WireModelTest } from './wire';
 
 export type Vals = Record<string, SettingValue>;
 export type Opt = { value: string; label: string; disabled?: boolean };
@@ -257,11 +257,11 @@ function routesBody(v: Vals): Partial<Record<WireRoutePurpose, WireRoute>> {
   return out;
 }
 
-/** The connection rows show the provider picked in `svc` (a draft may name another one than the saved). */
-export function modelVals(w: WireModelSettings, provider: ModelProvider = w.provider): Vals {
-  const cfg = w.backends[provider];
+/** The connection rows show the saved provider in `svc`. */
+export function modelVals(w: WireModelSettings): Vals {
+  const cfg = w.backends[w.provider];
   return {
-    svc: provider,
+    svc: w.provider,
     apiBase: cfg?.base_url ?? '',
     chatModel: cfg?.model ?? '',
     think: cfg?.reasoning_effort ?? '',

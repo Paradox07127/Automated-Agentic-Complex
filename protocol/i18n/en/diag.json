@@ -590,11 +590,7 @@
       "unknown": "Unknown"
     },
     "call": {
-      "mouth": "Replies",
       "character_agent": "Operator",
-      "observe_summary": "Observing",
-      "decision": "Motions",
-      "judge": "Proactive",
       "desktop_task": "Desktop tasks",
       "live_voice": "Live voice",
       "memory_extract": "Memory extraction",
@@ -643,7 +639,6 @@
     "chartToday": "Energy and mood curves, with behavior decisions on the same time axis below (today)",
     "chart24h": "Energy and mood curves, with behavior decisions on the same time axis below (last 24 hours)",
     "noCauses": "No causes of change yet",
-    "reconnecting": "Reconnecting to the background service…",
     "reset": {
       "done": "State reset",
       "failed": "Reset failed: {{why}}",

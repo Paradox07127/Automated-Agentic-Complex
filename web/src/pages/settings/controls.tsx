@@ -1,4 +1,4 @@
-import { Field, NumberField, parseTime, PresetField, Select, Switch, TimeField, timeText, useCompact, type TimePrecision } from '../../ui';
+import { Field, NumberField, parseTime, Select, Switch, TimeField, timeText, useCompact, type TimePrecision } from '../../ui';
 import { GameSeg } from '../../ui/game';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
@@ -142,24 +142,6 @@ export function useControls() {
           precision={precision}
           disabled={lock(id) || dis}
           onChange={(m) => model.set(id, precision === 'hour' ? m / 60 : timeText(m))}
-        />
-      );
-    },
-    /** Common values as capsules and 自定义 for any number in [min, max]. */
-    preset: (id: string, presets: Opt[], o: { min: number; max: number; step?: number; int?: boolean; unit?: string }, dis?: boolean, label = labelOf(id)) => {
-      const x = v(id);
-      return (
-        <PresetField
-          label={label}
-          presets={presets}
-          value={typeof x === 'number' ? x : String(x ?? '')}
-          min={o.min}
-          max={o.max}
-          step={o.step}
-          int={o.int}
-          unit={o.unit}
-          disabled={lock(id) || dis}
-          onChange={(n) => n != null && model.set(id, n)}
         />
       );
     },

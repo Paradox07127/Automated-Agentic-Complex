@@ -6,7 +6,6 @@
     "unmeasured": "N/A",
     "loopTime": "Loop {{time}}",
     "holdTime": "Hold {{time}}",
-    "listSep": ", ",
     "poolFull": "A motion pool can hold at most {{max}} chains",
     "noChain": "This motion chain isn’t in the Operator pack",
     "noClip": "This motion clip isn’t in the Operator pack",

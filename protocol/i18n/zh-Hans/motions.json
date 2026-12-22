@@ -6,7 +6,6 @@
     "unmeasured": "未测",
     "loopTime": "单次循环 {{time}}",
     "holdTime": "保持 {{time}}",
-    "listSep": "、",
     "poolFull": "单个动作池最多包含 {{max}} 条",
     "noChain": "角色包中不存在该动作链",
     "noClip": "角色包中不存在该动作片段",

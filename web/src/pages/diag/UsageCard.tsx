@@ -17,11 +17,10 @@ const CHANNEL: Readonly<Record<string, string>> = {
 };
 const channelName = (k: string): string =>
   CHANNEL[k] ?? (k === 'compatible_api' ? i18next.t('diag:usage.channel.compatible') : k === 'unknown' ? i18next.t('diag:usage.channel.unknown') : k);
-/** usage.record call names: character_agent, desktop_task, live_voice and semantic.py PURPOSES; mouth, observe_summary, decision and judge
- *  only the demo data still uses. */
+/** usage.record call names: character_agent, desktop_task, live_voice and semantic.py PURPOSES. */
 const CALL_LABEL: Readonly<Record<string, string>> = labelTable(
   [
-    'mouth', 'character_agent', 'observe_summary', 'decision', 'judge', 'desktop_task', 'live_voice', 'memory_extract', 'observation_interpret',
+    'character_agent', 'desktop_task', 'live_voice', 'memory_extract', 'observation_interpret',
     'observation_vision', 'observation_brief', 'observation_summary', 'user_vision', 'proactive_decide', 'facing_decide', 'review', 'thought',
     'look', 'repeat', 'worklog_fast', 'worklog_deep', 'model_test',
   ] as const,
@@ -77,7 +76,6 @@ export function UsageCard({ budget, loading, unread }: UsageCardProps) {
   return (
     <section id="diag-usage" className={styles.col} data-nav-target="diag-usage" aria-label={t('usage.title')}>
       <SecHead
-        variant="diag"
         title={t('usage.title')}
         info={t('usage.info')}
         right={t('shared.today')}

@@ -1,7 +1,6 @@
 import { useMemo, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { intlLocale } from '../../i18n';
-import { Menu, type MenuItem } from '../../ui';
 import { Fold } from '../../ui/Fold';
 import { CodeBlock } from './CodeBlock';
 import styles from './RawFold.module.css';
@@ -18,13 +17,11 @@ export interface RawFoldProps {
   rawLabel?: string;
   /** 原文默认展开，默认 false */
   defaultOpen?: boolean;
-  /** 原文的其他操作（在 Finder 中显示等），收进 ⋯ */
-  actions?: MenuItem[];
   /** 复制原文；不给就写系统剪贴板 */
   onCopy?: (raw: string) => void;
 }
 
-export function RawFold({ summary, children, raw, rawLabel: givenLabel, defaultOpen = false, actions, onCopy }: RawFoldProps) {
+export function RawFold({ summary, children, raw, rawLabel: givenLabel, defaultOpen = false, onCopy }: RawFoldProps) {
   const { t } = useTranslation('features');
   const rawLabel = givenLabel ?? t('trace.raw');
   const [lines, chars] = useMemo(() => (raw == null ? [0, 0] : [raw.replace(/\n$/, '').split('\n').length, raw.replace(/\n/g, '').length]), [raw]);
@@ -48,7 +45,6 @@ export function RawFold({ summary, children, raw, rawLabel: givenLabel, defaultO
               <Trans t={t} i18nKey="trace.chars" count={chars} values={{ n: chars.toLocaleString(intlLocale()) }} components={{ num: <span className="num" /> }} />
             </>
           }
-          right={actions && actions.length > 0 ? <Menu label={t('shared.moreActions')} icon="more" items={actions} align="right" /> : undefined}
         >
           <CodeBlock code={raw} label={rawLabel} onCopy={onCopy} />
         </Fold>

@@ -42,7 +42,7 @@ export const SPARSE_TURNS: Array<[number, number, string, TurnRes, number]> = [
 ];
 type TurnRes = 'completed' | 'failed' | 'blocked';
 
-export const SPARSE_BY_CALL: Record<string, WireUsage> = { mouth: use(6, 18_000, 50_000, 5000, 0.04), observe_summary: use(5, 4000, 12_000, 1000, 0.01), decision: use(3, 3000, 3000, 600, 0.01) };
+export const SPARSE_BY_CALL: Record<string, WireUsage> = { desktop_task: use(6, 18_000, 50_000, 5000, 0.04), observation_summary: use(5, 4000, 12_000, 1000, 0.01), proactive_decide: use(3, 3000, 3000, 600, 0.01) };
 export const SPARSE_BY_CHANNEL: Record<string, WireUsage> = { anthropic_api: use(11, 21_000, 64_000, 6000, 0.05), deepseek_api: use(3, 4000, 1000, 600, 0.01) };
 
 /** Hourly stage aggregate (count, p50 ms, failures) the backend does not send yet. */

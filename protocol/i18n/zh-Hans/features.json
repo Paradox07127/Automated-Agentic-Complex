@@ -1,6 +1,5 @@
 {
   "shared": {
-    "moreActions": "更多操作",
     "unverified": "▲ 未验证",
     "listSep": "、",
     "clauseSep": "；"
@@ -119,7 +118,6 @@
     }
   },
   "delivery": {
-    "artifacts": "产物",
     "check": {
       "artifact_current": "文件内容已变化",
       "nonempty": "文件为空",
@@ -634,7 +632,6 @@
     "searchEmpty": "没有找到，换个词试试",
     "setUp": "让{{ta}}帮我配置",
     "teach": "带我用",
-    "deployGuide": "部署指南",
     "go": "去设置",
     "replay": "重看本页导览",
     "on": "已开启",

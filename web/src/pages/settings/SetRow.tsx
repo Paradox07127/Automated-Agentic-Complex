@@ -24,8 +24,6 @@ interface SetRowProps {
   indent?: boolean;
   /** Label and control top-aligned, for a row whose description holds a list. */
   tall?: boolean;
-  /** The controls wrap onto a second line. */
-  wrap?: boolean;
   disabled?: boolean;
   disabledReason?: string;
   children?: ReactNode;
@@ -64,7 +62,7 @@ export function SetRow(p: SetRowProps) {
   );
 }
 
-function Row({ id, title, subtitle, desc, descTone, info, state, control, indent, tall, wrap, disabled, disabledReason, children }: SetRowProps) {
+function Row({ id, title, subtitle, desc, descTone, info, state, control, indent, tall, disabled, disabledReason, children }: SetRowProps) {
   const { model, ro, sel, native, attention } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const off = disabled || ro;
@@ -111,7 +109,6 @@ function Row({ id, title, subtitle, desc, descTone, info, state, control, indent
       control={control}
       indent={indent}
       tall={tall}
-      wrap={wrap}
       disabled={off}
       disabledReason={ro ? undefined : disabledReason}
       selected={sel === id}

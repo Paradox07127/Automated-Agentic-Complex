@@ -19,8 +19,8 @@ export interface SecHeadProps {
   right?: ReactNode;
   /** 右端的微型英文（装饰，读屏跳过） */
   micro?: string;
-  /** 诊断页分组头，默认 band；diag 外观相同。panel：角色面板里的小节头（.cr-hd），30 高、竖条左 2、标题左 14，计数 12 px 不带括号，没有尾部刻线 */
-  variant?: 'band' | 'diag' | 'panel';
+  /** 诊断页分组头，默认 band。panel：角色面板里的小节头（.cr-hd），30 高、竖条左 2、标题左 14，计数 12 px 不带括号，没有尾部刻线 */
+  variant?: 'band' | 'panel';
   /** 标题右侧的通栏细线，默认 true；Fold 的 rule 传到这里 */
   rule?: boolean;
   /** Fold 的 head 变体填它：标题成了开合键 */
@@ -69,7 +69,7 @@ export function SecHead({ title, no, count, info, hue = 'white', right, micro, v
             {counter}
             {fold.summary != null && (
               // The summary may hold markup (a time in .num); its tooltip is its text.
-              <span ref={(el) => void (el && (el.title = el.textContent ?? ''))} className={styles.summary}>
+              <span ref={(el) => void (el && (el.title = el.textContent))} className={styles.summary}>
                 {fold.summary}
               </span>
             )}

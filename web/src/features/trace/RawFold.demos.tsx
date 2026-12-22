@@ -22,7 +22,6 @@ export const RawFoldDemos: Array<{ name: string; props: RawFoldProps }> = [
       summary: [`最近 ${LOG_LINES.length} 行：错误 1，警告 1`, '错误：agentd.observe 14:24:03.901'],
       raw: LOG_TEXT,
       rawLabel: '运行日志',
-      actions: [{ kind: 'item', label: '在 Finder 中显示' }],
     },
   },
   { name: 'open', props: { summary: ['3 个阶段，最慢 模型调用 1.1 s'], raw: LOG_TEXT, rawLabel: '运行输出', defaultOpen: true } },

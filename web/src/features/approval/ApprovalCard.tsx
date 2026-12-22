@@ -300,7 +300,6 @@ export function ApprovalCard({ approval: given, view, position, sessionReason, o
         {receipt}
         {live && (
           <DecisionBar
-            size="sm"
             dangerous={danger}
             meta={<TimeLeft secondsLeft={left} />}
             primary={{ label: approve.name, tail: approve.tail, kbd: '⏎', loading: busy, onClick: allow }}

@@ -573,11 +573,7 @@
       "unknown": "不明"
     },
     "call": {
-      "mouth": "会話の返答",
       "character_agent": "オペレーター",
-      "observe_summary": "観察要約",
-      "decision": "動作判断",
-      "judge": "自発判断",
       "desktop_task": "デスクトップタスク",
       "live_voice": "リアルタイム音声",
       "memory_extract": "記憶の抽出",
@@ -625,7 +621,6 @@
     "chartToday": "元気と気分の曲線、下は同じ時間軸の行動判断（今日）",
     "chart24h": "元気と気分の曲線、下は同じ時間軸の行動判断（直近24時間）",
     "noCauses": "変化の理由はまだありません",
-    "reconnecting": "バックグラウンドサービスに再接続中…",
     "reset": {
       "done": "状態をリセットしました",
       "failed": "リセット失敗：{{why}}",

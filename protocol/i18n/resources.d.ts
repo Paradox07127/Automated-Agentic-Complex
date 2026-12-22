@@ -2044,7 +2044,6 @@ export interface Resources {
       "mainKernelNotReady": "重新检测：主 AI 引擎仍未就绪",
       "chatKernelNotReady": "重新检测：对话用的 AI 引擎仍未就绪，请到 设置 › AI 引擎 › 按用途分配 AI 引擎 检查对话的 AI 引擎",
       "kernelNotReady": "重新检测：AI 引擎仍未就绪",
-      "rejected": "已驳回 v{{version}}",
       "copiedMessage": "已复制消息",
       "copyMessageFailed": "未能复制消息",
       "voiceFailed": "未能启动语音输入，原因未知。可复制诊断信息反馈"
@@ -2139,7 +2138,6 @@ export interface Resources {
       "resetToDefault": "恢复默认",
       "goToSettings": "前往设置",
       "turnOnInSettings": "前往开启",
-      "allow": "允许",
       "deny": "拒绝",
       "approve": "批准",
       "reject": "驳回",
@@ -2762,11 +2760,7 @@ export interface Resources {
         "unknown": "未知渠道"
       },
       "call": {
-        "mouth": "对话回复",
         "character_agent": "角色运行",
-        "observe_summary": "观察摘要",
-        "decision": "动作决策",
-        "judge": "主动判断",
         "desktop_task": "桌面任务",
         "live_voice": "实时语音",
         "memory_extract": "记忆提炼",
@@ -2814,7 +2808,6 @@ export interface Resources {
       "chartToday": "精力和心情曲线，下方为同一时间轴上的行为决策（今天）",
       "chart24h": "精力和心情曲线，下方为同一时间轴上的行为决策（近 24 小时）",
       "noCauses": "尚无变化原因",
-      "reconnecting": "正在重新连接后台服务…",
       "reset": {
         "done": "已重置状态",
         "failed": "重置失败：{{why}}",
@@ -3649,7 +3642,6 @@ export interface Resources {
   };
   "features": {
     "shared": {
-      "moreActions": "更多操作",
       "unverified": "▲ 未验证",
       "listSep": "、",
       "clauseSep": "；"
@@ -3768,7 +3760,6 @@ export interface Resources {
       }
     },
     "delivery": {
-      "artifacts": "产物",
       "check": {
         "artifact_current": "文件内容已变化",
         "nonempty": "文件为空",
@@ -4283,7 +4274,6 @@ export interface Resources {
       "searchEmpty": "没有找到，换个词试试",
       "setUp": "让{{ta}}帮我配置",
       "teach": "带我用",
-      "deployGuide": "部署指南",
       "go": "去设置",
       "replay": "重看本页导览",
       "on": "已开启",
@@ -5268,7 +5258,6 @@ export interface Resources {
       "unmeasured": "未测",
       "loopTime": "单次循环 {{time}}",
       "holdTime": "保持 {{time}}",
-      "listSep": "、",
       "poolFull": "单个动作池最多包含 {{max}} 条",
       "noChain": "角色包中不存在该动作链",
       "noClip": "角色包中不存在该动作片段",

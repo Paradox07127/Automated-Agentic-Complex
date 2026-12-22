@@ -24,7 +24,7 @@ const PI_TOOL_MISSING = ['bash_not_found', 'powershell_not_found', 'rg_not_found
 const toolMissing = (why: string): why is (typeof PI_TOOL_MISSING)[number] => (PI_TOOL_MISSING as readonly string[]).includes(why);
 
 /** 工作区: where her files go; a picked folder is a draft. `off`: why the row is unavailable. */
-export function WorkspaceRow({ indent, off }: { indent?: boolean; off?: string }) {
+export function WorkspaceRow({ off }: { off?: string }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, caps } = useSettings();
   const bridge = getBridge();
@@ -44,7 +44,6 @@ export function WorkspaceRow({ indent, off }: { indent?: boolean; off?: string }
       id="workspace"
       title={labelOf('workspace')}
       desc={off ?? t('kernelPi.workspaceDesc')}
-      indent={indent}
       disabled={off != null}
       disabledReason={off}
       control={

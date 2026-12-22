@@ -124,17 +124,6 @@
   margin-left: var(--sub-indent, var(--ef-sp-24));
 }
 
-.slab[data-variant='plain'] {
-  padding: 0;
-  background: none;
-  box-shadow: none;
-}
-
-.slab[data-variant='plain']::before,
-.slab[data-variant='plain']::after {
-  content: none;
-}
-
 /* Readout plate (outbound, kernel, version): the stripes at the right end and two corner ticks. */
 .slab[data-variant='plate'] {
   margin: 8px 0 6px;

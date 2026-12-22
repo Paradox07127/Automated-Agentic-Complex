@@ -1,6 +1,5 @@
 {
   "shared": {
-    "moreActions": "その他の操作",
     "unverified": "▲ 未検証",
     "listSep": "、",
     "clauseSep": "；"
@@ -119,7 +118,6 @@
     }
   },
   "delivery": {
-    "artifacts": "成果物",
     "check": {
       "artifact_current": "ファイルの内容が変わりました",
       "nonempty": "ファイルが空です",
@@ -634,7 +632,6 @@
     "searchEmpty": "見つかりません。別の言葉で試してください",
     "setUp": "オペレーターに設定してもらう",
     "teach": "使い方を教えて",
-    "deployGuide": "デプロイガイド",
     "go": "設定を開く",
     "replay": "このページのガイドをもう一度見る",
     "on": "オン",

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Btn, Kbd, useCompact } from '../../ui';
+import { Kbd, useCompact } from '../../ui';
 import styles from './kit.module.css';
 
 // The settings panel's own readouts, drawn after the game's DisabledBtn and KeySetting; fields, states, chips, keys, switches, segments and buttons are the shared ones.
@@ -15,18 +15,13 @@ export function Masked({ children }: { children: ReactNode }) {
 }
 
 /** DisabledBtn: the whole control swapped for a plate with a ban sign and the reason. */
-export function Dis({ children, link }: { children: ReactNode; link?: { label: string; onClick: () => void } }) {
+export function Dis({ children }: { children: ReactNode }) {
   return (
     <span className={styles.dis} role="note">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path fillRule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zM6.6 8.7a6.5 6.5 0 0 0 8.7 8.7zM8.7 6.6l8.7 8.7a6.5 6.5 0 0 0-8.7-8.7z" fill="currentColor" />
       </svg>
       <span>{children}</span>
-      {link && (
-        <Btn variant="link" onClick={link.onClick}>
-          {link.label}
-        </Btn>
-      )}
     </span>
   );
 }
