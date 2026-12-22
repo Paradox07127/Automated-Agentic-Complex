@@ -2,7 +2,11 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import plistlib
+import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,6 +20,36 @@ import notarize
 import publish_github
 import release
 from release import release_guard,source_state,sources_moved
+
+
+def ds_store_records(data):
+    """(levels, record count, {(file name, code): value}) of a .DS_Store whose B-tree is one leaf."""
+    info,=struct.unpack_from('>I',data,8)
+    count,=struct.unpack_from('>I',data,4+info)
+    blocks=struct.unpack_from(f'>{count}I',data,4+info+8)
+    def block(i):return 4+(blocks[i]&~31)
+    at=4+info+8+4*((count+255)//256*256)
+    assert struct.unpack_from('>IB4s',data,at)==(1,4,b'DSDB')
+    node,levels,total,_,_=struct.unpack_from('>5I',data,block(struct.unpack_from('>I',data,at+9)[0]))
+    at=block(node);_,count=struct.unpack_from('>II',data,at);at+=8;records={}
+    for _ in range(count):
+        length,=struct.unpack_from('>I',data,at);name=data[at+4:at+4+2*length].decode('utf-16-be');at+=4+2*length
+        code,kind=data[at:at+4].decode(),data[at+4:at+8];at+=8
+        if kind==b'blob':size,=struct.unpack_from('>I',data,at);value=data[at+4:at+4+size];at+=4+size
+        elif kind==b'long':value,=struct.unpack_from('>I',data,at);at+=4
+        else:assert kind==b'type';value=data[at:at+4];at+=4
+        records[(name,code)]=value
+    return levels,total,records
+
+
+def alias_fields(record):
+    """(volume name, target file id, {tag: data}) of a version 2 alias record."""
+    assert struct.unpack_from('>HH',record,4)==(len(record),2)
+    cnid,=struct.unpack_from('>I',record,114);tags={};at=150
+    while True:
+        tag,size=struct.unpack_from('>hH',record,at);at+=4
+        if tag==-1:return record[11:11+record[10]].decode(),cnid,tags
+        tags[tag]=record[at:at+size];at+=size+size%2
 
 
 class CanonicalReleaseTests(unittest.TestCase):
@@ -55,6 +89,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             path=root/name;path.parent.mkdir(parents=True,exist_ok=True);path.touch()
         path=root/'app/packaging/release.json';path.parent.mkdir(parents=True);path.write_text(json.dumps(profile), encoding='utf-8')
         (root/'app/packaging/entitlements').mkdir();(root/'app/packaging/entitlements/main.plist').write_text('main entitlements', encoding='utf-8')
+        path=root/release.DMG_BACKGROUND;path.parent.mkdir(parents=True);shutil.copyfile(release.ROOT/release.DMG_BACKGROUND,path)
         self.git(root,'add','.');self.git(root,'commit','-m','release fixture')
         art=root/'.local/art';(art/'brand').mkdir(parents=True);(art/'art-manifest.json').write_text('{}', encoding='utf-8');(art/'brand/AppIcon.icns').write_text('icon', encoding='utf-8')
     def receipt(self,root,profile='commit',**fields):
@@ -148,6 +183,7 @@ class CanonicalReleaseTests(unittest.TestCase):
             self.assertEqual(len(seen),1);self.assertNotEqual(seen[0][0],root/'library');self.assertEqual(seen[0][1],[])
     def packaging(self,output,smoke_result):
         """Stub of the packaging subprocesses; the artifact smoke run must name the app and the gated fingerprint."""
+        images={}
         def run(argv,**k):
             if argv[0]=='bash':return subprocess.CompletedProcess(argv,0)
             if 'package_app.py' in argv[2]:
@@ -163,7 +199,10 @@ class CanonicalReleaseTests(unittest.TestCase):
                 releases=Path(argv[argv.index('--outputDir')+1]);releases.mkdir()
                 (releases/f"AgenticComplex-{argv[argv.index('--channel')+1]}-Portable.zip").write_bytes(b'portable')
             if argv[:3]==['ditto','-x','-k']:(Path(argv[4])/'Agentic Complex.app/Contents/MacOS').mkdir(parents=True)
-            if argv[:2]==['hdiutil','create']:Path(argv[-1]).write_bytes(b'dmg')
+            # The read-write image mounts as its source folder; convert writes the final image.
+            if argv[:2]==['hdiutil','create']:images[argv[-1]]=argv[argv.index('-srcfolder')+1];Path(argv[-1]).write_bytes(b'rw')
+            if argv[:2]==['hdiutil','attach']:shutil.copytree(images[argv[2]],argv[argv.index('-mountpoint')+1],symlinks=True)
+            if argv[:2]==['hdiutil','convert']:Path(argv[argv.index('-o')+1]).write_bytes(b'dmg')
             if 'artifact_smoke.py' in argv[2]:
                 self.assertEqual(argv[3:8],['--app',str(output/'Agentic Complex.app'),'--fingerprint','F'*64,'--output'])
                 Path(argv[8]).write_text(json.dumps(dict(result=smoke_result,error=None if smoke_result=='PASS' else 'no HOSTLINK hello character= within 180 s')), encoding='utf-8')
@@ -227,11 +266,15 @@ class CanonicalReleaseTests(unittest.TestCase):
             portable=output/'releases/AgenticComplex-osx-arm64-stable-Portable.zip'
             unzip=self.step(argvs,lambda argv:argv[:4]==['ditto','-x','-k',str(portable)])
             image=self.step(argvs,lambda argv:argv[:2]==['hdiutil','create'])
+            attach=self.step(argvs,lambda argv:argv[:2]==['hdiutil','attach'])
+            detach=self.step(argvs,lambda argv:argv[:2]==['hdiutil','detach'])
+            convert=self.step(argvs,lambda argv:argv[:2]==['hdiutil','convert'])
             signed=self.step(argvs,lambda argv:argv[0]=='codesign')
             notarized=self.step(argvs,lambda argv:argv[0]=='notarize')
             inventory=self.step(argvs,lambda argv:any('inventory_app.py' in part for part in argv))
             smoke=self.step(argvs,lambda argv:any('artifact_smoke.py' in part for part in argv))
-            self.assertEqual([sign,prepare,download,pack,unzip,image,signed,notarized,inventory,smoke],sorted([sign,prepare,download,pack,unzip,image,signed,notarized,inventory,smoke]))
+            order=[sign,prepare,download,pack,unzip,image,attach,detach,convert,signed,notarized,inventory,smoke]
+            self.assertEqual(order,sorted(order))
             argv,kwargs=commands[pack]
             options={argv[i]:argv[i+1] for i in range(2,len(argv)-1) if argv[i].startswith('--') and not argv[i+1].startswith('--')}
             self.assertEqual((options['--packDir'],options['--signAppIdentity'],options['--notaryProfile']),(str(app),identity,'ac-notary'))
@@ -242,13 +285,48 @@ class CanonicalReleaseTests(unittest.TestCase):
             package=self.step(argvs,lambda argv:len(argv)>2 and 'package_app.py' in argv[2])
             self.assertEqual([commands[i][1]['env']['AAC_SIGN_IDENTITY'] for i in (package,sign)],[identity,identity])
             folder=argvs[unzip][4]
-            self.assertEqual((argvs[image][argvs[image].index('-srcfolder')+1],argvs[image][-1]),(folder,str(dmg)))
+            # The window is laid out on a read-write image, which then becomes the compressed DMG that is signed.
+            rw=argvs[image][-1]
+            self.assertEqual((argvs[image][argvs[image].index('-srcfolder')+1],argvs[image][argvs[image].index('-format')+1]),(folder,'UDRW'))
+            self.assertEqual((argvs[attach][2],argvs[convert][2:]),(rw,[rw,'-format','UDZO','-o',str(dmg)]))
             self.assertEqual((argvs[signed][argvs[signed].index('--sign')+1],argvs[signed][-1]),(identity,str(dmg)))
             self.assertEqual(argvs[notarized],['notarize',str(dmg),'ac-notary'])
             # The app beside the receipts is the one vpk packed, unpacked from its Portable.zip.
             self.assertTrue((app/'Contents/MacOS').is_dir());self.assertFalse(Path(folder).exists())
             self.assertFalse([argv for argv in argvs if argv[0]=='bash' and str(app) not in argv and 'sign_bundle.sh' in ' '.join(argv)])
             self.assertEqual((receipt['dmg'],receipt['velopack']),('Agentic Complex.dmg',dict(pack_id='AgenticComplex',version='0.3.0-1',channel='osx-arm64-stable')))
+    def test_the_dmg_window_shows_the_app_left_and_applications_right_over_the_arrow_without_a_toolbar(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp=Path(tmp);folder=tmp/'stage';contents=folder/'Agentic Complex.app/Contents'
+            (contents/'MacOS').mkdir(parents=True);(contents/'MacOS/Agentic Complex').touch()
+            (contents/'Info.plist').write_bytes(plistlib.dumps(dict(CFBundleExecutable='Agentic Complex',CFBundlePackageType='APPL')))
+            dmg=tmp/'Agentic Complex.dmg';picture=release.ROOT/release.DMG_BACKGROUND
+            release.make_dmg(folder,'Agentic Complex.app',dmg,picture)
+            info=plistlib.loads(subprocess.run(['hdiutil','imageinfo','-plist',str(dmg)],check=True,capture_output=True).stdout)
+            self.assertEqual(info['Format'],'UDZO')
+            mount=tmp/'mnt'
+            subprocess.run(['hdiutil','attach','-nobrowse','-readonly','-noautoopen','-mountpoint',str(mount),str(dmg)],check=True,capture_output=True)
+            try:
+                self.assertTrue((mount/'Agentic Complex.app/Contents/Info.plist').is_file())
+                self.assertEqual(os.readlink(mount/'Applications'),'/Applications')
+                shown=mount/'.background'/picture.name
+                self.assertEqual(shown.read_bytes(),picture.read_bytes())
+                levels,total,records=ds_store_records((mount/'.DS_Store').read_bytes())
+                self.assertEqual((levels,total,len(records)),(0,6,6))
+                # Icon centres: the app on the left, the Applications link on the right, both on the arrow's line.
+                self.assertEqual(records[('Agentic Complex.app','Iloc')],struct.pack('>II',160,180)+b'\xff'*6+b'\0\0')
+                self.assertEqual(records[('Applications','Iloc')],struct.pack('>II',480,180)+b'\xff'*6+b'\0\0')
+                window=plistlib.loads(records[('.','bwsp')])
+                self.assertEqual(window['WindowBounds'],'{{200, 120}, {640, 400}}')
+                self.assertEqual([k for k in ('ShowToolbar','ShowSidebar','ContainerShowSidebar','ShowStatusBar','ShowPathbar','ShowTabView') if window[k]],[])
+                view=plistlib.loads(records[('.','icvp')])
+                self.assertEqual((view['backgroundType'],view['iconSize'],view['arrangeBy']),(2,128.0,'none'))
+                self.assertEqual((records[('.','vstl')],records[('.','vSrn')]),(b'icnv',1))
+                # The background is an alias to the picture on this image, as mounted from /Volumes.
+                volume,cnid,tags=alias_fields(view['backgroundImageAlias'])
+                self.assertEqual((volume,cnid),('Agentic Complex',shown.stat().st_ino))
+                self.assertEqual((tags[18],tags[19]),(b'/.background/'+picture.name.encode(),b'/Volumes/Agentic Complex'))
+            finally:subprocess.run(['hdiutil','detach',str(mount)],check=True,capture_output=True)
     def test_a_beta_release_packs_on_the_beta_channel(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)

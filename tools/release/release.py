@@ -5,7 +5,9 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import plistlib
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -165,6 +167,70 @@ def vpk_pack(vpk,env,app,releases,pack_id,version,identity,notary,channel,root=R
     return Path(releases)/f'{pack_id}-osx-arm64-{channel}-Portable.zip'
 
 
+# The DMG window (points) and its icon centres: the app left, the Applications link right, the background's arrow between.
+DMG_WINDOW=(640,400);DMG_APP_AT=(160,180);DMG_LINK_AT=(480,180)
+DMG_BACKGROUND=Path('app/packaging/dmg/background.tiff')
+
+
+def dmg_alias(volume,name,target):
+    """A version 2 alias record of target, a file on the HFS+ volume name mounted at volume, as Finder reads in a view's background."""
+    rel=target.relative_to(volume);made=lambda path:int(path.stat().st_birthtime)+2082844800  # HFS dates count from 1904
+    def utf16(s):u=s.encode('utf-16-be');return struct.pack('>H',len(u)//2)+u
+    extras=[(0,target.parent.name.encode()),(1,struct.pack('>I',target.parent.stat().st_ino)),(2,':'.join([name,*rel.parts]).encode()),
+        (14,utf16(target.name)),(15,utf16(name)),(18,('/'+rel.as_posix()).encode()),(19,('/Volumes/'+name).encode())]
+    record=struct.pack('>4sHHh28pI2shI64pII4s4shhI2s10s',b'',0,2,0,name.encode(),made(volume),b'H+',0,target.parent.stat().st_ino,
+        target.name.encode(),target.stat().st_ino,made(target),b'',b'',-1,-1,0,b'',b'')
+    record+=b''.join(struct.pack('>hH',tag,len(data))+data+b'\0'*(len(data)%2) for tag,data in extras)+struct.pack('>hH',-1,0)
+    return record[:4]+struct.pack('>H',len(record))+record[6:]
+
+
+def dmg_ds_store(volume,name,app,picture):
+    """The .DS_Store of the DMG window: one B-tree leaf in a buddy-allocated file, with the window, view and icon records."""
+    w,h=DMG_WINDOW
+    window=dict(WindowBounds=f'{{{{200, 120}}, {{{w}, {h}}}}}',ShowToolbar=False,ShowSidebar=False,ContainerShowSidebar=False,
+        ShowStatusBar=False,ShowPathbar=False,ShowTabView=False,PreviewPaneVisibility=False,SidebarWidth=0)
+    view=dict(viewOptionsVersion=1,backgroundType=2,backgroundImageAlias=dmg_alias(volume,name,picture),backgroundColorRed=1.0,
+        backgroundColorGreen=1.0,backgroundColorBlue=1.0,arrangeBy='none',gridOffsetX=0.0,gridOffsetY=0.0,gridSpacing=100.0,
+        iconSize=128.0,textSize=13.0,labelOnBottom=True,showIconPreview=True,showItemInfo=False,scrollPositionX=0.0,scrollPositionY=0.0)
+    def blob(data):return b'blob'+struct.pack('>I',len(data))+data
+    def at(x,y):return blob(struct.pack('>II',x,y)+b'\xff'*6+b'\0\0')
+    records=sorted([('.','bwsp',blob(plistlib.dumps(window,fmt=plistlib.FMT_BINARY))),('.','icvp',blob(plistlib.dumps(view,fmt=plistlib.FMT_BINARY))),
+        ('.','vSrn',b'long'+struct.pack('>I',1)),('.','vstl',b'typeicnv'),(app,'Iloc',at(*DMG_APP_AT)),('Applications','Iloc',at(*DMG_LINK_AT))],
+        key=lambda r:(r[0].lower(),r[1]))
+    def utf16(s):u=s.encode('utf-16-be');return struct.pack('>I',len(u)//2)+u
+    node=struct.pack('>II',0,len(records))+b''.join(utf16(n)+code.encode()+data for n,code,data in records)
+    # Addresses are offsets past the 4-byte file prefix; each block is aligned to its power-of-two size.
+    HEADER,DSDB,INFO,NODE=0,32,2048,4096
+    if len(node)>4096:raise ValueError('DMG window records exceed one .DS_Store node')
+    used={HEADER:32,DSDB:32,INFO:2048,NODE:4096};free=[[] for _ in range(32)]
+    def split(start,size):
+        if not any(start<=a<start+size for a in used):free[size.bit_length()-1].append(start)
+        elif used.get(start)!=size:split(start,size//2);split(start+size//2,size//2)
+    split(0,1<<31)
+    addresses=[INFO|11,DSDB|5,NODE|12]
+    info=struct.pack('>II256I',len(addresses),0,*addresses,*[0]*(256-len(addresses)))+struct.pack('>IB4sI',1,4,b'DSDB',1)
+    info+=b''.join(struct.pack(f'>I{len(f)}I',len(f),*f) for f in free)
+    out=bytearray(4+NODE+4096)
+    for start,data in ((-4,struct.pack('>I4sIII16s',1,b'Bud1',INFO,2048,INFO,b'')),(INFO,info),(DSDB,struct.pack('>5I',2,0,len(records),1,4096)),(NODE,node)):
+        out[4+start:4+start+len(data)]=data
+    return bytes(out)
+
+
+def make_dmg(folder,app,dmg,background):
+    """Image folder, holding app, as the compressed dmg whose window shows app left and the Applications link right over background."""
+    folder=Path(folder);name=Path(app).stem
+    os.symlink('/Applications',folder/'Applications')
+    (folder/'.background').mkdir();shutil.copyfile(background,folder/'.background'/background.name)
+    with tempfile.TemporaryDirectory(prefix='.dmg-rw-',dir=dmg.parent) as work:
+        # The window layout is written on a read-write image, whose file ids the background alias names, then compressed.
+        rw=str(Path(work)/'rw.dmg');mount=Path(work)/'mount'
+        subprocess.run(['hdiutil','create','-volname',name,'-srcfolder',str(folder),'-fs','HFS+','-format','UDRW',rw],check=True)
+        subprocess.run(['hdiutil','attach',rw,'-nobrowse','-noautoopen','-mountpoint',str(mount)],check=True)
+        try:(mount/'.DS_Store').write_bytes(dmg_ds_store(mount,name,app,mount/'.background'/background.name))
+        finally:subprocess.run(['hdiutil','detach',str(mount)],check=True)
+        subprocess.run(['hdiutil','convert',rw,'-format','UDZO','-o',str(dmg)],check=True)
+
+
 def build(args,root=ROOT):
     from harness_runtime import lock_hashes, prepare, validate_runtime
     profile_path=default_profile(root)
@@ -266,8 +332,7 @@ def build(args,root=ROOT):
         # vpk signs only for a Developer ID; any other identity signs the unpacked app as before, without hardened runtime.
         if not developer_id(identity):subprocess.run([*sign_bundle,str(Path(folder)/app.name)],check=True,env=signing)
         # The window a user drags the app from also shows where it goes.
-        os.symlink('/Applications',Path(folder)/'Applications')
-        subprocess.run(['hdiutil','create','-volname',app.stem,'-srcfolder',folder,'-format','UDZO',str(dmg)],check=True)
+        make_dmg(folder,app.name,dmg,root/DMG_BACKGROUND)
         os.replace(Path(folder)/app.name,app)
     if developer_id(identity):subprocess.run(['codesign','--force','--timestamp','--sign',identity,str(dmg)],check=True)
     # Only a Developer ID signature can be notarized; the DMG's ticket is stapled before the inventory and the smoke.
