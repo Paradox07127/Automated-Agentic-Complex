@@ -35,7 +35,7 @@ export default defineConfig(({ mode }) => ({
       configureVitest: ({ defineCacheKeyGenerator }) =>
         defineCacheKeyGenerator(({ id }) => {
           if (id.endsWith('/src/mock/index.ts')) return readdirSync(new URL('./src/mock', import.meta.url)).join();
-          if (id.endsWith('/src/features/help/manual.ts') || id.endsWith('/src/features/codex/data.ts') || id.endsWith('/src/features/codex/images.ts')) {
+          if (id.endsWith('/src/features/codex/data.ts') || id.endsWith('/src/features/codex/images.ts')) {
             return readdirSync(new URL('../docs', import.meta.url), { recursive: true, encoding: 'utf8' }).sort().join();
           }
           return undefined;

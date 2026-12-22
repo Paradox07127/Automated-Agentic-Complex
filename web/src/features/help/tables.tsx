@@ -2,6 +2,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
+import { shellPlatform } from '../../bridge/platformText';
 import i18next from '../../i18n';
 import { costText } from '../../pages/features/entries';
 import { labelOf } from '../../pages/settings/registry';
@@ -9,7 +10,10 @@ import { pluginKey, usePlugins } from '../../shell/plugins';
 import { SHOWCASE_ITEMS } from '../codex/data';
 import md from '../codex/MarkdownView.module.css';
 
-const GLOBAL_KEYS = ['hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_sel', 'hk_wheel', 'hk_hide', 'hk_pass'];
+/** The permissions the Windows helper reads; the others it reports as not applicable. */
+const WINDOWS_PERMS: ReadonlySet<string> = new Set(['microphone', 'notifications']);
+
+const GLOBAL_KEYS =['hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_sel', 'hk_wheel', 'hk_hide', 'hk_pass'];
 
 const WINDOW_KEYS = [
   ['hk_cmdk', 'common:nav.quickSearch'],
@@ -67,6 +71,7 @@ export function PermissionTable({ onEntry }: { onEntry: (id: string) => void }) 
   const { t } = useTranslation(['features', 'settings', 'common']);
   const plugins = usePlugins();
   const docs = new Map(SHOWCASE_ITEMS.map((s) => [s.id, s.docId]));
+  const asked = (kinds: readonly string[]) => (shellPlatform() === 'windows' ? kinds.filter((k) => WINDOWS_PERMS.has(k)) : kinds);
   return (
     <div className={md.body}>
       <Table
@@ -79,7 +84,7 @@ export function PermissionTable({ onEntry }: { onEntry: (id: string) => void }) 
               {labelOf(pluginKey(p.id))}
             </button>,
             t(plugins[p.id] ? 'help.on' : 'help.off'),
-            [...p.permissions.map((k) => labelOf(k)), ...p.asks_permissions.map((k) => t('help.perms.optional', { name: labelOf(k) }))].join(t('settings:listSep')) || t('help.perms.none'),
+            [...asked(p.permissions).map((k) => labelOf(k)), ...asked(p.asks_permissions).map((k) => t('help.perms.optional', { name: labelOf(k) }))].join(t('settings:listSep')) || t('help.perms.none'),
             p.cost === 'none' ? t('settings:featureBoard.costNone') : costText(p.cost, null),
           ],
         }))}

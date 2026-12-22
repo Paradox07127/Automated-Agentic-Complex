@@ -126,6 +126,24 @@ describe('公告 window', () => {
     expect(within(tab(/公告/)).queryByRole('img')).toBeNull();
   });
 
+  it('公告 says when the notices could not be brought up to date, why, and when it tries again', async () => {
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) =>
+      path === '/codex/sync' ? Promise.resolve({ status: 200, body: { ok: false, offline: true, reason: 'URLError' } as never }) : real(method, path, body),
+    );
+    show();
+    expect(await within(dialog()).findByText('没能更新公告：连不上文档网站。这里是上次保存的公告，联网后重新打开公告窗会再试')).toBeTruthy();
+  });
+
+  it('the permission table on Windows names no screen recording or accessibility, which the system there does not ask for', () => {
+    window.agenticComplex = { ...window.agenticComplex!, platform: 'windows' };
+    show({ entryId: 'permissions' });
+    const table = within(dialog()).getByRole('table', { name: '系统权限' });
+    expect(table.textContent).toContain('麦克风');
+    expect(table.textContent).not.toContain('屏幕录制');
+    expect(table.textContent).not.toContain('辅助功能');
+  });
+
   it('the text after <!-- web --> is not in an entry, which says there is more', () => {
     const voice = codexEntry('voice')!;
     expect(voice.more).toBe(true);

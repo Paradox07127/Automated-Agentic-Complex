@@ -1,7 +1,7 @@
 import { afterEach, expect, it } from 'vitest';
 import ids from '../../../protocol/ids.json' with { type: 'json' };
 import { createFakeBridge } from '../../src/bridge/fake';
-import { MANUAL, manualEntry } from '../../src/features/help/manual';
+import { BUILTIN_ENTRIES, codexEntry } from '../../src/features/codex/data';
 import { appTarget, leads, webUrlOf } from '../../src/features/codex/links';
 import { TOURS } from '../../src/guide/tours';
 import i18n from '../../src/i18n';
@@ -19,11 +19,11 @@ afterEach(async () => {
 it('the bundled help entries lead to existing pages, settings, tours and related articles', () => {
   const pages = new Set(pageRoutes.map((page) => page.id));
   const tours = new Set(TOURS.filter((t) => t.kind === 'strong').map((t) => t.id));
-  expect(MANUAL.length).toBeGreaterThan(0);
-  for (const entry of MANUAL) {
+  expect(BUILTIN_ENTRIES.length).toBeGreaterThan(0);
+  for (const entry of BUILTIN_ENTRIES) {
     const { id, target, tour, related } = entry;
-    expect(manualEntry(id), id).toBe(entry);
-    for (const article of related) expect(manualEntry(article), id).toBeDefined();
+    expect(codexEntry(id), id).toBe(entry);
+    for (const article of related) expect(codexEntry(article), id).toBeDefined();
     if (tour) expect(tours.has(tour), id).toBe(true);
     if (!target) continue;
     expect(pages.has(target.page), id).toBe(true);

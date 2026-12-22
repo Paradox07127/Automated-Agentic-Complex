@@ -8,7 +8,7 @@ import { gameClips } from '../../design/gameClips.generated';
 import { fillKeys } from '../../guide/engine';
 import { useSavedSettings } from '../../shell/hotkeys';
 import { navigate } from '../../shell/nav';
-import { isTyping, OverlayPortal, pickTracks, SearchField, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
+import { Empty, isTyping, OverlayPortal, pickTracks, SearchField, useExitFade, useGameClip, useOverlayFocus } from '../../ui';
 import { CloseKey, Diamond } from '../../ui/game';
 import type { Codex } from '../codex/data';
 import type { CodexOpenDetail, CodexTab } from '../codex/types';
@@ -61,28 +61,33 @@ export function HelpPanel({ page, startOpen = false, initialDetail }: { page: st
     return () => window.removeEventListener(OPEN_HELP, onOpen);
   }, [codex]);
 
+  const [stale, setStale] = useState<Stale | null>(null);
   useEffect(() => {
-    // Offline or refused, the texts at hand stay.
-    if (open) void sync().catch(() => {});
+    // Offline or refused, the texts at hand stay, and 公告 says so.
+    if (open) void sync().then(({ ok, offline }) => setStale(ok ? null : offline ? 'offline' : 'site'), () => setStale('agentd'));
   }, [open, sync]);
 
   if (!open) return null;
   return (
     <OverlayPortal>
-      <HelpWindow page={page} codex={codex} place={place} onPlace={(to) => setPlace((p) => ({ ...p, ...to }))} onClose={() => setOpen(false)} />
+      <HelpWindow page={page} codex={codex} place={place} stale={stale} onPlace={(to) => setPlace((p) => ({ ...p, ...to }))} onClose={() => setOpen(false)} />
     </OverlayPortal>
   );
 }
+
+/** Why the last sync left the notices as they were saved. */
+type Stale = 'offline' | 'site' | 'agentd';
 
 interface HelpWindowProps {
   page: string | undefined;
   codex: Codex;
   place: Place;
+  stale: Stale | null;
   onPlace: (to: Partial<Place>) => void;
   onClose: () => void;
 }
 
-function HelpWindow({ page, codex, place, onPlace, onClose }: HelpWindowProps) {
+function HelpWindow({ page, codex, place, stale, onPlace, onClose }: HelpWindowProps) {
   const { t } = useTranslation(['features', 'common', 'guide']);
   const root = useRef<HTMLDivElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -202,6 +207,7 @@ function HelpWindow({ page, codex, place, onPlace, onClose }: HelpWindowProps) {
             )}
             <div className={styles.list} data-tab={tab}>
               {tab === 'notice' && <NoticeList notices={codex.notices} current={notice} read={read} onPick={(id) => onPlace({ notice: id })} />}
+              {tab === 'notice' && stale && <Empty inline title={t(`help.stale.${stale}`)} />}
               {tab === 'manual' && (
                 <ManualList
                   codex={codex}

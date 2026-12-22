@@ -708,6 +708,11 @@
     "recent": "Recent errors",
     "noErrors": "No recent errors",
     "errorsUnread": "Can't read the error records",
+    "stale": {
+      "offline": "Couldn't update the notices: the website can't be reached. These are the ones saved last time; reopen this window once you're online to try again",
+      "site": "Couldn't update the notices: the website sent something that can't be read. These are the ones saved last time; reopen this window later to try again",
+      "agentd": "Couldn't update the notices: the background service isn't responding. These are the ones saved last time; reopen this window later to try again"
+    },
     "common": "Common problems",
     "codeCopied": "Copied",
     "keys": {

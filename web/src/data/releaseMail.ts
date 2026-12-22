@@ -3,7 +3,7 @@ import { useCallback, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../bridge';
 import { get, post } from '../bridge/agentd';
-import type { CodexUpdatesResponse, ReleaseMailResponse, ReleaseMailSyncResponse } from '../bridge/agentd-routes.generated';
+import type { CodexSyncResponse, CodexUpdatesResponse, ReleaseMailResponse, ReleaseMailSyncResponse } from '../bridge/agentd-routes.generated';
 import { codexWith } from '../features/codex/data';
 import type { CodexNotice } from '../features/codex/types';
 import { useSavedSettingsRead } from '../shell/hotkeys';
@@ -102,8 +102,9 @@ export function useCodex() {
     return { ...all, notices: all.notices.filter((n) => compare(n.min_version ?? running, running) <= 0 && compare(n.max_version ?? running, running) >= 0) };
   }, [data?.notices, running]);
   const sync = useCallback(async () => {
-    const { updated } = await post<{ updated?: boolean }>('/codex/sync', { force: false });
+    const { ok, offline, updated } = await post<CodexSyncResponse>('/codex/sync', { force: false });
     if (updated) await qc.invalidateQueries({ queryKey: CODEX_UPDATES_KEY });
+    return { ok, offline };
   }, [qc]);
   return { status: running === undefined ? 'pending' : status, codex, sync };
 }
