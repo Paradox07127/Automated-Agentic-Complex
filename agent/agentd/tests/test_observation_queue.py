@@ -82,6 +82,24 @@ class ObservationQueueTests(unittest.TestCase):
             self.assertEqual(actual(self.o),reference(self.o))
         self.assertEqual(self.o.backlog_count(),0)
 
+    def test_the_queue_read_does_not_walk_the_interpreted_history(self):
+        self.frames()
+        def steps():
+            count=[0]
+            def tick(): count[0]+=1;return 0
+            self.o.memo.clear();self.db.set_progress_handler(tick,10)
+            try: self.o._pending_rows()
+            finally: self.db.set_progress_handler(None,0)
+            return count[0]
+        fresh=steps();old=time.time()-TEXT_KEEP_S-60
+        rows=[('old-%d'%n,self.o.character,old-n*30,'native_ax','old','r',0,'[]','{}','old',None) for n in range(5000)]
+        self.db.executemany('INSERT INTO observation_frames VALUES(?,?,?,?,?,?,?,?,?,?,?)',rows)
+        self.db.executemany("INSERT INTO observation_processed VALUES(?,'expired:fresh',?)",[(r[0],old) for r in rows])
+        self.db.commit()
+        loaded=steps()
+        self.assertLess(loaded,2*fresh,(fresh,loaded))
+        self.same()  # control: the pending frames are all still read
+
     def work_event(self):
         self.ready();frame=self.source()
         self.reply=self.finding(frame);self.o.run_once()

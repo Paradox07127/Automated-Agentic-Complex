@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 import sys
 import time
+import types
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -110,6 +112,23 @@ class DiagStateTest(DiagCase):
         self.assertIsNone(self.state()["budget"]["model"])
         self.server.usage = Usage()
         self.assertEqual(self.state()["budget"]["model"], Usage().today())
+
+    def test_an_unsupported_answer_publishes_the_state_once_while_the_clock_runs(self):
+        spatial, now, published = self.server.spatial, [time.time()], []
+        spatial.clock = lambda: now[0]
+        self.server.diag.publish = lambda kind, data: published.append(data)
+        clock = types.SimpleNamespace(time=lambda: now[0], monotonic=time.monotonic)
+        with mock.patch("daemon.diagnostics.time", clock):
+            self.server._diag_check()
+            now[0] += 1.0
+            spatial._unsupported["sit@window"] = now[0]
+            for _ in range(60):
+                self.server._diag_check()
+                now[0] += 1.0
+            self.assertEqual(len(published), 2)
+            spatial._unsupported["climb_window_top@window"] = now[0]  # control: a new answer still publishes
+            self.server._diag_check()
+            self.assertEqual(len(published), 3)
 
 
 class ContextReasonTest(DiagCase):

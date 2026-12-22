@@ -175,6 +175,38 @@ class SpeechRelayTest(unittest.TestCase):
         self.assertIsNone(relay.prepare_local(text, lambda: True))
         self.assertEqual(len(requests), 1)
 
+    def test_a_cancelled_clause_lets_go_of_its_prepared_audio(self):
+        from voice.providers.base import AudioChunk
+        release, armed = threading.Event(), threading.Event()
+
+        class Local:
+            provider, kind = "gsv_cpp", "local"
+            def synthesize_clause(self, request):
+                if armed.is_set():
+                    release.wait(5)
+                yield AudioChunk(b"\x01\x00" * 4800, 48000)
+
+        engine = Local()
+        relay = SpeechRelay(None, "test", "voice", "zh", engine=lambda _: engine)
+        self.addCleanup(release.set)
+        text = "嗯，我在。"
+        prepared = [relay.prepare_local(text, lambda: True) for _ in range(3)]
+        self.assertNotIn(None, prepared)
+        armed.set()
+        first = relay.begin_utterance("first", interrupt_policy="clause_end")  # streams on to its end
+        relay.add_clause(first, "前一句。")
+        relay.end_utterance(first)
+        self.assertTrue(wait_for(relay.busy))
+        queued = []
+        for n, ready in enumerate(prepared):  # each waits behind the first, then is cut before the worker takes it
+            utterance = relay.begin_utterance(f"ack-{n}")
+            sid = relay.add_clause(utterance, text, prepared=ready)
+            queued.append(relay._speeches[sid])
+            relay.cancel_utterance(utterance)
+        self.assertEqual(sum(clause.prepared is not None for clause in queued), 0)
+        release.set()
+        self.assertTrue(wait_for(lambda: not relay.busy()))
+
     def relay(self, token=None, **fake):
         tts = FakeTTS(**fake)
         serve_in_thread(tts)

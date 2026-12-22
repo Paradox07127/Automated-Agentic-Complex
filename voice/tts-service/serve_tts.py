@@ -136,8 +136,9 @@ def gpu():
     with lock:
         try:yield
         finally:
-            # Objects a request leaves behind would otherwise make every later TTS.run gc.collect() slower again.
-            gc.collect();gc.freeze()
+            # Garbage a request leaves behind would otherwise make every later TTS.run gc.collect() slower again. No freeze
+            # here: the response still in flight would stay frozen once it is garbage; load_entry froze the runtime.
+            gc.collect()
 def ndjson(worker,messages,cancelled):
     """Waits for messages off the event loop so a client disconnect cancels the response at once and sets cancelled."""
     def take():

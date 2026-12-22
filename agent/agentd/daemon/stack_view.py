@@ -370,7 +370,9 @@ class StackView:
                 self._entries.pop(old, None)
             self._notes = [x for x in self._notes if x not in gone]
         elif kind == "brief" and a["kind"] != "usage_near_cap":
-            self._progress.setdefault(slot, []).append(ident)
+            # a terminal takes back only what is still a card or a standing system notification
+            self._progress[slot] = [*(x for x in self._progress.get(slot, ()) if x in self._entries or x in self._notes),
+                                    ident]
         presentation = self._presentation(kind, silent=reminder and a.get("silent") is True)
         if presentation is None:
             return

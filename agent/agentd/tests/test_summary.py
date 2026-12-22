@@ -224,6 +224,13 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.summarizer.failures, {})
         self.assertEqual(self.timeline.summarized(), {T0})
 
+    def test_failures_of_segments_the_timeline_no_longer_keeps_are_forgotten(self):
+        self.segments(T0)
+        self.summarizer.failures = {T0 - (i + 1) * SEGMENT_S: summary.FAILURES for i in range(144)}
+        self.summarizer.failures[T0] = summary.FAILURES
+        self.assertEqual(self.drained(), 0)
+        self.assertEqual(self.summarizer.failures, {T0: summary.FAILURES})  # control: a kept segment stays left alone
+
     def test_an_invalid_answer_counts_and_the_segment_is_left_after_failures(self):
         self.segments(T0)
 

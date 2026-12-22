@@ -82,8 +82,10 @@ class Summarizer:
         if meter is not None and not meter.admit("observation_summary"):
             return  # at its hourly or daily cap; a backlog after a restart waits its turn
         now = s.clock()
-        done = s.timeline.summarized()
-        due = [g["segment"] for g in s.timeline.segments() if g["segment"] + SEGMENT_S + SETTLE_S <= now
+        done, segments = s.timeline.summarized(), s.timeline.segments()
+        kept = {g["segment"] for g in segments}
+        self.failures = {segment: n for segment, n in self.failures.items() if segment in kept}
+        due = [g["segment"] for g in segments if g["segment"] + SEGMENT_S + SETTLE_S <= now
                and g["records"] >= MIN_RECORDS and g["segment"] not in done and self.failures.get(g["segment"], 0) < FAILURES]
         if due:
             self.thread = threading.Thread(target=self._run, args=(due[0],), name="observation-summary", daemon=True)

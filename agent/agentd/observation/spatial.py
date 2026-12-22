@@ -802,8 +802,7 @@ class Spatial:
             running = [{"behavior_id": record["behavior"]["behavior_id"], "type": record["behavior"]["type"],
                         "target": record["behavior"]["target"], "since": record["since"]}
                        for record in self.active.values()]
-            now = self.clock()
-            unsupported = {kind: now - at for kind, at in self._unsupported.items()}  # seconds since it was answered
+            unsupported = dict(self._unsupported)  # when it was answered
             return {"running": running, "switches": dict(self.switches),
                     "last_receipt": self.last_receipt and dict(self.last_receipt), "unsupported": unsupported,
                     "capability_character": self.capability_character, "capabilities": self.capabilities,

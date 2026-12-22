@@ -789,6 +789,9 @@ class Director:
         if reason in ("busy", "unsupported"):
             return
         if reason in TARGET_GONE:
+            # A window's state never comes back once it changed, so a hold on a window that no longer lasts is dropped.
+            self._latched = {scope: latch for scope, latch in self._latched.items() if scope[0] != "target"
+                             or _window_of(latch[2][0]) is None or self._lasts(latch[1], latch[2], None)}
             self._latched[("target", _target_key(kind, target))] = (None, reason, (target, self._place(target)))
             return
         context = {"switch_off": dict(self.port.switches), "stage": self.port.stage()}.get(reason)

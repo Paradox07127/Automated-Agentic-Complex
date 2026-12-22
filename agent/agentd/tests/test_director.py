@@ -472,6 +472,22 @@ class BlockedTargetTest(WindowHoldCase):
                     self.do("observe")
                     self.assertEqual((self.sent[-1]["type"], self.sent[-1]["target"]), ("observe", observe["target"]))
 
+    def test_a_blocked_target_on_a_window_that_closed_is_not_kept(self):
+        self.use(Prefer("window"))
+        for window_id in range(1000, 1020):  # each window closes once she was blocked on it
+            shown = scene()
+            shown["windows"] = [{**shown["windows"][0], "window_id": window_id}]
+            self.seq = getattr(self, "seq", 0) + 1
+            self.spatial.window_scene.post(self.seq, shown, "companion")
+            count = len(self.sent)
+            self.do("observe", 120.0, window_id=window_id)
+            [observe] = [m for m in self.sent[count:] if m["type"] == "observe"]
+            self.assertEqual(observe["target"]["window_id"], window_id)
+            self.receipt(observe["behavior_id"], "blocked", "no_room")
+        held = [scope for scope in self.spatial.director._latched if scope[0] == "target"]
+        self.assertEqual(len(held), 1, held)
+        self.assertTrue(self.spatial.director._target_held("observe", observe["target"]))  # control: the open one stays
+
 
 class TransitionWaitTest(SpatialCase):
     """A session change while a transition clip plays waits for that clip to finish."""

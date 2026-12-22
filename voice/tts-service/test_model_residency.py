@@ -215,5 +215,26 @@ class LoadEntryTest(unittest.TestCase):
         self.assertEqual(self.built, [('A', False), ('switch', 'A')])
 
 
+class GpuLockTest(unittest.TestCase):
+    """serve_tts.gpu with the real collector, taken from the source like LoadEntryTest."""
+    def test_requests_freeze_nothing_beyond_what_the_load_froze(self):
+        import ast
+        import contextlib
+        path = Path(__file__).with_name('serve_tts.py')
+        nodes = [n for n in ast.parse(path.read_text()).body if isinstance(n, ast.FunctionDef) and n.name == 'gpu']
+        namespace = dict(gc=gc, contextlib=contextlib, lock=threading.Lock())
+        exec(compile(ast.Module(nodes, []), str(path), 'exec'), namespace)
+        self.addCleanup(gc.unfreeze)
+        gc.collect()
+        gc.freeze()  # what load_entry freezes with the runtime
+        loaded = gc.get_freeze_count()
+        for _ in range(100):
+            response = type('Stream', (), {})  # alive while the lock is let go, garbage after, like ndjson's class
+            with namespace['gpu']():
+                pass
+            del response
+        self.assertEqual(gc.get_freeze_count(), loaded)
+
+
 if __name__ == '__main__':
     unittest.main()

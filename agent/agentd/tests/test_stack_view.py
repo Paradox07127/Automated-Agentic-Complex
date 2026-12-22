@@ -125,6 +125,16 @@ class StackViewTest(unittest.TestCase):
         self.view.sweep()
         self.assertEqual(list(self.cards()), ["announce-4"])
 
+    def test_a_slot_without_a_terminal_keeps_only_the_briefs_still_shown(self):
+        for seq in range(1, 101):  # integration cards: their slot is their kind, and no terminal comes for it
+            self.view.announce(announce(seq, kind="brief"))
+            self.now += 60.0
+            self.view.sweep()
+        self.assertEqual(len(self.view._progress["brief"]), 1)
+        self.view.announce(announce(101, kind="brief"))
+        self.view.announce(announce(102, kind="brief", state="terminal"))
+        self.assertNotIn("announce-101", self.cards())  # control: a terminal still takes back the one shown
+
     def test_while_hidden_only_what_may_go_to_a_system_notification_gets_a_card_and_a_quiet_reminder_never_sounds(self):
         self.settings.update(hidden=True, system=True)
         self.settings["modes"]["reminder"] = "sound"

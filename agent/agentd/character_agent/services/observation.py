@@ -85,7 +85,7 @@ INTERPRETED = "SELECT old.id FROM observation_frames old JOIN observation_proces
 ORIGINS = {'native_ax':('window_text',),'local_ocr':('window_text',),
            'browser':('page_text',),'selection':('typed_text',),'input_event':('typed_text',),
            'screen_keyframe':('screenshots',)}
-PENDING_ROWS = "SELECT f.rowid,f.id,f.character_id,f.at,f.origin FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') ORDER BY f.at DESC,f.rowid DESC"
+PENDING_ROWS = "SELECT f.rowid,f.id,f.character_id,f.at,f.origin FROM observation_frames f INDEXED BY observation_frame_expiry LEFT JOIN observation_processed p ON p.id=f.id WHERE f.at>=? AND p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id) AND COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND COALESCE(json_extract(f.metadata,'$.kind'),'') NOT IN ('live_hook','agent','prompt') ORDER BY f.at DESC,f.rowid DESC"
 # Pending frames older than FRESH get a processed row, so the queue holds only frames that can still be interpreted.
 EXPIRE = "INSERT OR IGNORE INTO observation_processed SELECT f.id,'expired:fresh',? FROM observation_frames f LEFT JOIN observation_processed p ON p.id=f.id WHERE COALESCE(json_extract(f.metadata,'$.transport_page'),0)=0 AND f.at<? AND p.id IS NULL AND NOT EXISTS (SELECT 1 FROM observation_aliases a WHERE a.id=f.id)"
 # A frame seen within the cutoff keeps its content's screenshot or text.
@@ -251,12 +251,14 @@ class ObservationService:
         """(rowid,id,character_id,at,origin) of every pending frame within FRESH, newest first.
         cached reuses the rows read at the current _queue_key."""
         owner=getattr(self,'_owner',self)
-        if not cached: rows=self._memo('pending',lambda:self.db.execute(PENDING_ROWS).fetchall())
+        cutoff=self.clock()-FRESH
+        # A memoized read keeps the cutoff it was read at; with the clock running forward that admits only more rows.
+        read=lambda:self.db.execute(PENDING_ROWS,(cutoff,)).fetchall()
+        if not cached: rows=self._memo('pending',read)
         else:
             key=self._queue_key()
-            if owner.queued is None or owner.queued[0]!=key: owner.queued=(key,self._memo('pending',lambda:self.db.execute(PENDING_ROWS).fetchall()))
+            if owner.queued is None or owner.queued[0]!=key: owner.queued=(key,self._memo('pending',read))
             rows=owner.queued[1]
-        cutoff=self.clock()-FRESH
         return [r for r in rows if r[3]>=cutoff]
 
     def pending_characters(self, cached=False):

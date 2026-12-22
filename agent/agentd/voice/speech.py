@@ -455,7 +455,7 @@ class SpeechRelay:
         cut too; under clause_end it streams to its end and the synthesized ones after the one playing are dropped."""
         utterance.stopped = utterance.stopped or reason
         for clause in utterance.queue:
-            clause.reason, clause.state = reason, "cancelled"
+            clause.reason, clause.state, clause.prepared = reason, "cancelled", None
             clause.done.set()
         utterance.queue.clear()
         self._wake.notify_all()
