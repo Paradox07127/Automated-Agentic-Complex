@@ -43,6 +43,18 @@ class StreamParsing(unittest.TestCase):
         with self.assertRaisesRegex(Refused, "read_only"):
             resolve(Command("click", ("Delete",), 1, 1), dict(width=800, height=520, bounds=BOUNDS), view, "点击 Archive")
 
+    def test_a_text_that_says_the_awaited_word_is_not_yet_reached_does_not_show_it(self):
+        from live.desktop import shows
+        for line, text, seen in (("Setup is not yet complete", "complete", False), ("Setup isn't complete", "complete", False),
+                                 ("Setup has never completed", "completed", False),
+                                 ("No step is complete", "complete", False), ("Setup incomplete", "complete", False),
+                                 ("Setup complete", "complete", True), ("No errors, setup complete", "complete", True),
+                                 ("Setup is now complete", "complete", True),
+                                 ("安装尚未完成", "完成", False), ("安装还没有完成", "完成", False), ("安装已完成", "完成", True),
+                                 ("セットアップは未完了です", "完了", False), ("セットアップが完了しました", "完了", True)):
+            view = dict(elements=[dict(control("1", "AXStaticText", 0), actions=[])], tree=f"1 static text {line}")
+            self.assertIs(shows(view, text), seen, line)
+
     def test_never_dispatch_a_prefix_incomplete_or_unsupported_line(self):
         stream = Lines(41, 3, 900, 400)
         self.assertEqual(list(stream.feed('["insert","a\\n中')), [])
