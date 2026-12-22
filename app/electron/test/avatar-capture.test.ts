@@ -155,7 +155,7 @@ test('avatar.onGpuLoad: the stack and the main window get gpuLoad alone, once wh
   }
 });
 
-test('over C3: click-through all pins cursor.hit false', async () => {
+test('over C3: click-through all pins cursor.hit false and avatar.state reports it', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'capture-l-'));
   const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }) });
@@ -170,10 +170,14 @@ test('over C3: click-through all pins cursor.hit false', async () => {
     a.send({ type: 'hit_capsules', frame: 1, space: 'global', capsules: [{ a: [1150, 1100], b: [1150, 1300], r: 40 }] });
     assert.ok(await until(1, () => a.last('cursor')?.hit === true));
 
+    const reported = async () => ((await f.call('avatar.state')) as { clickThroughAll: boolean }).clickThroughAll;
+    assert.equal(await reported(), false);
     link.clickThroughAll = true;
     assert.ok(await until(1, () => a.last('cursor')?.hit === false), 'click-through all');
+    assert.equal(await reported(), true);
     link.clickThroughAll = false;
     assert.ok(await until(1, () => a.last('cursor')?.hit === true), 'off again');
+    assert.equal(await reported(), false);
     a.close();
   } finally {
     link.stop();

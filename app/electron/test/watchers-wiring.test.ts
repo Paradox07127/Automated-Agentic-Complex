@@ -6,10 +6,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import type { AttentionSample } from '../src/common/attention.ts';
 import type { Box } from '../src/common/c3.ts';
 import { DEFAULT_PLUGINS, shellPlan, type Subsystem } from '../src/common/plugins.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { attentionSample as sample, type FakeAnswer } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
@@ -36,14 +35,6 @@ const HELPER: Record<string, FakeAnswer> = {
   'ax.watch': ok({ watching: true }),
 };
 
-function sample(over: Partial<AttentionSample> = {}): AttentionSample {
-  return {
-    ts: 0, front: { app: 'TextEdit', bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, title: null, urlHost: null }, frontIncognito: false,
-    mouse: null, idleSeconds: 0, locked: false, asleep: false, focusRole: null, secureInput: false, fullscreen: false, cameraActive: false,
-    micActive: false, userSpeaking: null, focusWindow: null, input: null, frontAudioOut: null, frontVideo: null, frontGpu: null,
-    screenCaptured: false, screenMode: null, edge: null, frontBounds: null, ...over,
-  };
-}
 
 /** agentd's state dir with a deny-mode blacklist.json of no rules: every window but ours is read. */
 const OPEN_STATE = mkdtempSync(join(tmpdir(), 'watchers-open-'));

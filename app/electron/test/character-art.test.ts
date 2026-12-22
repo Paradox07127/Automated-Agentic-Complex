@@ -57,4 +57,9 @@ test('uiServer makes a portrait again from a new package or an overlay file afte
   write('v2-longer-portrait', 'mine');
   serve.invalidateCharacters();
   assert.equal(await portrait(), 'mine#4', 'the overlay\'s portrait');
+  // A portrait entry that climbs from the overlay directory to the decoy beside the library.
+  writeLibrary(dir, [{ id: 'esc', entries: { 'character.json': definition('esc', { portrait: ref('../../../../secret.png') }) },
+    overlay: { 'ui/x.png': 'x' } }]);
+  serve.invalidateCharacters();
+  assert.equal((await serve('agentic-complex-ui://app/characters/esc/portrait.png')).status, 404);
 });

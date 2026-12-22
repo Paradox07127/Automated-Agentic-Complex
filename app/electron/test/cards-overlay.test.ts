@@ -2,33 +2,12 @@
 // over the keys the page reports; only close() or a lost page takes it down.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BrowserWindow } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
+import { fakeWindow } from './fake-window.ts';
 
 type Handler = (...args: never[]) => void;
-
-function fakeWindow(calls: string[], handlers: Map<string, Handler>) {
-  let bounds = { x: 0, y: 0, width: 0, height: 0 };
-  const win = {
-    webContents: { id: 51, isDestroyed: () => false, send: () => {}, on: (name: string, fn: Handler) => handlers.set(name, fn) },
-    on: (name: string, fn: Handler) => handlers.set(`win:${name}`, fn),
-    isDestroyed: () => false,
-    loadURL: async (url: string) => { calls.push(`load ${url}`); },
-    showInactive: () => calls.push('showInactive'),
-    focus: () => calls.push('focus'),
-    setFocusable: (on: boolean) => calls.push(`focusable ${on}`),
-    setIgnoreMouseEvents: (on: boolean) => calls.push(`ignore ${on}`),
-    getBounds: () => bounds,
-    setBounds: (b: typeof bounds) => {
-      bounds = b;
-      calls.push(`bounds ${b.x},${b.y} ${b.width}x${b.height}`);
-    },
-    destroy: () => calls.push('destroy'),
-  };
-  return win as unknown as BrowserWindow;
-}
 
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
 const SIDE: ScreenInfo = { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } };
@@ -44,7 +23,7 @@ function overlayWith(at: { x: number; y: number; w: number; h: number } | null) 
     url: 'agentic-complex-ui://app/stack.html#/cards',
     makeWindow: () => {
       made += 1;
-      return fakeWindow(calls, handlers);
+      return fakeWindow(51, calls, handlers).win;
     },
     // Main screen 900 high, y down.
     toDip: (r) => ({ x: r.x, y: 900 - (r.y + r.h), width: r.w, height: r.h }),

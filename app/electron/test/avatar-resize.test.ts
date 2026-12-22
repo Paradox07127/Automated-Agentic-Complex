@@ -2,11 +2,11 @@
 // (src/main/placement/resize-overlay.ts) over a fake BrowserWindow, a fake placement and fake presses.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { BrowserWindow } from 'electron';
 import { ResizeMode, resizeStart } from '../src/common/avatar-resize.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { ResizeOverlayWindow } from '../src/main/placement/resize-overlay.ts';
+import { fakeWindow } from './fake-window.ts';
 
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
 /** Her size at 100 % and her frame at `scale`, y up. */
@@ -63,39 +63,11 @@ test('resize: her line goes down at most half of her at her size, so she never l
 
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
 
-type Handler = (...args: never[]) => void;
-
-/** A BrowserWindow in miniature: what the overlay calls, recorded; `contents` events fire through `emit`. */
-function fakeWindow() {
-  const calls: string[] = [];
-  const handlers = new Map<string, Handler>();
-  let bounds = { x: 0, y: 0, width: 0, height: 0 };
-  const win = {
-    webContents: { id: 42, isDestroyed: () => false, send: () => {}, on: (name: string, fn: Handler) => handlers.set(name, fn) },
-    on: (name: string, fn: Handler) => handlers.set(`win:${name}`, fn),
-    isDestroyed: () => false,
-    loadURL: async (url: string) => { calls.push(`load ${url}`); },
-    showInactive: () => calls.push('showInactive'),
-    hide: () => calls.push('hide'),
-    focus: () => calls.push('focus'),
-    setFocusable: (on: boolean) => calls.push(`focusable ${on}`),
-    setIgnoreMouseEvents: (on: boolean) => calls.push(`ignore ${on}`),
-    getBounds: () => bounds,
-    setBounds: (b: typeof bounds) => {
-      bounds = b;
-      calls.push(`bounds ${b.x},${b.y} ${b.width}x${b.height}`);
-    },
-    destroy: () => calls.push('destroy'),
-  };
-  const emit = (name: string, ...args: unknown[]) => (handlers.get(name) as ((...a: unknown[]) => void) | undefined)?.(...args);
-  return { win: win as unknown as BrowserWindow, calls, emit };
-}
-
 type Start = (NonNullable<ReturnType<typeof resizeStart>> & { ground: number }) | null;
 
 function overlayWith(start: Start = { frame: frame(1), scale: 1, visible: MAIN.visibleFrame, ground: 0 },
   o: { toDip?: (r: Rect) => { x: number; y: number; width: number; height: number } } = {}) {
-  const { win, calls, emit } = fakeWindow();
+  const { win, calls, emit } = fakeWindow(42);
   const placed: string[] = [];
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   let cursor = { x: 0, y: 0 };

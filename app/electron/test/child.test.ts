@@ -16,8 +16,18 @@ function fakeChild() {
   return { child: child as unknown as ChildProcess, signals, exit };
 }
 
-test('stopChild sends SIGKILL after the grace period to a child that has not exited', async () => {
+test('stopChild sends SIGKILL after the grace period only to a child that has not exited, and waits for no grace otherwise', async () => {
   const { child, signals } = fakeChild();
   await stopChild(child, () => {}, 20);
   assert.deepEqual(signals, ['SIGKILL']);
+
+  const asked = fakeChild(), started = performance.now();
+  await stopChild(asked.child, () => setImmediate(asked.exit), 5000);
+  assert.deepEqual(asked.signals, []);
+  assert.ok(performance.now() - started < 1000, 'resolved on exit, not at the end of the grace period');
+
+  const gone = fakeChild();
+  gone.exit();
+  await stopChild(gone.child, () => {}, 20);
+  assert.deepEqual(gone.signals, []);
 });

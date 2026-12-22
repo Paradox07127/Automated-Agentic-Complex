@@ -63,6 +63,15 @@ test('复位浮窗 drops every offset and pin; a panel the user is dragging is n
   assert.equal(offsets.get('bubble'), null);
   f.tick(sample(body, 0.2), { x: 0, y: 0 });
   assert.equal(b.moves.length, moves);
+  b.isDragging = false;
+  f.tick(sample(body, 0.3), { x: 0, y: 0 });
+  assert.deepEqual(b.moves.at(-1)?.frame, r(768, 300, 380, 200));
+  // Dropped far from her it is pinned there; the reset unpins it.
+  f.userMoved('bubble', r(1100, 700, 380, 200));
+  f.tick(sample(body, 0.4), { x: 0, y: 0 });
+  assert.equal(b.moves.at(-1)?.frame.y, 700, 'pinned where it was dropped');
+  f.resetOffsets();
+  f.tick(sample(body, 0.5), { x: 0, y: 0 });  assert.deepEqual(b.moves.at(-1)?.frame, r(768, 300, 380, 200));
 });
 
 /** A BrowserWindow with the calls DesktopPanel makes, and its contents' `before-mouse-event`; `sent`, the input events

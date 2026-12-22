@@ -14,7 +14,7 @@ import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { configStore } from '../src/main/config-store.ts';
 import { dipRect, displayCache, placementSpace } from '../src/main/platform/screens.ts';
-import { settle } from './wait.ts';
+import { settle, until } from './wait.ts';
 
 /** The tokens of the presents sent. */
 const presented: string[] = [];
@@ -319,8 +319,7 @@ test('说话 on the hover buttons runs the push-to-talk port and keeps them whil
   const h = setup(['--no-attention'], { hovered: true, talk: (phase) => phases.push(phase) });
   h.desktop.start();
   const states = h.watchState() as { dock: { open: boolean } }[];
-  await new Promise((resolve) => setTimeout(resolve, 450));
-  assert.equal(states.at(-1)?.dock.open, true);
+  assert.ok(await until(5, () => states.at(-1)?.dock.open === true));
   assert.equal(await h.call('/dock', 'desktop.action', ['talk', 'start']), null);
   assert.equal(states.at(-1)?.dock.open, true);
   assert.equal(await h.call('/dock', 'desktop.action', ['talk', 'stop']), null);
@@ -374,7 +373,8 @@ test('the presence poll timer runs only while there is no feed or /desktop/prese
     status = 200;
     [...polls.values()][0]!();
     await settle();
-    assert.deepEqual([polls.size, got], [0, [{ n: 1 }, { n: 2 }, { n: 5 }]]);
+    // The failed reads push nothing; the panels end on the latest read.
+    assert.deepEqual([polls.size, got.slice(0, 2), got.slice(2)], [0, [{ n: 1 }, { n: 2 }], [{ n }]]);
     h.done();
 
     const bare = setup(['--no-attention'], { request });
@@ -384,7 +384,7 @@ test('the presence poll timer runs only while there is no feed or /desktop/prese
     [...polls.values()][0]!();
     await settle();
     bare.desktop.openQuickInput();
-    assert.deepEqual([polls.size, bare.watch('/bubble', 'desktop.onPresence')], [1, [{ n: 7 }]]);
+    assert.deepEqual([polls.size, bare.watch('/bubble', 'desktop.onPresence')], [1, [{ n }]]);
     bare.done();
     assert.equal(polls.size, 0);
   } finally {

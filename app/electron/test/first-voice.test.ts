@@ -26,7 +26,12 @@ test('a switch config.json holds stays as it is, also one the user turned on on 
   assert.deepEqual(firstVoice({ plugins: { voice: true } }, true), {});
 });
 
-test('nothing is written while agentd cannot tell', async () => {
+test('an unset switch is saved off where agentd says her voice would be slow and on where not; nothing while it cannot tell', async () => {
+  for (const slow of [true, false]) {
+    const first = launch({}, { status: 200, body: { voice_slow: slow } });
+    assert.equal(await first.run(), !slow);
+    assert.deepEqual([first.asked, first.written], [['GET /capabilities?voice_speed=1'], [{ 'plugins.voice': !slow }]]);
+  }
   for (const reply of [{ status: 200, body: { voice_slow: null } }, { status: 200, body: {} }, { status: 503, body: null }]) {
     const unknown = launch({}, reply);
     assert.equal(await unknown.run(), null);

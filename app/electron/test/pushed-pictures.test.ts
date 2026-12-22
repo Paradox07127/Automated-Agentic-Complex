@@ -11,17 +11,11 @@ function moved(): Cover[] {
   return noteCover(first, [r(20)], [r(60)], 150, 100);
 }
 
-test('a pushed picture captured before the masks last changed is not drawn under only the new masks', () => {
-  const cover = coverFor(moved(), [100], 300);
-  assert.ok(cover === null || (cover.masks.some(m => m.x === 0) && cover.allowed.some(a => a[0].x === 50)));
-});
-
 test('a pushed picture captured before the masks last changed is drawn with the old and the new masks covered', () => {
-  const cover = coverFor(moved(), [100, undefined], 300);
-  assert.ok(cover);
-  assert.deepEqual(cover.masks, [r(0), r(20)]);
-  assert.deepEqual(cover.allowed, [[r(50)], [r(60)]], 'only windows allowed both then and now show');
-  assert.equal(cover.at, 100);
+  // Only windows allowed both then and now show.
+  const both = { at: 100, masks: [r(0), r(20)], allowed: [[r(50)], [r(60)]] };
+  assert.deepEqual(coverFor(moved(), [100, undefined], 300), both);
+  assert.deepEqual(coverFor(moved(), [100], 300), both);
 });
 
 test('a pushed picture captured after the masks last changed is drawn under the current masks only', () => {

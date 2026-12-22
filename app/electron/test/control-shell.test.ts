@@ -10,11 +10,19 @@ import { controlEndpoint } from '../src/common/agentd.ts';
 import { DEFAULT_PLUGINS } from '../src/common/plugins.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
-import { shellControl } from '../src/main/control/shell.ts';
+import { savedPlugins, shellControl } from '../src/main/control/shell.ts';
 import { shellPlatform } from '../src/main/platform/index.ts';
 import { settle } from './wait.ts';
 
 const ok = (result: Record<string, unknown>): FakeAnswer => ({ ok: true, result });
+
+/** loadConfig's plug-ins and share_screenshots, from a config.json that holds nothing else. */
+const saved = (path: string) => {
+  const v = JSON.parse(readFileSync(path, 'utf8')) as { plugins?: { computer_use?: unknown; screen_reading?: unknown }; share_screenshots?: boolean };
+  const on = v.plugins?.computer_use, reading = v.plugins?.screen_reading ?? false;
+  if (typeof on !== 'boolean' || typeof reading !== 'boolean') throw new Error('does not load');
+  return { plugins: { ...DEFAULT_PLUGINS, computer_use: on, screen_reading: reading }, shareScreenshots: v.share_screenshots === true };
+};
 
 function setup(o: { argv?: string[]; config?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'control-'));
@@ -42,10 +50,7 @@ function setup(o: { argv?: string[]; config?: string } = {}) {
     supportDir: dir, configPath, blacklist: new BlacklistFile(join(dir, 'blacklist.json')),
     saved: (path) => {
       loads += 1;
-      const v = JSON.parse(readFileSync(path, 'utf8')) as { plugins?: { computer_use?: unknown; screen_reading?: unknown }; share_screenshots?: boolean };
-      const on = v.plugins?.computer_use, reading = v.plugins?.screen_reading ?? false;
-      if (typeof on !== 'boolean' || typeof reading !== 'boolean') throw new Error('does not load');
-      return { plugins: { ...DEFAULT_PLUGINS, computer_use: on, screen_reading: reading }, shareScreenshots: v.share_screenshots === true };
+      return saved(path);
     },
     ownPids: () => [process.pid], panelFocused: () => false,
     log: (line) => logs.push(line),
@@ -107,18 +112,22 @@ test('the computer_use plug-in is read again only when config.json changes; a co
   } finally { h.done(); }
 });
 
-test('screen_reading alone lets the host read but not act; computer_use lets it do both', async () => {
+test('screen_reading alone lets the host read but not act; computer_use lets it do both; share_screenshots alone allows pictures', async () => {
   const h = setup({ config: JSON.stringify({ plugins: { computer_use: false, screen_reading: true } }) });
   try {
+    const enabled = savedPlugins(h.configPath, saved);
     h.control!.helper(true);
     await settle(30);
     assert.deepEqual([await h.status(1, 'reading'), await h.status(2)], [true, false]);
-    writeFileSync(h.configPath, JSON.stringify({ plugins: { computer_use: false, screen_reading: false } }));
+    assert.equal(enabled().images, false);
+    writeFileSync(h.configPath, JSON.stringify({ plugins: { computer_use: false, screen_reading: false }, share_screenshots: true }));
     utimesSync(h.configPath, new Date(), new Date(Date.now() + 5000));
     assert.deepEqual([await h.status(3, 'reading'), await h.status(4)], [false, false]);
+    assert.equal(enabled().images, true);
     writeFileSync(h.configPath, JSON.stringify({ plugins: { computer_use: true, screen_reading: false } }));
     utimesSync(h.configPath, new Date(), new Date(Date.now() + 10_000));
     assert.deepEqual([await h.status(5, 'reading'), await h.status(6)], [true, true]);
+    assert.equal(enabled().images, false);
   } finally { h.done(); }
 });
 

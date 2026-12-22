@@ -2,7 +2,7 @@
 // degraded subsystems before it is ready; the host's C6 check of a ready reply; a restart with a catalog set after the launch;
 // --settings-defaulted while config.json carries the shell's defaults.
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { stateText } from '../src/common/agentd.ts';
 import { AgentdSupervisor, portAvailable } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
-import { sleep, until } from './wait.ts';
+import { settle, sleep, until } from './wait.ts';
 
 function freePort(): Promise<number> {
   return new Promise((resolve) => {
@@ -34,24 +34,29 @@ test('a ready agentd whose c6_contract is not the host\'s C6 fails without a res
   const configPath = join(dir, 'config.json'), port = await freePort();
   writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir, python: process.execPath,
     agentd_port: port, support_dir: support, agentd_state_dir: join(dir, 'state') }));
-  const run = async (contract: string) => {
-    const script = join(dir, `agentd-${contract}.cjs`);
-    writeFileSync(script, fakeReady({ status: 'ok', degraded: [], c6_contract: contract }));
+  const run = async (contract: string, settled: () => Promise<boolean>) => {
+    const script = join(dir, `agentd-${contract}.cjs`), launches = join(dir, `launches-${contract}`);
+    writeFileSync(launches, '');
+    writeFileSync(script, `require('node:fs').appendFileSync(${JSON.stringify(launches)}, 'x');\n`
+      + fakeReady({ status: 'ok', degraded: [], c6_contract: contract }));
     const seen: string[] = [];
     const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), launcherScript: script, character: '', c6Contract: '1',
       onStatus: (s) => seen.push(stateText(s)) });
     try {
       supervisor.start();
-      await until(10, () => ['running', 'failed'].includes(supervisor.state.kind));
-      await new Promise((r) => setTimeout(r, 1500));
-      return [...seen, `port free ${await portAvailable(port)}`];
+      assert.ok(await until(10, () => ['running', 'failed'].includes(supervisor.state.kind)), stateText(supervisor.state));
+      assert.ok(await until(10, settled));
+      // A crash goes through `backoff` as soon as the child exits, so a restart would show in `seen` by now.
+      await settle(5);
+      return [...seen, `port free ${await portAvailable(port)}`, `launches ${readFileSync(launches, 'utf8').length}`];
     } finally {
       await supervisor.stop();
     }
   };
   try {
-    assert.deepEqual(await run('v2'), ['starting', 'failed(agentd 契约版本不符：v2 ≠ v1)', 'port free true']);
-    assert.deepEqual(await run('v1'), ['starting', 'running', 'port free false']);
+    assert.deepEqual(await run('v2', () => portAvailable(port)),
+      ['starting', 'failed(agentd 契约版本不符：v2 ≠ v1)', 'port free true', 'launches 1']);
+    assert.deepEqual(await run('v1', async () => !(await portAvailable(port))), ['starting', 'running', 'port free false', 'launches 1']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

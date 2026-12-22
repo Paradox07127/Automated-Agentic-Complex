@@ -1310,7 +1310,7 @@ test('character.import converts a model while the character can be switched; can
     grandchild = 0;
     assert.equal(f.tools.some((t) => t[1] === 'install'), false);
   } finally {
-    if (grandchild > 0) process.kill(grandchild, 'SIGKILL');
+    try { if (grandchild > 0) process.kill(grandchild, 'SIGKILL'); } catch { /* already gone: keep the assertion's error */ }
     await f.done();
   }
 });

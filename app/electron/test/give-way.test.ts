@@ -3,15 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionSample } from '../src/common/attention.ts';
 import { FullscreenHider } from '../src/common/give-way.ts';
+import { attentionSample as sample } from './fake-helper.ts';
 
 // ---- Screen capture
-
-const sample = (over: Partial<AttentionSample> = {}): AttentionSample => ({
-  ts: 0, front: { app: 'X', bundleId: 'x', pid: 702, windowId: 1, title: null, urlHost: null }, frontIncognito: false, mouse: null,
-  idleSeconds: 0, locked: false, asleep: false, focusRole: null, secureInput: false, fullscreen: false, cameraActive: false, micActive: false,
-  userSpeaking: null, focusWindow: null, input: null, frontAudioOut: null, frontVideo: null, frontGpu: null, screenCaptured: false, screenMode: null,
-  edge: null, frontBounds: null, ...over,
-});
 
 function hider() {
   const h = new FullscreenHider();

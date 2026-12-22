@@ -9,18 +9,9 @@ import { mock, test } from 'node:test';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
-import { sleep } from './wait.ts';
+import { sleep, until } from './wait.ts';
 
 const FIXTURES = resolve(import.meta.dirname, '../../../protocol/C1-agent-events/fixtures');
-// performance.now: Date is mocked while the link drops.
-async function until(seconds: number, ok: () => boolean): Promise<boolean> {
-  const deadline = performance.now() + seconds * 1000;
-  while (performance.now() < deadline) {
-    if (ok()) return true;
-    await sleep(10);
-  }
-  return ok();
-}
 
 test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop makes the closing connection_lost one', async () => {
   const files = readdirSync(FIXTURES).filter((f) => f.endsWith('.json')).sort();

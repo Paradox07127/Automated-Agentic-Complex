@@ -4,11 +4,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { BrowserWindow } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { CameraOverlayWindow, type CameraTarget } from '../src/main/camera/overlay.ts';
 import { shellCamera } from '../src/main/camera/shell.ts';
+import { fakeWindow } from './fake-window.ts';
 
 /** 半身's box as its rows default. */
 const BOX = { head: 0.62, size: 1, rise: 0, cover: false };
@@ -18,36 +18,8 @@ const K = 0.4;
 const SCREENS: ScreenInfo[] = [{ id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } },
   { id: 2, frame: { x: 1440, y: 0, w: 1920, h: 1080 }, visibleFrame: { x: 1440, y: 0, w: 1920, h: 1050 } }];
 
-type Handler = (...args: never[]) => void;
-
-/** A BrowserWindow in miniature: what the overlay calls, recorded; `contents` events fire through `emit`. */
-function fakeWindow() {
-  const calls: string[] = [];
-  const handlers = new Map<string, Handler>();
-  let bounds = { x: 0, y: 0, width: 0, height: 0 };
-  const win = {
-    webContents: { id: 41, isDestroyed: () => false, send: () => {}, on: (name: string, fn: Handler) => handlers.set(name, fn) },
-    on: (name: string, fn: Handler) => handlers.set(`win:${name}`, fn),
-    isDestroyed: () => false,
-    loadURL: async (url: string) => { calls.push(`load ${url}`); },
-    showInactive: () => calls.push('showInactive'),
-    hide: () => calls.push('hide'),
-    focus: () => calls.push('focus'),
-    setFocusable: (on: boolean) => calls.push(`focusable ${on}`),
-    setIgnoreMouseEvents: (on: boolean) => calls.push(`ignore ${on}`),
-    getBounds: () => bounds,
-    setBounds: (b: typeof bounds) => {
-      bounds = b;
-      calls.push(`bounds ${b.x},${b.y} ${b.width}x${b.height}`);
-    },
-    destroy: () => calls.push('destroy'),
-  };
-  const emit = (name: string, ...args: unknown[]) => (handlers.get(name) as ((...a: unknown[]) => void) | undefined)?.(...args);
-  return { win: win as unknown as BrowserWindow, calls, emit };
-}
-
 function overlayWith(target?: CameraTarget, o: { toDip?: (r: { x: number; y: number; w: number; h: number }) => { x: number; y: number; width: number; height: number } } = {}) {
-  const { win, calls, emit } = fakeWindow();
+  const { win, calls, emit } = fakeWindow(41);
   const camera: string[] = [];
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   let cursor = { x: 0, y: 0 };

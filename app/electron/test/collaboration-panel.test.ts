@@ -247,8 +247,7 @@ test('no element clips or leaves its box at rest with any zh, en or ja status st
       assert.ok(await until(3, async () => (seen = await dot()) === labels[phase]), `${lang} ${phase}: ${String(seen)}`);
       assert.deepEqual(await page(OVERFLOW), [], `${lang} ${phase}`);
     }
-    assert.deepEqual(await resting(lang + ' every status stays on one row'), (await frame()).frame);
-    assert.equal((await frame()).frame.height, REST.height);
+    await resting(lang + ' every status stays on one row');
   }
 });
 

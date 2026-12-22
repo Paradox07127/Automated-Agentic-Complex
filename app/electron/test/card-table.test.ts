@@ -5,42 +5,19 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { BrowserWindow } from 'electron';
 import { PageSession } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { CardsOverlayWindow } from '../src/main/cards-overlay.ts';
 import { CardTable, ROOM_SEAT } from '../src/main/commands/table.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { FakeAvatar, linkEnd } from './fake-avatar.ts';
+import { fakeWindow } from './fake-window.ts';
 import { sleep, until } from './wait.ts';
 
 const RID = '0123456789abcdef', RID2 = 'fedcba9876543210';
 const event = (data: unknown) => ({ event: 'room', id: '1', data: JSON.stringify(data) });
 const OPEN = { seq: 3, request_id: RID, open: 'cardtable', station: 'cards', stage: 'band' };
 const CLOSE = { seq: 5, request_id: RID2, close: true };
-
-type Handler = (...args: never[]) => void;
-
-function fakeWindow(calls: string[]) {
-  let bounds = { x: 0, y: 0, width: 0, height: 0 };
-  const win = {
-    webContents: { id: 61, isDestroyed: () => false, send: () => {}, on: () => {} },
-    on: (_name: string, _fn: Handler) => {},
-    isDestroyed: () => false,
-    loadURL: async () => {},
-    showInactive: () => calls.push('showInactive'),
-    focus: () => {},
-    setFocusable: () => {},
-    setIgnoreMouseEvents: () => {},
-    getBounds: () => bounds,
-    setBounds: (b: typeof bounds) => {
-      bounds = b;
-      calls.push(`bounds ${b.x},${b.y} ${b.width}x${b.height}`);
-    },
-    destroy: () => calls.push('destroy'),
-  };
-  return win as unknown as BrowserWindow;
-}
 
 /** Her window at (200, 100) 800x250 in C3 (macOS points, y up), drawn at 2 device pixels per point. */
 const FRAME = { x: 200, y: 100, w: 800, h: 250 };
@@ -66,7 +43,7 @@ async function withTable(capabilities: string[], body: (t: {
   let ops: ReadonlyMap<string, (args: unknown[], page: PageSession) => unknown> = new Map();
   const calls: string[] = [], pushed: unknown[] = [], posted: [string, unknown][] = [];
   const overlay = new CardsOverlayWindow({
-    url: 'agentic-complex-ui://app/stack.html#/cards', makeWindow: () => fakeWindow(calls),
+    url: 'agentic-complex-ui://app/stack.html#/cards', makeWindow: () => fakeWindow(61, calls).win,
     // Main screen 900 high, y down, 2 placement units per DIP.
     toDip: (r) => ({ x: r.x / 2, y: (900 - (r.y + r.h)) / 2, width: r.w / 2, height: r.h / 2 }),
     fromC3: (b) => b, cursor: () => ({ x: -1, y: -1 }),

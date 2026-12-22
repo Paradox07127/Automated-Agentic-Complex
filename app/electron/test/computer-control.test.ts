@@ -8,8 +8,6 @@ import { i18n, tKey } from '../src/common/i18n.ts';
 import ops from '../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
 import { UI_LANGUAGES } from '../../../protocol/i18n/language.mts';
 
-// Deny mode with no rules: every window but our own is read.
-
 const T: ControlTarget = { bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, launchedAt: 1000, frame: { x: 0, y: 25, width: 800, height: 600 } };
 const NOW = 1_763_539_200;
 
@@ -86,8 +84,8 @@ test('chooseApp on Windows: the exe name in any case, a packaged app\'s too, or 
   }
 });
 
-const readState = (rules: BlacklistRules, ownPids: number[], over: Partial<ControlReadState> = {}): ControlReadState =>
-  ({ purpose: 'control', rules, ownPids, readPlugin: true, screenOff: false, redact: true, ...over });
+const readState = (rules: BlacklistRules, ownPids: number[]): ControlReadState =>
+  ({ purpose: 'control', rules, ownPids, readPlugin: true, screenOff: false, redact: true });
 /** controlRefusal before a window is chosen, and for a window's title. */
 const appRefusal = (app: RunningApp, rules: BlacklistRules, ownPids: number[]) => controlRefusal(app, undefined, false, readState(rules, ownPids));
 const titleRefusal = (app: RunningApp, title: string | null, rules: BlacklistRules, ownPids: number[]) =>
