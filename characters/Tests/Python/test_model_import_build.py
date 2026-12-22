@@ -109,6 +109,21 @@ class ModelImportBuild(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, '^unsupported_base:entry_name:'):work.write((outside/'doc.json').as_posix(), {})
             self.assertEqual(list(outside.iterdir()), [])
 
+    def test_clips_that_share_keys_wrap_them_alike(self):
+        """Two clips on one keys file, written once: wraps that both hold the end keys pass, a loop beside them is refused."""
+        nodes, slots = rig(); fit = skeleton.Fit(nodes, slots, box.ModelImport().model()); raw = box.ModelImport().clip([(slots['hips'], 'position', 1, [1., 1.1])])
+        soles = [(slots[s+'Foot'], (0, 0, 0)) for s in skeleton.SIDES for _ in range(2)]
+        for wraps, refused in ((([1, 1], None), False), (([2, 2], [1, 1]), True)):
+            with tempfile.TemporaryDirectory() as folder:
+                root = Path(folder); (root/'a.keys').write_bytes(raw); written = {}
+                (root/'archive.json').write_text(json.dumps(dict(rig=dict(file='rig.json'), clips=[dict(name=n, file=n+'.json', curve_count=1) for n in 'ab'])), encoding='utf-8')
+                for n, wrap in zip('ab', wraps):(root/(n+'.json')).write_text(json.dumps(dict(keys=dict(file='a.keys'), **({'curve_wrap': wrap} if wrap else {}))), encoding='utf-8')
+                work = SimpleNamespace(root=root, place=lambda name, root=root: root/'out'/name, write=written.__setitem__, rig=dict(nodes=nodes), entry=dict(actor_archive=dict(file='archive.json')))
+                (root/'out').mkdir()
+                if refused:
+                    with self.assertRaisesRegex(ValueError, '^unsupported_base:curve_wrap:b$'):build.move_clips(work, fit, soles, soles)
+                else:self.assertEqual(sorted(build.move_clips(work, fit, soles, soles)), ['a', 'b'])
+
     def test_what_a_model_or_a_persona_says_names_no_entry(self):
         files = {'character.json': dict(origin=dict(license=dict(extension=dict(file='LICENSE.txt'))), components=dict(persona=dict(card=dict(file='persona/card.json')), render=dict(native_bundle=dict(file='bundle.json')))),
                  'persona/card.json': dict(knowledge=dict(file='diary.txt')), 'bundle.json': dict(source=dict(file='source.bin'), files=[dict(file='dropped.json')])}

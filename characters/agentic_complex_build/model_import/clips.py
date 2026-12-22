@@ -26,21 +26,38 @@ def frames(header):
     return max(header[2], int(np.ceil(header[4]*header[3]-1e-3))+1)
 
 
-def sampled(raw, times, nodes, wanted):
-    """node -> its local (n, 4, 4) matrices at `times`, for the nodes `wanted` of the rig `nodes`; and the nodes whose
-    rotation the clip has a curve of."""
+def wrapped(times, first, last, wrap):
+    """The player's wrap_time: `times` before the keys first..last by the pre wrap of the pair `wrap`, after them by the post; 2 loops,
+    4 goes back and forth, and every other mode leaves them, which holds the end keys."""
+    span, out = last-first, times
+    if span <= 0:return times
+    for side, mode in ((times < first, wrap[0]), (times > last, wrap[1])):
+        if mode == 2:out = np.where(side, first+np.mod(times-first, span), out)
+        elif mode == 4:bounce = np.mod(times-first, 2*span); out = np.where(side, first+np.where(bounce <= span, bounce, 2*span-bounce), out)
+    return out
+
+
+def held(wrap):
+    """The pair `wrap` with the modes that hold the end keys as 0: two wraps alike sample alike."""
+    return tuple(m if m in (2, 4) else 0 for m in wrap)
+
+
+def sampled(raw, times, nodes, wanted, wrap=(0, 0)):
+    """node -> its local (n, 4, 4) matrices at `times`, for the nodes `wanted` of the rig `nodes`, every curve past its keys by the
+    clip's curve_wrap `wrap`; and the nodes whose rotation the clip has a curve of."""
     table = curves(raw)[1]; keys = np.frombuffer(keys_v2.decode(raw), keys_v2.KEY, offset=8); at = np.cumsum(table['count'])-table['count']; turned = set()
     pose = {i: [np.tile(np.array(nodes[i][a], float), (len(times), 1)) for a in keys_v2.ATTRIBUTES] for i in wanted}
     for row, first in zip(table, at):
         if (i := int(row['node'])) not in pose:continue
         k = keys[first:first+row['count']]; t, v = k['t'].astype(float), k['v'].astype(float)
         if len(k) > 1:
-            j = np.clip(np.searchsorted(t, times, 'right')-1, 0, len(t)-2); step = t[j+1]-t[j]; x = np.clip((times-t[j])/step, 0, 1); rise = v[j+1]-v[j]
+            when = wrapped(times, t[0], t[-1], wrap)
+            j = np.clip(np.searchsorted(t, when, 'right')-1, 0, len(t)-2); step = t[j+1]-t[j]; x = np.clip((when-t[j])/step, 0, 1); rise = v[j+1]-v[j]
             out, inn = k['o'][j].astype(float), k['i'][j+1].astype(float); up, down = (out == np.inf)|(inn == np.inf), (out == -np.inf)|(inn == -np.inf)
             # Hermite, its ends' slopes less the straight line's; a clip's curves are straight between most keys.
             smooth = v[j]+rise*x+x*(1-x)*((1-x)*(np.where(up|down, 0, out)*step-rise)-x*(np.where(up|down, 0, inn)*step-rise))
             # An infinite slope steps, as the player's ActorCurveMath: +inf holds the segment's first key, -inf its last.
-            v = np.where(up|down, np.where(times >= t[-1], v[-1], np.where(times < t[0], v[0], np.where(up, v[j], v[j+1]))), smooth)
+            v = np.where(up|down, np.where(when >= t[-1], v[-1], np.where(when < t[0], v[0], np.where(up, v[j], v[j+1]))), smooth)
         pose[i][row['attribute']][:, row['component']] = v
         if row['attribute'] == 1:turned.add(i)
     out = {}
@@ -88,13 +105,13 @@ def reached(hip, knee, ankle, target, hinge):
     return tuple(np.where(still, np.eye(3), frame(to, normal)@frame(bone, normal).transpose(0, 2, 1)) for to, bone in ((new, thigh), (way*far-new, calf)))
 
 
-def grounded(raw, moved, fit, base_soles, soles):
+def grounded(raw, moved, fit, base_soles, soles, wrap):
     """node -> (n, 4) local rotations of the leg bones that move the soles of the clip `moved` as those of `raw`, the base's own, move times
     the scale, and keep them as high; {} for a clip that does not pose both legs. Soles: four (node, node-local point), left heel and toe tip, then right."""
     header = curves(raw)[0]; times = np.arange(frames(header))/header[3]; chain = set()
     for i, _ in base_soles+soles:
         while i > 0:chain.add(i); i = fit.nodes[i]['parent']
-    before, turned = sampled(raw, times, fit.nodes, chain); local, _ = sampled(moved, times, fit.rest, chain); legs = [[fit.slots[s+b] for b in LEG] for s in SIDES]
+    before, turned = sampled(raw, times, fit.nodes, chain, wrap); local, _ = sampled(moved, times, fit.rest, chain, wrap); legs = [[fit.slots[s+b] for b in LEG] for s in SIDES]
     if not all(i in turned for leg in legs for i in leg):return {}
     old, new, out = posed(before, fit.nodes), posed(local, fit.rest), {}
     rest = [skeleton.world(n) for n in (fit.nodes, fit.rest)]
@@ -131,9 +148,9 @@ def written(header, rows, pieces):
     return keys_v2.HEADER.pack(magic, codec, frames, rate, length, len(rows), len(payload), *weights)+rows.tobytes()+stored
 
 
-def moved(raw, fit, keep, base_soles, soles):
-    """(the EFKEY002 keys `raw` with the curves of the nodes `keep` alone, in fit's proportions and with the feet on the ground; the
-    number of its curves). Rotation curves of the other bones keep their bytes."""
+def moved(raw, fit, keep, base_soles, soles, wrap=(0, 0)):
+    """(the EFKEY002 keys `raw` with the curves of the nodes `keep` alone, in fit's proportions and with the feet on the ground, its curves
+    past their keys by the clip's curve_wrap `wrap`; the number of its curves). Rotation curves of the other bones keep their bytes."""
     header, table, data = curves(raw); rows, pieces = table[keep[table['node']]].copy(), []; ends = np.append(table['offset'][1:], len(data))[keep[table['node']]]
     for row, end in zip(rows, ends):
         piece = data[row['offset']:end]; n = int(row['count'])
@@ -143,7 +160,7 @@ def moved(raw, fit, keep, base_soles, soles):
             values[:n] = fit.rest[i]['position'][c]+fit.scale*(values[:n]-fit.nodes[i]['position'][c]); values[n:] *= fit.scale
             piece = piece[:lead]+values.astype('<f4').tobytes()
         pieces.append(piece)
-    result = written(header, rows, pieces); legs = grounded(raw, result, fit, base_soles, soles)
+    result = written(header, rows, pieces); legs = grounded(raw, result, fit, base_soles, soles, wrap)
     if not legs:return result, len(rows)
     # All four components of a leg bone, for a clip leaves out one that keeps its rest value.
     other = [k for k, row in enumerate(rows) if row['attribute'] != 1 or int(row['node']) not in legs]; n = frames(header)

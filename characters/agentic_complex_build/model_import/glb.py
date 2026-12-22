@@ -188,7 +188,7 @@ def model(source, files, member):
     if missing:raise bad_model('missing_bone', ','.join(missing))
     slots = humanoid.stand(s.bones, meshes, slots, left_out); looks = materials(source)
     for m, row in zip(looks, doc.get('materials', [])):m.toon = m.toon or row.get('plain', False) or 'KHR_materials_unlit' in row.get('extensions', {})
-    return Model(information(doc), s.bones, slots, looks, meshes, humanoid.expressions(meshes), left_out=list(dict.fromkeys(left_out)))
+    return Model(information(doc), s.bones, slots, looks, meshes, humanoid.expressions(meshes), left_out=list(dict.fromkeys(left_out+source.get('left_out', []))))
 
 
 def taken(source, files, member):

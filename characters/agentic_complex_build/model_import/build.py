@@ -305,11 +305,12 @@ def move_clips(work, fit, before, contacts):
     name = work.entry['actor_archive']['file']; manifest = read_json(work.root/name); keep = fit.kept(); done, out = {}, {}
     for row in manifest['clips']:
         document = read_json(work.root/row['file']); entry = document['keys']['file']
-        need('base' not in document and not document.get('curves'), 'unsupported_base:clip:'+row['name'])
+        need('base' not in document and not document.get('curves'), 'unsupported_base:clip:'+row['name']); wrap = document.get('curve_wrap') or (0, 0)
         if entry not in done:
-            raw, count = clips.moved((work.root/entry).read_bytes(), fit, keep, before, contacts); work.place(entry).write_bytes(raw)
-            done[entry] = raw, count
-        raw, count = done[entry]; wrap = document.get('curve_wrap') or (0, 0)
+            raw, count = clips.moved((work.root/entry).read_bytes(), fit, keep, before, contacts, wrap); work.place(entry).write_bytes(raw)
+            done[entry] = raw, count, clips.held(wrap)
+        # The keys are written once, in place: clips that share them must sample them alike.
+        raw, count, once = done[entry]; need(once == clips.held(wrap), 'unsupported_base:curve_wrap:'+row['name'])
         if row['curve_count']:row['curve_count'] = count
         out[row['name']] = entry, raw, bytes(wrap)*count
     work.write(name, manifest); work.write(manifest['rig']['file'], dict(work.rig, nodes=fit.rest)); return out

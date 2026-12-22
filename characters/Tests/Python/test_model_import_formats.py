@@ -10,7 +10,7 @@ from unittest import mock
 
 import numpy as np
 
-from test_model_import import BODY, CLOTH, SKIN, write_vrm
+from test_model_import import BODY, CLOTH, SKIN, body_vertices, packed, write_vrm
 from agentic_complex_build.model_import import fbx, formats, glb, humanoid, source
 from agentic_complex_build.model_import.model import REQUIRED, Bone, Mesh
 
@@ -128,6 +128,13 @@ class Formats(unittest.TestCase):
             doc['nodes'].append(dict(name='prop', mesh=len(doc['meshes'])-1, translation=[0, -10, 0], scale=[0, 0, 0])); doc['nodes'][0]['children'].append(len(doc['nodes'])-1)
         model = self.glb(named('unreal'), edit=hidden); self.assertEqual(model.left_out, [])
         for s in ('hips', 'head', 'leftFoot'):np.testing.assert_allclose(model.bones[model.humanoid[s]].head, BODY[s][1], atol=1e-5, err_msg=s)
+
+    def test_what_the_scene_cannot_show_goes_in_the_report(self):
+        def colour(doc):doc['meshes'][1]['primitives'][0]['attributes']['COLOR_0'] = packed(doc, np.tile((1, .2, .2, 1), (body_vertices(doc), 1)), 5126, 'VEC4')
+        def wrap(doc):doc['samplers'] = [dict(wrapS=33071)]; doc['textures'][1]['sampler'] = 0
+        for edit, code in ((colour, 'vertex_color:body'), (wrap, 'texture_wrap:Suit')):
+            with self.subTest(code):self.assertIn(code, self.glb(named('unreal'), edit=edit).left_out)
+        self.assertEqual(self.glb(named('unreal')).left_out, [])
 
     def test_an_fbx_file(self):
         model = self.read(figure()); mesh, = model.meshes; self.assertEqual((len(mesh.triangles), len(mesh.positions)), (12*13+12*2, 24*15)); self.assertAlmostEqual(np.ptp(mesh.positions[:, 1]), 1.24, 5)

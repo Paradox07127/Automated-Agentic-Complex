@@ -130,6 +130,19 @@ class ModelImportCloth(unittest.TestCase):
         # The clip's own frames stay whole: each curve of a key a frame still has as many as the header counts.
         self.assertEqual(clips.curves(moved)[0][2], 3)
 
+    def test_a_leg_curve_shorter_than_its_clip_goes_on_by_its_wrap(self):
+        """The left foot's turn rising to 60 degrees over the first half of a clip a second long: a loop repeats it, a ping-pong
+        goes back, and every other wrap holds its last key as before."""
+        nodes, slots = box.base_rig(); fit = skeleton.Fit(nodes, slots, self.model); foot = slots['leftFoot']; half = np.radians(60)/2; chain = range(1, len(nodes))
+        raw = keys([*still_legs(slots, ['leftFoot']), *[(foot, 'rotation', c, (0, .5), v, None) for c, v in ((0, (0, np.sin(half))), (1, (0, 0)), (2, (0, 0)), (3, (1, np.cos(half))))]], 1.)
+        def baked(wrap):
+            moved, _ = clips.moved(raw, fit, fit.kept(), self.soles(slots), self.soles(slots), wrap)
+            return moved, clips.posed(clips.sampled(moved, np.arange(31)/30, fit.rest, chain)[0], fit.rest)[foot][:, :3, :3]
+        _, loop = baked((2, 2)); _, back = baked((4, 4)); held, still = baked((0, 0))
+        np.testing.assert_allclose(loop[16:30], loop[1:15], atol=1e-5); np.testing.assert_allclose(back[16:], back[14::-1], atol=1e-5)
+        self.assertLess(np.degrees(np.arccos(np.clip(loop[18, 1, 1], -1, 1))), 15); np.testing.assert_allclose(still[15:], np.repeat(still[15:16], 16, 0), atol=1e-6)
+        for wrap in ((1, 1), (8, 8)):self.assertEqual(clips.moved(raw, fit, fit.kept(), self.soles(slots), self.soles(slots), wrap)[0], held)
+
     def test_a_stepped_curve_holds_its_keys(self):
         nodes, slots = box.base_rig(); fit = skeleton.Fit(nodes, slots, self.model); foot = slots['leftFoot']; times = np.array([0, 1/30, .1])
         for slope, mid in ((np.inf, 0), (-np.inf, 2)):
