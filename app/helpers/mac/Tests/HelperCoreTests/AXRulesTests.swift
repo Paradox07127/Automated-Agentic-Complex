@@ -16,6 +16,12 @@ final class AXRulesTests: XCTestCase {
         XCTAssertFalse(AXRules.isSecure(role: "AXHeading", subrole: nil, title: "Security & Password", description: nil))
         XCTAssertFalse(AXRules.isSecure(role: "AXGroup", subrole: nil, title: "密码设置", description: "secure section"))
         XCTAssertFalse(AXRules.isSecure(role: "AXTextArea", subrole: nil, title: "Notes", description: "body"))
+        for title in ["パスワード", "暗証番号", "密碼", "Passphrase", "PIN code"] {
+            XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: title, description: nil), title)
+        }
+        for title in ["ノート", "記事", "留言", "Pinned notes", "Shopping list"] {
+            XCTAssertFalse(AXRules.isSecure(role: "AXTextField", subrole: nil, title: title, description: nil), title)
+        }
     }
 
     func testWindowMatchIsUniqueWithinTwoPoints() {

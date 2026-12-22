@@ -4,7 +4,7 @@
   "max_line_bytes": 16777216,
   "platforms": ["macos", "windows"],
   "common_errors": ["bad_request", "unknown_op", "unsupported", "not_ready", "cancelled", "timeout", "internal"],
-  "secure_keywords": ["secure", "password", "passcode", "密码", "口令"],
+  "secure_keywords": ["secure", "password", "passcode", "passphrase", "pin code", "密码", "密碼", "口令", "パスワード", "暗証番号"],
   "refused_keys": {
     "macos": ["cmd+q", "cmd+tab", "cmd+space", "cmd+shift+q", "ctrl+cmd+q", "cmd+alt+escape"],
     "windows": ["alt+f4", "alt+tab", "cmd", "ctrl+alt+delete", "ctrl+shift+escape"]

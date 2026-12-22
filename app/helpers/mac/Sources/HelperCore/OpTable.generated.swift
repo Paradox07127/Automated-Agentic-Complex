@@ -1034,7 +1034,7 @@ enum C12Ops {
     ]
 
     /// ops.json "secure_keywords": lower case; a node whose role, title or description holds one is a password control.
-    static let secureKeywords = ["secure", "password", "passcode", "密码", "口令"]
+    static let secureKeywords = ["secure", "password", "passcode", "passphrase", "pin code", "密码", "密碼", "口令", "パスワード", "暗証番号"]
 
     /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one's and whose key is
     /// its key, or any key when it names none.
