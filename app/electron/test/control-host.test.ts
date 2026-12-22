@@ -10,7 +10,7 @@ import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts'
 import type { FakeAnswer } from './fake-helper.ts';
 import type { StreamEvent } from '../src/common/page.ts';
 import { controlEndpoint } from '../src/common/agentd.ts';
-import { controlTokenPath } from '../src/common/computer-control.ts';
+import { type ControlTarget, controlTokenPath } from '../src/common/computer-control.ts';
 import { i18n } from '../src/common/i18n.ts';
 import { ControlHost } from '../src/main/control/host.ts';
 import { HelperSupervisor } from '../src/main/helper/supervisor.ts';
@@ -61,7 +61,8 @@ process.stdin.on('data', (chunk) => {
 process.stdin.on('end', () => process.exit(0));
 `;
 
-async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boolean; act: boolean; images: boolean }; blacklist?: BlacklistRules } = {}) {
+async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boolean; act: boolean; images: boolean }; blacklist?: BlacklistRules;
+  sharedCrop?: (target: ControlTarget) => Promise<string | null> } = {}) {
   const support = mkdtempSync(join(tmpdir(), 'cc-'));
   const endpoint = controlEndpoint(support, 'mac', process.getuid?.() ?? 0);
   let clock = 1_763_539_200_000;
@@ -136,6 +137,7 @@ async function setup(o: { helper?: Record<string, Answer>; plugins?: { read: boo
     },
     newId: () => `id-${++ids}`,
     log: (line) => logs.push(line),
+    sharedCrop: o.sharedCrop,
   });
   host.helper(true);
   const states: unknown[] = [];
@@ -283,6 +285,63 @@ test('images from an incomplete or sensitive control read cannot reach the model
       const result = await h.ask('desktop_observe', { ...TARGET, include_image: true });
       assert.equal(result.error?.code, 'secure_input');
       assert.ok(!JSON.stringify(result).includes('synthetic-private-pixels'));
+    }
+  } finally { h.cleanup(); }
+});
+
+/** A window the user shares on screen: its picture is cut out of her shared desktop at the frame the host asks for. */
+function sharing() {
+  const asked: ControlTarget[] = [];
+  const hooks = { onCrop: () => {} };
+  return { asked, hooks, crop: async (target: ControlTarget) => { asked.push(target); hooks.onCrop(); return 'shared-crop-pixels'; } };
+}
+
+test('with 附带截图 off a window she is sharing gives its picture, cut at that window\'s own frame, and only when asked', async () => {
+  const shared = sharing();
+  const h = await setup({ plugins: { read: true, act: true, images: false }, sharedCrop: shared.crop });
+  try {
+    assert.equal((await h.ask('desktop_observe', TARGET)).result?.image, undefined);
+    assert.deepEqual(shared.asked, []);
+    const r = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+    assert.deepEqual([r.result?.image, r.result?.image_withheld], [{ mime_type: 'image/png', data: 'shared-crop-pixels' }, undefined]);
+    // A crop at any other frame or window would hand the model pixels of whatever else is on screen there.
+    assert.deepEqual(shared.asked, [{ bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, launchedAt: 1000, frame: WINDOWS[0].bounds }]);
+    assert.equal(h.sent('control.observe').at(-1)![1].include_image, false, 'the helper takes no picture of its own');
+    for (const sensitive of [true, undefined]) {
+      h.helper['control.observe'] = () => ok({ snapshot_id: 'blocked', image_sensitive: sensitive });
+      const refused = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+      assert.equal(refused.error?.code, 'secure_input');
+      assert.ok(!JSON.stringify(refused).includes('shared-crop-pixels'));
+    }
+  } finally { h.cleanup(); }
+});
+
+test('a shared window that is blacklisted, or blacklisted during the read, gives no picture and is not cut out', async () => {
+  const shared = sharing();
+  const notes = parseBlacklist({ mode: 'deny', title_patterns: ['^notes\\.txt$'] });
+  const h = await setup({ plugins: { read: true, act: true, images: false }, blacklist: notes, sharedCrop: shared.crop });
+  try {
+    const r = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+    assert.equal(r.error?.code, 'blacklisted');
+    assert.deepEqual([shared.asked, h.sent('control.observe')], [[], []]);
+    h.state.blacklist = NO_RULES;
+    shared.hooks.onCrop = () => { h.state.blacklist = notes; };
+    const raced = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+    assert.equal(raced.error?.code, 'blacklisted');
+    assert.ok(!JSON.stringify(raced).includes('shared-crop-pixels'));
+  } finally { h.cleanup(); }
+});
+
+test('a shared window moved or resized during the read is target_changed: its crop may show another window', async () => {
+  const shared = sharing();
+  const h = await setup({ plugins: { read: true, act: true, images: false }, sharedCrop: shared.crop });
+  try {
+    for (const bounds of [{ ...WINDOWS[0].bounds, x: 5 }, { ...WINDOWS[0].bounds, height: 300 }]) {
+      h.helper['windows.list'] = ok({ windows: WINDOWS });
+      shared.hooks.onCrop = () => { h.helper['windows.list'] = ok({ windows: [{ ...WINDOWS[0], bounds }] }); };
+      const r = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+      assert.equal(r.error?.code, 'target_changed', JSON.stringify(bounds));
+      assert.ok(!JSON.stringify(r).includes('shared-crop-pixels'));
     }
   } finally { h.cleanup(); }
 });
