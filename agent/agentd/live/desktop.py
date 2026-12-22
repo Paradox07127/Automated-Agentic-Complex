@@ -8,7 +8,7 @@ import unicodedata
 from infra import plugins
 from infra.platform import SHORTCUT_MODIFIER
 from live.geometry import contains, overlaps, projection
-from live.language import (NAVIGATION, click_words, draft_name, forbids_action, forbids_save, forbids_send, needs_save,
+from live.language import (_LITERAL, NAVIGATION, click_words, draft_name, forbids_action, forbids_save, forbids_send, needs_save,
                            outside, read_only)
 from tool_gateway.gateway import SessionKey
 
@@ -190,9 +190,15 @@ def heavy(pattern, text):
 
 
 def quoted_values(goal):
-    quoted = re.findall(r"(?:改成|改为|替换(?:为|成)|输入|填入|填写|写入|插入|置換|入力|(?:\b(?:type|enter|write|insert|with)))\s*"
-                        r"(?:「([^」]+)」|“([^”]+)”|\"([^\"]+)\")", goal, re.I)
-    return tuple(part for captures in quoted for part in captures if part)
+    """Each quote right after an edit verb, and each quote joined to such a value by a conjunction in the same sentence."""
+    values, bound, at = [], False, 0
+    for match in _LITERAL.finditer(goal):
+        gap, at = goal[at:match.start()], match.end()
+        bound = bool(re.search(r"(?:改成|改为|替换(?:为|成)|输入|填入|填写|写入|插入|置換|入力|\b(?:type|enter|write|insert|with))\s*$",
+                               gap, re.I) or bound and re.fullmatch(r"[^。.!?！？;；\n]*?(?:,|、|\band|和|以及|及|と)\s*", gap, re.I))
+        if bound and len(match[0]) > 2:
+            values.append(match[0][1:-1])
+    return tuple(values)
 
 
 def literal(text, goal):

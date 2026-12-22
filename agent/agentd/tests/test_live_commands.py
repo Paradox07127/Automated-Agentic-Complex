@@ -13,7 +13,9 @@ from character.guide import Guide
 from infra import plugins
 from live import provider
 from live.commands import Command, Lines
-from live.desktop import Desktop, Refused, insertion_verified, literal, resolve
+from infra.platform import SHORTCUT_MODIFIER
+from live.desktop import Desktop, Refused, insertion_verified, literal, quoted_values, resolve
+from live.effects import Effects
 from live.journal import Journal
 from live.session import LiveSessions
 from live import turn as turns
@@ -103,6 +105,24 @@ class StreamParsing(unittest.TestCase):
         self.assertFalse(literal("X-92", "type uppercase Review, hyphen, nine, two"))
         self.assertFalse(literal("REVIEW", "把旧内容替换为「REVIEW-92」"))
         self.assertFalse(literal("旧内容", "把旧内容替换为「REVIEW-92」"))
+
+    def test_every_value_chained_to_an_edit_verb_is_written_before_the_save(self):
+        goal = 'Type "Bob" into First and "Smith" into Last, then save'
+        self.assertEqual(quoted_values(goal), ("Bob", "Smith"))
+        effects = Effects(goal)
+        effects.applied(Command("fill", ("Bob",), 1, 1), dict(sent=True, verified=True))
+        self.assertIsNone(effects.final_save(1, 1))
+        with self.assertRaises(Refused):
+            list(effects.before(Command("key", (SHORTCUT_MODIFIER + "+s",), 1, 1)))
+        effects.applied(Command("fill", ("Smith",), 1, 1), dict(sent=True, verified=True))
+        self.assertIsNotNone(effects.final_save(1, 1))
+        for mark in ("『Bob』", "‘Bob’", "'Bob'", "`Bob`"):
+            self.assertEqual(quoted_values(f"type {mark}"), ("Bob",), mark)
+        # Names of targets, buttons and expected results are not values to type.
+        self.assertEqual(quoted_values('Type "Bob" into "First" and "Last"'), ("Bob",))
+        self.assertEqual(quoted_values('Type "Bob", then click "Save" and "Close"'), ("Bob",))
+        self.assertEqual(quoted_values('Type "Bob". And "Smith" is the title'), ("Bob",))
+        self.assertFalse(literal("Last", 'Type "Bob" into "First" and "Last"'))
 
     def test_rebuilt_editor_selection_needs_both_unchanged_context_and_new_text(self):
         def view(i, value, selection):
