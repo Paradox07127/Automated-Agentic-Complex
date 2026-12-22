@@ -10,6 +10,7 @@ import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import type { WireCatalog } from '../../src/pages/settings/wire';
 import { createQueryClient } from '../../src/data/queryClient';
 import { Layout } from '../../src/shell/Layout';
+import { ToastHost } from '../../src/shell/toast';
 import { stubMatchMedia } from './mediaStub';
 import { isDisabled } from './dom';
 import { pluginsReset } from './plugins';
@@ -48,9 +49,10 @@ let runtimePuts: unknown[];
 /** `bridge`: harness_bridge is saved on, so the runtime's kernel (Codex) runs; `testGate`: POST /model/test answers once it resolves. */
 /** `kernelsGate`: GET /character/local-kernels answers once it resolves. */
 /** `base`: GET /voice/base answers this, then follows 下载 to downloading and 取消 back to absent; without it the base is not in use (another provider). */
+/** `refuse`: the shell refuses to save this setting; `down.on`: GET /diag/state answers agentd unreachable while it is set. */
 function install(
   over: Partial<OnboardingOps> = {},
-  opts: { testOk?: boolean; base?: Record<string, unknown>; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; signedOut?: boolean; bridge?: boolean; testGate?: Promise<void>; kernelsGate?: Promise<void>; accountFails?: boolean } = {},
+  opts: { testOk?: boolean; base?: Record<string, unknown>; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; signedOut?: boolean; bridge?: boolean; testGate?: Promise<void>; kernelsGate?: Promise<void>; accountFails?: boolean; refuse?: string; down?: { on: boolean } } = {},
 ) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   if (opts.bridge) void fake.settings.save({ 'plugins.harness_bridge': true });
@@ -63,7 +65,10 @@ function install(
   const permissions = Object.fromEntries(
     Object.entries(fake.permissions).map(([k, f]) => [k, (...a: unknown[]) => (asked.push(k), (f as (...x: unknown[]) => unknown)(...a))]),
   ) as unknown as AgenticComplexBridge['permissions'];
-  const settings = { ...fake.settings, save: (c: Record<string, never>) => (saves.push(c), fake.settings.save(c)) };
+  const settings = {
+    ...fake.settings,
+    save: (c: Record<string, never>) => (saves.push(c), opts.refuse && opts.refuse in c ? Promise.resolve({ error: 'not_allowed', restart: 'none' as const, notApplied: [] }) : fake.settings.save(c)),
+  };
   let gptModel = '';
   const gpt = () => ({ ...MODELS, provider: 'chatgpt', chatgpt: CHATGPT, backends: { ...MODELS.backends, chatgpt: { ...MODELS.backends.chatgpt, model: gptModel } } });
   const agentd = {
@@ -96,6 +101,7 @@ function install(
         return Promise.resolve({ status: 200, body: { ok: false, kernel: 'pi', provider: null, model: '', elapsed_ms: 0, tokens: null, cost_usd: null } });
       if (path !== '/diag/state') return fake.agentd.request(method, path, body);
       diagReads += 1;
+      if (opts.down?.on) return Promise.resolve({ status: 0, body: null, error: { code: 'offline', detail: 'agentd is unreachable' } });
       return fake.agentd.request(method, path, body).then((r) => {
         const d = r.body as { connections?: { tts?: Record<string, unknown> } };
         if (!opts.tts || !d.connections?.tts) return r;
@@ -109,10 +115,11 @@ function install(
   window.agenticComplex = { ...fake, onboarding, permissions, settings, agentd, desktop };
 }
 
-function mount() {
+/** `toasts`: with the shell's toast queue, where the guide's notices show. */
+function mount(toasts = false) {
   const root = createRootRoute({ component: OnboardingPage });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
-  render(<RouterProvider router={router} />);
+  render(<>{toasts && <ToastHost />}<RouterProvider router={router} /></>);
 }
 
 /** In the shell, as the guide window opens it: the shell draws the top. */
@@ -406,6 +413,89 @@ describe('onboarding page', () => {
     press('完成');
     await waitFor(() => expect(bar().getByRole('alert').textContent).toBe('配置没有存上'));
     expect(step()).toBe('4');
+  });
+
+  it('a kernel whose bridge the shell refuses goes back to Pi and is not tested', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    install({}, { local: true, refuse: 'plugins.harness_bridge' });
+    mount();
+    await roster();
+    await toStep(2);
+    const cell = within(await screen.findByRole('radiogroup', { name: '内核' })).getByRole('radio', { name: /^Codex/ });
+    await waitFor(() => expect(cell.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(cell);
+    await waitFor(() => expect(saves).toContainEqual({ 'plugins.harness_bridge': true }));
+    await waitFor(() => expect(runtimePuts.at(-1)).toEqual({ provider: '', model: '', effort: null, backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' }));
+    await pass(800);
+    expect(modelTests).toBe(0);
+  });
+
+  it('a 测试 pressed before a change’s own test runs is the only one sent', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    install({}, { chatgpt: true });
+    mount();
+    await roster();
+    await toStep(2);
+    const row = () => document.querySelector('[data-row="chatModel"]') as HTMLElement;
+    await waitFor(() => expect(within(row()).getByRole('button', { name: '模型' })).toBeTruthy());
+    fireEvent.click(within(row()).getByRole('button', { name: '模型' }));
+    fireEvent.click(within(await screen.findByRole('listbox', { name: '模型' })).getByRole('option', { name: 'GPT-6.2 Sol' }));
+    await waitFor(() => expect(modelPosts).toContainEqual(expect.objectContaining({ model: 'gpt-6.2-sol' })));
+    fireEvent.click(within(guide()).getByRole('button', { name: '测试' }));
+    await within(guide()).findByText(/^已连接 │ 耗时/);
+    await pass(800);
+    expect(modelTests).toBe(1);
+  });
+
+  it('with the background service gone 对话 is not called configured', async () => {
+    const down = { on: false };
+    install({}, { down });
+    mount();
+    await roster();
+    await toStep(2);
+    await within(guide()).findByText('尚未测试');
+    down.on = true;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await within(guide()).findAllByText('后台服务未运行');
+    press('下一步');
+    await waitFor(() => expect(step()).toBe('3'));
+    expect(calls).toContain('advance {"skip":true}');
+  });
+
+  it('says which kernel 对话 now runs on after a pick, with 撤销 back to the last one', async () => {
+    install({}, { local: true });
+    mount(true);
+    await roster();
+    await toStep(2);
+    const cell = within(await screen.findByRole('radiogroup', { name: '内核' })).getByRole('radio', { name: /^Codex/ });
+    await waitFor(() => expect(cell.hasAttribute('disabled')).toBe(false));
+    fireEvent.click(cell);
+    const note = (await screen.findByText(/已将内核切换为 Codex/)).closest('[role="status"],[role="alert"]') as HTMLElement;
+    fireEvent.click(within(note).getByRole('button', { name: '撤销' }));
+    await waitFor(() => expect(runtimePuts.at(-1)).toEqual(expect.objectContaining({ backend: 'pi' })));
+  });
+
+  it('完成 follows a voice agentd is still checking until it settles', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const tts: Record<string, unknown> = { provider: 'local-gsv', state: 'probing', reason: null };
+    install({}, { tts });
+    mount();
+    await roster();
+    await toStep(4);
+    const row = () => (screen.getByText('角色语音输出', { selector: 'span' }).parentElement as HTMLElement);
+    await waitFor(() => expect(row().textContent).toContain('检测中'));
+    tts.state = 'ready';
+    await pass(2000);
+    await waitFor(() => expect(row().textContent).not.toContain('检测中'));
+  });
+
+  it('sizes 角色语音输出’s two options to their words, not to the fixed width that cuts the longer one', async () => {
+    install();
+    mount();
+    await roster();
+    await toStep(3);
+    const seg = await screen.findByRole('radiogroup', { name: '角色语音输出' });
+    expect(seg.style.width).toBe('auto');
   });
 
   it('reads an unreadable guide as an error with retry', async () => {

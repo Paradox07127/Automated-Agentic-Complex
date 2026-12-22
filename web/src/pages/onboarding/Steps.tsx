@@ -331,7 +331,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       : g.blocker === 'missing_model' ? ['waiting', blockerText('missing_model')]
       : ['waiting', t('done.noAccount')];
   const lines: Array<[string, ReactNode, ReactNode]> = [
-    [t('common:nav.operator'), her ? <StatusLamp size="sm" wrap state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" wrap state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={() => goto(1)}>{t('common:actions.import')}</Btn>],
+    [t('common:nav.operator'), her ? <StatusLamp size="sm" wrap state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" wrap state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={o.importPackage}>{t('common:actions.import')}</Btn>],
     [
       t('common:nav.chat'),
       !g.talks ? <StatusLamp size="sm" wrap state="stopped" label={t('done.chatOff')} /> : g.test.state === 'ok' ? <StatusLamp size="sm" wrap state="ok" label={t('done.connected', { service: g.service ?? '' })} /> : ready ? <StatusLamp size="sm" wrap state="ok" label={t('done.configured', { service: g.service ?? '' })} /> : <StatusLamp size="sm" wrap state={chatTone} label={chatLabel} />,
@@ -399,6 +399,7 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
           </div>
         </Slab>
       </div>
+      {o.packageDialog}
     </>
   );
 }

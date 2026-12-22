@@ -1,9 +1,10 @@
 // First-run step 01: the roster switches her, 导入 adds packages through the character page's check and install, and an empty
 // library is skipped rather than finished.
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import type { DesktopState } from '../../src/bridge';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { ToastHost } from '../../src/shell/toast';
@@ -56,6 +57,24 @@ describe('首次设置 · 01 角色', () => {
     expect(importPackage).toHaveBeenLastCalledWith(expect.objectContaining({ step: 'install' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+
+  it('reads the roster again when the desktop reports a character imported in another window', async () => {
+    const fake = createFakeBridge({ surface: 'onboarding', still: true });
+    const all = await fake.character.list();
+    let none = true;
+    let push: (s: DesktopState) => void = () => {};
+    const state = { hidden: false, plugins: [], hotkeys: {}, character: null, characters: [] } as unknown as DesktopState;
+    window.agenticComplex = {
+      ...fake,
+      character: { ...fake.character, list: async () => (none ? [] : all) },
+      desktop: { ...fake.desktop, onState: (cb) => ((push = cb), cb(state), () => {}) },
+    };
+    mount();
+    await within(document.body).findByText(/^尚未导入角色/);
+    none = false;
+    act(() => push({ ...state, character: { id: 'si', name: '祀' }, characters: [{ id: 'si', name: '祀' }] }));
+    await screen.findByRole('radiogroup', { name: '角色名册' });
+  });
 });
 
 describe('首次设置 · 导入进度', () => {
@@ -93,9 +112,25 @@ describe('首次设置 · 角色库为空', () => {
   it('says there is no character yet, and the one 下一步 goes on without one', async () => {
     installEmpty();
     mount();
-    await within(document.body).findByText('尚未导入角色。导入角色包后，角色将出现在桌面上；也可以先跳过，稍后在「角色」页导入。');
+    await within(document.body).findByText('尚未导入角色。导入角色包（.acchar 文件）后，角色将出现在桌面上；也可以先跳过，稍后在「角色」页导入。');
     expect(bar().getAllByRole('button')).toEqual([bar().getByRole('button', { name: '跳过引导' }), bar().getByRole('button', { name: '下一步' })]);
     fireEvent.click(bar().getByRole('button', { name: '下一步' }));
     await waitFor(() => expect(guide().getAttribute('data-step')).toBe('2'));
+  });
+
+  it('导入 on 完成 opens the import there instead of turning back to 角色', async () => {
+    const fake = createFakeBridge({ surface: 'onboarding', still: true });
+    const importPackage = vi.spyOn(fake.character, 'importPackage');
+    window.agenticComplex = { ...fake, character: { ...fake.character, list: async () => [] } };
+    mount();
+    await within(document.body).findByText(/^尚未导入角色/);
+    for (const n of ['2', '3', '4']) {
+      fireEvent.click(bar().getByRole('button', { name: '下一步' }));
+      await waitFor(() => expect(guide().getAttribute('data-step')).toBe(n));
+    }
+    fireEvent.click(within(guide()).getByRole('button', { name: '导入' }));
+    await screen.findByRole('dialog', { name: /^导入 \d+ 个文件$/ });
+    expect(importPackage).toHaveBeenCalledWith({ step: 'check', folder: false });
+    expect(guide().getAttribute('data-step')).toBe('4');
   });
 });

@@ -5985,7 +5985,7 @@ export interface Resources {
       "char": {
         "label": "角色",
         "title": "选择角色",
-        "lead": "选择一位桌面陪伴角色：悬停可交互，右键可打开快捷轮盘。也可先跳过，稍后随时在「角色」页切换或导入角色包。"
+        "lead": "选择一位桌面陪伴角色：悬停可交互，右键可打开快捷轮盘。也可先跳过，稍后随时在「角色」页切换或导入角色包（.acchar 文件）。"
       },
       "chat": {
         "label": "对话",
@@ -6012,11 +6012,12 @@ export interface Resources {
       },
       "checking": "检测中…",
       "unread": "未能读取",
-      "needsAccount": "需要账号"
+      "needsAccount": "需要账号",
+      "switched": "已将内核切换为 {{name}}，对话将由它运行"
     },
     "char": {
       "roster": "名册",
-      "none": "尚未导入角色。导入角色包后，角色将出现在桌面上；也可以先跳过，稍后在「角色」页导入。",
+      "none": "尚未导入角色。导入角色包（.acchar 文件）后，角色将出现在桌面上；也可以先跳过，稍后在「角色」页导入。",
       "importPack": "导入角色包",
       "rosterLabel": "角色名册",
       "quality": "画质",
@@ -6091,7 +6092,7 @@ export interface Resources {
       "noHotkeys": "当前平台不支持全局快捷键",
       "change": "更改",
       "model": "语音底模",
-      "baseOffer": "约 {{size}}，下载后在本机合成语音",
+      "baseOffer": "下载约 {{size}}，用时取决于网速；之后在本机合成语音，不收费，回复不会为此发往外部",
       "download": "下载",
       "baseReady": "已下载",
       "baseLoading": "正在下载语音底模 {{percent}}%",

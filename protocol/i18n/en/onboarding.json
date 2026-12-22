@@ -40,7 +40,7 @@
     "char": {
       "label": "Operator",
       "title": "Choose an Operator",
-      "lead": "Choose an Operator to stay on your desktop—hover to interact and right-click for the Quick Wheel. You can skip this and switch or import Operator Packs anytime in Operator."
+      "lead": "Choose an Operator to stay on your desktop—hover to interact and right-click for the Quick Wheel. You can skip this and switch or import Operator Packs (.acchar files) anytime in Operator."
     },
     "chat": {
       "label": "Chat",
@@ -67,11 +67,12 @@
     },
     "checking": "Checking…",
     "unread": "Unavailable",
-    "needsAccount": "Needs an account"
+    "needsAccount": "Needs an account",
+    "switched": "AI Engine switched to {{name}}; chat now runs on it"
   },
   "char": {
     "roster": "Roster",
-    "none": "No Operators imported yet. Import an Operator Pack to display an Operator on your desktop, or skip this and import later on the Operator page.",
+    "none": "No Operators imported yet. Import an Operator Pack (.acchar file) to display an Operator on your desktop, or skip this and import later on the Operator page.",
     "importPack": "Import Operator Pack",
     "rosterLabel": "Operator roster",
     "quality": "Graphics quality",
@@ -146,7 +147,7 @@
     "noHotkeys": "Global shortcuts aren’t supported on this platform",
     "change": "Change",
     "model": "Voice Base Model",
-    "baseOffer": "About {{size}}; makes speech on this computer",
+    "baseOffer": "About {{size}} to download (time depends on your connection); speech is then made on this computer, free of charge, and replies are not sent anywhere for it",
     "download": "Download",
     "baseReady": "Downloaded",
     "baseLoading": "Downloading the voice base model {{percent}}%",

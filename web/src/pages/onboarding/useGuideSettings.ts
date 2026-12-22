@@ -184,18 +184,20 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const startedAt = useRef(view.agentdStartedAt);
   startedAt.current = view.agentdStartedAt;
   // Every guide row saves at once: config.json rows through the shell (which allows only the guide's settings), the account through agentd.
+  // Resolves whether it was saved.
   const set = useCallback(
-    (id: string, v: SettingValue) => {
+    (id: string, v: SettingValue): Promise<boolean> => {
       if (targetOf(id)) {
         return save({ [id]: v }, labelOf(id)).then((saved) => {
           if (saved) touched();
+          return saved;
         });
       }
       return bridge.settings.save({ [id]: v }).then(
         (res) => {
           if (res.error) {
             notify({ message: i18next.t('onboarding:save.failed', { label: labelOf(id), reason: saveRefused(res.error) }), severity: 'danger', persistent: true });
-            return;
+            return false;
           }
           setVals((vals) => ({ ...vals, [id]: v }));
           if (res.restart === 'backend') {
@@ -203,8 +205,12 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
             waitForRestart(startedAt.current);
           }
           if (res.notApplied.length) notify({ message: i18next.t('onboarding:save.restartApp', { list: res.notApplied.map(labelOf).join(i18next.t('onboarding:listSep')) }), severity: 'warning', persistent: true });
+          return true;
         },
-        () => notify({ message: i18next.t('onboarding:save.noResponse', { label: labelOf(id) }), severity: 'danger', persistent: true }),
+        () => {
+          notify({ message: i18next.t('onboarding:save.noResponse', { label: labelOf(id) }), severity: 'danger', persistent: true });
+          return false;
+        },
       );
     },
     [bridge, save, setVals, notify, invalidateAccount, waitForRestart, touched],
@@ -222,7 +228,9 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const connected = local ? USABLE.has(runtime!.error) && !login?.pending : piConnected;
   const signsIn = local && (!!login?.pending || SIGN_IN.has(runtime!.error));
   const kernelError = local && !connected && !signsIn ? (RUNTIME_ERROR[runtime!.error ?? ''] ?? RUNTIME_ERROR_UNKNOWN).label : null;
-  const test = tested && tested.change === change && tested.kernel === kernel ? tested.test : IDLE;
+  // With agentd out of reach or Pi's account unread nothing is known to work, whatever an earlier test said.
+  const usable = reachable && !(!local && accountError);
+  const test = usable && tested && tested.change === change && tested.kernel === kernel ? tested.test : IDLE;
 
   const kernelReadFailed = useCallback(
     (e: unknown) => notify({ message: i18next.t('ui:pageIssues.readFailed', { what: labelOf('kernel'), reason: failure(e).text }), severity: 'danger' }),
@@ -258,11 +266,14 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
     );
   }, [talks, reachable, preview, demo, kernelReadFailed]);
 
+  const pickAgain = useRef<(id: string) => void>(() => {});
   const pickKernel = useCallback(
     (id: string) => {
+      const was = kernel;
       const k = kernels?.find((x) => kernelId(x) === id);
       // A model and an effort belong to the kernel they were picked on.
       const own = { provider: '', model: '', effort: null };
+      const pi: Partial<WireRuntimeSettings> = { ...own, backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' };
       const body: Partial<WireRuntimeSettings> = k
         ? {
             ...own,
@@ -271,21 +282,39 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
             auth_source: k.state === 'signed_out' && k.backend !== 'acp' ? 'product_login' : 'existing_login',
             ...(k.acp_agent ? { acp_agent: k.acp_agent, acp_launcher: 'local' as const } : {}),
           }
-        : { ...own, backend: 'pi', runtime_source: 'bundled', auth_source: 'existing_login' };
+        : pi;
+      const failed = (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true });
       saveRuntime(body).then(
         async (r) => {
           setRuntime(r);
-          if ((model.value(BRIDGE) === true) !== !!k) await set(BRIDGE, !!k);
+          if ((model.value(BRIDGE) === true) !== !!k && !(await set(BRIDGE, !!k))) {
+            // The bridge stays off, so the guide shows Pi: agentd goes back to Pi too.
+            if (k) saveRuntime(pi).then(setRuntime, failed);
+            return;
+          }
           touched();
+          notify({
+            message: i18next.t('onboarding:kernel.switched', { name: k ? k.name : i18next.t('onboarding:kernel.pi') }),
+            action: { label: i18next.t('common:actions.undo'), onClick: () => pickAgain.current(was) },
+          });
         },
-        (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true }),
+        failed,
       );
     },
-    [kernels, model, set, touched, notify],
+    [kernel, kernels, model, set, touched, notify],
   );
+  pickAgain.current = pickKernel;
 
+  // A change is tested once, as soon as the kernel it picked can answer; 测试 pressed first is that test.
+  const autoTested = useRef(0);
+  const testRun = useRef(0);
   const runTest = useCallback(() => {
-    const on = (t: ModelTest) => setTested((was) => (t.state === 'testing' || was?.change === change ? { change, kernel, test: t } : was));
+    autoTested.current = change;
+    // Only the last test's answer shows.
+    const run = ++testRun.current;
+    const on = (t: ModelTest) => {
+      if (run === testRun.current) setTested((was) => (t.state === 'testing' || was?.change === change ? { change, kernel, test: t } : was));
+    };
     on({ state: 'testing', text: '' });
     testModels().then(
       (r) => on(r.ok ? { state: 'ok', text: i18next.t('onboarding:test.ok', { seconds: (r.elapsed_ms / 1000).toFixed(1) }) } : { state: 'bad', text: i18next.t('onboarding:test.noResponse') }),
@@ -295,18 +324,22 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
 
   const chosen = models?.backends[svc as keyof WireModelSettings['backends']]?.model;
   const blocker: Blocker = !connected ? 'missing_key' : !local && !chosen ? 'missing_model' : test.state === 'bad' ? 'test_failed' : null;
-  const configured = blocker === null;
+  const configured = blocker === null && usable;
 
-  // A change is tested once, as soon as the kernel it picked can answer.
-  const autoTested = useRef(0);
   useEffect(() => {
     if (change === autoTested.current || !talks || !reachable || !configured) return;
     const t = window.setTimeout(() => {
-      autoTested.current = change;
-      runTest();
+      if (autoTested.current !== change) runTest();
     }, AUTO_TEST_MS);
     return () => window.clearTimeout(t);
   }, [change, talks, reachable, configured, runTest]);
+  // A voice agentd is still checking settles within seconds: read the diagnostics again until it does.
+  const voiceChecking = view.voice?.state === 'probing' || view.voice?.state === 'unknown';
+  useEffect(() => {
+    if (!voiceChecking || !reachable || preview) return;
+    const t = window.setTimeout(refresh, PENDING_POLL_MS);
+    return () => window.clearTimeout(t);
+  }, [voiceChecking, reachable, preview, refresh, diag]);
   // A sign-in that came through is a change too.
   const signingIn = local ? !!login?.pending : !!gpt?.pending;
   const asked = useRef(false);

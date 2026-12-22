@@ -98,13 +98,18 @@ export function useOnboarding(): Onboarding {
   }, [reads, flags.demo]);
   const readCharacters = useCallback(() => setReads((n) => n + 1), []);
 
+  // A character imported or switched elsewhere (the main window) changes the desktop's: read the roster again.
+  const shown = useRef<string | null>(null);
   useEffect(
     () =>
       getBridge().desktop.onState((next) => {
         setState(next);
         setRunningPlugins(next.plugins);
+        const now = [next.character?.id ?? '', ...next.characters.map((c) => c.id)].join('\n');
+        if (shown.current !== null && shown.current !== now) readCharacters();
+        shown.current = now;
       }),
-    [],
+    [readCharacters],
   );
 
   const pick = useCallback(

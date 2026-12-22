@@ -113,6 +113,7 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
             {/* A fault shows once, on the row below. */}
             {verdict && verdict[0] !== 'broken' && <StatusLamp size="sm" state={verdict[0]} label={verdict[1]} />}
             <GameSeg
+              width="auto"
               label={labelOf('mute')}
               value={typeof mute === 'boolean' ? String(mute) : ''}
               options={[
