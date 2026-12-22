@@ -14,6 +14,9 @@
     {"name": "markers already written stay",
      "text": "already token=[已遮蔽:密钥], mail [已遮蔽:邮箱], call [已遮蔽:电话]",
      "redacted": "already token=[已遮蔽:密钥], mail [已遮蔽:邮箱], call [已遮蔽:电话]"},
+    {"name": "a PGP private key block", "text": "-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nlQOYBGZmYWtlZmFrZWZha2VmYWtl\n=AbCd\n-----END PGP PRIVATE KEY BLOCK-----\ntail", "redacted": "[已遮蔽:私钥]\ntail"},
+    {"name": "a PGP public key block stays", "text": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQENBGZmYWtl\n-----END PGP PUBLIC KEY BLOCK-----", "redacted": "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\nmQENBGZmYWtl\n-----END PGP PUBLIC KEY BLOCK-----"},
+    {"name": "an age secret key", "text": "key AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ end", "redacted": "key [已遮蔽:密钥] end"},
     {"name": "a scheme word in prose stays", "text": "the basic idea is arithmetic", "redacted": "the basic idea is arithmetic"},
     {"name": "a date is no phone number", "text": "order 2026-12-20 shipped", "redacted": "order 2026-12-20 shipped"},
     {"name": "plain text stays", "text": "plain text stays", "redacted": "plain text stays"}

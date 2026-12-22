@@ -90,7 +90,8 @@ print('complete long body and email redaction verified')
             "key": ["sk-ant-api03-abcdef", "sk-" + "a" * 20, "ghp_abcdef", "gho_abcdef",
                     "ghs_abcdef", "github_pat_abcdef", "AKIA1234567890ABCDEF", "xoxa-123-abc",
                     "xoxb-123-abc", "xoxp-123-abc", "xoxr-123-abc", "xoxs-123-abc",
-                    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature", "Bearer secret-value"],
+                    "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature", "Bearer secret-value",
+                    "AGE-SECRET-KEY-1QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7LQPZRY9X8GF2TVDW0S3JN54KH"],
             "email": ["alice+work@example.com"],
             "phone": ["13800138000", "+86 138 0013 8000", "86-138-0013-8000", "+1-212-555-0123",
                       "+12345678", "+123456789012345", "+1 (415) 555-2671", "+1(415)555-2671",
@@ -98,7 +99,8 @@ print('complete long body and email redaction verified')
                       "+1 (415) 555.2671"],
             "private_key": ["-----BEGIN RSA PRIVATE KEY-----\nMIIBOgIBAAJBAK+/=\nabcDEF==\n-----END RSA PRIVATE KEY-----",
                             "-----BEGIN PRIVATE KEY-----\nMIIEvQ\n-----END PRIVATE KEY-----",
-                            "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n"],
+                            "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n",
+                            "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQOYBGfakeKEYbody\n"],
             "card": ["4111 1111 1111 1111", "4111-1111-1111-1111", "4111111111111111", "378282246310005",
                      "6222021234567890128"],
             "id_card": ["11010519491231002X", "11010519491231002x"],
@@ -113,6 +115,18 @@ print('complete long body and email redaction verified')
                     prefix = "Bearer " if value.startswith("Bearer ") else ""
                     self.assertEqual(masked, prefix + f"[已遮蔽:{labels[kind]}]")
                     self.assertEqual(counts, {key: int(key == kind) for key in labels})
+
+    def test_a_pgp_private_key_block_is_masked_to_its_end_line_and_public_armor_is_kept(self):
+        from brain.egress import redact
+        text = ("-----BEGIN PGP PRIVATE KEY BLOCK-----\r\nComment: fake\r\n\r\nlQOYBGfakeKEYbody\r\n=Ab12\r\n"
+                "-----END PGP PRIVATE KEY BLOCK-----\r\ntail")
+        masked, counts = redact(text)
+        self.assertEqual(masked, "[已遮蔽:私钥]\r\ntail")
+        self.assertEqual(counts, {"key": 0, "email": 0, "phone": 0, "private_key": 1, "card": 0, "id_card": 0, "ssn": 0})
+        for label in ("PUBLIC KEY", "PGP PUBLIC KEY BLOCK", "CERTIFICATE", "PGP MESSAGE", "PGP SIGNATURE"):
+            with self.subTest(label=label):
+                value = f"-----BEGIN {label}-----\nmQENBGfakeArmorBody\n-----END {label}-----\ntail"
+                self.assertEqual(redact(value), (value, dict.fromkeys(counts, 0)))
 
     def test_a_uuid_whose_first_digits_pass_the_card_check_is_kept(self):
         from brain.egress import redact

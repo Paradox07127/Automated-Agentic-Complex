@@ -255,7 +255,7 @@ const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
 
 const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string | ((...args: never[]) => string) }[] = [
   // A block cut before its END line is masked to the end of the text.
-  { markers: ['-----begin '], expression: /-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY-----[\s\S]*?(?:-----END \1PRIVATE KEY-----|$)/gu,
+  { markers: ['-----begin '], expression: /-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY((?: BLOCK)?)-----[\s\S]*?(?:-----END \1PRIVATE KEY\2-----|$)/gu,
     replacement: '[已遮蔽:私钥]' },
   { markers: ['bearer', 'basic'],
     expression: new RegExp(String.raw`((?<!${W})["']?authorization["']?\s*[:=]\s*)?(?<!${W})(bearer|basic)\s+([^\s,;"'<>]+)`, 'giu'),
@@ -267,9 +267,9 @@ const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string |
     expression: new RegExp(String.raw`((?<!${W})["']?authorization["']?\s*[:=]\s*)(?!(?:bearer|basic)\s|\[已遮蔽:密钥\])[^\s,;"'}]+(?:[ \t]+[^\r\n]*)?`, 'giu'),
     replacement: '$1[已遮蔽:密钥]' },
   { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}[^\s,;"'}]+`, 'giu'), replacement: '$1[已遮蔽:密钥]' },
-  { markers: ['sk-', 'gh', 'github_pat_', 'akia', 'xox', 'eyj'],
+  { markers: ['sk-', 'gh', 'github_pat_', 'akia', 'xox', 'eyj', 'age-secret-key-1'],
     expression: new RegExp(String.raw`(?<!${W})(?:sk-[A-Za-z0-9_-]{8,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|`
-      + String.raw`xox[abprs]-[A-Za-z0-9-]+|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)`, 'gu'),
+      + String.raw`xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)`, 'gu'),
     replacement: '[已遮蔽:密钥]' },
   { markers: ['@'], expression: /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}/gu, replacement: '[已遮蔽:邮箱]' },
   // Before the phone rule, which would take a run of 11 digits inside a longer number.
