@@ -158,6 +158,28 @@ class WorkLogL2Test(unittest.TestCase):
         self.assertEqual((task["progress"], task["next_step"], task["sessions"]), ("加了重连", None, 1))
         self.assertIsNotNone(self.log.task(other))
 
+    def test_a_card_the_user_edits_while_the_round_runs_is_not_merged_away(self):
+        edited = self.log.upsert_task(card("修 HostLink 断线"))
+        plain = self.log.upsert_task(card("修 HostLink 断线问题"))
+        into = self.log.upsert_task(card("HostLink 重连"))
+        self.log.assign(self.l1("e1", T0 - HOUR, "修 HostLink 断线"), edited)
+        self.log.assign(self.l1("p1", T0 - HOUR, "修 HostLink 断线问题"), plain)
+        session = self.l1("s1", T0, "HostLink 重连")
+        deep = Client([reply(assign=[(session, into)], merge=[(edited, into), (plain, into)])])
+        run = deep.run
+
+        def run_while_the_user_edits(*args, **kwargs):
+            self.assertEqual(self.log.edit_task(edited, 1, title="HostLink 断线重连")[0], "ok")
+            return run(*args, **kwargs)
+        deep.run = run_while_the_user_edits
+        self.service.deep = deep
+        self.service.tick(self.now)
+        task = self.log.task(edited)
+        self.assertEqual((task["title"], task["edited"], task["sessions"]), ("HostLink 断线重连", True, 1))
+        self.assertIsNone(self.log.task(plain))
+        self.assertEqual(self.log.task(into)["sessions"], 2)
+        self.assertIs(self.log.merge_tasks(edited, into), False)
+
     def test_a_card_whose_latest_checkout_landed_clean_is_done_by_rule(self):
         asked = []
         self.service.landed = lambda root, sha: asked.append((root, sha)) or sha == "b" * 40

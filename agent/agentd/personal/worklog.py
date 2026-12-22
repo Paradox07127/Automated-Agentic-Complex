@@ -215,13 +215,13 @@ class WorkLog:
 
     def merge_tasks(self, source, into, generation=None):
         """The sessions of card source go to card into, which takes in its first_at, last_at and requires; source
-        goes. False when either does not exist or they are the same card, None when a delete has passed
-        generation."""
+        goes. False when either does not exist, they are the same card or the user has edited source, None when a
+        delete has passed generation."""
         with self.lock:
             if self._stale(generation):
                 return None
             a, b = self._task(source), self._task(into)
-            if a is None or b is None or source == into:
+            if a is None or b is None or source == into or a["edited"]:
                 return False
             self.db.execute("UPDATE session_summaries SET task_id = ? WHERE task_id = ?", (into, source))
             self.db.execute("UPDATE task_cards SET first_at = ?, last_at = ?, requires = ?, revision = revision + 1,"
