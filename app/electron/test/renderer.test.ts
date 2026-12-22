@@ -7,17 +7,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mock, test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
-import { type ChildState, stateText } from '../src/common/agentd.ts';
+import { Backoff, type ChildState, crashState, restartDelay, stateText } from '../src/common/agentd.ts';
 import { handle } from '../src/common/bridge.ts';
 import { decodeLine, type C3Message, type Failure, WATCHDOG } from '../src/common/c3.ts';
+import { rendererExit } from '../src/common/components.ts';
+import type { Config } from '../src/common/config.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
+import { AgentdSupervisor } from '../src/main/agentd/supervisor.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs, logPath } from '../src/main/log.ts';
 import { avatarOps } from '../src/main/ops/avatar.ts';
 import type { OpsContext } from '../src/main/ops/index.ts';
 import { HostLink, hostPipePath, hostSocketPath, type LinkEvent } from '../src/main/renderer/link.ts';
-import { rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
+import { type Loading, rendererArguments, type RendererLink, RendererSupervisor } from '../src/main/renderer/supervisor.ts';
 import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
@@ -198,21 +201,88 @@ test('a renderer that writes no ready status within the startup deadline is kill
   }
 });
 
-test('a preflight failure present at launch reaches the loading panel and onStatus when start() runs', () => {
-  const s = setup('process.exit(0);', { missing_components: { renderer: 'componentMissing' } });
+test('any renderer or agentd exit nobody asked for waits to restart or fails naming why, and a start that cannot run says why at once (3032 states)', () => {
+  let states = 0;
+  /** The state after an exit: a backoff that restarts, or a failure with its reason and code that restarts unless a restart
+   *  cannot help; after a start (`restarts` absent), a failure with its reason. */
+  const holds = (next: ChildState, at: string, restarts?: boolean) => {
+    states += 1;
+    const wait = restartDelay(next), exit = restarts !== undefined;
+    if (next.kind === 'backoff' && exit) {
+      assert.ok(next.seconds > 0 && wait === next.seconds && (next.code ?? '') !== '', `${at}: ${JSON.stringify(next)}`);
+    } else if (next.kind === 'failed') {
+      assert.ok(next.reason.trim() !== '' && (!exit || (next.code ?? '') !== ''), `${at}: ${JSON.stringify(next)}`);
+      if (restarts === true) assert.ok(wait !== null && wait > 0 && next.retryAt !== undefined && next.retryAt > Date.now(), `${at} never restarts: ${JSON.stringify(next)}`);
+    } else assert.fail(`${at} is silent: ${JSON.stringify(next)}`);
+  };
+  /** A backoff after `priors` crashes, each `run` s after its start and started again `idle` s later, then a start `run` s ago. */
+  const history = (priors: number, run: number, idle: number) => {
+    let now = 1000;
+    const backoff = new Backoff(() => now);
+    for (let i = 0; i < priors; i++) {
+      backoff.recordStart();
+      now += run;
+      backoff.recordCrash();
+      now += idle;
+    }
+    backoff.recordStart();
+    now += run;
+    return backoff;
+  };
+  const exits: [number | null, string | null][] = [[0, null], [1, null], [2, null], [69, null], [71, null], [78, null], [null, 'SIGKILL'], [null, 'SIGSEGV']];
+  // What the exit handler passes: the run's own error line, its startup status's failure (startup_timeout the deadline's), a bare line, none.
+  const causes: Partial<Failure>[] = [{}, { code: 'pack_rejected', detail: 'bad keys' }, { code: 'new_code' }, { detail: 'Invalid(reason: "x")' },
+    { code: 'startup_timeout', detail: 'no ready startup status within 180 s' }];
+  const agentdCauses: Failure[] = [{ code: 'agentd_exit' }, { code: 'agentd_exit', detail: 'Traceback (most recent call last)' }];
+  for (let priors = 0; priors < 8; priors++) {
+    for (const run of [1, 59, 61]) {
+      for (const idle of [0, 20, 240]) {
+        for (const [status, signal] of exits) {
+          for (const cause of causes) {
+            const gives = signal === null && (status === 69 || status === 71 || status === 78);
+            holds(rendererExit(status, signal, history(priors, run, idle), cause),
+              `renderer status=${status} signal=${signal} cause=${JSON.stringify(cause)} after ${priors} crashes run=${run} idle=${idle}`, !gives);
+          }
+        }
+        for (const cause of agentdCauses) {
+          holds(crashState(history(priors, run, idle).recordCrash(), cause), `agentd cause=${JSON.stringify(cause)} after ${priors} crashes run=${run} idle=${idle}`, true);
+        }
+      }
+    }
+  }
+  const s = setup('process.exit(0);');
   try {
-    const loading: unknown[] = [];
-    const states: ChildState[] = [];
-    const r = new RendererSupervisor({ config: s.config, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster', link: null,
-      captureDir: s.dir, prefix: s.prefix, onLoading: (l) => loading.push(l), onStatus: (x) => states.push(x) });
-    r.start();
-    assert.equal(r.state.kind, 'failed');
-    assert.deepEqual(states, [r.state]);
-    assert.deepEqual(loading, [{ kind: 'failed', message: (r.state as Extract<ChildState, { kind: 'failed' }>).reason }]);
+    const starts: [string, Partial<Config>, RendererLink | null][] = [
+      ['no renderer component', { missingComponents: { renderer: 'componentMissing' } }, null],
+      ['no character library', { characterLibraryMissing: ['agentd', 'characters.aster'] }, null],
+      ['link held by another', {}, fakeLink(s.dir, { listening: false, startFailure: { code: 'pipe_in_use', detail: 'EADDRINUSE' } }).link],
+      ['link not listening', {}, fakeLink(s.dir, { listening: false }).link],
+      ['no executable', { avatarExecutable: null }, null],
+    ];
+    for (const [at, over, link] of starts) {
+      const loading: Loading[] = [], seen: ChildState[] = [];
+      const r = new RendererSupervisor({ config: { ...s.config, ...over }, settings: () => ({}), state: () => ({}), platform: 'mac', character: () => 'aster',
+        link, captureDir: s.dir, prefix: s.prefix, onLoading: (l) => loading.push(l), onStatus: (x) => seen.push(x) });
+      r.start();
+      holds(r.state, `renderer start, ${at}`);
+      const failed = r.state as Extract<ChildState, { kind: 'failed' }>;
+      assert.deepEqual([seen, loading], [[failed], [{ kind: 'failed', message: failed.reason, ...(failed.code !== undefined && { code: failed.code }),
+        ...(failed.detail !== undefined && { detail: failed.detail }) }]], `renderer start, ${at}`);
+    }
+    for (const [at, over] of [['no agentd component', { missingComponents: { agentd: 'requirementUnmet' } }],
+      ['no runtime.python', { missingComponents: { 'runtime.python': 'componentMissing' } }],
+      ['no character library', { characterLibraryMissing: ['characters.aster'] }]] as [string, Partial<Config>][]) {
+      const seen: ChildState[] = [];
+      const agentd = new AgentdSupervisor({ config: { ...s.config, ...over }, launcherScript: s.prefix[0]!, character: '', onStatus: (x) => seen.push(x) });
+      agentd.start();
+      holds(agentd.state, `agentd start, ${at}`);
+      assert.deepEqual(seen, [agentd.state], `agentd start, ${at}`);
+    }
     assert.equal(s.count(), 0);
   } finally {
     s.done();
   }
+  assert.equal(states, 3032);
 });
 
 test('a text-only character or none leaves the renderer stopped', async () => {

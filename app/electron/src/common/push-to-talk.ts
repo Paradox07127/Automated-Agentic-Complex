@@ -530,7 +530,7 @@ export class PushToTalk {
       const kept = this.registered;
       if (this.failedHotkey !== wanted && reply.error.code === 'hotkey_taken') {
         const caps = (name: string) => hotkeyCaps(name, this.ports.platform);
-        this.ports.notify?.(i18n.t('appCommon:hotkey.voiceTitle'), kept === null ? i18n.t('appCommon:hotkey.taken', { name: wanted })
+        this.ports.notify?.(i18n.t('appCommon:hotkey.voiceTitle'), kept === null ? i18n.t('appCommon:hotkey.taken', { name: caps(wanted) })
           : i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: caps(wanted), kept: caps(kept) }));
       }
       this.failedHotkey = wanted;

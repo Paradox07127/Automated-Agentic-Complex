@@ -268,8 +268,6 @@ test('the renderer: a missing component or library fails it, exit 78, 69 and 71 
   assert.deepEqual(rendererExit(78, null, backoff), { kind: 'failed', reason: '角色渲染程序没能载入这个角色', code: 'load_failed' });
   assert.deepEqual(rendererExit(69, null, backoff), { kind: 'failed', reason: '这台电脑的显卡现在无法运行角色渲染', code: 'gpu_unavailable' });
   assert.deepEqual(rendererExit(71, null, backoff), { kind: 'failed', reason: '这台电脑的显卡现在无法运行角色渲染', code: 'gpu_unavailable' });
-  assert.deepEqual(rendererExit(1, null, backoff), { kind: 'backoff', seconds: 1, code: 'host_exit' });
-  assert.deepEqual(rendererExit(null, 'SIGKILL', backoff), { kind: 'backoff', seconds: 2, code: 'host_exit' });
   // Its own code; an unknown one keeps the generic reason; a detail alone keeps the generic code.
   assert.deepEqual(rendererExit(78, null, backoff, { code: 'pack_rejected', detail: 'abi 3 != 4' }),
     { kind: 'failed', reason: '角色包没有通过角色渲染程序的检查', code: 'pack_rejected', detail: 'abi 3 != 4' });

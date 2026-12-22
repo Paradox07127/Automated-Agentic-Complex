@@ -1,7 +1,19 @@
 // 按住说话 (src/common/push-to-talk.ts), on a fake clock, a fake platform helper
 // and a fake agentd. Nothing here reaches a microphone, a hot key or a permission prompt.
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { handle } from '../src/common/bridge.ts';
+import { accelerator, GlobalHotkeys, HOTKEY_IDS } from '../src/common/desktop-hotkey.ts';
+import { silentSource } from '../src/common/feed.ts';
+import { PageSession } from '../src/common/page.ts';
+import { current, hotkeyCaps, webHotkey } from '../src/common/settings.ts';
+import { ORIGIN } from '../src/common/ui.ts';
+import { unregisteredHotkeys } from '../src/main/hotkeys/shell.ts';
+import type { OpsContext } from '../src/main/ops/context.ts';
+import { saveSettings, settingsOps } from '../src/main/ops/settings.ts';
 import { END_SILENCE_MS, NO_SPEECH_MS, PushToTalk, replyLocale, type VoiceHint, type SharedVoicePress } from '../src/common/push-to-talk.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { i18n } from '../src/common/i18n.ts';
@@ -360,12 +372,151 @@ test('a saved name another program holds keeps the old key recording, says so on
   assert.equal(s.ptt.voice, 'off', 'the restarted helper holds no key');
 });
 
-test('a key refused with none held before says only that it did not register, and config.json keeps it', async () => {
-  const s = setup({ helper: { 'ptt.register': err('hotkey_taken') } });
-  await s.up();
-  assert.deepEqual(s.notices, [[i18n.t('appCommon:hotkey.voiceTitle'), i18n.t('appCommon:hotkey.taken', { name: 'control+option+space' })]]);
-  assert.deepEqual(new Set(s.refusals), new Set([null]), 'no key to go back to');
-  assert.equal(s.ptt.voice, 'off');
+/** mulberry32: one seed, one sequence. */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+test('after any run of hot key saves and helper or agentd restarts, the key that runs is the one saved; else the page and the notice name what runs (16 seeds × 20 steps)', async () => {
+  const A = 'control+option+space', B = 'control+option+k', C = 'control+option+j', QUICK = HOTKEY_IDS.quickInput;
+  for (let seed = 0; seed < 16; seed++) {
+    const rnd = seeded(seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
+    const platform = seed % 2 === 0 ? 'mac' : 'windows';
+    // Names another program holds: C always, A (快速输入's default) in some runs.
+    const taken = new Set(rnd() < 0.5 ? [C] : [C, A]);
+    const initial: Record<string, string> = {};
+    const voice0 = pick([undefined, A, B, C, '']), quick0 = pick([undefined, B, C]);
+    if (voice0 !== undefined) initial.voice_hotkey = voice0;
+    if (quick0 !== undefined) initial.hotkey_quick_input = quick0;
+    const steps = [`${platform} taken=${[...taken].join(',')} config.json=${JSON.stringify(initial)}`];
+    const dir = mkdtempSync(join(tmpdir(), 'ptt-hotkeys-')), path = join(dir, 'config.json');
+    writeFileSync(path, JSON.stringify(initial));
+    // The helper's key, and the name its last ptt.register refused ('' after one it took).
+    let held: string | null = null, refusedVoice = '', voiceRefusals = 0, quickRefusals = 0;
+    const s = setup({ platform, name: current(initial, null, platform).values.voice_hotkey as string, helper: {
+      'ptt.register': (p) => {
+        if (!taken.has(p.combo as string)) {
+          held = p.combo as string;
+          refusedVoice = '';
+          return ok({ registered: true });
+        }
+        refusedVoice = p.combo as string;
+        voiceRefusals += 1;
+        return err('hotkey_taken');
+      },
+      'ptt.unregister': () => {
+        held = null;
+        return ok({ unregistered: true });
+      },
+    } });
+    const shortcuts = new Set<string>(), quickNotices: [string, string][] = [];
+    const hotkeys = new GlobalHotkeys({ platform, log: () => {}, notify: (title, body) => quickNotices.push([title, body]),
+      register: (accel) => {
+        if ([...taken].some((name) => accelerator(name, platform) === accel)) {
+          quickRefusals += 1;
+          return false;
+        }
+        shortcuts.add(accel);
+        return true;
+      },
+      unregister: (accel) => shortcuts.delete(accel) });
+    hotkeys.register(current(initial, null, platform).values.hotkey_quick_input as string, QUICK, () => {});
+    // As index.ts wires them: a saved hot key goes to its owner, a refused voice key with one kept writes that one back.
+    const ctx = { surface: 'main', app: { version: '0.0.0', os: 'test' }, config: { path, supportDir: dir, devResources: null }, agentd: null,
+      loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {}, platform,
+      saved: { fps: () => {}, hotkey: (key: string, name: string) => {
+        if (key === 'voice_hotkey') s.ptt.hotkeySaved(name);
+        if (key === 'hotkey_quick_input') hotkeys.update(name, QUICK);
+      } },
+      unregisteredHotkeys: () => unregisteredHotkeys(null, hotkeys.failed.get(QUICK) ?? null, s.ptt.failedHotkey) } as unknown as OpsContext;
+    const ops = new Map(Object.entries(settingsOps(ctx))), page = new PageSession(() => {});
+    const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
+    const settled = async () => {
+      await s.settle(20);
+      for (const kept of s.refusals.splice(0)) if (kept !== null) saveSettings(path, { voice_hotkey: kept });
+    };
+    const caps = (name: string) => hotkeyCaps(name, platform);
+    const unregistered = (name: string) => i18n.t('settingsItems:messages.unregisteredHotkey', { keys: caps(name) });
+    let agentdOn = false, helperOn = false, voiceSeen = 0, quickSeen = 0;
+    try {
+      for (let step = 0; step < 20; step++) {
+        const op = pick(['voice', 'voice', 'quick', 'quick', 'helper', 'agentd'] as const);
+        let save: { key: string; id: string; name: string; before: string | null; accepted: boolean } | null = null;
+        const counts = [voiceRefusals, quickRefusals, s.notices.length, quickNotices.length];
+        if (op === 'helper') {
+          steps.push(helperOn ? 'helper restarts' : 'helper starts');
+          if (helperOn) {
+            s.ptt.helper(false);
+            held = null;
+          }
+          helperOn = true;
+          s.ptt.helper(true);
+        } else if (op === 'agentd') {
+          agentdOn = !agentdOn;
+          s.ptt.agentd(agentdOn);
+          steps.push(agentdOn ? 'agentd up' : 'agentd down');
+        } else {
+          const [key, id] = op === 'voice' ? ['voice_hotkey', 'hk_ptt'] : ['hotkey_quick_input', 'hk_quick'];
+          const name = pick(op === 'voice' ? [A, B, C, '', 'right_option'] : [A, B, C, '']);
+          const before: string | null = op === 'voice' ? held : [...shortcuts][0] ?? null;
+          const reply = await call('settings.save', { [id]: name === '' ? '' : webHotkey(name, platform) });
+          save = { key, id, name, before, accepted: reply.ok && (reply.value as { error?: string }).error === undefined };
+          steps.push(`save ${op} ${name === '' ? '(none)' : name}${save.accepted ? '' : ' refused by the page'}`);
+        }
+        await settled();
+        const at = `seed ${seed}: ${steps.join(' → ')}`;
+        const saved = current(JSON.parse(readFileSync(path, 'utf8')), null, platform).values;
+        const read = await call('settings.read');
+        assert.ok(read.ok, at);
+        const view = read.value as { saved: Record<string, unknown>; statuses: Record<string, string | undefined> };
+        const voiceSaved = saved.voice_hotkey as string, up = agentdOn && helperOn;
+        if (!up || voiceSaved === '') assert.equal(held, null, `${at}: no key while voice cannot record`);
+        else if (held === null) {
+          assert.deepEqual([view.saved.hk_ptt, view.statuses.hk_ptt, s.ptt.voice], ['', unregistered(voiceSaved), 'off'], `${at}: none runs`);
+        } else {
+          assert.deepEqual([held, view.saved.hk_ptt, s.ptt.voice], [voiceSaved, webHotkey(voiceSaved, platform), 'on'], `${at}: the saved key runs`);
+          assert.equal(view.statuses.hk_ptt, refusedVoice === '' ? undefined
+            : i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: caps(refusedVoice), kept: caps(held) }), at);
+        }
+        const quickSaved = saved.hotkey_quick_input as string, quickHeld = [...shortcuts];
+        if (quickSaved === '') assert.deepEqual(quickHeld, [], at);
+        else if (quickHeld.length === 0) assert.deepEqual([view.saved.hk_quick, view.statuses.hk_quick], ['', unregistered(quickSaved)], `${at}: none runs`);
+        else {
+          assert.deepEqual([quickHeld, view.saved.hk_quick, view.statuses.hk_quick],
+            [[accelerator(quickSaved, platform)], webHotkey(quickSaved, platform), undefined], `${at}: the saved key runs`);
+        }
+        if (save?.accepted) {
+          const value: unknown = saved[save.key], runs: string | null = save.key === 'voice_hotkey' ? held : quickHeld.length > 0 ? quickSaved : null;
+          if (save.name === '') assert.deepEqual([value, runs], ['', null], `${at}: cleared`);
+          else if (value !== save.name) {
+            // Only a refused voice key with one held before keeps that one, and says so.
+            assert.deepEqual([save.key, runs, value, view.statuses[save.id]], ['voice_hotkey', save.before, save.before,
+              i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: caps(save.name), kept: caps(save.before ?? '') })], `${at}: kept`);
+          }
+        }
+        // A save the system refuses posts one notice; it names the refused key, and the one still in use, as the page does.
+        if (save !== null) {
+          const [notices, refused]: number[] = save.key === 'voice_hotkey' ? [s.notices.length - counts[2]!, voiceRefusals - counts[0]!]
+            : [quickNotices.length - counts[3]!, quickRefusals - counts[1]!];
+          assert.equal(notices, refused, `${at}: notices`);
+        }
+        for (const [, body] of s.notices.slice(voiceSeen)) {
+          assert.ok(body.includes(caps(refusedVoice)) && (held === null || body.includes(caps(held))), `${at}: notice ${body}`);
+        }
+        voiceSeen = s.notices.length;
+        for (const [, body] of quickNotices.slice(quickSeen)) assert.ok(body.includes(caps(hotkeys.failed.get(QUICK) ?? '')), `${at}: notice ${body}`);
+        quickSeen = quickNotices.length;
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
 });
 
 test('a hold sends the window in front at its press as look_window, though another came to the front before the release', async () => {
