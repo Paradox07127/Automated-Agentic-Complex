@@ -3,6 +3,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -139,6 +140,38 @@ class SnapshotTest(unittest.TestCase):
         self.assertEqual({p["url_host"] for p in inputs["recent_pages"]}, {"a.com"})
         self.assertIsNone(inputs["page"])
         self.assertNotIn("b.com", json.dumps(assemble(inputs)["facts"], ensure_ascii=False))
+
+    def test_a_page_that_ended_at_the_edge_of_the_page_window_and_an_app_left_half_a_minute_ago_are_still_read(self):
+        chrome = {"app": "Google Chrome", "bundle_id": "com.google.Chrome", "pid": 13, "window_id": 6, "title": "tab"}
+        self.attention.ingest({"ts": self.now, "front": self.editor, "mouse": None, "idle_s": 1.0})
+        self.browse([("a.com", "A"), ("a.com", "A"), ("b.com", "B")])
+        first = self.attention.events("browser")[0]
+        self.assertEqual(first["data"]["url_host"], "a.com")
+        left_editor = max(e["start"] + e["duration"] for e in self.attention.events("window") if e["data"]["app"] == "Code")
+        self.now = left_editor + 30
+        self.attention.ingest({"ts": self.now, "front": chrome, "mouse": None, "idle_s": 1.0, "input": {"switches_60s": 6}})
+        self.assertEqual(snapshot(self.attention, self.registry, None, None)["presence"]["apps_60s"], 2)
+        self.now = first["start"] + first["duration"] + 300
+        hosts = lambda value: ([page["url_host"] for page in value["recent_pages"]] if "recent_pages" in value else
+                               [host for inner in value.values() if isinstance(inner, dict) for host in hosts(inner)])
+        self.assertIn("a.com", hosts(snapshot(self.attention, self.registry, None, None)))
+
+    def test_a_week_of_older_spans_leaves_the_scene_unchanged_and_unread(self):
+        self.browse([("a.com", "A"), ("b.com", "B")] * 3)
+        self.now += 1
+        self.attention.ingest({"ts": self.now, "front": self.editor, "mouse": None, "idle_s": 1.0,
+                               "input": {"switches_60s": 6}})
+        expected = snapshot(self.attention, self.registry, None, None)
+        self.assertEqual(expected["presence"]["apps_60s"], 2)  # control: the window history was read
+        old = [(bucket, T0 - 6 * 86400 + i * 20, 10.0, json.dumps({"app": f"Old{i}", "url_host": f"old{i}.com", "tab_id": 1}))
+               for i in range(10000) for bucket in ("browser", "window")]
+        with self.attention.lock, self.attention.db:
+            self.attention.db.executemany("INSERT INTO events (bucket, start, duration, data) VALUES (?, ?, ?, ?)", old)
+        parsed = []
+        loads = json.loads
+        with patch("observation.attention.json.loads", lambda raw, **kw: parsed.append(raw) or loads(raw, **kw)):
+            self.assertEqual(snapshot(self.attention, self.registry, None, None), expected)
+        self.assertLess(len(parsed), 100)
 
 
 class TypingFromKeysTest(unittest.TestCase):

@@ -420,9 +420,16 @@ class AttentionStore:
             elif not hidden and generation in (None, self.context_generation) \
                     and (kind == "selection_cleared" or not self._secure):
                 text = "" if kind == "selection_cleared" else message["text"][:TEXT_MAX]
-                self.db.execute("INSERT INTO context (ts, kind, url_host, title, text, browser_session, tab_id,"
-                                " document_id, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                                (ts, kind, host, title, text, *(ids[f] for f in IDENTITY)))
+                last = None if kind != "page" else self.db.execute(
+                    "SELECT id, ts, url_host, title, text, " + ", ".join(IDENTITY) + " FROM context WHERE kind = 'page'"
+                    " ORDER BY id DESC LIMIT 1").fetchone()
+                if last is not None and last[1] <= ts and last[2:] == (host, title, text, *(ids[f] for f in IDENTITY)):
+                    # The same page again: its row takes the new time, which a new row would have carried.
+                    self.db.execute("UPDATE context SET ts = ? WHERE id = ?", (ts, last[0]))
+                else:
+                    self.db.execute("INSERT INTO context (ts, kind, url_host, title, text, browser_session, tab_id,"
+                                    " document_id, revision) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                    (ts, kind, host, title, text, *(ids[f] for f in IDENTITY)))
                 if kind != "selection_cleared":
                     admitted = {"ts": ts, "type": kind, "url_host": host, "title": title, **ids, "text": message["text"]}
             self.db.commit()
@@ -458,8 +465,10 @@ class AttentionStore:
         with self.lock:
             page = self._last("browser")
             data = {} if page is None else page[3]
+            # A stale latest match returns None below, and an older match is staler still.
             rows = self.db.execute(f"SELECT {columns} FROM context WHERE kind = ? AND url_host IS ? AND title IS ?"
-                                   " ORDER BY ts DESC", (kind, data.get("url_host"), data.get("title"))).fetchall()
+                                   " AND ? - ts <= ? ORDER BY ts DESC",
+                                   (kind, data.get("url_host"), data.get("title"), now, fresh)).fetchall()
             row = next((r for r in rows if _same(dict(zip(IDENTITY, r[4:])), data, fields)), None)
             cleared = [] if row is None or kind != "selection" else self.db.execute(
                 f"SELECT {columns} FROM context WHERE kind = 'selection_cleared' AND ts > ?", (row[0],)).fetchall()
@@ -569,11 +578,14 @@ class AttentionStore:
                                " AND start + duration > ? ORDER BY start", (bucket, until, since)).fetchall()
         return [(max(s, since), min(s + d, until), json.loads(data)) for s, d, data in rows]
 
-    def events(self, bucket):
+    def events(self, bucket, since=None):
+        """The bucket's events by start; with since, only those that end at or after it."""
+        sql, args = "SELECT start, duration, data FROM events WHERE bucket = ?", (bucket,)
+        if since is not None:
+            sql, args = sql + " AND start + duration >= ?", (bucket, since)
         with self.lock:
             self._flush_bucket(bucket)
-            rows = self.db.execute("SELECT start, duration, data FROM events WHERE bucket = ? ORDER BY start",
-                                   (bucket,)).fetchall()
+            rows = self.db.execute(sql + " ORDER BY start", args).fetchall()
         return [{"start": s, "duration": d, "data": json.loads(data)} for s, d, data in rows]
 
     def summary(self, since, until, by):

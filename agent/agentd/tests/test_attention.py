@@ -32,6 +32,28 @@ def attention_context(attention):
     return [dict(zip(("ts", "kind", "url_host", "title", "text"), row)) for row in rows]
 
 
+class FetchCount:
+    """A connection that counts the rows its queries hand back."""
+
+    class Rows(list):
+        def fetchall(self):
+            return list(self)
+
+        def fetchone(self):
+            return self[0] if self else None
+
+    def __init__(self, db):
+        self.db, self.rows = db, 0
+
+    def execute(self, *args):
+        rows = self.Rows(self.db.execute(*args).fetchall())
+        self.rows += len(rows)
+        return rows
+
+    def __getattr__(self, name):
+        return getattr(self.db, name)
+
+
 def beat(ts, front, idle=0.0, mouse=None, **extra):
     return {"ts": ts, "front": front, "mouse": mouse, "idle_s": idle, "locked": False, "asleep": False,
             "focus_role": None, "secure_input": False, **extra}
@@ -216,6 +238,40 @@ class AttentionTest(unittest.TestCase):
         self.assertIsNone(self.store.current_page())
         self.browse(T0 + 3, "page", text="第二版", revision=2, **ids)
         self.assertEqual(self.store.current_page()["text"], "第二版")
+
+    def test_a_long_history_of_the_shown_page_is_not_fetched(self):
+        ids = {"browser_session": "S1", "tab_id": 1, "document_id": "D1", "revision": 1}
+        with self.store.lock, self.store.db:
+            self.store.db.executemany("INSERT INTO context (ts, kind, url_host, title, text, browser_session, tab_id,"
+                                      " document_id, revision) VALUES (?, 'page', 'github.com', 'PR', ?, 'S1', 1, 'D1', 1)",
+                                      [(T0 - 3600 - i, f"旧正文 {i}") for i in range(1000)])
+        self.browse(T0, **ids)
+        self.assertIsNone(self.store.current_page())  # control: its latest row is stale
+        self.browse(T0 + 1, "page", text="正文", **ids)
+        db = self.store.db
+        self.store.db = counted = FetchCount(db)
+        try:
+            self.assertEqual(self.store.current_page()["text"], "正文")
+        finally:
+            self.store.db = db
+        self.assertEqual(counted.rows, 1)
+
+    def test_the_same_page_text_again_adds_no_row_and_keeps_its_time(self):
+        ids = {"browser_session": "S1", "tab_id": 1, "document_id": "D1", "revision": 1}
+        self.browse(T0, **ids)
+        self.browse(T0, "page", text="正文", **ids)
+        self.browse(T0 + 300, **ids)
+        self.browse(T0 + 300, "page", text="正文", **ids)
+        page = {"ts": T0 + 300, "url_host": "github.com", "title": "PR", "text": "正文"}
+        self.assertEqual(attention_context(self.store), [{**page, "kind": "page"}])
+        self.browse(T0 + 899, **ids)  # 600 s fresh from the second message only
+        self.assertEqual(self.store.current_page(), page)
+        self.browse(T0 + 900, "page", text="正文", title="PR 2", **ids)
+        self.browse(T0 + 901, "page", text="新正文", title="PR 2", **ids)
+        self.assertEqual([(c["title"], c["text"]) for c in attention_context(self.store)],
+                         [("PR", "正文"), ("PR 2", "正文"), ("PR 2", "新正文")])
+        self.browse(T0 + 902, url_host="example.test", title="Other")
+        self.assertEqual(self.store.recent_page(), {**page, "ts": T0 + 901, "title": "PR 2", "text": "新正文"})
 
     def test_a_browser_restart_drops_the_old_selection(self):
         self.browse(T0, "selection", text="选中", browser_session="S1", tab_id=1, document_id=None)

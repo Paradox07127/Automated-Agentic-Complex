@@ -161,11 +161,11 @@ def snapshot(attention, registry, capture, own, user=None, fullscreen=False):
         counts = [e["input"] for e in sensed if "input" in e]
         apps = None
         if counts and counts[-1].get("switches_60s", 0) >= SWITCHES:  # the window history only when it can decide
-            apps = len({e["data"].get("bundle_id") or e["data"].get("app") for e in attention.events("window")
+            apps = len({e["data"].get("bundle_id") or e["data"].get("app") for e in attention.events("window", now - SWITCH_WINDOW)
                         if e["start"] + e["duration"] >= now - SWITCH_WINDOW})
         presence = {"id": stable_id("presence", last), "status": status[0], "seconds": status[1],
                     "idle_s": attention.idle_s(), "inputs": sensed, "apps_60s": apps}
-    browser = attention.events("browser")
+    browser = attention.events("browser", now - COMPARE_WINDOW)  # spans follow one another: the latest is kept whenever any is
     shown = lambda data: not attention.blacklist.hides(data)  # noqa: E731  a page blacklisted since it was stored
     spans = [{"id": stable_id("page", {"start": e["start"], "data": e["data"]}), "url_host": e["data"].get("url_host"),
               "title": e["data"].get("title"), "audible": bool(e["data"].get("audible")), "start": e["start"],
