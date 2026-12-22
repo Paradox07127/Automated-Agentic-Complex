@@ -167,3 +167,17 @@
   z-index: 0;
   pointer-events: none;
 }
+
+/* Files dragged over the page: a dimmed page in a yellow frame, its one word in the middle. */
+.drop {
+  position: absolute;
+  inset: 0;
+  z-index: var(--ef-z-modal);
+  display: grid;
+  place-items: center;
+  background: var(--ef-scrim-popup);
+  box-shadow: inset 0 0 0 3px var(--ef-accent);
+  color: var(--ef-hud-ink);
+  font: var(--ef-fw-medium) var(--ef-fs-display) / 1.2 var(--ef-font-sans);
+  pointer-events: none;
+}

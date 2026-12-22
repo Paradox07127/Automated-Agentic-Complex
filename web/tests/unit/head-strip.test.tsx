@@ -91,6 +91,6 @@ describe('the character page header', () => {
       expect(isDisabled(item(name))).toBe(true);
       expect(item(name).title).toBe('正在重新读取…');
     }
-    expect(isDisabled(screen.getByRole('button', { name: '导入角色包…' }))).toBe(true);
+    expect(isDisabled(screen.getByRole('button', { name: '导入角色…' }))).toBe(true);
   });
 });

@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { PackageCandidate, PackageImportRequest } from '../../src/bridge';
+import type { HeldFile, PackageCandidate } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { Manage, type ManageProps } from '../../src/pages/character/Manage';
@@ -101,13 +101,13 @@ function Harness({ toast, onInstalled, folder = false }: { toast: (m: string, o?
   );
 }
 
-/** `character.importPackage` answering the check with `candidates` and the install with `results`. */
-function answer(candidates: PackageCandidate[], results: unknown[]) {
-  return vi.spyOn(bridge.character, 'importPackage').mockImplementation((async (request: PackageImportRequest) =>
-    request.step === 'check' ? { ok: true, token: 't1', candidates } : { ok: true, results }) as never);
+/** `character.import` answering the inspection with `candidates` and `files`, and the packages' start with `results`. */
+function answer(candidates: PackageCandidate[], results: unknown[], files: HeldFile[] = []) {
+  return vi.spyOn(bridge.character, 'import').mockImplementation((async (request: { step: string }) =>
+    request.step === 'inspect' ? { ok: true, task: 't1', files, packages: candidates } : { ok: true, results }) as never);
 }
 
-/** The request of each `character.importPackage` call; the op's declared form takes none. */
+/** The request of each `character.import` call. */
 const requests = (spy: ReturnType<typeof answer>) => (spy.mock.calls as unknown[][]).map((c) => c[0]);
 
 /** The import flow's confirm for a check that found `candidates`; `installed()` is the last install request's items. */
@@ -115,7 +115,7 @@ async function confirm(candidates: PackageCandidate[]) {
   const calls = answer(candidates, []);
   render(<Harness toast={noop} onInstalled={noop} />);
   await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
-  const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
+  const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个文件$/ });
   return { dialog, installed: () => (requests(calls).at(-1) as { items?: unknown }).items };
 }
 
@@ -126,13 +126,14 @@ describe('usePackageImport', () => {
     const calls = answer([candidate], [{ index: 0, source: '/picked/si', name: '损坏角色', id: 'si', outcome: 'installed' }]);
     render(<Harness toast={noop} onInstalled={noop} />);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
-    const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
+    const dialog = await screen.findByRole('dialog', { name: '导入「损坏角色」' });
     const repair = within(dialog).getByRole('switch', { name: '修复已安装角色包：损坏角色' });
     expect(repair.getAttribute('aria-checked')).toBe('false');
-    expect(requests(calls)).toEqual([{ step: 'check', folder: false }]);
+    fireEvent.click(within(dialog).getByRole('button', { name: '导入' }));
+    expect(requests(calls)).toEqual([{ step: 'inspect', folder: false }]);
     fireEvent.click(repair);
-    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
-    expect(requests(calls).at(-1)).toEqual({ step: 'install', token: 't1', items: [{ index: 0, replace: true }] });
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
+    expect(requests(calls).at(-1)).toEqual({ step: 'start', task: 't1', items: [{ index: 0, replace: true }] });
   });
 
   it('asks about a batch, then lists each failure with its reason', async () => {
@@ -144,22 +145,22 @@ describe('usePackageImport', () => {
     const toast = vi.fn();
     render(<Harness toast={toast} onInstalled={noop} folder />);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
-    const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
-    expect(requests(calls)).toEqual([{ step: 'check', folder: true }]);
+    const dialog = await screen.findByRole('dialog', { name: '导入 6 个文件' });
+    expect(requests(calls)).toEqual([{ step: 'inspect', folder: true }]);
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 1、失败 1；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 4、失败 1；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('warns of each import the new package could not take', async () => {
+  it('names each import the new package could not take in the result', async () => {
     answer(CANDIDATES.slice(1, 2), [{ index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed', notCarriedOver: ['雨衣', '跳舞'] }]);
-    const toast = vi.fn();
-    render(<Harness toast={toast} onInstalled={noop} />);
+    render(<Harness toast={noop} onInstalled={noop} />);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
-    const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
-    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 1、跳过 0、失败 0；「雨衣」未能迁移至新版本；「跳舞」未能迁移至新版本',
-      { severity: 'warning', persistent: true }));
+    const dialog = await screen.findByRole('dialog', { name: '导入「较新」' });
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
+    const made = await screen.findByRole('dialog', { name: '「较新」已导入' });
+    expect(made.textContent).toContain('「雨衣」没能带过来');
+    expect(made.textContent).toContain('「跳舞」没能带过来');
   });
 
   it.each([false, true])('refreshes the roster after an unconfirmed sync with a confirmed install %s', async (mixed) => {
@@ -170,10 +171,8 @@ describe('usePackageImport', () => {
     const changed = vi.fn();
     render(<Harness toast={toast} onInstalled={changed} />);
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
-    if (mixed) {
-      const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
-      await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
-    }
+    const dialog = await screen.findByRole('dialog', { name: mixed ? '导入 2 个文件' : '导入「新角色」' });
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: mixed ? '导入 2 个' : '导入' })));
     await waitFor(() => expect(changed).toHaveBeenCalledWith(mixed ? ['si'] : []));
     expect(toast).toHaveBeenCalledWith(
       `成功 ${mixed ? 1 : 0}、跳过 0、失败 0、同步待确认 1；新角色：角色库变更已可见，磁盘同步尚未确认`,
@@ -193,11 +192,11 @@ describe('the heads row and 角色管理', () => {
   const props: ManageProps = { roster: ROSTER, current: 'si', pending: null, offline: false, backoff: null, onRestart: noop, onBack: noop, importing: false, onPick: noop, onImport: noop };
   const manage = () => within(screen.getByRole('region', { name: '角色管理' }));
 
-  it('keeps 导入角色包… and 导入文件夹… off during a switch or an import and says why, and on while she is not running', () => {
+  it('keeps 导入… and 导入文件夹… off during a switch or an import and says why, and on while she is not running', () => {
     const onImport = vi.fn();
     const healthy = ROSTER.filter((c) => !c.damaged);
     const { rerender } = render(<Manage {...props} roster={healthy} pending="si" onImport={onImport} />);
-    const keys = () => ['导入角色包…', '导入文件夹…'].map((name) => manage().getByRole('button', { name }));
+    const keys = () => ['导入…', '导入文件夹…'].map((name) => manage().getByRole('button', { name }));
     for (const k of keys()) {
       expect([k.getAttribute('aria-disabled'), k.title]).toEqual(['true', '正在切换']);
       fireEvent.click(k);
@@ -230,14 +229,14 @@ async function openManage() {
 }
 
 describe('the character page', () => {
-  it('imports a folder from 角色管理, through the page to the check', async () => {
-    const check = vi.spyOn(bridge.character, 'importPackage');
+  it('imports a folder from 角色管理, through the page to the inspection', async () => {
+    const inspect = vi.spyOn(bridge.character, 'import');
     window.location.hash = '#/character?still=1';
     const pane = await openManage();
     const folder = pane.getByRole('button', { name: '导入文件夹…' });
     await act(async () => void fireEvent.click(folder));
-    expect(check).toHaveBeenCalledWith({ step: 'check', folder: true });
-    const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
+    expect(inspect).toHaveBeenCalledWith({ step: 'inspect', folder: true }, undefined);
+    const dialog = await screen.findByRole('dialog', { name: '导入 5 个文件' });
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(5);
   });
 
@@ -389,24 +388,24 @@ describe('the character page', () => {
       [{ index: 0, source: `/picked/${cur.id}`, name: cur.name, id: cur.id, outcome: 'installed' }]);
     const actions = vi.spyOn(bridge.avatar, 'actions');
     const pane = await openManage();
-    await act(async () => void fireEvent.click(pane.getByRole('button', { name: '导入角色包…' })));
-    const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
+    await act(async () => void fireEvent.click(pane.getByRole('button', { name: '导入…' })));
+    const dialog = await screen.findByRole('dialog', { name: `导入「${cur.name}」` });
     const before = actions.mock.calls.length;
-    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
     await waitFor(() => expect(actions.mock.calls.length).toBeGreaterThan(before));
   });
 
-  it('a check that answers while another one\'s dialog is open shows its own 覆盖 choices', async () => {
+  it('only the latest of two inspections shows, with its own 覆盖 choices', async () => {
     const first: PackageCandidate[] = [{ index: 0, ...src('si'), id: 'si', name: '较新', incomingVersion: '1.2.2', installedVersion: '1.2.1', relation: 'newer', ...none }];
     const second: PackageCandidate[] = [{ index: 0, ...src('voice_a'), id: 'voice_a', name: '较旧', incomingVersion: '1.0.0', installedVersion: '1.1.0', relation: 'older', ...none }];
     const answers: Array<(r: unknown) => void> = [];
-    vi.spyOn(bridge.character, 'importPackage').mockImplementation((() => new Promise((r) => answers.push(r))) as never);
+    vi.spyOn(bridge.character, 'import').mockImplementation((() => new Promise((r) => answers.push(r))) as never);
     render(<Harness toast={noop} onInstalled={noop} />);
     fireEvent.click(screen.getByRole('button', { name: '开始' }));
     fireEvent.click(screen.getByRole('button', { name: '开始' }));
-    await act(async () => answers[0]!({ ok: true, token: 't1', candidates: first }));
-    expect(replace(0)?.getAttribute('aria-checked')).toBe('true');
-    await act(async () => answers[1]!({ ok: true, token: 't2', candidates: second }));
+    await act(async () => answers[0]!({ ok: true, task: 't1', files: [], packages: first }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await act(async () => answers[1]!({ ok: true, task: 't2', files: [], packages: second }));
     expect(row(0).textContent).toContain('较旧');
     expect(replace(0)?.getAttribute('aria-checked')).toBe('false');
   });

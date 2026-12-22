@@ -544,13 +544,12 @@
       "commit": "就绪"
     },
     "modelImport": {
-      "missing_bone": "模型缺少{{bones}}，没法做动作",
-      "no_skeleton": "这个文件没有人形骨架",
+      "missing_bone": "模型缺少{{bones}}，没法做动作。请在建模软件里补上这些骨骼，再导出一次",
+      "no_skeleton": "这个文件没有人形骨架。请先用 Blender 或 Mixamo 给它绑上骨架，再导出一次",
       "texture": "贴图「{{file}}」的格式不支持，请换成 PNG",
       "archive": "只支持 ZIP。请先解压，再选整个文件夹",
-      "bad_file": "这个模型文件已损坏，或写法不合规范",
-      "format": "这种模型文件还不能导入",
-      "unknown_file": "不认识这种文件。可以导入角色包、VRM、服装模组、动作和舞蹈",
+      "format": "这种模型文件还不能导入。请用建模软件另存成 VRM、PMX、FBX 或 GLB",
+      "unknown_file": "不认识这种文件。可以导入角色包、VRM、PMX、FBX、GLB、外观模组、动作和舞蹈",
       "no_source": "没有留下这个角色的原文件，请重新导入模型",
       "no_base": "先导入一个角色包，你的模型要用其中的动作",
       "not_permitted": "作者不允许改动这个模型。只有它是你的，或作者同意时才继续",
@@ -569,7 +568,8 @@
         "hair": "头发",
         "cloth": "衣服",
         "emit": "发光",
-        "glass": "玻璃"
+        "glass": "玻璃",
+        "overlay": "半透明叠层"
       },
       "bone": {
         "hips": "胯部",
@@ -587,7 +587,15 @@
         "rightLowerArm": "右前臂",
         "leftHand": "左手",
         "rightHand": "右手"
-      }
+      },
+      "motion": "这个文件里只有动作，没有模型。请换一个带模型的文件",
+      "no_mesh": "这个文件里没有模型，请换一个文件",
+      "encrypted": "这个压缩包有密码。请先解压，再选整个文件夹",
+      "too_large": "文件太大。请缩小贴图或减少面数，再导出一次",
+      "too_many_files": "文件太多。请只留下模型和它的贴图",
+      "missing_file": "缺少「{{file}}」。请把它放回原来的位置，再选整个文件夹",
+      "proportions": "这个模型的身材比例和人差得太远，没法做动作",
+      "unreadable": "这个文件读不了"
     },
     "importStage": {
       "read": "读取文件",

@@ -7,6 +7,7 @@ const HEAD =
 export const CharacterArtDemos: Array<{ name: string; props: CharacterArtProps }> = [
   { name: 'head', props: { src: HEAD, kind: 'head', w: 40, h: 40 } },
   { name: 'placeholder', props: { kind: 'head', w: 40, h: 40 } },
+  { name: 'initial', props: { name: '「大肥鱼」', kind: 'head', w: 40, h: 40 } },
   // No portrait: the game's empty thumbnail at the wardrobe cell's size.
   { name: 'empty-portrait', props: { kind: 'portrait', w: 138, h: 128 } },
 ];

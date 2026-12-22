@@ -97,8 +97,8 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     void qc.invalidateQueries({ queryKey: ['character', 'motions'] });
   };
   const mmdImport = useMmdImport(refresh);
-  // The heads row's 「+」 runs the character page's package import.
-  const packages = usePackageImport(toast, () => void qc.invalidateQueries({ queryKey: ['character'] }));
+  // The heads row's 「+」 runs the character page's import.
+  const packages = usePackageImport(toast, () => void qc.invalidateQueries({ queryKey: ['character'] }), { current: ch, onSwitch: shell.onPick });
   // Files dropped on her open this page with `?drop=`: they are scanned as if picked here.
   const dropped = params.get('drop');
   useEffect(() => {

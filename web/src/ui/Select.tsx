@@ -11,12 +11,12 @@ import styles from './Select.module.css';
 const PLATE_OUT = 4;
 const LIST_MAX = 235;
 
-/** 下拉：浅色胶囊，展开时灰色列表板从上方包住胶囊；有风险的项加 ▲；最多显示 7 项。 */
+/** 下拉：浅色胶囊，展开时灰色列表板从上方包住胶囊；有风险的项加 ▲；不能选的灰掉，悬停说原因；最多显示 7 项。 */
 export interface SelectProps {
   /** 当前值 */
   value: string;
   /** 选项 */
-  options: Array<{ value: string; label: string; risky?: boolean }>;
+  options: Array<{ value: string; label: string; risky?: boolean; /** 不能选的原因 */ off?: string | undefined }>;
   /** 读屏名称 */
   label: string;
   /** 值前面的灰字前缀，如「排序」；只给眼睛看，读屏名仍是 label */
@@ -93,7 +93,7 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
   };
   const choose = (i: number) => {
     const o = options[i];
-    if (!o) return;
+    if (!o || o.off !== undefined) return;
     setCurrent(o.value);
     close(true);
   };
@@ -172,6 +172,8 @@ export function Select({ value, options, label, prefix, open: forced, disabled, 
               role="option"
               className={styles.opt}
               aria-selected={o.value === current}
+              aria-disabled={o.off !== undefined || undefined}
+              title={o.off}
               data-active={i === active || undefined}
               onMouseEnter={() => setActive(i)}
               onClick={() => choose(i)}

@@ -173,7 +173,8 @@
     "switching": "Switching",
     "current": "{{name}} │ Current",
     "importing": "Importing",
-    "switchTo": "Switch to {{name}}"
+    "switchTo": "Switch to {{name}}",
+    "add": "Import Operator…"
   },
   "keys": {
     "hideUi": "Hide Interface",
@@ -367,7 +368,7 @@
     "leave": "Cancel Selection",
     "pickFirst": "Select the Operators to uninstall first",
     "removePicked": "Uninstall Selected",
-    "import": "Import Operator Pack…",
+    "import": "Import…",
     "importFolder": "Import Folder…",
     "tag": {
       "current": "Current",
@@ -385,7 +386,11 @@
     "outfits_other": "{{count}} outfits",
     "motions_one": "{{count}} imported motion",
     "motions_other": "{{count}} imported motions",
-    "installed": "Installed {{date}}"
+    "installed": "Installed {{date}}",
+    "own": "Your own model",
+    "ownBy": "Your own model │ {{author}}",
+    "rebuildOf": "Rebuild {{name}}",
+    "rebuild": "Rebuild"
   },
   "mods": {
     "adjusted": {
@@ -668,7 +673,7 @@
     "listFailed": "Couldn’t read the Operator list: the Operator catalog is unavailable",
     "listStale": "Couldn’t read the Operator list: the Operator catalog is unavailable. Showing the last cached data.",
     "empty": "No Operators available",
-    "importOperator": "Import Operator",
+    "importOperator": "Import…",
     "importFolder": "Import Folder",
     "catalogChanged": "The Operator catalog changed and has been reloaded. Confirm the removal again.",
     "catalogChangedUnread": "The Operator catalog changed and couldn’t be reloaded.",
@@ -828,7 +833,8 @@
     "changed": "Edited",
     "restore": "Restore package text",
     "asPackage": "Already matches the package default",
-    "more": "More for “{{label}}”"
+    "more": "More for “{{label}}”",
+    "blank": "Nothing yet; click to write"
   },
   "renderLoad": {
     "title": "Live Load",
@@ -927,5 +933,87 @@
     "saveWhat": "Saving Breeze parameters",
     "allDefault": "All are at their defaults",
     "languageShort": "Language not supported"
+  },
+  "importer": {
+    "title": "Import “{{name}}”",
+    "rebuildTitle": "Rebuild “{{name}}”",
+    "titleMany_one": "Import {{count}} File",
+    "titleMany_other": "Import {{count}} Files",
+    "reading": "Reading…",
+    "running": "Importing “{{name}}”",
+    "rebuilding": "Rebuilding “{{name}}”",
+    "cancel": "Cancel Import",
+    "installing": "Installing; it can’t be canceled now",
+    "rebuild": "Rebuild",
+    "back": "Back to List",
+    "other": "Choose Another File…",
+    "package": "Import Operator Pack…",
+    "done": "“{{name}}” imported",
+    "rebuilt": "“{{name}}” rebuilt",
+    "switchTo": "Switch Now",
+    "switchToUnknown": "Switch Now",
+    "drop": "Drop to Import",
+    "kind": {
+      "package": "Operator Pack",
+      "model": "Your Own Model",
+      "motion": "Motion",
+      "dance": "Dance",
+      "outfit": "Appearance Mod"
+    },
+    "fields": {
+      "as": "Import As",
+      "member": "Model File",
+      "name": "Name",
+      "author": "Author",
+      "license": "License",
+      "looks": "Outfits",
+      "motions": "Motions",
+      "expressions": "Expressions",
+      "swings": "Hair and Skirt",
+      "base": "Motions and Lighting From",
+      "size": "Size",
+      "voice": "Voice",
+      "profile": "Dossier",
+      "who": "About",
+      "origin": "Source",
+      "to": "Import For",
+      "missing": "Missing Textures",
+      "leftOut": "Not Used",
+      "comment": "Model Notes"
+    },
+    "swings": "Move",
+    "still": "Don’t move",
+    "motions_one": "{{count}}",
+    "motions_other": "{{count}}",
+    "expressions_one": "{{count}}",
+    "expressions_other": "{{count}}",
+    "list": "Files to import",
+    "license": {
+      "onlyAuthor": "Only the author may use it",
+      "granted": "Only people with permission may use it",
+      "everyone": "Anyone may use it",
+      "change": "Changes allowed",
+      "noChange": "No changes allowed",
+      "credit": "Credit required"
+    },
+    "mine": "I have the right to use this model",
+    "same": "The same pack is already installed",
+    "noBase": "No installed Operator can lend this model its motions",
+    "noCharacter": "Import an Operator first; motions and appearances need one",
+    "left": {
+      "material_morph": "Expressions that change materials",
+      "uv_morph": "Expressions that move textures",
+      "physics_morph": "Expressions that push rigid bodies",
+      "flip_morph": "Expressions that switch groups",
+      "texture_expression": "Expressions that change materials",
+      "hidden_material": "Parts hidden by default",
+      "soft_body": "Soft bodies",
+      "ik": "Extra IK",
+      "aim_constraint": "Aim constraints",
+      "primitive": "Lines and points",
+      "image_format": "Unreadable textures",
+      "height": "Original height in meters; resized to a person’s height"
+    },
+    "lost": "“{{name}}” couldn’t be carried over"
   }
 }

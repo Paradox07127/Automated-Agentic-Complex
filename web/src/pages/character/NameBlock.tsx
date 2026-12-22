@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ErrorNotice } from '../../features/error';
+import i18next from '../../i18n';
 import { Btn, type MenuItem } from '../../ui';
 import { FactCells, FactName, FactPairs, FactTags, MoreMenu, PanelHead } from '../../ui/game';
 import { sizeText } from './Manage';
@@ -14,6 +15,7 @@ import rows from './StateRows.module.css';
 /** The voice languages 这个角色包 names in words; another shows its code. */
 type Lang = 'zh' | 'en' | 'ja';
 const LANGS: ReadonlySet<string> = new Set<Lang>(['zh', 'en', 'ja']);
+export const voiceLanguage = (code: string): string => (LANGS.has(code) ? i18next.t(`character:name.lang.${code as Lang}`) : code.toUpperCase());
 
 export interface VoiceBinding {
   voiceId: string;
@@ -83,10 +85,9 @@ export function NameBlock(p: NameBlockProps) {
     ...(p.active ? [{ label: t('name.onDesk'), on: true, title: t('name.deskTitle') }] : []),
     ...(!p.offline && p.activity ? [{ label: p.activity }] : []),
   ];
-  const lang = (code: string) => (LANGS.has(code) ? t(`name.lang.${code as Lang}`) : code.toUpperCase());
   const lines = [
     ...(f?.look ? [{ key: t('common:nav.appearance'), value: f.look }] : []),
-    ...(p.voice ? [{ key: t('name.voice'), value: t('name.voiceLine', { lang: lang(p.voice.language), voice: p.voice.voiceId }) }] : []),
+    ...(p.voice ? [{ key: t('name.voice'), value: t('name.voiceLine', { lang: voiceLanguage(p.voice.language), voice: p.voice.voiceId }) }] : []),
     ...(f?.version ? [{ key: t('name.version'), value: f.version, num: true }] : []),
     ...(f?.bytes !== undefined ? [{ key: t('name.size'), value: sizeText(f.bytes), num: true }] : []),
   ];

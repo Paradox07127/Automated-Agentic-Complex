@@ -123,7 +123,7 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
                   />
                 ) : (
                   <button type="button" className={styles.v} data-value="line" aria-label={t('persona.edit', { label: title })} onClick={() => setOpen(k)}>
-                    {lines ? paragraph(lines) : value}
+                    {(lines ? paragraph(lines) : value) || <span className={styles.blank}>{t('persona.blank')}</span>}
                   </button>
                 )
               }
@@ -137,14 +137,16 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   );
 }
 
-/** A text kept as typed until it is left and saved; an empty one says so, is not saved and stays open, as does one whose save failed. */
+/** A text kept as typed until it is left and saved; one emptied says so, is not saved and stays open, as does one whose save failed. */
 function TextEdit({ label, value, single, focus, onSave, onDone }: { label: string; value: string; single?: boolean; focus: boolean; onSave: (v: string) => Promise<boolean>; onDone: () => void }) {
   const { t } = useTranslation('character');
   const [draft, setDraft] = useState(value);
   const [saving, setSaving] = useState(false);
-  const empty = draft.trim() === '';
+  const blank = draft.trim() === '';
+  const empty = blank && value.trim() !== '';
   const leave = () => {
     if (empty || saving) return;
+    if (blank) return onDone();
     setSaving(true);
     void onSave(draft.trim()).then((ok) => {
       setSaving(false);

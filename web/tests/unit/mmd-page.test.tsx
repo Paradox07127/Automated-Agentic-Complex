@@ -88,12 +88,12 @@ afterEach(() => {
 });
 
 describe('MMD inspector and timeline', () => {
-  it('opens the package picker from the character heads on the dance page', async () => {
-    const pickPackage = vi.spyOn(bridge.character, 'importPackage');
+  it('opens the import picker from the character heads on the dance page', async () => {
+    const pick = vi.spyOn(bridge.character, 'import');
     await mount();
     const heads = await screen.findByRole('group', { name: '角色头像' });
-    await click(await within(heads).findByRole('button', { name: '导入角色包…' }));
-    expect(pickPackage).toHaveBeenCalledTimes(1);
+    await click(await within(heads).findByRole('button', { name: '导入角色…' }));
+    expect(pick).toHaveBeenCalledTimes(1);
   });
 
   it('says a failed read of the dance’s details with its reason and 重试, and reads it again', async () => {

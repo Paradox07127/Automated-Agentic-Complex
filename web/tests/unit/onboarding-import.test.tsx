@@ -42,14 +42,14 @@ describe('首次设置 · 01 角色', () => {
     await waitFor(() => expect(within(roster).getByRole('radio', { name: /佩丽卡/ }).getAttribute('aria-checked')).toBe('true'));
   });
 
-  it('导入 checks the picked packages, asks in the relation dialog and reads the roster again after the install', async () => {
+  it('导入 checks the picked packages, asks in the import window and reads the roster again after the install', async () => {
     const { list, importPackage } = install();
     mount();
     const roster = await screen.findByRole('radiogroup', { name: '角色名册' });
     await waitFor(() => expect(within(roster).getAllByRole('radio')).toHaveLength(3));
     const reads = list.mock.calls.length;
     fireEvent.click(within(roster).getByRole('button', { name: /导入/ }));
-    const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个角色包？$/ });
+    const dialog = await screen.findByRole('dialog', { name: /^导入 \d+ 个文件$/ });
     expect(importPackage).toHaveBeenCalledWith({ step: 'check', folder: false });
     fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ }));
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(reads));

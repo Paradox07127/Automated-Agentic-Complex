@@ -46,6 +46,17 @@ export interface CharacterEntry {
   imports?: { outfits: number; motions: number };
   /** The 性别 field of her game data (`game-data/profile.json`), 女 or 男; absent when it says neither or there is none. */
   gender?: 'female' | 'male';
+  /** Only a character made from the user's own model has one. */
+  origin?: ModelOrigin;
+}
+
+/** character.json `origin`: the model a character was made from; `base` is the character whose motions and light it took. */
+export interface ModelOrigin {
+  kind: 'model';
+  base: string;
+  author: string | null;
+  version: string | null;
+  license: Record<string, unknown>;
 }
 
 /** Switch result; a rejection names the CharacterSwitch stage it stopped at, why (a code of protocol/errors/errors.json) and
@@ -55,12 +66,29 @@ export type CharacterSwitchResult = { ok: true } | { ok: false; stage: 'prepare'
 /** A package's relation to the installed package of its id (character_tool `check`). */
 export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version_different_content' | 'damaged';
 
+/** What a package holds; the pictures are data URLs. */
+export interface PackageAbout {
+  head: string | null;
+  portrait: string | null;
+  profile: { key: string; label: string; value: string | null }[];
+  appearances: { id: string; name: string | null }[];
+  motions: number;
+  expressions: number;
+  voiceLanguages: string[];
+  /** Who she is, in her package's words; empty when it says nothing. */
+  persona: string;
+  bytes: number;
+  origin: ModelOrigin | null;
+}
+
 /** One package a check found; `error` (character_tool's reason) when it could not be read. `file` is the picked path's name.
  *  `installedImports` counts the user's live outfit and motion imports in the installed package of its id; `chainsLost`: the
  *  user changed that package's motion chains, and this version starts from its own. */
 export type PackageCandidate = { index: number; source: string; file: string } & (
   | { id: string; name: string; incomingVersion: string; installedVersion: string | null; relation: PackageRelation;
-    installedImports: { outfits: number; motions: number }; chainsLost: boolean }
+    installedImports: { outfits: number; motions: number }; chainsLost: boolean;
+    /** `character.import` only. */
+    about?: PackageAbout }
   | { error: string }
 );
 
@@ -84,6 +112,59 @@ export interface PackageOutcome {
 /** `reason` when nothing ran: a stale token, a running switch or import, a missing library or component. */
 export type PackageInstallResult = { ok: true; results: PackageOutcome[] } | { ok: false; reason: string };
 
+export type HeldKind = 'package' | 'model' | 'motion' | 'dance' | 'outfit';
+
+/** Whether an installed character can lend a model its motions and light: `reason` says why not, `lacks` the kinds of material missing. */
+export interface ModelBase {
+  id: string;
+  name: string;
+  usable: boolean;
+  reason: 'no_material' | 'clip' | 'imported' | 'no_body' | 'damaged' | null;
+  lacks: string[];
+}
+
+/** A 3D model file as model_tool inspect read it; `thumbnail` is a data URL. */
+export interface HeldModel {
+  format: 'vrm1' | 'vrm0' | 'pmx' | 'glb' | 'gltf' | 'fbx' | 'vrm';
+  /** The model files of an archive or a folder, and the one read. */
+  members: string[];
+  member: string;
+  info: { name: string | null; author: string | null; version: string | null; comment: string | null; license: Record<string, unknown>;
+    /** Whether the licence allows changes; null when it does not say. */
+    mayChange: boolean | null; thumbnail: string | null };
+  body: { bones: boolean; missing: string[]; expressions: number; eyes: boolean; swings: boolean };
+  /** `<code>:<name>` of each part of the model the conversion does without. */
+  leftOut: string[];
+  missingTextures: string[];
+  triangles: number;
+  bytes: number;
+  /** Absent when the model could not be read. */
+  bases?: ModelBase[];
+  base?: string | null;
+}
+
+/** One file of an inspection that is no package. `kind` null: nothing known, `error` says why; `also`: what else it can be imported as. */
+export interface HeldFile {
+  index: number;
+  file: string;
+  kind: HeldKind | null;
+  also: HeldKind[];
+  model: HeldModel | null;
+  error: { code: string; detail: string } | null;
+}
+
+type Refused = { ok: false; reason: string; detail?: string };
+
+/** `character.import`'s inspection: packages by candidate, every other file; `reason` `cancelled` also when a later one took its place. */
+export type ImportInspection = { ok: true; task: string; files: HeldFile[]; packages: PackageCandidate[] } | Refused;
+
+/** The character a model became; `notCarriedOver` names the imports a rebuilt one lost. */
+export type ModelImportResult = { ok: true; id: string; name: string; leftOut: string[]; notCarriedOver?: string[] } | Refused;
+
+/** What to inspect: the panel's choice (`folder` as in `importPackage`), a drop on her by its token, the kept source of an installed
+ *  character, or another model file of an inspected one. */
+export type InspectRequest = { step: 'inspect' } & ({ folder: boolean } | { drop: string } | { rebuild: string } | { task: string; index: number; member: string });
+
 export interface PackageCleanup {
   id: string;
   intent: string;
@@ -105,6 +186,19 @@ export type CharacterOps = ImportStateOps & {
   /** Installs the listed candidates of the check `token` names, in turn, an installed one replaced only where `replace`; the
    *  import events title each `第 i/N 个：名字`. The token is spent. */
   importPackage(request: Extract<PackageImportRequest, { step: 'install' }>): Promise<PackageInstallResult>;
+  /** The one import of any file: tells what each file holds and writes nothing. `files` are those of a drop on the page. */
+  import(request: InspectRequest | { step: 'inspect' }, files?: File[]): Promise<ImportInspection>;
+  /** Installs the packages `items` of an inspection, as `importPackage` does. */
+  import(request: { step: 'start'; task: string; items: { index: number; replace: boolean }[] }): Promise<PackageInstallResult>;
+  /** Makes a character of the model `index`, outside the switch; a rebuild keeps her name. */
+  import(request: { step: 'start'; task: string; index: number; as: 'model'; name: string; base: string }): Promise<ModelImportResult>;
+  /** Adds the motion or the appearance to the current character. */
+  import(request: { step: 'start'; task: string; index: number; as: 'motion' }): Promise<MotionImportResult>;
+  import(request: { step: 'start'; task: string; index: number; as: 'outfit' }): Promise<OutfitImportResult | Refused>;
+  /** All dances of the inspection, handed to the dance page as `drop`. */
+  import(request: { step: 'start'; task: string; index: number; as: 'dance' }): Promise<{ ok: true; drop: string } | Refused>;
+  /** Stops a model's conversion and answers once it is gone; false once it installs. */
+  import(request: { step: 'cancel'; task: string }): Promise<{ ok: boolean }>;
   /** Uninstalls a package, or resumes previously authorized cleanup without uninstalling a package again. `catalog_changed`
    *  when the package is not damaged or healthy as the page last read it; nothing is removed. */
   removePackage(id: string | { id: string; damaged: true } | { id: string; intent: string } | { recover: true }, forget?: boolean): Promise<PackageRemoval>;

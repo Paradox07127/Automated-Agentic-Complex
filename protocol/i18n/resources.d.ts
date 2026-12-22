@@ -529,7 +529,8 @@ export interface Resources {
       "importMmd": "导入 MMD 舞蹈",
       "importMmdMessage": "选择 MMD 工程文件夹、ZIP 压缩包，或 VMD 与音频文件；支持多选",
       "chooseAudio": "选择配套音频",
-      "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件"
+      "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件",
+      "importFiles": "选择要导入的文件"
     },
     "files": {
       "exportWithText": "确认含正文导出本轮记录？导出文件将包含完整发言与台词原文，仅保存至您指定的位置。"
@@ -917,7 +918,8 @@ export interface Resources {
       "switching": "正在切换",
       "current": "{{name}} │ 当前",
       "importing": "导入中",
-      "switchTo": "切换到 {{name}}"
+      "switchTo": "切换到 {{name}}",
+      "add": "导入角色…"
     },
     "keys": {
       "hideUi": "隐藏界面",
@@ -1106,7 +1108,7 @@ export interface Resources {
       "leave": "取消选择",
       "pickFirst": "请先勾选要卸载的角色",
       "removePicked": "卸载所选",
-      "import": "导入角色包…",
+      "import": "导入…",
       "importFolder": "导入文件夹…",
       "tag": {
         "current": "当前",
@@ -1122,7 +1124,11 @@ export interface Resources {
       "back": "返回总览",
       "outfits_other": "外观 {{count}} 套",
       "motions_other": "导入动作 {{count}} 个",
-      "installed": "{{date}} 装上"
+      "installed": "{{date}} 装上",
+      "own": "自己的模型",
+      "ownBy": "自己的模型 · {{author}}",
+      "rebuildOf": "重做 {{name}}",
+      "rebuild": "重做"
     },
     "mods": {
       "adjusted": {
@@ -1389,7 +1395,7 @@ export interface Resources {
       "listFailed": "读取角色列表失败：角色目录不可用",
       "listStale": "读取角色列表失败：角色目录不可用，以下为上次缓存的数据",
       "empty": "当前无可用角色",
-      "importOperator": "导入角色",
+      "importOperator": "导入…",
       "importFolder": "导入文件夹",
       "catalogChanged": "角色目录已更新并重新加载，请再次确认卸载操作。",
       "catalogChangedUnread": "角色目录已更新，但未能重新加载。",
@@ -1548,7 +1554,8 @@ export interface Resources {
       "changed": "已修改",
       "restore": "恢复角色包原文",
       "asPackage": "此项与角色包原文一致",
-      "more": "「{{label}}」的更多操作"
+      "more": "「{{label}}」的更多操作",
+      "blank": "还没写，点这里写"
     },
     "renderLoad": {
       "title": "实时负载",
@@ -1647,6 +1654,85 @@ export interface Resources {
       "saveWhat": "保存 Breeze 参数",
       "allDefault": "当前均为默认值",
       "languageShort": "不支持此语言"
+    },
+    "importer": {
+      "title": "导入「{{name}}」",
+      "rebuildTitle": "重做「{{name}}」",
+      "titleMany_other": "导入 {{count}} 个文件",
+      "reading": "正在读取…",
+      "running": "正在导入「{{name}}」",
+      "rebuilding": "正在重做「{{name}}」",
+      "cancel": "取消导入",
+      "installing": "正在安装，不能取消",
+      "rebuild": "重做",
+      "back": "返回列表",
+      "other": "选别的文件…",
+      "package": "导入角色包…",
+      "done": "「{{name}}」已导入",
+      "rebuilt": "「{{name}}」已重做",
+      "switchTo": "换成{{ta}}",
+      "switchToUnknown": "换成这个角色",
+      "drop": "松开导入",
+      "kind": {
+        "package": "角色包",
+        "model": "自己的模型",
+        "motion": "动作",
+        "dance": "舞蹈",
+        "outfit": "外观模组"
+      },
+      "fields": {
+        "as": "导入为",
+        "member": "模型文件",
+        "name": "名字",
+        "author": "作者",
+        "license": "许可",
+        "looks": "外观",
+        "motions": "动作",
+        "expressions": "表情",
+        "swings": "头发和裙子",
+        "base": "动作和光照取自",
+        "size": "大小",
+        "voice": "语音",
+        "profile": "档案",
+        "who": "{{ta}}是谁",
+        "origin": "来源",
+        "to": "导入给",
+        "missing": "缺少的贴图",
+        "leftOut": "没有用上的内容",
+        "comment": "模型说明"
+      },
+      "swings": "会动",
+      "still": "不会动",
+      "motions_other": "{{count}} 个",
+      "expressions_other": "{{count}} 个",
+      "list": "要导入的文件",
+      "license": {
+        "onlyAuthor": "只限作者使用",
+        "granted": "只限获准的人使用",
+        "everyone": "谁都可以用",
+        "change": "可以改动",
+        "noChange": "不许改动",
+        "credit": "需要署名"
+      },
+      "mine": "我有权使用这个模型",
+      "same": "已经装了同一个角色包",
+      "noBase": "没有一个已装角色能给这个模型提供动作",
+      "noCharacter": "先导入一个角色，才能导入动作和外观",
+      "left": {
+        "material_morph": "改变材质的表情",
+        "uv_morph": "移动贴图的表情",
+        "physics_morph": "推动刚体的表情",
+        "flip_morph": "成组切换的表情",
+        "texture_expression": "改变材质的表情",
+        "hidden_material": "平时隐藏的部件",
+        "soft_body": "软体",
+        "ik": "额外的 IK",
+        "aim_constraint": "朝向约束",
+        "primitive": "线和点",
+        "image_format": "读不出的贴图",
+        "height": "原来的身高（米），已改成常人身高"
+      },
+      "lost": "「{{name}}」没能带过来"
     }
   };
   "charts": {
@@ -4045,13 +4131,12 @@ export interface Resources {
         "commit": "就绪"
       },
       "modelImport": {
-        "missing_bone": "模型缺少{{bones}}，没法做动作",
-        "no_skeleton": "这个文件没有人形骨架",
+        "missing_bone": "模型缺少{{bones}}，没法做动作。请在建模软件里补上这些骨骼，再导出一次",
+        "no_skeleton": "这个文件没有人形骨架。请先用 Blender 或 Mixamo 给它绑上骨架，再导出一次",
         "texture": "贴图「{{file}}」的格式不支持，请换成 PNG",
         "archive": "只支持 ZIP。请先解压，再选整个文件夹",
-        "bad_file": "这个模型文件已损坏，或写法不合规范",
-        "format": "这种模型文件还不能导入",
-        "unknown_file": "不认识这种文件。可以导入角色包、VRM、服装模组、动作和舞蹈",
+        "format": "这种模型文件还不能导入。请用建模软件另存成 VRM、PMX、FBX 或 GLB",
+        "unknown_file": "不认识这种文件。可以导入角色包、VRM、PMX、FBX、GLB、外观模组、动作和舞蹈",
         "no_source": "没有留下这个角色的原文件，请重新导入模型",
         "no_base": "先导入一个角色包，你的模型要用其中的动作",
         "not_permitted": "作者不允许改动这个模型。只有它是你的，或作者同意时才继续",
@@ -4070,7 +4155,8 @@ export interface Resources {
           "hair": "头发",
           "cloth": "衣服",
           "emit": "发光",
-          "glass": "玻璃"
+          "glass": "玻璃",
+          "overlay": "半透明叠层"
         },
         "bone": {
           "hips": "胯部",
@@ -4088,7 +4174,15 @@ export interface Resources {
           "rightLowerArm": "右前臂",
           "leftHand": "左手",
           "rightHand": "右手"
-        }
+        },
+        "motion": "这个文件里只有动作，没有模型。请换一个带模型的文件",
+        "no_mesh": "这个文件里没有模型，请换一个文件",
+        "encrypted": "这个压缩包有密码。请先解压，再选整个文件夹",
+        "too_large": "文件太大。请缩小贴图或减少面数，再导出一次",
+        "too_many_files": "文件太多。请只留下模型和它的贴图",
+        "missing_file": "缺少「{{file}}」。请把它放回原来的位置，再选整个文件夹",
+        "proportions": "这个模型的身材比例和人差得太远，没法做动作",
+        "unreadable": "这个文件读不了"
       },
       "importStage": {
         "read": "读取文件",

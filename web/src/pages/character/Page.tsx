@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry } from '../../bridge';
@@ -83,7 +83,7 @@ function BatchRows({ chosen, onChange }: { chosen: CharacterProfile[]; onChange:
       <ul className={styles.chips} aria-label={t('page.chosen')}>
         {chosen.map((c) => (
           <li key={c.id}>
-            <CharacterArt src={c.head} kind="head" w={22} h={22} />
+            <CharacterArt src={c.head} name={c.name} kind="head" w={22} h={22} />
             <b>{c.name}</b>
             <span>{c.damaged ? t('page.damaged') : c.bytes !== undefined ? sizeText(c.bytes) : ''}</span>
           </li>
@@ -231,7 +231,24 @@ export function CharacterPage() {
   const packages = usePackageImport(fb.toast, (ids) => {
     void qc.invalidateQueries({ queryKey: ['character'] });
     if (ids.includes(cur)) setReplaced((n) => n + 1);
-  });
+  }, { current: her, onSwitch: (c) => sw.request(c, cur, name) });
+  // Files dropped on her open this page with `?import=`: they are read as if picked here.
+  const handed = params.get('import');
+  useEffect(() => {
+    if (handed && canAvatar) packages.take(handed);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [handed]);
+  // Files dragged over the page; the overlay stands while they are.
+  const [over, setOver] = useState(false);
+  const files = (e: DragEvent) => canAvatar && !noCatalog && e.dataTransfer.types.includes('Files');
+  const onDrop = (e: DragEvent) => {
+    if (!files(e)) return;
+    e.preventDefault();
+    setOver(false);
+    if (sw.state.phase === 'running' || host.switching) return fb.toast(t('heads.switching'), { severity: 'warning' });
+    if (importing.running) return fb.toast(t('heads.importing'), { severity: 'warning' });
+    packages.drop([...e.dataTransfer.files]);
+  };
   // Read again, not removed again: the user confirms on what the roster now says. No uninstall until it is read; a failed
   // read shows the list's own failure bar. Resolves to whether the read succeeded.
   const [rereading, setRereading] = useState(false);
@@ -415,6 +432,7 @@ export function CharacterPage() {
           library={library}
           // ImportPane's 导入文件夹 passes `folder` through Operator.
           onImportPackage={packages.start}
+          onRebuild={packages.rebuild}
           onRemovePackage={removePackages}
           rereading={rereading}
           onExportPackage={exportPackage}
@@ -440,7 +458,19 @@ export function CharacterPage() {
   // Where the stage stands, for the room's floor and rings (Stage.module.css): 总览 is the room's default span; the deck is the one the stage stands on.
   const stage = inner ? (scene.deck ? 'deck' : 'wide') : undefined;
   return (
-    <div className={styles.page} data-page="character" data-stage-span={stage} data-compact={scene.compact || undefined}>
+    <div
+      className={styles.page}
+      data-page="character"
+      data-stage-span={stage}
+      data-compact={scene.compact || undefined}
+      onDragOver={(e) => {
+        if (!files(e)) return;
+        e.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setOver(false)}
+      onDrop={onDrop}
+    >
       {/* The dance page stands on the flat light stage ground; the other sections in the training room. */}
       {mmd ? (
         <span className={styles.ground}>
@@ -453,6 +483,11 @@ export function CharacterPage() {
       <div className={styles.layer} data-preview-layer="" aria-hidden="true" />
       {fb.node}
       {packages.node}
+      {over && (
+        <div className={styles.drop} data-theme="dark">
+          <b>{t('importer.drop')}</b>
+        </div>
+      )}
       <PageHeaderSlot
         {...(name && panel ? { title: [name, panel] } : {})}
         {...(inner ? { up: { label: t('common:nav.overview'), go: () => navigate({ page: 'character' }) } } : {})}

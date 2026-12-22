@@ -547,13 +547,12 @@
       "commit": "Ready"
     },
     "modelImport": {
-      "missing_bone": "The model lacks {{bones}}, so it can’t move",
-      "no_skeleton": "This file has no humanoid skeleton",
+      "missing_bone": "The model lacks {{bones}}, so it can’t move. Add these bones in a modeling app and export it again",
+      "no_skeleton": "This file has no humanoid skeleton. Rig it in Blender or Mixamo first, then export it again",
       "texture": "The format of the texture “{{file}}” isn’t supported; replace it with a PNG",
       "archive": "Only ZIP is supported. Unpack the archive first, then select the whole folder",
-      "bad_file": "This model file is damaged or doesn’t follow its format",
-      "format": "This kind of model file can’t be imported yet",
-      "unknown_file": "Unknown kind of file. You can import Operator packs, VRM models, appearance mods, motions and dances",
+      "format": "This kind of model file can’t be imported yet. Save it as VRM, PMX, FBX or GLB in a modeling app",
+      "unknown_file": "Unknown kind of file. You can import Operator packs, VRM, PMX, FBX, GLB, appearance mods, motions and dances",
       "no_source": "This Operator’s original file wasn’t kept; import the model again",
       "no_base": "Import an Operator pack first; your model uses its motions",
       "not_permitted": "The author doesn’t allow changes to this model. Continue only if it’s yours or the author agrees",
@@ -572,7 +571,8 @@
         "hair": "hair",
         "cloth": "cloth",
         "emit": "glowing",
-        "glass": "glass"
+        "glass": "glass",
+        "overlay": "see-through overlay"
       },
       "bone": {
         "hips": "hips",
@@ -590,7 +590,15 @@
         "rightLowerArm": "right forearm",
         "leftHand": "left hand",
         "rightHand": "right hand"
-      }
+      },
+      "motion": "This file holds only motions and no model. Choose a file with a model in it",
+      "no_mesh": "This file holds no model; choose another file",
+      "encrypted": "This archive has a password. Unpack it first, then select the whole folder",
+      "too_large": "The file is too large. Shrink its textures or reduce its triangles, then export it again",
+      "too_many_files": "There are too many files. Keep only the model and its textures",
+      "missing_file": "“{{file}}” is missing. Put it back where it was, then select the whole folder",
+      "proportions": "This model’s proportions are too far from a person’s for it to move",
+      "unreadable": "This file can’t be read"
     },
     "importStage": {
       "read": "Reading files",

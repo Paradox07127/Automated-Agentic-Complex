@@ -259,7 +259,8 @@
     "importMmd": "MMDダンスをインポート",
     "importMmdMessage": "MMDプロジェクトフォルダ、ZIP、または VMD と音声ファイルを選択してください（複数選択可）",
     "chooseAudio": "音声を選択",
-    "chooseAudioMessage": "このダンスと同期して再生する音声ファイルを選択してください"
+    "chooseAudioMessage": "このダンスと同期して再生する音声ファイルを選択してください",
+    "importFiles": "インポートするファイルを選択"
   },
   "files": {
     "exportWithText": "このターンを内容付きでエクスポートしますか？ファイルには元の発言とセリフの全文が含まれ、選んだ場所にだけ保存されます"

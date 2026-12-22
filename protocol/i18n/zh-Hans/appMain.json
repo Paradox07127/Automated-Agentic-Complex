@@ -259,7 +259,8 @@
     "importMmd": "导入 MMD 舞蹈",
     "importMmdMessage": "选择 MMD 工程文件夹、ZIP 压缩包，或 VMD 与音频文件；支持多选",
     "chooseAudio": "选择配套音频",
-    "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件"
+    "chooseAudioMessage": "选择与该舞蹈同步播放的音频文件",
+    "importFiles": "选择要导入的文件"
   },
   "files": {
     "exportWithText": "确认含正文导出本轮记录？导出文件将包含完整发言与台词原文，仅保存至您指定的位置。"

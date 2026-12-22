@@ -1,71 +1,109 @@
-/* 导入角色包 confirm on the dialog's white band: one row per package, its name, its versions and 覆盖 in three columns. */
+/* The import window in the yellow-headed popup: one file laid open, or one row per file. */
 
-/* The rows share the list's columns, so versions and 覆盖 line up. */
-.list {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  gap: var(--ef-sp-4);
-  width: min(620px, 100%);
-  margin: 0 auto;
-  padding: 0;
-  list-style: none;
+.body,
+.view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-12);
+  min-width: 0;
   text-align: left;
 }
 
-.row {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: subgrid;
-  align-items: center;
-  column-gap: var(--ef-sp-24);
-  min-height: 40px;
-  padding: var(--ef-sp-4) var(--ef-sp-12);
-  border-left: 3px solid transparent;
-  background: color-mix(in srgb, var(--ef-text-1) 5%, transparent);
+.body p,
+.made p {
+  margin: 0;
 }
 
-/* Installed as it is, or replacing the installed one. */
-.row:is([data-relation='new'], :has([role='switch'][aria-checked='true'])) {
-  border-left-color: var(--ef-accent);
-  background: color-mix(in srgb, var(--ef-accent) 14%, transparent);
+.body[aria-busy] {
+  opacity: 0.6;
 }
 
-/* Left out: the installed package is this one. */
-.row[data-relation='same'] {
-  color: var(--ef-text-disabled);
-}
-
-.row[data-relation='same'] :is(.name b, .ver) {
-  color: var(--ef-text-disabled);
-}
-
-.name {
+/* Her picture, then her name over its tags. */
+.who {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 var(--ef-sp-12);
+  align-items: center;
+  gap: var(--ef-sp-16);
   min-width: 0;
 }
 
-.name b {
-  overflow-wrap: anywhere;
-  color: var(--ef-text-1);
-  font: var(--ef-t-row);
+.names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  min-width: 0;
 }
 
-.note {
+.big {
+  overflow-wrap: anywhere;
+  color: var(--ef-text-1);
+  font: var(--ef-fw-medium) var(--ef-fs-17) / 1.35 var(--ef-font-sans);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ef-sp-4) var(--ef-sp-8);
+}
+
+.en {
+  overflow-wrap: anywhere;
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
 }
 
-.row[data-relation='error'] .note {
-  color: var(--ef-danger-strong);
+/* The popup's body is light in both themes; the grey tag reads the page's theme. */
+.view [data-stub='Pill'][data-hue='grey'] {
+  --pill-bg: var(--ef-tag-grey);
+  --pill-fg: var(--ef-text-1);
 }
 
-.ver {
+/* A control's name before it, on one line. */
+.pick {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  min-width: 0;
+}
+
+.pick > span:first-child {
+  flex: none;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.pick > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* What the user is asked: a sentence and its switch. */
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ef-sp-8) var(--ef-sp-16);
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  border-left: 3px solid var(--ef-text-2);
+  background: color-mix(in srgb, var(--ef-text-1) 5%, transparent);
   color: var(--ef-text-1);
-  font: var(--ef-t-num);
-  white-space: nowrap;
+  font: var(--ef-t-meta);
+}
+
+.ask[data-tone='warn'] {
+  border-left-color: var(--ef-accent);
+  background: color-mix(in srgb, var(--ef-accent) 14%, transparent);
+}
+
+.ask > p {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.ask > .act {
+  margin-left: auto;
 }
 
 .act {
@@ -75,5 +113,172 @@
   gap: var(--ef-sp-8);
   color: var(--ef-text-2);
   font: var(--ef-t-meta);
-  white-space: nowrap;
+}
+
+.reason {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+  min-width: 0;
+  color: var(--ef-danger-strong);
+  font: var(--ef-t-meta);
+}
+
+.reason code {
+  overflow-wrap: anywhere;
+  color: var(--ef-text-2);
+  font-family: var(--ef-font-mono);
+}
+
+.long {
+  overflow-wrap: anywhere;
+}
+
+.sec {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+}
+
+.persona,
+.comment {
+  overflow-wrap: anywhere;
+  color: var(--ef-text-1);
+  font: var(--ef-t-text);
+  white-space: pre-line;
+}
+
+.files {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+  margin: 0;
+}
+
+.left dt {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.left dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ef-sp-4) var(--ef-sp-16);
+  padding: var(--ef-sp-8) var(--ef-sp-12);
+  border-left: 3px solid transparent;
+  background: color-mix(in srgb, var(--ef-text-1) 5%, transparent);
+}
+
+/* Imported by the key as things stand. */
+.row[data-on] {
+  border-left-color: var(--ef-accent);
+  background: color-mix(in srgb, var(--ef-accent) 14%, transparent);
+}
+
+.row > :is(.note, .reason) {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+.row > .rowWho:only-child,
+.row:not(:has(> .act)) > .rowWho {
+  grid-column: 1 / -1;
+}
+
+.rowWho {
+  display: flex;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ef-text-1);
+  font: inherit;
+  text-align: left;
+}
+
+button.rowWho {
+  cursor: pointer;
+}
+
+button.rowWho:focus-visible {
+  outline: var(--ef-lw-focus) solid var(--ef-focus);
+  outline-offset: 2px;
+}
+
+.rowWho .names {
+  gap: 0;
+}
+
+.rowWho b {
+  overflow-wrap: anywhere;
+  font: var(--ef-t-row);
+}
+
+.rowWho small {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.chev {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid var(--ef-text-2);
+  border-width: 1.5px 1.5px 0 0;
+  rotate: 45deg;
+}
+
+.note {
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
+}
+
+.made {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--ef-sp-12);
+  text-align: center;
+}
+
+/* The running import: its stage and percent over the line. */
+.run {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ef-sp-8);
+}
+
+.run p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.run b {
+  font: var(--ef-t-num);
 }

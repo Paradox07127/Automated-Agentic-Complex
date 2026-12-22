@@ -72,7 +72,14 @@
   clip-path: var(--poly);
 }
 
-:global(html[data-kit]) .empty::before {
+/* Her name's first letter, where there is a name. */
+.empty[data-initial]::before {
+  content: attr(data-initial);
+  color: var(--ef-k-w85);
+  font: var(--ef-fw-medium) calc(var(--art-min, 40px) * 0.5) / 1 var(--ef-font-sans);
+}
+
+:global(html[data-kit]) .empty:not([data-initial])::before {
   content: '';
   width: calc(var(--art-min, 40px) * 0.5);
   height: calc(var(--art-min, 40px) * 0.5);

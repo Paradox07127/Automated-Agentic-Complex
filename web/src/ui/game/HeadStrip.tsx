@@ -236,7 +236,7 @@ export function HeadStrip(p: HeadStripProps) {
             }
           >
             <span className={styles.face}>
-              <CharacterArt src={h.head} kind="head" w={46} h={46} />
+              <CharacterArt src={h.head} name={h.name} kind="head" w={46} h={46} />
             </span>
             {pending === h.id && <span className={styles.spin} aria-hidden="true" />}
             {h.inUse && (

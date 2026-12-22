@@ -17,6 +17,11 @@
   cursor: text;
 }
 
+/* A field nobody wrote yet. */
+.blank {
+  color: var(--ef-k-w50);
+}
+
 .v:focus-visible {
   outline: var(--ef-lw-focus) solid var(--ef-focus);
   outline-offset: 2px;

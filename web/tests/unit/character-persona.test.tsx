@@ -130,6 +130,14 @@ describe('角色 › 设定', () => {
     expect(within(row('relationship')).getByText('不能为空')).toBeTruthy();
   });
 
+  it('shows words to click where a field is blank, and closes it again when left blank', async () => {
+    await open({ relationship: '' });
+    expect(row('relationship').textContent).toContain('还没写，点这里写');
+    await edit(await opened('与你的关系'), '');
+    expect(within(row('relationship')).queryByRole('textbox')).toBeNull();
+    expect(puts()).toEqual([]);
+  });
+
   it('lists 口头禅 as capsules under the fields and saves the whole list after a phrase changes, is added or is removed', async () => {
     await open();
     expect(capsules().map((c) => [...c.children].slice(0, 2).map((x) => x.textContent))).toEqual([['嗯！', '同意的时候。']]);

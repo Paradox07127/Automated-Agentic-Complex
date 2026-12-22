@@ -65,8 +65,10 @@ export interface OperatorProps {
   motionImport: MotionImport;
   /** Imported and generated motions: the format tag, 改名 and 删除 in the 动作库. */
   library: MotionLibrary;
-  /** `character.importPackage` from 角色管理; `folder` picks a folder where the picker cannot take both. */
+  /** The import window from 角色管理; `folder` picks a folder where the picker cannot take both. */
   onImportPackage: (folder?: boolean) => void;
+  /** 重做 of a character made from the user's own model. */
+  onRebuild?: (c: CharacterProfile) => void;
   /** `character.removePackage` from 角色管理, one or several after the page's one confirm. */
   onRemovePackage: (cs: CharacterProfile[]) => void;
   /** The roster is read again after an uninstall found it changed: no uninstall until it is read. */
@@ -543,7 +545,7 @@ export function Operator(p: OperatorProps) {
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
       )}
       {view.parts && s.mode === 'overview' && manage && (
-        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
+        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage
@@ -557,7 +559,7 @@ export function Operator(p: OperatorProps) {
           facts={{ look: lookRow?.name, version: ch?.version, bytes: ch?.bytes, profile }}
           onPersona={() => go({ pane: 'persona' })}
           pack={{
-            onExport: ch ? () => p.onExportPackage(ch) : undefined,
+            onExport: ch && !ch.origin ? () => p.onExportPackage(ch) : undefined,
             onRemove: ch ? () => p.onRemovePackage([ch]) : undefined,
             onManage: () => go({ pane: 'manage' }),
             busy: packBusy(who, t),

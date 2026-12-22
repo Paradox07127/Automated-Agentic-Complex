@@ -884,7 +884,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     } else if (Array.isArray(dropped)) {
       paths = dropped.filter((path): path is string => typeof path === 'string' && path !== '');
     } else if (typeof folder === 'boolean') {
-      paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importPacks'), message: '', extensions: IMPORT_EXTENSIONS, folder });
+      const title = i18n.t('appMain:character.importFiles');
+      paths = await picker.filesOrFolder({ title, message: title, extensions: IMPORT_EXTENSIONS, folder });
     } else return null;
     if (paths.length === 0) throw new MotionFailureError(CANCELLED());
     inspecting?.abort();
@@ -1093,7 +1094,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           stage = hasStage(pkg, parsed, entry.id);
         } catch { /* an unreadable bundle or presentation document: no showcase */ }
         const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art,
-          bytes: pkg.bytes(), ...installedAt(doc.root, entry), ...importsOf(doc.root, entry.id, pkg), ...genderOf(pkg, parsed) };
+          bytes: pkg.bytes(), ...installedAt(doc.root, entry), ...importsOf(doc.root, entry.id, pkg), ...genderOf(pkg, parsed),
+          ...(isObject(parsed.origin) ? { origin: parsed.origin } : {}) };
         return active ? { ...listed, ...looksOf(ctx, doc.root, entry.id, pkg) } : listed;
       });
     },

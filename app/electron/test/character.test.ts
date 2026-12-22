@@ -137,7 +137,7 @@ test('character.list lists every character when an imported appearance has no im
   ] });
 }));
 
-test('character.list gives her gender from the 性别 field of her game data, and none when it says neither or there is none', withDir(async (dir, fake) => {
+test('character.list gives her gender from the 性别 field of her game data, none when it says neither or there is none, and the origin of a character made from a model', withDir(async (dir, fake) => {
   fake.tool = () => ({ last: '[]', status: 0, stderr: '' });
   const profile = (value: string) => ({ id: 'x', name: 'x', fields: [{ key: 'basic_0', label: '代号', value: 'x' }, { key: 'basic_1', label: '性别', value }] });
   const withGameData = (id: string) => ({ id, display: { name: { 'zh-Hans': id } }, components: { game_data: { file: 'game-data/profile.json' } } });
@@ -146,11 +146,12 @@ test('character.list gives her gender from the 性别 field of her game data, an
     { id: 'ming', entries: { 'character.json': withGameData('ming'), 'game-data/profile.json': profile('男') } },
     { id: 'endmin', entries: { 'character.json': withGameData('endmin'), 'game-data/profile.json': profile('■■') } },
     { id: 'cedar', entries: { 'character.json': withGameData('cedar') } },
-    { id: 'plain', entries: { 'character.json': { id: 'plain', display: { name: { 'zh-Hans': 'plain' } } } } },
+    { id: 'plain', entries: { 'character.json': { id: 'plain', display: { name: { 'zh-Hans': 'plain' } }, origin: { kind: 'model', base: 'si' } } } },
   ]);
   const call = setUp(dir, fake);
   const listed = (await call('character.list') as { value: Record<string, unknown>[] }).value;
   assert.deepEqual(listed.map((c) => [c.id, c.gender]), [['si', 'female'], ['ming', 'male'], ['endmin', undefined], ['cedar', undefined], ['plain', undefined]]);
+  assert.deepEqual(listed.flatMap((c) => ('origin' in c ? [[c.id, c.origin]] : [])), [['plain', { kind: 'model', base: 'si' }]]);
   assert.deepEqual(listed.filter((c) => 'gender' in c).map((c) => c.id), ['si', 'ming']);
 }));
 

@@ -30,6 +30,8 @@ export interface ManageProps {
   onPick: (c: CharacterProfile) => void;
   /** Absent when the shell cannot import packages; `folder` picks a folder where the picker cannot take both. */
   onImport?: ((folder?: boolean) => void) | undefined;
+  /** Makes a character of the user's own model again; absent when the shell cannot. */
+  onRebuild?: ((c: CharacterProfile) => void) | undefined;
   /** Absent when the shell cannot uninstall packages; one confirm for all of them. */
   onRemove?: ((cs: CharacterProfile[]) => void) | undefined;
   /** The roster is read again after an uninstall found it changed. */
@@ -56,7 +58,7 @@ export function bytesOf(cs: readonly CharacterProfile[]): number | null {
   return known.length === 0 ? null : known.reduce((n, c) => n + c.bytes!, 0);
 }
 
-/** 角色管理：全部角色一行一个，头像（当前那位右上一枚编队标）、名字、版本、外观几套、在桌面、大小，行尾「导出」「卸载…」在悬停或聚焦时出现；损坏的包换成「重新导入」。「多选」把行换成勾选框，上方深色条写已选几个、释放多少，一次卸载。 */
+/** 角色管理：全部角色一行一个，头像（当前那位右上一枚编队标）、名字、版本、外观几套、在桌面、大小，行尾「导出」「卸载…」在悬停或聚焦时出现；自己模型做的角色写来源，行尾是「重做」，没有「导出」；损坏的包换成「重新导入」。「多选」把行换成勾选框，上方深色条写已选几个、释放多少，一次卸载。 */
 export function Manage(p: ManageProps) {
   const { t } = useTranslation('character');
   const [multi, setMulti] = useState(false);
@@ -168,9 +170,9 @@ export function Manage(p: ManageProps) {
           const motions = c.imports?.motions ?? 0;
           const own = c.damaged
             ? undefined
-            : [looks > 0 ? t('manage.outfits', { count: looks }) : '', motions > 0 ? t('manage.motions', { count: motions }) : ''].filter(Boolean).join(' · ') || undefined;
+            : [c.origin ? t('manage.own') : looks > 0 ? t('manage.outfits', { count: looks }) : '', motions > 0 ? t('manage.motions', { count: motions }) : ''].filter(Boolean).join(' · ') || undefined;
           const row = {
-            head: <CharacterArt src={c.head} kind="head" w={64} h={64} />,
+            head: <CharacterArt src={c.head} name={c.name} kind="head" w={64} h={64} />,
             ...(head.on ? { mark: <FormationMark label={t('manage.tag.current')} /> } : {}),
             name: c.name,
             en: c.en,
@@ -198,9 +200,14 @@ export function Manage(p: ManageProps) {
                 </>
               }
               acts={
-                ((!c.damaged && p.onExport) || p.onRemove) && (
+                ((!c.damaged && (c.origin ? p.onRebuild : p.onExport)) || p.onRemove) && (
                   <>
-                    {!c.damaged && p.onExport && (
+                    {!c.damaged && c.origin && p.onRebuild && (
+                      <Btn size="sm" label={t('manage.rebuildOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onRebuild?.(c)}>
+                        {t('manage.rebuild')}
+                      </Btn>
+                    )}
+                    {!c.damaged && !c.origin && p.onExport && (
                       <Btn size="sm" label={t('manage.exportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onExport?.(c)}>
                         {t('manage.export')}
                       </Btn>

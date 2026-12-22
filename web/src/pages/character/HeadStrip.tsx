@@ -22,7 +22,7 @@ export interface HeadStripProps {
   onPick: (c: CharacterProfile) => void;
   /** The heads, for charListIn. */
   listRef?: RefObject<HTMLDivElement | null>;
-  /** The add slot at the row's end: a character package import. */
+  /** The add slot at the row's end: the import. */
   onImport?: (() => void) | undefined;
   /** 导出 in a head's right-click menu. */
   onExport?: ((c: CharacterProfile) => void) | undefined;
@@ -60,7 +60,7 @@ export function packBusy(p: Pick<HeadStripProps, 'pending' | 'importing' | 'rere
   return p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : p.rereading ? t('page.rereading') : null;
 }
 
-/** 顶栏中间一排头像（每页都有）：点头像直接换人；在桌面上的那位挂编队标；切换中、导入中、角色未运行时不能换人；右键一位是切换、导出、卸载；末尾「+」导入角色包。损坏的包不在这一排，只在「全部角色」和角色管理里。 */
+/** 顶栏中间一排头像（每页都有）：点头像直接换人；在桌面上的那位挂编队标；切换中、导入中、角色未运行时不能换人；右键一位是切换、导出、卸载（自己模型做的角色不能导出）；末尾「+」是导入。损坏的包不在这一排，只在「全部角色」和角色管理里。 */
 export function HeadStrip(p: HeadStripProps) {
   const { t } = useTranslation('character');
   const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
@@ -71,7 +71,7 @@ export function HeadStrip(p: HeadStripProps) {
     const h = headState(c, p, t);
     return [
       ...(h.on ? [] : [{ kind: 'item' as const, label: t('heads.switchTo', { name: c.name }), disabled: h.disabled, reason: h.title, onSelect: () => p.onPick(c) }]),
-      ...(p.onExport ? [{ kind: 'item' as const, label: t('manage.export'), disabled: busy != null, reason: busy ?? undefined, onSelect: () => p.onExport?.(c) }] : []),
+      ...(p.onExport && !c.origin ? [{ kind: 'item' as const, label: t('manage.export'), disabled: busy != null, reason: busy ?? undefined, onSelect: () => p.onExport?.(c) }] : []),
       ...(p.onRemove ? [{ kind: 'item' as const, label: t('manage.remove'), danger: true, disabled: busy != null, reason: busy ?? undefined, onSelect: () => p.onRemove?.([c]) }] : []),
     ];
   };
@@ -90,7 +90,7 @@ export function HeadStrip(p: HeadStripProps) {
         }}
         heads={roster.map((c) => ({ id: c.id, name: c.name, head: c.head, inUse: c.id === p.current, title: headState(c, p, t).title }))}
         {...(p.onExport || p.onRemove ? { onMenu: (id: string, at: { x: number; y: number }) => setMenu({ id, at }) } : {})}
-        {...(p.onImport ? { add: { label: t('manage.import'), onClick: p.onImport, disabled: busy != null, reason: busy ?? undefined } } : {})}
+        {...(p.onImport ? { add: { label: t('heads.add'), onClick: p.onImport, disabled: busy != null, reason: busy ?? undefined } } : {})}
       />
       <ContextMenu label={of?.name ?? ''} items={of ? items(of) : []} at={of ? (menu?.at ?? null) : null} onClose={() => setMenu(null)} />
     </>
@@ -180,7 +180,7 @@ export function CharKeys(p: CharKeysProps) {
                   onClick={() => (setOpen(false), !h.on && p.onPick(c))}
                 >
                   <span className={pop.art} aria-hidden="true">
-                    {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} kind="head" w={84} h={84} />}
+                    {c.damaged ? <Icon name="warn" size={24} /> : <CharacterArt src={c.head} name={c.name} kind="head" w={84} h={84} />}
                   </span>
                   <span className={pop.name}>{c.name}</span>
                 </button>

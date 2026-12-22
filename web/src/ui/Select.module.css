@@ -183,6 +183,12 @@
   outline-color: var(--ef-dropdown-sel-text);
 }
 
+/* An option that cannot be picked; its tooltip says why. */
+.opt[aria-disabled] {
+  color: color-mix(in srgb, var(--ef-dropdown-opt-text) 45%, transparent);
+  cursor: not-allowed;
+}
+
 .optLabel {
   min-width: 0;
   overflow: hidden;

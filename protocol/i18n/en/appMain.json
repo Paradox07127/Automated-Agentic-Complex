@@ -259,7 +259,8 @@
     "importMmd": "Import MMD Dance",
     "importMmdMessage": "Choose an MMD project folder, a ZIP archive, or VMD and audio files; you can pick more than one",
     "chooseAudio": "Choose Audio",
-    "chooseAudioMessage": "Choose the audio file to play in sync with this dance"
+    "chooseAudioMessage": "Choose the audio file to play in sync with this dance",
+    "importFiles": "Choose What to Import"
   },
   "files": {
     "exportWithText": "Export this turn with its content? The file holds the full original messages and lines and is saved only where you choose"

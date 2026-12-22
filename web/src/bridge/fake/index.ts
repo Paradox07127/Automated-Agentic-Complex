@@ -17,10 +17,7 @@ import type {
   Surface,
   Unsubscribe,
 } from '../protocol';
-import {
-  type CharacterExpression, type CharacterOps, type PackageCandidate, type PackageCheckResult, type PackageImportRequest,
-  type PackageInstallResult, type PackageOutcome,
-} from '../character';
+import type { CharacterExpression } from '../character';
 import type { MockRoute } from '../../mock/types';
 import { chatRoutes } from '../../mock/chat';
 import { COMPONENTS_IN_USE } from '../../mock/components';
@@ -44,6 +41,7 @@ import { hashQuery } from '../../ui/pageQuery';
 import ops from '../../../../protocol/ui-bridge/ops.json' with { type: 'json' };
 import onboardingOps from '../../../../protocol/ui-bridge/onboarding-ops.json' with { type: 'json' };
 import { createDispatcher } from './agentd';
+import { fakeCharacterImport } from './characterImport';
 import { createFakeDesktop, inboxRoutes } from './desktop';
 import { exampleRoutes } from './endpoints';
 import { playOnce, replyScript } from './feed';
@@ -213,45 +211,6 @@ const DEMO_ART = import.meta.env.VITE_AC_ART === '1';
 const art = (id: string, file: string) => (DEMO_ART ? { [file]: `characters/${id}/${file}.png` } : {});
 const thumb = (id: string, look: string) => (DEMO_ART ? { thumb: `characters/${id}/looks/${look}.png` } : {});
 
-/** `character.importPackage`. A check: as if the folder held a new character with a long name, a newer 祀, the installed 陈千语, an older 佩丽卡 and an archive without character.json;
- *  an install reports as Electron does and leaves the fake roster as it is. */
-function fakePackageImport(progressed: ReturnType<typeof fakeImports>['progressed'], still: boolean): CharacterOps['importPackage'] {
-  const folder = '/Users/demo/Downloads/角色';
-  const none = { outfits: 0, motions: 0 };
-  const candidates: PackageCandidate[] = [
-    { index: 0, source: `${folder}/aurora.acchar`, file: 'aurora.acchar', id: 'aurora', name: '示例丁_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits',
-      incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: none, chainsLost: false },
-    { index: 1, source: `${folder}/si.acchar`, file: 'si.acchar', id: 'si', name: '祀', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
-      installedImports: { outfits: 2, motions: 2 }, chainsLost: true },
-    { index: 2, source: `${folder}/cedar.acchar`, file: 'cedar.acchar', id: 'cedar', name: '陈千语',
-      incomingVersion: '1.1.0', installedVersion: '1.1.0', relation: 'same', installedImports: { outfits: 1, motions: 1 }, chainsLost: false },
-    { index: 3, source: `${folder}/voice_a.acchar`, file: 'voice_a.acchar', id: 'voice_a', name: '佩丽卡',
-      incomingVersion: '1.0.1', installedVersion: '1.0.3', relation: 'older', installedImports: none, chainsLost: false },
-    { index: 4, source: `${folder}/notes.acchar`, file: 'notes.acchar', error: 'missing_character_definition' },
-  ];
-  let token: string | null = null;
-  const run = async (request: PackageImportRequest): Promise<PackageCheckResult | PackageInstallResult> => {
-    if (request.step === 'check') {
-      token = `fake-${Math.random().toString(36).slice(2)}`;
-      return { ok: true, token, candidates };
-    }
-    if (request.token !== token) return { ok: false, reason: '识别结果已失效，请重新导入' };
-    token = null;
-    const asked = new Map(request.items.map((i) => [i.index, i.replace]));
-    const step = (c: PackageCandidate) => ('error' in c ? c.error : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
-      : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : null);
-    const todo = candidates.filter((c) => step(c) === null);
-    for (const [i, c] of todo.entries()) await progressed('package', `第 ${i + 1}/${todo.length} 个：${'error' in c ? c.file : c.name}`, still ? 0 : 1500, () => null);
-    const results: PackageOutcome[] = candidates.map((c) => {
-      const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
-      const reason = step(c);
-      return reason === null ? { ...base, outcome: 'installed' } : { ...base, outcome: 'error' in c ? 'failed' : 'skipped', reason };
-    });
-    return { ok: true, results };
-  };
-  return run as CharacterOps['importPackage'];
-}
-
 export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge {
   const still = opts.still ?? hashQuery().get('still') === '1';
   const listeners = new Set<(e: StreamEvent) => void>();
@@ -302,7 +261,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       (users.remove(params.id ?? '') ? { status: 200, body: { removed: params.id } } : { status: 404, body: { error: 'unknown_plugin' } }) },
     { method: 'POST', path: '/plugins/:id/actions/:action', handler: ({ params }) => ({ status: 202, body: { line_id: `plugin-${params.action}`, generation: 1, trace_id: 'demo-plugin' } }) },
   ];
-  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...(hashQuery().get('board') === '1' ? [...boardModRoutes, ...boardBriefRoutes] : []), ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes(hashQuery), ...(opts.routes ?? [])], () => character);
   const avatar: AvatarState = {
     running: true, visible: true, scale: 1, clickThroughAll: false, speaking: false,
     // `look=<appearance id>` in the page address: she opens wearing it.
@@ -329,6 +287,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   const board = hashQuery().get('board') === '1';
   const imports = fakeImports(() => character, board);
   const outfit = fakeOutfit(() => character, avatar, () => hashQuery().get('demo'));
+  const importing = fakeCharacterImport(imports.progressed, still, hashQuery, outfit.ops);
+  const request = createDispatcher([...exampleRoutes, ...mockRoutes, ...(hashQuery().get('board') === '1' ? [...boardModRoutes, ...boardBriefRoutes] : []), ...chat, ...motionGroupRoutes, ...traceEventRoutes, ...releaseMailRoutes(), ...voiceRoutes(() => hashQuery().get('demo')), capabilities, ...pluginRoutes, ...liveRoutes, ...inboxRoutes(hashQuery), ...importing.routes, ...(opts.routes ?? [])], () => character);
   // One list for every character, as native's `motion_playlist`.
   let playlist: MotionPlaylist = board ? { items: ['mmd_dance_1', 'mmd_dance_2', 'mmd_dance_3'], loop: 'all', speed: 1 } : { items: [], loop: 'off', speed: 1 };
   // `board=1`: the desktop plays the list from its first dance.
@@ -512,7 +472,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         ...art(c.id, 'head'), ...art(c.id, 'portrait'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !hiddenLayers.includes(l.id) })) } : {}),
-      })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : [])],
+      })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : []), ...importing.roster(character).filter((c) => !removed.has(c.id))],
       // The fake roster's pictures are already listed.
       onLooks: () => none,
       switchTo: async (id) => {
@@ -525,7 +485,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         publish();
         return { ok: true };
       },
-      importPackage: fakePackageImport(imports.progressed, still),
+      ...importing.ops,
       removePackage: async (id) => {
         if (typeof id !== 'string') return { ok: true, cleanups: [] };
         removed.add(id);
