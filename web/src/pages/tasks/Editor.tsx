@@ -171,7 +171,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
             </Row>
           )}
           {repeat && d.trig === 'session_done' && (
-            <Row label={t('editor.triggerTool')}>
+            <Row label={t('editor.triggerTool')} note={t('editor.trig.session_done_hint')}>
               <GameSeg width="auto" label={t('editor.triggerTool')} value={d.target ?? 'all'} options={[{ value: 'all', label: t('editor.anyTool') }, { value: 'claude', label: 'Claude Code' }, { value: 'codex', label: 'Codex' }]} onChange={(v) => set({ target: v === 'all' ? null : (v as 'claude' | 'codex') })} />
               <span className={styles.project}>
                 <Field label={t('editor.project')} value={d.project} placeholder={t('editor.projectPlaceholder')} onChange={(v) => set({ project: v })} />

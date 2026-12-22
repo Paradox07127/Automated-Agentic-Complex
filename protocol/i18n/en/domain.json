@@ -21,6 +21,7 @@
     "catalogSyncWarning": "The Operator library change is visible, but the disk sync isn’t confirmed yet",
     "code": {
       "auth_expired": "Your sign-in has expired; please sign in again in Settings › AI Engine",
+      "state_unreadable": "The plug-in state file can’t be read, so all plug-ins are treated as off. Turn back on the ones you use; the old file is set aside. If the file just can’t be opened right now, try again later",
       "quota_exhausted": "The model account is out of balance or quota; top up or switch accounts, then check again in Settings › AI Engine",
       "rate_limited": "Too many requests; try again later",
       "network": "Unable to connect to the network service; check your network and proxy settings, then try again",

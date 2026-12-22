@@ -281,7 +281,8 @@
     "trig": {
       "daily": "按星期重复",
       "weekly": "每周一次",
-      "session_done": "智能体会话结束后"
+      "session_done": "智能体会话结束后",
+      "session_done_hint": "只在{{ta}}派出去的 Claude Code、Codex 会话结束后触发，你自己在终端开的会话不算。"
     },
     "time": "时间",
     "days": {

@@ -23,6 +23,8 @@ export function refetchFailedWhenAgentdUp(client: QueryClient, onRuntime: (cb: (
       void client.cancelQueries({ fetchStatus: 'fetching' }).then(() =>
         client.refetchQueries({ predicate: (q) => q.state.status === 'error' || onTheirWay.includes(q) }));
       void client.invalidateQueries({ queryKey: AGENTD_CONNECTION_KEY });
+      // A model settings read that succeeded may differ in the agentd that started, `has_key` among them.
+      void client.invalidateQueries({ queryKey: ['settings', 'models'] });
     }
     up = now;
   });

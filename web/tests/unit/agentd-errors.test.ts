@@ -37,6 +37,13 @@ describe('409 reads as a conflict only for the conflict codes', () => {
   });
 });
 
+describe('a model connection test', () => {
+  it('says a model that cannot use tools leaves her only chat, and where to change it', () => {
+    const e = new AgentdCallError(400, 'model_no_tools', undefined, { error: 'model_no_tools' }, 'model_no_tools');
+    expect(settingsFailure(e).text).toMatch(/^这个模型不能用工具：.+只能聊天，去 AI 引擎换一个模型$/);
+  });
+});
+
 describe('codes a new user meets first', () => {
   it('pi_connection_missing and no_character say what to do, not the fallback', () => {
     expect(codeText('pi_connection_missing')).not.toBeNull();

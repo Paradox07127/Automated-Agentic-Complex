@@ -6,6 +6,7 @@ import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.gen
 import { put, seg } from '../../bridge/agentd';
 import { hotkeyText } from '../../bridge/platformText';
 import { downloadSize } from '../../domain/voiceState';
+import { codeText } from '../../domain/errorText';
 import { errText } from '../../features/error/errText';
 import i18next from '../../i18n';
 import { PageHeaderSlot } from '../../shell/headerSlot';
@@ -187,7 +188,7 @@ function UserCard({ user, on }: { user: UserPlugin; on: (id: string) => boolean 
       title={name}
       titleId={`plugin-${user.id}-title`}
       info={info}
-      desc={broken ? t('userPlugins:detail.broken', { reason: user.reason ?? '' }) : localized(user.description)}
+      desc={broken ? t('userPlugins:detail.broken', { reason: user.reason ?? '' }) : (user.reason === 'state_unreadable' && codeText(user.reason)) || localized(user.description)}
       on={active}
       control={<Switch checked={active} label={name} width={100} disabled={broken || busy} onChange={(next) => void toggle(next)} />}
       facts={ordered}

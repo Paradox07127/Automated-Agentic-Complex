@@ -23,7 +23,7 @@ const OPS = ['add', 'correct', 'forget'] as const;
 /** Receipt outcomes (memory_service.py `_change`, memory_pipeline.py). */
 const OUTCOMES = ['stored', 'candidate', 'corrected', 'forgotten', 'unchanged'] as const;
 /** Why the detail was dropped (memory_service.py, integration.py `redact`). */
-const REDACTED = ['expired', 'context_revoked', 'scope_revoked', 'context_changed', 'memory_changed'] as const;
+const REDACTED = ['expired', 'context_revoked', 'scope_revoked', 'context_changed', 'memory_changed', 'history_cleared'] as const;
 
 const runReasonCodes = (): Readonly<Record<string, string>> => ({
   unknown_memory_run: i18next.t('pipeline:sheet.code.unknown_memory_run'),

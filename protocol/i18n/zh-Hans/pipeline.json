@@ -274,6 +274,7 @@
       "scope_revoked": "资料授权已撤回",
       "context_changed": "隐私设置已变更",
       "memory_changed": "关联记忆已更正或删除",
+      "history_cleared": "聊天记录已清除",
       "other": "已过保留期"
     },
     "userInput": "本轮用户陈述",

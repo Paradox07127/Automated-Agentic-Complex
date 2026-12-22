@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { del, put, seg } from '../../bridge/agentd';
+import { codeText } from '../../domain/errorText';
 import { errText } from '../../features/error/errText';
 import { localized, PLUGIN_TABLE_KEY, type UserPlugin, type UserPluginSetting } from '../../shell/pluginTable';
 import { toast } from '../../shell/toast';
@@ -122,7 +123,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
               {name}
               <Pill tone={TAG_TONE[state]}>{broken ? t('detail.brokenTag') : t(`settings:featureBoard.tagState.${state}`)}</Pill>
             </h3>
-            <p className={styles.what}>{broken ? t('detail.broken', { reason: p.reason ?? '' }) : localized(p.description)}</p>
+            <p className={styles.what}>{broken ? t('detail.broken', { reason: p.reason ?? '' }) : (p.reason === 'state_unreadable' && codeText(p.reason)) || localized(p.description)}</p>
           </div>
         </header>
         <SideKV look="need" items={need} />

@@ -334,6 +334,13 @@ describe('memory › reads that fail or do not apply', () => {
     expect(within(detail).queryByText(/48 小时/)).toBeNull();
   });
 
+  it('a quote cleared with the chat history says so', async () => {
+    answer((p) => p.startsWith('/memory/runs/'), (r) => ({ ...r, body: { ...(r.body as object), detail: null, redacted_reason: 'history_cleared' } }));
+    mount(`?still=1&sel=${v31Id('g2')}`);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
+    await within(detail).findByText('原文已清理（聊天记录已清除），这条记忆本身不受影响', {}, { timeout: 3000 });
+  });
+
   it('a quote cleared for a reason the page does not word says it was cleared, not that none was saved', async () => {
     answer((p) => p.startsWith('/memory/runs/'), (r) => ({ ...r, body: { ...(r.body as object), detail: null, redacted_reason: 'observations_deleted' } }));
     mount(`?still=1&sel=${v31Id('g2')}`);

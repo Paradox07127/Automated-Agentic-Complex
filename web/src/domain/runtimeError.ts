@@ -82,6 +82,7 @@ export const RUNTIME_ERROR: Readonly<Record<string, RuntimeError>> = {
   secret_store_unavailable: err('secret_store_unavailable'),
   credential_permissions: err('credential_permissions', API_KEY),
   runtime_settings_unreadable: err('runtime_settings_unreadable'),
+  model_no_tools: err('model_no_tools', fix('chatModel', 'chatModel')),
   local_no_auth_requires_compatible: err('local_no_auth_requires_compatible', PROVIDER),
   unauthenticated_provider_requires_loopback: err('unauthenticated_provider_requires_loopback', API_BASE),
   native_login_requires_native_provider: err('native_login_requires_native_provider', ACCT),

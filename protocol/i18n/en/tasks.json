@@ -287,7 +287,8 @@
     "trig": {
       "daily": "On Weekdays",
       "weekly": "Once a Week",
-      "session_done": "After Agent Session"
+      "session_done": "After Agent Session",
+      "session_done_hint": "Runs only after a Claude Code or Codex session the Operator started ends; sessions you open in your own terminal don’t count."
     },
     "time": "Time",
     "days": {

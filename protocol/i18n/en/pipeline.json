@@ -279,6 +279,7 @@
       "scope_revoked": "data access revoked",
       "context_changed": "privacy settings changed",
       "memory_changed": "a linked memory was corrected or deleted",
+      "history_cleared": "chat history cleared",
       "other": "retention period passed"
     },
     "userInput": "User’s Words This Turn",

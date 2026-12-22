@@ -2884,6 +2884,7 @@ export interface Resources {
       "catalogSyncWarning": "角色库变更已可见，磁盘同步尚未确认",
       "code": {
         "auth_expired": "登录已过期，请前往「设置 › AI 引擎」重新登录",
+        "state_unreadable": "插件状态文件读不出，已全部按关处理。重新打开要用的插件即可，原文件会另存一份；如果文件暂时打不开，请稍后再试",
         "quota_exhausted": "模型账号余额不足或额度已用完，请充值或更换账号后在「设置 › AI 引擎」重新检测",
         "rate_limited": "请求过于频繁，请稍后重试",
         "network": "无法连接网络服务，请检查网络与代理设置后重试",
@@ -7125,6 +7126,7 @@ export interface Resources {
         "scope_revoked": "资料授权已撤回",
         "context_changed": "隐私设置已变更",
         "memory_changed": "关联记忆已更正或删除",
+        "history_cleared": "聊天记录已清除",
         "other": "已过保留期"
       },
       "userInput": "本轮用户陈述",
@@ -8333,6 +8335,7 @@ export interface Resources {
       "secret_store_unavailable": "系统凭据存储无法访问",
       "credential_permissions": "无法读取本地凭据文件",
       "runtime_settings_unreadable": "无法读取内核配置文件",
+      "model_no_tools": "这个模型不能用工具：{{ta}}只能聊天，去 AI 引擎换一个模型",
       "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
       "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
       "native_login_requires_native_provider": "兼容 API 不支持复用本机 CLI 登录",
@@ -8383,7 +8386,7 @@ export interface Resources {
         "tip": "每日/每周到达设定时间后，根据你们的对话、后台任务和屏幕感知记录写成总结，每次生成调用 1 次模型。未开启屏幕感知时，日报只写对话和任务，电脑与应用的使用时长留空。修改后需重启后台服务生效。"
       },
       "computer_use": {
-        "desc": "在对话或实时协作中发出指令，让{{ta}}在您授权的窗口内代为点击与输入。",
+        "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的任何窗口。",
         "tip": "电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会向对话模型发送目标窗口截图；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。应用设置后生效。"
       },
       "personal_agent": {
@@ -8505,7 +8508,8 @@ export interface Resources {
         "tts": "要说出的回复",
         "motion": "动作描述",
         "mocap": "视频画面",
-        "activity": "活动类别、今日使用时长和常用应用名"
+        "activity": "活动类别、今日使用时长和常用应用名",
+        "voice_audio": "你说话的声音"
       },
       "action": {
         "account": "前往 AI 引擎",
@@ -8556,7 +8560,7 @@ export interface Resources {
         "coding_sessions": "跟进你交给编程智能体的任务",
         "personal_agent": "在后台执行长任务与定时计划",
         "harness_bridge": "使用本机已安装的外部 AI 引擎",
-        "computer_use": "在授权窗口内代为点击与输入",
+        "computer_use": "在排除名单以外的窗口里代为点击与输入",
         "external_access": "本机其他智能体能和{{ta}}对话",
         "motion_generation": "用一句话为{{ta}}生成新动作",
         "motion_capture": "提取视频动作并应用到角色",
@@ -8633,7 +8637,7 @@ export interface Resources {
           "palette": "「重新检测内核」"
         },
         "computer_use": {
-          "banner": "{{ta}}操作时出现「操作电脑」横幅",
+          "banner": "{{ta}}操作时出现「电脑操作进行中」横幅",
           "none": "没有常驻按钮，在对话或任务里让{{ta}}做"
         },
         "external_access": {
@@ -8718,7 +8722,7 @@ export interface Resources {
         "coding_sessions": "{{ta}}读本机 Claude Code 和 Codex 的会话记录，替你盯它们的进度。",
         "daily_brief": "每天写好前一天的日报，每周写好周报，还统计{{ta}}这一天做了什么。",
         "personal_agent": "让{{ta}}在后台办比较长的事，也可以定时办。",
-        "computer_use": "在你允许的窗口里，{{ta}}替你点击和输入。"
+        "computer_use": "在排除名单以外的窗口里，{{ta}}替你点击和输入。"
       }
     },
     "load": {
@@ -9050,7 +9054,7 @@ export interface Resources {
       },
       "all": {
         "title": "清空所有活动与观察记录？",
-        "note": "将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部 Trace 事件。已写好的日报和周报也会全部删除。",
+        "note": "将删除全部屏幕观察记录、操作时间线、活动摘要与衍生记忆，以及全部 Trace 事件。已写好的日报和周报也会全部删除。读过这些观察的回复，其任务记录和交付内容也会一并清空。",
         "confirm": "清空"
       },
       "wipe": {
@@ -11034,7 +11038,8 @@ export interface Resources {
       "trig": {
         "daily": "按星期重复",
         "weekly": "每周一次",
-        "session_done": "智能体会话结束后"
+        "session_done": "智能体会话结束后",
+        "session_done_hint": "只在{{ta}}派出去的 Claude Code、Codex 会话结束后触发，你自己在终端开的会话不算。"
       },
       "time": "时间",
       "days": {

@@ -157,6 +157,16 @@ describe('功能 canvas from GET /plugins', () => {
     expect(await screen.findByText(i18n.t('userPlugins:install.doneOff', { name: '礼貌改写', names: '屏幕识读' }))).toBeTruthy();
   });
 
+  it('says why a user plug-in is off while agentd could not read the plug-in state, in its card and its details', async () => {
+    const said = /^插件状态文件读不出，已全部按关处理/;
+    const off: MockRoute = { method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody({ light_ai: true }, null, false, [{ ...USER_PLUGIN, on: false, state: 'off', reason: 'state_unreadable' }]) }) };
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [off] });
+    pluginsOn('light_ai');
+    await mount(`&view=list&item=${encodeURIComponent(USER_PLUGIN.id)}`);
+    await waitFor(() => expect(within(document.querySelector<HTMLElement>(`[data-plugin="${USER_PLUGIN.id}"]`)!).getByText(said)).toBeTruthy());
+    expect(within(await screen.findByRole('complementary')).getByText(said)).toBeTruthy();
+  });
+
   it('takes a built-in\'s section from the table, not from a list of its own', async () => {
     // agentd moving 打牌 into 屏幕感知 moves its node there.
     const moved: MockRoute = { method: 'GET', path: '/plugins', handler: () => {

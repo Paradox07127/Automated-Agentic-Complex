@@ -71,10 +71,10 @@ describe('隐私与数据 › 外部数据流向', () => {
     expect(node(plate, /^窗口标题和文字/).dataset.on).toBe('false');
   });
 
-  it('with 附带截图 on, 电脑操作 alone sends screenshots, and 屏幕感知 alone sends them only with 后台截图 on', () => {
+  it('with 附带截图 on, 电脑操作 alone sends screenshots and the window text it reads, and 屏幕感知 alone sends screenshots only with 后台截图 on', () => {
     only('computer_use');
     set({ shot: true });
-    expect(sent(flow().plate)).toEqual(['截图：送到模型服务，前往设置']);
+    expect(sent(flow().plate)).toEqual(['窗口标题和文字：送到模型服务，前往设置', '截图：送到模型服务，前往设置']);
     cleanup();
     only('screen_awareness');
     // Its activity summary goes with every turn whatever the screenshot switches say.

@@ -55,8 +55,11 @@ describe(' 观察: 外部数据流向', () => {
   // Each reading sent out now names its service in its button; the names of those readings.
   const out = () => within(plate()).queryAllByRole('button', { name: /：送到.+，前往设置$/ }).map((b) => b.getAttribute('aria-label')!.split('：')[0]!);
   const service = () => within(plate()).getByRole('button', { name: /^模型服务：/ }).getAttribute('aria-label');
+  // Computer use sends the window text it reads whatever Screen Awareness's switches say.
+  const noComputerUse = () => PLUGINS.map((p) => p.id).filter((id) => id !== 'computer_use');
 
   it('leaves a reading out when its switch or the plug-in owning it is off', () => {
+    pluginsOn(...noComputerUse());
     render(
       <Harness init={{ draft: { wintext: false, typing: true } }}>
         <SeeGroup />
@@ -65,13 +68,24 @@ describe(' 观察: 外部数据流向', () => {
     expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
     expect(out()).toContain('输入中的文字');
     cleanup();
-    pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'screen_awareness'));
+    pluginsOn(...noComputerUse().filter((id) => id !== 'screen_awareness'));
     render(
       <Harness init={{ draft: { wintext: true, shot: true } }}>
         <SeeGroup />
       </Harness>,
     );
     expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
+    expect(out()).toContain('截图');
+  });
+
+  it('sends window text while computer use runs, with Screen Awareness and its switch off', () => {
+    pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'screen_awareness'));
+    render(
+      <Harness init={{ draft: { wintext: false, shot: true } }}>
+        <SeeGroup />
+      </Harness>,
+    );
+    expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(true);
     expect(out()).toContain('截图');
   });
 
@@ -118,6 +132,7 @@ describe(' 观察: 外部数据流向', () => {
   });
 
   it('leaves window text out at the status level, where agentd sends no window text', () => {
+    pluginsOn(...noComputerUse());
     render(
       <Harness init={{ draft: { wintext: true, observe: true, grain: 'status' } }}>
         <SeeGroup />

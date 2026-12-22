@@ -39,6 +39,24 @@ describe('refetchFailedWhenAgentdUp', () => {
     off();
   });
 
+  it('re-reads the model settings that read fine before agentd restarted: which keys are saved may have changed', async () => {
+    const client = createQueryClient();
+    let push: (s: RuntimeSnapshot) => void = () => {};
+    refetchFailedWhenAgentdUp(client, (cb) => {
+      push = cb;
+      return () => {};
+    });
+    let reads = 0;
+    const observer = new QueryObserver(client, { queryKey: ['settings', 'models'], queryFn: () => Promise.resolve((reads += 1)) });
+    const off = observer.subscribe(() => {});
+    await settle();
+    push(snap('backoff'));
+    push(snap('running'));
+    await settle();
+    expect(reads).toBe(2);
+    off();
+  });
+
   it('re-reads a page query still on its way to the stopped agentd when the new one runs', async () => {
     const client = createQueryClient();
     let push: (s: RuntimeSnapshot) => void = () => {};

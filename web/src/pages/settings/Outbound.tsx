@@ -87,8 +87,8 @@ function useSources(): Source[] {
     { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: chatRuns(plugins) },
     // No finer switch holds the activity summary back.
     { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
-    // At `status` saved_consent turns window text off whatever its own switch says.
-    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(typeof grain === 'string' && { detail: GRAIN_DETAIL[grain] }), on: read('wintext', 'wintext', windowText) },
+    // At `status` saved_consent turns window text off whatever its own switch says; computer use sends the window text it reads whatever both say, so the level limits nothing then.
+    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(typeof grain === 'string' && !plugins.computer_use && { detail: GRAIN_DETAIL[grain] }), on: plugins.computer_use || read('wintext', 'wintext', windowText) },
     { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },
     { kind: 'typing', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
     { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: read('shot', 'shot', shot) },

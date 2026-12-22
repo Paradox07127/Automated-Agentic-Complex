@@ -64,7 +64,7 @@ interface Seen {
 }
 
 /** Why a run's detail was dropped before its 48 h (integration.py `redact`); the pipeline sheet words them. */
-const CLEARED = ['context_revoked', 'scope_revoked', 'context_changed', 'memory_changed'] as const;
+const CLEARED = ['context_revoked', 'scope_revoked', 'context_changed', 'memory_changed', 'history_cleared'] as const;
 type Cleared = (typeof CLEARED)[number];
 
 function missing(d: WireRunDetail | undefined): string {

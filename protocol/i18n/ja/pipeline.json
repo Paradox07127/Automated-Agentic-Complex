@@ -274,6 +274,7 @@
       "scope_revoked": "データへのアクセス許可が取り消されました",
       "context_changed": "プライバシー設定が変更されました",
       "memory_changed": "関連する記憶が訂正または削除されました",
+      "history_cleared": "チャット履歴が消去されました",
       "other": "保持期間を過ぎました"
     },
     "userInput": "このターンのユーザーの発言",

@@ -281,7 +281,8 @@
     "trig": {
       "daily": "曜日ごと",
       "weekly": "週に1回",
-      "session_done": "セッション終了後"
+      "session_done": "セッション終了後",
+      "session_done_hint": "オペレーターが起動した Claude Code・Codex のセッションが終わったときだけ実行します。自分でターミナルから開いたセッションは対象外です。"
     },
     "time": "時刻",
     "days": {
