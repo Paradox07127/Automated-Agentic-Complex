@@ -319,7 +319,7 @@
       "user_spoke": "Chatted with you",
       "feedback_useful": "You marked something useful",
       "short_walk": "Took a short walk",
-      "climb_window_top": "Climbed onto a window",
+      "climb_window_top": "Sat on top of a window",
       "line": "Said something"
     },
     "causeShort": {
@@ -332,7 +332,7 @@
       "user_spoke": "Chat",
       "feedback_useful": "Useful",
       "short_walk": "Walk",
-      "climb_window_top": "Climbed up",
+      "climb_window_top": "Sat on top",
       "line": "Spoke"
     },
     "doing": {

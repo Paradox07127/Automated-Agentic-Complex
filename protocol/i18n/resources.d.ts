@@ -3797,7 +3797,7 @@ export interface Resources {
         "user_spoke": "与你对话",
         "feedback_useful": "已标记为有用",
         "short_walk": "短距离走动",
-        "climb_window_top": "登上了窗口顶部",
+        "climb_window_top": "坐到了窗口顶部",
         "line": "主动发言"
       },
       "causeShort": {
@@ -3810,7 +3810,7 @@ export interface Resources {
         "user_spoke": "对话",
         "feedback_useful": "反馈有用",
         "short_walk": "走动",
-        "climb_window_top": "爬上窗顶",
+        "climb_window_top": "坐到窗顶",
         "line": "发言"
       },
       "doing": {

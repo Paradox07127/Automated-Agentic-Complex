@@ -316,7 +316,7 @@
       "user_spoke": "あなたと会話",
       "feedback_useful": "あなたが「役立った」と評価",
       "short_walk": "少し歩いた",
-      "climb_window_top": "ウィンドウの上に登った",
+      "climb_window_top": "ウィンドウの上に座った",
       "line": "ひと言話した"
     },
     "causeShort": {
@@ -329,7 +329,7 @@
       "user_spoke": "会話",
       "feedback_useful": "役立った",
       "short_walk": "歩く",
-      "climb_window_top": "窓の上へ",
+      "climb_window_top": "窓に座った",
       "line": "発言"
     },
     "doing": {
