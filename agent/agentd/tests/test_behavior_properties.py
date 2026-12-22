@@ -1,9 +1,10 @@
 """Properties of her behavior state machine, the Director's levels over Spatial, on random but repeatable sequences of
-what happens around her: windows that cover her, fullscreen, the user's typing, speech and drags, her own lines, hiding,
-do-not-disturb, session events, the user's absences and the places she points the user to, against a fake renderer that
-answers every behavior. Each outside condition but the cover changes at most twice in WINDOW seconds, so a pair of
-levels that switches more often does so of agentd's own accord; the cover comes and goes within seconds, as windows do,
-and a pointing moves from place to place within seconds."""
+what happens around her: windows that cover her, fullscreen, the user's typing, speech, drags, plays and poses, the card
+table, her own lines and reactions, the Performer's motions, hiding, do-not-disturb, session events, the user's absences
+and the places she points the user to, against a fake renderer that answers every behavior. Each outside condition but
+the cover changes at most twice in WINDOW seconds, so a pair of levels that switches more often does so of agentd's own
+accord; the cover comes and goes within seconds, as windows do, and a pointing moves from place to place within
+seconds."""
 import datetime
 import math
 import random
@@ -19,6 +20,7 @@ from character.behavior import Behavior  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.returning import Return  # noqa: E402
 from character.routine import Routine  # noqa: E402
+from motion import performer  # noqa: E402
 from motion.chooser import MotionChooser  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_director import rising_pack, unit_pack  # noqa: E402
@@ -33,7 +35,13 @@ TALK_GAP = 10.0  # seconds without a pointed place that end the talk of the plac
 # what made it hold (a hold on her body nothing of the renderer's backs, LOCAL_BUSY_MAX), and two polls
 SETTLE = max(spatial.LOCAL_BUSY_MAX, spatial.GIVE_WAY_CLEAR, spatial.RETURN_WAIT) + 2 * spatial.POLL
 OWN = ("routine", "hard", "idle")  # the levels of her own schedule
-BACKED = ("drag", "play", "local")  # the holds on her body the renderer backs: the user's drag and play, her reaction
+# the holds on her body something outside agentd's own schedule backs: the user's drag, play and pose, her reaction, the
+# card table
+BACKED = ("drag", "play", "local", "pose", "table")
+# the body_state holders of the protocol that take her body: the user's drag, own play and locked pose, her reaction
+HOLDERS = ("drag", "user", "local", "pose")
+# the body types of the protocol the renderer plays in place, holding no channel of her body against another source
+IN_PLACE_TYPES = ("face", "idle", "think", "listen", "accompany")
 SPOKEN = ("speech", "attend")  # the levels at which she turns to the user to talk or to have a session seen to
 NOON = datetime.datetime(2026, 12, 15, 12, 0)  # the gate's clock: outside quiet hours
 EDGE = {"kind": "edge", "side": "nearest"}  # the quiet stage's walk to the edge, a task behavior on her body
@@ -97,11 +105,24 @@ class World(SpatialCase):
         self.dropping = False  # the fake renderer loses the terminal receipt of what runs out
         self.dropped = set()  # the ids of the behaviors whose terminal receipt got lost
         self.losses = 0
+        self.table_open = False  # the card table's seat holds her body
+        self.holder = None  # the holder of the last body_state reported, None once agentd hears the renderer got lost
+        self.stated = True  # the renderer connected now has reported a body_state
+        # clock time of the last busy motion_state of her local reaction agentd heard while no body_state was reported,
+        # until it heard the reaction's end, a body_state or the renderer's loss
+        self.local_heard = None
+        # [local reactions only motion states told agentd of, those of them whose end it never heard]
+        self.stateless = [0, 0]
+        self.play_since = None  # clock time the user's play was asked for, until it ended or agentd hears of the loss
+        self.offers = []  # (clock time, held(), admit's answer) of each of the Performer's offers
+        # (clock time, how) of each loss of the renderer after which her body still counted as taken, the table aside
+        self.held_after_loss = []
         self.backed_at = self.now  # the last clock time something outside held her body or asked for it
         self.taken_late = []  # clock times body_taken() held past LOCAL_BUSY_MAX after the last such hold
         # (clock time, behavior type) of each record agentd counted as running past its expiry and EXIT_WAIT
         self.stuck = []
         self.contending = []  # (clock time, both types) of each pair the fake renderer ran on one channel at once
+        self.overlapping = []  # (clock time, type) of each behavior of agentd's that ran on under the play or table
         self.body(None)
         self.polls = []  # one entry per poll of the sequence
         self.switches = []  # (clock time, from, to) of each level change
@@ -118,6 +139,7 @@ class World(SpatialCase):
             self.activities.append(self.spatial.director.level), set_activity(name, mood))
 
     def body(self, holder, blocks=()):
+        self.holder, self.stated, self.local_heard = holder, True, None
         self.rev += 1
         self.spatial.body_report({"rev": self.rev, "at_ms": int(self.now * 1000), "holder": holder,
                                   "blocks": list(blocks), "places": PLACES}, traced=False)
@@ -141,7 +163,7 @@ class World(SpatialCase):
                             self.sent.append(message)
         finally:
             self.flushing = False
-        level, held = self.spatial.director.level, self.spatial.body_taken()
+        level, held, outside = self.spatial.director.level, self.spatial.body_taken(), self.held()
         running = list(self.unity.values())
         self.contending += [(self.now, a["type"], b["type"]) for i, a in enumerate(running) for b in running[i + 1:]
                             if set(a["channels"]) & set(b["channels"]) and c1.contends(a, b)]
@@ -176,12 +198,23 @@ class World(SpatialCase):
                 old = self.notes.get(message["replaces"])
                 self.notes[message["behavior_id"]] = {
                     "message": message, "at": self.now, "level": self.spatial.director.level, "stage": self.stage,
-                    "holder": self.spatial.body_state.holder, "taken": held, "chosen": bool(spec.get("chosen")),
+                    "holder": self.spatial.body_state.holder, "taken": held, "held": outside,
+                    "chosen": bool(spec.get("chosen")),
                     "rest": bool(spec.get("rest")), "consumed": bool(self.dones) and not self.dones[-1][1],
                     "guide": _guide(message), "place": self.place,
                     "renewal": old is not None and all(old["message"].get(k) == message.get(k)
                                                        for k in ("type", "target", "trigger", "clip", "variant"))}
         self.noted = len(self.log)
+
+    def held(self):
+        """Whether, by what the world itself did, something outside agentd's schedule holds her body: a holder of
+        HOLDERS reported, the card table, the user's play asked for within LOCAL_BUSY_MAX, or without a body_state her
+        local reaction within BUSY_FOR of its last busy motion_state agentd heard."""
+        return self.holder in HOLDERS or self.table_open or self.playing() \
+            or self.local_heard is not None and self.now - self.local_heard < spatial.BUSY_FOR
+
+    def playing(self):
+        return self.play_since is not None and self.now - self.play_since < spatial.LOCAL_BUSY_MAX
 
     def units(self):
         """The ids of the dispatch_units agentd counts as running and of those the fake renderer runs."""
@@ -208,17 +241,49 @@ class World(SpatialCase):
 
     def lose_renderer(self):
         """The renderer's connection drops: what ran ends connection_lost, and what agentd sends reaches no one."""
+        ran = bool(self.unity)
         for behavior_id in list(self.unity):
             self.receipt(behavior_id, "cancelled", "connection_lost")
+        if ran and self.spatial.body_taken() and not self.table_open:
+            self.held_after_loss.append((self.now, "connection_lost"))
+        if ran:  # the loss agentd hears of; else the next renderer's capabilities tell it
+            self.holder = self.play_since = self.local_heard = None
         self.connected = False
         self.losses += 1
 
     def reconnect(self):
         """A new renderer connects and reports its capabilities: what went to none ends."""
-        self.connected, self.reconnecting = True, True
+        self.connected, self.reconnecting, self.stated = True, True, False
+        self.holder = self.play_since = self.local_heard = None
         self.spatial.set_capabilities("demo", {"dispatch_unit": None})
+        if self.spatial.body_taken() and not self.table_open:
+            self.held_after_loss.append((self.now, "reconnect"))
         self.flush()
         self.reconnecting = False
+
+    def motion_state(self, origin, phase, busy):
+        """The renderer's motion_state of the user's play or her local reaction; lost as terminal receipts are."""
+        if self.connected and not self.dropping:
+            if origin == "local" and not self.stated:
+                self.local_heard = self.now if busy else None
+            self.spatial.motion_state({"behavior_id": None, "origin": origin, "phase": phase, "clip": "wave",
+                                       "resting": False, "busy": busy})
+            self.flush()
+
+    def table(self, on):
+        self.table_open = on
+        self.spatial.table(frozenset({"deal"}) if on else None)
+        self.flush()
+
+    def offer(self, asked):
+        """The Performer's perform of a game action the model, or the user (asked), asked for, offered outside the
+        poll."""
+        spec = performer._perform_spec(f"b-ga-{len(self.offers)}", "action", {"id": "wave", "length_s": 3.0},
+                                       self.generation, self.spatial.trace_id(), asked=asked)
+        spec["expires_at_ms"] = int((self.now + 3.0 + director.ONE_SHOT_WAIT) * 1000)
+        held = self.held()
+        self.offers.append((self.now, held, self.spatial.offer(spec)))
+        self.flush()
 
     # the outside conditions
 
@@ -267,7 +332,7 @@ class World(SpatialCase):
         rng = random.Random(seed)
         self.use(random.Random(seed))
         self.spatial.director.routine = Routine(rng=random.Random(seed))
-        world = Conditions(rng, random.Random(f"lost {seed}"))
+        world = Conditions(rng, random.Random(f"lost {seed}"), random.Random(f"more {seed}"))
         neutral_since = self.now
         for second in range(LENGTH + int(SETTLE) + 5):
             world.advance(self, second, last=second >= LENGTH)
@@ -297,6 +362,11 @@ class World(SpatialCase):
             self.dangling.append((self.now, behavior_id, "agentd"))
         for behavior_id in set(self.unity) - set(self.spatial.active) - self.cancelled:
             self.dangling.append((self.now, behavior_id, "renderer"))
+        # what holds her body for the user's play asked for or the card table runs no more on the renderer, but a sit
+        # it still stands her up from
+        self.overlapping += [(self.now, m["type"]) for i, m in self.unity.items()
+                             if (self.playing() and spatial._holds_body(m) or self.table_open)
+                             and not (self.spatial.active.get(i) or {}).get("exiting")]
         if self.spatial.body_taken() and self.now - self.backed_at > spatial.LOCAL_BUSY_MAX + 2 * spatial.POLL:
             self.taken_late.append(self.now)
         late = (spatial.EXIT_WAIT + 2 * spatial.POLL) * 1000
@@ -317,9 +387,11 @@ def _guide(message):
 class Conditions:
     """The outside conditions of one sequence: each runs on and off for random spells of its own."""
 
-    def __init__(self, rng, losses):
+    def __init__(self, rng, losses, more):
         self.rng = rng
         self.losses = losses  # the renderer's losses, of its connection and of terminal receipts, apart from rng
+        self.more = more  # the Performer's offers and the holds but drag, play and reaction, apart from both
+        self.offer_at = 0  # the first second the Performer offers again
         self.back_at = None  # while the renderer is lost: the second a new one connects
         self.until = {}  # condition -> clock second its current spell ends
         self.on = {name: False for name in ("cover", "fullscreen", "typing", "quiet", "offstage", "hold", "talk",
@@ -367,8 +439,8 @@ class Conditions:
         # the end of a hold on her body that its user or reaction had
         if self.spell("dropping", second, (10, 60), (30, 150), self.losses):
             w.dropping = self.on["dropping"] = not self.on["dropping"]
-        if self.back_at is None and self.losses.random() < 1 / 120:
-            if self.on["hold"]:
+        if self.back_at is None and self.losses.random() < (1 / 40 if self.on["hold"] else 1 / 120):
+            if self.on["hold"] and self.hold != "table":  # the card table is agentd's own
                 self.on["hold"], self.until["hold"] = False, second + self.losses.randint(20, 120)
             self.back_at = second + self.losses.randint(0, 8)
             w.lose_renderer()
@@ -401,6 +473,10 @@ class Conditions:
             self.session_until = second + r.randint(*{"idle": (10, 60), "thinking": (10, 120), "done": (4, 8),
                                                       "awaiting_approval": (5, 40)}[self.session])
             w.set_session(self.session)
+        # a [motion:] of her reply or the avatar_motion tool, once in WINDOW at most as any other condition
+        if self.more.random() < 1 / 15 and second >= self.offer_at:
+            self.offer_at = second + WINDOW
+            w.offer(asked=self.more.random() < 0.3)
 
     def place(self):
         """A place on one of the windows, the one out of her reach too."""
@@ -437,26 +513,46 @@ class Conditions:
         elif name == "hold":
             if on:
                 self.hold = r.choice(("drag", "play", "unbacked"))
-                if self.losses.random() < 0.25:
+                if self.losses.random() < (0.25 if w.stated else 0.6):  # oftener in the rare spell without a body_state
                     self.hold = "local"
+                if self.more.random() < 0.2:
+                    self.hold = self.more.choice(("pose", "table"))
                 if self.hold == "drag":
                     w.drag(True)
                 elif self.hold == "local":  # her local reaction, which takes the base layer from the chooser
                     for behavior_id, message in list(w.unity.items()):
                         if message["type"] == "perform" and message.get("layer") == "base":
                             w.end(behavior_id, "cancelled", "user_click")
-                    w.body("local", ["body_locked:local"])
+                    w.motion_state("local", "started", True)
+                    if w.stated:  # else before the renderer's first body_state its motion states alone tell
+                        w.body("local", ["body_locked:local"])
+                    else:
+                        w.stateless[0] += w.local_heard is not None
+                elif self.hold == "pose":  # the user's locked pose
+                    w.body("pose", ["body_locked:pose"])
+                elif self.hold == "table":
+                    w.table(True)
                 else:
+                    w.play_since = w.now
                     w.spatial.user_play(True)
                     self.asked = True
                     if self.hold == "play":
                         w.body("user")
+                        w.motion_state("user", "started", True)
                     w.flush()
             elif self.hold == "drag":
                 w.drag(False)
-            elif self.hold == "local":
-                w.body(None)
+            elif self.hold in ("local", "pose"):
+                if w.stated:
+                    w.body(None)
+                if self.hold == "local":
+                    w.motion_state("local", "ended", False)
+                    w.stateless[1] += w.local_heard is not None
+            elif self.hold == "table":
+                w.table(False)
             elif self.hold == "play":
+                w.play_since = None
+                w.motion_state("user", "ended", False)
                 w.body(None)
                 w.spatial.user_play(False)
                 w.flush()
@@ -584,26 +680,40 @@ class BehaviorPropertyTest(unittest.TestCase):
 
     def test_one_source_at_a_time_holds_each_channel_of_her_body(self):
         """No two behaviors the renderer runs contend on a channel, and while the user's drag, play (also one only
-        asked for) or pose or her local reaction holds her body nothing of agentd's that holds it starts."""
-        taken = 0
+        asked for) or pose, her local reaction or the card table holds her body nothing of agentd's that holds it starts,
+        from her schedule, the chooser or the Performer."""
+        taken, holders, offered, free = 0, set(), 0, 0
         for seed, w in worlds():
             with self.subTest(seed=seed):
-                self.assertEqual(w.contending, [])
+                self.assertEqual((w.contending, w.overlapping), ([], []))
                 self.assertEqual([(n["at"], n["holder"], n["message"]["type"]) for n in w.notes.values()
-                                  if n["taken"] and set(n["message"]["channels"]) & set(spatial.BODY)
-                                  and n["message"]["type"] not in spatial.IN_PLACE and not n["renewal"]], [])
-                taken += sum(1 for p in w.polls if p["holder"] in spatial.TAKEN)
+                                  if (n["taken"] or n["held"]) and set(n["message"]["channels"]) & set(spatial.BODY)
+                                  and n["message"]["type"] not in IN_PLACE_TYPES and not n["renewal"]], [])
+                taken += sum(1 for p in w.polls if p["holder"] in HOLDERS)
+                holders |= {p["holder"] for p in w.polls if p["holder"] in HOLDERS}
+                # what holds her body keeps none of the Performer's offers from it once it let go
+                self.assertEqual([(at, answer) for at, held, answer in w.offers
+                                  if not held and answer == (False, "local")], [])
+                offered += sum(1 for _, held, _ in w.offers if held)
+                free += sum(1 for _, held, answer in w.offers if not held and answer[0])
         self.assertGreater(taken, 0, "the renderer never held her body")
+        self.assertEqual(holders, set(HOLDERS), "a holder that takes her body never held it")
+        self.assertGreater(offered, 0, "the Performer never offered while her body was taken")
+        self.assertGreater(free, 0, "no offer of the Performer's went out while her body was free")
+        self.assertGreater(sum(w.stateless[0] for _, w in worlds()), 0, "no local reaction went without a body_state")
 
     def test_what_held_her_body_lets_go_in_bounded_time_once_its_source_ended_or_got_lost(self):
         """A hold on her body nothing outside backs any more, the user's play asked for that never played, one whose
-        renderer is gone or whose end never came, ends within LOCAL_BUSY_MAX; agentd counts no behavior as running
-        past its expiry and EXIT_WAIT, also one whose terminal receipt got lost."""
+        renderer is gone or whose end never came, ends within LOCAL_BUSY_MAX; the renderer's loss, as soon as a
+        connection_lost receipt or the next renderer's capabilities tell it, ends every hold but the card table's; agentd
+        counts no behavior as running past its expiry and EXIT_WAIT, also one whose terminal receipt got lost."""
         for seed, w in worlds():
             with self.subTest(seed=seed):
-                self.assertEqual((w.taken_late, w.stuck), ([], []))
+                self.assertEqual((w.taken_late, w.held_after_loss, w.stuck), ([], [], []))
         self.assertGreater(sum(w.losses for _, w in worlds()), 0, "the renderer never got lost")
         self.assertGreater(sum(len(w.dropped) for _, w in worlds()), 0, "no terminal receipt got lost")
+        self.assertGreater(sum(w.stateless[1] for _, w in worlds()), 0,
+                           "the end of no local reaction without a body_state got lost")
 
     def test_a_confirmed_local_hold_waits_for_the_renderer_to_release_it(self):
         w = World()

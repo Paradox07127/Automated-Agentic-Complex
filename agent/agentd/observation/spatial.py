@@ -816,7 +816,8 @@ class Spatial:
         turn_generation is not the current one; a character switch moves it too), unsupported, switch_off, user_play
         (one that holds her body while the user's own
         play is asked for or plays, and any while it plays a dance), table (any but the card table's own performs while its seat holds her body), local
-        (a chosen perform while the renderer's local reaction holds her body),
+        (a chosen perform, or any new one that takes her body, while a holder that takes it (TAKEN) or, without a
+        body_state, the renderer's local reaction holds her body),
         give_way (one that needs her body while the body_state's blocks say her give-way locks it, and a chosen base perform
         but the rest loop while she gives way, gives_way), stage, typing,
         speech (also a chosen one-shot while asked_acting() or an asked offer waits), posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
@@ -838,7 +839,7 @@ class Spatial:
                 return False, "user_play"
             if self._table is not None and not self._table_own(spec):
                 return False, "table"
-            if spec.get("chosen") and self._taken_from_chooser():
+            if (spec.get("chosen") or body and kind not in IN_PLACE and not renewal) and self._taken_from_chooser():
                 return False, "local"
             if body and kind not in IN_PLACE and self._blocked("body_locked:give_way") \
                     or spec.get("chosen") and spec["layer"] == "base" and not spec.get("rest") and "within" not in spec \
