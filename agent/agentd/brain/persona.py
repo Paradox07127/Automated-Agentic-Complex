@@ -46,20 +46,22 @@ EVENT_RULE = ("A message that starts with <event> is something that happened aro
               "describe what {user} just did back to them, and do not ask every time what they want. Earlier events in the "
               "conversation keep only their tag.")
 # Follows INTENT_RULE while the character's effective motion driver is generated; the example is a phrases.json phrase.
-MOTION_RULE = ("You also have a body on the desktop: a marker [motion:English description|seconds] makes your whole body act, "
+MOTION_RULE = ("You also have a body on the desktop: a marker [motion:what you do|seconds] makes your whole body act, "
                "e.g. [motion:thinks with her hand on her chin|3] (this shows the format; pick the act from this "
-               "line's feeling). " + _SPARING + "Describe a standing physical body act in plain English (letters and common "
-               "punctuation only) that names where the arms or hands go, without size or posture adjectives, tumbling, "
-               "floor-lying, fine finger tasks, speech or facial narration; "
-               "seconds 1 to 6, at most one per reply, after the intent marker.")
+               "line's feeling). " + _SPARING + "Write what a silent video of you would show, as its caption: one or two simple "
+               "actions in plain English (letters and common punctuation only), with left, right, up, down, forward or "
+               "backward where it matters. You may take a few steps, turn, crouch, jump and dance. No angles or distances, "
+               "single fingers, faces or speech. Seconds 1 to 6. Join up to three acts that follow each other with >, each "
+               "a verb first and its own seconds last, at most 10 seconds together: [motion:walks to the right|3 > waves "
+               "with her right hand|2]. At most one marker per reply, after the intent marker.")
 # Follows MOTION_RULE when the character has game gestures (motion.catalog.phrases).
 MOTION_PHRASES = (" Motions you already know: {}. When the one you want means the same as one of these, copy that phrase "
                   "into [motion:] exactly; it plays most naturally. Otherwise describe your own in English.")
 # Follows both: {} the acts of motion.catalog.ACTS that come out and are none of her phrases, then her freedom to make her own.
 MOTION_ACTS = " These also come out well: {}."
-MOTION_OWN = (" Your own act is welcome when the moment asks for something none of them shows: say in one short clause what "
-              "each arm does and where the hand ends, with big arm or whole-body movement. A nod, a shake or a tilt of the "
-              "head alone does not show; give the arms something to do with it.")
+MOTION_OWN = (" Your own act is welcome when the moment asks for something none of them shows: name an everyday action, a sport, "
+              "a dance or an imitation that anyone would recognise in a silent video. A nod, a shake or a tilt of the head "
+              "alone does not show; give the arms something to do with it.")
 # Follows INTENT_RULE while the driver is game and the character has game gestures: {0} the first phrase, {1} all.
 GAME_MOTION_RULE = ("You also have a body on the desktop: a marker [motion:phrase|seconds] makes your whole body play one of "
                     "your ready motions. A whole greeting with one reads [intent:greet][emotion:happy][motion:{0}|3] and then "

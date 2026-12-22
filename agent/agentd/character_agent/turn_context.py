@@ -41,8 +41,8 @@ MOTION_RECENT_NOTE = "Motions in your last replies: {}. Pick a different motion 
 MOTION_LIBRARY_NOTE = "Motions you have done: {}. When a motion means the same, copy its description exactly."
 # Follows the style note, right before the user's words, while the motion driver is generated.
 MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate something or play a game with you. Then your marker is no "
-                     "listed act: write it yourself for exactly that thing, the arms first, then the legs or body. Asked for a "
-                     "swan, for example: [motion:spreads both arms wide and flaps them slowly up and down like wings|4].")
+                     "listed act: write it yourself for exactly that thing. Asked for a duck, for example: "
+                     "[motion:walks like a duck while swinging her arms|5].")
 # In place of all of the above while her posture holds her body (Spatial.holds_posture), which plays no [motion:].
 MOTION_BUSY_NOTE = "No [motion:] marker this turn: your body is busy."
 
