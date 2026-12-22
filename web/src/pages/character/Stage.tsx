@@ -10,6 +10,7 @@ import { Diamond, LoadBar, PowerState } from '../../ui/game';
 import { NameBlock, OfflineRow, SwitchRow, type NameFacts, type PackActions, type VoiceBinding } from './NameBlock';
 import { useInspect } from './useInspect';
 import { useLivePreview } from '../../features/character/usePreview';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { ViewCube } from '../../features/character/ViewCube';
 import { useDevMode } from '../../shell/devMode';
 import type { SwitchState } from './useSwitch';
@@ -95,6 +96,11 @@ export function Stage(p: StageProps) {
     loop: p.loop,
     blocked,
   });
+  // A show refused before her renderer said hello is asked again once it has.
+  const shown = useRuntimeSnapshot()[0]?.character.shown ?? null;
+  useEffect(() => {
+    if (shown !== null && preview.phase === 'failed' && preview.failure.code === 'not_connected') preview.retry();
+  }, [shown]);
   const inspect = useInspect(p.characterId ? grip : null, el, p.characterId ?? '');
   const reset = inspect.reset;
   useEffect(() => {
