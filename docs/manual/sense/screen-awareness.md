@@ -32,7 +32,8 @@ related: filters, daily-brief, screen-reading, local-data
 | [允许读取当前输入文本](app:features/typing) | 你正在输入的文字。密码框除外 |
 | [记录操作时间线](app:features/actions) | 点击、切换窗口这类操作的顺序，以及你现在用的应用 |
 
-关掉其中一项时，已经收集的那部分会一起删除，应用会先问你。
+> [!WARNING]
+> 关掉其中一项时，应用会先问你。确认后，已经收集的那部分会删除，[回顾](review.md)里的全部片段、已写好的日报和周报也会一起删，不能恢复。
 
 发出去之前，密钥、邮箱和电话会遮住，见[排除名单与脱敏](../privacy/filters.md)。用本机模型时，这些都不离开你的电脑。
 
@@ -45,7 +46,7 @@ related: filters, daily-brief, screen-reading, local-data
 - [清除最近观察记录](app:features/delrecent)：删掉最近 15 分钟、1 小时或今天的。
 - [清空活动记录](app:features/delact)：全部删掉。
 
-从这些记录整理出来的记忆会一起删，你和她的对话不受影响。
+从这些记录整理出来的记忆会一起删。全部日报和周报也会删掉，哪怕只清最近 15 分钟。你和她的对话不受影响。每种删法删掉什么，见[回顾和项目](review.md)。
 
 ## 关掉以后
 
