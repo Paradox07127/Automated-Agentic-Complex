@@ -244,12 +244,19 @@ class ModelToolTests(unittest.TestCase):
         index = self.installed(); held = index.parent; aside = held.parents[1] / ".import-x.tmp" / "model"
         # As a rebuild that ended between placing its source and the catalog leaves them.
         shutil.copytree(held, aside); write_json(held / "imports.json", dict(read_json(index), package="packages/box/9.9.9.acchar"))
-        kept = (aside / "imports.json").read_bytes(); (aside / "imports.json").write_bytes(b"{")
-        self.assertEqual(self.library.prune(self.library.root / "current.json", self.fail), "pruned")
-        self.assertTrue((held / "source.zip").is_file() and (aside / "source.zip").is_file())
+        kept = (aside / "imports.json").read_bytes()
+        for unknown in (b"{", b"[]", b"{}", None):
+            with self.subTest(unknown):
+                (aside / "imports.json").write_bytes(unknown) if unknown else (aside / "imports.json").unlink()
+                self.assertEqual(self.library.prune(self.library.root / "current.json", self.fail), "pruned")
+                self.assertTrue((held / "source.zip").is_file() and (aside / "source.zip").is_file())
         (aside / "imports.json").write_bytes(kept)
         self.library.prune(self.library.root / "current.json", self.fail)
         self.assertEqual(read_json(index)["package"], "packages/box/1.0.0.acchar"); self.assertFalse(aside.parent.exists())
+        # The directory it belongs in is gone too.
+        aside.parent.mkdir(); os.rename(held, aside); held.parent.rmdir()
+        self.library.prune(self.library.root / "current.json", self.fail)
+        self.assertTrue((held / "source.zip").is_file())
 
     def test_a_check_tells_that_the_users_own_model_would_go_though_its_package_is_damaged(self):
         self.installed(); source = self.scratch / "made.acchar"; other = self.library.package("base").path

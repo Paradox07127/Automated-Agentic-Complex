@@ -167,9 +167,14 @@ def decide(model):
     """A Decision per mesh that is drawn: by the material's name, place and type first, then by the skin colour of each connected piece."""
     under_head, materials, out = head_bones(model), settled(model), []
     def carried(mesh):return (mesh.weights*under_head[mesh.joints]).sum(1).mean() > .9
-    faces = [(sampled(base_color(materials[m.material]), m), areas(m)) for m in model.meshes if len(m.triangles) and re.search(FACE, lowered(materials[m.material])) and carried(m)]
-    pale = paleness(*map(np.concatenate, zip(*faces))) if faces else 1.
-    for i, mesh in enumerate(model.meshes):
+    def pale():
+        """The paleness of the faces decided so far."""
+        faces = [(sampled(base_color(materials[m.material]), m)[on], areas(m)[on]) for d in out if (on := d.kinds == KINDS.index('face')).any() for m in [model.meshes[d.mesh]]]
+        return paleness(*map(np.concatenate, zip(*faces))) if faces else 1.
+    # What is split by her face's paleness comes after her face.
+    def split(at):name = lowered(materials[model.meshes[at].material]); return 'skin' in name and not re.search(FACE, name)
+    for i in sorted(range(len(model.meshes)), key=split):
+        mesh = model.meshes[i]
         # An expression's prop that waits shrunk to a point.
         if not len(mesh.triangles) or np.ptp(mesh.positions, axis=0).max() < .001:continue
         material = materials[mesh.material]; holes = cutout.alpha(material)
@@ -200,7 +205,7 @@ def decide(model):
         elif not material.toon and re.search(ENGLISH_SKIN, name):kinds, reason = 'skin', 'material name'
         elif not material.toon:kinds, reason = 'cloth', 'realistic material'
         # So named, it is skin from her face's paleness on.
-        else:kinds, reason = np.where(skin(pale if 'skin' in name else 1.) > some, 'skin', 'cloth'), 'split by skin colour'
+        else:kinds, reason = np.where(skin(pale() if 'skin' in name else 1.) > some, 'skin', 'cloth'), 'split by skin colour'
         kinds = np.broadcast_to(kinds, n).copy()
         moves = mesh.gaze[mesh.triangles].min(1) > GAZE_MOVES
         if moves.any():
@@ -212,4 +217,4 @@ def decide(model):
         sheet = material.two_sided & (portion(open_edge) > 0) & (kinds != 'face')
         out.append(Decision(i, np.array([KINDS.index(k) for k in kinds]), sheet, reason))
     if not out:raise bad_model('no_mesh')
-    return out
+    return sorted(out, key=lambda d: d.mesh)

@@ -177,11 +177,11 @@ it('sums up by the files chosen, though only one of them can be imported', async
 });
 
 it('sums up what was not taken of each file, among several', async () => {
-  const files = [motion(), held({ index: 1, kind: 'outfit', file: 'Coat', model: null }), held({ index: 2, file: 'box.vrm' })];
+  const files = [motion(), held({ index: 1, kind: 'outfit', file: 'Coat', model: null }), held({ index: 2, file: 'box.vrm', model: { ...MODEL, leftOut: ['gaze'], missingTextures: ['a.png'] } })];
   const { toast } = await open(files, (r) => (r.as === 'motion' ? { ok: true, action: { id: 'm', title: 'wave', durationS: 1, hasBgm: false, format: 'vrma', warnings: ['a', 'b'] } }
-    : r.as === 'outfit' ? { ok: true, appearance: { id: 'mod_1', name: '雨衣' }, warnings: ['geometry_not_applied'] } : { ok: true, id: 'box', name: '方块', leftOut: ['gaze'] }));
+    : r.as === 'outfit' ? { ok: true, appearance: { id: 'mod_1', name: '雨衣' }, warnings: ['geometry_not_applied'] } : { ok: true, id: 'box', name: '方块', leftOut: ['gaze', 'missing_texture:a.png'] }));
   await press(key('导入 3 个'));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/成功 3.*wave.*有 2 条提示.*Coat.*「雨衣」，有 1 处提示.*方块.*没有用上的内容.*眼神/), { severity: 'warning', persistent: true }));
+  await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/成功 3.*wave.*有 2 条提示.*Coat.*「雨衣」，有 1 处提示.*方块.*没有用上的内容.*眼神.*缺少的贴图/), { severity: 'warning', persistent: true }));
 });
 
 it('hands all dances over at once, says so when that fails, and while 舞蹈 is off only where to turn it on', async () => {

@@ -76,7 +76,7 @@ export function leftOutGroups(codes: readonly string[]): { what: string; names: 
     const at = code.indexOf(':');
     const kind = at < 0 ? code : code.slice(0, at);
     const key = `character:importer.left.${kind}`;
-    const what = i18next.exists(key) ? tKey(key) : kind;
+    const what = kind === 'missing_texture' ? i18next.t('character:importer.fields.missing') : i18next.exists(key) ? tKey(key) : kind;
     const names = groups.get(what) ?? [];
     groups.set(what, names);
     if (at >= 0) names.push(code.slice(at + 1));

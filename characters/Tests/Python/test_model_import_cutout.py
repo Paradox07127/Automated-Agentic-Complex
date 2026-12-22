@@ -1,4 +1,5 @@
 """Materials of a user's model that are cut out, lie over others or glow, and her skin's colour on every part."""
+import dataclasses
 from pathlib import Path
 import struct
 import types
@@ -210,6 +211,11 @@ class ModelCutout(unittest.TestCase):
         made = {p.kind: np.frombuffer(p.textures['_BaseMap'].data, np.uint8)[:3].astype(int) for p in kit.parts(model, parts.decide(model))}
         np.testing.assert_allclose(made['face'], made['skin']*kit.SKIN/kit.BODY, atol=4)
         self.assertEqual(self.named(model, 'Body_Skin', 'opaque', picture(np.full((4, 4), 255), (252, 252, 250))), {'cloth'})
+
+    def test_a_pale_layer_on_her_face_is_not_her_skins_paleness(self):
+        model = self.model(); model.materials[0].name, model.materials[0].color = 'Face', picture(np.full((4, 4), 255), (250, 215, 195)); blush = dataclasses.replace(model.materials[0], name='Face_Blush', alpha='blend', color=picture(np.full((4, 4), 128), (255, 247, 244)))
+        model.materials.append(blush); model.meshes.append(dataclasses.replace(model.meshes[0], material=len(model.materials)-1))
+        self.assertEqual(self.named(model, 'Body_Skin', 'opaque', picture(np.full((4, 4), 255), (255, 247, 244))), {'cloth'})
 
     def test_a_highlight_alone_about_her_eyes_does_not_hide_her_skin(self):
         model = self.model(); model.materials[0].name, model.materials[1].name = 'Face', 'Body_Skin'

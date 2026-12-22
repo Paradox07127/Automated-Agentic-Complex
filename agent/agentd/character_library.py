@@ -648,7 +648,7 @@ class Library:
             for role in (self.root / top).iterdir():
                 if not _plain_entry(role, stat.S_ISDIR): remove(role); continue
                 waiting = ()
-                if keep_imports and _plain_entry(role / "imports", stat.S_ISDIR):
+                if keep_imports and (_plain_entry(role / "imports", stat.S_ISDIR) or not os.path.lexists(role / "imports")):
                     package = next((entry["package"] for entry in current["characters"] if entry["id"] == role.name), None)
                     # The model source of an uninstalled character goes; the motions and outfits the user added to it stay.
                     if package is None and (role / "imports" / "model").exists():
@@ -890,16 +890,21 @@ class Library:
     @staticmethod
     def _settle_model(role, package, remove):
         """Leave at the user directory role's imports/model the source kept with package, the package file the catalog names: one
-        an unfinished install set aside comes back, one of another package goes. All stay while an index cannot be read. Returns every .import-*.tmp to leave there."""
-        held, asides = role / "imports" / "model", [*role.glob(".import-*.tmp/model")]
-        try: owners = {path: read_json(path / "imports.json").get("package") for path in (held, *asides) if (path / "imports.json").exists()}
-        except (OSError, PackageError): return [path.parent for path in asides]
-        if owners.get(held) == package: return ()
-        aside = next((path for path in asides if owners.get(path) == package), None)
-        if aside is not None or owners.get(held) is not None: remove(held)
-        if aside is None: return ()
-        if held.exists(): return [aside.parent]
-        os.rename(aside, held)
+        an unfinished install set aside comes back, one of another package goes. All stay while none is known to be package's and one does not tell. Returns every .import-*.tmp
+        to leave there."""
+        held = role / "imports" / "model"; asides = [*role.glob(".import-*.tmp/model")]; owners = {}
+        for path in (held, *asides):
+            if not path.exists(): continue
+            try: owners[path] = read_json(path / "imports.json").get("package")
+            except (PackageError, AttributeError): owners[path] = None
+        kept = next((path for path, owner in owners.items() if owner == package), None)
+        if kept == held: return ()
+        if kept is None and None in owners.values(): return [path.parent for path in asides]
+        if held in owners: remove(held)
+        if kept is None: return ()
+        if held.exists(): return [kept.parent]
+        held.parent.mkdir(exist_ok=True)
+        os.rename(kept, held)
         return ()
 
     def _place(self, package, progress, snapshot):

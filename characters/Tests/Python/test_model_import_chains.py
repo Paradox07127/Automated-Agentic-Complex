@@ -94,13 +94,20 @@ class ModelImportChains(unittest.TestCase):
             head = self.model.humanoid['head']; top = mesh.positions[:, 1] > 1.28; self.assertTrue((mesh.joints[top][mesh.weights[top] > 0] == head).all())
             if count:self.assertTrue((mesh.joints[mesh.positions[:, 1] < 1][:, 0] != head).all()); self.assertEqual({t for t, _ in self.teams()}, {'VRM_Hair_1'})
 
+    def test_a_lone_bone_is_no_row_with_one_elsewhere(self):
+        model = self.model; first = len(model.bones); head = model.humanoid['head']; rows = ('holder', head, (0, 1.3, 0)), ('HairRoot', first, (0, 1.3, -.05)), ('EarRoot', first, (0, 1.3, .05)), ('hair_a', first+1, (.05, 1.25, -.1)), ('pin1', first+1, (-.05, 1.25, -.1)), ('ear_a', first+2, (.05, 1.25, .1)), ('pin2', first+2, (-.05, 1.25, .1))
+        model.bones += [Bone(n, a, np.array(p)) for n, a, p in rows]; mesh = model.meshes[1]
+        for k in range(3, 7):mesh.joints[8*k:8*k+8] = first+k; mesh.positions[8*k:8*k+8] += rows[k][2]+np.array((0, -.08, 0))-mesh.positions[8*k:8*k+8].mean(0)
+        self.assertEqual({s.bones[-2] for s in self.grown()}, {first+3, first+5})
+
     def test_an_earring_that_swings_does_not_keep_the_hair_stiff(self):
         strip = np.array([[((.1+.25*d)*np.sin(s), 1.27-d, (.1+.25*d)*np.cos(s)) for s in np.radians([172, 180, 188])] for d in np.linspace(0, .35, 12)])
         for of_hair, count in ((False, 1), (True, 0)):
             self.setUp(); model = self.model; head, first = model.humanoid['head'], len(model.bones); self.add(tube(BALL), 'Face', 'head'); mesh = self.add(together(tube(CAP), sheet(strip, False), linked=True), 'Hair', 'head')
             model.bones += [Bone('ring', head, np.array([.09, 1.2, 0])), Bone('ring_end', first, np.array([.09, 1.15, 0]))]; model.springs.append(Spring('ring', [first, first+1], np.ones(2), np.zeros((2, 3)), np.ones(2), np.zeros(2), []))
-            if of_hair:mesh.joints[-3:, 0] = first
-            self.assertEqual(len(self.grown()), count)
+            if of_hair:mesh.joints[-3:, 1], mesh.weights[-3:, :2] = first, (.6, .4)
+            joints = mesh.joints.copy(); self.assertEqual(len(self.grown()), count)
+            if of_hair:np.testing.assert_array_equal(mesh.joints, joints)
 
     def test_more_locks_than_a_character_may_have_share_chains(self):
         # Thin ones, and ones as wide as several chains.

@@ -264,10 +264,11 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
           t.lost.push(...(r.notCarriedOver ?? []));
           page.current.onChanged([r.id]);
           const told = new Set([...(file.model?.leftOut ?? []), ...(file.model?.missingTextures ?? []).map((n) => `missing_texture:${n}`)]);
-          const leftOut = r.leftOut.filter((code) => !told.has(code));
-          made = { id: r.id, name: r.name, art: rebuild?.head ?? file.model?.info.thumbnail ?? undefined, rebuilt: rebuild !== null, lost: r.notCarriedOver ?? [], leftOut };
-          if (!only && leftOut.length > 0)
-            t.notes.push(detail(name, i18next.t('character:save.backItem', { label: i18next.t('character:importer.fields.leftOut'), reason: leftOutGroups(leftOut).map((g) => g.what).join(join) })));
+          made = { id: r.id, name: r.name, art: rebuild?.head ?? file.model?.info.thumbnail ?? undefined, rebuilt: rebuild !== null, lost: r.notCarriedOver ?? [],
+            leftOut: r.leftOut.filter((code) => !told.has(code)) };
+          // The list of several files names none of these.
+          if (!only && r.leftOut.length > 0)
+            t.notes.push(detail(name, i18next.t('character:save.backItem', { label: i18next.t('character:importer.fields.leftOut'), reason: leftOutGroups(r.leftOut).map((g) => g.what).join(join) })));
         } else if (r.reason === CATALOG_SYNC_UNCONFIRMED) {
           t.pending.push(detail(name, catalogSyncWarning()));
           page.current.onChanged([]);
