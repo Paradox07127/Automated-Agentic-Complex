@@ -196,7 +196,9 @@ export function openAtLogin(app: Pick<App, 'getLoginItemSettings'>, defaultSuppo
   platform: ShellPlatform = shellPlatform()): boolean | null {
   if (platform === 'mac') return defaultSupportDir ? app.getLoginItemSettings().openAtLogin : null;
   if (explicitConfig || !launcher) return null;
-  return app.getLoginItemSettings({ path: launcher }).openAtLogin || app.getLoginItemSettings().openAtLogin;
+  // openAtLogin compares only the Run value; a switch-off under Startup apps shows in executableWillLaunchAtLogin.
+  const launches = (s: ReturnType<App['getLoginItemSettings']>) => s.openAtLogin && s.executableWillLaunchAtLogin;
+  return launches(app.getLoginItemSettings({ path: launcher })) || launches(app.getLoginItemSettings());
 }
 
 /** The GPUs a first launch's 画质总档 weighs: Windows's, from `read`; on macOS none, as machineQuality knows the chip by the CPU's name. */

@@ -4,11 +4,13 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync, renameSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import type { App } from 'electron';
 import { rendererPreflight } from '../src/common/components.ts';
 import { ConfigError, IDS } from '../src/common/config.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
 import { packagedConfigPath, packagedContents, preparePackaged, webRoot } from '../src/main/packaged.ts';
+import { openAtLogin } from '../src/main/platform/index.ts';
 import { fakeTools, ID, packagedApp, temp, write } from './packaged-app.ts';
 
 const posixModes = process.platform !== 'win32';
@@ -156,4 +158,20 @@ test('a Windows portable directory: its shell exe beside resources and bin, the 
   assert.deepEqual(tools.pruneCalls, [{ file: saved.python, args: ['-I', '-B', tool, 'prune', '--catalog', saved.character_catalog] }]);
   await assert.rejects(() => preparePackaged({ ...app.options, platform: 'mac' }, tools.ports),
     (e) => e instanceof ConfigError && e.message === '组件无法使用：composition.lock.json lockInvalid');
+});
+
+test('start at login reads off on Windows when the user disabled it under Startup apps; macOS reads openAtLogin alone', () => {
+  const loginItems = (byPath: Record<string, [boolean, boolean]>) => ({
+    getLoginItemSettings: (options?: { path?: string }) => {
+      const [openAtLogin, executableWillLaunchAtLogin] = byPath[options?.path ?? ''] ?? [false, false];
+      return { openAtLogin, executableWillLaunchAtLogin } as ReturnType<App['getLoginItemSettings']>;
+    },
+  });
+  const launcher = 'C:\\Users\\u\\AppData\\Local\\AgenticComplex\\Agentic Complex.exe';
+  assert.equal(openAtLogin(loginItems({ [launcher]: [true, false] }), false, launcher, false, 'windows'), false);
+  assert.equal(openAtLogin(loginItems({ '': [true, false] }), false, launcher, false, 'windows'), false);
+  assert.equal(openAtLogin(loginItems({ [launcher]: [true, true] }), false, launcher, false, 'windows'), true);
+  assert.equal(openAtLogin(loginItems({ '': [true, true] }), false, launcher, false, 'windows'), true);
+  assert.equal(openAtLogin(loginItems({ '': [true, false] }), true, null, false, 'mac'), true);
+  assert.equal(openAtLogin(loginItems({ '': [false, false] }), true, null, false, 'mac'), false);
 });
