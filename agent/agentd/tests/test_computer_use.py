@@ -248,6 +248,30 @@ class ComputerUseTest(unittest.TestCase):
                 self.assertIn("user_acted yes: The user just used their own mouse or keyboard", text)
                 self.assertTrue(text.endswith(OBSERVED["tree"] + "\nselected text: \"ann\""))
 
+    def test_a_control_without_a_place_points_to_x_and_y_only_when_the_picture_was_shown(self):
+        for withheld, told in ((False, "give x and y"), (True, "附带截图")):
+            with self.subTest(withheld=withheld):
+                picture = {"image_withheld": "screenshots_off"} if withheld else {"image": {"mime_type": "image/png", "data": PNG}}
+                self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "snap-p", **OBSERVED, **picture}}
+                self.client.call("desktop_observe", {**OBSERVE, "include_image": True})
+                with self.assertRaises(ComputerUseError) as error:
+                    self.client.call("desktop_act", {"snapshot_id": "snap-p", "action": "click", "element_id": "3"})
+                self.assertIn(told, error.exception.message)
+                self.assertEqual(withheld, "x and y" not in error.exception.message)
+
+    def test_the_read_after_an_act_keeps_that_the_picture_was_withheld(self):
+        # The shell's settled read after an act never carries a picture or image_withheld.
+        self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "snap-p", **OBSERVED, "image_withheld": "screenshots_off"}
+                                       if r["method"] == "desktop_observe" else {"action_id": "a1", "effect": "unverifiable",
+                                                                                 "snapshot_id": "snap-q", **OBSERVED}}
+        self.client.call("desktop_observe", {**OBSERVE, "include_image": True})
+        settled = self.client.call("desktop_act", {"snapshot_id": "snap-p", "action": "click", "element_id": "2"})
+        self.assertEqual(settled["snapshot_id"], "snap-q")
+        with self.assertRaises(ComputerUseError) as error:
+            self.client.call("desktop_act", {"snapshot_id": "snap-q", "action": "click", "element_id": "3"})
+        self.assertIn("附带截图", error.exception.message)
+        self.assertNotIn("x and y", error.exception.message)
+
     def test_observation_of_another_window_cannot_seed_an_action(self):
         self.native.reply = lambda r: {"id": r["id"], "result": {"snapshot_id": "wrong", "target": {**TARGET, "window_id": 8}}}
         with self.assertRaises(ComputerUseError) as error:

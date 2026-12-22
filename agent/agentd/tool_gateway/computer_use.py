@@ -329,11 +329,11 @@ class ComputerControlClient:
     def __init__(self, config, session_id, allow_control=False, timeout=TIMEOUT):
         self.config, self.session_id, self.allow_control, self.timeout = config, session_id, allow_control, timeout
         # snapshot_id -> {"target", "names": the app's app_names, "elements": snapshot_elements(...), "flags": the observe's include_text/include_image,
-        # "user_inputs": user_inputs(...), "tree": the whole tree when the shell gave it whole, else None, "expires":
+        # "withheld": the shell kept its picture back (screenshots off), "user_inputs": user_inputs(...), "tree": the whole tree when the shell gave it whole, else None, "expires":
         # monotonic time its expires_in_s ends, or the next read of its window}, the newest 16; an act's settled window is
         # one too, with the flags of the snapshot acted on
         self.snapshots = OrderedDict()
-        # (snapshot_id, target) of this session's last read of a window, the one the shell diffs that window's next read
+        # (snapshot_id, target, app names) of this session's last read of a window, the one the shell diffs that window's next read
         # against; an act does not end it
         self.last_read = None
         self._token = None
@@ -366,6 +366,8 @@ class ComputerControlClient:
             raise ComputerUseError("unknown_snapshot", "Observe this target in the current task before acting or verifying")
         if method == "desktop_act" and params["action"] in POINT_ACTIONS and "element_id" in params:
             found = self.element_rect(params["snapshot_id"], params["element_id"])
+            if found is None and self.snapshots[params["snapshot_id"]]["withheld"]:
+                raise ComputerUseError("invalid_arguments", "That element has no place in this snapshot. " + SCREENSHOTS_OFF)
             if found is None:
                 raise ComputerUseError("invalid_arguments", "That element has no place in this snapshot; give x and y")
             box = found[0]
@@ -405,7 +407,8 @@ class ComputerControlClient:
                     kept["expires"] = min(kept["expires"], now)
             flags = {k: params[k] for k in ("include_text", "include_image") if k in params} if acted_on is None else acted_on["flags"]
             self.snapshots[result["snapshot_id"]] = {"target": target, "names": names, "elements": snapshot_elements(result.get("elements")),
-                                                     "flags": flags, "user_inputs": user_inputs(result),
+                                                     "flags": flags, "withheld": acted_on["withheld"] if acted_on is not None else bool(result.get("image_withheld")),
+                                                     "user_inputs": user_inputs(result),
                                                      "tree": result.get("tree") if result.get("mode") == "full" else None,
                                                      "expires": now + lifetime}
             self.last_read = (result["snapshot_id"], target, names)
