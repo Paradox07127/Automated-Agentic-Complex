@@ -4,7 +4,7 @@ import numpy as np
 
 from .. import keys_v2
 from ..motion_import.gltf import _quat_matrix
-from .skeleton import SIDES
+from .skeleton import SIDES, quaternions
 
 LEG = 'UpperLeg', 'LowerLeg', 'Foot'
 # A foot this high (m, the base's) no longer keeps its height above the ground; between the two it keeps a share.
@@ -52,14 +52,6 @@ def posed(local, nodes):
 
 
 def dot(a, b):return (a*b).sum(-1, keepdims=True)
-
-
-def quaternions(r):
-    """(n, 4) unit quaternions (x, y, z, w) of (n, 3, 3) rotations, each from its largest component."""
-    x, y, z = r[:, 0, 0], r[:, 1, 1], r[:, 2, 2]; a, b, c = r[:, 2, 1]-r[:, 1, 2], r[:, 0, 2]-r[:, 2, 0], r[:, 1, 0]-r[:, 0, 1]
-    d, e, f = r[:, 0, 1]+r[:, 1, 0], r[:, 0, 2]+r[:, 2, 0], r[:, 1, 2]+r[:, 2, 1]
-    ways = np.stack([np.stack(q, 1) for q in ((1+x-y-z, d, e, a), (d, 1-x+y-z, f, b), (e, f, 1-x-y+z, c), (a, b, c, 1+x+y+z))], 1)
-    q = ways[np.arange(len(r)), np.argmax(np.stack([x-y-z, y-x-z, z-x-y, x+y+z], 1), 1)]; return q/np.linalg.norm(q, axis=1, keepdims=True)
 
 
 def frame(along, normal):

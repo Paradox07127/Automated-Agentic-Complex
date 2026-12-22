@@ -22,6 +22,8 @@ for _s in SIDES:
 UPRIGHT = ('hips', 'spine', 'chest', 'upperChest', 'neck', 'head', 'leftFoot', 'rightFoot', 'leftToes', 'rightToes')
 # The other bones a clip poses that the body needs: the twist bones and the foot helpers of the leg solver.
 HELPERS = ('Twist', '_ty_', 'Bip001', 'Root')
+# The source id of the model's bone 0; the game's own are random 64-bit numbers.
+OWN_IDS = 1000
 
 
 def unit(v):
@@ -39,6 +41,14 @@ def matrix(rotation, position):
     out = np.eye(4); out[:3, :3], out[:3, 3] = rotation, position; return out
 
 
+def quaternions(r):
+    """(n, 4) unit quaternions (x, y, z, w) of (n, 3, 3) rotations, each from its largest component."""
+    x, y, z = r[:, 0, 0], r[:, 1, 1], r[:, 2, 2]; a, b, c = r[:, 2, 1]-r[:, 1, 2], r[:, 0, 2]-r[:, 2, 0], r[:, 1, 0]-r[:, 0, 1]
+    d, e, f = r[:, 0, 1]+r[:, 1, 0], r[:, 0, 2]+r[:, 2, 0], r[:, 1, 2]+r[:, 2, 1]
+    ways = np.stack([np.stack(q, 1) for q in ((1+x-y-z, d, e, a), (d, 1-x+y-z, f, b), (e, f, 1-x-y+z, c), (a, b, c, 1+x+y+z))], 1)
+    q = ways[np.arange(len(r)), np.argmax(np.stack([x-y-z, y-x-z, z-x-y, x+y+z], 1), 1)]; return q/np.linalg.norm(q, axis=1, keepdims=True)
+
+
 def world(nodes):
     """Each node's rest matrix, nodes with a parent before its children."""
     out = []
@@ -52,7 +62,8 @@ class Fit:
     """`nodes`: the rig's node records (rig.json); `slots`: humanoid slot -> node index; `model`: the Model.
 
     scale: the model's legs over the base's.  origin: the place in the model, in rig axes, that comes to the rig's.  heads: each model bone's place in rig axes.  rest: the new node records.
-    bind: each node's matrix as the model's mesh is bound to it, in rig axes."""
+    bind: each node's matrix as the model's mesh is bound to it, in rig axes.  own: model bone -> its own node, after the base's in rest and
+    bind, for the hair, cloth and props the model moves with bones of its own."""
 
     def __init__(self, nodes, slots, model):
         self.nodes, self.slots, self.model = nodes, slots, model
@@ -66,7 +77,7 @@ class Fit:
         thighs = [np.mean(t, 0) for t in ([self.at[s+'UpperLeg'] for s in SIDES], [self.old[slots[s+'UpperLeg']][:3, 3] for s in SIDES])]
         self.origin = thighs[0]-self.scale*thighs[1]; self.origin[1] = floor; self.heads -= self.origin
         for slot in self.at:self.at[slot] = self.heads[model.humanoid[slot]]
-        self.eyes(); self.place()
+        self.eyes(); self.place(); self.own = self.append()
 
     def placed(self, mesh):
         """A model mesh's vertices in rig axes, standing at the rig's origin."""
@@ -105,10 +116,28 @@ class Fit:
                 if p in stretch:stretch[i] = stretch[p]
             self.bind[i] = matrix(rotation, position); self.rest.append(dict(n, position=[float(v) for v in local]))
 
-    def carriers(self):
-        """Each model bone's rig node: its own when it is humanoid, else its nearest humanoid ancestor's; the hips' for a bone above them.
+    def append(self):
+        """Give a node to each bone that is no body bone, moves vertices or leads to one that does, and hangs from the body."""
+        model = self.model; body = set(model.humanoid.values()); needed = np.zeros(len(model.bones), bool); above = set(); carrier = self.carriers({}); own = {}
+        for b in model.humanoid.values():
+            while b >= 0:above.add(b); b = model.bones[b].parent
+        for m in model.meshes:needed[np.unique(m.joints[m.weights > 0])] = True
+        for b in range(len(model.bones)-1, -1, -1):
+            if needed[b] and model.bones[b].parent >= 0:needed[model.bones[b].parent] = True
+        for b, bone in enumerate(model.bones):
+            if not needed[b] or b in body or b in above:continue
+            parent = own.get(bone.parent, int(carrier[bone.parent]) if bone.parent >= 0 else self.slots['hips']); at = matrix(np.eye(3), self.heads[b])
+            local = np.linalg.inv(self.bind[parent])@at; size = np.linalg.norm(local[:3, :3], axis=0); own[b] = len(self.rest)
+            # The cloth solver finds a node by the last part of its path.
+            self.rest.append(dict(index=own[b], parent=parent, path=self.rest[parent]['path']+'/model_%d_%s' % (b, bone.name.replace('/', '_')), source_id=str(OWN_IDS+b), gltf_node_index=len(self.rest),
+                                  position=local[:3, 3].tolist(), rotation=quaternions((local[:3, :3]/size)[None])[0].tolist(), scale=size.tolist()))
+            self.bind = np.concatenate([self.bind, at[None]])
+        return own
+
+    def carriers(self, own=None):
+        """Each model bone's rig node: a body bone's slot, another's own node or its nearest ancestor's; the hips' for a bone above them.
         The eyes stay with the head."""
-        node = {b: self.slots[s] for s, b in self.model.humanoid.items() if s in self.slots and not s.endswith('Eye')}; out = []
+        node = {**{b: self.slots[s] for s, b in self.model.humanoid.items() if s in self.slots and not s.endswith('Eye')}, **(self.own if own is None else own)}; out = []
         for i, bone in enumerate(self.model.bones):out.append(node.get(i, out[bone.parent] if bone.parent >= 0 else self.slots['hips']))
         return np.array(out)
 

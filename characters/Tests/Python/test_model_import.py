@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT/'characters'), str(ROOT/'characters/packaging'), str(ROOT/'agent/agentd')]
 from agentic_complex_build import keys_v2
 from agentic_complex_build.model_import import clips, images, kit, parts, skeleton, vrm
+from agentic_complex_build.model_import.model import Bone
 
 SKIN, CLOTH = (250, 215, 195), (40, 60, 160)
 # Slot -> (parent slot, place) of a small T-posed body in VRM 1.0 axes, her left at +X.
@@ -195,6 +196,16 @@ class ModelImport(unittest.TestCase):
             thigh, calf = clips.reached(hip, knee, ankle, target, hinge); new = hip+np.einsum('tij,tj->ti', thigh, knee-hip); return new, new+np.einsum('tij,tj->ti', calf, ankle-knee)
         at, end = bent(ankle); np.testing.assert_allclose(at, knee, atol=1e-6); np.testing.assert_allclose(end, ankle, atol=1e-6)
         at, end = bent(ankle+(0, .05, 0)); np.testing.assert_allclose(end, ankle+(0, .05, 0), atol=1e-6); self.assertGreater(at[0, 1], knee[0, 1]); self.assertGreater(at[0, 2], -.1)
+
+    def test_a_bone_of_the_models_own_gets_a_node_after_the_rigs(self):
+        model = self.model(); nodes, slots = base_rig(); head = model.humanoid['head']; own = len(model.bones)
+        model.bones += [Bone('hair', head, model.bones[head].head+(0, .1, -.1)), Bone('hair/end', own, model.bones[head].head+(0, .1, -.3)), Bone('idle', head, model.bones[head].head)]
+        mesh = model.meshes[0]; mesh.joints[0], mesh.weights[0] = own+1, (1, 0, 0, 0); fit = skeleton.Fit(nodes, slots, model)
+        # The bone that moves a vertex and the one it hangs from; the one that moves nothing has none.
+        self.assertEqual(fit.own, {own: len(nodes), own+1: len(nodes)+1}); self.assertEqual([n['parent'] for n in fit.rest[len(nodes):]], [slots['head'], len(nodes)])
+        self.assertEqual([n['path'].count('/') for n in fit.rest[len(nodes):]], [nodes[slots['head']]['path'].count('/')+k for k in (1, 2)])
+        self.assertEqual(int(fit.carriers()[own+2]), slots['head']); np.testing.assert_allclose(fit.bind[len(nodes)+1][:3, 3], model.bones[own+1].head*(-1, 1, 1)-fit.origin, atol=1e-6)
+        rest = skeleton.world(fit.rest); np.testing.assert_allclose(np.linalg.inv(rest[slots['head']])@rest[len(nodes)+1], np.linalg.inv(fit.bind[slots['head']])@fit.bind[len(nodes)+1], atol=1e-6)
 
     def test_a_clip_keeps_its_turns_and_moves_by_the_legs(self):
         nodes, slots = base_rig(); fit = skeleton.Fit(nodes, slots, self.model()); hips, hand, hair = slots['hips'], slots['leftHand'], len(nodes)-1; old = nodes[hips]['position'][1]

@@ -322,7 +322,8 @@ def actors(t, palette, pack, rig):
 def rebody(data, renamed, rig, palette, pack, soles, spheres, clips, character, version, read, put):
     """The bytes of frame table `data` with another body and name: `rig`, `palette`, `pack` its documents; soles: four (node, node-local point);
     spheres: (radius, offset) of each shadow sphere record in order; clips: clip name -> (key entry, its bytes, its wrap bytes); renamed:
-    mesh name -> its new one. The nodes keep their indices."""
+    mesh name -> its new one. The nodes keep their indices, new ones come
+    after them."""
     t = Table(data, read, put); A, P = E['ActorKind'], E['ProducerKind']; moved = {t.string(old): new for old, new in renamed.items()}
     moved = {old: t.string(new) for old, new in moved.items()}
     for table in ('draws', 'dynamic_addresses'):
@@ -356,6 +357,9 @@ def rebody(data, renamed, rig, palette, pack, soles, spheres, clips, character, 
     for r in records:
         if r['kind'] == A['clip']:r.update(oracle_blob=NONE, first=0, count=0)
         elif r['kind'] in (A['mesh'], A['face_control']) and r['count']:r['first'] = position[r['first']]
+    known = sum(r['kind'] == A['rig_node'] for r in records); blank = next(r for r in records if r['kind'] == A['rig_node'])
+    for n in rig['nodes'][known:]:
+        records.append(dict(blank, name=t.string(n['path']), index=n['index'], parent=n['parent'], node=n['index'], values=[*n['position'], *n['rotation'], *n['scale'], *[0.0]*6]))
     t.t['actors'] = records
     for r in t.t['producers']:
         if r['kind'] == P['shadow_sphere']:radius, offset = spheres[r['index']]; r['values'] = [radius, *offset, *[0.0]*12]
