@@ -1,0 +1,104 @@
+---
+id: notifications
+group: basics
+title: Notifications and Do Not Disturb
+order: 5
+target: {"page":"settings","group":"general","item":"n_done"}
+related: reminders, ai-chat, wheel, bubble, focus
+---
+
+You decide which events she tells you about with a card and whether it makes a sound. You can also have her stay quiet for a while. Notifications are on by default; Do Not Disturb is off by default.
+
+## How each type of notification is delivered
+
+Open [Settings › General](app:settings/general/n_done) and choose row by row under "Notifications":
+
+| Type | When it appears | Default |
+| --- | --- | --- |
+| Completed | A focus timer ends, or a task given to Claude Code or Codex is done | Card Only |
+| Awaiting Approval | An action waits for your approval | Card and Sound |
+| Error | A task fails | Card and Sound |
+| Usage Alerts | Today's usage goes over 80% of the daily limit, once a day | Card Only |
+| Reminder | A reminder you set is due | Card and Sound |
+
+If you don't see "Awaiting Approval" or "Error", the features that use them are not on yet. Below the list it says "N more types can be set once their features are on".
+
+The three options:
+
+| Option | Effect |
+| --- | --- |
+| Card and Sound | A card appears next to her, with a sound |
+| Card Only | Only the card, no sound |
+| No Alert | Completed, Error and Usage Alerts show no card and make no sound. Awaiting Approval makes no sound, but its card still shows, so nothing gets stuck |
+
+Tasks she finishes by herself in the background show no "Completed" card; she mentions them in the chat instead. All results are on the [Tasks](app:tasks/done) page, so nothing is lost. Reminders have their own delivery rules; see [Reminders](../talk/reminders.md).
+
+## Use System Notifications
+
+"Use System Notifications" is on by default. When you have hidden her, or a full-screen app is in front, Completed, Error and Reminder are delivered as Mac or Windows notifications instead. Clicking a notification opens what it is about.
+
+On a Mac, the first time you turn this switch on, the system asks whether to allow notifications. If you choose not to allow them, you have to turn them on again in System Settings; see [Permissions](../start/permissions.md).
+
+Windows doesn't ask; notifications are allowed by default. To turn them off or on again, find Agentic Complex in Windows "Settings › System › Notifications".
+
+> [!NOTE]
+> Awaiting Approval and Usage Alerts never use system notifications. If a task is running while she is hidden, remember to check "Pending" on the Home page.
+
+With "Use System Notifications" off, you may not be told about Completed and Error while she is hidden. The results are still on the Tasks page.
+
+## Quiet for a while
+
+1. Right-click her, or press {key:hk_wheel}, to open the Quick Wheel.
+2. Click "DND" and choose how long.
+
+When a moon icon appears next to her, it is on.
+
+| Option | Until | Effect |
+| --- | --- | --- |
+| 30 min, 1 hour | Ends by itself when the time is up | She doesn't start conversations, notifications show a card without sound, and she doesn't observe the screen |
+| Until 7 AM | 7 in the morning | Same as above |
+| Custom | 1 to 1440 minutes | Same as above |
+| In a Meeting | Until you click "End DND" | She doesn't start conversations and doesn't observe the screen. Cards and sounds stay as usual |
+| Pause Observing | 1 hour later | Only stops observing the screen; everything else stays as usual. Grayed out when [Screen Awareness](../sense/screen-awareness.md) is off |
+
+To end it early, click the moon icon, or click "End DND" on the wheel.
+
+After the app restarts, Do Not Disturb set for a length of time and Pause Observing continue until their planned end. "In a Meeting" is not kept.
+
+Do Not Disturb only covers her coming to you. When you ask her something, she answers as usual.
+
+> [!NOTE]
+> When a task you gave to Claude Code or Codex is done, she tells you out loud, even during Do Not Disturb and In a Meeting. If you never want to hear her voice, turn off [Operator Voice Output](app:features/mute).
+
+## Quiet hours every day
+
+1. Turn on the "Do Not Disturb Hours" switch in [Features › AI Chat](app:features/quiet_hours). Once on, it already has a range of 22:00–08:00; you can change its start and end times directly.
+2. To add another range, click "Add Time Range" (up to 8 ranges). A range can cross midnight.
+
+During these hours she doesn't start conversations with you. The switch is off by default.
+
+> [!NOTE]
+> Quiet hours only cover her starting conversations. Cards, sounds and reminders work as usual. If you don't want sounds at night, set the types above to "Card Only".
+
+How often she starts a conversation is set in [AI Chat](../talk/ai-chat.md).
+
+## What happens in each case
+
+With the default settings:
+
+| Situation | Completed, Error | Awaiting Approval | She starts a chat with you |
+| --- | --- | --- | --- |
+| Normal | Card; sound on Error | Card, with sound | Yes |
+| Temporary Do Not Disturb | Card, no sound | Card, no sound | No |
+| In a Meeting | Card; sound on Error | Card, with sound | No |
+| Daily Do Not Disturb Hours | Card; sound on Error | Card, with sound | No |
+| A full-screen app is in front | System notification | Card at the top of the screen | Only for important things, such as a failed task |
+| She is hidden | System notification | Card at the top of the screen | No |
+
+## Common problems
+
+**No system notifications at all**: check that "Use System Notifications" is on, then check in your system settings that Agentic Complex is allowed to send notifications. When she is on the desktop and no full-screen app is in front, only cards are used anyway.
+
+**Cards still pop up during Do Not Disturb**: Do Not Disturb only removes the sound. If you don't want to see the cards, set that type to "No Alert".
+
+**She never starts a conversation**: check whether there is a moon icon next to her, then check "Do Not Disturb Hours".

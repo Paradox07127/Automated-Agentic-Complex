@@ -1,0 +1,121 @@
+---
+id: mmd
+group: character
+title: Dance
+order: 7
+plugin: dance
+target: {"page":"character","pane":"mmd"}
+tour: teach-dance
+related: motions, motion-capture, wheel
+---
+
+Import MMD works from the web, and she dances to the music on your desktop. This feature is on by default. It runs on your computer, uses no model and costs nothing.
+
+The switch is in [Features › Dance](app:features/plugins.dance). The Operator pack needs a 3D view to dance; Operator packs that can only chat in text can't.
+
+## Get the files ready
+
+| File | What it's for | Needed? |
+| --- | --- | --- |
+| Body motion `.vmd` | How she dances | **Required** |
+| Camera `.vmd` | Camera moves and cuts | Optional |
+| Lip sync `.vmd` | Mouth shapes and expressions | Optional |
+| Music | The backing track. WAV, MP3, M4A, AAC, FLAC, AIF and AIFF are supported | Optional |
+
+You can choose files, a whole folder, or a ZIP. `.pmx` models aren't used; she dances with her own body.
+
+## Import a dance
+
+1. Open [Operator › Dance](app:character/mmd), click "Import MMD…" in the "Dance Library", and choose the files.
+2. In the window that opens, check the "Dance Name" and tick "Body Motion". A dance for two lists two lines; each one you tick is imported as one dance.
+3. Check that "Lip Sync", "Camera" and "Audio" are right. The app picks them for you first. When the music isn't among the files, click the folder icon next to it to choose one.
+4. When the music doesn't match the motion, fill in "Music Offset": a positive number skips that many seconds at the start of the music, a negative number starts the music that many seconds later.
+5. Click "Import".
+
+You can also drag the `.vmd` files, along with the music, onto her on the desktop. For ZIPs and folders, use "Import MMD…".
+
+After the import, she reloads once. When it says "Imported" and the dance is in the list, it worked.
+
+## Make her dance
+
+1. Click a dance in the "Dance Library".
+2. Under "On Desktop" at the bottom left, choose where she dances.
+3. Click "Play on Desktop". To have her keep dancing, first change "Once" on the timeline to "Loop".
+
+| On Desktop | Effect |
+| --- | --- |
+| Centered on Full Screen (default) | Dances with music or a camera fill the whole screen, filmed with the dance's camera |
+| In Place | She dances right where she is |
+
+She can dance without this page open too: right-click her, choose "Motions › Dances", and pick one; or choose "Play Setlist". Up to 7 dances are listed there, with the ones in the setlist first.
+
+**To stop**: click "Stop on Desktop" on this page, or click "Stop Motion" in the [Quick Wheel](../her/wheel.md).
+
+## What's in the Dance Library
+
+![Dance page: on the right, the Dance Library and her setlist, with Change Audio, Rename and Delete open under the selected dance; on the left, the preview, the timeline and Play on Desktop](../../images/dance-page.webp)
+
+Dances are shared by all Operators. After you switch Operators, the ones marked "Awaiting Sync" need a moment; she can dance them once they are synced. When there are many dances, use the search box, or click "Playable" to see only the ones she can dance.
+
+Open a dance to see its music offset, how many expressions and camera cuts it has, and three buttons:
+
+| Button | Effect |
+| --- | --- |
+| Change Audio | Use another piece of music, or choose "No Audio" to remove it. Fill in the offset again here |
+| Rename | 1 to 64 characters |
+| Delete… | Deletes it from all Operators |
+
+> [!WARNING]
+> Deleting can't be undone. To dance it again, import it again from the original files.
+
+## The timeline
+
+The timeline under the stage has three tracks: "Body", "Camera" and "Music". The yellow line is the current position.
+
+- Drag it to jump elsewhere. After clicking the timeline, press ← or → to jump 5 seconds at a time, and Space to play or pause.
+- When she is dancing this dance on the desktop, the timeline follows the desktop, and dragging moves her on the desktop; otherwise it is the in-page preview.
+- After you select a dance, the in-page preview waits at the start. Click the timeline and press Space to make it move.
+
+## Setlist
+
+Put several dances in a row and dance them one after another.
+
+1. Click "＋" to the right of a dance to add it.
+2. Drag, or click ◀ ▶, to change the order. Click "Remove" for ones you don't want.
+3. Choose "Repeat" and "Speed", then click "Play All".
+
+| Setting | Choices |
+| --- | --- |
+| Repeat | No Repeat, Repeat One, Repeat All |
+| Speed | 0.5×, 1×, 2× |
+
+If another motion interrupts it, Play All stops; click it again.
+
+## While she dances
+
+Gaze following, head turning, click reactions and everyday motions pause first, and she doesn't start talking to you on her own. Reminders that come due wait until the dance ends. Everything resumes by itself when she finishes.
+
+## Limits
+
+| What | At most |
+| --- | --- |
+| One dance | 360 seconds |
+| One piece of music | 256 MB |
+| One ZIP | 512 MB, 256 files, 1 GB unpacked |
+| One folder | 256 files, 1 GB |
+| Motions of one Operator | 192, plus 128 media files that go with them |
+
+## Common problems
+
+| Message | What to do |
+| --- | --- |
+| Can’t read this VMD file | The file is broken, or has no body motion, only camera or lip sync |
+| Motion is longer than 360 s | This line is too long and can't be ticked |
+| The current Operator’s bones don’t fit this MMD motion | Switch Operators, or pick another dance |
+| The archive can’t be read or has unsafe paths | Unpack it first, then import the folder |
+| This motion is already imported | It is already in the Dance Library. Search for its name |
+| The motion table is full (192) | Delete dances you don't use |
+
+**Motion but no sound**: see whether this dance says "No Music". If so, click "Change Audio" to add it.
+
+**The Dance feature was turned off**: a dance in progress stops. The Dance Library is kept, and works again when you turn the feature back on.

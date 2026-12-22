@@ -1,0 +1,29 @@
+---
+id: switch-character
+group: character
+title: Switch Operators
+order: 1
+target: {"page":"character"}
+related: import-pack, look-and-motion, profile, memory
+---
+
+One Operator is on the desktop at a time. You can switch at any time.
+
+**On the Operator page**: open [Operator](app:character), click a portrait in the row at the top, then click "Switch". When you have many Operators, click "All Operators" at the bottom left.
+
+**Without opening a window**: right-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and choose one under "Switch Operator". This switches at once, without asking.
+
+While switching, you can't do anything for about 2 seconds.
+
+## After switching
+
+| Goes with the Operator | Stays the same |
+| --- | --- |
+| Model, [motions](motions.md), [appearance](look-and-motion.md) and [voice](profile.md) | AI Engine and account |
+| [Personality and way of speaking](profile.md) | Feature switches, shortcuts and other settings |
+| Your topics with her on the Chat page | Memories about you that all Operators share |
+| Memories only between you and her | Running tasks |
+
+When you switch, her name shows briefly in the middle of the screen. If you don't want it, turn off [Title Animation on Operator Switch](app:settings/general/switchTitle).
+
+**The switch didn't finish**: the old Operator is still on the desktop. Click "Retry". If the same Operator always fails, [import](import-pack.md) her Operator pack again.

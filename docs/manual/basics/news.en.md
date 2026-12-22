@@ -1,0 +1,83 @@
+---
+id: news
+group: basics
+title: Announcements, Manual, Mailbox and Updates
+order: 6
+target: {"page":"inbox"}
+related: install, main-window, copy-diagnostics, settings-search
+---
+
+News, how-to guides and troubleshooting are in the "Announcements" window. What changed in each version is in the "Mailbox". When there is something you haven't seen, the icon at the top left of [Home](app:home) has a red dot.
+
+## The Announcements window
+
+Click "Notices" at the top left of Home, or press {key:hk_cmdk} and search for "Announcements". It has three tabs:
+
+| Tab | What's in it |
+| --- | --- |
+| Announcements | News about the app. Opening one marks it as seen |
+| Manual | How each feature works: the pages you are reading now |
+| Troubleshooting | Errors that just happened, and fixes for common problems |
+
+Press the left and right keys to switch tabs, the up and down keys to switch items, and Esc to close.
+
+New announcements are fetched from the internet, at most once every 6 hours. With "Check for Updates Automatically" off, they are fetched only when you open the Announcements window. Without a network, you can still read the announcements and manual you already have.
+
+## Act right from the manual
+
+First type what you're looking for in "Search the manual". A page about a feature you can turn on or off (such as voice or Screen Awareness) says whether it is on or off now. Each page has a few buttons below it:
+
+| Button | What it does |
+| --- | --- |
+| Let the Operator set it up | Opens a chat and asks her to read this page and your current settings, then walk you through the setup step by step |
+| Open settings | Closes the window and goes straight to the setting this page is about |
+| Show me how | Points things out on screen step by step. Only some pages have it |
+| Read the rest on the website | Opens a fuller version in your browser. Only some pages have it |
+
+"Let the Operator set it up" answers with your model and is billed like a normal chat. To change a setting, she first shows you a confirmation card, and nothing runs until you click it. When no chat engine is available ("AI Chat" and "External AI Engines" are both off), this button first takes you to connect a model.
+
+The whole manual is also on the [docs website](https://paradox07127.github.io/Automated-Agentic-Complex), which you can read on your phone too.
+
+## Troubleshooting
+
+"Recent errors" lists errors from the last 24 hours, only the latest of each kind, up to 5. Click one to see:
+
+- What went wrong, and what to do next.
+- A fix button, for problems that can be fixed directly.
+- "Let the Operator look" to have her analyze it, and "Copy Diagnostics" to [ask for help](../trouble/copy-diagnostics.md).
+
+"No recent errors" means everything is fine. Below it, "Common problems" has fixes sorted by symptom, such as no sound or her disappearing.
+
+## Mailbox
+
+One letter per version, listing new features, changes, fixes and known issues. Click the envelope icon at the top left of Home, or open the [Mailbox](app:inbox).
+
+1. Choose a version on the left.
+2. Its content is on the right. Opening it marks it as read.
+3. Versions newer than yours have "Download Update". Click it to start downloading.
+
+"Current version" on a letter is the one you are using; a newer version you can install says so on its letter. To clear all red dots at once, click "All read".
+
+The letters come from the release notes on GitHub, fetched at most once an hour. Letters you've read are saved on your computer, so you can read them offline; then the top says GitHub can't be reached. To fetch again right away, click "Check for Updates".
+
+## Check for and install updates
+
+[Check for Updates Automatically](app:settings/about/update) is on by default: it checks once at startup, then every 6 hours. It only tells you that a new version exists; it doesn't download anything by itself.
+
+1. When you see the new-version notice, click "Download".
+2. When the download finishes, choose "Restart and Update" or "Update Next Time".
+
+> [!WARNING]
+> "Restart and Update" restarts the app at once, and running tasks are interrupted. If a task is running, choose "Update Next Time".
+
+To check yourself, click "Check now" in [Settings › About](app:settings/about/update), or right-click the app icon and choose "Check for Updates".
+
+"Update Channel" is "Stable" by default. If you installed from a development installer, it is "Development" by default. "Development" gets new features sooner and is more likely to have problems. This row is hidden when automatic checks are off.
+
+For first-time and manual installation steps, see [Install, Update and Uninstall](../start/install.md).
+
+## Common problems
+
+**A message says "Only the installed app can check for updates"**: you are not using an app installed from an installer. Download the installer from the releases page and install again.
+
+**No letters for development versions in the Mailbox**: they are hidden when the update channel is "Stable", unless you are using that very version.
