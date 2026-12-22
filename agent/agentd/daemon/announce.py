@@ -139,10 +139,12 @@ class AnnounceMixin:
         return store
 
     def _commitments_waiting(self):
-        """Whether _commitments_due has anything to do: an approval is waiting, or a reminder can be due."""
+        """Whether _commitments_due has anything to do: an approval is waiting, a reminder can be due, or the user's dance
+        that kept due ones unsaid is over."""
         commitments = self.commitments
         return commitments is not None and (bool(self.broker.pending())
-                                            or commitments.next_due() <= commitments.clock())
+                                            or commitments.next_due() <= commitments.clock()
+                                            or bool(self._danced) and not self.spatial.dancing())
 
     def _schedules_waiting(self):
         """None when _schedules_due has nothing to do: no schedule is due, neither the jobs nor the schedules changed
@@ -381,13 +383,17 @@ class AnnounceMixin:
         """The screen is locked or the system asleep: nothing is voiced, P0 included. A user away from the keys still hears it."""
         return self.user_now.snapshot()["presence"] in ("locked", "asleep")
 
-    def announce(self, announcement):
+    def announce(self, announcement, held=None):
+        """held: why an announcement that would be voiced now shows only its card (dancing)."""
         self._quiet_due()
         if announcement.get("silent"):
             speak, reason = False, None
         elif announcement["level"] == "P0" and self._absent():
             speak, reason = False, "offstage"
             self.gate.refuse(announcement["kind"], "P0", reason)
+        elif held is not None:
+            speak, reason = False, held
+            self.gate.report(announcement["kind"], announcement["level"], held)
         else:
             speak, reason = self.gate.admit(announcement["kind"], announcement["level"])
         terminal = announcement["kind"] in TERMINAL
@@ -410,6 +416,8 @@ class AnnounceMixin:
         if not speak or self.speech is None or self._text_only("announce") or self.closing:
             if speak and not self.closing:
                 self._text_announcement(item["seq"], announcement["headline"], announcement["kind"])
+            if held is not None:
+                self._danced = (*self._danced, (item["seq"], announcement.get("commitment_revisions") or {}))
             return
         if announcement['kind'] in dispatch_report.REPORTED and self.character_agent is not None \
                 and self._report_dispatch(announcement):
@@ -523,19 +531,20 @@ class AnnounceMixin:
                            "project": task["cwd"], "session_id": task["session_id"], "detail": None,
                            "origin": task_id})
 
-    _held_by_dance = False  # the last reminder tick fell inside the user's dance
+    _danced = ()  # (feed seq, commitment_revisions) of each due card the user's dance kept unsaid
 
     def _commitments_due(self):
         """One tick: a reminder the system slept through is missed as after a restart; every reminder now due in one
         announcement, so no P0 cuts another; during quiet a silent card, and with 提醒 set to 不提示 only its entry in
         最近消息.
-        While the user's play plays a dance its due reminders stay armed, and the first tick after it says them."""
+        While the user's play plays a dance a due reminder it would voice shows only its card, and the first tick after
+        the dance says those the user has neither completed nor snoozed meanwhile, once."""
         self._quiet_due()
         if self.commitments is None:
             return
-        if self.spatial.dancing():
-            self._held_by_dance = True
-            return
+        dancing = self.spatial.dancing()
+        if self._danced and not dancing:
+            self._say_danced()
         off = self._reminders_off()
         silent = off or self.quiet_until is not None
         waits = [a["window_s"] - a["seconds_left"] for a in self.broker.pending()]
@@ -545,20 +554,19 @@ class AnnounceMixin:
             self.feed.publish("commitment", {"action": "missed", "commitment": item})
             self._announce_commitment("reminder_missed", "P1", self._headlines()["missed_wait"].format(
                 text=item['text'], awaited=awaited(item['trigger'], self.reply_language_code())), item["id"], silent=off)
-        if self._held_by_dance:
-            self._held_by_dance = False  # her dance held them: said now, however long it ran
-        else:
-            self._announce_missed(self.commitments.late())
+        self._announce_missed(self.commitments.late())
         items = self.commitments.due()
         if not items:
             return
         words = self._headlines()
         headline = words["due"].format(items=words["separator"].join(i["text"] for i in items))
+        held = "dancing" if dancing and not silent and not self._absent() and self.speech is not None \
+            and not self._text_only("announce") and not self.closing else None
         # Outside commitments.lock, the store's lock: the announcement takes _decision_lock and _write_lock,
         # whose holders wait on the store.
         delivered = self._announce_commitment("reminder_due", "P0", headline,
                                               items[0]["id"], silent=silent,
-                                              commitment_revisions={i["id"]: i["revision"] for i in items})
+                                              commitment_revisions={i["id"]: i["revision"] for i in items}, held=held)
         if delivered or silent:
             self.focus.count("reminders", len(items))
         with self.commitments.lock:
@@ -615,9 +623,34 @@ class AnnounceMixin:
         """设置 › 通知送达 › 提醒 is 不提示."""
         return saved_value(self.privacy_config, "notify_reminder") == "silent"
 
-    def _announce_commitment(self, kind, level, headline, origin, silent=False, commitment_revisions=None):
-        """silent: never voiced (quiet mode or 不提示); commitment_revisions: the triggered revision of each reminder."""
+    def _announce_commitment(self, kind, level, headline, origin, silent=False, commitment_revisions=None, held=None):
+        """silent: never voiced (quiet mode or 不提示); commitment_revisions: the triggered revision of each reminder;
+        held: as announce's."""
         return self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline, "project": None,
                               "session_id": None, "detail": None, "origin": origin,
                               **({"silent": True} if silent else {}),
-                              **({"commitment_revisions": commitment_revisions} if commitment_revisions is not None else {})})
+                              **({"commitment_revisions": commitment_revisions} if commitment_revisions is not None else {})},
+                             held=held)
+
+    def _say_danced(self):
+        """The due cards the user's dance kept unsaid, said in one line on their last card: each reminder the user has
+        neither completed, snoozed nor cancelled since; with 提醒 now 不提示, quiet, locked or no voice for it none is."""
+        danced, self._danced = self._danced, ()
+        revisions = {c: revision for _, due in danced for c, revision in due.items()}
+        # Its firing: still triggered, settled by seen alone, or a repeating one its card re-armed.
+        items = [c for c in self.commitments.list() if c["id"] in revisions and c["handled_at"] is None
+                 and (c["state"], c["revision"] - revisions[c["id"]]) in (("triggered", 0), ("fulfilled", 1), ("armed", 1))]
+        if not items or self._reminders_off() or self.quiet_until is not None or self._absent() or self.speech is None \
+                or self._text_only("announce") or self.closing:
+            return
+        words = self._headlines()
+        self.gate.admit("reminder_due", "P0")
+        self._voice_announcement(danced[-1][0], words["due"].format(items=words["separator"].join(c["text"] for c in items)),
+                                 "reminder_due")
+        self.focus.count("reminders", len(items))
+        with self.commitments.lock:
+            current = {c["id"]: c["revision"] for c in self.commitments.list(("triggered",))}
+            for item in items:
+                if current.get(item["id"]) == item["revision"]:  # not changed by the user meanwhile
+                    self.feed.publish("commitment", {"action": "fulfilled",
+                                                     "commitment": self.commitments.fulfill(item["id"], None)})

@@ -1477,7 +1477,8 @@ class Spatial:
 
     def body_report(self, state, traced=True):
         """POST /behavior/body_state, checked: the latest body_state, one that says something new a motion-lane input
-        when traced. The user's play the renderer held her body for is over once another holder or none has it."""
+        when traced. The user's play the renderer held her body for is over once another holder or none has it; a drag
+        over it ends nothing, and once dropped she goes back to it or, when it ended under the drag, to that holder."""
         with self._lock:
             before, taken = self.body_state.holder, self._taken_from_chooser()
             if not self.body_state.update(state):
@@ -1487,7 +1488,7 @@ class Spatial:
             if self.chooser is not None:
                 self.chooser.set_framing(self._framing())
                 self._publish_reactions()
-            if before == "user" and state["holder"] != "user" and self._user_play:
+            if before in ("user", "drag") and state["holder"] not in ("user", "drag") and self._user_play:
                 self._came_free()
                 self._user_play_over()
             if before in TAKEN and state["holder"] not in TAKEN:

@@ -293,21 +293,75 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual(states, {once["id"]: ("missed", due_at), daily["id"]: ("armed", local(24, 10, 11)),
                                   soon["id"]: ("fulfilled", due_at + 400)})
 
-    def test_a_reminder_her_dance_held_past_ten_minutes_is_said_after_it_and_one_slept_through_is_missed(self):
+    def decisions(self):
+        """The gate.decided attrs the server records from now on."""
+        decided = []
+        self.server.gate.on_decision = lambda kind, attrs, key: decided.append(attrs) if kind == "gate.decided" else None
+        return decided
+
+    def test_a_reminder_due_during_her_dance_shows_its_card_unsaid_and_is_said_once_after_it(self):
+        decided = self.decisions()
+        item = self.server.commitments.add("喝水", self.now + 60)
+        with mock.patch.object(self.server.spatial, "dancing", return_value=True):
+            self.now += 60
+            self.server._commitments_due()
+            [due] = self.feed("announce")
+            self.assertEqual((due["kind"], due["level"], due["speak"], due["gate"], due["origin"]),
+                             ("reminder_due", "P0", False, "dancing", item["id"]))
+            self.assertEqual(decided, [{"kind": "reminder_due", "level": "P0", "speak": False, "reason": "dancing"}])
+            self.now += 900  # the dance runs on long past the reminder's time
+            self.server._commitments_due()
+            self.assertEqual(self.server.speech.calls, [])
+            self.assertEqual([c["state"] for c in self.server.commitments.list()], ["triggered"])
+        self.assertTrue(self.server._commitments_waiting())
+        self.server._commitments_due()
+        self.assertEqual([c[2] for c in self.server.speech.calls], ["日程提醒：喝水"])
+        self.assertEqual(decided[1:], [{"kind": "reminder_due", "level": "P0", "speak": True, "reason": None}])
+        self.assertEqual(len(self.feed("announce")), 1, "the card shown during the dance stands for it")
+        [done] = self.server.commitments.list()
+        self.assertEqual(done["state"], "fulfilled")
+        self.assertEqual(self.changes(), [{"action": "fulfilled", "commitment": done}])
+        self.server._commitments_due()
+        self.assertEqual(len(self.server.speech.calls), 1)
+        self.assertFalse(self.server._commitments_waiting())
+
+    def test_a_reminder_completed_or_snoozed_during_her_dance_is_not_said_after_it_one_only_seen_is(self):
+        items = {text: self.server.commitments.add(text, self.now) for text in ("喝水", "吃药", "开会")}
+        with mock.patch.object(self.server.spatial, "dancing", return_value=True):
+            self.server._commitments_due()
+            [due] = self.feed("announce")
+            revisions = due["commitment_revisions"]
+            self.assertEqual(self.request("POST", f"/commitments/{items['喝水']['id']}/complete", {})[0], 200)
+            self.assertEqual(self.request("POST", f"/commitments/{items['吃药']['id']}/snooze", {"minutes": 30})[0], 200)
+            seen = items["开会"]["id"]
+            self.assertEqual(self.request("POST", f"/commitments/{seen}/seen", {"revision": revisions[seen]})[0], 200)
+        self.server._commitments_due()
+        self.assertEqual([c[2] for c in self.server.speech.calls], ["日程提醒：开会"])
+
+    def test_a_reminder_due_during_her_dance_while_quiet_hidden_or_muted_is_not_said_after_it(self):
+        for mode in ("quiet", "hidden", "muted"):
+            with self.subTest(mode=mode):
+                self.server.quiet_until = self.now + 3600 if mode == "quiet" else None
+                self.server.avatar["visible"] = mode != "hidden"
+                self.server.muted = mode == "muted"
+                item = self.server.commitments.add(mode, self.now)
+                with mock.patch.object(self.server.spatial, "dancing", return_value=True):
+                    self.server._commitments_due()
+                self.assertTrue([a for a in self.feed("announce") if a["origin"] == item["id"]])
+                self.server.quiet_until, self.server.avatar["visible"], self.server.muted = None, True, False
+                self.server._commitments_due()
+                self.assertEqual(self.server.speech.calls, [])
+
+    def test_a_reminder_the_system_slept_through_during_her_dance_is_missed(self):
         due_at = self.now + 60
         item = self.server.commitments.add("喝水", due_at)
         with mock.patch.object(self.server.spatial, "dancing", return_value=True):
-            self.now = due_at + 700  # the dance ran on past the reminder's time
+            self.now = due_at + 700  # asleep: no tick ran from before its time until now
             self.server._commitments_due()
-        self.assertEqual(self.feed("announce"), [])
         self.server._commitments_due()
-        self.assertEqual([(a["kind"], a["level"], a["headline"]) for a in self.feed("announce")],
-                         [("reminder_due", "P0", "日程提醒：喝水")])
-        later = self.server.commitments.add("吃药", self.now + 60)
-        self.now += 800  # no dance: the system slept through this one
-        self.server._commitments_due()
-        self.assertEqual([a["kind"] for a in self.feed("announce")][1:], ["reminder_missed"])
-        self.assertEqual({c["id"]: c["state"] for c in self.server.commitments.list()}[later["id"]], "missed")
+        self.assertEqual([a["kind"] for a in self.feed("announce")], ["reminder_missed"])
+        self.assertEqual([c["state"] for c in self.server.commitments.list()], ["missed"])
+        self.assertEqual({c["id"] for c in self.server.commitments.list()}, {item["id"]})
 
     def test_a_due_reminder_is_voiced_to_a_user_away_from_the_keys(self):
         self.server.user_now.coarse({"ts": self.now, "idle_s": 600})

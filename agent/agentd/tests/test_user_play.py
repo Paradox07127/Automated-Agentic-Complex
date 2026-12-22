@@ -9,7 +9,7 @@ from character import routine  # noqa: E402
 from character.interactions import PRESETS  # noqa: E402
 from observation import spatial  # noqa: E402
 from test_server import EVENTS, HOOK, FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
-from test_spatial import ServerCase, SpatialCase, local  # noqa: E402
+from test_spatial import BODY, ServerCase, SpatialCase, local  # noqa: E402
 
 USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting": True, "busy": False, "clip": "wave"}
 DANCE = "imported_vmd_demo"  # an imported MMD dance's clip
@@ -131,6 +131,33 @@ class DanceLineTest(FeedServerCase):
         self.server.live = unittest.mock.Mock(active=lambda: False)
         self.server._announce_due()
         self.assertEqual(len(self.server.speech.calls), 1)
+
+    def test_a_tap_during_a_dance_starts_no_line_and_is_recorded_and_one_after_it_is_answered(self):
+        decided = []
+        self.server.gate.on_decision = lambda kind, attrs, key: decided.append(attrs) if kind == "gate.decided" else None
+        start_play(self.server.spatial, DANCE)
+        self.assertEqual(self.server.tap(region="head"), (200, {"kind": None}))
+        self.assertEqual(self.server._live_lines, set())
+        self.assertTrue(self.server.spatial.dancing())
+        self.assertEqual(decided, [{"kind": "tap", "level": "P1", "speak": False, "reason": "dancing"}])
+        end_play(self.server.spatial, DANCE)
+        status, body = self.server.tap(region="head")
+        self.assertEqual((status, body["kind"]), (202, "tap"))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
+
+    def test_a_drag_during_a_dance_does_not_end_it_and_the_drop_hands_her_back_to_it(self):
+        sp = self.server.spatial
+        start_play(sp, DANCE)
+        sp.body_report({**BODY, "rev": 1, "holder": "user", "blocks": ["user_plays"]})
+        sp.body_report({**BODY, "rev": 2, "holder": "drag", "blocks": ["dragging", "user_plays"]})
+        self.assertTrue(sp.dancing())
+        sp.body_report({**BODY, "rev": 3, "holder": "user", "blocks": ["user_plays"]})
+        self.assertTrue(sp.dancing())
+        self.assertEqual(self.server.tap(), (200, {"kind": None}))
+        self.assertIs(self.server.start_line("p-1", "（主动搭话）"), False)
+        sp.body_report({**BODY, "rev": 4, "holder": "drag", "blocks": ["dragging"]})
+        sp.body_report({**BODY, "rev": 5, "holder": None, "blocks": []})  # the dance ended under the drag
+        self.assertFalse(sp.dancing())
 
 
 if __name__ == "__main__":
