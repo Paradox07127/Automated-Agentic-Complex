@@ -12,10 +12,15 @@ from infra.platform import new_group_options, release_group, signal_group, track
 
 from .pi_config import PiConfig, pi_runner_environment
 from .transport import MAX_FRAME, HarnessError, ManagedRunnerSession, cancelled_now, classify_failure, failure_detail
+from .transport import FAILURE_TEXT, LOCAL_REFUSED
 
 RUNNER = Path(__file__).with_name("pi_runner.mjs")
 # pi_runner's result subtype when a run stops at config max_budget_usd or max_turns -> its failure code.
 PI_LIMITS = {"max_budget": "budget_limit", "max_turns": "turn_limit"}
+# classify_failure's own rules, sent with init: pi_runner stops Pi's automatic retry of a failure they give one of `codes`.
+NO_RETRY = {"local": ["local_model_offline", LOCAL_REFUSED.pattern],
+            "classes": [[code, list(parts)] for code, parts in FAILURE_TEXT],
+            "codes": ["local_model_offline", "model_tools_unsupported"]}
 
 
 def list_models(node, runtime_dir, state_dir, provider, timeout=30.0):
@@ -137,6 +142,8 @@ class ManagedPiSession(ManagedRunnerSession):
                 self._sent_key = message["api_key"]
             except ValueError as error:
                 raise HarnessError(str(error)) from None
+        if message["type"] == "init":
+            message = {**message, "no_retry": NO_RETRY}
         super()._write(message, proc)
 
     def _command(self):

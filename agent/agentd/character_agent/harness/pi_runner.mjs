@@ -10,6 +10,8 @@ const MAX_FRAME = 40 * 1024 * 1024;
 let seq = 0, session, config, modelRuntime, active, initialized = false, closing = false, acceptsImages = false, priced = false;
 // The transcript entry the latest run started after.
 let runStart;
+// agentd's rules for the failures no retry fixes (pi_transport.NO_RETRY); null when init sent none.
+let noRetry = null;
 const pending = new Map(), permissions = new Map();
 // Pi's own tools that wait for an approval card when approvals are on; every mcp__<server>__<tool> call waits too.
 const APPROVED = new Set(["bash", "powershell", "write", "edit", "read_mcp_resource"]);
@@ -40,6 +42,15 @@ function emit(type, fields = {}) {
   process.stdout.write(frame + "\n");
 }
 function fail(code, runId) { emit("error", { code, ...(runId ? { run_id: runId } : {}) }); }
+// Whether agentd's classify_failure gives Pi's error text one of the codes no retry fixes: a refused connect to this
+// machine first, else the first class one of whose fragments the text holds.
+function retryCannotHelp(errorMessage) {
+  if (!noRetry) return false;
+  const text = `model_error ${errorMessage}`.toLowerCase();
+  const code = noRetry.local.test(text) ? noRetry.localCode
+    : noRetry.classes.find(([, parts]) => parts.some(part => text.includes(part)))?.[0];
+  return noRetry.codes.includes(code);
+}
 function endPending() {
   for (const entry of pending.values()) entry.reject(new Error("run_cancelled"));
   pending.clear();
@@ -191,35 +202,42 @@ function readNeedsApproval(toolName, input, cwd) {
   if (toolName === "find" && globTargetsSecretOrEscape(input.pattern)) return true;
   return false;
 }
-// Pi's tool_result hook: keeps a grep line only when it names a file that still resolves and no secret path;
-// a path may hold ":N: ", so any such prefix counts.
+const GREP_WITHHELD = "The search results were withheld: a line could not be traced to a file in the Workspace that is not private.";
+// Pi's tool_result hook: drops each grep line of an existing secret file and keeps those of an existing other file.
+// Pi's details list no match paths and a file name may hold "\n" and ":N: ", so one line traced to neither withholds all.
 function redactGrepResult(event, cwd) {
   if (event.toolName !== "grep" || event.isError || !Array.isArray(event.content)) return undefined;
   const searchPath = resolveToolPath(event.input?.path, cwd);
   let base = searchPath;
   try { if (!fs.statSync(searchPath).isDirectory()) base = path.dirname(searchPath); } catch { base = null; }
-  const withheld = line => {
-    if (base === null) return true;
-    let resolved = false;
+  // "secret", "kept", or null when the line names no existing file for certain; any ":N: " or "-N- " prefix counts.
+  const origin = line => {
+    if (base === null) return null;
+    let kept = false;
     for (const m of line.matchAll(/(?::\d+: |-\d+- )/g)) {
       const file = path.resolve(base, line.slice(0, m.index));
-      if (isSecretPath(file) || isSecretPath(realOrNearest(file))) return true;
-      try { resolved ||= fs.statSync(file).isFile(); } catch {}
+      let exists = false;
+      try { exists = fs.statSync(file).isFile(); } catch {}
+      if (isSecretPath(file) || isSecretPath(realOrNearest(file))) return exists ? "secret" : null;
+      kept ||= exists;
     }
-    return !resolved;
+    return kept ? "kept" : null;
   };
-  let changed = false;
+  let changed = false, untraced = false;
   const content = event.content.map(part => {
     if (part.type !== "text" || typeof part.text !== "string" || part.text === "No matches found") return part;
     // Pi appends its "[...]" notice last and only with details; a file name can hold "\n\n[" too.
     const split = event.details ? part.text.lastIndexOf("\n\n[") : -1;
     const body = split < 0 ? part.text : part.text.slice(0, split);
     const lines = body.split("\n");
-    const kept = lines.filter(line => !withheld(line));
+    const origins = lines.map(origin);
+    if (origins.includes(null)) { untraced = true; return part; }
+    const kept = lines.filter((_, index) => origins[index] === "kept");
     if (kept.length === lines.length) return part;
     changed = true;
     return { ...part, text: kept.length ? kept.join("\n") + (split < 0 ? "" : part.text.slice(split)) : "No matches found" };
   });
+  if (untraced) return { content: [{ type: "text", text: GREP_WITHHELD }] };
   return changed ? { content } : undefined;
 }
 // Pi's tool_call hook: the call waits for agentd's approval card; anything but an allow blocks it.
@@ -348,6 +366,8 @@ async function listModels(message) {
 async function init(message) {
   if (initialized || session) throw new Error("already_initialized");
   config = message.config;
+  const rules = message.no_retry;
+  noRetry = rules ? { local: new RegExp(rules.local[1]), localCode: rules.local[0], classes: rules.classes, codes: rules.codes } : null;
   const { sdk, pkg, credentials, runtime, packageDir } =
     await (preload?.dir === config.runtime_dir ? preload.sdk : loadSdk(config.runtime_dir));
   modelRuntime = runtime;
@@ -414,7 +434,7 @@ async function init(message) {
     }
     ({ skills } = sdk.loadSkills({ cwd, agentDir: config.user_agent_dir, skillPaths: config.skill_dirs, includeDefaults: false }));
   }
-  // Retries keep the SDK defaults.
+  // Retries keep the SDK defaults, except that the subscriber below stops one retryCannotHelp names.
   const settingsManager = sdk.SettingsManager.inMemory({ cacheWarming: "off", enableAnalytics: false,
     // Product history is rebuilt on invalidation; no automatic hidden model work.
     compaction: { enabled: false }, defaultThinkingLevel: config.thinking_level });
@@ -442,6 +462,10 @@ async function init(message) {
     // Pi starts a queued steer as the same message object it was queued as.
     if (run && event.type === "message_start") run.steers = run.steers.filter(entry => entry !== event.message);
     if (!run || run.cancelled || run.limit) return;
+    if (event.type === "auto_retry_start" && retryCannotHelp(event.errorMessage)) {
+      // Pi creates the retry's AbortController only after this event's listeners return; it is set by the microtask.
+      queueMicrotask(() => session.abortRetry());
+    }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
       // Each assistant message is one final-answer item; final_text below is all of them, as streamed.
       const item = { item_id: `${run.id}:m${run.turns}`, kind: "assistant_text", phase: "final" };

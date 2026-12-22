@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import socket
 import sys
 import tempfile
 import threading
@@ -84,10 +85,11 @@ class PiTransportFailureTests(unittest.TestCase):
 
 
 class FixtureModel:
-    def __init__(self, steps=None, status=200, error_message='fixture failure'):
+    def __init__(self, steps=None, status=200, error_message='fixture failure', error_type='invalid_request_error'):
         self.steps = list(steps or ['finished'])
-        self.status, self.error_message = status, error_message
-        self.requests, self.authorization = [], []
+        self.status, self.error_message, self.error_type = status, error_message, error_type
+        # times: when each request arrived (time.monotonic()).
+        self.requests, self.authorization, self.times = [], [], []
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -96,6 +98,7 @@ class FixtureModel:
             def do_POST(self):
                 request = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
                 owner.requests.append(request)
+                owner.times.append(time.monotonic())
                 owner.authorization.append(self.headers.get('Authorization'))
                 index = len(owner.requests) - 1
                 step = owner.steps[min(index, len(owner.steps)-1)]
@@ -106,7 +109,7 @@ class FixtureModel:
                 self.send_header('Content-Type', 'text/event-stream' if status == 200 else 'application/json')
                 self.end_headers()
                 if status != 200:
-                    self.wfile.write(json.dumps({'error': {'message': owner.error_message, 'type': 'invalid_request_error'}}).encode())
+                    self.wfile.write(json.dumps({'error': {'message': owner.error_message, 'type': owner.error_type}}).encode())
                     return
                 base = {'id': f'fixture-{index}', 'object': 'chat.completion.chunk', 'created': 1, 'model': 'fixture'}
                 if isinstance(step, dict):
@@ -214,6 +217,9 @@ sdk.ExtensionRunner.prototype.emitToolResult = async function (event) {
 };
 await import(RUNNER_URL);
 """
+
+# What pi_runner.mjs gives the model in place of a grep result it cannot trace line by line.
+GREP_WITHHELD = 'The search results were withheld: a line could not be traced to a file in the Workspace that is not private.'
 
 NODE, RUNTIME = resolve_pi_runtime()
 HAS_SDK = Path(NODE).is_file() and (Path(RUNTIME) / 'node_modules/@earendil-works/pi-coding-agent/package.json').is_file()
@@ -551,7 +557,7 @@ class PiSDKTests(unittest.TestCase):
                           .replace('CHANGES', json.dumps([['notes.txt', None]])), encoding='utf-8')
         transcript = self.grep_workspace({'pattern': 'KEY', 'path': 'notes.txt'}, runner_path=runner)
         self.assertNotIn('KEY=visible', transcript)
-        self.assertIn('No matches found', transcript)
+        self.assertIn(GREP_WITHHELD, transcript)
 
     def test_a_grep_of_the_workspace_as_a_file_url_drops_matches_from_secret_files(self):
         transcript = self.grep_workspace({'pattern': 'KEY', 'path': (self.root / 'Workspace').as_uri()})
@@ -572,9 +578,18 @@ class PiSDKTests(unittest.TestCase):
                           .replace('CHANGES', json.dumps([['gone.txt', None], ['swapped.txt', 'missing-target']])),
                           encoding='utf-8')
         transcript = self.grep_workspace({'pattern': 'KEY', 'path': '.'}, runner_path=runner)
-        self.assertIn('notes.txt:1: KEY=visible', transcript)
+        self.assertIn(GREP_WITHHELD, transcript)
         self.assertNotIn('hidden-', transcript)
         self.assertNotIn('topsecret', transcript)
+
+    @unittest.skipIf(sys.platform == 'win32', 'Windows names hold no newline')
+    def test_a_secret_file_whose_name_holds_a_newline_shows_none_of_its_lines(self):
+        workspace = self.root / 'Workspace'; (workspace / '.ssh').mkdir(parents=True)
+        # Printed as ".ssh/secret" and "notes.txt:1: x:1: KEY=...", the second as if notes.txt matched.
+        (workspace / '.ssh' / 'secret\nnotes.txt:1: x').write_text('KEY=topsecret-ssh\n', encoding='utf-8')
+        transcript = self.grep_workspace({'pattern': 'KEY', 'path': '.'})
+        self.assertNotIn('topsecret', transcript)
+        self.assertIn(GREP_WITHHELD, transcript)
 
     def test_a_refused_card_keeps_a_codemode_mcp_call_from_reaching_the_server(self):
         user = self.root / 'user-pi'; user.mkdir()
@@ -638,6 +653,48 @@ class PiSDKTests(unittest.TestCase):
         self.assertTrue(events[-1]['success'], events)
         streamed = ''.join(e['text'] for e in events if e['type'] == 'text_delta')
         self.assertEqual((streamed, events[-1]['final_text']), ('The first half, then the rest.',) * 2)
+
+    # Pi's own retry waits 2 s before its first retry, so an answer within 1 s had none.
+    def test_a_model_without_tool_calls_fails_after_one_call(self):
+        model = self.model(status=400, error_type='api_error',
+                           error_message='registry.ollama.ai/library/gemma3:1b does not support tools')
+        result = self.run_session(self.session(model))[-1]
+        returned = time.monotonic()
+        self.assertEqual((result['success'], result['failure']['code']), (False, 'model_tools_unsupported'))
+        self.assertEqual(len(model.requests), 1)
+        self.assertLess(returned - model.times[-1], 1)
+
+    def test_a_model_service_on_this_machine_that_refuses_the_connection_fails_at_once(self):
+        with socket.socket() as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+        stream = self.session(base_url=f'http://127.0.0.1:{port}/v1').stream(
+            'Make a useful report.', system_prompt='You are Mira.', run_id='run-1')
+        self.assertEqual(next(stream)['type'], 'ready')
+        started = time.monotonic()
+        result = list(stream)[-1]
+        self.assertLess(time.monotonic() - started, 1)
+        self.assertEqual((result['success'], result['failure']['code']), (False, 'local_model_offline'))
+
+    def test_a_failure_a_retry_can_fix_is_still_retried(self):
+        for status, message in ((429, 'Rate limit reached for requests'), (500, 'Internal server error'),
+                                (504, 'Gateway timeout')):
+            with self.subTest(status=status):
+                model = self.model(status=status, error_message=message)
+                result = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))[-1]
+                self.assertFalse(result['success'])
+                self.assertEqual(len(model.requests), 4)
+
+    def test_a_stop_while_pi_waits_to_retry_ends_the_run(self):
+        cancel = threading.Event()
+        def fail(_):
+            threading.Timer(.3, cancel.set).start()
+            return {'status': 500}
+        model = self.model([fail], error_message='Internal server error')
+        result = self.run_session(self.session(model), cancelled=cancel)[-1]
+        self.assertEqual(result['subtype'], 'cancelled')
+        self.assertEqual(len(model.requests), 1)
+        self.assertLess(time.monotonic() - model.times[0], 1.5)
 
     def catalog_session(self, model_server=None, **changes):
         return self.session(model_server, provider='deepseek', model='deepseek-flash', auth_source='api_key',
