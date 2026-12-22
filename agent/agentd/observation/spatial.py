@@ -128,7 +128,7 @@ def _reactions(chooser, standing, posture):
     that starts a pack chain plays it, a clip in it for its pack hold_seconds, and on a trigger with an end its first
     loop is held instead. A region trigger draws from the first of its region's pools the pack has; with the pack's
     lift roles the pick-up is their chain and the drop plays nothing more; with land_start too, the pick-up stops at its
-    held loop and the drop plays land_start's chain, since the renderer plays the drop after the pick-up's list.
+    held loop and the drop plays land_start's chain, which the renderer starts in place of the pick-up's list.
     Hover's pool is standing, so it plays only while she stands. Standing, every row is on the base layer: the game's
     clips are whole-body, and on the overlay their spine keeps the lean that offsets their own pelvis; the renderer still
     plays a click's or a head pat's row over her upper body while the base clip plays on under it. posture: her body's,

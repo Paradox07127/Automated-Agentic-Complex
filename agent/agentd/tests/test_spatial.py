@@ -1141,7 +1141,7 @@ class LocalMotionsTest(SpatialCase):
         return answer
 
     def test_with_land_start_the_lift_ends_at_its_hold_so_she_lands_once(self):
-        # The renderer plays the drop after the lift's list, so a lift_end left in that list lands her twice.
+        # The renderer starts the drop in place of the lift's list, so a lift_end left in that list never plays.
         roles = {"lift_start": "pat_start", "lift_end": "land", "land_start": "land"}
         self.start(local_pack(Path(self.root) / "roles", roles))
         table = self.spatial._reactions

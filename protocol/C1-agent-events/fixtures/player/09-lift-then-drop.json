@@ -1,5 +1,5 @@
 {
- "name": "drag_lift 的条目停在 react_lift_loop 上；2700 ms 放下是这个触发自己的结束，不是新的触发：循环走完这一圈，播出口 react_lift_end，drop 的条目 react_land 在出口之后开始",
+ "name": "drag_lift 的条目停在 react_lift_loop 上；2700 ms 落地是这个触发自己的结束：drop 的条目 react_land 在这一刻开始，取代还在播的循环，出口 react_lift_end 不播",
  "character": null,
  "steps": [
   {
@@ -92,7 +92,7 @@
    }
   },
   {
-   "t_ms_max": 3300,
+   "t_ms_max": 2800,
    "motion_state": {
     "behavior_id": null,
     "origin": "local",
@@ -102,7 +102,7 @@
    }
   },
   {
-   "t_ms_max": 3300,
+   "t_ms_max": 2800,
    "motion_state": {
     "behavior_id": null,
     "origin": "local",
@@ -112,27 +112,7 @@
    }
   },
   {
-   "t_ms_max": 4300,
-   "motion_state": {
-    "behavior_id": null,
-    "origin": "local",
-    "phase": "ended",
-    "resting": false,
-    "busy": true
-   }
-  },
-  {
-   "t_ms_max": 4300,
-   "motion_state": {
-    "behavior_id": null,
-    "origin": "local",
-    "phase": "started",
-    "resting": false,
-    "busy": true
-   }
-  },
-  {
-   "t_ms_max": 5300,
+   "t_ms_max": 3800,
    "motion_state": {
     "behavior_id": null,
     "origin": "local",
