@@ -10,13 +10,14 @@ import { hashQuery } from '../ui/pageQuery';
 const NOW_S = NOW / 1000;
 /** agentd's default `date` (server.py: today); the fixtures' day. */
 
-/** `commitments` rows (commitments.py COLUMNS): two went off this morning (the first one's card was shown), two armed this afternoon, one tomorrow morning. */
+/** `commitments` rows (commitments.py COLUMNS): two went off this morning (the first one's card was shown), two armed this afternoon, one daily 14:30 snoozed to 14:45, one tomorrow morning. */
 const WIRE_COMMITMENTS: Array<WireCommitment & { revision: number }> = [
-  { id: 'c2b3c4d5e6f7', text: '站会', due_at: atS(10, 30), state: 'fulfilled', created_at: atS(9, 5), created_line: null, delivered_line: '站会时间到了。', updated_at: atS(10, 31), revision: 1, repeat: null, trigger: null, seen_at: atS(10, 30, 5), handled_at: null },
-  { id: 'c3c4d5e6f7a8', text: '午餐', due_at: atS(12, 0), state: 'triggered', created_at: atS(9, 6), created_line: null, delivered_line: '该吃午饭了。', updated_at: atS(12, 0), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null },
-  { id: 'c0a1b2c3d4e5', text: '交报销单', due_at: atS(15, 0), state: 'armed', created_at: atS(9, 12), created_line: null, delivered_line: null, updated_at: atS(9, 12), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null },
-  { id: 'c0f6a7b8c9d0', text: '周会', due_at: atS(16, 30), state: 'armed', created_at: atS(10, 3), created_line: null, delivered_line: null, updated_at: atS(10, 3), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null },
-  { id: 'c1a2b3c4d5e6', text: '给房东打电话', due_at: atS(9, 0) + DAY / 1000, state: 'armed', created_at: atS(11, 30), created_line: null, delivered_line: null, updated_at: atS(11, 30), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null },
+  { id: 'c2b3c4d5e6f7', text: '站会', due_at: atS(10, 30), state: 'fulfilled', created_at: atS(9, 5), created_line: null, delivered_line: '站会时间到了。', updated_at: atS(10, 31), revision: 1, repeat: null, trigger: null, seen_at: atS(10, 30, 5), handled_at: null, series_at: null },
+  { id: 'c3c4d5e6f7a8', text: '午餐', due_at: atS(12, 0), state: 'triggered', created_at: atS(9, 6), created_line: null, delivered_line: '该吃午饭了。', updated_at: atS(12, 0), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null, series_at: null },
+  { id: 'c0a1b2c3d4e5', text: '交报销单', due_at: atS(15, 0), state: 'armed', created_at: atS(9, 12), created_line: null, delivered_line: null, updated_at: atS(9, 12), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null, series_at: null },
+  { id: 'c0f6a7b8c9d0', text: '周会', due_at: atS(16, 30), state: 'armed', created_at: atS(10, 3), created_line: null, delivered_line: null, updated_at: atS(10, 3), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null, series_at: null },
+  { id: 'c4d5e6f7a8b9', text: '喝水', due_at: atS(14, 45), state: 'armed', created_at: atS(8, 40), created_line: null, delivered_line: '该喝水了。', updated_at: atS(14, 30, 20), revision: 2, repeat: 'daily', trigger: null, seen_at: atS(14, 30, 5), handled_at: atS(14, 30, 20), series_at: atS(14, 30) + DAY / 1000 },
+  { id: 'c1a2b3c4d5e6', text: '给房东打电话', due_at: atS(9, 0) + DAY / 1000, state: 'armed', created_at: atS(11, 30), created_line: null, delivered_line: null, updated_at: atS(11, 30), revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null, series_at: null },
 ];
 
 /** The ledger keeps an agent's bare session id; the registry names the same session `<source>:<id>`. */

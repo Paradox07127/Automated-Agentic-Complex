@@ -96,7 +96,7 @@ describe('每日简报 turned on', () => {
       restarted = true;
       await act(() => vi.advanceTimersByTimeAsync(5000));
       expect(posts).toEqual([{ daily: true }]);
-      expect(screen.queryByTestId('toast')?.textContent ?? '').not.toContain('未保存');
+      expect(screen.queryByTestId('toast')?.textContent ?? '').not.toContain('未能保存');
     } finally {
       vi.useRealTimers();
     }

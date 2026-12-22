@@ -83,7 +83,7 @@ describe('SettingRows', () => {
   it('says under 角色自阴影 what it does', async () => {
     const n = await demoNative(null);
     draw({ ...n, saved: { ...n.saved, 'rnd.quality': 'custom' } }, 'render');
-    expect(document.getElementById('set-rnd.selfShadow')!.textContent).toMatch(/让头发、衣服等在.+身上投下阴影/);
+    expect(document.getElementById('set-rnd.selfShadow')!.textContent).toMatch(/让头发、衣服等在(她|他|角色)身上投下阴影/);
   });
 
   it('greys 活动模式 in 半身, which always stays in place', async () => {

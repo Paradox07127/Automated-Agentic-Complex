@@ -246,6 +246,8 @@ describe('tasks page 定时 tab', () => {
     expect(within(reminders).getByText('交报销单')).toBeTruthy();
     expect(within(reminders).getByText('今天 15:00')).toBeTruthy();
     expect(within(reminders).getByText('给房东打电话')).toBeTruthy();
+    // A daily one snoozed past its hour still repeats at that hour.
+    expect(within(reminders).getByText('今天 14:45 · 每天 14:30')).toBeTruthy();
     // One that already went off is not listed.
     expect(within(reminders).queryByText('午餐')).toBeNull();
     await act(async () => {

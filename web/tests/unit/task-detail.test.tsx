@@ -93,10 +93,18 @@ describe('task detail: her question', () => {
     const q = pick(QUESTIONS, Q1);
     const open: Question = { ...q, questions: [{ ...q.questions[0]!, options: [] }] };
     const onAnswer = vi.fn();
-    render(<StepQuestion question={open} now={NOW} onAnswer={onAnswer} />);
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '用第二份数据' } });
-    fireEvent.click(screen.getByRole('button', { name: '提交回答' }));
-    await waitFor(() => expect(screen.getByText(/用第二份数据/)).toBeTruthy());
+    vi.useFakeTimers();
+    try {
+      render(<StepQuestion question={open} now={NOW} onAnswer={onAnswer} />);
+      fireEvent.change(screen.getByRole('textbox'), { target: { value: '用第二份数据' } });
+      fireEvent.click(screen.getByRole('button', { name: '提交回答' }));
+      expect(onAnswer).not.toHaveBeenCalled();
+      // The answer is held for the 5 s undo window, then sent.
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(onAnswer.mock.calls).toEqual([[{ [open.questions[0]!.id]: ['用第二份数据'] }, false]]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

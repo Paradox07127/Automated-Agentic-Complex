@@ -27,6 +27,7 @@ describe('decision bodies carry the concurrency fields', () => {
     expect(approvalDecision(tool, 'deny', undefined, ' 换个目录 ')).toEqual({ generation: tool.generation, decision: 'deny', message: '换个目录' });
     expect(approvalDecision(tool, 'deny', undefined, '  ')).toEqual({ generation: tool.generation, decision: 'deny' });
     expect(approvalDecision(tool, 'allow', undefined, '好')).toEqual({ generation: tool.generation, decision: 'allow' });
+    expect(approvalDecision(tool, 'allow_session', undefined, '好')).toEqual({ generation: tool.generation, decision: 'allow_session' });
   });
 
   it('character state reset names the character it read', () => {

@@ -97,7 +97,7 @@ describe('ChatGPT accounts', () => {
   it('does not say an account that was logged out is in use', () => {
     const out = { ...gpt, profiles: gpt.profiles.map((p) => (p.id === 'p1' ? { ...p, connected: false } : p)) };
     render(<Harness d={{ ...d, models: { ...d.models!, provider: 'chatgpt' as const, chatgpt: out } }}><PiSections /></Harness>);
-    expect(document.querySelector('[data-row="chatgpt"]')!.textContent).not.toContain('正在用');
+    expect(document.querySelector('[data-row="chatgpt"]')!.textContent).not.toMatch(/使用中|当前使用/);
   });
 });
 
@@ -134,7 +134,7 @@ describe('restart notice', () => {
     expect(screen.getByRole('region', { name: '未应用的改动' }).textContent).toContain('1 项在后台服务重启后生效');
     const later = { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, agentd: { ...WIRE_DIAG_CONNECTIONS.agentd, started_at: '2099-01-01T00:00:00Z' } } };
     view.rerender(<Harness d={{ ...d, diag: later }} o={{ init: { pending: ['mute'] } }}><ApplyBar /></Harness>);
-    expect(screen.queryByText(/重启后台服务后生效/)).toBeNull();
+    expect(screen.queryByText(/后台服务重启后生效/)).toBeNull();
   });
 
   it('reports a failed restart and keeps the notice', async () => {

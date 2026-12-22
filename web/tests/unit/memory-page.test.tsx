@@ -286,9 +286,11 @@ describe('memory › 档案', () => {
 
   it('disconnected: 自动记录 stays in place, off-limits, and says why', async () => {
     mount('?still=1&demo=disconnected');
-    await waitFor(() => expect(recSwitch()).toBeTruthy(), { timeout: 3000 });
+    // The cached memories read 开, so only the offline guard keeps 关 from sending.
+    await waitFor(() => expect(within(recSwitch()).getByRole('radio', { name: '开' }).getAttribute('aria-checked')).toBe('true'), { timeout: 3000 });
     expect(recSwitch().closest('[title]')?.getAttribute('title')).toBe('后台服务未运行，无法读取或写入记忆；请重启后台服务后恢复。');
     fireEvent.click(within(recSwitch()).getByRole('radio', { name: '关' }));
+    await act(async () => {});
     expect(sent('PUT', '/memory/paused')).toEqual([]);
   });
 
