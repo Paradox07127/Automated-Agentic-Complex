@@ -219,16 +219,6 @@
     "runInTerminal": "Run in Terminal",
     "switchTo": "Use {{name}}"
   },
-  "plan": {
-    "waiting": "Waiting for a plan",
-    "endedNoPlan": "Run ended │ No saved plan",
-    "runningNoPlan": "Running │ No plan yet",
-    "stepsLabel": "Plan steps",
-    "steps": "Steps",
-    "saved": "Saved plan",
-    "savedComplete": "Saved plan │ All done",
-    "current": "Now: {{step}}"
-  },
   "task": {
     "decideFail": {
       "task_not_reviewable": "This task can’t be reviewed now",
@@ -247,12 +237,6 @@
       "seeLatest": "See Latest",
       "viewLatest": "View Latest",
       "permSettings": "Go to Features"
-    },
-    "needs": {
-      "accept": "Accept Version"
-    },
-    "sections": {
-      "steps": "Steps"
     },
     "stop": {
       "action": "Stop Task",

@@ -82,7 +82,7 @@
     "mouseOnly": "危険な操作はマウスで「{{action}}」をクリックしてください",
     "bar": {
       "reasonLabel": "{{action}}の理由",
-      "reasonPlaceholder": "却下の理由（任意）。Enter で却下、Esc で閉じる"
+      "reasonPlaceholder": "拒否の理由（任意）。Enter で拒否、Esc で閉じる"
     },
     "receipt": {
       "approved": "承認済み",
@@ -215,19 +215,9 @@
       "noEntry": "AIエンジンの入口が使えません。ターミナルでこのコマンドラインツールを更新してから「再検出」をクリックしてください",
       "noLoginCommand": "自動ログインのコマンドがありません。ツールの説明に従ってログインしてから「再検出」をクリックしてください"
     },
-    "runLead": "ターミナルで実行",
+    "runLead": "ターミナルで次を実行：",
     "runInTerminal": "ターミナルで実行",
     "switchTo": "{{name}} に切り替え"
-  },
-  "plan": {
-    "waiting": "計画を待っています",
-    "endedNoPlan": "実行終了 │ 保存された計画なし",
-    "runningNoPlan": "実行中 │ 計画はまだありません",
-    "stepsLabel": "計画のステップ",
-    "steps": "ステップ",
-    "saved": "保存された計画",
-    "savedComplete": "保存された計画 │ すべて完了",
-    "current": "現在：{{step}}"
   },
   "task": {
     "decideFail": {
@@ -247,12 +237,6 @@
       "seeLatest": "最新版へ",
       "viewLatest": "最新版を確認",
       "permSettings": "機能へ"
-    },
-    "needs": {
-      "accept": "この版を受け入れ"
-    },
-    "sections": {
-      "steps": "ステップ"
     },
     "stop": {
       "action": "タスクを停止",

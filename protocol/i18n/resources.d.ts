@@ -3659,7 +3659,7 @@ export interface Resources {
       "expired": {
         "dispatch": "任务未派发，未执行任何操作",
         "own": "这次调用没有执行，会话按「拒绝」继续",
-        "hook": "这次工具调用按「未批准」处理，{{agent}} 会停在这一步，待用户在终端处理"
+        "hook": "这次工具调用按「未批准」处理，{{agent}} 会停在这一步，等你在终端处理"
       },
       "scope": {
         "allEdits": "本会话后续不再询问：工作区内的所有编辑及 mkdir/touch/rm/rmdir/mv/cp/sed",
@@ -3773,7 +3773,7 @@ export interface Resources {
         "failed": "▲ 检查或执行失败",
         "autoTip": "交付前已通过自动检查",
         "failedTip": "执行或产物检查失败，需要继续修复",
-        "manualTip": "尚未通过自动检查，结果需用户查看后再决定"
+        "manualTip": "尚未通过自动检查，请你查看结果后再决定"
       },
       "selfcheck": {
         "passed": "检查通过",
@@ -3847,16 +3847,6 @@ export interface Resources {
       "runInTerminal": "在终端运行",
       "switchTo": "改用 {{name}}"
     },
-    "plan": {
-      "waiting": "正在等待计划",
-      "endedNoPlan": "运行已结束 │ 未保存计划",
-      "runningNoPlan": "已在运行 │ 还没有计划",
-      "stepsLabel": "计划步骤",
-      "steps": "步骤",
-      "saved": "已保存的计划",
-      "savedComplete": "已保存的计划 │ 已全部完成",
-      "current": "当前：{{step}}"
-    },
     "task": {
       "decideFail": {
         "task_not_reviewable": "当前任务暂不支持复核",
@@ -3875,12 +3865,6 @@ export interface Resources {
         "seeLatest": "查看最新版",
         "viewLatest": "查看最新版",
         "permSettings": "前往「功能」"
-      },
-      "needs": {
-        "accept": "接受这一版"
-      },
-      "sections": {
-        "steps": "步骤"
       },
       "stop": {
         "action": "停止任务",
