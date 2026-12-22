@@ -221,7 +221,7 @@
   },
   "papers": {
     "deleteTitle": "Delete this memory?",
-    "deleteNoCite": "Once deleted, it won’t be used again or recorded again from the same source.",
+    "deleteNoCite": "Once deleted, it won’t be used again or recorded again from the same source. Past chats are not deleted with it; she may still read your own words there.",
     "deleteFinal": "This can’t be undone.",
     "gone": {
       "delete": "This entry and the items below come from the same screen observation summary; deleting it also deletes that summary and the linked memories, and this can’t be undone."

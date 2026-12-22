@@ -6,6 +6,7 @@ import {
   activateVoiceModel, cancelVoiceBase, cancelVoiceModel, del, downloadVoiceModel, importVoiceBase, post, readVoiceBase, readVoiceModels, retryVoiceBase, seg,
 } from '../../../bridge/agentd';
 import { memoryGibText } from '../../../bridge/platformText';
+import { PLUGIN_TABLE_KEY } from '../../../shell/pluginTable';
 import type { VisualStateKey } from '../../../domain/states';
 import { downloadSize } from '../../../domain/voiceState';
 import type { WireVoiceBase, WireVoiceBaseModel, WireVoiceModel, WireVoiceModelJob, WireVoiceModels } from '../../../domain/wire';
@@ -54,6 +55,13 @@ export function useBreezeModels(on: boolean) {
   const notify = useRef(model.notify);
   notify.current = model.notify;
   const read = useCallback(() => void qc.invalidateQueries({ queryKey: MODELS_KEY }), [qc]);
+  // 语音's card state comes from GET /plugins, which changes with the model in use and is not otherwise read again.
+  const current = models?.current;
+  const lastCurrent = useRef(current);
+  useEffect(() => {
+    if (lastCurrent.current !== undefined && lastCurrent.current !== current) void qc.invalidateQueries({ queryKey: PLUGIN_TABLE_KEY });
+    lastCurrent.current = current;
+  }, [current, qc]);
   /** Runs a write and takes the library it answers, or reads it again after one that answers with something else. */
   const act = (call: () => Promise<unknown>, failText: string) =>
     call().then(

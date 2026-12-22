@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import i18next from '../../src/i18n';
 import type { MockRoute } from '../../src/mock';
 import { at, NOW, WIRE_CONVERSATIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { MessageList } from '../../src/pages/chat/MessageList';
@@ -161,5 +162,12 @@ describe('chat: kernel not ready', () => {
     expect(notice.textContent).toContain('未接入');
     expect(within(notice).getByRole('button', { name: /前往配置/ })).toBeTruthy();
     expect(within(thread).queryByText('内核未就绪')).toBeNull();
+  });
+
+  it('an unready kernel’s notice says why it is not ready', async () => {
+    bridgeWith([idle, { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: piRuntime('missing_provider_api_key') }) }]);
+    const thread = await mountDefault();
+    const notice = (await within(thread).findByText('内核未就绪')).closest<HTMLElement>('[role="alert"]')!;
+    expect(notice.textContent).toContain(i18next.t('domain:errorText.code.missing_provider_api_key'));
   });
 });

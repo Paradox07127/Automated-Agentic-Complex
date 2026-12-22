@@ -369,6 +369,7 @@ export function ChatPage() {
               history={history}
               busy={waiting}
               kernel={kernel}
+              kernelError={runtime.data?.info.error}
               failed={failed} sending={sending} notice={notice}
               lookOff={lookOff}
               topicId={slot}

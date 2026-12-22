@@ -5,6 +5,7 @@ import { getBridge, type DesktopState, type PickedHandle } from '../../bridge';
 import type { DroppedHandle } from '../../bridge/adopt';
 import { post } from '../../bridge/agentd';
 import type { RuntimeInfo } from '../../domain';
+import { codeText } from '../../domain/errorText';
 import { FixActions } from '../../features/fix';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -52,6 +53,8 @@ export interface ComposerProps {
   busy: boolean;
   /** Selected kernel when it is not ready (banner only: agentd picks the quick reply or the full kernel itself). */
   kernel: RuntimeInfo | null;
+  /** Why that kernel is not ready, as agentd's runtime error code. */
+  kernelError?: string | null;
   /** Text of a message that failed to send; kept for 「重新发送」. */
   failed: { text: string; reason: string; code?: string; options?: SendOptions } | null;
   sending: boolean;
@@ -359,6 +362,7 @@ export function Composer(p: ComposerProps) {
           </span>
           <b>{t('composer.kernelNotReady')}</b>
           <span className={styles.cap}>{t('composer.kernelNameNotReady', { name: p.kernel.name })}</span>
+          {codeText(p.kernelError) && <span className={styles.cap}>{codeText(p.kernelError)}</span>}
           <a href="#/settings?group=kernel">{t('composer.kernelLink')}</a>
           <span className={styles.sp} />
           <Btn size="sm" variant="ghost" icon="refresh" onClick={p.onRecheck}>
