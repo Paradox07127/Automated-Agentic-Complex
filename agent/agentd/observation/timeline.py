@@ -43,8 +43,18 @@ class Timeline:
         self.tree_generation = 0
         self.typed_generation = 0  # clear_typed_text() bumps it; a batch checked before that keeps no text
         self.floor = float("-inf")  # clock time of the last clear; nothing from before it is stored
-        self.revision = 0  # every drop of summaries bumps it; a summary made from records read before that is not stored
+        self._revision = 0
+        self._lists = blacklist._load()  # each reload builds new lists: their identity tells a change
         self.expire(clock())
+
+    @property
+    def revision(self):
+        """+1 at every drop of summaries and every change of the lists; a summary made from records and summaries read
+        before that is neither sent nor stored."""
+        lists = self.blacklist._load()
+        if lists is not self._lists:
+            self._lists, self._revision = lists, self._revision + 1
+        return self._revision
 
     def close(self):
         with self.lock:
@@ -140,7 +150,7 @@ class Timeline:
             # A summary being made from these rows would be stored without their windows, screen and typed.
             if self.db.execute("SELECT 1 FROM timeline WHERE ts < ? AND segment NOT IN (SELECT rowid FROM summaries)"
                                " LIMIT 1", (now - KEEP_S,)).fetchone():
-                self.revision += 1
+                self._revision += 1
             self.db.execute("DELETE FROM timeline WHERE ts < ?", (now - KEEP_S,))
             self._prune(lambda _, ts: ts < now - KEEP_S)
             self.db.commit()
@@ -203,11 +213,9 @@ class Timeline:
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def add_summary(self, segment, text, revision):
-        """The summary of the segment that starts at segment, in place of an older one, when no summaries were dropped
-        since revision (self.revision when its records were read). True when it was stored."""
+        """The summary of the segment that starts at segment, in place of an older one, when self.revision has not moved
+        since revision (its value when the records were read). True when it was stored."""
         with self.lock:
-            if revision != self.revision:
-                return False
             # Over every row of the segment and every summary of the hour before: no fewer than the model read.
             screen, typed = self.db.execute(f"SELECT MAX({SCREEN}), MAX({TYPED}) FROM timeline WHERE segment = ?",
                                             (segment,)).fetchone()
@@ -219,6 +227,8 @@ class Timeline:
             for earlier, in self._shown(self.db.execute("SELECT windows, windows FROM summaries"
                                                         " WHERE rowid < ? AND rowid >= ?", (segment, segment - 3600))):
                 windows.update(tuple(w) for w in json.loads(earlier))
+            if revision != self.revision:  # after _shown, so lists changed while it judged count
+                return False
             with self.db:
                 self.db.execute("DELETE FROM summaries WHERE rowid = ?", (segment,))
                 self.db.execute("INSERT INTO summaries (rowid, text, screen, typed, windows) VALUES (?, ?, ?, ?, ?)",
@@ -289,7 +299,7 @@ class Timeline:
     def _drop_summaries(self, where, args):
         """Under the lock; the caller commits. optimize rewrites the index without the deleted text, whose old pages
         secure_delete zeroes; a plain delete leaves the words in the index's segments until a later merge."""
-        self.revision += 1
+        self._revision += 1
         deleted = self.db.execute(f"DELETE FROM summaries WHERE {where}", args).rowcount
         if deleted:
             self.db.execute("INSERT INTO summaries (summaries) VALUES ('optimize')")

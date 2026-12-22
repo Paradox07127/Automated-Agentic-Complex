@@ -267,6 +267,18 @@ class WindowsTerminalTest(unittest.TestCase):
             with self.subTest(term_program=term_program, bundle_id=bundle_id):
                 self.assertIn("approval_elsewhere", self.holds(term_program, bundle_id))
 
+    def test_the_title_names_the_session_by_its_folder_alone_with_either_separator(self):
+        for root, sep in (("C:\\Users\\alice\\src", "\\"), ("/Users/alice/src", "/")):
+            with self.subTest(sep=sep):
+                origin = {"kind": "unknown", "term_program": "windowsterminal.exe", "bundle_id": None}
+                waiting = {"display_session": "claude:pay", "source": "claude", "cwd": root + sep + "payroll" + sep,
+                           "state": "awaiting_approval", "origin": origin}
+                other = {**waiting, "display_session": "claude:led", "cwd": root + sep + "ledger", "state": "running"}
+                result = assemble(scene_inputs({"app": "Terminal", "bundle_id": "WindowsTerminal.exe",
+                                                "title": "payroll - Windows Terminal"}, sessions=[other, waiting]))
+                self.assertNotIn("approval_elsewhere", result["holds"])
+                self.assertFalse(any("alice" in fact["text"] for fact in result["facts"]), result["facts"])
+
 
 if __name__ == "__main__":
     unittest.main()

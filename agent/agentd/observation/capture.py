@@ -245,6 +245,10 @@ class CaptureManager:
             answered = self.observations.get(body.get("request_id"))
             checking = answered is not None and answered["window_id"] == window_id and answered["mode"] == "text" \
                 and answered["status"] == "pending" and answered["policy_epoch"] == self.policy_epoch
+            if body.get("request_id") is not None and body["source"] == "ax" and not checking:
+                # The answer to a request cancelled, expired or of another window: nobody asks for it any more.
+                self._pages.pop(window_id, None)
+                return {"accepted": False, "reason": "unknown_request"}
             if one_shot and not (checking and answered.get("_look_window")):
                 return {"accepted": False, "reason": "unknown_request"}
             if body["source"] == "ocr":
@@ -262,6 +266,7 @@ class CaptureManager:
             if state.get("period") != period:
                 state.update(period=period, hash=None, ocr_for=None, ax_hash=None, ax_chars=0,
                              ocr_chars=0, image_taken=False, ocr_decision=None)
+                _drop_text(state)  # the old document's text under the new one's title until its last page comes
             state["meta"] = meta
             state["block"] = "incognito" if body.get("incognito") else \
                 "secure_input" if body.get("secure_input") else None
@@ -271,6 +276,7 @@ class CaptureManager:
                 self._settle(answered["request_id"], "declined" if blocked else "ready", blocked,
                              body["text"] if checking and answered.get("_look_window") and not blocked else None)
             if blocked:
+                self._pages.pop(window_id, None)
                 return {"accepted": False, "reason": blocked}
             if one_shot or not final:
                 return {"accepted": True}
@@ -451,7 +457,9 @@ class CaptureManager:
                 self.budget.release(request_id)
                 self._settle(request_id, "declined", blocked)
                 return 409, {"error": "blocked", "reason": blocked, "status": "declined"}
-            meta = {**self.observations.get(request_id, {}).get("_meta", {}), **({"url_host": url_host} if url_host else {})}
+            record = self.observations.get(request_id, {})
+            # forget_hidden judges the request by the host its upload named too.
+            meta = record["_meta"] = {**record.get("_meta", {}), **({"url_host": url_host} if url_host else {})}
             epoch = self.policy_epoch
             if self.on_image is None:
                 self.budget.sent(request_id)
@@ -459,7 +467,8 @@ class CaptureManager:
         if self.on_image is not None:
             try:
                 ident = self.on_image(window_id, request_id, image, meta, consent=_image_consent(opened[1]), budget=self.budget,
-                                      capture_valid=lambda: epoch == self.policy_epoch and not self._secure)
+                                      capture_valid=lambda: epoch == self.policy_epoch and not self._secure
+                                      and self.observations.get(request_id, {}).get("status") == "pending")
                 with self._lock:
                     state = self.windows.get(window_id)
                     if state is not None:
@@ -716,6 +725,10 @@ class CaptureManager:
             self.log.forget_since(cutoff)
             self.judge.forget_since(cutoff)
             self._pages.clear()  # pages of a snapshot still arriving hold text of the span
+            # An image uploaded and not yet stored or described is of the span, whenever it was asked for.
+            for request_id, record in self.observations.items():
+                if record["mode"] == "image" and record["status"] == "pending" and request_id not in self.open:
+                    self._settle(request_id, "cancelled", "deleted")
             if self._view is not None and self._view["ts"] >= cutoff:
                 self._view = None
             for state in self.windows.values():
@@ -725,19 +738,24 @@ class CaptureManager:
                                if max(record["requested_at"], record["observed_at"] or 0) >= cutoff])
 
     def forget_hidden(self, hides, field=None, delete_existing=True):
-        """POST /blacklist: the requests of windows whose metadata, the window's or a request's, hides(meta) matches are
-        dropped; the reloaded blacklist drops every view and window text. Returns the number of requests dropped."""
+        """POST /blacklist: the requests whose metadata hides(meta) matches are dropped, with the log rows of those and
+        of the windows it hides now; the reloaded blacklist drops every view and window text. Returns the number of
+        requests dropped."""
         with self._lock:
             self._sync_policy()
-            hidden = {w for w, state in self.windows.items() if hides(state["meta"])} \
-                | {r["window_id"] for r in self.observations.values() if hides(r.get("_meta") or {})}
+            hidden = {w for w, state in self.windows.items() if hides(state["meta"])}
             self.judge.forget_hidden(hides, field)
             for window_id in hidden:
                 self._pages.pop(window_id, None)
             if not delete_existing:
                 return 0
-            self.log.forget_where(lambda row: row.get("window_id") not in hidden)
-            return self._drop([r for r, record in self.observations.items() if record["window_id"] in hidden])
+            # A request is of the document it was made for; one whose metadata clear() dropped is of its window's.
+            dropped = {r for r, record in self.observations.items()
+                       if hides(record.get("_meta") or self.windows.get(record["window_id"], {}).get("meta") or {})}
+            kept = set(self.observations) - dropped
+            self.log.forget_where(lambda row: row.get("request_id") in kept
+                                  or row.get("window_id") not in hidden and row.get("request_id") not in dropped)
+            return self._drop(list(dropped))
 
     def _drop(self, request_ids):
         for request_id in request_ids:
@@ -813,6 +831,7 @@ class CaptureManager:
         self.policy_epoch += 1
         self._pending_text_decision = self._focus_decision = None
         self._view = None
+        self._pages.clear()
         for request_id in self.open:
             self.budget.release(request_id)
         self.open.clear()

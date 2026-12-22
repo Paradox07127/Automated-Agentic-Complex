@@ -37,9 +37,11 @@ class SummaryTest(unittest.TestCase):
         self.addCleanup(self.timeline.close)
         self.asked = []
 
-    def run_model(self, title):
-        def run(instructions, evidence):
+    def run_model(self, title, during=None):
+        def run(instructions, evidence, current):
             self.asked.append(evidence)
+            if during:
+                during()
             return answer(title)
         return run
 
@@ -80,9 +82,28 @@ class SummaryTest(unittest.TestCase):
 
     def test_the_stored_apps_are_the_records_apps_not_the_models(self):
         self.timeline.ingest([rec(T0, "Safari"), rec(T0 + 1, "Code"), rec(T0 + 2, "Safari")])
-        body = summary.summarize(self.timeline, T0, lambda instructions, evidence: {**answer("t"), "apps": ["Bogus"]})
+        body = summary.summarize(self.timeline, T0, lambda instructions, evidence, current: {**answer("t"), "apps": ["Bogus"]})
         self.assertIn("Apps: Safari, Code", body.split("\n"))
         self.assertNotIn("Bogus", body)
+
+    def test_a_summary_written_while_a_window_it_read_is_hidden_is_not_stored(self):
+        self.summarize(T0, "bankMarker", app="Bank")
+        self.timeline.ingest([rec(T0 + SEGMENT_S + i) for i in range(summary.MIN_RECORDS)])
+        # POST /blacklist without delete_existing: the records and summaries it hides stay, hidden.
+        hide = self.run_model("after", during=lambda: self.blacklist.add("app_names", "Bank"))
+        self.assertIs(summary.summarize(self.timeline, T0 + SEGMENT_S, hide), False)
+        self.assertIn("bankMarker", self.asked[-1]["previous"][0])
+        self.assertEqual(self.timeline.summaries(), [])
+        self.assertEqual(self.timeline.summarized(), {T0})  # hidden, not deleted
+        self.assertTrue(summary.summarize(self.timeline, T0 + SEGMENT_S, self.run_model("again")))  # control
+        self.assertEqual(self.asked[-1]["previous"], [])
+
+    def test_an_answer_that_comes_after_the_timeline_was_turned_off_is_not_stored(self):
+        self.timeline.ingest([rec(T0 + i) for i in range(summary.MIN_RECORDS)])
+        recording = [True]
+        turn_off = self.run_model("late", during=lambda: recording.__setitem__(0, False))
+        self.assertIs(summary.summarize(self.timeline, T0, turn_off, lambda: recording[0]), False)
+        self.assertEqual(self.timeline.summarized(), set())
 
 
 class Server:
@@ -94,7 +115,7 @@ class Server:
         self.visible = True
         self.usage = UsageMeter(store, clock=self.clock)
         self.character_agent = SimpleNamespace(semantic=SimpleNamespace(run=self.run, usage=None))
-        self.asked, self.during = [], None
+        self.asked, self.sent, self.during = [], [], None
 
     def clock(self):
         return self.now
@@ -112,6 +133,7 @@ class Server:
             self.during()
         if not valid():
             raise ValueError("semantic_cancelled")
+        self.sent.append(evidence)  # what reaches the model: semantic.run checks valid() before it sends
         value = answer(f"call {len(self.asked)} build")
         validate_output(value)
         return {"value": value}
@@ -125,10 +147,10 @@ class SummarizerTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(tmp.cleanup)
         self.config = Path(tmp.name) / "config.json"
-        self.config.write_text(json.dumps({"observe_activity": True}), encoding="utf-8")
+        self.config.write_text(json.dumps({"observe_activity": True, "share_actions": True}), encoding="utf-8")
         now = T0 + 15 * SEGMENT_S + summary.SETTLE_S  # segment 14 ended SETTLE_S ago; segment 15 is open
-        self.timeline = Timeline(Path(tmp.name) / "timeline.sqlite", Blacklist(deny_blacklist(Path(tmp.name) / "b.json")),
-                                 clock=lambda: now)
+        self.blacklist = Blacklist(deny_blacklist(Path(tmp.name) / "b.json"))
+        self.timeline = Timeline(Path(tmp.name) / "timeline.sqlite", self.blacklist, clock=lambda: now)
         self.addCleanup(self.timeline.close)
         store = open_store(Path(tmp.name) / "agentd.sqlite")
         self.addCleanup(store.close)
@@ -223,6 +245,38 @@ class SummarizerTest(unittest.TestCase):
         self.summarizer.thread.join()
         self.assertEqual(self.timeline.summarized(), set())
         self.assertEqual(self.drained(), 2)  # the next turn makes it again from what the revoke left
+        self.assertEqual(self.timeline.summarized(), {T0})
+
+    def waiting_call_sends(self, change):
+        """What reaches the model when change runs while the segment's call waits for its turn."""
+        self.segments(T0)
+        self.server.during = change
+        self.summarizer.tick()
+        self.summarizer.thread.join()
+        self.assertEqual(self.timeline.summarized(), set())
+        self.assertEqual(self.summarizer.failures, {})
+        return self.server.sent
+
+    def test_records_deleted_while_the_summary_waits_are_not_sent(self):
+        self.assertEqual(self.waiting_call_sends(lambda: self.timeline.clear(since=T0)), [])
+
+    def test_records_hidden_while_the_summary_waits_are_not_sent(self):
+        self.assertEqual(self.waiting_call_sends(lambda: self.blacklist.add("app_names", "Code")), [])
+        self.server.during = None
+        self.blacklist.remove("app_names", "Code")
+        self.assertEqual(self.drained(), 2)  # control: shown again, they are summarized
+        self.assertEqual(len(self.server.sent), 1)
+
+    def test_records_of_a_timeline_turned_off_while_the_summary_waits_are_not_sent(self):
+        off = json.dumps({"observe_activity": True, "share_actions": False})
+        self.assertEqual(self.waiting_call_sends(lambda: self.config.write_text(off, encoding="utf-8")), [])
+
+    def test_records_kept_with_the_timeline_off_are_not_summarized(self):
+        self.segments(T0)
+        self.config.write_text(json.dumps({"observe_activity": True, "share_actions": False}), encoding="utf-8")
+        self.assertEqual(self.drained(), 0)
+        self.config.write_text(json.dumps({"observe_activity": True, "share_actions": True}), encoding="utf-8")
+        self.assertEqual(self.drained(), 1)  # control
         self.assertEqual(self.timeline.summarized(), {T0})
 
 

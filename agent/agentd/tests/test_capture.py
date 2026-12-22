@@ -2,6 +2,7 @@ import base64
 import http.client
 import json
 from pathlib import Path
+import random
 import sqlite3
 import sys
 import tempfile
@@ -33,6 +34,11 @@ LONG = "def main():\n" * 40
 
 def text(window, body, source="ax", **extra):
     return {**window, "text": body, "source": source, "secure_input": False, "request_id": None, **extra}
+
+
+def pages(window, parts, request_id=None, source="ax", snapshot="s1"):
+    return [text(window, part, source=source, request_id=request_id if i == 0 else None, snapshot_id=snapshot,
+                 snapshot_page=i, snapshot_pages=len(parts)) for i, part in enumerate(parts)]
 
 
 class CountingRules:
@@ -425,9 +431,6 @@ class CaptureTest(unittest.TestCase):
         self.assertIsNone(m.observation(body["request_id"])["text"])
 
     def test_paged_text_is_one_observation_of_the_whole_snapshot(self):
-        def pages(window, parts, request_id=None, source="ax"):
-            return [text(window, part, source=source, request_id=request_id if i == 0 else None, snapshot_id="s1",
-                         snapshot_page=i, snapshot_pages=len(parts)) for i, part in enumerate(parts)]
         m = self.manager(share_text=True)
         _, body = m.look(window_id=77)
         results = [m.text(page, one_shot=True) for page in pages(self.NOTES, ["a" * 300, "b" * 50], body["request_id"])]
@@ -448,6 +451,184 @@ class CaptureTest(unittest.TestCase):
             self.assertEqual(m.text(page), {"accepted": True})
         self.assertEqual(m.result(ocr["request_id"]), "ready")
         self.assertEqual(m.window_text()["text"], "c" * 150 + "d" * 100)
+
+    def test_pages_from_before_a_policy_change_or_a_refused_first_page_are_not_joined(self):
+        m = self.manager(share_text=True)
+        first, last = pages(CODE, ["A" * 300, "B" * 50])
+        self.assertEqual(m.text(first), {"accepted": True})
+        m.secure_input(True)  # a password field came and went between the pages
+        m.secure_input(False)
+        self.assertEqual(m.text(last), {"accepted": False, "reason": "stale_page"})
+        self.assertIsNone(m.window_text())
+        first, last = pages(CODE, ["S" * 300, "B" * 50], snapshot="s2")
+        m.secure_input(True)
+        self.assertEqual(m.text(first), {"accepted": False, "reason": "secure_input"})
+        m.secure_input(False)
+        self.assertEqual(m.text(last), {"accepted": False, "reason": "stale_page"})
+        self.assertIsNone(m.window_text())
+        for page in pages(CODE, ["C" * 300, "D" * 50], snapshot="s3"):  # control: the next whole snapshot is kept
+            self.assertEqual(m.text(page), {"accepted": True})
+        self.assertEqual(m.window_text()["text"], "C" * 300 + "D" * 50)
+
+    def test_text_answering_a_cancelled_look_window_is_not_kept_by_screen_awareness(self):
+        m = self.manager(share_text=True)
+        _, body = m.look(window_id=77)
+        self.assertTrue(m.cancel(body["request_id"], "turn_stopped"))
+        self.assertEqual(m.text(text(self.NOTES, LONG, request_id=body["request_id"])),
+                         {"accepted": False, "reason": "unknown_request"})
+        self.assertNotIn("text", m.windows.get(77, {}))
+        _, body = m.look(window_id=77)
+        first, last = pages(self.NOTES, ["a" * 300, "b" * 50], body["request_id"])
+        self.assertEqual(m.text(first), {"accepted": True})
+        m.cancel(body["request_id"], "turn_stopped")
+        self.assertEqual(m.text(last), {"accepted": False, "reason": "unknown_request"})
+        self.assertNotIn("text", m.windows.get(77, {}))
+        self.assertEqual(m.text(text(self.NOTES, LONG)), {"accepted": True})  # control: text nobody asked for
+        self.assertEqual(m.windows[77]["text"], LONG)
+
+    def test_a_new_document_shows_no_text_of_the_old_one_while_its_pages_arrive(self):
+        m = self.manager(share_text=True)
+        m.text(text(CODE, "OLD DOC TEXT " * 30))
+        self.focus = {**CODE, "title": "secret-plan.md"}
+        first, last = pages(self.focus, ["N" * 300, "M" * 50], snapshot="s9")
+        self.assertEqual(m.text(first), {"accepted": True})
+        self.assertIsNone(m.window_text())
+        self.assertEqual(m.text(last), {"accepted": True})
+        self.assertEqual(m.window_text(), {"app": "Code", "title": "secret-plan.md", "text": "N" * 300 + "M" * 50})
+
+    def test_hiding_one_document_drops_only_that_documents_requests(self):
+        m = self.manager(FakeVision(), share_text=True)
+        safari = {"window_id": 5, "app": "Safari", "bundle_id": "com.apple.Safari"}
+        asked = {}
+        for title in ("X-doc", "Y-doc"):
+            self.focus = {**safari, "title": title}
+            m.text(text(self.focus, LONG))
+            _, body = m.look(window_id=5)
+            m.text(text(self.focus, title * 60, request_id=body["request_id"]))
+            asked[title] = (body["request_id"], m.look()[1]["request_id"])
+        self.assertEqual(m.forget_hidden(lambda meta: meta.get("title") == "X-doc"), 2)
+        self.assertEqual([m.observation(r) for r in asked["X-doc"]], [None, None])
+        self.assertEqual(m.observation(asked["Y-doc"][0])["text"], "Y-doc" * 60)
+        self.assertEqual(m.result(asked["Y-doc"][1]), "pending")
+        logged = {l["request_id"] for l in self.log_lines()}
+        self.assertNotIn(asked["X-doc"][1], logged)
+        self.assertIn(asked["Y-doc"][1], logged)
+
+    def test_hiding_a_site_drops_a_request_whose_upload_named_it(self):
+        m = self.manager(FakeVision())
+        _, body = m.look()
+        m.image(body["request_id"], 2, b"png", url_host="docs.example.com")
+        settle(lambda: m.result(body["request_id"]) != "pending")
+        self.assertEqual(m.forget_hidden(lambda meta: meta.get("url_host") == "other.example.com"), 0)  # control
+        self.assertEqual(m.forget_hidden(lambda meta: meta.get("url_host") == "docs.example.com"), 1)
+        self.assertIsNone(m.observation(body["request_id"]))
+
+    def test_an_image_being_stored_when_the_span_is_deleted_is_not_stored(self):
+        m = self.manager(FakeVision())
+        stored = []
+
+        def on_image(window_id, request_id, image, meta, *, consent, budget, capture_valid):
+            if deleting:
+                m.forget_since(T0)  # DELETE /observation while the frame is on its way into the store
+            stored.append(capture_valid())
+            return "frame" if stored[-1] else None
+        m.on_image = on_image
+        for deleting in (False, True):
+            self.now += 60
+            _, body = m.look()
+            m.image(body["request_id"], 2, b"png")
+        self.assertEqual(stored, [True, False])
+
+    def test_a_description_of_an_image_uploaded_before_the_span_was_deleted_is_not_kept(self):
+        vision = GatedVision({b"png": "用户在看代码"})
+        m = self.manager(vision)
+        _, body = m.look()
+        self.now += 2
+        m.image(body["request_id"], 2, b"png")
+        self.assertEqual(m.forget_since(T0 + 1), 0)  # asked for before the cutoff: the request stays
+        vision.gates[b"png"].set()
+        settle(lambda: m.view() is not None, 0.3)
+        self.assertEqual((m.view(), m.observation(body["request_id"])["text"]), (None, None))
+        self.assertEqual(m.result(body["request_id"]), "cancelled")
+
+    def test_nothing_begun_before_a_cancel_delete_password_field_or_hidden_document_is_kept_after_it(self):
+        """Any interleaving of pages, cancels, deletions, password fields, hidden or switched documents and uploads: no
+        page of a snapshot begun before one of those is accepted after it, window_text() is a whole snapshot of the
+        document it names, and no upload under way across a deletion or a password field is stored."""
+        ops = ("page", "page", "page", "start", "cancel", "secure", "delete", "hide", "switch", "upload")
+        SEEDS, STEPS = range(25), 40
+        for seed in SEEDS:
+            rng, steps, self.now, self.feed = random.Random(seed), [], T0, Feed()
+            Path(self.tmp.name, "blacklist.json").unlink(missing_ok=True)
+            m = self.manager(FakeVision(), share_text=True)
+            safari, docs = {"window_id": 5, "app": "Safari", "bundle_id": "com.apple.Safari"}, iter(range(1000))
+            self.focus, snap, whole = {**safari, "title": f"doc{next(docs)}"}, None, {}  # whole: text -> its title
+
+            def revoke(kind):
+                if kind == "secure":
+                    m.secure_input(True)
+                    m.secure_input(False)
+                else:
+                    m.forget_since(T0)
+                whole.clear()
+                if snap:
+                    snap["revoked"] = True
+
+            def on_image(window_id, request_id, image, meta, *, consent, budget, capture_valid):
+                if revoking:
+                    revoke(revoking)
+                stored.append((revoking, capture_valid()))
+                return "frame" if capture_valid() else None
+            m.on_image = on_image
+
+            def start(count, request=None):
+                return {"id": f"s{self.now}", "title": self.focus["title"], "sent": 0, "revoked": False,
+                        "request": request, "parts": [f"<{self.now}:{i}>" + "x" * 120 for i in range(count)]}
+
+            def send(snap):
+                page = pages(self.focus, snap["parts"], snap["request"], snapshot=snap["id"])[snap["sent"]]
+                snap["sent"] += 1
+                accepted = m.text(page)["accepted"]
+                self.assertFalse(accepted and snap["revoked"], f"seed {seed}: {steps}")
+                if accepted and snap["sent"] == len(snap["parts"]):
+                    whole["".join(snap["parts"])] = snap["title"]
+            for _ in range(STEPS):
+                op = rng.choice(ops)
+                steps.append(op)
+                self.now += 1
+                if op == "start" or op == "page" and (snap is None or snap["sent"] == len(snap["parts"])):
+                    _, asked = m.look(window_id=5) if rng.random() < 0.5 else (None, {})
+                    snap = start(rng.randint(1, 3), asked.get("request_id"))
+                if op in ("start", "page"):
+                    if snap["sent"] < len(snap["parts"]):
+                        send(snap)
+                elif op == "cancel" and snap and snap["request"]:
+                    m.cancel(snap["request"], "turn_stopped")
+                    snap["revoked"] = True
+                elif op in ("secure", "delete"):
+                    if op == "secure" and rng.random() < 0.5:  # a snapshot begins while the password field is up
+                        m.secure_input(True)
+                        snap = start(2)
+                        snap["revoked"] = True
+                        send(snap)
+                    revoke(op)
+                elif op in ("hide", "switch"):
+                    if op == "hide":
+                        hides = lambda meta, title=self.focus["title"]: meta.get("title") == title  # noqa: E731
+                        Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json")).add(
+                            "title_patterns", f"^{self.focus['title']}$")
+                        m.forget_hidden(hides)
+                        if snap:
+                            snap["revoked"] = True
+                    self.focus, snap = {**safari, "title": f"doc{next(docs)}"}, None
+                elif op == "upload":
+                    _, body = m.look()
+                    revoking, stored = rng.choice((None, "secure", "delete")), []
+                    if "request_id" in body:
+                        m.image(body["request_id"], 5, b"png")
+                        self.assertEqual(stored, [(revoking, revoking is None)], f"seed {seed}: {steps}")
+                shown = m.window_text()
+                self.assertTrue(shown is None or whole.get(shown["text"]) == shown["title"], f"seed {seed}: {steps}")
 
     def test_readable_refuses_what_capture_refuses_for_privacy_whatever_the_screenshot_and_text_settings(self):
         m = self.manager()  # no screenshots, no window text

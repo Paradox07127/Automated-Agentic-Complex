@@ -235,7 +235,7 @@ def _runs_in(origin, bundle):
 
 
 def _project(cwd):
-    base = (cwd or "").rstrip("/").rsplit("/", 1)[-1]
+    base = re.split(r"[\\/]", (cwd or "").rstrip("/\\"))[-1]  # a Windows cwd comes with backslashes
     return None if not base or base in GENERIC_DIRS else base
 
 

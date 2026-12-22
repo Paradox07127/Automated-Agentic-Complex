@@ -6,6 +6,7 @@ import threading
 import time
 
 from observation.now import CLICKS, target_label
+from observation.privacy import saved_switch
 from observation.timeline import SEGMENT_S
 
 MIN_RECORDS = 3  # a segment with fewer records gets no summary
@@ -32,16 +33,20 @@ At most 1200 characters in all; fewer threads and points when the record holds l
 </output>"""
 
 
-def summarize(timeline, segment, run):
-    """run(instructions, evidence) -> the model's answer as <output> asks; the summary is stored and its text returned.
-    None, and no run, for a segment of fewer than MIN_RECORDS records; False when summaries were dropped meanwhile."""
+def summarize(timeline, segment, run, recording=lambda: True):
+    """run(instructions, evidence, current) -> the model's answer as <output> asks; the summary is stored and its text
+    returned. current() is False once recording() is or what evidence was read from changed: nothing of it may go to
+    the model or be stored any more. None, and no run, for a segment of fewer than MIN_RECORDS records; False when that
+    happened before the answer was stored."""
     revision = timeline.revision
     records = timeline.records(segment)
     if len(records) < MIN_RECORDS:
         return None
-    value = run(INSTRUCTIONS, {"record": digest(records), "previous": timeline.summaries_before(segment, PREVIOUS)})
+    current = lambda: recording() and timeline.revision == revision  # noqa: E731
+    value = run(INSTRUCTIONS, {"record": digest(records), "previous": timeline.summaries_before(segment, PREVIOUS)},
+                current)
     body = text(value, list(dict.fromkeys(r["app"] for r in records if r["app"])))
-    return body if timeline.add_summary(segment, body, revision) else False
+    return body if recording() and timeline.add_summary(segment, body, revision) else False
 
 
 def check(value):
@@ -70,7 +75,8 @@ class Summarizer:
         if time.monotonic() - self.checked < CHECK_EVERY or self.thread is not None and self.thread.is_alive():
             return
         self.checked = time.monotonic()
-        if s.timeline is None or s.character_agent is None or s.screen_paused() or s.resetting or s.closing:
+        if s.timeline is None or s.character_agent is None or s.screen_paused() or s.resetting or s.closing \
+                or not self.recording():
             return
         meter = s.usage
         if meter is not None and not meter.admit("observation_summary"):
@@ -83,14 +89,19 @@ class Summarizer:
             self.thread = threading.Thread(target=self._run, args=(due[0],), name="observation-summary", daemon=True)
             self.thread.start()
 
+    def recording(self):
+        """The action timeline is on; records it kept from before it was turned off stay, unread."""
+        config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
+        return config is None or saved_switch(config, "share_actions")
+
     def _run(self, segment):
         semantic = self.server.character_agent.semantic
 
-        def run(instructions, evidence):
+        def run(instructions, evidence, current):
             return semantic.run("observation_summary", instructions, evidence, validate_output=check,
-                                valid=lambda: not self.server.screen_paused())["value"]
+                                valid=lambda: current() and not self.server.screen_paused())["value"]
         try:
-            if summarize(self.server.timeline, segment, run) is None:  # False: made again from what is left
+            if summarize(self.server.timeline, segment, run, self.recording) is None:  # False: made again from what is left
                 self.failures[segment] = FAILURES
         except ValueError as exc:  # semantic.run's failure codes
             # a busy model, a cap or a cancel by hiding or a pause waits for a later turn
