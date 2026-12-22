@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """External video motion-capture HTTP service for Agentic Complex.
 
-Endpoints (all require Authorization: Bearer <token> when started with --token-file; without it none is checked):
+Endpoints (all require Authorization: Bearer <token> when started with --token-file; without it none is checked; a request with
+Origin, or one naming a Host other than loopback to a service listening on loopback, gets 403):
 - GET /v1/health
 - POST /v1/analyze (raw video bytes + query params engine, hands, face, max_seconds, ext)
 - GET /v1/stream (WebSocket, query param engine): live frames, one at a time. The client sends a frame as a binary message,
@@ -10,12 +11,15 @@ Endpoints (all require Authorization: Bearer <token> when started with --token-f
   closes the stream. Closing it drops the stream's tracking state.
 """
 import argparse
+import contextlib
 import hmac
+import ipaddress
 import json
 import math
 import os
 import queue
 import secrets
+import signal
 import socket
 import struct
 import sys
@@ -47,6 +51,24 @@ FRAME_TIMEOUT_S = 8.0
 ANALYZE_TIMEOUT_S = 110.0
 ENGINES = ('auto', 'instant', 'gemx_fah', 'mock')
 ALLOWED_EXTS = {'.mp4', '.mov', '.webm', '.mkv', '.avi'}
+MAX_PIXELS = 3840 * 2160
+UPLOAD_PREFIX = 'mocap-upload-'
+_uploads = set()  # names of the upload copies in the temporary directory, until analyzed
+
+
+def _drop_uploads(paths):
+    for path in paths:
+        with contextlib.suppress(OSError):  # Windows refuses to delete a file the backend still has open
+            Path(path).unlink(missing_ok=True)
+
+
+def _loopback(host):
+    if host.lower() == 'localhost':
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 class BadRequest(ValueError):
@@ -173,8 +195,9 @@ class BackendRouter:
 
 
 class Job:
-    def __init__(self, fn):
+    def __init__(self, fn, reserved):
         self.fn = fn
+        self.reserved = reserved
         self.done = threading.Event()
         self.result = None
         self.error = None
@@ -206,8 +229,9 @@ class Worker:
         with self.lock:
             self.inflight -= 1
 
-    def submit(self, fn):
-        job = Job(fn)
+    def submit(self, fn, reserved=True):
+        """reserved=False for a job that holds no slot, which reserve() then did not count."""
+        job = Job(fn, reserved)
         self.jobs.put(job)
         return job
 
@@ -223,7 +247,8 @@ class Worker:
                     traceback.print_exc()
             finally:
                 job.fn = None
-                self.release()
+                if job.reserved:
+                    self.release()
                 job.done.set()
                 del job
 
@@ -247,10 +272,13 @@ def _websocket(handler):
     sock.settimeout(None)
     sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, True)
     protocol = ServerProtocol(max_size=MAX_FRAME)
-    ws = ServerConnection(sock, protocol, close_timeout=2)
     head = f'{handler.requestline}\r\n' + ''.join(f'{k}: {v}\r\n' for k, v in handler.headers.items()) + '\r\n'
+    protocol.receive_data(head.encode('latin-1'))
+    if protocol.handshake_exc is not None:  # else handshake() would wait for a request that never comes
+        handler._json(400, {'error': 'invalid_handshake'})
+        raise protocol.handshake_exc
+    ws = ServerConnection(sock, protocol, close_timeout=2)
     with ws.protocol_mutex:
-        protocol.receive_data(head.encode('latin-1'))
         for event in protocol.events_received():
             ws.process_event(event)
     ws.handshake()
@@ -266,6 +294,8 @@ def _decode(backend, jpeg):
     img = cv2.imdecode(np.frombuffer(jpeg, dtype=np.uint8), cv2.IMREAD_COLOR)
     if img is None:
         raise ValueError('invalid_image')
+    if img.shape[0] * img.shape[1] > MAX_PIXELS:
+        raise ValueError('image_too_large')
     return img
 
 
@@ -276,8 +306,12 @@ def _answer_frames(ws, worker, backend, stream):
         try:
             if isinstance(message, str):
                 options = json.loads(message)
-                hands, face = bool(options['hands']), bool(options['face'])
+                hands, face = options['hands'], options['face']
+                if not (isinstance(hands, bool) and isinstance(face, bool)):
+                    raise ValueError('hands and face take booleans')
                 continue
+            if len(message) <= HEAD.size:
+                raise ValueError('no image')
             dt, *region = HEAD.unpack_from(message)
             left, top, right, bottom = region
             if not (math.isfinite(dt) and 0 <= left < right <= 1 and 0 <= top < bottom <= 1):
@@ -317,10 +351,22 @@ def make_handler(worker, token):
             self._send(status, json.dumps(obj).encode('utf-8'))
 
         def _authorized(self):
+            if not self._from_program():
+                return False
             auth = self.headers.get('Authorization', '').encode('utf-8')
             if expected is None or hmac.compare_digest(auth, expected):
                 return True
             self._json(401, {'error': 'unauthorized'})
+            return False
+
+        def _from_program(self):
+            """False, answered 403, for a request a web page made: browsers send Origin, and a page that rebound its own
+            name to this address sends that name as Host. A service listening beyond loopback is reached by other names."""
+            host = self.headers.get('Host', '')
+            name = host[1:].partition(']')[0] if host.startswith('[') else host.partition(':')[0]
+            if self.headers.get('Origin') is None and (_loopback(name) or not _loopback(self.server.server_address[0])):
+                return True
+            self._json(403, {'error': 'forbidden'})
             return False
 
         def do_GET(self):
@@ -366,9 +412,8 @@ def make_handler(worker, token):
                     _answer_frames(ws, worker, backend, stream)
             except (InvalidHandshake, ConnectionClosed):
                 pass  # not a WebSocket request, which has its answer, or the client is gone
-            finally:
-                if worker.reserve():  # the backends' stream dicts are only touched on the worker
-                    worker.submit(lambda: backend.reset_stream(stream_id=stream))
+            finally:  # the backends' stream dicts are only touched on the worker
+                worker.submit(lambda: backend.reset_stream(stream_id=stream), reserved=False)
 
         def do_POST(self):
             if not self._authorized():
@@ -395,7 +440,8 @@ def make_handler(worker, token):
 
             def run():
                 # Closed before the backend opens it by name: Windows refuses a second open of an open temporary file.
-                tmp = tempfile.NamedTemporaryFile(suffix=ext, delete=False)
+                tmp = tempfile.NamedTemporaryFile(prefix=UPLOAD_PREFIX, suffix=ext, delete=False)
+                _uploads.add(tmp.name)
                 try:
                     with tmp:
                         tmp.write(raw)
@@ -408,6 +454,7 @@ def make_handler(worker, token):
                     )
                 finally:
                     Path(tmp.name).unlink(missing_ok=True)
+                    _uploads.discard(tmp.name)
 
             status, res = run_job(worker, run, ANALYZE_TIMEOUT_S)
             if status != 200:
@@ -428,9 +475,24 @@ def make_handler(worker, token):
     return Handler
 
 
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # Windows lets another process bind a port taken with SO_REUSEADDR and take its connections; exclusive use refuses it.
+        exclusive = getattr(socket, 'SO_EXCLUSIVEADDRUSE', None)
+        if exclusive is not None:
+            self.allow_reuse_address = False
+            self.socket.setsockopt(socket.SOL_SOCKET, exclusive, 1)
+        super().server_bind()
+
+
+def _stop(signum, frame):
+    raise KeyboardInterrupt
+
+
 def exit_with(parent):
     while os.getppid() == parent:
         time.sleep(1)
+    _drop_uploads(list(_uploads))
     os._exit(0)
 
 
@@ -469,15 +531,20 @@ def main(argv=None):
         face_task=args.face_task,
         device=args.device,
     )
+    # Left by a run that was killed or lost power mid-analysis.
+    _drop_uploads(Path(tempfile.gettempdir()).glob(f'{UPLOAD_PREFIX}*'))
     worker = Worker(router)
-    srv = ThreadingHTTPServer((args.host, args.port), make_handler(worker, token))
+    srv = Server((args.host, args.port), make_handler(worker, token))
     print(f'mocap service listening on http://{args.host}:{srv.server_address[1]} backend={router.default_backend}', flush=True)
+    previous = signal.signal(signal.SIGTERM, _stop)  # a stop request, so the finally below removes the uploads
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         srv.server_close()
+        _drop_uploads(list(_uploads))
+        signal.signal(signal.SIGTERM, previous)
     return 0
 
 

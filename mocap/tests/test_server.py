@@ -5,6 +5,8 @@ import math
 import os
 from pathlib import Path
 import shutil
+import signal
+import socket
 import struct
 import sys
 import tempfile
@@ -27,6 +29,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from mocap import server  # noqa: E402
+from mocap.backend_mock import MockMocapBackend  # noqa: E402
 from mocap.face_mapper import HeadRoiFaceTracker  # noqa: E402
 from mocap.server import BackendRouter, Worker, make_handler  # noqa: E402
 
@@ -73,14 +76,14 @@ class MocapServerTests(unittest.TestCase):
     def _serve_main(self, *argv):
         handlers = []
 
-        class Started(ThreadingHTTPServer):
+        class Started(server.Server):
             def __init__(srv, address, handler):
                 handlers.append(handler)
                 super().__init__(('127.0.0.1', 0), handler)
 
             def serve_forever(srv, poll_interval=0.5):
                 raise KeyboardInterrupt
-        with mock.patch.object(server, 'ThreadingHTTPServer', Started), mock.patch('builtins.print'):
+        with mock.patch.object(server, 'Server', Started), mock.patch('builtins.print'):
             self.assertEqual(server.main(['--backend', 'mock', '--port', '0', *argv]), 0)
         srv = ThreadingHTTPServer(('127.0.0.1', 0), handlers[0])
         threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True).start()
@@ -139,13 +142,107 @@ class MocapServerTests(unittest.TestCase):
             self.assertEqual(code, 500, raw)
             self.assertEqual(os.listdir(tmp), [])
 
-    def _stream(self, query='', token=None):
-        return connect(f'ws://127.0.0.1:{self.port}/v1/stream{query}', compression=None, proxy=None, close_timeout=2,
-                       additional_headers={'Authorization': f'Bearer {self.token if token is None else token}'})
+    def test_a_start_removes_the_uploads_an_earlier_run_left_and_no_other_file(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, 'tempdir', tmp):
+            for name in (f'{server.UPLOAD_PREFIX}abc.mp4', 'abc.mp4', 'upload.mov'):
+                Path(tmp, name).write_bytes(b'video')
+            self._serve_main()
+            self.assertEqual(sorted(os.listdir(tmp)), ['abc.mp4', 'upload.mov'])
 
-    def _refused(self, query='', token=None):
+    def test_a_stop_signal_removes_the_upload_being_analyzed(self):
+        servers, seen, done = [], [], threading.Event()
+        self.addCleanup(done.set)
+
+        class Started(server.Server):
+            def __init__(srv, address, handler):
+                super().__init__(('127.0.0.1', 0), handler)
+                servers.append(srv)
+
+        def analyze(backend, video_path, **kwargs):
+            seen.append(Path(video_path))
+            signal.raise_signal(signal.SIGTERM)
+            done.wait(10)
+            raise ValueError('stopped')
+
+        def post():
+            while not servers:
+                time.sleep(0.01)
+            self.port = servers[0].server_address[1]
+            self._req('POST', '/v1/analyze?ext=.mp4', body=b'fake-mp4-payload', token='')
+        client, gave_up = threading.Thread(target=post, daemon=True), []
+
+        def stop():  # a service that ignores the signal, so the test fails instead of hanging
+            gave_up.append(True)
+            servers[0].shutdown()
+        give_up = threading.Timer(5, stop)
+        previous = signal.signal(signal.SIGTERM, lambda signum, frame: None)
+        self.addCleanup(signal.signal, signal.SIGTERM, previous)
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(tempfile, 'tempdir', tmp), \
+                mock.patch.object(server, 'Server', Started), mock.patch.object(MockMocapBackend, 'analyze', analyze), \
+                mock.patch('builtins.print'):
+            client.start()
+            give_up.start()
+            self.assertEqual(server.main(['--backend', 'mock', '--port', '0']), 0)
+            give_up.cancel()
+            self.assertEqual(gave_up, [])
+            self.assertEqual(len(seen), 1)
+            self.assertTrue(seen[0].name.startswith(server.UPLOAD_PREFIX))
+            self.assertEqual(os.listdir(tmp), [])
+            done.set()
+            client.join(10)
+
+    def test_a_request_from_a_web_page_is_refused(self):
+        page = {'Origin': 'https://example.com'}
+        self.assertEqual(self._req('GET', '/v1/health', headers=page)[0], 403)
+        self.assertEqual(self._req('POST', '/v1/analyze', body=b'video', headers=page)[0], 403)
+        self.assertEqual(self._refused(origin='https://example.com'), 403)
+        self.assertEqual(self._req('GET', '/v1/health', headers={'Origin': 'null'})[0], 403)
+        for host in ('example.com', f'rebound.example:{self.port}', '192.168.1.2'):
+            with self.subTest(host=host):
+                self.assertEqual(self._req('GET', '/v1/health', headers={'Host': host})[0], 403)
+                self.assertEqual(self._req('POST', '/v1/analyze', body=b'video', headers={'Host': host})[0], 403)
+        for host in (f'127.0.0.1:{self.port}', f'localhost:{self.port}', f'[::1]:{self.port}', '127.0.0.1'):
+            with self.subTest(host=host):
+                self.assertEqual(self._req('GET', '/v1/health', headers={'Host': host})[0], 200)
+        self.assertEqual(self._req('POST', '/v1/analyze', body=b'video')[0], 200)
+        with self._stream() as ws:
+            ws.send(FRAME)
+            self.assertTrue(json.loads(ws.recv(timeout=5))['ok'])
+
+    def test_closing_a_stream_drops_its_state_while_both_slots_are_taken(self):
+        backend = self.router.backends['mock']
+        with self._stream() as ws:
+            ws.send(FRAME)
+            self.assertTrue(json.loads(ws.recv(timeout=5))['ok'])
+            self.assertEqual(len(backend._streams), 1)
+            self._idle()
+            self.assertTrue(self.worker.reserve() and self.worker.reserve())
+        for _ in range(250):
+            if not backend._streams:
+                break
+            time.sleep(0.02)
+        self.assertEqual(backend._streams, {})
+        self.assertEqual(self.worker.inflight, 2)
+        self.worker.release()
+        self.worker.release()
+
+    def test_a_handshake_the_websocket_library_cannot_read_is_answered_at_once(self):
+        upgrade = (f'Host: 127.0.0.1:{self.port}\r\nAuthorization: Bearer {self.token}\r\nUpgrade: websocket\r\n'
+                   'Connection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n')
+        for request in (f'GET /v1/stream HTTP/1.0\r\n{upgrade}\r\n', f'GET /v1/stream HTTP/1.1\r\n{upgrade}Content-Length: 0\r\n\r\n'):
+            with self.subTest(request=request.split('\r\n')[0]), socket.create_connection(('127.0.0.1', self.port)) as sock:
+                sock.settimeout(2)
+                sock.sendall(request.encode('latin-1'))
+                self.assertEqual(sock.recv(4096).split(b'\r\n')[0].split(b' ')[1], b'400')
+        self._idle()
+
+    def _stream(self, query='', token=None, **kwargs):
+        return connect(f'ws://127.0.0.1:{self.port}/v1/stream{query}', compression=None, proxy=None, close_timeout=2,
+                       additional_headers={'Authorization': f'Bearer {self.token if token is None else token}'}, **kwargs)
+
+    def _refused(self, query='', token=None, **kwargs):
         with self.assertRaises(InvalidStatus) as refused:
-            self._stream(query, token)
+            self._stream(query, token, **kwargs)
         return refused.exception.response.status_code
 
     def _idle(self):
@@ -162,7 +259,8 @@ class MocapServerTests(unittest.TestCase):
         self.assertEqual(code, 426, raw)
 
     def test_a_malformed_message_closes_the_stream(self):
-        for message in (b'short', struct.pack('<5d', math.nan, 0, 0, 1, 1) + FRAME[40:], struct.pack('<5d', 0.03, 0.5, 0, 0.5, 1) + FRAME[40:], '{"hands": true}', 'not json'):
+        for message in (b'short', struct.pack('<5d', math.nan, 0, 0, 1, 1) + FRAME[40:], struct.pack('<5d', 0.03, 0.5, 0, 0.5, 1) + FRAME[40:], '{"hands": true}', 'not json',
+                        '{"hands": "false", "face": "false"}', '{"hands": 0, "face": false}', FRAME[:40]):
             with self.subTest(message=message), self._stream() as ws:
                 ws.send(message)
                 with self.assertRaises(ConnectionClosed) as closed:
@@ -253,6 +351,41 @@ class MocapServerTests(unittest.TestCase):
                 break
             time.sleep(0.02)
         self.assertIsNone(kept())
+
+
+class ListenTests(unittest.TestCase):
+    def test_where_the_system_has_exclusive_port_use_the_service_takes_it_instead_of_sharing_the_port(self):
+        sock = mock.Mock()
+        sock.getsockname.return_value = ('127.0.0.1', 48840)
+        with mock.patch.object(socket, 'SO_EXCLUSIVEADDRUSE', -5, create=True):
+            srv = server.Server(('127.0.0.1', 0), make_handler(None, None), bind_and_activate=False)
+            srv.socket.close()
+            srv.socket = sock
+            srv.server_bind()
+        options = [c.args for c in sock.setsockopt.call_args_list]
+        self.assertIn((socket.SOL_SOCKET, -5, 1), options)
+        self.assertNotIn(socket.SO_REUSEADDR, [o[1] for o in options])
+
+    def test_elsewhere_the_port_is_bound_as_before(self):
+        if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+            self.skipTest('the system has exclusive port use')
+        with server.Server(('127.0.0.1', 0), make_handler(None, None)) as srv:
+            self.assertTrue(srv.socket.getsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR))
+
+
+class FrameDecodeTests(unittest.TestCase):
+    @staticmethod
+    def _decode(height, width):
+        cv2 = types.SimpleNamespace(IMREAD_COLOR=1, imdecode=lambda buf, flags: np.broadcast_to(np.uint8(0), (height, width, 3)))
+        with mock.patch.dict(sys.modules, {'cv2': cv2}):
+            return server._decode(types.SimpleNamespace(name='instant'), b'\xff\xd8fake-jpeg')
+
+    def test_a_frame_over_the_pixel_cap_is_refused_and_one_at_it_passes(self):
+        self.assertEqual(self._decode(2160, 3840).shape, (2160, 3840, 3))
+        self.assertEqual(self._decode(3840, 2160).shape, (3840, 2160, 3))
+        for height, width in ((2161, 3840), (8192, 8192)):
+            with self.subTest(size=(height, width)), self.assertRaisesRegex(ValueError, '^image_too_large$'):
+                self._decode(height, width)
 
 
 class DecodeVideoTests(unittest.TestCase):
