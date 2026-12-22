@@ -15,7 +15,7 @@ from sessions.own import SessionRun  # noqa: E402
 from sessions.own import MODES, ClaudeProcess, CodexProcess, OwnSession, SessionManager  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
-from support import exists, kill  # noqa: E402
+from support import exists, kill, program  # noqa: E402
 from tool_gateway.computer_use import SERVER_NAME  # noqa: E402
 
 HOOK = "hook-token"
@@ -173,6 +173,76 @@ class ProcessGroupTest(OwnSessionTestCase):
         self.assertEqual(session.state, "error")
         [proc] = procs
         self.assertIsNotNone(proc.poll())
+
+
+# The CLI stand-in fails with a reason on stderr after one line of output.
+SAYS_AND_FAILS = r'''
+import json, sys
+sys.stdin.readline()
+sys.stderr.write("disk quota exceeded\n")
+sys.stderr.flush()
+print(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "hi"}]}}), flush=True)
+sys.exit(1)
+'''
+
+
+class UnwritableTranscriptTest(OwnSessionTestCase):
+    def unwritable(self, manager, roles):
+        original = manager.add_line
+
+        def add_line(session, role, text):
+            if role in roles:
+                raise sqlite3.OperationalError("disk I/O error")
+            original(session, role, text)
+        manager.add_line = add_line
+
+    def assert_released(self, manager, session):
+        self.assertFalse(session.busy)
+        self.assertEqual(session.state, "error")
+        self.assertEqual(self.announced[-1]["kind"], "session_failed")
+        self.assertEqual(manager.manage(session.session_id, {"expected_version": session.revision}, delete=True),
+                         (200, {"deleted": True}))
+
+    def test_a_cli_exit_frees_the_session_when_its_lines_cannot_be_stored(self):
+        cli = program(self.folder, "claude", Path(self.folder) / "says_and_fails.py")
+        (Path(self.folder) / "says_and_fails.py").write_text(SAYS_AND_FAILS, encoding="utf-8")
+        manager = self.manager(lambda *_, **__: [cli])
+        self.unwritable(manager, {"agent", "error"})
+        with self.assertLogs("sessions.own", "ERROR") as logs:
+            session = manager.create("claude", self.folder, "x")
+            self.wait(lambda: not session.busy)
+        self.assertIn("disk I/O error", "\n".join(logs.output))
+        self.assertIsNotNone(session.backend.proc.poll())
+        self.assert_released(manager, session)
+        del manager.add_line  # the disk has room again
+        again = manager.create("claude", self.folder, "y")
+        self.wait(lambda: not again.busy)
+        self.assertIn("hi", [line["text"] for line in again.lines])
+
+    def test_a_failed_start_frees_the_session_when_its_lines_cannot_be_stored(self):
+        manager = self.manager(script_argv("import sys; sys.stdin.read()"))
+        self.unwritable(manager, {"user", "error"})
+        session = OwnSession("claude", self.folder, "x")
+        manager.sessions[session.session_id] = session
+        with self.assertLogs("sessions.own", "ERROR"):
+            self.assertEqual(manager.message(session.session_id, "x"), "failed")
+        self.assertIsNone(session.backend)
+        self.assert_released(manager, session)
+
+    def test_a_rejected_codex_turn_frees_the_session_when_its_lines_cannot_be_stored(self):
+        manager = self.manager()
+        self.unwritable(manager, {"error"})
+        session = OwnSession("codex", self.folder, "x")
+        manager.sessions[session.session_id] = session
+        session.busy, session.run = True, SessionRun()
+        backend = CodexProcess.__new__(CodexProcess)
+        backend.manager, backend.session = manager, session
+        backend.call = unittest.mock.Mock(side_effect=RuntimeError("rejected"))
+        backend.stop = unittest.mock.Mock()
+        session.backend = backend
+        with self.assertLogs("sessions.own", "ERROR"):
+            backend._start_turn("x", session.run)
+        self.assert_released(manager, session)
 
 
 class AdmissionTest(OwnSessionTestCase):

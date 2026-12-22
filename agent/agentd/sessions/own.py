@@ -384,7 +384,7 @@ class CodexProcess(_Process):
         except SessionCancelled:
             self.manager.turn_ended(self.session, "interrupted", None, backend=self, run=run)
         except Exception as e:  # rejected or unanswered: no turn/completed will free the session
-            self.manager.add_line(self.session, "error", self.manager.text("turn_failed", error=type(e).__name__))
+            self.manager.error_line(self.session, self.manager.text("turn_failed", error=type(e).__name__))
             self.manager.turn_ended(self.session, "failed", None, backend=self, run=run)
 
     def interrupt(self):
@@ -753,7 +753,7 @@ class SessionManager:
                     self.turn_ended(session, "interrupted", None, run=run)
                     return "interrupted"
                 session.backend = None
-                self.add_line(session, "error", self.text("start_failed", target=session.target, error=type(e).__name__))
+                self.error_line(session, self.text("start_failed", target=session.target, error=type(e).__name__))
                 self.turn_ended(session, "failed", tail or None, run=run)
                 return "failed"
         finally:
@@ -840,6 +840,13 @@ class SessionManager:
                 self.on_change({"session_id": session.session_id, "kind": "line", "seq": line["seq"]})
             except Exception:  # the line is stored; a failed notice must not end the reader thread
                 log.exception("own session %s line notice failed", session.session_id)
+
+    def error_line(self, session, text):
+        """add_line for a failure whose turn must still end when the transcript cannot be written."""
+        try:
+            self.add_line(session, "error", text)
+        except sqlite3.Error:
+            log.exception("own session %s: error line not stored", session.session_id)
 
     def lines(self, session_id, after):
         """(lines after seq, next cursor), or None for an unknown id."""
@@ -948,7 +955,7 @@ class SessionManager:
             self.cancel_cards(session)  # they can no longer be answered
             if session.busy and tail:
                 log.warning("own session %s exited (code=%s): %s", session.session_id, rc, tail)
-                self.add_line(session, "error", tail)
+                self.error_line(session, tail)
         self.turn_ended(session, "failed", tail or None, backend=backend)
 
     def cancel_cards(self, session):
