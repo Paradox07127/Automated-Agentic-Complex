@@ -596,6 +596,13 @@ class IntegrationTests(IntegrationFixture):
         for turn in history_rows(self.server.history):
             self.assertNotIn('报告用途？', turn['user_text'])
 
+    def test_with_personal_agent_off_a_typed_turn_is_not_offered_ask_user(self):
+        # Without personal_agent nobody sees the question card and its answer cannot resume the run.
+        for on in (True, False):
+            with self.subTest(personal_agent=on), patch.dict(plugins.resolved, {'personal_agent': on}):
+                self.line('整理费用，缺什么就问我')
+                self.assertEqual('ask_user' in {d['name'] for d in self.definitions[-1]}, on)
+
     def busy_foreground(self):
         """A foreground run held at its gate; an input ending in SIDE waits at the other gate."""
         self.gates, self.started = {'TASK': threading.Event(), 'SIDE': threading.Event()}, []

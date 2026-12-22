@@ -2124,8 +2124,9 @@ class CharacterAgentController:
             live_offer = server.live.review_offer(egress.user_text(text))
         orchestration = OrchestrationTurn(self, egress.user_text(text), snapshot, server.character, scope_id, line_id,
             utterance=text, live_offer=live_offer) if main_session and trace.get('remember', True) else None
+        # Only personal_agent shows a question card and resumes the run with its answer.
         question = QuestionTurn(self.interactions, snapshot['interactive_tools'], line_id, server.character,
-            egress.user_text(text), scope_id) if main_session and trace.get("remember", True) else None
+            egress.user_text(text), scope_id) if main_session and trace.get("remember", True) and plugins.on("personal_agent") else None
         # Product guide tools are offered whenever light_ai or harness_bridge runs, even with personal_agent OFF.
         product_guide = ProductGuideTurn(self, line_id, server.character, scope_id) if not trace.get("plugin") else None
         mode = turn_mode(trace, source, main_session, native)
