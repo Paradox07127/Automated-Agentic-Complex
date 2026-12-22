@@ -154,7 +154,7 @@ class MotionCase(unittest.TestCase):
         self.server.motion = Performer(self.settings, self.server.registry.publish_event,
                                        package or (lambda: fixture_package(self.state / "pkg")), self.state / "cache",
                                        offer=self.server.spatial.offer, trace=self.trace, client=self.client, retarget=FakeRetarget, clock=self.clock,
-                                       service_url=service_url, ensurer=ensurer)
+                                       service_url=service_url, ensurer=ensurer, generation=lambda: self.server.turn_generation)
         return self.server.motion
 
     def trace(self, kind, trace_id, **fields):
@@ -242,6 +242,41 @@ class PerformerTest(MotionCase):
         self.assertEqual(self.behaviors(), [])
         self.assertEqual(self.traced[0][:2], ("motion.fallback", "trace-1"))
         self.assertEqual(self.traced[0][2]["reason"], "stale")
+
+    def test_a_motion_whose_turn_moved_before_it_was_made_is_never_generated(self):
+        for moved in (True, False):
+            with self.subTest(moved=moved):
+                self.traced.clear()
+                self.server.turn_generation = 5 if moved else 4
+                performer = self.performer()
+                performer.start([(f"waves her hand {moved}", 3.0)], 4, "trace-1")
+                self.assertTrue(wait_for(lambda: self.traced and not performer.generating()))
+                self.assertEqual((len(self.client.calls), self.traced[0][0], self.traced[0][2].get("reason")),
+                                 (0, "motion.fallback", "stale") if moved else (1, "motion.published", None))
+
+    def test_a_travelling_motion_asks_again_whether_its_path_fits_where_she_stands_when_it_goes_out(self):
+        """Spatial calls a deferred perform's fits() once it may go out: a walk meanwhile may have moved her."""
+        middle, edge, path = {**MadeTest.STAGE, "x": 0.0}, {**MadeTest.STAGE, "x": -1.6}, [[0.0, 0.0], [1.0, 0.0]]
+        self.assertEqual((stages.fits(middle, path), stages.fits(edge, path)), (True, False))
+        where, offered = [middle], []
+
+        class Travelling(FakeRetarget):
+            def clip(self, *args, **kwargs):
+                self.path = path
+                return super().clip(*args, **kwargs)
+        performer = self.performer()
+        performer._retarget, performer.stage = Travelling, lambda: where[0]
+        offer = performer.offer
+        performer.offer = lambda spec: offered.append(spec) or offer(spec)
+        for made in ("generated", "library"):
+            with self.subTest(made=made):
+                where[0] = middle
+                performer.start([("walks to her right", 3.0)], 4, f"trace-{made}")
+                self.assertTrue(wait_for(lambda: len(self.traced) == len(offered) and not performer.generating()))
+                self.assertEqual(self.traced[-1][2].get("cached", False), made == "library")
+                self.assertTrue(offered[-1]["fits"]())
+                where[0] = edge
+                self.assertFalse(offered[-1]["fits"]())
 
     def test_a_reset_while_a_motion_generates_publishes_it_not_and_drops_the_one_waiting(self):
         gate = threading.Event()

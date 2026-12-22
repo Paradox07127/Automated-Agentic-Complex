@@ -135,6 +135,27 @@ class StackViewTest(unittest.TestCase):
         self.view.announce(announce(102, kind="brief", state="terminal"))
         self.assertNotIn("announce-101", self.cards())  # control: a terminal still takes back the one shown
 
+    def test_what_is_remembered_of_cards_gone_from_every_source_is_let_go(self):
+        self.settings["system"] = True
+        self.view.view(watched=True)
+        for i in range(50):
+            self.sources.rows["tasks"] = [produced(f"delivery-{i}")]
+            self.sources.rows["commitments"] = [{"id": f"c{i}", "revision": 1, "text": "交周报", "due_at": 990.0,
+                                                 "state": "triggered", "handled_at": None}]
+            self.view.refresh()
+            self.view.presented(f"d-delivery-{i}", True)
+            self.view.presented(f"rem-c{i}", True)
+            self.view.announce(announce(2 * i + 1, level="P1"))
+            self.view.presented(f"announce-{2 * i + 1}", False)
+            self.view.collapse(f"announce-{2 * i + 1}")
+            self.view.announce(announce(2 * i + 2, level="P1"))
+            self.view.presented(f"announce-{2 * i + 2}", True)
+        self.view.refresh()
+        self.assertEqual({name: len(getattr(self.view, name)) for name in ("_retired", "_away", "_unposted", "_presented")},
+                         {"_retired": 1, "_away": 2, "_unposted": 0, "_presented": 2})
+        self.assertNotIn("d-delivery-49", self.cards())  # control: what a source still lists stays away
+        self.assertNotIn("rem-c49", self.cards())
+
     def test_while_hidden_only_what_may_go_to_a_system_notification_gets_a_card_and_a_quiet_reminder_never_sounds(self):
         self.settings.update(hidden=True, system=True)
         self.settings["modes"]["reminder"] = "sound"

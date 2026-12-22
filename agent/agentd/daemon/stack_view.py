@@ -227,6 +227,7 @@ class StackView:
                     continue
                 sync(rows or [], now)
             self._sweep(now)
+            self._let_go("announce-", self._entries)
             self._changed()
 
     def _sync_approvals(self, rows, now):
@@ -246,6 +247,10 @@ class StackView:
     def _sync_deliveries(self, rows, now, feed=None):
         # A hidden one goes as a revoked one does, whether or not its redaction event came: not to history.
         self._forget({row["delivery"]["delivery_id"] for row in rows if row.get("delivery") and _is_hidden(row)} & self._held(), feed)
+        listed = {row["delivery"]["delivery_id"] for row in rows if row.get("delivery")}
+        self._retired &= listed
+        self._presented = {mark for mark in self._presented if mark.rpartition("#")[0] in listed}
+        self._let_go("d-", {f"d-{d}" for d in listed})
         fresh = []
         for row in rows:
             d = row.get("delivery")
@@ -277,6 +282,7 @@ class StackView:
               "commitment_revisions": {c["id"]: c["revision"]}}, ms(c.get("due_at")), c["text"])
             for c in rows if c["state"] == "triggered" and not covered(c) and self._away.get(f"rem-{c['id']}") != c["revision"]],
             now)
+        self._let_go("rem-", {f"rem-{c['id']}" for c in rows})
         # Each due card whose commitments are all handled or gone leaves for history; one naming none stays.
         open_ = {c["id"] for c in rows if c.get("handled_at") is None}
         for ident, e in list(self._entries.items()):
@@ -300,6 +306,12 @@ class StackView:
         for ident, e in list(self._entries.items()):
             if ident not in ids and e["part"] == part and e["live"]:
                 self._vanish(ident, now)
+
+    def _let_go(self, prefix, kept):
+        """Forgets the notification marks of prefix's cards whose ids kept lacks: no source lists them any more."""
+        for marks in (self._away, self._unposted):
+            for ident in [i for i in marks if i.startswith(prefix) and i not in kept]:
+                del marks[ident]
 
     @staticmethod
     def _entry(record, card, at, title, part, key, until=None):

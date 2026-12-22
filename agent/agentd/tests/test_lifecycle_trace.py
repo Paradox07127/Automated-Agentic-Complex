@@ -53,6 +53,16 @@ class TraceClearTest(unittest.TestCase):
                 self.assertTrue(all(e["causation_id"] is None or e["causation_id"] in ids for e in events))
                 self.server.trace.clear()
 
+    def test_a_cleared_history_leaves_no_trace_words_in_the_diag_replay_and_keeps_its_streams_open(self):
+        self.server._trace("motion.fallback", new_trace_id(), attrs={"reason": "timeout"},
+                           texts={"prompt": "waves at the lighthouse"})
+        self.server.diag.publish("state", {"gate": "open"})
+        self.assertIn("waves at", str(self.server.diag.since(0)))
+        epoch = self.server.diag.stream_state()["stream_epoch"]
+        self.server.clear_history()
+        self.assertEqual([item["event"] for item in self.server.diag.since(0)], ["state"])
+        self.assertEqual(self.server.diag.stream_state()["stream_epoch"], epoch)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -99,14 +99,15 @@ class Performer:
     def __init__(self, settings, publish, package, cache_dir, *, offer,
                  trace=lambda kind, trace_id, **fields: None, client: HttpMotionProvider | None = None, store=None, retarget=live_retarget,
                  clock=time.monotonic, perform_budget=PERFORM_BUDGET, request_budget=REQUEST_BUDGET,
-                 service_url=None, ensurer=None, stage=lambda: None):
+                 service_url=None, ensurer=None, stage=lambda: None, generation=None):
         """settings: MotionSettings; publish(event, data): the /events publish, for `motion` answers; offer(spec) ->
         (admitted, reason): Spatial.offer, which sends each perform behavior; package() -> the current character's
         installed Package; trace(kind, trace_id, attrs=...): the trace step sink;
         retarget(package, cache_dir) -> a LiveRetarget; service_url: --motion-url, None when the service is off;
         ensurer: the ServiceEnsurer that starts the service before each use, or None; stage() -> motion.stage's stage she
-        stands on, None while the renderer reports none, which keeps her motions in place."""
-        self.stage = stage
+        stands on, None while the renderer reports none, which keeps her motions in place; generation() -> the current
+        turn_generation, which a motion of another turn is not made for, or None, which leaves that to offer."""
+        self.stage, self.generation = stage, generation
         self.settings, self.publish, self.package, self.cache_dir = settings, publish, package, cache_dir
         self.service_url, self.ensurer = service_url, ensurer
         self.offer = offer
@@ -248,6 +249,7 @@ class Performer:
                              asked=asked)
         if "prompt" in texts:
             spec["receipt"] = self._count((package.id, package.version), row["id"])
+        spec["fits"] = lambda: self.fits(row.get("path"))
         self.tried.offered(row["id"])
         admitted, refused = self.offer(spec)
         if not admitted:
@@ -770,6 +772,7 @@ class Performer:
             if url is None:
                 raise ServiceError("no_service")
             token = self.settings.token()
+            self._this_turn(generation)
             self._ensure(self._generate_timeout(began, self.perform_budget))
             package = self.package()
             retarget, model = self._retarget_for(package, url, token)
@@ -778,6 +781,7 @@ class Performer:
             called = self.clock()
 
             def generate(sent, seed, constraints):
+                self._this_turn(generation)
                 npz = self._foreground_generate(lambda: self._generate_timeout(began, self.perform_budget),
                                                 lambda timeout: self.client.generate(
                                                     url, token, sent, seed=seed, constraints=constraints, timeout=timeout,
@@ -800,6 +804,7 @@ class Performer:
                                  asked=asked)
             if "prompt" in texts:
                 spec["receipt"] = self._count((package.id, package.version), motion_id)
+            spec["fits"] = lambda: self.fits(None if tracks is None else tracks["path"])
             self._keep(cleared, motion_id, meta_bytes, keys, tracks)
             # an offer that raises may have published already: its files stay until the store evicts them
             offered = self.clock()
@@ -830,6 +835,11 @@ class Performer:
                      "skin_offset_ratio": quality["skin_offset_ratio"], "skin_step_deg": quality["skin_step_deg"],
                      "total_ms": ms_between(began, self.clock())}
         self.trace("motion.published", trace_id, attrs=pub_attrs, texts=texts)
+
+    def _this_turn(self, generation):
+        """ServiceError stale once the user began another turn: offer would refuse what is made for this one."""
+        if self.generation is not None and self.generation() != generation:
+            raise ServiceError("stale")
 
     def _generate(self, body, began):
         stage, trace_id, checked = "retarget", request_trace(body["request_id"]), {}

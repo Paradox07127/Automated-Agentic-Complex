@@ -917,7 +917,7 @@ class TurnTest(test_server.FeedServerCase):
                         {"conversation_id": "c-old"})}
         for error, (refusing, extra) in refusals.items():
             with self.subTest(error), refusing():
-                server._announce_slots["s1"] = (0.0, 1, "任务完成", "session_done", "P2")
+                server._announce_slots["s1"] = (0.0, 1, "任务完成", "session_done", "P2", False)
                 self.assertEqual(server.say("好", reply_to=reply_to, **extra)[1]["error"], error)
                 self.assertEqual((list(server._announce_slots), said), (["s1"], []))
         self.assertEqual((server.mouth, server.history), (mouth, history))

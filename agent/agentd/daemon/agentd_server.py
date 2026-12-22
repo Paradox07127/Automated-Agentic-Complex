@@ -218,7 +218,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.stack_view = StackView(self.feed.publish, ServerSources(self), lambda: stack_notify(self))  # main follows the feed with it
         self.guide = Guide(self.feed.publish)  # main gives it its desktop client
         self.presence_feed = PresenceFeed(self)  # main runs its loop
-        self._announce_slots = {}  # slot key -> (slotted at, feed seq, headline, kind, level), oldest first (see announce)
+        self._announce_slots = {}  # slot key -> (slotted at, feed seq, headline, kind, level, held by a dance), oldest first (see announce)
         self._ended = {}  # slot key -> clock time its terminal announcement was slotted or voiced
         self._announce_lock = threading.Lock()
         self._reported_tasks = _BoundedSet(_REPORTED_TASKS_CAP)

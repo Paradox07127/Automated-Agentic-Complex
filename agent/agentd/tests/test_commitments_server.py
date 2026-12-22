@@ -325,6 +325,22 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual(len(self.server.speech.calls), 1)
         self.assertFalse(self.server._commitments_waiting())
 
+    def test_another_urgent_announcement_during_her_dance_is_recorded_said_only_once_it_is_said(self):
+        for dancing in (True, False):
+            with self.subTest(dancing=dancing):
+                decided, self.server.speech.calls = self.decisions(), []
+                with mock.patch.object(self.server.spatial, "dancing", return_value=dancing):
+                    self.server.announce({"ts": self.now, "level": "P0", "kind": "approval_needed", "headline": "需要你确认",
+                                          "project": None, "session_id": None, "detail": None, "origin": None})
+                    self.server._announce_due()
+                self.assertEqual((len(self.server.speech.calls), decided),
+                                 (0, [{"kind": "approval_needed", "level": "P0", "speak": False, "reason": "dancing"}])
+                                 if dancing else (1, [{"kind": "approval_needed", "level": "P0", "speak": True, "reason": None}]))
+                self.server._announce_due()
+                self.assertEqual([c[2] for c in self.server.speech.calls], ["需要你确认"])
+                self.assertEqual(decided[-1], {"kind": "approval_needed", "level": "P0", "speak": True, "reason": None})
+                self.assertEqual(len(decided), 2 if dancing else 1)
+
     def test_a_reminder_completed_or_snoozed_during_her_dance_is_not_said_after_it_one_only_seen_is(self):
         items = {text: self.server.commitments.add(text, self.now) for text in ("喝水", "吃药", "开会")}
         with mock.patch.object(self.server.spatial, "dancing", return_value=True):

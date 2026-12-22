@@ -272,6 +272,8 @@ class LifecycleMixin:
         if self.trace is not None:
             self.trace.clear()
             checkpoint(self.trace)
+        # Every stored trace event went, so their copies on /diag/stream's replay, word heads and all, go too.
+        self.diag.redact(lambda item: None if item.get("event") in ("trace", "decision") else item)
         checkpoint(history)
         if not unread_gone:  # a restart would bring them back: the clear is not done
             raise OSError("the inbox file still holds her unread lines")

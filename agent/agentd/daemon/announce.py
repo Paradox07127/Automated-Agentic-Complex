@@ -374,9 +374,11 @@ class AnnounceMixin:
                     or self.resetting or self.switch is not None or self.speech.busy() \
                     or self.spatial.dancing() or (self.live is not None and self.live.active()):
                 return
-            _, seq, headline, kind, level = self._announce_slots.pop(next(iter(self._announce_slots)))
+            _, seq, headline, kind, level, danced = self._announce_slots.pop(next(iter(self._announce_slots)))
             # a gate closed since is a drop
             if not self._absent() if level == "P0" else self.gate.check(kind, level=level) in (None, *COUNTED):
+                if danced:
+                    self.gate.admit(kind, "P0")
                 self._voice_announcement(seq, headline, kind)
 
     def _absent(self):
@@ -386,6 +388,9 @@ class AnnounceMixin:
     def announce(self, announcement, held=None):
         """held: why an announcement that would be voiced now shows only its card (dancing)."""
         self._quiet_due()
+        # A P0 the dance holds in its slot is recorded unsaid now and said by _announce_due once voiced.
+        danced = announcement["level"] == "P0" and self.spatial.dancing() and self.speech is not None \
+            and not self._text_only("announce") and not self.closing
         if announcement.get("silent"):
             speak, reason = False, None
         elif announcement["level"] == "P0" and self._absent():
@@ -394,6 +399,9 @@ class AnnounceMixin:
         elif held is not None:
             speak, reason = False, held
             self.gate.report(announcement["kind"], announcement["level"], held)
+        elif danced:
+            speak, reason = True, None
+            self.gate.report(announcement["kind"], "P0", "dancing")
         else:
             speak, reason = self.gate.admit(announcement["kind"], announcement["level"])
         terminal = announcement["kind"] in TERMINAL
@@ -436,10 +444,10 @@ class AnnounceMixin:
             self._announce_slots.pop(key, None)
             # Voiced like a mouth line; only P0 cuts a speech still playing, the rest wait in their key's slot.
             # While a character switch is open every one waits.
-            if self.spatial.dancing() or self.switch is not None \
+            if danced or self.spatial.dancing() or self.switch is not None \
                     or announcement["level"] != "P0" and (self.speech.busy() or self.live is not None and self.live.active()):
                 self._announce_slots[key] = (now, item["seq"], announcement["headline"], announcement["kind"],
-                                             announcement["level"])
+                                             announcement["level"], danced)
             else:
                 self._voice_announcement(item["seq"], announcement["headline"], announcement["kind"])
         return True
