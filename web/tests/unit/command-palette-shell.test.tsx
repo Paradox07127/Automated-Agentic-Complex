@@ -213,14 +213,12 @@ describe('⌘K plug-in switches save what the feature card saves', () => {
 describe('⌘K index reads only what each page reads', () => {
   const reads = (spy: ReturnType<typeof serve>) => spy.mock.calls.filter(([m]) => m === 'GET').map(([, p]) => p);
 
-  it('does not read 记忆 while AI 对话 is off, so it does not list it as missing', async () => {
-    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
-    const spy = vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) =>
-      path === '/memory' ? { status: 409, body: { error: 'plugin_off' }, error: { code: 'plugin_off', detail: 'plugin_off' } } : dispatch(method, path, body),
-    );
+  it('searches 记忆 while AI 对话 is off too, since agentd serves it then', async () => {
+    const spy = serve();
     setPlugins({ [pluginKey('screen_awareness')]: true, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false });
     const index = await loadPaletteIndex();
-    expect(reads(spy)).not.toContain('/memory');
+    expect(reads(spy)).toContain('/memory');
+    expect(index.facts.length).toBeGreaterThan(0);
     expect(index.missing).not.toContain('/memory');
   });
 

@@ -66,7 +66,7 @@ describe('隐私与数据 › 外部数据流向', () => {
     only('screen_reading', 'screen_awareness');
     set({ shot: true, web: true });
     const { plate } = flow();
-    expect(sent(plate).sort()).toEqual(['截图：送到模型服务，前往设置', '网页正文：送到模型服务，前往设置']);
+    expect(sent(plate).sort()).toEqual(['截图：送到模型服务，前往设置', '活动类别、今日使用时长和常用应用名：送到模型服务，前往设置', '网页正文：送到模型服务，前往设置']);
     expect(node(plate, /^发送前脱敏/).getAttribute('aria-label')).toBe('发送前脱敏敏感信息：开启，前往设置');
     expect(node(plate, /^窗口标题和文字/).dataset.on).toBe('false');
   });
@@ -77,10 +77,12 @@ describe('隐私与数据 › 外部数据流向', () => {
     expect(sent(flow().plate)).toEqual(['截图：送到模型服务，前往设置']);
     cleanup();
     only('screen_awareness');
-    expect(sent(flow().plate)).toEqual([]);
+    // Its activity summary goes with every turn whatever the screenshot switches say.
+    const activity = '活动类别、今日使用时长和常用应用名：送到模型服务，前往设置';
+    expect(sent(flow().plate)).toEqual([activity]);
     cleanup();
     set({ shot: false, bgshot: true });
-    expect(sent(flow().plate)).toEqual(['后台截图：送到模型服务，前往设置']);
+    expect(sent(flow().plate)).toEqual([activity, '后台截图：送到模型服务，前往设置']);
   });
 
   it('names an outside voice provider as the speech service, and the built-in engine as staying on this computer', () => {

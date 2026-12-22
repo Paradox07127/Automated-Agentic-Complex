@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import type { WireRuntimePublic } from '../../src/domain/wire';
+import i18n from '../../src/i18n';
 import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative, routes } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
@@ -72,6 +73,27 @@ describe(' 观察: 外部数据流向', () => {
     );
     expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
     expect(out()).toContain('截图');
+  });
+
+  it('lists the activity summary while Screen Awareness runs, whatever its finer switches say, and the node opens that switch', async () => {
+    const goRow = vi.fn();
+    const activity = i18n.t('settings:feature.outbound.activity');
+    render(
+      <SettingsHost native={native} runtime={runtimeView(wire)} init={{ draft: { wintext: false, web: false, typing: false, actions: false } }} goRow={goRow}>
+        <SeeGroup />
+      </SettingsHost>,
+    );
+    expect(out()).toContain(activity);
+    await act(async () => fireEvent.click(within(plate()).getByRole('button', { name: new RegExp(`^${activity}：`) })));
+    expect(goRow).toHaveBeenCalledWith('plugins.screen_awareness');
+    cleanup();
+    pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'screen_awareness'));
+    render(
+      <Harness>
+        <SeeGroup />
+      </Harness>,
+    );
+    expect(out()).not.toContain(activity);
   });
 
   it('sends agent sessions only while their plug-in runs, and the node opens that switch', async () => {

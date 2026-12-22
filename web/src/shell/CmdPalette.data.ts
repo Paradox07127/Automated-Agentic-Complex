@@ -39,14 +39,14 @@ async function read<T>(path: string, missing: string[]): Promise<T | null> {
 
 export async function loadPaletteIndex(): Promise<PaletteIndex> {
   const missing: string[] = [];
-  // Each read only while agentd serves it: the task routes need personal_agent with its prerequisite, GET /memory needs light_ai.
+  // Each read only while agentd serves it: the task routes need personal_agent with its prerequisite; GET /memory needs no plug-in.
   const plugins = getPlugins();
   const tasksRun = !pluginBlock('personal_agent', plugins);
   const [role, other, own, memory, topics] = await Promise.all([
     tasksRun ? read<{ tasks: WireTaskRow[] }>('/agent/tasks', missing) : null,
     tasksRun ? read<{ tasks: WireLedgerTask[] }>('/tasks', missing) : null,
     plugins.coding_sessions ? read<{ sessions: WireSession[] }>('/sessions', missing) : null,
-    plugins.light_ai ? read<{ facts: WireFact[] }>('/memory', missing) : null,
+    read<{ facts: WireFact[] }>('/memory', missing),
     pluginBlock('light_ai', plugins) ? null : read<{ conversations: WireConversation[] }>('/conversations', missing),
   ]);
   const rows = role?.tasks ?? [];

@@ -17,7 +17,7 @@ import { labelOf, useRowShown } from '../registry';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import { Slab } from '../Slab';
-import { useKernelActions } from '../useKernelActions';
+import { runtimeProblem, useKernelActions } from '../useKernelActions';
 import { ApiKeyControl, keyNote } from './ApiKey';
 import { AcpAgentSlab, useAcpAgents, type AcpState } from './KernelAcp';
 import { breakLabel, KernelCard, readyOf, usable } from './KernelCard';
@@ -209,6 +209,13 @@ function KernelPick({ acp }: { acp: AcpState }) {
   // A kernel agentd turned away for its plug-in: picking it also drafts the plug-in on, applied with the kernel; it runs after
   // the backend restart.
   const gated = (r: RuntimeInfo) => !usable(r) && r.reason === 'plugin_off' && r.id !== 'pi';
+  // Why a usable kernel is not ready, null when it is: its discovery row knows nothing of Pi's connection or the ACP agent; agentd judges the saved one.
+  const notReady = (r: RuntimeInfo): string | null => {
+    if (r.id === 'acp' && !model.value('acpAgent')) return t('kernel.pickAcpFirst');
+    if (r.id === runtime!.selected && !runtime!.ready && runtime!.error) return runtimeProblem(runtime!.error, r.id, model.vals).label;
+    const bi = kernelBreak(r);
+    return bi < 0 ? null : (breakLabel(bi) ?? t('kernel.status.notReady'));
+  };
   const pick = (id: string) => {
     const r = list.find((x) => x.id === id);
     if (ro || !r || id === selected) return;
@@ -240,8 +247,8 @@ function KernelPick({ acp }: { acp: AcpState }) {
             >
               {list.map((r) => {
                 const on = selected === r.id;
-                const bi = kernelBreak(r);
-                const status = gated(r) ? (othersOn ? t('kernel.status.restartToUse') : t('kernel.status.offWillEnable')) : !usable(r) ? t('kernel.status.unavailable') : bi < 0 ? t('kernel.status.ready') : (breakLabel(bi) ?? t('kernel.status.notReady'));
+                const why = notReady(r);
+                const status = gated(r) ? (othersOn ? t('kernel.status.restartToUse') : t('kernel.status.offWillEnable')) : !usable(r) ? t('kernel.status.unavailable') : (why ?? t('kernel.status.ready'));
                 return (
                   <TableRow key={r.id} id={r.id}>
                     <TableCell>
@@ -254,7 +261,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
                     </TableCell>
                     <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
                     <TableCell>
-                      <StatusTag state={usable(r) && bi < 0 ? 'ok' : gated(r) ? 'idle' : 'broken'} label={status} />
+                      <StatusTag state={usable(r) && why == null ? 'ok' : gated(r) ? 'idle' : 'broken'} label={status} />
                       {model.draft.kernel === r.id && <span className={styles.att}> {t('shared.notApplied')}</span>}
                     </TableCell>
                   </TableRow>

@@ -89,7 +89,7 @@ export function sendsOf(plugin: PluginId, value: (id: string) => unknown): strin
     .filter((k) => !narrowed(k) || value(k) !== false)
     // Window text at 仅应用状态 sends no text.
     .filter((k) => !narrowed(k) || k !== 'wintext' || value('grain') !== 'status')
-    .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap'}`));
+    .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap' | 'activity'}`));
 }
 
 /** The card's tags, all from protocol/plugins/plugins.json: each permission, each prerequisite, what it sends, what it costs and its hot keys. */

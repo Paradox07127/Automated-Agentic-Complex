@@ -13,7 +13,8 @@ import { useDemo } from '../../shell/demo';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
-import { usePlugins } from '../../shell/plugins';
+import { pluginKey, usePlugins } from '../../shell/plugins';
+import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { Btn, ErrBar, Region, SRowFootScope, type RegionSource } from '../../ui';
 import { PageMark, PowerState } from '../../ui/game';
 import { startClip } from '../../ui/ToggleClip';
@@ -104,7 +105,8 @@ function useSearchParams(features: boolean) {
     const p = new URLSearchParams(search);
     const g = p.get('group');
     const linked = p.get('item');
-    const item = linked ? rowOf(linked) : null;
+    // 功能 has a node for every plug-in switch, plugins.harness_bridge's too.
+    const item = linked ? (features && PLUGINS.some((x) => pluginKey(x.id) === linked) ? linked : rowOf(linked)) : null;
     // 功能 shows the plug-in rows; a 设置 link to them (`group=perm`, or a row of theirs) is sent there.
     // A recognised row opens the group it is in now, whatever group the link names.
     const own = item != null ? groupOf(item) : null;

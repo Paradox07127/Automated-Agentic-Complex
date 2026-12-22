@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { RUNTIME_ERROR } from '../../src/domain/runtimeError';
 import type { WireRuntimePublic } from '../../src/domain/wire';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
@@ -46,6 +47,27 @@ describe('settings › 内核 › 选择内核', () => {
     return <button onClick={() => void model.applyAll()}>应用</button>;
   }
   const puts = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.filter((c) => c[0] === 'PUT' && c[1] === '/character/runtime').map((c) => c[2]);
+
+  it('does not call Pi without a connection or ACP without an agent ready in the kernel table', async () => {
+    const status = (name: string) => screen.getByRole('radio', { name }).closest('tr')!.lastElementChild!.textContent;
+    const wire = { ...WIRE_RUNTIME, backend: 'pi', runtime_source: 'bundled', ready: false, error: 'pi_connection_missing', installed_runtimes: [], selected_runtime: null } as WireRuntimePublic;
+    render(
+      <Harness runtime={runtimeView(wire)}>
+        <KernelGroup />
+      </Harness>,
+    );
+    openSteps();
+    expect(status('Pi')).not.toContain('已就绪');
+    expect(status('Pi')).toContain(RUNTIME_ERROR.pi_connection_missing!.label);
+    cleanup();
+    render(
+      <Harness runtime={runtimeView({ ...WIRE_RUNTIME, available_backends: [...WIRE_RUNTIME.available_backends, { id: 'acp', title: 'ACP', available: true, reason: null }] } as WireRuntimePublic)} init={{ draft: { kernel: 'acp', acpAgent: null } }}>
+        <KernelGroup />
+      </Harness>,
+    );
+    openSteps();
+    expect(status('ACP')).toContain('请先选择 ACP 智能体');
+  });
 
   it('picks Codex or Claude Code that the running backend turned away for harness_bridge, and turns the plug-in on with it', async () => {
     // The default: harness_bridge off in config.json and in the running agentd, Pi with no connection.

@@ -15,9 +15,10 @@ import { useFeature } from '../settings/featureState';
 import { usePluginFlip, kernelKnown } from '../settings/flip';
 import { permMissingText } from '../settings/perms';
 import type { Components } from '../settings/groups/Components';
+import { ForgetRows } from '../settings/groups/Data';
 import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
 import type { Services } from '../settings/groups/ServicesData';
-import { featureRows, groupOf, labelOf } from '../settings/registry';
+import { featureRows, groupOf, labelOf, OFF_ROWS } from '../settings/registry';
 import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entries';
 import { TAG_TONE, unmet, type FeatureGraph } from './graph';
 import styles from './board.module.css';
@@ -217,14 +218,23 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
             </SRowCompactScope>
           </div>
         ) : !open && rows.length ? (
-          // Off: the rows' names only; their controls read and write nothing until it is on.
-          <div className={styles.rows} data-off="">
-            <SRowCompactScope>
-              {rows.map((r) => (
-                <SRow key={r} id={r} title={labelOf(r)} control={null} disabled disabledReason={t('featureBoard.settingsOff')} data-row={r} />
-              ))}
-            </SRowCompactScope>
-          </div>
+          <>
+            {/* Off: the rows' names only; their controls read and write nothing until it is on. */}
+            <div className={styles.rows} data-off="">
+              <SRowCompactScope>
+                {rows.filter((r) => !OFF_ROWS.has(r)).map((r) => (
+                  <SRow key={r} id={r} title={labelOf(r)} control={null} disabled disabledReason={t('featureBoard.settingsOff')} data-row={r} />
+                ))}
+              </SRowCompactScope>
+            </div>
+            {id === 'screen_awareness' && (
+              <div className={styles.rows}>
+                <SRowCompactScope>
+                  <ForgetRows />
+                </SRowCompactScope>
+              </div>
+            )}
+          </>
         ) : (
           <p className={styles.none}>{t('featureBoard.noSettings')}</p>
         )}

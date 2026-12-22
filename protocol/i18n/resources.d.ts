@@ -7542,6 +7542,7 @@ export interface Resources {
         "invalid_provider": "不支持所选模型服务",
         "invalid_reasoning": "「思考」仅支持开启或关闭",
         "invalid_reasoning_effort": "无效的思考强度等级",
+        "invalid_acp_agent": "还没有选 ACP 智能体，或选的智能体已不在列表里；请在「ACP 智能体」里选一个后再点「应用」",
         "invalid_registration": "无法解析登录服务返回的注册信息",
         "invalid_revocation_endpoint": "登录服务返回的登出地址无效",
         "invalid_supports_images": "「图像输入」仅支持开启或关闭",
@@ -9026,6 +9027,7 @@ export interface Resources {
       "deleteFailed": "未能删除：{{error}}",
       "cleared": "已清空活动记录 {{activity}} 条、Trace 事件 {{trace}} 条",
       "clearFailed": "未能清空：{{error}}",
+      "incomplete": "有程序正在读取这些记录，本机还留着它们的副本。稍后再点一次；仍不行就重启 app 后再试",
       "clearButton": "清空",
       "deleteAllButton": "删除全部"
     },

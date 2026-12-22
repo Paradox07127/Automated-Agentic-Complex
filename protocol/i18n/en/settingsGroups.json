@@ -362,6 +362,7 @@
     "deleteFailed": "Couldn’t delete: {{error}}",
     "cleared": "Cleared activity records: {{activity}}; Trace events: {{trace}}",
     "clearFailed": "Couldn’t clear: {{error}}",
+    "incomplete": "another program is reading these records, so a copy of them is still on this computer. Try again in a moment; if it still fails, restart the app and try again",
     "clearButton": "Clear",
     "deleteAllButton": "Delete All"
   },

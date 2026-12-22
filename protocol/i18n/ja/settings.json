@@ -139,6 +139,7 @@
       "invalid_provider": "このモデルサービスはアプリが認識していません",
       "invalid_reasoning": "「思考」はオンかオフのどちらかです",
       "invalid_reasoning_effort": "この思考の強さはアプリが認識していません",
+      "invalid_acp_agent": "ACP エージェントが選ばれていないか、選んだエージェントが一覧にありません。「ACP エージェント」で選んでから、もう一度「適用」を押してください",
       "invalid_registration": "サインインサービスから返った登録情報を読めません",
       "invalid_revocation_endpoint": "サインインサービスのサインアウト先が使えません",
       "invalid_supports_images": "「画像入力」はオンかオフのどちらかです",

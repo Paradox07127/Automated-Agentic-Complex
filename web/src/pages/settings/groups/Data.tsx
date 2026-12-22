@@ -1,5 +1,6 @@
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
+import { AgentdCallError } from '../../../bridge/agentd';
 import i18next from '../../../i18n';
 import { clearAttention, failure, forgetRecent, type Range } from '../api';
 import { useControls } from '../controls';
@@ -61,7 +62,7 @@ export function ForgetRows() {
       onConfirm: () =>
         run().then(
           (done) => model.notify({ message: done, severity: 'success' }),
-          (e) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
+          (e) => model.notify({ message: failed(e instanceof AgentdCallError && e.code === 'delete_incomplete' ? t('data.incomplete') : failure(e).text), severity: 'danger', persistent: true }),
         ),
     });
   return (

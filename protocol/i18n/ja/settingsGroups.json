@@ -358,6 +358,7 @@
     "deleteFailed": "削除できませんでした：{{error}}",
     "cleared": "アクティビティ記録 {{activity}} 件、Trace イベント {{trace}} 件を消去しました",
     "clearFailed": "消去できませんでした：{{error}}",
+    "incomplete": "別のプログラムがこれらの記録を読み取っているため、コピーがこのコンピュータに残っています。少し待ってからもう一度お試しください。それでも失敗する場合は、アプリを再起動してからお試しください",
     "clearButton": "消去",
     "deleteAllButton": "すべて削除"
   },

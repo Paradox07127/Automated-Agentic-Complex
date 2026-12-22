@@ -470,11 +470,14 @@ const rowPlugin = (id: string, pi: boolean): PluginId | undefined => (pi && KERN
 /** Rows another plug-in reads too: its card holds them as well, and either plug-in on is enough. */
 const ROW_ALSO: Readonly<Partial<Record<string, PluginId>>> = { shot: 'computer_use' };
 
-/** Whether a row shows: its plug-in is on, and a developer row only in 开发者模式. Ids outside the registry count too. */
+/** Rows that work while their plug-in is off: agentd clears Screen Awareness's records without starting it. */
+export const OFF_ROWS: ReadonlySet<string> = new Set(['delrecent', 'delact']);
+
+/** Whether a row shows: its plug-in is on (or it is one of OFF_ROWS), and a developer row only in 开发者模式. Ids outside the registry count too. */
 export function rowShown(id: string, plugins: PluginState, devMode: boolean, pi = false): boolean {
   const p = rowPlugin(id, pi);
   const also = ROW_ALSO[id];
-  return (!p || plugins[p] || (!!also && plugins[also])) && (devMode || !DEV_ROWS.has(id));
+  return (!p || OFF_ROWS.has(id) || plugins[p] || (!!also && plugins[also])) && (devMode || !DEV_ROWS.has(id));
 }
 
 /** The running switches, and those saved on that wait for the restart. */

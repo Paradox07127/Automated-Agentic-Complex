@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
@@ -9,7 +9,8 @@ import { FeaturesPage } from '../../src/pages/features/Page';
 import { ViewSeg } from '../../src/pages/features/ViewSeg';
 import { sendsOf } from '../../src/pages/settings/Band';
 import { SettingsPage } from '../../src/pages/settings/Page';
-import { pluginKey } from '../../src/shell/plugins';
+import { getPlugins, pluginKey, setPlugins } from '../../src/shell/plugins';
+import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 async function mount(search: string, page = FeaturesPage, saved: Record<string, unknown> = {}) {
@@ -94,6 +95,13 @@ describe('a plug-in\'s details', () => {
     await waitFor(() => expect(node('voice')!.getAttribute('aria-pressed')).toBe('true'));
   });
 
+  it('opens 外部内核接入 itself for a link to its switch, not 「AI 对话」', async () => {
+    pluginsOn('light_ai', 'harness_bridge');
+    await mount('&item=plugins.harness_bridge');
+    await waitFor(() => expect(node('harness_bridge')?.getAttribute('aria-pressed')).toBe('true'));
+    expect(node('light_ai')!.getAttribute('aria-pressed')).toBe('false');
+  });
+
   it('keeps both privacy links distinguishable and opens the feature each controls', async () => {
     pluginsOn();
     await mount('&group=privacy', SettingsPage);
@@ -103,6 +111,34 @@ describe('a plug-in\'s details', () => {
       fireEvent.click(within(row).getByRole('button', { name: /在「功能」里设置/ }));
       expect(window.location.hash).toMatch(/^#\/features\?.*item=plugins\.screen_awareness/);
     }
+  });
+});
+
+describe('Screen Awareness\'s records while it is off', () => {
+  const clearOff = async (incomplete: boolean) => {
+    const real = window.agenticComplex!.agentd.request;
+    const sent = vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation((method, path, body) =>
+      method === 'DELETE' && incomplete ? Promise.resolve({ status: 500, body: { error: 'delete_incomplete' }, error: { code: 'delete_incomplete' } }) : real(method, path, body),
+    );
+    setPlugins({ [pluginKey('screen_awareness')]: false });
+    await pluginsSaved();
+    render(<ToastHost />);
+    await mount('&item=plugins.screen_awareness');
+    const row = await within(await screen.findByRole('complementary')).findByRole('group', { name: '清除最近观察记录' });
+    fireEvent.click(within(row).getByRole('button', { name: '15 分钟' }));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '删除' })));
+    await waitFor(() => expect(sent).toHaveBeenCalledWith('DELETE', '/observation?range=15m', undefined, undefined));
+  };
+
+  it('clears the recent observations from its details without turning it on', async () => {
+    await clearOff(false);
+    expect(await screen.findByText(/^已删除最近 15 分钟/)).toBeTruthy();
+    expect(getPlugins().screen_awareness).toBe(false);
+  });
+
+  it('says a clear that did not finish failed, why, and what to do', async () => {
+    await clearOff(true);
+    expect(await screen.findByText(i18n.t('settingsGroups:data.deleteFailed', { error: i18n.t('settingsGroups:data.incomplete') }))).toBeTruthy();
   });
 });
 

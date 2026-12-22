@@ -358,6 +358,7 @@
     "deleteFailed": "未能删除：{{error}}",
     "cleared": "已清空活动记录 {{activity}} 条、Trace 事件 {{trace}} 条",
     "clearFailed": "未能清空：{{error}}",
+    "incomplete": "有程序正在读取这些记录，本机还留着它们的副本。稍后再点一次；仍不行就重启 app 后再试",
     "clearButton": "清空",
     "deleteAllButton": "删除全部"
   },

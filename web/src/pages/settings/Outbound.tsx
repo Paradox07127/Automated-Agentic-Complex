@@ -85,6 +85,8 @@ function useSources(): Source[] {
   return [
     // AI 对话's switch runs light_ai, or harness_bridge under an outside kernel: your words always go to the role kernel then.
     { kind: 'kernel', label: label('chat'), row: 'plugins.light_ai', on: chatRuns(plugins) },
+    // No finer switch holds the activity summary back.
+    { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
     // At `status` saved_consent turns window text off whatever its own switch says.
     { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(typeof grain === 'string' && { detail: GRAIN_DETAIL[grain] }), on: read('wintext', 'wintext', windowText) },
     { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },

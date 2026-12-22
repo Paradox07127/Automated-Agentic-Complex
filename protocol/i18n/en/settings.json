@@ -139,6 +139,7 @@
       "invalid_provider": "This model service isn’t one the app knows",
       "invalid_reasoning": "Thinking must be on or off",
       "invalid_reasoning_effort": "This Thinking Level isn’t one the app knows",
+      "invalid_acp_agent": "No ACP agent is picked, or the picked one is no longer listed; pick one under “ACP Agent”, then click “Apply” again",
       "invalid_registration": "The registration details from the sign-in service can’t be read",
       "invalid_revocation_endpoint": "The sign-out address from the sign-in service can’t be used",
       "invalid_supports_images": "Image Input must be on or off",

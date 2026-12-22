@@ -34,12 +34,11 @@ import { useImportState } from '../../features/character/useImportState';
 import { useSwitch, type SwitchState } from './useSwitch';
 import styles from './Page.module.css';
 import { useAgentdConnection } from '../../data/agentdConnection';
+import { CATALOG_CHANGED } from '../../../../protocol/ui-bridge/shell.mts';
 
 type Roster = CharacterEntry[];
 
 const NO_ROSTER: Roster = [];
-/** The shell's answer when the damaged or healthy package to uninstall is not what the page read. */
-const CATALOG_CHANGED = 'catalog_changed';
 /** A rejected bridge call in one line. */
 const opFailure = (e: unknown) => failureLine({ code: bridgeFailure(e).code ?? '', detail: bridgeFailure(e).detail ?? undefined });
 

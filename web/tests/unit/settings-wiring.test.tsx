@@ -6,6 +6,7 @@ import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireBlacklist, WireDiagConnections, WireRuntimePublic } from '../../src/domain/wire';
+import i18n from '../../src/i18n';
 import { WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION, WIRE_TTS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
@@ -540,5 +541,10 @@ describe('errors', () => {
       conflict: false,
     });
     expect(failure(new AgentdCallError(400, 'llm_service_off', undefined, {}, 'x')).text).toBe('尚未填写自建模型接口（兼容 API）的服务地址');
+  });
+
+  it('says ACP was applied without an agent and where to pick one', () => {
+    expect(failure(new AgentdCallError(400, 'invalid_acp_agent', undefined, {}, 'x')).text).toBe(i18n.t('settings:api.reason.invalid_acp_agent'));
+    expect(i18n.t('settings:api.reason.invalid_acp_agent')).toContain('ACP 智能体');
   });
 });
