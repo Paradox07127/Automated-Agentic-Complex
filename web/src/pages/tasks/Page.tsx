@@ -110,9 +110,11 @@ export function TasksPage() {
   const ended = useMemo(() => (view ? endedTasks(view) : []), [view]);
   const hits = useMemo(() => ended.filter((t) => matches(t, q.trim())), [ended, q]);
   const scheds = agentOn ? (sched.data ?? []) : [];
-  // A bare `sel` picks the tab it belongs to.
-  const tab: TasksTab = (params.tab === 'sched' && !agentOn ? undefined : params.tab) ?? (params.sel && scheds.some((s) => s.schedule_id === params.sel) ? 'sched' : params.sel && ended.some((t) => t.id === params.sel) ? 'done' : 'run');
   const runList = useMemo(() => (view ? runGroups(view, desk.cards, now) : []), [view, desk.cards, now]);
+  // A task picked in 进行中 that has ended since (stopped, done, failed) goes on in 已完成.
+  const endedSel = params.tab === 'run' && !!params.sel && ended.some((t) => t.id === params.sel) && !runList.some((g) => g.rows.some((r) => r.id === params.sel || r.keys?.includes(params.sel!)));
+  // A bare `sel` picks the tab it belongs to.
+  const tab: TasksTab = (params.tab === 'sched' && !agentOn ? undefined : endedSel ? 'done' : params.tab) ?? (params.sel && scheds.some((s) => s.schedule_id === params.sel) ? 'sched' : params.sel && ended.some((t) => t.id === params.sel) ? 'done' : 'run');
   const groups: RowGroup[] = useMemo(() => {
     if (tab === 'sched') return schedGroups(scheds, now);
     if (!view) return [];

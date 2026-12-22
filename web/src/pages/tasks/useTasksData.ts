@@ -186,6 +186,20 @@ export function useTaskExtras(task: Pick<Task, 'id'> | null, stepsFail: boolean,
   });
 }
 
+/** Why an interrupted job stopped (`/agent/jobs/:id` result.reason: process_restarted, shutdown, plugin_off); null for any other task. */
+export function useJobReason(task: Pick<Task, 'job_id' | 'status' | 'updated_at'>): string | null {
+  return useQuery({
+    // A resumed job keeps its job_id; updated_at tells a later interruption from the first.
+    queryKey: ['job-reason', task.job_id, task.updated_at],
+    queryFn: async () => {
+      const reason = asObject((await get<{ result: unknown }>(`/agent/jobs/${seg(task.job_id!)}`)).result)?.reason;
+      return typeof reason === 'string' ? reason : null;
+    },
+    enabled: task.status === 'interrupted' && task.job_id != null,
+    staleTime: Number.POSITIVE_INFINITY,
+  }).data ?? null;
+}
+
 /** Display name of the selected role kernel (`/character/runtime`). */
 export function useKernelName() {
   return useRuntimePublic({

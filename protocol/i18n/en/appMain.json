@@ -187,7 +187,7 @@
   },
   "configReset": {
     "title": "Settings file was damaged; defaults have been restored",
-    "detail": "Shortcuts, switches, and other preferences were reset to defaults. Your Operators and chat history are unaffected. A backup of the damaged file was saved—click “Open Containing Folder” to locate it.",
+    "detail": "Shortcuts, switches, and other preferences were reset to defaults. Your Operators and chat history are unaffected. A backup of the damaged file was saved—click “Open Containing Folder” to locate it. Screen observation and the other features are all off; turn them back on before the next start and the observations saved so far are kept.",
     "show": "Open Containing Folder"
   },
   "diskFull": {

@@ -460,7 +460,7 @@ export interface Resources {
     },
     "configReset": {
       "title": "设置文件损坏，已恢复默认设置",
-      "detail": "快捷键、功能开关等偏好已恢复为默认值，您的角色与对话记录不受影响。损坏的原文件已另存备份，点击「打开所在文件夹」即可定位查看。",
+      "detail": "快捷键、功能开关等偏好已恢复为默认值，您的角色与对话记录不受影响。损坏的原文件已另存备份，点击「打开所在文件夹」即可定位查看。屏幕观察等功能已全部关闭；在下次启动前重新打开，之前保存的观察数据会保留。",
       "show": "打开所在文件夹"
     },
     "diskFull": {
@@ -11127,6 +11127,7 @@ export interface Resources {
       "stopped": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，无法继续执行此任务",
       "stoppedContinue": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，可补充说明后继续执行此任务",
       "interrupted": "后台服务重启时已中断 │ <num>{{time}}</num>",
+      "interruptedPluginOff": "关闭「派发任务与定时任务」时已中断 │ <num>{{time}}</num>",
       "queued": "排队中：等待当前前台任务结束后自动开始",
       "result": "任务结果",
       "session": "会话",

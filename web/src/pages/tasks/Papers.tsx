@@ -135,13 +135,13 @@ export function QuestionPaper({ question, now, onAnswer, onCancel }: { question:
 }
 
 /** The question her step waits on, under that step (.t-ask): the question and how long it has waited, one capsule per
- *  option, and a pick answers it. A question of several items is QuestionBox on the paper, without 取消请求.
+ *  option, and a pick answers it. A question of several items, or with no options, is QuestionBox on the paper, without 取消请求.
  *  `shownPick` is drawn picked without being sent; the other options stay open. */
 export function StepQuestion({ question, now, shownPick, onAnswer }: { question: Question; now: number; shownPick?: string | undefined; onAnswer: (a: Record<string, string[]>) => void | Promise<unknown> }) {
   const { t } = useTranslation('tasks');
   const [picked, setPicked] = useState<string | null>(null);
   const item = question.questions[0]!;
-  if (question.questions.length > 1) return <QuestionPaper question={question} now={now} onAnswer={onAnswer} />;
+  if (question.questions.length > 1 || item.options.length === 0) return <QuestionPaper question={question} now={now} onAnswer={onAnswer} />;
   const pick = (label: string) => {
     if (picked) return;
     setPicked(label);

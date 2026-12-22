@@ -619,6 +619,13 @@ describe('tasks: 看那次任务 opens that job where it is', () => {
     expect(document.querySelector('[data-row][aria-pressed="true"]')).toBeNull();
   });
 
+  it('a task selected in 进行中 that has ended, as one just stopped, shows its detail under 已完成', async () => {
+    const { bridge } = install();
+    mountPage(bridge, `&tab=run&sel=${T6}`);
+    expect(await screen.findByRole('heading', { name: '下载资源索引' })).toBeTruthy();
+    expect(screen.queryByText('未在当前列表中找到该项')).toBeNull();
+  });
+
   it('a selected finished task past the first page of 已完成 shows its detail', async () => {
     const t6 = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T6)!;
     const old = Array.from({ length: 25 }, (_, i) => {

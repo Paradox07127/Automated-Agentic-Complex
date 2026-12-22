@@ -1,18 +1,21 @@
-import { cleanup, fireEvent, render, screen, waitFor, within, act } from '@testing-library/react';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { cleanup, fireEvent, render, renderHook, screen, waitFor, within, act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { createQueryClient } from '../../src/data/queryClient';
 import type { TasksBase } from '../../src/data/tasksBase';
-import type { Question } from '../../src/domain';
+import type { Question, Task } from '../../src/domain';
 import { APPROVALS, DELIVERIES, NOW, pick, QUESTIONS, TASKS, WIRE_GOALS } from '../../src/mock/fixtures';
 import { A3, DLV_T1_V2, Q1, S_C07A, T2, T3 } from '../../src/mock/fixtures/ids';
 import { createTasksActions } from '../../src/pages/tasks/actions';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
-import { AskPaper } from '../../src/pages/tasks/Papers';
+import { AskPaper, StepQuestion } from '../../src/pages/tasks/Papers';
 import type { TaskDetailProps } from '../../src/pages/tasks/TaskDetail';
 import { fromDelivery, fromGoal } from '../../src/domain';
 import { WIRE_DELIVERIES } from '../../src/mock/fixtures/wire/work';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
+import { useJobReason } from '../../src/pages/tasks/useTasksData';
 import { useDeliveryVisibility } from '../../src/features/delivery';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
 import { useReceipts } from '../../src/pages/tasks/live';
@@ -69,6 +72,18 @@ describe('task detail: a decision sits in the step she waits on', () => {
   });
 });
 
+describe('task detail: her question', () => {
+  it('a question with no options has a field to write the answer and 提交回答', async () => {
+    const q = pick(QUESTIONS, Q1);
+    const open: Question = { ...q, questions: [{ ...q.questions[0]!, options: [] }] };
+    const onAnswer = vi.fn();
+    render(<StepQuestion question={open} now={NOW} onAnswer={onAnswer} />);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '用第二份数据' } });
+    fireEvent.click(screen.getByRole('button', { name: '提交回答' }));
+    await waitFor(() => expect(screen.getByText(/用第二份数据/)).toBeTruthy());
+  });
+});
+
 describe('task detail: state and check', () => {
   const tag = (c: HTMLElement) => c.querySelector('[class*="tag"]')?.textContent;
 
@@ -91,6 +106,35 @@ describe('task detail: state and check', () => {
     const line = container.querySelector('[role="status"][data-dim]')?.textContent ?? '';
     expect(line).toContain('已停止');
     expect(line).not.toContain('无法继续执行');
+  });
+
+  it('a job stopped by turning 派发任务与定时任务 off says so, not that the Background Service restarted', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) =>
+      (/^\/agent\/jobs\/[a-f0-9]{32}$/.test(path) ? { status: 200, body: { result: { reason: 'plugin_off' } } } : await real(method, path, body)) as never);
+    window.agenticComplex = bridge;
+    const task = { ...pick(TASKS, T3), status: 'interrupted' as const, job_id: 'a'.repeat(32) };
+    const { container } = mountTaskDetail(task, base({ tasks: [task], approvals: [], questions: [] }));
+    const line = () => [...container.querySelectorAll('[role="status"][data-dim]')].map((e) => e.textContent).join('');
+    await waitFor(() => expect(line()).toContain('关闭「派发任务与定时任务」时已中断'));
+    expect(line()).not.toContain('后台服务重启');
+  });
+
+  it('a job resumed and interrupted again reads the new reason', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    let reason = 'plugin_off';
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async () => ({ status: 200, body: { result: { reason } } }) as never);
+    window.agenticComplex = bridge;
+    const client = createQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const job: Pick<Task, 'job_id' | 'status' | 'updated_at'> = { job_id: 'b'.repeat(32), status: 'interrupted', updated_at: NOW - 60_000 };
+    const { result, rerender } = renderHook((task: typeof job) => useJobReason(task), { wrapper, initialProps: job });
+    await waitFor(() => expect(result.current).toBe('plugin_off'));
+    rerender({ ...job, status: 'running', updated_at: NOW - 30_000 });
+    reason = 'process_restarted';
+    rerender({ ...job, updated_at: NOW });
+    await waitFor(() => expect(result.current).toBe('process_restarted'));
   });
 
   it('a check that timed out with no output still shows its reason', () => {

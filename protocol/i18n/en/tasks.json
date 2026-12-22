@@ -391,6 +391,7 @@
     "stopped": "Stopped │ <num>{{time}}</num> │ Files written so far are kept; this task can’t continue",
     "stoppedContinue": "Stopped │ <num>{{time}}</num> │ Files written so far are kept; add a note to continue this task",
     "interrupted": "Interrupted when the Background Service restarted │ <num>{{time}}</num>",
+    "interruptedPluginOff": "Interrupted when Tasks & Schedules was turned off │ <num>{{time}}</num>",
     "queued": "Queued: starts on its own when the current foreground task ends",
     "result": "Task result",
     "session": "Session",

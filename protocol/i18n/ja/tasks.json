@@ -385,6 +385,7 @@
     "stopped": "停止済み │ <num>{{time}}</num> │ 書き込み済みのファイルは残ります。このタスクは続行できません",
     "stoppedContinue": "停止済み │ <num>{{time}}</num> │ 書き込み済みのファイルは残ります。補足を入力するとこのタスクを続行できます",
     "interrupted": "バックグラウンドサービスの再起動で中断 │ <num>{{time}}</num>",
+    "interruptedPluginOff": "「タスクとスケジュール」をオフにしたため中断 │ <num>{{time}}</num>",
     "queued": "順番待ち：現在のフォアグラウンドタスクが終わると自動で開始します",
     "result": "タスクの結果",
     "session": "セッション",

@@ -385,6 +385,7 @@
     "stopped": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，无法继续执行此任务",
     "stoppedContinue": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，可补充说明后继续执行此任务",
     "interrupted": "后台服务重启时已中断 │ <num>{{time}}</num>",
+    "interruptedPluginOff": "关闭「派发任务与定时任务」时已中断 │ <num>{{time}}</num>",
     "queued": "排队中：等待当前前台任务结束后自动开始",
     "result": "任务结果",
     "session": "会话",
