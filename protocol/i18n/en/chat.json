@@ -44,6 +44,8 @@
     "notAttached_other": "{{count}} files couldn’t be attached",
     "notAttachedWhy_one": "{{count}} file couldn’t be attached: {{reason}}",
     "notAttachedWhy_other": "{{count}} files couldn’t be attached: {{reason}}",
+    "filesWait_one": "{{count}} file wasn’t sent with this message: it already carried the files left from the earlier message, and a message carries one set. It stays in the tray and goes with your next message; remove it if you don’t need it",
+    "filesWait_other": "{{count}} files weren’t sent with this message: it already carried the files left from the earlier message, and a message carries one set. They stay in the tray and go with your next message; remove them if you don’t need them",
     "addFile": "Add File or Image",
     "attachLook": "Include Read My Screen",
     "removeFile": "Remove {{name}}",
@@ -245,7 +247,7 @@
     "rejected": "Rejected v{{version}}",
     "copiedMessage": "Message copied",
     "copyMessageFailed": "Couldn’t copy the message",
-    "voiceFailed": "Couldn’t start voice input"
+    "voiceFailed": "Couldn’t start voice input. Unknown cause; you can copy diagnostics to report it"
   },
   "reasons": {
     "busy": "The Operator is working; try again when it’s done",

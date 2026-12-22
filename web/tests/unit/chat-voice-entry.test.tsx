@@ -6,7 +6,10 @@ import { Composer, type ComposerProps } from '../../src/pages/chat/Composer';
 import { navRoute } from '../../src/shell/nav';
 import { setPlugins } from '../../src/shell/plugins';
 import { switchRoute } from '../../src/shell/switches';
+import { toast } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
+
+vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
 const props: ComposerProps = {
   history: false,
@@ -87,6 +90,26 @@ describe('语音输入 in the chat input bar', () => {
     fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
     view.unmount();
     expect(action.mock.calls).toEqual([['talk', 'start'], ['talk', 'stop']]);
+  });
+
+  it('a press the shell could not start says so and offers to copy the diagnostics', async () => {
+    vi.mocked(toast).mockClear();
+    const base = createFakeBridge({ surface: 'main', still: true });
+    const action = vi.fn(async () => {
+      throw new Error('helper gone');
+    });
+    const appAction = vi.fn(async () => {});
+    const onState: typeof base.desktop.onState = (cb) => base.desktop.onState((s) => cb({ ...s, pips: { ...s.pips, voice: 'on' } }));
+    window.agenticComplex = { ...base, desktop: { ...base.desktop, action, onState }, app: { ...base.app, action: appAction } };
+    render(<Composer {...props} />);
+    await waitFor(() => expect(mic().getAttribute('aria-disabled')).toBeNull());
+    fireEvent.pointerDown(mic(), { button: 0, pointerId: 1 });
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(1));
+    const [message, opts] = vi.mocked(toast).mock.calls[0]!;
+    expect(message).toBe('未能启动语音输入，原因未知。可复制诊断信息反馈');
+    expect(opts?.action?.label).toBe('复制诊断信息');
+    opts?.action?.onClick?.();
+    await waitFor(() => expect(appAction).toHaveBeenCalledWith('copy_diagnostics'));
   });
 
   it('with the voice plug-in off says so, does not talk, and a click opens its card on 功能', async () => {

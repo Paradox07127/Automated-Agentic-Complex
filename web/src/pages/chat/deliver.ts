@@ -99,7 +99,8 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
         scope_id = (await post<WireScope>('/agent/scopes', { files: options.files })).scope_id;
       } catch (e) {
         if (here()) d.setNotice(i18next.t('chat:send.attachFailed', { reason: reasonOf(e) }));
-        return 'spent';
+        // The shell gives the handles back on an HTTP refusal; on a failed connection it may have sent them already.
+        return e instanceof AgentdCallError && e.status >= 400 ? 'kept' : 'spent';
       }
     }
     const sent: SendOptions = { look: !!options.look, ...(scope_id ? { scope_id } : {}), ...(options.quote_turn ? { quote_turn: options.quote_turn } : {}) };

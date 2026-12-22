@@ -1860,6 +1860,7 @@ export interface Resources {
       "imageTooBig": "图片大小超过 5 MiB",
       "notAttached_other": "{{count}} 个文件未能附加",
       "notAttachedWhy_other": "{{count}} 个文件未能附加：{{reason}}",
+      "filesWait_other": "{{count}} 个文件未随这句发出：这句已附带上一句留下的文件，一句只能附带一组。它们仍在托盘，会随下一句发出；不需要时可移除",
       "addFile": "添加文件或图片",
       "attachLook": "附带当前屏幕识读",
       "removeFile": "移除 {{name}}",
@@ -2055,7 +2056,7 @@ export interface Resources {
       "rejected": "已驳回 v{{version}}",
       "copiedMessage": "已复制消息",
       "copyMessageFailed": "未能复制消息",
-      "voiceFailed": "未能启动语音输入"
+      "voiceFailed": "未能启动语音输入，原因未知。可复制诊断信息反馈"
     },
     "reasons": {
       "busy": "{{ta}}正在执行，请在结束后重试",
@@ -10460,7 +10461,7 @@ export interface Resources {
       "talkHold": "录音中…松开发送",
       "talkTap": "录音中…再次点击发送",
       "micDenied": "未接入：缺少麦克风权限，点击前往「设置 › 隐私与数据 › 系统权限」开启",
-      "voiceOff": "未启用：当前设备不支持按住语音输入",
+      "voiceOff": "暂不可用：后台服务或语音组件未就绪、「按住语音输入」快捷键无效，或本设备不支持。可在「设置 › 功能」检查快捷键，或重启应用后再试",
       "lookOff": "已关闭：请在「功能」中开启「屏幕识读」",
       "quietUntil": "免打扰至 {{time}}",
       "label": "快捷操作栏",

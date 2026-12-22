@@ -42,6 +42,7 @@
     "imageTooBig": "画像が 5 MiB を超えています",
     "notAttached_other": "{{count}} 件のファイルを添付できませんでした",
     "notAttachedWhy_other": "{{count}} 件のファイルを添付できませんでした：{{reason}}",
+    "filesWait_other": "{{count}} 件のファイルはこのメッセージと一緒に送信されませんでした：前のメッセージから残ったファイルを添付済みで、1 件のメッセージに添付できるのは 1 組までです。トレイに残り、次のメッセージと一緒に送信されます。不要なら削除できます",
     "addFile": "ファイルまたは画像を追加",
     "attachLook": "現在の画面読み取りを添付",
     "removeFile": "{{name}} を削除",
@@ -237,7 +238,7 @@
     "rejected": "v{{version}} を差し戻しました",
     "copiedMessage": "メッセージをコピーしました",
     "copyMessageFailed": "メッセージをコピーできませんでした",
-    "voiceFailed": "音声入力を開始できませんでした"
+    "voiceFailed": "音声入力を開始できませんでした。原因不明です。診断情報をコピーして報告できます"
   },
   "reasons": {
     "busy": "オペレーターが実行中です。完了後にもう一度お試しください",

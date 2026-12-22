@@ -373,13 +373,13 @@ describe('deliver', () => {
     expect(made).toBe(1);
   });
 
-  it('files that cannot be made into a scope come back as spent and no line is sent', async () => {
+  it('files agentd refused to make into a scope come back as kept, as the shell gives their handles back, and no line is sent', async () => {
     const posted: unknown[] = [];
     const { a } = await deps({}, [
       { method: 'POST', path: '/agent/scopes', handler: () => ({ status: 409, body: { error: 'plugin_off' } }) },
       { method: 'POST', path: '/conversations/:id/messages', handler: ({ body }) => (posted.push(body), { status: 202, body: { line_id: 'l', generation: 1 } }) },
     ]);
-    expect(await a.send('汇总', { look: false, files: [FILE] })).toBe('spent');
+    expect(await a.send('汇总', { look: false, files: [FILE] })).toBe('kept');
     expect(posted).toEqual([]);
   });
 

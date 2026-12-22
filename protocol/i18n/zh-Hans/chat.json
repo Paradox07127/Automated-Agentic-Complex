@@ -42,6 +42,7 @@
     "imageTooBig": "图片大小超过 5 MiB",
     "notAttached_other": "{{count}} 个文件未能附加",
     "notAttachedWhy_other": "{{count}} 个文件未能附加：{{reason}}",
+    "filesWait_other": "{{count}} 个文件未随这句发出：这句已附带上一句留下的文件，一句只能附带一组。它们仍在托盘，会随下一句发出；不需要时可移除",
     "addFile": "添加文件或图片",
     "attachLook": "附带当前屏幕识读",
     "removeFile": "移除 {{name}}",
@@ -237,7 +238,7 @@
     "rejected": "已驳回 v{{version}}",
     "copiedMessage": "已复制消息",
     "copyMessageFailed": "未能复制消息",
-    "voiceFailed": "未能启动语音输入"
+    "voiceFailed": "未能启动语音输入，原因未知。可复制诊断信息反馈"
   },
   "reasons": {
     "busy": "{{ta}}正在执行，请在结束后重试",

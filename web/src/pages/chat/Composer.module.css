@@ -47,12 +47,14 @@
   inset: 0;
 }
 
-/* Tray: files and the turn's flags, each a plate chip with its own ×. */
+/* Tray: files and the turn's flags, each a plate chip with its own ×; past two rows it scrolls. */
 .tray {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  max-height: 96px;
+  overflow-y: auto;
 }
 
 .att {
@@ -153,8 +155,11 @@
   background: var(--ef-fold);
 }
 
+/* A long line scrolls inside the card, so 重新发送 and the input stay in view. */
 .failedText {
   flex: 1 1 100%;
+  max-height: 80px;
+  overflow-y: auto;
   font-size: 13px;
   color: var(--ef-text-1);
   opacity: 0.85;

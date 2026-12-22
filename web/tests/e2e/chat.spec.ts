@@ -17,6 +17,17 @@ test('Q and E step through the character tabs and the thread follows her topic',
   expect(errors).toEqual([]);
 });
 
+test('a line of 8000 characters that failed to send leaves 重新发送 and the input in view', async ({ page }) => {
+  await page.goto('main.html#/chat?plugins=all&still=1&demo=sendfail');
+  const thread = page.getByRole('region', { name: '消息' });
+  const box = thread.getByRole('textbox', { name: '消息' });
+  await box.fill('长'.repeat(8000));
+  await box.press('Enter');
+  await expect(thread.getByRole('alert').filter({ hasText: '长长长' })).toBeVisible();
+  await expect(thread.getByRole('button', { name: '重新发送' })).toBeInViewport();
+  await expect(box).toBeInViewport();
+});
+
 test('1024: an open question is one line in the stream that opens the tasks page', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 700 });
   await page.goto('main.html#/chat?plugins=all&still=1');

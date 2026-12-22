@@ -27,7 +27,7 @@ const scope = (id: string) => ({
 });
 
 /** The bodies sent to `/messages` and `POST /agent/scopes`, the picker call, and `emit` for a feed event. */
-function bridge(refuse = 0) {
+function bridge(refuse = 0, scopeStatus = 201) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   let n = 0;
@@ -40,7 +40,12 @@ function bridge(refuse = 0) {
       // The first `refuse` lines are refused as if her character had left the desktop.
       handler: ({ body }) => (bodies.push(body), bodies.length <= refuse ? { status: 409, body: { error: 'character_not_present' } } : (++n, { status: 202, body: { line_id: `line-${n}`, generation: 43, run_id: `run-${n}`, runtime: 'codex' } })),
     },
-    { method: 'POST', path: '/agent/scopes', handler: ({ body }): MockResponse => (made.push(body), { status: 201, body: scope(`scope-${made.length}`) }) },
+    {
+      method: 'POST',
+      path: '/agent/scopes',
+      // `scopeStatus` other than 201: agentd refuses every scope with it.
+      handler: ({ body }): MockResponse => (scopeStatus !== 201 ? { status: scopeStatus, body: { error: 'agent_unavailable' } } : (made.push(body), { status: 201, body: scope(`scope-${made.length}`) })),
+    },
   ];
   const base = createFakeBridge({ surface: 'main', still: true, routes });
   const pickFile = vi.fn(async () => FILE);
@@ -113,6 +118,19 @@ describe('files on the chat composer', () => {
     await send(thread, '汇总一下', 1);
     expect(b.made).toHaveLength(1);
     expect(b.bodies).toEqual([{ text: '汇总一下', scope_id: 'scope-1' }, { text: '汇总一下', scope_id: 'scope-1' }]);
+  });
+
+  it('a scope agentd refused leaves the file in the tray and the text in the input', async () => {
+    const b = bridge(0, 503);
+    const thread = await mount();
+    await attach(thread);
+    const box = within(thread).getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement;
+    fireEvent.change(box, { target: { value: '汇总一下' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(await within(thread).findByText(/附件未能附加/)).toBeTruthy();
+    expect(within(thread).getByText(FILE.displayName)).toBeTruthy();
+    expect(box.value).toBe('汇总一下');
+    expect(b.bodies).toEqual([]);
   });
 
   it('重试 sends the same scope_id again, without making another scope', async () => {
