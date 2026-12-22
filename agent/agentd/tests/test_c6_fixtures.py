@@ -1,14 +1,18 @@
-"""The GET body of each route_registry entry with a `response` schema fits it as an in-process agentd answers, and a body
-that breaks a route's `request` schema is answered 400."""
+"""The GET body of each route_registry entry with a `response` schema fits it as an in-process agentd answers, a body
+that breaks a route's `request` schema is answered 400, and one that fits it gets no 500 and a reply that fits."""
 import datetime
 import io
 import json
+import os
 from pathlib import Path
+import random
 import re
+import socket
 import sys
 import tempfile
 import threading
 import time
+import traceback
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -50,12 +54,22 @@ from observation.user_now import UserNow  # noqa: E402
 from observation.timeline import Timeline  # noqa: E402
 from test_integration_routes import IntegrationRoutesTest
 from test_plugin_routes import request
-from test_route_registry import concretise
+from test_route_registry import SAMPLES, concretise
 from test_user_plugins import EXAMPLE as PLUGIN_EXAMPLE, package
 from test_worklog_http import seed_worklog
 from plugins.store import UserPlugins  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
+from voice.breeze_models import BreezeModels  # noqa: E402
+from voice.credential import TtsCredential  # noqa: E402
+from voice.tuning import VoiceTuning  # noqa: E402
+from voice.voice_provider import SERVICES, gsv_base  # noqa: E402
+from live.credential import LiveCredential  # noqa: E402
+from character.binding import Bindings  # noqa: E402
+from components.index import Index as ComponentIndex  # noqa: E402
+from components.store import Store as ComponentStore  # noqa: E402
+from infra.platform import COMPONENT_PLATFORM  # noqa: E402
+from infra.request_schemas_generated import REQUEST_SCHEMAS  # noqa: E402
 from api.handler import Handler  # noqa: E402
 
 FIXTURES = Path(__file__).resolve().parents[3] / "protocol" / "C6-agentd-api" / "fixtures"
@@ -225,6 +239,108 @@ SEEDED_ELSEWHERE = {"/components", "/live/key", "/motion/settings", "/motions/li
                     "/character/models", "/voice/base", "/voice/models", CHARACTER_BINDING_PATH, CHARACTER_VOICE_PATH,
                     CHARACTER_VOICE_BREEZE_PATH, CHARACTER_VOICE_REFERENCES_PATH, CHARACTER_MOTION_GROUPS_PATH}
 
+SEEDS = range(4)  # random fitting bodies per route, besides its schema's examples
+STRINGS = ("", " ", "a", "周报", "回答先给结论", "hello world", "x" * 300, "🙂", "line\nbreak")
+# Keys the web fills from a file picker or an address field: a path in an empty folder the user picked, a closed local
+# port.
+PATH_KEYS = frozenset(("path", "folder", "cwd", "video_path", "output_root", "roots", "files"))
+URL_KEYS = frozenset(("url", "base_url"))
+
+
+def fitting(schema, rng, root, key=None):
+    """A random value for the keywords request schemas use; it may break a combination of them, so the caller checks it."""
+    if "anyOf" in schema:
+        branch, rest = rng.choice(schema["anyOf"]), {k: v for k, v in schema.items() if k != "anyOf"}
+        return fitting({**rest, **branch, "properties": {**rest.get("properties", {}), **branch.get("properties", {})},
+                        "required": [*rest.get("required", ()), *branch.get("required", ())]}, rng, root, key)
+    if "const" in schema:
+        return schema["const"]
+    if "enum" in schema:
+        return rng.choice(schema["enum"])
+    kind = schema.get("type") or ("object" if "properties" in schema else "array" if "items" in schema
+                                  else ["null", "boolean", "integer", "string"])
+    kind = rng.choice(kind) if isinstance(kind, list) else kind
+    if kind in ("integer", "number"):
+        low, high = schema.get("minimum", -1), schema.get("maximum", 10 ** 6)
+        value = min(max(rng.choice((low, low + 1, 0, 1, 60, 1000, rng.randint(int(low), int(high)))), low), high)
+        return value + 0.5 if kind == "number" and value + 0.5 <= high and rng.random() < 0.3 else value
+    if kind == "string":
+        text = str(root / rng.choice(("", "missing", "missing/a.txt"))) if key in PATH_KEYS \
+            else "http://127.0.0.1:9" if key in URL_KEYS else rng.choice(STRINGS)
+        return text[:schema.get("maxLength")]
+    if kind == "array":
+        low = schema.get("minItems", 0)
+        return [fitting(schema.get("items", {}), rng, root, key)
+                for _ in range(rng.randint(low, min(schema.get("maxItems", low + 3), low + 3)))]
+    if kind == "object":
+        properties, extra = schema.get("properties", {}), schema.get("additionalProperties")
+        keys = [*schema.get("required", ()), *(k for k in properties if k not in schema.get("required", ())
+                                                if rng.random() < 0.5)]
+        value = {k: fitting(properties.get(k, extra if isinstance(extra, dict) else {}), rng, root, k) for k in keys}
+        if isinstance(extra, dict) and extra and rng.random() < 0.5:  # a map such as per-language instructions
+            value[f"k{rng.randrange(10)}"] = fitting(extra, rng, root)
+        return value
+    return {"null": None, "boolean": rng.random() < 0.5}[kind]
+
+
+def fitting_body(schema, rng, root):
+    for _ in range(50):
+        body = fitting(schema, rng, root)
+        if not any(problems(schema, body)):
+            return body
+    raise AssertionError(f"no body fits {schema}")
+
+
+class Sandbox:
+    """While a folder is set, a request reaches no program, network, native library or file outside that folder: each
+    such call fails as it does on a machine without the program, offline, or with a read-only disk."""
+    folders = ()
+    pairing = threading.local()  # set while socket.socketpair connects its two ends (Windows has no native one)
+    PROCESSES = frozenset(("subprocess.Popen", "os.system", "os.posix_spawn", "os.exec", "os.spawn", "os.fork",
+                           "os.startfile", "webbrowser.open"))
+    PATHS = frozenset(("os.mkdir", "os.remove", "os.rmdir", "os.rename", "shutil.rmtree", "shutil.copyfile"))
+    WRITES = os.O_WRONLY | os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_TRUNC
+
+    @classmethod
+    def outside(cls, path):
+        if not isinstance(path, (str, bytes, os.PathLike)):
+            return False
+        text = os.fsdecode(path)
+        # A relative path is one under a directory descriptor; bytecode caches are the interpreter's.
+        if not os.path.isabs(text) or "__pycache__" in text or text == os.devnull:
+            return False
+        real = os.path.realpath(text)
+        return not any(real == folder or real.startswith(folder + os.sep) for folder in cls.folders)
+
+    @classmethod
+    def hook(cls, event, args):
+        if not cls.folders:
+            return
+        if event in cls.PROCESSES:
+            raise FileNotFoundError(f"sandbox: {event}")
+        if event == "ctypes.dlopen":
+            raise OSError(f"sandbox: {event}")
+        if event == "socket.getaddrinfo":
+            raise socket.gaierror(f"sandbox: {event}")
+        if event == "socket.connect" and not getattr(cls.pairing, "on", False):
+            raise ConnectionRefusedError(f"sandbox: {event}")
+        writes = event == "open" and (args[1] is not None and any(c in args[1] for c in "wax+")
+                                      or args[1] is None and args[2] & cls.WRITES)
+        if (writes or event == "sqlite3.connect") and cls.outside(args[0]) \
+                or event in cls.PATHS and any(cls.outside(a) for a in args[:2]):
+            raise PermissionError(f"sandbox: {event} {args[0]}")
+
+    @classmethod
+    def socketpair(cls, *args, real=socket.socketpair):
+        cls.pairing.on = True
+        try:
+            return real(*args)
+        finally:
+            cls.pairing.on = False
+
+
+sys.addaudithook(Sandbox.hook)
+
 
 class C6SchemaTest(unittest.TestCase):
     # Lists explicitly populated by setUp's shared seed. Other responses may legitimately be empty.
@@ -322,7 +438,11 @@ class C6SchemaTest(unittest.TestCase):
                               user_text="你好", reply="在呢", state="completed", started_at=time.time())
         jobs = controller.jobs.store
         goal = jobs.create_goal("周报", "每周五整理提交")
-        jobs.submit("整理本周提交", {"user_request": "整理本周提交"}, goal["goal_id"], conversation_id=conversation)
+        # The payload keys CharacterAgentController.submit_job stores.
+        jobs.submit("整理本周提交", {"user_request": "整理本周提交", "instruction": "整理本周提交", "scope_id": None,
+                                 "config": None, "character_id": server.character, "consent_epoch": None,
+                                 "source_run_id": None, "expected_outputs": None},
+                    goal["goal_id"], conversation_id=conversation)
         server.tasks.create("a" * 32, "character", self.tmp.name, "整理周报", "workspace_write")
         for task_state in ("approved", "running", "returned", "verifying", "needs_review"):
             server.tasks.transition("a" * 32, task_state)
@@ -454,7 +574,10 @@ class C6SchemaTest(unittest.TestCase):
                 for example in examples:
                     self.assertEqual(list(problems(schema(path.name), example)), [])
 
-    def test_a_body_that_breaks_the_request_schema_is_answered_400(self):
+    def test_the_request_schema_decides_400_and_a_fitting_body_gets_a_reply_that_fits(self):
+        """A body that breaks a route's request schema is answered 400 with its first path. Each route that is not a GET
+        (test_get_bodies_match_schemas reads those), sent its schema's examples and len(SEEDS) random bodies that fit
+        it, answers no 500, and a 2xx JSON reply fits its response schema."""
         declared = [r for r in REGISTRY if r.request is not None]
         self.assertEqual(sorted({r.request for r in declared}), sorted(BAD_BODIES))
         for route in declared:
@@ -464,6 +587,82 @@ class C6SchemaTest(unittest.TestCase):
                 self.assertEqual(self.send(route.method, concretise((route.templates or (route.path,))[0]),
                                            TOKENS[route.tokens[0]], body),
                                  (400, {"error": "invalid_payload", "path": path}))
+        self.wire_main_components()
+        root = Path(self.tmp.name)
+        picked = root / "picked"
+        picked.mkdir()
+        self.addCleanup(setattr, Sandbox, "folders", ())  # after tearDown, which stops what the requests started
+        homes = dict.fromkeys(("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"), str(root))
+        for change in (patch.dict(os.environ, homes), patch.object(socket, "socketpair", Sandbox.socketpair)):
+            change.start()
+            self.addCleanup(change.stop)
+        Sandbox.folders = tuple({os.path.realpath(root), os.path.realpath(tempfile.gettempdir())})
+        before, found = set(threading.enumerate()), []
+        # POST /reset empties the seed the other routes read.
+        for route in sorted((r for r in REGISTRY if r.method != "GET"), key=lambda r: r.path == "/reset"):
+            for template in route.templates or (route.path,):
+                key = f"{route.method} {template}"
+                values = {**SAMPLES, **self.params, **self.route_params.get(template, {}),
+                          "plugin_id": PLUGIN_EXAMPLE["id"]}
+                path = re.sub(r":(\w+)", lambda m: values[m[1]], template)
+                if route.request is None:
+                    cases = [("-", None if template in route.no_body or route.method == "DELETE" else {})]
+                else:
+                    cases = [("example", body) for body in schema(route.request)["examples"]] + [
+                        (seed, fitting_body(REQUEST_SCHEMAS[route.request], random.Random(f"{key}#{seed}"), picked))
+                        for seed in SEEDS]
+                sent = set()
+                for seed, body in cases:
+                    if json.dumps(body, sort_keys=True) in sent:  # a schema of a few constants draws the same body again
+                        continue
+                    sent.add(json.dumps(body, sort_keys=True))
+                    status, reply = self.answer(route.method, path, TOKENS[route.tokens[0]] if route.tokens else None, body)
+                    where = f"{key} seed={seed} body={json.dumps(body, ensure_ascii=False)[:300]}: {status}"
+                    if status == 500:
+                        found.append(f"{where} {str(self.errors[-1] if self.errors else reply)[:300]}")
+                    elif 200 <= status < 300 and route.response:
+                        if reply is None:
+                            found.append(f"{where} $: expected a JSON reply")
+                        else:
+                            found += [f"{where} {p or '$'}: {what}" for p, what in problems(schema(route.response), reply)]
+        # What a request started ends inside Sandbox; the workers that keep running stop in tearDown.
+        deadline = time.monotonic() + 1
+        for thread in set(threading.enumerate()) - before:
+            thread.join(max(0.0, deadline - time.monotonic()))
+        self.assertEqual(found, [])
+
+    def wire_main_components(self):
+        """The voice, component and credential objects main() always builds, in the test's folder with credentials in
+        memory; the requests' calls that would leave it fail in Sandbox. Each 500 the test sees is kept in self.errors."""
+        server, state = self.server, Path(self.tmp.name)
+        server.tts_credentials = {s: TtsCredential(state / f"{s}-token", MemorySecrets()) for s in SERVICES.values()}
+        server.live_key = LiveCredential(state, MemorySecrets())
+        server.component_store = ComponentStore(state / "components")
+        server.component_index = ComponentIndex("http://127.0.0.1:9/index.json", COMPONENT_PLATFORM)
+        server.bindings = Bindings(state, server.characters, lambda: "game")
+        server.voice_tuning = VoiceTuning(state)
+        server.breeze_models = BreezeModels(state / "support", lambda: None)
+        server.gsv_base = gsv_base(SimpleNamespace(state_dir=state, gsv_variant="v5turbo", privacy_config=None))
+        self.errors = []
+        catch = patch.object(server, "handle_error", lambda *_: self.errors.append(
+            " / ".join(traceback.format_exc().strip().splitlines()[-2:])))
+        catch.start()
+        self.addCleanup(catch.stop)
+
+    def answer(self, method, path, token, body):
+        """(status, JSON reply or None) of a request a client sends as the web does."""
+        auth = "" if token is None else f"Authorization: Bearer {token}\r\n"
+        payload = b"" if body is None else json.dumps(body).encode()
+        length = f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n" if payload else ""
+        handler = Handler.__new__(Handler)
+        handler.server, handler.request, handler.client_address = self.server, None, ("127.0.0.1", 0)
+        handler.rfile = io.BytesIO(f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}{length}\r\n".encode()
+                                   + payload)
+        handler.wfile = io.BytesIO()
+        handler.handle_one_request()
+        headers, reply = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
+        json_reply = b"Content-Type: application/json" in headers and reply
+        return int(headers.split()[1]), json.loads(reply) if json_reply else None
 
     def test_seeded_memory_validates_later_rows_and_requires_facts(self):
         status, real = self.get("/memory", UI)
