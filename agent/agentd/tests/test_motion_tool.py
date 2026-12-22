@@ -234,6 +234,47 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(motion("mmd-sync")["removed"], [])
         self.assertEqual(rows(), {"mmd_late"})
 
+    @needs_numpy
+    def test_a_bake_failure_stays_until_its_package_or_its_music_changes(self):
+        import motion_tool
+        from character_library import write_json
+        library, motion = self.installed(others=["second"])
+        failing = motion("import", "--source", self.vmd(name="failing.vmd"))["action"]["id"]
+        motion("import", "--source", self.vmd(name="fresh.vmd"))
+        doc = motion_tool.load_mmd(library)
+        entry = next(e for e in doc["entries"] if e["id"] == failing)
+        entry["failures"]["second"] = dict(reason="bad_source", detail="bad", package_key=library.package("second").key_text)
+        write_json(library.root / "mmd-library/index.json", doc)
+        listed = lambda: self.success(tool_command("motion_tool.py", "mmd-list", "--library", library.root))["entries"]
+        state = lambda: next(c["state"] for e in listed() if e["id"] == failing
+                             for c in e["characters"] if c["id"] == "second")
+        # The other dance's bake publishes a new package; the earlier failure still holds for it.
+        self.assertEqual(motion("mmd-sync", character="second")["baked"], ["mmd_fresh"])
+        self.assertEqual(state(), "failed")
+        motion("mmd-media", "--action", failing, "--no-bgm")
+        self.assertEqual(state(), "pending")
+
+    @needs_numpy
+    def test_the_mmd_list_answers_while_an_import_runs(self):
+        import motion_tool
+        library, motion = self.installed()
+        dance = motion("import", "--source", self.vmd())["action"]["id"]
+        with motion_tool.import_lock(library):
+            listed = self.success(tool_command("motion_tool.py", "mmd-list", "--library", library.root))["entries"]
+        self.assertEqual([e["id"] for e in listed], [dance])
+
+    @needs_numpy
+    def test_the_loudness_lane_reads_long_music_a_little_at_a_time(self):
+        import tracemalloc
+        import motion_tool
+        path, rate = self.root / "long.wav", 48000
+        with wave.open(str(path), "wb") as audio:
+            audio.setparams((2, 2, rate, 0, "NONE", "not compressed"))
+            audio.writeframes(bytes(4 * rate * 30) + b"\xe8\x03" * (2 * rate * 30))
+        tracemalloc.start(); self.addCleanup(tracemalloc.stop)
+        self.assertEqual(motion_tool.loudness_lane(path, 60.0, 4), [0.0, 0.0, 1.0, 1.0])
+        self.assertLess(tracemalloc.get_traced_memory()[1], 8 * 1024 ** 2)
+
     def test_restore_takes_back_the_structure_edits_and_keeps_the_imports(self):
         from unittest import mock
         import motion_tool

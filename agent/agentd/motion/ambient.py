@@ -11,7 +11,7 @@ from traces.trace_store import new_trace_id
 
 SOURCE = "ambient"  # the library rows it generates
 AMBIENT_EVERY = 600.0  # seconds from one generation attempt, done or failed, to the next
-AMBIENT_MAX = 4  # ambient rows of the current package version past which none is generated; under LIBRARY_LOOSE, so tries keep slots
+AMBIENT_MAX = 4  # ambient rows not kept, of the current package version, past which none is generated; under LIBRARY_LOOSE, so tries keep slots
 AMBIENT_SHARE = 0.5  # share of restless fidgets that play a library motion
 AMBIENT_SECONDS = (3.0, 4.0)
 # Each moves the hands >= 0.25 m against the spine on two seeds; head-only, hands-on-hips and chin-rest prompts barely do.
@@ -54,7 +54,7 @@ class Ambient:
             return
         reason = self._skip(s, facts)
         rows = self._rows() if reason is None else []
-        if reason is None and len(rows) >= AMBIENT_MAX:
+        if reason is None and sum(not row["kept"] for row in rows) >= AMBIENT_MAX:
             reason = "library_full"
         if reason is None:
             counts = [sum(row["key"] == prompt_key(prompt) for row in rows) for prompt in AMBIENT_PROMPTS]

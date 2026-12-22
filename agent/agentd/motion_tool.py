@@ -294,7 +294,8 @@ def entry_paths(library, entry):
 
 def mmd_list(args):
     library = Library(args.library)
-    with import_lock(library):
+    # The library's own lock, held while an overlay is published, not the import lock: an import or sync takes minutes.
+    with library._locked():
         doc = load_mmd(library)
         packages = [(package, mmd_rows(package), {report["action"]: report for report in vmd_reports(package)})
                     for package in library.packages() if package.render_enabled]
@@ -333,9 +334,15 @@ def loudness_lane(path, duration, bins):
     import wave
     with path.open("rb") as stream, wave.open(stream, "rb") as audio:
         rate, channels = audio.getframerate(), audio.getnchannels()
-        power = np.square(np.frombuffer(audio.readframes(audio.getnframes()), "<i2").astype(float)).reshape(-1, channels).mean(axis=1)
-    edges = np.minimum(np.round(np.arange(bins + 1) * duration * rate / bins).astype(int), len(power))
-    rms = np.array([math.sqrt(power[a:b].mean()) if b > a else 0.0 for a, b in zip(edges[:-1], edges[1:])])
+        edges = np.round(np.arange(bins + 1) * duration * rate / bins).astype(int)
+        sums, counts, done = np.zeros(bins), np.zeros(bins), 0
+        # A second at a time, up to the dance's end: a song runs to tens of megabytes.
+        while done < edges[-1]:
+            power = np.square(np.frombuffer(audio.readframes(min(rate, edges[-1] - done)), "<i2").astype(float)).reshape(-1, channels).mean(axis=1)
+            if not len(power): break
+            slices = np.searchsorted(edges, done + np.arange(len(power)), side="right") - 1
+            sums += np.bincount(slices, power, bins); counts += np.bincount(slices, minlength=bins); done += len(power)
+    rms = np.sqrt(np.divide(sums, counts, out=np.zeros(bins), where=counts > 0))
     return (rms / rms.max() if rms.max() > 0 else rms).tolist()
 
 
@@ -386,7 +393,6 @@ def mmd_sync(args):
             rows = mmd_rows(package)
             reports = {report["action"]: report for report in vmd_reports(package)}
             result = dict(ok=True, character=package.id, version=package.version, baked=[], renamed=[], music=[], removed=[], failed=[])
-            failed = []
             live = {entry["id"] for entry in doc["entries"] if entry["removed_at"] is None}
             # Imported MMD rows no library entry names come last, to be removed.
             named = {entry["id"] for entry in doc["entries"]}
@@ -431,7 +437,6 @@ def mmd_sync(args):
                         reason = error.reason if isinstance(error, Failure) else str(error)
                         if entry is not None:
                             entry["failures"][package.id] = dict(reason=reason, detail=str(error), package_key=package.key_text)
-                            failed.append(entry)
                         result["failed"].append(dict(id=action, reason=reason, detail=str(error)))
                         shutil.rmtree(output, ignore_errors=True)
                         break
@@ -443,7 +448,10 @@ def mmd_sync(args):
             if current is not package:
                 bar.show("publish", SYNC_ENTRIES)
                 published = library.publish_overlay(package.id, current.overlay, built_from=built_from)
-                for entry in failed: entry["failures"][package.id]["package_key"] = published.key_text
+                # Every failure that held for the package built from, this run's and earlier ones, holds for the new one.
+                for entry in doc["entries"]:
+                    failure = entry["failures"].get(package.id)
+                    if failure is not None and failure["package_key"] == built_from: failure["package_key"] = published.key_text
             if json.dumps(doc, sort_keys=True) != original: save_mmd(library, doc)
             bar.show("publish", 1)
             return result
@@ -612,6 +620,7 @@ def mmd_media(args):
             finally:
                 shutil.rmtree(stage, ignore_errors=True)
         entry["bgm"] = dict(file=kept, name=bgm.name, offset_s=bgm_start) if bgm else None
+        entry["failures"] = {}  # a bake that failed with the old music is tried again with this one
         save_mmd(library, shared)
     progress("publish", 1)
     return dict(ok=True, character=package.id, version=package.version,

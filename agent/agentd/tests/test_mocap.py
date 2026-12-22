@@ -30,7 +30,7 @@ from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
-from mocap.service import MocapService, MocapStore  # noqa: E402
+from mocap.service import MocapService, MocapStore, ServiceError  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 
 CHARACTERS_PY = REPO / "characters/Tests/Python"
@@ -307,15 +307,46 @@ class CaptureCharacterTests(unittest.TestCase):
                 service.capture_video(root / "sample.mp4")
             self.assertEqual(retargeted, ["a"])
 
+    def test_a_capture_that_ends_after_a_reset_keeps_no_clip(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "sample.mp4").write_bytes(b"\x00\x00\x00\x18ftypmp42test-video")
+            fit = lambda npz, clip_id, anime_style, include_hands: ({"length": 1.0}, b"keys", None, {"frames": 30, "hand_frames": 0})  # noqa: E731
+            retarget = lambda package, cache_dir: type("Fit", (), {"rig_package": "a@1.0.0", "retarget_npz": staticmethod(fit)})()  # noqa: E731
+            service = MocapService(MocapSettings(root, MemorySecrets()), lambda: SimpleNamespace(id="a", key=("a",)),
+                                   root / "cache", service_url="http://127.0.0.1:1", retarget=retarget)
+            with patch.object(service.client, "analyze", lambda *a, **k: (b"npz", {})):
+                kept = service.capture_video(root / "sample.mp4")["id"]
+            self.assertIsNotNone(service.store.get(kept))
+
+            def analyze(*args, **kwargs):
+                service.store.clear()  # the user resets everything while the video is analysed
+                return b"npz", {}
+            with patch.object(service.client, "analyze", analyze), self.assertRaises(ServiceError):
+                service.capture_video(root / "sample.mp4")
+            self.assertEqual(list((root / "cache" / "clips").iterdir()), [])
+
 
 class MocapStoreTests(unittest.TestCase):
     def test_a_new_store_drops_the_clips_of_the_last_run(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory) / "clips"
-            MocapStore(root).put("mc-0000000000000000", b"{}", b"keys")
+            MocapStore(root).put("mc-0000000000000000", b"{}", b"keys", generation=0)
             store = MocapStore(root)
             self.assertIsNone(store.get("mc-0000000000000000"))
             self.assertEqual(list(root.iterdir()), [])
+
+    def test_clear_finishes_when_a_clip_file_cannot_be_removed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = MocapStore(Path(directory) / "clips")
+            store.put("mc-0000000000000000", b"{}", b"keys", generation=store.generation)
+            held = store.root / "mc-0000000000000000"
+            held.chmod(0o500)
+            try:
+                store.clear()
+            finally:
+                held.chmod(0o700)
+            self.assertIsNone(store.get("mc-0000000000000000"))
 
 
 if __name__ == "__main__":

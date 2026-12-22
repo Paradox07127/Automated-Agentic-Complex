@@ -496,7 +496,7 @@ class ResetTest(unittest.TestCase):
         self.server.mocap = MocapService(MocapSettings(self.state, MemorySecrets()), lambda: None,
                                          self.state / "mocap-cache")
         clip = "mc-0000000000000000"
-        self.server.mocap.store.put(clip, b"{}", b"keys", b"face")
+        self.server.mocap.store.put(clip, b"{}", b"keys", b"face", generation=self.server.mocap.store.generation)
         performer, _ = self.motion()
         seed(performer.tried, "A person waves.")
         performer._recent.append("A person waves.")

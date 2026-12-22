@@ -12,7 +12,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.secrets import MemorySecrets  # noqa: E402
-from motion.ambient import AMBIENT_PROMPTS, Ambient  # noqa: E402
+from motion.ambient import AMBIENT_MAX, AMBIENT_PROMPTS, Ambient  # noqa: E402
 from motion.performer import Performer  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 from observation.spatial import Spatial  # noqa: E402
@@ -76,6 +76,15 @@ class TickTest(base.MotionCase):
         self.assertIn("ms", done)
         self.assertEqual(self.behaviors(), [])
         self.assertFalse(self.server.motion.generating())
+
+    def test_ambient_motions_she_keeps_leave_room_for_new_ones(self):
+        ids = seed(self.server.motion.tried, AMBIENT_PROMPTS[0], count=AMBIENT_MAX, source="ambient")
+        self.tick()
+        self.assertEqual(self.ambient_traces(), [{"skipped": "library_full"}])
+        for motion_id in ids:
+            self.server.motion.tried.keep(PACKAGE, motion_id, True)
+        self.tick()
+        self.assertTrue(wait_for(lambda: len(self.rows()) == AMBIENT_MAX + 1))
 
     def test_offstage_nothing_happens_at_all(self):
         self.tick(level="offstage")

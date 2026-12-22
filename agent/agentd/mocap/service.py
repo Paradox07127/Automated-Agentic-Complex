@@ -53,11 +53,15 @@ class MocapStore:
         self.root = Path(root)
         self._clips = OrderedDict()  # clip_id -> created, oldest first
         self._lock = threading.Lock()
+        self.generation = 0  # bumped by clear(), so a capture begun before a reset keeps nothing
         shutil.rmtree(self.root, ignore_errors=True)
         self.root.mkdir(parents=True, exist_ok=True)
 
-    def put(self, clip_id, meta_bytes, keys_bytes, face_bytes=None):
+    def put(self, clip_id, meta_bytes, keys_bytes, face_bytes=None, *, generation):
+        """False, and nothing written, when clear() ran since `generation` was read."""
         with self._lock:
+            if generation != self.generation:
+                return False
             clip = self.root / clip_id
             clip.mkdir()
             (clip / "meta.json").write_bytes(meta_bytes)
@@ -66,13 +70,16 @@ class MocapStore:
             self._clips[clip_id] = time.time()
             while len(self._clips) > KEPT:
                 shutil.rmtree(self.root / self._clips.popitem(last=False)[0], ignore_errors=True)
+            return True
 
     def clear(self):
         """POST /reset: every clip gone from memory and disk."""
         with self._lock:
+            self.generation += 1
             self._clips.clear()
-            shutil.rmtree(self.root)
-            self.root.mkdir(parents=True)
+            # A file another process holds (a scanner on Windows) stays until the next start's store removes it.
+            shutil.rmtree(self.root, ignore_errors=True)
+            self.root.mkdir(parents=True, exist_ok=True)
 
     def get(self, clip_id):
         with self._lock:
@@ -304,6 +311,7 @@ class MocapService:
         video_bytes = path.read_bytes()
 
         t0 = time.perf_counter()
+        generation = self.store.generation
         eff_engine, eff_hands, eff_face, eff_anime, package = self._start(engine, include_hands, include_face, anime_style)
         with self._service() as url:
             t_analyze0 = time.perf_counter()
@@ -334,7 +342,8 @@ class MocapService:
 
         meta_bytes = json.dumps(meta, ensure_ascii=False).encode("utf-8")
         face_bytes = json.dumps(face_doc, ensure_ascii=False).encode("utf-8") if face_doc is not None else None
-        self.store.put(clip_id, meta_bytes, keys, face_bytes)
+        if not self.store.put(clip_id, meta_bytes, keys, face_bytes, generation=generation):
+            raise ServiceError("reset")
 
         return {
             "id": clip_id,
