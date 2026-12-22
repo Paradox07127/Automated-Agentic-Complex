@@ -66,6 +66,8 @@ type ToolWord = 'exec' | 'read' | 'list' | 'write' | 'edit' | 'move' | 'search' 
 const TOOL: Readonly<Record<string, ToolWord>> = { exec_command: 'exec', shell: 'exec', bash: 'exec', Bash: 'exec', read_file: 'read', Read: 'read',
   list_dir: 'list', write_file: 'write', Write: 'write', Edit: 'edit', apply_patch: 'edit', move_files: 'move', web_search: 'search', fetch: 'fetch' };
 const toolName = (t: string) => (TOOL[t] ? i18next.t(`trace:steps.toolName.${TOOL[t]}`) : t);
+/** A tool.settled error_code that is the user's answer to its confirmation card, not a failure. */
+const UNASKED = ['user_declined', 'user_dismissed', 'approval_expired'] as const;
 const lines = (s: string) => s.replace(/\n$/, '').split('\n');
 
 interface At {
@@ -181,7 +183,9 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const settled = mine.find((x) => x.e.kind === 'tool.settled');
     const tool = nonEmptyString(mine[0]?.e.attrs.tool) ?? i18next.t('trace:steps.tool');
     const outcome = nonEmptyString(settled?.e.attrs.outcome);
-    const code = nonEmptyString(settled?.e.attrs.error_code);
+    const raw = nonEmptyString(settled?.e.attrs.error_code);
+    const unasked = raw && isIn(UNASKED, raw) ? i18next.t(`trace:steps.unasked.${raw}`) : null;
+    const code = unasked ? null : raw;
     const nth = seenTool.get(tool) ?? 0;
     seenTool.set(tool, nth + 1);
     const rec = ledger.filter((r) => r.call.name === tool)[nth];
@@ -189,7 +193,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
     const st: StepSt = outcome === 'failed' ? 'fail' : outcome === 'waiting_user' ? 'wait' : !settled ? (open ? 'run' : 'ok') : 'ok';
     subs.push({
       id: `tool-${id || i}`, icon: 'tool', name: toolName(tool), sub: true, t0: s.t0, dur: s.end - s.t0, st,
-      sum: [m(tool), ...(rec?.call.summary ? [d(` │ ${rec.call.summary}`)] : []), ...(code ? [d(' │ '), m(code)] : !settled && open ? [d(` │ ${i18next.t('common:status.working')}`)] : [])],
+      sum: [m(tool), ...(rec?.call.summary ? [d(` │ ${rec.call.summary}`)] : []), ...(unasked ? [d(` │ ${unasked}`)] : code ? [d(' │ '), m(code)] : !settled && open ? [d(` │ ${i18next.t('common:status.working')}`)] : [])],
       kv: code ? [[i18next.t('trace:steps.kv.error'), [m(code)]]] : [],
       ...(out ? { raw: { label: st === 'fail' ? i18next.t('trace:steps.toolOutputFailed') : i18next.t('trace:steps.toolOutput'), lines: lines(out), ...(st === 'fail' ? { open: true } : {}) } } : {}),
     });

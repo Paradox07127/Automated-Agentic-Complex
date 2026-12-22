@@ -90,6 +90,28 @@ const detail = (p: Partial<Parameters<typeof TurnDetail>[0]>) => (
   <TurnDetail row={ROW} no={1} turn={turnOf([])} st="ok" emptyText="" convTitle={null} related={[]} onRetry={() => {}} onOpenChat={null} onLogs={() => {}} onCopy={() => {}} {...p} />
 );
 
+describe(' 运行记录 经过', () => {
+  it('a tool the user declined, dismissed or let expire says so, not as an error', () => {
+    const t1 = (seq: number) => ({ v: 1, event_id: `e${seq}`, trace_id: 't1', turn_id: 'u1', turn_generation: null, span_id: `s${seq}`, parent_span_id: null,
+      causation_id: null, producer: 'agentd', producer_epoch: 1, seq, t_mono_ms: seq });
+    const codes = ['user_declined', 'user_dismissed', 'approval_expired'];
+    const events = codes.flatMap((code, i) => [
+      { ...t1(2 * i + 1), kind: 'tool.started', status: 'ok', t_wall: `2026-11-24T10:00:00.${i}00Z`, attrs: { call_id: `c${i}`, tool: 'Bash' } },
+      { ...t1(2 * i + 2), kind: 'tool.settled', status: 'ok', t_wall: `2026-11-24T10:00:00.${i}50Z`, attrs: { call_id: `c${i}`, tool: 'Bash', outcome: 'completed', error_code: code } },
+    ]);
+    const tools = buildTurn({ row: ROW, events }).steps.filter((s) => s.icon === 'tool');
+    expect(tools).toHaveLength(3);
+    const said = tools.map((s) => [...s.sum, ...s.kv.flatMap(([k, v]) => [{ t: k }, ...v])].map((p) => p.t).join(''));
+    for (const [i, text] of said.entries()) {
+      expect(text).not.toContain(codes[i]);
+      expect(text).not.toContain('错误');
+    }
+    expect(said[0]).toContain('用户拒绝了确认卡片');
+    expect(said[1]).toContain('用户关掉了确认卡片');
+    expect(said[2]).toContain('确认卡片已过期');
+  });
+});
+
 describe(' 运行记录 本轮详情', () => {
   it('counts cache reads into the turn\'s input: their share and the token total', () => {
     render(detail({ turn: turnOf([], { tokens: { in: 2000, out: 500, cache: 18000, write: null } }) }));

@@ -99,7 +99,8 @@
       "scope_revoked": "Data access permission was revoked",
       "interrupted": "Task interrupted",
       "cancelled": "Canceled",
-      "feed_lost": "The background service restarted; this reply didn't finish. Select Retry to send it again"
+      "feed_lost": "The background service restarted; this reply didn't finish. Select Retry to send it again",
+      "not_stopped": "The background service couldn't stop this reply in time. Select Stop again"
     },
     "byStatus": {
       "notSent": "The app couldn’t complete this request",

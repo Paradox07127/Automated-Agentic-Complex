@@ -385,6 +385,17 @@ describe('the bubble’s thought and acts', () => {
     screen.getByText(/^反馈没有发出去（/);
   });
 
+  it('a 停止 agentd could not carry out in time says so and asks for another try', async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (_method, path) =>
+      path === '/turn/cancel' ? { status: 409, body: null, error: { code: 'not_stopped' } } : { status: 200, body: {} });
+    await b.presence(presenceOf({ thought: null }));
+    await b.accepted('u1');
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(screen.getByRole('alert').textContent).toMatch(/^未能停止：.*再点一次「停止」/);
+    expect(screen.getByRole('alert').textContent).not.toMatch(/请求参数无效/);
+  });
+
   it('while she is hidden, her finished line in the subtitle bar still runs out when a due reminder comes', async () => {
     vi.useFakeTimers();
     const LINE = '我先去看看日志。';

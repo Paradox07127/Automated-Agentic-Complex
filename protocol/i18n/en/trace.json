@@ -124,6 +124,11 @@
       "viaCard": "The user answered on the desktop confirmation card",
       "viaDialog": "The user answered in the system dialog"
     },
+    "unasked": {
+      "user_declined": "The user declined the confirmation card; not run",
+      "user_dismissed": "The user closed the confirmation card; not run",
+      "approval_expired": "The confirmation card expired; not run"
+    },
     "model": {
       "noResult": "The model returned no result",
       "reasoning": "Reasoning",

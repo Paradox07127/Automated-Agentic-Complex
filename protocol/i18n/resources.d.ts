@@ -2958,7 +2958,8 @@ export interface Resources {
         "scope_revoked": "资料访问授权已撤销",
         "interrupted": "任务已中断",
         "cancelled": "已取消",
-        "feed_lost": "后台服务已重启，本轮回复未完成。可点「重试」再发一次"
+        "feed_lost": "后台服务已重启，本轮回复未完成。可点「重试」再发一次",
+        "not_stopped": "后台服务没能及时停下这一轮回复，请再点一次「停止」"
       },
       "byStatus": {
         "notSent": "应用未能完成该请求",
@@ -11307,6 +11308,11 @@ export interface Resources {
         "undecided": "待确定",
         "viaCard": "用户通过桌面确认卡片操作",
         "viaDialog": "用户通过系统弹窗操作"
+      },
+      "unasked": {
+        "user_declined": "用户拒绝了确认卡片，没有执行",
+        "user_dismissed": "用户关掉了确认卡片，没有执行",
+        "approval_expired": "确认卡片已过期，没有执行"
       },
       "model": {
         "noResult": "模型未返回结果",
