@@ -259,6 +259,11 @@ class WorkLogService:
         "usage_cap" / "unavailable" when no call could be made."""
         key = (segment["kind"], segment["session_key"], segment["start"])
         held = self.held.get(key)
+        if held is None:
+            # After a restart the stored row stands in: text past TEXT_KEEP_S is blank, so a new digest would differ.
+            stored = next((row for row in self.log.sessions_on(datetime.date.fromtimestamp(segment["start"]).isoformat())
+                           if (row["kind"], row["session_key"], row["start"]) == key), None)
+            held = (stored["sources"], stored) if stored is not None else None
         before = held[1] if held is not None and held[0] == segment["sources"] else None
         if before is not None and not (before["state"] == "pending" or before["state"] == "failed"
                                        and before["attempts"] < ATTEMPTS and now - before["updated_at"] >= RETRY):

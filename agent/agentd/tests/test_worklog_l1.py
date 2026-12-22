@@ -201,6 +201,23 @@ class WorkLogL1Test(unittest.TestCase):
         self.assertEqual([(r["start"], r["end"]) for r in self.rows()], [(T0, T0 + 100 * MIN)])
         self.assertEqual(len(self.service.client.calls), 1)
 
+    def test_after_a_restart_a_completed_segment_is_not_resummarized_from_expired_text(self):
+        self.session()
+        self.service.client = Client([summary()])
+        self.now = T0 + 30 * MIN
+        self.service.tick(self.now)
+        before = self.rows()
+        self.assertEqual([r["state"] for r in before], ["completed"])
+        # A restart forgets what was held; by then the frames' text has expired to blanks.
+        self.service.held = {}
+        self.db.execute("UPDATE observation_content SET text=''")
+        self.db.commit()
+        self.service.client = Client([summary(title="空白")])
+        self.now = T0 + 24 * 3600
+        self.service.tick(self.now)
+        self.assertEqual(self.service.client.calls, [])
+        self.assertEqual(self.rows(), before)
+
     def test_a_delete_after_the_frames_are_read_keeps_their_segment_out(self):
         self.session()
         self.service.client = Client([summary()])
