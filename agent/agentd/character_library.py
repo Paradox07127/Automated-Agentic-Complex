@@ -647,7 +647,7 @@ class Library:
             if not _plain_entry(self.root / top, stat.S_ISDIR): continue
             for role in (self.root / top).iterdir():
                 if not _plain_entry(role, stat.S_ISDIR): remove(role); continue
-                waiting = None
+                waiting = ()
                 if keep_imports and _plain_entry(role / "imports", stat.S_ISDIR):
                     package = next((entry["package"] for entry in current["characters"] if entry["id"] == role.name), None)
                     # The model source of an uninstalled character goes; the motions and outfits the user added to it stay.
@@ -660,7 +660,7 @@ class Library:
                     overlay = next((role / entry["version"] for entry in current["characters"] if entry["id"] == role.name), None)
                     if overlay is not None and not overlay.exists(): os.rename(aside, overlay)
                 for child in role.iterdir():
-                    if keep_imports and child.name == "imports" or child == waiting: continue
+                    if keep_imports and child.name == "imports" or child in waiting: continue
                     if f"{top}/{role.name}/{child.name}".casefold() not in kept: remove(child)
                 if not keep_imports or not any(role.iterdir()):
                     with suppress(OSError): role.rmdir()
@@ -749,7 +749,8 @@ class Library:
         """What installing the package file at source would do, read from its character.json alone; nothing is written.
         relation is new, newer, older, same, same_version_different_content or damaged to the installed package;
         installed_imports holds its import_counts, none for no or a damaged package; chains_lost: the installed package's
-        chains_edited would not come along, since another version starts from its own chains."""
+        chains_edited would not come along, since another version starts from its own chains; own_model: the installed character is of
+        the user's own model or has its source kept, which goes with the package, damaged or not."""
         source = Path(source)
         need(source.is_file() and source.suffix.lower() == SUFFIX, "unsupported_package_file")
         try: archive = container.Package(source)
@@ -771,7 +772,8 @@ class Library:
         outfits, motions = self.import_counts(installed) if installed is not None else (0, 0)
         return dict(id=character, name=name, incoming_version=incoming,
                     installed_version=installed_version, relation=relation, installed_imports=dict(outfits=outfits, motions=motions),
-                    chains_lost=installed is not None and installed.version != incoming and installed.chains_edited())
+                    chains_lost=installed is not None and installed.version != incoming and installed.chains_edited(),
+                    own_model=installed is not None and own_model(installed.document) or (self.imports_dir(character) / "model").exists())
 
     def import_counts(self, package):
         """(outfits, motions): the user's live imports of package's character in this library; a shared MMD dance counts once
@@ -888,18 +890,17 @@ class Library:
     @staticmethod
     def _settle_model(role, package, remove):
         """Leave at the user directory role's imports/model the source kept with package, the package file the catalog names: one
-        an unfinished install set aside comes back, one of another package goes. Returns the .import-*.tmp whose source could not come back."""
-        def owner(folder):
-            try: return read_json(folder / "imports.json").get("package")
-            except (PackageError, AttributeError): return None
-        held = role / "imports" / "model"
-        found = owner(held)
-        if found == package: return
-        aside = next((path for path in role.glob(".import-*.tmp/model") if owner(path) == package), None)
-        if aside is not None or found is not None: remove(held)
-        if aside is None: return
-        if held.exists(): return aside.parent
+        an unfinished install set aside comes back, one of another package goes. All stay while an index cannot be read. Returns every .import-*.tmp to leave there."""
+        held, asides = role / "imports" / "model", [*role.glob(".import-*.tmp/model")]
+        try: owners = {path: read_json(path / "imports.json").get("package") for path in (held, *asides) if (path / "imports.json").exists()}
+        except (OSError, PackageError): return [path.parent for path in asides]
+        if owners.get(held) == package: return ()
+        aside = next((path for path in asides if owners.get(path) == package), None)
+        if aside is not None or owners.get(held) is not None: remove(held)
+        if aside is None: return ()
+        if held.exists(): return [aside.parent]
         os.rename(aside, held)
+        return ()
 
     def _place(self, package, progress, snapshot):
         """Copy package's file to packages/<id>/<version>[-N].acchar beside its unpacked entries, under the held

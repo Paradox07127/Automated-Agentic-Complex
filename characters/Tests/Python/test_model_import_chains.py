@@ -94,6 +94,14 @@ class ModelImportChains(unittest.TestCase):
             head = self.model.humanoid['head']; top = mesh.positions[:, 1] > 1.28; self.assertTrue((mesh.joints[top][mesh.weights[top] > 0] == head).all())
             if count:self.assertTrue((mesh.joints[mesh.positions[:, 1] < 1][:, 0] != head).all()); self.assertEqual({t for t, _ in self.teams()}, {'VRM_Hair_1'})
 
+    def test_an_earring_that_swings_does_not_keep_the_hair_stiff(self):
+        strip = np.array([[((.1+.25*d)*np.sin(s), 1.27-d, (.1+.25*d)*np.cos(s)) for s in np.radians([172, 180, 188])] for d in np.linspace(0, .35, 12)])
+        for of_hair, count in ((False, 1), (True, 0)):
+            self.setUp(); model = self.model; head, first = model.humanoid['head'], len(model.bones); self.add(tube(BALL), 'Face', 'head'); mesh = self.add(together(tube(CAP), sheet(strip, False), linked=True), 'Hair', 'head')
+            model.bones += [Bone('ring', head, np.array([.09, 1.2, 0])), Bone('ring_end', first, np.array([.09, 1.15, 0]))]; model.springs.append(Spring('ring', [first, first+1], np.ones(2), np.zeros((2, 3)), np.ones(2), np.zeros(2), []))
+            if of_hair:mesh.joints[-3:, 0] = first
+            self.assertEqual(len(self.grown()), count)
+
     def test_more_locks_than_a_character_may_have_share_chains(self):
         # Thin ones, and ones as wide as several chains.
         for count, wide in ((90, .02), (20, 2.)):
@@ -111,6 +119,12 @@ class ModelImportChains(unittest.TestCase):
         model.bones += [Bone(n, a, np.array(p, float)) for n, a, p in zip(names, above, places)]; mesh = model.meshes[1]
         for k in range(1, 5):mesh.joints[8*k:8*k+8] = first+k; mesh.positions[8*k:8*k+8] += places[k]+np.array((0, -.08, 0))-mesh.positions[8*k:8*k+8].mean(0)
         springs = self.grown(); self.assertEqual([s.bones[:-1] for s in springs], [[first+1, first+2], [first+4]]); self.assertEqual({t for t, _ in self.teams()}, {'VRM_Hair_1', 'VRM_Ear_1'})
+
+    def test_numbered_bones_under_a_named_one_hang_as_it_says_and_a_lone_other_is_still(self):
+        model = self.model; first = len(model.bones); places = (0, 1.3, 0), (.05, 1.25, -.1), (-.05, 1.25, -.1), (0, 1.35, .1)
+        model.bones += [Bone(n, a, np.array(p, float)) for n, a, p in zip(('HairRoot', 'bone1', 'bone2', 'pin'), (model.humanoid['head'], first, first, first), places)]; mesh = model.meshes[1]
+        for k in range(1, 4):mesh.joints[8*k:8*k+8] = first+k; mesh.positions[8*k:8*k+8] += places[k]+np.array((0, -.08, 0))-mesh.positions[8*k:8*k+8].mean(0)
+        springs = self.grown(); self.assertEqual([s.bones[:-1] for s in springs], [[first+1], [first+2]]); self.assertEqual({t for t, _ in self.teams()}, {'VRM_Hair_1'})
 
     def test_a_skirt_that_swings_already_stays_as_it_is(self):
         mesh = self.add(tube(SKIRT), 'Suit2', 'hips'); model = self.model; first = len(model.bones); model.bones += [Bone('skirt_0', model.humanoid['hips'], np.array([0, .8, .1])), Bone('skirt_1', first, np.array([0, .5, .2]))]

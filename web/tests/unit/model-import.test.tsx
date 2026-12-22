@@ -48,7 +48,7 @@ function Harness({ toast, options, onChanged = () => {} }: { toast: () => void; 
   );
 }
 
-type Request = { step: string; task?: string };
+type Request = { step: string; task?: string; as?: string };
 /** Opens the window on `file`, one or several; `start` answers what follows the first inspection. */
 async function open(file: HeldFile | HeldFile[], start: (r: Request) => unknown = () => ({ ok: true, id: 'box', name: '方块', leftOut: [] }), packages: PackageCandidate[] = []) {
   const files = [file].flat();
@@ -133,7 +133,7 @@ it('says that no installed character can lend its motions when none can', async 
 
 it('changes only the model whose file is picked, whatever else was set meanwhile, and stays usable when the source changed', async () => {
   const members = { ...MODEL, members: ['box.vrm', 'light.vrm', 'dark.vrm'] };
-  const newer: PackageCandidate = { index: 1, source: '/x', file: 'x', id: 'cedar', name: '较新', incomingVersion: '2', installedVersion: '1', relation: 'newer', installedImports: { outfits: 0, motions: 0 }, chainsLost: false };
+  const newer: PackageCandidate = { index: 1, source: '/x', file: 'x', id: 'cedar', name: '较新', incomingVersion: '2', installedVersion: '1', relation: 'newer', installedImports: { outfits: 0, motions: 0 }, chainsLost: false, ownModel: false };
   let read: (r: unknown) => void = () => {};
   await open(held({ model: members }), () => new Promise((r) => (read = r)), [newer]);
   const pick = async (name: string) => {
@@ -174,6 +174,14 @@ it('sums up by the files chosen, though only one of them can be imported', async
   expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'motion', character: 'si' });
   // In the words of the motion import.
   await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 1、失败 1；wave.vrma：文件中未包含有效动作数据', expect.anything()));
+});
+
+it('sums up what was not taken of each file, among several', async () => {
+  const files = [motion(), held({ index: 1, kind: 'outfit', file: 'Coat', model: null }), held({ index: 2, file: 'box.vrm' })];
+  const { toast } = await open(files, (r) => (r.as === 'motion' ? { ok: true, action: { id: 'm', title: 'wave', durationS: 1, hasBgm: false, format: 'vrma', warnings: ['a', 'b'] } }
+    : r.as === 'outfit' ? { ok: true, appearance: { id: 'mod_1', name: '雨衣' }, warnings: ['geometry_not_applied'] } : { ok: true, id: 'box', name: '方块', leftOut: ['gaze'] }));
+  await press(key('导入 3 个'));
+  await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/成功 3.*wave.*有 2 条提示.*Coat.*「雨衣」，有 1 处提示.*方块.*没有用上的内容.*眼神/), { severity: 'warning', persistent: true }));
 });
 
 it('hands all dances over at once, says so when that fails, and while 舞蹈 is off only where to turn it on', async () => {
@@ -259,6 +267,7 @@ it('names the cause it knows, and keeps the tool\'s words for one it does not', 
   expect(importReason({ code: 'unsupported_model:missing_bone', detail: 'hips,head' }).text).not.toMatch(/hips|head/);
   expect(importReason({ code: 'unsupported_model:accessor', detail: 'bufferView 3' })).toEqual({ text: '这个文件读不了', raw: 'accessor: bufferView 3' });
   expect(importReason({ code: 'invalid_package', detail: 'body.bin' }).raw).toBe('body.bin');
+  expect(importReason({ code: 'unsupported_base:entry_name', detail: '/walk.keys' })).toEqual({ text: '这个角色包已损坏', raw: '/walk.keys' });
   expect(importReason({ code: 'unsupported_geometry', detail: 'Coat: unsupported_geometry:no_draw:Body', as: 'outfit' })).toEqual({ text: expect.stringContaining('Body') });
   await act(() => i18n.changeLanguage('en'));
   try {

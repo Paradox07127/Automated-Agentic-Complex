@@ -30,6 +30,7 @@ class Shade(unittest.TestCase):
         floor, floor_t, uv = sheet(0, 0, 0); grid = np.linspace(-.5, .5, 21); points = np.stack(np.meshgrid(grid, [0.], grid), -1).reshape(-1, 3); roof, roof_t, _ = sheet(-.5, .1, 0)
         sky = shade.sky(points, np.tile((0., 1, 0), (len(points), 1)), np.concatenate([floor[floor_t], roof[roof_t]]), .01).reshape(21, 21)
         self.assertLess(sky[1:4, 8:13].max(), .3); self.assertGreater(sky[-3:, 8:13].min(), .85)
+        np.testing.assert_array_equal(shade.sky(points, np.tile((0., 1, 0), (len(points), 1)), roof[roof_t], .01, lambda at, w: np.zeros((len(at), len(w)), bool)), 1)
         texel, at, w, surface = shade.texels(uv[floor_t], np.ones(2), 64); made = shade.picture(texel, np.einsum('mc,mc->m', w, uv[floor_t][at][..., 0]), surface, 64)
         np.testing.assert_allclose(made, np.tile((np.arange(64)+.5)/64, (64, 1)), atol=.02)
 

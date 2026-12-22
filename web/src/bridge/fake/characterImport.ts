@@ -26,13 +26,13 @@ const NONE = { outfits: 0, motions: 0 };
 /** A new character with a long name, a newer 祀, the installed 陈千语, an older 佩丽卡 and an archive without character.json. */
 const PACKAGES: PackageCandidate[] = [
   { index: 0, source: `${FOLDER}/aurora.acchar`, file: 'aurora.acchar', id: 'aurora', name: '示例丁_character_package_exported_from_the_mod_workbench_v2.3.1_with_all_motions_and_outfits',
-    incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: NONE, chainsLost: false, about: ABOUT },
+    incomingVersion: '1.0.0', installedVersion: null, relation: 'new', installedImports: NONE, chainsLost: false, ownModel: false, about: ABOUT },
   { index: 1, source: `${FOLDER}/si.acchar`, file: 'si.acchar', id: 'si', name: '祀', incomingVersion: '1.2.116', installedVersion: '1.2.105', relation: 'newer',
-    installedImports: { outfits: 2, motions: 2 }, chainsLost: true, about: { ...ABOUT, head: picture('祀', '#d8c08f', '#6b563f') } },
+    installedImports: { outfits: 2, motions: 2 }, chainsLost: true, ownModel: false, about: { ...ABOUT, head: picture('祀', '#d8c08f', '#6b563f') } },
   { index: 2, source: `${FOLDER}/cedar.acchar`, file: 'cedar.acchar', id: 'cedar', name: '陈千语',
-    incomingVersion: '1.1.0', installedVersion: '1.1.0', relation: 'same', installedImports: { outfits: 1, motions: 1 }, chainsLost: false, about: { ...ABOUT, head: null } },
+    incomingVersion: '1.1.0', installedVersion: '1.1.0', relation: 'same', installedImports: { outfits: 1, motions: 1 }, chainsLost: false, ownModel: false, about: { ...ABOUT, head: null } },
   { index: 3, source: `${FOLDER}/voice_a.acchar`, file: 'voice_a.acchar', id: 'voice_a', name: '佩丽卡',
-    incomingVersion: '1.0.1', installedVersion: '1.0.3', relation: 'older', installedImports: NONE, chainsLost: false, about: { ...ABOUT, head: null } },
+    incomingVersion: '1.0.1', installedVersion: '1.0.3', relation: 'older', installedImports: NONE, chainsLost: false, ownModel: false, about: { ...ABOUT, head: null } },
   { index: 4, source: `${FOLDER}/notes.acchar`, file: 'notes.acchar', error: 'missing_character_definition' },
 ];
 

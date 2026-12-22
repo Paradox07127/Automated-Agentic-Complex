@@ -50,6 +50,7 @@ def sky(points, normals, walls, step, stands=lambda at, weights: np.ones((len(at
     direction meets one picture of how far the walls reach that way. stands: (triangles, (m, 3) weights of their corners) -> which of these
     points of each are no hole."""
     step = coarse(walls, step); cover = np.concatenate([np.einsum('mc,ncd->nmd', w, walls[at])[stands(at, w)] for at, w, _ in spread(walls, step)]).astype(np.float32)
+    if not len(cover):return np.ones(len(points), np.float32)
     k = np.arange(RAYS)+.5; up = 1-2*k/RAYS; turn = k*np.pi*(3-5**.5); pixel = max(1.5*step, float(np.linalg.norm(np.ptp(cover, axis=0)))/CELLS**.5)
     start, normals = (points+normals*pixel).astype(np.float32), normals.astype(np.float32); seen = np.zeros(len(points), np.float32)
     for ray in np.stack([np.sqrt(1-up*up)*np.cos(turn), up, np.sqrt(1-up*up)*np.sin(turn)], 1).astype(np.float32):

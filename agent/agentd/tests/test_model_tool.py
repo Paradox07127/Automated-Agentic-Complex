@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import shutil
 import signal
 import subprocess
 import sys
@@ -238,6 +239,23 @@ class ModelToolTests(unittest.TestCase):
                          ("packages/box/1.0.1.acchar", (self.root / "Box.vrm").read_bytes()))
         self.library.remove("box")
         self.assertFalse((index.parent).exists()); self.assertTrue((self.library.root / "user/box/imports/motion/imports.json").exists())
+
+    def test_a_model_source_stays_while_nobody_can_tell_whose_it_is(self):
+        index = self.installed(); held = index.parent; aside = held.parents[1] / ".import-x.tmp" / "model"
+        # As a rebuild that ended between placing its source and the catalog leaves them.
+        shutil.copytree(held, aside); write_json(held / "imports.json", dict(read_json(index), package="packages/box/9.9.9.acchar"))
+        kept = (aside / "imports.json").read_bytes(); (aside / "imports.json").write_bytes(b"{")
+        self.assertEqual(self.library.prune(self.library.root / "current.json", self.fail), "pruned")
+        self.assertTrue((held / "source.zip").is_file() and (aside / "source.zip").is_file())
+        (aside / "imports.json").write_bytes(kept)
+        self.library.prune(self.library.root / "current.json", self.fail)
+        self.assertEqual(read_json(index)["package"], "packages/box/1.0.0.acchar"); self.assertFalse(aside.parent.exists())
+
+    def test_a_check_tells_that_the_users_own_model_would_go_though_its_package_is_damaged(self):
+        self.installed(); source = self.scratch / "made.acchar"; other = self.library.package("base").path
+        self.assertEqual([self.library.check(path)["own_model"] for path in (source, other)], [True, False])
+        with mock.patch.object(Library, "load_or_damage", lambda library, entry, snapshot: (None, "broken")):
+            self.assertEqual([(row["relation"], row["own_model"]) for row in map(self.library.check, (source, other))], [("damaged", True), ("damaged", False)])
 
     @unittest.skipIf(sys.platform == "win32", "a symlink needs a privilege on Windows")
     def test_a_linked_imports_directory_is_neither_read_nor_changed(self):

@@ -16,7 +16,7 @@ import { CODE_NAME, PROFILE_CHIPS, PROFILE_KEYS } from './profileLabels';
 import styles from './PackageImport.module.css';
 
 /** An inspection that answered. `own`: the installed characters made from the user's own models; null when the roster could not be read. */
-export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files' | 'packages'> & { own: ReadonlySet<string> | null };
+export type Held = Pick<Extract<ImportInspection, { ok: true }>, 'task' | 'files' | 'packages'>;
 type Readable = Exclude<PackageCandidate, { error: string }>;
 
 /** What the user set for one file: `as` the kind it is imported as; for a model its name, whose motions and light it takes, and
@@ -40,7 +40,7 @@ const nameOk = (name: string) => {
 const stem = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/(.)\.[^.]*$/, '$1');
 
 /** Whether a package has the 覆盖 switch: one whose id is installed, unless it is the same package, which the install skips. */
-export const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
+const replaceable = (c: PackageCandidate) => !('error' in c) && c.relation !== 'new' && c.relation !== 'same';
 
 export const firstChoice = (f: HeldFile): FileChoice => ({
   as: f.kind,
@@ -50,8 +50,8 @@ export const firstChoice = (f: HeldFile): FileChoice => ({
 });
 
 /** 覆盖 at first: on for a newer package only, and never over a character made from the user's own model. */
-export const firstChoices = ({ files, packages, own }: Held): Choices => ({
-  replace: Object.fromEntries(packages.filter(replaceable).map((c) => [c.index, !('error' in c) && c.relation === 'newer' && own !== null && !own.has(c.id)])),
+export const firstChoices = ({ files, packages }: Held): Choices => ({
+  replace: Object.fromEntries(packages.filter(replaceable).map((c) => [c.index, !('error' in c) && c.relation === 'newer' && !c.ownModel])),
   files: Object.fromEntries(files.map((f) => [f.index, firstChoice(f)])),
 });
 
@@ -142,16 +142,16 @@ function ReplaceRow({ c, on, onChange, size }: { c: Readable; on: boolean; onCha
   );
 }
 
-const replaceNote = (c: Readable, on: boolean, own: boolean) =>
-  [note(c.relation), own ? i18next.t('character:packages.own') : null, ...(on ? [importsNote(c.installedImports), c.chainsLost ? i18next.t('character:packages.chainsLost') : null] : [])].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
+const replaceNote = (c: Readable, on: boolean) =>
+  [note(c.relation), c.ownModel ? i18next.t('character:packages.own') : null, ...(on ? [importsNote(c.installedImports), c.chainsLost ? i18next.t('character:packages.chainsLost') : null] : [])].filter(Boolean).join(i18next.t('character:packages.noteJoin'));
 
 /** A package before it is installed: everything it says of its character. */
-function PackageView({ c, on, own, onReplace }: { c: Readable; on: boolean; own: boolean; onReplace: (on: boolean) => void }) {
+function PackageView({ c, on, onReplace }: { c: Readable; on: boolean; onReplace: (on: boolean) => void }) {
   const { t } = useTranslation(['character', 'common']);
   const a = c.about;
   const field = (label: string) => a?.profile.find((f) => f.label === label)?.value ?? '';
   const cells = PROFILE_CHIPS.filter((label) => field(label) && !(label === CODE_NAME && field(label) === c.name));
-  const why = replaceable(c) ? replaceNote(c, on, own) : c.relation === 'same' ? t('importer.same') : '';
+  const why = replaceable(c) ? replaceNote(c, on) : c.relation === 'same' ? t('importer.same') : '';
   return (
     <div className={styles.view} data-package={c.index} data-relation={c.relation}>
       <Who
@@ -382,7 +382,6 @@ export function ImportWindow(p: ImportWindowProps) {
   const { held, choices, onChoices, who } = p;
   const [open, setOpen] = useState<string | null>(null);
   const replaceOf = (c: PackageCandidate) => choices.replace[c.index] === true;
-  const ownOf = (c: Readable) => held.own?.has(c.id) === true;
   const setReplace = (c: PackageCandidate, on: boolean) => onChoices({ ...choices, replace: { ...choices.replace, [c.index]: on } });
   const setFile = (f: HeldFile, c: Partial<FileChoice>) => onChoices({ ...choices, files: { ...choices.files, [f.index]: { ...choices.files[f.index]!, ...c } } });
   const entries = [
@@ -393,9 +392,9 @@ export function ImportWindow(p: ImportWindowProps) {
           <b className={styles.big}>{c.file}</b>
           <Reason failure={parseFailure(c.error)} />
         </div>
-      ) : <PackageView c={c} on={replaceOf(c)} own={ownOf(c)} onReplace={(on) => setReplace(c, on)} />,
+      ) : <PackageView c={c} on={replaceOf(c)} onReplace={(on) => setReplace(c, on)} />,
       row: 'error' in c ? <PackageRow key={`p${c.index}`} c={c} /> : (
-        <PackageRow key={`p${c.index}`} c={c} on={replaceOf(c)} own={ownOf(c)} onReplace={(on) => setReplace(c, on)} onOpen={() => setOpen(`p${c.index}`)} />
+        <PackageRow key={`p${c.index}`} c={c} on={replaceOf(c)} onReplace={(on) => setReplace(c, on)} onOpen={() => setOpen(`p${c.index}`)} />
       ),
     })),
     ...held.files.map((f) => {
@@ -452,7 +451,7 @@ export function ImportWindow(p: ImportWindowProps) {
 }
 
 /** One package of several: its head and name open the details, then its versions and 覆盖. */
-function PackageRow({ c, on = false, own = false, onReplace, onOpen }: { c: PackageCandidate; on?: boolean; own?: boolean; onReplace?: (on: boolean) => void; onOpen?: () => void }) {
+function PackageRow({ c, on = false, onReplace, onOpen }: { c: PackageCandidate; on?: boolean; onReplace?: (on: boolean) => void; onOpen?: () => void }) {
   const { t } = useTranslation('character');
   if ('error' in c)
     return (
@@ -461,7 +460,7 @@ function PackageRow({ c, on = false, own = false, onReplace, onOpen }: { c: Pack
         <Reason failure={parseFailure(c.error)} />
       </li>
     );
-  const why = replaceable(c) ? replaceNote(c, on, own) : c.relation === 'same' ? t('importer.same') : '';
+  const why = replaceable(c) ? replaceNote(c, on) : c.relation === 'same' ? t('importer.same') : '';
   return (
     <li className={styles.row} data-package={c.index} data-relation={c.relation} data-on={packageOff(c, on) === null || undefined}>
       <RowName name={c.name} art={c.about?.head ?? undefined} sub={c.relation === 'new' ? `${t('packages.new')} · ${c.incomingVersion}` : versions(c)} onOpen={onOpen} />

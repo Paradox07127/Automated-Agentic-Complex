@@ -460,9 +460,9 @@ export type PackageRelation = 'new' | 'newer' | 'older' | 'same' | 'same_version
 /** The user's live outfit and motion imports in the installed package of a candidate's id (`character_tool check`'s `installed_imports`). */
 type InstalledImports = { outfits: number; motions: number };
 
-/** One package found by `character_tool check`; `chainsLost`: see web/src/bridge/character.ts. */
+/** One package found by `character_tool check`; `chainsLost`, `ownModel`: see web/src/bridge/character.ts. */
 type PackageCandidate = { index: number; source: string; file: string } & ({ id: string; name: string; incomingVersion: string;
-  installedVersion: string | null; relation: PackageRelation; installedImports: InstalledImports; chainsLost: boolean } | { error: string });
+  installedVersion: string | null; relation: PackageRelation; installedImports: InstalledImports; chainsLost: boolean; ownModel: boolean } | { error: string });
 
 /** A candidate after `character.importPackage({step: 'install'})`: `reason` is `not_selected`, `same` or `not_replaced` for a
  *  skipped one, the tool's failure for a failed one. `notCarriedOver` names the imports of the replaced package an installed
@@ -496,13 +496,13 @@ const detailField = (f: { detail?: string | undefined }): { detail?: string } =>
 /** character_tool `check`'s rows, one per package it found among the picked paths. */
 function checkedPackages(line: string): PackageCandidate[] {
   const rows = JSON.parse(line) as ({ source: string; error: string } | { source: string; id: string; name: string; incoming_version: string;
-    installed_version: string | null; relation: PackageRelation; installed_imports: InstalledImports; chains_lost: boolean })[];
+    installed_version: string | null; relation: PackageRelation; installed_imports: InstalledImports; chains_lost: boolean; own_model: boolean })[];
   return rows.map((row, index) => {
     const source = row.source, file = basename(source);
     if ('error' in row) return { index, source, file, error: row.error };
     const { id, name, incoming_version: incomingVersion, installed_version: installedVersion, relation, installed_imports: installedImports,
-      chains_lost: chainsLost } = row;
-    return { index, source, file, id, name, incomingVersion, installedVersion, relation, installedImports, chainsLost };
+      chains_lost: chainsLost, own_model: ownModel } = row;
+    return { index, source, file, id, name, incomingVersion, installedVersion, relation, installedImports, chainsLost, ownModel };
   });
 }
 

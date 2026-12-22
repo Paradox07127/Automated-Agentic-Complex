@@ -4,6 +4,7 @@ Bones the file has for hair, cloth, a tail or ears only get springs. Hair that i
 coat a ring of chains round the hips. What springs already move stays as it is, and so does what cannot be told from the body."""
 from collections import Counter
 import heapq
+import re
 
 import numpy as np
 
@@ -132,9 +133,10 @@ def named(shape):
     def first(names):return next((k for name in names for k, words in cloth.KINDS if words.search(name)), None)
     for mine in lines.values():
         uses = Counter(b for line in mine for b in line); kinds, parts_at = [], {}
-        for line in mine:
-            # A bone that branches share names a chain of them, not a lone bone, which may be stiff.
-            own = [b for b in line if uses[b] == 1]; kind = first(model.bones[b].name for b in own) or (first(model.bones[b].name for b in line) if len(own) > 1 else None)
+        owned = [[b for b in line if uses[b] == 1] for line in mine]; stem = [re.sub(r'[\d\W_]+|(?<=[\d\W_])[lrLR]$', '', model.bones[own[0]].name) for own in owned]
+        for line, own, name in zip(mine, owned, stem):
+            # A bone that branches share names a chain of them and the numbered ones of a row, not a lone bone, which may be stiff.
+            kind = first(model.bones[b].name for b in own) or (first(model.bones[b].name for b in line) if len(own) > 1 or stem.count(name) > 1 else None)
             if kind is None and len(line) > 1:
                 size = Counter()
                 for b in line:
@@ -171,7 +173,7 @@ def line_place(lines, points):
 def hair(shape, sprung):
     """A chain a lock for the hair that the head carries: what hangs free of the hair that lies on the head."""
     model = shape.model; triangles = shape.triangles[shape.of('hair')]; head = shape.region == 'head'
-    if sprung and (shape.swings & head).any():return
+    if sprung and shape.carried(shape.swings)[np.unique(triangles)].max(initial=0) > .5:return
     # Locks that bones of their own move, or that hang from the body, are as the file means them.
     stiff = shape.share(shape.carried(head & ~shape.own) > .9) > .98; mine = triangles[stiff[shape.piece[triangles[:, 0]]]]
     if not len(triangles):return

@@ -2,7 +2,7 @@
 // run, then the character it made.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge } from '../../bridge';
-import type { HeldKind, ImportInspection, InspectRequest, ModelImportResult, PackageCandidate, PackageInstallResult } from '../../bridge/character';
+import type { HeldKind, ImportInspection, InspectRequest, ModelImportResult, PackageInstallResult } from '../../bridge/character';
 import type { CharacterProfile } from '../../domain';
 import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, parseFailure } from '../../domain/errorText';
 import { converting, importFlow } from '../../features/character/conversion';
@@ -11,8 +11,8 @@ import type { Toast } from '../../shell/feedback';
 import { navigate, navRoute } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import i18next from '../../i18n';
-import { firstChoice, firstChoices, genderOf, ImportWindow, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, ReadingWindow, replaceable, RunningWindow, switchText } from './ImportWindow';
-import { importReason, type ImportFailure } from './importText';
+import { firstChoice, firstChoices, genderOf, ImportWindow, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, ReadingWindow, RunningWindow, switchText } from './ImportWindow';
+import { importReason, leftOutGroups, type ImportFailure } from './importText';
 import { outfitImportWarning } from './labels';
 
 type Rebuild = Pick<CharacterProfile, 'id' | 'name' | 'head'>;
@@ -54,10 +54,6 @@ async function inspect(request: InspectRequest | { step: 'inspect' }, files?: Fi
   const r = await character.importPackage({ step: 'check', folder: 'folder' in request && request.folder });
   return r.ok ? { ok: true, task: r.token, files: [], packages: r.candidates } : r;
 }
-
-/** Held.own, for packages that may replace one of them. */
-const ownModels = async (packages: PackageCandidate[]): Promise<Held['own']> =>
-  packages.some(replaceable) ? getBridge().character.list().then((all) => new Set(all.filter((c) => c.origin).map((c) => c.id)), () => null) : new Set();
 
 const installPackages = (task: string, items: ImportPlan['items']): Promise<PackageInstallResult> => {
   const { surface, character } = getBridge();
@@ -139,7 +135,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
       window.clearTimeout(timer);
       return mine();
     };
-    inspect(request, files).then(async (r) => (r.ok ? { ...r, own: await ownModels(r.packages) } : r)).then(
+    inspect(request, files).then(
       (r) => {
         if (!answered()) return;
         setPhase(null);
@@ -220,6 +216,7 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     const her = page.current.current?.id ?? '';
     const chosen = held.packages.length + held.files.length, only = chosen === 1;
     const t: Tally = { installed: [], done: 0, skipped: chosen - plan.items.length - plan.files.length, failed: [], pending: [], notes: [], lost: [] };
+    const join = i18next.t('character:outfitImport.warningJoin');
     const detail = (name: string, reason: string) => i18next.t('character:packages.sum.detail', { name, reason });
     const running = (name: string) => {
       const now = shown.current;
@@ -267,8 +264,10 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
           t.lost.push(...(r.notCarriedOver ?? []));
           page.current.onChanged([r.id]);
           const told = new Set([...(file.model?.leftOut ?? []), ...(file.model?.missingTextures ?? []).map((n) => `missing_texture:${n}`)]);
-          made = { id: r.id, name: r.name, art: rebuild?.head ?? file.model?.info.thumbnail ?? undefined, rebuilt: rebuild !== null, lost: r.notCarriedOver ?? [],
-            leftOut: r.leftOut.filter((code) => !told.has(code)) };
+          const leftOut = r.leftOut.filter((code) => !told.has(code));
+          made = { id: r.id, name: r.name, art: rebuild?.head ?? file.model?.info.thumbnail ?? undefined, rebuilt: rebuild !== null, lost: r.notCarriedOver ?? [], leftOut };
+          if (!only && leftOut.length > 0)
+            t.notes.push(detail(name, i18next.t('character:save.backItem', { label: i18next.t('character:importer.fields.leftOut'), reason: leftOutGroups(leftOut).map((g) => g.what).join(join) })));
         } else if (r.reason === CATALOG_SYNC_UNCONFIRMED) {
           t.pending.push(detail(name, catalogSyncWarning()));
           page.current.onChanged([]);
@@ -290,12 +289,14 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         if (r.ok) {
           t.done++;
           page.current.onChanged([]);
+          const n = r.action.warnings.length;
+          const words = { title: r.action.title, format: motionFormatLabel(r.action.format) };
+          const noted = i18next.t('character:motionImport.doneWithNotes', { ...words, count: n });
           if (only) {
             setPhase(null);
-            const n = r.action.warnings.length;
-            const words = { title: r.action.title, format: motionFormatLabel(r.action.format) };
-            return toast(n ? i18next.t('character:motionImport.doneWithNotes', { ...words, count: n }) : i18next.t('character:motionImport.done', words));
+            return toast(n ? noted : i18next.t('character:motionImport.done', words));
           }
+          if (n > 0) t.notes.push(detail(name, noted));
         } else if (back(failed(r.reason, r.detail, 'motion'))) return;
         else t.failed.push(detail(name, inLine(failed(r.reason, r.detail, 'motion'))));
         continue;
@@ -306,16 +307,16 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
         const reason = await wear(r.appearance.id, her);
         const off = reason && i18next.t('character:scene.failed', { what: i18next.t('character:operator.wear'), reason });
         page.current.onChanged([]);
+        const n = r.warnings.length, words = r.warnings.slice(0, 2).map(outfitImportWarning).join(join);
         if (only) {
           setPhase(null);
-          const n = r.warnings.length;
           if (n === 0) toast(i18next.t('character:outfitImport.done', { name: r.appearance.name }));
           else {
-            const words = r.warnings.slice(0, 2).map(outfitImportWarning).join(i18next.t('character:outfitImport.warningJoin'));
             toast(i18next.t('character:outfitImport.doneWarned', { name: r.appearance.name, count: n, words }), { severity: 'warning' });
           }
           return off ? toast(off, { severity: 'warning', persistent: true }) : undefined;
         }
+        if (n > 0) t.notes.push(detail(name, i18next.t('character:outfitImport.doneWarned', { name: r.appearance.name, count: n, words })));
         if (off) t.notes.push(detail(name, off));
       } else if (back(failed(r.reason, 'detail' in r ? r.detail : undefined, 'outfit'))) return;
       else t.failed.push(detail(name, inLine(failed(r.reason, 'detail' in r ? r.detail : undefined, 'outfit'))));

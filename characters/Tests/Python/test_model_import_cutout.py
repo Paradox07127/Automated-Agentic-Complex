@@ -204,6 +204,18 @@ class ModelCutout(unittest.TestCase):
             made = {p.kind: np.frombuffer(p.textures['_BaseMap'].data, np.uint8)[:3].astype(int) for p in kit.parts(model, parts.decide(model))}
             self.assertLess(abs(made['face']-made['skin']*kit.SKIN/kit.BODY-(np.array(face)-body)).max(), 4, face); np.testing.assert_allclose(made['face'], kit.SKIN, atol=3)
 
+    def test_a_body_named_skin_is_as_pale_as_her_face_and_white_painted_on_it_is_cloth(self):
+        model = self.model(); model.materials[0].name, model.materials[1].name = 'Face', 'Body_Skin'
+        for m in model.materials[:2]:m.color = picture(np.full((4, 4), 255), (255, 240, 235))
+        made = {p.kind: np.frombuffer(p.textures['_BaseMap'].data, np.uint8)[:3].astype(int) for p in kit.parts(model, parts.decide(model))}
+        np.testing.assert_allclose(made['face'], made['skin']*kit.SKIN/kit.BODY, atol=4)
+        self.assertEqual(self.named(model, 'Body_Skin', 'opaque', picture(np.full((4, 4), 255), (252, 252, 250))), {'cloth'})
+
+    def test_a_highlight_alone_about_her_eyes_does_not_hide_her_skin(self):
+        model = self.model(); model.materials[0].name, model.materials[1].name = 'Face', 'Body_Skin'
+        for m, rgb in zip(model.materials, ((255, 252, 246), (243, 204, 185))):m.color = picture(np.full((4, 4), 255), rgb)
+        np.testing.assert_allclose(kit.levels(model, model.materials, parts.decide(model))[0], (243, 204, 185), atol=1)
+
     def test_her_skin_is_measured_about_her_eyes_its_highlights_too(self):
         # Texels: her skin, a highlight on it, the fur of her tail, which is as large as the rest.
         colors = np.array([(255, 228, 211), (255, 246, 238), (190, 150, 120)], np.uint8); corners = np.array([[0, 0, 0], [.02, 0, 0], [0, .02, 0]])

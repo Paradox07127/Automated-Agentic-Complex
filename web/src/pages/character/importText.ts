@@ -40,6 +40,7 @@ export function importReason({ code, detail = '', as }: ImportFailure): { text: 
   const [kind, own = ''] = code.split(':', 2);
   if (kind === 'unsupported_archive') return { text: REASON.archive! };
   if (kind === 'unsupported_texture') return { text: i18next.t('features:character.modelImport.texture', { file: detail }) };
+  if (own === 'entry_name') return { text: baseReason('damaged', []), raw: detail };
   if (kind === 'unsupported_base') return { text: baseReason(own as ModelBase['reason'], detail.split(',')) };
   if (kind === 'unsupported_model') {
     if (own === 'missing_bone') return { text: i18next.t('features:character.modelImport.missing_bone', { bones: list(detail.split(',').map((b) => word('bone', b))) }) };

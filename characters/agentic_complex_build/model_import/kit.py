@@ -13,7 +13,7 @@ import numpy as np
 from ..outfit_compose import TextureBlob
 from . import cutout
 from .images import halved, stored
-from .parts import KINDS, areas, base_color, linear, sampled, settled, shone, skin_likeness, srgb
+from .parts import KINDS, areas, base_color, linear, paleness, sampled, settled, share, shone, skin_likeness, srgb
 
 # The name part of the borrowed mesh of each kind.
 BORROWED = {'face': '_face_', 'skin': '_body_', 'eyes': '_iris_', 'brow': 'brow_', 'hair': '_hair_', 'cloth': '_cloth_', 'emit': '_cloth_',
@@ -119,11 +119,6 @@ def surface(material, a):
     return out
 
 
-def share(values, weights, part):
-    """The value that `part` of the weight lies at or below."""
-    order = np.argsort(values); up = np.cumsum(weights[order]); return float(values[order][min(np.searchsorted(up, part*up[-1]), len(up)-1)])
-
-
 def about_eyes(model, decisions):
     """Per decision its skin about her eyes that is seen from the front: ears and a tail may be painted as skin is, and so is the inside of the
     mouth. All of the face's without eyes."""
@@ -139,20 +134,14 @@ def about_eyes(model, decisions):
     return near
 
 
-def paleness(colors, area):
-    """skin_likeness's `pale` for the skin among the colours: the palest of her own skin still counts as skin in full."""
-    mine = skin_likeness(colors, .3) > 0; colors, area = colors[mine], area[mine]
-    return min(1., max(.3, .75*share(1-colors.min(-1)/np.maximum(colors.max(-1), 1), area, .1)/.12)) if area.sum() else 1.
-
-
 def levels(model, materials, decisions):
     """(her skin's median colour, None without skin; skin_likeness's `pale` for it; the brightness of her white cloth)."""
     rows = [(sampled(base_color(materials[model.meshes[d.mesh].material]), model.meshes[d.mesh]), areas(model.meshes[d.mesh])) for d in decisions]
     def of(masks):return tuple(np.concatenate(v) for v in zip(*((c[m], a[m]) for (c, a), m in zip(rows, masks))))
     # One colour for the whole body keeps the parts matching: the face's when it has one.
-    colors, area = of(about_eyes(model, decisions))
-    if not (skin_likeness(colors, .3) > 0).any():colors, area = of([np.isin(d.kinds, (KINDS.index('face'), KINDS.index('skin'))) for d in decisions])
-    pale = paleness(colors, area) if len(area) else 1.; mine = skin_likeness(colors, pale) > .6
+    for masks in (about_eyes(model, decisions), [np.isin(d.kinds, (KINDS.index('face'), KINDS.index('skin'))) for d in decisions]):
+        colors, area = of(masks); pale = paleness(colors, area); mine = skin_likeness(colors, pale) > .6
+        if mine.any():break
     skin = np.array([share(v, area[mine], .5) for v in colors[mine].T]) if mine.any() else None
     cloth = np.concatenate([c[(d.kinds == KINDS.index('cloth')) & ~(skin_likeness(c, pale) > .6)].mean(-1) for d, (c, _) in zip(decisions, rows)])
     return skin, pale, max(190., float(np.percentile(cloth, 96))) if len(cloth) else 255.
