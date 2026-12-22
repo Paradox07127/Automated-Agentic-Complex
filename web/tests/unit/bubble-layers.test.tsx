@@ -5,10 +5,10 @@ import type { AgenticComplexBridge, DesktopState, StackPayload, StreamEvent } fr
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
 import { lingerMs } from '../../src/surfaces/desktop/comm/commReducer';
+import { unreadCalls } from './bubbleHarness';
 import { stubMatchMedia } from './mediaStub';
 
-// The bubble's layers (✕ on the card's corner, the time line along its bottom edge under nothing it covers, the hover row
-// on top), the card and the status column as drag regions, and the 对话气泡 / 气泡透明度 settings.
+// The 对话气泡 setting off: none of her lines or thoughts draw, her own go unread, a reminder and an approval still show.
 
 stubMatchMedia();
 afterEach(() => {
@@ -34,13 +34,6 @@ const state = (extra: Partial<DesktopState> = {}): DesktopState => ({
   pips: { agentd: { state: 'running', pid: 1, backoff: null }, avatar: { state: 'running', pid: 2, backoff: null }, voice: 'on' }, computerUseActive: false, plugins: ['light_ai'], ...extra,
 });
 
-/** The bodies the bubble posted to agentd's `/desktop/inbox/unread`, one call each, read from a pass-through spy. */
-const unreadCalls = (request: { mock: { calls: unknown[][] } }) => ({
-  get mock() {
-    return { calls: request.mock.calls.filter((c) => c[1] === '/desktop/inbox/unread').map((c) => [c[2]]) };
-  },
-});
-
 function mountBubble(desktop: Partial<DesktopState> = {}) {
   const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
@@ -53,11 +46,9 @@ function mountBubble(desktop: Partial<DesktopState> = {}) {
   vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => ((cards = cb), () => {}));
   vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feed.add(cb), () => feed.delete(cb)));
   const unread = unreadCalls(vi.spyOn(bridge.agentd, 'request'));
-  const regions = vi.spyOn(bridge.window, 'setInteractiveRegions');
   render(<BubbleRoot />);
   return {
     unread,
-    regions,
     presence: (raw: unknown) => flush(async () => presence?.(raw)),
     cards: (list: Card[]) => flush(async () => cards?.({ now: NOW, cards: list, history: [] })),
     line: (id: string, text: string, final = false, reason: unknown = null) =>

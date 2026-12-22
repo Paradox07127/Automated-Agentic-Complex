@@ -56,6 +56,21 @@ const strip = () => document.querySelector<HTMLElement>('[data-strip]');
 const said = (text: string) => screen.queryByText(text, { ignore: '[inert] *, script, style' });
 const run = (ms: number) => flush(async () => vi.advanceTimersByTime(ms));
 
+describe('states without text', () => {
+  it('a listening voice card and a 屏幕识读 receipt draw nothing, and the next notice is not held back by them', async () => {
+    const b = mountBubble();
+    const listening: Card = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: NOW, phase: 'listening', title: '正在录音' };
+    const look: Card = { id: 'look-1', kind: 'notice', variant: 'look', at: NOW, title: '已识读：Xcode — AppDelegate.swift' };
+    await b.cards([listening, look]);
+    expect(strip()).toBeNull();
+    expect(said('正在录音')).toBeNull();
+    expect(said('已识读：Xcode — AppDelegate.swift')).toBeNull();
+    expect(document.querySelector('[data-bubble]')).toBeNull();
+    await b.cards([listening, look, DONE]);
+    expect(strip()?.textContent).toContain('周报整理好了');
+  });
+});
+
 describe('what shows first', () => {
   const TEXT = '构建失败在第 42 行，补上分号再跑一次。';
 

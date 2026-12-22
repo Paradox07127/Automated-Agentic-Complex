@@ -1,16 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { stubGameArt } from './shots.ts';
 
 // The card table's choice panels (`stack.html#/cards`) as the stylesheet lays them out.
 
-// The game's art never ships in the repo: game-ui/ answers with an empty description and a 1 x 1 transparent picture.
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-test.beforeEach(async ({ page }) => {
-  await page.route('**/game-ui/**', (route) =>
-    route.request().url().endsWith('.json')
-      ? route.fulfill({ contentType: 'application/json', body: '{}' })
-      : route.fulfill({ contentType: 'image/png', body: PIXEL }),
-  );
-});
+test.beforeEach(({ page }) => stubGameArt(page));
 
 test('a card pack\'s 放弃 stays clear of 确认选择, and a click on 确认选择 reaches it', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });

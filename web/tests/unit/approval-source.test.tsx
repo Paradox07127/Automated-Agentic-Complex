@@ -5,7 +5,7 @@ import { ApprovalCard } from '../../src/features/approval';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A1, A2, S_5E10, S_C07A } from '../../src/mock/fixtures/ids';
 
-// Approval cards name the agent and project, never the raw session id; a Select trigger carries its chosen label.
+// Approval cards name the agent and project, never the raw session id.
 
 afterEach(cleanup);
 

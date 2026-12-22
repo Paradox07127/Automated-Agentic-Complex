@@ -1,22 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
-import { inkReach } from '../../src/surfaces/desktop/inkBrush';
+import { stubGameArt } from './shots.ts';
 
 // Desktop overlays (`stack.html#/<panel>`) as the stylesheets lay them out: what covers a key, what leaves the window or its
 // box, and whether words read over a white desktop.
-
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-
-/** The game's art never ships in the repo: game-ui/ answers from `json` by file name (else an empty description) and a
- *  1 x 1 transparent picture; `missing` answers 404 for all of it. */
-async function art(page: Page, json: Record<string, unknown> | 'missing' = {}) {
-  await page.route('**/game-ui/**', (route) => {
-    const url = route.request().url();
-    if (json === 'missing') return route.fulfill({ status: 404, body: '' });
-    if (!url.endsWith('.json')) return route.fulfill({ contentType: 'image/png', body: PIXEL });
-    const name = Object.keys(json).find((k) => url.endsWith(k));
-    return route.fulfill({ contentType: 'application/json', body: JSON.stringify(name ? json[name] : {}) });
-  });
-}
 
 async function open(page: Page, hash: string, width: number, height: number) {
   await page.setViewportSize({ width, height });
@@ -74,7 +60,7 @@ async function contrastOverWhite(page: Page, selector: string): Promise<{ text: 
 }
 
 test('on a narrow table the draw and stand keys take a click anywhere on their face', async ({ page }) => {
-  await art(page);
+  await stubGameArt(page);
   // The demo seat's table is about 730 units each side of her cards: narrower than the keys' row.
   for (const [w, h] of [[1024, 576], [1920, 1080]] as const) {
     await open(page, '/cards?demo=turn', w, h);
@@ -96,7 +82,7 @@ test('on a narrow table the draw and stand keys take a click anywhere on their f
 });
 
 test('without card art the names on the hand show inside the window', async ({ page }) => {
-  await art(page, 'missing');
+  await stubGameArt(page, 'missing');
   await open(page, '/cards?demo=fan', 1024, 576);
   const hand = page.getByRole('list', { name: '你的手牌' });
   await expect(hand.getByText('梅花 A')).toBeVisible();
@@ -107,7 +93,7 @@ test('without card art the names on the hand show inside the window', async ({ p
 });
 
 test('without card art a small card keeps its name to itself', async ({ page }) => {
-  await art(page, 'missing');
+  await stubGameArt(page, 'missing');
   await open(page, '/cards?demo=settle&lang=en', 1024, 576);
   const summary = page.getByRole('region', { name: 'Round 2 points' });
   await expect(summary.getByText('A of spades')).toBeAttached();
@@ -126,7 +112,7 @@ test('without card art a small card keeps its name to itself', async ({ page }) 
 });
 
 test('a picked card-change option keeps its words inside its bar', async ({ page }) => {
-  await art(page);
+  await stubGameArt(page);
   for (const lang of ['en', 'ja']) {
     await open(page, `/cards?demo=change&lang=${lang}`, 1024, 576);
     const options = page.getByRole('radiogroup').first().getByRole('radio');
@@ -149,7 +135,7 @@ test('a picked card-change option keeps its words inside its bar', async ({ page
 });
 
 test('the info panel at 900 wide keeps each cell title on one line and the cap beside the ring', async ({ page }) => {
-  await art(page);
+  await stubGameArt(page);
   await open(page, '/cards?demo=turn', 900, 600);
   await page.getByRole('button', { name: '你的玩家信息' }).click();
   const dialog = page.getByRole('dialog', { name: '你的玩家信息' });
@@ -178,7 +164,7 @@ const CATALOGUE = {
 };
 
 test('at 900 wide each good on the shelf shows its whole description and the rail its states on one line', async ({ page }) => {
-  await art(page, { 'face2d.json': FACE2D, 'catalogue.json': CATALOGUE });
+  await stubGameArt(page, { 'face2d.json': FACE2D, 'catalogue.json': CATALOGUE });
   await open(page, '/cards?demo=shop', 900, 600);
   await expect(page.getByText('长名字的祝福').first()).toBeVisible();
   const cut = await page.locator('li > button [id$="-desc"]').evaluateAll((els) => els.filter((d) => d.scrollHeight > d.clientHeight + 1).length);
@@ -212,10 +198,4 @@ test('the subtitle reads over a white desktop', async ({ page }) => {
   await expect(page.locator('[data-subtitle-band]')).toBeVisible();
   const low = (await contrastOverWhite(page, '[data-subtitle-band] p, [data-subtitle]')).filter((l) => l.ratio < 4.5);
   expect(low).toEqual([]);
-});
-
-test('an ink drop has room for its splat at its largest, turned any way', () => {
-  // The splat is a square of half side r, up to 1.12 r while it lands; turned 45° its corners reach √2 times that.
-  const r = 40;
-  expect(inkReach([], [{ c: { x: 0, y: 0 }, r, cell: 1, turn: Math.PI / 4, at: 0 }])).toBeGreaterThanOrEqual(r * 1.12 * Math.SQRT2);
 });

@@ -103,7 +103,7 @@ test('swap candidates in the inspector keep their names readable', async ({ page
 });
 
 test("her shadow's span on the room follows the stage in every language", async ({ page }) => {
-  const offset = async (lang?: 'en') => {
+  const offset = async (lang?: 'en' | 'ja') => {
     await open(page, 'still=1&pane=look', lang);
     // A character whose package has no stage of its own stands on the room's shadow.
     await page.locator('[data-head]').nth(1).click();
@@ -112,7 +112,9 @@ test("her shadow's span on the room follows the stage in every language", async 
     await expect(shadow).toHaveCount(1);
     return shadow.evaluate((d) => d.parentElement!.getBoundingClientRect().right - document.querySelector('[data-preview-stage]')!.getBoundingClientRect().right);
   };
-  expect(await offset('en')).toBe(await offset());
+  const zh = await offset();
+  expect(await offset('en')).toBe(zh);
+  expect(await offset('ja')).toBe(zh);
 });
 
 /** Text under `boxes` that runs past its own box with no title on it or above it to read it from. */

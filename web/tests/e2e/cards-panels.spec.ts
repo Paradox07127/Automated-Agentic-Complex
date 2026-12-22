@@ -1,16 +1,9 @@
 import { expect, test } from '@playwright/test';
+import { stubGameArt } from './shots.ts';
 
 // The card table's info panel and round summary (`stack.html#/cards`) as the stylesheet lays them out.
 
-// The game's art never ships in the repo: game-ui/ answers with an empty description and a 1 x 1 transparent picture.
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-test.beforeEach(async ({ page }) => {
-  await page.route('**/game-ui/**', (route) =>
-    route.request().url().endsWith('.json')
-      ? route.fulfill({ contentType: 'application/json', body: '{}' })
-      : route.fulfill({ contentType: 'image/png', body: PIXEL }),
-  );
-});
+test.beforeEach(({ page }) => stubGameArt(page));
 
 test('the info panel shows a long name whole, inside its card', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });

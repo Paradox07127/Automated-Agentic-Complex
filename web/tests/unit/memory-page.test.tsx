@@ -189,8 +189,15 @@ describe('memory › 档案', () => {
     expect(items.some((s) => /^偏好 \d+ 条$/.test(s))).toBe(true);
     const total = items.reduce((n, s) => n + Number(/(\d+) 条$/.exec(s)?.[1] ?? 0), 0);
     expect(String(total)).toBe(ask.querySelector('b.num')?.textContent);
-    fireEvent.click(within(ask).getByRole('button', { name: '清空' }));
+    const clear = within(ask).getByRole('button', { name: '清空' });
+    expect(clear.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(clear);
+    await act(async () => {});
     expect(sent('DELETE', '/memory')).toEqual([]);
+    fireEvent.change(within(ask).getByRole('textbox', { name: '输入删除确认' }), { target: { value: '删除' } });
+    expect(clear.getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(clear);
+    await waitFor(() => expect(sent('DELETE', '/memory')).toHaveLength(1));
   });
 
   it('the detail says in one line how often it was used; the uses and the versions open from one row, closed at first', async () => {

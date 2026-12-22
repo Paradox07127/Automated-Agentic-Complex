@@ -1,15 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import en from '../../../protocol/i18n/en/features.json' with { type: 'json' };
+import { stubGameArt } from './shots.ts';
 
-// The game's art never ships in the repo: game-ui/ answers with an empty description and a 1 x 1 transparent picture.
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
-test.beforeEach(async ({ page }) => {
-  await page.route('**/game-ui/**', (route) =>
-    route.request().url().endsWith('.json')
-      ? route.fulfill({ contentType: 'application/json', body: '{}' })
-      : route.fulfill({ contentType: 'image/png', body: PIXEL }),
-  );
-});
+test.beforeEach(({ page }) => stubGameArt(page));
 
 async function open(page: Page, params: Record<string, string>) {
   await page.goto('about:blank');

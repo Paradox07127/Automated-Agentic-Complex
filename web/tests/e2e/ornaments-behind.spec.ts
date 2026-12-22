@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { settle } from './shots.ts';
 
 // The edge ornaments and page marks are ground art: where one shares a point with a key, a field or words, the content is painted over it.
 const PAGES = ['chat', 'character', 'character?pane=motion', 'character?pane=chain', 'memory', 'memory?view=projects', 'tasks', 'overview', 'features', 'features?view=list', 'settings', 'settings?group=behavior', 'settings?demo=search&q=a', 'onboarding', 'diag', 'trace', 'nope'];
@@ -8,12 +9,13 @@ for (const theme of ['dark', 'light'] as const)
     test.setTimeout(120_000);
     await page.setViewportSize({ width: 1000, height: 640 });
     const over: string[] = [];
+    const bare: string[] = [];
     let shown = 0;
     for (const at of PAGES) {
       await page.goto('about:blank');
       await page.goto(`main.html#/${at}${at.includes('?') ? '&' : '?'}plugins=all&still=1&theme=${theme}`);
       await page.locator('main [data-shell="content"] > *').first().waitFor();
-      await page.waitForTimeout(600);
+      await settle(page);
       const r = await page.evaluate(() => {
         document.documentElement.dataset.kit = '';
         return new Promise<{ shown: number; over: string[] }>((done) =>
@@ -41,9 +43,11 @@ for (const theme of ['dark', 'light'] as const)
           ),
         );
       });
+      if (r.shown === 0) bare.push(at);
       shown += r.shown;
       over.push(...r.over.map((o) => `${at}: ${o}`));
     }
+    expect(bare).toEqual([]);
     expect(shown).toBeGreaterThan(PAGES.length);
     expect(over).toEqual([]);
   });

@@ -1,12 +1,13 @@
 import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgentdResponse, DesktopCommand, AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
+import type { AgentdResponse, DesktopAnchor, DesktopCommand, AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { navRoute } from '../../src/shell/nav';
 import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
 import { lingerMs } from '../../src/surfaces/desktop/comm/commReducer';
+import { unreadCalls } from './bubbleHarness';
 import { stubMatchMedia } from './mediaStub';
 
 // The bubble beside her head (`#/bubble`): thought, her line, a due reminder, and 快速输入 under it, opened by a
@@ -83,14 +84,18 @@ function mountBubble(hash = '#/bubble', opening: StreamEvent[] = []) {
         const full = event === 'line' ? { text_delta: '', final: false, cancelled: false, error: null, lane: 'character', reason: null, ...data } : data;
         feed.forEach((cb) => cb({ event, id: String(full.line_id ?? event), data: JSON.stringify(full) }));
       }),
-    /** Re-renders the bubble docked while she is hidden, so her lines show in the subtitle bar. */
+    /** Re-renders the bubble docked while she is hidden, so her lines show in the subtitle bar; the returned call puts it
+     *  back beside her head. */
     dock: () => {
+      let anchor: ((a: DesktopAnchor) => void) | null = null;
       vi.spyOn(bridge.window, 'onAnchor').mockImplementation((cb) => {
+        anchor = cb;
         cb({ panel: 'bubble', state: 'docked', side: 'menubar', docked: 'hidden', far: false, toHead: null, room: { width: 400, height: 200 } });
         return () => {};
       });
       cleanup();
       render(<BubbleRoot />);
+      return () => flush(async () => anchor?.({ panel: 'bubble', state: 'settled', side: 'right', docked: null, far: false, toHead: null, room: { width: 400, height: 200 } }));
     },
   };
 }
@@ -412,12 +417,7 @@ describe('the bubble’s thought and acts', () => {
 
   it('while she is hidden an accepted turn shows 在想 in the subtitle bar, then her line there', async () => {
     const b = mountBubble();
-    vi.spyOn(b.bridge.window, 'onAnchor').mockImplementation((cb) => {
-      cb({ panel: 'bubble', state: 'docked', side: 'menubar', docked: 'hidden', far: false, toHead: null, room: { width: 400, height: 200 } });
-      return () => {};
-    });
-    cleanup();
-    render(<BubbleRoot />);
+    b.dock();
     await b.accepted('u1');
     const bar = document.querySelector<HTMLElement>('[data-subtitle]')!;
     expect(bar.textContent).toContain('思考中');
@@ -481,20 +481,17 @@ describe('the bubble’s thought and acts', () => {
     expect(said('收快递')).toBeNull();
   });
 
-  it('a due reminder posts no seen while she is hidden and the bubble does not draw it', async () => {
+  it('a due reminder posts no seen while she is hidden and the bubble does not draw it until she is back', async () => {
     const b = mountBubble();
     // Mounted again below: its stack read gets agentd's empty stack.
     const request = vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (_method, path) =>
       ({ status: 200, body: path === '/stack?watched=1' ? { cards: [], history: [], pending_count: 0, notes: [], now: 0 } : {} }));
-    vi.spyOn(b.bridge.window, 'onAnchor').mockImplementation((cb) => {
-      cb({ panel: 'bubble', state: 'docked', side: 'menubar', docked: 'hidden', far: false, toHead: null, room: { width: 400, height: 200 } });
-      return () => {};
-    });
-    cleanup();
-    render(<BubbleRoot />);
+    const undock = b.dock();
     await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } }]);
     expect(said('c1 组会')).toBeNull();
     expect(request.mock.calls.filter(([, path]) => String(path).endsWith('/seen'))).toHaveLength(0);
+    await undock();
+    expect(said('c1 组会')).not.toBeNull();
   });
 
   it('a due reminder under an approval card posts no seen until the approval goes, it is drawn and 关闭 is pressed', async () => {
@@ -641,13 +638,6 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
     expect(screen.getByRole('alert').textContent).toMatch(/^未能停止：/);
   });
-});
-
-/** The bodies the bubble posted to agentd's `/desktop/inbox/unread`, one call each, read from a pass-through spy. */
-const unreadCalls = (request: { mock: { calls: unknown[][] } }) => ({
-  get mock() {
-    return { calls: request.mock.calls.filter((c) => c[1] === '/desktop/inbox/unread').map((c) => [c[2]]) };
-  },
 });
 
 describe('her own line or thought put away unseen goes unread for the status chip', () => {

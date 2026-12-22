@@ -4,14 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { AgentdCallError } from '../../src/bridge/agentd';
-import { CHARACTER_LOOKS } from '../../src/mock/fixtures';
+import { CHARACTER_LOOKS, WIRE_CHARACTER_STATE } from '../../src/mock/fixtures';
 import { MOTIONS, STATE_WITH_CAUSES } from '../../src/mock/character';
 import { failure, resetState } from '../../src/pages/character/api';
 import { Operator, type OperatorProps } from '../../src/pages/character/Operator';
 import { pageProps } from './operatorPage';
 import { Stage, type StageProps } from '../../src/pages/character/Stage';
+import { SWITCH_STAGE_LABELS } from '../../src/pages/character/switchStages';
 import { useSwitch } from '../../src/pages/character/useSwitch';
-import type { CharacterState } from '../../src/domain';
+import { fromCharacterState, type CharacterState } from '../../src/domain';
 import { pluginsOn, pluginsReset } from './plugins';
 import { WithQuery } from './withQuery';
 
@@ -38,12 +39,13 @@ afterEach(() => {
 });
 
 describe('character state reset', () => {
-  it('sends DELETE /character/state {character_id} and returns the fresh state', async () => {
+  it('sends DELETE /character/state {character_id} and returns the state agentd answers', async () => {
     const spy = install();
+    const answer = { ...WIRE_CHARACTER_STATE, labels: { energy: 'tired', mood: 'low', engagement: 'idle' } };
+    spy.mockResolvedValueOnce({ status: 200, body: answer });
     const fresh = await resetState(STATE_WITH_CAUSES);
     expect(spy).toHaveBeenCalledWith('DELETE', '/character/state', { character_id: 'si' }, undefined);
-    expect(fresh.causes).toEqual([]);
-    expect(fresh.labels.mood).toBe('steady');
+    expect(fresh).toEqual(fromCharacterState(answer));
   });
 
   it('says 已在其他位置更新 when the character changed meanwhile', async () => {
@@ -177,11 +179,12 @@ describe('switching', () => {
   });
 
   it('calls character.switchTo after the confirm and stops at the stage the shell names', async () => {
-    const to = vi.spyOn(bridge.character, 'switchTo');
+    const to = vi.spyOn(bridge.character, 'switchTo').mockResolvedValue({ ok: false, stage: 'avatar', reason: 'pack_clip_missing' });
     render(<Harness />, { wrapper: WithQuery });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'go' })));
     expect(to).toHaveBeenCalledWith('cedar');
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toContain('加载资源失败');
+    expect(alert.querySelector('li[data-state="broken"]')?.textContent).toContain(SWITCH_STAGE_LABELS.avatar);
+    expect(alert.textContent).toContain('角色包缺少它要用的动作文件');
   });
 });

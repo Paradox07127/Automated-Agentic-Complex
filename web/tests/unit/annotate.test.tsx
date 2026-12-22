@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AnnotateOverlayState } from '../../src/bridge/protocol';
 import { AnnotateRoot } from '../../src/surfaces/desktop/AnnotateRoot';
+import { inkReach } from '../../src/surfaces/desktop/inkBrush';
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -85,5 +86,13 @@ describe('AnnotateRoot', () => {
     await v.show({ annotations: [{ ...box, fading: true }] });
     await act(async () => {});
     expect(v.calls.regions.mock.calls.at(-1)).toEqual([[], []]);
+  });
+});
+
+describe('ink', () => {
+  it('an ink drop has room for its splat at its largest, turned any way', () => {
+    // The splat is a square of half side r, up to 1.12 r while it lands; turned 45° its corners reach √2 times that.
+    const r = 40;
+    expect(inkReach([], [{ c: { x: 0, y: 0 }, r, cell: 1, turn: Math.PI / 4, at: 0 }])).toBeGreaterThanOrEqual(r * 1.12 * Math.SQRT2);
   });
 });

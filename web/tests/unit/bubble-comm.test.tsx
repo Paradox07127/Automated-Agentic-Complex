@@ -5,8 +5,8 @@ import type { AgenticComplexBridge, DesktopCommand, PointerState, StackPayload, 
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
 
-// 通讯窗 (快速输入 in the bubble panel): one panel size while open, a sent line stays in its log with her answers, three
-// rounds at most, nothing else pops up while it is open, and it closes itself after 30 s with nothing going on.
+// 通讯窗 (快速输入 in the bubble panel): nothing else pops up while it is open, it closes itself after 30 s with nothing going
+// on, and her answers read whole in its log, under the plug-in that asked.
 
 stubMatchMedia();
 afterEach(() => {

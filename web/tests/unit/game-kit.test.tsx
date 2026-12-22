@@ -17,7 +17,7 @@ describe('GameTabs', () => {
 
   it('marks the current tab, moves with ←→ Home End and keeps one tab stop', () => {
     const onChange = vi.fn();
-    render(<GameTabs label="外观页签" tabs={tabs} value="look" onChange={onChange} />);
+    const { rerender } = render(<GameTabs label="外观页签" tabs={tabs} value="look" onChange={onChange} />);
     const list = screen.getByRole('tablist', { name: '外观页签' });
     const tab = (name: string) => within(list).getByRole('tab', { name });
     expect(tab('外观').getAttribute('aria-selected')).toBe('true');
@@ -26,8 +26,12 @@ describe('GameTabs', () => {
     expect(onChange).toHaveBeenLastCalledWith('show');
     key(tab('外观'), 'ArrowLeft');
     expect(onChange).toHaveBeenLastCalledWith('mod');
-    key(tab('外观'), 'End');
+    // From the middle tab End and Home lead to different tabs.
+    rerender(<GameTabs label="外观页签" tabs={tabs} value="show" onChange={onChange} />);
+    key(tab('显示'), 'End');
     expect(onChange).toHaveBeenLastCalledWith('mod');
+    key(tab('显示'), 'Home');
+    expect(onChange).toHaveBeenLastCalledWith('look');
   });
 
   describe('the 「+N」 menu', () => {
@@ -253,6 +257,8 @@ describe('GameSeg', () => {
     render(<GameSeg label="三选一" options={speed} value="1" onChange={three} />);
     fireEvent.click(within(screen.getByRole('radiogroup', { name: '三选一' })).getByRole('radio', { name: '1×' }));
     expect(three).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: '三选一' })).getByRole('radio', { name: '2×' }));
+    expect(three).toHaveBeenLastCalledWith('2');
   });
 
   it('a locked GameSeg ignores keys', () => {
