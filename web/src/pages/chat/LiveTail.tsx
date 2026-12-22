@@ -8,6 +8,7 @@ import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { Btn } from '../../ui';
 import { ChatLine } from '../../ui/game';
+import type { SendResult } from './Composer';
 import type { MessageMenuProps } from './MessageMenu';
 import { useRowIn } from './motion';
 import { SideMessage } from './SideMessage';
@@ -39,7 +40,9 @@ interface LiveTailProps extends Omit<MessageMenuProps, 'onQuote'> {
   /** Why 派发任务 is off, else null. */
   queueOff?: string | null;
   /** Sends a failed line's text again as a new line. */
-  onRetry: (reply: LiveReply) => void;
+  onRetry: (reply: LiveReply) => Promise<SendResult>;
+  /** A line of this topic is being sent: 重试 waits for it. */
+  sending: boolean;
 }
 
 /** How long she may think before the band says a slow model can take longer, in ms. */
@@ -74,9 +77,16 @@ function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; r
 }
 
 /** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
-export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, onQuote, ...menu }: LiveTailProps) {
+export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, sending, onQuote, ...menu }: LiveTailProps) {
   const { t } = useTranslation(['chat', 'common']);
   const dev = useDevMode();
+  // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
+  const [retried, setRetried] = useState<Record<string, 'going' | 'sent'>>({});
+  const retry = (r: LiveReply) => {
+    if (sending || retried[r.line_id]) return;
+    setRetried((m) => ({ ...m, [r.line_id]: 'going' }));
+    void onRetry(r).then((res) => setRetried((m) => (res === 'sent' ? { ...m, [r.line_id]: 'sent' } : Object.fromEntries(Object.entries(m).filter(([id]) => id !== r.line_id)))));
+  };
   return (
     <>
       {replies.map((r) => {
@@ -106,8 +116,8 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
                     {next.label}
                   </Btn>
                 )}
-                {r.failure?.retryable && (
-                  <Btn size="sm" variant="text" onClick={() => onRetry(r)}>
+                {r.failure?.retryable && retried[r.line_id] !== 'sent' && (
+                  <Btn size="sm" variant="text" loading={sending || retried[r.line_id] === 'going'} onClick={() => retry(r)}>
                     {t('common:actions.retry')}
                   </Btn>
                 )}

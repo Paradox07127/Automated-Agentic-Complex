@@ -162,6 +162,20 @@ describe('a failed chat turn says why and what to do next', () => {
     await waitFor(() => expect(said).toEqual([expect.objectContaining({ text: '早上好' })]));
   });
 
+  it('重试 on a live failed line sends it once, however often it is clicked, and then leaves the row', async () => {
+    const emit = bridge();
+    const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
+    const thread = await mount();
+    const net = await send(thread, '第一句', 1);
+    fail(emit, 1, 'network', { code: 'network', retryable: true, public_message: '连接服务失败，请稍后重试。' });
+    const retry = await within(net).findByRole('button', { name: '重试' });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    await waitFor(() => expect(thread.querySelector('[data-live="line-2"]')).toBeTruthy());
+    await waitFor(() => expect(within(net).queryByRole('button', { name: '重试' })).toBeNull());
+    expect(request.mock.calls.filter(([m, p]) => m === 'POST' && String(p).endsWith('/messages'))).toHaveLength(2);
+  });
+
   it('an unknown code shows the backend public_message', async () => {
     const emit = bridge();
     const thread = await mount();

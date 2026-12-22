@@ -67,7 +67,7 @@ describe('live tail while she thinks', () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
     const reply: LiveReply = { line_id: 'line-1', conversation_id: 'c1', run_id: 'run-1', generation: 1, said: '你好', options: { look: false }, at: NOW, side: false, text: '', items: '', final: false, error: null, cancelled: false };
-    render(<LiveTail replies={[reply]} roleName="陈千语" frontTitle={null} incomplete={false} runEnd={null} onFront={() => {}} onQueue={() => {}} onRetry={() => {}} />);
+    render(<LiveTail replies={[reply]} roleName="陈千语" frontTitle={null} incomplete={false} runEnd={null} onFront={() => {}} onQueue={() => {}} onRetry={async () => 'sent'} sending={false} />);
     expect(screen.getByText('陈千语 正在写回复')).toBeTruthy();
     act(() => vi.advanceTimersByTime(10_000));
     expect(screen.getByText(/^陈千语 还在写回复。较慢的模型或本机模型可能要一分钟以上/)).toBeTruthy();

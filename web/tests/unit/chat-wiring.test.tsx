@@ -1,7 +1,7 @@
 import { defaultScheduler, notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -119,6 +119,16 @@ describe('chat reads', () => {
     await waitFor(() => expect(tasks()).toBeGreaterThan(tasksBefore));
     await waitFor(() => expect(turns()).toBeGreaterThan(turnsBefore));
   });
+
+  it('says why the messages could not be read, without the raw code outside developer mode', async () => {
+    localStorage.setItem('ef.devMode', '0');
+    onTestFinished(() => localStorage.removeItem('ef.devMode'));
+    bridge([{ method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 400, body: { error: 'odd_refusal' } }) }]);
+    await mount();
+    const bar = await screen.findByRole('alert');
+    expect(bar.textContent).toContain('读取对话记录失败：请求参数无效或不被接受');
+    expect(within(bar).queryByRole('button', { name: '错误码' })).toBeNull();
+  });
 });
 
 const send = async (thread: HTMLElement, text: string) => {
@@ -185,27 +195,23 @@ describe('chat writes', () => {
     return thread;
   };
 
-  it('a 提醒我 command shows the line and a local confirmation, with no pending reply', async () => {
-    const due = NOW / 1000 + 600;
-    const commitment = { id: 'c9', text: '喝水', due_at: due, state: 'armed', created_at: NOW / 1000, created_line: null, delivered_line: null, updated_at: NOW / 1000 };
-    const thread = await sendLine('提醒我十分钟后喝水', [command(200, { command: 'remind', commitment })]);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const at = new Date(due * 1000);
-    expect(await within(thread).findByText(`已设置提醒：${pad(at.getHours())}:${pad(at.getMinutes())} 提醒「喝水」`)).toBeTruthy();
+  it('a 静音 command shows the line and a local confirmation, with no pending reply', async () => {
+    const thread = await sendLine('静音', [command(200, { command: 'mute' })]);
+    expect(await within(thread).findByText('已处理')).toBeTruthy();
     const live = thread.querySelector<HTMLElement>('[data-live]')!;
-    expect(within(live).getByText('提醒我十分钟后喝水')).toBeTruthy();
+    expect(within(live).getByText('静音')).toBeTruthy();
     expect(thread.querySelector('[data-live] [aria-live]')).toBeNull();
   });
 
-  it('a dispatch command shows 已开确认卡', async () => {
-    const thread = await sendLine('让 Codex 跑一下测试', [command(202, { command: 'dispatch', request_id: 'r1' })]);
-    expect(await within(thread).findByText('已弹出派发确认卡')).toBeTruthy();
+  it('a 拒绝 command shows 已处理', async () => {
+    const thread = await sendLine('拒绝', [command(200, { command: 'deny', request_id: 'r1' })]);
+    expect(await within(thread).findByText('已处理')).toBeTruthy();
     expect(thread.querySelector('[data-live] [aria-live]')).toBeNull();
   });
 
-  it('a 409 no_reminder_time stays a failed send that says what was missing', async () => {
-    const thread = await sendLine('提醒我', [command(409, { error: 'no_reminder_time' })]);
-    expect(await within(thread).findByText(/未能识别提醒时间或提醒事项/)).toBeTruthy();
+  it('a 409 no_pending_approval stays a failed send that says what was missing', async () => {
+    const thread = await sendLine('拒绝', [command(409, { error: 'no_pending_approval' })]);
+    expect(await within(thread).findByText(/当前无待处理的审批/)).toBeTruthy();
     expect(thread.querySelector('[data-live]')).toBeNull();
     fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
   });

@@ -1,10 +1,8 @@
 import { getBridge } from '../../bridge';
 import { AgentdCallError, get, isConflict, post, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
-import { formatScheduleTime } from '../../domain/schedules';
 import i18next from '../../i18n';
 import { conversationCreate, conversationDelete, fromConversation, type Conversation, type WireConversation } from '../../domain';
-import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { lookTarget } from '../../shell/desktopOps';
 import type { WireScope } from '../settings/wire';
 import type { ChatDeps, SendTarget } from './actions';
@@ -22,25 +20,6 @@ interface SayReply {
   runtime?: string;
   scope_warning?: string;
   command?: string;
-  commitment?: { text: string; due_at: number | null; trigger?: { kind: string; agent?: string | null } | null };
-  reinforced?: boolean;
-  skipped?: 'paused' | 'no_memory_store';
-}
-
-/** The local confirmation of a command reply that brings no line. */
-function commandNote(r: SayReply): string {
-  if (r.command === 'remind' && r.commitment) {
-    const { due_at, trigger, text } = r.commitment;
-    if (due_at !== null) {
-      const today = new Date(due_at * 1000).toDateString() === new Date().toDateString();
-      return i18next.t('chat:command.remindAt', { time: `${today ? formatClock(due_at * 1000) : formatScheduleTime(due_at * 1000)}`, text });
-    }
-    if (trigger?.kind !== 'session_done') return i18next.t('chat:command.remindLater', { text });
-    return trigger.agent ? i18next.t('chat:command.remindAfter', { agent: trigger.agent, text }) : i18next.t('chat:command.remindAfterTask', { text });
-  }
-  if (r.command === 'remember') return r.skipped ? i18next.t(`chat:command.skipped.${r.skipped}`) : r.reinforced ? i18next.t('chat:command.exists') : i18next.t('chat:command.remembered');
-  if (r.command === 'dispatch') return i18next.t('chat:command.dispatch');
-  return i18next.t('chat:command.handled');
 }
 
 /** Ids of lines shown before their 202; a command reply keeps its id, as it brings no line_id. */
@@ -141,7 +120,7 @@ export const createDeliver = (d: ChatDeps) => async (text: string, options: Part
           });
           if (to.failed) d.dropFailed(to.failed);
           if (r.line_id) d.settleReply(local, { line_id: r.line_id, conversation_id: convId, run_id: r.run_id ?? null, generation: r.generation });
-          else d.settleReply(local, { conversation_id: convId, side: false, note: commandNote(r) });
+          else d.settleReply(local, { conversation_id: convId, side: false, note: i18next.t('chat:command.handled') });
           if (here()) d.setNotice(r.scope_warning ? i18next.t('chat:send.scopeGone') : null);
           return 'sent';
         } catch (e) {

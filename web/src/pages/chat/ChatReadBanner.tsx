@@ -19,7 +19,7 @@ export function ChatReadBanner({ errors, disconnected, readAt, onRetry }: { erro
   if (!failure) return null;
   return (
     <div className={styles.banner}>
-      <ErrBar message={load?.message ?? t('readBanner.readFailed')} staleAt={readAt} onRetry={onRetry} extra={load?.code ? <InfoTip label={t('readBanner.errorCode')}>{t('readBanner.errorCodeValue', { code: load.code })}</InfoTip> : undefined} />
+      <ErrBar message={load?.message ?? t('readBanner.readFailed')} staleAt={readAt} onRetry={onRetry} extra={dev && load?.code ? <InfoTip label={t('readBanner.errorCode')}>{t('readBanner.errorCodeValue', { code: load.code })}</InfoTip> : undefined} />
     </div>
   );
 }

@@ -270,7 +270,7 @@ export function ChatPage() {
   // Only a thread that shows a writable input takes files; elsewhere a drop is left alone.
   const takesFiles = writable && !history;
   const traceProps = dev ? { onOpenTrace: (turn: string) => navigate({ page: 'diag', tab: 'turns', turn }) } : {};
-  const tail = <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => void actions.resend(r.said, r.options)} {...(history ? {} : { onQuote: quoteLive })} {...traceProps} />;
+  const tail = <LiveTail replies={replies} roleName={roleName} {...headUrl} frontTitle={headerRun ? (defaultTask?.title ?? null) : null} incomplete={feed.incomplete && replies.some((r) => !r.final)} runEnd={runEnd} onFront={openTask} onQueue={(t) => void actions.queueSide(t)} queueOff={queueOff} onRetry={(r) => actions.resend(r.said, r.options)} sending={sending} {...(history ? {} : { onQuote: quoteLive })} {...traceProps} />;
   let body;
   if (state === 'loading' || (!noChar && ((convs.isPending && !off) || (live && conv != null && turns.query.isPending && replies.length === 0)))) body = <Skel rows={6} />;
   else if (noChar)

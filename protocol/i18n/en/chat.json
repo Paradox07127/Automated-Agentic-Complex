@@ -27,6 +27,7 @@
   "load": {
     "conversations": "Couldn’t load chats",
     "tasks": "Couldn’t load tasks",
+    "turns": "Couldn’t read the messages",
     "offline": "{{what}}: the background service isn’t running",
     "withReason": "{{what}}: {{reason}}",
     "noResponse": "The background service isn’t responding"
@@ -72,17 +73,6 @@
     "listUnread": "Not sent: your chats couldn’t be loaded, so there’s no chat to send this to. Your text is kept; select Retry above, then send again."
   },
   "command": {
-    "remindAt": "Reminder set: “{{text}}” at {{time}}",
-    "remindAfter": "Reminder set: “{{text}}” when {{agent}} finishes",
-    "remindAfterTask": "Reminder set: “{{text}}” when the task finishes",
-    "remindLater": "Reminder set: “{{text}}”",
-    "skipped": {
-      "paused": "Memory is paused; not recorded",
-      "no_memory_store": "No memory store is set up; not recorded"
-    },
-    "exists": "This is already in memory",
-    "remembered": "Saved to memory",
-    "dispatch": "Opened the task confirmation card",
     "handled": "Done"
   },
   "dialogs": {
@@ -264,10 +254,7 @@
     "invalid_approval": "Approvals can only be allowed or denied",
     "approval_expired": "The approval has expired",
     "not_implemented": "Not supported on this platform yet",
-    "no_reminder_time": "Couldn’t tell the reminder’s time or what to remind",
     "switching": "Switching Operators; try again shortly",
-    "no_task": "No task is running",
-    "ambiguous_task": "Several tasks are running; pick the one to stop on the Tasks page",
     "no_pending_approval": "No approvals are waiting",
     "ambiguous_approval": "Several approval cards are waiting; deny on the card itself",
     "scope_changed": "The work folder changed or is unavailable",
@@ -279,9 +266,9 @@
     "switch_refused": "Couldn’t switch the Operator",
     "switch_timeout": "Switching the Operator timed out before it finished loading",
     "not_stopped": "The background service didn’t stop the task: its state may have changed",
-    "unfinished": "The action didn’t finish",
+    "unfinished": "Unknown cause. Try again; if it keeps happening, copy the diagnostics from Diagnostics",
     "offline": "The background service isn’t running",
     "kernelNotReady": "The AI Engine isn’t ready",
-    "refused": "The background service refused the request"
+    "refused": "The background service refused the request for an unknown reason. Try again; if it keeps happening, copy the diagnostics from Diagnostics"
   }
 }

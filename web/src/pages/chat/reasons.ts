@@ -18,11 +18,8 @@ const REASONS = [
   'invalid_approval',
   'approval_expired',
   'not_implemented',
-  'no_reminder_time',
-  // The say route's command refusals (turns.py say(), announce.py _remind()): nothing changed elsewhere.
   'switching',
-  'no_task',
-  'ambiguous_task',
+  // The say route's command refusals (turns.py _run_command): nothing changed elsewhere.
   'no_pending_approval',
   'ambiguous_approval',
   'scope_changed',

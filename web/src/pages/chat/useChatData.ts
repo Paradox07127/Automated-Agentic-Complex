@@ -83,7 +83,12 @@ interface TurnsPage {
 export function useTurns(id: string | null) {
   const q = useInfiniteQuery({
     queryKey: ['chat-turns', id],
-    queryFn: ({ pageParam }) => get<TurnsPage>(`/conversations/${seg(id ?? '')}/turns${pageParam != null ? `?before=${pageParam}` : ''}`),
+    queryFn: async ({ pageParam }) => {
+      const conn = await getBridge().agentd.connection();
+      return get<TurnsPage>(`/conversations/${seg(id ?? '')}/turns${pageParam != null ? `?before=${pageParam}` : ''}`).catch((e: unknown) => {
+        throw loadError(e, conn, i18next.t('chat:load.turns'));
+      });
+    },
     initialPageParam: null as number | null,
     getNextPageParam: (last: TurnsPage) => last.before,
     enabled: id != null,

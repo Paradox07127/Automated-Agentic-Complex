@@ -38,15 +38,14 @@
 @media (prefers-reduced-motion: reduce) {
   .endline::before,
   .endDeco,
-  .typing > i,
-  .ring {
+  .typing > i {
     animation: none;
     transition: none;
   }
 }
 
 :global([data-reduce-motion]) .endline::before,
-:global([data-reduce-motion]) :is(.endDeco, .typing > i, .ring) {
+:global([data-reduce-motion]) :is(.endDeco, .typing > i) {
   animation: none;
   transition: none;
 }
