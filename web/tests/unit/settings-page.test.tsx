@@ -9,7 +9,10 @@ import i18n from '../../src/i18n';
 import { ToastHost } from '../../src/shell/toast';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
+import { getBridge } from '../../src/bridge';
+import { labelOf } from '../../src/pages/settings/registry';
 import { pluginKey } from '../../src/shell/plugins';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 // Every plug-in on, so each group shows all its rows.
@@ -27,6 +30,7 @@ async function mount(search: string, page = SettingsPage) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
+  return router;
 }
 
 afterEach(() => {
@@ -114,6 +118,18 @@ describe(' states and navigation', () => {
     expect(screen.queryByText(/读取设置失败/)).toBeNull();
   });
 
+  it('error: a config file the system cannot open says why and where to find it, not that it is unsupported', async () => {
+    const fake = createFakeBridge({ surface: 'main', still: true });
+    const why = 'The file “config.json” couldn’t be opened because there is no such file.';
+    window.agenticComplex = { ...fake, app: { ...fake.app, action: async () => { throw Object.assign(new Error(why), { code: 'failed', detail: why }); } } };
+    render(<ToastHost />);
+    await mount('&state=error&group=privacy');
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '打开配置文件' })));
+    const said = await screen.findByText(new RegExp(why));
+    expect(said.textContent).toBe(i18n.t('settings:page.configOpenFailed', { reason: why }));
+    expect(said.textContent).not.toContain(i18n.t('settings:page.configCannotOpen'));
+  });
+
   it('loading: 功能\'s canvas waits for config.json too, so its plug-in settings are not shown unread', async () => {
     await pluginsSaved();
     const router = createRouter({ routeTree: createRootRoute({ component: FeaturesPage }), history: createMemoryHistory({ initialEntries: ['/?still=1&state=loading'] }) });
@@ -172,7 +188,50 @@ describe(' 功能\'s cards', () => {
     await waitFor(() => expect(card()).toContain('账号未就绪'));
     ready = true;
     act(() => feeds.forEach((on) => on({ event: 'runtime', id: null, data: JSON.stringify({ revision: 1 }) })));
-    await waitFor(() => expect(card()).not.toContain('账号未就绪'));
+    await waitFor(() => expect(card()).not.toContain('账号未就绪'));  });
+});
+
+describe(' keyboard and search', () => {
+  it('↓ on a table row moves to the next row of that table, not to the next setting', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    await mount('&group=kernel&item=kernel');
+    const grid = await screen.findByRole('grid');
+    const rows = await waitFor(() => {
+      const found = [...grid.querySelectorAll<HTMLElement>('tr[data-row-id]')];
+      expect(found.length).toBeGreaterThan(1);
+      return found;
+    });
+    rows[0]!.focus();
+    fireEvent.keyDown(rows[0]!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(rows[1]);
+  });
+
+  it('a link to a row while a search is typed shows that row, not the search', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    const router = await mount('&group=general');
+    fireEvent.change(await screen.findByRole('textbox', { name: '搜索设置' }), { target: { value: '截图' } });
+    expect(await screen.findByRole('list', { name: /^搜索结果/ })).toBeTruthy();
+    await act(() => router.navigate({ to: '/', search: { still: '1', view: 'list', group: 'privacy', item: 'microphone' } }));
+    await waitFor(() => expect(screen.queryByRole('list', { name: /^搜索结果/ })).toBeNull());
+    expect(document.querySelector('[data-row="microphone"]')).not.toBeNull();
+  });
+
+  it('finds the rows of a plug-in switched on that waits for the restart, as its group shows them', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'coding_sessions'));
+    await pluginsSaved();
+    await getBridge().settings.save({ [pluginKey('coding_sessions')]: true });
+    const root = createRootRoute({ component: SettingsPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&view=list&group=general'] }) });
+    render(
+      <QueryClientProvider client={client()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const label = labelOf('hooks');
+    fireEvent.change(await screen.findByRole('textbox', { name: '搜索设置' }), { target: { value: label } });
+    const results = await screen.findByRole('list', { name: /^搜索结果/ });
+    await waitFor(() => expect(within(results).queryByRole('button', { name: new RegExp(label) })).not.toBeNull());
   });
 });
 

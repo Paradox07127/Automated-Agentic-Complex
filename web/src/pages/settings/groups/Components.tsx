@@ -26,13 +26,18 @@ const JOB_REASON = ['disk_space', 'download', 'sha256', 'archive', 'tree', 'io']
 const BROKEN_REASON = ['missing', 'manifest'] as const;
 const INDEX_REASON = ['fetch', 'document'] as const;
 const known = <T extends string>(ids: readonly T[], reason: string): reason is T => (ids as readonly string[]).includes(reason);
-const otherReason = (reason: string) =>
-  reason.startsWith('manifest:') ? i18next.t('settingsGroups:components.manifestMismatch', { detail: reason.slice(9) })
-  : reason.startsWith('entry:') ? i18next.t('settingsGroups:components.entryMismatch', { detail: reason.slice(6) })
-  : reason;
-const jobReason = (r: string) => (known(JOB_REASON, r) ? i18next.t(`settingsGroups:components.jobReason.${r}`) : otherReason(r));
-const brokenReason = (r: string) => (known(BROKEN_REASON, r) ? i18next.t(`settingsGroups:components.brokenReason.${r}`) : otherReason(r));
-const indexReason = (r: string) => (known(INDEX_REASON, r) ? i18next.t(`settingsGroups:components.indexReason.${r}`) : otherReason(r));
+/** A reason's words; `info`, for the row's ⓘ, keeps what the words leave out. */
+interface Reason { text: string; info?: string }
+const reasonInfo = (detail: string) => i18next.t('settingsGroups:components.reasonInfo', { detail });
+const otherReason = (reason: string): Reason =>
+  reason.startsWith('manifest:') ? { text: i18next.t('settingsGroups:components.manifestMismatch', { detail: reason.slice(9) }) }
+  : reason.startsWith('entry:') ? { text: i18next.t('settingsGroups:components.entryMismatch', { detail: reason.slice(6) }) }
+  // store.py: an exception the install did not expect, by its class name.
+  : reason.startsWith('error:') ? { text: i18next.t('settingsGroups:components.jobReason.error'), info: reasonInfo(reason.slice(6)) }
+  : { text: i18next.t('settingsGroups:components.reasonUnknown'), info: reasonInfo(reason) };
+const jobReason = (r: string): Reason => (known(JOB_REASON, r) ? { text: i18next.t(`settingsGroups:components.jobReason.${r}`) } : otherReason(r));
+const brokenReason = (r: string): Reason => (known(BROKEN_REASON, r) ? { text: i18next.t(`settingsGroups:components.brokenReason.${r}`) } : otherReason(r));
+const indexReason = (r: string) => (known(INDEX_REASON, r) ? i18next.t(`settingsGroups:components.indexReason.${r}`) : otherReason(r).text);
 
 /** Dotted versions compared number by number; a missing part is 0. */
 function compareVersions(a: string, b: string): number {
@@ -58,7 +63,7 @@ interface ComponentRow {
   /** A job still running. */
   job: WireComponentJob | null;
   /** A failed install, a broken store copy or a revoked entry; `bad` for the first two. */
-  note: { text: string; bad: boolean } | null;
+  note: { text: string; bad: boolean; info?: string } | null;
 }
 
 /** The components the shell can take from the store, named in the page's language; the index's title names the rest. */
@@ -81,8 +86,10 @@ function componentRows(used: readonly ComponentInUse[], body: WireComponents | n
     if (offer !== null && current !== null && compareVersions(offer.version, current) > 0) action = { kind: 'update', version: offer.version };
     else if (stored !== null || inUse?.source === 'store') action = { kind: 'remove' };
     else if (offer !== null && current === null) action = { kind: 'install', version: offer.version };
-    const note = job?.state === 'failed' ? { text: i18next.t('settingsGroups:components.installFailed', { reason: jobReason(job.reason ?? '') }), bad: true }
-      : stored?.broken ? { text: i18next.t('settingsGroups:components.broken', { reason: brokenReason(stored.broken) }), bad: true }
+    const failed = job?.state === 'failed' ? jobReason(job.reason ?? '') : null;
+    const broken = stored?.broken ? brokenReason(stored.broken) : null;
+    const note = failed ? { text: i18next.t('settingsGroups:components.installFailed', { reason: failed.text }), bad: true, info: failed.info }
+      : broken ? { text: i18next.t('settingsGroups:components.broken', { reason: broken.text }), bad: true, info: broken.info }
       : revoked ? { text: i18next.t('settingsGroups:components.revoked', { reason: String(revoked.revoked) }), bad: false }
       : null;
     const named: WireComponentEntry | null = offer ?? entries[0] ?? null;
@@ -126,7 +133,7 @@ function unlaunched(used: readonly ComponentInUse[], body: WireComponents): stri
  */
 export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
   const { t } = useTranslation('settingsGroups');
-  const { model } = useSettings();
+  const { model, diag } = useSettings();
   const [used, setUsed] = useState<ComponentInUse[] | null>(null);
   const [body, setBody] = useState<WireComponents | null>(null);
   const [failed, setFailed] = useState(false);
@@ -134,8 +141,8 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
   /** The changes a restart was already asked for. */
   const restarted = useRef(new Set<string>());
   // The model changes with each render; the reads below stay the same across them.
-  const notify = useRef(model.notify);
-  notify.current = model.notify;
+  const restartBackend = useRef(model.restartBackend);
+  restartBackend.current = model.restartBackend;
 
   const readUsed = useCallback(() => void getBridge().components.list().then(setUsed, () => setFailed(true)), []);
   const take = useCallback((next: WireComponents) => {
@@ -149,20 +156,28 @@ export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
     [take],
   );
   const restart = useCallback(() => {
-    void getBridge().supervisor.restart('agentd').then(
-      () => {
-        readUsed();
-        load();
-      },
-      () => notify.current({ message: t('components.restartFailed'), severity: 'danger', persistent: true }),
-    );
-  }, [readUsed, load, t]);
+    void restartBackend.current().then((ok) => {
+      if (!ok) return;
+      readUsed();
+      load();
+    });
+  }, [readUsed, load]);
 
   useEffect(() => {
     if (!enabled) return;
     readUsed();
     load();
   }, [enabled, readUsed, load]);
+  // The shell answers a restart before the new backend is up, so a newer backend's start reads again.
+  const startedAt = diag.agentdStartedAt;
+  const seenStart = useRef(startedAt);
+  useEffect(() => {
+    const moved = seenStart.current !== startedAt;
+    seenStart.current = startedAt;
+    if (!enabled || !moved) return;
+    readUsed();
+    load();
+  }, [enabled, startedAt, readUsed, load]);
   const running = body?.jobs.some((j) => RUNNING.has(j.state)) ?? false;
   useEffect(() => {
     if (!enabled || !running) return;
@@ -215,7 +230,7 @@ export function ComponentLine({ c, row, info, confirm }: { c: Components; row: C
       title={row.title}
       desc={row.note?.text}
       descTone={row.note ? (row.note.bad ? 'bad' : 'attention') : undefined}
-      info={info}
+      info={[info, row.note?.info].filter(Boolean).join(' ') || undefined}
       control={
         <span className={styles.ctl}>
           <span className={styles.meta}>

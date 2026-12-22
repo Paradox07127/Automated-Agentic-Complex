@@ -7,6 +7,7 @@ import { componentsBody } from '../../src/mock/components';
 import type { MockRoute } from '../../src/mock/types';
 import { demoNative } from '../../src/mock/settings';
 import { ComponentLine, ComponentsSection, MocapServiceLine, useComponents, VOICE_ENGINE } from '../../src/pages/settings/groups/Components';
+import { diagView } from '../../src/pages/settings/diag';
 import type { Native } from '../../src/pages/settings/native';
 import { SettingsHost } from './settingsHarness';
 
@@ -19,7 +20,7 @@ function Page() {
   return (
     <>
       <ComponentsSection c={c} />
-      {engine && <ComponentLine c={c} row={engine} />}
+      {engine && <ComponentLine c={c} row={engine} info={i18n.t('settingsGroups:services.engineInfo')} />}
       <MocapServiceLine c={c} />
     </>
   );
@@ -34,9 +35,17 @@ async function draw(routes: MockRoute[] = [], used?: ComponentInUse[]) {
   if (used) vi.spyOn(window.agenticComplex.components, 'list').mockResolvedValue(used);
   const restart = vi.spyOn(window.agenticComplex.supervisor, 'restart');
   const request = vi.spyOn(window.agenticComplex.agentd, 'request');
-  render(<SettingsHost native={native} recheckPerms={async () => 'denied'}><Page /></SettingsHost>);
+  const host = (agentdStartedAt: number | null) => (
+    <SettingsHost native={native} recheckPerms={async () => 'denied'} diag={{ ...diagView(null), agentdStartedAt }}><Page /></SettingsHost>
+  );
+  const { rerender } = render(host(null));
   await settle();
-  return { restart, request };
+  /** A newer agentd's start time arrives, as the diag stream says it. */
+  const started = async (at: number) => {
+    rerender(host(at));
+    await settle();
+  };
+  return { restart, request, started };
 }
 
 /** GET /components answers each body in turn, then the last one again. */
@@ -141,6 +150,48 @@ describe('settings › 服务 › 组件', () => {
     await settle();
     expect(restart).toHaveBeenCalledTimes(1);
     expect(reads()).toBe(2);
+  });
+
+  it('reads the catalog again once a newer backend starts, when the read right after the restart failed', async () => {
+    let at = 0;
+    const done = { ...componentsBody(), jobs: [job('done', 1)] };
+    const fresh = { ...componentsBody(), jobs: [] };
+    // The old backend halts before the new one is up: the read in between fails.
+    const reads: MockRoute = { method: 'GET', path: '/components', handler: () => (at++ === 1 ? { status: 503, body: { error: 'unavailable' } } : { status: 200, body: at === 1 ? done : fresh }) };
+    const { restart, started } = await draw([reads]);
+    await settle();
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(within(section()).getByText('读取失败')).toBeTruthy();
+    await started(Date.now());
+    expect(within(section()).queryByText('读取失败')).toBeNull();
+  });
+
+  it('says the backend restarts after an install, as 重启后台服务 does', async () => {
+    await draw([sequence([{ ...componentsBody(), jobs: [job('done', 1)] }])]);
+    await settle();
+    expect(screen.getByTestId('toast').textContent).toBe(i18n.t('settings:model.restarting'));
+  });
+
+  it('a failed install says neither an exception\'s class nor a reason it does not know, and keeps them under ⓘ', async () => {
+    const failed = (reason: string) => ({ ...componentsBody(), jobs: [{ ...job('done', 1), id: 'engine.mocap', version: '2.0.0', state: 'failed' as const, reason }] });
+    await draw([sequence([failed('error:PermissionError')])]);
+    const note = () => within(row('视频动捕引擎')).getByText(/^安装失败/);
+    expect(note().textContent).not.toContain('PermissionError');
+    expect(note().textContent).toContain(i18n.t('settingsGroups:components.jobReason.error'));
+    expect(document.body.innerHTML).toContain(i18n.t('settingsGroups:components.reasonInfo', { detail: 'PermissionError' }));
+    cleanup();
+    await draw([sequence([failed('quota:42')])]);
+    expect(note().textContent).toBe(i18n.t('settingsGroups:components.installFailed', { reason: i18n.t('settingsGroups:components.reasonUnknown') }));
+    expect(document.body.innerHTML).toContain(i18n.t('settingsGroups:components.reasonInfo', { detail: 'quota:42' }));
+  });
+
+  it('the voice engine\'s ⓘ keeps its own note and, after a failed install, the error type the row points to', async () => {
+    await draw([sequence([{ ...componentsBody(), jobs: [{ ...job('done', 1), state: 'failed' as const, reason: 'error:PermissionError' }] }])]);
+    const engine = row('GPT-SoVITS 引擎');
+    expect(within(engine).getByText(/^安装失败/).textContent).toContain(i18n.t('settingsGroups:components.jobReason.error'));
+    const tip = within(engine).getByRole('tooltip', { hidden: true }).textContent;
+    expect(tip).toContain(i18n.t('settingsGroups:services.engineInfo'));
+    expect(tip).toContain(i18n.t('settingsGroups:components.reasonInfo', { detail: 'PermissionError' }));
   });
 
   it('移除 drops a store copy and restarts the backend once', async () => {

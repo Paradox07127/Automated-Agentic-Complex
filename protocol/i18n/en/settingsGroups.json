@@ -235,8 +235,11 @@
       "sha256": "Checksum mismatch",
       "archive": "Damaged archive",
       "tree": "Files don’t match",
-      "io": "Read or write failed"
+      "io": "Read or write failed",
+      "error": "an unexpected error occurred. Try again; if it keeps failing, see the error type under ⓘ"
     },
+    "reasonUnknown": "unknown reason. Try again; if it keeps failing, see the details under ⓘ",
+    "reasonInfo": "Details: {{detail}}",
     "brokenReason": {
       "missing": "Files missing",
       "manifest": "Manifest can’t be read"
@@ -271,7 +274,6 @@
       "update": "Update {{title}}",
       "remove": "Remove {{title}}"
     },
-    "restartFailed": "Couldn’t restart the background service",
     "actFailed": "“{{what}}” failed: {{error}}",
     "progress": "{{title}} download progress",
     "section": "Components",

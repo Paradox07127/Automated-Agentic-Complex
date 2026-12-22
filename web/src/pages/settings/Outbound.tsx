@@ -7,6 +7,7 @@ import { chatRuns } from '../../shell/switches';
 import { Btn } from '../../ui';
 import { useSettings } from './ctx';
 import { KERNEL_LABEL, SVC } from './fields';
+import { optionsOf } from './native';
 import { labelOf, REGISTRY, rowShown } from './registry';
 import { Slab } from './Slab';
 import styles from './Outbound.module.css';
@@ -46,7 +47,12 @@ const SERVICE: Partial<Record<Kind, { readonly label: string; row: string }>> = 
   tts: { get label() { return i18next.t('settings:outbound.ttsService'); }, row: 'voiceProvider' },
   motion: { get label() { return i18next.t('settings:outbound.motionService'); }, row: 'svc_motion' },
   mocap: { get label() { return i18next.t('settings:outbound.mocapService'); }, row: 'svc_mocap' },
+  collaboration: { get label() { return labelOf('liveModel'); }, row: 'liveModel' },
 };
+
+/** The speech engines that run on this computer, as agentd reports them and as `voice_provider` names them. */
+const LOCAL_VOICE: ReadonlySet<string> = new Set(['local-gsv', 'local-breeze']);
+const LOCAL_VOICE_PROVIDER: ReadonlySet<string> = new Set(['gsv_cpp', 'breeze_cpp']);
 
 const destOf = (k: Kind): Kind => (SERVICE[k] ? k : 'kernel');
 
@@ -98,6 +104,7 @@ function useSources(): Source[] {
     { kind: 'bgshot', label: label('bgshot'), row: 'bgshot', on: read('bgshot', 'bgshot', shot) },
     { kind: 'agent_sessions', label: label('agentSessions'), row: 'plugins.coding_sessions', on: read('agent_sessions', 'agent_sessions') },
     { kind: 'tts', label: label('tts'), row: 'plugins.voice', on: sending('tts', plugins) },
+    { kind: 'collaboration', label: i18next.t('settings:feature.outbound.collaboration'), row: 'plugins.screen_live', on: sending('collaboration', plugins) },
     ...(['motion', 'mocap'] as const).filter((k) => sending(k, plugins)).map((k) => ({ kind: k, label: label(k), row: k === 'motion' ? 'plugins.motion_generation' : 'plugins.motion_capture', on: true })),
   ];
 }
@@ -105,17 +112,19 @@ function useSources(): Source[] {
 /** 外部数据流向: what she reads, then redaction and the lists, then the services it goes to; one lane per service, each node opens its row.
  *  Under 1040 px the three columns stack, and each reading names where it goes. */
 export function OutboundPlate() {
-  const { diag, model, blacklist, goPage, goRow } = useSettings();
+  const { diag, model, native, blacklist, goPage, goRow } = useSettings();
   const { t } = useTranslation(['settings', 'common']);
   const plugins = usePlugins();
   const sources = useSources();
   const lanes = [...new Set(sources.map((s) => destOf(s.kind)))];
 
-  const kernel = String(model.value('kernel') ?? '');
-  const svc = String(model.value('svc') ?? '');
-  const cloud = kernelCloud(model.value('kernel'), model.value('acct'));
+  // The kernel rows wait for 应用: until then the backend sends out under the saved ones.
+  const kernel = String(model.vals.kernel ?? '');
+  const svc = String(model.vals.svc ?? '');
+  const cloud = kernelCloud(model.vals.kernel, model.vals.acct);
   const kernelName = kernel === 'pi' ? `Pi │ ${SVC.find((o) => o.value === svc)?.label ?? t('outbound.modelService')}` : (KERNEL_LABEL[kernel] ?? t('rows.kernel'));
-  const voiceLocal = diag.voiceSource ? diag.voiceSource.provider === 'local-gsv' : model.value('voiceProvider') === 'gsv_cpp';
+  const voiceLocal = diag.voiceSource ? LOCAL_VOICE.has(diag.voiceSource.provider) : LOCAL_VOICE_PROVIDER.has(String(model.value('voiceProvider')));
+  const live = model.value('liveModel');
   const voiceName = (diag.voiceSource && voiceSource(diag.voiceSource.provider)) ?? VOICE_PROVIDERS.find((p) => p.value === model.value('voiceProvider'))?.label ?? null;
   // The motion services' lanes show only while their features run.
   const value: Record<string, string | null> = {
@@ -123,6 +132,7 @@ export function OutboundPlate() {
     tts: voiceLocal ? t('outbound.local') : voiceName,
     motion: t('common:status.on'),
     mocap: t('common:status.on'),
+    collaboration: optionsOf(native?.rows.liveModel).find((o) => o.value === live)?.label ?? null,
   };
 
   const mask = model.value('mask');

@@ -7,10 +7,12 @@ import { hasDesktopShortcut } from '../../bridge/platformText';
 import { gameClips } from '../../design/gameClips.generated';
 import i18next from '../../i18n';
 import { BLACKLIST_KEY } from '../../data/blacklist';
+import { bridgeFailure } from '../../domain/errorText';
 import { dropRecordReads } from '../../data/accessReset';
 import { DIAG_STATE_KEY } from '../../data/diag';
 import { refreshRuntime, runtimeKey } from '../../data/runtime';
 import { useDemo } from '../../shell/demo';
+import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
 import { PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate as navTo } from '../../shell/nav';
@@ -34,7 +36,7 @@ import { useSettingsModel } from './model';
 import type { Native } from './native';
 import { permUsers, usePerms } from './perms';
 import { demoInit } from './demoInit';
-import { DEFAULT_GROUP, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, SECTION_GROUP, searchSettings, DRAFT_SECTION, useRowShown, type RegEntry } from './registry';
+import { DEFAULT_GROUP, groupOf, isGroup, NATIVE_GROUPS, NEEDS_AGENTD, NOT_PI_ROWS, PI_ONLY_ROWS, pluginsSavedOn, rowOf, rowShown, SECTION_GROUP, searchSettings, DRAFT_SECTION, type RegEntry } from './registry';
 import type { GroupId } from '../../domain/pageTabs';
 import { SearchResults } from './SearchResults';
 import { SetNav, SetSearch } from './SetNav';
@@ -65,7 +67,7 @@ const nativeRoText = () => i18next.t('settings:page.nativeRo');
 const ROW = '[data-row]';
 const STOPS = 'button, input, select, textarea, [href], [tabindex]';
 /** Fields and open lists keep ↑↓ for themselves. */
-const OWN_ARROWS = 'input:not([type="range"]), textarea, [contenteditable="true"], [role="listbox"], [role="menu"], [role="spinbutton"], [role="dialog"], [role="alertdialog"]';
+const OWN_ARROWS = 'input:not([type="range"]), textarea, [contenteditable="true"], [role="listbox"], [role="menu"], [role="spinbutton"], [role="grid"], [role="dialog"], [role="alertdialog"]';
 
 /** ↑↓ on a row's control moves to the next or previous row's first control, as the game's settings cursor; ←→ stay with the control. */
 function moveRow(e: KeyboardEvent<HTMLElement>) {
@@ -164,7 +166,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     reload,
   });
   const [q, setQ] = useState(urlQ);
-  const shownRow = useRowShown();
+  const devMode = useDevMode();
   const running = usePlugins();
   const [hl, setHl] = useState<string | null>(item);
   const [sel, setSel] = useState<string | null>(item);
@@ -189,6 +191,8 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     setHl(item);
     if (item) setSel(item);
   }, [item]);
+  // A link from outside the page lands without remounting it: the search it opens with replaces the one typed.
+  useEffect(() => setQ(urlQ), [urlQ, item, group]);
   useEffect(() => {
     if (!hl) return;
     document.getElementById(`set-${hl}`)?.scrollIntoView?.({ block: 'center' });
@@ -291,6 +295,8 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     setPageReset,
   };
   const pi = model.value('kernel') === 'pi';
+  // useRowShown's answer inside the groups; that hook reads SettingsCtx, which this component provides below, so it would see none here.
+  const shownRow = (id: string) => rowShown(id, pluginsOn, devMode || id === item, pi);
   const results = !features && q.trim()
     ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
       && (r.id !== 'desktopShortcut' || hasDesktopShortcut())
@@ -316,7 +322,11 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const openConfig = () =>
     void bridge.app.action('open_config').then(
       () => model.notify({ message: t('page.configOpened') }),
-      () => model.notify({ message: t('page.configCannotOpen'), severity: 'warning' }),
+      (e: unknown) => {
+        const { code, detail } = bridgeFailure(e);
+        const message = code === 'not_implemented' ? t('page.configCannotOpen') : t('page.configOpenFailed', { reason: detail ?? i18next.t('domain:errorText.unfinished.any') });
+        model.notify({ message, severity: 'warning' });
+      },
     );
 
   const roBar = nativeRo && (

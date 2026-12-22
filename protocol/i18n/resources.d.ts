@@ -7714,7 +7714,8 @@ export interface Resources {
       },
       "agentdRo": "后台服务未运行，该分组暂为只读",
       "configOpened": "已打开配置文件",
-      "configCannotOpen": "当前客户端环境暂不支持直接打开配置文件",
+      "configCannotOpen": "当前客户端环境暂不支持直接打开配置文件，请在数据文件夹中找到 config.json，用文本编辑器打开",
+      "configOpenFailed": "未能打开配置文件：{{reason}}。请在数据文件夹中找到 config.json，用文本编辑器打开",
       "agentdTitle": "后台服务",
       "agentdOff": "后台服务未运行，AI 引擎相关配置暂为只读",
       "openConfig": "打开配置文件"
@@ -8983,8 +8984,11 @@ export interface Resources {
         "sha256": "校验不符",
         "archive": "压缩包损坏",
         "tree": "文件不符",
-        "io": "读写失败"
+        "io": "读写失败",
+        "error": "出现意外错误，请重试；若仍失败，请查看 ⓘ 中的错误类型"
       },
+      "reasonUnknown": "原因未知，请重试；若仍失败，请查看 ⓘ 中的详情",
+      "reasonInfo": "详情：{{detail}}",
       "brokenReason": {
         "missing": "文件缺失",
         "manifest": "清单无法读取"
@@ -9019,7 +9023,6 @@ export interface Resources {
         "update": "更新{{title}}",
         "remove": "移除{{title}}"
       },
-      "restartFailed": "未能重启后台服务",
       "actFailed": "未能{{what}}：{{error}}",
       "progress": "{{title}} 下载进度",
       "section": "组件",

@@ -9,6 +9,7 @@ import { PERMISSIONS } from '../../src/mock/fixtures';
 import { demoNative, routes } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { runtimeView, type RuntimeView } from '../../src/pages/settings/ctx';
+import { diagView } from '../../src/pages/settings/diag';
 import type { Native } from '../../src/pages/settings/native';
 import { SeeGroup } from '../../src/pages/settings/groups/See';
 import type { ModelInit } from '../../src/pages/settings/model';
@@ -171,11 +172,57 @@ describe(' 观察: 外部数据流向', () => {
 
   it('says Pi on a local service without a key keeps the model service on this computer', () => {
     render(
-      <Harness init={{ draft: { wintext: true, observe: true, kernel: 'pi', acct: 'local_no_auth' } }}>
+      <Harness noRuntime init={{ vals: { kernel: 'pi', acct: 'local_no_auth' }, draft: { wintext: true, observe: true } }}>
         <SeeGroup />
       </Harness>,
     );
     expect(service()).toMatch(/^模型服务：Pi │ .+ │ 本机，不外发，前往设置$/);
+  });
+
+  it('names the kernel the backend runs, not one picked and not yet applied', () => {
+    render(
+      <Harness init={{ draft: { kernel: 'pi', acct: 'local_no_auth' } }}>
+        <SeeGroup />
+      </Harness>,
+    );
+    expect(service()).not.toMatch(/本机，不外发/);
+  });
+
+  it('lists the shared views of live collaboration, sent to the collaboration model', () => {
+    render(
+      <Harness>
+        <SeeGroup />
+      </Harness>,
+    );
+    expect(out()).toContain('共享画面和确认发送的文字');
+    expect(within(plate()).getByRole('button', { name: /^共享画面和确认发送的文字：送到协作模型，前往设置$/ })).toBeTruthy();
+    cleanup();
+    pluginsOn(...PLUGINS.map((p) => p.id).filter((id) => id !== 'screen_live'));
+    render(
+      <Harness>
+        <SeeGroup />
+      </Harness>,
+    );
+    expect(out()).not.toContain('共享画面和确认发送的文字');
+  });
+
+  it('says built-in Breeze speech stays on this computer, as built-in GPT-SoVITS does', () => {
+    const tts = () => within(plate()).getByRole('button', { name: /^语音合成服务：/ }).getAttribute('aria-label');
+    for (const provider of ['local-breeze', 'local-gsv'] as const) {
+      render(
+        <SettingsHost native={native} runtime={runtimeView(wire)} diag={{ ...diagView(null), voiceSource: { provider, reason: null } }}>
+          <SeeGroup />
+        </SettingsHost>,
+      );
+      expect(tts()).toBe('语音合成服务：本机，不外发，前往设置');
+      cleanup();
+    }
+    render(
+      <SettingsHost native={{ ...native, saved: { ...native.saved, voiceProvider: 'breeze_cpp' } }} runtime={runtimeView(wire)}>
+        <SeeGroup />
+      </SettingsHost>,
+    );
+    expect(tts()).toBe('语音合成服务：本机，不外发，前往设置');
   });
 });
 

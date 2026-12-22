@@ -268,7 +268,8 @@
     },
     "agentdRo": "The background service isn’t running, so this group is read-only for now",
     "configOpened": "Opened the config file",
-    "configCannotOpen": "The config file can’t be opened directly here",
+    "configCannotOpen": "The config file can’t be opened directly here. Find config.json in the data folder and open it in a text editor",
+    "configOpenFailed": "Couldn’t open the config file: {{reason}}. Find config.json in the data folder and open it in a text editor",
     "agentdTitle": "Background Service",
     "agentdOff": "The background service isn’t running, so AI Engine settings are read-only for now",
     "openConfig": "Open Config File"
