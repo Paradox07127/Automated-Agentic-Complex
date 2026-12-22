@@ -132,9 +132,12 @@ class Engine:
 
     # ---- models ----
     def _unload(self):
+        if getattr(self, "gpt", None) is not None:
+            self.gpt._steps.clear()  # its compiled steps close over it: a cycle only a full GC would free
         self.bert = self.sov = self.voc = self.gpt = None
         self.voice_ar = None  # (name, ar path) of the loaded AR
         self.refs = LRU(4)
+        self.vocs = LRU(64)  # mel length -> the vocoder compiled for it; as many as cached texts
         self.loaded = False
         mx.clear_cache()
 
@@ -206,6 +209,8 @@ class Engine:
             t = time.perf_counter()
             gpt = FastAR(load_ar(ar))
             gpt.warm((15, 1.0, 1.0, 1.35))  # gsv_server's sampling defaults; agentd sends none
+            if self.gpt is not None:
+                self.gpt._steps.clear()
             self.gpt, self.voice_ar, self.voice = gpt, (name, ar), name
             self.refs.clear()
             self.log(f"voice {name} loaded in {time.perf_counter() - t:.2f} s")
@@ -282,7 +287,9 @@ class Engine:
         """48 kHz float32 PCM for semantic codes [1, T] and the segment's phone ids."""
         fea, _ = self.sov.decode_encp(codes[:, None, :], mx.array([ids], mx.int32), ge=ref["ge"], speed=speed)
         mel = synthesize_v5_mel(self.sov, ref["fea_ref"], fea, ref["mel2"], sample_steps=steps, cfg_rate=cfg, key=key)
-        audio = self.voc.infer(denorm_spec(mel))
+        # Generator.infer would keep a compiled graph for every mel length it ever saw; self.vocs keeps the newest.
+        mel = denorm_spec(mel).astype(self.voc.conv_pre.weight.dtype)
+        audio = self.vocs.get_or(mel.shape[-1], lambda: mx.compile(self.voc.__call__))(mel).astype(mx.float32)
         mx.eval(audio)
         return np.array(audio, np.float32)[0, 0]
 
