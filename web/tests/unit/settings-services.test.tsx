@@ -460,6 +460,26 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(within(card(LLM)).getByRole('group', { name: '地址' }).textContent).not.toContain(message);
   });
 
+  it('refuses an http model address outside this computer and the local network itself, in words without the service id', async () => {
+    const save = vi.spyOn(bridge().services, 'save');
+    await mount();
+    await applyLlmUrl('http://llm.example:8000/v1');
+    expect(save).not.toHaveBeenCalled();
+    const said = within(card(LLM)).getByRole('group', { name: '地址' }).textContent;
+    expect(said).toContain('https://');
+    expect(said).not.toContain('llm');
+    expect(screen.getByRole('textbox', { name: `${LLM} 地址` }).getAttribute('aria-invalid')).toBe('true');
+  });
+
+  it('asks a model run on this computer for a loopback address, not for https', async () => {
+    await mount();
+    await pick(LLM, '本机命令');
+    type(`${LLM} 地址`, 'http://llm.example:8000/v1');
+    const said = within(card(LLM)).getByRole('group', { name: '地址' }).textContent;
+    expect(said).toContain('本地或 SSH 模式须填写回环地址与端口号');
+    expect(said).not.toContain('https://');
+  });
+
   it('ttsTokenCleared: names the voice card, where the token is saved again', async () => {
     vi.spyOn(bridge().services, 'save').mockResolvedValue({ ok: true, ttsTokenCleared: true });
     await mount();

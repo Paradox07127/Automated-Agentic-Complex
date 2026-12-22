@@ -460,7 +460,7 @@ export function LlmSecretRows({ pending, record }: { pending: boolean; record: S
         desc={inUse ? (pending ? t('shared.pendingTest') : undefined) : t('secrets.llmNeedPi')}
         control={
           <>
-            {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+            {testing ? <StatusTag state="waiting" label={t('shared.testing')} /> : test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
             <Btn loading={testing} disabled={ro || agentdOff || !inUse || pending} disabledReason={!inUse ? t('secrets.llmNotUsed') : pending ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
               {t('shared.test')}
             </Btn>

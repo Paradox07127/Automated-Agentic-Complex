@@ -199,6 +199,19 @@ describe('测试连接 result', () => {
     await settle();
     expect(row('mtest')?.textContent).not.toContain('已连通');
   });
+
+  it('drops the last result and says it is testing while a test runs', async () => {
+    render(<Harness d={d}><PiSections /></Harness>);
+    await click(screen.getByRole('button', { name: '测试' }));
+    expect(row('mtest')?.textContent).toContain('已连通');
+    let answer: (r: { status: number; body: unknown }) => void = () => {};
+    request.mockImplementationOnce(() => new Promise((ok) => (answer = ok as typeof answer)));
+    await click(screen.getByRole('button', { name: '测试' }));
+    expect(row('mtest')?.textContent).not.toContain('已连通');
+    expect(row('mtest')?.textContent).toContain('正在测试连接');
+    await act(async () => answer({ status: 200, body: { ok: true, kernel: 'pi', provider: 'anthropic', model: 'claude-haiku', elapsed_ms: 300, tokens: null, cost_usd: null } }));
+    expect(row('mtest')?.textContent).not.toContain('正在测试连接');
+  });
 });
 
 describe('刷新列表', () => {
@@ -340,6 +353,19 @@ describe('compatible API on this machine', () => {
     } finally {
       await act(() => i18n.changeLanguage('zh-Hans'));
     }
+  });
+
+  it("clears the last server's model when a preset moves to another address, and keeps it for the same one", async () => {
+    const m = compatible('http://127.0.0.1:11434/v1');
+    const models = { ...m, backends: { ...m.backends, compatible: { ...m.backends.compatible, model: 'qwen2.5:7b' } } };
+    render(<Harness d={{ ...pi(), models }}><PiSections /></Harness>);
+    await settle();
+    const model = () => (row('chatModel')!.querySelector('input') as HTMLInputElement).value;
+    expect(model()).toBe('qwen2.5:7b');
+    await click(within(row('svc_llm_presets')!).getByRole('button', { name: '填入 Ollama' }));
+    expect(model()).toBe('qwen2.5:7b');
+    await click(within(row('svc_llm_presets')!).getByRole('button', { name: '填入 LM Studio' }));
+    expect(model()).toBe('');
   });
 
   it('keeps the plain key row on a remote address or off Pi', async () => {

@@ -76,8 +76,20 @@ export function recordOf(d: ServiceDraft): ServiceRecord {
   return { mode: d.mode, url: d.url.trim(), ssh_host: d.ssh_host.trim(), start_script: d.start_script.trim(), command: splitCommand(d.command), cwd: d.cwd.trim() };
 }
 
-/** The field that keeps a record from being saved, and why; null when it can be. */
-export function problem(d: ServiceRecord): ['url' | 'ssh_host' | 'command', string] | null {
+const VOICE_SERVICES: readonly ServiceId[] = ['tts', 'tts_api', 'tts_openai', 'tts_breeze'];
+
+/** The shell's localNetworkURL (config.ts): loopback, RFC1918, Tailscale's 100.64/10 and .local. */
+function localNetwork(u: URL): boolean {
+  const host = u.hostname.replace(/\.$/, '').toLowerCase();
+  if (host === 'localhost' || host === '[::1]' || host.endsWith('.local')) return true;
+  const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return false;
+  const [a, b] = m.slice(1).map(Number) as [number, number];
+  return a === 10 || a === 127 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127);
+}
+
+/** The field that keeps service `id`'s record from being saved, and why; null when it can be. */
+export function problem(d: ServiceRecord, id: ServiceId): ['url' | 'ssh_host' | 'command', string] | null {
   if (d.mode === 'off' || d.mode === 'app') return null;
   if (!d.url.trim()) return ['url', i18next.t('settings:services.problem.urlEmpty')];
   let u: URL | null = null;
@@ -89,7 +101,11 @@ export function problem(d: ServiceRecord): ['url' | 'ssh_host' | 'command', stri
   if (!u || (u.protocol !== 'http:' && u.protocol !== 'https:')) return ['url', i18next.t('settings:services.problem.scheme')];
   // The shell and agentd refuse these too.
   if (u.username || u.password || u.search || u.hash) return ['url', i18next.t('settings:services.problem.parts')];
-  if (d.mode === 'url') return null;
+  if (d.mode === 'url') {
+    // The shell's https rule: a key and the text would travel in the clear. The other modes' loopback address is local anyway.
+    if ((id === 'llm' || VOICE_SERVICES.includes(id)) && u.protocol === 'http:' && !localNetwork(u)) return ['url', i18next.t('settings:services.problem.https')];
+    return null;
+  }
   if (!isLoopback(d.url) || !u.port) return ['url', i18next.t('settings:services.problem.loopback')];
   if (d.mode === 'ssh' && !d.ssh_host) return ['ssh_host', i18next.t('settings:services.problem.sshHost')];
   if (d.mode === 'local' && d.command.length === 0) return ['command', i18next.t('settings:services.problem.command')];
@@ -110,7 +126,7 @@ type ServiceApplied =
 export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<ServiceApplied> {
   const record = recordOf(draft);
   const fail = (why: string, rejected?: ServiceRejected): ServiceApplied => ({ ok: false, message: i18next.t('settings:services.notSaved', { name: SERVICE_NAME[id], why }), rejected });
-  const bad = problem(record);
+  const bad = problem(record, id);
   if (bad) return fail(bad[1], { field: bad[0], message: bad[1] });
   let r: ServicesSaveResult;
   try {

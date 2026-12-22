@@ -521,6 +521,38 @@ describe('联网 › 搜索服务', () => {
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
     expect(sent('PUT', '/agent/web-search')).toEqual({ provider: 'tavily' });
   });
+
+  const puts = () => request.mock.calls.filter((c) => c[0] === 'PUT' && c[1] === '/agent/web-search').length;
+
+  it('empties the key box after a replaced key is saved, so leaving it again saves nothing', async () => {
+    request.mockImplementation((method, p, body) =>
+      p === '/agent/web-search'
+        ? Promise.resolve({ status: 200, body: { provider: 'brave', url: null, key_set: true } } as never)
+        : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+    render(<Harness d={searching()}><AgentActSection /></Harness>);
+    await act(async () => {});
+    const input = () => document.querySelector('[data-row="webSearchKey"] input') as HTMLInputElement;
+    fireEvent.change(input(), { target: { value: 'BSA-new-key' } });
+    await act(async () => void fireEvent.blur(input()));
+    expect(sent('PUT', '/agent/web-search')).toEqual({ key: 'BSA-new-key' });
+    expect(input().value).toBe('');
+    await act(async () => void fireEvent.blur(input()));
+    expect(puts()).toBe(1);
+  });
+
+  it('puts the saved SearXNG address back when the box is left empty, without saving', async () => {
+    request.mockImplementation((method, p, body) =>
+      p === '/agent/web-search'
+        ? Promise.resolve({ status: 200, body: { provider: 'searxng', url: 'http://a', key_set: false } } as never)
+        : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+    render(<Harness d={searching()}><AgentActSection /></Harness>);
+    await act(async () => {});
+    const input = document.querySelector('[data-row="webSearchUrl"] input') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: '' } });
+    await act(async () => void fireEvent.blur(input));
+    expect(input.value).toBe('http://a');
+    expect(puts()).toBe(0);
+  });
 });
 
 describe('角色回复用的语言', () => {

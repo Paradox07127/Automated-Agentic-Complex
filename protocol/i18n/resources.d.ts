@@ -7779,6 +7779,7 @@ export interface Resources {
         "scheme": "地址须以 http:// 或 https:// 开头",
         "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
         "loopback": "本地或 SSH 模式须填写回环地址与端口号",
+        "https": "请改用 https://：不加密的 http:// 只能用于本机或局域网",
         "sshHost": "请填写 SSH 主机",
         "command": "请填写启动命令"
       },
@@ -8479,8 +8480,8 @@ export interface Resources {
       "hk_wheel": "在角色旁呼出常用操作快捷轮盘",
       "webAccess": "控制{{ta}}是否允许联网搜索与读取网页内容",
       "webSearchProvider": "选择{{ta}}联网搜索所使用的服务",
-      "webSearchUrl": "自建 SearXNG 服务的访问地址",
-      "webSearchKey": "所选搜索服务的 API 密钥",
+      "webSearchUrl": "自建 SearXNG 服务的访问地址；填好后按回车或点别处即保存",
+      "webSearchKey": "所选搜索服务的 API 密钥；填好后按回车或点别处即保存",
       "voiceMode": "选择该语音合成服务的运行方式",
       "lookScale": "调节桌面角色在屏幕上的显示大小",
       "quietRange": "该时段内{{ta}}不会主动发起交互"
@@ -8823,6 +8824,7 @@ export interface Resources {
       "changed": "已更改「{{label}}」",
       "test": "测试",
       "testConnection": "测试连接",
+      "testing": "正在测试连接…",
       "connected": "已连通",
       "connectedDetail": "已连通 │ {{detail}}",
       "notConnected": "未能连通：{{error}}",

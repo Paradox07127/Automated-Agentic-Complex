@@ -49,7 +49,8 @@ function WebAccessSection() {
   useEffect(() => {
     if (!agentdOff && needsService) read();
   }, [agentdOff, needsService, read]);
-  const save = async (body: Partial<{ provider: string | null; url: string; key: string }>) => {
+  /** Resolves whether it was saved. */
+  const save = async (body: Partial<{ provider: string | null; url: string; key: string }>): Promise<boolean> => {
     setSaving(true);
     try {
       setBackend(await put<SearchBackend>('/agent/web-search', body));
@@ -58,8 +59,10 @@ function WebAccessSection() {
       } else {
         model.notify({ message: t('shared.changed', { label: 'url' in body ? t('webAccess.url') : t('webAccess.searchService') }), severity: 'success' });
       }
+      return true;
     } catch (e) {
       model.notify({ message: t('webAccess.saveFailed', { error: failure(e).text }), severity: 'danger', persistent: true });
+      return false;
     } finally {
       setSaving(false);
     }
@@ -77,7 +80,7 @@ function WebAccessSection() {
       warning: t('apiKey.removeWarning'),
       note: i18next.t(provider === undefined ? 'settings:webSearch.removeNote' : 'settings:webSearch.switchNote'),
       confirmLabel: t('common:actions.remove'),
-      onConfirm: () => save(provider === undefined ? { key: '' } : { provider }),
+      onConfirm: async () => void (await save(provider === undefined ? { key: '' } : { provider })),
     });
   const pickProvider = (v: string) => (backend?.key_set ? removeKey(v || null) : void save({ provider: v || null }));
   return (
@@ -114,7 +117,7 @@ function WebAccessSection() {
               indent
               control={
                 <Field key={backend.url ?? ''} label={t('webAccess.url')} placeholder="http://127.0.0.1:8888" defaultValue={backend.url ?? ''} disabled={ro || saving} spellCheck={false}
-                  onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== backend.url) void save({ url: v }); }}
+                  onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v && v !== backend.url) void save({ url: v }); else e.currentTarget.value = backend.url ?? ''; }}
                   onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
               }
             />
@@ -128,7 +131,7 @@ function WebAccessSection() {
               control={
                 <>
                   <Field key={String(backend.key_set)} label={t('webAccess.key')} type="password" placeholder={backend.key_set ? t('common:status.saved') : t('webAccess.pasteKey')} disabled={ro || saving} spellCheck={false}
-                    onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v) void save({ key: v }); }}
+                    onBlur={(e) => { const input = e.currentTarget; const v = input.value.trim(); if (v) void save({ key: v }).then((ok) => { if (ok) input.value = ''; }); }}
                     onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
                   {backend.key_set && (
                     <Btn variant="danger" tail="del" disabled={ro || saving} onClick={() => removeKey()}>

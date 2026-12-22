@@ -314,6 +314,7 @@
       "scheme": "The URL must start with http:// or https://",
       "parts": "The URL can’t contain a user name, password, query or fragment",
       "loopback": "Local and SSH modes need a loopback address with a port",
+      "https": "Use https:// here: unencrypted http:// only works on this computer or the local network",
       "sshHost": "Enter the SSH host",
       "command": "Enter the start command"
     },
@@ -1021,8 +1022,8 @@
     "hk_wheel": "Opens a wheel of common actions beside the Operator",
     "webAccess": "Whether the Operator may search the web and read pages",
     "webSearchProvider": "The service the Operator searches the web with",
-    "webSearchUrl": "The address of your own SearXNG",
-    "webSearchKey": "The key for the search service you picked",
+    "webSearchUrl": "The address of your own SearXNG; saved when you press Enter or click elsewhere",
+    "webSearchKey": "The key for the search service you picked; saved when you press Enter or click elsewhere",
     "voiceMode": "Where this voice service runs",
     "lookScale": "How large the Operator appears on your desktop",
     "quietRange": "The Operator won’t start a conversation during this time"

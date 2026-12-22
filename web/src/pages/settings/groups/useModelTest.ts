@@ -11,6 +11,7 @@ export function useModelTest(saved: string) {
   useEffect(() => setTest(null), [saved]);
   const runTest = async () => {
     setTesting(true);
+    setTest(null);
     try {
       const r = await testModels();
       setTest({ ok: r.ok, text: r.ok ? t('shared.connectedDetail', { detail: modelTestText(r) }) : t('shared.notConnected', { error: modelTestText(r) || t('shared.unknownReason') }) });

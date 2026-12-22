@@ -135,7 +135,7 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
   const held = model.draft[row];
   const dirty = typeof held === 'string';
   const draft: ServiceDraft = dirty ? (JSON.parse(held) as ServiceDraft) : draftOf(record);
-  const why = problem(recordOf(draft));
+  const why = problem(recordOf(draft), id);
   // A refusal describes the draft it was given: an edit after it drops it.
   const [refusal, setRefusal] = useState({ of: model.rejected[row], held });
   if (refusal.of !== model.rejected[row]) setRefusal({ of: model.rejected[row], held });

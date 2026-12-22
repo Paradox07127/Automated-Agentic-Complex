@@ -145,6 +145,8 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
   const applyLocalPreset = (name: string, url: string) => {
     const preset = JSON.stringify({ mode: 'url', url, ssh_host: '', start_script: '', command: '', cwd: '' });
     model.setDraft((d) => ({ ...d, svc: 'compatible', svc_llm: preset, acct: 'local_no_auth' }));
+    // The model picked names one on the server before; the new one's list comes after 刷新列表.
+    if (url !== llmUrl) model.set('chatModel', '');
     setLlmUrl(url);
     model.notify({ message: t('engineSteps.localPreset.filled', { name, url }) });
   };
@@ -235,7 +237,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
           desc={drafted ? t('model.applyAboveToTest') : i18next.t('settings:rowDesc.mtest')}
           control={
             <>
-              {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
+              {testing ? <StatusTag state="waiting" label={t('shared.testing')} /> : test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
               <Btn loading={testing} disabled={ro || drafted} disabledReason={drafted ? t('model.applyAbove') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
                 {t('shared.test')}
               </Btn>
