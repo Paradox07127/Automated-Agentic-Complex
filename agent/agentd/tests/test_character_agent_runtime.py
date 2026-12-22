@@ -684,6 +684,57 @@ class RuntimeTests(unittest.TestCase):
                 # The check settles the task, never the act's own receipt: a resume still may not replay it.
                 self.assertEqual([e['state'] for e in self.runtime.tools.ledger.effects(run)], ['unknown'])
 
+    def test_a_screen_check_overtaken_by_a_parallel_act_does_not_confirm_it(self):
+        for run, overtaken, state in (('overtaken', True, 'failed'), ('after', False, 'succeeded')):
+            with self.subTest(run=run):
+                self.runtime.invalidate('test_case')
+                receipts = {'desktop_act': [{'effect': 'confirmed'}, {'effect': 'unverifiable'}],
+                            'desktop_verify': [{'effect': 'confirmed'}]}
+                handler = []
+                def native(name, args, **kw):
+                    if name == 'desktop_verify' and overtaken and len(receipts['desktop_act']) == 1:
+                        # The second act runs while this check reads the screen the first act left.
+                        handler[0]('desktop_act', {'snapshot_id': 's', 'action': 'type', 'element_id': 'e2', 'text': 'b'})
+                    return receipts[name].pop(0)
+                self.desktop(receipts)
+                self.runtime.native_handler = native
+                def script(session, prompt, options):
+                    handler.append(options['tool_handler'])
+                    yield from session.use(options, 'desktop_act', {'snapshot_id': 's', 'action': 'press', 'element_id': 'e'})
+                    if not overtaken:
+                        yield from session.use(options, 'desktop_act', {'snapshot_id': 's', 'action': 'type', 'element_id': 'e2', 'text': 'b'})
+                    yield from session.use(options, 'desktop_verify', {'snapshot_id': 's2', 'element_id': 'e2', 'expected_value': 'b'})
+                    yield {'type': 'result', 'success': True, 'final_text': 'Done.'}
+                self.script = script
+                reply = self.run_agent(run, scope_id=None)
+                self.assertIsNone(reply.error)
+                self.assertEqual(len(self.runtime.tools.ledger.effects(run)), 2)
+                self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
+
+    def test_a_steer_is_refused_while_her_final_answer_streams(self):
+        told = []
+        final = {'type': 'text_delta', 'item_id': 'i1', 'kind': 'assistant_text', 'phase': 'final', 'status': 'delta', 'text': 'Here '}
+        def steer(text):
+            self.runtime.steer(text, lambda accepted, code: told.append((text, accepted, code)))
+        def script(session, prompt, options):
+            steer('before')
+            yield final
+            # A child item's text and a text with no item do not end the answer.
+            yield {'type': 'text_delta', 'item_id': 'c1', 'kind': 'assistant_text', 'phase': 'final',
+                   'parent_item_id': 'i1', 'status': 'delta', 'text': 'sub'}
+            steer('after child')
+            yield {**final, 'text': 'it is.'}
+            yield {'type': 'text_delta', 'text': 'loose'}
+            steer('after loose')
+            options['tool_handler']('desktop_status', {})
+            steer('after tool')
+            yield {'type': 'result', 'success': True, 'final_text': 'Here it is.'}
+        self.script = script
+        self.assertIsNone(self.run_agent().error)
+        self.assertEqual(told, [('before', True, None), ('after child', False, 'not_steerable_now'),
+                                ('after loose', False, 'not_steerable_now'), ('after tool', True, None)])
+        self.assertEqual([text for text, _ in self.sessions[0].steers], ['before', 'after tool'])
+
     def test_directive_lines_stay_out_of_the_answer_its_history_and_speech(self):
         from character_agent.presentation import StreamedReply
         final = 'Saved it.\n::browser-complete{title="Q3"}\nUse `std::vector`.\n::before{content:""}'

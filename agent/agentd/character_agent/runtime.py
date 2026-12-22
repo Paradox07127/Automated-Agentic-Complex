@@ -361,6 +361,7 @@ class PersonalAgentRuntime:
         output, dependencies = [], []
         begun = False
         native_verified = native_acted = False
+        last_act = None  # effect id of the latest receipt action; a check counts only if none began while it ran
         previous = None
         planned_outputs = None
         pending_tool = None
@@ -546,7 +547,7 @@ class PersonalAgentRuntime:
             desktop_path = None
 
             def call(name, args, tool_call_id=None, **_context):
-                nonlocal desktop_path, native_verified, native_acted, planned_outputs, pending_tool, suspended, plan_title, plan_outputs
+                nonlocal desktop_path, native_verified, native_acted, last_act, planned_outputs, pending_tool, suspended, plan_title, plan_outputs
                 active["answering"] = False
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
@@ -650,10 +651,11 @@ class PersonalAgentRuntime:
                                                 effect_id=(run_id + ":" + tool_call_id) if tool_call_id else None,
                                                 previous_run_id=resume_run_id)
                 elif family in ("desktop", "embodied"):
+                    checked_act = last_act
                     if BUILTIN[name].receipt:
                         begin_task()
                         native_verified = False
-                        effect_id = run_id + ":" + (tool_call_id or str(uuid.uuid4()))
+                        effect_id = last_act = run_id + ":" + (tool_call_id or str(uuid.uuid4()))
                         with self._lock:
                             if not current():
                                 raise ValueError("cancelled")
@@ -673,7 +675,7 @@ class PersonalAgentRuntime:
                         native_acted = receipt["effect"] != "not_executed"
                     else:
                         value = self.native_handler(name, args, run_id=run_id, is_current=current)
-                    if name == "desktop_verify" and ("expected_value" in args or "expected_title" in args):
+                    if name == "desktop_verify" and ("expected_value" in args or "expected_title" in args) and last_act == checked_act:
                         native_verified = native_acted and value.get("effect") == "confirmed"
                         # A matching observation is not a receipt for an earlier unknown action.
                         # Only the action's own bridge receipt may settle its effect identity.
@@ -812,7 +814,10 @@ class PersonalAgentRuntime:
                     if first and on_first_token is not None:
                         on_first_token()
                     owner = items.get(event.get('item_id'), {})
-                    active["answering"] = owner.get('phase') == 'final' and not owner.get('parent_item_id')
+                    if owner.get('phase') == 'final' and not owner.get('parent_item_id'):
+                        # Only a tool call ends it; a child item's or a loose delta does not.
+                        with self._lock:
+                            active["answering"] = True
                     if answer is not None and owner.get('phase') in ('final', 'commentary') and not owner.get('parent_item_id'):
                         answer.delta(event.get('text') or '', event.get('item_id'), owner['phase'] == 'final')
                     if first:
