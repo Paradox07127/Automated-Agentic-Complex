@@ -32,6 +32,8 @@ COLLIDERS = 32
 SETTLE = 15
 # The bars that stand for a seat are this thick, of its height.
 SEAT = .13
+# How much of a thigh's turn the chains of a skirt take before it, and by how far ahead of the hips one lies (the cosine of its direction).
+LIFT, AHEAD = .7, ((-.3, .6), (0, 1))
 # Part of the body -> (its nodes' slots, the ends of its capsule).
 LIMBS = {'pelvis': (('hips',), 'hips', 'spine'), 'chest': (('spine', 'chest', 'upperChest'), 'spine', 'neck')}
 for _s in SIDES:
@@ -297,21 +299,33 @@ def seats(work, fit):
     return out
 
 
-def drivers(model, fit, moves):
+def lifted(fit, group):
+    """[(top, its rows for driven())] of a skirt's chains: each turns with the thighs, those before them the most, so that a leg that rises takes
+    the cloth along and does not come through it."""
+    out = []; half = (fit.at['leftUpperLeg'][0]-fit.at['rightUpperLeg'][0])/2
+    for top in {t.top for t in group}-set(fit.slots.values()):
+        x, _, z = fit.bind[top][:3, 3]-fit.at['hips']; share = LIFT*np.interp(z/max(np.hypot(x, z), 1e-6), *AHEAD); left = np.clip(.5+.5*x/half, 0, 1)
+        out.append((top, ((fit.rest[top]['parent'], 1-share), (fit.slots['leftUpperLeg'], share*left), (fit.slots['rightUpperLeg'], share*(1-left)))))
+    return out
+
+
+def drivers(model, fit, moves, skirts):
     """(ribbonDrivers, attachmentRebinds) that turn the constrained bones: a driver places a bone by its parent and the source as well as turning
     it, so a rebind to the parent then puts it back in its place. A turn about one axis takes the source's whole turn. A body bone's constraint
-    goes to model.left_out."""
-    carrier = fit.carriers(); body_bones = set(model.humanoid.values()); setups, back = [], []
+    goes to model.left_out. skirts: the tops of lifted()."""
+    carrier = fit.carriers(); body_bones = set(model.humanoid.values()); setups, back, turned = [], [], list(skirts)
     for c in sorted(model.constraints, key=lambda c: c.bone):
         if c.bone in body_bones:model.left_out.append('constraint:'+model.bones[c.bone].name); continue
         # A bone that swings goes by its spring; one that moves nothing has no node.
         if c.bone in moves or c.bone not in fit.own:continue
-        node = fit.own[c.bone]; parent = fit.rest[node]['parent']; source = int(carrier[c.source]); share = float(np.clip(c.weight, 0, 1)); rows = []
-        for n, w in ((parent, 1-share), (source, share)):
-            local = np.linalg.inv(fit.bind[n])@fit.bind[node]; rows.append(dict(driver=node_name(fit, n), weight=w, baked=True, bakedLocalPosition=exact(local[:3, 3]),
+        node = fit.own[c.bone]; share = float(np.clip(c.weight, 0, 1)); turned.append((node, ((fit.rest[node]['parent'], 1-share), (int(carrier[c.source]), share))))
+    for node, by in turned:
+        rows = []
+        for n, w in by:
+            local = np.linalg.inv(fit.bind[n])@fit.bind[node]; rows.append(dict(driver=node_name(fit, n), weight=float(w), baked=True, bakedLocalPosition=exact(local[:3, 3]),
                                                                               bakedLocalRotation=exact(quaternions((local[:3, :3]/np.linalg.norm(local[:3, :3], axis=0))[None])[0])))
         setups.append(dict(driven=node_name(fit, node), drivers=rows))
-        back.append(dict(script='CamilleRibbonSolver', enabled=True, bExcute=True, bIsExcuteAfterMC=False, armour=node_name(fit, parent), maxLocalOffsetFromBake=[0, 0, 0], maxLocalPositionSpeed=0, maxLocalRotationSpeed=0,
+        back.append(dict(script='CamilleRibbonSolver', enabled=True, bExcute=True, bIsExcuteAfterMC=False, armour=node_name(fit, fit.rest[node]['parent']), maxLocalOffsetFromBake=[0, 0, 0], maxLocalPositionSpeed=0, maxLocalRotationSpeed=0,
                          chain=[dict(bone=node_name(fit, node), bakedLocalPosition=fit.rest[node]['position'], bakedLocalRotation=[0, 0, 0, 1], rotationBaked=False)]))
     return [dict(script='JsspsiRibbonSolver', enabled=True, bExcute=True, bIsExcuteAfterMC=False, drivenSetups=setups)] if setups else [], back
 
@@ -355,7 +369,7 @@ def write(work, model, fit):
     """Write interaction/actor-cloth.json into the package copy `work`; a model without springs has none."""
     all_trees, moves = trees(model, fit)
     if not moves:model.left_out += ['constraint:'+model.bones[c.bone].name for c in model.constraints]; return
-    points, nodes = body(model, fit, moves); own = limbs(fit, points, nodes); chair = seats(work, fit); files = the_files(model, fit, points); hem = hems(model, fit); colliders, seen, teams, count = [], {}, [], {}
+    points, nodes = body(model, fit, moves); own = limbs(fit, points, nodes); chair = seats(work, fit); files = the_files(model, fit, points); hem = hems(model, fit); colliders, seen, teams, count, skirts = [], {}, [], {}, []
     def listed(key, made):
         """The number of the collider with this key, made and added when it is new."""
         if key not in seen:seen[key] = len(colliders); colliders.append(dict(made, name='%s_%d' % (made['name'], len(colliders))))
@@ -363,8 +377,9 @@ def write(work, model, fit):
     for kind, group, joined, team in grouped(model, fit, all_trees, moves):
         used, floor = touched(group, kind, joined, team, model, fit, moves, files, own, hem); at = [listed((s.node, *exact((*s.start, *s.end, *s.radii))), dict(s.document(fit), name=s.limb or 'file')) for s in used]
         if floor is not None:at.append(listed(floor, dict(type='BeyondBonePlaneCollider', name='ground', enabled=True, bone='Root', offsets=[], center=[0, floor, 0], size=[0, 0, 0])))
-        if kind in ROUND:at += [listed(('seat', *exact(s.start)), dict(s.document(fit), name=s.limb, clips=clips)) for s, clips in chair]
+        if kind in ROUND:
+            skirts += lifted(fit, group); at += [listed(('seat', *exact(s.start)), dict(s.document(fit), name=s.limb, clips=clips)) for s, clips in chair]
         count[kind] = count.get(kind, 0)+1; teams.append(record(f'VRM_{kind}_{count[kind]}', group, kind, joined, team, at, model, fit))
-    ribbons, rebinds = drivers(model, fit, moves)
+    ribbons, rebinds = drivers(model, fit, moves, skirts)
     work.write(FILE, dict(schema='actor-cloth/v1', teams=teams, colliders=colliders, ribbonDrivers=ribbons, attachmentRebinds=rebinds, followDampers=[], extensions=dict(lengthLimit=1.05, settleFrames=SETTLE)))
     work.pack['interaction']['data'].append(dict(file=FILE))

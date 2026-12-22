@@ -62,6 +62,15 @@ class ModelImportCloth(unittest.TestCase):
                 shape = cloth.Shape(0, a, b, c['size'][:2]); middles = [(np.array(p)+q)/2 for one, other in zip(ring, ring[1:]+ring[:1]) for p, q in zip(one, other)]
                 self.assertLess(float(shape.depth(np.array(middles)).max()), -.0099)
 
+    def test_a_chain_of_a_skirt_rises_with_the_thigh_behind_it(self):
+        self.skirt(range(0, 360, 45)); doc, fit = self.document(); names = {n['path'].rsplit('/', 1)[-1]: i for i, n in enumerate(fit.rest)}; legs = [fit.slots[s+'UpperLeg'] for s in ('left', 'right')]; seen = 0
+        for setup in doc['ribbonDrivers'][0]['drivenSetups']:
+            share = {names[d['driver']]: d['weight'] for d in setup['drivers']}; place = fit.bind[names[setup['driven']]][:3, 3]; near, other = sorted(legs, key=lambda i: abs(fit.bind[i][0, 3]-place[0])); self.assertAlmostEqual(sum(share.values()), 1); seen += 1
+            if place[2] > .05:self.assertGreater(share[near]+share[other], .5); self.assertGreaterEqual(share[near], share[other]-1e-6)
+            if abs(place[0]) > .05 and place[2] > .05:self.assertGreater(share[near], 2*share[other])
+            if place[2] < -.05:self.assertLess(share[near]+share[other], .01)
+        self.assertEqual(seen, 8)
+
     def test_a_constrained_bone_turns_with_its_source_in_its_own_place(self):
         chest, arm = (self.model.humanoid[s] for s in ('spine', 'leftUpperArm')); self.chain('hair', self.model.humanoid['head'], [(0, 1.3, -.1), (0, 1.2, -.1)]); copy = self.chain('crane', chest, [(.2, 1.4, -.2)]); self.model.springs.pop()
         self.model.constraints = [Constraint(copy[0], arm, .5), Constraint(arm, chest, 1.)]; doc, fit = self.document(); (setup,), (back,) = doc['ribbonDrivers'][0]['drivenSetups'], doc['attachmentRebinds']
