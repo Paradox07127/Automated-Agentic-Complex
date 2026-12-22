@@ -141,6 +141,40 @@ test('avatar.preview.playGenerated does not play a clip whose files arrived afte
   assert.ok(view.loads.every((s) => s.generated === undefined), JSON.stringify(view.loads));
 });
 
+test('of two generated clips clicked in a row the second plays, though the first one\'s files arrive last', async () => {
+  const view = new FakeView();
+  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), renderArgs: () => [], library: async () => library });
+  await c.show(rect, 'wave', false, 1);
+  const files = (id: string): GeneratedFiles => ({ meta: `/g/${id}/meta.json`, keys: `/g/${id}/keys.bin` });
+  let arriveA!: (f: GeneratedFiles) => void, arriveB!: (f: GeneratedFiles) => void;
+  const first = c.playGenerated(() => new Promise((resolve) => { arriveA = resolve; }));
+  const second = c.playGenerated(() => new Promise((resolve) => { arriveB = resolve; }));
+  arriveB(files('b'));
+  assert.equal(await second, true);
+  arriveA(files('a'));
+  assert.equal(await first, false);
+  assert.deepEqual(view.loads.map((s) => s.generated?.meta), [undefined, '/g/b/meta.json']);
+  assert.equal(await c.facial('A_facial_smile'), true);
+  assert.equal(view.loads.at(-1)?.generated?.meta, '/g/b/meta.json');
+});
+
+test('the files of a generated clip clicked earlier do not remove those of the one clicked after it', async () => {
+  const fetches: (() => Promise<GeneratedFiles>)[] = [];
+  const host = { playGenerated: (fetch: () => Promise<GeneratedFiles>) => { fetches.push(fetch); return new Promise<boolean>(() => {}); } } as unknown as PreviewHost;
+  const ops = new Map(Object.entries(previewOps(context(host)))), page = new PageSession(() => {});
+  const [a, b] = ['gm-aaaaaaaaaaaaaaaa', 'gm-bbbbbbbbbbbbbbbb'];
+  for (const id of [a, b]) {
+    answers.set(`GET /motions/${id}/meta`, { status: 200, body: Buffer.from(`{"id":"${id}"}`) });
+    answers.set(`GET /motions/${id}/keys`, { status: 200, body: Buffer.from(id) });
+    void handle('main', sender, { op: 'avatar.preview.playGenerated', args: [id] }, ops, page);
+  }
+  assert.equal(fetches.length, 2);
+  const filesB = await fetches[1]!();
+  await fetches[0]!();
+  assert.equal(readFileSync(filesB.keys, 'utf8'), b);
+  assert.ok(existsSync(join(generatedClipDir(dir), a, 'keys.bin')));
+});
+
 test('mocap.captureVideo sends picked video handle to POST /mocap/capture and playGenerated reads mc-* clips', async () => {
   const played: GeneratedFiles[] = [];
   const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as PreviewHost;

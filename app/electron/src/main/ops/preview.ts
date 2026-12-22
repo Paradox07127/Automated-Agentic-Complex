@@ -1,6 +1,6 @@
 // `avatar.preview.*`: the character page's live preview. Without a preview host (Windows for now) they are
 // `not_implemented`, after the argument checks.
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { clamp } from '../../../../../protocol/ui-bridge/values.mts';
 import { i18n } from '../../common/i18n.ts';
@@ -57,6 +57,9 @@ export function previewOps(ctx: OpsContext): Ops {
     if (!ctx.preview) throw new BridgeFailure('not_implemented', op);
     return ctx.preview;
   };
+  /** The generated clip ids of the `avatar.preview.playGenerated` calls not answered yet, and of the call made last. */
+  const loading: string[] = [];
+  let newest: string | null = null;
   return {
     'avatar.preview.show': ([r]) => {
       const preview = host('avatar.preview.show');
@@ -105,6 +108,8 @@ export function previewOps(ctx: OpsContext): Ops {
       if (typeof id !== 'string' || !GENERATED_ID.test(id)) throw new BridgeFailure('invalid_args', 'a generated clip id gm-<16 hex>');
       const agentd = ctx.agentd;
       if (!agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
+      loading.push(id);
+      newest = id;
       return preview.playGenerated(async () => {
         const prefix = id.startsWith('mc-') ? `/mocap/clips/${id}` : `/motions/${id}`;
         const parts = [];
@@ -117,13 +122,16 @@ export function previewOps(ctx: OpsContext): Ops {
         const supportDir = ctx.config.supportDir;
         if (!supportDir) throw new BridgeFailure('failed', 'support dir missing');
         const root = generatedClipDir(supportDir), dir = join(root, id);
-        rmSync(root, { recursive: true, force: true });
         mkdirSync(dir, { recursive: true, mode: 0o700 });
+        // The clip clicked last may be playing, and a call still running may be loading its own.
+        for (const other of readdirSync(root)) {
+          if (other !== newest && !loading.includes(other)) rmSync(join(root, other), { recursive: true, force: true });
+        }
         const files: GeneratedFiles = { meta: join(dir, 'meta.json'), keys: join(dir, 'keys.bin') };
         writeFileSync(files.meta, parts[0]!, { mode: 0o600 });
         writeFileSync(files.keys, parts[1]!, { mode: 0o600 });
         return files;
-      });
+      }).finally(() => { loading.splice(loading.indexOf(id), 1); });
     },
     'avatar.preview.view': ([v]) => {
       const pan = isObject(v) ? (v.pan ?? [0, 0]) : null;

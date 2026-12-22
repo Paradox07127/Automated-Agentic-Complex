@@ -165,16 +165,16 @@ export class PreviewController implements PreviewHost {
   }
 
   /** Plays the generated clip `fetch` writes in place of the action of her last show; false while she is not shown, or when her
-   *  character or the page's selection changed while it fetched. */
+   *  character, the page's selection or a newer call took over while it fetched. */
   async playGenerated(fetch: () => Promise<GeneratedFiles>): Promise<boolean> {
     const character = this.options.avatar().character;
     if (character === null) throw new BridgeFailure('not_connected', 'no character on the avatar yet');
     const s = this.shown;
     if (s === null || this.placed === null) return false;
+    const take = ++this.takes;
     const files = await fetch();
-    if (this.placed === null || !sameSelection(s, this.shown) || this.options.avatar().character !== character) return false;
-    this.takes += 1;
-    this.generated = { ...files, character, take: this.takes };
+    if (take !== this.takes || this.placed === null || !sameSelection(s, this.shown) || this.options.avatar().character !== character) return false;
+    this.generated = { ...files, character, take };
     return this.again();
   }
 
