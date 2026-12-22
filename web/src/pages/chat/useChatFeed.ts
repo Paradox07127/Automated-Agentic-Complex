@@ -115,7 +115,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
               early.current.set(id, { ...previous, text: previous.text + delta, ...finish });
               if (early.current.size > EARLY_LINES) early.current.delete(early.current.keys().next().value!);
             }
-            setReplies((rs) => rs.map((r) => r.line_id === id ? { ...r, text: r.text + delta, ...finish } : r));
+            setReplies((rs) => (rs.some((r) => r.line_id === id) ? rs.map((r) => r.line_id === id ? { ...r, text: r.text + delta, ...finish } : r) : rs));
           }
           if (d.final === true && (mine || d.conversation_id == null)) on.current.turns();
           return;
@@ -123,7 +123,8 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
         case 'agent_item': {
           const run = str(d.run_id);
           if (d.kind !== 'assistant_text' || d.status !== 'delta' || d.work_kind !== 'foreground' || !run) return;
-          setReplies((rs) => rs.map((r) => (r.run_id === run && !r.final ? { ...r, items: r.items + (str(d.text_delta) ?? '') } : r)));
+          const ours = (r: LiveReply) => r.run_id === run && !r.final;
+          setReplies((rs) => (rs.some(ours) ? rs.map((r) => (ours(r) ? { ...r, items: r.items + (str(d.text_delta) ?? '') } : r)) : rs));
           return;
         }
         case 'agent_run': {
@@ -180,6 +181,9 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
     setReplies((rs) => (r ? rs.map((x) => (x.line_id === id ? { ...x, ...r, ...beforeAck, key: id, final: x.final || r.note != null || beforeAck?.final === true } : x)) : rs.filter((x) => x.line_id !== id)));
   }, []);
 
+  /** Lets go of the entries with these line ids, which the page shows no more. */
+  const drop = useCallback((ids: ReadonlySet<string>) => setReplies((rs) => rs.filter((r) => !ids.has(r.line_id))), []);
+
   const incomplete = replies.some((r) => !r.final && gapped.has(r.key ?? r.line_id));
-  return { replies, runEnd, incomplete, allowedTools, add, settle };
+  return { replies, runEnd, incomplete, allowedTools, add, settle, drop };
 }

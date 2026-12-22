@@ -15,11 +15,12 @@ import { navigate } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
 import { resolveWorkRoute } from '../../shell/resolveWorkRoute';
 import type { PushToast } from '../../shell/toast';
-import type { SendOptions } from './Composer';
+import { dropDraft, type SendOptions } from './Composer';
 import { bringOut, createDeliver, postActivate } from './deliver';
 import { kernelReasonOf, reasonOf } from './reasons';
 import type { ChatRuntime } from './useChatData';
 import type { LiveReply } from './useChatFeed';
+import { forgetFailures } from './useSendState';
 
 
 /** A line that failed to send, with where it was going: 「重新发送」 goes there, and only that topic shows it. */
@@ -176,6 +177,8 @@ export function createChatActions(d: ChatDeps) {
     remove: (c: Conversation) =>
       attempt(i18next.t('chat:actions.deleteFailed'), async () => {
         await del(`/conversations/${seg(c.id)}`, conversationDelete(c));
+        dropDraft(c.id);
+        forgetFailures(c.id);
         if (d.shown() === c.id) d.select(null);
         d.reload.list();
         d.push(i18next.t('chat:actions.deleted', { title: c.title }));

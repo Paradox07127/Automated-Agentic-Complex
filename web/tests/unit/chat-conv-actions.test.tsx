@@ -1,5 +1,5 @@
 import { defaultScheduler, notifyManager } from '@tanstack/react-query';
-import { act, cleanup } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -7,6 +7,8 @@ import { fromConversation, fromRuntimePublic } from '../../src/domain';
 import type { MockRoute } from '../../src/mock';
 import { NOW, WIRE_CONVERSATIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { createChatActions, type ChatDeps } from '../../src/pages/chat/actions';
+import { Composer, type ComposerProps } from '../../src/pages/chat/Composer';
+import { useSendState } from '../../src/pages/chat/useSendState';
 import { pluginsOn, pluginsReset } from './plugins';
 
 beforeEach(() => {
@@ -109,5 +111,37 @@ describe('topic actions answer for the topic still on screen', () => {
     const push = vi.fn();
     await createChatActions(deps({ push, reload: { ...deps({}).reload, runtime: async () => ({ wire, info: fromRuntimePublic(wire) }) } })).recheck();
     expect(push.mock.calls[0]![0]).toBe('重新检测：对话用的 AI 引擎仍未就绪，请到 设置 › AI 引擎 › 按用途分配 AI 引擎 检查对话的 AI 引擎');
+  });
+
+  const deleted: MockRoute = { method: 'DELETE', path: '/conversations/:id', handler: () => ({ status: 200, body: {} }) };
+
+  it('deleting a topic lets go of its unsent draft and the files picked for it', async () => {
+    bridge([deleted]);
+    const b = window.agenticComplex!;
+    const release = vi.fn(async () => {});
+    window.agenticComplex = { ...b, files: { ...b.files, pickFile: async () => ({ handle: 'h-del', displayName: '草稿.csv' }), release } };
+    const props = (topicId: string): ComposerProps => ({ history: false, busy: false, kernel: null, failed: null, sending: false, onSend: async () => 'sent', onResend: () => {}, onDiscardFailed: () => {}, onRecheck: () => {}, topicId });
+    const { rerender } = render(<Composer {...props(A.id)} />);
+    fireEvent.click(screen.getByRole('button', { name: '附加' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '添加文件或图片' }));
+    await screen.findByText('草稿.csv');
+    fireEvent.change(screen.getByRole('textbox', { name: '消息' }), { target: { value: '没写完' } });
+    rerender(<Composer {...props('conv-b')} />);
+    await createChatActions(deps({ shown: () => 'conv-b' })).remove(A);
+    expect(release).toHaveBeenCalledWith('h-del');
+    rerender(<Composer {...props(A.id)} />);
+    expect((screen.getByRole('textbox', { name: '消息' }) as HTMLTextAreaElement).value).toBe('');
+    expect(screen.queryByText('草稿.csv')).toBeNull();
+  });
+
+  it('deleting a topic forgets the line that failed to send in it', async () => {
+    bridge([deleted]);
+    const q = new URLSearchParams();
+    const { result, rerender } = renderHook(() => useSendState(q, null, A.id, 'si', []));
+    act(() => result.current.setFailed({ id: 'f-del', text: '没发出去', reason: '连不上', conv: A.id, character: 'si' }));
+    expect(result.current.failed?.id).toBe('f-del');
+    await createChatActions(deps({})).remove(A);
+    rerender();
+    expect(result.current.failed).toBeNull();
   });
 });

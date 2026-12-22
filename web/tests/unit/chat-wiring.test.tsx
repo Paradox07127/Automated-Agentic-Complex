@@ -106,6 +106,64 @@ describe('chat reads', () => {
     await waitFor(() => expect(within(thread).queryByRole('button', { name: '加载更早的消息' })).toBeNull());
   });
 
+  it('a line that ends reads only the newest page of turns again, keeping the older ones loaded', async () => {
+    const older: WireTurn = { ...WIRE_TURNS[0]!, id: 120, turn_id: 'tr1', user_text: '上周的周报也在吗？', reply: '在，放在 2026-W43。' };
+    const later: WireTurn = { ...WIRE_TURNS[1]!, id: 310, turn_id: 'line-new', user_text: '再加一份月报', reply: '好的，月报也放进去。' };
+    let landed = false;
+    const b = bridge([
+      {
+        method: 'GET',
+        path: '/conversations/:id/turns',
+        handler: ({ query }) => ({ status: 200, body: query.get('before') === '301' ? { turns: [older], before: null } : { turns: landed ? [...WIRE_TURNS, later] : WIRE_TURNS, before: 301 } }),
+      },
+    ]);
+    const thread = await mount();
+    fireEvent.click(await within(thread).findByRole('button', { name: '加载更早的消息' }));
+    await within(thread).findByText('上周的周报也在吗？');
+    const newest = () => b.of('GET', `/conversations/${C1}/turns`).filter((c) => !c.path.includes('before=')).length;
+    const reads = newest();
+    landed = true;
+    b.emit('line', { line_id: 'line-new', conversation_id: C1, final: true, text_delta: '' });
+    expect(await within(thread).findByText('再加一份月报')).toBeTruthy();
+    expect(newest()).toBe(reads + 1);
+    expect(b.of('GET', `/conversations/${C1}/turns?before=301`)).toHaveLength(1);
+    expect(within(thread).getByText('上周的周报也在吗？')).toBeTruthy();
+    expect(within(thread).getByText('按项目分组，不要按日期。')).toBeTruthy();
+  });
+
+  it('a line that ends while an older page is still loading stays shown once that page lands', async () => {
+    const older: WireTurn = { ...WIRE_TURNS[0]!, id: 120, turn_id: 'tr1', user_text: '上周的周报也在吗？', reply: '在，放在 2026-W43。' };
+    const oldest: WireTurn = { ...WIRE_TURNS[0]!, id: 50, turn_id: 'tr0', user_text: '上个月的也要', reply: '找到了。' };
+    const later: WireTurn = { ...WIRE_TURNS[1]!, id: 310, turn_id: 'line-new', user_text: '再加一份月报', reply: '好的，月报也放进去。' };
+    let landed = false;
+    let release: (() => void) | null = null;
+    const b = bridge([
+      {
+        method: 'GET',
+        path: '/conversations/:id/turns',
+        handler: async ({ query }) => {
+          if (query.get('before') === '301') return { status: 200, body: { turns: [older], before: 120 } };
+          if (query.get('before') === '120') {
+            await new Promise<void>((r) => (release = r));
+            return { status: 200, body: { turns: [oldest], before: null } };
+          }
+          return { status: 200, body: { turns: landed ? [...WIRE_TURNS, later] : WIRE_TURNS, before: 301 } };
+        },
+      },
+    ]);
+    const thread = await mount();
+    fireEvent.click(await within(thread).findByRole('button', { name: '加载更早的消息' }));
+    await within(thread).findByText('上周的周报也在吗？');
+    fireEvent.click(within(thread).getByRole('button', { name: '加载更早的消息' }));
+    await waitFor(() => expect(release).not.toBeNull());
+    landed = true;
+    b.emit('line', { line_id: 'line-new', conversation_id: C1, final: true, text_delta: '' });
+    expect(await within(thread).findByText('再加一份月报')).toBeTruthy();
+    await act(async () => release!());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(within(thread).getByText('再加一份月报')).toBeTruthy();
+  });
+
   it('refreshes tasks after background lifecycle updates and turns after unowned final notices', async () => {
     const b = bridge();
     const thread = await mount();

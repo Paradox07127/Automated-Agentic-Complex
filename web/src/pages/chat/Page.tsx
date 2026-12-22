@@ -106,8 +106,10 @@ export function ChatPage() {
   const [speaking, setSpeaking] = useState(false);
   useEffect(() => getBridge().avatar.onState((s) => setSpeaking(s.speaking)), []);
 
-  const reloadTurns = () => {
-    turns.refetch();
+  /** `newest`: a line ended, which changes only the newest page of turns. */
+  const reloadTurns = (newest = false) => {
+    if (newest) turns.refetchNewest();
+    else turns.refetch();
     void traceRows.refetch();
     void convs.refetch();
   };
@@ -115,7 +117,7 @@ export function ChatPage() {
     reloadTurns();
     refetchTasks();
   };
-  const feed = useChatFeed(conv, { turns: reloadTurns, tasks: () => refetchTasks(), reload: reloadAll });
+  const feed = useChatFeed(conv, { turns: () => reloadTurns(true), tasks: () => refetchTasks(), reload: reloadAll });
 
   useEffect(() => {
     setPicked(q.get('conv'));
@@ -136,6 +138,11 @@ export function ChatPage() {
   const sentHere = feed.replies.filter((r) => r.conversation_id === slot || (r.opened === slot && !named.current.has(r.conversation_id ?? '')));
   // A command's note is never a turn: it goes once a line sent after it is, or it would sit below that line.
   const replies = sentHere.filter((r, i) => !turns.turnIds.has(r.line_id) && !(r.note != null && sentHere.slice(i + 1).some((x) => turns.turnIds.has(x.line_id))));
+  // An ended line whose turn is in, and a note gone with it, never show again; together they leave what shows as it is.
+  const gone = sentHere.filter((r) => r.final && !replies.includes(r)).map((r) => r.line_id).join('\n');
+  useEffect(() => {
+    if (gone !== '') feed.drop(new Set(gone.split('\n')));
+  }, [gone]);
   // The foreground line's run from its send reply: with 派发任务与定时任务 off there is no /agent/runs to name it.
   const liveTurn = replies.find((r) => r.run_id != null && !r.final && !r.side);
   const turnRun = activeTurn ?? (liveTurn?.run_id != null ? { run_id: liveTurn.run_id, generation: liveTurn.generation } : null);

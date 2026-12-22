@@ -16,6 +16,20 @@ import { createChatActions, type ChatDeps } from '../../src/pages/chat/actions';
 import { ChatPage } from '../../src/pages/chat/Page';
 import type { LiveReply } from '../../src/pages/chat/useChatFeed';
 
+/** The page's live replies as its feed last returned them, shown or not. */
+const feed = vi.hoisted(() => ({ replies: [] as readonly unknown[] }));
+vi.mock('../../src/pages/chat/useChatFeed', async (original) => {
+  const real = await original<typeof import('../../src/pages/chat/useChatFeed')>();
+  return {
+    ...real,
+    useChatFeed: (...a: Parameters<typeof real.useChatFeed>) => {
+      const f = real.useChatFeed(...a);
+      feed.replies = f.replies;
+      return f;
+    },
+  };
+});
+
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -125,6 +139,8 @@ describe('a chat line shows the moment it is sent', () => {
 
     await waitFor(() => expect(live(thread)).toHaveLength(0));
     expect([...thread.querySelectorAll('[data-kind="me"]')].at(-1)?.textContent).toContain('换个话题');
+    // Neither the landed line nor the note above it shows again, so the page keeps neither.
+    await waitFor(() => expect(feed.replies).toHaveLength(0));
   });
 
   it('two quick lines each take their own 202', async () => {

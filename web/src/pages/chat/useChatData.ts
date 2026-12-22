@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import type { CharacterEntry } from '../../bridge/character';
 import { AgentdCallError, get, seg } from '../../bridge/agentd';
@@ -81,6 +81,7 @@ interface TurnsPage {
 
 /** `GET /conversations/{id}/turns`, newest page first; `fetchNextPage` reads the page before the oldest one. */
 export function useTurns(id: string | null) {
+  const qc = useQueryClient();
   const q = useInfiniteQuery({
     queryKey: ['chat-turns', id],
     queryFn: async ({ pageParam }) => {
@@ -102,7 +103,20 @@ export function useTurns(id: string | null) {
   }, [q.data]);
   // A query's own refetch reads even while disabled; with no topic there is nothing to read.
   const refetch = () => void (id != null && q.refetch());
-  return { query: q, messages, turnIds, refetch };
+  /** Reads the newest page again and puts its turns over the loaded ones, older pages kept; every page when they would leave a gap. */
+  const refetchNewest = () => {
+    if (id == null || (q.data?.pages.length ?? 0) < 2) return refetch();
+    void get<TurnsPage>(`/conversations/${seg(id)}/turns`).then((fresh) => {
+      const old = qc.getQueryData<InfiniteData<TurnsPage, number | null>>(['chat-turns', id]);
+      const head = old?.pages[0];
+      const first = fresh.turns[0];
+      // A read still out was started from the old pages and would write them back over this one when it lands.
+      if (qc.isFetching({ queryKey: ['chat-turns', id], exact: true }) > 0) return refetch();
+      if (!old || !head || !first || first.id > (head.turns.at(-1)?.id ?? Number.POSITIVE_INFINITY)) return refetch();
+      qc.setQueryData(['chat-turns', id], { ...old, pages: [{ turns: [...head.turns.filter((t) => t.id < first.id), ...fresh.turns], before: head.before }, ...old.pages.slice(1)] });
+    }, refetch);
+  };
+  return { query: q, messages, turnIds, refetch, refetchNewest };
 }
 
 export interface ChatTasks {
@@ -173,8 +187,9 @@ export function useChatTasks(conv: string | null, enabled: boolean) {
     enabled: enabled && agent && conv != null,
     staleTime: 5_000,
     refetchOnMount: 'always',
+    // A run waiting for the user moves on only through feed events (agent_run, agent_interaction), which read these again.
     refetchInterval: (query) => (document.hidden ? false
-      : query.state.data?.frontRunning || Object.keys(query.state.data?.base.activeRuns ?? {}).length > 0 ? 30_000 : false),
+      : query.state.data?.frontRunning || Object.values(query.state.data?.base.activeRuns ?? {}).some((r) => r.state === 'running') ? 30_000 : false),
   });
   return { query, refetch: () => void (agent && query.refetch()) };
 }

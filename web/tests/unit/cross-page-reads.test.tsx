@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -7,6 +7,7 @@ import type { AgentdResponse } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { NOW, WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures';
 import { DLV_T1_V1, DLV_T1_V2 } from '../../src/mock/fixtures/ids';
+import { run } from '../../src/mock/fixtures/wire/runs';
 import { Composer, type ComposerProps } from '../../src/pages/chat/Composer';
 import { useChatTasks } from '../../src/pages/chat/useChatData';
 import { loadOverview } from './overviewReads';
@@ -55,6 +56,33 @@ describe('chat reads every page of the conversation’s tasks', () => {
     expect(reads).toHaveLength(2);
     expect(reads.every((p) => p.includes('conversation_id=conv-1'))).toBe(true);
     expect(reads[1]).toContain('cursor=p2');
+    client.clear();
+  });
+
+  it('are read again on a timer only while a run works, not while it waits for the user', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const row = WIRE_TASK_ROWS.find((r) => r.run_id === 'run-9c1e')!;
+    let state = 'waiting_user';
+    const { calls } = install((path) => {
+      if (path.startsWith('/agent/tasks?')) return { status: 200, body: { tasks: [row], next_cursor: null } };
+      if (path === '/agent/runs') return { status: 200, body: { runs: [run('run-9c1e', true, 0, state, NOW / 1000 - 60, null, 'conv-1')] } };
+      return null;
+    });
+    const client = createQueryClient();
+    pluginsOn('personal_agent');
+    const { result } = renderHook(() => useChatTasks('conv-1', true), { wrapper: wrapperOf(client) });
+    await waitFor(() => expect(Object.keys(result.current.query.data?.base.activeRuns ?? {})).toHaveLength(1));
+    const runs = () => calls.filter((p) => p === '/agent/runs').length;
+    const read = runs();
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(runs()).toBe(read);
+    // A run back at work is followed again.
+    state = 'running';
+    act(() => result.current.refetch());
+    await waitFor(() => expect(result.current.query.data?.base.activeRuns[Object.keys(result.current.query.data.base.activeRuns)[0]!]?.state).toBe('running'));
+    const working = runs();
+    await act(() => vi.advanceTimersByTimeAsync(31_000));
+    expect(runs()).toBeGreaterThan(working);
     client.clear();
   });
 });

@@ -9,6 +9,10 @@ import type { LiveReply } from './useChatFeed';
 /** Lines that failed to send, by topic (`newTopic` for none yet), for the life of the page; an entry goes only when its resend went or the user dropped it. */
 const failures = new Map<string, Failed[]>();
 const DEMO_FAILED = 'demo-sendfail';
+const put = (k: string, list: Failed[]) => (list.length > 0 ? failures.set(k, list) : failures.delete(k));
+
+/** A deleted topic's failed lines go with it. */
+export const forgetFailures = (conv: string) => failures.delete(conv);
 
 /** The key that stands for `character`'s topic while she has none: her input, sending line and failures are kept under it until her first line opens one. */
 export const newTopic = (character: string | null) => `new:${character ?? ''}`;
@@ -28,13 +32,13 @@ export function useSendState(q: URLSearchParams, demo: string | null, conv: stri
   /** Puts `f` in its topic's list, in place of the entry with its id, wherever that entry was. */
   const setFailed = (f: Failed) => {
     const k = f.conv ?? newTopic(f.character);
-    for (const [at, list] of failures) if (at !== k) failures.set(at, list.filter((x) => x.id !== f.id));
+    for (const [at, list] of failures) if (at !== k) put(at, list.filter((x) => x.id !== f.id));
     const list = failures.get(k) ?? [];
     failures.set(k, list.some((x) => x.id === f.id) ? list.map((x) => (x.id === f.id ? f : x)) : [...list, f]);
     setFailures((n) => n + 1);
   };
   const dropFailed = (id: string) => {
-    for (const [k, list] of failures) failures.set(k, list.filter((x) => x.id !== id));
+    for (const [k, list] of failures) put(k, list.filter((x) => x.id !== id));
     setFailures((n) => n + 1);
   };
   const seeded = useRef(false);

@@ -95,6 +95,14 @@ const drafts = new Map<string, Draft>();
 /** Keys whose draft went on to another key: a character's no-topic-yet key to the topic her first line opened. */
 const moved = new Map<string, string>();
 const at = (k: string | null) => (k == null ? null : (moved.get(k) ?? k));
+/** Keeps `d` under `a`; an empty draft is the same as none. */
+const keep = (a: string, d: Draft) => (d.text === '' && d.files.length === 0 && !d.look && d.scope == null ? drafts.delete(a) : drafts.set(a, d));
+
+/** A deleted topic's draft goes, and the files picked for it are let go. */
+export function dropDraft(topic: string) {
+  for (const f of drafts.get(topic)?.files ?? []) void getBridge().files.release?.(f.handle);
+  drafts.delete(topic);
+}
 
 /** The draft kept under `from` is `to`'s from now on, with what is typed under `from` or settled by a send from it later. */
 export function moveDraft(from: string, to: string) {
@@ -224,14 +232,15 @@ export function Composer(p: ComposerProps) {
   /** Topics whose send is in flight. */
   const inflight = useRef(new Set<string | null>());
   const [turnSeq, setTurnSeq] = useState(0);
-  const prewarmed = useRef(new Set<string>());
+  /** The topic and turn last warmed up for. */
+  const prewarmed = useRef<string | null>(null);
   const warmKey = `${key ?? ''}:${turnSeq}`;
   /** Changes the draft of topic `k`, on screen or not; with the composer gone it stays in `drafts`. */
   const onScreen = (k: string | null) => at(k) === at(now.current.key);
   const update = (k: string | null, change: (cur: Draft) => Draft) => {
     const next = change(onScreen(k) ? now.current.d : kept(k));
     const a = at(k);
-    if (a != null) drafts.set(a, next);
+    if (a != null) keep(a, next);
     if (onScreen(k)) {
       now.current.d = next;
       setD(next);
@@ -241,14 +250,16 @@ export function Composer(p: ComposerProps) {
   const edit = (next: Partial<Draft>) => update(key, (cur) => ({ ...cur, ...next }));
   useEffect(() => {
     const a = at(key);
-    if (a != null) drafts.set(a, d);
+    if (a != null) keep(a, d);
   }, [key, d]);
   useEffect(() => {
-    if (p.history || d.text.trim() === '' || prewarmed.current.has(warmKey)) return;
+    if (p.history || d.text.trim() === '' || prewarmed.current === warmKey) return;
     // A failed warm-up changes nothing: the send that follows reports the same error.
     const t = setTimeout(() => {
-      prewarmed.current.add(warmKey);
-      void post('/chat/prewarm', {}).catch(() => prewarmed.current.delete(warmKey));
+      prewarmed.current = warmKey;
+      void post('/chat/prewarm', {}).catch(() => {
+        if (prewarmed.current === warmKey) prewarmed.current = null;
+      });
     }, PREWARM_PAUSE_MS);
     return () => clearTimeout(t);
   }, [p.history, d.text, warmKey]);
