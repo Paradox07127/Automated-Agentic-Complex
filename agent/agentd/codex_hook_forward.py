@@ -16,10 +16,8 @@ import urllib.request
 
 
 def _tty():
-    """The terminal device the agent runs in, e.g. /dev/ttys004, or None."""
-    # This hook script runs without agentd's imports, so it tests the OS itself instead of asking infra.platform.
-    if os.name == "nt":  # no tty devices, os.ttyname or ps
-        return None
+    """The terminal device the agent runs in, e.g. /dev/ttys004, or None. Not for Windows, which has no tty devices,
+    os.ttyname or ps: origin does not call it there."""
     # Hooks get the JSON on a pipe, so the std fds are usually not the terminal; the agent's
     # controlling tty comes from ps. ttyname of /dev/tty itself only returns "/dev/tty".
     for fd in (0, 1, 2):
@@ -156,9 +154,11 @@ def _windows_host(pid, processes=None, started=_windows_started):
 
 def origin(env=None):
     env = os.environ if env is None else env
-    tty, tmux, pid = _tty(), env.get("TMUX") or None, _agent_pid()
+    # This hook script runs without agentd's imports, so it tests the OS itself instead of asking infra.platform.
+    windows = os.name == "nt"
+    tty, tmux, pid = None if windows else _tty(), env.get("TMUX") or None, _agent_pid()
     # TERM_PROGRAM is "vscode" in VS Code and Cursor alike and unset in Windows Terminal; the process tree tells them apart.
-    host = _windows_host(pid) if os.name == "nt" else None
+    host = _windows_host(pid) if windows else None
     if tmux:
         kind = "tmux"
     elif env.get("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop":
