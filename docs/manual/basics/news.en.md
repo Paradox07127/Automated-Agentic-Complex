@@ -1,27 +1,27 @@
 ---
 id: news
 group: basics
-title: Announcements, Manual, Mailbox and Updates
+title: Notices, Manual, Mailbox and Updates
 order: 6
 target: {"page":"inbox"}
 related: install, main-window, copy-diagnostics, settings-search
 ---
 
-News, how-to guides and troubleshooting are in the "Announcements" window. What changed in each version is in the "Mailbox". When there is something you haven't seen, the icon at the top left of [Home](app:home) has a red dot.
+News, how-to guides and troubleshooting are in the "Notices" window. What changed in each version is in the "Mailbox". When there is something you haven't seen, the icon at the top left of [Home](app:home) has a red dot.
 
-## The Announcements window
+## The Notices window
 
-Click "Notices" at the top left of Home, or press {key:hk_cmdk} and search for "Announcements". It has three tabs:
+Click "Notices" at the top left of Home, or press {key:hk_cmdk} and search for "Notices". It has three tabs:
 
 | Tab | What's in it |
 | --- | --- |
-| Announcements | News about the app. Opening one marks it as seen |
+| Notices | News about the app. Opening one marks it as seen |
 | Manual | How each feature works: the pages you are reading now |
 | Troubleshooting | Errors that just happened, and fixes for common problems |
 
 Press the left and right keys to switch tabs, the up and down keys to switch items, and Esc to close.
 
-New announcements are fetched from the internet, at most once every 6 hours. With "Check for Updates Automatically" off, they are fetched only when you open the Announcements window. Without a network, you can still read the announcements and manual you already have.
+New notices are fetched from the internet, at most once every 6 hours. With "Check for Updates Automatically" off, they are fetched only when you open the Notices window. Without a network, you can still read the notices and manual you already have.
 
 ## Act right from the manual
 

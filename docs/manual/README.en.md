@@ -33,7 +33,7 @@ This manual explains what each feature of the app does, where it is, how to turn
 - [Spending and Daily Limits](basics/usage-cap.en.md)
 - [Menu Bar & Tray Icon](basics/menu-icon.en.md)
 - [Notifications and Do Not Disturb](basics/notifications.en.md)
-- [Announcements, Manual, Mailbox and Updates](basics/news.en.md)
+- [Notices, Manual, Mailbox and Updates](basics/news.en.md)
 - [Developer Mode](basics/developer-mode.en.md)
 
 ## Chat & Voice

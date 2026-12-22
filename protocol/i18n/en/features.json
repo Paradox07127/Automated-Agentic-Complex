@@ -622,14 +622,14 @@
     }
   },
   "help": {
-    "title": "Announcements",
-    "tabsLabel": "Announcement tabs",
+    "title": "Notices",
+    "tabsLabel": "Notices tabs",
     "tabs": {
-      "notice": "Announcements",
+      "notice": "Notices",
       "manual": "Manual",
       "trouble": "Troubleshooting"
     },
-    "unread": "unread announcements",
+    "unread": "unread notices",
     "errorCount_one": "{{count}} error",
     "errorCount_other": "{{count}} errors",
     "search": "Search the manual",
