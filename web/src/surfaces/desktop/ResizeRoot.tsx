@@ -24,7 +24,7 @@ function bracketStyle(c: Corner, f: Region) {
   };
 }
 
-/** The farthest standing line above the page's bottom or below it, in page points: a third of the page, where native stops her line too. */
+/** The highest standing line, in page points above the page's bottom: a third of the page, where native stops her line too. */
 const groundMax = (pageHeight: number) => Math.floor(pageHeight / 3);
 
 /** `stack.html#/resize`: 调整大小. Native covers her screen with the page and owns her size and where she stands; the page draws
@@ -73,13 +73,13 @@ export function ResizeRoot() {
   const resize = getBridge().resize;
 
   if (!state) return <div ref={ref} className={styles.root} />;
-  const { frame, ground, maxPercent } = state;
+  const { frame, ground, minGround, maxPercent } = state;
   const stops = SIZE_STOPS.filter((p) => p <= maxPercent);
   const page = { width: window.innerWidth, height: window.innerHeight };
   if (!placed.current && size.width > 0) placed.current = panelBeside(frame, page, size);
   const at = placed.current ?? panelBeside(frame, page, size);
   const percent = Math.round(state.scale * 100);
-  const top = groundMax(page.height);
+  const top = groundMax(page.height), low = Math.ceil(minGround);
   const scaleTo = (p: number) => {
     setNote(null);
     void resize.set(p / 100).catch(fail);
@@ -114,7 +114,7 @@ export function ResizeRoot() {
         />
         <DeskRow
           label={groundLabel}
-          value={<ValueBox label={groundLabel} value={ground} min={-top} max={top} unit="px" onCommit={groundTo} />}
+          value={<ValueBox label={groundLabel} value={ground} min={low} max={top} unit="px" onCommit={groundTo} />}
           role="group"
           aria-label={groundLabel}
           aria-description={t('resize.groundHint')}
@@ -123,7 +123,7 @@ export function ResizeRoot() {
           onFocus={() => setGuide((g) => ({ ...g, focus: true }))}
           onBlur={() => setGuide((g) => ({ ...g, focus: false }))}
         >
-          <Slider label={groundLabel} min={-top} max={top} value={ground} unit="px" onChange={groundTo} />
+          <Slider label={groundLabel} min={low} max={top} value={ground} unit="px" onChange={groundTo} />
         </DeskRow>
         {note && (
           <p className={note.kind === 'err' ? panel.err : panel.note} role={note.kind === 'err' ? 'alert' : 'status'}>

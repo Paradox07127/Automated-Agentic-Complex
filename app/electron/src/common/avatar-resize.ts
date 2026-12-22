@@ -10,6 +10,8 @@ export const SCALE_MAX = 2;
 const DEFAULT_SCALE = 1;
 /** Her standing line on the bottom of the visible frame. */
 const DEFAULT_GROUND = 0;
+/** How far under the bottom her line goes at most, points at scale 1: half of her still shows (the renderer's PC_FLOOR_SINK_PT). */
+const GROUND_SINK = 320;
 
 const clampScale = (s: number) => Math.min(Math.max(s, SCALE_MIN), SCALE_MAX);
 
@@ -28,8 +30,7 @@ export class ResizeMode {
   readonly initialScale: number;
   readonly initialFrame: Rect;
   readonly initialGround: number;
-  /** The farthest standing line either way: a third of the visible frame's height above its bottom or below it, as the
-   *  page's 地面高度 row ends. */
+  /** The highest standing line, a third of the visible frame's height above its bottom, as the page's 地面高度 row ends. */
   readonly groundMax: number;
   /** Her size at scale 1. */
   private readonly base: { w: number; h: number };
@@ -50,14 +51,20 @@ export class ResizeMode {
     this.c = callbacks;
   }
 
+  /** The lowest standing line at her size: a third of the visible frame's height under its bottom, or half of her. */
+  get groundMin(): number {
+    return -Math.min(this.groundMax, GROUND_SINK * this.scale);
+  }
+
   /** The 大小 row: `scale` kept in 0.5–2, anchored at the foot's midpoint. */
   set(scale: number): void {
     if (this.phase !== 'editing') return;
     const foot = { x: this.frame.x + this.frame.w / 2, y: this.frame.y };
     this.apply(clampScale(scale), (w) => ({ x: foot.x - w / 2, y: foot.y }));
+    this.setGround(this.ground);
   }
 
-  /** The 地面高度 row: `ground` kept within a third of the visible frame's height of its bottom, above or below. */
+  /** The 地面高度 row: `ground` kept between groundMin and groundMax. */
   setGround(ground: number): void {
     if (this.phase !== 'editing') return;
     const g = this.clampGround(ground);
@@ -95,7 +102,7 @@ export class ResizeMode {
   }
 
   private clampGround(g: number): number {
-    return Math.min(Math.max(g, -this.groundMax), this.groundMax);
+    return Math.min(Math.max(g, this.groundMin), this.groundMax);
   }
 
   private apply(scale: number, origin: (w: number, h: number) => Point): void {

@@ -50,6 +50,17 @@ test('resize: 完成 commits once and finishes, cancel puts scale, frame and gro
   assert.deepEqual([restore.m.frame.w, restore.m.frame.h], [base.w, base.h]);
 });
 
+test('resize: her line goes down at most half of her at her size, so she never leaves the screen', () => {
+  const small = mode(frame(0.5), 0.5);
+  small.m.setGround(-5000);
+  assert.deepEqual([small.m.ground, small.m.groundMin], [-160, -160]);
+  const shrunk = mode(frame(1), 1);
+  shrunk.m.setGround(-5000);
+  near(shrunk.m.ground, -875 / 3);
+  shrunk.m.set(0.5);
+  assert.deepEqual([shrunk.m.ground, shrunk.grounds.at(-1)], [-160, -160], 'a smaller size brings the line up with it');
+});
+
 const MAIN: ScreenInfo = { id: 1, frame: { x: 0, y: 0, w: 1440, h: 900 }, visibleFrame: { x: 0, y: 0, w: 1440, h: 875 } };
 
 type Handler = (...args: never[]) => void;
@@ -129,16 +140,16 @@ test('begin covers her screen\'s visible frame without taking the front app; the
   assert.deepEqual(o.calls, ['focusable false', 'load agentic-complex-ui://app/stack.html#/resize', 'bounds 0,25 1440x875', 'showInactive']);
   o.call('resize.onState', 1);
   // Her frame in the page: top-left of the visible frame, y down.
-  assert.deepEqual(o.pushed, [{ frame: { x: 700, y: 375, width: 120, height: 200 }, scale: 1, ground: 24, maxPercent: 200 }]);
+  assert.deepEqual(o.pushed, [{ frame: { x: 700, y: 375, width: 120, height: 200 }, scale: 1, ground: 24, minGround: -875 / 3, maxPercent: 200 }]);
   // 150 % about her foot's midpoint.
   assert.equal(o.call('resize.set', 1.5), null);
   assert.deepEqual(o.placed, ['preview 1.5']);
-  assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 24, maxPercent: 200 });
+  assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 24, minGround: -875 / 3, maxPercent: 200 });
   // 调整大小 again while it is open keeps the edit.
   assert.equal(o.overlay.begin(), true);
   assert.equal(o.call('resize.setGround', 64), null);
   assert.deepEqual(o.placed.at(-1), 'ground 64');
-  assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 64, maxPercent: 200 });
+  assert.deepEqual(o.pushed.at(-1), { frame: { x: 670, y: 275, width: 180, height: 300 }, scale: 1.5, ground: 64, minGround: -875 / 3, maxPercent: 200 });
   o.call('resize.setGround', 5000);
   near(Number(o.placed.at(-1)!.split(' ')[1]), 875 / 3);
   o.call('resize.act', 'restoreDefault');
@@ -214,7 +225,7 @@ for (const k of [2, 1.5]) {
     try {
       assert.equal(o.overlay.begin(), true);
       o.call('resize.onState', 1);
-      if (k === 2) assert.deepEqual(o.pushed.at(-1), { frame: { x: 350, y: 187.5, width: 60, height: 100 }, scale: 1, ground: 40, maxPercent: 200 });
+      if (k === 2) assert.deepEqual(o.pushed.at(-1), { frame: { x: 350, y: 187.5, width: 60, height: 100 }, scale: 1, ground: 40, minGround: -875 / 6, maxPercent: 200 });
       assert.equal((o.pushed.at(-1) as { ground: number }).ground, 40);
       o.call('resize.setGround', 30);
       assert.equal(o.placed.at(-1), 'ground 30');

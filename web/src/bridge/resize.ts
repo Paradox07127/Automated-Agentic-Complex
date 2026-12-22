@@ -8,6 +8,8 @@ export interface ResizeOverlayState {
   scale: number;
   /** Her standing line's height above the bottom of the visible frame, in page points; below it under 0. */
   ground: number;
+  /** The lowest the shell lets that line go at her size. */
+  minGround: number;
   /** The largest size, in whole percent, the shell shows her at. */
   maxPercent: number;
 }
@@ -20,7 +22,7 @@ export interface ResizeOps {
   onState(cb: (s: ResizeOverlayState) => void): Unsubscribe;
   /** Her size, kept in 0.5–2 and below what her screen holds. */
   set(scale: number): Promise<void>;
-  /** Her standing line's height above the bottom of the visible frame, in page points, kept within a third of it either way. */
+  /** Her standing line's height above the bottom of the visible frame, in page points, kept from `minGround` to a third of the frame. */
   setGround(px: number): Promise<void>;
   act(action: ResizeAction): Promise<void>;
 }

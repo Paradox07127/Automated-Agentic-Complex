@@ -28,7 +28,7 @@ describe('panelBeside', () => {
   });
 });
 
-const STATE: ResizeOverlayState = { frame: { x: 300, y: 300, width: 120, height: 200 }, scale: 1, ground: 40, maxPercent: 200 };
+const STATE: ResizeOverlayState = { frame: { x: 300, y: 300, width: 120, height: 200 }, scale: 1, ground: 40, minGround: -200, maxPercent: 200 };
 
 function mount() {
   const bridge = createFakeBridge({ surface: 'stack', still: true });

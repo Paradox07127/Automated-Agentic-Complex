@@ -69,7 +69,7 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
         return null;
       },
       'resize.setGround': ([ground]) => {
-        if (!finite(ground)) throw new BridgeFailure('invalid_args', 'ground: finite page points, kept within a third of the visible frame of its bottom');
+        if (!finite(ground)) throw new BridgeFailure('invalid_args', 'ground: finite page points, kept within her line\'s limits');
         editing().setGround(ground as number);
         this.push();
         return null;
@@ -93,14 +93,14 @@ export class ResizeOverlayWindow extends InteractiveOverlay<ResizeOverlayOptions
     this.mode?.cancel();
   }
 
-  /** Her frame and standing line in the top-left space of the visible frame (CSS px), and the largest whole percent of her
-   *  size it shows. */
+  /** Her frame and standing line in the top-left space of the visible frame (CSS px), the lowest that line goes at her size and
+   *  the largest whole percent of her size it shows. */
   private push(): void {
     const m = this.mode, v = this.visible;
     if (!m || !v) return;
     const k = this.scale(v), f = placementToCss(m.frame, k), vis = placementToCss(v, k);
     this.states.send({ frame: { x: f.x - vis.x, y: vis.y + vis.h - (f.y + f.h), width: f.w, height: f.h }, scale: m.scale,
-      ground: m.ground, maxPercent: SCALE_MAX * 100 });
+      ground: m.ground, minGround: m.groundMin, maxPercent: SCALE_MAX * 100 });
   }
 
   /** Leaves resize mode without committing or reverting and destroys the transient overlay window. */
