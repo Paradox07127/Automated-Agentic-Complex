@@ -42,11 +42,16 @@ class SourceFingerprintTests(unittest.TestCase):
                 props.write_bytes(b'two')
                 self.assertNotEqual(source_fingerprint.compute(root)[1], first[1])
 
-    def test_the_shipped_mocap_code_and_offline_docs_enter_the_fingerprint(self):
+    def test_the_shipped_mocap_code_docs_and_protocol_files_enter_the_fingerprint(self):
         shipped = ('mocap/server.py', 'docs/manual/start/a.md', 'docs/manual/index.json', 'docs/guides/x.md', 'docs/product.md',
-                   'docs/product.en.md', 'docs/troubleshooting.md', 'docs/troubleshooting.en.md')
+                   'docs/product.en.md', 'docs/troubleshooting.md', 'docs/troubleshooting.en.md',
+                   'docs/guides/build/x.md', 'docs/manual/dist/a.md', 'docs/manual/tests/index.json',
+                   'docs/notices/2026-12-20-zero-deploy.md', 'docs/images/voice-settings.webp',
+                   'protocol/errors/errors.json', 'protocol/errors/errors.generated.ts', 'protocol/plugins/plugins.generated.mts',
+                   'protocol/settings/quality.mts', 'protocol/settings/settings.generated.mts',
+                   'protocol/C6-agentd-api/schemas/schedules.json', 'protocol/ids.json', 'protocol/C12-platform-helper/ops.json')
         unshipped = ('mocap/tests/test_server.py', 'mocap/setup_mac.py', 'mocap/requirements-mac.lock', 'docs/manual/a.png',
-                     'docs/development.md')
+                     'docs/guides/build/a.png', 'docs/development.md', 'protocol/C12-platform-helper/validate.py')
         for path in shipped:
             with self.subTest(path=path): self.assertTrue(source_fingerprint.shipping_path(path))
         for path in unshipped:

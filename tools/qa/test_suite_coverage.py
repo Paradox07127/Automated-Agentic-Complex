@@ -1,5 +1,6 @@
 """Check the test files a worktree can actually run, including local additions and removals."""
 import fnmatch
+import glob
 import json
 from pathlib import Path
 import re
@@ -10,12 +11,20 @@ import unittest
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/qa'))
 import gate
+import test_artifact_smoke
 
 
 def checkout_files(root):
     listed = subprocess.check_output(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard'],
                                      cwd=root, text=True, encoding='utf-8')
     return {name for name in listed.split('\0') if name and (root / name).is_file()}
+
+
+def braces(pattern):
+    match = re.search(r'\{([^{}]*)\}', pattern)
+    if not match:
+        return [pattern]
+    return [each for choice in match.group(1).split(',') for each in braces(pattern[:match.start()] + choice + pattern[match.end():])]
 
 
 def unplaced(tracked, suites, repo):
@@ -51,9 +60,12 @@ class SuiteCoverageTest(unittest.TestCase):
                 'electron-e2e': ['app/electron/test/e2e-headless.test.ts', 'app/electron/src/'],
                 'electron-e2e-win': ['app/electron/test/e2e-headless.test.ts', 'app/electron/src/'],
                 'web-unit': ['web/tests/unit/', 'web/src/'],
-                'web-visual': ['web/tests/e2e/', 'web/tests/fixtures/', 'web/src/']}
+                'web-visual': ['web/tests/e2e/', 'web/tests/fixtures/', 'web/src/'],
+                'web-build': ['web/src/', 'web/vite.config.ts'],
+                'electron-build': ['app/electron/src/', 'app/electron/build.mjs', 'app/electron/native/']}
         tracked = checkout_files(REPO)
-        literal = re.compile(r"""['"`]((?:\.\./)+[\w@.-][\w@./-]*)['"`]""")
+        # A path, a glob (import.meta.glob) or either with a query such as ?raw.
+        literal = re.compile(r"""['"`]((?:\.\./)+[\w@.*{-][\w@./*{},-]*)(?:\?[\w&=]*)?['"`]""")
         suites = gate.load_suites()['suites']
         for sid, roots in runs.items():
             if sid not in suites:  # defined in private/suites.json, which a public checkout lacks
@@ -63,10 +75,12 @@ class SuiteCoverageTest(unittest.TestCase):
             for name in sorted(t for t in tracked if gate._under(t, roots) and t.endswith(('.ts', '.tsx', '.mjs'))):
                 for ref in literal.findall((REPO / name).read_text(encoding='utf-8')):
                     for base in (REPO / name).parent, REPO / suite['cwd']:
-                        target = (base / ref).resolve()
-                        if target.is_relative_to(REPO) and target.relative_to(REPO).as_posix() in tracked:
-                            with self.subTest(sid=sid, file=name):
-                                self.assertTrue(gate.reads(suite, target.relative_to(REPO).as_posix()), ref)
+                        targets = {Path(hit).resolve() for pattern in braces(str(base / ref)) for hit in glob.glob(pattern, recursive=True)}
+                        read = sorted(t.relative_to(REPO).as_posix() for t in targets if t.is_relative_to(REPO) and t.relative_to(REPO).as_posix() in tracked)
+                        if read:
+                            for target in read:
+                                with self.subTest(sid=sid, file=name):
+                                    self.assertTrue(gate.reads(suite, target), (ref, target))
                             break
 
     def test_a_suite_names_the_repo_files_its_python_tests_borrow(self):
@@ -76,12 +90,7 @@ class SuiteCoverageTest(unittest.TestCase):
             for path in ('characters/Tests/Python/mmd_fixtures.py', 'characters/Tests/Python/test_model_import.py'):
                 with self.subTest(sid=sid):
                     self.assertTrue(gate.reads(suites[sid], path), path)
-        for name in ('character_tool.py', 'character_library.py', 'resource_store.py', 'fsutil.py', 'character/__init__.py',
-                     'character/pack_rows.py', 'brain/__init__.py', 'brain/persona.py', 'brain/language.py',
-                     'brain/lorebook.py', 'brain/markers.py', 'motion/__init__.py', 'motion/catalog.py', 'motion/acts.json',
-                     'motion/phrases.json', 'c1.py', 'infra/__init__.py', 'infra/schema.py', 'infra/c1_messages_generated.py',
-                     'infra/errors_generated.py', 'infra/platform/__init__.py', 'infra/platform/_common.py',
-                     'infra/platform/posix.py', 'infra/platform/windows.py'):
+        for name in test_artifact_smoke.BORROWED:
             with self.subTest(sid='qa-unit'):
                 self.assertTrue(gate.reads(suites['qa-unit'], 'agent/agentd/' + name), name)
 

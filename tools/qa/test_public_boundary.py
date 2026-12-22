@@ -1,13 +1,17 @@
 """Whole-tree checks for the public repository and its platform boundaries."""
+import glob
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / 'tools/release'))
+import build_components
 import source_fingerprint
 import xplat_guard
 
@@ -24,6 +28,12 @@ ALLOWED_REFERENCES = (
 ALLOWED_FILES = (
     'tools/qa/test_public_boundary.py',
 )
+# Relative specifiers vite and esbuild follow: from, import(), new URL(), CSS url() and @import, and import.meta.glob's patterns.
+IMPORT = re.compile(r"""(?:\bfrom|\bimport\s*\(?|new URL\(|url\(|@import)\s*['"`](\.\.?/[^'"`\n]+)['"`]""")
+GLOB = re.compile(r"""import\.meta\.glob(?:<[^>]*>)?\(\s*(\[[^\]]*\]|['"`][^'"`\n]+['"`])""")
+QUOTED = re.compile(r"""['"`](\.\.?/[^'"`\n]+)['"`]""")
+SOURCE_SUFFIXES = ('.ts', '.tsx', '.mts', '.mjs', '.js', '.cjs', '.css', '.html')
+RESOLVED_SUFFIXES = ('', '.ts', '.tsx', '.mts', '.js', '.mjs', '/index.ts', '/index.tsx')
 
 
 def public_files():
@@ -42,6 +52,31 @@ def text_of(path):
         return data.decode('utf-8')
     except UnicodeDecodeError:
         return None
+
+
+def braces(pattern):
+    match = re.search(r'\{([^{}]*)\}', pattern)
+    if not match:
+        return [pattern]
+    return [each for choice in match.group(1).split(',') for each in braces(pattern[:match.start()] + choice + pattern[match.end():])]
+
+
+def imported(path, tracked):
+    """The tracked files that path's relative imports and globs name."""
+    text = path.read_text(encoding='utf-8')
+    found = set()
+    for spec in [*IMPORT.findall(text), *(each for group in GLOB.findall(text) for each in QUOTED.findall(group))]:
+        target = os.path.normpath(path.parent / spec.split('?')[0])
+        if '*' in target:
+            hits = [hit for each in braces(target) for hit in glob.glob(each, recursive=True)]
+        else:
+            hits = [target + suffix for suffix in RESOLVED_SUFFIXES]
+        for hit in hits:
+            if Path(hit).is_relative_to(REPO) and (relative := Path(hit).relative_to(REPO).as_posix()) in tracked:
+                found.add(relative)
+                if '*' not in target:
+                    break
+    return found
 
 
 class PublicBoundary(unittest.TestCase):
@@ -71,6 +106,19 @@ class PublicBoundary(unittest.TestCase):
         self.assertEqual(sorted(p for p in files if not p.startswith('@') and not source_fingerprint.shipping_path(p)), [])
         # The build downloads the previous release through it to make the delta package.
         self.assertTrue(source_fingerprint.shipping_path('tools/release/publish_github.py'))
+
+    def test_the_fingerprint_hashes_every_checkout_file_the_release_build_reads(self):
+        # What the web build and the shell's bundle import from the fingerprinted sources, and what build_components stages.
+        tracked = set(public_files())
+        files = source_fingerprint.source_files(REPO, profile_dirs=False)
+        read = {target for name in files if name.startswith(('web/', 'app/electron/')) and name.endswith(SOURCE_SUFFIXES)
+                for target in imported(REPO / name, tracked)}
+        with tempfile.TemporaryDirectory() as tmp:
+            for stage, source in ((build_components.stage_docs, 'docs'), (build_components.stage_mocap, 'mocap'),
+                                  (build_components.stage_agentd, 'agent/agentd')):
+                stage(Path(tmp, source))
+                read |= {f'{source}/{p.relative_to(Path(tmp, source)).as_posix()}' for p in Path(tmp, source).rglob('*') if p.is_file()}
+        self.assertEqual(sorted(p for p in read if p not in files), [])
 
     def test_cross_component_identifiers(self):
         ids = json.loads((REPO / "protocol/ids.json").read_text(encoding="utf-8"))

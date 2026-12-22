@@ -21,6 +21,11 @@ import component_manifest
 F = 'F' * 64
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = ROOT / 'protocol/character-library/fixtures/library'
+# The agent/agentd files the stub app's agentd copies; the qa-unit suite must list each.
+BORROWED = ('character_tool.py', 'character_library.py', 'resource_store.py', 'fsutil.py',
+            'character/__init__.py', 'character/pack_rows.py', 'brain/__init__.py', 'brain/persona.py', 'brain/language.py', 'brain/lorebook.py', 'brain/markers.py',
+            'motion/__init__.py', 'motion/catalog.py', 'motion/acts.json', 'motion/phrases.json', 'c1.py',
+            'infra/__init__.py', 'infra/schema.py', 'infra/c1_messages_generated.py', 'infra/errors_generated.py', 'infra/platform/__init__.py', 'infra/platform/_common.py', 'infra/platform/posix.py', 'infra/platform/windows.py')
 # Stands in for Companion: logs as Companion does, starts the bundle's agentd and handles SIGTERM.
 STUB = r'''#!/bin/bash
 cfg=$2
@@ -72,10 +77,7 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
     write(service / 'agentd/server.py', SERVER if sockets else 'import time\nwhile True: time.sleep(1)\n')
     write(service / 'agentd_launcher.py', 'import os, sys\nfrom pathlib import Path\n'
         'os.execv(sys.executable, [sys.executable, "-I", "-B", str(Path(__file__).parent / "agentd/server.py"), *sys.argv[1:]])\n')
-    for name in ('character_tool.py', 'character_library.py', 'resource_store.py', 'fsutil.py',
-                 'character/__init__.py', 'character/pack_rows.py', 'brain/__init__.py', 'brain/persona.py', 'brain/language.py', 'brain/lorebook.py', 'brain/markers.py',
-                 'motion/__init__.py', 'motion/catalog.py', 'motion/acts.json', 'motion/phrases.json', 'c1.py',
-                 'infra/__init__.py', 'infra/schema.py', 'infra/c1_messages_generated.py', 'infra/errors_generated.py', 'infra/platform/__init__.py', 'infra/platform/_common.py', 'infra/platform/posix.py', 'infra/platform/windows.py'):
+    for name in BORROWED:
         write(service / 'agentd' / name, (ROOT / 'agent/agentd' / name).read_text(encoding='utf-8'))
     # Synthetic numpy and importer; content_import_error only proves they resolve from the bundle's import roots.
     write(service / 'agentd/numpy.py', '')
