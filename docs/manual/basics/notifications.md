@@ -65,6 +65,9 @@ related: reminders, ai-chat, wheel, bubble, focus
 
 免打扰只管她主动找你。你问她，她照常回答。
 
+> [!NOTE]
+> 你交给 Claude Code 或 Codex 的任务做完了，她在免打扰和开会时也会出声告诉你。完全不想听到声音，关掉[角色语音输出](app:features/mute)。
+
 ## 每天固定的安静时段
 
 1. 打开[功能 › AI 对话](app:features/quiet_hours)的「免打扰时段」。
@@ -81,7 +84,7 @@ related: reminders, ai-chat, wheel, bubble, focus
 
 按默认设置：
 
-| 当时 | 完成、出错 | 待批准 | 她主动说话 |
+| 当时 | 完成、出错 | 待批准 | 她主动找你聊天 |
 | --- | --- | --- | --- |
 | 平常 | 卡片，出错会响 | 卡片，会响 | 会 |
 | 临时免打扰 | 卡片，不响 | 卡片，不响 | 不会 |
