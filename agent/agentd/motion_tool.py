@@ -534,7 +534,7 @@ def run(args):
             try:
                 parts = motion_import(".pipeline").import_file(
                     staged, body, fmt, stage, take=args.take, title=title, bgm=music_source, bgm_start=bgm_start,
-                    foot_lock=not args.no_foot_lock, bone_map=read_json(args.bone_map) if args.bone_map else None, camera=camera,
+                    foot_lock=not args.no_foot_lock, camera=camera,
                     morph=morph, progress=progress, identity=identity)
             except ValueError as error:
                 if "motion_already_imported" in str(error): fail("already_imported", error)
@@ -759,7 +759,7 @@ def main():
     # The importer, not argparse, refuses a format it does not know, so that reports unsupported_format.
     sub.add_argument("--format", default="auto"); sub.add_argument("--take", type=int, default=0)
     sub.add_argument("--bgm-start", type=float); sub.add_argument("--no-foot-lock", action="store_true")
-    sub.add_argument("--bone-map", type=Path); sub.add_argument("--extra", type=Path, action="append", default=[])
+    sub.add_argument("--extra", type=Path, action="append", default=[])
     sub.add_argument("--morph", type=Path); sub.add_argument("--camera", type=Path)
     sub.add_argument("--project"); sub.add_argument("--role")
     sub = commands.add_parser("mmd-scan")

@@ -41,16 +41,13 @@ CLAUDE_CASES = [
     ({"hook_event_name": "CwdChanged"}, "other"),
 ]
 
-# The Codex hook events agentd installs.
+# The Codex event names agentd maps.
 CODEX_CASES = [
     ({"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {}, "tool_use_id": "t", "turn_id": "u"}, "tool_start"),
     ({"hook_event_name": "PermissionRequest", "tool_name": "apply_patch", "tool_input": {}}, "permission_request"),
     ({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_response": {}}, "tool_end"),
-    ({"hook_event_name": "PreCompact", "trigger": "auto"}, "compact_start"),
     ({"hook_event_name": "PostCompact", "trigger": "auto"}, "compact_end"),
-    ({"hook_event_name": "SessionEnd", "reason": "exit"}, "session_end"),
     ({"hook_event_name": "UserPromptSubmit", "prompt": "hi"}, "prompt_submit"),
-    ({"hook_event_name": "SubagentStop", "agent_id": "a2", "agent_transcript_path": "/t"}, "subagent_stop"),
     ({"hook_event_name": "Stop", "last_assistant_message": "ok", "stop_hook_active": False}, "stop"),
     ({"hook_event_name": "Interrupt"}, "interrupt"),
 ]

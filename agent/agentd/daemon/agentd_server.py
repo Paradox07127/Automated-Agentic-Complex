@@ -265,7 +265,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self._stored_scope = None  # the (permissions, level) forget_rescoped_observations last compared the store with
         self.computer_control = None
         self.sessions = None  # SessionManager for own sessions; None answers /sessions with 503
-        self.capture = None  # CaptureManager; None answers /context/text, /context/image, /look with 503
+        self.capture = None  # CaptureManager; None answers /context/text, /context/image with 503
         self.clock = time.time  # the pause and DELETE /observation cutoffs, the announce slots' TTL
         self.motion_lane = MotionLane(self._trace, cleared=lambda: self.trace.cleared if self.trace is not None else 0)
         # with or without plug-ins; main runs its tick loop

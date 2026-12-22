@@ -34,12 +34,9 @@ _CLAUDE_KINDS = {
 }
 
 _CODEX_KINDS = {
-    "SessionEnd": "session_end",
     "UserPromptSubmit": "prompt_submit", "PreToolUse": "tool_start",
     "PostToolUse": "tool_end", "PermissionRequest": "permission_request",
-    "SubagentStop": "subagent_stop",
-    "Stop": "stop", "PreCompact": "compact_start", "PostCompact": "compact_end",
-    "Interrupt": "interrupt",
+    "Stop": "stop", "PostCompact": "compact_end", "Interrupt": "interrupt",
 }
 
 _INPUT_NOTIFICATIONS = ("idle_prompt", "elicitation", "agent_needs_input")

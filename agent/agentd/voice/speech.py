@@ -26,7 +26,6 @@ EXPIRES_MS = 120_000
 CONNECT_S = 5
 ENDS = ("complete", "cancelled")
 EVENTS = ("speech.begin", "segment", "audio", "cues") + ENDS
-REASONS = ("client_cancel", "superseded", "error")
 # Recent speeches kept for cancel-by-id.
 HISTORY = 256
 # The TTS text language of each reply language.
