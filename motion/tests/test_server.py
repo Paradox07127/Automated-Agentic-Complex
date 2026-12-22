@@ -499,10 +499,8 @@ class ReadLoraTest(unittest.TestCase):
 
 class SegmentFramesTest(unittest.TestCase):
     def test_parts_that_last_ten_seconds_together_are_not_rounded_past_them(self):
-        class Backend:
-            max_segments, default_weights = 4, (2., 2.)
         parts = [{'prompt': 'A person waves.', 'seconds': s} for s in (3.32, 3.32, 3.36)]
-        segments = server.parse_generate({'segments': parts}, Backend, 8)[0]
+        segments = server.parse_generate({'segments': parts}, FakeBackend(), 8)['segments']
         self.assertEqual([n for _, n in segments], [100, 99, 101])
 
 
