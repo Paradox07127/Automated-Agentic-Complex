@@ -581,6 +581,27 @@ class RuntimeTests(unittest.TestCase):
                 self.assertEqual([e['state'] for e in self.runtime.tools.ledger.effects(run)], [settled])
                 self.assertEqual(bool(self.runtime.tools.ledger.unsettled(run)), settled == 'unknown')
 
+    def test_a_screen_check_after_a_refused_desktop_task_does_not_finish_the_task(self):
+        refused = {'error': {'code': 'desktop_task_unavailable'}}
+        completed = {'code': 'completed', 'actions': 2, 'effect': 'unverifiable', 'result': 'The tab is open.'}
+        for run, calls, receipts, state in (
+                ('refused', ['desktop_task'], {'desktop_task': [refused]}, 'needs_review'),
+                ('retried', ['desktop_task', 'desktop_task'], {'desktop_task': [refused, completed]}, 'succeeded'),
+                ('acted', ['desktop_act'], {'desktop_act': [{'effect': 'confirmed'}]}, 'succeeded')):
+            with self.subTest(run=run):
+                self.runtime.invalidate('test_case')
+                self.desktop({**receipts, 'desktop_verify': [{'effect': 'confirmed'}]})
+                def script(session, prompt, options, calls=calls):
+                    for name in calls:
+                        yield from session.use(options, name, {'target': {'pid': 1, 'window_id': 2}, 'goal': 'Open the tab'}
+                                               if name == 'desktop_task' else {'snapshot_id': 's', 'action': 'press', 'element_id': 'e'})
+                    yield from session.use(options, 'desktop_verify', {'snapshot_id': 's2', 'element_id': 'e', 'expected_value': 'on'})
+                    yield {'type': 'result', 'success': True, 'final_text': 'Done.'}
+                self.script = script
+                reply = self.run_agent(run, scope_id=None)
+                self.assertIsNone(reply.error)
+                self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
+
     def test_desktop_effects_and_written_outputs_are_both_checked(self):
         def acting(write):
             def script(session, prompt, options):

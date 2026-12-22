@@ -301,7 +301,7 @@ class PersonalAgentRuntime:
         outcome = "answered"
         output, dependencies = [], []
         begun = False
-        native_verified = False
+        native_verified = native_acted = False
         previous = None
         planned_outputs = None
         pending_tool = None
@@ -477,7 +477,7 @@ class PersonalAgentRuntime:
             desktop_path = None
 
             def call(name, args, tool_call_id=None, **_context):
-                nonlocal desktop_path, native_verified, planned_outputs, pending_tool, suspended
+                nonlocal desktop_path, native_verified, native_acted, planned_outputs, pending_tool, suspended
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
                 if not knowledge.valid(knowledge.dependencies(), strict=False):
@@ -598,10 +598,12 @@ class PersonalAgentRuntime:
                             receipt.update(code=value.get("code"), effect="not_executed" if value.get("error") else receipt["effect"])
                             settled = receipt["effect"] == "not_executed" or receipt["code"] == "completed"
                         effect.settle("committed" if settled else "unknown", receipt)
+                        # A screen check confirms only an action that ran; after a refused one it checks nothing.
+                        native_acted = receipt["effect"] != "not_executed"
                     else:
                         value = self.native_handler(name, args, run_id=run_id, is_current=current)
                     if name == "desktop_verify" and ("expected_value" in args or "expected_title" in args):
-                        native_verified = value.get("effect") == "confirmed"
+                        native_verified = native_acted and value.get("effect") == "confirmed"
                         # A matching observation is not a receipt for an earlier unknown action.
                         # Only the action's own bridge receipt may settle its effect identity.
                 else:
