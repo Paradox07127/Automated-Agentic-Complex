@@ -394,6 +394,35 @@ describe('MMD desk playback and setlist races', () => {
       expect(desk('停止桌面播放')!.title).toBe('角色切换中');
       expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBe('true');
     });
+
+    it('gives 桌面播放 back once the desktop plays another action in place of the loop', async () => {
+      const push = desktop();
+      const stop = vi.spyOn(bridge.avatar, 'stopAction');
+      await mount();
+      await loopA();
+      await push({ id: 'mmd_a', tS: 1, durationS: 10, paused: false });
+      await push({ id: 'wave', tS: 0, durationS: 3, paused: false });
+      expect(desk('桌面播放')).not.toBeNull();
+      expect(desk('停止桌面播放')).toBeNull();
+      expect(stop).not.toHaveBeenCalled();
+    });
+  });
+
+  it('reads the dance’s details again once her sync bakes it: before, they were of another character’s bake', async () => {
+    let push: (s: MmdSyncState) => void = () => {};
+    vi.spyOn(bridge.mmd, 'onSync').mockImplementation((cb) => {
+      push = cb;
+      return () => {};
+    });
+    const mine = { ...baked('mmd_a', '舞蹈甲'), characters: [{ id: 'si', state: 'pending' as const, reason: null }, { id: 'voice_a', state: 'baked' as const, reason: null }] };
+    const list = vi.spyOn(bridge.mmd, 'list').mockResolvedValue({ ok: true, entries: [mine] });
+    const detail = vi.spyOn(bridge.mmd, 'detail');
+    await mount();
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(1));
+    await act(async () => push({ running: true, character: 'si', total: 1, done: 0, failed: 0, stage: null, fraction: 0 }));
+    list.mockResolvedValue({ ok: true, entries: [baked('mmd_a', '舞蹈甲')] });
+    await act(async () => push({ running: false, character: null, total: 0, done: 0, failed: 0, stage: null, fraction: 0 }));
+    await waitFor(() => expect(detail).toHaveBeenCalledTimes(2));
   });
 
   function deferred<T>() {
@@ -415,7 +444,7 @@ describe('MMD desk playback and setlist races', () => {
       const set = vi.spyOn(bridge.character, 'setPlaylist').mockResolvedValue({ ok: true });
       await mount();
       const list = await screen.findByRole('region', { name: '演出列表' });
-      await waitFor(() => expect(within(list).getByRole('alert').textContent).toContain('读取演出列表失败：角色渲染进程无响应'));
+      await waitFor(() => expect(within(list).getByRole('alert').textContent).toContain('读取演出列表失败：原因未知'));
       expect(list.textContent).not.toContain('列表为空');
       expect(isDisabled(speed2(list))).toBe(true);
       expect(speed2(list).title).toBe('演出列表未能读取，请先重试');
@@ -485,7 +514,39 @@ describe('MMD desk playback and setlist races', () => {
       await act(async () => result.current.put(['mmd_a', 'mmd_b']));
       await act(async () => first.reject({ code: 'failed' }));
       expect(result.current.items).toEqual(['mmd_a', 'mmd_b']);
-      expect(toast).toHaveBeenCalledWith('保存演出列表失败：角色渲染进程无响应', { severity: 'danger' });
+      expect(toast).toHaveBeenCalledWith('保存演出列表失败：原因未知，请重试；反复出现时复制诊断信息反馈', { severity: 'danger' });
+    });
+
+    it('goes back to the list on disk when two edits in a row both fail to save', async () => {
+      vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
+      vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: false, index: null, id: null });
+      const first = deferred<{ ok: true }>();
+      const second = deferred<{ ok: true }>();
+      vi.spyOn(bridge.character, 'setPlaylist').mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+      const { result } = renderHook(() => useSetlist('si', IDS, vi.fn(), true));
+      await act(async () => {});
+      act(() => result.current.move(0, 1));
+      act(() => result.current.setLoop('all'));
+      await act(async () => first.reject({ code: 'failed' }));
+      await act(async () => second.reject({ code: 'failed' }));
+      expect(result.current.items).toEqual(['mmd_a', 'mmd_b']);
+      expect(result.current.loop).toBe('off');
+    });
+
+    it('writes one edit at a time, so the shell cannot store an older one last', async () => {
+      vi.spyOn(bridge.character, 'getPlaylist').mockResolvedValue({ items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
+      vi.spyOn(bridge.avatar, 'playlistState').mockResolvedValue({ playing: false, index: null, id: null });
+      const first = deferred<{ ok: true }>();
+      const set = vi.spyOn(bridge.character, 'setPlaylist').mockReturnValueOnce(first.promise).mockResolvedValue({ ok: true });
+      const { result } = renderHook(() => useSetlist('si', IDS, vi.fn(), true));
+      await act(async () => {});
+      act(() => result.current.move(0, 1));
+      act(() => result.current.setLoop('all'));
+      act(() => result.current.setSpeed(2));
+      expect(set).toHaveBeenCalledTimes(1);
+      await act(async () => first.resolve({ ok: true }));
+      expect(set).toHaveBeenCalledTimes(2);
+      expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b', 'mmd_a'], loop: 'all', speed: 2 });
     });
   });
 });

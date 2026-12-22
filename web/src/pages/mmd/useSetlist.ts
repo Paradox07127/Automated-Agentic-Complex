@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { getBridge, type MotionPlaylist, type PlaylistState } from '../../bridge';
 import type { Toast } from '../../shell/feedback';
-import { hostReason } from '../../features/character/labels';
 import i18next from '../../i18n';
+import { refusal } from './labels';
 
 const EMPTY: MotionPlaylist = { items: [], loop: 'off', speed: 1 };
 const IDLE: PlaylistState = { playing: false, index: null, id: null };
 
-const said = (what: 'readFailed' | 'saveFailed' | 'stopFailed' | 'playFailed', e: unknown) => {
-  const code = (e as { code?: string } | null)?.code;
-  const reason =
-    code === 'not_implemented' ? i18next.t('features:character.notSupported') : code === 'character_changed' ? hostReason(code) : i18next.t('features:character.rendererNoResponse');
-  return i18next.t(`mmd:setlist.${what}`, { reason });
-};
+const said = (what: 'readFailed' | 'saveFailed' | 'stopFailed' | 'playFailed', e: unknown) => i18next.t(`mmd:setlist.${what}`, { reason: refusal(e) });
 const failed = (what: 'saveFailed' | 'stopFailed' | 'playFailed', toast: Toast) => (e: unknown) => toast(said(what, e), { severity: 'danger' });
 
 export interface Setlist {
@@ -43,8 +38,13 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
   const [read, setRead] = useState<string | null>(null);
   const [readError, setReadError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  // Only the latest save rolls back on failure.
+  // One read of her list and the saves after it: a save of a read before lands nowhere.
   const last = useRef(0);
+  // The list on disk as far as a save confirmed it: a failed save goes back to it.
+  const confirmed = useRef<MotionPlaylist>(EMPTY);
+  // One save at a time, so the shell stores them in order; edits made meanwhile wait, and only the newest is sent.
+  const saving = useRef(false);
+  const queued = useRef<MotionPlaylist | null>(null);
   const [now, setNow] = useState<PlaylistState>(IDLE);
   const shown = ids.length > 0;
 
@@ -52,6 +52,8 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
     if (!shown) return;
     let live = true;
     last.current++;
+    saving.current = false;
+    queued.current = null;
     setSaved(EMPTY);
     setRead(null);
     setReadError(null);
@@ -60,6 +62,7 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
       .then(
         (l) => {
           if (!live) return;
+          confirmed.current = l;
           setSaved(l);
           setRead(character);
         },
@@ -121,17 +124,36 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
   }, [shown, active, character]);
 
   const items = saved.items.filter((id) => ids.includes(id));
-  const save = (next: MotionPlaylist) => {
-    if (read !== character) return;
-    const before = saved;
-    const n = ++last.current;
-    setSaved(next);
+  const write = (next: MotionPlaylist) => {
+    const n = last.current;
+    saving.current = true;
+    const done = () => {
+      saving.current = false;
+      const q = queued.current;
+      queued.current = null;
+      if (q) write(q);
+    };
     getBridge()
       .character.setPlaylist(character, next)
-      .catch((e: unknown) => {
-        if (n === last.current) setSaved(before);
-        failed('saveFailed', toast)(e);
-      });
+      .then(
+        () => {
+          if (n !== last.current) return;
+          confirmed.current = next;
+          done();
+        },
+        (e: unknown) => {
+          failed('saveFailed', toast)(e);
+          if (n !== last.current) return;
+          if (!queued.current) setSaved(confirmed.current);
+          done();
+        },
+      );
+  };
+  const save = (next: MotionPlaylist) => {
+    if (read !== character) return;
+    setSaved(next);
+    if (saving.current) queued.current = next;
+    else write(next);
   };
   // Her new order fills her places in the list; the ids she lacks keep theirs, her added ones go last.
   const put = (next: string[]) => {

@@ -5,7 +5,6 @@ import { PageHeaderSlot } from '../../shell/headerSlot';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { FeatureIcon, TechTag } from '../../ui/game';
 import { boundsOf, Canvas, fitView, layout, type CanvasGroupProps, type CanvasJoinSpec, type CanvasNodeSpec, type CanvasPoint, type CanvasView, type CanvasWire } from '../../ui/canvas';
-import { useDanceOffStops } from '../mmd/stopDesk';
 import { useSettings } from '../settings/ctx';
 import { FeatureServices, usePluginsState } from '../settings/featureState';
 import { useComponents } from '../settings/groups/Components';
@@ -87,7 +86,6 @@ export function FeatureBoard() {
     const users = new Map(entries.flatMap((e) => (e.user ? [[e.id, e.user.on && e.user.state !== 'broken'] as const] : [])));
     return (id: string) => users.get(id) ?? saved(id);
   }, [entries, saved]);
-  useDanceOffStops(on('dance'));
   const services = useServices();
   // Only the voice and mocap cards show a component; a restart for one is 关于's.
   const components = useComponents({ enabled: on('voice') || on('motion_capture') });

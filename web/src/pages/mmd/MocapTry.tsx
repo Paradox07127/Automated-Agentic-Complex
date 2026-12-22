@@ -19,6 +19,7 @@ import { offReason, switchRoute } from '../../shell/switches';
 import { Btn, SecHead, SRow, Switch } from '../../ui';
 import { DarkRow, GameSeg, LoadBar } from '../../ui/game';
 import rowStyles from '../character/SettingRows.module.css';
+import { refusal } from './labels';
 import { ReadError } from './Library';
 import styles from './MocapTry.module.css';
 
@@ -69,11 +70,14 @@ function mocapReason(reason: string): string {
   return known(reason) ? i18next.t(`mmd:mocap.reason.${reason}`) : i18next.t('mmd:mocap.reason.other');
 }
 
+/** The engine a clip was made with, as 识别方式 names it; one it does not name reads as 自动. */
+const ENGINE_LABEL: Record<string, 'mocap.instant' | 'mocap.gpu'> = { instant: 'mocap.instant', gemx_fah: 'mocap.gpu' };
+
 const codeOf = (e: unknown) => (e as { code?: string } | null)?.code ?? '';
 
 /** A failed call's toast: `key` is the whole sentence, the renderer's answer its reason. */
 const failed = (key: 'pickFailed' | 'playFailed', toast: Toast) => (e: unknown) => {
-  toast(i18next.t(`mmd:mocap.${key}`, { reason: i18next.t(codeOf(e) === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' });
+  toast(i18next.t(`mmd:mocap.${key}`, { reason: refusal(e) }), { severity: 'danger' });
 };
 
 export function MocapTry(p: MocapTryProps) {
@@ -184,7 +188,7 @@ export function MocapTry(p: MocapTryProps) {
           if (!live.current) return;
           setSourcesLoaded(true);
           setLoadingSources(false);
-          setLiveError(mocapReason(codeOf(e) || 'capture_unavailable'));
+          setLiveError(mocapReason(codeOf(e)));
         },
       );
   };
@@ -249,7 +253,7 @@ export function MocapTry(p: MocapTryProps) {
       }
     } catch (e) {
       if (mine()) {
-        setLiveError(mocapReason(codeOf(e) || 'capture_unavailable'));
+        setLiveError(mocapReason(codeOf(e)));
         stopLiveStream();
       }
     }
@@ -352,7 +356,7 @@ export function MocapTry(p: MocapTryProps) {
               { value: 'live', label: t('mocap.live') },
               { value: 'file', label: t('mocap.file') },
             ]}
-            disabled={pluginOff != null || busy || liveActive}
+            disabled={pluginOff != null || busy || liveActive || starting}
             onChange={(v) => setSourceMode(v as SourceMode)}
           />,
         )}
@@ -369,7 +373,7 @@ export function MocapTry(p: MocapTryProps) {
               'mocap_screen',
               t('mocap.screen'),
               sourcesLoaded && !loadingSources && sources.length === 0 && !liveError && pluginOff == null ? t('mocap.noSources') : t('mocap.screenDesc'),
-              <Btn variant="secondary" disabled={pluginOff != null || liveActive || loadingSources} disabledReason={pluginOff ?? undefined} onClick={refreshSources}>
+              <Btn variant="secondary" disabled={pluginOff != null || liveActive || starting || loadingSources} disabledReason={pluginOff ?? undefined} onClick={refreshSources}>
                 {t(loadingSources ? 'mocap.refreshing' : 'mocap.refresh')}
               </Btn>,
               sources.length > 0 && (
@@ -383,7 +387,7 @@ export function MocapTry(p: MocapTryProps) {
                           size="sm"
                           variant={selected ? 'secondary' : 'ghost'}
                           pressed={selected}
-                          disabled={liveActive}
+                          disabled={liveActive || starting}
                           disabledReason={t('mocap.lockedSource')}
                           onClick={() => setSelectedSourceId(src.id)}
                         >
@@ -429,7 +433,7 @@ export function MocapTry(p: MocapTryProps) {
                 {t('mocap.stopLive')}
               </Btn>
             ) : (
-              <Btn variant={pluginOff ? 'secondary' : 'primary'} icon="bolt" loading={starting} disabled={pluginOff != null || livePose === false} disabledReason={pluginOff ?? t('mocap.noLivePose')} onClick={() => void startLive()}>
+              <Btn variant={pluginOff ? 'secondary' : 'primary'} icon="bolt" loading={starting} disabled={pluginOff != null || livePose === false || loadingSources || !selectedSourceId} disabledReason={pluginOff ?? (livePose === false ? t('mocap.noLivePose') : loadingSources ? t('mocap.refreshing') : t('mocap.noSources'))} onClick={() => void startLive()}>
                 {t('mocap.startLive')}
               </Btn>
             )}
@@ -457,14 +461,14 @@ export function MocapTry(p: MocapTryProps) {
             <div className={styles.done} role="group" aria-label={t('mocap.extracted')}>
               <DarkRow
                 mark="ok"
-                title={t('mocap.clipTitle', { seconds: now.clip.seconds.toFixed(1), engine: now.clip.engine })}
+                title={t('mocap.clipTitle', { seconds: now.clip.seconds.toFixed(1), engine: t(ENGINE_LABEL[now.clip.engine] ?? 'mocap.auto') })}
                 sub={t('mocap.clipSub', { frames: now.clip.quality.self_collision_frames ?? 0, deg: (now.clip.quality.finger_lateral_max_deg ?? 0).toFixed(1) })}
               />
               <div className={styles.keys}>
-                <Btn size="deck" icon="play" onClick={() => play(now.clip.id)}>
+                <Btn size="deck" icon="play" disabled={pluginOff != null} disabledReason={pluginOff ?? undefined} onClick={() => play(now.clip.id)}>
                   {t('common:actions.play')}
                 </Btn>
-                <Btn size="deck" icon="refresh" disabled={!canCapture} onClick={capture}>
+                <Btn size="deck" icon="refresh" disabled={pluginOff != null || !canCapture} disabledReason={pluginOff ?? undefined} onClick={capture}>
                   {t('mocap.again')}
                 </Btn>
               </div>

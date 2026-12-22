@@ -42,7 +42,7 @@ export function MediaDialog({ entry, onSave, onCancel }: MediaDialogProps) {
           value={bgm}
           options={[
             { value: 'pick', label: t('media.newAudio') },
-            { value: 'none', label: t('media.noAudio'), disabled: !entry.hasBgm, title: t('media.noBgm') },
+            { value: 'none', label: t('media.noAudio'), disabled: !entry.hasBgm, ...(!entry.hasBgm ? { title: t('media.noBgm') } : {}) },
           ]}
           onChange={(v) => setBgm(v as 'pick' | 'none')}
         />

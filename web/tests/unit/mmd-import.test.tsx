@@ -1,13 +1,14 @@
 // MMD › 导入 MMD: mmd.scan, its 确认单 and the plan mmd.importScan gets; 取消 drops the scan; 换音源 runs mmd.setMedia.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, MmdEntry } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { MmdPage, type MmdShell } from '../../src/pages/mmd/Page';
+import { useMmdImport } from '../../src/pages/mmd/useMmdImport';
 import type { MmdScan } from '../../../protocol/ui-bridge/motion.mts';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
@@ -205,6 +206,55 @@ describe('导入 MMD 确认单', () => {
     expect(importScan.mock.lastCall?.[0].token).toBe('scan_1');
   });
 
+  it('closes the sheet of the scan before once a new scan starts, even when the new one fails', async () => {
+    const real = bridge.mmd.scan.bind(bridge.mmd);
+    vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
+      if ('drop' in o) throw { code: 'failed', detail: '动作工具已退出' };
+      return real(o);
+    });
+    const { result } = renderHook(() => useMmdImport(() => {}));
+    await act(async () => result.current.scan({ folder: false }));
+    expect(result.current.pending).not.toBeNull();
+    await act(async () => result.current.scan({ drop: 'd1' }));
+    expect(result.current.pending).toBeNull();
+    expect(result.current.note?.text).toBe('未能解析此 MMD 工程：原因未知，请重试；反复出现时复制诊断信息反馈');
+  });
+
+  it('drops a scan that answers after 取消: no sheet opens, and it is said as not running', async () => {
+    let answer: (() => void) | undefined;
+    const real = bridge.mmd.scan.bind(bridge.mmd);
+    vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
+      await new Promise<void>((done) => (answer = done));
+      return real(o);
+    });
+    const { result } = renderHook(() => useMmdImport(() => {}));
+    act(() => result.current.scan({ folder: false }));
+    expect(result.current.running).toBe(true);
+    act(() => result.current.cancel());
+    expect(result.current.running).toBe(false);
+    await act(async () => answer!());
+    expect(result.current.pending).toBeNull();
+  });
+
+  it('says a refused scan of unknown cause as unknown, not as the renderer not answering', async () => {
+    vi.spyOn(bridge.mmd, 'scan').mockRejectedValue({ code: 'failed' });
+    const { result } = renderHook(() => useMmdImport(() => {}));
+    await act(async () => result.current.scan({ folder: false }));
+    expect(result.current.note?.text).toContain('原因未知');
+    expect(result.current.note?.text).not.toContain('渲染进程');
+  });
+
+  it('keeps the raw error the shell sends with failed for the log and says the cause is unknown', async () => {
+    const raw = { code: 'failed', detail: "EACCES: permission denied, open '/Users/x/config.json'" };
+    vi.spyOn(bridge.mmd, 'scan').mockRejectedValue(raw);
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result } = renderHook(() => useMmdImport(() => {}));
+    await act(async () => result.current.scan({ folder: false }));
+    expect(result.current.note?.text).toContain('原因未知');
+    expect(result.current.note?.text).not.toContain('EACCES');
+    expect(logged).toHaveBeenCalledWith('shell op failed', raw);
+  });
+
   it('offers 选择文件 and 选择文件夹 where one panel cannot take both', async () => {
     install({ capabilities: { filesOrFolderPicker: false } });
     const scan = vi.spyOn(bridge.mmd, 'scan');
@@ -238,6 +288,8 @@ describe('更换音频', () => {
     await waitFor(() => expect(document.querySelector('[data-motion-import]')?.textContent).toBe('已为「サンプル」更换音频'));
     await click(within(screen.getByRole('group', { name: '舞蹈操作' })).getByRole('button', { name: '更换音频' }));
     dialog = screen.getByRole('dialog', { name: '更换音频' });
+    // It has music: no hover line says it has none.
+    expect(within(dialog).getByRole('radio', { name: '无音频' }).getAttribute('title')).toBeNull();
     await click(within(dialog).getByRole('radio', { name: '无音频' }));
     expect((within(dialog).getByRole('textbox', { name: '音乐偏移' }) as HTMLInputElement).disabled).toBe(true);
     await click(within(dialog).getByRole('button', { name: '移除音频' }));

@@ -31,12 +31,13 @@ import { useMotionLibrary } from '../../features/character/useMotionLibrary';
 import { PREVIEW_LAYER, useLivePreview } from '../../features/character/usePreview';
 import { ImportDialog } from './ImportDialog';
 import { Inspector } from './Inspector';
+import { refusal } from './labels';
 import { filtered, Library, notBaked, stateOf, type MmdFilter } from './Library';
 import { MediaDialog } from './MediaDialog';
 import { MocapTry } from './MocapTry';
 import { Setlist } from './Setlist';
 import { Status, type StatusLine } from './Status';
-import { stopDesk, useDanceOffStops } from './stopDesk';
+import { stopDesk } from './stopDesk';
 import { Timeline } from './Timeline';
 import { useMmdImport } from './useMmdImport';
 import { useSetlist } from './useSetlist';
@@ -77,7 +78,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const host = useHostCharacter(canAvatar);
   // Off, the page reads nothing of dances: no library, sync, list of hers or scan of a drop.
   const dance = usePlugins().dance;
-  useDanceOffStops(dance);
   const sync = useMmdSync(canAvatar && dance);
   const rosterQ = useRoster(canAvatar);
   const noCatalog = !canAvatar || codeOf(rosterQ.error) === 'not_implemented';
@@ -151,9 +151,18 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const [filter, setFilter] = useState<MmdFilter>('all');
   const [query, setQuery] = useState('');
   const [loopPick, setLoop] = useState(false);
-  // The dance the desktop loops for her: 停止桌面播放 takes the place of 桌面播放. A switch or her stopping ends the loop.
+  // The dance the desktop loops for her: 停止桌面播放 takes the place of 桌面播放. A switch, her stopping or another play on the desktop ends the loop.
   const [looping, setLooping] = useState<{ character: string; id: string } | null>(null);
   if (looping && (looping.character !== current || offline)) setLooping(null);
+  useEffect(() => {
+    if (!looping) return;
+    // Reports of what played before the loop came in may still arrive until the loop's own first one.
+    let seen = false;
+    return getBridge().avatar.onActionProgress((p) => {
+      if (p?.id === looping.id) seen = true;
+      else if (seen) setLooping(null);
+    });
+  }, [looping]);
   // The import result shown last; picking another dance folds it away until the next import.
   const [seen, setSeen] = useState<typeof mmdImport.note>(null);
   // Each click on a row plays its dance on the stage from the start.
@@ -194,14 +203,14 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const desk = picked != null && transport.progress?.id === picked.id ? transport.progress : null;
   const controlStage = (c: PreviewControl) =>
     void getBridge().avatar.preview.control(c).catch((e: unknown) => {
-      const code = codeOf(e);
-      toast(t('page.previewControlFailed', { reason: t(code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' });
+      toast(t('page.previewControlFailed', { reason: refusal(e) }), { severity: 'danger' });
     });
   const onDesk = desk != null || (looping?.character === current && looping.id === picked?.id);
-  // Read again once some character has it baked: before that it is `not_baked`. The face mapping is the current character's.
+  // Read again once some character has it baked: before that it is `not_baked`. The face mapping is the current character's, read
+  // from another's bake until hers is done, so her bake reads it again too.
   const anyBaked = picked?.characters.some((c) => c.state === 'baked') ?? false;
   const detailQ = useQuery({
-    queryKey: ['mmd', 'detail', picked?.id ?? '', current, anyBaked],
+    queryKey: ['mmd', 'detail', picked?.id ?? '', current, anyBaked, baked],
     queryFn: () => getBridge().mmd.detail(picked!.id),
     enabled: canAvatar && dance && picked != null,
     // Each read runs motion_tool over the whole music file; refresh() reads it again after a change.
@@ -211,7 +220,7 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   // `not_baked` is the dance not synced yet, not a failed read.
   const detailMiss = detailQ.data?.ok === false && detailQ.data.reason !== 'not_baked' ? detailQ.data : null;
   const detailError = detailQ.isError
-    ? t('inspector.readFailed', { reason: t(codeOf(detailQ.error) === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') })
+    ? t('inspector.readFailed', { reason: refusal(detailQ.error) })
     : detailMiss
       ? t('inspector.readFailed', { reason: motionImportReason(detailMiss.reason, detailMiss.detail) })
       : null;

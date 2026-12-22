@@ -4,6 +4,7 @@ import type { MotionImport } from '../character/useMotionImport';
 import { motionImportReason } from '../../features/character/labels';
 import type { MmdImportPlan, MmdScan } from '../../../../protocol/ui-bridge/motion.mts';
 import i18next from '../../i18n';
+import { refusal } from './labels';
 
 interface MmdImport {
   /** Scanning, importing or changing a dance's music. */
@@ -24,7 +25,6 @@ interface MmdImport {
 }
 
 const quoted = (actions: ImportedMotion[]) => actions.map((a) => i18next.t('mmd:note.quoted', { title: a.title })).join('');
-const thrown = (e: unknown) => i18next.t((e as { code?: string } | null)?.code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse');
 const importedText = (actions: ImportedMotion[]) => {
   const n = actions.reduce((sum, a) => sum + a.warnings.length, 0);
   return n ? i18next.t('mmd:note.importedHints', { titles: quoted(actions), count: n }) : i18next.t('mmd:note.imported', { titles: quoted(actions) });
@@ -40,25 +40,30 @@ export function useMmdImport(onImported: () => void): MmdImport {
   const [pending, setPending] = useState<MmdImport['pending']>(null);
   // Only the latest scan lands: the host drops an older pending one when a new scan starts.
   const scans = useRef(0);
+  const scanning = useRef(false);
   const failed = (reason: string, key: Fail = 'importFailed') => setNote({ ok: false, text: i18next.t(`mmd:note.${key}`, { reason }), reason });
 
   const scan = (from: { folder: boolean } | { drop: string }) => {
     const n = ++scans.current;
+    scanning.current = true;
     setRunning(true);
     setNote(null);
+    setPending(null);
     getBridge()
       .mmd.scan(from)
       .then(
         (r) => {
           if (n !== scans.current) return;
+          scanning.current = false;
           setRunning(false);
           if (r.ok) setPending({ token: r.token, scan: r.scan });
           else if (r.reason !== 'cancelled') failed(motionImportReason(r.reason, r.detail), 'parseFailed');
         },
         (e: unknown) => {
           if (n !== scans.current) return;
+          scanning.current = false;
           setRunning(false);
-          failed(thrown(e), 'parseFailed');
+          failed(refusal(e), 'parseFailed');
         },
       );
   };
@@ -82,13 +87,19 @@ export function useMmdImport(onImported: () => void): MmdImport {
         },
         (e: unknown) => {
           setRunning(false);
-          failed(thrown(e));
+          failed(refusal(e));
         },
       );
   };
 
   const cancel = () => {
     if (pending) void getBridge().mmd.dropScan(pending.token);
+    // A scan still running lands nowhere.
+    ++scans.current;
+    if (scanning.current) {
+      scanning.current = false;
+      setRunning(false);
+    }
     setPending(null);
   };
 
@@ -107,7 +118,7 @@ export function useMmdImport(onImported: () => void): MmdImport {
           return null;
         },
         (e: unknown) => {
-          failed(thrown(e), 'audioFailed');
+          failed(refusal(e), 'audioFailed');
           return null;
         },
       );
@@ -128,7 +139,7 @@ export function useMmdImport(onImported: () => void): MmdImport {
         },
         (e: unknown) => {
           setRunning(false);
-          failed(thrown(e), 'audioFailed');
+          failed(refusal(e), 'audioFailed');
         },
       );
   };

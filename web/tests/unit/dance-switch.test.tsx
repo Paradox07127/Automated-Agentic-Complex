@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 describe('舞蹈 plug-in', () => {
-  it('has a node on the canvas whose details list the rail\'s 舞蹈 cell, and turning it off stops the dance the desktop plays', async () => {
+  it('has a node on the canvas whose details list the rail\'s 舞蹈 cell, and turning it off leaves stopping the dance the desktop plays to the shell’s save', async () => {
     await pluginsSaved();
     const listeners = new Set<(p: ActionProgress | null) => void>();
     vi.spyOn(bridge.avatar, 'onActionProgress').mockImplementation((cb) => {
@@ -52,11 +52,11 @@ describe('舞蹈 plug-in', () => {
     await waitFor(() => expect(document.querySelector('[data-node="dance"]')).not.toBeNull());
     const side = await screen.findByRole('complementary');
     await waitFor(() => expect(side.textContent).toContain('右侧的「舞蹈」格'));
-    await waitFor(() => expect(listeners.size).toBeGreaterThan(0));
     await act(async () => listeners.forEach((l) => l({ id: 'mmd_a', tS: 3, durationS: 12, paused: false })));
     await act(async () => void fireEvent.click(within(side).getByRole('button', { name: /^关闭/ })));
-    await waitFor(() => expect(stop).toHaveBeenCalledTimes(1));
-    expect((await bridge.settings.read()).saved[pluginKey('dance')]).toBe(false);
+    await waitFor(async () => expect((await bridge.settings.read()).saved[pluginKey('dance')]).toBe(false));
+    // settings.save stops it (app/electron stopDances): a second stop from the page would be refused with nothing playing.
+    expect(stop).not.toHaveBeenCalled();
   });
 });
 

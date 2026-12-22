@@ -114,8 +114,8 @@ describe('视频动捕', () => {
       maxSeconds: 15,
     });
     const result = await screen.findByRole('group', { name: '提取的动作' });
-    expect(result.textContent).toContain('2.0 秒');
-    expect(result.textContent).toContain('instant');
+    expect(result.textContent).toContain('2.0 秒 │ 本机极速');
+    expect(result.textContent).not.toContain('instant');
     expect(result.textContent).not.toContain('面部');
     expect(result.textContent).toContain('3.4°');
 
@@ -138,6 +138,46 @@ describe('视频动捕', () => {
     await screen.findByRole('group', { name: '提取的动作' });
     await click(within(screen.getByRole('radiogroup', { name: '识别方式' })).getByRole('radio', { name: '高精度 GPU' }));
     expect(screen.queryByRole('group', { name: '提取的动作' })).toBeNull();
+  });
+
+  it('greys 播放 and 再提取 of a made clip once the plug-in is turned off', async () => {
+    mocapService('url');
+    vi.spyOn(bridge.mocap, 'captureVideo').mockResolvedValue(CLIP);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await pickVideo('a.mp4');
+    await click(screen.getByRole('button', { name: /开始提取/ }));
+    await screen.findByRole('group', { name: '提取的动作' });
+    await act(async () => pluginsReset());
+    const result = screen.getByRole('group', { name: '提取的动作' });
+    expect(within(result).getByRole('button', { name: '播放' }).getAttribute('aria-disabled')).toBe('true');
+    expect(within(result).getByRole('button', { name: '再提取' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('says a failure it has no words for as of unknown cause, not as a capture the screen refused', async () => {
+    mocapService('url');
+    vi.spyOn(bridge.mocap, 'listSources').mockRejectedValue(new Error('boom'));
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('原因未知');
+    expect(alert.textContent).not.toContain('屏幕或窗口');
+  });
+
+  it('holds the sources while a follow starts, so the one it follows stays the one marked', async () => {
+    mocapService('url');
+    vi.spyOn(bridge.mocap, 'listSources').mockResolvedValue([
+      { id: 'window:1:0', name: 'A', kind: 'window', thumbnailDataUrl: '' },
+      { id: 'window:2:0', name: 'B', kind: 'window', thumbnailDataUrl: '' },
+    ]);
+    const opening = deferred<{ ok: boolean; streamId: string }>();
+    const start = vi.spyOn(bridge.mocap, 'startLive').mockReturnValueOnce(opening.promise);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'B' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    expect(start).toHaveBeenCalledWith(expect.objectContaining({ sourceId: 'window:1:0' }));
+    expect(screen.getByRole('button', { name: 'B' }).getAttribute('aria-disabled')).toBe('true');
+    await click(screen.getByRole('button', { name: 'B' }));
+    expect(screen.getByRole('option', { name: 'A' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('button', { name: '刷新画面' }).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('offers only 实时跟跳 and 本地视频 as video sources', async () => {
