@@ -44,6 +44,14 @@ describe('ErrorNotice', () => {
     expect(await within(box).findByText(/已复制/)).toBeTruthy();
   });
 
+  it('a copy the shell cannot do says what every other 复制诊断信息 entry says', async () => {
+    vi.spyOn(bridge.app, 'action').mockRejectedValue({ code: 'not_implemented', detail: 'copy_diagnostics' });
+    render(<ErrorNotice failure={{ code: 'load_failed' }} inline />);
+    fireEvent.click(screen.getByRole('button', { name: /详情/ }));
+    fireEvent.click(screen.getByRole('button', { name: '复制诊断信息' }));
+    expect((await screen.findByRole('status')).textContent).toBe('当前环境暂不支持复制诊断信息');
+  });
+
   it('names the part a code the table lacks came from, never the renderer by default, and keeps the code', () => {
     render(<ErrorNotice failure={{ code: 'queue_full', detail: 'agentd: queue full' }} component="agentd" />);
     const box = screen.getByRole('alert');

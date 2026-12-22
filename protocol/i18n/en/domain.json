@@ -134,9 +134,7 @@
     "code": "Code",
     "none": "None",
     "raw": "Original",
-    "copyDiagnostics": "Copy Diagnostics",
-    "copied": "Copied, without chat content",
-    "copyFailed": "Copy failed"
+    "copyDiagnostics": "Copy Diagnostics"
   },
   "state": {
     "queued": "Queued",

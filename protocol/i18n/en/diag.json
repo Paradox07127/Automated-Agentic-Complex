@@ -230,7 +230,6 @@
     "notBack": "Didn’t start again: {{names}}",
     "restarting": "Already restarting: {{names}}",
     "restartFailed": "Restart failed: {{why}}",
-    "copied": "Diagnostics copied (no chat content)",
     "copiedRaw": "Raw text copied",
     "copyFailed": "Copy failed: {{why}}"
   },

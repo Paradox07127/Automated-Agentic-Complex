@@ -2402,7 +2402,6 @@ export interface Resources {
       "notBack": "{{names}}未能重新启动",
       "restarting": "{{names}}正在重启",
       "restartFailed": "重启失败：{{why}}",
-      "copied": "诊断信息已复制（不含对话内容）",
       "copiedRaw": "已复制原文",
       "copyFailed": "复制失败：{{why}}"
     },
@@ -2974,9 +2973,7 @@ export interface Resources {
       "code": "代码",
       "none": "无",
       "raw": "原文",
-      "copyDiagnostics": "复制诊断信息",
-      "copied": "已复制，不含对话内容",
-      "copyFailed": "复制失败"
+      "copyDiagnostics": "复制诊断信息"
     },
     "state": {
       "queued": "排队中",
@@ -4248,7 +4245,7 @@ export interface Resources {
       "generatedFormat": "生成"
     },
     "fix": {
-      "copied": "诊断信息已复制",
+      "copied": "诊断信息已复制（不含对话内容）",
       "copyUnsupported": "当前环境暂不支持复制诊断信息",
       "logsOpened": "已打开日志目录",
       "logsUnsupported": "当前环境暂不支持打开日志目录",
@@ -8522,9 +8519,7 @@ export interface Resources {
       },
       "troubleshooting": "排障",
       "copyDiag": {
-        "desc": "不含对话正文与记忆内容",
-        "done": "诊断信息已复制",
-        "unsupported": "当前环境暂不支持复制诊断信息"
+        "desc": "不含对话正文与记忆内容"
       },
       "logDir": {
         "done": "已打开日志目录",

@@ -620,7 +620,7 @@
     "generatedFormat": "生成"
   },
   "fix": {
-    "copied": "诊断信息已复制",
+    "copied": "诊断信息已复制（不含对话内容）",
     "copyUnsupported": "当前环境暂不支持复制诊断信息",
     "logsOpened": "已打开日志目录",
     "logsUnsupported": "当前环境暂不支持打开日志目录",

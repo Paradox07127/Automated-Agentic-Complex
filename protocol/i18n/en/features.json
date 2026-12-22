@@ -623,7 +623,7 @@
     "generatedFormat": "Generated"
   },
   "fix": {
-    "copied": "Diagnostics copied",
+    "copied": "Diagnostics copied (no chat content)",
     "copyUnsupported": "Copying diagnostics isn’t available here",
     "logsOpened": "Log folder opened",
     "logsUnsupported": "Opening the log folder isn’t available here",

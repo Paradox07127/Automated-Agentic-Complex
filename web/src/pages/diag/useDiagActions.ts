@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
+import { OPS } from '../../features/fix';
 import type { ProcessState, SupervisorTarget } from '../../bridge/protocol';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
@@ -152,10 +153,7 @@ export function useDiagActions(now: number, toast: PushToast, sup: Partial<Recor
 
   /** The shell builds the report itself; it holds no conversation text. */
   const copyDiag = useCallback(() => {
-    getBridge()
-      .app.action('copy_diagnostics')
-      .then(() => toast(i18next.t('diag:actions.copied')))
-      .catch((e: unknown) => toast(i18next.t('diag:actions.copyFailed', { why: why(e) }), { severity: 'danger' }));
+    void OPS['app.action copy_diagnostics']!().then(({ message, ...opts }) => toast(message, opts));
   }, [toast]);
 
   return { actions, restart, copyDiag };

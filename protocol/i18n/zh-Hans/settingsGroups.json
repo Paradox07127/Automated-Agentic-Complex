@@ -120,9 +120,7 @@
     },
     "troubleshooting": "排障",
     "copyDiag": {
-      "desc": "不含对话正文与记忆内容",
-      "done": "诊断信息已复制",
-      "unsupported": "当前环境暂不支持复制诊断信息"
+      "desc": "不含对话正文与记忆内容"
     },
     "logDir": {
       "done": "已打开日志目录",

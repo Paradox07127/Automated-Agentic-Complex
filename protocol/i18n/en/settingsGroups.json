@@ -121,9 +121,7 @@
     },
     "troubleshooting": "Troubleshooting",
     "copyDiag": {
-      "desc": "Leaves out chat text and memories",
-      "done": "Diagnostic info copied",
-      "unsupported": "Copying diagnostic info isn’t supported here"
+      "desc": "Leaves out chat text and memories"
     },
     "logDir": {
       "done": "Opened the log folder",

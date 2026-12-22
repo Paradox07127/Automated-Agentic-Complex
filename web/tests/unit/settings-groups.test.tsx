@@ -19,6 +19,7 @@ import { openSteps, SettingsHost } from './settingsHarness';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { createQueryClient } from '../../src/data/queryClient';
+import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { DataSections } from '../../src/pages/settings/groups/Data';
 import { MocapTokenRow, MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
@@ -197,6 +198,23 @@ describe('settings › 启动与关于', () => {
     const update = container.querySelector('[data-row="update"]') as HTMLElement;
     await act(async () => fireEvent.click(within(update).getByRole('switch', { name: '自动检查更新' })));
     expect(container.querySelector('[data-row="updateChannel"]')).toBeNull();
+  });
+
+  it('复制诊断信息 that the shell cannot do says what every other entry for it says', async () => {
+    vi.spyOn(window.agenticComplex!.app, 'action').mockRejectedValue({ code: 'not_implemented', detail: 'copy_diagnostics' });
+    try {
+      await act(() => i18n.changeLanguage('en'));
+      const { container } = render(
+        <Harness>
+          <AboutGroup />
+        </Harness>,
+      );
+      const row = container.querySelector('[data-row="copydiag"]') as HTMLElement;
+      await act(async () => fireEvent.click(within(row).getByRole('button', { name: 'Copy' })));
+      expect(screen.getByTestId('toast').textContent).toBe(i18n.t('features:fix.copyUnsupported'));
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
   });
 });
 

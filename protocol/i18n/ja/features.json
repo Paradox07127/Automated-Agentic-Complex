@@ -620,7 +620,7 @@
     "generatedFormat": "生成"
   },
   "fix": {
-    "copied": "診断情報をコピーしました",
+    "copied": "診断情報をコピーしました（会話内容は含みません）",
     "copyUnsupported": "この環境では診断情報をコピーできません",
     "logsOpened": "ログフォルダを開きました",
     "logsUnsupported": "この環境ではログフォルダを開けません",

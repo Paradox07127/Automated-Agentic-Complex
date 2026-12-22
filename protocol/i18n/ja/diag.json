@@ -229,7 +229,6 @@
     "notBack": "{{names}}は再起動できませんでした",
     "restarting": "{{names}}は再起動中です",
     "restartFailed": "再起動失敗：{{why}}",
-    "copied": "診断情報をコピーしました（会話内容は含みません）",
     "copiedRaw": "原文をコピーしました",
     "copyFailed": "コピー失敗：{{why}}"
   },

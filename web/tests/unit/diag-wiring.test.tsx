@@ -10,6 +10,7 @@ import { isoToMs } from '../../src/domain';
 import { TRACE_TURNS } from '../../src/mock/diag';
 import { NOW } from '../../src/mock/fixtures';
 import { DiagPage } from '../../src/pages/diag/Page';
+import { ToastHost } from '../../src/shell/toast';
 
 type Call = [HttpMethod, string, unknown];
 
@@ -173,5 +174,15 @@ describe('diag page', () => {
     await act(async () => fireEvent.click(within(row).getByRole('button', { name: '日志' })));
     expect(actions).toEqual(['copy_diagnostics']);
     expect(window.location.hash).toMatch(/^#\/diag\?tab=logs&src=avatar/);
+  });
+
+  it('a copy the shell cannot do says what every other 复制诊断信息 entry says', async () => {
+    const bridge = window.agenticComplex!;
+    window.agenticComplex = { ...bridge, app: { ...bridge.app, action: () => Promise.reject({ code: 'not_implemented', detail: 'copy_diagnostics' }) } };
+    await mount('&tab=proc');
+    render(<ToastHost />);
+    await procRow('avatar');
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '复制诊断信息' })));
+    expect(await screen.findByText('当前环境暂不支持复制诊断信息')).toBeTruthy();
   });
 });

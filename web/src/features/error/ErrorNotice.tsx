@@ -1,10 +1,9 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getBridge } from '../../bridge';
 import { failureWords, type Failure } from '../../domain/errorText';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, Fold } from '../../ui';
-import { APP_OPS } from '../fix/appOps';
+import { APP_OPS, type Outcome } from '../fix/appOps';
 import type { FailureComponent } from '../../../../protocol/errors/errors.generated.ts';
 import styles from './ErrorNotice.module.css';
 
@@ -31,23 +30,16 @@ export interface ErrorNoticeProps {
   onLogs?: (() => void) | null;
 }
 
-type Copy = 'idle' | 'busy' | 'done' | 'failed';
-
 export function ErrorNotice({ failure, component, title, inline = false, onDark = false, onRetry, onReimport, onLogs }: ErrorNoticeProps) {
   const { t } = useTranslation(['domain', 'common']);
-  const [copy, setCopy] = useState<Copy>('idle');
+  const [copy, setCopy] = useState<'idle' | 'busy' | Outcome>('idle');
   const w = failureWords(failure, component);
   const reason = title ? t('errorNotice.titled', { title, reason: w.reason }) : w.reason;
   // The table's next step says when the log is where to look; a code it lacks always points there.
   const logs = onLogs === null || !w.logs ? null : (onLogs ?? (() => void APP_OPS['app.action reveal_logs']().then(({ message, ...opts }) => toast(message, opts))));
   const copyDiag = () => {
     setCopy('busy');
-    getBridge()
-      .app.action('copy_diagnostics')
-      .then(
-        () => setCopy('done'),
-        () => setCopy('failed'),
-      );
+    void APP_OPS['app.action copy_diagnostics']().then(setCopy);
   };
   const variant = inline ? 'text' : 'ghost';
   const actions = (onRetry || onReimport || logs) && (
@@ -85,8 +77,7 @@ export function ErrorNotice({ failure, component, title, inline = false, onDark 
         <Btn size="sm" variant="text" icon="copy" loading={copy === 'busy'} onClick={copyDiag}>
           {t('errorNotice.copyDiagnostics')}
         </Btn>
-        {copy === 'done' && <small role="status">{t('errorNotice.copied')}</small>}
-        {copy === 'failed' && <small role="status">{t('errorNotice.copyFailed')}</small>}
+        {typeof copy === 'object' && <small role="status">{copy.message}</small>}
       </span>
     </Fold>
   );

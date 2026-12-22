@@ -208,7 +208,6 @@
     "notBack": "{{names}}未能重新启动",
     "restarting": "{{names}}正在重启",
     "restartFailed": "重启失败：{{why}}",
-    "copied": "诊断信息已复制（不含对话内容）",
     "copiedRaw": "已复制原文",
     "copyFailed": "复制失败：{{why}}"
   },

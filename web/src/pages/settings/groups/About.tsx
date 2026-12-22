@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AppInfo } from '../../../bridge';
+import { OPS } from '../../../features/fix';
 import i18next from '../../../i18n';
 import { setDevMode, useDevMode } from '../../../shell/devMode';
 import { useControls } from '../controls';
@@ -79,7 +80,7 @@ export function AboutGroup() {
       </RowSource>
 
       <SetSection title={t('about.troubleshooting')}>
-        <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn onClick={act('copy_diagnostics', t('about.copyDiag.done'), t('about.copyDiag.unsupported'))}>{t('common:actions.copy')}</Btn>} />
+        <SetRow id="copydiag" title={labelOf('copydiag')} desc={t('about.copyDiag.desc')} control={<Btn onClick={() => OPS['app.action copy_diagnostics']!().then(({ message, severity }) => model.notify({ message, severity }))}>{t('common:actions.copy')}</Btn>} />
         <SetRow id="logdir" title={labelOf('logdir')} desc={i18next.t('settings:rowDesc.logdir')} control={<Btn go onClick={act('reveal_logs', t('about.logDir.done'), t('about.logDir.unsupported'))}>{t('common:actions.open')}</Btn>} />
         <SetRow
           id="onb"
