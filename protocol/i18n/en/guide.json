@@ -42,7 +42,7 @@
       "title": "Import Operator Pack",
       "1": "Click here to open the 「All Operators」 panel.",
       "2": "Click 「Manage」 to enter 「Manage Operators」.",
-      "3": "Click 「Import Operator Pack…」 and select one or more .acchar pack files.",
+      "3": "Click 「Import…」 and select one or more .acchar packs, or your own models (VRM, PMX and others).",
       "4": "Imported Operators appear here—click any Operator to bring them onto your desktop."
     },
     "teach-model": {
