@@ -381,8 +381,14 @@ class MemoryPipeline:
         # The model reads content; version digests and an observation's read dependencies are bookkeeping hashes.
         shown = [{k:({f:x for f,x in v.items() if f!='dependencies'} if k=='content' and source['kind']=='authorized_observation' else v)
                   for k,v in source.items() if k!='version'} for source in sources]
-        run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown, 'existing':existing},
-                             valid=valid, validate_output=validate_output, character_id=character_id)
+        try:
+            run = c.semantic.run('memory_extract', INSTRUCTIONS, {'sources':shown, 'existing':existing},
+                                 valid=valid, validate_output=validate_output, character_id=character_id)
+        except ValueError as exc:
+            # A reply that could not be read counts toward quarantine; busy, capped or cancelled runs stay pending.
+            if str(exc) not in ('invalid_semantic_json', 'semantic_object_required'): raise
+            self._quarantine(sources, str(exc))
+            return {'run_id':None,'state':'rejected','reason':str(exc)}
         try:
             if isinstance(findings, ValueError): raise findings
             # Only the batch's own sources are compared: a newer line of another owner may lead the next batch.

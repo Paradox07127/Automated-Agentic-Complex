@@ -67,6 +67,15 @@ class MemoryCursorTests(unittest.TestCase):
         self.assertEqual(self.db.execute('SELECT COUNT(*) FROM facts').fetchone()[0],0)
         self.assertTrue(self.db.execute('SELECT version FROM agent_memory_processed').fetchone()[0].startswith('quarantined:'))
 
+    def test_a_batch_whose_reply_cannot_be_read_is_quarantined_after_three_tries(self):
+        self.source();self.reply=['not an object']
+        for attempt in range(3):
+            self.assertEqual(self.pipeline.run_once()['reason'],'semantic_object_required')
+            self.assertEqual(bool(self.pipeline.sources()),attempt<2)
+        calls=len(self.sessions)
+        self.assertIsNone(self.pipeline.run_once());self.assertEqual(len(self.sessions),calls)
+        self.assertTrue(self.db.execute('SELECT version FROM agent_memory_processed').fetchone()[0].startswith('quarantined:'))
+
     def test_hypotheses_are_not_memory_sources_or_readable_extraction_tools(self):
         self.server.share_page_text=True
         self.c.observations=SimpleNamespace(task_understanding_context=lambda *_:{'available':True,'segments':[],
