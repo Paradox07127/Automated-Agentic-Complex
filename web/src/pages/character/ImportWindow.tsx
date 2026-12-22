@@ -558,8 +558,8 @@ export interface Made {
 export const madeText = (m: Made) => i18next.t(m.rebuilt ? 'character:importer.rebuilt' : 'character:importer.done', { name: m.name });
 export const switchText = (m: Made) => (m.gender ? i18next.t('character:importer.switchTo', { ta: pronounOf(m.gender) }) : i18next.t('character:importer.switchToUnknown'));
 
-/** The import's result: the character, and the key that switches to her. */
-export function MadeWindow({ made, onSwitch, onClose }: { made: Made; onSwitch: (() => void) | null; onClose: () => void }) {
+/** The import's result: the character, and the key that switches to her, or that shows her where she is the current one. */
+export function MadeWindow({ made, onSwitch, onShow, onClose }: { made: Made; onSwitch: (() => void) | null; onShow: (() => void) | null; onClose: () => void }) {
   const { t } = useTranslation(['character', 'common']);
   return (
     <Pop
@@ -576,12 +576,18 @@ export function MadeWindow({ made, onSwitch, onClose }: { made: Made; onSwitch: 
               {switchText(made)}
             </Btn>
           )}
+          {onShow && (
+            <Btn variant="primary" minWidth={132} onClick={onShow}>
+              {t('name.show')}
+            </Btn>
+          )}
         </>
       }
     >
       <div className={styles.body}>
         <div className={styles.made}>
           <CharacterArt src={made.art} name={made.name} kind="head" w={132} h={132} />
+          {onShow && <p>{t('importer.onDesk', { ta: pronounOf(made.gender) })}</p>}
           {made.lost.map((name, i) => <p key={i} className={styles.note}>{t('importer.lost', { name })}</p>)}
         </div>
         <LeftOut codes={made.leftOut} />

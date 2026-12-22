@@ -179,6 +179,23 @@ describe('usePackageImport', () => {
     expect(made.textContent).toContain('「跳舞」没能带过来');
   });
 
+  it.each([false, true])('says she is on the desktop, with 显示角色, only once the import leaves her the current one (%s)', async (current) => {
+    answer(CANDIDATES.slice(0, 1), [{ index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'installed' }]);
+    const roster = await bridge.character.list();
+    vi.spyOn(bridge.character, 'list').mockResolvedValue([...roster.map((c) => ({ ...c, active: !current && c.active })), { ...roster[0]!, id: 'aurora', name: '新角色', active: current }]);
+    const show = vi.spyOn(bridge.avatar, 'setVisible');
+    render(<Harness toast={noop} onInstalled={noop} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    const dialog = await screen.findByRole('dialog', { name: '导入「新角色」' });
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
+    const made = await screen.findByRole('dialog', { name: '「新角色」已导入' });
+    expect(made.textContent?.includes('角色现在在桌面上')).toBe(current);
+    expect(within(made).queryByRole('button', { name: '显示角色' }) !== null).toBe(current);
+    if (!current) return;
+    fireEvent.click(within(made).getByRole('button', { name: '显示角色' }));
+    expect(show).toHaveBeenCalledWith(true);
+  });
+
   it.each([false, true])('refreshes the roster after an unconfirmed sync with a confirmed install %s', async (mixed) => {
     const uncertain = { index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'failed', reason: 'catalog_sync_unconfirmed' };
     const confirmed = { index: 1, source: '/picked/si', name: '较新', id: 'si', outcome: 'installed' };

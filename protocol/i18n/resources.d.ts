@@ -1693,6 +1693,8 @@ export interface Resources {
       "rebuilt": "「{{name}}」已重做",
       "switchTo": "换成{{ta}}",
       "switchToUnknown": "换成这个角色",
+      "onDesk": "{{ta}}现在在桌面上",
+      "madeOnDesk": "{{made}}，{{ta}}现在在桌面上",
       "drop": "松开导入",
       "kind": {
         "package": "角色包",

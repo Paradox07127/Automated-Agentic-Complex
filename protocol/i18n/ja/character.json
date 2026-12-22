@@ -929,6 +929,8 @@
     "rebuilt": "「{{name}}」を作り直しました",
     "switchTo": "切り替える",
     "switchToUnknown": "切り替える",
+    "onDesk": "いまデスクトップにいます",
+    "madeOnDesk": "{{made}}。いまデスクトップにいます",
     "drop": "ドロップしてインポート",
     "kind": {
       "package": "オペレーターパック",

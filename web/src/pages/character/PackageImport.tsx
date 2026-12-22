@@ -10,10 +10,11 @@ import { hostText, motionFormatLabel } from '../../features/character/labels';
 import type { Toast } from '../../shell/feedback';
 import { navigate, navRoute } from '../../shell/nav';
 import { getPlugins } from '../../shell/plugins';
-import i18next from '../../i18n';
+import i18next, { pronounOf } from '../../i18n';
 import { firstChoice, firstChoices, genderOf, ImportWindow, type Choices, type FileChoice, type Held, type ImportPlan, type Made, MadeWindow, madeText, ReadingWindow, RunningWindow, switchText } from './ImportWindow';
 import { importReason, leftOutGroups, type ImportFailure } from './importText';
 import { outfitImportWarning } from './labels';
+import { failed as sceneFailed } from './operatorScene';
 
 type Rebuild = Pick<CharacterProfile, 'id' | 'name' | 'head'>;
 interface Confirm { at: 'confirm'; held: Held; choices: Choices; rebuild: Rebuild | null; failure: ImportFailure | null; reading: boolean }
@@ -21,7 +22,7 @@ type Phase =
   | { at: 'reading' }
   | Confirm
   | { at: 'running'; name: string; rebuild: boolean }
-  | { at: 'made'; made: Made };
+  | { at: 'made'; made: Made; desk: boolean };
 
 /** What the import ended with, for one line of the summary; `notes`: what else to say of a file that is in. */
 interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; pending: string[]; notes: string[]; lost: string[] }
@@ -46,6 +47,8 @@ const thrown = (e: unknown) => {
   return code === 'not_implemented' ? i18next.t('character:packages.notSupported') : inLine(failed(code ?? '', detail ?? undefined));
 };
 const lostText = (names: string[]) => names.map((name) => i18next.t('character:packages.sum.lost', { name })).join('');
+/** Brings the current character back onto the desktop when she was hidden. */
+const showHer = (toast: Toast) => void getBridge().avatar.setVisible(true).catch(sceneFailed(i18next.t('character:name.show'), toast));
 
 /** The first-run guide's window may only check and install packages; every other one inspects any file. */
 async function inspect(request: InspectRequest | { step: 'inspect' }, files?: File[]): Promise<ImportInspection> {
@@ -201,13 +204,17 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     const { current: her, onSwitch: go } = page.current;
     return live.current && go && made.id !== her?.id ? () => go({ id: made.id, name: made.name, en: '', active: false }) : null;
   };
-  /** Shows her in the window, or in a toast when it was closed. */
-  const present = (made: Made) => {
-    const to = switchTo(made);
-    if (live.current && shown.current?.at === 'running') return setPhase({ at: 'made', made });
+  /** Shows her in the window, or in a toast when it was closed; `desk`: the import left her the current one, on the desktop. */
+  const present = async (made: Made) => {
+    // An unread roster only leaves the line out: the import itself is done.
+    const desk = await getBridge().character.list().then((all) => all.find((c) => c.active)?.id === made.id, () => false);
+    const to = desk ? null : switchTo(made);
+    if (live.current && shown.current?.at === 'running') return setPhase({ at: 'made', made, desk });
     // The toast may outlast the page and the character it was shown over.
     const press = () => (live.current ? switchTo(made)?.() : navigate({ page: 'character', pane: 'manage' }));
-    toast(madeText(made) + lostText(made.lost), { severity: made.lost.length > 0 ? 'warning' : 'success', persistent: true, ...(to ? { action: { label: switchText(made), onClick: press } } : {}) });
+    const text = desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made);
+    const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : null;
+    toast(text + lostText(made.lost), { severity: made.lost.length > 0 ? 'warning' : 'success', persistent: true, ...(action ? { action } : {}) });
   };
 
   const run = async (confirm: Confirm, plan: ImportPlan) => {
@@ -375,9 +382,9 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
   else if (phase?.at === 'reading') node = <ReadingWindow onClose={close} />;
   else if (phase?.at === 'running') node = <RunningWindow name={phase.name} rebuild={phase.rebuild} onHide={() => setPhase(null)} />;
   else if (phase?.at === 'made') {
-    const { made } = phase;
-    const to = switchTo(made);
-    node = <MadeWindow made={made} onClose={() => setPhase(null)} onSwitch={to && (() => (setPhase(null), to()))} />;
+    const { made, desk } = phase;
+    const to = desk ? null : switchTo(made);
+    node = <MadeWindow made={made} onClose={() => setPhase(null)} onSwitch={to && (() => (setPhase(null), to()))} onShow={desk ? () => showHer(toast) : null} />;
   }
   return {
     start,

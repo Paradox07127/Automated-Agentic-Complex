@@ -958,6 +958,8 @@
     "rebuilt": "“{{name}}” rebuilt",
     "switchTo": "Switch Now",
     "switchToUnknown": "Switch Now",
+    "onDesk": "Now on your desktop",
+    "madeOnDesk": "{{made}}, now on your desktop",
     "drop": "Drop to Import",
     "kind": {
       "package": "Operator Pack",
