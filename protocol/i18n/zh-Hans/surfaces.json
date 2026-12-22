@@ -40,6 +40,7 @@
     "sentToOperator": "已发送至{{ta}}",
     "dropFailed": "无法打开快速输入：{{reason}}",
     "stopFailed": "未能停止：{{reason}}",
+    "stopIgnored": "未能停止这条回复：后台服务没有结束它，仍在继续生成。请等它说完，或在「对话」页该话题的菜单里选择「停止」。",
     "drop": {
       "tag": "拖给{{ta}}",
       "ask": "问{{ta}}…",

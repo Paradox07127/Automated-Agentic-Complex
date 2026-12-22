@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AgentdResponse, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
 import { post, seg } from '../../bridge/agentd';
+import type { TurnCancelResponse } from '../../bridge/agentd-routes.generated';
 import { collapseCard } from '../../bridge/stackCards';
 import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -143,6 +144,8 @@ export function BubbleRoot() {
   // Her own lines and thoughts the user hovered or voted on while they showed, and those already gone unread: not again.
   const seen = useRef<ReadonlySet<string>>(new Set());
   const reported = useRef<ReadonlySet<string>>(new Set());
+  // Lines a 停止 went out for and may have cut: agentd answers a repeat on a cut line as if it spared the line.
+  const stopSent = useRef(new Set<string>());
   const [feedbackError, setFeedbackError] = useState<{ id: string; reason: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   useEffect(() => {
@@ -200,11 +203,26 @@ export function BubbleRoot() {
     if (!turn && !speaking) return null;
     return () => {
       if (turn) {
-        void bridge.agentd.request('POST', '/turn/cancel', { reason: 'client_cancel', line_id: b.id }).then(
+        const repeat = stopSent.current.has(b.id);
+        stopSent.current.add(b.id);
+        const uncut = () => {
+          if (!repeat) stopSent.current.delete(b.id);
+        };
+        void bridge.agentd.request<TurnCancelResponse>('POST', '/turn/cancel', { reason: 'client_cancel', line_id: b.id }).then(
           (res) => {
-            if (res.status < 200 || res.status >= 300) setActionError(t('bubble.stopFailed', { reason: refusal(res) }));
+            if (res.status < 200 || res.status >= 300) {
+              if (res.error?.code !== 'not_stopped') uncut();
+              setActionError(t('bubble.stopFailed', { reason: refusal(res) }));
+            } else if (res.body?.cancelled.line === false && !repeat) {
+              // agentd spares the role's running answer when the stop does not reach its line: her reply still comes.
+              uncut();
+              setActionError(t('bubble.stopIgnored'));
+            }
           },
-          (e: unknown) => setActionError(t('bubble.stopFailed', { reason: why(e) })),
+          (e: unknown) => {
+            uncut();
+            setActionError(t('bubble.stopFailed', { reason: why(e) }));
+          },
         );
       }
       if (speaking) {

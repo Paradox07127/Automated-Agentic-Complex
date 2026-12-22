@@ -40,6 +40,7 @@
     "sentToOperator": "Sent to the Operator",
     "dropFailed": "Couldn't open Quick Input: {{reason}}",
     "stopFailed": "Couldn't stop: {{reason}}",
+    "stopIgnored": "Couldn't stop this reply: the background service didn't end it and is still writing it. Wait for it to finish, or choose Stop in the topic's menu on the Chat page.",
     "drop": {
       "tag": "Handed to Operator",
       "ask": "Ask the Operator…",

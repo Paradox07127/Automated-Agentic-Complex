@@ -403,6 +403,39 @@ describe('the bubble’s thought and acts', () => {
     expect(screen.getByRole('alert').textContent).not.toMatch(/请求参数无效/);
   });
 
+  it('a 停止 agentd accepted without ending her line says her reply goes on and what to do', async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (_method, path) =>
+      path === '/turn/cancel' ? { status: 202, body: { generation: 2, cancelled: { line: false, speech: false, observation: false } } } : { status: 200, body: {} });
+    await b.presence(presenceOf({ thought: null }));
+    await b.accepted('u1');
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(screen.getByRole('alert').textContent).toBe('未能停止这条回复：后台服务没有结束它，仍在继续生成。请等它说完，或在「对话」页该话题的菜单里选择「停止」。');
+  });
+
+  it('a 停止 repeated while an earlier one waits, or after it was not carried out in time, does not say her reply goes on', async () => {
+    const b = mountBubble();
+    // agentd answers a repeated stop on a line an earlier stop already cut with cancelled.line false.
+    const repeated = { status: 202, body: { generation: 2, cancelled: { line: false, speech: false, observation: false } } };
+    let first: ((res: AgentdResponse<unknown>) => void) | null = null;
+    const stops: unknown[] = [];
+    vi.spyOn(b.bridge.agentd, 'request').mockImplementation((_method, path, body) => {
+      if (path !== '/turn/cancel') return Promise.resolve({ status: 200, body: {} });
+      stops.push(body);
+      return stops.length === 1 ? new Promise((resolve) => { first = resolve; }) : Promise.resolve(repeated);
+    });
+    await b.presence(presenceOf({ thought: null }));
+    await b.accepted('u1');
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await flush(async () => first?.({ status: 409, body: null, error: { code: 'not_stopped' } }));
+    expect(screen.getByRole('alert').textContent).toMatch(/^未能停止：.*再点一次「停止」/);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(stops).toHaveLength(3);
+    expect(screen.getByRole('alert').textContent).toMatch(/^未能停止：.*再点一次「停止」/);
+  });
+
   it('while she is hidden, her finished line in the subtitle bar still runs out when a due reminder comes', async () => {
     vi.useFakeTimers();
     const LINE = '我先去看看日志。';
@@ -615,11 +648,12 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
 
   it('停止 on her thinking or streaming line cancels the turn; ✕ only hides the line', async () => {
     const b = mountBubble();
-    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 202, body: {} });
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 202, body: { generation: 2, cancelled: { line: true, speech: false, observation: false } } });
     await b.presence(presenceOf({ thought: null }));
     await b.accepted('u1');
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
     expect(request.mock.calls).toEqual([['POST', '/turn/cancel', { reason: 'client_cancel', line_id: 'u1' }]]);
+    expect(screen.queryByRole('alert')).toBeNull();
     await b.line('u1', '我看看。');
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
     expect(request.mock.calls).toHaveLength(2);
