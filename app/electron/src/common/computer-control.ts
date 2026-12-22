@@ -7,6 +7,7 @@ import { i18n, tKey } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
 import type { HelperAnswer } from './push-to-talk.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
+import { UI_LANGUAGES } from '../../../../protocol/i18n/language.mts';
 
 export type ControlPermission = 'observation' | 'text' | 'image' | 'control';
 export const PERMISSIONS: readonly ControlPermission[] = ['observation', 'text', 'image', 'control'];
@@ -317,6 +318,12 @@ const HELPER_CODES: Record<string, [string, string]> = {
   too_large: ['image_too_large', 'imageTooLarge'],
   invalid_key: ['invalid_key', 'keyInvalid'],
   invalid_range: ['invalid_range', 'rangeInvalid'],
+  elevated_window: ['action_refused', 'elevatedWindow'],
+  own_shortcut: ['action_refused', 'actionRefused'],
+  wheel_route: ['action_refused', 'actionRefused'],
+  // The secure desktop (a UAC prompt) is up: macOS refuses the same case as secure input.
+  desktop_unavailable: ['secure_input', 'secureInput'],
+  // layout_changed stays `native_error`: part of the text may have gone out.
 };
 
 /** Characters of the helper's reason the agent is given. */
@@ -326,7 +333,10 @@ const HELPER_DETAIL = 200;
 export function helperFailure(code: string, message?: unknown): ControlError {
   const known = HELPER_CODES[code];
   const detail = typeof message === 'string' && message.trim() !== '' ? [...message.trim()].slice(0, HELPER_DETAIL).join('') : null;
-  return known ? new ControlError(known[0], known[1], {}, code, detail) : new ControlError('native_error', 'nativeFailed', {}, code, detail);
+  if (!known) return new ControlError('native_error', 'nativeFailed', {}, code, detail);
+  // A text not yet in every language reads as its code's own.
+  const key = UI_LANGUAGES.every((lng) => i18n.exists(`appMain:controlError.${known[1]}`, { lng })) ? known[1] : HELPER_CODES[known[0]][1];
+  return new ControlError(known[0], key, {}, code, detail);
 }
 
 export function targetJSON(t: ControlTarget): Record<string, unknown> {

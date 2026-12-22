@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
 import { actParams, chooseApp, ControlError, type ControlReadState, controlRefusal, controlTokenPath, ControlSnapshots, type ControlTarget,
-  decodeApps, observedTree, type RunningApp, SNAPSHOT } from '../src/common/computer-control.ts';
+  decodeApps, helperFailure, observedTree, type RunningApp, SNAPSHOT } from '../src/common/computer-control.ts';
+import { i18n, tKey } from '../src/common/i18n.ts';
+import ops from '../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
+import { UI_LANGUAGES } from '../../../protocol/i18n/language.mts';
 
 // Deny mode with no rules: every window but our own is read.
 
@@ -93,6 +96,30 @@ test('observedTree: the tree redacted but whole, selected text only when asked a
   assert.equal(observedTree(r, false).selected_text, null);
   assert.deepEqual(observedTree({ tree: 3, mode: 'other', lines: -1, truncated: 'yes', focused: 5, pointer: null }, true),
     { tree: '', mode: 'full', lines: 0, truncated: false, focused: null, selected_text: null, pointer: null });
+});
+test('helperFailure: every control.act refusal but layout_changed has its own code, not the catch-all native_error', () => {
+  const codes = ops.ops['control.act'].errors;
+  assert.ok(codes.includes('elevated_window'));
+  for (const c of codes.filter((c) => c !== 'layout_changed')) assert.notEqual(helperFailure(c).code, 'native_error', c);
+  // Part of the text may have gone out, so the action may have run.
+  assert.equal(helperFailure('layout_changed').code, 'native_error');
+  assert.equal(helperFailure('own_shortcut').code, 'action_refused');
+  assert.equal(helperFailure('wheel_route').code, 'action_refused');
+  assert.equal(helperFailure('desktop_unavailable').code, 'secure_input');
+  const elevated = helperFailure('elevated_window', 'the window runs elevated');
+  assert.equal(elevated.code, 'action_refused');
+  assert.equal(elevated.helperCode, 'elevated_window');
+  // Until its own text is in a language, the card there says action_refused's.
+  try {
+    for (const lng of UI_LANGUAGES) {
+      void i18n.changeLanguage(lng);
+      const own = i18n.exists('appMain:controlError.elevatedWindow', { lng });
+      assert.equal(elevated.shown(), tKey(own ? 'appMain:controlError.elevatedWindow' : 'appMain:controlError.actionRefused', { lng }), lng);
+      assert.doesNotMatch(elevated.shown(), /elevatedWindow|controlError/, lng);
+    }
+  } finally {
+    void i18n.changeLanguage('zh-Hans');
+  }
 });
 test('controlTokenPath: sibling .token for Unix sockets and LocalAppData run dir for Windows named pipes', () => {
   assert.equal(controlTokenPath('/Users/me/run/computer-control.sock'), '/Users/me/run/computer-control.token');
