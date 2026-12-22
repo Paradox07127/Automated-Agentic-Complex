@@ -950,6 +950,9 @@
     "switchTo": "Switch Now",
     "switchToUnknown": "Switch Now",
     "onDesk": "Now on your desktop",
+    "noEngine": "Next: connect a model so the Operator can answer",
+    "openEngine": "Open AI Engine Settings",
+    "withNext": "{{made}}. {{next}}",
     "madeOnDesk": "{{made}}, now on your desktop",
     "drop": "Drop to Import",
     "kind": {
@@ -1018,7 +1021,13 @@
       "constraint": "Bone constraints that couldn’t be kept",
       "primitive": "Lines and points",
       "image_format": "Unreadable textures",
-      "height": "Original height in meters; resized to a person’s height"
+      "height": "Original height in meters; resized to a person’s height",
+      "vertex_color": "Vertex colors: not used, so these parts may look a different color than in the original",
+      "texture_coordinates": "Extra texture coordinates: only one set is used, so some textures may sit differently than in the original",
+      "texture_wrap": "Textures set not to repeat: shown repeating here, so their edges may look different than in the original",
+      "expression_bind": "Parts of expressions with no shape to move: skipped, so these expressions may move less than in the original",
+      "in_between": "In-between shapes of shape keys: not carried over, so expressions may look different partway through",
+      "texture_layer": "Layered textures: only the first layer is used"
     },
     "lost": "“{{name}}” couldn’t be carried over"
   }

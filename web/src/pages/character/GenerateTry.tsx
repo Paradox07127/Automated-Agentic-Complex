@@ -68,7 +68,7 @@ export function GenerateTry(p: GenerateTryProps) {
   shown.current = p.character;
   const enabled = usePlugins().motion_generation;
   useEffect(() => {
-    // The plug-in off asks no service: the pane only says where to turn it on.
+    // The plug-in off asks no motion service: the pane says where to turn it on and lists her saved motions.
     if (enabled)
       getBridge()
         .services.read()
@@ -103,13 +103,17 @@ export function GenerateTry(p: GenerateTryProps) {
       );
   };
 
+  // Off makes and plays nothing, but the motions she already made stay the user's to see and delete.
   if (!enabled)
     return (
-      <div className={styles.connect} data-generate="plugin-off">
-        <p className={styles.why}>{offReason('motion_generation')}</p>
-        <Btn variant="primary" go onClick={() => navigate(switchRoute('motion_generation'))}>
-          {t('generate.turnOn')}
-        </Btn>
+      <div className={styles.pane}>
+        <div className={styles.connect} data-generate="plugin-off">
+          <p className={styles.why}>{offReason('motion_generation')}</p>
+          <Btn variant="primary" go onClick={() => navigate(switchRoute('motion_generation'))}>
+            {t('generate.turnOn')}
+          </Btn>
+        </div>
+        <HerMotions character={p.character} stamp={p.stamp} toast={p.toast} selected={p.selected} onSelect={p.onSelect} off={offReason('motion_generation')} />
       </div>
     );
   if (off === null) return null;

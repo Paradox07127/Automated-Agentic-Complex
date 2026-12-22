@@ -96,8 +96,8 @@ describe('the import confirm', () => {
   });
 });
 
-function Harness({ toast, onInstalled, folder = false }: { toast: (m: string, o?: unknown) => void; onInstalled: () => void; folder?: boolean }) {
-  const flow = usePackageImport(toast, onInstalled);
+function Harness({ toast, onInstalled, folder = false, leave }: { toast: (m: string, o?: unknown) => void; onInstalled: () => void; folder?: boolean; leave?: (go: () => void) => void }) {
+  const flow = usePackageImport(toast, onInstalled, { leave });
   return (
     <>
       <button type="button" onClick={() => flow.start(folder)}>
@@ -194,6 +194,39 @@ describe('usePackageImport', () => {
     if (!current) return;
     fireEvent.click(within(made).getByRole('button', { name: '显示角色' }));
     expect(show).toHaveBeenCalledWith(true);
+  });
+
+  it.each([
+    [true, null, false],
+    [false, 'missing_anthropic_api_key', true],
+    // Still probing: a model may be connected.
+    [false, 'runtime_probe_pending', false],
+  ])('names connecting a model as the next step, with the key to the AI engine, only while no model answers (chat ready %s, %s)', async (ready, error, next) => {
+    answer(CANDIDATES.slice(0, 1), [{ index: 0, source: '/picked/aurora', name: '新角色', id: 'aurora', outcome: 'installed' }]);
+    const roster = await bridge.character.list();
+    vi.spyOn(bridge.character, 'list').mockResolvedValue([...roster.map((c) => ({ ...c, active: false })), { ...roster[0]!, id: 'aurora', name: '新角色', active: true }]);
+    const request = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation((async (method: string, path: string, ...rest: unknown[]) => {
+      const r = await (request as (...a: unknown[]) => Promise<{ body: { routes: { chat: object } } }>)(method, path, ...rest);
+      if (method !== 'GET' || path !== '/character/runtime') return r;
+      return { ...r, body: { ...r.body, ready, routes: { ...r.body.routes, chat: { ...r.body.routes.chat, ready, error } } } };
+    }) as never);
+    const leave = vi.fn((go: () => void) => go());
+    render(<Harness toast={noop} onInstalled={noop} leave={leave} />);
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: '开始' })));
+    const dialog = await screen.findByRole('dialog', { name: '导入「新角色」' });
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '导入' })));
+    const made = await screen.findByRole('dialog', { name: '「新角色」已导入' });
+    expect(made.textContent?.includes('下一步：接入模型，角色才能回答')).toBe(next);
+    const key = within(made).queryByRole('button', { name: '打开 AI 引擎设置' });
+    expect(key !== null).toBe(next);
+    // The 380 px window's foot fits two keys side by side.
+    expect(within(made.querySelector('[data-part="foot"]') as HTMLElement).getAllByRole('button').map((b) => b.textContent)).toEqual(['关闭', '显示角色']);
+    if (!next) return;
+    fireEvent.click(key!);
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(window.location.hash).toContain('/settings?group=kernel');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it.each([false, true])('refreshes the roster after an unconfirmed sync with a confirmed install %s', async (mixed) => {

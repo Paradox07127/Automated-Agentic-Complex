@@ -23,6 +23,8 @@ interface HerMotionsProps {
   selected: string | null;
   /** null: the picked motion was deleted. */
   onSelect: (m: { id: string; seconds: number; prompt: string } | null) => void;
+  /** Why 动作生成 is off: agentd then lists and deletes her motions but refuses to play, keep or add one. */
+  off?: string;
 }
 
 type Read = { rows: HerMotion[]; recentLimit: number } | { error: string } | null;
@@ -154,15 +156,15 @@ export function HerMotions(p: HerMotionsProps) {
                 title={<span title={m.prompt}>{m.prompt}</span>}
                 sub={`${t(`herMotions.source.${m.source}`)} │ ${t('generate.seconds', { seconds: m.seconds.toFixed(1) })}`}
                 selected={p.selected === m.id}
-                onPress={() => show(m)}
+                {...(p.off == null ? { onPress: () => show(m) } : {})}
                 end={
                   <>
                     {m.kept && (
-                      <Btn size="sm" loading={addingId === m.id} disabled={addingId != null || busyId === m.id} {...(addingId != null ? { disabledReason: t('herMotions.adding') } : {})} onClick={() => add(m)}>
+                      <Btn size="sm" loading={addingId === m.id} disabled={p.off != null || addingId != null || busyId === m.id} {...(p.off != null ? { disabledReason: p.off } : addingId != null ? { disabledReason: t('herMotions.adding') } : {})} onClick={() => add(m)}>
                         {t('herMotions.addToTable')}
                       </Btn>
                     )}
-                    <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={busyId === m.id} onClick={() => keep(m)} />
+                    <IconBtn icon="star" size="sm" label={m.kept ? t('herMotions.unkeep') : t('herMotions.keep')} pressed={m.kept} disabled={p.off != null || busyId === m.id} {...(p.off != null ? { disabledReason: p.off } : {})} onClick={() => keep(m)} />
                     <IconBtn icon="del" size="sm" label={t('common:actions.delete')} disabled={busyId === m.id} onClick={() => setRemoving(m.id)} />
                   </>
                 }

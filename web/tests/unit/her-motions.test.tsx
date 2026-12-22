@@ -179,18 +179,38 @@ const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'ht
 const motionOn = () => vi.spyOn(bridge.services, 'read').mockResolvedValue({ tts: record('off'), tts_api: record('off'), tts_openai: record('off'), tts_breeze: record('off'), motion: record('url'), mocap: record('off'), llm: record('off') });
 
 describe('角色的动作 under 生成', () => {
-  it('is not shown while 动作生成 is off or no motion model is connected', async () => {
+  it('stays readable and deletable while 动作生成 is off, as the saved motions are the user\'s', async () => {
     pluginsReset();
     const read = motionOn();
     render(<Try />);
     await screen.findByRole('button', { name: /前往开启/ });
-    expect(screen.queryByRole('region', { name: '角色的动作' })).toBeNull();
     // Off says where to turn it on and asks no service.
     expect(read).not.toHaveBeenCalled();
-    expect(screen.getByText('已关闭：请在「功能」开启「动作生成」')).toBeTruthy();
-    cleanup();
+    expect(screen.getByText('已关闭：请在「功能」开启「动作生成」', { selector: 'p' })).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    // agentd refuses play, keep and add while it is off: the row is no button, and its keys are off.
+    const add = vi.spyOn(bridge.character, 'addHerMotion');
+    const play = vi.spyOn(bridge.avatar.preview, 'playGenerated');
+    await show('收藏');
+    const kept = item('gm-000000000000000a');
+    expect(within(kept).queryByRole('button', { name: /A girl bows/ })).toBeNull();
+    for (const name of ['加入动作库', '取消收藏']) {
+      const key = within(kept).getByRole('button', { name });
+      expect(key.getAttribute('aria-disabled')).toBe('true');
+      await click(key);
+    }
+    expect(add).not.toHaveBeenCalled();
+    expect(play).not.toHaveBeenCalled();
+    await list();
+    expect(within(item('gm-000000000000000c')).getByRole('button', { name: '收藏' }).getAttribute('aria-disabled')).toBe('true');
+    expect(calls).toEqual([]);
+    await click(within(item('gm-000000000000000c')).getByRole('button', { name: '删除' }));
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '删除' }));
+    expect(calls).toEqual([['DELETE', '/motions/library/gm-000000000000000c', undefined]]);
+    await waitFor(() => expect(items()).toHaveLength(1));
+  });
 
-    vi.restoreAllMocks();
+  it('is not shown while no motion model is connected', async () => {
     pluginsOn('motion_generation');
     render(<Try />);
     await screen.findByRole('button', { name: /前往连接/ });

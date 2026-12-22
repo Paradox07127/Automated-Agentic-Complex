@@ -922,6 +922,9 @@
     "switchTo": "换成{{ta}}",
     "switchToUnknown": "换成这个角色",
     "onDesk": "{{ta}}现在在桌面上",
+    "noEngine": "下一步：接入模型，{{ta}}才能回答",
+    "openEngine": "打开 AI 引擎设置",
+    "withNext": "{{made}}。{{next}}",
     "madeOnDesk": "{{made}}，{{ta}}现在在桌面上",
     "drop": "松开导入",
     "kind": {
@@ -988,7 +991,13 @@
       "constraint": "没能保留的骨骼约束",
       "primitive": "线和点",
       "image_format": "读不出的贴图",
-      "height": "原来的身高（米），已改成常人身高"
+      "height": "原来的身高（米），已改成常人身高",
+      "vertex_color": "顶点颜色：没有用上，这些部件的颜色可能和原模型不同",
+      "texture_coordinates": "多出来的贴图坐标：只用了其中一套，有的贴图位置可能和原模型不同",
+      "texture_wrap": "设成不重复铺的贴图：这里按重复铺显示，边缘可能和原模型不同",
+      "expression_bind": "表情里找不到要带动的形状的部分：已跳过，这些表情动得可能比原模型少",
+      "in_between": "形态键的中间帧：没有带进来，表情变化途中的样子可能和原模型不同",
+      "texture_layer": "叠了多层的贴图：只用了第一层"
     },
     "lost": "「{{name}}」没能带过来"
   }

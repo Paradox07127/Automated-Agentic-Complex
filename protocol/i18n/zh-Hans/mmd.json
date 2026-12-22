@@ -214,6 +214,8 @@
     "deskSync": "桌面同步中",
     "analyzeOnly": "仅后台分析",
     "liveStopped": "实时跟跳已停止",
+    "liveReady": "正在准备实时跟跳",
+    "liveReadySub": "第一次启动要先载入识别模型，可能要等三分钟左右；认出第一帧后这里就显示读数。不想等可以点「停止跟跳」。",
     "extracting": "提取动捕",
     "extracted": "提取的动作",
     "clipTitle": "{{seconds}} 秒 │ {{engine}}",

@@ -558,8 +558,9 @@ export interface Made {
 export const madeText = (m: Made) => i18next.t(m.rebuilt ? 'character:importer.rebuilt' : 'character:importer.done', { name: m.name });
 export const switchText = (m: Made) => (m.gender ? i18next.t('character:importer.switchTo', { ta: pronounOf(m.gender) }) : i18next.t('character:importer.switchToUnknown'));
 
-/** The import's result: the character, and the key that switches to her, or that shows her where she is the current one. */
-export function MadeWindow({ made, onSwitch, onShow, onClose }: { made: Made; onSwitch: (() => void) | null; onShow: (() => void) | null; onClose: () => void }) {
+/** The import's result: the character, and the key that switches to her, or that shows her where she is the current one;
+ *  `onEngine` while no model answers her: the next step, and the key to the AI engine. */
+export function MadeWindow({ made, onSwitch, onShow, onEngine, onClose }: { made: Made; onSwitch: (() => void) | null; onShow: (() => void) | null; onEngine: (() => void) | null; onClose: () => void }) {
   const { t } = useTranslation(['character', 'common']);
   return (
     <Pop
@@ -588,6 +589,13 @@ export function MadeWindow({ made, onSwitch, onShow, onClose }: { made: Made; on
         <div className={styles.made}>
           <CharacterArt src={made.art} name={made.name} kind="head" w={132} h={132} />
           {onShow && <p>{t('importer.onDesk', { ta: pronounOf(made.gender) })}</p>}
+          {/* The foot fits two keys: this one sits under its line. */}
+          {onEngine && <p>{t('importer.noEngine', { ta: pronounOf(made.gender) })}</p>}
+          {onEngine && (
+            <Btn variant="link" go onClick={onEngine}>
+              {t('importer.openEngine')}
+            </Btn>
+          )}
           {made.lost.map((name, i) => <p key={i} className={styles.note}>{t('importer.lost', { name })}</p>)}
         </div>
         <LeftOut codes={made.leftOut} />

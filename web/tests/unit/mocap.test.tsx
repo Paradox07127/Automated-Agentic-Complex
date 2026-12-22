@@ -280,6 +280,31 @@ describe('视频动捕', () => {
     expect(pushFrame).toHaveBeenCalledTimes(1);
   });
 
+  it('says the follow is getting ready until its first frame comes, and drops that once it fails', async () => {
+    mocapService('url');
+    const { pushFrame } = liveStubs();
+    const first = deferred<Awaited<ReturnType<typeof bridge.mocap.pushFrame>>>();
+    const again = deferred<Awaited<ReturnType<typeof bridge.mocap.pushFrame>>>();
+    pushFrame.mockReturnValueOnce(first.promise).mockReturnValue(again.promise);
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    const ready = await screen.findByRole('status', { name: '正在准备实时跟跳' });
+    expect(ready.textContent).toContain('第一次');
+    expect(ready.textContent).toContain('停止跟跳');
+    const streamId = pushFrame.mock.calls[0]![0].streamId;
+    await act(async () => first.resolve({ ok: true, streamId, preview: '', dt: .04, latencyMs: 42, detected: true, detectedFace: false, hasHands: false, hasFace: false, faceControls: 0, delivered: true, timingMs: { analyze: 34, retarget: 2.2, total: 36.5 } }));
+    await screen.findByRole('status', { name: '实时动捕状态' });
+    expect(screen.queryByRole('status', { name: '正在准备实时跟跳' })).toBeNull();
+
+    await click(screen.getByRole('button', { name: /停止跟跳/ }));
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    await screen.findByRole('status', { name: '正在准备实时跟跳' });
+    await act(async () => again.resolve({ ok: false, streamId: pushFrame.mock.calls.at(-1)![0].streamId, reason: 'timeout' }));
+    await screen.findByRole('alert');
+    expect(screen.queryByRole('status', { name: '正在准备实时跟跳' })).toBeNull();
+  });
+
   it('draws the page again for a followed frame only when the readings it shows have changed', async () => {
     mocapService('url');
     const { pushFrame } = liveStubs();

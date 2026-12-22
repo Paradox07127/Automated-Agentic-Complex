@@ -2,8 +2,9 @@
 // run, then the character it made.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { getBridge } from '../../bridge';
+import { get } from '../../bridge/agentd';
 import type { HeldKind, ImportInspection, InspectRequest, ModelImportResult, PackageInstallResult } from '../../bridge/character';
-import type { CharacterProfile } from '../../domain';
+import type { CharacterProfile, WireRuntimePublic } from '../../domain';
 import { bridgeFailure, CATALOG_SYNC_UNCONFIRMED, catalogSyncWarning, parseFailure } from '../../domain/errorText';
 import { converting, importFlow } from '../../features/character/conversion';
 import { hostText, motionFormatLabel } from '../../features/character/labels';
@@ -22,7 +23,7 @@ type Phase =
   | { at: 'reading' }
   | Confirm
   | { at: 'running'; name: string; rebuild: boolean }
-  | { at: 'made'; made: Made; desk: boolean };
+  | { at: 'made'; made: Made; desk: boolean; engine: boolean };
 
 /** What the import ended with, for one line of the summary; `notes`: what else to say of a file that is in. */
 interface Tally { installed: string[]; done: number; skipped: number; failed: string[]; pending: string[]; notes: string[]; lost: string[] }
@@ -49,6 +50,7 @@ const thrown = (e: unknown) => {
 const lostText = (names: string[]) => names.map((name) => i18next.t('character:packages.sum.lost', { name })).join('');
 /** Brings the current character back onto the desktop when she was hidden. */
 const showHer = (toast: Toast) => void getBridge().avatar.setVisible(true).catch(sceneFailed(i18next.t('character:name.show'), toast));
+const openEngine = () => navigate({ page: 'settings', group: 'kernel' });
 
 /** The first-run guide's window may only check and install packages; every other one inspects any file. */
 async function inspect(request: InspectRequest | { step: 'inspect' }, files?: File[]): Promise<ImportInspection> {
@@ -204,17 +206,27 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
     const { current: her, onSwitch: go } = page.current;
     return live.current && go && made.id !== her?.id ? () => go({ id: made.id, name: made.name, en: '', active: false }) : null;
   };
-  /** Shows her in the window, or in a toast when it was closed; `desk`: the import left her the current one, on the desktop. */
+  /** Opens the AI engine's settings, once the user lets the page's unsaved edits go. */
+  const toEngine = () => (live.current && page.current.leave ? page.current.leave(openEngine) : openEngine());
+  /** Shows her in the window, or in a toast when it was closed; `desk`: the import left her the current one, on the desktop;
+   *  `engine`: no model answers her chat yet. */
   const present = async (made: Made) => {
-    // An unread roster only leaves the line out: the import itself is done.
-    const desk = await getBridge().character.list().then((all) => all.find((c) => c.active)?.id === made.id, () => false);
+    // An unread roster or runtime only leaves the line out: the import itself is done.
+    const [desk, engine] = await Promise.all([
+      getBridge().character.list().then((all) => all.find((c) => c.active)?.id === made.id, () => false),
+      // The first-run guide's own next step is the AI engine.
+      // As the quick input: a route still probing may yet answer.
+      getBridge().surface === 'onboarding' ? false : get<WireRuntimePublic>('/character/runtime').then(({ routes: { chat: r } }) => !r.ready && !!r.error && !r.error.endsWith('_pending'), () => false),
+    ]);
     const to = desk ? null : switchTo(made);
-    if (live.current && shown.current?.at === 'running') return setPhase({ at: 'made', made, desk });
+    if (live.current && shown.current?.at === 'running') return setPhase({ at: 'made', made, desk, engine });
     // The toast may outlast the page and the character it was shown over.
     const press = () => (live.current ? switchTo(made)?.() : navigate({ page: 'character', pane: 'manage' }));
-    const text = desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made);
-    const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : null;
-    toast(text + lostText(made.lost), { severity: made.lost.length > 0 ? 'warning' : 'success', persistent: true, ...(action ? { action } : {}) });
+    const done = (desk ? i18next.t('character:importer.madeOnDesk', { made: madeText(made), ta: pronounOf(made.gender) }) : madeText(made)) + lostText(made.lost);
+    const text = engine ? i18next.t('character:importer.withNext', { made: done, next: i18next.t('character:importer.noEngine', { ta: pronounOf(made.gender) }) }) : done;
+    // A toast holds one key: hers comes first.
+    const action = desk ? { label: i18next.t('character:name.show'), onClick: () => showHer(toast) } : to ? { label: switchText(made), onClick: press } : engine ? { label: i18next.t('character:importer.openEngine'), onClick: toEngine } : null;
+    toast(text, { severity: made.lost.length > 0 ? 'warning' : 'success', persistent: true, ...(action ? { action } : {}) });
   };
 
   const run = async (confirm: Confirm, plan: ImportPlan) => {
@@ -382,9 +394,9 @@ export function usePackageImport(toast: Toast, onChanged: (installed: string[]) 
   else if (phase?.at === 'reading') node = <ReadingWindow onClose={close} />;
   else if (phase?.at === 'running') node = <RunningWindow name={phase.name} rebuild={phase.rebuild} onHide={() => setPhase(null)} />;
   else if (phase?.at === 'made') {
-    const { made, desk } = phase;
+    const { made, desk, engine } = phase;
     const to = desk ? null : switchTo(made);
-    node = <MadeWindow made={made} onClose={() => setPhase(null)} onSwitch={to && (() => (setPhase(null), to()))} onShow={desk ? () => showHer(toast) : null} />;
+    node = <MadeWindow made={made} onClose={() => setPhase(null)} onSwitch={to && (() => (setPhase(null), to()))} onShow={desk ? () => showHer(toast) : null} onEngine={engine ? () => (setPhase(null), toEngine()) : null} />;
   }
   return {
     start,

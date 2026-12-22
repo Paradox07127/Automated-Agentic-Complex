@@ -470,6 +470,11 @@ export function MocapTry(p: MocapTryProps) {
               </Btn>
             )}
           </div>
+          {liveActive && !liveStats && (
+            <div role="status" aria-label={t('mocap.liveReady')}>
+              <DarkRow mark="new" state="busy" title={t('mocap.liveReady')} sub={t('mocap.liveReadySub')} />
+            </div>
+          )}
           {liveStats && (
             <div role="status" aria-label={t('mocap.statsAria')}>
               <DarkRow
