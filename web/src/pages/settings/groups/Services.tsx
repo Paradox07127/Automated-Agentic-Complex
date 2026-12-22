@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
@@ -134,7 +134,10 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
   const dirty = typeof held === 'string';
   const draft: ServiceDraft = dirty ? (JSON.parse(held) as ServiceDraft) : draftOf(record);
   const why = problem(recordOf(draft));
-  const refused = model.rejected[row];
+  // A refusal describes the draft it was given: an edit after it drops it.
+  const [refusal, setRefusal] = useState({ of: model.rejected[row], held });
+  if (refusal.of !== model.rejected[row]) setRefusal({ of: model.rejected[row], held });
+  const refused = refusal.held === held ? refusal.of : undefined;
   // Shown once the draft differs, so an untouched card is not red.
   const bad = (key: string) => (dirty && why?.[0] === key ? why[1] : refused?.field === key ? refused.message : undefined);
   const put = (patch: Partial<ServiceDraft>) => {

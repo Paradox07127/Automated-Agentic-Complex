@@ -101,6 +101,9 @@
       "unreachable": "Can’t connect",
       "timeout": "The request timed out",
       "other": "Test failed"
+    },
+    "testFailNote": {
+      "unreachable": "Nothing answered at this address. Make sure the service is running and the address is right, then test again"
     }
   },
   "about": {
@@ -739,6 +742,17 @@
     "maskDesc": "Keys, email addresses and phone numbers; screenshot pixels aren’t masked"
   },
   "secrets": {
+    "mocapFail": {
+      "no_service": "No motion capture service set up",
+      "ensure_failed": "Couldn’t start the motion capture service",
+      "weights_missing": "The motion capture service has no model weights"
+    },
+    "mocapFailNote": {
+      "no_service": "Nothing was tested. Pick Address, SSH or Local above to connect a service you run, click Apply, then test again",
+      "no_service_app": "Nothing was tested. The built-in motion capture component is not installed yet: install it in the Motion Capture Component row above, then test again. If it can’t be installed, pick Address, SSH or Local to connect a service you run",
+      "ensure_failed": "Nothing was tested. Wait a moment and test again; if it still doesn’t start, check the connection type and its settings above, click Apply, then test again",
+      "weights_missing": "The service answered, but it has no model weights, so it can’t capture motion. Put the weights in place on the computer that runs the service, restart it, then test again"
+    },
     "motionFail": {
       "busy": "The service is busy",
       "no_service": "No motion generation service set up",

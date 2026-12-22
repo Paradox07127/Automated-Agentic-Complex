@@ -7677,6 +7677,7 @@ export interface Resources {
     },
     "services": {
       "problem": {
+        "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
         "scheme": "地址须以 http:// 或 https:// 开头",
         "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
         "loopback": "本地或 SSH 模式须填写回环地址与端口号",
@@ -8743,6 +8744,9 @@ export interface Resources {
         "unreachable": "无法连接",
         "timeout": "请求超时",
         "other": "测试未通过"
+      },
+      "testFailNote": {
+        "unreachable": "这个地址没有响应。请确认服务已启动、地址填写正确，再测试"
       }
     },
     "about": {
@@ -9378,6 +9382,17 @@ export interface Resources {
       "maskDesc": "密钥、邮箱和电话；截图像素不遮蔽"
     },
     "secrets": {
+      "mocapFail": {
+        "no_service": "未配置动捕服务",
+        "ensure_failed": "未能启动动捕服务",
+        "weights_missing": "动捕服务缺少模型权重"
+      },
+      "mocapFailNote": {
+        "no_service": "这次没有测试。请在上方选「地址」「SSH」或「本机命令」接上你自己运行的服务，点「应用」后再测试",
+        "no_service_app": "这次没有测试。内置的动捕组件还没有安装：请在上方「动捕组件」一行安装后再测试；装不了时，改选「地址」「SSH」或「本机命令」接上你自己运行的服务",
+        "ensure_failed": "这次没有测试。请稍等片刻再测试；仍然启动不了的话，请检查上方的连接方式及其设置，点「应用」后再测试",
+        "weights_missing": "服务连上了，但它没有模型权重，做不了动捕。请在运行这个服务的电脑上放好权重并重启服务，再测试"
+      },
       "motionFail": {
         "busy": "服务繁忙",
         "no_service": "未配置动作生成服务",

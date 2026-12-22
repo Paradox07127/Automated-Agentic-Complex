@@ -21,7 +21,7 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import { createQueryClient } from '../../src/data/queryClient';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { DataSections } from '../../src/pages/settings/groups/Data';
-import { MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
+import { MocapTokenRow, MotionTokenRow } from '../../src/pages/settings/groups/ServiceSecrets';
 
 const SpeakGroup = () => (
   <>
@@ -587,6 +587,67 @@ describe('groups follow live state and the agentd-off lock', () => {
       fireEvent.change(screen.getByLabelText('动作生成服务令牌'), { target: { value: ' draft ' } });
       fireEvent.click(testConnection);
       await waitFor(() => expect(req.mock.calls.filter(([, p]) => p === '/motion/test').at(-1)?.[2]).toEqual({ token: 'draft' }));
+    });
+
+    it('MocapTokenRow says in words what failed in its short tag and what to do in a note under the row, never agentd\'s reason code', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const realRequest = bridge.agentd.request.bind(bridge.agentd);
+      let read = false;
+      let reason = 'no_service';
+      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+        if (path === '/mocap/health') return { status: 200, body: { ok: false, configured: false, reason } } as never;
+        const r = await realRequest(method, path, body);
+        if (path === '/mocap/settings') read = true;
+        return r;
+      });
+      window.agenticComplex = bridge;
+      pluginsOn('motion_capture');
+      render(
+        <SettingsHost native={await demoNative(null)}>
+          <MocapTokenRow pending={false} app />
+        </SettingsHost>,
+      );
+      // The settings read clears a test result, so the test runs after it.
+      await waitFor(() => expect(read).toBe(true));
+      await act(async () => {});
+      const row = () => document.querySelector<HTMLElement>('[data-row="svc_mocap_test"]')!;
+      const tag = () => row().querySelector('[data-stub="StatusTag"]')?.textContent ?? '';
+      // The tag is a pill that never wraps: a sentence in it pushes the row's title out.
+      for (const [why, short, next] of [
+        ['no_service', '未配置动捕服务', /内置的动捕组件还没有安装.*「动捕组件」一行安装/],
+        ['weights_missing', '动捕服务缺少模型权重', /没有模型权重.*放好权重并重启服务/],
+        ['unreachable', '无法连接', /请确认服务已启动、地址填写正确/],
+      ] as const) {
+        reason = why;
+        fireEvent.click(screen.getByRole('button', { name: '测试' }));
+        await waitFor(() => expect(tag()).toBe(short));
+        expect(within(row()).getByText(next)).toBeTruthy();
+        expect(row().textContent).not.toContain(why);
+      }
+    });
+
+    it('MocapTokenRow on a service the user runs tells them to connect it when none is set up', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const realRequest = bridge.agentd.request.bind(bridge.agentd);
+      let read = false;
+      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+        if (path === '/mocap/health') return { status: 200, body: { ok: false, configured: false, reason: 'no_service' } } as never;
+        const r = await realRequest(method, path, body);
+        if (path === '/mocap/settings') read = true;
+        return r;
+      });
+      window.agenticComplex = bridge;
+      pluginsOn('motion_capture');
+      render(
+        <SettingsHost native={await demoNative(null)}>
+          <MocapTokenRow pending={false} app={false} />
+        </SettingsHost>,
+      );
+      await waitFor(() => expect(read).toBe(true));
+      await act(async () => {});
+      fireEvent.click(screen.getByRole('button', { name: '测试' }));
+      const row = document.querySelector<HTMLElement>('[data-row="svc_mocap_test"]')!;
+      await waitFor(() => expect(within(row).getByText(/选「地址」「SSH」或「本机命令」.*点「应用」后再测试/)).toBeTruthy());
     });
 
     it('MotionTokenRow saves a typed number with the others, sends none out of range, and 恢复默认 sends an empty set', async () => {

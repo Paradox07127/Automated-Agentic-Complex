@@ -9,7 +9,8 @@ import { labelOf } from '../registry';
 import { Masked } from '../kit';
 import { SetRow } from '../SetRow';
 import { ApiKeyControl, keyNote } from './ApiKey';
-import { testFailure } from './SpeakService';
+import styles from './Services.module.css';
+import { testFailure, testFailureNote } from './SpeakService';
 import { useModelTest } from './useModelTest';
 
 const PARAMETERS = [
@@ -27,6 +28,23 @@ function motionTestFailure(reason: string | undefined): string {
     const known = MOTION_FAIL.find((x) => x === r);
     return known ? i18next.t(`settingsGroups:secrets.motionFail.${known}`) : null;
   });
+}
+
+/** GET /mocap/health `reason` → what the test row says. */
+const MOCAP_FAIL = ['no_service', 'ensure_failed', 'weights_missing'] as const;
+
+function mocapTestFailure(reason: string | undefined): string {
+  return testFailure(reason, (r) => {
+    const known = MOCAP_FAIL.find((x) => x === r);
+    return known ? i18next.t(`settingsGroups:secrets.mocapFail.${known}`) : null;
+  });
+}
+
+/** `app`: the built-in service is chosen, so "no service" means its component is not installed. */
+function mocapTestNote(reason: string | undefined, app: boolean): string | undefined {
+  const known = MOCAP_FAIL.find((x) => x === reason);
+  if (!known) return testFailureNote(reason);
+  return i18next.t(`settingsGroups:secrets.mocapFailNote.${known === 'no_service' && app ? 'no_service_app' : known}`);
 }
 
 /** A service's secrets read while its plug-in `on` runs, and its token saved through `write` with the rest of `src`. */
@@ -112,7 +130,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { model, agentdOff } = useSettings();
   const motionOn = usePlugins().motion_generation;
-  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+  const [test, setTest] = useState<{ ok: boolean; text: string; note?: string | undefined } | null>(null);
   const [testing, setTesting] = useState(false);
   const [savingBackend, setSavingBackend] = useState(false);
   const [savingAmbient, setSavingAmbient] = useState(false);
@@ -183,7 +201,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     const typed = token.trim();
     try {
       const r = await testMotion(typed ? { token: typed } : {});
-      setTest({ ok: r.ok, text: r.ok ? [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') : motionTestFailure(r.reason) });
+      setTest(r.ok ? { ok: true, text: [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') } : { ok: false, text: motionTestFailure(r.reason), note: testFailureNote(r.reason) });
     } catch (e) {
       setTest({ ok: false, text: failure(e).text });
     } finally {
@@ -327,7 +345,9 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
             <Btn loading={testing} disabled={off || !configured || pending} disabledReason={backendReason} onClick={() => void runTest()}>{t('shared.testConnection')}</Btn>
           </>
         }
-      />
+      >
+        {test?.note && <p className={styles.stateNote}>{test.note}</p>}
+      </SetRow>
     </>
   );
 }
@@ -339,7 +359,7 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
   const { ro, agentdOff } = useSettings();
   const mocapOn = usePlugins().motion_capture;
   const { src, token, setToken, savingToken, save } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
-  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+  const [test, setTest] = useState<{ ok: boolean; text: string; note?: string | undefined } | null>(null);
   const [testing, setTesting] = useState(false);
   useEffect(() => setTest(null), [src?.token_set]);
 
@@ -348,7 +368,7 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
     try {
       const r: MocapHealth = await testMocap();
       const detail = r.service_backend ? `${r.service_backend}${r.device ? ` (${r.device})` : ''}` : '';
-      setTest({ ok: r.ok, text: r.ok ? (detail ? t('shared.connectedDetail', { detail }) : t('shared.connected')) : t('shared.notConnected', { error: r.reason ?? t('shared.unknownReason') }) });
+      setTest(r.ok ? { ok: true, text: detail ? t('shared.connectedDetail', { detail }) : t('shared.connected') } : { ok: false, text: mocapTestFailure(r.reason), note: mocapTestNote(r.reason, app) });
     } catch (e) {
       setTest({ ok: false, text: t('shared.notConnected', { error: failure(e).text }) });
     }
@@ -385,7 +405,9 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
             </Btn>
           </>
         }
-      />
+      >
+        {test?.note && <p className={styles.stateNote}>{test.note}</p>}
+      </SetRow>
     </>
   );
 }

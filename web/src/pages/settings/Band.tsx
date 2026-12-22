@@ -83,10 +83,12 @@ function Go({ to, title, tone = 'attention', children }: { to: string; title?: s
 /** What a plug-in sends out (plugins.json `outbound`), less what its finer switches hold back now. */
 export function sendsOf(plugin: PluginId, value: (id: string) => unknown): string[] {
   const p = PLUGINS.find((x) => x.id === plugin)!;
+  // Window text is Screen Awareness's switch: Read My Screen sends the window it reads whatever that switch says.
+  const narrowed = (k: string) => NARROWED.has(k) && (k !== 'wintext' || (p.web.settings as readonly string[]).includes('perm.wintext'));
   return (p.outbound as readonly string[])
-    .filter((k) => !NARROWED.has(k) || value(k) !== false)
+    .filter((k) => !narrowed(k) || value(k) !== false)
     // Window text at 仅应用状态 sends no text.
-    .filter((k) => k !== 'wintext' || value('grain') !== 'status')
+    .filter((k) => !narrowed(k) || k !== 'wintext' || value('grain') !== 'status')
     .map((k) => OUTBOUND_LABEL[k]?.() ?? i18next.t(`settings:feature.outbound.${k as 'collaboration' | 'kernel' | 'tts' | 'motion' | 'mocap'}`));
 }
 

@@ -372,6 +372,16 @@ const DRAFT_LABEL: Readonly<Record<string, string>> = {
   get agent_sessions() {
     return i18next.t('plugins:coding_sessions');
   },
+  // The voice card's services other than svc_tts, as servicesDraft's SERVICE_NAME names them.
+  get svc_tts_api() {
+    return i18next.t('settingsItems:options.voice_provider.gsv_api');
+  },
+  get svc_tts_openai() {
+    return i18next.t('settingsItems:options.voice_provider.openai_speech');
+  },
+  get svc_tts_breeze() {
+    return i18next.t('settingsItems:options.voice_provider.breeze_api');
+  },
 };
 
 export function labelOf(id: string): string {

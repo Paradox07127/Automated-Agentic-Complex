@@ -298,6 +298,7 @@
   },
   "services": {
     "problem": {
+      "urlEmpty": "请填写服务地址（必填），例如 http://127.0.0.1:8000",
       "scheme": "地址须以 http:// 或 https:// 开头",
       "parts": "地址不得包含用户名、密码、查询参数或片段标识符",
       "loopback": "本地或 SSH 模式须填写回环地址与端口号",

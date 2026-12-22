@@ -7,6 +7,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { ViewSeg } from '../../src/pages/features/ViewSeg';
+import { sendsOf } from '../../src/pages/settings/Band';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pluginKey } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
@@ -102,5 +103,13 @@ describe('a plug-in\'s details', () => {
       fireEvent.click(within(row).getByRole('button', { name: /在「功能」里设置/ }));
       expect(window.location.hash).toMatch(/^#\/features\?.*item=plugins\.screen_awareness/);
     }
+  });
+});
+
+describe('what a feature sends out', () => {
+  it('counts the front window Read My Screen hands the model, whatever Screen Awareness\'s own window-text switch says', () => {
+    const off = (k: string) => (['wintext', 'shot', 'web', 'typing', 'bgshot'].includes(k) ? false : k === 'grain' ? 'status' : undefined);
+    expect(sendsOf('screen_reading', off)).toEqual([i18n.t('settings:outbound.wintext')]);
+    expect(sendsOf('screen_awareness', off)).toEqual([]);
   });
 });

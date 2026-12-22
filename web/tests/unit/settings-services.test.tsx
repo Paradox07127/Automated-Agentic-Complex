@@ -16,6 +16,8 @@ import type { Go } from '../../src/shell/nav';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
+import { labelOf } from '../../src/pages/settings/registry';
+import { SERVICE_NAME, serviceRow } from '../../src/pages/settings/servicesDraft';
 import type { ServiceId, ServiceRecord } from '../../../protocol/ui-bridge/shell.mts';
 
 // findBy*/waitFor give up after 1 s by default, which a loaded gate machine can exceed between a click and its render.
@@ -166,6 +168,18 @@ describe('settings › 服务 cards', () => {
     expect(save).not.toHaveBeenCalled();
     expect(toast()).toBe(`未能保存${SYNC}：本地或 SSH 模式须填写回环地址与端口号`);
     expect(head(VOICE).textContent).toContain('未应用');
+  });
+
+  it('say an emptied address must be filled in, not that it has the wrong start', async () => {
+    draw(MIXED, MIXED_RT);
+    type('动作生成服务 地址', '');
+    const said = within(card('动作生成服务')).getByRole('group', { name: '地址' }).textContent;
+    expect(said).toContain('请填写服务地址');
+    expect(said).not.toContain('须以 http');
+  });
+
+  it('name a voice interface\'s service in words wherever a draft of it is listed', () => {
+    for (const id of ['tts_api', 'tts_openai', 'tts_breeze'] as const) expect(labelOf(serviceRow(id))).toBe(SERVICE_NAME[id]);
   });
 
   it('refuse an address with user information, a query or a fragment, as the shell and agentd do', async () => {
@@ -381,6 +395,10 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(screen.getByRole('textbox', { name: `${LLM} 地址` }).getAttribute('aria-invalid')).toBe('true');
     expect(within(card(LLM)).getByRole('group', { name: '地址' }).textContent).toContain(message);
     expect(head(LLM).textContent).toContain('未应用');
+    // Once the field is changed, the refusal no longer describes it.
+    type(`${LLM} 地址`, 'https://llm.example:8000/v1');
+    expect(screen.getByRole('textbox', { name: `${LLM} 地址` }).getAttribute('aria-invalid')).not.toBe('true');
+    expect(within(card(LLM)).getByRole('group', { name: '地址' }).textContent).not.toContain(message);
   });
 
   it('ttsTokenCleared: names the voice card, where the token is saved again', async () => {

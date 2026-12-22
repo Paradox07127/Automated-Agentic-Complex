@@ -1,6 +1,6 @@
 // Settings wiring: what each row sends (bridge op or agentd method, path, body) and how backend shapes show.
 import { useMemo } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -450,6 +450,25 @@ describe('外部语音服务', () => {
     expect(screen.getByTestId('toast').textContent).not.toContain('secret');
     await click(screen.getByRole('button', { name: '测试' }));
     expect(sent('POST', '/voice/test')).toEqual({});
+  });
+
+  it('says under the test row why an unreachable address failed and what to do, beside the short tag', async () => {
+    request.mockImplementation((method, p, body) =>
+      method === 'POST' && p === '/voice/test'
+        ? Promise.resolve({ status: 200, body: { ok: false, first_audio_ms: null, total_ms: null, reason: 'unreachable' } })
+        : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+    render(<Harness d={d}><TtsSecretRows pending={false} waiting={false} service="tts" /></Harness>);
+    await click(screen.getByRole('button', { name: '测试' }));
+    const row = document.querySelector('[data-row="ttsTest"]') as HTMLElement;
+    await waitFor(() => expect(row.textContent).toContain('无法连接'));
+    expect(row.textContent).toContain('这个地址没有响应。请确认服务已启动、地址填写正确，再测试');
+  });
+
+  it('adds no empty block under the test row while a restart is waited for', () => {
+    render(<Harness d={d}><TtsSecretRows pending={false} waiting service="tts" /></Harness>);
+    const row = document.querySelector('[data-row="ttsTest"]') as HTMLElement;
+    expect(row.textContent).toContain('重启后台服务后生效');
+    expect(row.querySelector('[class*="extra"]')).toBeNull();
   });
 });
 

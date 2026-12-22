@@ -7,6 +7,7 @@ import { failure } from '../api';
 import { useSettings } from '../ctx';
 import { SERVICE_NAME } from '../servicesDraft';
 import { SetRow } from '../SetRow';
+import styles from './Services.module.css';
 
 /** A service test's `reason` → what its test row says; `own` names the reasons only that service gives, null for the rest. */
 export function testFailure(reason: string | null | undefined, own: (reason: string) => string | null): string {
@@ -17,6 +18,11 @@ export function testFailure(reason: string | null | undefined, own: (reason: str
   if (status) return i18next.t('settingsGroups:shared.testFail.httpStatus', { status });
   if (reason === 'unreachable' || reason === 'timeout') return i18next.t(`settingsGroups:shared.testFail.${reason}`);
   return i18next.t('settingsGroups:shared.testFail.other');
+}
+
+/** Why a test failed and what to do, for the note under its row when the tag alone does not say; the tag never wraps. */
+export function testFailureNote(reason: string | null | undefined): string | undefined {
+  return reason === 'unreachable' ? i18next.t('settingsGroups:shared.testFailNote.unreachable') : undefined;
 }
 
 const VOICE_FAIL = ['invalid_url', 'bad_stream', 'no_voice'] as const;
@@ -34,7 +40,7 @@ export function voiceTestFailure(reason: string | null): string {
 function VoiceTestRow({ token, pending, waiting }: { token: string; pending: boolean; waiting: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, diag } = useSettings();
-  const [test, setTest] = useState<{ ok: boolean; text: string } | null>(null);
+  const [test, setTest] = useState<{ ok: boolean; text: string; note?: string | undefined } | null>(null);
   const [testing, setTesting] = useState(false);
   useEffect(() => setTest(null), [diag.voiceSource?.provider, diag.voiceTokenSet]);
   const runTest = async () => {
@@ -42,7 +48,7 @@ function VoiceTestRow({ token, pending, waiting }: { token: string; pending: boo
     const typed = token.trim();
     try {
       const r = await testVoice(typed ? { token: typed } : {});
-      setTest({ ok: r.ok, text: r.ok ? t('voiceTest.passed', { ms: String(r.first_audio_ms) }) : voiceTestFailure(r.reason) });
+      setTest(r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason) });
     } catch (e) {
       setTest({ ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? t('voiceTest.ttsOff') : failure(e).text });
     }
@@ -66,7 +72,9 @@ function VoiceTestRow({ token, pending, waiting }: { token: string; pending: boo
           )}
         </>
       }
-    />
+    >
+      {!waiting && test?.note ? <p className={styles.stateNote}>{test.note}</p> : null}
+    </SetRow>
   );
 }
 
