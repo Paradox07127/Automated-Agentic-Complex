@@ -407,7 +407,7 @@ class CaptureManager:
                 if self.blacklist.hides(named):
                     return 409, {"error": "blocked", "reason": "blacklisted", "status": "declined"}
             denied, request_id = self._image_request(window["window_id"], "look" if window_id is None else "look_window",
-                                                     look=True)
+                                                     look=True, named=named)
             if denied:
                 return 409, {"error": denied, "status": "unavailable"}
             return 202, {"request_id": request_id, "status": "pending"}
@@ -690,6 +690,8 @@ class CaptureManager:
         """DELETE /attention: a policy change; requests in flight are cancelled, views and texts dropped."""
         with self._lock:
             self._bump()
+            for record in self.observations.values():
+                record.pop("_meta", None)
             self.latest.clear()
 
     def forget_since(self, cutoff):
@@ -706,11 +708,12 @@ class CaptureManager:
             return self._drop([r for r, record in self.observations.items() if record["requested_at"] >= cutoff])
 
     def forget_hidden(self, hides, field=None, delete_existing=True):
-        """POST /blacklist: the requests of windows whose metadata hides(meta) matches are
+        """POST /blacklist: the requests of windows whose metadata, the window's or a request's, hides(meta) matches are
         dropped; the reloaded blacklist drops every view and window text. Returns the number of requests dropped."""
         with self._lock:
             self._sync_policy()
-            hidden = {w for w, state in self.windows.items() if hides(state["meta"])}
+            hidden = {w for w, state in self.windows.items() if hides(state["meta"])} \
+                | {r["window_id"] for r in self.observations.values() if hides(r.get("_meta") or {})}
             self.judge.forget_hidden(hides, field)
             if not delete_existing:
                 return 0
@@ -798,7 +801,6 @@ class CaptureManager:
             self._settle(request_id, "cancelled", "policy_changed")
             if record["text"] is not None:
                 record["text"], record["reason"] = None, "policy_changed"
-            record.pop("_meta", None)
             record.pop("_period", None)
             record.pop("_ax_hash", None)
         for state in self.windows.values():
@@ -815,7 +817,7 @@ class CaptureManager:
             return None
         return "blacklisted" if self.blacklist.hides(state["meta"]) else state["block"]
 
-    def _image_request(self, window_id, reason, look=False):
+    def _image_request(self, window_id, reason, look=False, named=None):
         if not self._allowed(_image_consent(reason)):
             return "vision_off", None
         for failed in tuple(self._failed_releases):
@@ -824,7 +826,7 @@ class CaptureManager:
         if denied:
             self._log("deny", window_id, denied)
             return denied, None
-        request_id = self._request(window_id, "image", reason, look=look)
+        request_id = self._request(window_id, "image", reason, look=look, named=named)
         self._log("request", window_id, reason, request_id)
         return None, request_id
 
@@ -832,12 +834,13 @@ class CaptureManager:
         self.budget.release(request_id)
         self._failed_releases.discard(request_id)
 
-    def _request(self, window_id, mode, reason, *, look=False):
+    def _request(self, window_id, mode, reason, *, look=False, named=None):
         request_id, now = secrets.token_hex(6), self.clock()
         meta = self.windows.get(window_id, {}).get("meta", {})
         focus = self.focus()
         if not meta and focus is not None and focus.get("window_id") == window_id:
             meta = focus
+        meta = meta or named or {}
         record = {
             "request_id": request_id, "mode": mode, "purpose": "current", "window_id": window_id,
             "app": meta.get("app"), "requested_at": now, "observed_at": None, "expires_at": now + (OCR_TTL if mode == "ocr" else IMAGE_TTL),

@@ -1,4 +1,5 @@
 """Run main in an isolated process and inspect its workers at the ready boundary."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -35,7 +36,7 @@ def probe():
     from test_plugin_routes import request
 
     state = Path(sys.argv[sys.argv.index("--state-dir") + 1])
-    state.mkdir()
+    state.mkdir(exist_ok=True)
     # Recovery starts the job workers only when there is queued work.
     with closing(open_store(paths.agentd_db(state))) as db:
         JobStore(Memory(db)).submit("fixture", {})
@@ -90,6 +91,17 @@ def probe():
             # The daemon's own ticker starts the due daily brief under this lock at any moment after startup.
             with briefs.worker_lock:
                 snapshot["brief"] = briefs._run_once("daily", None)["state"]
+        if kept := os.environ.get("TEST_KEPT"):
+            from support import add_episode
+            observations, consents = agent.observations, ("background_screenshots", "screenshots", "window_text")
+            if kept == "store":
+                png = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR" + (16).to_bytes(4, "big") * 2 + b"pixels"
+                assert observations.ingest_image(7, "request", png, {"app": "Canvas"}, consent="background_screenshots")
+                for consent in consents:
+                    add_episode(server.episodes, time.time() - 60, time.time(), consent, projects=[{"subject": consent}],
+                                requires=[consent])
+            snapshot["frames"] = None if observations is None else len(observations.latest())
+            snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
         print("snapshot " + json.dumps(snapshot), flush=True)
         observed.set()
 
@@ -107,10 +119,10 @@ def probe():
 
 
 class PluginStartupTest(unittest.TestCase):
-    def run_main(self, *flags, **env):
-        with tempfile.TemporaryDirectory() as directory:
+    def run_main(self, *flags, directory=None, settings=None, **env):
+        with tempfile.TemporaryDirectory() if directory is None else contextlib.nullcontext(directory) as directory:
             config = Path(directory) / "config.json"
-            config.write_text(json.dumps({"mute": True}), encoding="utf-8")
+            config.write_text(json.dumps({"mute": True, **(settings or {})}), encoding="utf-8")
             return subprocess.run([sys.executable, "-I", str(Path(__file__).resolve()),
                                    "--port", "48810", "--state-dir", str(Path(directory) / "state"),
                                    "--no-exit-with-parent", "--privacy-config", str(config), *flags],
@@ -174,6 +186,25 @@ class PluginStartupTest(unittest.TestCase):
         on = self.snapshot(*services, "--plugin-on", "motion_generation", "--plugin-on", "motion_capture", TEST_MOTION="1")
         self.assertEqual(on["motion"], {"service_url": "http://127.0.0.1:9", "prewarmed": ["game"],
                                         "mocap": "http://127.0.0.1:10"})
+
+    def test_a_restart_keeps_what_the_screenshot_switches_still_allow_and_takes_what_they_no_longer_do(self):
+        background, attached, text = "background_screenshots", "screenshots", "window_text"
+        awareness, reading = ("--plugin-on", "screen_awareness"), ("--plugin-off", "screen_awareness", "--plugin-on", "screen_reading")
+        both = {"share_window_text": True, "share_screenshots": True, "share_background_screenshots": True}
+        for name, flags, stored, settings, frames, episodes in (
+                ("unchanged", awareness, both, both, 1, [background, attached, text]),
+                ("background alone, unchanged", awareness, {**both, "share_screenshots": False},
+                 {**both, "share_screenshots": False}, 1, [background, text]),
+                ("background off", awareness, both, {**both, "share_background_screenshots": False}, 0, [attached, text]),
+                ("all off", awareness, both, {}, 0, []),
+                ("screen reading alone", reading, both, both, None, [attached, text])):
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                catalog = str(AGENTD / "tests/fixtures/characters/current.json")
+                run = lambda kept, flags, settings: self.snapshot(  # noqa: E731
+                    *flags, directory=directory, settings=settings, TEST_KEPT=kept, AGENTD_DEV_CATALOG=catalog)
+                self.assertEqual(run("store", awareness, stored)["frames"], 1)
+                state = run("read", flags, settings)
+                self.assertEqual((state["frames"], state["episodes"]), (frames, episodes))
 
     def claude_settings(self, text):
         directory = tempfile.TemporaryDirectory()

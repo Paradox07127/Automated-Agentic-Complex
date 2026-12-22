@@ -80,7 +80,11 @@ function withLock(path: string, fn: () => void): void {
   try {
     fn();
   } finally {
-    rmSync(lock, { force: true });
+    try {
+      rmSync(lock, { force: true });
+    } catch {
+      // fn's result stands: the next writer removes the lock once it is stale.
+    }
   }
 }
 

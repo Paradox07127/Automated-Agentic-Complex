@@ -293,7 +293,7 @@ def startup_privacy(server):
     # window_text may have been turned off, or the level narrowed past "focused", while agentd was stopped.
     if not permissions["window_text"] and server.timeline is not None:
         server.timeline.clear_trees()
-    off = {k for k in ("page_text", "typed_text", "agent_sessions") if not permissions[k]}
+    off = {kind for kind, on in permissions.items() if not on}
     if off and server.worklog is not None:
         server.worklog.delete_permissions(off)
     if server.episodes is None:
@@ -696,13 +696,17 @@ def main(secret_store=None):
         "ts": server.clock(), "level": "P2", "kind": "usage_near_cap", "headline": headline, "project": None,
         "session_id": None, "detail": None, "origin": None})
     from character_agent.integration import CharacterAgentController
-    from character_agent.services.semantic import SemanticJudge
+    from character_agent.services.semantic import SemanticJudge, SemanticVision
     server.share_typed_text = awareness and args.share_typed_text
     server.share_agent_sessions = plugins.on("coding_sessions") and args.share_agent_sessions
     server.share_background_screenshots = awareness and args.share_background_screenshots
     if awareness or plugins.on("screen_reading"):
-        server.capture = build_capture(server.feed, attention, state_dir, args.share_window_text,
-                                       budget_db=store_db, budget_lock=store_lock)
+        capture = build_capture(server.feed, attention, state_dir, args.share_window_text,
+                                budget_db=store_db, budget_lock=store_lock)
+        if args.share_screenshots or server.share_background_screenshots:
+            # The screenshot grants must hold before startup_privacy and the controller read them; its service comes after.
+            capture.vision = SemanticVision(None)
+        server.capture = capture
     elif plugins.on("computer_use") and not plugins.on("screen_live"):
         # A fresh profile needs the shell's privacy rules even when it has no observation stores.
         Blacklist(paths.blacklist(state_dir), errors)
@@ -730,9 +734,8 @@ def main(secret_store=None):
         from observation.facing_decisions import FacingDecisions
         server.facing_decisions = FacingDecisions()
     step("character_agent.facing_decisions")
-    if (args.share_screenshots or server.share_background_screenshots) and server.capture is not None:
-        from character_agent.services.semantic import SemanticVision
-        server.capture.vision=SemanticVision(server.character_agent.semantic)
+    if server.capture is not None and server.capture.vision is not None:
+        server.capture.vision.service = server.character_agent.semantic
     step(server.startup_stage)
     server.startup_stage = "observation"
     if awareness:

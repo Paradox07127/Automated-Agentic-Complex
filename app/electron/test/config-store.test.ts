@@ -2,7 +2,7 @@
 // invalidation, deletion eviction, mutation isolation, corrupt/non-object JSON refusal, and the config.json.lock it shares
 // with agentd.
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -123,6 +123,29 @@ test('ConfigStore.update waits for a held config.json.lock, removes a stale one,
     new ConfigStore().update(path, () => ({ mute: false }));
     assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { mute: false });
     assert.equal(existsSync(lock), false);
+  });
+});
+
+test('a config.json.lock that cannot be deleted fails no committed update and hides no error of the change', () => {
+  withTemp((dir) => {
+    const path = join(dir, 'config.json');
+    const lock = `${path}.lock`;
+    // rmSync without recursive refuses a directory, as Windows refuses a file another process has open.
+    const undeletable = (): void => {
+      rmSync(lock);
+      mkdirSync(lock);
+    };
+    new ConfigStore().update(path, () => {
+      undeletable();
+      return { mute: true };
+    });
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), { mute: true });
+
+    rmSync(lock, { recursive: true });
+    assert.throws(() => new ConfigStore().update(path, () => {
+      undeletable();
+      throw new Error('refused change');
+    }), /refused change/);
   });
 });
 
