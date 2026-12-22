@@ -3,6 +3,7 @@ import contextvars
 from datetime import datetime, timedelta
 import gzip
 import json
+import logging
 import os
 from pathlib import Path
 import secrets
@@ -15,6 +16,7 @@ from infra.localtime import local, wall
 from infra.store import path_of
 from traces.trace_format import ENDS, HEAD_MAX, KINDS, TEXT_MAX, VERSION, validate_event
 
+LOG = logging.getLogger(__name__)
 # The trace_id of the turn the current thread works for; agentd's stderr lines end with it (see daemon.main).
 TURN_TRACE = contextvars.ContextVar("turn_trace", default=None)
 BATCH_MAX = 200
@@ -274,10 +276,9 @@ class TraceStore:
                     _drop_archive(self.db)
                 else:
                     self._archive(due)
-        except BaseException:
-            with self.lock:
-                self.purged_at = None  # the next write finds the work due again
-            raise
+        except (OSError, EOFError) as e:
+            # the rows stay in trace_events; purged_at is left as set, so the pass runs again PURGE_EVERY later
+            LOG.warning("trace archive pass failed, retried within %ss: %s", PURGE_EVERY, e)
 
     def _archive(self, before):
         """Adds the rows stored before `before` to the cold archive, then deletes them from trace_events.

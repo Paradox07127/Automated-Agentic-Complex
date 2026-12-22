@@ -191,14 +191,31 @@ class TraceStoreTest(unittest.TestCase):
         self.input()
         self.assertEqual((sorted(r["trace_id"] for r in self.archived()), self.rows()), (sorted(old), 2))
 
-    def test_a_failed_archive_pass_runs_again_at_the_next_write(self):
+    def test_a_failed_archive_pass_keeps_its_rows_and_runs_again_an_hour_later(self):
         old = self.input()
+        blocked = Path(self.tmp.name) / "trace-archive" / "2026-10-19.jsonl.gz"
+        blocked.mkdir(parents=True)  # the day's archive file cannot be read or replaced
         self.now += 31 * DAY
-        with mock.patch("traces.trace_store.os.fsync", side_effect=OSError("disk full")):
-            with self.assertRaises(OSError):
-                self.input()
+        with self.assertLogs("traces.trace_store", "WARNING") as logged:
+            self.assertIsNotNone(self.trace.emit("input.received", new_trace_id(), turn_id="t2"))
+            self.now += 60
+            self.assertEqual(self.trace.ingest([sample()[9]])["accepted"], 1)
+        self.assertEqual((len(logged.output), self.rows()), (1, 3))
+        blocked.rmdir()
+        self.now += 3600
         self.input()
-        self.assertEqual(([r["trace_id"] for r in self.archived()], self.rows()), ([old], 2))
+        self.input()
+        self.assertEqual(([r["trace_id"] for r in self.archived()], self.rows()), ([old], 4))
+
+    def test_a_failed_archive_drop_leaves_the_write_stored(self):
+        self.input()
+        self.trace.retention = lambda: 7 * DAY
+        folder = Path(self.tmp.name) / "trace-archive"
+        folder.write_text("", encoding="utf-8")  # a file where the archive folder goes cannot be removed as one
+        self.now += 3601
+        with self.assertLogs("traces.trace_store", "WARNING") as logged:
+            self.assertEqual(self.trace.ingest([sample()[9]])["accepted"], 1)
+        self.assertEqual((len(logged.output), self.rows(), self.trace.purged_at), (1, 2, self.now))
 
     def test_an_archive_pass_deletes_one_chunk_per_hold_of_the_store_lock(self):
         for _ in range(5):
