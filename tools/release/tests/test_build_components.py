@@ -194,6 +194,24 @@ class BuildComponentsTests(unittest.TestCase):
         build_components.gsv_server_macos()
         self.assertEqual((self.gsv / 'builds').read_text(encoding='utf-8'), 'built\n' * 2)
 
+    def test_a_patch_changed_while_waiting_for_the_lock_or_during_the_build_is_not_cached_under_the_old_key(self):
+        patch_file = self.gsv / 'patches/0001-fix.patch'; patch_file.parent.mkdir()
+        patch_file.write_text('one', encoding='utf-8')
+        locked = build_components.lock_file
+        # Another build holds the lock while the patch changes.
+        def lock_after_a_change(lock):
+            patch_file.write_text('two', encoding='utf-8'); locked(lock)
+        with patch.object(build_components, 'lock_file', lock_after_a_change):
+            server = build_components.gsv_server_macos()
+        self.assertEqual(set(build_components.GSV_CACHE.glob('macos-arm64-*')), {server.parent})
+        self.assertEqual(build_components.gsv_server_macos(), server)
+        self.assertEqual((self.gsv / 'builds').read_text(encoding='utf-8'), 'built\n')
+        script = self.gsv / 'build_mac.sh'
+        script.write_text(FAKE_GSV_BUILD.replace('set -e\n', f'set -e\nprintf three > "{patch_file}"\n'), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'voice_gsv_inputs_changed'):
+            build_components.gsv_server_macos()
+        self.assertEqual(set(build_components.GSV_CACHE.glob('macos-arm64-*')), {server.parent})
+
     def test_two_builds_at_once_build_the_engine_once(self):
         script = self.gsv / 'build_mac.sh'
         script.write_text(FAKE_GSV_BUILD.replace('set -e\n', 'set -e\nsleep 0.3\n'), encoding='utf-8')

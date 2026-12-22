@@ -41,6 +41,7 @@ class PublishGithubTests(unittest.TestCase):
     def test_publish_makes_the_draft_public_last_with_its_title_notes_and_the_channel_s_prerelease_flag(self):
         with tempfile.TemporaryDirectory() as tmp:
             win = self.releases(tmp, 'win-x64-stable'); notes = Path(tmp) / 'notes.md'; notes.write_text('notes', encoding='utf-8')
+            (Path(tmp) / 'Agentic Complex.dmg').write_bytes(b'dmg')
             run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
                 publish_github.publish(VERSION, [win], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
@@ -61,6 +62,7 @@ class PublishGithubTests(unittest.TestCase):
             mac = self.releases(tmp, 'osx-arm64-stable'); entry = Path(tmp) / 'service.mocap-macos-arm64.json'
             entry.write_text(json.dumps({'id': 'service.mocap', 'version': '1.0', 'platform': 'macos-arm64', 'kind': 'engine', 'title': 't', 'description': 'd',
                                          'publisher': 'p', 'bytes': 1, 'installed_bytes': 2, 'sha256': '0' * 64, 'requires': {}}), encoding='utf-8')
+            (Path(tmp) / 'service.mocap-1.0-macos-arm64.tar.gz').write_bytes(b'x')
             uploads, listed = [], []
 
             def run(command, **kwargs):
@@ -81,6 +83,7 @@ class PublishGithubTests(unittest.TestCase):
                                          'publisher': 'p', 'bytes': 1, 'installed_bytes': 2, 'sha256': '0' * 64, 'requires': {}}), encoding='utf-8')
             notes = Path(tmp) / 'notes.md'; notes.write_text('notes', encoding='utf-8')
             component_assets = ['service.mocap-1.0-macos-arm64.tar.gz', 'components-index.json']
+            for name in ('service.mocap-1.0-macos-arm64.tar.gz', 'Agentic Complex.dmg'): (Path(tmp) / name).write_bytes(b'x')
 
             def uploads(releases, **kwargs):
                 names = []
@@ -141,6 +144,26 @@ class PublishGithubTests(unittest.TestCase):
             with mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), self.assertRaisesRegex(ValueError, 'not one releases'):
                 publish_github.publish(VERSION, [win, empty], vpk=Path('/tools/vpk'), run=run)
             run.assert_not_called()
+
+    def test_a_missing_component_archive_or_dmg_uploads_nothing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mac = self.releases(tmp, 'osx-arm64-stable'); entry = Path(tmp) / 'service.mocap-macos-arm64.json'
+            entry.write_text(json.dumps({'id': 'service.mocap', 'version': '1.0', 'platform': 'macos-arm64', 'kind': 'engine', 'title': 't', 'description': 'd',
+                                         'publisher': 'p', 'bytes': 1, 'installed_bytes': 2, 'sha256': '0' * 64, 'requires': {}}), encoding='utf-8')
+            archive = Path(tmp) / 'service.mocap-1.0-macos-arm64.tar.gz'; dmg = Path(tmp) / 'Agentic Complex.dmg'
+            for present, missing in (((dmg,), archive), ((archive,), dmg)):
+                for path in (archive, dmg): path.unlink(missing_ok=True)
+                for path in present: path.write_bytes(b'x')
+                run = mock.Mock()
+                with self.subTest(missing=missing.name), mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}), \
+                        self.assertRaisesRegex(FileNotFoundError, missing.name):
+                    publish_github.publish(VERSION, [mac], vpk=Path('/tools/vpk'), run=run, dmg=dmg, components=[entry])
+                run.assert_not_called()
+            dmg.write_bytes(b'x'); run = mock.Mock()
+            with mock.patch.dict('os.environ', {'VPK_TOKEN': 't'}):
+                publish_github.publish(VERSION, [mac], vpk=Path('/tools/vpk'), run=run, dmg=dmg, components=[entry])
+            self.assertEqual([Path(c.args[0][4]).name for c in run.call_args_list if c.args[0][:3] == ['gh', 'release', 'upload']][-3:],
+                             [archive.name, 'components-index.json', dmg.name])
 
     def test_stable_and_beta_releases_in_one_publish_upload_nothing(self):
         # One release is regular or a prerelease, and stable updaters never see a stable feed in a prerelease.

@@ -269,17 +269,21 @@ def cached_build(source, cache, engine, script, command, platform, files):
     """The directory holding files as source/<script> (run by command, its output directory last) builds them, kept in
     cache under the sha256 of source/lock.json, of the script and of source/patches/*.patch: it runs again only when one
     of them changes."""
-    inputs = [source / 'lock.json', source / script, *sorted((source / 'patches').glob('*.patch'))]
-    key = hashlib.sha256(b''.join(hashlib.sha256(path.read_bytes()).digest() for path in inputs)).hexdigest()
-    built = cache / (platform + '-' + key[:16])
+    def key():
+        inputs = [source / 'lock.json', source / script, *sorted((source / 'patches').glob('*.patch'))]
+        return hashlib.sha256(b''.join(hashlib.sha256(path.read_bytes()).digest() for path in inputs)).hexdigest()
     cache.mkdir(parents=True, exist_ok=True)
     # The scripts share one work directory, which each run empties first.
     with open(cache / '.build.lock', 'ab') as lock, tempfile.TemporaryDirectory(prefix='.build-', dir=cache) as temporary:
         lock_file(lock)
+        before = key()
+        built = cache / (platform + '-' + before[:16])
         if all((built / name).is_file() for name in files): return built
         done = subprocess.run([*command, str(source / script), temporary])
         if done.returncode:
             raise ValueError(f'voice_{engine}_build_failed: {source / script} exited {done.returncode}; its output is above')
+        if key() != before:
+            raise ValueError(f'voice_{engine}_inputs_changed: {source} changed during the build; build again')
         built.mkdir(exist_ok=True)
         for name in files: os.replace(Path(temporary) / name, built / name)
     return built

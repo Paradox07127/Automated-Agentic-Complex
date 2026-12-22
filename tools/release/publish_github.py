@@ -90,6 +90,9 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     names = [channel(path) for path in releases]
     # A beta channel makes the whole release a prerelease, which stable updaters do not see.
     if len({name.endswith('-beta') for name in names}) > 1: raise ValueError('stable and beta releases in one publish: ' + ', '.join(names))
+    archives = [Path(entry).parent / component_index.archive_name(json.loads(Path(entry).read_bytes())) for entry in components]
+    for asset in (*archives, *([dmg] if dmg is not None else [])):
+        if not Path(asset).is_file(): raise FileNotFoundError(f'{asset} is missing; nothing was uploaded')
     with tempfile.TemporaryDirectory() as out:
         component_index.index(components, f'{repo}/releases/download/v{version}/', out)
         for command in commands: run(command, env=os.environ | env, check=True)
@@ -100,7 +103,6 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
                 beta.write_bytes((Path(path) / f'releases.{name}.json').read_bytes())
                 commands.append(asset_command(repo, version, beta))
                 run(commands[-1], env=gh, check=True)
-        archives = [Path(entry).parent / component_index.archive_name(json.loads(Path(entry).read_bytes())) for entry in components]
         for asset in (*archives, *([Path(out) / component_index.INDEX] if components else [])):
             commands.append(asset_command(repo, version, asset))
             run(commands[-1], env=gh, check=True)

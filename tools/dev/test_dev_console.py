@@ -195,6 +195,15 @@ class WindowsTest(Paths):
         with self.assertRaises(dc.Refused):
             dc.check_isolated(ok[0], 'C:\\Users\\u\\AppData\\Local\\Agentic Complex\\agentd', [], home, 'win32', {})
 
+    def test_a_link_into_the_installed_apps_dir_is_inside_it(self):
+        # A symlink stands in for a Windows junction here; os.path.realpath resolves both.
+        with tempfile.TemporaryDirectory() as tmp:
+            installed, other = Path(tmp) / 'Agentic Complex', Path(tmp) / 'dev'
+            (installed / 'agentd').mkdir(parents=True); other.mkdir()
+            link = Path(tmp) / 'Agentic Complex Dev'; link.symlink_to(installed, target_is_directory=True)
+            self.assertTrue(dc.inside(link / 'agentd', installed, 'win32'))
+            self.assertFalse(dc.inside(other, installed, 'win32'))
+
 
 class CheckTest(Paths):
     """--check: starts web and the shell, waits for each step in turn, prints one line and stops everything."""

@@ -123,7 +123,8 @@ def installed_dirs(home, platform=sys.platform, env=None):
 
 def inside(path, directory, platform=sys.platform):
     if platform == 'win32':
-        path, directory = (ntpath.normcase(ntpath.abspath(str(p))) for p in (path, directory))
+        # realpath resolves a junction, which abspath leaves in place.
+        path, directory = (ntpath.normcase(os.path.realpath(str(p))) for p in (path, directory))
         return path == directory or path.startswith(directory.rstrip('\\') + '\\')
     resolved, real = Path(os.path.realpath(path)), Path(os.path.realpath(directory))
     return resolved == real or real in resolved.parents

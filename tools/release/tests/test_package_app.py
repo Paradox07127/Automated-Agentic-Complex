@@ -56,6 +56,7 @@ class SingleAppStageTests(unittest.TestCase):
         fake_breeze(self, self.root)
         fake_meshoptimizer_license(self, self.root)
         binaries = self.root / 'binaries'; binaries.mkdir()
+        fbx_model_tool = synthetic_library(binaries, 'fbx-model'); fbx_model_tool.chmod(0o755)
         (binaries / 'metal-avatar-host').write_bytes(b'synthetic executable'); (binaries / 'metal-avatar-host').chmod(0o755)
         python = self.root / 'python'; (python / 'bin').mkdir(parents=True)
         (python / 'bin/python3.12').write_text('#!/bin/sh\nexec "' + sys.executable + '" "$@"\n', encoding='utf-8')
@@ -77,7 +78,7 @@ class SingleAppStageTests(unittest.TestCase):
             python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,
             fbx_tool=synthetic_fbx_tool(binaries), lzfse_lib=synthetic_library(binaries, 'liblzfse-decode.dylib'),
-            image_lib=synthetic_library(binaries, 'libimage-decode.dylib'), fbx_model_tool=synthetic_library(binaries, 'fbx-model'),
+            image_lib=synthetic_library(binaries, 'libimage-decode.dylib'), fbx_model_tool=fbx_model_tool,
             game_ui=None, props=None,
             **electron_fields(self, binaries))
         self.contents = self.args.output / 'Agentic Complex.app/Contents'
@@ -163,9 +164,14 @@ for name in ('AAC_FBX_TOOL', 'AAC_LZFSE_LIB', 'AAC_IMAGE_LIB', 'AAC_FBX_MODEL_TO
     tool = Path(os.environ[name]).resolve()
     if not tool.is_file() or not tool.is_relative_to(root):
         raise RuntimeError(name + '=' + str(tool))
+for name in ('AAC_FBX_TOOL', 'AAC_FBX_MODEL_TOOL'):
+    if not os.access(os.environ[name], os.X_OK):
+        raise RuntimeError(name + ' is not executable')
 """
+        # motion_tool keeps an AAC_* tool path it inherits, so the developer's own must not reach the probe.
         run = subprocess.run([str(python / 'payload' / python_entry), '-I', '-B', '-c', probe, str(payload)],
-                             cwd=self.root, capture_output=True, encoding='utf-8', errors='replace')
+                             cwd=self.root, capture_output=True, encoding='utf-8', errors='replace',
+                             env={key: value for key, value in os.environ.items() if not key.startswith('AAC_')})
         self.assertEqual(run.returncode, 0, run.stderr)
 
 
