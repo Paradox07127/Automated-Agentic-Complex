@@ -148,7 +148,7 @@ class ModelToolTests(unittest.TestCase):
         with mock.patch.object(model_tool, "opened", spied):
             self.run_tool("inspect", self.vrm(), "--library", self.library.root, "--scratch", self.scratch)
             self.built("build", self.vrm(), "--base", "base", "--name", "Box")
-        self.assertEqual(set(seen), {self.scratch.resolve()})
+        self.assertEqual({model_tool.plain_path(path) for path in seen}, {str(self.scratch.resolve())})
 
     def test_a_base_is_checked_for_the_model_with_its_new_chains(self):
         self.base("bald", kinds=KINDS[:2] + KINDS[3:]); grown = []

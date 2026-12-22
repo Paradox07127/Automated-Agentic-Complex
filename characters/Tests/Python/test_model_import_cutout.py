@@ -204,6 +204,17 @@ class ModelCutout(unittest.TestCase):
             made = {p.kind: np.frombuffer(p.textures['_BaseMap'].data, np.uint8)[:3].astype(int) for p in kit.parts(model, parts.decide(model))}
             self.assertLess(abs(made['face']-made['skin']*kit.SKIN/kit.BODY-(np.array(face)-body)).max(), 4, face); np.testing.assert_allclose(made['face'], kit.SKIN, atol=3)
 
+    def test_her_skin_is_measured_about_her_eyes_its_highlights_too(self):
+        # Texels: her skin, a highlight on it, the fur of her tail, which is as large as the rest.
+        colors = np.array([(255, 228, 211), (255, 246, 238), (190, 150, 120)], np.uint8); corners = np.array([[0, 0, 0], [.02, 0, 0], [0, .02, 0]])
+        def mesh(at, texels):
+            n = len(at); return types.SimpleNamespace(material=0, positions=np.concatenate([corners+p for p in at]), triangles=np.arange(3*n).reshape(-1, 3), uvs=np.repeat([[(x+.5)/3, .5] for x in texels], 3, 0))
+        face = mesh([(.02*k, 1.5, 0) for k in range(-2, 2)]+[(0, .5+.02*k, -.3) for k in range(8)], [0, 0, 0, 1]+[2]*8); eyes = mesh([(-.03, 1.5, 0), (.03, 1.5, 0)], [1, 1])
+        model = types.SimpleNamespace(meshes=[face, eyes]); material = types.SimpleNamespace(color=np.dstack([colors[None], np.full((1, 3), 255, np.uint8)]), factor=np.ones(4), cutoff=.5, alpha='opaque')
+        rows = [types.SimpleNamespace(mesh=i, kinds=np.full(len(m.triangles), parts.KINDS.index(kind))) for i, (m, kind) in enumerate(((face, 'face'), (eyes, 'eyes')))]
+        skin, pale, _ = kit.levels(model, [material], rows); np.testing.assert_allclose(skin, colors[0], atol=1)
+        self.assertEqual(parts.skin_likeness(colors[1].astype(float), pale), 1)
+
 
 if __name__ == '__main__':
     unittest.main()
