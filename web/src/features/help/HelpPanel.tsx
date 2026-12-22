@@ -106,16 +106,22 @@ function HelpWindow({ page, codex, place, onPlace, onClose }: HelpWindowProps) {
   // While the records are on their way neither shows, so the paper does not change under the reader.
   const problem = chosen ?? (error || errQ.isPending ? undefined : common[0]);
 
+  const article = tab === 'notice' ? notice?.id : tab === 'manual' ? entry?.id : error ? errorId(error) : problem?.id;
+
   // Focus starts on the article shown; after a change of tab it stays on the tabs, or goes to the article when its row went away.
+  // Another article on the same tab takes it when the control that had it went with the old paper.
   const shown = useRef(tab);
   const focusArticle = () => (list.current?.querySelector<HTMLElement>('[aria-current]') ?? panel.current)?.focus();
   useEffect(focusArticle, []);
   useEffect(() => {
-    if (shown.current === tab) return;
+    if (shown.current === tab) {
+      if (!panel.current?.contains(document.activeElement)) focusArticle();
+      return;
+    }
     shown.current = tab;
     if (document.activeElement?.getAttribute('role') === 'tab') panel.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
     else if (!list.current?.parentElement?.contains(document.activeElement)) focusArticle();
-  }, [tab]);
+  }, [tab, article]);
 
   const goTab = (to: CodexTab) => onPlace({ tab: to, query: '' });
 

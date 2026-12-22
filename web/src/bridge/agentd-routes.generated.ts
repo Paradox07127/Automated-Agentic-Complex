@@ -638,7 +638,7 @@ export interface ComponentsResponse {
 export interface CodexUpdatesResponse {
   cached_version: string | null;
   checked_at: string | null;
-  notices: Array<{ id: string; title: string; body: string }>;
+  notices: Array<{ id: string; title: string; body: string; date: string }>;
   has_update: boolean;
   source: 'builtin' | 'cache';
 }
@@ -1152,6 +1152,16 @@ export interface HistoryResponse {
     ended_at: number | null;
     raw_reply: string | null;
     conversation_id: string | null;
+    guide_actions?: Array<{
+      kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup';
+      label: string;
+      target?: Record<string, unknown>;
+      tour_id?: string;
+      doc_id?: string;
+      guide_id?: string;
+      tab?: string;
+      prompt?: string;
+    }>;
   }>;
   next: number | null;
 }
@@ -2738,6 +2748,16 @@ export interface ConversationsTurnsResponse {
     started_at: number;
     ended_at: number | null;
     raw_reply: string | null;
+    guide_actions?: Array<{
+      kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup';
+      label: string;
+      target?: Record<string, unknown>;
+      tour_id?: string;
+      doc_id?: string;
+      guide_id?: string;
+      tab?: string;
+      prompt?: string;
+    }>;
   }>;
   before: number | null;
 }
@@ -3795,7 +3815,7 @@ export interface CodexSyncResponse {
   reason?: string;
   cached_version: string | null;
   checked_at: string | null;
-  notices: Array<{ id: string; title: string; body: string }>;
+  notices: Array<{ id: string; title: string; body: string; date: string }>;
   has_update: boolean;
   source: 'builtin' | 'cache';
 }

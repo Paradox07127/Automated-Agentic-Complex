@@ -1,5 +1,6 @@
 // Where a link in a docs text leads: a place in the app (`app:…`), or a page of the website.
 import ids from '../../../../protocol/ids.json' with { type: 'json' };
+import { hasDesktopShortcut } from '../../bridge/platformText';
 import { language } from '../../i18n';
 import { cardOf, groupOf, isGroup } from '../../pages/settings/registry';
 import type { NavTarget } from '../../shell/nav';
@@ -30,13 +31,16 @@ const PLACES = new Set([...PANES, ...VIEWS, ...TASK_TABS].map((x) => JSON.string
 /** Whether this build has the place; a notice from the website can name one that only another version has. */
 export function leads(target: NavTarget): boolean {
   if (!pageRoutes.some((r) => r.id === target.page)) return false;
-  if (target.page === 'settings') return (target.group == null || isGroup(target.group)) && (target.item == null || groupOf(target.item) === target.group);
+  if (target.page === 'settings') {
+    if (target.item === 'desktopShortcut' && !hasDesktopShortcut()) return false;
+    return (target.group == null || isGroup(target.group)) && (target.item == null || groupOf(target.item) === target.group);
+  }
   if (target.page === 'features') return target.item == null || cardOf(target.item) != null;
   return Object.keys(target).length === 1 || PLACES.has(JSON.stringify(target));
 }
 
 /** A page of the website: its texts are Chinese at the root and English under `en/`. */
-const docsUrl = (path: string): string => `${ids.urls.docs_site}/${language() === 'zh-Hans' ? '' : 'en/'}${path}`;
+const docsUrl = (path: string, english = language() !== 'zh-Hans'): string => `${ids.urls.docs_site}/${english ? 'en/' : ''}${path}`;
 
 export const entryUrl = (e: Pick<CodexEntry, 'group' | 'id'>): string => docsUrl(`manual/${e.group}/${e.id}/`);
 /** A picture of docs/images on the website. */
@@ -46,6 +50,9 @@ export const guideUrl = (id: string): string => docsUrl(`guides/${id}/`);
 /** The website's page of a relative link to a file under docs/ (`../../troubleshooting.md#…`); an http(s) address stays; null for any other. */
 export function webUrlOf(href: string): string | null {
   if (/^https?:\/\//i.test(href)) return href;
-  const m = /^(?:\.\.\/)+([\w/-]+?)(?:\.en)?\.md(#.*)?$/.exec(href);
-  return m ? docsUrl(`${m[1]}/${m[2] ?? ''}`) : null;
+  const m = /^(?:\.\.\/)+([\w/-]+?)(\.en)?\.md(#.*)?$/.exec(href);
+  if (!m) return null;
+  const [, page, en, heading] = m;
+  // Heading ids differ per language, so a link to one keeps its file's.
+  return heading ? docsUrl(`${page}/${heading}`, en != null) : docsUrl(`${page}/`);
 }

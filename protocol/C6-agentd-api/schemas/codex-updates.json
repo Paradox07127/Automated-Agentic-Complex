@@ -26,12 +26,16 @@
           },
           "body": {
             "type": "string"
+          },
+          "date": {
+            "type": "string"
           }
         },
         "required": [
           "id",
           "title",
-          "body"
+          "body",
+          "date"
         ]
       }
     },
@@ -69,7 +73,8 @@
           "id": "n1",
           "title": "新版图鉴",
           "body": "补了三篇条目。",
-          "level": "info"
+          "level": "info",
+          "date": "2026-12-20"
         }
       ],
       "has_update": false,

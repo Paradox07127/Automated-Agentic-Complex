@@ -38,7 +38,7 @@ export function readDoc(rel) {
   const front = /^---\n([\s\S]*?)\n---\n/.exec(text);
   const head = {};
   for (const line of front ? front[1].split('\n') : []) {
-    const m = /^([a-zA-Z]+): (.+)$/.exec(line);
+    const m = /^([a-zA-Z_]+): (.+)$/.exec(line);
     if (!m) throw new Error(`docs/${rel}: front matter line is not "key: value": ${line}`);
     head[m[1]] = m[2].trim();
   }

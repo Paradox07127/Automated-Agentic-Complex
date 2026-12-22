@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { fromCodingReview, fromInteraction, fromLedgerTask, fromRun, fromRuntimePublic, fromSession, fromTaskRow, fromToolItem, indexActiveRuns, isCodingReview, mergeTasks } from '../../src/domain/adapt';
+import { fromCodingReview, fromInteraction, fromLedgerTask, fromRun, fromRuntimePublic, fromSession, fromTaskRow, fromToolItem, indexActiveRuns, isCodingReview, mergeTasks, turnsToMessages } from '../../src/domain/adapt';
 import type { WireRunItem, WireTaskRow } from '../../src/domain/wire';
 import { at, NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_ITEMS, WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
 import { C1, Q1, S_5E10, S_C07A, T1, T2, T3, T5, T7 } from '../../src/mock/fixtures/ids';
+import { WIRE_TURNS } from './chatTurns';
 
 const one = <T>(list: readonly T[], pred: (x: T) => boolean): T => {
   const x = list.find(pred);
@@ -13,6 +14,13 @@ const row = (id: string): WireTaskRow => one(WIRE_TASK_ROWS, (r) => r.canonical_
 const ledgerOf = (r: WireTaskRow) => WIRE_LEDGER.find((l) => l.task_id === r.task_id);
 const runOf = (r: WireTaskRow) => WIRE_TASK_RUNS.find((x) => x.run_id === r.run_id);
 const tasks = () => mergeTasks(WIRE_TASK_ROWS.map((r) => fromTaskRow(r, ledgerOf(r), runOf(r))), WIRE_LEDGER.map(fromLedgerTask), WIRE_SESSIONS.map(fromSession));
+
+it('turnsToMessages: a stored reply keeps its buttons, and one without them has no such field', () => {
+  const guide_actions = [{ kind: 'start_tour' as const, label: '跟着配置', tour_id: 'teach-model' }];
+  const replies = turnsToMessages([{ ...WIRE_TURNS[0]!, guide_actions }, WIRE_TURNS[1]!]).filter((m) => m.kind === 'ai');
+  expect(replies[0]).toMatchObject({ guide_actions });
+  expect(replies[1]).not.toHaveProperty('guide_actions');
+});
 
 describe('tasks and pending', () => {
   it('fromInteraction: questions keep their options, no deadline is null, job maps to its task', () => {

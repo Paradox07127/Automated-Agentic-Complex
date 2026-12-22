@@ -42,11 +42,11 @@ export interface CodexGuide {
 
 export interface CodexNotice {
   id: string;
-  tag: 'RELEASE' | 'GUIDE' | 'SYSTEM';
+  tag?: 'RELEASE' | 'GUIDE' | 'SYSTEM';
   date: string;
   title: string;
   titleEn?: string;
-  summary: string;
+  summary?: string;
   summaryEn?: string;
   body: string;
   bodyEn?: string;

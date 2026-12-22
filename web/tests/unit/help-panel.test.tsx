@@ -87,6 +87,21 @@ describe('公告 window', () => {
     expect(window.location.hash).toBe(at({ page: 'features', item: 'voice_volume' }));
   });
 
+  it('a link to another article of the tab moves the focus to its row; a pick from the search leaves it in the field', () => {
+    show({ entryId: 'first-steps' });
+    const link = button(/^语音$/);
+    link.focus();
+    fireEvent.click(link);
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+    expect(document.activeElement?.getAttribute('title')).toBe('语音');
+    const search = within(dialog()).getByRole('textbox');
+    search.focus();
+    fireEvent.change(search, { target: { value: '快捷键' } });
+    fireEvent.keyDown(search, { key: 'ArrowDown' });
+    expect(dialog().querySelector('[data-strip][aria-current]')?.getAttribute('title')).not.toBe('语音');
+    expect(document.activeElement).toBe(search);
+  });
+
   it('让她帮我配置 opens 对话 with one message that names the entry', async () => {
     vi.spyOn(bridge.agentd, 'request');
     show({ entryId: 'voice' });

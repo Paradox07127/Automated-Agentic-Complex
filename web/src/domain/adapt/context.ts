@@ -105,6 +105,7 @@ export function turnsToMessages(turns: readonly WireTurn[]): Message[] {
         state: t.state,
         source: t.source,
         character_id: t.character_id,
+        ...(t.guide_actions ? { guide_actions: t.guide_actions } : {}),
       });
   }
   return out;

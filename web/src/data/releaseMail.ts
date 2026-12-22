@@ -96,7 +96,7 @@ export function useCodex() {
   const running = useRunning();
   const { status, data } = useQuery({ queryKey: CODEX_UPDATES_KEY, queryFn: () => get<CodexUpdatesResponse>('/codex/updates') });
   const codex = useMemo(() => {
-    const all = codexWith(data?.notices as CodexNotice[] | undefined);
+    const all = codexWith(data?.notices);
     if (!running) return all;
     return { ...all, notices: all.notices.filter((n) => compare(n.min_version ?? running, running) <= 0 && compare(n.max_version ?? running, running) >= 0) };
   }, [data?.notices, running]);

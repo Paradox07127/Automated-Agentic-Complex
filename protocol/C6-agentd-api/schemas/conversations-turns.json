@@ -53,6 +53,48 @@
               "string",
               "null"
             ]
+          },
+          "guide_actions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "enum": [
+                    "open_page",
+                    "start_tour",
+                    "open_codex",
+                    "ask_followup"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                },
+                "target": {
+                  "type": "object"
+                },
+                "tour_id": {
+                  "type": "string"
+                },
+                "doc_id": {
+                  "type": "string"
+                },
+                "guide_id": {
+                  "type": "string"
+                },
+                "tab": {
+                  "type": "string"
+                },
+                "prompt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "label"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [

@@ -19,7 +19,7 @@ from brain.codex_sync import CodexSync  # noqa: E402
 
 TRACE = "5b0f3c1e-8a2d-4f6b-9c7e-1d2a3b4c5d6e"  # the trace test_c6_fixtures seeds
 BUNDLE = {"version": "2026.12.1",
-          "notices": [{"id": "n1", "title": "新版图鉴", "body": "补了三篇条目。", "level": "info"}]}
+          "notices": [{"id": "n1", "title": "新版图鉴", "body": "补了三篇条目。", "level": "info", "date": "2026-12-20"}]}
 
 
 class IP1bSchemaTest(unittest.TestCase):

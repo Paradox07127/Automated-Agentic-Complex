@@ -6,17 +6,8 @@ import type {
 
 export type WireConversation = ConversationsResponse['conversations'][number];
 
-/** A guide action on the final `line` event (daemon/turns.py); no route returns it. */
-export interface WireGuideAction {
-  kind: 'open_page' | 'start_tour' | 'open_codex' | 'ask_followup';
-  label: string;
-  target?: Record<string, unknown>;
-  tour_id?: string;
-  doc_id?: string;
-  guide_id?: string;
-  tab?: string;
-  prompt?: string;
-}
+/** A guide action of a stored reply; the final `line` event (daemon/turns.py) carries the same. */
+export type WireGuideAction = NonNullable<ConversationsTurnsResponse['turns'][number]['guide_actions']>[number];
 
 /** A conversation turn; /history rows carry conversation_id too. */
 export type WireTurn = ConversationsTurnsResponse['turns'][number] & Partial<Pick<HistoryResponse['turns'][number], 'conversation_id'>>;

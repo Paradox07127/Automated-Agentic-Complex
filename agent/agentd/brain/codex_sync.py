@@ -1,4 +1,5 @@
 """The product docs shipped with this build, and the website's notices with a validated cache and on-demand sync."""
+from datetime import date
 import json
 import os
 from pathlib import Path
@@ -111,6 +112,13 @@ def _safe_target(value):
     return all(_safe_str(v, 64, allow_empty=False) for v in value.values())
 
 
+def _calendar_date(value):
+    try:
+        return isinstance(value, str) and date.fromisoformat(value).isoformat() == value
+    except ValueError:
+        return False
+
+
 def validate_bundle(data):
     """The version and notices of an online bundle, without the keys only a newer app knows; raises ValueError on invalid
     structure or unsafe content."""
@@ -131,11 +139,13 @@ def validate_bundle(data):
                 and _safe_str(item.get("title"), MAX_TITLE_CHARS, allow_empty=False)
                 and _safe_str(item.get("body"), 4000, allow_empty=False)):
             raise ValueError("invalid_notice_fields")
+        if not _calendar_date(item.get("date")):
+            raise ValueError("invalid_notice_date")
         if "level" in item and item["level"] is not None and item["level"] not in _NOTICE_LEVELS:
             raise ValueError("invalid_notice_level")
         if "tag" in item and item["tag"] is not None and item["tag"] not in _NOTICE_TAGS:
             raise ValueError("invalid_notice_tag")
-        for key in ("date", "min_version", "max_version", "docId", "guideId"):
+        for key in ("min_version", "max_version", "docId", "guideId"):
             if key in item and item[key] is not None and not _safe_str(item[key], 128):
                 raise ValueError(f"invalid_notice_{key}")
         for key, limit in (("titleEn", MAX_TITLE_CHARS), ("summary", 500), ("summaryEn", 500), ("bodyEn", 4000),

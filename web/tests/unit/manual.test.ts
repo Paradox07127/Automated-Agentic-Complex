@@ -1,9 +1,20 @@
-import { expect, it } from 'vitest';
+import { afterEach, expect, it } from 'vitest';
+import ids from '../../../protocol/ids.json' with { type: 'json' };
+import { createFakeBridge } from '../../src/bridge/fake';
 import { MANUAL, manualEntry } from '../../src/features/help/manual';
-import { appTarget, leads } from '../../src/features/codex/links';
+import { appTarget, leads, webUrlOf } from '../../src/features/codex/links';
 import { TOURS } from '../../src/guide/tours';
+import i18n from '../../src/i18n';
 import { groupOf } from '../../src/pages/settings/registry';
 import { pageRoutes } from '../../src/shell/registry';
+
+const shellOn = (platform: 'mac' | 'windows') => {
+  window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true }), platform };
+};
+afterEach(async () => {
+  delete window.agenticComplex;
+  await i18n.changeLanguage('zh-Hans');
+});
 
 it('the bundled help entries lead to existing pages, settings, tours and related articles', () => {
   const pages = new Set(pageRoutes.map((page) => page.id));
@@ -28,5 +39,17 @@ it('every app: link in the docs leads to an existing page and row', () => {
   const docs = import.meta.glob<string>('../../../docs/**/*.md', { query: '?raw', import: 'default', eager: true });
   const links = Object.entries(docs).flatMap(([file, text]) => [...text.matchAll(/\]\((app:[^)\s]+)\)/g)].map((m) => ({ file, href: m[1]! })));
   expect(links.length).toBeGreaterThan(0);
-  expect(links.filter(({ href }) => !leads(appTarget(href)))).toEqual([]);
+  const dead = () => [...new Set(links.map(({ href }) => href).filter((href) => !leads(appTarget(href))))];
+  shellOn('windows');
+  expect(dead()).toEqual([]);
+  shellOn('mac');
+  expect(dead()).toEqual(['app:settings/general/desktopShortcut']);
+});
+
+it('a website link with a heading opens the page in its file’s language, any other in the app’s', async () => {
+  const site = ids.urls.docs_site;
+  expect(webUrlOf('../../troubleshooting.en.md#voice')).toBe(`${site}/en/troubleshooting/#voice`);
+  await i18n.changeLanguage('en');
+  expect(webUrlOf('../../troubleshooting.md#声音')).toBe(`${site}/troubleshooting/#声音`);
+  expect(webUrlOf('../../troubleshooting.md')).toBe(`${site}/en/troubleshooting/`);
 });

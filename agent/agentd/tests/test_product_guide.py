@@ -37,6 +37,7 @@ from character_agent.integration import CharacterAgentController  # noqa: E402
 from daemon.error_record import FILE as ERROR_FILE  # noqa: E402
 from infra import plugins  # noqa: E402
 from tool_gateway.registry import BUILTIN  # noqa: E402
+import test_c6_fixtures as c6  # noqa: E402  (as a module, so its tests are not collected again here)
 import test_character_agent_integration as integration  # noqa: E402
 from test_character_agent_runtime import chat  # noqa: E402
 from support import dev_character, until  # noqa: E402
@@ -82,7 +83,7 @@ class CodexSyncTests(unittest.TestCase):
             bundle = {
                 "version": "2026.12.20",
                 "updated_at": "2100-01-01T00:00:00Z",
-                "notices": [{"id": "n1", "title": "新版本指南", "body": "支持实时图鉴同步。", "level": "tip"}],
+                "notices": [{"id": "n1", "title": "新版本指南", "body": "支持实时图鉴同步。", "level": "tip", "date": "2026-12-20"}],
                 "entries": [{"id": "ai-chat", "title": "AI 对话（已更新）", "group": "talk", "body": "较新应用的说明。"}],
             }
             calls = []
@@ -131,25 +132,31 @@ class CodexSyncTests(unittest.TestCase):
             self.assertEqual(offline["source"], "cache")
 
     def test_a_newer_websites_unknown_keys_are_left_out(self):
-        notice = {"id": "n1", "title": "News", "body": "News.", "min_version": "0.3.0"}
+        notice = {"id": "n1", "title": "News", "body": "News.", "date": "2026-12-20", "min_version": "0.3.0"}
         bundle = validate_bundle({"version": "1", "later": [], "notices": [{**notice, "later": True}]})
         self.assertEqual(bundle, {"version": "1", "notices": [notice]})
+
+    def test_a_notice_without_a_calendar_date_is_refused(self):
+        notice = {"id": "n1", "title": "News", "body": "News."}
+        for dated in ({}, {"date": None}, {"date": ""}, {"date": "soon"}, {"date": "20261220"}):
+            with self.subTest(dated=dated), self.assertRaisesRegex(ValueError, "invalid_notice_date"):
+                validate_bundle({"version": "1", "notices": [{**notice, **dated}]})
 
     def test_schema_and_size_validation_rejects_bad_or_scripted_bundles(self):
         with self.assertRaises(ValueError):
             validate_bundle({
                 "version": "1",
-                "notices": [{"id": "n1", "title": "Bad", "body": "<script>alert(1)</script>"}],
+                "notices": [{"id": "n1", "title": "Bad", "body": "<script>alert(1)</script>", "date": "2026-12-20"}],
             })
         with self.assertRaises(ValueError):
             validate_bundle({
                 "version": "1",
-                "notices": [{"id": "n1", "title": "Bad", "body": "click", "url": "javascript:alert(1)"}],
+                "notices": [{"id": "n1", "title": "Bad", "body": "click", "date": "2026-12-20", "url": "javascript:alert(1)"}],
             })
         with self.assertRaises(ValueError):
             validate_bundle({
                 "version": "1",
-                "notices": [{"id": "bad", "title": "T", "body": "ok", "target": {"page": "settings", "evil": "x"}}],
+                "notices": [{"id": "bad", "title": "T", "body": "ok", "date": "2026-12-20", "target": {"page": "settings", "evil": "x"}}],
             })
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -186,6 +193,24 @@ class DocsBundleTests(unittest.TestCase):
             subprocess.run(["node", str(root / "docs-site/scripts/emit-bundle.mjs"), tmp], check=True, capture_output=True)
             bundle = validate_bundle(json.loads((Path(tmp) / "codex-bundle.json").read_text(encoding="utf-8")))
         self.assertEqual(len(bundle["notices"]), len(list((root / "docs" / "notices").glob("*.md"))))
+
+    def test_a_notice_keeps_the_versions_its_head_names(self):
+        root = Path(__file__).resolve().parents[3]
+        with tempfile.TemporaryDirectory() as tmp:
+            site = Path(tmp)
+            for rel in ("docs-site/src/docs.mjs", "protocol/ids.json", "docs/manual/README.md"):
+                (site / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(root / rel, site / rel)
+            (site / "docs/notices").mkdir()
+            (site / "docs/notices/2026-12-21-later.md").write_text(
+                "---\nid: later\ntag: SYSTEM\ndate: 2026-12-21\ntitle: 新\ntitleEn: New\nmin_version: 0.3.0\nmax_version: 0.4.0\n---\n\n"
+                "正文。\n\n<!-- en -->\n\nText.\n", encoding="utf-8")
+            (site / "read.mjs").write_text(
+                "import { readNotices } from './docs-site/src/docs.mjs';\nconsole.log(JSON.stringify(readNotices()));\n", encoding="utf-8")
+            run = subprocess.run(["node", str(site / "read.mjs")], capture_output=True, encoding="utf-8")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        [notice] = json.loads(run.stdout)
+        self.assertEqual((notice["min_version"], notice["max_version"]), ("0.3.0", "0.4.0"))
 
 
 class ProductGuideDocsAndValidationTests(unittest.TestCase):
@@ -392,11 +417,13 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         status, hist = self.request("GET", "/history")
         self.assertEqual(status, 200)
         self.assertEqual(hist["turns"][0]["guide_actions"], final_event["guide_actions"])
+        self.assertEqual(list(c6.problems(c6.schema("history.json"), hist)), [])
 
         conv_id = hist["turns"][0]["conversation_id"]
         status, conv_turns = self.request("GET", f"/conversations/{conv_id}/turns")
         self.assertEqual(status, 200)
         self.assertEqual(conv_turns["turns"][-1]["guide_actions"], final_event["guide_actions"])
+        self.assertEqual(list(c6.problems(c6.schema("conversations-turns.json"), conv_turns)), [])
 
         # A subsequent turn with NO guide_actions omits the key cleanly (preserves C6 fixture shape).
         self.script = chat
@@ -509,7 +536,7 @@ class ProductGuideIntegrationTests(integration.IntegrationFixture):
         bundle = {
             "version": "2026.12.20-r1",
             "updated_at": "2026-12-20T18:00:00Z",
-            "notices": [{"id": "n-route", "title": "路由测试公告", "body": "已同步", "level": "info"}],
+            "notices": [{"id": "n-route", "title": "路由测试公告", "body": "已同步", "level": "info", "date": "2026-12-20"}],
         }
 
         def fake_fetch(url, max_bytes, timeout):
