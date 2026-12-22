@@ -432,6 +432,8 @@ def open_derived(path, version):
                 db.execute("VACUUM")
                 db.setconfig(sqlite3.SQLITE_DBCONFIG_RESET_DATABASE, False)
                 db.execute(f"PRAGMA user_version = {int(version)}")
+            elif db.execute("PRAGMA quick_check").fetchone()[0] != "ok":  # a header that reads can sit on lost pages
+                raise sqlite3.DatabaseError("database disk image is malformed")
             db.execute("PRAGMA journal_mode=WAL")
             db.execute("PRAGMA synchronous=NORMAL")
             db.execute("PRAGMA busy_timeout=5000")

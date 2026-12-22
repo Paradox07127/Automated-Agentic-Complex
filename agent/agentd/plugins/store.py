@@ -172,7 +172,11 @@ class UserPlugins:
                 "installed_at": saved["installed_at"] if isinstance(saved.get("installed_at"), str) else None}
 
     def _write(self):
-        atomic_write_json(self.root / STATE, self._state, ensure_ascii=False, indent=2)
+        try:
+            atomic_write_json(self.root / STATE, self._state, ensure_ascii=False, indent=2)
+        except OSError:
+            self._load_state()  # a change that was not saved does not run either
+            raise
 
     def stage(self, path):
         """Copies or unpacks the folder or .acplugin/.zip file at path into staging and checks it: {token, preview}, the

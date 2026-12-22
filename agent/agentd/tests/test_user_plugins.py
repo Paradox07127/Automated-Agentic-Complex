@@ -1,5 +1,7 @@
 """User plug-ins: plugin.json checks, the store under <state>/plugins, the /plugins routes and a plug-in turn's tool mode."""
+from contextlib import nullcontext
 import copy
+import errno
 import json
 import os
 from pathlib import Path
@@ -9,6 +11,7 @@ import sys
 import tempfile
 from types import SimpleNamespace as NS
 import unittest
+from unittest import mock
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -16,7 +19,7 @@ import support
 from character_agent.integration import turn_mode
 from daemon.agentd_server import AgentdServer
 from plugins.manifest import PluginError, load
-from plugins.store import UserPlugins
+from plugins.store import STATE, UserPlugins
 from test_plugin_routes import request
 from test_plugin_state import LIMITS, TODAY, running
 from tool_gateway.registry import BUILTIN, REGISTRY
@@ -280,16 +283,66 @@ class StoreTest(Scratch):
         self.assertFalse(store.on("bob.broken"))
         self.assertEqual(list((root / ".staging").iterdir()), [])
 
-    def test_a_package_named_like_the_state_file_is_refused_and_saved_settings_stay(self):
-        store = self.store()
-        store.confirm(store.stage(package(self.tmp / "src"))["token"])
-        store.set(ID, settings={"target": "en"})
-        with self.assertRaises(PluginError) as caught:
-            store.confirm(store.stage(package(self.tmp / "bad", changed(id="state.json")))["token"])
-        self.assertEqual(str(caught.exception), "invalid_manifest: id")
-        state = json.loads((self.tmp / "state" / "plugins" / "state.json").read_text(encoding="utf-8"))
-        self.assertEqual(state[ID]["settings"], {"target": "en"})
-        self.assertEqual(self.store().values(ID), {"target": "en"})
+    def test_a_change_whose_state_write_fails_at_any_step_keeps_the_saved_state_and_runs_what_is_saved(self):
+        """8 seeds x 10 switches, setting changes, removals and imports (one named like the state file); 3 in 4 fail
+        as the disk fills, as the rename is refused, or as agentd is killed before the rename."""
+        root, ids = self.tmp / "state" / "plugins", (ID, "bob.other", "state.json")
+        view = lambda s: [(e["id"], e["version"], e["on"], e["reason"], s.values(e["id"])) for e in s.entries()]  # noqa: E731
+        saved = lambda: (root / STATE).read_bytes() if (root / STATE).exists() else None  # noqa: E731
+        faults = {"full": patch("fsutil.os.fsync", side_effect=OSError(errno.ENOSPC, "No space left on device")),
+                  "refused": patch("fsutil._replace_retrying", side_effect=PermissionError(13, "in use")),
+                  # the temporary file stays, as after a kill
+                  "killed": patch.multiple("fsutil", _replace_retrying=mock.DEFAULT, os=mock.DEFAULT)}
+        for seed in range(8):
+            shutil.rmtree(root, ignore_errors=True)
+            store, rng, log = self.store(), random.Random(seed), []
+            for _ in range(10):
+                kind, plugin_id = rng.choice(("set", "set", "set", "remove", "import")), rng.choice(ids)
+                installed = [e["id"] for e in store.entries()]
+                if kind == "set" and plugin_id not in installed:
+                    kind = "import"
+                fault = rng.choice((None, "full", "refused", "killed"))
+                log.append((kind, plugin_id, fault))
+                message = f"seed {seed}: {log}"
+                if kind == "set":
+                    args = dict(on=rng.choice((None, True, False)), settings=rng.choice((None, {"target": "en"},
+                                                                                         {"target": "zh-Hans"})))
+                    change = lambda: store.set(plugin_id, **args)  # noqa: E731
+                elif kind == "remove":
+                    change = lambda: store.remove(plugin_id)  # noqa: E731
+                else:
+                    version = rng.choice(("1.0.0", "1.1.0"))
+                    source = self.tmp / "src" / plugin_id / version
+                    if not source.exists():
+                        package(source, changed(id=plugin_id, version=version))
+                    change = lambda: store.confirm(store.stage(source)["token"])  # noqa: E731
+                before = saved()
+                with faults[fault] if fault else nullcontext() as patched:
+                    if fault == "killed":
+                        patched["_replace_retrying"].side_effect = SystemExit
+                        patched["os"].configure_mock(fsync=os.fsync, fdopen=os.fdopen, path=os.path)
+                    refused = None
+                    try:
+                        change()
+                        failed = False
+                    except PluginError as error:
+                        failed, refused = True, str(error)
+                    except (OSError, SystemExit):
+                        failed = True
+                if kind == "import" and plugin_id == STATE:
+                    self.assertEqual(refused, "invalid_manifest: id", message)
+                self.assertFalse((root / STATE).is_dir(), message)
+                state = saved()
+                if state is not None:
+                    self.assertIsInstance(json.loads(state), dict, message)  # whole
+                if failed:
+                    self.assertEqual(state, before, message)
+                reopened = self.store()  # what the next start reads
+                self.assertTrue(all(reason is None for *_, reason, _ in view(reopened)), message)
+                if fault == "killed":
+                    store = reopened
+                else:
+                    self.assertEqual(view(store), view(reopened), message)
 
     def test_each_plug_in_keeps_the_last_switch_and_settings_given_it_through_any_run_of_saves_imports_and_restarts(self):
         """Fixed seeds × STEPS random steps: saves (each made twice), imports staged earlier and confirmed later, removals,

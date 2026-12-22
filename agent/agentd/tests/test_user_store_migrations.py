@@ -87,18 +87,41 @@ class UserStoreMigrationsTest(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), before)
         self.assertEqual(user_version(self.path), store.USER_VERSION + 1)
 
-    def test_open_derived_recovers_from_corrupt_file_and_caps_wal(self):
-        derived = Path(self.tmp.name) / "timeline.sqlite"
-        derived.write_bytes(b"not a sqlite database at all" * 100)
-        Path(str(derived) + "-wal").write_bytes(b"stale wal")
-        Path(str(derived) + "-shm").write_bytes(b"stale shm")
-        with closing(store.open_derived(derived, 3)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
-            self.assertEqual(db.execute("PRAGMA journal_size_limit").fetchone()[0], 67108864)
-            db.execute("CREATE TABLE probe (x INTEGER)")
-            db.execute("INSERT INTO probe VALUES (42)")
-            db.commit()
-            self.assertEqual(db.execute("SELECT x FROM probe").fetchone()[0], 42)
+    def test_open_derived_opens_a_corrupt_or_cut_file_whole_and_caps_wal(self):
+        """A file cut at every page and its log cut at every frame, as a kill or a full disk can leave them, or not a
+        database at all: what opens reads clean and holds whole commits only, or starts over empty."""
+        written = Path(self.tmp.name) / "written.sqlite"
+        db = store.open_derived(written, 3)
+        db.execute("CREATE TABLE probe (x TEXT)")
+        commits = [0]
+        for n, rows in enumerate((40, 1, 25, 60, 3)):
+            with db:
+                db.executemany("INSERT INTO probe VALUES (?)", [(f"{n}-{i}" * 30,) for i in range(rows)])
+            commits.append(commits[-1] + rows)
+            if n == 1:
+                db.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # the rest stays in the log
+        page = db.execute("PRAGMA page_size").fetchone()[0]
+        files = written.read_bytes(), Path(f"{written}-wal").read_bytes()  # as they are while agentd runs
+        db.close()
+        frame = 24 + page
+        cases = [("not a database", b"not a sqlite database at all" * 100, b"stale wal")]
+        cases += [(f"file cut at {n}", files[0][:n], files[1]) for n in (*range(0, len(files[0]), page), 99, page + 7)]
+        cases += [(f"log cut at {n}", files[0], files[1][:n])
+                  for n in (*range(32, len(files[1]) + 1, frame), 0, 20, 32 + frame + 100)]
+        for name, data, wal in cases:
+            with self.subTest(name, cases=len(cases)):
+                derived = Path(self.tmp.name) / f"{name}.sqlite"
+                derived.write_bytes(data)
+                Path(f"{derived}-wal").write_bytes(wal)
+                Path(f"{derived}-shm").write_bytes(b"stale shm")
+                with closing(store.open_derived(derived, 3)) as db:
+                    self.assertEqual(db.execute("PRAGMA quick_check").fetchone()[0], "ok")
+                    self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+                    self.assertEqual(db.execute("PRAGMA journal_size_limit").fetchone()[0], 67108864)
+                    db.execute("CREATE TABLE IF NOT EXISTS probe (x TEXT)")
+                    self.assertIn(db.execute("SELECT COUNT(*) FROM probe").fetchone()[0], commits)
+                    db.execute("INSERT INTO probe VALUES ('next')")
+                    db.commit()
 
     def test_idle_checkpoint_handles_sqlite_full_without_raising(self):
         from unittest import mock
