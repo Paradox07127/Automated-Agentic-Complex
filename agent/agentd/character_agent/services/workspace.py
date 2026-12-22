@@ -479,10 +479,11 @@ class WorkspaceService:
                     os.unlink(temp)
                 self._commit_receipt(receipt, old['checks'] if old else '{}')
                 return receipt
-            except Exception:
+            except Exception as failure:
                 if not committed:
-                    # os.link and os.replace either publish or raise, so the target was never written.
-                    if prepared:
+                    # A refused link or replace never wrote the target. Any other failure may be a crash part-way:
+                    # that effect stays prepared for reconcile().
+                    if prepared and isinstance(failure, (PermissionError, WorkspaceError)):
                         self.db.execute('UPDATE effects SET state=? WHERE id=?', ('failed', effect_id)); self.db.commit()
                     try: os.unlink(temp)
                     except FileNotFoundError: pass
