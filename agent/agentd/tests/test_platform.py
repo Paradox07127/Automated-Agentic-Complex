@@ -13,7 +13,7 @@ AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
 from support import link_dir, program, wait_for  # noqa: E402
 from infra.platform import (child_environment, cli_command, lock_file, make_private_dir, new_group_options, release_group,
-                            signal_group, track_group, unlock_file)
+                            signal_group, start_menu_programs, track_group, unlock_file)
 
 # Holds an exclusive lock on argv[1] until killed; writes argv[2] once it holds it.
 HOLDER = ("import sys,time;sys.path.insert(0,{agentd!r});from infra.platform import lock_file;"
@@ -67,6 +67,14 @@ class GroupTests(unittest.TestCase):
 
 
 class EnvironmentTests(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "win32", "the Windows Start menu")
+    def test_the_start_menu_name_of_a_folder_window_leads_to_explorer(self):
+        from win32com.client import Dispatch
+        items = Dispatch("Shell.Application").NameSpace("shell:AppsFolder").Items()
+        shown = next(item.Name for item in items if item.Path == "Microsoft.Windows.Explorer")
+        self.assertEqual(start_menu_programs(shown.upper()), ["explorer.exe"])
+        self.assertEqual(start_menu_programs("no such program"), [])
+
     @unittest.skipUnless(sys.platform == "win32", "Windows allowlist")
     def test_windows_allowlist_keeps_what_child_processes_need(self):
         env = child_environment(r"C:\x\tmp")

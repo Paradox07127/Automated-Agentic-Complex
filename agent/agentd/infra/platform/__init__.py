@@ -63,6 +63,9 @@ watch_parent(pid, stop)            for a process whose parent pid supervises it:
                                    stop request.
 store_app_folders(prefix)          the install folders of the current user's Microsoft Store packages whose full name starts
                                    with prefix, from the registry; [] on POSIX.
+start_menu_programs(name)          on Windows the .exe names, lower case, of the programs the Start menu lists as name (any
+                                   case) while their file calls itself something else, as File Explorer, whose explorer.exe
+                                   is "Windows Explorer"; [] elsewhere.
 USER_MACHINE                       how prompts name the machine she runs on: the user's Mac on macOS, the user's
                                    computer on Windows.
 FBX_TOOL                           the file name of the packaged fbx-motion program the FBX importer runs: fbx-motion.exe
@@ -231,16 +234,16 @@ if sys.platform == "win32":
                                         lock_dir, lock_file, machine_memory, make_private_dir, make_private_tree,
                                         new_group_options, on_stop_signals, open_private_file, own_memory,
                                         owned_by_current_user, private_mode, read_ac_power, release_group, secret_store,
-                                        serve_ipc, set_private_mode, signal_group, stop_own_group, store_app_folders,
-                                        sync_directory, track_group, unlock_file, user_app_dir, watch_parent)
+                                        serve_ipc, set_private_mode, signal_group, start_menu_programs, stop_own_group,
+                                        store_app_folders, sync_directory, track_group, unlock_file, user_app_dir, watch_parent)
 else:
     from infra.platform.posix import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
                                       dir_lock_path, dir_may_be_locked, interrupt_socket, launch_desktop_app, lock_dir,
                                       lock_file, machine_memory, make_private_dir, make_private_tree, new_group_options,
                                       on_stop_signals, open_private_file, own_memory, owned_by_current_user,
                                       private_ipc_endpoint, private_mode, read_ac_power, release_group, secret_store,
-                                      serve_ipc, set_private_mode, signal_group, stop_own_group, store_app_folders,
-                                      sync_directory, track_group, unlock_file, user_app_dir, watch_parent)
+                                      serve_ipc, set_private_mode, signal_group, start_menu_programs, stop_own_group,
+                                      store_app_folders, sync_directory, track_group, unlock_file, user_app_dir, watch_parent)
 
 _ac_power = [None, None]  # [read_ac_power's last answer, clock time it was read or None]
 

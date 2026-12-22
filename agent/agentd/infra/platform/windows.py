@@ -521,6 +521,34 @@ def store_app_folders(prefix):
         return []
 
 
+def _file_description(path):
+    """What a program calls itself, as the helper reads an app's name (app/helpers/windows/src/win32.h file_description)."""
+    import win32api
+    try:
+        [(language, code_page), *_] = win32api.GetFileVersionInfo(path, r"\VarFileInfo\Translation")
+        return (win32api.GetFileVersionInfo(path, rf"\StringFileInfo\{language:04x}{code_page:04x}\FileDescription") or "").rstrip()
+    except (win32api.error, ValueError):
+        return ""
+
+
+def start_menu_programs(name):
+    import pythoncom
+    from win32com.client import Dispatch
+    pythoncom.CoInitialize()
+    try:
+        # shell:AppsFolder is what the Start menu lists: a name in the display language, and the program behind it.
+        paths = [os.path.join(os.environ["SystemRoot"], "explorer.exe") if item.Path == "Microsoft.Windows.Explorer"
+                 else item.ExtendedProperty("System.Link.TargetParsingPath") or ""
+                 for item in Dispatch("Shell.Application").NameSpace("shell:AppsFolder").Items()
+                 if item.Name.casefold() == name.casefold()]
+        return sorted({os.path.basename(path).lower() for path in paths if path.lower().endswith(".exe")
+                       and _file_description(path).casefold() != name.casefold()})
+    except pythoncom.com_error:
+        return []
+    finally:
+        pythoncom.CoUninitialize()
+
+
 def read_ac_power():
     status = _PowerStatus()
     if not _kernel32.GetSystemPowerStatus(ctypes.byref(status)):

@@ -249,6 +249,10 @@ def store_app_folders(prefix):
     return []
 
 
+def start_menu_programs(name):
+    return []
+
+
 def parse_pmset_batt(text):
     """`pmset -g batt`'s power source: True on AC (also a Mac without a battery), False on battery, None unknown."""
     source = re.search(r"Now drawing from '([^']+)'", text)

@@ -11,6 +11,7 @@ from daemon.constants import CLEARABLE, SEEN
 from daemon.lifecycle import derived_stores
 from infra.store import checkpoint
 from infra.localtime import midnight, wall
+from infra.platform import start_menu_programs
 
 RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation; "today" is since local midnight
 OBSERVED_SOURCES = ("observed_context", "inferred_hypothesis")  # facts DELETE /observation takes with it
@@ -191,9 +192,13 @@ class ObservationMixin:
                 re.compile(value)
             except re.error:
                 return self.json(400, {"error": "invalid_pattern"})
-        added = attention.blacklist.add(field, value)
+        entries = [(field, value)]
+        if field == "app_names":
+            # A window comes with the name its program gives itself, which on Windows need not be the one the user sees.
+            entries += [("bundle_ids", program) for program in start_menu_programs(value)]
+        added = any([attention.blacklist.add(*entry) for entry in entries])
         deleted = {"events": 0, "context": 0, "observations": 0}
-        hides = lambda window: entry_hides(field, value, window)  # noqa: E731
+        hides = lambda window: any(entry_hides(*entry, window) for entry in entries)  # noqa: E731
         timeline, summaries = getattr(self.server, "timeline", None), ()
         if body["delete_existing"] and timeline is not None:
             # Before the observation purge: it also takes what cites a summary dropped here, by its "tl-" id.

@@ -140,6 +140,17 @@ class LocalLogsTest(MemoryServerCase):
                     self.assertIn("Notes", (self.root / name).read_text(encoding="utf-8"))
 
 
+    def test_a_name_from_the_start_menu_hides_its_program_too(self):
+        self.seed_logs()
+        with patch("api.observation.start_menu_programs", lambda name: ["code.exe"] if name == "Editor" else []):
+            self.assertEqual(self.request("POST", "/blacklist", {"field": "app_names", "value": "Editor", "delete_existing": False})[0], 200)
+            self.assertEqual(self.request("POST", "/blacklist", {"field": "app_names", "value": "Notes", "delete_existing": False})[0], 200)
+        blacklist = self.server.attention.blacklist
+        self.assertTrue(blacklist.hides({"app": "Visual Studio Code", "bundle_id": "code.exe"}))
+        self.assertEqual(blacklist.data["app_names"][-2:], ["Editor", "Notes"])
+        self.assertEqual(blacklist.data["bundle_ids"][-1], "code.exe")
+
+
 class RememberTest(MemoryServerCase):
     def test_a_no_memory_line_leaves_no_row_and_no_words_in_the_trace(self):
         self.server.trace = TraceStore(open_store(self.db), producer_epoch=self.server.registry.epoch)
