@@ -151,11 +151,14 @@ class BindingsTest(BindingCase):
         self.bindings = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
         self.path = self.state_dir / "character-bindings.json"
 
+    SAVED = {"revision": 3, "characters": {"aster": {"voice": {"voice_id": "custom", "language": "ja"}},
+                                           "birch": {"motion": {"driver": "generated"}}}}
+    PERSONA = {"overrides": {"identity": "测试员"}}
+
     def test_an_unreadable_file_is_moved_aside_with_its_bytes_and_a_save_writes_a_new_one(self):
         from character.binding import Bindings
         aside = self.state_dir / "character-bindings.json.unreadable"
-        aside.write_bytes(b"an older unreadable file")
-        damaged = b'{"revision": 3, "characters": {"aster": {"voice": {"voice_id": "cust'
+        damaged = json.dumps(self.SAVED).encode()[:50]
         self.path.write_bytes(damaged)
         with self.assertLogs("character.binding", "WARNING"):
             loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
@@ -164,7 +167,61 @@ class BindingsTest(BindingCase):
         loaded.set("aster", voice={"voice_id": "custom", "language": "ja"})
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")),
                          {"revision": 1, "characters": {"aster": {"voice": {"voice_id": "custom", "language": "ja"}}}})
-        self.assertEqual(aside.read_bytes(), damaged)
+        self.path.write_bytes(b"\xff damaged again")
+        with self.assertLogs("character.binding", "WARNING"):
+            loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        self.assertEqual((aside.read_bytes(), (self.state_dir / "character-bindings.json.unreadable.1").read_bytes()),
+                         (damaged, b"\xff damaged again"))
+        loaded.set("birch", persona=self.PERSONA)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")),
+                         {"revision": 1, "characters": {"birch": {"persona": self.PERSONA}}})
+
+    def test_a_file_of_the_wrong_shape_is_moved_aside_and_left_in_place_when_the_move_fails(self):
+        from character.binding import Bindings
+        aside = self.state_dir / "character-bindings.json.unreadable"
+        wrong = json.dumps({**self.SAVED, "revision": "3"}).encode()
+        self.path.write_bytes(wrong)
+        with mock.patch("character.binding.os.replace", side_effect=PermissionError(13, "denied")):
+            with self.assertLogs("character.binding", "WARNING"):
+                loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+            with self.assertLogs("character.binding", "WARNING"), \
+                    self.assertRaisesRegex(RuntimeError, "bindings_unreadable"):
+                loaded.set("birch", persona=self.PERSONA)
+        self.assertEqual(self.path.read_bytes(), wrong)
+        self.assertFalse(aside.exists())
+        with self.assertLogs("character.binding", "WARNING"):
+            loaded.set("birch", persona=self.PERSONA)
+        self.assertEqual(aside.read_bytes(), wrong)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")),
+                         {"revision": 1, "characters": {"birch": {"persona": self.PERSONA}}})
+
+    def test_a_refused_read_leaves_the_file_in_place_and_a_save_keeps_every_choice(self):
+        from character.binding import Bindings
+        whole = json.dumps(self.SAVED).encode()
+        self.path.write_bytes(whole)
+        with mock.patch.object(Path, "read_text", side_effect=PermissionError(13, "denied")):
+            with self.assertLogs("character.binding", "WARNING"):
+                loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+            with self.assertLogs("character.binding", "WARNING"), \
+                    self.assertRaisesRegex(RuntimeError, "bindings_unreadable"):
+                loaded.set("birch", persona=self.PERSONA)
+        self.assertEqual(self.path.read_bytes(), whole)
+        self.assertFalse((self.state_dir / "character-bindings.json.unreadable").exists())
+        loaded.set("birch", persona=self.PERSONA)
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["characters"],
+                         {**self.SAVED["characters"], "birch": {"motion": {"driver": "generated"}, "persona": self.PERSONA}})
+
+    def test_a_record_effective_cannot_read_is_written_back_by_a_save_of_another(self):
+        from character.binding import Bindings
+        newer = {"motion": {"driver": 5}, "persona": self.PERSONA}
+        held = {"voice": {"voice_id": "custom", "language": "ja"}, "gsv_api": {"model": "not this interface's"}}
+        self.path.write_text(json.dumps({"revision": 2, "characters": {"birch": newer, "cedar": held}}), encoding="utf-8")
+        loaded = Bindings(self.state_dir, self.server.characters, lambda: self.settings.backend)
+        self.assertEqual((loaded.effective("birch")["motion"]["source"], loaded.effective("birch")["persona"]["source"]),
+                         ("global", "package"))
+        loaded.set("aster", voice={"voice_id": "custom", "language": "ja"})
+        characters = json.loads(self.path.read_text(encoding="utf-8"))["characters"]
+        self.assertEqual((characters["birch"], characters["cedar"]), (newer, held))
 
     def test_a_record_of_a_character_not_installed_outlives_a_save_of_another(self):
         from character.binding import Bindings

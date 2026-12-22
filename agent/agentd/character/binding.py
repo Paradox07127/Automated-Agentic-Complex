@@ -91,21 +91,43 @@ class Bindings:
         self.path = Path(state_dir) / "character-bindings.json"
         self.repository, self.motion_backend, self.voice_provider = repository, motion_backend, voice_provider
         self._lock = threading.RLock()
+        self._load()
+
+    def _load(self):
+        """Reads the file. Damaged content moves to the first free name of character-bindings.json.unreadable,
+        .unreadable.1, .unreadable.2, ... and bindings start empty. A refused read, or a move that fails, leaves the
+        file in place with no bindings, and set() reads it again before writing."""
+        refused = False
         try:
             saved = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             saved = {"revision": 0, "characters": {}}
-        except (OSError, ValueError):
+        except OSError:
+            saved, refused = None, True
+        except ValueError:
             saved = None
-        if not isinstance(saved, dict) or type(saved.get("revision")) is not int \
-                or not isinstance(saved.get("characters"), dict):
-            aside = self.path.with_name(self.path.name + ".unreadable")
-            os.replace(self.path, aside)
-            LOG.warning("character-bindings.json unreadable; moved to %s, starting without bindings", aside.name)
+        if not refused and (not isinstance(saved, dict) or type(saved.get("revision")) is not int
+                            or not isinstance(saved.get("characters"), dict)):
+            aside, n = self.path.with_name(self.path.name + ".unreadable"), 0
+            while aside.exists():
+                n += 1
+                aside = self.path.with_name(f"{self.path.name}.unreadable.{n}")
+            try:
+                os.replace(self.path, aside)
+            except OSError:
+                refused = True
+            else:
+                LOG.warning("character-bindings.json unreadable; moved to %s, starting without bindings", aside.name)
+                saved = {"revision": 0, "characters": {}}
+        self._unreadable = refused
+        if refused:
+            LOG.warning("character-bindings.json could not be read; left as it is, no bindings until it reads")
             saved = {"revision": 0, "characters": {}}
         self.revision = saved["revision"]
-        # A character not installed now keeps her record for a reinstall; effective() serves installed ones only.
-        self._characters = {cid: _interface_voices_held(record) for cid, record in saved["characters"].items()
+        # set() writes other characters' records back as read: one effective() cannot read, or of a character not
+        # installed now, keeps them for a newer build or a reinstall.
+        self._saved = saved["characters"]
+        self._characters = {cid: _interface_voices_held(record) for cid, record in self._saved.items()
                             if readable(record)}
 
     def effective(self, cid):
@@ -157,9 +179,13 @@ class Bindings:
         """Sets cid's fields named (voice: {"voice_id", "language"}, motion: {"driver"}, persona: {"overrides"},
         gsv_api and openai_speech: an interface_voice record; None clears one) and saves them as the next revision."""
         with self._lock:
+            if self._unreadable:
+                self._load()
+                if self._unreadable:  # writing would replace every saved choice with this one
+                    raise RuntimeError("bindings_unreadable")
             record = {key: value for key, value in {**self._characters.get(cid, {}), **fields}.items()
                       if key not in fields or value is not None}
-            characters = {**self._characters, cid: record}
-            atomic_write_json(self.path, {"revision": self.revision + 1, "characters": characters})
+            saved = {**self._saved, cid: record}
+            atomic_write_json(self.path, {"revision": self.revision + 1, "characters": saved})
             self.revision += 1
-            self._characters = characters
+            self._saved, self._characters = saved, {**self._characters, cid: record}
