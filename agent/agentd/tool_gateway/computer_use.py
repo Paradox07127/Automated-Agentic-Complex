@@ -99,7 +99,8 @@ def desktop_task_tool(modes):
 TOOLS = [
     {"name": "desktop_status", "description": "Read desktop bridge readiness: whether reading (reading) and acting (enabled) are on, the system permissions, and whether the user stopped this task (stopped); nothing is shown to the user. "
      "For an explicitly named app (bundle_id or pid) it can also list title-free window IDs; it never enumerates all apps, so it cannot tell you what is open. "
-     "Use it to get a window_id before desktop_observe when the app has several windows, or to see why a request was refused.",
+     "Use it to get a window_id before desktop_observe when the app has several windows, or to see why a request was refused. "
+     "A window with same_title looks the same to the user as another one listed: ask which one they mean.",
      "inputSchema": schema({"target": {**TARGET, "properties": {k: v for k, v in TARGET["properties"].items() if k != "window_id"}}})},
     {"name": "desktop_observe", "description": "Observe one running app window when the user wants help with something in another app on screen. "
      "Choose bundle_id or pid, with window_id for one of several windows. It returns one text block: a header line (app, window, snapshot_id, focused, pointer, truncated, diff), "
@@ -280,6 +281,13 @@ def user_inputs(result):
     return value if type(value) is int else None
 
 
+def answers(target, names, wanted):
+    """Whether an observed target is the one wanted ({bundle_id?, pid?, window_id?}): a bundle_id is matched as the shell's
+    chooseApp finds an app, its app id as given or, in any case, its app id or one of names (its exe and display name)."""
+    folded = {n.lower() for n in (target.get("bundle_id"), *names) if isinstance(n, str)}
+    return all(target.get(k) == v or k == "bundle_id" and v.lower() in folded for k, v in wanted.items())
+
+
 def snapshot_elements(elements):
     """An observation's element table, element_id -> {bounds (window-local, only when finite), actions, role, enabled}."""
     table = {}
@@ -320,7 +328,7 @@ def observation_text(result):
 class ComputerControlClient:
     def __init__(self, config, session_id, allow_control=False, timeout=TIMEOUT):
         self.config, self.session_id, self.allow_control, self.timeout = config, session_id, allow_control, timeout
-        # snapshot_id -> {"target", "elements": snapshot_elements(...), "flags": the observe's include_text/include_image,
+        # snapshot_id -> {"target", "names": the app's app_names, "elements": snapshot_elements(...), "flags": the observe's include_text/include_image,
         # "user_inputs": user_inputs(...), "tree": the whole tree when the shell gave it whole, else None, "expires":
         # monotonic time its expires_in_s ends, or the next read of its window}, the newest 16; an act's settled window is
         # one too, with the flags of the snapshot acted on
@@ -349,7 +357,7 @@ class ComputerControlClient:
         validate(method, params)
         last = self.last_read
         if method == "desktop_observe" and seen is not None and last is not None and last[0] not in seen \
-                and all(last[1].get(k) == v for k, v in params["target"].items()):
+                and answers(last[1], last[2], params["target"]):
             params = {**params, "fresh": True}
         effective_timeout = self.timeout if timeout is None else timeout
         if method == "desktop_act" and not self.allow_control:
@@ -385,7 +393,8 @@ class ComputerControlClient:
             if not isinstance(target, dict) or any(type(target.get(k)) is not int or
                     not 0 < target[k] <= (MAX_PID if k == "pid" else MAX_WINDOW_ID) for k in ("pid", "window_id")):
                 raise ComputerUseError("bridge_protocol", "Observation did not pin a process and window")
-            if any(target.get(k) != v for k, v in wanted.items()):
+            names = acted_on["names"] if acted_on is not None else result.get("app_names") if isinstance(result.get("app_names"), list) else []
+            if not answers(target, names, wanted):
                 raise ComputerUseError("target_changed", "Observed target differs from the explicitly requested app/window")
             lifetime = result.get("expires_in_s")
             if type(lifetime) not in (int, float) or not math.isfinite(lifetime) or lifetime < 0:
@@ -395,11 +404,11 @@ class ComputerControlClient:
                 if all(kept["target"][k] == target[k] for k in ("pid", "window_id")):
                     kept["expires"] = min(kept["expires"], now)
             flags = {k: params[k] for k in ("include_text", "include_image") if k in params} if acted_on is None else acted_on["flags"]
-            self.snapshots[result["snapshot_id"]] = {"target": target, "elements": snapshot_elements(result.get("elements")),
+            self.snapshots[result["snapshot_id"]] = {"target": target, "names": names, "elements": snapshot_elements(result.get("elements")),
                                                      "flags": flags, "user_inputs": user_inputs(result),
                                                      "tree": result.get("tree") if result.get("mode") == "full" else None,
                                                      "expires": now + lifetime}
-            self.last_read = (result["snapshot_id"], target)
+            self.last_read = (result["snapshot_id"], target, names)
             while len(self.snapshots) > 16:
                 self.snapshots.popitem(last=False)
         if method in ("desktop_cancel", "desktop_release"):

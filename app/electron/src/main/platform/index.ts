@@ -298,11 +298,15 @@ function runInTerminalScript(command: string): string {
 }
 
 /** How `command` the user confirmed runs in a terminal: macOS's Terminal through osascript, whose failure carries an AppleScript
- *  error number (`appleScript`); on Windows `windowsTerminalLaunch` in the home folder, with `executable` finding `wt.exe`. */
+ *  error number (`appleScript`); on Windows `windowsTerminalLaunch` in the home folder, with `executable` finding `wt.exe`.
+ *  `window`: `file` is itself the terminal the user sees, as only `wt.exe` is. */
 export function terminalLaunch(command: string, executable: (paths: string[]) => string | null, platform: ShellPlatform = shellPlatform()):
-  { file: string; args: string[]; appleScript: boolean } {
-  if (platform === 'windows') return { ...windowsTerminalLaunch(command, homedir(), executable(windowsTerminalPaths(process.env))), appleScript: false };
-  return { file: '/usr/bin/osascript', args: ['-e', runInTerminalScript(command)], appleScript: true };
+  { file: string; args: string[]; appleScript: boolean; window: boolean } {
+  if (platform === 'windows') {
+    const wt = executable(windowsTerminalPaths(process.env));
+    return { ...windowsTerminalLaunch(command, homedir(), wt), appleScript: false, window: wt !== null };
+  }
+  return { file: '/usr/bin/osascript', args: ['-e', runInTerminalScript(command)], appleScript: true, window: false };
 }
 
 /** C3's transport: the Companion listens on a Unix socket on macOS; on Windows it connects to the renderer's named pipe. */

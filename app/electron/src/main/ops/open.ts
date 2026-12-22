@@ -96,7 +96,7 @@ export function openOps(ctx: OpsContext): Ops {
       const commands = ctx.commands ?? systemCommands, { platform } = ctx;
       const launch = terminalLaunch(command, (paths) => commands.executable(paths), platform);
       // It may wait on the Automation prompt or on Terminal starting.
-      const result = await commands.run(launch.file, launch.args, null);
+      const result = await commands.run(launch.file, launch.args, null, launch.window);
       if (result.ok) return null;
       if (!launch.appleScript) throw new Error(i18n.t('appMain:open.terminalError', { error: result.message }));
       const number = appleScriptError(result.message);

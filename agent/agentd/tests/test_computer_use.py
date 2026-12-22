@@ -255,6 +255,28 @@ class ComputerUseTest(unittest.TestCase):
         self.assertEqual(error.exception.code, "target_changed")
         self.assertEqual(self.client.snapshots, {})
 
+    def test_an_app_asked_for_by_name_is_taken_only_when_the_name_is_that_app_s_id_exe_or_name(self):
+        notepad = {**TARGET, "bundle_id": "Microsoft.WindowsNotepad_8wekyb3d8bbwe!App"}
+        for asked, names, ok in (("notepad.exe", ["Notepad.exe", "记事本"], True), ("记事本", ["Notepad.exe", "记事本"], True),
+                                 ("MICROSOFT.windowsnotepad_8wekyb3d8bbwe!app", [], True),
+                                 ("notepad.exe", ["Code.exe", "Visual Studio Code"], False), ("notepad", ["Notepad.exe"], False),
+                                 ("notepad.exe", "notepad.exe", False)):
+            with self.subTest(asked=asked, names=names):
+                self.native.reply = lambda r: {"id": r["id"], "result": {**OBSERVED, "snapshot_id": "snap-n", "target": notepad,
+                                                                         "app_names": names}}
+                self.client.snapshots.clear()
+                if ok:
+                    self.assertEqual(self.client.call("desktop_observe", {"target": {"bundle_id": asked}})["target"], notepad)
+                    continue
+                with self.assertRaises(ComputerUseError) as error:
+                    self.client.call("desktop_observe", {"target": {"bundle_id": asked}})
+                self.assertEqual((error.exception.code, self.client.snapshots), ("target_changed", {}))
+        self.native.reply = lambda r: {"id": r["id"], "result": {**OBSERVED, "snapshot_id": "snap-n", "target": notepad,
+                                                                 "app_names": ["Notepad.exe"]}}
+        self.client.call("desktop_observe", {"target": {"bundle_id": "notepad.exe"}})
+        self.client.call("desktop_observe", {"target": {"bundle_id": "notepad.exe"}}, seen=set())
+        self.assertIs(self.native.requests[-1]["params"].get("fresh"), True, "no diff against a read of that app she never saw")
+
     def test_denial_is_structured_and_never_retried(self):
         self.native.reply = lambda r: {"id": r["id"], "error": {"code": "disabled", "message": "Turn it on in Settings"}}
         with self.assertRaises(ComputerUseError) as error:

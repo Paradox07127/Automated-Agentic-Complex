@@ -410,7 +410,8 @@
     "verified": "Read back and confirmed the expected result",
     "unsatisfied": "The current reading doesn’t match the expectation; the action was not replayed",
     "chipWindow": "Window {{id}}",
-    "chipSession": "Session {{id}}"
+    "chipSession": "Session {{id}}",
+    "sameWindows": "Two windows look the same. Say which one to use"
   },
   "controlError": {
     "compositionActive": "Finish composing your text first",
@@ -453,6 +454,8 @@
     "unknownMethod": "Unknown desktop tool",
     "targetRequired": "Name the app by bundle_id or pid",
     "targetAmbiguous": "More than one app matches, or it is not running",
+    "targetNotFound": "No running app is called \"{{app}}\"",
+    "windowLookalike": "Another window has the same app and title: window_id {{windows}}. Ask the user which one to use, then observe that window again",
     "windowAmbiguous": "Name one visible window_id; no other window is picked for you",
     "targetChangedGeometry": "The target process, window or size changed. Look again",
     "userTookInput": "The user used the keyboard or mouse, so this action stopped. Look again and go on once the user has stopped",

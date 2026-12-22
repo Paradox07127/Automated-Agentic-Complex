@@ -682,7 +682,8 @@ export interface Resources {
       "verified": "已读回确认预期结果",
       "unsatisfied": "当前读数不符合预期；没有自动重放动作",
       "chipWindow": "窗口 {{id}}",
-      "chipSession": "会话 {{id}}"
+      "chipSession": "会话 {{id}}",
+      "sameWindows": "有两个一样的窗口，需要你说明用哪一个"
     },
     "controlError": {
       "compositionActive": "请先完成输入法选词后再继续操作",
@@ -725,6 +726,8 @@ export interface Resources {
       "unknownMethod": "未知的桌面工具",
       "targetRequired": "请指定应用bundle_id或pid",
       "targetAmbiguous": "应用不唯一或尚未运行",
+      "targetNotFound": "没有找到正在运行的「{{app}}」",
+      "windowLookalike": "另有应用和标题都相同的窗口：window_id {{windows}}。请先问用户要操作哪一个，再重新观察那个窗口",
       "windowAmbiguous": "需要指定唯一的可见window_id；不会替你选择其它窗口",
       "targetChangedGeometry": "目标进程、窗口或几何已改变，请重新观察",
       "userTookInput": "检测到用户操作键盘或鼠标，当前操作已停止；请先重新观察，确认用户停止输入后再继续",

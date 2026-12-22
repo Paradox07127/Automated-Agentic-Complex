@@ -1123,6 +1123,7 @@ const control = config && helper && sharedBlacklist ? shellControl({
     desktop?.pushState();
   },
 }) : null;
+if (control) store?.subscribe((e) => control.feed(e));
 /** A placement space rect in C3 global points. */
 function c3Rect(r: Rect | null): HelperRect | null {
   if (r === null) return null;

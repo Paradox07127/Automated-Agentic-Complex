@@ -1,7 +1,7 @@
 // Computer control's rules: what the plug-ins allow, the snapshots an act may point at, the socket
 // request and answer shapes, and what each request asks of the platform helper. Times are Unix seconds.
 import spec from '../../../../protocol/C12-platform-helper/ops.json' with { type: 'json' };
-import { type Rect, redactText } from './attention.ts';
+import { hides, type RawWindow, type Rect, redactText } from './attention.ts';
 import { readGate, type ReadState } from './capture-rules.ts';
 import { i18n, tKey } from './i18n.ts';
 import { utf8Bytes } from './json.ts';
@@ -54,9 +54,14 @@ export class ControlError extends Error {
   }
 
   shown(): string {
-    return tKey(`appMain:controlError.${this.key}`, this.params);
+    return tKey(`appMain:${SHOWN[this.key] ?? `controlError.${this.key}`}`, this.params);
   }
 }
+
+/** The card's words in place of the agent's for the target refusals that name window_id, bundle_id or pid. */
+const SHOWN: Record<string, string> = {
+  windowLookalike: 'control.sameWindows', windowAmbiguous: 'control.failed', targetRunningApp: 'control.failed', targetRequired: 'control.failed',
+};
 
 /** How long a snapshot stays valid, and how many are kept. */
 export const SNAPSHOT = { seconds: 60, kept: 16 } as const;
@@ -98,6 +103,8 @@ export const defaultAction = () => i18n.t('appCommon:computerControl.defaultActi
 /** What the host is doing, for the stack card and `computerUse.onState`. */
 export interface ComputerUseActivity {
   phase: ComputerUsePhase;
+  /** There is something to stop: a request at hand, or a task that acted and is not over, between its acts too. */
+  active: boolean;
   targetApp: string | null;
   action: string;
   /** The window and the session. */
@@ -105,12 +112,12 @@ export interface ComputerUseActivity {
 }
 
 export function initialActivity(): ComputerUseActivity {
-  return { phase: 'ready', targetApp: null, action: defaultAction(), scopeChips: [] };
+  return { phase: 'ready', active: false, targetApp: null, action: defaultAction(), scopeChips: [] };
 }
 
 /** Protocol.ts `ComputerUseState` of `computerUse.state` and `computerUse.onState`. */
 export function computerUseState(s: ComputerUseActivity, on: ControlEnabled): { granted: ControlPermission[]; active: boolean } {
-  return { granted: allowedScopes(on), active: s.phase === 'observing' || s.phase === 'executing' || s.phase === 'verifying' };
+  return { granted: allowedScopes(on), active: s.active };
 }
 
 /** The card's words. */
@@ -391,24 +398,42 @@ export const showsBusy = (tree: string): boolean => BUSY_LINE.test(tree);
 export const sameRead = (a: Record<string, unknown>, b: Record<string, unknown>): boolean =>
   ['tree', 'mode', 'lines', 'truncated', 'focused'].every((k) => a[k] === b[k]);
 
-/** One running app as `apps.running` gives it. */
-export interface RunningApp { pid: number; name: string | null; appId: string; launchedAt: number }
+/** One running app as `apps.running` gives it: `exe` is a Windows program's file name, which a packaged app's id does not
+ *  hold; `regular`: it has a window the taskbar shows, or a Dock icon. */
+export interface RunningApp { pid: number; name: string | null; appId: string; exe: string | null; launchedAt: number; regular: boolean }
 
 export function decodeApps(result: Record<string, unknown>): RunningApp[] {
   const apps = Array.isArray(result.apps) ? result.apps.map(asObject) : [];
   return apps.filter((a): a is Record<string, unknown> => a !== null && Number.isInteger(a.pid)).map((a) => ({
     pid: a.pid as number, name: typeof a.name === 'string' ? a.name : null, appId: typeof a.app_id === 'string' ? a.app_id : '',
-    launchedAt: typeof a.launched_at === 'number' ? a.launched_at : 0,
+    exe: typeof a.path === 'string' ? /[^\\]+\.exe$/iu.exec(a.path)?.[0] ?? null : null,
+    launchedAt: typeof a.launched_at === 'number' ? a.launched_at : 0, regular: a.regular === true,
   }));
 }
 
-/** The choice of app: by pid and bundle id, never this shell's own processes, exactly one. */
+/** The apps `named` means: by app id as given, else by app id, exe name or the name the user sees, in any case. */
+function namedApps(apps: readonly RunningApp[], named: string): readonly RunningApp[] {
+  const exact = apps.filter((a) => a.appId === named);
+  const wanted = named.toLowerCase();
+  return exact.length > 0 ? exact : apps.filter((a) => [a.appId, a.exe, a.name].some((n) => n?.toLowerCase() === wanted));
+}
+
+/** The choice of app: by pid and `bundle` (`namedApps`), never this shell's own processes, exactly one; of an app's several
+ *  processes, the one with its windows. A refusal names no app that runs. */
 export function chooseApp(apps: readonly RunningApp[], pid: number | null, bundle: string | null, ownPids: readonly number[]): RunningApp {
-  const found = apps.filter((a) => (pid === null || a.pid === pid) && (bundle === null || a.appId === bundle) && !ownPids.includes(a.pid));
-  if ((pid === null && bundle === null) || found.length !== 1 || found[0].appId === '') {
-    throw new ControlError('target_ambiguous', 'targetRunningApp');
-  }
-  return found[0];
+  if (pid === null && bundle === null) throw new ControlError('target_ambiguous', 'targetRunningApp');
+  const running = apps.filter((a) => a.appId !== '' && !ownPids.includes(a.pid) && (pid === null || a.pid === pid));
+  const matching = bundle === null ? running : namedApps(running, bundle), windowed = matching.filter((a) => a.regular);
+  const found = windowed.length > 0 ? windowed : matching;
+  if (found.length === 1) return found[0];
+  if (found.length > 0 || bundle === null) throw new ControlError('target_ambiguous', 'targetAmbiguous');
+  throw new ControlError('target_ambiguous', 'targetNotFound', { app: bundle });
+}
+
+/** The other windows of `listed` the user cannot tell from `windowId`: the same app and the same title. */
+export function lookalikes(listed: readonly RawWindow[], windowId: number): RawWindow[] {
+  const w = listed.find((x) => x.windowId === windowId);
+  return w?.appId && w.title ? listed.filter((x) => x.windowId !== windowId && x.appId === w.appId && x.title === w.title) : [];
 }
 
 /** What control's reads are judged by besides the window: capture-rules' ReadState for `control`. */
@@ -425,8 +450,10 @@ export function controlScreen(r: HelperAnswer<'attention.sample'>): { secureInpu
  *  none, so only the app's rules hold. */
 export function controlRefusal(app: RunningApp, title: string | null | undefined, secureInput: boolean, s: ControlReadState): ControlError | null {
   const window = { app: app.name, bundleId: app.appId, pid: app.pid, windowId: null, title: title === undefined ? '' : title, urlHost: null };
+  // A packaged app's id is its AUMID: an exclusion by its exe name, the id form of a plain program, holds for it too.
+  const byExe = app.exe !== null && hides({ ...s.rules, mode: 'deny' }, { ...window, bundleId: app.exe.toLowerCase() }, s.ownPids);
   // Browsers are refused before their private state would matter.
-  switch (readGate({ window, incognito: false, secureInput }, s).refusal) {
+  switch (readGate({ window, incognito: false, secureInput }, s).refusal ?? (byExe ? 'blacklisted' : null)) {
     case null: return null;
     case 'disabled': return new ControlError('disabled', 'readOff');
     case 'browser_driver_required': return new ControlError('browser_driver_required', 'browserUnsupported');

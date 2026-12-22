@@ -68,6 +68,24 @@ test('chooseApp: exactly one running app, never this shell, never one without a 
   assert.equal(code(() => chooseApp(APPS, 702, 'com.apple.Notes', [50])), 'target_ambiguous');
 });
 
+test('chooseApp on Windows: the exe name in any case, a packaged app\'s too, or the name the user sees, whole', () => {
+  const apps = decodeApps({ apps: [
+    { pid: 1, name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', regular: true,
+      path: 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad\\Notepad\\Notepad.exe' },
+    { pid: 2, name: 'Visual Studio Code', app_id: 'code.exe', path: 'C:\\Code\\Code.exe', regular: true },
+    { pid: 3, name: 'Visual Studio Code', app_id: 'code.exe', path: 'C:\\Code\\Code.exe', regular: false },
+    { pid: 4, name: 'Form', app_id: 'form.exe', path: 'C:\\Form.exe', regular: true },
+    { pid: 5, name: 'Form', app_id: 'form.exe', path: 'C:\\Form.exe', regular: true },
+  ] });
+  for (const [named, pid] of [['notepad.exe', 1], ['Notepad.exe', 1], ['记事本', 1], ['Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', 1],
+    ['Code.exe', 2], ['visual studio code', 2]] as const) assert.equal(chooseApp(apps, null, named, []).pid, pid, named);
+  assert.equal(chooseApp(apps, 5, 'FORM.EXE', []).pid, 5);
+  assert.equal(code(() => chooseApp(apps, null, 'form.exe', [])), 'target_ambiguous');
+  for (const named of ['notepad', 'pad.exe', 'Notepad.ex', 'Microsoft.WindowsNotepad', '记事', 'code', 'Visual Studio', 'studio code']) {
+    assert.equal(code(() => chooseApp(apps, null, named, [])), 'target_ambiguous', named);
+  }
+});
+
 const readState = (rules: BlacklistRules, ownPids: number[], over: Partial<ControlReadState> = {}): ControlReadState =>
   ({ purpose: 'control', rules, ownPids, readPlugin: true, screenOff: false, redact: true, ...over });
 /** controlRefusal before a window is chosen, and for a window's title. */

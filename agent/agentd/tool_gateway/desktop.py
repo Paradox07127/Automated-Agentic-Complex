@@ -225,7 +225,8 @@ class DesktopLeases:
                 return {"error": {**tool_error(error.code)["error"], "message": OBSERVE_AGAIN}}
             if error.code == "invalid_arguments":  # what the call lacks or has too much of
                 return {"error": {**tool_error(error.code)["error"], "message": error.message}}
-            if name == "desktop_act":  # why the executor would not act, e.g. the helper's "click it first"
+            # Why the executor would not act, e.g. the helper's "click it first", or which app or window was not found.
+            if name == "desktop_act" or error.code == "target_ambiguous":
                 return {"error": {**tool_error(error.code)["error"], "message": error.message,
                                   **({"dispatched": False} if error.dispatched is False else {})}}
             return tool_error(error.code)

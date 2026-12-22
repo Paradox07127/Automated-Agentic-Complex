@@ -228,7 +228,7 @@ test('with computer use on, observe and act go through at once: no grant is aske
     assert.deepEqual(h.sent('control.act')[0][1], { snapshot_id: 'o-t-1', action: 'set_value', element_id: 'e1', text: 'hi' });
     assert.deepEqual(h.sent('permissions.request'), []);
     assert.ok(!h.phases.includes('waitingPermission'), h.phases.join());
-    assert.deepEqual(h.states.at(-1), { granted: ['observation', 'text', 'image', 'control'], active: false });
+    assert.deepEqual(h.states.at(-1), { granted: ['observation', 'text', 'image', 'control'], active: true });
   } finally { h.cleanup(); }
 });
 
@@ -884,6 +884,162 @@ test('Stop: an act waiting on the helper sends nothing after it, and the session
     assert.equal((await h.ask('desktop_status')).result?.stopped, true);
     assert.deepEqual((await h.ask('desktop_release')).result, { released: true });
     assert.ok(await h.observe());
+  } finally { h.cleanup(); }
+});
+
+/** agentd's `agent_run` on /feed, of the run `run_id` in conversation c1. */
+const agentRun = (phase: string, over: Record<string, unknown> = {}): StreamEvent =>
+  ({ event: 'agent_run', id: null, data: JSON.stringify({ run_id: 'r1', conversation_id: 'c1', work_kind: 'foreground', phase, ...over }) });
+/** agentd's `turn_accepted` on /feed: the user's line in conversation c1. */
+const userLine = (over: Record<string, unknown> = {}): StreamEvent =>
+  ({ event: 'turn_accepted', id: null, data: JSON.stringify({ line_id: 'l1', conversation_id: 'c1', source: 'text', trace_id: 't1', side: false, ...over }) });
+
+test('computer use stays active from a task\'s first act until the task ends, and Stop between two acts refuses the next', async () => {
+  const h = await setup(), chat = { session_id: 'character:c1' };
+  const act = async (extra = chat) => h.ask('desktop_act', { snapshot_id: await h.observe(TARGET, extra), ...PRESS }, extra);
+  const active = async () => {
+    await h.advance(0);
+    return h.host.computerUse.active;
+  };
+  try {
+    h.host.feed(agentRun('running'));
+    await h.observe(TARGET, chat);
+    assert.equal(await active(), false, 'a look alone holds nothing');
+    assert.ok((await act()).result);
+    await h.advance(60_000);
+    assert.ok((await act()).result);
+    const acting = h.states.slice(h.phases.indexOf('executing')) as { active: boolean }[];
+    assert.ok(acting.length > 4 && acting.every((s) => s.active), JSON.stringify(acting));
+    assert.equal(h.host.state.active, true);
+
+    // Only the end of the turn that acts is the task's end.
+    for (const other of [{ run_id: 'job', work_kind: 'background' }, { run_id: 'r2', conversation_id: 'c2' }]) h.host.feed(agentRun('completed', other));
+    h.host.feed({ event: 'gap', id: null, data: '{}' });
+    h.host.feed(agentRun('running', { run_id: 'side' }));
+    h.host.feed(agentRun('completed', { run_id: 'side' }));
+    assert.equal(await active(), true);
+
+    const sent = h.sent('control.act').length, next = await h.observe(TARGET, chat);
+    void h.host.stopControl();
+    assert.equal(await active(), false);
+    assert.equal((await h.ask('desktop_act', { snapshot_id: next, ...PRESS }, chat)).error?.code, 'stopped');
+    assert.equal((await h.ask('desktop_observe', TARGET, chat)).error?.code, 'stopped');
+    assert.deepEqual([h.sent('control.act').length, await active()], [sent, false]);
+    // No end of the stopped run reaches the feed: the user's next line lifts the Stop, not agentd's release minutes later.
+    for (const line of [userLine({ side: true }), userLine({ conversation_id: 'c2' })]) h.host.feed(line);
+    assert.equal((await h.ask('desktop_observe', TARGET, chat)).error?.code, 'stopped', 'a side line and another conversation\'s do not');
+    h.host.feed(userLine());
+    await h.advance(0);
+    assert.ok((await act()).result, 'the user asked again');
+
+    const own = { session_id: 'own-1' };
+    for (const [name, over, session] of [
+      ['the turn completes', () => h.host.feed(agentRun('completed')), chat],
+      ['the turn waits for the user\'s answer', () => h.host.feed(agentRun('waiting_user')), chat],
+      ['agentd releases the session', () => h.ask('desktop_release', {}, own), own],
+      ['the task is cancelled', () => h.ask('desktop_cancel', {}, own), own],
+      ['the helper goes', () => { h.host.helper(false); h.host.helper(true); }, own],
+      ['agentd goes', () => h.host.agentd(false), own],
+    ] as const) {
+      assert.ok((await act(session)).result, name);
+      assert.equal(await active(), true, name);
+      await over();
+      assert.equal(await active(), false, name);
+      assert.equal((h.states.at(-1) as { active: boolean }).active, false, name);
+    }
+  } finally { h.cleanup(); }
+});
+
+for (const [platform, appId] of [['mac', 'com.example.Form'], ['Windows', 'form.exe']] as const) {
+  test(`${platform}: two windows with the same app and title: she acts in one only on a read naming it, once the user spoke after she was told`, async () => {
+    const form = (pid: number, window_id: number, title = 'Form', app_id: string = appId) =>
+      ({ window_id, pid, bounds: { x: pid, y: 0, width: 800, height: 600 }, layer: 0, title, app_name: 'Form', app_id });
+    const h = await setup(), chat = { session_id: 'character:c1' };
+    // pid 4 is another app whose window has the same title.
+    const twin = form(2, 22);
+    let windows = [form(1, 11), form(3, 33, 'Another'), form(4, 44, 'Form', 'other.app')];
+    h.helper['apps.running'] = (p) => ok({ apps: [1, 2, 3, 4].filter((pid) => p.pid === undefined || pid === p.pid)
+      .map((pid) => ({ pid, name: pid === 4 ? 'Other' : 'Form', app_id: pid === 4 ? 'other.app' : appId, launched_at: 1000, regular: true })) });
+    h.helper['windows.list'] = (p) => ok({ windows: windows.filter((w) => p.pid === undefined || w.pid === p.pid) });
+    const act = async (target: Record<string, unknown>, ask: Record<string, unknown> = PRESS, extra = chat) =>
+      h.ask('desktop_act', { snapshot_id: await h.observe(target, extra), ...ask }, extra);
+    const refused = async (what: string, target: Record<string, unknown>, ask?: Record<string, unknown>, extra = chat) => {
+      const sent = h.sent('control.act').length, error = (await act(target, ask, extra)).error;
+      assert.deepEqual([error?.code, error?.dispatched, h.sent('control.act').length], ['target_ambiguous', false, sent], what);
+      return error!;
+    };
+    try {
+      h.host.feed(agentRun('running'));
+      assert.ok((await act({ pid: 1 })).result, 'another app\'s window with the same title is no lookalike');
+      windows = [...windows, twin];
+      assert.ok((await act({ pid: 1 })).result, 'her task goes on in the window it acts in');
+
+      h.host.feed(agentRun('completed'));
+      await h.advance(0);
+      assert.equal((await h.ask('desktop_observe', { pid: 1 }, chat)).error?.code, 'target_ambiguous', 'a pid does not say which');
+      assert.equal(((await h.ask('desktop_status', { target: { pid: 1 } }, chat)).result?.windows as unknown[]).length, 2);
+      const told = await refused('desktop_status first does not answer', { pid: 1, window_id: 11 });
+      assert.match(told.message, /window_id 22/);
+      assert.equal(h.host.state.action, i18n.t('appMain:control.sameWindows'));
+      assert.doesNotMatch(h.host.state.action, /window_id|_id/, 'the card names no field');
+      await refused('the same act again', { pid: 1, window_id: 11 });
+      await refused('the other window', { pid: 2, window_id: 22 });
+      for (const ask of [{ action: 'type', element_id: 'e1', text: 'x' }, { action: 'key', key: 'return' },
+        { action: 'scroll', x: 5, y: 5, delta_y: 3 }, { action: 'drag', x: 5, y: 5, to_x: 50, to_y: 50 }]) await refused(ask.action, { pid: 1, window_id: 11 }, ask);
+      h.host.feed(userLine({ side: true }));
+      await refused('a side line', { pid: 1, window_id: 11 });
+      const own = { session_id: 'own-1' };
+      await refused('a session with no lines on the feed', { pid: 1, window_id: 11 }, PRESS, own);
+
+      h.host.feed(userLine());
+      windows = windows.filter((w) => w !== twin);
+      const unnamed = await h.observe({ pid: 1 }, chat);
+      windows = [...windows, twin];
+      const error = (await h.ask('desktop_act', { snapshot_id: unnamed, ...PRESS }, chat)).error;
+      assert.deepEqual([error?.code, error?.dispatched], ['target_ambiguous', false], 'a read that named no window_id');
+      assert.ok((await act({ pid: 2, window_id: 22 }, { action: 'drag', x: 5, y: 5, to_x: 50, to_y: 50 })).result, 'the user spoke since');
+      assert.ok((await act({ pid: 1, window_id: 11 }, { action: 'key', key: 'return' })).result);
+      await refused('own sessions stay refused', { pid: 1, window_id: 11 }, PRESS, own);
+
+      const c2 = { session_id: 'character:c2' };
+      await h.ask('desktop_status', { target: { pid: 1 } }, c2);
+      h.host.feed(userLine({ conversation_id: 'c2', line_id: 'l2' }));
+      assert.ok((await act({ pid: 1, window_id: 11 }, PRESS, c2)).result, 'desktop_status told her, and the user spoke since');
+
+      const status = await h.ask('desktop_status', { target: { pid: 1 } }, { session_id: 's2' });
+      const { bounds } = form(1, 11);
+      assert.deepEqual(status.result?.windows, [{ window_id: 11, pid: 1, bundle_id: appId, bounds, same_title: true },
+        { window_id: 22, pid: 2, bundle_id: appId, bounds: twin.bounds, same_title: true }]);
+      assert.deepEqual((await h.ask('desktop_status', { target: { pid: 3 } })).result?.windows,
+        [{ window_id: 33, pid: 3, bundle_id: appId, bounds: form(3, 33).bounds }]);
+    } finally { h.cleanup(); }
+  });
+}
+
+test('an app is found by its id, file name or name in any case and answered with its own id; one excluded by its file name is refused', async () => {
+  const notepad = { pid: 960, name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', launched_at: 5000, regular: true,
+    path: 'C:\\Program Files\\WindowsApps\\Microsoft.WindowsNotepad\\Notepad\\Notepad.exe' };
+  const h = await setup({ blacklist: parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.Notes'] }) });
+  h.helper['apps.running'] = (p) => ok({ apps: [...APPS.map((a) => ({ ...a, regular: true })), notepad,
+    { pid: 950, name: 'Background', app_id: 'background.exe', launched_at: 1, regular: false }].filter((a) => p.pid === undefined || a.pid === p.pid) });
+  h.helper['windows.list'] = (p) => ok({ windows: [...WINDOWS, { window_id: 96, pid: 960, bounds: WINDOWS[0].bounds, layer: 0, title: 'a.txt' }]
+    .filter((w) => p.pid === undefined || w.pid === p.pid) });
+  const observed = async (bundle_id: string) => {
+    const r = (await h.ask('desktop_observe', { target: { bundle_id } })).result;
+    return [(r?.target as { bundle_id: string } | undefined)?.bundle_id, r?.app_names];
+  };
+  try {
+    // agentd matches the name it asked for against the app's id and app_names.
+    for (const bundle_id of ['com.apple.TextEdit', 'COM.apple.textedit', 'textEDIT']) assert.deepEqual(await observed(bundle_id), ['com.apple.TextEdit', ['TextEdit']]);
+    for (const bundle_id of ['notepad.exe', '记事本']) assert.deepEqual(await observed(bundle_id), [notepad.app_id, ['Notepad.exe', '记事本']]);
+    h.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['notepad.exe'] });
+    for (const [method, target] of [['desktop_observe', { bundle_id: 'notepad.exe' }], ['desktop_observe', { pid: 960 }], ['desktop_status', { bundle_id: 'notepad.exe' }]] as const) {
+      assert.equal((await h.ask(method, { target })).error?.code, 'blacklisted', `${method} ${JSON.stringify(target)}`);
+    }
+    for (const method of ['desktop_status', 'desktop_observe']) {
+      assert.deepEqual((await h.ask(method, { target: { bundle_id: 'Pages.exe' } })).error,
+        { code: 'target_ambiguous', message: '没有找到正在运行的「Pages.exe」', retryable: false });
+    }
   } finally { h.cleanup(); }
 });
 

@@ -5,16 +5,18 @@ import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
-import { type BlacklistRules, sampleKnown } from '../../common/attention.ts';
+import { type BlacklistRules, type RawWindow, sampleKnown } from '../../common/attention.ts';
 import {
-  ACTIONS, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
+  ACTIONS, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase, type RunningApp,
   computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
   controlScreen, ControlSnapshots, type ControlTarget, controlTokenPath,
-  decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, helperFailure, initialActivity, MESSAGES,
-  observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, safeText, sameFrame, sameRead, sameTarget, SETTLE_BUSY_MAX_MS,
-  SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
+  decodeApps, decodeRequest, defaultAction, displayState, DRIVER, errorResponse, helperFailure, initialActivity, lookalikes,
+  MESSAGES, observedElements, observedTree, okResponse, PID_MAX, POINT_ACTIONS, requestedInteger, safeText, sameFrame, sameRead, sameTarget,
+  SETTLE_BUSY_MAX_MS, SETTLE_MAX_MS, AX_RETRY_MS, SETTLE_STEP_MS, showsBusy, SNAPSHOT, targetJSON, USER_QUIET_MS, validSession, WINDOW_ID_MAX,
 } from '../../common/computer-control.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
+import { parseJson } from '../../common/json.ts';
+import type { StreamEvent } from '../../common/page.ts';
 import { PushSource } from '../../common/push.ts';
 import { decodeWindows } from '../../common/screen-context.ts';
 import { writeAtomic } from '../files.ts';
@@ -59,6 +61,10 @@ const FOCUS_ACTIONS: readonly string[] = [...WAITING_ACTIONS, 'click', 'double_c
 const USER_TYPING_WAIT_MS = 2500;
 /** Past this since the act came in, agentd's 5 s wait may have ended without it: it is not sent. */
 const ACT_SEND_MS = 4500;
+/** The phases of `computerUse.active` while no task that acted is going on. */
+const WORKING_PHASES: readonly ComputerUsePhase[] = ['observing', 'executing', 'verifying'];
+/** agentd's `agent_run` phases after which the run does nothing more: `waiting_user` goes on as another run. */
+const RUN_ENDS: readonly unknown[] = ['completed', 'failed', 'cancelled', 'interrupted', 'waiting_user'];
 
 /** An interrupted request ends with its interruption's refusal. */
 function throwIfAborted(signal: AbortSignal | undefined): void {
@@ -73,18 +79,29 @@ export class ControlHost {
   private readonly ports: ControlPorts;
   private readonly snapshots = new ControlSnapshots();
   /** The live observations, one per session and window: by the helper's snapshot id, its session, its target, its element
-   *  ids, whether it was read with text and the `inputRevision` its read began at, null when no input was watched since. */
+   *  ids, whether it was read with text and the `inputRevision` its read began at, null when no input was watched since;
+   *  `named`: agentd's observe named its window_id. */
   private readonly observed = new Map<string, { session: string; target: ControlTarget; elements: Set<string>; text: boolean;
-    input: number | null; takeover: number; streaming: boolean; focused: unknown }>();
+    input: number | null; takeover: number; streaming: boolean; focused: unknown; named?: boolean }>();
   /** Per session, aborted by its cancel or release and by a Stop: every request it sent before stops at its next step. */
   private readonly cancels = new Map<string, { controller: AbortController; pending: number }>();
   /** Sessions that observed, acted or verified since agentd last released them. */
   private readonly sessions = new Set<string>();
   /** Sessions that acted since agentd last released them: while there are any, the user's input is watched. */
   private readonly acted = new Set<string>();
+  /** Sessions with a task that acted and is not over, and the windows it acted in. A task ends with its turn (`feed`), with
+   *  agentd's release or cancel of the session, with a Stop, and when the helper or agentd goes. */
+  private readonly tasks = new Map<string, Set<number>>();
+  /** agentd's foreground runs going on, by run id, and the session each acts as. */
+  private readonly runs = new Map<string, string>();
+  /** Per session, the windows it was told look the same as another (`desktop_status`, a refusal) since the user last spoke. */
+  private readonly told = new Map<string, Set<number>>();
+  /** Per session, the windows it was told of before the user last spoke (`feed`'s `turn_accepted`). A session whose user
+   *  lines the feed does not carry (an own session) never has any: it acts in no such window until agentd releases it. */
+  private readonly answered = new Map<string, Set<number>>();
   /** A live turn keeps one writer across native reads. Other sessions may still inspect the screen. */
   private writer: string | null = null;
-  /** Sessions a Stop ended: refused until agentd releases them. */
+  /** Sessions a Stop ended: refused until agentd releases them or the user speaks to them again. */
   private readonly stopped = new Set<string>();
   /** Acting sessions the user's input came in on while no act of theirs was at hand: their next act is `user_paused`. */
   private readonly intervened = new Set<string>();
@@ -145,7 +162,10 @@ export class ControlHost {
     this.writer = null;
     this.helperGeneration += 1;
     this.unlinkToken();
-    void this.enqueue(() => this.dropObservations());
+    void this.enqueue(() => {
+      this.dropObservations();
+      this.endTasks();
+    });
   }
 
   /** agentd started (true) or went (false). A new agentd has none of the old one's sessions. */
@@ -159,7 +179,42 @@ export class ControlHost {
     this.acted.clear();
     this.intervened.clear();
     this.stopped.clear();
-    void this.enqueue(() => this.dropObservations());
+    this.runs.clear();
+    this.told.clear();
+    this.answered.clear();
+    void this.enqueue(() => {
+      this.dropObservations();
+      this.endTasks();
+    });
+  }
+
+  /** agentd's `/feed`: a conversation's session has no task once its turn ended. agentd itself releases the session only
+   *  minutes later. A side answer runs beside the turn in the same conversation, and its end is not the turn's. A run whose
+   *  end the feed missed is forgotten at the release. The user's line (`turn_accepted`) lifts a Stop of its conversation's
+   *  session and answers what it was told; a side line does neither, as the run it would reach goes on without it. */
+  feed(e: StreamEvent): void {
+    if (this.closed) return;
+    if (e.event === 'turn_accepted') {
+      const line = asObject(parseJson(e.data));
+      if (typeof line?.line_id !== 'string' || line.side === true) return;
+      const session = `character:${typeof line.conversation_id === 'string' && line.conversation_id !== '' ? line.conversation_id : line.line_id}`;
+      this.answered.set(session, new Set([...this.answered.get(session) ?? [], ...this.told.get(session) ?? []]));
+      this.told.delete(session);
+      if (this.stopped.delete(session)) void this.enqueue(() => this.publishRest());
+      return;
+    }
+    const run = e.event === 'agent_run' ? asObject(parseJson(e.data)) : null;
+    if (typeof run?.run_id !== 'string' || run.work_kind !== 'foreground') return;
+    const session = `character:${typeof run.conversation_id === 'string' ? run.conversation_id : run.run_id}`;
+    if (!RUN_ENDS.includes(run.phase)) {
+      this.runs.set(run.run_id, session);
+      return;
+    }
+    this.runs.delete(run.run_id);
+    if ([...this.runs.values()].includes(session)) return;
+    void this.enqueue(() => {
+      if (this.tasks.delete(session)) this.publishRest();
+    });
   }
 
   /** A helper event: `control.request` is answered, `input.activity` is the user taking over unless it went to this app's
@@ -177,9 +232,11 @@ export class ControlHost {
     } else if (name === 'control.request' && Number.isInteger(data.conn)) void this.serve(data.conn as number, data.request);
   }
 
-  /** `computerUse.stop`: the act at hand is cancelled, and every session at work is refused until agentd releases it. */
+  /** `computerUse.stop`: the act at hand is cancelled, and every session at work is refused until agentd releases it or the
+   *  user speaks to it again. */
   stopControl(): Promise<void> {
     for (const session of this.sessions) this.stopped.add(session);
+    this.tasks.clear();
     for (const session of [...this.cancels.keys()]) this.cancel(session, new ControlError('stopped', 'userStopped'));
     return this.interruptAll(new ControlError('stopped', 'userStopped'), MESSAGES.stopped);
   }
@@ -252,6 +309,7 @@ export class ControlHost {
       if (known) {
         void this.enqueue(() => {
           this.dropObservations((o) => o.session === session);
+          this.tasks.delete(session);
           this.publish('paused', i18n.t('appMain:control.cancelled'));
         });
       }
@@ -263,13 +321,16 @@ export class ControlHost {
         const known = this.sessions.delete(session);
         if (this.writer === session) this.writer = null;
         this.stopped.delete(session);
+        this.tasks.delete(session);
+        this.told.delete(session);
+        this.answered.delete(session);
+        for (const [run, of] of this.runs) if (of === session) this.runs.delete(run);
         this.intervened.delete(session);
         const watched = [this.acted.delete(session), this.watching.delete(session)].includes(true);
         if (watched && this.acted.size === 0 && this.watching.size === 0) await this.watchInput(false);
         if (!known) return okResponse(id, { released: false });
         this.dropObservations((o) => o.session === session);
-        if (this.shown.phase === 'completed' || this.shown.phase === 'failed') this.publish(this.shown.phase, this.shown.action);
-        else this.publish('ready', defaultAction());
+        this.publishRest();
         return okResponse(id, { released: true });
       });
     }
@@ -318,31 +379,53 @@ export class ControlHost {
       input_monitor_ready: this.inputMonitorAvailable, driver: DRIVER, actions: [...ACTIONS],
     };
     const target = asObject(params.target);
-    if (on.read && target) status.windows = await this.statusTargets(target);
+    if (on.read && target) status.windows = await this.statusTargets(session, target);
     return status;
   }
 
-  /** One app's windows the rules let through, ids and geometry only, at most 32. */
-  private async statusTargets(raw: Record<string, unknown>): Promise<Record<string, unknown>[]> {
+  /** One app's windows the rules let through, ids and geometry only, at most 32. A window the user cannot tell from another
+   *  says so (`same_title`), and the other is listed too when it is of another process of the app; an act in it still waits
+   *  for the user's next line (`tellApart`). */
+  private async statusTargets(session: string, raw: Record<string, unknown>): Promise<Record<string, unknown>[]> {
     if (requestedInteger(raw, 'pid', PID_MAX) === null && typeof raw.bundle_id !== 'string') throw new ControlError('target_required', 'targetRequired');
-    let found;
-    try {
-      found = await this.appWindows(raw);
-    } catch (e) {
-      if (e instanceof ControlError && e.code === 'target_ambiguous') throw new ControlError('target_ambiguous', 'targetAmbiguous');
-      throw e;
-    }
-    const { app, windows, secureInput, state } = found;
-    return windows.filter((w) => controlRefusal(app, w.title, secureInput, state) === null).slice(0, 32)
-      .map((w) => ({ window_id: w.windowId, pid: app.pid, bundle_id: app.appId, bounds: w.bounds }));
+    const { app, windows, secureInput, state } = await this.appWindows(raw);
+    const mine = windows.filter((w) => controlRefusal(app, w.title, secureInput, state) === null), listed = await this.listed();
+    const elsewhere = mine.flatMap((w) => lookalikes(listed, w.windowId)).filter((w) => w.pid !== app.pid);
+    const shown = [...new Map([...mine, ...elsewhere].map((w) => [w.windowId, w])).values()].slice(0, 32);
+    const same = new Set(shown.filter((w) => lookalikes(listed, w.windowId).length > 0).map((w) => w.windowId));
+    this.tell(session, same);
+    return shown.map((w) => ({ window_id: w.windowId, pid: w.pid, bundle_id: app.appId, bounds: w.bounds,
+      ...(same.has(w.windowId) && { same_title: true }) }));
+  }
+
+  /** The windows on screen, titled, without this shell's own. */
+  private async listed(signal?: AbortSignal): Promise<RawWindow[]> {
+    const own = this.ports.ownPids();
+    return decodeWindows(await this.call('windows.list', { layer0_only: true, include_titles: true }, signal)).filter((w) => !own.includes(w.pid));
+  }
+
+  private tell(session: string, windowIds: Iterable<number>): void {
+    this.told.set(session, new Set([...this.told.get(session) ?? [], ...windowIds]));
+  }
+
+  /** An act in a window the user cannot tell from another is refused, naming the others, so that she asks which one. It goes
+   *  in a window her task already acts in, or on a read that `named` the window once the user spoke after she was told of
+   *  them all; a retry or `desktop_status` in the same turn does not answer. */
+  private async tellApart(session: string, windowId: number, named: boolean, signal: AbortSignal): Promise<void> {
+    if (this.tasks.get(session)?.has(windowId)) return;
+    const others = lookalikes(await this.listed(signal), windowId).map((w) => w.windowId), answered = this.answered.get(session);
+    if (others.length === 0 || (named && [windowId, ...others].every((id) => answered?.has(id)))) return;
+    this.tell(session, [windowId, ...others]);
+    throw new ControlError('target_ambiguous', 'windowLookalike', { windows: others.join(', ') });
   }
 
   /** The one running app `raw` names and its layer-0 windows, with what controlRefusal judges besides the window; throws
    *  the app's refusal. */
   private async appWindows(raw: Record<string, unknown>, signal?: AbortSignal) {
     const pid = requestedInteger(raw, 'pid', PID_MAX), bundle = typeof raw.bundle_id === 'string' ? raw.bundle_id : null;
-    const app = chooseApp(decodeApps(await this.call('apps.running', pid === null ? {} : { pid }, signal)), pid, bundle, this.ports.ownPids());
+    const apps = decodeApps(await this.call('apps.running', pid === null ? {} : { pid }, signal));
     const { secureInput, state } = await this.readState(signal);
+    const app = chooseApp(apps, pid, bundle, this.ports.ownPids());
     const refusal = controlRefusal(app, undefined, secureInput, state);
     if (refusal) throw refusal;
     // Layer 0 only: system permission, login and password dialogs sit above it and are never a target.
@@ -362,7 +445,7 @@ export class ControlHost {
 
   /** The one running app and its one visible window the request names, or why not. Every
    *  observe, act and verify passes controlRefusal here. */
-  private async resolve(raw: Record<string, unknown>, signal: AbortSignal): Promise<{ target: ControlTarget }> {
+  private async resolve(raw: Record<string, unknown>, signal: AbortSignal): Promise<{ target: ControlTarget; app: RunningApp }> {
     const { app, windows, secureInput, state } = await this.appWindows(raw, signal);
     const requested = requestedInteger(raw, 'window_id', WINDOW_ID_MAX);
     const candidates = windows.filter((w) => requested === null || w.windowId === requested);
@@ -371,7 +454,7 @@ export class ControlHost {
     const titled = controlRefusal(app, w.title, secureInput, state);
     if (titled) throw titled;
     this.names.set(app.pid, app.name);
-    return { target: { bundleId: app.appId, pid: app.pid, windowId: w.windowId, launchedAt: app.launchedAt, frame: w.bounds } };
+    return { target: { bundleId: app.appId, pid: app.pid, windowId: w.windowId, launchedAt: app.launchedAt, frame: w.bounds }, app };
   }
 
   private async current(target: ControlTarget, signal: AbortSignal): Promise<ControlTarget> {
@@ -418,7 +501,10 @@ export class ControlHost {
   }
 
   private async observe(session: string, params: Record<string, unknown>, signal: AbortSignal): Promise<Record<string, unknown>> {
-    const { target } = await this.resolve(asObject(params.target) ?? params, signal);
+    const asked = asObject(params.target) ?? params, named = requestedInteger(asked, 'window_id', WINDOW_ID_MAX) !== null;
+    const { target, app } = await this.resolve(asked, signal);
+    if (!named && !this.tasks.get(session)?.has(target.windowId)
+      && lookalikes(await this.listed(signal), target.windowId).length > 0) throw new ControlError('target_ambiguous', 'windowAmbiguous');
     await this.require('read', session, target, params.watch_input === true);
     const text = params.include_text === true, image = params.include_image === true;
     // The user's inputs counted before the read, so that one during it shows at the next.
@@ -449,7 +535,10 @@ export class ControlHost {
     }
     this.publish('ready', i18n.t('appMain:control.observed', { count: (result.elements as unknown[]).length }));
     if (params.streaming === true && retryWait !== undefined) result.ax_retry_wait_ms = retryWait;
-    return { ...result, user_inputs: inputs };
+    const read = this.observed.get(result.snapshot_id as string);
+    if (read) read.named = named;
+    // agentd checks a bundle_id it asked for against these as chooseApp matches it.
+    return { ...result, user_inputs: inputs, app_names: [app.exe, app.name].filter((n) => n !== null) };
   }
 
   /** One `control.observe` of `target`, a diff against `previous` when the helper still has it; it is the session's live
@@ -527,13 +616,16 @@ export class ControlHost {
     const received = this.ports.now();
     if (this.writer && this.writer !== session) throw new ControlError('desktop_busy', 'desktopBusy');
     if (this.intervened.delete(session)) throw new ControlError('user_paused', 'userTookInput');
-    const { id, target, elements, text, input, takeover, freshTarget, streaming, focused } = await this.valid(session, params, 'act', signal);
+    const { id, target, elements, text, input, takeover, freshTarget, streaming, focused, named } = await this.valid(session, params, 'act', signal);
     const action = params.action;
     if (typeof action !== 'string') throw new ControlError('invalid_action', 'actionMissing');
     if (!ACTIONS.includes(action)) throw new ControlError('unsupported', 'onlySupports', { actions: ACTIONS.join(' / ') });
     if ((streaming || POINT_ACTIONS.includes(action)) && !sameFrame(freshTarget, target)) {
       throw new ControlError('target_changed', 'targetMoved');
     }
+    // Not in a live collaboration: the user picked its window and watches each step.
+    if (!streaming) await this.tellApart(session, target.windowId, named === true, signal);
+    this.tasks.set(session, new Set([...this.tasks.get(session) ?? [], target.windowId]));
     this.publish('executing', i18n.t('appMain:control.executing', { action }));
     const elementId = params.element_id;
     const helperParams = actParams(id, params, target.frame, typeof elementId === 'string' && elements.has(elementId));
@@ -785,12 +877,25 @@ export class ControlHost {
     });
   }
 
+  /** Every task ends. */
+  private endTasks(): void {
+    if (this.tasks.size === 0) return;
+    this.tasks.clear();
+    this.publishRest();
+  }
+
+  /** The state after a session's work: what its last request came to, else ready. */
+  private publishRest(): void {
+    if (this.shown.phase === 'completed' || this.shown.phase === 'failed') this.publish(this.shown.phase, this.shown.action);
+    else this.publish('ready', defaultAction());
+  }
+
   /** The state of now, with the window and session last worked on. */
   private publish(phase: ComputerUsePhase, action: string): void {
     this.shown = { phase, action };
     const t = this.target;
     this.update({
-      phase, targetApp: t ? this.names.get(t.target.pid) ?? null : null, action,
+      phase, active: this.tasks.size > 0 || WORKING_PHASES.includes(phase), targetApp: t ? this.names.get(t.target.pid) ?? null : null, action,
       scopeChips: t ? [i18n.t('appMain:control.chipWindow', { id: t.target.windowId }),
         i18n.t('appMain:control.chipSession', { id: t.session.slice(-12) })] : [],
     });

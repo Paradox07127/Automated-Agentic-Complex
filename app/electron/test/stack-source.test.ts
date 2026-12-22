@@ -162,7 +162,7 @@ test('agentd gone: its cards leave and its notifications are taken back; the she
 });
 
 function panel(phase: ComputerUseActivity['phase'], o: Partial<ComputerUseActivity> = {}): ComputerUseActivity {
-  return { phase, targetApp: null, action: '正在读取目标窗口的有限控件摘要', scopeChips: [], ...o };
+  return { phase, active: false, targetApp: null, action: '正在读取目标窗口的有限控件摘要', scopeChips: [], ...o };
 }
 
 test('computer use is a resident card that folds and goes to history when the session ends', () => {
@@ -188,6 +188,9 @@ test('computer use is a resident card that folds and goes to history when the se
   assert.equal(h.card('computer-use')!.phase, 'verifying');
   assert.equal(h.card('computer-use')!.title, '正在检查结果');
   assert.equal(h.card('computer-use')!.at, at);
+  // Between two acts of one task it keeps showing the last.
+  h.source.setComputerUse(panel('ready', { active: true }));
+  assert.equal(h.card('computer-use')?.phase, 'verifying');
   h.source.setComputerUse(panel('completed'));
   assert.equal(h.card('computer-use'), undefined);
   assert.equal(h.history[0]!.title, '电脑操作');

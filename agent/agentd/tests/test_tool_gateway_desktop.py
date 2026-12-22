@@ -66,6 +66,12 @@ class LeaseTests(unittest.TestCase):
         self.assertEqual(calls[3], ('own-1', 'desktop_cancel'))
         self.assertEqual(set(self.leases._held), {'run-a'})
 
+    def test_she_is_told_which_app_or_window_was_not_found(self):
+        fake_bridge(self, refuse={'desktop_status': 'target_ambiguous', 'desktop_observe': 'target_ambiguous'})
+        for name in ('desktop_status', 'desktop_observe'):
+            error = self.leases.call(SessionKey('character', 'run-a', None), name, {'target': {'bundle_id': 'pages.exe'}})['error']
+            self.assertEqual((error['code'], error['message']), ('target_ambiguous', 'synthetic'))
+
 
 class FakeTimers:
     """Stands in for threading.Timer; fire() runs every timer not cancelled."""

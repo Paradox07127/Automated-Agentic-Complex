@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { syncBuiltinESMExports } from 'node:module';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -10,7 +13,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import type { AgentdClient } from '../src/main/agentd/client.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { type RunResult } from '../src/main/ops/jump.ts';
+import { type Commands, systemCommands } from '../src/main/ops/jump.ts';
 import { windowsTerminalLaunch, windowsTerminalPaths } from '../src/main/platform/index.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
@@ -44,7 +47,7 @@ interface Fakes {
   openExternal?: (url: string) => Promise<void>;
   openPath?: (path: string) => Promise<string>;
   loginItem?: boolean | null;
-  run?: (file: string, args: string[], limit?: number | null) => Promise<RunResult>;
+  run?: Commands['run'];
   executables?: string[];
   /** The context's surface; `main` when absent. */
   surface?: Surface;
@@ -80,9 +83,9 @@ function setup(f: Fakes = {}) {
     platform: f.platform ?? 'mac',
     commands: {
       executable: (paths) => paths.find((p) => (f.executables ?? []).includes(p)) ?? null,
-      run: async (file, args, limit) => {
+      run: async (file, args, ...rest) => {
         calls.push(`run ${file} ${args.join(' ')}`);
-        return f.run ? f.run(file, args, limit) : { ok: true, stdout: '' };
+        return f.run ? f.run(file, args, ...rest) : { ok: true, stdout: '' };
       },
     },
   };
@@ -218,6 +221,27 @@ test('open.runInTerminal on Windows asks first, then opens a Windows Terminal ta
     { code: 'declined', detail: 'open.runInTerminal' });
   const broken = setup({ platform: 'windows', run: async () => ({ ok: false, message: '无法启动 powershell.exe' }) });
   assert.deepEqual(failure(await broken.call('open.runInTerminal', ['dir'])), { code: 'failed', detail: '终端出错：无法启动 powershell.exe' });
+});
+
+test('open.runInTerminal starts Windows Terminal with its window shown; every other program stays without one', async (t) => {
+  const started: [string, boolean | undefined][] = [];
+  t.mock.method(childProcess, 'spawn', ((file: string, _args: string[], options: { windowsHide?: boolean }) => {
+    started.push([file, options.windowsHide]);
+    const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), kill: () => true });
+    setImmediate(() => child.emit('close', 0));
+    return child;
+  }) as unknown as typeof childProcess.spawn);
+  syncBuiltinESMExports();
+  try {
+    const wt = windowsTerminalPaths(process.env).at(-1)!, { run } = systemCommands;
+    assert.equal(value(await setup({ platform: 'windows', executables: [wt], run }).call('open.runInTerminal', ['dir'])), null);
+    assert.equal(value(await setup({ platform: 'windows', run }).call('open.runInTerminal', ['dir'])), null);
+    assert.deepEqual(await run('tmux', ['-V']), { ok: true, stdout: '' });
+    assert.deepEqual(started, [[wt, false], [windowsTerminalLaunch('dir', homedir(), null).file, true], ['tmux', true]]);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
 });
 
 test('a Windows Terminal tab gets the command as one argument cmd.exe /s /k runs as typed; wt\'s own ; is escaped', () => {

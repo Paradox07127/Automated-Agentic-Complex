@@ -54,10 +54,9 @@ class PiConfigTests(unittest.TestCase):
                                    ('ignored.example', 'lan.example', 'lan.example,')):
             with self.subTest(upper=upper, lower=lower), tempfile.TemporaryDirectory() as root, \
                     patch.dict(os.environ, {'HTTPS_PROXY': proxy, 'http_proxy': proxy}):
-                for key, value in (('NO_PROXY', upper), ('no_proxy', lower)):
+                for key in ('NO_PROXY', 'no_proxy'):  # one variable on Windows
                     os.environ.pop(key, None)
-                    if value:
-                        os.environ[key] = value
+                os.environ.update({key: value for key, value in (('NO_PROXY', upper), ('no_proxy', lower)) if value})
                 env = pi_runner_environment(root)
                 self.assertEqual((env['HTTPS_PROXY'], env['http_proxy'], env['NODE_USE_ENV_PROXY']), (proxy, proxy, '1'))
                 self.assertEqual((env['NO_PROXY'], env['no_proxy']), (kept + 'localhost,127.0.0.1,::1',) * 2)

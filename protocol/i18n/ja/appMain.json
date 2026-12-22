@@ -409,7 +409,8 @@
     "verified": "読み返して想定どおりの結果を確認しました",
     "unsatisfied": "現在の値は想定と一致しません。操作は自動で再実行していません",
     "chipWindow": "ウィンドウ {{id}}",
-    "chipSession": "セッション {{id}}"
+    "chipSession": "セッション {{id}}",
+    "sameWindows": "同じウィンドウが二つあります。どちらを使うか教えてください"
   },
   "controlError": {
     "compositionActive": "文字の変換を確定してから続けてください",
@@ -452,6 +453,8 @@
     "unknownMethod": "不明なデスクトップツールです",
     "targetRequired": "アプリを bundle_id か pid で指定してください",
     "targetAmbiguous": "アプリが一つに絞れないか、起動していません",
+    "targetNotFound": "「{{app}}」は起動していません",
+    "windowLookalike": "アプリとタイトルが同じウィンドウがほかにあります：window_id {{windows}}。どちらを操作するかユーザーに確かめてから、そのウィンドウを観察し直してください",
     "windowAmbiguous": "表示中の window_id を一つ指定してください。別のウィンドウは選びません",
     "targetChangedGeometry": "対象のプロセス、ウィンドウまたはサイズが変わりました。もう一度確認してください",
     "userTookInput": "ユーザーがキーボードかマウスを使ったため、この操作は止まりました。もう一度確認し、ユーザーの手が止まってから続けてください",

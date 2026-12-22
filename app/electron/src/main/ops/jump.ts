@@ -22,14 +22,15 @@ export type RunResult = { ok: true; stdout: string } | { ok: false; message: str
 export interface Commands {
   /** The first of `paths` that is an executable file. */
   executable(paths: string[]): string | null;
-  /** `limit` is in ms, 5 s when absent; null waits however long it runs. */
-  run(file: string, args: string[], limit?: number | null): Promise<RunResult>;
+  /** `limit` is in ms, 5 s when absent; null waits however long it runs. `window`: a program with a window of its own to
+   *  show; any other starts hidden, so that no console flashes. */
+  run(file: string, args: string[], limit?: number | null, window?: boolean): Promise<RunResult>;
 }
 
 /** Runs with stdin closed and a limit, then SIGKILL. */
-function run(file: string, args: string[], limit: number | null = 5000): Promise<RunResult> {
+function run(file: string, args: string[], limit: number | null = 5000, window = false): Promise<RunResult> {
   return new Promise((resolve) => {
-    const child = spawn(file, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(file, args, { windowsHide: !window, stdio: ['ignore', 'pipe', 'pipe'] });
     const out: Buffer[] = [], err: Buffer[] = [];
     let timedOut = false;
     const timer = limit === null ? undefined : setTimeout(() => {
