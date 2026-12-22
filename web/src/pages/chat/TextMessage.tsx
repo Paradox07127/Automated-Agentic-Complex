@@ -62,7 +62,7 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-latest={latest || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
-      <ChatLine kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} first={first} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+      <ChatLine kind={mine ? 'me' : 'her'} head={mine ? undefined : headUrl} first={first} tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         {(text || streaming) && <MessageText text={text} streaming={streaming} />}
         {!mine && !streaming && guideActions.length > 0 && <GuideActions actions={guideActions} />}
         {ended && (

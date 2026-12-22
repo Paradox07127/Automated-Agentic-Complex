@@ -147,3 +147,12 @@
 :global(html.still [data-nav-hl]) {
   animation-name: none !important;
 }
+
+/* The page's name for screen readers; the top bar shows it to the eye. */
+.pageTitle {
+  position: absolute;
+  margin: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
+}

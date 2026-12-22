@@ -122,6 +122,11 @@ export function Layout() {
   }, []);
 
   useLandingFocus(guide ? null : focus, `${pathname}?${searchStr}`, still);
+  // Focus left on the page that went away goes to the new page's name, so a screen reader says where the user is.
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (loaded && (!document.activeElement || document.activeElement === document.body)) heading.current?.focus({ preventScroll: true });
+  }, [route?.id, loaded]);
   const themeNow = useSystemTheme(theme);
   // The edge ornaments: ink on paper and on 角色's light stage, white on dark grounds; 主页 draws its own watch face and 信箱 its
   // own mailbox marks. 角色's rail runs along the right edge, so its screens have no right edge mark or lattice.
@@ -213,6 +218,11 @@ export function Layout() {
         {route?.id === 'home' && <div className={styles.drag} aria-hidden="true" />}
         <div className={styles.shell}>
           <main className={styles.main} data-route-id={route?.id ?? 'not-found'} data-under-top={underTop || undefined}>
+            {route && !guide && (
+              <h1 ref={heading} className={styles.pageTitle} tabIndex={-1} data-page-title="">
+                {pageTitle(route)}
+              </h1>
+            )}
             {slot.deco && <DecoLayer {...slot.deco} />}
             {!guide && <ComputerUseBanner {...(demo === 'computer-use' ? { demo: COMPUTER_USE_DEMO } : {})} />}
             <div ref={content} className={styles.content} data-shell="content">

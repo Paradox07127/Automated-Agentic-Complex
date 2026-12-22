@@ -52,6 +52,23 @@ describe('chat page', () => {
     expect(document.querySelectorAll('[data-stub="ErrBar"]')).toHaveLength(1);
     expect(within(thread).getByRole('textbox')).toBeTruthy();
   });
+
+  it('the messages are one Tab stop that the arrows walk', async () => {
+    const thread = await mount('&demo=full');
+    await within(thread).findByRole('button', { name: /新增记忆 1 条/ });
+    const list = thread.querySelector<HTMLElement>('[data-g="messages"]')!;
+    const lines = [...list.querySelectorAll<HTMLElement>('[data-bub][tabindex]')];
+    expect(lines.length).toBeGreaterThan(1);
+    expect(lines.filter((l) => l.tabIndex >= 0)).toEqual([]);
+    expect(list.tabIndex).toBe(0);
+    list.focus();
+    fireEvent.keyDown(list, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(lines.at(-1));
+    fireEvent.keyDown(lines.at(-1)!, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(lines.at(-2));
+    fireEvent.keyDown(lines.at(-2)!, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(lines.at(-1));
+  });
 });
 
 /** 停止 sits in the topic's ··· menu on the title strip, the header has no key of its own. */

@@ -26,7 +26,7 @@ import { DeleteCard, SwapCard } from './ConvDialogs';
 import { ConvList } from './ConvList';
 import { LiveTail, nextOf } from './LiveTail';
 import { manageItems } from './manage';
-import { Examples, MessageList, timeLine } from './MessageList';
+import { Examples, MessageList, timeLine, walkLines } from './MessageList';
 import { ChatEmpty, useChatMotion } from './motion';
 import { RosterEnd } from './RosterEnd';
 import { chatStream, runEndLabel } from './stream';
@@ -358,7 +358,7 @@ export function ChatPage() {
             <Examples onPick={(text) => setDraft({ text, topic: slot })} />
           </ChatEmpty>
         ) : (
-          <div className={styles.msgs} ref={scroller} data-g="messages">
+          <div className={styles.msgs} ref={scroller} data-g="messages" tabIndex={0} onKeyDown={walkLines}>
             <div>{body}</div>
           </div>
         )}

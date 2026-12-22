@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useMemo, useRef } from 'react';
+import { Fragment, memo, useCallback, useMemo, useRef, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Message, Question } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -198,6 +198,20 @@ export function Examples({ onPick }: { onPick: (text: string) => void }) {
       ))}
     </div>
   );
+}
+
+/** ↑ / ↓ in the message area, which is one Tab stop: from the area to its last line or first, from a line to the one before or after it. */
+export function walkLines(e: KeyboardEvent<HTMLElement>) {
+  if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+  const lines = [...e.currentTarget.querySelectorAll<HTMLElement>('[data-bub][tabindex]')];
+  const at = lines.indexOf(e.target as HTMLElement);
+  // A key in a line's menu or on one of its buttons is theirs.
+  if (at < 0 && e.target !== e.currentTarget) return;
+  const up = e.key === 'ArrowUp';
+  const next = at < 0 ? (up ? lines.at(-1) : lines[0]) : lines[at + (up ? -1 : 1)];
+  if (!next) return;
+  e.preventDefault();
+  next.focus();
 }
 
 /** Keys by turn or request id; the user's lines and side replies have none, so time and text, told apart by their order. */

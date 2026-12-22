@@ -34,7 +34,7 @@ const items = () => screen.queryAllByRole('menuitem').map((n) => n.textContent);
 describe('chat message menu', () => {
   it('opens the same menu from the keyboard on a focusable bubble and gives focus back when it closes', () => {
     render(<MessageList {...base} onQuote={() => {}} onOpenTrace={() => {}} />);
-    const bubble = screen.getByText('在呢。').closest<HTMLElement>('[tabindex="0"]')!;
+    const bubble = screen.getByText('在呢。').closest<HTMLElement>('[data-bub][tabindex]')!;
     expect(bubble).toBeTruthy();
     for (const key of [{ key: 'ContextMenu' }, { key: 'F10', shiftKey: true }]) {
       bubble.focus();

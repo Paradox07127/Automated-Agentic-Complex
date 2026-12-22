@@ -43,7 +43,7 @@ export function SideMessage({ at, text, streaming, roleName, frontTitle, onFront
           </Btn>
         )}
       </span>
-      <ChatLine head={headUrl} first={first} tabIndex={0} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
+      <ChatLine head={headUrl} first={first} tabIndex={-1} onContextMenu={onContextMenu} onKeyDown={onKeyDown}>
         <MessageText text={text} streaming={streaming} />
       </ChatLine>
       <div className={`${styles.foot} ${styles.actions}`}>
