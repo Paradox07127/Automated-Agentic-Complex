@@ -410,6 +410,31 @@ class CaptureTest(unittest.TestCase):
         m.text(text({**self.NOTES, "window_id": 78}, LONG, request_id=body["request_id"]))
         self.assertIsNone(m.observation(body["request_id"])["text"])
 
+    def test_paged_text_is_one_observation_of_the_whole_snapshot(self):
+        def pages(window, parts, request_id=None, source="ax"):
+            return [text(window, part, source=source, request_id=request_id if i == 0 else None, snapshot_id="s1",
+                         snapshot_page=i, snapshot_pages=len(parts)) for i, part in enumerate(parts)]
+        m = self.manager(share_text=True)
+        _, body = m.look(window_id=77)
+        results = [m.text(page, one_shot=True) for page in pages(self.NOTES, ["a" * 300, "b" * 50], body["request_id"])]
+        self.assertEqual(results, [{"accepted": True}] * 2)
+        self.assertEqual(m.observation(body["request_id"])["text"], "a" * 300 + "b" * 50)
+        # Awareness: the whole text is kept, and its length, not the last page's, decides on an OCR.
+        self.feed = Feed()
+        m = self.manager(share_text=True)
+        for page in pages(CODE, ["a" * 300, "b" * 50]):
+            self.assertEqual(m.text(page), {"accepted": True})
+        self.assertEqual(m.window_text()["text"], "a" * 300 + "b" * 50)
+        self.assertEqual(self.requests(), [])
+        # An OCR answer in pages settles its request with every page.
+        self.now += 3600
+        m.text(text(CODE, "x" * 100))
+        [ocr] = self.requests()
+        for page in pages(CODE, ["c" * 150, "d" * 100], ocr["request_id"], source="ocr"):
+            self.assertEqual(m.text(page), {"accepted": True})
+        self.assertEqual(m.result(ocr["request_id"]), "ready")
+        self.assertEqual(m.window_text()["text"], "c" * 150 + "d" * 100)
+
     def test_readable_refuses_what_capture_refuses_for_privacy_whatever_the_screenshot_and_text_settings(self):
         m = self.manager()  # no screenshots, no window text
         self.assertIsNone(m.readable(CODE["window_id"]))

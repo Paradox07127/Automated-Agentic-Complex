@@ -211,6 +211,7 @@ class CaptureManager:
         self._pending_text_decision = None
         self._focus_decision = None
         self._text_deciding = False
+        self._pages = {}  # window_id -> (snapshot_id, page 0's request_id, texts of the pages received so far)
         self.consent = None  # () -> (live permissions, epoch), installed by AgentdServer
         self._consent_scope = None
         self.on_image = None  # authorized raw keyframes go directly to the role observation service
@@ -227,6 +228,20 @@ class CaptureManager:
         with self._lock:
             self._expire()
             self._sync_policy()
+            count, page = body.get("snapshot_pages", 1), body.get("snapshot_page", 0)
+            if count > 1:
+                # Only page 0 carries the request id; the last page acts on the joined text.
+                if page == 0:
+                    self._pages[window_id] = (body["snapshot_id"], body.get("request_id"), [])
+                snapshot, request_id, parts = self._pages.get(window_id, (None, None, []))
+                if snapshot != body["snapshot_id"] or len(parts) != page:
+                    self._pages.pop(window_id, None)
+                    return {"accepted": False, "reason": "stale_page"}
+                parts.append(body["text"])
+                if page == count - 1:
+                    del self._pages[window_id]
+                body = {**body, "text": "".join(parts), "request_id": request_id}
+            final = page == count - 1
             period = tuple(meta.get(k) for k in ("bundle_id", "title", "url_host"))
             answered = self.observations.get(body.get("request_id"))
             checking = answered is not None and answered["window_id"] == window_id and answered["mode"] == "text" \
@@ -253,12 +268,12 @@ class CaptureManager:
                 "secure_input" if body.get("secure_input") else None
             blocked = self._blocked(window_id)
             # An OCR body got here only as its own request's answer.
-            if checking or body["source"] == "ocr":
+            if (checking or body["source"] == "ocr") and (final or blocked):
                 self._settle(answered["request_id"], "declined" if blocked else "ready", blocked,
                              body["text"] if checking and answered.get("_look_window") and not blocked else None)
             if blocked:
                 return {"accepted": False, "reason": blocked}
-            if one_shot:
+            if one_shot or not final:
                 return {"accepted": True}
             content = body["text"]
             digest = hashlib.sha256(f"{body['source']}\0{content}".encode()).hexdigest()
@@ -693,6 +708,7 @@ class CaptureManager:
             for record in self.observations.values():
                 record.pop("_meta", None)
             self.latest.clear()
+            self._pages.clear()
 
     def forget_since(self, cutoff):
         """DELETE /observation: requests made or answered, and the view and window texts received, at or after cutoff
@@ -700,6 +716,7 @@ class CaptureManager:
         with self._lock:
             self.log.forget_since(cutoff)
             self.judge.forget_since(cutoff)
+            self._pages.clear()  # pages of a snapshot still arriving hold text of the span
             if self._view is not None and self._view["ts"] >= cutoff:
                 self._view = None
             for state in self.windows.values():
@@ -716,6 +733,8 @@ class CaptureManager:
             hidden = {w for w, state in self.windows.items() if hides(state["meta"])} \
                 | {r["window_id"] for r in self.observations.values() if hides(r.get("_meta") or {})}
             self.judge.forget_hidden(hides, field)
+            for window_id in hidden:
+                self._pages.pop(window_id, None)
             if not delete_existing:
                 return 0
             self.log.forget_where(lambda row: row.get("window_id") not in hidden)
