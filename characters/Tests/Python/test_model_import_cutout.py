@@ -9,6 +9,7 @@ import numpy as np
 import test_model_import as vrm_box
 from agentic_complex_build import texture_mips
 from agentic_complex_build.model_import import build, cutout, images, kit, parts, skeleton
+import vulkan_outfit
 
 
 def picture(alpha, rgb=(40, 60, 160)):
@@ -112,6 +113,11 @@ class ModelCutout(unittest.TestCase):
             (r, _), kept = d['resources'], hole[::-1] >= cutout.HALF; self.assertEqual(r['texture']['rd_format_name'], 'BC7_SRGB_BLOCK'); raw = work.stored[r['file']]
             blocks = np.array([texture_mips.bc7_decode(raw[k:k+16]) for k in range(0, len(raw), 16)], np.uint8).reshape(24, 24, 4, 4, 4).transpose(0, 2, 1, 3, 4).reshape(96, 96, 4); np.testing.assert_array_equal(blocks[..., 3]/255 >= .177, kept)
         self.assertEqual(cut(self.write('hair', draws(False, ('_HairBrowMask',)), (left, None, None))), [])
+
+    def test_the_windows_table_tests_the_stencil_as_the_masked_draw_does(self):
+        native = draw('m', '0', 'CharacterOutline')['native_state']; state = dict(front_func=6, back_func=6, stencil_ref=16, stencil_read_mask=16); states = [dict(state, front_func=8), state]
+        self.assertEqual([vulkan_outfit.tested(states, k, cutout.testable(native)) for k in (1, 1, 0)], [2, 2, 0]); self.assertEqual(states[2:], [dict(state, front_func=3, back_func=3, stencil_ref=0)])
+        self.assertEqual(vulkan_outfit.tested(states, 1, native), 1)
 
     def test_the_back_of_a_sheet_has_no_outline(self):
         """Both sides are drawn at one depth, so the back's outline would lie over the front."""

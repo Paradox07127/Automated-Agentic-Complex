@@ -25,6 +25,8 @@ TEXTURE_FORMAT = {'BC1_RGB_UNORM_BLOCK': 71, 'BC1_RGBA_UNORM_BLOCK': 71, 'BC1_RG
                   'BC7_SRGB_BLOCK': 99, 'R8G8B8A8_UNORM': 28, 'R8G8B8A8_SRGB': 29, 'B8G8R8A8_UNORM': 87, 'R8_UNORM': 61, 'R8G8_UNORM': 49}
 BLOCK_BYTES = {71: 8, 72: 8, 80: 8, 77: 16, 78: 16, 83: 16, 95: 16, 96: 16, 98: 16, 99: 16}
 PIXEL_BYTES = {28: 4, 29: 4, 87: 4, 61: 1, 49: 2}
+# Comparisons, in the frame table's states as in a draw's native one.
+EQUAL, NOT_EQUAL = 3, 6
 
 
 class Failure(ValueError):pass
@@ -151,6 +153,15 @@ def clone_draw(t, draw, index, old, new, overrides, mesh):
                 vertex_count=new['vertex_count'], mesh=t.string(mesh), first_binding=first_binding)
 
 
+def tested(states, index, native):
+    """The index in the frame table's `states` of state `index` with the stencil test of a draw's `native` state, where the import turned
+    a test for unequal into one for equal (model_import.cutout.testable)."""
+    if states[index]['front_func'] != NOT_EQUAL or native['stencil']['stencilOp']['comp'] != EQUAL:return index
+    state = dict(states[index], front_func=EQUAL, back_func=EQUAL, stencil_ref=int(native['fields']['stencilRef']))
+    if state not in states:states.append(state)
+    return states.index(state)
+
+
 def template_of(candidates, new, label):
     """The template draw of clone geometry `new`: a draw of the same mesh, material and programs, the same indices when one has them."""
     same = [(i, g) for i, g in candidates if g.get('material') == new.get('material') and
@@ -207,6 +218,8 @@ def extend(data, manifest, graph, palette, pack, rig, read, put):
     for v in manifest.get('texture_variants') or []:t.texture(v)
     for d in manifest['draws']:
         if 'cutout' in d:t.texture(d['cutout'])
+    for d in t.t['draws']:
+        if d['kind'] == K['source'] and 'cutout' in (row := manifest['draws'][d['source_draw']]):d['depth_stencil_state'] = tested(t.t['depth_stencil_states'], d['depth_stencil_state'], row['native_state'])
     return write_table(t.header, t.t)
 
 
