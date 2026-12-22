@@ -272,8 +272,7 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
 export function setupTierOf(pluginId: PluginId): SetupTier {
   const p = PLUGINS.find((x) => x.id === pluginId);
   if (!p) return 'ready';
-  // Motion capture runs on this computer only after its component is installed, else on the user's own service.
-  if (p.cost === 'service' || p.id === 'motion_capture') return 'self_host';
+  if (p.cost === 'service') return 'self_host';
   if (p.cost === 'local' || p.cost === 'none') return 'ready';
   return 'account';
 }
