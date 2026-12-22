@@ -75,7 +75,8 @@ describe('a link to a turn', () => {
 
   it('rests at the bottom when the linked turn has no reply row', () => {
     const s = scroller(2000);
-    renderHook(() => useStreamScroll({ current: s.el }, 'T1', [turn('T1', '')], 'conv-a'));
+    // A line of hers that ended with nothing said: a line of his with an empty reply keeps a row.
+    renderHook(() => useStreamScroll({ current: s.el }, 'T1', [{ ...turn('T1', ''), source: 'proactive' }], 'conv-a'));
     expect(s.el.scrollTop).toBe(1600);
   });
 });

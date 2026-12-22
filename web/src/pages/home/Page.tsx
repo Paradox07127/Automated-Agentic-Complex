@@ -238,18 +238,21 @@ export function HomePage() {
   // With neither, the banner names the newest unread notice and mail.
   const notice = unreadNotices[0];
   const mail = releases.find((m) => !read.has(m.id));
+  const lang = language();
+  const [body, name] = mail ? [mail.body, mail.name] : ['', ''];
+  // The whole release note is parsed for its title: once per mail, not when the banner's other inputs change.
+  const mailTitle = useMemo(() => readNote(body, name, lang).title, [body, name, lang]);
   const banner = useMemo(() => {
     const news: NewsItem[] = [
       ...(next && nextAt ? [{ kind: t('page.news.reminder'), title: next.title, at: nextAt, go: () => go(resolveWorkRoute(plugins, { kind: 'reminders' })) }] : []),
       ...(delivered ? [{ kind: t('page.news.delivery'), title: delivered.title, at: formatClock(delivered.produced_at), go: () => go({ page: 'tasks', sel: delivered.task_id }) }] : []),
     ];
     if (news.length === 0) {
-      const lang = language();
       if (notice) news.push({ kind: t('common:nav.notice'), title: noticeText(notice).title, at: dayText(new Date(`${notice.date}T00:00`).getTime()), go: () => openHelp({ tab: 'notice', noticeId: notice.id }) });
-      if (inbox && mail) news.push({ kind: pageTitle(inbox), title: readNote(mail.body, mail.name, lang).title, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
+      if (inbox && mail) news.push({ kind: pageTitle(inbox), title: mailTitle, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
     }
     return <NewsBanner box={BANNER} items={news} still={still} />;
-  }, [next, nextAt, delivered, notice, mail, inbox, plugins, go, t, still]);
+  }, [next, nextAt, delivered, notice, mail, mailTitle, inbox, plugins, go, t, still]);
   // New versions' mails and notices are fetched once a visit, and only while 自动检查更新 is on.
   const saved = useSavedSettingsRead();
   // The cached settings of an earlier visit may predate its being turned off.
