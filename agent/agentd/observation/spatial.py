@@ -18,7 +18,6 @@ from infra.loop_failures import LoopFailures
 from traces.motion_lane import MotionLane
 from traces.trace_store import new_trace_id
 from motion.chooser import CHAINED_STEPS, REGION_KEYS
-from motion.stage import SIDE_MARGIN_M
 from observation.body_state import BodyState
 from observation.session_focus import ACCOMPANY, ATTEND
 from observation.window_scene import WindowScene
@@ -902,16 +901,14 @@ class Spatial:
             return self.director._leavable() is not None
 
     def motion_stage(self):
-        """motion.stage's stage from the latest body_state, None without one; STAY_WITHIN around her while stay_in_place
-        holds."""
+        """motion.stage's stage from the latest body_state, None without one; within STAY_WITHIN of her while
+        stay_in_place holds."""
         stage = (self.body_state.places or {}).get("stage")
         if stage is None:
             return None
         stage = {k: stage[f"{k}_m"] for k in ("x", "depth", "near", "far", "width", "z0")}
         if self.switches["stay_in_place"]:
-            depth, z0 = stage["depth"], stage["z0"]
-            stage.update(x=0, near=depth - STAY_WITHIN, far=depth + STAY_WITHIN,
-                         width=2 * (STAY_WITHIN + SIDE_MARGIN_M) * z0 / (z0 + depth))
+            stage["within"] = STAY_WITHIN
         return stage
 
     def _held_off(self, spec):

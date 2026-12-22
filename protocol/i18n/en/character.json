@@ -279,6 +279,7 @@
       "plugin_off": "Motion generation is off",
       "unknown_motion": "This motion no longer exists",
       "library_full": "Favorites are full (200 maximum)",
+      "no_room": "The Operator has no room to walk here; drag them to the middle of the screen first",
       "busy": "The Operator is busy; try again shortly",
       "other": "{{reason}}"
     },

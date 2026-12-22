@@ -507,12 +507,15 @@ class MadeTest(MotionCase):
     """What a motion that cannot be played as it came is asked for again with."""
     STAGE = {"x": 0.0, "depth": 1.0, "near": 0.0, "far": 4.9, "width": 3.8, "z0": 3.07}
 
-    def made(self, *takes):
+    def made(self, *takes, segments=3):
         """(what was traced, each generate's (parts, constraints, seed)) of one marker whose takes come out as the retarget's
         {path, quality fields}."""
         asked, takes = [], list(takes)
 
         class Client(FakeClient):
+            def capabilities(self, url):
+                return {"segments": segments}
+
             def generate(self, url, token, parts, seed=None, constraints=None, timeout=None, **parameters):
                 asked.append((parts, constraints, seed))
                 return super().generate(url, token, parts, timeout=timeout)
@@ -552,6 +555,11 @@ class MadeTest(MotionCase):
         (kind, _, _), asked = self.made({"pelvis_end": 0.5, "pelvis_min_m": 0.4}, {"pelvis_min_m": 0.4})
         self.assertEqual((kind, asked[1][0]), ("motion.published", [("A person walks forward.", 3.0),
                                                                     ("A person stands up straight.", 2.0)]))
+
+    def test_a_service_of_one_motion_at_a_time_gets_a_new_seed_instead(self):
+        _, asked = self.made({"pelvis_end": 0.5, "pelvis_min_m": 0.4}, {"pelvis_min_m": 0.4}, segments=1)
+        self.assertEqual([len(a[0]) for a in asked], [1, 1])
+        self.assertNotEqual(asked[0][2], asked[1][2])
 
     def test_one_that_never_passes_is_not_played(self):
         (kind, _, attrs), asked = self.made(*[{"skin_step_deg": 90.0} for _ in range(3)])

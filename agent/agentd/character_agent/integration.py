@@ -1204,7 +1204,8 @@ class CharacterAgentController:
                        'trace_epoch': (trace['reset'], trace['history'], trace['trace_generation'])} if trace else {}
             result = self.server.motion.play_action(args['action_id'],
                 generation=trace['generation'] if trace else self.server.turn_generation,
-                trace_id=trace['trace_id'] if trace else new_trace_id(), **linkage)
+                trace_id=trace['trace_id'] if trace else new_trace_id(),
+                asked=trace is not None and trace['source'] in ('text', 'voice'), **linkage)
             if trace and result['accepted']:
                 self.server._step(trace, 'behavior.dispatched', new_span_id(),
                     attrs={'behavior_id': result['behavior_id'], 'behavior_type': 'perform'})

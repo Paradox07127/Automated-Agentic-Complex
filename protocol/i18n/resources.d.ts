@@ -1024,6 +1024,7 @@ export interface Resources {
         "plugin_off": "动作生成已关闭",
         "unknown_motion": "该动作已不存在",
         "library_full": "收藏已满，最多 200 个",
+        "no_room": "这里走不开，先把{{ta}}拖到屏幕中间",
         "busy": "{{ta}}正忙，请稍后重试",
         "other": "{{reason}}"
       },
@@ -4012,6 +4013,7 @@ export interface Resources {
         "no_animation": "文件中未包含有效动作数据",
         "unmapped_skeleton": "无法识别标准人形骨骼映射",
         "already_imported": "该动作已导入",
+        "travels": "该动作会走动，动作表只能放原地动作",
         "unknown_action": "未找到该动作",
         "not_imported": "该动作并非用户导入项",
         "bad_title": "名称须为 1–64 个字符",

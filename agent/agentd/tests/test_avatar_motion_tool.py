@@ -45,7 +45,7 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
                                        lambda: package, self.root / "cache", offer=self.server.spatial.offer,
                                        trace=self.server._trace, client=NoGenerator(), service_url=None)
         self.addCleanup(setattr, self.server.spatial, "chooser", self.server.spatial.chooser)
-        self.server.spatial.chooser = SimpleNamespace(pack=SimpleNamespace(missing={"gone"}),
+        self.server.spatial.chooser = SimpleNamespace(pack=SimpleNamespace(missing={"gone"}, seat_use=None, lengths={}),
                                                       switches={"wave": True, "nod": False, "gone": False})
         for name in ("start", "gesture", "_work", "_perform", "request"):
             guard = patch.object(Performer, name, side_effect=AssertionError(f"Performer.{name} was called"))
@@ -75,6 +75,13 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
         self.assertEqual(events[1]["attrs"], {"action_id": "wave", "group": "tool", "length_s": 2.0, "seconds": 2.0,
                                               "prompt": None})
         self.assertEqual(validate_stream(events), [])
+
+    def test_only_a_turn_the_user_began_may_stand_her_up_for_it(self):
+        for source, asked in (("text", True), ("voice", True), ("proactive", False)):
+            with self.subTest(source), patch.object(self.server.motion, "offer", return_value=(False, "posture")) as offer:
+                self.server._open_trace("turn-" + source, self.server.turn_generation, source, "")
+                self.native("avatar_motion", {"action_id": "wave", "reason": "打招呼"}, run_id="turn-" + source)
+                self.assertEqual(offer.call_args[0][0].get("asked", False), asked)
 
     def test_an_unlisted_or_switched_off_id_publishes_nothing(self):
         for action_id, reason in (("bow", "unknown_action"), ("dance", "unknown_action"), ("lost", "unknown_action"),

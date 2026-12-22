@@ -155,6 +155,9 @@ class ReuseTest(base.MotionCase):
                 self.assertEqual(len(performer.tried.rows(("pkg", name))), 1)
 
 
+STAGE = {"x": 1.5, "depth": 0.0, "near": -0.6, "far": 4.9, "width": 3.8, "z0": 3.07}  # near her screen's side
+
+
 class LibraryRouteTest(base.MotionCase):
     def setUp(self):
         super().setUp()
@@ -168,6 +171,18 @@ class LibraryRouteTest(base.MotionCase):
         self.assertEqual(self.fetch(f"/motions/{self.ids[0]}/meta")[0], 404)
         self.assertEqual([row["id"] for row in self.request("GET", "/motions/library")[1]["motions"]], [self.ids[1]])
         self.assertEqual(self.request("DELETE", f"/motions/library/{self.ids[0]}"), (404, {"error": "unknown_motion"}))
+
+    def test_one_that_would_walk_off_the_stage_says_so_and_does_not_play(self):
+        rows, self.server.motion.stage = self.server.motion.tried.rows(PACKAGE), lambda: STAGE
+        with patch.object(self.server.motion.tried, "rows", lambda package: [{**row, "path": [[0, 0], [-1, 0]]} for row in rows]):
+            self.assertEqual(self.request("POST", f"/motions/library/{self.ids[0]}/play"),
+                             (200, {"accepted": False, "reason": "no_room"}))
+        self.assertEqual(self.behaviors(), [])
+
+    def test_one_that_travels_does_not_join_the_table(self):
+        rows = self.server.motion.tried.rows(PACKAGE)
+        with patch.object(self.server.motion.tried, "rows", lambda package: [{**row, "path": [[0, 0], [0, 1]]} for row in rows]):
+            self.assertEqual(self.server.motion.add_to_table(self.ids[0], self.state)["reason"], "travels")
 
     def test_play_answers_with_the_renderers_first_receipt_and_counts_a_run_only(self):
         for phase, reason, answer, plays in (("rejected", "busy", {"accepted": False, "reason": "busy"}, 0),

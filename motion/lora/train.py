@@ -281,7 +281,7 @@ def selfsample(args):
             arrays, _, _ = backend.generate(**r)
             cid = f'p{i:03d}_s{seed}'
             np.savez(out/'clips'/f'{cid}.npz', local_rot_mats=arrays['local_rot_mats'][0], root_positions=arrays['root_positions'][0], fps=sv.FPS)
-            rows.append({'id': cid, 'npz': f'clips/{cid}.npz', 'frames': r['frames'], 'seconds': r['frames']/sv.FPS, 'caption': r['prompt'],
+            rows.append({'id': cid, 'npz': f'clips/{cid}.npz', 'frames': r['segments'][0][1], 'seconds': r['segments'][0][1]/sv.FPS, 'caption': r['segments'][0][0],
                          'caption_template': None, 'character': 'kimodo', 'category': 'selfsample'})
     (out/'manifest.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in rows), encoding='utf-8')
     print(json.dumps({'clips': len(rows), 'out': str(out)}))
@@ -442,7 +442,7 @@ def train(args):
             base.extend(generate_all())
             for mod in mods.values():
                 mod.enabled = True
-        rows = [{'prompt': r['prompt'], 'seed': r['seed'], 'finite': bool(all(np.isfinite(v).all() for v in a.values() if v.dtype.kind == 'f')),
+        rows = [{'prompt': r['segments'][0][0], 'seed': r['seed'], 'finite': bool(all(np.isfinite(v).all() for v in a.values() if v.dtype.kind == 'f')),
                  'root_drift_m': rms(a['root_positions'][..., [0, 2]], b['root_positions'][..., [0, 2]]),
                  'pose_rms_m': rms(a['posed_joints_norootpos'], b['posed_joints_norootpos'])} for r, a, b in zip(requests, tuned, base)]
         res['gen'] = {'root_drift_m': float(np.mean([r['root_drift_m'] for r in rows])), 'pose_rms_m': float(np.mean([r['pose_rms_m'] for r in rows])),

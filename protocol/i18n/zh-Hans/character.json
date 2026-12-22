@@ -275,6 +275,7 @@
       "plugin_off": "动作生成已关闭",
       "unknown_motion": "该动作已不存在",
       "library_full": "收藏已满，最多 200 个",
+      "no_room": "这里走不开，先把{{ta}}拖到屏幕中间",
       "busy": "{{ta}}正忙，请稍后重试",
       "other": "{{reason}}"
     },

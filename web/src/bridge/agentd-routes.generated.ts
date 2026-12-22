@@ -3992,7 +3992,7 @@ export interface PlayBlackjackReceiptsResponse { applied: boolean }
 export interface MotionsGenerateResponse { request_id: string }
 
 /** protocol/C6-agentd-api/schemas/motions-try.json */
-export interface MotionsTryResponse { motion: { id: string; package: string; length_s: number } }
+export interface MotionsTryResponse { motion: { id: string; package: string; length_s: number; travels?: boolean } }
 
 /** protocol/C6-agentd-api/schemas/motion-test.json */
 export type MotionTestResponse = { ok: true; total_ms: number; model?: unknown; device?: unknown } | { ok: false; reason: string };

@@ -62,7 +62,7 @@ export function motionTitle(value: unknown): string | null {
 export interface MotionFailure { reason: string; detail: string }
 
 const REASONS = new Set(['too_many_actions', 'too_many_media', 'bad_vmd', 'too_long', 'missing_bones', 'busy', 'validate_failed',
-  'internal', 'unsupported_format', 'bad_source', 'no_animation', 'unmapped_skeleton', 'already_imported', 'unknown_action',
+  'internal', 'unsupported_format', 'bad_source', 'no_animation', 'unmapped_skeleton', 'already_imported', 'travels', 'unknown_action',
   'not_imported', 'bad_title', 'bad_zip', 'linked_motion', 'outside_package']);
 
 /** A tool's failure: its last stderr line `{reason, detail}` with a reason of `reasons` (any reason for null; motion_tool's by

@@ -155,6 +155,15 @@ class FidgetTest(unittest.TestCase):
         self.assertEqual(len(self.performs()), 1)
         self.assertEqual(self.performer.tried.rows(PACKAGE)[0]["plays"], 0)
 
+    def test_a_motion_that_would_leave_the_stage_from_where_she_stands_is_not_played(self):
+        seed(self.performer.tried, AMBIENT_PROMPTS[0], source="ambient")
+        rows, walk = self.performer.library_rows(), [[0.0, 0.0], [-1.0, 0.0]]
+        self.performer.library_rows = lambda: [{**row, "path": walk} for row in rows]
+        stage = {"x": 1.5, "depth": 0.0, "near": -0.6, "far": 4.9, "width": 3.8, "z0": 3.07}
+        self.performer.stage = lambda: stage
+        self.assertEqual(self.poll(), "fidget")
+        self.assertEqual(self.performs(), [])
+
     def test_a_kept_motion_that_fails_the_checks_is_not_played(self):
         folder = self.performer.tried.root / "pkg" / "1.0.0"
         (folder / "gm-00000000000000aa").mkdir(parents=True)

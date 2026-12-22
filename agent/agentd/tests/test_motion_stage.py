@@ -16,6 +16,10 @@ class StageTest(unittest.TestCase):
         self.assertFalse(fits(FRONT, across))
         self.assertTrue(fits({**FRONT, "depth": 3.0}, across))
         self.assertFalse(fits({**FRONT, "depth": 4.0}, [[0.0, 0.0], [0.0, -1.0]]))
+        # Kept in place she still has the stage's own edges.
+        self.assertFalse(fits({**FRONT, "x": 1.6, "within": 0.5}, [[0.0, 0.0], [-0.4, 0.0]]))
+        self.assertTrue(fits({**FRONT, "within": 0.5}, [[0.0, 0.0], [-0.4, 0.0]]))
+        self.assertFalse(fits({**FRONT, "within": 0.5}, [[0.0, 0.0], [-0.6, 0.0]]))
         # Pushed off the stage by something else she still does what stays in place.
         self.assertTrue(fits({**FRONT, "x": 3.0}, [[0.0, 0.0], [0.05, 0.0]]))
 

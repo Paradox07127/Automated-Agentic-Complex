@@ -12,6 +12,9 @@
         },
         "length_s": {
           "type": "number"
+        },
+        "travels": {
+          "type": "boolean"
         }
       },
       "required": [

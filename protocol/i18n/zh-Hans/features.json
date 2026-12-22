@@ -417,6 +417,7 @@
       "no_animation": "文件中未包含有效动作数据",
       "unmapped_skeleton": "无法识别标准人形骨骼映射",
       "already_imported": "该动作已导入",
+      "travels": "该动作会走动，动作表只能放原地动作",
       "unknown_action": "未找到该动作",
       "not_imported": "该动作并非用户导入项",
       "bad_title": "名称须为 1–64 个字符",

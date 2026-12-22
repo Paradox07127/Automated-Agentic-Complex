@@ -503,6 +503,12 @@ class SegmentFramesTest(unittest.TestCase):
         segments = server.parse_generate({'segments': parts}, FakeBackend(), 8)['segments']
         self.assertEqual([n for _, n in segments], [100, 99, 101])
 
+    def test_a_key_at_the_end_asked_for_is_in_the_motion_though_its_frames_end_earlier(self):
+        parts = [{'prompt': 'A person walks.', 'seconds': 2.1}, {'prompt': 'A person bows.', 'seconds': 2.2}]
+        got = server.parse_generate({'segments': parts, 'constraints': {'root': [{'t': sum((2.1, 2.2)), 'x': 1, 'z': 0}]}}, FakeBackend(), 8)
+        self.assertEqual(got['root'][0]['frame'], 128)
+        server.parse_generate({'prompt': 'A person walks.', 'seconds': 2.01, 'constraints': {'root': [{'t': 2.01, 'x': 1, 'z': 0}]}}, FakeBackend(), 8)
+
 
 if __name__ == '__main__':
     unittest.main()

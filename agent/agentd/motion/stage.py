@@ -1,7 +1,8 @@
 """Whether a generated motion that goes somewhere stays on the desktop stage from where she stands, and where to send one
 that would leave it. stage, from the renderer's body_state: {x (metres right of the middle of her display), depth (metres
 behind the front line), near, far (the depths she may stand at), width (the ground's width at depth 0, metres), z0 (the
-camera's distance to depth 0)}; the ground she sees widens with depth as z0 + depth. A path [[x, z], ...] is the motion's
+camera's distance to depth 0)} and, while she is kept in place, within (metres she may go from where she stands); the
+ground she sees widens with depth as z0 + depth. A path [[x, z], ...] is the motion's
 travel in metres from where it starts, +x her right and +z her front as she faces the viewer: her right is screen left."""
 import math
 import re
@@ -14,6 +15,8 @@ _DIRECTED = re.compile(r"\b(?:left|right|back|backwards?|away|toward|towards|clo
 
 
 def inside(stage, x, z):
+    if max(abs(x), abs(z)) > stage.get("within", math.inf):
+        return False
     depth = stage["depth"] - z
     half = stage["width"] / 2 * (stage["z0"] + depth) / stage["z0"] - SIDE_MARGIN_M
     return stage["near"] - 1e-6 <= depth <= stage["far"] + 1e-6 and abs(stage["x"] - x) <= half

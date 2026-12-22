@@ -617,5 +617,38 @@ describe('groups follow live state and the agentd-off lock', () => {
       await waitFor(() => expect(saved().at(-1)).toEqual({ backend: 'generated', parameters: {} }));
       await waitFor(() => expect(steps.value).toBe('8'));
     });
+
+    it('MotionTokenRow keeps a newer number when an earlier save answers late, and opens the numbers once the service answers', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      pluginsOn('motion_generation');
+      let ranges = {};
+      const answers: Array<() => void> = [];
+      const sent: unknown[] = [];
+      const reply = (parameters: object) => ({ status: 200, body: { backend: 'generated', token_set: false, ambient: false, parameters, ranges } }) as never;
+      vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation((method, _path, body) => {
+        if (method === 'GET') return Promise.resolve(reply({}));
+        const { parameters } = body as { parameters: object };
+        sent.push(parameters);
+        return new Promise((done) => answers.push(() => done(reply(parameters))));
+      });
+      const type = (name: string, value: string) => {
+        const box = screen.getByRole('spinbutton', { name });
+        fireEvent.change(box, { target: { value } });
+        fireEvent.blur(box);
+      };
+      render(<Harness><MotionTokenRow pending={false} configured /></Harness>);
+      const steps = await screen.findByRole<HTMLInputElement>('spinbutton', { name: '去噪步数' });
+      expect(steps.disabled).toBe(true);
+      const weight = { min: 0, max: 5, default: 2 };
+      ranges = { steps: { min: 1, max: 10, default: 8 }, text_weight: weight, path_weight: weight };
+      await act(() => vi.advanceTimersByTimeAsync(3100));
+      expect(steps.disabled).toBe(false);
+      type('去噪步数', '6');
+      type('听从描述的程度', '2.5');
+      await act(async () => answers[0]!());
+      type('听从路线的程度', '3');
+      expect(sent.at(-1)).toEqual({ steps: 6, text_weight: 2.5, path_weight: 3 });
+      vi.useRealTimers();
+    });
   });
 });

@@ -420,6 +420,7 @@
       "no_animation": "The file has no usable motion data",
       "unmapped_skeleton": "Can’t recognize a standard humanoid bone mapping",
       "already_imported": "This motion is already imported",
+      "travels": "This motion moves around; the motion table only takes motions done in place",
       "unknown_action": "Motion not found",
       "not_imported": "This motion wasn’t imported by you",
       "bad_title": "Names must be 1–64 characters",

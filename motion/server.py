@@ -111,9 +111,9 @@ def parse_generate(body, backend, default_steps):
         segments = [_segment(body, '')]
     # Each ends on the frame nearest its end, so that the rounding does not add up.
     ends = [round(sum(s for _, s in segments[:i])*FPS) for i in range(len(segments)+1)]
-    segments = [(prompt, ends[i+1]-ends[i]) for i, (prompt, _) in enumerate(segments)]
-    frames = ends[-1]; seconds = frames/FPS
-    if seconds > SECONDS[1]:
+    asked, segments = segments, [(prompt, ends[i+1]-ends[i]) for i, (prompt, _) in enumerate(segments)]
+    frames = ends[-1]; seconds = sum(s for _, s in asked)
+    if seconds > SECONDS[1] + 1e-6:
         raise BadRequest(f'segments must last at most {SECONDS[1]} seconds together')
     weights = []
     for key, default in zip(('text_weight', 'path_weight'), backend.default_weights):

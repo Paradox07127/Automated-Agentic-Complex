@@ -198,17 +198,18 @@ class Performer:
         catalog.playable; [] without a loadable package."""
         return self._catalogued()[1]
 
-    def play_action(self, action_id, *, generation, trace_id, trace_turn_id=None, trace_epoch=None, group="tool"):
+    def play_action(self, action_id, *, generation, trace_id, trace_turn_id=None, trace_epoch=None, group="tool",
+                    asked=False):
         """avatar_motion: offers the motions() row action_id at its own length, never generated. Returns
         {accepted, behavior_id, length_s}, or {accepted: False, reason}: unknown_action or Spatial.offer's refusal.
         trace_turn_id, trace_epoch: the turn that records its behavior.dispatched, as Spatial.request_facing takes them.
-        group: motion.matched's group, the caller that asked."""
+        group: motion.matched's group, the caller that asked. asked: as start takes it."""
         row = next((r for r in self.motions() if r["id"] == action_id), None)
         if row is None:
             return {"accepted": False, "reason": "unknown_action"}
         linkage = {"trace_turn_id": trace_turn_id, "trace_epoch": trace_epoch} if trace_turn_id else {}
         behavior_id, reason = self._play(action_id, group, row["length_s"], row["length_s"], generation, trace_id, {},
-                                         linkage)
+                                         linkage, asked)
         if behavior_id is None:
             return {"accepted": False, "reason": reason}
         return {"accepted": True, "behavior_id": behavior_id, "length_s": row["length_s"]}
@@ -238,7 +239,7 @@ class Performer:
         began = self.clock()
         package = self._current()
         chosen = None if package is None else self.tried.choose((package.id, package.version), library_key(parts),
-                                                                    self._fits)
+                                                                    self.fits)
         if chosen is None:
             return False
         row, variants = chosen
@@ -259,7 +260,10 @@ class Performer:
             self._vary(parts)
         return True
 
-    def _fits(self, path):
+    def fits(self, path):
+        """Whether a motion with that path (None: it stays in place) keeps to the stage from where she stands."""
+        if path is None:
+            return True
         stage = self.stage()
         return stage is not None and stages.fits(stage, path)
 
@@ -336,7 +340,8 @@ class Performer:
                     return made
                 x, _, z = retarget.to_soma([end["x"], 0.0, end["z"]])
                 constraints = {"root": [_root(0), {"t": sum(s for _, s in sent), "x": x, "z": z}]}
-            elif "low_end" in checks and RISE not in sent and sum(s for _, s in sent) + RISE[1] <= catalog.MAX_LENGTH:
+            elif "low_end" in checks and RISE not in sent and sum(s for _, s in sent) + RISE[1] <= catalog.MAX_LENGTH \
+                    and len(sent) < self.client.capabilities(self.service_url).get("segments", 1):
                 sent = [*sent, RISE]
             else:
                 seed = secrets.randbelow(2**31 - 1)
@@ -482,6 +487,8 @@ class Performer:
         clip = None if row is None else self.tried.get(found[1], motion_id)
         if clip is None:
             return None
+        if row.get("path") is not None:  # the table plays a clip where she stands: this one would walk on the spot
+            return {"ok": False, "reason": "travels", "detail": ""}
         from motion_tool import content_module
         pack = content_module("motion_import.generated").pack
         with tempfile.TemporaryDirectory() as work:
@@ -502,11 +509,13 @@ class Performer:
     def play_kept(self, motion_id, generation, source="user", offer=None):
         """POST /motions/library/<id>/play: the user's perform of a library motion; source tick: her own ambient one
         (motion.ambient), offered through offer, by default Spatial.offer. {accepted: True}, {accepted: False, reason}
-        for the offer's refusal or, for the user's, the renderer's rejection in its first receipt within RECEIPT_WAIT;
+        for no_room on the stage from where she stands, the offer's refusal or, for the user's, the renderer's rejection in its first receipt within RECEIPT_WAIT;
         None for a motion the current package version lacks. Her own never waits: it runs on the Director's thread."""
         found, row = self._row(motion_id)
         if row is None:
             return None
+        if not self.fits(row.get("path")):
+            return {"accepted": False, "reason": "no_room"}
         spec = _perform_spec("b-ml-" + secrets.token_hex(8), "motion", _library_motion(found[0], row), generation,
                              new_trace_id(), source=source)
         heard, answered, count = [], threading.Event(), self._count(found[1], motion_id)
@@ -1001,11 +1010,11 @@ class TriedStore:
             return self._index(self._dir(package))
 
     def choose(self, package, key, fits=lambda path: True):
-        """(the row of key that passes the checks and whose path, when it has one, fits, the one played longest ago, a never played one first; how many such rows key
+        """(the row of key that passes the checks and whose path fits, the one played longest ago, a never played one first; how many such rows key
         has), or None."""
         with self._lock:
             rows = [row for row in self._index(self._dir(package)) if row["key"] == key and key and row["checks"] == []
-                    and (row.get("path") is None or fits(row["path"]))]
+                    and fits(row.get("path"))]
         if not rows:
             return None
         return min(rows, key=lambda row: (row["played"] is not None, _last_played(row))), len(rows)

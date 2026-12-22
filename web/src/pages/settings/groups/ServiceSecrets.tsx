@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
@@ -118,8 +118,17 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   const [savingAmbient, setSavingAmbient] = useState(false);
   /** Typed numbers out of range: shown with the range, not sent. */
   const [refused, setRefused] = useState<MotionSource['parameters']>({});
+  /** The numbers last sent: an earlier save's answer is older than what the fields show. */
+  const latest = useRef<MotionSource['parameters']>(null);
   const { src, setSrc, token, setToken, savingToken, save } = useServiceSecret<MotionSource>(motionOn, readMotion, (s, body) => saveMotion({ backend: s.backend, ...body }));
   useEffect(() => setTest(null), [src?.token_set]);
+  // agentd has the ranges only once the service has answered it, which it asks after the switch goes on or a test.
+  const awaiting = motionOn && configured && !agentdOff && src?.backend === 'generated' && Object.keys(src.ranges).length === 0;
+  useEffect(() => {
+    if (!awaiting) return;
+    const timer = setInterval(() => void readMotion().then(({ ranges }) => setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e)), 3000);
+    return () => clearInterval(timer);
+  }, [awaiting, setSrc]);
   const toggleBackend = (on: boolean) => {
     if (!src) return;
     setSavingBackend(true);
@@ -148,14 +157,15 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   };
   const saveParameters = (parameters: MotionSource['parameters'], done: string) => {
     if (!src) return;
+    latest.current = parameters;
     setSrc({ ...src, parameters });
     void saveMotion({ backend: src.backend, parameters }).then(
       (r) => {
-        setSrc(r);
+        if (latest.current === parameters) setSrc(r);
         model.notify({ message: done, severity: 'success' });
       },
       (e) => {
-        setSrc(src);
+        if (latest.current === parameters) void readMotion().then(setSrc, (err) => console.error('reading motion settings failed', err));
         model.notify({ message: t('secrets.motionSaveFailed', { error: failure(e).text }), severity: 'danger', persistent: true });
       },
     );
@@ -174,8 +184,6 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     try {
       const r = await testMotion(typed ? { token: typed } : {});
       setTest({ ok: r.ok, text: r.ok ? [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') : motionTestFailure(r.reason) });
-      // A service that just answered has its ranges to give.
-      if (r.ok) void readMotion().then(({ ranges }) => setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e));
     } catch (e) {
       setTest({ ok: false, text: failure(e).text });
     } finally {

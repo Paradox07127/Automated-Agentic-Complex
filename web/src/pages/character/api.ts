@@ -96,7 +96,7 @@ export const forgetHerMotion = (id: string) => del<void>(`/motions/library/${seg
 /** POST /motions/library/<id>/play: she does it once on the desktop; `reason` when she would not take it now (`busy`, …). */
 export const playHerMotion = (id: string) => post<{ accepted: boolean; reason?: string }>(`/motions/library/${seg(id)}/play`);
 
-const HER_REASONS = ['offline', 'plugin_off', 'unknown_motion', 'library_full', 'busy'] as const;
+const HER_REASONS = ['offline', 'plugin_off', 'unknown_motion', 'library_full', 'busy', 'no_room'] as const;
 
 /** What the user reads for a failed motion-list call or a refused play (`busy`, …). */
 export function herMotionReason(e: unknown): string {
