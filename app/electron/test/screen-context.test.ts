@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { type AttentionWindow, parseBlacklist } from '../src/common/attention.ts';
 import { type CaptureWindow } from '../src/common/capture-rules.ts';
 import { axObservation, captureTargetChange, contextImageBody, type ContextPolicy, contextPolicy, contextTextBodies,
-  decideSelection, type Observation, ocrObservation, revokedKinds } from '../src/common/screen-context.ts';
+  decideSelection, lookRefusal, type Observation, ocrObservation, revokedKinds } from '../src/common/screen-context.ts';
 
 // Deny mode with no rules: every window but our own is read.
 const NO_RULES = parseBlacklist({ mode: 'deny' });
@@ -45,6 +45,13 @@ test('captureTargetChange: gone, now blocked, incognito changed, another page', 
   assert.equal(captureTargetChange(pinned, cw({}, false, true), NO_RULES, []), 'permission_denied');
   assert.equal(captureTargetChange(cw({}, true), cw({}, false), NO_RULES, []), 'permission_denied');
   assert.equal(captureTargetChange(pinned, cw({ urlHost: 'other.com' }), NO_RULES, []), 'capture_failed');
+});
+
+test('lookRefusal: a packaged Windows browser is refused as for its picture; another packaged app is read by its controls', () => {
+  const look = (bundleId: string) => lookRefusal(cw({ bundleId }, null), { rules, ownPids: [], axTrusted: true, allowImages: true, paused: false });
+  for (const id of ['Mozilla.Firefox_n80bbvh6b1yt2!App', 'Mozilla.MozillaFirefox_gmpnhwe7bv608!App', 'TheBrowserCompany.Arc_ttt1ap7aakyb4!Arc',
+    'DuckDuckGo.DesktopBrowser_ya2fgkz3nks94!App']) assert.equal(look(id), 'browser_unknown', id);
+  for (const id of ['Microsoft.WindowsNotepad_8wekyb3d8bbwe!App', 'Mozilla.Thunderbird_abc!App']) assert.equal(look(id), null, id);
 });
 
 // ---- Observations

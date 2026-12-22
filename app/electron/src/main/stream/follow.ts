@@ -18,6 +18,8 @@ interface Ports {
   /** The next picture, or only that part of it. */
   frame(part: Part): Promise<Picture>;
   deliver(pose: LivePosePayload): boolean;
+  /** The follow ended, whoever ended it; called once. */
+  ended(): void;
 }
 
 export type Followed = { ok: true; picture: Picture; body: Record<string, unknown>; pose: LivePosePayload | null; delivered: boolean; latencyMs: number }
@@ -65,6 +67,7 @@ export class LiveFollow {
     this.ended = { ok: false, reason };
     this.result = null;
     this.p.socket.close();
+    this.p.ended();
     this.give(this.ended);
   }
 

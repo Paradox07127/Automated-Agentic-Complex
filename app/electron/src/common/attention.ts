@@ -73,7 +73,7 @@ export interface AttentionSample {
 
 // The Chromium, Firefox and WebKit browsers in common use, with their beta and developer channels: a browser missing here
 // counts as an app whose windows are known not private. The Windows ids are lower-case executable names; a
-// Store-packaged browser has an AUMID instead, which mayBePrivate already covers.
+// Store-packaged browser has an AUMID instead, which starts with its package's name (PACKAGED_BROWSER).
 const BROWSERS = new Set([
   'com.apple.Safari', 'com.apple.SafariTechnologyPreview', 'com.kagi.kagimacOS',
   'com.google.Chrome', 'com.google.Chrome.beta', 'com.google.Chrome.dev', 'com.google.Chrome.canary', 'org.chromium.Chromium',
@@ -87,13 +87,14 @@ const BROWSERS = new Set([
   '360chrome.exe', 'qqbrowser.exe', 'sogouexplorer.exe', 'firefox.exe', 'waterfox.exe', 'librewolf.exe', 'zen.exe',
   'floorp.exe',
 ]);
+const PACKAGED_BROWSER = /^(Mozilla\.(Mozilla)?Firefox|TheBrowserCompany\.|DuckDuckGo\.DesktopBrowser)[^!]*!/;
 
 export function isBrowser(bundleId: string | null | undefined): boolean {
-  return bundleId != null && BROWSERS.has(bundleId);
+  return bundleId != null && (BROWSERS.has(bundleId) || PACKAGED_BROWSER.test(bundleId));
 }
 
 /** A browser, or a Windows packaged app: its app_id is an AUMID (`PackageFamilyName!AppId`), which no executable name or
- *  bundle id here has, and it may be a browser. Its windows are not known to be non-private unless the browser says so. */
+ *  bundle id here has, and it may be a browser missing here. Its windows are not known to be non-private unless the browser says so. */
 export function mayBePrivate(bundleId: string | null | undefined): boolean {
   return isBrowser(bundleId) || (bundleId != null && bundleId.includes('!'));
 }

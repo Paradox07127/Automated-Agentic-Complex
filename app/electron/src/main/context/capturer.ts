@@ -262,9 +262,8 @@ export class ContextCapturer {
       : raw.front?.window?.windowId;
     const listed = windows.find((w) => w.windowId === windowId);
     if (windowId === undefined || listed === undefined) return { why: 'no_focus' };
-    // Only a beat with screen awareness on asks a browser whether its front window is private.
-    const known = behind || !this.ports.aware() || !mayBePrivate(listed.appId) || this.sample?.front?.windowId === windowId;
-    const w = windowNow(windows, windowId, known ? this.sample : await this.nextSample(), false)!.window;
+    const w = (await this.windowJudged(windowId, listed.appId))?.window;
+    if (w === undefined) return { why: 'no_focus' };
     const why = lookRefusal(w, { rules: this.ports.blacklist(), ownPids: own, axTrusted: await this.axTrusted(),
       allowImages: this.ports.policy().allowImages, paused: this.ports.user().paused });
     if (why !== null) return { why };
@@ -346,7 +345,7 @@ export class ContextCapturer {
   }
 
   /** The window in front now by the helper's `attention.sample`, with the browser state of the attention beat that shows
-   *  the same window (the last one, else the next); null when no beat does. A helper that does not answer counts as
+   *  the same window (the last one, else the next; for a window that may be private the next, as in windowJudged); null when no beat does. A helper that does not answer counts as
    *  secure input. */
   private async frontNow(): Promise<{ secureInput: boolean; front: CaptureWindow | null }> {
     const r = await this.ports.helper.request('attention.sample', { include_media: false });
@@ -355,7 +354,7 @@ export class ContextCapturer {
     if (raw.secureInput) return { secureInput: true, front: null };
     const pid = raw.front?.pid ?? null, windowId = raw.front?.window?.windowId ?? null;
     const shows = (s: AttentionSample | null) => s !== null && (s.front?.pid ?? null) === pid && (s.front?.windowId ?? null) === windowId;
-    const s = shows(this.sample) ? this.sample : await this.nextSample();
+    const s = shows(this.sample) && !(this.ports.aware() && mayBePrivate(raw.front?.appId)) ? this.sample : await this.nextSample();
     return { secureInput: false, front: s !== null && shows(s) ? frontWindow({ ...s, secureInput: false }) : null };
   }
 
@@ -372,11 +371,17 @@ export class ContextCapturer {
   }
 
   /** screen-context's windowNow over `windows.list`. */
-  private async windowNow(windowId: number): Promise<ReturnType<typeof windowNow>> {
+  private async windowNow(windowId: number, sample?: AttentionSample | null): Promise<ReturnType<typeof windowNow>> {
     const list = await this.ports.helper.request('windows.list', { include_titles: true });
     if (!list.ok) return null;
     const secureInput = await this.secureInputNow();
-    return windowNow(decodeWindows(list.result), windowId, this.sample, secureInput);
+    return windowNow(decodeWindows(list.result), windowId, sample === undefined ? this.sample : sample, secureInput);
+  }
+
+  /** windowNow, its browser state from a beat asked for now: a tab switch keeps the window id. Only a beat with screen
+   *  awareness on asks a browser whether its front window is private. */
+  private async windowJudged(windowId: number, appId: string | null): Promise<ReturnType<typeof windowNow>> {
+    return this.windowNow(windowId, this.ports.aware() && mayBePrivate(appId) ? await this.nextSample() : this.sample);
   }
 
   /** The next attention beat; null when none comes in time (locked, asleep or the sampler stopped). */
@@ -623,7 +628,7 @@ export class ContextCapturer {
         this.reportFailure(request, window, 'capture_failed');
         return;
       }
-      const after = (await this.windowNow(request.windowId))?.window ?? null;
+      const after = (await this.windowJudged(request.windowId, window.window.bundleId))?.window ?? null;
       if (this.pausedSince(request, window)) return;
       const change = captureTargetChange(window, after, this.ports.blacklist(), this.ports.ownPids());
       if (change !== null) {
@@ -669,7 +674,7 @@ export class ContextCapturer {
       if (generation !== this.consent.generation || !allowsOCR(this.policy)) return;
       const observation = ocrObservation(r.result, this.ports.newId(), this.policy.redact);
       // /context/text has no failure report, so a changed target only drops the text.
-      const after = (await this.windowNow(request.windowId))?.window ?? null;
+      const after = (await this.windowJudged(request.windowId, window.window.bundleId))?.window ?? null;
       if (this.pausedSince(request, window)) return;
       const change = captureTargetChange(window, after, this.ports.blacklist(), this.ports.ownPids());
       if (change !== null) {
@@ -710,7 +715,7 @@ export class ContextCapturer {
     if (read === null) refusal = 'ax_unavailable';
     else if (read.observation.text.trim() === '') refusal = 'ax_empty';
     else if (generation !== this.consent.generation || !allowsRequest(this.policy, 'text')) refusal = 'permission_denied';
-    else refusal = captureTargetChange(window, (await this.windowNow(request.windowId))?.window ?? null, this.ports.blacklist(), this.ports.ownPids());
+    else refusal = captureTargetChange(window, (await this.windowJudged(request.windowId, window.window.bundleId))?.window ?? null, this.ports.blacklist(), this.ports.ownPids());
     if (this.pausedSince(request, window)) return;
     if (read === null || refusal !== null) {
       const failure = refusal ?? 'ax_unavailable';

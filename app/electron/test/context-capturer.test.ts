@@ -334,6 +334,27 @@ test('image request: the window changed after the capture is reported, the image
   assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'window_gone' }]);
 });
 
+/** Google Chrome in front, and a beat of it on `host`. */
+const CHROME = { ...TEXTEDIT, window_id: 90, pid: 900, title: 'Docs', app_name: 'Google Chrome', app_id: 'com.google.Chrome' };
+const chromeOn = (urlHost: string) => sample({ front: win({ app: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 900, windowId: 90,
+  title: 'Docs', urlHost }) });
+const CHROME_FRONT = { 'windows.list': list(CHROME),
+  'attention.sample': ok({ ts: 0, locked: false, secure_input: false, front: { pid: 900, name: 'Google Chrome', app_id: 'com.google.Chrome', window: CHROME } }) };
+const NO_BANK = parseBlacklist({ mode: 'deny', domains: ['bank.com'] });
+
+test('image request: a browser picture is sent only once a beat after the capture shows the same page', async () => {
+  for (const [host, body] of [['docs.com', { url_host: 'docs.com', jpeg_base64: 'SlBFRw==' }],
+    ['bank.com', { url_host: null, error: 'permission_denied' }], [null, { url_host: null, error: 'permission_denied' }]] as const) {
+    const s = await running({ policy: { ...ALL_ON, allowText: false }, blacklist: NO_BANK, helper: CHROME_FRONT });
+    await s.beat(chromeOn('docs.com'));
+    await s.request('image', 90, 'look');
+    assert.ok(s.ops().includes('capture.window'));
+    assert.deepEqual(s.posts, [], 'the last beat may be of the tab before');
+    await (host === null ? s.advance(2500) : s.beat(chromeOn(host)));
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, ...body }]);
+  }
+});
+
 // ---- OCR requests
 
 test('ocr request: the helper recognizes the window and the text is posted redacted, source ocr', async () => {
@@ -500,6 +521,40 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
 });
 
 // ---- look and selection
+
+test('look: a browser window is judged by a beat of now, not by the last one of the same window id', async () => {
+  const s = setup({ policy: ALL_ON, blacklist: NO_BANK, helper: CHROME_FRONT });
+  const window = { window_id: 90, pid: 900, app: 'Google Chrome', bundle_id: 'com.google.Chrome', title: 'Docs' };
+  for (const [host, target] of [['bank.com', { why: 'blacklisted' }], ['docs.com', { title: 'Docs', window }]] as const) {
+    await s.beat(chromeOn('docs.com'));
+    const asked = s.c.lookTarget();
+    await settle(30);
+    await s.beat(chromeOn(host));
+    assert.deepEqual(await asked, target);
+  }
+});
+
+test('text, a recognized picture and a selection of a browser are judged by a beat of now, not by the last one of the same window id', async () => {
+  const helper = { ...CHROME_FRONT, 'ax.selected_text': ok({ text: 'balance' }) };
+  for (const [host, sent] of [['docs.com', 1], ['bank.com', 0]] as const) {
+    for (const [mode, reason] of [['text', 'look_window'], ['ocr', 'look']] as const) {
+      const s = await running({ policy: ALL_ON, blacklist: NO_BANK, helper });
+      s.c.start('manual');
+      await s.beat(chromeOn('docs.com'));
+      await s.request(mode, 90, reason);
+      await s.beat(chromeOn(host));
+      assert.equal(textPosts(s.posts).filter((b) => b.request_id === 'r1').length, sent, `${mode} ${host}`);
+    }
+    const s = setup({ policy: ALL_ON, blacklist: NO_BANK, helper });
+    await s.beat(chromeOn('docs.com'));
+    const read = s.c.readSelection();
+    for (let i = 0; i < 3; i++) {
+      await settle(30);
+      await s.beat(chromeOn(host));
+    }
+    assert.equal((await read).decision.kind, sent ? 'read' : 'refused', `selection ${host}`);
+  }
+});
 
 test('selection: secure input, incognito and the blacklist refuse before reading the selection or the clipboard', async () => {
   const cases: [Parameters<typeof setup>[0], AttentionSample, string][] = [

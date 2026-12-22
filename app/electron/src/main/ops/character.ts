@@ -564,6 +564,21 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   let held = false;
   /** The live follow at hand; its stream opens with the page's first mocap.pushFrame. */
   let following: { streamId: string; follow: LiveFollow | null; previewed: number } | null = null;
+
+  /** Gives up the screen and her pose. */
+  function releaseLive(streamId: string): void {
+    ctx.mocapLive!.stop(streamId);
+    ctx.mocapLive!.sendLivePose({ active: false });
+    ctx.mocapLive!.setActive(false);
+  }
+
+  function endFollowing(): void {
+    const last = following;
+    following = null;
+    if (last?.follow) last.follow.end('stream_ended');
+    else if (last) releaseLive(last.streamId);
+  }
+
   /** The last package check, until its install or the next check. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
   type Damage = { package: string };
@@ -1227,7 +1242,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         } catch {
           return { ok: false, streamId, reason: 'offline' };
         }
-        following.follow = new LiveFollow({ socket, frame: (part) => live.frame(streamId, part), deliver: (pose) => live.sendLivePose(pose) }, flags);
+        following.follow = new LiveFollow({ socket, frame: (part) => live.frame(streamId, part), deliver: (pose) => live.sendLivePose(pose),
+          ended: () => releaseLive(streamId) }, flags);
       }
       const result = await following.follow.next();
       if (!result.ok) return { ok: false, streamId, reason: result.reason };
@@ -1258,17 +1274,14 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw new BridgeFailure('invalid_args', '{streamId, sourceId}');
       }
       if (!ctx.mocapLive) throw new BridgeFailure('not_implemented', 'mocap.startLive');
-      following?.follow?.end('stream_ended');
+      endFollowing();
       const ticket: NonNullable<typeof following> = following = { streamId: opts.streamId, follow: null, previewed: 0 };
       ctx.mocapLive.setActive(true);
       try {
         await ctx.mocapLive.start(opts.streamId, opts.sourceId);
         return { ok: true, streamId: opts.streamId };
       } catch (e) {
-        if (following === ticket) {
-          following = null;
-          ctx.mocapLive.setActive(false);
-        }
+        if (following === ticket) endFollowing();
         return { ok: false, streamId: opts.streamId, reason: e instanceof Error && e.message === 'permission_denied'
           ? 'permission_denied' : 'capture_unavailable' };
       }
@@ -1278,13 +1291,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw new BridgeFailure('invalid_args', '{streamId: non-empty string (<= 64)}');
       }
       const streamId = opts.streamId;
-      ctx.mocapLive?.stop(streamId);
-      if (!following || following.streamId === streamId) {
-        following?.follow?.end('stream_ended');
-        following = null;
-        ctx.mocapLive?.sendLivePose({ active: false });
-        ctx.mocapLive?.setActive(false);
-      }
+      if (following?.streamId === streamId) endFollowing();
       return { ok: true, streamId };
     },
   };
