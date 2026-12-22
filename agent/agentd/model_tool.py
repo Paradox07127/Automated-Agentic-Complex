@@ -114,17 +114,20 @@ def holds(path, member=None):
     if suffix in ARCHIVES: fail("unsupported_archive", path.name)
     if path.is_dir() or suffix == ".zip":
         names = inventory(path); kinds = contained(path, names)
-        kind = kinds[0] if kinds else None; also = [kind for kind in kinds[1:] if kind == "dance"]
-    else: kind, also = SINGLE.get(suffix), []
+        kind = kinds[0] if kinds else None; also = [kind for kind in kinds[1:] if kind == "dance"]; single = False
+    else: kind, also, single = SINGLE.get(suffix), [], True
     if kind != "model": return Held(kind)
     files = opened(path)
     if member is not None and member not in files.models: fail("unsupported_model:member", member)
+    motion = False
     for name in files.models if member is None else [member]:
-        body, moves = carries(files, name)
-        if body or member is not None: return Held(kind, files.models, name, also + ["motion"] * moves, sum(names.values()) if path.is_dir() else path.stat().st_size)
+        body, moves = carries(files, name); motion |= moves
+        # motion_tool reads such a file alone, not in a folder or ZIP.
+        if body or member is not None: return Held(kind, files.models, name, also + ["motion"] * (moves and single), sum(names.values()) if path.is_dir() else path.stat().st_size)
         # A Source counts what it read against one import's limit.
         files.sizes.clear()
-    return Held("motion")
+    if motion and single: return Held("motion")
+    fail("unsupported_model:" + ("motion" if motion else "no_mesh"), path.name)
 
 
 def carries(files, member):
@@ -157,10 +160,9 @@ def lent(package):
     if not package.render_enabled: return "no_body", set(), 0
     source, manifest = (read_json(package.resolve(package.native_entry[key])) for key in ("source", "actor_archive"))
     with merged_entries(package, {row["file"] for row in manifest["clips"]}) as entries:
-        documents = [json.loads(bytes(data)) for data in entries.values()]
-    # The storage forms model_import.build.move_clips refuses.
-    old = any("base" in document or document.get("curves") for document in documents)
-    return "clip" if old else None, set(content_module("model_import.kit").borrowed(source)), len(documents)
+        # The storage forms model_import.build.move_clips refuses.
+        old = any("base" in document or document.get("curves") for document in (json.loads(bytes(data)) for data in entries.values())); count = len(entries)
+    return "clip" if old else None, set(content_module("model_import.kit").borrowed(source)), count
 
 
 def bases(library, wanted, current):
@@ -240,7 +242,7 @@ def run_inspect(args):
 def inspected(args, folder):
     path = args.source
     try: held = holds(path, args.member)
-    except Failure as error: return dict(kind=None, error=dict(zip(("code", "detail"), failure(error))))
+    except (Failure, ValueError) as error: return dict(kind=None, error=dict(zip(("code", "detail"), failure(error))))
     if held.kind is None: return dict(kind=None, error=dict(code="unsupported_model:unknown_file", detail=path.name))
     if held.kind != "model": return dict(kind=held.kind)
     member = held.member

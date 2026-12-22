@@ -84,8 +84,10 @@ class Fit:
 
     def floor(self):
         """The height the model stands at: its feet's lowest point, for a train or a tail may hang lower; its own lowest without feet."""
-        feet = [self.model.humanoid[s+f] for s in SIDES for f in ('Foot', 'Toes') if s+f in self.model.humanoid]
-        held = [m.positions[(m.weights*np.isin(m.joints, feet)).sum(1) > .5, 1] for m in self.model.meshes]
+        feet = {self.model.humanoid[s+f] for s in SIDES for f in ('Foot', 'Toes') if s+f in self.model.humanoid}
+        for b, bone in enumerate(self.model.bones):
+            if bone.parent in feet:feet.add(b)
+        feet = [*feet]; held = [m.positions[(m.weights*np.isin(m.joints, feet)).sum(1) > .5, 1] for m in self.model.meshes]
         return float(np.concatenate(held).min()) if sum(map(len, held)) else min(float(m.positions[:, 1].min()) for m in self.model.meshes)
 
     def placed(self, mesh):

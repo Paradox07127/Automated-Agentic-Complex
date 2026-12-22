@@ -127,9 +127,13 @@ class ModelToolTests(unittest.TestCase):
         found = inspect(mixed)
         self.assertEqual((found["kind"], found["members"], found["member"], found.get("also"), found.get("error")), ("model", ["a.glb", "b.vrm", "c.glb"], "b.vrm", None, None))
         self.assertEqual(found["bytes"], 8 + sum((mixed / name).stat().st_size for name in found["members"]))
-        self.assertEqual(inspect(mixed, "--member", "c.glb")["also"], ["motion"])
+        # motion_tool opens no model file in a folder.
+        self.assertNotIn("also", inspect(mixed, "--member", "c.glb")); self.assertEqual(inspect(mixed / "c.glb")["also"], ["motion"])
         self.assertEqual(inspect(mixed, "--member", "a.glb")["error"]["code"], "unsupported_model:motion")
         self.vrm("moves.glb", edit=bodiless); self.assertEqual(inspect(self.root / "moves.glb"), dict(kind="motion"))
+        folder("only", "note.txt"); self.vrm("only/moves.glb", edit=bodiless); self.assertEqual(inspect(self.root / "only")["error"]["code"], "unsupported_model:motion")
+        def empty(doc): bodiless(doc); del doc["animations"]
+        self.vrm("empty.glb", edit=empty); self.assertEqual(inspect(self.root / "empty.glb")["error"]["code"], "unsupported_model:no_mesh")
         def zipped(name, file):
             with zipfile.ZipFile(self.root / name, "w") as archive: archive.writestr(file, b"1234")
             return self.root / name
