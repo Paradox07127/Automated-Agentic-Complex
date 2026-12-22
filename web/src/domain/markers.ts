@@ -2,7 +2,8 @@
 
 /** Longest bracket run treated as a possible marker; longer ones are text. */
 const MAX_MARKER = 64;
-const MAX_MOTION_MARKER = 200;
+/** A motion marker holds up to three motions (MOTION_PARTS), each with an English description. */
+const MAX_MOTION_MARKER = 200 * 3;
 const KINDS = ['intent', 'emotion', 'motion', 'point'] as const;
 const MARKER = /^(intent|emotion|motion|point):[^\n]*\n?$/;
 const CUT = /^\[(intent|emotion|motion|point):[^\]]*$/;

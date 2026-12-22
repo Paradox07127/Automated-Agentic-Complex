@@ -18,7 +18,7 @@ import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
 import { useReceipts } from '../../src/pages/tasks/live';
 import { actionDeps as deps, mountTaskDetail } from './taskDetailMount';
 
-const GOALS = WIRE_GOALS.map((g) => fromGoal(g, TASKS));
+const GOALS = WIRE_GOALS.map(fromGoal);
 
 vi.mock('../../src/pages/tasks/deliveryCalls', async (original) => {
   const real = await original<typeof import('../../src/pages/tasks/deliveryCalls')>();
@@ -33,7 +33,7 @@ afterEach(() => {
 });
 
 const noop = () => {};
-const OWN = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target: 'codex' as const, display_session: null, agent: 'Codex', title: 'companion', state: 'running' as const, since: NOW, cwd: '~/demo-app/app' };
+const OWN = { id: S_C07A, task_id: T2, kind: 'code' as const, own: true, target: 'codex' as const, display_session: null, agent: 'Codex', title: 'companion', state: 'running' as const, since: NOW, started_at: NOW, cwd: '~/demo-app/app' };
 /** A role call approval of T3 that may be let through for the rest of the task. */
 const ROLE_ASK: Question & { interaction_kind: 'approval' } = { ...pick(QUESTIONS, Q1), id: 'q-role-ask', task_id: T3, conversation_id: null, interaction_kind: 'approval', approval_answers: ['allow', 'allow_session', 'deny'], preview_text: '{"tool": "read_file"}' };
 

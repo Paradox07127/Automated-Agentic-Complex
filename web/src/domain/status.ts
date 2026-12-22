@@ -60,6 +60,8 @@ export function countWaiting(
 
 /** jobs.py cancel settles a job only from these. */
 const JOB_STOP = ['queued', 'running', 'waiting_user', 'interrupted'];
+/** `/tasks/{id}/cancel` of a character task accepts only these (routes/http.py). */
+const CHARACTER_STOP = ['running', 'returned', 'verifying'];
 /** An own session's turn is running (own.py LIVE_STATES, and a turn still starting). */
 const TURN_LIVE = ['accepted', 'running', 'thinking', 'running_tool', 'awaiting_approval'];
 
@@ -67,7 +69,8 @@ const TURN_LIVE = ['accepted', 'running', 'thinking', 'running_tool', 'awaiting_
 export function stoppable(t: Task, view: { sessions: Session[] }): boolean {
   if (t.source === 'ext') return false;
   if (t.job_id) return JOB_STOP.includes(t.status);
-  const session = t.target === 'character' && t.task_id ? undefined : view.sessions.find((s) => s.own && s.task_id === t.id);
+  if (t.target === 'character' && t.task_id) return CHARACTER_STOP.includes(t.status);
+  const session = view.sessions.find((s) => s.own && s.task_id === t.id);
   if (session) return TURN_LIVE.includes(session.state);
   return ['running', 'queued', 'waiting_user', 'returned', 'verifying', 'needs_review'].includes(t.status);
 }

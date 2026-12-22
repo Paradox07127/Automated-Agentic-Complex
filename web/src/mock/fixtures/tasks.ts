@@ -19,10 +19,8 @@ const FEED: Partial<Record<TaskKey, Partial<Task>>> = {
       { text: '按项目重写为第二版', status: 'completed', since: at(14, 22, 20), detail: '2026-W44 周报.md' },
       { text: '生成提交统计表', status: 'in_progress', since: at(14, 26, 20) },
     ],
-    steps_done: 4,
-    steps_total: 5,
   },
-  [T2]: { started_at: at(14, 20), steps_done: 4 },
+  [T2]: { started_at: at(14, 20) },
   [T3]: {
     steps: [
       { text: '读取 10 月账单', status: 'completed', since: at(14, 26, 25) },
@@ -31,8 +29,6 @@ const FEED: Partial<Record<TaskKey, Partial<Task>>> = {
       { text: '生成开销表', status: 'pending', since: null },
       { text: '自检', status: 'pending', since: null },
     ],
-    steps_done: 2,
-    steps_total: 5,
   },
   [T4]: {
     steps: [
@@ -40,16 +36,12 @@ const FEED: Partial<Record<TaskKey, Partial<Task>>> = {
       { text: '跑基准', status: 'completed', since: at(10, 40, 30) },
       { text: '写报告并自检', status: 'completed', since: at(10, 56, 30) },
     ],
-    steps_done: 3,
-    steps_total: 3,
   },
   [T6]: {
     steps: [
       { text: '读取需求', status: 'completed', since: at(10, 12) },
       { text: '下载索引', status: 'failed', since: at(10, 12, 15) },
     ],
-    steps_done: 1,
-    steps_total: 2,
     failure: { reason: '资料授权已撤销：~/Downloads 不在可读取的文件夹里', fix: '去权限与授权' },
   },
 };

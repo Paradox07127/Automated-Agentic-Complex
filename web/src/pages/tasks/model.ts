@@ -111,7 +111,7 @@ export function withPlans(base: TasksBase, plans: Readonly<Record<string, Plan>>
   if (Object.keys(plans).length === 0 && Object.keys(tools).length === 0) return base;
   const tasks = base.tasks.map((t) => {
     const plan = t.run_id ? plans[t.run_id] : undefined;
-    return plan ? { ...t, steps: plan.steps, steps_done: plan.steps.filter((s) => s.status === 'completed').length, steps_total: plan.steps.length } : t;
+    return plan ? { ...t, steps: plan.steps } : t;
   });
   const activeRuns = Object.fromEntries(
     Object.entries(base.activeRuns).map(([id, r]) => {

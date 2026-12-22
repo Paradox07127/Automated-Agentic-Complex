@@ -22,6 +22,13 @@ describe('unmarked', () => {
     expect(run(['[motion:wave hello|3]嗨'])).toBe('嗨');
   });
 
+  it('drops a three-part motion marker longer than 200 code points, as agentd does', () => {
+    const part = 'raise the right hand slowly and wave it twice toward the viewer softly';
+    const marker = `[motion:${part}|2 > ${part}|3 > ${part}|2]`;
+    expect([...marker].length).toBeGreaterThan(200);
+    expect(run([marker + '你好呀。'])).toBe('你好呀。');
+  });
+
   it('shows an unclosed bracket at the end but not a cut marker', () => {
     expect(run(['结尾[intent:of'])).toBe('结尾');
     expect(run(['结尾[emotion:', 'hap'])).toBe('结尾');

@@ -195,7 +195,7 @@ function buildList(wire: ListWire, roleMissing: boolean, offline: boolean, next:
     tasks,
     deliveries: [...current, ...earlier],
     sessions,
-    goals: wire.goals.map((g) => fromGoal(g, tasks)),
+    goals: wire.goals.map(fromGoal),
     activeRuns: indexActiveRuns(runs, tasks),
     roleMissing,
     offline,
@@ -215,6 +215,16 @@ export interface ListReads {
   agent: boolean;
 }
 
+/** `runs` plus the runs of running or waiting rows it lacks: `/agent/runs` lists only the newest 50, so those are read by id. */
+async function withLiveRuns(rows: readonly WireTaskRow[], runs: WireRun[], conn: AgentdConnection): Promise<WireRun[]> {
+  const known = new Set(runs.map((r) => r.run_id));
+  const missing = [...new Set(rows.flatMap((r) => (r.run_id && !known.has(r.run_id) && (r.state === 'running' || r.state === 'waiting_user') ? [r.run_id] : [])))];
+  if (!missing.length) return runs;
+  const more = await get<{ runs: WireRun[] }>(`/agent/runs?${missing.map((id) => `run_id=${encodeURIComponent(id)}`).join('&')}`);
+  check([more], conn);
+  return [...runs, ...(more.body?.runs ?? [])];
+}
+
 /** A read whose plug-in is off: not sent, read as empty. */
 const off = <T>(body: T): Promise<AgentdResponse<T> & { next: null }> => Promise.resolve({ status: 200, body, next: null });
 
@@ -231,13 +241,14 @@ export async function loadTasksList(roleFail: boolean, on: ListReads, demo: stri
     on.agent ? get<{ runs: WireRun[] }>('/agent/runs') : off({ runs: [] }),
   ]);
   check([role, versions, ledger, sessions, goals, runs], conn);
+  const rows = role.body?.tasks ?? [];
   const wire: ListWire = {
-    rows: role.body?.tasks ?? [],
+    rows,
     versions: versions.body?.deliveries ?? [],
     ledger: ledger.body?.tasks ?? [],
     sessions: sessions.body?.sessions ?? [],
     goals: goals.body?.goals ?? [],
-    runs: runs.body?.runs ?? [],
+    runs: await withLiveRuns(rows, runs.body?.runs ?? [], conn),
   };
   return buildList(wire, classify({ status: role.status, code: role.error?.code }, conn) === 'not_found', conn === 'offline', { tasks: role.next, deliveries: versions.next });
 }
@@ -250,7 +261,9 @@ export async function loadRestOfList(first: TasksListPage, roleFail: boolean, de
     first.next.deliveries ? pages('deliveries', readVersions, true, first.next.deliveries) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
   ]);
   check([role, versions], conn);
-  return joinLater(first, { head: first.wire, rows: role.body?.tasks ?? [], versions: versions.body?.deliveries ?? [] }, conn === 'offline');
+  const page = joinLater(first, { head: first.wire, rows: role.body?.tasks ?? [], versions: versions.body?.deliveries ?? [] }, conn === 'offline');
+  const wire = { ...page.wire, runs: await withLiveRuns(page.wire.rows, page.wire.runs, conn) };
+  return { ...buildList(wire, first.roleMissing, conn === 'offline', { tasks: null, deliveries: null }), later: page.later };
 }
 
 /** `later` after `first`, which may be a newer read than the one they were read from: a row or version `first` holds is not repeated. */

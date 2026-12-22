@@ -47,7 +47,6 @@ export function fromStep(w: WireStep): StepEvent {
     kind: w.kind,
     status: w.status,
     phase: (w.phase ? STEP_PHASE[w.phase] : undefined) ?? 'execute',
-    raw_phase: w.phase,
     name: w.name,
     summary: w.summary,
     at: secToMs(w.at),

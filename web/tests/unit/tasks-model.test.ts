@@ -6,7 +6,7 @@ import { stoppable } from '../../src/domain';
 import { deriveView, emptyLocal, pendingOf, stopMark } from '../../src/pages/tasks/model';
 import { A2, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
 
-const GOALS = WIRE_GOALS.map((g) => fromGoal(g, TASKS));
+const GOALS = WIRE_GOALS.map(fromGoal);
 
 const base: TasksBase = {
   tasks: TASKS,
@@ -57,5 +57,12 @@ describe('task page model', () => {
     const code = TASKS.find((t) => t.id === T2)!;
     expect(stoppable(code, view)).toBe(true);
     expect(stoppable(code, { sessions: view.sessions.map((s) => (s.id === S_C07A ? { ...s, state: 'idle' as const } : s)) })).toBe(false);
+  });
+
+  it('a character ledger task offers stop only in the states its cancel route accepts', () => {
+    const job = TASKS.find((t) => t.id === T1)!;
+    const character = { ...job, target: 'character' as const, task_id: 't1', job_id: null };
+    for (const status of ['running', 'returned', 'verifying'] as const) expect(stoppable({ ...character, status }, { sessions: [] })).toBe(true);
+    for (const status of ['waiting_user', 'needs_review', 'queued'] as const) expect(stoppable({ ...character, status }, { sessions: [] })).toBe(false);
   });
 });

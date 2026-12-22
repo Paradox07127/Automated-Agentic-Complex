@@ -64,18 +64,12 @@ export interface Task {
   cwd?: string;
   /** Plan steps when known; empty when the backend has none. */
   steps: PlanStep[];
-  /** Completed step count (also known without a plan). */
-  steps_done: number;
-  /** Total steps only when the backend reports it. */
-  steps_total: number | null;
   summary?: string;
   failure?: { reason: string; fix?: string; detail?: string };
   /** A coding task's verify result (`/tasks` result). */
   verify?: TaskVerify;
   /** A coding task's delivery id from its `/tasks` result; its 验收 is recorded against it. */
   delivery_id?: DeliveryId;
-  /** Actual runs owned by this task, independent of runtime generation. */
-  run_count: number;
 }
 
 /** tasks.py verify: the command's exit code and output tail, or why it did not run (no_verify_cmd, timeout, not_started …). */
@@ -121,9 +115,8 @@ export interface StepEvent {
   /** lifecycle, tool_call, tool_result, assistant_text, reasoning_summary, plan, other. */
   kind: string;
   status: string | null;
-  /** `raw_phase` mapped onto the lanes. */
+  /** The wire `phase` mapped onto the lanes. */
   phase: StepPhase;
-  raw_phase: string | null;
   name: string | null;
   summary?: string;
   at: number;
@@ -295,9 +288,11 @@ export interface Session {
   agent: string;
   title: string;
   state: SessionState;
+  /** Last progress. */
   since: number;
+  /** Null for an external session: agentd does not know when it started. */
+  started_at: number | null;
   cwd: string;
-  last_line?: string | null;
   /** An own session put away from its ⋯ menu; agentd refuses messages to it. */
   archived?: boolean;
 }
@@ -309,8 +304,6 @@ export interface Goal {
   revision: number;
   created_at: number;
   updated_at: number;
-  /** Task ids whose rows carry this goal_id; their state comes from the task list. */
-  task_ids: TaskKey[];
   /** Backend `objective`. */
   note: string;
 }

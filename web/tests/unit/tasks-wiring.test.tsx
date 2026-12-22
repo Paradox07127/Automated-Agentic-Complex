@@ -25,7 +25,7 @@ import { loadTaskExtras, useTasksFeed, useTasksList } from '../../src/pages/task
 import { ToastHost } from '../../src/shell/toast';
 import { actionDeps, mountDetailIn } from './taskDetailMount';
 
-const GOALS = WIRE_GOALS.map((g) => fromGoal(g, TASKS));
+const GOALS = WIRE_GOALS.map(fromGoal);
 
 type Call = { method: string; path: string; body: unknown };
 
@@ -101,8 +101,8 @@ function view(): TasksView {
   const deliveries = WIRE_DELIVERIES.map(fromDelivery);
   const base: TasksBase = { tasks: TASKS, deliveries, sessions: [], approvals: APPROVALS, questions: QUESTIONS, goals: GOALS, activeRuns: {}, roleMissing: false };
   base.sessions = [
-    { id: S_C07A, task_id: T2, kind: 'code', own: true, target: 'codex', display_session: null, agent: 'Codex', title: 'companion', state: 'running', since: NOW, cwd: '~/demo-app/app' },
-    { id: S_5E10, task_id: T5, kind: 'ext', own: false, target: 'claude', display_session: S_5E10, agent: 'Claude Code', title: 'demo-app', state: 'running', since: NOW, cwd: '~/demo-app' },
+    { id: S_C07A, task_id: T2, kind: 'code', own: true, target: 'codex', display_session: null, agent: 'Codex', title: 'companion', state: 'running', since: NOW, started_at: NOW, cwd: '~/demo-app/app' },
+    { id: S_5E10, task_id: T5, kind: 'ext', own: false, target: 'claude', display_session: S_5E10, agent: 'Claude Code', title: 'demo-app', state: 'running', since: NOW, started_at: null, cwd: '~/demo-app' },
   ];
   return deriveView(base, emptyLocal());
 }

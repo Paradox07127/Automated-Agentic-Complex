@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fromCodingReview, fromInteraction, fromLedgerTask, fromRun, fromRuntimePublic, fromSession, fromTaskRow, fromToolItem, indexActiveRuns, isCodingReview, mergeTasks, turnsToMessages } from '../../src/domain/adapt';
-import type { WireRunItem, WireTaskRow } from '../../src/domain/wire';
+import type { WireRunItem, WireSession, WireTaskRow } from '../../src/domain/wire';
 import { at, NOW, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_ITEMS, WIRE_LEDGER, WIRE_RUNTIME, WIRE_SESSIONS, WIRE_TASK_ROWS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
 import { C1, Q1, S_5E10, S_C07A, T1, T2, T3, T5, T7 } from '../../src/mock/fixtures/ids';
 import { WIRE_TURNS } from './chatTurns';
@@ -65,6 +65,12 @@ describe('tasks and pending', () => {
     expect(fromSession({ ...one(WIRE_SESSIONS, (s) => s.session_id === S_5E10), state: 'subagent' }).state).toBe('running');
   });
 
+  it("mergeTasks: an own session's row starts when the session started, not at its last progress", () => {
+    const wire = { ...one(WIRE_SESSIONS, (s) => s.session_id === S_C07A), task_id: null, started_at: 1000, updated_at: 2000 } as WireSession;
+    const [t] = mergeTasks([], [], [fromSession(wire)]);
+    expect(t).toMatchObject({ id: S_C07A, created_at: 1_000_000, started_at: 1_000_000, updated_at: 2_000_000 });
+  });
+
   it('fromRun and indexActiveRuns: live runs keyed by the task whose row names them', () => {
     expect(fromRun(one(WIRE_TASK_RUNS, (r) => r.run_id === 'run-5b20'))).toMatchObject({ task_id: 'character-run-5b20', started_at: at(10, 40), ended_at: at(10, 58), state: 'completed' });
     const live = indexActiveRuns(WIRE_TASK_RUNS, tasks());
@@ -98,5 +104,16 @@ describe('character, diagnostics, kernel', () => {
     expect(codex(signedOut)?.authenticated).toBe(false);
     // Not probed yet (agentd reports product_login_checking): not signed in, never 不需要.
     expect(codex({ ...base, product_login: { ...base.product_login, accounts: {} } })?.authenticated).toBe(false);
+  });
+
+  it('fromRuntimePublic: a configured kernel program that is gone is not stood in for by another install', () => {
+    const w = { ...WIRE_RUNTIME, backend: 'codex' as const, runtime_source: 'local' as const, executable: '/gone/codex', selected_runtime: null, error: 'local_runtime_missing' };
+    expect(w.installed_runtimes.some((r) => r.backend === 'codex')).toBe(true);
+    expect(fromRuntimePublic(w).runtimes.find((x) => x.id === 'codex')).toMatchObject({ path: null, version: null, authenticated: false });
+  });
+
+  it('fromRuntimePublic: a configured kernel program whose probe is still pending keeps its installed row', () => {
+    const w = { ...WIRE_RUNTIME, backend: 'codex' as const, runtime_source: 'local' as const, executable: '/opt/homebrew/bin/codex', selected_runtime: null, error: 'runtime_probe_pending' };
+    expect(fromRuntimePublic(w).runtimes.find((x) => x.id === 'codex')).toMatchObject({ path: '/opt/homebrew/bin/codex', version: '0.51.0', entry_supported: true });
   });
 });

@@ -61,7 +61,9 @@ export function fromRuntimePublic(w: WireRuntimePublic): {
 } {
   const runtimes = w.available_backends.map((b): RuntimeInfo => {
     const cli = CLI_BACKENDS.has(b.id);
-    const found =
+    // agentd runs only the configured program; another install of the same backend is never used in its place.
+    const missing = w.backend === b.id && w.error === 'local_runtime_missing';
+    const found = missing ? null :
       (w.selected_runtime && w.selected_runtime.backend === b.id ? w.selected_runtime : null) ??
       w.installed_runtimes.find((r) => r.backend === b.id && r.runtime_source !== 'bundled') ??
       w.installed_runtimes.find((r) => r.backend === b.id) ??

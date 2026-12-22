@@ -220,7 +220,7 @@ describe("Pi's model catalog", () => {
     render(<Harness d={withModel('claude-instant-2')}><PiSections /></Harness>);
     await settle();
     expect(row('think')).toBeNull();
-    expect(row('chatModel')?.textContent).toContain('上下文 100k │ 最大输出 4k │ 不计价');
+    expect(row('chatModel')?.textContent).toContain('上下文 100k │ 最大输出 4.1k │ 不计价');
   });
 });
 

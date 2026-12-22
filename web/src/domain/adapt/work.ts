@@ -190,12 +190,9 @@ export function fromTaskRow(row: WireTaskRow, ledger?: WireLedgerTask, run?: Wir
     ...(row.goal_id ? { goal_id: row.goal_id } : {}),
     ...(ledger?.cwd ? { cwd: ledger.cwd } : {}),
     steps: [],
-    steps_done: 0,
-    steps_total: null,
     ...(delivery?.summary ? { summary: delivery.summary } : {}),
     ...(verify ? { verify } : {}),
     ...(ledger?.result?.delivery_id ? { delivery_id: ledger.result.delivery_id as DeliveryId } : {}),
-    run_count: row.run_count,
   };
 }
 
@@ -226,11 +223,8 @@ export function fromLedgerTask(l: WireLedgerTask): Task {
     ended_at: TERMINAL.has(l.state) ? updated : null,
     cwd: l.cwd,
     steps: [],
-    steps_done: 0,
-    steps_total: null,
     ...(verify ? { verify } : {}),
     ...(l.result?.delivery_id ? { delivery_id: l.result.delivery_id as DeliveryId } : {}),
-    run_count: 0,
   };
 }
 
@@ -290,14 +284,11 @@ function sessionTask(s: Session): Task {
     ...(s.own ? { target: s.target === 'codex' ? ('codex' as const) : ('claude' as const) } : {}),
     agent: s.agent,
     status: 'running',
-    created_at: s.since,
-    started_at: s.since,
+    created_at: s.started_at ?? s.since,
+    started_at: s.started_at ?? s.since,
     ended_at: null,
     cwd: s.cwd,
     steps: [],
-    steps_done: 0,
-    steps_total: null,
-    run_count: 1,
   };
 }
 
@@ -345,14 +336,13 @@ export function fromSession(w: WireSession): Session {
     title: w.title ?? (w.cwd ? sessionName(w.cwd) : agentName(w.target)),
     state: (SESSION_STATES.has(w.state) ? w.state : IDLE_STATES.has(w.state) ? 'idle' : 'running') as SessionState,
     since: secToMs(w.updated_at),
+    started_at: secToMsOrNull(w.started_at),
     cwd: w.cwd ?? '',
-    last_line: w.last_line,
     ...(w.own && w.archived ? { archived: true } : {}),
   };
 }
 
-/** Goal with the tasks whose rows carry its goal_id. */
-export function fromGoal(row: WireGoal, tasks: readonly Task[]): Goal {
+export function fromGoal(row: WireGoal): Goal {
   return {
     id: row.goal_id,
     title: row.title,
@@ -360,7 +350,6 @@ export function fromGoal(row: WireGoal, tasks: readonly Task[]): Goal {
     revision: row.revision,
     created_at: secToMs(row.created_at),
     updated_at: secToMs(row.updated_at),
-    task_ids: tasks.filter((t) => t.goal_id === row.goal_id).map((t) => t.id),
     note: row.objective,
   };
 }

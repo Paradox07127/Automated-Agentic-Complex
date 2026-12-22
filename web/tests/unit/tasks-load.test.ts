@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdConnection, AgentdResponse } from '../../src/bridge/protocol';
 import { loadPending, loadTasksList, TasksLoadError } from '../../src/data/tasksBase';
-import { WIRE_TASK_RUNS } from '../../src/mock/fixtures';
-import { T6 } from '../../src/mock/fixtures/ids';
+import { WIRE_RUNS, WIRE_TASK_RUNS } from '../../src/mock/fixtures';
+import { T3, T6 } from '../../src/mock/fixtures/ids';
 import { loadTaskExtras } from '../../src/pages/tasks/useTasksData';
 
 /** Fake bridge whose agentd answers `override(path)` when it returns a response, else the normal mock. */
@@ -89,6 +89,18 @@ describe('task page reads split', () => {
     const extras = await loadTaskExtras({ id: T6 }, false);
     expect(extras.failure).toEqual({ reason: '请求响应超时，请稍后重试；若反复出现，请在「设置 › AI 引擎」测试模型连接' });
     expect(extras.runs.map((r) => r.run_id)).toEqual(['run-0f11']);
+  });
+
+  it("a running task whose run is older than the newest 50 runs still has its live run, read by id", async () => {
+    const paths: string[] = [];
+    install('connected', (path) => {
+      paths.push(path);
+      return path === '/agent/runs' ? { status: 200, body: { runs: WIRE_RUNS.filter((r) => r.run_id !== 'run-9c1e') } } : null;
+    });
+    const base = await loadTasksList(false, { sessions: true, agent: true });
+    expect(paths).toContain('/agent/runs?run_id=run-9c1e');
+    expect(base.activeRuns[T3]?.run_id).toBe('run-9c1e');
+    expect(base.tasks.find((t) => t.id === T3)?.started_at).not.toBeNull();
   });
 });
 
