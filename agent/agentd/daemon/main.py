@@ -510,6 +510,9 @@ def main(secret_store=None):
         def __getattr__(self, name):
             return getattr(self.stream, name)
 
+    # The shell reads both pipes as UTF-8; on Windows they would be in the ANSI code page, which lacks characters a user's
+    # name, and so the paths printed below, can have.
+    sys.stdout.reconfigure(encoding="utf-8"); sys.stderr.reconfigure(encoding="utf-8")
     sys.stderr = TimestampedStderr(sys.stderr)
     # The stream stamps each line with its time and pid; INFO and above, so logger.info lines reach agentd.log.
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")

@@ -216,7 +216,7 @@ class HttpGuardTest(unittest.TestCase):
 class StartupModesTest(unittest.TestCase):
     def test_main_sets_private_umask_before_startup(self):
         with mock.patch.object(agentd_main.os, "umask") as umask, \
-                mock.patch.object(agentd_main.sys, "stderr", io.StringIO()), \
+                mock.patch.object(agentd_main.sys, "stderr", io.TextIOWrapper(io.BytesIO(), encoding="utf-8")), \
                 mock.patch.object(agentd_main, "parse_args", side_effect=InterruptedError):
             with self.assertRaises(InterruptedError):
                 agentd_main.main()
@@ -226,7 +226,7 @@ class StartupModesTest(unittest.TestCase):
         """agentd's main up to its first token read."""
         args = SimpleNamespace(state_dir=str(state), interaction_preset="balanced", plugin_on=[], plugin_off=[])
         with mock.patch.object(agentd_main.os, "umask"), \
-                mock.patch.object(agentd_main.sys, "stderr", io.StringIO()), \
+                mock.patch.object(agentd_main.sys, "stderr", io.TextIOWrapper(io.BytesIO(), encoding="utf-8")), \
                 mock.patch.object(agentd_main, "parse_args", return_value=args), \
                 mock.patch.object(agentd_main, "write_secret"), \
                 mock.patch.object(agentd_main, "read_token", side_effect=InterruptedError):

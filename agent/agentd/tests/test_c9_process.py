@@ -77,7 +77,8 @@ class LauncherStopTest(unittest.TestCase):
 
     def test_stop_request_runs_shutdown_cleanly_and_exits_0(self):
         """The Companion asks for a stop with SIGTERM, or on Windows, which has none, by closing agentd's stdin."""
-        with tempfile.TemporaryDirectory(prefix="efc9-") as tmp:
+        # As under a user name that no single ANSI code page can write: agentd prints its state directory.
+        with tempfile.TemporaryDirectory(prefix="efc9-用户 한글-") as tmp:
             state, args = self.agentd_args(tmp)
             log = Path(tmp) / "agentd.log"
             with open(log, "wb") as out:
@@ -103,6 +104,7 @@ class LauncherStopTest(unittest.TestCase):
             text = log.read_text(encoding="utf-8", errors="replace")
             self.assertEqual(code, 0, text)
             self.assertIn(CLEAN_EXIT, text)
+            self.assertIn(str((state / "hook.token").resolve()), text)
 
     def test_parent_exit_ends_agentd(self):
         tmp = tempfile.mkdtemp(prefix="efc9-")

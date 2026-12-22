@@ -174,4 +174,6 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
+    # Paths are printed before the settings are written; the ANSI code page of a pipe on Windows may lack their characters.
+    sys.stdout.reconfigure(encoding="utf-8"); sys.stderr.reconfigure(encoding="utf-8")
     sys.exit(main())
