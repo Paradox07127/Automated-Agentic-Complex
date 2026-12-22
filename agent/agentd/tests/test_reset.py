@@ -33,6 +33,7 @@ from personal.memory import Memory  # noqa: E402
 from personal.rituals import Rituals
 from character.proactive import Proactive  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.inbox import Inbox  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from support import enable_plugins
 from infra.store import FTS, open_store  # noqa: E402
@@ -270,8 +271,46 @@ class ResetTest(unittest.TestCase):
         self.assertFalse(self.server.sessions.closed)
         self.assertEqual(self.server.rituals.today(),[])
         items = self.server.feed.since(0)
-        self.assertEqual([i["event"] for i in items], ["reset"])
+        self.assertEqual([i["event"] for i in items], ["reset", "stack", "inbox"])
         self.assertIn("at", items[0]["data"])
+
+    def test_reset_empties_the_desktop_inbox_and_stack_and_nothing_announced_before_it_comes_back(self):
+        server, path = self.server, self.state / "inbox.json"
+        server.inbox.keep(path, "launch-1")
+
+        def announced(kind):
+            data = server.feed.publish("announce", {"level": "P2", "kind": kind, "headline": "私密提醒", "speak": False,
+                                                    "state": "progress"})["data"]
+            server.inbox.announced(data)
+            server.stack_view.announce(data)
+            return data
+
+        before = [announced("session_done"), announced("dispatch_returned")]
+        self.assertTrue(server.stack_view.collapse(f"announce-{before[0]['seq']}"))
+        server.inbox.add_unread({"kind": "thought", "id": "t1", "text": "私密想法"})
+        self.assertIn("私密", path.read_text(encoding="utf-8"))
+        self.assertEqual(self.request("POST", "/reset", CONFIRM)[0], 200)
+        empty = {"unread": None, "recent": []}
+
+        def views():
+            stack = self.request("GET", "/stack")[1]
+            return self.request("GET", "/desktop/inbox")[1], stack["cards"], stack["history"]
+
+        self.assertEqual(views(), (empty, [], []))
+        self.assertFalse(path.exists())
+        sent = {i["event"]: i["data"] for i in server.feed.since(0)}
+        self.assertEqual((sent["inbox"]["recent"], sent["inbox"]["unread"], sent["stack"]["cards"], sent["stack"]["history"]),
+                         ([], None, [], []))
+        for data in before:  # a follower that took them off the feed before the reset
+            server.inbox.announced(data)
+            server.stack_view.announce(data)
+        self.assertEqual(views(), (empty, [], []))
+        restarted = Inbox(lambda event, data: None)
+        restarted.keep(path, "launch-1")
+        self.assertEqual(restarted.view(), empty)
+        after = announced("session_done")
+        inbox, cards, _ = views()
+        self.assertEqual(([x["id"] for x in inbox["recent"]], [c["id"] for c in cards]), ([f"announce-{after['seq']}"],) * 2)
 
     def test_reset_leaves_no_character_state_that_comes_back(self):
         from types import SimpleNamespace as NS
@@ -621,6 +660,9 @@ class ResetLocalDataTest(unittest.TestCase):
         (self.state / "agentd.sqlite").write_bytes(b"not a database " * 512)
         (self.state / "agentd.sqlite-wal").write_bytes(b"junk")
         (self.state / "capture.jsonl").write_text('{"ts": 1}\n', encoding="utf-8")
+        inbox = Inbox(lambda event, data: None)
+        inbox.keep(self.state / "inbox.json", "launch-1")
+        inbox.add_unread({"kind": "line", "id": "l1", "text": "第一句。"})
         code, line = reset_local_data(self.state)
         self.assertEqual(code, 0, line)
         self.assertEqual((line["removed_corrupt"], line["logs"], line["rows"]),
@@ -630,6 +672,7 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertFalse((self.state / "agentd.sqlite-wal").exists())
         self.assertEqual(self.count("attention.sqlite", "events_raw"), 0)
         self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
+        self.assertFalse((self.state / "inbox.json").exists())
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
 
     def test_a_user_store_from_a_newer_agentd_is_removed_whole(self):

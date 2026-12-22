@@ -1,5 +1,5 @@
 """The desktop stack routes over daemon.stack_view, and the agentd records and settings the view reads."""
-from urllib.parse import unquote
+from urllib.parse import parse_qs, unquote, urlparse
 
 from api.sessions import commitment_seen
 from character_agent.routes.http import _deliveries, snapshot_part
@@ -17,7 +17,7 @@ NOTIFY_KEYS = {"done": "notify_done", "waiting": "notify_approval", "error": "no
 def route(h, method, path):
     view = h.server.stack_view
     if method == "GET":
-        h.json(200, view.view(watched=True))
+        h.json(200, view.view(watched=parse_qs(urlparse(h.path).query).get("watched") == ["1"]))
         return True
     ident = unquote(path.split("/")[3])
     done = view.collapse(ident) if STACK_COLLAPSE_PATH.fullmatch(path) else view.presented(ident, h.body()["posted"])

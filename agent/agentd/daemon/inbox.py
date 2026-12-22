@@ -27,6 +27,7 @@ class Inbox:
         self._unread = []  # {kind, id, text}, newest first
         self._recent = []  # {id, text, at, session_id, unread}, newest first; at in epoch seconds
         self._progress = {}  # announce slot -> ids of its entries since its last terminal, oldest first
+        self._cleared = 0  # the feed seq of the last clear: a follower may still hold announcements up to it
 
     def keep(self, path, launch):
         """main gives it its state-dir file and the shell's launch id (None for an agentd the shell did not start): what
@@ -59,6 +60,8 @@ class Inbox:
         ident = f"announce-{data['seq']}"
         slot = data.get("session_id") or data.get("project") or data["kind"]
         with self._lock:
+            if data["seq"] <= self._cleared:
+                return
             if data["state"] == "terminal":
                 gone = self._progress.pop(slot, [])
                 self._recent = [x for x in self._recent if x["id"] not in gone]
@@ -111,6 +114,15 @@ class Inbox:
             for entry in self._recent:
                 entry["unread"] = False
             self._changed()
+
+    def clear(self, seq):
+        """POST /reset: both lists and the file go, and no announcement the feed numbered up to seq comes in after."""
+        with self._lock:
+            self._cleared = seq
+            self._unread, self._recent, self._progress = [], [], {}
+            if self._path is not None:
+                self._path.unlink(missing_ok=True)  # not _save, which only logs a file it could not write
+            self._publish("inbox", self._view())
 
     def follow(self, feed, stopped):
         """Takes each `announce` the feed publishes from now until stopped is set; main runs it on its own thread."""

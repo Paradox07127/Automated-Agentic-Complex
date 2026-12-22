@@ -88,6 +88,27 @@ test('agentd\'s stack: read at start, then each feed push; a new sounding card s
   assert.deepEqual(h.pushes.at(-1), { now: h.now, cards: [], history: [] });
 });
 
+test('a stack read answered after a newer stack event or a newer read is dropped', async () => {
+  const h = new Harness();
+  const answers: ((cards: Json[]) => void)[] = [];
+  h.transport.request = (method, path, json) => {
+    h.transport.calls.push({ method, path, json });
+    return new Promise((resolve) => { answers.push((cards) => resolve({ status: 200, body: JSON.stringify(view(cards, { pending: cards.length })) })); });
+  };
+  h.source = new StackSource({ request: h.transport.request, avatarHidden: () => false, frontFullscreen: () => false, playSound: () => {} });
+  h.source.start(h.feed);
+  assert.deepEqual(h.transport.calls, [{ method: 'GET', path: '/stack', json: undefined }], 'the shell\'s own read does not say a page watches');
+  h.feed.push(view([approval('a1')], { pending: 1 }));
+  answers[0]!([]);
+  await flush();
+  assert.deepEqual([h.cards.map((c) => c.id), h.source.pendingCount], [['a1'], 1]);
+  for (const s of h.feed.live) { s.onReload!(); s.onReload!(); }
+  answers[2]!([approval('a3')]);
+  answers[1]!([approval('a2')]);
+  await flush();
+  assert.deepEqual(h.cards.map((c) => c.id), ['a3']);
+});
+
 test('while she is hidden a card agentd lets go to a notification is posted once, reported, and taken back once agentd drops it', async () => {
   const h = new Harness();
   h.hidden = true;

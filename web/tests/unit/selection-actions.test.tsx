@@ -63,7 +63,7 @@ describe('selection actions', () => {
     for (const name of ['解释', '翻译', '改错', '问角色', '记住', '提醒']) within(dialog).getByRole('button', { name });
     expect(say).not.toHaveBeenCalled();
     // Only 快速输入's own readiness read: whether a model can answer.
-    expect(request.mock.calls.filter(([, path]) => path !== '/character/runtime' && path !== '/stack')).toEqual([]);
+    expect(request.mock.calls.filter(([, path]) => path !== '/character/runtime' && path !== '/stack?watched=1')).toEqual([]);
   });
 
   it('翻译 previews the line and sends exactly it without memory', async () => {
@@ -111,7 +111,7 @@ describe('selection actions', () => {
     expect(attached(dialog)).toBeNull();
     expect(within(dialog).queryByRole('button', { name: '翻译' })).toBeNull();
     expect(say).not.toHaveBeenCalled();
-    expect(request.mock.calls.filter(([, path]) => path !== '/character/runtime' && path !== '/stack')).toEqual([]);
+    expect(request.mock.calls.filter(([, path]) => path !== '/character/runtime' && path !== '/stack?watched=1')).toEqual([]);
   });
 
   it('a refused read shows its message and no attachment', async () => {

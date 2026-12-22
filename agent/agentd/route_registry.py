@@ -269,7 +269,8 @@ REGISTRY = (
           owner=INBOX, summary="Mark one recent announcement, or all, read",
           request="desktop-inbox-read-request.json", response="desktop-inbox-read.json"),
     Route("GET", "/stack", UI, "read", ("main", "stack"),
-          owner=STACK, summary="The desktop stack's cards from agentd's records, with how each shows", response="stack.json"),
+          owner=STACK, summary="The desktop stack's cards from agentd's records, with how each shows; a page that shows them "
+                               "reads with ?watched=1, which counts its deliveries as presented", response="stack.json"),
     Route("POST", STACK_COLLAPSE_PATH, UI, "write", ("stack",), templates=("/stack/cards/:card_id/collapse",),
           owner=STACK, summary="Fold a waiting card into the queue bar, or send any other to history",
           request="empty-request.json", response="ok.json"),

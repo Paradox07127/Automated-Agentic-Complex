@@ -159,6 +159,8 @@ export function watchStack(cb: (p: StackPayload) => void, onError?: (e: BridgeEr
   let native: StackPayload | null = null;
   let view: StackResponse | null = null;
   let alive = true;
+  /** +1 at each read sent and each `stack` event: a read answers only while it is the newest. */
+  let turn = 0;
   const emit = () => {
     if (!alive || native === null) return;
     const shown = native.offline ? null : view;
@@ -172,14 +174,21 @@ export function watchStack(cb: (p: StackPayload) => void, onError?: (e: BridgeEr
     view = body as StackResponse;
     emit();
   };
-  const read = () => void get<StackResponse>('/stack').then(take, (e: unknown) => {
-    // Unreachable or refused: the shell's `offline` says so; the cards it gave last stay.
-    if (!(e instanceof AgentdCallError)) console.error('stack read failed', e);
-  });
-  read();
+  const read = () => {
+    const mine = ++turn;
+    void get<StackResponse>('/stack?watched=1').then((body) => {
+      if (mine === turn) take(body);
+    }, (e: unknown) => {
+      // Unreachable or refused: the shell's `offline` says so; the cards it gave last stay.
+      if (!(e instanceof AgentdCallError)) console.error('stack read failed', e);
+    });
+  };
   const stopFeed = getBridge().feed.subscribe((e) => {
-    if (e.event === 'stack') take(JSON.parse(e.data));
+    if (e.event !== 'stack') return;
+    turn += 1;
+    take(JSON.parse(e.data));
   }, read);
+  read();
   const stopNative = getBridge().stack.onCards((p) => {
     native = p;
     emit();

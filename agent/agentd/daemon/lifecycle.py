@@ -109,6 +109,7 @@ def reset_local_data(state_dir):
     for path in set(files.values()) | (lifecycle.paths if lifecycle is not None else set()):
         compact(path)
     logs = truncate_logs(state_dir, [])
+    (state_dir / "inbox.json").unlink(missing_ok=True)
     for directory in (state_dir / "mocap-cache", state_dir / TRIED_DIR):  # captured clips, her motion library
         if directory.exists():
             shutil.rmtree(directory)
@@ -312,7 +313,9 @@ class LifecycleMixin:
             for buffer in (self.feed, self.diag, self.speech and self.speech.lines):
                 if buffer is not None:
                     buffer.reset()
-            self.feed.publish("reset", {"at": wall(time.time())})
+            seq = self.feed.publish("reset", {"at": wall(time.time())})["seq"]
+            self.stack_view.clear(seq)
+            self.inbox.clear(seq)
             rows = {table: count_rows(path, table) for table, path in files.items()}
             rows.update(lifecycle.counts())
             if self.character_agent is not None:

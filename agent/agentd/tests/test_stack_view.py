@@ -5,12 +5,14 @@ import io
 import json
 from pathlib import Path
 import sys
+import threading
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from api.handler import Handler  # noqa: E402
+from character.feed import Feed  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.stack_view import StackView, Unavailable  # noqa: E402
 from infra.schema import problems  # noqa: E402
@@ -170,6 +172,30 @@ class StackViewTest(unittest.TestCase):
         self.assertEqual(self.sources.presented, ["delivery-1"])
         self.assertEqual(self.cards()["d-delivery-1"]["delivery"]["state"], "presented")
 
+    def test_a_revoked_delivery_leaves_the_stack_its_history_and_the_feed_with_nothing_of_its_payload(self):
+        feed, stopped = Feed(), threading.Event()
+        self.settings["system"] = True
+        view = StackView(feed.publish, self.sources, lambda: self.settings, clock=lambda: self.now)
+        rows = self.sources.rows["tasks"] = [produced("on-stack"), produced("in-history"), produced("in-note")]
+        view.refresh()
+        view.collapse("d-in-history")
+        view.presented("d-in-note", True)
+        self.assertEqual(([c["id"] for c in view.view()["cards"]], [h["card"]["id"] for h in view.view()["history"]],
+                          view.view()["notes"]), (["d-on-stack"], ["d-in-history"], ["d-in-note"]))
+        thread = threading.Thread(target=view.follow, args=(feed, stopped), daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, support.HANG)
+        self.addCleanup(stopped.set)
+        for row in rows:  # as DeliveryService.revoke leaves the row and tells the feed
+            row.update(title="", redacted=True)
+            row["delivery"] = {**row["delivery"], "summary": "", "redacted": True, "revision": 2}
+            feed.publish("delivery", {k: row["delivery"][k] for k in ("delivery_id", "revision", "state", "redacted")})
+        support.until(self, lambda: not view.view()["cards"])
+        support.until(self, lambda: "写好了" not in json.dumps([view.view(), feed.since(0)], ensure_ascii=False),
+                      message="the revoked summary is still in the view or the feed")
+        self.assertEqual((view.view()["history"], view.view()["notes"]), ([], []))
+        self.assertEqual([i["data"]["cards"] for i in feed.since(0) if i["event"] == "stack"][-1], [])
+
     def test_a_due_announcement_replaces_the_listed_reminder_it_covers_and_leaves_once_handled(self):
         commitment = {"id": "c1", "revision": 2, "text": "交周报", "due_at": 990.0, "state": "triggered", "handled_at": None}
         self.sources.rows["commitments"] = [commitment]
@@ -254,6 +280,16 @@ class RoutesTest(unittest.TestCase):
         self.assertEqual(self.request("POST", "/stack/cards/gone/collapse", {}, status=404), {"error": "unknown_card"})
         self.assertEqual(self.request("POST", "/stack/cards/announce-7/presented", {"posted": True}, "ok.json"), {"ok": True})
         self.assertEqual([c["kind"] for c in self.request("GET", "/stack")["cards"]], ["approval"])
+
+    def test_only_a_page_s_read_marks_deliveries_presented(self):
+        sources = self.server.stack_view._sources = Sources()
+        sources.rows["tasks"] = [produced()]
+        self.server.stack_view.refresh()
+        self.request("GET", "/stack", schema="stack.json")
+        self.server.stack_view.refresh()
+        self.assertEqual(sources.presented, [])
+        view = self.request("GET", "/stack?watched=1", schema="stack.json")
+        self.assertEqual((sources.presented, view["cards"][0]["delivery"]["state"]), (["delivery-1"], "presented"))
 
 
 if __name__ == "__main__":

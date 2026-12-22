@@ -206,6 +206,7 @@ class StackView:
         self._presented = set()  # delivery_id#revision already reported presented
         self._watched = False  # a page read the stack: deliveries on it count as presented
         self._last = None
+        self._cleared = 0  # the feed seq of the last clear: the follower may still hold announcements up to it
 
     # Reads
 
@@ -348,7 +349,7 @@ class StackView:
         one a done notice, the P2 `usage_near_cap` a usage notice shown as a brief one, the rest brief notices. A kind set
         to 不提示 shows nothing; while she is hidden only what may go to a system notification gets a card."""
         with self._lock:
-            if data["seq"] in self._announced:
+            if data["seq"] <= self._cleared or data["seq"] in self._announced:
                 return
             self._announced[data["seq"]] = True
             if len(self._announced) > ANNOUNCED_KEEP:
@@ -465,6 +466,30 @@ class StackView:
                     LOG.warning("stack: reminder %s not marked seen", commitment, exc_info=True)
             self._changed()
             return True
+
+    def clear(self, seq):
+        """POST /reset: the cards, the history and what was remembered of them go, and no announcement the feed numbered up
+        to seq is placed after."""
+        with self._lock:
+            self._cleared = seq
+            for kept in (self._entries, self._history, self._announced, self._progress, self._notes, self._retired, self._away,
+                         self._unposted, self._presented):
+                kept.clear()
+            self._changed()
+
+    def _revoke(self, delivery_id, feed):
+        """A delivery whose scope or permission was revoked: its cards, history and notification go, and with them the feed's
+        `stack` events that still carry it."""
+        def carries(card):
+            return (card.get("delivery") or {}).get("id") == delivery_id
+        with self._lock:
+            for ident in (f"r-{delivery_id}", f"d-{delivery_id}"):
+                self._entries.pop(ident, None)
+            self._history = [h for h in self._history if not carries(h["card"])]
+            self._notes = [x for x in self._notes if x != f"d-{delivery_id}"]
+            self._changed()
+        feed.discard(lambda item: item.get("event") == "stack" and any(
+            map(carries, (*item["data"]["cards"], *(h["card"] for h in item["data"]["history"])))))
 
     def _revision(self, e):
         r = e["record"]
@@ -611,6 +636,8 @@ class StackView:
                     read = True
                     if item["event"] == "commitment":
                         self._settle_commitment(item["data"])
+                    elif item["event"] == "delivery" and item["data"]["redacted"]:
+                        self._revoke(item["data"]["delivery_id"], feed)
             if read or self._clock() - last >= SAFETY_READ:
                 last = self._clock()
                 self.refresh()

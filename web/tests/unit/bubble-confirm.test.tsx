@@ -33,7 +33,7 @@ function mountBubble(decision: AgentdResponse<unknown> = { status: 200, body: { 
   });
   const request = bridge.agentd.request.bind(bridge.agentd);
   const posts = vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) => {
-    if (method === 'GET' && path === '/stack') return Promise.resolve({ status: 200, body: { cards: [], history: [], pending_count: 0, notes: [], now: Date.now() } });
+    if (method === 'GET' && path === '/stack?watched=1') return Promise.resolve({ status: 200, body: { cards: [], history: [], pending_count: 0, notes: [], now: Date.now() } });
     if (method === 'POST' && path.startsWith('/approvals/')) return Promise.resolve(decision);
     return request(method, path, body);
   });

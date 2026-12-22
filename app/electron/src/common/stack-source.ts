@@ -133,8 +133,10 @@ export class StackSource implements EventSource {
   private lastBody: string | null = null;
   private lastAgentd: AgentdCard[] | null = null;
   private offline = true;
-  /** Bumped by `stop`, so reads that started before it are dropped. */
+  /** Bumped by `stop`, so a notification posted before it is not reported after. */
   private epoch = 0;
+  /** Bumped by each read sent and each `stack` event: a read answers only while it is the newest. */
+  private turn = 0;
   private sweepTimer: ReturnType<typeof setTimeout> | null = null;
   private feedCancel: Cancel | null = null;
   /** When each speech failure, in words, last showed. */
@@ -151,16 +153,18 @@ export class StackSource implements EventSource {
     this.offline = false;
     this.lastBody = null;
     this.feedCancel = feed?.subscribe((e) => {
-      if (e.event === 'stack') this.take(parseJson(e.data));
+      if (e.event !== 'stack') return;
+      this.turn += 1;
+      this.take(parseJson(e.data));
     }, () => this.read()) ?? null;
     this.read();
     this.publish();
   }
 
   private read(): void {
-    const epoch = this.epoch;
+    const mine = ++this.turn;
     void this.options.request('GET', '/stack').then((reply) => {
-      if (epoch === this.epoch && reply.status === 200) this.take(parseJson(reply.body));
+      if (mine === this.turn && reply.status === 200) this.take(parseJson(reply.body));
     }, () => {});
   }
 

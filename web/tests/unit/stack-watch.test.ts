@@ -23,16 +23,18 @@ function harness() {
   window.agenticComplex = bridge;
   let native: ((p: StackPayload) => void) | null = null;
   let feed: ((e: StreamEvent) => void) | null = null;
+  let reload: (() => void) | undefined;
   vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => {
     native = cb;
     return () => {};
   });
-  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => {
+  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb, onReload) => {
     feed = cb;
+    reload = onReload;
     return () => {};
   });
   const request = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path) =>
-    method === 'GET' && path === '/stack' ? { status: 200, body: view([approval]) } : { status: 200, body: { ok: true } });
+    method === 'GET' && path === '/stack?watched=1' ? { status: 200, body: view([approval]) } : { status: 200, body: { ok: true } });
   const collapse = vi.spyOn(bridge.stack, 'collapse').mockResolvedValue(undefined);
   const pushes: StackPayload[] = [];
   const stop = watchStack((p) => pushes.push(p));
@@ -40,6 +42,7 @@ function harness() {
     request, collapse, pushes, stop,
     native: (p: Partial<StackPayload>) => native?.({ now: 7, cards: [], history: [], ...p }),
     feed: (cards: unknown[]) => feed?.({ event: 'stack', id: null, data: JSON.stringify(view(cards)) }),
+    reload: () => reload?.(),
     ids: () => pushes.at(-1)!.cards.map((c) => c.id),
   };
 }
@@ -57,6 +60,20 @@ describe('watchStack', () => {
     expect(last.history[0]!.title).toBe('提醒 · 交周报');
     h.native({ cards: [voice], offline: true });
     expect(h.ids()).toEqual(['voice-hint']);
+    h.stop();
+  });
+
+  it('drops a stack read answered after a newer stack event', async () => {
+    const h = harness();
+    h.native({});
+    await vi.waitFor(() => expect(h.ids()).toEqual(['a1']));
+    let answer: (v: { status: number; body: unknown }) => void = () => {};
+    h.request.mockImplementationOnce(() => new Promise((resolve) => { answer = resolve as typeof answer; }));
+    h.reload();
+    h.feed([question]);
+    answer({ status: 200, body: view([]) });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(h.ids()).toEqual(['q1']);
     h.stop();
   });
 
