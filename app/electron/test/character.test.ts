@@ -1,6 +1,6 @@
 // character.*, mmd.* and onboarding.* ops, over fakes of agentd and the tools.
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -13,6 +13,7 @@ import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import type { ToolResult } from '../src/main/ops/context.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
 import { characterOps, type ImportPicker } from '../src/main/ops/character.ts';
+import { catalogPackage, UnloadablePackages } from '../src/main/renderer/unloadable.ts';
 import { writeLibrary } from './character-package.ts';
 import { opsContext } from './ops-context.ts';
 
@@ -39,6 +40,8 @@ interface Fake {
   avatarRestarts: number;
   /** The look pictures; absent without them. */
   thumbs?: NonNullable<OpsContext['lookThumbs']>;
+  /** The packages the renderer did not load; absent without a renderer. */
+  unloadable?: UnloadablePackages;
 }
 
 function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
@@ -67,6 +70,7 @@ function setUp(dir: string, fake: Fake, surface: Surface = 'main') {
       catalog: join(dir, 'library', 'current.json'), launched: 'si', characterName: 'Si', hookCommand: "'py' hooks.py",
       runTool: async (script, args) => { fake.tools.push([script, ...args]); return fake.tool(args); },
       rosterChanged: () => { fake.rosters += 1; },
+      ...(fake.unloadable && { unloadable: (id: string, pkg: string) => fake.unloadable!.of(id, pkg) }),
     } });
   const picker: ImportPicker = { files: async () => [], folder: async () => null,
     filesOrFolder: async () => (fake.picked === null ? [] : [fake.picked]), saveAs: async () => null };
@@ -161,6 +165,34 @@ test('character.list scans for damage once per catalog revision, and again after
   assert.deepEqual(await importPicked(call), INSTALLED);
   await call('character.list');
   assert.equal(scans(), 3);
+}));
+
+test('character.list marks a package the renderer did not load with why, until she loads or the catalog names another package file for her', withDir(async (dir, fake) => {
+  fake.tool = () => ({ last: '[]', status: 0, stderr: '' });
+  const catalog = join(dir, 'library', 'current.json');
+  fake.unloadable = new UnloadablePackages(catalogPackage(catalog));
+  const call = setUp(dir, fake);
+  const marks = async () => Object.fromEntries((await call('character.list') as { value: Record<string, unknown>[] }).value
+    .map((c) => [c.id, c.loadFailure ?? null]));
+  const aligned = { code: 'load_failed', detail: 'package: entry data is not 16-byte aligned: actor/clips/idle.json' };
+  assert.deepEqual(await marks(), { si: null, cedar: null });
+  fake.unloadable.follow({ kind: 'failed', id: 'si', reason: aligned.code, detail: aligned.detail });
+  // A switch that timed out says nothing of the package.
+  fake.unloadable.follow({ kind: 'failed', id: 'cedar', reason: 'switch_timeout' });
+  assert.deepEqual(await marks(), { si: aligned, cedar: null });
+  // She loads at the next launch.
+  fake.unloadable.follow({ kind: 'current', id: 'si' });
+  assert.deepEqual(await marks(), { si: null, cedar: null });
+  // Another character is shown in her place at launch.
+  fake.unloadable.follow({ kind: 'current', id: 'cedar', fallback: { requested: 'si', code: 'pack_rejected' } });
+  assert.deepEqual(await marks(), { si: { code: 'pack_rejected' }, cedar: null });
+  // A re-import stands under another package file.
+  const doc = JSON.parse(readFileSync(catalog, 'utf8')) as { characters: { id: string; package: string }[] };
+  const si = doc.characters.find((c) => c.id === 'si')!;
+  copyFileSync(join(dir, 'library', si.package), join(dir, 'library', 'packages', 'si', '1.2.2-2.acchar'));
+  si.package = 'packages/si/1.2.2-2.acchar';
+  writeFileSync(catalog, JSON.stringify(doc));
+  assert.deepEqual(await marks(), { si: null, cedar: null });
 }));
 
 test('a package imported into a library agentd runs without a character restarts agentd and the renderer', withDir(async (dir, fake) => {

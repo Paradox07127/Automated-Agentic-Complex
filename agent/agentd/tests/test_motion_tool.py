@@ -152,6 +152,18 @@ class MotionToolTests(unittest.TestCase):
         self.assertEqual(wav(dance), before)
 
     @needs_numpy
+    def test_the_same_bvh_imported_again_is_already_imported_and_adds_no_row(self):
+        from test_bvh_import import cmu_bvh_text
+        library, motion = self.installed()
+        (self.root / "walk.bvh").write_text(cmu_bvh_text(), encoding="utf-8")
+        walk = motion("import", "--source", self.root / "walk.bvh")["action"]["id"]
+        again = tool_command("motion_tool.py", "import", "--library", library.root, "--character", "fixture",
+                             "--source", self.root / "walk.bvh")
+        self.assertNotEqual(again.returncode, 0, again.stdout)
+        self.assertIn("already_imported", again.stderr)
+        self.assertEqual([row["id"] for row in motion("list")["motions"]], [walk])
+
+    @needs_numpy
     def test_a_removed_vmd_leaves_the_overlay_as_it_was_before_the_import(self):
         library, motion = self.installed()
         overlay = library.package("fixture").overlay

@@ -141,6 +141,7 @@ import { sendLiveRender } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { activateRoleFromEmpty, blockedStartupRole, verifyStartupRole } from './role-recovery.ts';
+import { catalogPackage, UnloadablePackages } from './renderer/unloadable.ts';
 import { diskFreeBytes, singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
@@ -657,6 +658,9 @@ const switcher = config && hostLink && (() => {
   hostLink.on((e) => { if (e.kind === 'character' && blockedStartup === null) sw.avatar(e.event); });
   return sw;
 })();
+/** The packages the renderer said it did not load, which character.list marks. */
+const unloadable = config?.characterCatalog && hostLink ? new UnloadablePackages(catalogPackage(config.characterCatalog)) : null;
+if (unloadable) hostLink!.on((e) => { if (e.kind === 'character') unloadable.follow(e.event); });
 
 async function recoverRole(id: string, repaired = false, owner?: CharacterHold) {
   if (blockedStartup === null || (repaired && blockedStartup !== id)) return null;
@@ -1482,6 +1486,7 @@ function opsContext(surface: Surface): OpsContext {
         { port: config.agentdPort, stateDir: config.agentdStateDir }, shellPlatform(), PYTHON_FLAGS),
       runTool: (script, args, progress, signal) => runAgentdTool(config!.python, PYTHON_FLAGS, config!.agentdDir, script, args, progress, signal),
       recoverRole,
+      unloadable: (id, pkg) => unloadable?.of(id, pkg) ?? null,
       // The renderer's supervisor, agentd's and the switch read `config.characters` and `config.character`; an import adds to them.
       rosterChanged: () => {
         serve?.invalidateCharacters();

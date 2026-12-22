@@ -1174,9 +1174,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         try {
           stage = hasStage(pkg, parsed, entry.id);
         } catch { /* an unreadable bundle or presentation document: no showcase */ }
+        // Readable here, yet the renderer did not load it.
+        const loadFailure = ctx.library?.unloadable?.(entry.id, entry.package) ?? null;
         const listed = { ...characterEntry(parsed, entry.id, active), version: typeof version === 'string' ? version : '', stage, ...art,
           bytes: pkg.bytes(), ...installedAt(doc.root, entry), ...importsOf(doc.root, entry.id, pkg), ...genderOf(pkg, parsed),
-          ...(isObject(parsed.origin) ? { origin: parsed.origin } : {}) };
+          ...(isObject(parsed.origin) ? { origin: parsed.origin } : {}), ...(loadFailure !== null && { loadFailure }) };
         return active ? { ...listed, ...looksOf(ctx, doc.root, entry.id, pkg) } : listed;
       });
     },

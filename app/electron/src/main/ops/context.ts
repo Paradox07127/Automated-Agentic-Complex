@@ -1,6 +1,7 @@
 // What the op handlers reach outside themselves. index.ts fills it from Electron; the tests from fakes.
 import type { ChildState } from '../../common/agentd.ts';
 import type { Handler, Surface } from '../../common/bridge.ts';
+import type { Failure } from '../../common/c3.ts';
 import type { Part } from '../../common/capture.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
 import type { ImportProgress } from '../../common/import-state.ts';
@@ -133,6 +134,8 @@ export interface OpsContext {
     rosterChanged(): void;
     /** Starts a deliberately empty runtime as the chosen, revalidated role. Null for an ordinary switch. */
     recoverRole?(id: string, repaired?: boolean, hold?: CharacterHold): Promise<{ ok: true } | { ok: false; stage: 'prepare' | 'avatar'; reason: string } | null>;
+    /** Why the renderer did not load `id` from the package file `pkg` (UnloadablePackages.of); absent without a renderer. */
+    unloadable?(id: string, pkg: string): Failure | null;
   } | null;
   /** Asks the user natively; true to go on. `signal` closes the dialog as a cancel. */
   confirm(text: string, signal?: AbortSignal): Promise<boolean>;
