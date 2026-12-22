@@ -9,11 +9,21 @@ import uuid
 
 from brain.egress import EgressPolicy
 from brain.voice_check import for_replay, out_of_voice
+from character_agent.services.interactions import REFUSED
 from character_agent.services.store import TERMINAL
 from character_agent.services.workspace import WorkspaceError, _validate_arguments
 from tool_gateway.registry import BUILTIN
 from brain.language import localized
 from infra.canonical_json import digest
+
+
+def _tool_failed(value):
+    """Whether a tool result reports a fault; the user's no to its confirmation card is an answer, not one."""
+    if not isinstance(value, dict):
+        return False
+    error = value.get('error')
+    code = error.get('code') if isinstance(error, dict) else error
+    return bool(error or value.get('isError')) and code not in REFUSED.values()
 
 # The note added to a reply whose check failed, by reply language code; None takes the Chinese one.
 CHECK_NOTES = {'zh-Hans': {'failed': '（产物检查没通过，这项任务不算完成，检查结果在任务卡里。）'},
@@ -663,9 +673,7 @@ class PersonalAgentRuntime:
                     if summary is None and event.get('kind') == 'tool_call' and isinstance(event.get('args'), dict):
                         summary = 'Input fields: ' + ', '.join(event['args'])
                     if summary is None and event.get('kind') == 'tool_result':
-                        value = event.get('result')
-                        failed = isinstance(value, dict) and bool(value.get('error') or value.get('isError'))
-                        summary = 'Tool failed' if failed else 'Tool completed'
+                        summary = 'Tool failed' if _tool_failed(event.get('result')) else 'Tool completed'
                     if event['item_id'] not in items:
                         items[event['item_id']] = {'item_id': event['item_id'], 'run_id': run_id, 'seq': item_seq,
                             'kind': event.get('kind', 'other'), 'phase': None, 'name': None, 'summary': None,
@@ -700,8 +708,7 @@ class PersonalAgentRuntime:
                             value = event.get('result')
                             error = value.get('error') if isinstance(value, dict) else None
                             code = error.get('code') if isinstance(error, dict) else error if isinstance(error, str) else None
-                            failed = bool(error or isinstance(value, dict) and value.get('isError')
-                                          or item['summary'] == 'Tool failed')
+                            failed = _tool_failed(value) or item['summary'] == 'Tool failed'
                             on_tool('settled', name, owner_id, 'failed' if failed else 'completed',
                                     code or ('tool_failed' if failed else None))
                     if event['status'] == 'delta' and item['kind'] in ('assistant_text', 'reasoning_summary') and len(item['text']) < 65536:
@@ -751,10 +758,8 @@ class PersonalAgentRuntime:
                                    elapsed_ms=round((first_at - enqueued_at) * 1000))
                 elif kind in ("tool_started", "tool_finished"):
                     # Names and opaque IDs only: neither arguments nor tool bodies enter the trace.
-                    value = event.get("result")
                     self._emit(run_id, kind, tool=event.get("name", "unknown"), tool_call_id=event.get("tool_call_id"),
-                               **({"ok": not (isinstance(value, dict) and bool(value.get("error") or value.get("isError")))}
-                                  if kind == "tool_finished" else {}))
+                               **({"ok": not _tool_failed(event.get("result"))} if kind == "tool_finished" else {}))
                 elif kind == "result":
                     sdk_result = event
                     self._steers_dropped(active, event.get("steers_dropped") or [])

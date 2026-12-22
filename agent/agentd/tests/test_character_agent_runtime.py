@@ -521,6 +521,32 @@ class RuntimeTests(unittest.TestCase):
         for summary in [row['summary'], *published]:
             self.assertIn('[已遮蔽:密钥]', summary); self.assertNotIn('sk-test-1234567890', summary)
 
+    def test_a_refused_confirmation_card_settles_its_tool_as_completed_and_a_real_error_as_failed(self):
+        results = [{'error': {'code': 'user_declined'}}, {'error': {'code': 'user_dismissed'}},
+                   {'error': {'code': 'approval_expired'}}, {'error': {'code': 'network_failed'}}]
+        self.runtime.native_tools = [{'name': 'desktop_status', 'input_schema': {'type': 'object'}}]
+        self.runtime.native_handler = lambda name, args, **kw: results[args['n']]
+        answered, settled = [], []
+        def refused(session, prompt, options):
+            for n in range(len(results)):
+                ident = f'call-{n}'
+                yield {'type': 'tool_started', 'name': 'desktop_status', 'tool_call_id': ident, 'args': {'n': n},
+                       'item_id': ident, 'kind': 'tool_call', 'status': 'started'}
+                answered.append(options['tool_handler']('desktop_status', {'n': n}, tool_call_id=ident))
+                yield {'type': 'tool_finished', 'name': 'desktop_status', 'tool_call_id': ident, 'result': answered[-1],
+                       'item_id': ident + ':result', 'kind': 'tool_result', 'status': 'completed', 'parent_item_id': ident}
+            yield from chat(session, prompt, options)
+        self.script = refused
+        reply = self.run_agent(scope_id=None, on_tool=lambda *event: settled.append(event))
+        self.assertIsNone(reply.error)
+        self.assertEqual(answered, results)
+        outcomes = [(e[2], e[3], e[4]) for e in settled if e[0] == 'settled']
+        self.assertEqual(outcomes, [('call-0', 'completed', 'user_declined'), ('call-1', 'completed', 'user_dismissed'),
+                                    ('call-2', 'completed', 'approval_expired'), ('call-3', 'failed', 'network_failed')])
+        summaries = [e['summary'] for e in self.events if e.get('kind') == 'tool_result' and e.get('status') == 'completed']
+        self.assertEqual(summaries, ['Tool completed'] * 3 + ['Tool failed'])
+        self.assertEqual([e['ok'] for e in self.events if e.get('phase') == 'tool_finished'], [True, True, True, False])
+
     def test_a_turn_without_the_harness_tools_never_reuses_a_session_with_them(self):
         self.run_agent()
         self.run_agent('run-2', harness_tools=False)
