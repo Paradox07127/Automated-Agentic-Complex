@@ -10,7 +10,7 @@ import type { FakeAnswer } from './fake-helper.ts';
 function setup(f: { consented?: boolean; accept?: boolean } = {}) {
   const calls: unknown[] = [];
   const s = { grant: true, saved: true, enabled: true, consented: f.consented ?? true, accept: f.accept ?? true,
-    scope: 'display' as 'display' | 'window' | 'desktop', hold: Promise.resolve() };
+    scope: 'display' as 'display' | 'window' | 'desktop', hold: Promise.resolve(), asked: Promise.resolve() };
   const entry = collaborationEntry({
     client: { json: async (_, path, body) => {
       if (path === '/live/key') return { status: 200, body: { has_key: s.saved } };
@@ -24,7 +24,7 @@ function setup(f: { consented?: boolean; accept?: boolean } = {}) {
     },
     scope: () => s.scope,
     consented: () => s.consented,
-    notice: async scope => { calls.push('notice:' + scope); return s.accept; },
+    notice: async scope => { calls.push('notice:' + scope); await s.asked; return s.accept; },
     consent: () => { calls.push('consent'); s.consented = true; },
     inform: reason => calls.push(reason),
   });
@@ -74,7 +74,7 @@ test('the first start shows one notice for the saved scope; declining starts not
 
 test("the main window's start passes the same notice and grants as the wheel's, with the page's quality", async () => {
   const { entry, calls, s } = setup({ consented: false });
-  const run = mainDesktopAction(undefined, options => entry('start', options));
+  const run = mainDesktopAction(undefined, (op, options) => entry(op, options));
   s.grant = false;
   assert.equal(await run(['collaborate', '{"fps":60,"video":true}'], null), null);
   assert.deepEqual(calls, ['grants']);
@@ -82,6 +82,20 @@ test("the main window's start passes the same notice and grants as the wheel's, 
   calls.length = 0;
   await run(['collaborate', '{"fps":60,"video":true}'], null);
   assert.deepEqual(calls, ['notice:display', 'consent', ['/live/start', { scope: 'display', fps: 60, video: true }]]);
+});
+
+test("the main window's stop while the first notice is open cancels that start, even when the notice is then accepted", async () => {
+  const { entry, calls, s } = setup({ consented: false });
+  const run = mainDesktopAction(undefined, (op, options) => entry(op, options));
+  let answer!: () => void;
+  s.asked = new Promise<void>(ok => { answer = ok; });
+  const start = run(['collaborate', '{"fps":30,"video":false}'], null);
+  await settle(4);
+  assert.deepEqual(calls, ['notice:display']);
+  assert.equal(await run(['collaborate', 'stop'], null), null);
+  answer();
+  await start;
+  assert.deepEqual(calls, ['notice:display', ['/live/stop', undefined]]);
 });
 
 test('a page may not send the start itself: the route is the host\'s alone', () => {

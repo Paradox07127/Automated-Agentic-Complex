@@ -2265,7 +2265,7 @@ void app.whenReady().then(async () => {
   mainCtx = opsContext('main');
   ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState],
     ['desktop.action', mainDesktopAction<PageSession>(pushToTalk ? (phase) => pushToTalk.talk(phase) : undefined,
-      collaborate ? (options) => collaborate('start', options) : undefined)]]);
+      collaborate ? (op, options) => collaborate(op, options) : undefined)]]);
   devReloader = devReload({
     devResources: config?.devResources ?? null,
     reloadWeb: () => {

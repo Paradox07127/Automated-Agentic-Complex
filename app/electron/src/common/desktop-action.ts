@@ -160,18 +160,23 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
 }
 
 /** The main window's `desktop.action`: 说话, the chat's hold-to-talk mic, on the same port as her hover buttons' 说话; and
- *  设置's 开始协作, whose arg is `{"fps", "video"}` as JSON, on the wheel's start with its notice and grant checks. */
+ *  设置's 协作, whose arg is `stop` or `{"fps", "video"}` as JSON, on the wheel's stop or start with its notice and grant checks. */
 export function mainDesktopAction<P>(talk: DesktopActionPorts['talk'],
-  collaborate?: (options: { fps: 30 | 60; video: boolean }) => Promise<void>): Handler<P> {
+  collaborate?: (op: 'start' | 'stop', options?: { fps: 30 | 60; video: boolean }) => Promise<void>): Handler<P> {
   return async ([name, phase]) => {
     if (name === 'collaborate') {
+      if (phase === 'stop') {
+        if (!collaborate) throw new BridgeFailure('not_implemented', 'desktop.action collaborate');
+        await collaborate('stop');
+        return null;
+      }
       let o: Record<string, unknown> | null = null;
       try { o = asObject(JSON.parse(String(phase))); } catch { /* not JSON */ }
       if (!o || (o.fps !== 30 && o.fps !== 60) || typeof o.video !== 'boolean') {
         throw new BridgeFailure('invalid_args', '{"fps": 30 | 60, "video": boolean}');
       }
       if (!collaborate) throw new BridgeFailure('not_implemented', 'desktop.action collaborate');
-      await collaborate({ fps: o.fps, video: o.video });
+      await collaborate('start', { fps: o.fps, video: o.video });
       return null;
     }
     if (name !== 'talk') throw new BridgeFailure('not_implemented', `desktop.action ${String(name)}`);

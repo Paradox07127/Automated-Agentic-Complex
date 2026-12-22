@@ -63,16 +63,17 @@ test("the main window sends only talk start or stop to the talk port", async () 
   assert.deepEqual(calls, ['start', 'stop']);
 });
 
-test("the main window's collaborate starts with the page's rate and transfer, and takes nothing else", async () => {
+test("the main window's collaborate starts with the page's rate and transfer or stops, and takes nothing else", async () => {
   const starts: unknown[] = [];
-  const run = mainDesktopAction(undefined, async (options) => { starts.push(options); });
+  const run = mainDesktopAction(undefined, async (op, options) => { starts.push(options ? [op, options] : op); });
   assert.equal(await run(['collaborate', '{"fps":30,"video":false}'], null), null);
-  for (const arg of [undefined, 'start', 'stop', '{"fps":24,"video":false}', '{"fps":30,"video":"yes"}', '{"fps":30}']) {
+  assert.equal(await run(['collaborate', 'stop'], null), null);
+  for (const arg of [undefined, 'start', 'focus', '{"fps":24,"video":false}', '{"fps":30,"video":"yes"}', '{"fps":30}']) {
     assert.deepEqual(await failure(run(['collaborate', arg], null)), { code: 'invalid_args', detail: '{"fps": 30 | 60, "video": boolean}' }, String(arg));
   }
   assert.deepEqual(await failure(mainDesktopAction(undefined)(['collaborate', '{"fps":30,"video":false}'], null)),
     { code: 'not_implemented', detail: 'desktop.action collaborate' });
-  assert.deepEqual(starts, [{ fps: 30, video: false }]);
+  assert.deepEqual(starts, [['start', { fps: 30, video: false }], 'stop']);
 });
 
 test('a free roam that was not saved fails the action, after the save ends', async () => {
