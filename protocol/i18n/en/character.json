@@ -341,7 +341,7 @@
     "install_other": "Import {{count}}",
     "intro": "All selected packs have been verified. For each installed Operator, choose whether to replace it.",
     "list": "Operator packs",
-    "chainsLost": "Your replaced, inserted and hold changes in the motion chains will be lost",
+    "chainsLost": "Your rebuilt motion chain changes will be lost",
     "noteJoin": "; ",
     "repair": "Repair Installed Pack",
     "replace": "Replace Installed Version",

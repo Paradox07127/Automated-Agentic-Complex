@@ -191,6 +191,11 @@ def plan(package, proposal):
         except PackageError as error: problems.append(dict(edit=i, reason=str(error)))
     if problems: return dict(problems=problems, graph_changes=NO_CHANGES, documents={}, graph=None)
     new = graph_of(edited, blends)
+    if restoring and previous is not None:
+        # pack_graph recomputes every edge's blend by today's rules, which need not be the ones the package was built with.
+        shipped = package.shipped('animation/' + GRAPH)
+        if (edited == package.shipped(MOTION_MAP) and blends == package.shipped('interaction/blend-times.json')
+                and [c['name'] for c in new['clips']] == [c['name'] for c in shipped['clips']]): new = shipped
     problems = [] if restoring else [dict(edit=None, reason=r) for r in problems_of(edited, mapping['clips'], metadata, families, actions, returns, clips, (old, new))]
     before, after = old['chains'], new['chains']
     changes = dict(chains_added=sorted(set(after) - set(before)), chains_removed=sorted(set(before) - set(after)),

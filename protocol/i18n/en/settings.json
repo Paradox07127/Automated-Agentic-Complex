@@ -274,9 +274,9 @@
   },
   "deleteConfirm": {
     "counting": "Counting the {{what}} to delete… All screen observations, daily and weekly reports go with it. Collection stops right away.",
-    "unknown": "The collected {{what}} (amount unknown) will be deleted, along with all screen observations, daily and weekly reports. Collection stops right away.",
-    "counted_one": "{{count}} collected record of {{what}} will be deleted, along with all screen observations, daily and weekly reports. Collection stops right away.",
-    "counted_other": "{{count}} collected records of {{what}} will be deleted, along with all screen observations, daily and weekly reports. Collection stops right away.",
+    "unknown": "The collected {{what}} (amount unknown) will be deleted. All screen observations, daily and weekly reports go too. Collection stops right away.",
+    "counted_one": "{{count}} collected record of {{what}} will be deleted. All screen observations, daily and weekly reports go too. Collection stops right away.",
+    "counted_other": "{{count}} collected records of {{what}} will be deleted. All screen observations, daily and weekly reports go too. Collection stops right away.",
     "title": "Turn off “{{label}}” and delete what it collected?",
     "warning": "This can’t be undone",
     "confirm": "Turn Off and Delete"

@@ -81,7 +81,7 @@ describe('the import confirm', () => {
 
   it('warns that the changed motion chains do not come along, while 覆盖 is on', async () => {
     await confirm([{ ...CANDIDATES[1]!, chainsLost: true } as PackageCandidate, CANDIDATES[2]!]);
-    expect(row(1).textContent).toContain('动作编排里替换、插入和保持的改动会丢失');
+    expect(row(1).textContent).toContain('动作编排里重建过的改动会丢失');
     fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较旧' }));
     expect(row(2).textContent).not.toContain('动作编排');
     fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较新' }));

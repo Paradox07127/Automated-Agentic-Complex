@@ -72,7 +72,7 @@
     "processing": "Finishing…",
     "cancelVoice": "Cancel",
     "undoVoice": "Undo",
-    "escapeAgain": "Press Esc again to end",
+    "escapeAgain": "Esc again to end",
     "editDraft": "Check, then send",
     "stale_draft": "Target changed. Undo and retry.",
     "notSharing": "Collaboration ended",

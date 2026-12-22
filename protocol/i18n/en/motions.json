@@ -371,12 +371,11 @@
       "confirm": "Discard and go back"
     },
     "restore": {
-      "button": "Restore Original Chains",
+      "button": "Restore",
       "title": "Restore the pack’s original chains?",
-      "note": "Everything you replaced, inserted or gave a new hold goes back and can’t be recovered. Weights, triggers, blend-ins and switches stay, and so do the motions you imported.",
+      "note": "Everything you replaced, inserted or gave a new hold goes back and can’t be recovered. Weights, triggers, blend-ins and switches stay, and so do the motions you imported. The rebuild takes 1–2 minutes; meanwhile the Operator leaves the desktop.",
       "confirm": "Restore",
-      "done": "The motion chains are back to the pack’s originals",
-      "unsaved": "Save or undo your changes first"
+      "done": "The motion chains are back to the pack’s originals"
     },
     "rebuild": {
       "title": "Save and rebuild the Operator pack",

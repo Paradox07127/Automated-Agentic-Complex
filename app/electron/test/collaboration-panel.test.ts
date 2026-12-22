@@ -176,7 +176,7 @@ test('no element clips or leaves its box at rest with any zh, en or ja status st
 
 test('with nothing to cancel, Esc asks first and only a second press while it asks ends; the reply under it comes back', options, async () => {
   const esc = (repeat = false) => page(`void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat: ${repeat} }))`);
-  for (const [lang, hint] of [['en', 'Press Esc again to end'], ['ja', 'もう一度 Esc で終了'], ['zh-Hans', '再按一次 Esc 结束协作']]) {
+  for (const [lang, hint] of [['en', 'Esc again to end'], ['ja', '再度 Esc で終了'], ['zh-Hans', '再按 Esc 结束']]) {
     await open(lang);
     const before = (await phases()).length;
     const ended = async () => (await phases()).slice(before).includes('end');
@@ -190,6 +190,7 @@ test('with nothing to cancel, Esc asks first and only a second press while it as
     await esc();
     await esc(true);
     assert.equal(await status(), hint);
+    assert.equal(await page(`(s => s.scrollWidth <= s.clientWidth)(document.querySelector('main>span'))`), true, lang + ': the whole hint shows');
     assert.deepEqual(await page(OVERFLOW), []);
     assert.ok(await until(4, async () => await status() === 'OK'), 'the reply is back');
     await esc();

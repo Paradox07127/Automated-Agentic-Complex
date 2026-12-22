@@ -112,7 +112,7 @@ export function useGraphEdit(d: GraphEditDeps) {
   const restore = () =>
     d.ask({
       title: i18next.t('motions:graph.restore.title'),
-      note: `${i18next.t('motions:graph.restore.note')}\n${i18next.t('motions:editBar.confirmWait')}`,
+      note: i18next.t('motions:graph.restore.note'),
       danger: true,
       confirmLabel: i18next.t('motions:graph.restore.confirm'),
       onConfirm: () => {

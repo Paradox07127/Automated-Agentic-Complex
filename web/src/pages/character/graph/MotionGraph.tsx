@@ -302,7 +302,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
           <Icon name="hand" size={20} />
           {name}
           <em>/</em>
-          {t('graph.title')}
+          <span>{t('graph.title')}</span>
           <em>/</em>
         </span>
         <Select
@@ -326,12 +326,12 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
           </span>
         )}
         <span className={styles.sp} />
-        {g.chains_edited && (
+        {g.chains_edited && edit.n === 0 && (
           <Btn
-            variant="ghost"
+            variant="secondary"
             size="sm"
-            disabled={edit.n > 0 || lock != null}
-            {...(lock ? { disabledReason: lock } : edit.n > 0 ? { disabledReason: t('graph.restore.unsaved') } : {})}
+            disabled={lock != null}
+            {...(lock ? { disabledReason: lock } : {})}
             onClick={edit.restore}
           >
             {t('graph.restore.button')}

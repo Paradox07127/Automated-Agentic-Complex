@@ -342,7 +342,7 @@ export interface Resources {
       "processing": "整理中…",
       "cancelVoice": "放弃",
       "undoVoice": "撤销听写",
-      "escapeAgain": "再按一次 Esc 结束协作",
+      "escapeAgain": "再按 Esc 结束",
       "editDraft": "核对后发送",
       "stale_draft": "目标已变，请撤销重试",
       "notSharing": "协作已结束",
@@ -1080,7 +1080,7 @@ export interface Resources {
       "install_other": "导入 {{count}} 个",
       "intro": "已完成所选角色包校验，请逐项确认是否覆盖已安装的角色。",
       "list": "角色包",
-      "chainsLost": "动作编排里替换、插入和保持的改动会丢失，需重新设置",
+      "chainsLost": "动作编排里重建过的改动会丢失",
       "noteJoin": "；",
       "repair": "修复已安装角色包",
       "replace": "覆盖已安装版本",
@@ -5414,12 +5414,11 @@ export interface Resources {
         "confirm": "放弃并返回"
       },
       "restore": {
-        "button": "恢复角色包原样",
+        "button": "恢复原样",
         "title": "恢复角色包原样？",
-        "note": "替换、插入和保持的改动会全部撤掉，且无法找回。权重、触发、进入混合和开关不变，你导入的动作也会保留。",
+        "note": "替换、插入和保持的改动会全部撤掉，且无法找回。权重、触发、进入混合和开关不变，你导入的动作也会保留。重建需要 1–2 分钟，期间{{ta}}会暂时离开桌面。",
         "confirm": "恢复",
-        "done": "动作链已恢复为角色包原样",
-        "unsaved": "请先保存或撤销当前修改"
+        "done": "动作链已恢复为角色包原样"
       },
       "rebuild": {
         "title": "保存并重建角色包",
@@ -7466,8 +7465,8 @@ export interface Resources {
     },
     "deleteConfirm": {
       "counting": "正在统计将删除的{{what}}…全部屏幕观察记录、日报和周报会一并删除。采集立即停止。",
-      "unknown": "将删除已收集的{{what}}（条数未知），以及全部屏幕观察记录、日报和周报。采集立即停止。",
-      "counted_other": "将删除 {{count}} 条已收集的{{what}}，以及全部屏幕观察记录、日报和周报。采集立即停止。",
+      "unknown": "将删除已收集的{{what}}（条数未知）。全部屏幕观察记录、日报和周报也会删除。采集立即停止。",
+      "counted_other": "将删除 {{count}} 条已收集的{{what}}。全部屏幕观察记录、日报和周报也会删除。采集立即停止。",
       "title": "关闭「{{label}}」并删除已收集的内容？",
       "warning": "删除后无法恢复",
       "confirm": "关闭并删除"

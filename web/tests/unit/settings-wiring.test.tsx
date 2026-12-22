@@ -148,7 +148,7 @@ describe('native rows (settings.schema / read / save)', () => {
       // 附带截图 has a row under each plug-in that uses it.
       await click(screen.getAllByRole('switch', { name: label })[0]!);
       expect(preview).toHaveBeenLastCalledWith(id);
-      expect(screen.getByRole('dialog', { name: `关闭「${label}」并删除已收集的内容？` }).textContent).toMatch(/将删除 214 条.*以及全部屏幕观察记录、日报和周报/);
+      expect(screen.getByRole('dialog', { name: `关闭「${label}」并删除已收集的内容？` }).textContent).toMatch(/将删除 214 条.*全部屏幕观察记录、日报和周报也会删除/);
       ui.unmount();
     }
   });
