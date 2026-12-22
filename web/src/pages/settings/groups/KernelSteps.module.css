@@ -30,12 +30,14 @@
   opacity: 0.6;
 }
 
+/* The key spreads over the cell's padding to the edges and 8 below its value, so its text keeps 8 from the key's edges. */
 .head {
   display: flex;
   flex-direction: column;
   gap: var(--ef-sp-4);
   min-width: 0;
-  padding: 0;
+  margin: calc(-1 * var(--ef-sp-8)) calc(-1 * var(--ef-sp-12)) calc(-1 * var(--ef-sp-6));
+  padding: var(--ef-sp-8) var(--ef-sp-12);
   border: 0;
   background: none;
   color: inherit;

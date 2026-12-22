@@ -65,7 +65,7 @@ export function SecHead({ title, no, count, info, hue = 'white', right, micro, v
           <button type="button" className={styles.toggle} aria-expanded={fold.open} aria-controls={fold.open ? fold.bodyId : undefined} onClick={fold.onToggle} onKeyDown={fold.onKeyDown}>
             {fold.chev}
             {pre}
-            <span>{title}</span>
+            <span className={styles.name}>{title}</span>
             {counter}
             {fold.summary != null && (
               // The summary may hold markup (a time in .num); its tooltip is its text.

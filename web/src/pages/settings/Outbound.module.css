@@ -91,7 +91,7 @@
   align-items: flex-start;
   gap: var(--ef-sp-2);
   width: 100%;
-  padding: var(--ef-sp-6) var(--ef-sp-12);
+  padding: var(--ef-sp-8) var(--ef-sp-12);
   border: 0;
   border-radius: var(--ef-r-card);
   background: var(--ef-slab);
@@ -128,7 +128,9 @@
   background: var(--ef-text-1);
 }
 
+/* The ink sits high in its line: 2 px more room above centres a one-line node's name. */
 .name {
+  padding-top: var(--ef-sp-2);
   font-size: var(--ef-fs-body);
   font-weight: 500;
 }

@@ -184,7 +184,7 @@
   font-size: var(--ef-fs-body);
 }
 
-/* The small faces are low enough that 2 px of the room above already centres the ink; xs needs none. */
+/* The small faces are low enough that 2 px of the room above already centres the ink. */
 .sm .label {
   padding-top: var(--ef-sp-2);
 }
@@ -196,7 +196,7 @@
 }
 
 .xs .label {
-  padding-top: 0;
+  padding-top: var(--ef-sp-2);
 }
 
 /* Mini text key at a dark row's end (.cr-trk .out): one line of 12 px in 70 % white, 4 px each side; dense makes it the

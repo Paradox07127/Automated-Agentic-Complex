@@ -142,7 +142,7 @@
 }
 
 /* Folding head (Fold variant="head"): the chevron, bar, title, count and summary are one button inside the heading. */
-/* The clear 3 px borders above and below, taken back by the margin, make the one-line head a 24 px band for the pointer.
+/* The clear 3 px borders above and below, taken back by the margin, make the one-line head a band of at least 24 px for the pointer.
    The toggle is not positioned: the bar inside it is placed against the heading. */
 .toggle {
   display: inline-flex;
@@ -151,7 +151,7 @@
   min-width: 0;
   max-width: 100%;
   margin-block: -3px;
-  padding: 0 var(--ef-sp-4) 0 0;
+  padding: 0 var(--ef-sp-10) 0 0;
   border: solid transparent;
   border-width: 3px 0;
   background: none padding-box;
@@ -172,6 +172,11 @@
 
 .head[data-fold] .title {
   min-width: 0;
+}
+
+/* The title's and the summary's ink sits 1 px high in the line, against the bar. */
+.toggle > :is(.name, .summary) {
+  padding-top: var(--ef-sp-2);
 }
 
 /* A folding head's actions keep their width; the title's summary gives way and ends in …. */
