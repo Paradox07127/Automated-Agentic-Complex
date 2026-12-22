@@ -13,7 +13,7 @@ import { BAND, sendsOf, Why } from '../settings/Band';
 import { useSettings } from '../settings/ctx';
 import { useFeature } from '../settings/featureState';
 import { usePluginFlip, kernelKnown } from '../settings/flip';
-import { permMissingText } from '../settings/perms';
+import { permMissingText, unconfirmed } from '../settings/perms';
 import type { Components } from '../settings/groups/Components';
 import { ForgetRows } from '../settings/groups/Data';
 import { FeatureSettings, NO_ROWS } from '../settings/groups/FeatureRows';
@@ -269,7 +269,15 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
                           </button>
                         ),
                       ),
-                      ...optional.map((row) => <span key={`optional-${row.kind}`}>{t('featureBoard.permOptional', { perm: row.label })}</span>),
+                      ...optional.map((row) =>
+                        (row.state === 'denied' || row.state === 'notDetermined') && !unconfirmed(row) ? (
+                          <button key={`optional-${row.kind}`} type="button" className={styles.go} onClick={() => goRow(row.kind)}>
+                            {t('featureBoard.permOptionalMissing', { perm: row.label })}
+                          </button>
+                        ) : (
+                          <span key={`optional-${row.kind}`}>{t('featureBoard.permOptional', { perm: row.label })}</span>
+                        ),
+                      ),
                     ]
                   : t('featureBoard.permNone'),
             },

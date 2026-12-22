@@ -680,6 +680,7 @@
     "taken": "{{combo}} is already used by “{{other}}”; “{{label}}” stays the same",
     "noKey": "No valid keys detected; “{{label}}” stays the same",
     "cantRecord": "Couldn’t record the “{{label}}” shortcut. Try again",
+    "noInputMonitoring": "{{combo}} isn’t working: this app isn’t allowed Input Monitoring. Click here to allow it, or use a key combination instead",
     "findSettings": "Search Settings",
     "backHome": "Back to Home",
     "globalSection": "Global Shortcuts",

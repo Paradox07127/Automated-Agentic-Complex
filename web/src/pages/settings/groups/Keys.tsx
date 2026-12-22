@@ -97,7 +97,7 @@ export type HotkeyRecorder = ReturnType<typeof useHotkeyRecorder>;
 /** One global key's row: its combo as caps, 更改, 清除, and the input-method fix for ⌃Space. */
 export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, caps, native } = useSettings();
+  const { model, ro, caps, native, perms, goRow } = useSettings();
   const { recording, use, record } = rec;
   const noHotkeys = !caps.hotkeys;
   const h = HOTKEYS.find((k) => k.id === id)!;
@@ -109,12 +109,18 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   const clash = combo === INPUT_SWITCH;
   // "" is no hot key: the shell registers nothing for it.
   const unset = combo === '';
+  // Only the shell's status names the refused key (a refused key reads as none); right ⌥ alone is refused only without Input Monitoring.
+  const listen = perms.find((p) => p.kind === 'inputMonitoring')?.state;
+  const noListen = (listen === 'denied' || listen === 'notDetermined')
+    && (status === i18next.t('settingsItems:messages.unregisteredHotkey', { keys: '右⌥' })
+      || status === i18next.t('settingsItems:messages.unregisteredHotkeyKept', { keys: '右⌥', kept: combo }));
+  const why = noListen ? t('keys.noInputMonitoring', { combo: hotkeyText('右⌥') }) : null;
   return (
     <SetRow
       id={h.id}
       title={label}
       // The subtitle stays in view where the page moves descriptions to its foot line.
-      subtitle={status ? <span className={styles.st} data-tone="bad" title={hotkeyText(status)}>{hotkeyText(status)}</span> : undefined}
+      subtitle={why ? <Btn variant="link" onClick={() => goRow('inputMonitoring')}>{why}</Btn> : status ? <span className={styles.st} data-tone="bad" title={hotkeyText(status)}>{hotkeyText(status)}</span> : undefined}
       desc={clash ? inputSwitchClashText() : hotkeyText(desc)}
       descTone={clash ? 'bad' : undefined}
       control={

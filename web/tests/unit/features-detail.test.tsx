@@ -68,6 +68,15 @@ describe('a plug-in\'s details', () => {
     expect(window.location.hash).toMatch(/^#\/settings\?.*item=screenRecording/);
   });
 
+  it.each(['denied', 'notDetermined'])('says an optional permission %s is not granted and links to its settings row', async (state) => {
+    window.location.hash = `#/?perms=${state}:inputMonitoring`;
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    pluginsOn('voice');
+    await mount('&item=plugins.voice');
+    fireEvent.click(await waitFor(() => within(side()).getByRole('button', { name: '输入监控 · 可选 · 未授权' })));
+    expect(window.location.hash).toMatch(/^#\/settings\?.*item=inputMonitoring/);
+  });
+
   it('picks the voice interface from one dropdown; Breeze on 地址 brings its address, token and test rows', async () => {
     pluginsOn('voice');
     await mount('&item=svc_tts', FeaturesPage, { voiceProvider: 'gsv_remote' });

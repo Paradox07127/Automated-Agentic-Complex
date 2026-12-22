@@ -2,6 +2,8 @@ import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } fro
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { DesktopCommand } from '../../src/bridge/protocol';
+import i18n from '../../src/i18n';
+import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsBody, STAGED_PLUGIN, USER_PLUGIN } from '../../src/mock/plugins';
 import type { MockRoute } from '../../src/mock/types';
 import type { UserPlugin } from '../../src/shell/pluginTable';
@@ -43,6 +45,30 @@ function mount(users: readonly UserPlugin[], attachment?: DesktopCommand) {
 }
 
 const list = () => screen.findByRole('listbox', { name: '插件' });
+
+describe('快速输入 with AI Chat off', () => {
+  afterEach(() => setPlugins({}));
+
+  it('drops the off notice and the failed send once AI Chat is turned on', async () => {
+    let aiOn = false;
+    const routes: MockRoute[] = [
+      { method: 'GET', path: '/character/runtime', handler: () => (aiOn ? { status: 200, body: { routes: { chat: { ready: true, error: null } } } } : { status: 409, body: { error: 'plugin_off' } }) },
+    ];
+    setPlugins({ [pluginKey('light_ai')]: false });
+    window.agenticComplex = createFakeBridge({ surface: 'stack', still: true, routes });
+    vi.spyOn(window.agenticComplex.desktop, 'say').mockResolvedValue({ ok: false, reason: 'rejected', status: 409, code: 'plugin_off' });
+    render(<QuickInput kind="capsule" role="她" autoFocus={false} look={false} surface="quick_input" onClose={() => {}} />);
+    await waitFor(() => expect(document.body.textContent).toContain(i18n.t('plugins:light_ai')));
+    const box = screen.getByRole('textbox');
+    await flush(async () => void fireEvent.change(box, { target: { value: '在吗' } }));
+    await flush(async () => void fireEvent.keyDown(box, { key: 'Enter' }));
+    const off = i18n.t('surfaces:quickInput.pluginOff');
+    await waitFor(() => expect(document.body.textContent).toContain(i18n.t('surfaces:shared.sendFailed', { reason: off })));
+    aiOn = true;
+    await flush(async () => setPlugins({ [pluginKey('light_ai')]: true }));
+    await waitFor(() => expect(document.body.textContent).not.toContain(off));
+  });
+});
 
 describe('快速输入 「/」', () => {
   it('lists the actions of the plug-ins that are on, and none of one that is off', async () => {

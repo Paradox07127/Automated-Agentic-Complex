@@ -7,7 +7,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import type { WireBlacklist, WireDiagConnections, WireRuntimePublic } from '../../src/domain/wire';
 import i18n from '../../src/i18n';
-import { WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION, WIRE_TTS } from '../../src/mock/fixtures';
+import { PERMISSIONS, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_DIAG_HOOKS, WIRE_OBSERVATION, WIRE_TTS } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
 import { ApplyBar } from '../../src/pages/settings/ApplyBar';
 import { failure } from '../../src/pages/settings/api';
@@ -249,6 +249,33 @@ describe('hot keys', () => {
     expect(container.querySelector('[data-row="hk_ptt"]')?.textContent).toContain('仅此项支持单独使用右 Ctrl（或右 Alt）');
     await click(within(container.querySelector('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
     expect(screen.getByTestId('toast').textContent).toBe('Ctrl+Alt+P 不能用作快捷键：须包含 Ctrl 或 Alt，或使用 F1–F12');
+  });
+
+  // As the shell sends a refused key: none saved and its status, or the key still held and the kept status.
+  const refused = (hk_ptt: string, status: string, listen: 'denied' | 'notDetermined' | 'granted') => {
+    const goRow = vi.fn();
+    const native = { ...d.native, saved: { ...d.native.saved, hk_ptt }, statuses: { hk_ptt: status } };
+    const perms = [...PERMISSIONS, { kind: 'inputMonitoring' as const, label: '输入监控', purpose: '', state: listen, features: [] }];
+    const { container } = render(<Harness d={{ ...d, native }} perms={perms} goRow={goRow}><KeysGroup /><ActGroup /></Harness>);
+    return { row: container.querySelector('[data-row="hk_ptt"]')!, goRow };
+  };
+
+  it.each([
+    ['', i18n.t('settingsItems:messages.unregisteredHotkey', { keys: '右⌥' }), 'denied'],
+    ['', i18n.t('settingsItems:messages.unregisteredHotkey', { keys: '右⌥' }), 'notDetermined'],
+    ['⌃⌥V', i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: '右⌥', kept: '⌃⌥V' }), 'denied'],
+  ] as const)('says right ⌥ for 按住说话 (saved "%s", status %s, Input Monitoring %s) did not register for want of that grant and leads to it',async (saved, status, listen) => {
+    const { row, goRow } = refused(saved, status, listen);
+    expect(row.textContent).toContain('右⌥ 未生效：系统没有允许本应用使用「输入监控」');
+    expect(row.textContent).not.toContain('其他应用');
+    await click(within(row as HTMLElement).getAllByRole('button', { name: /输入监控/ })[0]!);
+    expect(goRow).toHaveBeenCalledWith('inputMonitoring');
+  });
+
+  it('still says another app may hold a refused combo for 按住说话, which needs no Input Monitoring', () => {
+    const { row } = refused('', i18n.t('settingsItems:messages.unregisteredHotkey', { keys: '⌃⌥Space' }), 'denied');
+    expect(row.textContent).toContain('可能已被其他应用占用');
+    expect(row.textContent).not.toContain('输入监控');
   });
 
   it('shows an empty hot key as 未设置, and 清除 saves "" for one', async () => {

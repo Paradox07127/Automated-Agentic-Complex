@@ -1276,6 +1276,7 @@
     "permMissing": "{{perm}} · not granted",
     "permNotConfirmed": "{{perm}} · not confirmed yet",
     "permOptional": "{{perm}} · optional",
+    "permOptionalMissing": "{{perm}} · optional · not granted",
     "permWhy": "Turned on but not running: {{perms}} is not allowed for this app. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run.",
     "listCount": "{{on}} on, {{off}} off",
     "needOn": "Needs: {{name}}",

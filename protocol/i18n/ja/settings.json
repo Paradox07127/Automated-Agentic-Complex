@@ -1264,6 +1264,7 @@
     "permMissing": "{{perm}} · 未許可",
     "permNotConfirmed": "{{perm}} · 未確認",
     "permOptional": "{{perm}} · 任意",
+    "permOptionalMissing": "{{perm}} · 任意 · 未許可",
     "permWhy": "オンですが動いていません：このアプリに{{perms}}の許可がありません。下の「権限と費用」の「システム権限」欄で未許可の項目を押して許可すると動きます。",
     "listCount": "オン {{on}} 件、オフ {{off}} 件",
     "needOn": "必要：{{name}}",

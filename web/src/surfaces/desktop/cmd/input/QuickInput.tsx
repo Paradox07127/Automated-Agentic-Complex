@@ -7,6 +7,7 @@ import { bridgeFailure, codeText, failureText } from '../../../../domain/errorTe
 import { lookTarget } from '../../../../shell/desktopOps';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { pluginActions, usePluginTableOnce, type PluginAction } from '../../../../shell/pluginTable';
+import { usePlugins } from '../../../../shell/plugins';
 import { FeatureIcon, PalList, PalRow } from '../../../../ui/game';
 import { usePresence } from '../../hooks/usePresence';
 import { fakeDemo, readPresence } from '../../tags/presence';
@@ -134,6 +135,17 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   const matches = slash && table && !folded ? slashed(onActions, text) : null;
   const picked = matches ? Math.min(pick, matches.length - 1) : -1;
   const { why: noModel, recheck: recheckRuntime } = useNoModel();
+
+  // AI 对话 turned on while the box is open: its off notice and a send refused for it no longer hold.
+  const aiOn = usePlugins().light_ai;
+  const wasOn = useRef(aiOn);
+  useEffect(() => {
+    if (aiOn && !wasOn.current) {
+      void recheckRuntime();
+      setError((e) => (e?.code === 'plugin_off' ? null : e));
+    }
+    wasOn.current = aiOn;
+  }, [aiOn]);
 
   // Closed while it records: the recording ends and goes out as it would on the second click.
   useEffect(() => () => void (talkingRef.current && bridge.desktop.action('talk', 'stop').catch((e) => console.error('talk stop failed', e))), [bridge]);

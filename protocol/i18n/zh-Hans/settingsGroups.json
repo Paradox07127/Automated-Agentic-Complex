@@ -676,6 +676,7 @@
     "taken": "{{combo}} 已被「{{other}}」占用，「{{label}}」保持不变",
     "noKey": "未检测到有效按键，「{{label}}」保持不变",
     "cantRecord": "无法录制「{{label}}」快捷键，请重试",
+    "noInputMonitoring": "{{combo}} 未生效：系统没有允许本应用使用「输入监控」。点此前往授权，或改用组合键",
     "findSettings": "搜索设置",
     "backHome": "返回主页",
     "globalSection": "全局快捷键",
