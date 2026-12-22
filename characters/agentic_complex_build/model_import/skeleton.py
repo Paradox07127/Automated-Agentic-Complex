@@ -117,11 +117,13 @@ class Fit:
             self.bind[i] = matrix(rotation, position); self.rest.append(dict(n, position=[float(v) for v in local]))
 
     def append(self):
-        """Give a node to each bone that is no body bone, moves vertices or leads to one that does, and hangs from the body."""
+        """Give a node to each bone that is no body bone, moves vertices, leads to one that does or swings with one, and hangs from the body."""
         model = self.model; body = set(model.humanoid.values()); needed = np.zeros(len(model.bones), bool); above = set(); carrier = self.carriers({}); own = {}
         for b in model.humanoid.values():
             while b >= 0:above.add(b); b = model.bones[b].parent
         for m in model.meshes:needed[np.unique(m.joints[m.weights > 0])] = True
+        for s in model.springs:
+            if needed[s.bones[:-1]].any():needed[s.bones] = True
         for b in range(len(model.bones)-1, -1, -1):
             if needed[b] and model.bones[b].parent >= 0:needed[model.bones[b].parent] = True
         for b, bone in enumerate(model.bones):

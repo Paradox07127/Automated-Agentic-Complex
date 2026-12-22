@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT/'characters'), str(ROOT/'characters/packaging'), str(ROOT/'agent/agentd')]
 from agentic_complex_build import keys_v2
 from agentic_complex_build.model_import import build, clips, images, kit, parts, skeleton, vrm
-from agentic_complex_build.model_import.model import Bone
+from agentic_complex_build.model_import.model import Bone, Spring
 
 SKIN, CLOTH = (250, 215, 195), (40, 60, 160)
 # Slot -> (parent slot, place) of a small T-posed body in VRM 1.0 axes, her left at +X.
@@ -234,6 +234,13 @@ class ModelImport(unittest.TestCase):
         self.assertEqual([n['path'].count('/') for n in fit.rest[len(nodes):]], [nodes[slots['head']]['path'].count('/')+k for k in (1, 2)])
         self.assertEqual(int(fit.carriers()[own+2]), slots['head']); np.testing.assert_allclose(fit.bind[len(nodes)+1][:3, 3], model.bones[own+1].head*(-1, 1, 1)-fit.origin, atol=1e-6)
         rest = skeleton.world(fit.rest); np.testing.assert_allclose(np.linalg.inv(rest[slots['head']])@rest[len(nodes)+1], np.linalg.inv(fit.bind[slots['head']])@fit.bind[len(nodes)+1], atol=1e-6)
+
+    def test_a_springs_tip_gets_a_node(self):
+        model = self.model(); nodes, slots = base_rig(); head = model.humanoid['head']; own = len(model.bones); at = model.bones[head].head
+        model.bones += [Bone('a', head, at), Bone('b', own, at-(0, .1, 0)), Bone('idle', head, at), Bone('idler', own+2, at-(0, .1, 0))]
+        model.meshes[0].joints[0], model.meshes[0].weights[0] = own, (1, 0, 0, 0)
+        model.springs = [Spring(n, b, np.ones(2), np.zeros((2, 3)), np.ones(2), np.zeros(2), []) for n, b in (('hair', [own, own+1]), ('idle', [own+2, own+3]))]
+        self.assertEqual(set(skeleton.Fit(nodes, slots, model).own), {own, own+1})
 
     def test_the_outline_of_a_sheets_two_sides_grows_both_ways(self):
         model = self.model(); mesh = model.meshes[1]; n = len(mesh.positions); smooth = build.smooth_normals(model)[1]

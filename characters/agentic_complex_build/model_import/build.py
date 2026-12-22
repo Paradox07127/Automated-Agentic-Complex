@@ -10,7 +10,7 @@ import numpy as np
 
 from .. import eff_mod, import_outfit, outfit_compose, package_copy
 from ..common import need
-from . import clips, kit, parts, skeleton
+from . import chains, clips, cloth, cutout, face, kit, parts, skeleton
 from character_library import container, read_json
 import native_bundle
 import package_format
@@ -74,16 +74,17 @@ def strands(p, normal, tangent, head):
     return out, float(abs((painted*root).sum(1))[ok].mean()) if ok.any() else 0.
 
 
-def part_mesh(part, model, fit, carriers, two_sided, smooth):
-    """(the EffMesh of a kit part in the game's mesh space; textures to change for hair). smooth: smooth_normals()."""
-    nodes = np.unique(np.concatenate([carriers[model.meshes[i].joints[np.unique(model.meshes[i].triangles[mask])]].ravel() for i, mask, _ in part.pieces]))
+def part_mesh(part, model, fit, bound, two_sided, smooth):
+    """(the EffMesh of a kit part in the game's mesh space; textures to change for hair). bound: each mesh's (rig nodes, weights), four a
+    vertex; smooth: smooth_normals()."""
+    nodes = np.unique(np.concatenate([bound[i][0][np.unique(model.meshes[i].triangles[mask])].ravel() for i, mask, _ in part.pieces]))
     # A vertex names its bone with one byte.
     need(len(nodes) <= 256, 'unsupported_model:bones:'+part.name)
     row = {int(n): i for i, n in enumerate(nodes)}; rows = [[], [], [], [], [], []]; faces, count = [], 0
     for index, mask, sheet in part.pieces:
         mesh = model.meshes[index]; used, local = np.unique(mesh.triangles[mask], return_inverse=True)
         position = fit.placed(mesh)[used]@MESH.T; normal = mesh.normals[used]@skeleton.RIG@MESH.T; outward = smooth[index][used]@skeleton.RIG@MESH.T
-        uv = mesh.uvs[used]*[1, -1]+[0, 1]; joints = np.vectorize(row.get)(carriers[mesh.joints[used]]); weights = mesh.weights[used]
+        uv = mesh.uvs[used]*[1, -1]+[0, 1]; joints = np.vectorize(row.get)(bound[index][0][used]); weights = bound[index][1][used]
         # The rig's axes mirror the model's.
         triangles = local.reshape(-1, 3)[:, ::-1]
         def add(at, columns, t):
@@ -113,27 +114,28 @@ def bindpose(fit, node):
     turn = np.eye(4); turn[:3, :3] = MESH.T; return (np.linalg.inv(fit.bind[node])@turn).reshape(-1).tolist()
 
 
-def add_meshes(work, model, fit, chosen):
-    """Clone the borrowed meshes with the model's geometry and textures; returns the clones' names."""
+def add_meshes(work, model, fit, chosen, faces):
+    """Clone the borrowed meshes with the model's geometry and textures; returns (the clones' names, part name -> (its clone, the index file of
+    its draws)). faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
     borrowed, smooth = kit.borrowed(work.source), smooth_normals(model); missing = {p.kind for p in chosen}-set(borrowed); need(not missing, 'unsupported_base:no_'+'_'.join(sorted(missing)))
-    carriers = fit.carriers(); ids = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
+    carriers = fit.carriers(); bound = {**{i: (carriers[m.joints], m.weights) for i, m in enumerate(model.meshes)}, **faces}; ids = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
     for m in work.palette['meshes']:
         if m['mesh'] not in {b[0] for b in borrowed.values()}:continue
         for b in m['bones']:b['bindpose_row_major'] = bindpose(fit, ids[b['source_transform_id']])
-    bones = import_outfit.rig_bones(work.rig); clones, names = [], []
+    bones = import_outfit.rig_bones(work.rig); clones, names, drawn = [], [], {}
     look = dict(id=APPEARANCE, name=APPEARANCE, kind='imported', source=dict(format='model', folder=APPEARANCE, imported_at=''))
     for mesh in dict.fromkeys(b[0] for b in borrowed.values()):
         mine = [p for p in chosen if borrowed[p.kind][0] == mesh]
         if not mine:continue
-        built = [part_mesh(p, model, fit, carriers, borrowed[p.kind][1], smooth) for p in mine]
+        built = [part_mesh(p, model, fit, bound, borrowed[p.kind][1], smooth) for p in mine]
         result = import_outfit.eff_geometry(mesh, [(p.name, g) for p, (g, _) in zip(mine, built)], work.source, work.palette, work.read_blob, work.rig_ids, bones)
         slots = import_outfit.material_variants(work.source, mesh)
         for group, p, (_, extra) in zip(result.replacement.groups, mine, built):
             group.textures = {(material, slot): t for slot, t in {**p.textures, **extra}.items() for material in slots.get(slot, {})}
         import_outfit.clone(clones, work.source, work.graph, work.palette, work.pack, work.put, [result.replacement], look,
                             read_blob=work.read_blob, rig_ids=work.rig_ids, mesh=mesh)
-        names.append(clones[-1]['new_mesh'])
-    return names
+        names.append(clones[-1]['new_mesh']); drawn.update({p.name: (names[-1], block) for p, block in zip(mine, clones[-1]['blocks'])})
+    return names, drawn
 
 
 def soles(model, fit, carriers):
@@ -241,13 +243,14 @@ def reached(root):
 def write(base, model, character, name, card, out):
     """Write the package of `model` as character `character`, shown as `name` with persona card `card`, to the file `out`; base: the
     character_library.Package it draws from. Returns the report: what each piece was taken for, and why."""
-    decisions = parts.decide(model); chosen = kit.parts(model, decisions)
+    chains.grow(model); decisions = parts.decide(model); chosen = kit.parts(model, decisions)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
         work = import_outfit.Copy(package_copy.overlay_stage(base, Path(folder)/'stage')); entry = work.entry
         slots = read_json(work.root/'animation/humanoid.json')['bones']
         index = {n['path']: n['index'] for n in work.rig['nodes']}
         fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model)
-        own = fit.rest[len(fit.nodes):]; work.rig = dict(work.rig, nodes=fit.nodes+own); work.rig_ids.update(n['source_id'] for n in own); clones = add_meshes(work, model, fit, chosen)
+        own = fit.rest[len(fit.nodes):]; work.rig = dict(work.rig, nodes=fit.nodes+own); work.rig_ids.update(n['source_id'] for n in own)
+        faces = face.fit(work, model, fit); clones, drawn = add_meshes(work, model, fit, chosen, faces); cutout.write(work, model, chosen, drawn)
         frame = vulkan_outfit.extend((work.root/entry['vulkan_frame']['file']).read_bytes(), work.source, work.graph, work.palette, work.pack, work.rig,
                                      work.read_blob, work.put)
         gone = lambda mesh: not mesh.startswith('outfit:'+APPEARANCE+'/') and not mesh.startswith(KEPT)
@@ -271,7 +274,7 @@ def write(base, model, character, name, card, out):
         work.source.pop('texture_variants', None); work.palette['character'] = character
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
         contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
-        spheres = retold(work, character, fit, contacts, list(names.values())); moved = move_clips(work, fit, before, contacts)
+        spheres = retold(work, character, fit, contacts, list(names.values())); cloth.write(work, model, fit); moved = move_clips(work, fit, before, contacts)
         frame = vulkan_outfit.rebody(frame, names, dict(nodes=fit.rest), work.palette, work.pack, contacts, spheres, moved, character, VERSION, work.read_blob, work.put)
         frame = vulkan_outfit.prune(frame, work.source); (work.stage/entry['vulkan_frame']['file']).parent.mkdir(parents=True, exist_ok=True)
         (work.stage/entry['vulkan_frame']['file']).write_bytes(frame)
