@@ -4,11 +4,13 @@ import i18next from '../../../i18n';
 import { getBridge } from '../../../bridge';
 import { formatClock } from '../../../../../protocol/ui-bridge/time.mts';
 import { get, post } from '../../../bridge/agentd';
-import type { ComponentInUse, WireComponentEntry, WireComponentJob, WireComponents } from '../../../bridge/components';
+import { type ComponentInUse, MOCAP_SERVICE, type WireComponentEntry, type WireComponentJob, type WireComponents } from '../../../bridge/components';
+import { mocapNeedsText } from '../../../bridge/platformText';
 import { Btn } from '../../../ui';
 import { LoadBar } from '../../../ui/game';
 import { failure } from '../api';
 import { useSettings } from '../ctx';
+import type { ConfirmSpec } from '../model';
 import { SetRow } from '../SetRow';
 import { SetSection } from '../SetSection';
 import styles from './Components.module.css';
@@ -18,6 +20,7 @@ type Running = 'downloading' | 'verifying' | 'installing';
 const RUNNING: ReadonlySet<string> = new Set<Running>(['downloading', 'verifying', 'installing']);
 const POLL_MS = 1000;
 const MB = 1024 ** 2;
+const sizeText = (bytes: number) => (bytes < 1000 * MB ? `${Math.max(1, Math.round(bytes / MB))} MB` : `${(bytes / 1024 ** 3).toFixed(1)} GB`);
 
 const JOB_REASON = ['disk_space', 'download', 'sha256', 'archive', 'tree', 'io'] as const;
 const BROKEN_REASON = ['missing', 'manifest'] as const;
@@ -49,6 +52,8 @@ interface ComponentRow {
   /** The version in use, else the store's, else the one offered. */
   version: string | null;
   bytes: number | null;
+  /** The index entry `action` installs or updates to. */
+  offered: WireComponentEntry | null;
   action: ComponentAction | null;
   /** A job still running. */
   job: WireComponentJob | null;
@@ -57,7 +62,7 @@ interface ComponentRow {
 }
 
 /** The components the shell can take from the store, named in the page's language; the index's title names the rest. */
-const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv'>> = { 'harness.pi': 'harnessPi', 'voice.gsv': 'voiceGsv' };
+const NAMES: Readonly<Record<string, 'harnessPi' | 'voiceGsv' | 'serviceMocap'>> = { 'harness.pi': 'harnessPi', 'voice.gsv': 'voiceGsv', 'service.mocap': 'serviceMocap' };
 const nameOf = (id: string) => (Object.hasOwn(NAMES, id) ? i18next.t(`settingsGroups:components.names.${NAMES[id]!}`) : undefined);
 
 /** One row per id of `components.list`, the index and the store, in that order. */
@@ -83,7 +88,7 @@ function componentRows(used: readonly ComponentInUse[], body: WireComponents | n
     const named: WireComponentEntry | null = offer ?? entries[0] ?? null;
     return {
       id, title: nameOf(id) ?? named?.title ?? id, version: current ?? offer?.version ?? named?.version ?? null,
-      bytes: inUse?.bytes ?? stored?.bytes ?? offer?.bytes ?? null, action,
+      bytes: inUse?.bytes ?? stored?.bytes ?? offer?.bytes ?? null, offered: offer, action,
       job: job !== null && RUNNING.has(job.state) ? job : null, note,
     };
   });
@@ -108,7 +113,7 @@ export const VOICE_ENGINE = 'voice.gsv';
 /** What the running backend does not launch with yet: a done install of a version the shell does not use, and a store copy the
  *  shell uses that the store no longer holds; one key each. */
 function unlaunched(used: readonly ComponentInUse[], body: WireComponents): string[] {
-  const installs = body.jobs.filter((j) => j.state === 'done' && !used.some((c) => c.id === j.id && c.version === j.version)).map((j) => `${j.id}@${j.version}`);
+  const installs = body.jobs.filter((j) => j.state === 'done' && j.id !== MOCAP_SERVICE && !used.some((c) => c.id === j.id && c.version === j.version)).map((j) => `${j.id}@${j.version}`);
   const removals = used.filter((c) => c.source === 'store' && !body.store.installed.some((s) => s.id === c.id)).map((c) => `-${c.id}@${c.version}`);
   return [...installs, ...removals];
 }
@@ -116,7 +121,7 @@ function unlaunched(used: readonly ComponentInUse[], body: WireComponents): stri
 /**
  * The components the shell runs with, merged with agentd's catalog and store. GET /components is read on mount, after
  * each action and every second while a job runs. Once no job runs, a finished install or a removal the shell does not launch
- * with yet restarts the backend once, so its next launch resolves the new composition. One per page: 组件 on 关于, the voice card on 功能.
+ * with yet restarts the backend once, so its next launch resolves the new composition. One per page: 组件 on 关于, the voice and mocap cards on 功能.
  * `enabled` false reads nothing.
  */
 export function useComponents({ enabled = true }: { enabled?: boolean } = {}) {
@@ -198,10 +203,10 @@ export function Progress({ pct, label }: { pct: number; label: string }) {
   );
 }
 
-/** One component's row: its version and size, then its progress, or 安装, 更新 or 移除. */
-export function ComponentLine({ c, row, info }: { c: Components; row: ComponentRow; info?: string }) {
+/** One component's row: its version and size, then its progress, or 安装, 更新 or 移除. `confirm`: what an install or update asks first. */
+export function ComponentLine({ c, row, info, confirm }: { c: Components; row: ComponentRow; info?: string; confirm?: (what: string, install: () => void) => ConfirmSpec }) {
   const { t } = useTranslation('settingsGroups');
-  const { ro } = useSettings();
+  const { ro, model } = useSettings();
   const what = row.action && t(`components.action.${row.action.kind}`, { title: row.title });
   const pct = row.job?.state === 'downloading' && row.job.fraction !== null ? Math.round(row.job.fraction * 100) : null;
   return (
@@ -215,7 +220,7 @@ export function ComponentLine({ c, row, info }: { c: Components; row: ComponentR
         <span className={styles.ctl}>
           <span className={styles.meta}>
             {row.version && <span>{row.version}</span>}
-            {row.bytes !== null && <span>{Math.max(1, Math.round(row.bytes / MB))} MB</span>}
+            {row.bytes !== null && <span>{sizeText(row.bytes)}</span>}
           </span>
           {row.job ? (
             pct !== null ? (
@@ -234,7 +239,11 @@ export function ComponentLine({ c, row, info }: { c: Components; row: ComponentR
               onClick={() => {
                 const action = row.action!;
                 if (action.kind === 'remove') void c.act(what, () => post<WireComponents>('/components/remove', { id: row.id }));
-                else void c.act(what, () => post<WireComponents>('/components/install', { id: row.id, version: action.version }));
+                else {
+                  const install = () => void c.act(what, () => post<WireComponents>('/components/install', { id: row.id, version: action.version }));
+                  if (confirm) model.ask(confirm(what, install));
+                  else install();
+                }
               }}
             >
               {t(`components.verb.${row.action.kind}`)}
@@ -246,7 +255,58 @@ export function ComponentLine({ c, row, info }: { c: Components; row: ComponentR
   );
 }
 
-/** 组件: every component but the voice engine, with the index state and 刷新 on the head while an index is set and published,
+/** The mocap service's row on its card. An install or update first lists what it downloads and needs; with nothing to install, why. */
+export function MocapServiceLine({ c }: { c: Components }) {
+  const { t } = useTranslation('settingsGroups');
+  const { ro } = useSettings();
+  const row = c.rows.find((r) => r.id === MOCAP_SERVICE);
+  if (row) {
+    return (
+      <ComponentLine
+        c={c}
+        row={row}
+        confirm={(what, onConfirm) => ({
+          title: t('components.mocap.title', { what }),
+          list: [
+            ...(row.offered !== null ? [t('components.mocap.size', { download: sizeText(row.offered.bytes), disk: sizeText(row.offered.installed_bytes) })] : []),
+            mocapNeedsText(),
+            t('components.mocap.place'),
+            t('components.mocap.local'),
+            t('components.mocap.licence'),
+          ],
+          confirmLabel: t('components.mocap.go'),
+          onConfirm,
+        })}
+      />
+    );
+  }
+  const refresh = t('components.refresh');
+  const state = c.body?.index.state;
+  const reading = !c.failed && (c.body === null || state === 'loading');
+  const none = state === 'ready' || c.body?.index.reason === 'unpublished';
+  return (
+    <SetRow
+      id={`comp_${MOCAP_SERVICE}`}
+      title={t('components.names.serviceMocap')}
+      desc={c.failed ? t('components.readFailed') : none ? t('components.mocap.none') : indexText(c.body)}
+      descTone={reading ? undefined : 'attention'}
+      control={
+        <Btn
+          size="sm"
+          icon="refresh"
+          loading={reading || c.busy === refresh}
+          disabled={ro || c.busy !== null}
+          disabledReason={t('shared.cantOperate')}
+          onClick={() => void c.act(refresh, () => post<WireComponents>('/components/refresh'))}
+        >
+          {refresh}
+        </Btn>
+      }
+    />
+  );
+}
+
+/** 组件: every component but the voice engine and the mocap service, with the index state and 刷新 on the head while an index is set and published,
  *  or after a failed read. */
 export function ComponentsSection({ c }: { c: Components }) {
   const { t } = useTranslation('settingsGroups');
@@ -276,7 +336,7 @@ export function ComponentsSection({ c }: { c: Components }) {
       }
     >
       <LoadPanel />
-      {c.rows.filter((row) => row.id !== VOICE_ENGINE).map((row) => <ComponentLine key={row.id} c={c} row={row} />)}
+      {c.rows.filter((row) => row.id !== VOICE_ENGINE && row.id !== MOCAP_SERVICE).map((row) => <ComponentLine key={row.id} c={c} row={row} />)}
     </SetSection>
   );
 }

@@ -75,6 +75,8 @@ class StoreTest(unittest.TestCase):
         self.add(*archive())
         _, job = self.install(entry, self.store(free_space=lambda path: 0))
         self.assertEqual((job["state"], job["reason"]), ("failed", "disk_space"))
+        _, job = self.install({**entry, "installed_bytes": PLENTY(None)}, self.store())  # room for the archive only
+        self.assertEqual((job["state"], job["reason"]), ("failed", "disk_space"))
         self.assertNothingInstalled()
 
     def test_clean_keeps_folders_the_store_did_not_make(self):

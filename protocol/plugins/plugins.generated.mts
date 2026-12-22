@@ -236,7 +236,7 @@ export const PLUGINS = [
       "mocap"
     ],
     "requires": [],
-    "cost": "service",
+    "cost": "local",
     "outbound": [
       "mocap"
     ],

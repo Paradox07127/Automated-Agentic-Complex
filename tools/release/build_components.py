@@ -107,6 +107,13 @@ def stage_agentd(service):
     return service
 
 
+def stage_mocap(target):
+    """The mocap service's code, which agentd runs with the Python of the component service.mocap (mocap/installed.py)."""
+    target.mkdir(parents=True)
+    for path in sorted((ROOT / 'mocap').glob('*.py')):
+        if not path.name.startswith('setup_'): shutil.copy2(path, target / path.name)
+
+
 def stage_docs(docs_target):
     """Copy offline product docs (docs/manual/, docs/guides/, docs/product.md, docs/troubleshooting.md) into docs_target."""
     docs_target.mkdir(parents=True, exist_ok=True)
@@ -415,6 +422,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     service = stage / 'agentd/payload'
     stage_agentd(service / 'agentd')
     stage_docs(service / 'agentd/docs')
+    stage_mocap(service / 'services/mocap')
     compile_tree(stage / 'runtime.python/payload' / component['entrypoints']['python'], service / 'agentd')
     (service / 'browser').mkdir()
     for relative in BROWSER_HOST_FILES: shutil.copy2(ROOT / relative, service / 'browser' / Path(relative).name)

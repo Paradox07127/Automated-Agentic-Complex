@@ -242,7 +242,8 @@
     "entryMismatch": "Entry doesn’t match ({{detail}})",
     "names": {
       "harnessPi": "Pi Runtime",
-      "voiceGsv": "GPT-SoVITS Engine"
+      "voiceGsv": "GPT-SoVITS Engine",
+      "serviceMocap": "Motion Capture Component"
     },
     "installFailed": "Install failed: {{reason}}",
     "broken": "Damaged: {{reason}}",
@@ -269,6 +270,17 @@
     "section": "Components",
     "readFailed": "Couldn’t read",
     "refresh": "Refresh",
+    "mocap": {
+      "title": "{{what}}?",
+      "go": "Download and Install",
+      "none": "No version to download yet",
+      "size": "Downloads about {{download}} from the internet and takes about {{disk}} once installed",
+      "needsMac": "The first use prepares the models, which may take about a minute",
+      "needsWindows": "Needs an NVIDIA graphics card with driver 580 or newer",
+      "place": "Stays in this app’s own folder, changes no other software, and can be removed at any time",
+      "local": "Video is processed on this computer only and never uploaded; the service quits when not in use",
+      "licence": "Its pose model is for non-commercial use only"
+    },
     "load": {
       "app": "App ({{size}} processes)",
       "note": "CPU uses all cores as the baseline. Each subtotal includes the processes below it. PPID identifies the parent. GPU estimates may overlap. — means no reading.",
@@ -773,6 +785,7 @@
     },
     "mode": {
       "off": "Off",
+      "app": "Built In",
       "url": "Address",
       "ssh": "SSH",
       "local": "Local"
@@ -819,6 +832,8 @@
     "checking": "Checking",
     "reachable": "Reachable",
     "unreachable": "Unreachable",
+    "installed": "Installed",
+    "notInstalled": "Not installed",
     "draftMark": "Not applied │ Now: {{mode}}",
     "connectMode": "{{name}} connection type",
     "noUrl": "No address entered",

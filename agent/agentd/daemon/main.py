@@ -154,6 +154,8 @@ def parse_args(argv=None):
     parser.add_argument("--motion-ensure-script",
                         help="script on the motion host whose `ensure` starts the service and answers ready or fail")
     parser.add_argument("--mocap-url", help="video mocap service base URL; no video mocap without it")
+    parser.add_argument("--mocap-app", action="store_true",
+                        help="use the mocap service installed as the component service.mocap, in place of --mocap-url")
     parser.add_argument("--mocap-ssh-host",
                         help="ssh host of the mocap service whenever --mocap-url is its tunnel; part of its endpoint")
     parser.add_argument("--mocap-ensure-host",
@@ -644,6 +646,7 @@ def main(secret_store=None):
         server.tally.retention = server.history_retention
     server.spatial.director.parked = lambda on: server.desk.span("edge", on)
     from motion.performer import Performer
+    from mocap.installed import COMPONENT, Server as InstalledMocap
     from mocap.service import MocapService
     generation = plugins.on("motion_generation")
     server.vram_handoff = vram_handoff(args, server, generation)
@@ -660,16 +663,18 @@ def main(secret_store=None):
         server.spatial.director.ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"],
                                                   lambda: server.turn_generation,
                                                   lambda: server.user_now.snapshot()["stage"])
+    server.component_store = ComponentStore(args.component_store or paths.local_support_dir(state_dir) / "components")
     server.mocap = MocapService(mocap_settings,
                                 lambda: server.characters.package(server.character), state_dir / "mocap-cache",
                                 service_url=args.mocap_url,
-                                ensurer=ensurer("mocap", args.mocap_ensure_host, args.mocap_ensure_script)) \
+                                ensurer=ensurer("mocap", args.mocap_ensure_host, args.mocap_ensure_script),
+                                installed=InstalledMocap(state_dir / "mocap-run", lambda: server.component_store.payload(COMPONENT))
+                                if args.mocap_app else None) \
         if plugins.on("motion_capture") else None
     step("storage.motion")
     server.bindings = Bindings(state_dir, repository, lambda: server.motion.settings.backend, args.voice_provider)
     server.voice_tuning = VoiceTuning(state_dir)
     server.component_index = ComponentIndex(args.component_index, COMPONENT_PLATFORM)
-    server.component_store = ComponentStore(args.component_store or paths.local_support_dir(state_dir) / "components")
     start_optional(server, "components", server.component_store.clean)
     step("storage.component_store")
     server.character_voice_enabled = args.character is not None and server.bindings.voice(args.character) is not None
@@ -943,6 +948,8 @@ def main(secret_store=None):
             models.auth.cancel()
         server.shutdown_cleanly()
         server.voice.close()
+        if server.mocap is not None:
+            server.mocap.close()
         server.server_close()
         server.errors.flush(everything=True)
     print("agentd: shut down cleanly", file=sys.stderr, flush=True)

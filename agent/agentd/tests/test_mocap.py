@@ -239,7 +239,7 @@ class MocapRoutesTests(unittest.TestCase):
         self.addCleanup(waiting.put, '{"error": "over"}')
         mocap = self.server.mocap
         with patch.dict(plugins.resolved, motion_capture=True), patch.object(MocapRetarget, "step_live", fitted), \
-                patch.object(mocap, "_ensure"), patch.object(mocap.client, "stream", lambda *args: Upstream()):
+                patch.object(mocap.client, "stream", lambda *args: Upstream()):
             ws = self._live()
             poses = []
             for _ in found:

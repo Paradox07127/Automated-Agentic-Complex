@@ -129,6 +129,12 @@ class Store:
             out.append(item)
         return out
 
+    def payload(self, id):
+        """The payload directory of the installed component id, None when there is none."""
+        version = self._read().get(id)
+        path = self.root / id / version / "payload" if version is not None else None
+        return path if path is not None and path.is_dir() else None
+
     def versions(self):
         """{id: version} of installed.json."""
         return dict(self._read())
@@ -195,7 +201,8 @@ class Store:
         manifest = load_manifest({"version": entry["version"], "files": [
             {"name": ARCHIVE, "url": entry["url"], "sha256": entry["sha256"], "bytes": entry["bytes"],
              "unpack": UNPACKED}]})
-        model = BaseModel(staging, manifest, opener=self._opener, free_space=self._free_space)
+        free = self._free_space or (lambda path: shutil.disk_usage(path).free)
+        model = BaseModel(staging, manifest, opener=self._opener, free_space=lambda path: free(path) - entry["installed_bytes"])
         model.start()
         while (state := model.state()).name in ("downloading", "verifying"):
             self._set(job, state.name, fraction=state.fraction)

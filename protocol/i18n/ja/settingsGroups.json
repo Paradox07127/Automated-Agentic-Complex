@@ -241,7 +241,8 @@
     "entryMismatch": "エントリ不一致（{{detail}}）",
     "names": {
       "harnessPi": "Pi ランタイム",
-      "voiceGsv": "GPT-SoVITS エンジン"
+      "voiceGsv": "GPT-SoVITS エンジン",
+      "serviceMocap": "モーションキャプチャ用コンポーネント"
     },
     "installFailed": "インストール失敗：{{reason}}",
     "broken": "破損：{{reason}}",
@@ -268,6 +269,17 @@
     "section": "コンポーネント",
     "readFailed": "読み込み失敗",
     "refresh": "更新",
+    "mocap": {
+      "title": "{{what}}しますか？",
+      "go": "ダウンロードしてインストール",
+      "none": "ダウンロードできるバージョンはまだありません",
+      "size": "約 {{download}} をインターネットからダウンロードし、インストール後は約 {{disk}} を使用します",
+      "needsMac": "初回はモデルの準備に 1 分ほどかかることがあります",
+      "needsWindows": "NVIDIA のグラフィックスカードと、バージョン 580 以降のドライバーが必要です",
+      "place": "このアプリのフォルダー内だけにインストールされ、ほかのソフトウェアは変更しません。いつでも削除できます",
+      "local": "動画はこのコンピューター内だけで処理され、アップロードされません。使わないときは自動で終了します",
+      "licence": "含まれる姿勢モデルは非商用利用に限られます"
+    },
     "load": {
       "app": "アプリ（{{size}} プロセス）",
       "note": "CPU は全コアに対する割合です。各小計の下にプロセスと親の番号（PPID）を表示します。GPU は推定値で、重複する場合があります。— は未取得です。",
@@ -769,6 +781,7 @@
     },
     "mode": {
       "off": "OFF",
+      "app": "アプリ内蔵",
       "url": "アドレス",
       "ssh": "SSH",
       "local": "ローカル"
@@ -815,6 +828,8 @@
     "checking": "チェック中",
     "reachable": "接続可能",
     "unreachable": "接続不可",
+    "installed": "インストール済み",
+    "notInstalled": "未インストール",
     "draftMark": "未適用 │ 現在：{{mode}}",
     "connectMode": "{{name}} の接続方法",
     "noUrl": "アドレス未入力",

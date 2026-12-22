@@ -239,8 +239,9 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   );
 }
 
-/** The mocap service card's token (`GET`/`PUT /mocap/settings`) and connection test (`GET /mocap/health`). */
-export function MocapTokenRow({ pending }: { pending: boolean }) {
+/** The mocap service card's token (`GET`/`PUT /mocap/settings`), which the app's own service (`app`) has none of, and connection
+ *  test (`GET /mocap/health`). */
+export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { ro, agentdOff } = useSettings();
   const mocapOn = usePlugins().motion_capture;
@@ -264,19 +265,21 @@ export function MocapTokenRow({ pending }: { pending: boolean }) {
   const off = agentdOff || src == null;
   return (
     <>
-      <TokenRow
-        id="mocapToken"
-        desc={src == null ? t('shared.notReadBackend') : t('secrets.mocapTokenStored')}
-        label={t('secrets.mocapTokenLabel')}
-        deleted={t('secrets.mocapTokenDeleted')}
-        saved={src?.token_set === true}
-        token={token}
-        setToken={setToken}
-        off={off}
-        pending={pending}
-        saving={savingToken}
-        save={save}
-      />
+      {!app && (
+        <TokenRow
+          id="mocapToken"
+          desc={src == null ? t('shared.notReadBackend') : t('secrets.mocapTokenStored')}
+          label={t('secrets.mocapTokenLabel')}
+          deleted={t('secrets.mocapTokenDeleted')}
+          saved={src?.token_set === true}
+          token={token}
+          setToken={setToken}
+          off={off}
+          pending={pending}
+          saving={savingToken}
+          save={save}
+        />
+      )}
       <SetRow
         id="svc_mocap_test"
         title={t('shared.testConnection')}

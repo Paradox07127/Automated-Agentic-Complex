@@ -261,6 +261,10 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   for (const id of SERVICE_IDS) {
     const s = config.services[id];
     if (s.mode === 'off' || !serviceInUse(id, config.voiceProvider)) continue;
+    if (s.mode === 'app') {
+      args.push('--mocap-app');
+      continue;
+    }
     args.push(`--${id}-url`, s.url);
     if (s.mode === 'ssh') args.push(`--${id}-ssh-host`, s.ssh_host);
     if (s.mode === 'ssh' && s.start_script !== '') args.push(`--${id}-ensure-host`, s.ssh_host, `--${id}-ensure-script`, s.start_script);

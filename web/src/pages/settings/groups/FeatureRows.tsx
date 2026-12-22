@@ -193,7 +193,7 @@ export function FeatureSettings({ plugin, services, components }: FeatureSetting
     case 'motion_generation':
       return <ServiceCards s={services} ids={['motion']} />;
     case 'motion_capture':
-      return <ServiceCards s={services} ids={['mocap']} />;
+      return <ServiceCards s={services} ids={['mocap']} components={components} />;
     default:
       return null;
   }

@@ -725,7 +725,7 @@
     "motionBackend": "モーション 生成 会話 motion generated",
     "motionAmbient": "モーション 待機 新しい 生成 電源",
     "motionToken": "Kimodo モーション トークン token",
-    "svc_mocap": "動画 モーションキャプチャ URL ssh トンネル ローカル コマンド 起動スクリプト ログ",
+    "svc_mocap": "動画 モーションキャプチャ URL ssh トンネル ローカル コマンド 起動スクリプト ログ 内蔵 インストール ダウンロード 削除",
     "mocapToken": "動画 モーションキャプチャ トークン token",
     "proxy": "proxy HTTP_PROXY HTTPS_PROXY プロキシサーバー ネットワーク",
     "svc_llm": "Ollama vLLM 互換API openai モデルサービス URL ssh トンネル ローカル コマンド 起動スクリプト ログ key キー",

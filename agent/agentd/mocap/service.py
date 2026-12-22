@@ -1,5 +1,6 @@
 """Client, bounded clip store, and capture orchestrator for external video mocap."""
 from collections import OrderedDict, deque
+from contextlib import contextmanager
 import importlib
 import json
 import math
@@ -202,25 +203,47 @@ def check_capture_body(body):
 
 
 class MocapService:
-    def __init__(self, settings, package, cache_dir, *, service_url=None, ensurer=None, retarget=default_retarget):
-        """package() -> the current character's installed Package; retarget(package, cache_dir) -> a MocapRetarget."""
+    def __init__(self, settings, package, cache_dir, *, service_url=None, ensurer=None, installed=None,
+                 retarget=default_retarget):
+        """package() -> the current character's installed Package; retarget(package, cache_dir) -> a MocapRetarget.
+        installed: the mocap.installed.Server used in place of service_url."""
         self.settings = settings
         self.package = package
         self.cache_dir = Path(cache_dir)
         self.service_url = service_url
         self.ensurer = ensurer
+        self.installed = installed
         self.client = MocapClient()
         self.store = MocapStore(self.cache_dir / "clips")
         self._retarget_factory = retarget
         self._retargets = {}
         self._fit_lock = threading.Lock()
 
-    def _ensure(self, timeout=service_ensure.TIMEOUT):
-        if self.ensurer is None:
+    def available(self):
+        """Whether there is a service to use: one installed here, or an address."""
+        return self.service_url is not None if self.installed is None else self.installed.payload() is not None
+
+    def close(self):
+        """At agentd's exit: ends the installed service it runs."""
+        if self.installed is not None:
+            self.installed.close()
+
+    @contextmanager
+    def _service(self, timeout=service_ensure.TIMEOUT):
+        """The service's base URL while the block runs, once it is up; ServiceError when there is none or it did not start."""
+        if not self.available():
+            raise ServiceError("no_service")
+        if self.installed is not None:
+            with self.installed.running() as url:
+                if url is None:
+                    raise ServiceError("ensure_failed")
+                yield url
             return
-        self.ensurer.request()
-        if not self.ensurer.wait_ready(timeout):
-            raise ServiceError("ensure_failed")
+        if self.ensurer is not None:
+            self.ensurer.request()
+            if not self.ensurer.wait_ready(timeout):
+                raise ServiceError("ensure_failed")
+        yield self.service_url
 
     def _retarget_for(self, package):
         key = package.key
@@ -232,7 +255,7 @@ class MocapService:
 
     def _start(self, engine, include_hands, include_face, anime_style):
         """(engine, hands, face, anime, package): the options given over the saved ones, and the current character's
-        package once the service is up."""
+        package."""
         s = self.settings
         options = (s.engine if engine is None else engine, s.include_hands if include_hands is None else include_hands,
                    s.include_face if include_face is None else include_face, s.anime_style if anime_style is None else anime_style)
@@ -240,16 +263,15 @@ class MocapService:
             package = self.package()
         except Exception as err:
             raise ServiceError("retarget_failed") from err
-        self._ensure(service_ensure.TIMEOUT)
         return (*options, package)
 
     def health(self):
         pub = self.settings.public()
-        if self.service_url is None:
+        if not self.available():
             return {"ok": False, "configured": False, "reason": "no_service", **pub}
         try:
-            self._ensure(HEALTH_ENSURE)
-            remote = self.client.health(self.service_url, self.settings.token())
+            with self._service(HEALTH_ENSURE) as url:
+                remote = self.client.health(url, self.settings.token())
         except ServiceError as err:
             return {"ok": False, "configured": True, "reason": err.reason, **pub}
         return {
@@ -277,23 +299,24 @@ class MocapService:
         size = path.stat().st_size
         if size <= 0 or size > MAX_VIDEO_BYTES:
             raise ServiceError("invalid_video_size")
-        if self.service_url is None:
+        if not self.available():
             raise ServiceError("no_service")
         video_bytes = path.read_bytes()
 
         t0 = time.perf_counter()
         eff_engine, eff_hands, eff_face, eff_anime, package = self._start(engine, include_hands, include_face, anime_style)
-        t_analyze0 = time.perf_counter()
-        npz_bytes, hdrs = self.client.analyze(
-            self.service_url,
-            self.settings.token(),
-            video_bytes,
-            ext=ext,
-            engine=eff_engine,
-            include_hands=eff_hands,
-            include_face=eff_face,
-            max_seconds=max_seconds,
-        )
+        with self._service() as url:
+            t_analyze0 = time.perf_counter()
+            npz_bytes, hdrs = self.client.analyze(
+                url,
+                self.settings.token(),
+                video_bytes,
+                ext=ext,
+                engine=eff_engine,
+                include_hands=eff_hands,
+                include_face=eff_face,
+                max_seconds=max_seconds,
+            )
         analyze_ms = (time.perf_counter() - t_analyze0) * 1000.0
 
         t_retarget0 = time.perf_counter()
@@ -333,17 +356,18 @@ class MocapService:
         include_hands, include_face and anime_style, else the saved ones, for the pictures after it. Once the service has read a
         picture, {"next": region} asks for that part of the one after it, which the service reads while this one's pose is
         fitted; then the pose follows, null while no person is found. A failure ends with {"error": reason}."""
-        from websockets.exceptions import ConnectionClosed
         s = self.settings
-        live = {"include_hands": s.include_hands, "include_face": s.include_face, "anime_style": s.anime_style}
         try:
-            if self.service_url is None:
-                raise ServiceError("no_service")
-            self._ensure()
-            upstream = self.client.stream(self.service_url, s.token(), s.engine)
+            with self._service() as url:
+                return self._follow(ws, self.client.stream(url, s.token(), s.engine))
         except ServiceError as err:
             _end(ws, err.reason)
             return err.reason
+
+    def _follow(self, ws, upstream):
+        from websockets.exceptions import ConnectionClosed
+        s = self.settings
+        live = {"include_hands": s.include_hands, "include_face": s.include_face, "anime_style": s.anime_style}
         reason = []
         sent = deque()  # (when, options) of each picture the service has not answered
         poses = threading.Thread(target=self._send_poses, args=(ws, upstream, sent, reason), name="mocap-live", daemon=True)

@@ -35,7 +35,7 @@ def _entry(doc, at):
     requires = doc.get("requires")
     if not (text("id") and ID.fullmatch(doc["id"]) and text("version") and VERSION.fullmatch(doc["version"])
             and doc.get("platform") in PLATFORMS and doc.get("kind") in KINDS and all(map(text, TEXT_FIELDS))
-            and type(doc.get("bytes")) is int and doc["bytes"] > 0
+            and all(type(doc.get(key)) is int and doc[key] > 0 for key in ("bytes", "installed_bytes"))
             and isinstance(url, str) and url.startswith("https://") and url.endswith(".tar.gz")
             and text("sha256") and SHA256.fullmatch(doc["sha256"])
             and isinstance(requires, dict)
@@ -43,7 +43,7 @@ def _entry(doc, at):
                     and isinstance(v, str) and VERSION.fullmatch(v) for k, v in requires.items())
             and (doc.get("revoked") is None or isinstance(doc["revoked"], str) and doc["revoked"])):
         raise bad
-    fields = ("id", "version", "platform", "kind", "title", "description", "bytes", "url", "sha256", "requires",
+    fields = ("id", "version", "platform", "kind", "title", "description", "bytes", "installed_bytes", "url", "sha256", "requires",
               "publisher")
     return {**{key: doc[key] for key in fields}, "revoked": doc.get("revoked")}
 

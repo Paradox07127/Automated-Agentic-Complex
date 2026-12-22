@@ -14,7 +14,7 @@ HERE = "macos-arm64"
 
 def entry(id="engine.gsv", version="1.0.0", platform=HERE, **fields):
     return {"id": id, "version": version, "platform": platform, "kind": "engine", "title": "GSV",
-            "description": "speech engine", "bytes": 10, "url": f"https://components.example/{id}-{version}.tar.gz",
+            "description": "speech engine", "bytes": 10, "installed_bytes": 10, "url": f"https://components.example/{id}-{version}.tar.gz",
             "sha256": "a" * 64, "requires": {"runtime.python": "3.13.9"},
             "publisher": "test", **fields}
 

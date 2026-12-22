@@ -63,6 +63,13 @@ describe('视频动捕', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('sends 应用内置 to the settings while its component is not installed', async () => {
+    mocapService('app');
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    expect(await screen.findByRole('button', { name: /前往连接/ })).toBeTruthy();
+    expect(screen.queryByRole('radiogroup', { name: '视频来源' })).toBeNull();
+  });
+
   it('points a refused screen capture to the system settings instead of showing the browser’s error', async () => {
     mocapService('url');
     const { start } = liveStubs();

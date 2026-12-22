@@ -56,7 +56,7 @@ class SetupTests(unittest.TestCase):
         for setup, system, self.python in ((setup_mac, 'darwin', 'venv/bin/python3'), (setup_windows, 'win32', 'venv/Scripts/python.exe')):
             with self.subTest(system), tempfile.TemporaryDirectory() as folder, mock.patch.object(sys, 'platform', system), \
                     mock.patch.object(os, 'uname', lambda: types.SimpleNamespace(machine='arm64'), create=True), \
-                    mock.patch.object(sys, 'argv', ['setup', folder]):
+                    mock.patch.object(sys, 'argv', ['setup', folder, '--yes']):
                 self.root = Path(folder).resolve()
                 self.pip_ready, self.steps, self.downloads = False, [], []
                 (self.root / self.python).parent.mkdir(parents=True)
@@ -69,6 +69,16 @@ class SetupTests(unittest.TestCase):
                 self.downloads.clear()
                 setup.main()
                 self.assertEqual(self.downloads, [])
+
+
+    def test_nothing_is_downloaded_or_made_until_the_user_agrees(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(sys, 'platform', 'darwin'), \
+                mock.patch.object(os, 'uname', lambda: types.SimpleNamespace(machine='arm64'), create=True), \
+                mock.patch.object(sys, 'argv', ['setup', folder]):
+            for answer in ('', 'n', EOFError):
+                with self.subTest(answer), mock.patch('builtins.input', side_effect=[answer]), self.assertRaises(SystemExit):
+                    setup_mac.main()
+            self.assertEqual((self.downloads, self.steps, list(Path(folder).iterdir())), ([], [], []))
 
 
 if __name__ == '__main__':

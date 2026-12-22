@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Deploys the mocap service on a Windows PC with an NVIDIA GPU, for run_windows.bat.
 
-usage: python setup_windows.py DIR
-Makes DIR\\venv (this Python 3.12's venv with requirements-windows.lock: CUDA torch from the PyTorch index and the
+usage: python setup_windows.py DIR [--yes]
+Lists what it downloads and asks first (not with --yes), then makes DIR\\venv (this Python 3.12's venv with requirements-windows.lock: CUDA torch from the PyTorch index and the
 packages of the instant and gemx_fah backends), DIR\\InstantHMR and DIR\\weights with what the instant backend needs, then
 loads its models once. What is already in place is kept, so a failed run can be repeated. Prints the command
 run_windows.bat is started with. The GEM-X and FAH code and weights are not fetched; that command looks for them in DIR.
@@ -64,8 +64,26 @@ def fetch_instant(root):
 def load_instant(python, root):
     """Loads the models once; on a Mac, Core ML compiles them here, for over a minute, and not at the first use."""
     print('models: loading them once; the first time takes a minute or more on a Mac', flush=True)
-    if subprocess.run([str(python), '-I', '-c', LOAD, str(REPOSITORY), str(root / 'weights'), str(root / 'InstantHMR')]).returncode != 0:
+    if subprocess.run([str(python), '-I', '-B', '-c', LOAD, str(REPOSITORY), str(root / 'weights'), str(root / 'InstantHMR')]).returncode != 0:
         fail('the models do not load, or not on the GPU (see the output above)')
+
+
+def confirm(disk, needs, root, yes):
+    """Lists what the setup does and needs, and ends it unless the user agrees; with yes (--yes) it does not ask."""
+    print(f"""This sets up the motion capture service.
+- It downloads packages and models (from the Python package index, GitHub, Hugging Face and Google) and takes about {disk} of disk.
+- It needs {needs}.
+- Everything goes into {root}; to remove the service, delete that folder.
+- Video is processed on this computer only.
+- The pose model (InstantHMR medium) is under the SAM License, for non-commercial use only.""", flush=True)
+    if yes:
+        return
+    try:
+        answer = input('Continue? [y/N] ')
+    except EOFError:
+        fail('nobody to ask; add --yes to go on without asking')
+    if answer.strip().lower() not in ('y', 'yes'):
+        fail('cancelled; nothing was changed')
 
 
 def check_driver():
@@ -85,6 +103,7 @@ def check_driver():
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('dir')
+    p.add_argument('--yes', action='store_true', help='do not ask before downloading')
     args = p.parse_args()
     if sys.platform != 'win32':
         fail('this sets up Windows; on a Mac use setup_mac.py')
@@ -93,6 +112,7 @@ def main():
     check_driver()
     here = REPOSITORY / 'mocap'
     root = Path(args.dir).resolve()
+    confirm('4.5 GB', f'an NVIDIA GPU with driver {MIN_DRIVER} or newer', root, args.yes)
     venv = root / 'venv'
     python = venv / 'Scripts' / 'python.exe'
     weights = root / 'weights'

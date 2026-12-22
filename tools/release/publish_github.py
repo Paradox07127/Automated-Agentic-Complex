@@ -12,9 +12,11 @@ updaters do not see. A stable channel's release is a regular release, a beta cha
 updater reads; a regular release also carries its feed as the beta channel's, so a beta build is offered it too. vpk reads the
 token from VPK_TOKEN, so it is not on the command line. vpk upload uploads only the assets vpk pack listed, the delta package
 among them; --dmg adds the macOS DMG to the same release with gh, which takes the same token as GH_TOKEN, and so does
-components-index.json, the component catalog a packaged app fetches from the latest release.
+components-index.json, the component catalog a packaged app fetches from the latest release, with the archives --component
+names. The catalog lists only those, so each regular release names every component the app is to offer.
 """
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -72,9 +74,10 @@ def download_previous(vpk, name, releases, env=None):
         print(f'vpk download of the previous {name} release failed, packing without a delta: {e}', file=sys.stderr)
 
 
-def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, dmg=None, notes=None, title=None, publish=False):
-    """Upload each releases directory in turn into the draft v<version>, then the component index and the DMG; with publish,
-    make the draft public with its title and notes. vpk defaults to the one release.prepare_vpk installs on macOS."""
+def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, dmg=None, notes=None, title=None, publish=False, components=()):
+    """Upload each releases directory in turn into the draft v<version>, then the components (their entry files, each beside its
+    archive) with their index, and the DMG; with publish, make the draft public with its title and notes. vpk defaults to the
+    one release.prepare_vpk installs on macOS."""
     if not os.environ.get('VPK_TOKEN'): raise ValueError('VPK_TOKEN is not set')
     env = {}
     if vpk is None:
@@ -87,8 +90,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
     # A beta channel makes the whole release a prerelease, which stable updaters do not see.
     if len({name.endswith('-beta') for name in names}) > 1: raise ValueError('stable and beta releases in one publish: ' + ', '.join(names))
     with tempfile.TemporaryDirectory() as out:
-        # No release step packs components yet, so the catalog lists none.
-        component_index.index([], f'{repo}/releases/download/v{version}/', out)
+        component_index.index(components, f'{repo}/releases/download/v{version}/', out)
         for command in commands: run(command, env=os.environ | env, check=True)
         for path in releases:
             name = channel(path)
@@ -97,8 +99,10 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
                 beta.write_bytes((Path(path) / f'releases.{name}.json').read_bytes())
                 commands.append(asset_command(repo, version, beta))
                 run(commands[-1], env=gh, check=True)
-        commands.append(asset_command(repo, version, Path(out) / component_index.INDEX))
-        run(commands[-1], env=gh, check=True)
+        archives = [Path(entry).parent / component_index.archive_name(json.loads(Path(entry).read_bytes())) for entry in components]
+        for asset in (*archives, Path(out) / component_index.INDEX):
+            commands.append(asset_command(repo, version, asset))
+            run(commands[-1], env=gh, check=True)
     if dmg is not None:
         commands.append(asset_command(repo, version, dmg))
         run(commands[-1], env=gh, check=True)
@@ -114,6 +118,8 @@ if __name__ == '__main__':
     parser.add_argument('--releases', type=Path, action='append', default=[],
                         help="A releases directory vpk pack wrote, uploaded into the draft; repeat for each platform's")
     parser.add_argument('--dmg', type=Path, help="release.py's DMG, uploaded to the same draft after the macOS feed")
+    parser.add_argument('--component', type=Path, action='append', default=[],
+                        help="A component's entry JSON, its archive beside it (build_mocap_component.py's output); repeat for each platform's")
     parser.add_argument('--notes', type=Path, help='A Markdown file whose text becomes the release notes when --publish makes the release public')
     parser.add_argument('--title', help='The release title --publish sets')
     parser.add_argument('--publish', action='store_true',
@@ -121,5 +127,6 @@ if __name__ == '__main__':
     parser.add_argument('--repo', default=DEFAULT_REPO, help='The GitHub repository; a test repository for a trial publish')
     parser.add_argument('--vpk', type=Path, help="vpk at app/packaging/velopack.lock.json's version; default: release.py's on macOS")
     args = parser.parse_args()
-    try: publish(args.version, args.releases, args.repo, args.vpk, dmg=args.dmg, notes=args.notes, title=args.title, publish=args.publish)
+    try: publish(args.version, args.releases, args.repo, args.vpk, dmg=args.dmg, notes=args.notes, title=args.title, publish=args.publish,
+                 components=args.component)
     except (ValueError, OSError, subprocess.CalledProcessError) as e: print('publish: ' + str(e), file=sys.stderr); raise SystemExit(2)

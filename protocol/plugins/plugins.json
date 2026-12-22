@@ -235,7 +235,7 @@
       "mocap"
     ],
     "requires": [],
-    "cost": "service",
+    "cost": "local",
     "outbound": [
       "mocap"
     ],

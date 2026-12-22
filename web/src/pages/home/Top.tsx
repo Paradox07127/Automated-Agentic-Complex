@@ -71,7 +71,8 @@ export function Status({ box, conn }: { box: Box; conn: Conn }) {
       [i18next.t('common:nav.operator'), processState(rt.processes.avatar.state), dev ? { page: 'diag', item: 'avatar' } : null],
       [i18next.t('plugins:voice'), [TTS_LAMP[rt.tts.state], voiceShort(rt.tts.state, rt.tts.reason)], { page: 'features', item: 'tts' }],
     );
-    for (const p of SERVICE_PLUGINS) if (plugins[p.id]) rows.push([i18next.t(`plugins:${p.id}`), service(rt.services[p.svc]), { page: 'features', item: `svc_${p.svc}` }]);
+    // The shell does not know whether the app's own service (应用内置) is installed.
+    for (const p of SERVICE_PLUGINS) if (plugins[p.id] && rt.services[p.svc].mode !== 'app') rows.push([i18next.t(`plugins:${p.id}`), service(rt.services[p.svc]), { page: 'features', item: `svc_${p.svc}` }]);
   }
   return (
     <StatusRow

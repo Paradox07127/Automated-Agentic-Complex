@@ -78,7 +78,7 @@ export function recordOf(d: ServiceDraft): ServiceRecord {
 
 /** The field that keeps a record from being saved, and why; null when it can be. */
 export function problem(d: ServiceRecord): ['url' | 'ssh_host' | 'command', string] | null {
-  if (d.mode === 'off') return null;
+  if (d.mode === 'off' || d.mode === 'app') return null;
   let u: URL | null = null;
   try {
     u = new URL(d.url);

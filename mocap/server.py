@@ -21,6 +21,7 @@ import struct
 import sys
 import tempfile
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -427,6 +428,12 @@ def make_handler(worker, token):
     return Handler
 
 
+def exit_with(parent):
+    while os.getppid() == parent:
+        time.sleep(1)
+    os._exit(0)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--token-file', type=Path)
@@ -440,7 +447,10 @@ def main(argv=None):
     p.add_argument('--gemx-repo', type=Path, default=os.environ.get('AAC_GEMX_REPO'))
     p.add_argument('--fah-repo', type=Path, default=os.environ.get('AAC_FAH_REPO'))
     p.add_argument('--face-task', type=Path, default=os.environ.get('AAC_FACE_TASK'))
+    p.add_argument('--parent-pid', type=int, help='exit once this process, which started the service, has')
     args = p.parse_args(argv)
+    if args.parent_pid is not None:
+        threading.Thread(target=exit_with, args=(args.parent_pid,), daemon=True).start()
 
     token = None
     if args.token_file is not None:

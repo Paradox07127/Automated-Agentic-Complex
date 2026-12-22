@@ -8089,7 +8089,7 @@ export interface Resources {
       "motionBackend": "动作 生成 对话 motion generated",
       "motionAmbient": "动作 空闲 自己 新动作 生成 电源",
       "motionToken": "Kimodo 动作 令牌 token",
-      "svc_mocap": "视频 动捕 地址 ssh 隧道 本机 命令 启动脚本 日志",
+      "svc_mocap": "视频 动捕 地址 ssh 隧道 本机 命令 启动脚本 日志 内置 安装 下载 移除",
       "mocapToken": "视频 动捕 令牌 token",
       "proxy": "proxy HTTP_PROXY HTTPS_PROXY 代理服务器 网络",
       "svc_llm": "Ollama vLLM 兼容 API openai 模型服务 地址 ssh 隧道 本机 命令 启动脚本 日志 key 密钥",
@@ -8862,7 +8862,8 @@ export interface Resources {
       "entryMismatch": "条目不符（{{detail}}）",
       "names": {
         "harnessPi": "Pi 运行时",
-        "voiceGsv": "GPT-SoVITS 引擎"
+        "voiceGsv": "GPT-SoVITS 引擎",
+        "serviceMocap": "动捕组件"
       },
       "installFailed": "安装失败：{{reason}}",
       "broken": "已损坏：{{reason}}",
@@ -8889,6 +8890,17 @@ export interface Resources {
       "section": "组件",
       "readFailed": "读取失败",
       "refresh": "刷新",
+      "mocap": {
+        "title": "{{what}}？",
+        "go": "下载并安装",
+        "none": "暂时没有可下载的版本",
+        "size": "从网上下载约 {{download}}，安装后占用约 {{disk}}",
+        "needsMac": "第一次使用要先准备模型，可能要等一分钟左右",
+        "needsWindows": "需要 NVIDIA 显卡和 580 或更新的驱动",
+        "place": "只装在本应用的文件夹里，不改动电脑上的其他软件，随时可以移除",
+        "local": "视频只在这台电脑上处理，不会上传；不用时会自动退出",
+        "licence": "其中的姿态模型仅限非商业用途"
+      },
       "load": {
         "app": "本应用（{{size}} 个进程）",
         "note": "CPU 按整机计算。每组首行是小计，下方列出进程及父进程编号（PPID）。GPU 为估算值，可能有重叠。— 表示无法读取或仍在采样。",
@@ -9390,6 +9402,7 @@ export interface Resources {
       },
       "mode": {
         "off": "关闭",
+        "app": "应用内置",
         "url": "地址",
         "ssh": "SSH",
         "local": "本机命令"
@@ -9436,6 +9449,8 @@ export interface Resources {
       "checking": "检测中",
       "reachable": "可连接",
       "unreachable": "无法连接",
+      "installed": "已安装",
+      "notInstalled": "未安装",
       "draftMark": "未应用 │ 当前：{{mode}}",
       "connectMode": "{{name}} 连接方式",
       "noUrl": "未填写地址",

@@ -67,7 +67,7 @@ export interface LogLine {
 export const SERVICE_IDS = ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'motion', 'mocap', 'llm'] as const;
 export type ServiceId = typeof SERVICE_IDS[number];
 /** `off` not used; `url` connected as it is; `ssh` through a tunnel to `ssh_host`; `local` a command the shell runs here. */
-export const SERVICE_MODES = ['off', 'url', 'ssh', 'local'] as const;
+export const SERVICE_MODES = ['off', 'app', 'url', 'ssh', 'local'] as const;
 export type ServiceMode = typeof SERVICE_MODES[number];
 
 /** One entry of `services`, as config.json keeps it. */

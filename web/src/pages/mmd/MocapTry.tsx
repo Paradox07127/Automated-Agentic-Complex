@@ -9,6 +9,8 @@ import {
   type MocapScreenSource,
   type PickedHandle,
 } from '../../bridge';
+import { get } from '../../bridge/agentd';
+import { MOCAP_SERVICE, type WireComponents } from '../../bridge/components';
 import type { Toast } from '../../shell/feedback';
 import i18next from '../../i18n';
 import { navigate } from '../../shell/nav';
@@ -141,8 +143,10 @@ export function MocapTry(p: MocapTryProps) {
     setUnread(false);
     getBridge()
       .services.read()
+      // 应用内置 is there once it is installed.
+      .then(({ mocap }) => (mocap.mode === 'app' ? get<WireComponents>('/components').then((b) => !b.store.installed.some((c) => c.id === MOCAP_SERVICE)) : mocap.mode === 'off'))
       .then(
-        (records) => live.current && setOff(records.mocap.mode === 'off'),
+        (none) => live.current && setOff(none),
         () => live.current && setUnread(true),
       );
   };

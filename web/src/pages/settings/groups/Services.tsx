@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { type PluginId, PLUGINS } from '../../../../../protocol/plugins/plugins.generated.mts';
 import i18next from '../../../i18n';
 import { knowsGsvMemory, memoryGibText } from '../../../bridge/platformText';
+import { MOCAP_SERVICE } from '../../../bridge/components';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins } from '../../../shell/plugins';
@@ -14,7 +15,7 @@ import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft
 import { GROUP_LABEL, groupOf, labelOf, usePluginsOn } from '../registry';
 import { SetRow } from '../SetRow';
 import { BreezeRows, breezeEstimate, useBreezeModels, useVoiceBase } from './BreezeModels';
-import { ComponentLine, VOICE_ENGINE, type Components } from './Components';
+import { ComponentLine, MocapServiceLine, VOICE_ENGINE, type Components } from './Components';
 import { LlmSecretRows, MocapTokenRow, MotionTokenRow } from './ServiceSecrets';
 import { TtsSecretRows } from './SpeakService';
 import type { ServiceId, ServiceMode, ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -34,7 +35,7 @@ interface ServicesGroupProps {
   /** Opens the service log in 诊断; absent outside developer mode, where 诊断 does not open. */
   onLogs?: (id: ServiceId) => void;
   disabled: boolean;
-  /** 组件's read, for the built-in voice engine's row. */
+  /** 组件's read, for the rows of the built-in voice engine and mocap service. */
   components?: Components;
 }
 
@@ -44,6 +45,8 @@ const SERVICES = ['tts', 'motion', 'mocap', 'llm'] as const;
 export type ServiceCard = (typeof SERVICES)[number];
 
 const MODES: ServiceMode[] = ['off', 'url', 'ssh', 'local'];
+/** The app can install and run the mocap service itself. */
+const MOCAP_MODES: ServiceMode[] = ['off', 'app', 'url', 'ssh', 'local'];
 /** A voice interface's service has no 关闭: picking another interface stops using it. */
 const SERVICE_MODES = MODES.filter((m) => m !== 'off');
 const modeLabel = (mode: ServiceMode) => i18next.t(`settingsGroups:services.mode.${mode}`);
@@ -111,7 +114,7 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
             {fold}
           </div>
         ) : (
-          <Service key={id} id={id} use={t(`services.use.${id}`)} record={records[id]} runtime={runtimes[id]} disabled={disabled} {...on} />
+          <Service key={id} id={id} use={t(`services.use.${id}`)} record={records[id]} runtime={runtimes[id]} disabled={disabled} components={components} {...on} />
         );
       })}
     </>
@@ -119,7 +122,7 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
 }
 
 type RunProps = Pick<ServicesGroupProps, 'onStart' | 'onStop' | 'onRestart' | 'onLogs' | 'disabled'>;
-type ServiceProps = RunProps & { id: ServiceId; use: string; record: ServiceRecord; runtime: RuntimeService | null };
+type ServiceProps = RunProps & { id: ServiceId; use: string; record: ServiceRecord; runtime: RuntimeService | null; components?: Components };
 
 /** One service's draft in the page model, and its fields. */
 function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean) {
@@ -249,7 +252,7 @@ function Card({ row, name, use, mark, ctl, note, children }: { row: string; name
 
 /** A card: name, who uses it, the lamp, start/stop and 接法 on its head; the fields of the 接法 picked, then its secret. In a narrow
  *  column (SRowCompactScope) the head is a row with its 接法, the lamp and run controls on a line under it. */
-function Service({ id, use, record, runtime, ...run }: ServiceProps) {
+function Service({ id, use, record, runtime, components, ...run }: ServiceProps) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const compact = useCompact();
   const { row, name, dirty, draft, put, fields } = useServiceDraft(id, record, run.disabled);
@@ -260,17 +263,20 @@ function Service({ id, use, record, runtime, ...run }: ServiceProps) {
   // 关闭 already shows on the 接法 segments, so an off service has no lamp.
   let lamp: ReactNode = null;
   if (record.mode !== 'off' && pluginOff) lamp = <StatusTag state="stopped" label={t('services.pluginOff')} />;
-  else if (record.mode !== 'off' && !managed) {
+  else if (record.mode === 'app') {
+    const there = components?.body?.store.installed.some((c) => c.id === MOCAP_SERVICE);
+    if (there !== undefined) lamp = <StatusTag state={there ? 'ok' : 'idle'} label={there ? t('services.installed') : t('services.notInstalled')} />;
+  } else if (record.mode !== 'off' && !managed) {
     const reachable = rt?.reachable ?? null;
     lamp = reachable === null ? <StatusTag state="waiting" label={t('services.checking')} />
       : <StatusTag state={reachable ? 'ok' : 'broken'} label={reachable ? t('services.reachable') : t('services.unreachable')} />;
   }
-  const connect = <GameSeg label={t('services.connectMode', { name })} value={draft.mode} options={modeOptions(MODES)} disabled={run.disabled} onChange={(v) => put({ mode: v as ServiceMode })} />;
+  const connect = <GameSeg label={t('services.connectMode', { name })} value={draft.mode} options={modeOptions(id === 'mocap' ? MOCAP_MODES : MODES)} disabled={run.disabled} onChange={(v) => put({ mode: v as ServiceMode })} />;
   const body = draft.mode !== 'off' && (
     <>
-      {fields}
+      {draft.mode === 'app' ? components && <MocapServiceLine c={components} /> : fields}
       {id === 'motion' && <MotionTokenRow pending={dirty} configured={record.mode !== 'off'} />}
-      {id === 'mocap' && <MocapTokenRow pending={dirty} />}
+      {id === 'mocap' && <MocapTokenRow pending={dirty} app={draft.mode === 'app'} />}
       {id === 'llm' && <LlmSecretRows pending={dirty} />}
     </>
   );

@@ -15,6 +15,9 @@ export interface ComponentsOps {
   list(): Promise<ComponentInUse[]>;
 }
 
+/** The mocap service's component: shown on its card under 应用内置, not in 组件. agentd runs it straight from the store. */
+export const MOCAP_SERVICE = 'service.mocap';
+
 /** `broken`: null, or why the store directory does not hold it (`missing`, `manifest`, `manifest:<field>`); the other fields are null then. */
 export interface WireInstalledComponent {
   id: string;
@@ -33,7 +36,7 @@ export interface WireComponentIndex {
   url_set: boolean;
 }
 
-/** An index entry; `bytes` is its archive's size. */
+/** An index entry; `bytes` is its archive's size, `installed_bytes` its files' once unpacked. */
 export interface WireComponentEntry {
   id: string;
   version: string;
@@ -42,6 +45,7 @@ export interface WireComponentEntry {
   title: string;
   description: string;
   bytes: number;
+  installed_bytes: number;
   url: string;
   sha256: string;
   requires: Record<string, string>;

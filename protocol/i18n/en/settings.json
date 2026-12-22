@@ -737,7 +737,7 @@
     "motionBackend": "motion generate chat motion generated",
     "motionAmbient": "motion idle new motion generate power plugged",
     "motionToken": "Kimodo motion token",
-    "svc_mocap": "video motion capture URL ssh tunnel local command start script log",
+    "svc_mocap": "video motion capture URL ssh tunnel local command start script log built in install download remove",
     "mocapToken": "video motion capture token",
     "proxy": "proxy HTTP_PROXY HTTPS_PROXY proxy server network",
     "svc_llm": "Ollama vLLM compatible API openai model service URL ssh tunnel local command start script log key",

@@ -20,7 +20,7 @@
 | [智能体会话](manual/sense/coding-sessions.md) | 你在终端里用 Claude Code 或 Codex 时，出错了、在等你，她会告诉你；Claude Code 的请求可以在桌面上批准 | 电脑上在用 Claude Code 或 Codex；不花模型的钱 | 关 |
 | [外部智能体接入](manual/tasks/external-agents.md) | 让你电脑上的其他智能体找她说话、请她提醒你，也能查到她的记忆和你用过的应用 | 先打开 AI 对话或外部内核接入；模型账号 | 关 |
 | [动作生成](manual/character/motion-generation.md) | 写一句话，为她生成新动作 | 你自己搭的动作生成服务，一般要有独立显卡的电脑 | 关 |
-| [视频动捕](manual/character/motion-capture.md) | 你播放视频，桌面上的她跟着里面的人动；也可以从一段视频里提取动作来看 | 你自己装的动捕服务，在本机或有显卡的电脑上；实时跟跳要屏幕录制权限 | 关 |
+| [视频动捕](manual/character/motion-capture.md) | 你播放视频，桌面上的她跟着里面的人动；也可以从一段视频里提取动作来看 | 动捕组件，在设置里点一下安装（Windows 要 NVIDIA 显卡），或你自己部署的动捕服务；实时跟跳要屏幕录制权限 | 关 |
 
 改了开关以后，后台服务大约 2 秒后自己重启，新的设置就生效了。
 

@@ -89,8 +89,8 @@ export function FeatureBoard() {
   }, [entries, saved]);
   useDanceOffStops(on('dance'));
   const services = useServices();
-  // Only the voice card shows a component; a restart for one is 关于's.
-  const components = useComponents({ enabled: on('voice') });
+  // Only the voice and mocap cards show a component; a restart for one is 关于's.
+  const components = useComponents({ enabled: on('voice') || on('motion_capture') });
   // A developer plug-in shows only in 开发者模式.
   const items = useMemo(() => entries.map((e) => ({ id: e.id, requires: e.requires, section: e.section })), [entries]);
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);

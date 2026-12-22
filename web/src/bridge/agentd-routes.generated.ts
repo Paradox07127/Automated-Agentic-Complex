@@ -616,6 +616,7 @@ export interface ComponentsResponse {
     title: string;
     description: string;
     bytes: number;
+    installed_bytes: number;
     url: string;
     sha256: string;
     requires: Record<string, string>;

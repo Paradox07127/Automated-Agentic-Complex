@@ -1,4 +1,5 @@
 import io
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -54,6 +55,23 @@ class PublishGithubTests(unittest.TestCase):
                 publish_github.publish(VERSION, [beta], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run,
                                        publish=True)
             self.assertEqual(run.call_args_list[-1].args[0][-2:], ['--draft=false', '--prerelease=true'])
+
+    def test_a_component_is_uploaded_before_the_catalog_that_lists_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mac = self.releases(tmp, 'osx-arm64-stable'); entry = Path(tmp) / 'service.mocap-macos-arm64.json'
+            entry.write_text(json.dumps({'id': 'service.mocap', 'version': '1.0', 'platform': 'macos-arm64', 'kind': 'engine', 'title': 't', 'description': 'd',
+                                         'publisher': 'p', 'bytes': 1, 'installed_bytes': 2, 'sha256': '0' * 64, 'requires': {}}), encoding='utf-8')
+            uploads, listed = [], []
+
+            def run(command, **kwargs):
+                if command[:3] == ['gh', 'release', 'upload']:
+                    uploads.append(Path(command[4]).name)
+                    if uploads[-1] == 'components-index.json': listed.extend(json.loads(Path(command[4]).read_bytes())['components'])
+            with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
+                publish_github.publish(VERSION, [mac], repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run, components=[entry])
+            archive = 'service.mocap-1.0-macos-arm64.tar.gz'
+            self.assertEqual(uploads[-2:], [archive, 'components-index.json'])
+            self.assertEqual([c['url'] for c in listed], [f'https://github.com/example/test-releases/releases/download/v{VERSION}/{archive}'])
 
     def test_downloading_the_previous_package_runs_without_the_token_and_a_failure_only_prints_why(self):
         run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))

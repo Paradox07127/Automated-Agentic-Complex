@@ -140,6 +140,11 @@ export function keyStoredText(platform: ShellPlatform = shellPlatform()): string
   return i18next.t(platform === 'windows' ? 'onboarding:chat.keyStoredWin' : 'onboarding:chat.keyStoredMac');
 }
 
+/** What the mocap service's install asks of this machine. */
+export function mocapNeedsText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'settingsGroups:components.mocap.needsWindows' : 'settingsGroups:components.mocap.needsMac');
+}
+
 /** A settings row's Windows wording, on the Windows shell only; undefined elsewhere. */
 export function windowsOnly<T>(text: T | undefined, platform: ShellPlatform = shellPlatform()): T | undefined {
   return platform === 'windows' ? text : undefined;

@@ -6,7 +6,7 @@ import type { ComponentInUse, WireComponents } from '../../src/bridge/components
 import { componentsBody } from '../../src/mock/components';
 import type { MockRoute } from '../../src/mock/types';
 import { demoNative } from '../../src/mock/settings';
-import { ComponentLine, ComponentsSection, useComponents, VOICE_ENGINE } from '../../src/pages/settings/groups/Components';
+import { ComponentLine, ComponentsSection, MocapServiceLine, useComponents, VOICE_ENGINE } from '../../src/pages/settings/groups/Components';
 import type { Native } from '../../src/pages/settings/native';
 import { SettingsHost } from './settingsHarness';
 
@@ -20,6 +20,7 @@ function Page() {
     <>
       <ComponentsSection c={c} />
       {engine && <ComponentLine c={c} row={engine} />}
+      <MocapServiceLine c={c} />
     </>
   );
 }
@@ -68,6 +69,23 @@ describe('settings › 服务 › 组件', () => {
     } finally {
       await act(() => i18n.changeLanguage('zh-Hans'));
     }
+  });
+
+  it('安装动捕组件 downloads only after its size, place and licence were shown and agreed to', async () => {
+    const { request } = await draw();
+    const installs = () => request.mock.calls.filter(([, path]) => path === '/components/install').map(([, , body]) => body);
+    const ask = async () => {
+      await act(async () => void fireEvent.click(within(row('动捕组件')).getByRole('button', { name: '安装动捕组件' })));
+      return screen.getByRole('dialog', { name: '安装动捕组件？' });
+    };
+    const first = await ask();
+    expect(first.textContent).toContain('227 MB');
+    expect(first.textContent).toContain('504 MB');
+    expect(first.textContent).toContain('非商业');
+    await act(async () => void fireEvent.click(within(first).getByRole('button', { name: '取消' })));
+    expect(installs()).toEqual([]);
+    await act(async () => void fireEvent.click(within(await ask()).getByRole('button', { name: '下载并安装' })));
+    expect(installs()).toEqual([{ id: 'service.mocap', version: '1.0' }]);
   });
 
   it('安装 posts the entry\'s id and version', async () => {

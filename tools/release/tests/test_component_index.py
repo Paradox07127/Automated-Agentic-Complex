@@ -22,7 +22,7 @@ BASE_URL = "https://example.invalid/components/"
 def entry(id="engine.fixture", version="1.2.0", kind="engine"):
     """An index entry without url."""
     return {"id": id, "version": version, "platform": "macos-arm64", "kind": kind, "title": "t", "description": "d",
-            "publisher": "p", "bytes": 2048, "sha256": "0" * 64, "requires": {"runtime.python": "3.12"}}
+            "publisher": "p", "bytes": 2048, "installed_bytes": 4096, "sha256": "0" * 64, "requires": {"runtime.python": "3.12"}}
 
 
 def run(*args):

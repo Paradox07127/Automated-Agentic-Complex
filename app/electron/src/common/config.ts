@@ -24,7 +24,7 @@ export const SERVICE_DEFAULTS: Readonly<Record<ServiceId, ServiceRecord>> = {
   tts_openai: service('http://127.0.0.1:8880'),
   tts_breeze: service('http://127.0.0.1:8090'),
   motion: service('http://127.0.0.1:48830'),
-  mocap: service('http://127.0.0.1:48840'),
+  mocap: { ...service('http://127.0.0.1:48840'), mode: 'app' },
   llm: service('http://127.0.0.1:11434/v1'),
 };
 
@@ -99,11 +99,11 @@ export function storedServiceRecord(id: ServiceId, v: unknown, warnings: string[
   };
   const isString = (x: unknown): x is string => typeof x === 'string';
   const r: ServiceRecord = {
-    mode: field('mode', (x): x is ServiceMode => SERVICE_MODES.includes(x as ServiceMode)),
+    mode: field('mode', (x): x is ServiceMode => SERVICE_MODES.includes(x as ServiceMode) && (x !== 'app' || id === 'mocap')),
     url: field('url', isString), ssh_host: field('ssh_host', isString), start_script: field('start_script', isString),
     command: field('command', (x): x is string[] => Array.isArray(x) && x.every(isString)), cwd: field('cwd', isString),
   };
-  if (r.mode === 'off') return r;
+  if (r.mode === 'off' || r.mode === 'app') return r;
   const url = URL.parse(r.url);
   // As agentd's parse_args: it exits at each start on an address it refuses. URL.parse drops the blanks r.url would keep.
   if (url === null || !['http:', 'https:'].includes(url.protocol) || url.username !== '' || url.password !== '' || url.search !== ''

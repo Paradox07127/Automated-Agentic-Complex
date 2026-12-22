@@ -11,11 +11,12 @@ export const COMPONENTS_IN_USE: readonly ComponentInUse[] = [
 
 const entry = (e: Pick<WireComponentEntry, 'id' | 'version' | 'kind' | 'title' | 'bytes'> & Partial<WireComponentEntry>): WireComponentEntry => ({
   platform: 'macos-arm64', description: '', url: `https://example.invalid/${e.id}-${e.version}.tar.gz`, sha256: '0'.repeat(64),
-  requires: {}, publisher: 'Agentic Complex', revoked: null, installable: true, installed_version: null, ...e,
+  requires: {}, installed_bytes: e.bytes * 2, publisher: 'Agentic Complex', revoked: null, installable: true, installed_version: null, ...e,
 });
 
 const AVAILABLE: readonly WireComponentEntry[] = [
   entry({ id: 'voice.gsv', version: '1.1.0', kind: 'engine', title: 'GPT-SoVITS 引擎', bytes: 398_458_880 }),
+  entry({ id: 'service.mocap', version: '1.0', kind: 'engine', title: 'Motion capture service', bytes: 237_771_514, installed_bytes: 529_000_000 }),
   entry({ id: 'engine.mocap', version: '2.0.0', kind: 'engine', title: '视频动捕引擎', bytes: 1_288_490_188 }),
   entry({ id: 'runtime.cuda', version: '12.4', kind: 'runtime', title: 'CUDA 运行时', bytes: 2_147_483_648, revoked: '签名密钥已轮换', installable: false }),
 ];

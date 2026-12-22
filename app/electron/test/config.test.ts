@@ -166,6 +166,12 @@ test('Breeze uses the API only when selected and refuses to start without a loca
   assert.ok(invalid.warnings.some((warning) => warning.includes('tts_breeze')));
 });
 
+test('only the mocap service runs from the app itself, as its default', () => {
+  const c = parse({ ...ASTER, services: { motion: { mode: 'app' } } });
+  assert.deepEqual([c.services.mocap.mode, c.services.motion.mode], ['app', 'off']);
+  assert.ok(c.warnings.some((warning) => warning.includes('motion')));
+});
+
 test('a model service over http is allowed for loopback, RFC1918, Tailscale and .local hosts, and refused for public hosts', () => {
   for (const url of ['http://127.0.0.1:11434/v1', 'http://10.0.0.5:8000/v1', 'http://172.16.4.2:8000/v1',
     'http://192.168.1.50:8000/v1', 'http://100.64.0.1:8000/v1', 'http://mac-studio.local:11434/v1']) {

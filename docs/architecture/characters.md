@@ -56,7 +56,7 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 
 ## 视频动捕服务（可选扩展）
 
-`mocap/` 是外置视频动作捕捉服务，不随 `Agentic Complex.app` 打包；默认插件 `motion_capture` 为关闭、默认配置 `services.mocap` 为 `off`，按需在设置中像 `tts` 与 `motion` 一样启用并配置直连地址、SSH 或本机命令。角色页「动作 → 动捕」支持实时屏幕/窗口共享跟跳与本地视频。
+`mocap/` 是视频动作捕捉服务，插件 `motion_capture` 默认关闭。`services.mocap` 默认是 `app`：外壳给 agentd 传 `--mocap-app`，agentd（`agent/agentd/mocap/installed.py`）用组件 `service.mocap` 里的 Python 和模型，运行 app 自带的 `mocap/server.py`（在 agentd 组件的 `payload/services/mocap`）。它在第一次用到时启动，最后一次用完 5 分钟后停下，监听一个空闲的本机端口。组件没装时原因是 `no_service`。也可以像 `tts` 与 `motion` 一样改成直连地址、SSH 或本机命令，连自己部署的服务。角色页「动作 → 动捕」支持实时屏幕/窗口共享跟跳与本地视频。
 
 | 文件 | 内容 |
 |---|---|
@@ -76,7 +76,7 @@ Apple Silicon Mac 上用 Python 3.12 运行一次 `motion/setup_mac.py <部署�
 python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840
 ```
 
-Apple 芯片的 Mac 用 Python 3.12 运行一次 `mocap/setup_mac.py <部署目录>`，Windows（NVIDIA 显卡，驱动 580 或更新）运行 `mocap/setup_windows.py <部署目录>`。两者做同样的事：建 `<部署目录>/venv`，按 hash 装 `mocap/requirements-mac.lock` 或 `requirements-windows.lock`；下载固定提交的 InstantHMR 代码到 `<部署目录>/InstantHMR`，下载 `instant` 的四个模型到 `<部署目录>/weights`（发布方给了 sha256 的就校验）；最后加载一次模型，没跑在 Core ML 或 CUDA 上就报错。Mac 上 Core ML 在这一步编译模型，要一分钟以上，不留到第一次跟跳。再次运行保留已有的文件，最后打印本机命令，填进设置的「命令」一栏。GEM-X 和 FAH 的代码与模型不下载，命令里已指向 `<部署目录>` 下的 `GEM-X` 和 `FAH`。
+Apple 芯片的 Mac 用 Python 3.12 运行一次 `mocap/setup_mac.py <部署目录>`，Windows（NVIDIA 显卡，驱动 580 或更新）运行 `mocap/setup_windows.py <部署目录>`。两者做同样的事：先列出要下载什么、占多少空间并问是否继续（`--yes` 不问）；建 `<部署目录>/venv`，按 hash 装 `mocap/requirements-mac.lock` 或 `requirements-windows.lock`；下载固定提交的 InstantHMR 代码到 `<部署目录>/InstantHMR`，下载 `instant` 的四个模型到 `<部署目录>/weights`（发布方给了 sha256 的就校验）；最后加载一次模型，没跑在 Core ML 或 CUDA 上就报错。Mac 上 Core ML 在这一步编译模型，要一分钟以上，不留到第一次跟跳。再次运行保留已有的文件，最后打印本机命令，填进设置的「命令」一栏。GEM-X 和 FAH 的代码与模型不下载，命令里已指向 `<部署目录>` 下的 `GEM-X` 和 `FAH`。
 
 Windows 的锁与 Mac 是同一组直接依赖，不含 Core ML；torch 来自 PyTorch 官方的 CUDA 13.2 索引，`onnxruntime` 换成同为 CUDA 13 的 `onnxruntime-gpu`。`mocap/run_windows.bat <python> <权重目录> <端口> [server.py 选项]` 以 `--device cuda` 运行 `server.py`；Mac 的命令直接运行 `server.py`。要校验令牌时在命令末尾加 `--token-file <令牌文件>`，设置里填同一个令牌。锁的生成命令写在两个 `requirements-*.in` 开头。
 

@@ -287,7 +287,8 @@ test('services.save writes the record whole, keeps the other keys and services, 
     assert.ok(read.ok);
     const all = read.value as Record<string, Record<string, unknown>>;
     assert.deepEqual([all.motion!.url, all.llm!.command], ['http://gpu:48830', ['ollama', 'serve']]);
-    for (const id of ['tts', 'tts_api', 'tts_openai', 'tts_breeze', 'mocap']) assert.equal(all[id]?.mode, 'off', id);
+    for (const id of ['tts', 'tts_api', 'tts_openai', 'tts_breeze']) assert.equal(all[id]?.mode, 'off', id);
+    assert.equal(all.mocap?.mode, 'app');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,4 +1,4 @@
-// The fake bridge's `services.*`: config.json's `services` at the shell's defaults, every one off. It takes any record (the
+// The fake bridge's `services.*`: config.json's `services` at the shell's defaults, mocap on 应用内置, every other one off. It takes any record (the
 // shell checks it), runs nothing, and reads a supervised service as running.
 import type { RuntimeSnapshot } from '../protocol';
 import type { ServicesOps } from '../services';
@@ -10,7 +10,7 @@ const DEFAULTS: Record<ServiceId, ServiceRecord> = {
   tts_openai: { mode: 'off', url: 'http://127.0.0.1:8880', ssh_host: '', start_script: '', command: [], cwd: '' },
   tts_breeze: { mode: 'off', url: 'http://127.0.0.1:8090', ssh_host: '', start_script: '', command: [], cwd: '' },
   motion: { mode: 'off', url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' },
-  mocap: { mode: 'off', url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' },
+  mocap: { mode: 'app', url: 'http://127.0.0.1:48840', ssh_host: '', start_script: '', command: [], cwd: '' },
   llm: { mode: 'off', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' },
 };
 

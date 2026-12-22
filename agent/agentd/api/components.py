@@ -1,6 +1,7 @@
 """GET /components and POST /components/refresh, /components/install and /components/remove: the component catalog,
 the store's installed components and its install jobs. A change takes effect for the shell at agentd's next launch;
-agentd starts no component itself."""
+agentd starts no component itself but service.mocap, which it uses from the install on (mocap.installed)."""
+from mocap.installed import COMPONENT
 
 
 def body(server):
@@ -34,6 +35,8 @@ def route(h, method, path):
         else:
             h.json(202, body(server))
         return True
+    if payload["id"] == COMPONENT and server.mocap is not None and server.mocap.installed is not None:
+        server.mocap.installed.stop()  # it holds the files open
     if not server.component_store.remove(payload["id"]):
         h.json(404, {"error": "not_installed"})
     else:

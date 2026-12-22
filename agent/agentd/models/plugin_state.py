@@ -50,7 +50,7 @@ def _motion(server):
 def _mocap(server):
     if server.mocap is None:
         return capabilities.item("off")
-    if server.mocap.service_url is None:
+    if not server.mocap.available():
         return capabilities.item("unavailable", "no_service")
     return capabilities.item("unknown")  # MocapService.health() would start and reach the service
 
