@@ -480,6 +480,8 @@ class ObservationService:
         if not self.allowed(('typed_text',)): return
         for event in events:
             if not event.get('value'): continue
+            # The attention store fills input_near in after the event, between two replays of it.
+            event={k:v for k,v in event.items() if k!='input_near'}
             character,epoch=self.character,self.server.consent.snapshot()[1]
             fingerprint=digest([character,epoch,event]) if event.get('id') is not None else None
             with self.input_replay_lock:

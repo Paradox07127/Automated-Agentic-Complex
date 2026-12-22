@@ -131,6 +131,14 @@ class ObservationQueueTests(unittest.TestCase):
         self.assertEqual(self.o.get(ident)['text'],'new head new tail')
         self.assertEqual(pages(),2)  # the joined snapshot's pages go; the two unfinished ones stay
 
+    def test_a_replayed_input_stays_one_frame_after_input_near_is_filled_in(self):
+        self.ready();event={'id':41,'ts':time.time(),'kind':'value','app':'Editor','role':'AXTextArea','value':'typed once'}
+        self.o.ingest_inputs([{**event,'input_near':None}])
+        self.o.ingest_inputs([{**event,'input_near':1}])
+        self.o.input_replays.clear()  # a restarted agentd has only the stored identity
+        self.o.ingest_inputs([{**event,'input_near':0}])
+        self.assertEqual(self.db.execute("SELECT count(*) FROM observation_frames WHERE origin='input_event'").fetchone()[0],1)
+
 
 if __name__=='__main__':
     unittest.main()
