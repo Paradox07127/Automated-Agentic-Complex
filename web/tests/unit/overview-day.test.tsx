@@ -6,7 +6,6 @@ import { getBridge } from '../../src/bridge';
 import { dayKey, type PendingItem } from '../../src/domain';
 import type { WireBriefError } from '../../src/domain/wire';
 import i18n from '../../src/i18n';
-import { dateLabel } from '../../src/pages/observe/useBriefs';
 import type { BriefDay } from '../../src/pages/overview/briefDay';
 import { DayView, type DayViewProps } from '../../src/pages/overview/DayView';
 import { ErrorSheet } from '../../src/pages/overview/ErrorSheet';
@@ -159,8 +158,8 @@ describe('观察日报 of a past day', () => {
     );
     draw({ ...day, date: D });
     const health = await screen.findByRole('status', { name: i18n.t('observe:health.label') });
-    expect(health.textContent).toContain(dateLabel('daily', D));
-    expect(health.textContent).not.toContain(dateLabel('daily', latest));
+    expect(health.textContent).toContain('10月24日');
+    expect(health.textContent).not.toContain('10月28日');
   });
 });
 

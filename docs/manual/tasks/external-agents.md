@@ -10,7 +10,7 @@ related: other-kernels, screen-awareness, memory, reminders
 
 让你电脑上的其他智能体，比如 Claude Code 和 Codex，能找她说话、请她提醒你。默认关着。
 
-比如 Claude Code 跑完一个很长的任务，可以让她过来告诉你一声。这和[外部内核接入](other-kernels.md)相反：那边是用 Claude Code 来当她的大脑，这边是别的程序来找她。
+比如 Claude Code 跑完一个很长的任务，可以让她过来告诉你一声。这和[外部 AI 引擎接入](other-kernels.md)相反：那边是用 Claude Code 来当她的大脑，这边是别的程序来找她。
 
 ## 它们能做什么
 
@@ -43,7 +43,7 @@ related: other-kernels, screen-awareness, memory, reminders
 
 ## 打开它
 
-1. 先打开[AI 对话](app:features/plugins.light_ai)或[外部内核接入](app:features/plugins.harness_bridge)。
+1. 先打开[AI 对话](app:features/plugins.light_ai)或[外部 AI 引擎接入](app:features/plugins.harness_bridge)。
 2. 打开[功能 › 外部智能体接入](app:features/plugins.external_access)，等几秒。
 3. 把你的智能体接上。这一步要在终端里运行一条命令，命令在文档站本页的后半部分。
 4. 重新打开那个智能体，跟它说：「让我的桌面角色跟我说一声你好」。

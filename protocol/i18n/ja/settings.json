@@ -1029,7 +1029,7 @@
       "offline": "バックグラウンドサービス未接続",
       "reading": "機能の状態を読み込み中",
       "prerequisite": "先にオンにする：{{names}}",
-      "account": "AI エンジンの準備ができていません",
+      "account": "AIエンジンの準備ができていません",
       "service": "{{names}}が未接続"
     },
     "or": "{{a}} または {{b}}",
@@ -1070,7 +1070,7 @@
       "voice_audio": "あなたの話す声"
     },
     "action": {
-      "account": "AI エンジンへ",
+      "account": "AIエンジンへ",
       "service": "サービスを接続"
     },
     "rows": {
@@ -1133,7 +1133,7 @@
     "settingsOff": "オンにすると設定できます",
     "noSettings": "この機能に固有の設定はありません",
     "kernelRows": "エンジン・アカウント・モデル",
-    "kernelGo": "AI エンジンで設定",
+    "kernelGo": "AIエンジンで設定",
     "where": "表示される場所",
     "whereOff": "オンにすると表示される場所",
     "place": {
@@ -1241,7 +1241,7 @@
     "observeHeld": "観察は{{time}}まで停止したままです：サイレントがオンです。今すぐ観察するには、キャラクターを右クリックして「サイレント終了」を選んでください",
     "cliPath": "コマンドラインプログラムのパス",
     "turnOnWith": "{{names}}と一緒にオンにする",
-    "pickKernel": "AI エンジンでエンジンを選ぶ",
+    "pickKernel": "AIエンジンでエンジンを選ぶ",
     "nodeLabel": "{{name}}、{{state}}",
     "jump": {
       "keys": "{{name}}のショートカット",

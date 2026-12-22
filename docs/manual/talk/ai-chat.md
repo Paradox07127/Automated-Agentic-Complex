@@ -24,7 +24,7 @@ related: voice, reply-language, other-kernels, model-offline
 | 有 ChatGPT 账号 | ChatGPT 订阅 | 用账号自己的额度 |
 | 有 API Key | Anthropic、OpenAI、DeepSeek、Grok 等 | 按用量付给服务商 |
 | 想离线用，或不想花钱 | 兼容 API，接 Ollama 或 LM Studio | 不花模型的钱；电脑至少要 16 GB 内存或 8 GB 显存 |
-| 电脑上已登录 Claude Code 或 Codex | 更换内核 | 用它们原来的账号 |
+| 电脑上已登录 Claude Code 或 Codex | 更换 AI 引擎 | 用它们原来的账号 |
 
 ## 接上模型
 
@@ -72,10 +72,10 @@ related: voice, reply-language, other-kernels, model-offline
 ### 用 Claude Code 或 Codex
 
 1. 先在终端里登录好：Claude Code 用 `claude auth login`，Codex 用 `codex login`。
-2. 在「谁来回答」里点开「更换内核」，选中它，点「应用」。
+2. 在「谁来回答」里点开「更换 AI 引擎」，选中它，点「应用」。
 3. 第一次切换时，后台服务会自己重启，等几秒。
 
-它们没有「测试连接」，直接和她说一句话就知道通不通。更多见[外部内核接入](../tasks/other-kernels.md)。
+它们没有「测试连接」，直接和她说一句话就知道通不通。更多见[外部 AI 引擎接入](../tasks/other-kernels.md)。
 
 ### 怎样算接好了
 
@@ -128,12 +128,12 @@ related: voice, reply-language, other-kernels, model-offline
 | [她回复用的语言](app:settings/general/replyLang) | 见[回复语言](reply-language.md) | 跟随对话 |
 | [免打扰时段](app:features/quiet_hours) | 时段内不主动开口 | 关 |
 
-用应用自带的 Pi 内核时，联网搜索还要在「允许她联网」下面配一个搜索服务（Brave、Tavily、Exa 或 SearXNG）；Claude Code 和 Codex 自带搜索。
+用应用自带的 Pi 引擎时，联网搜索还要在「允许她联网」下面配一个搜索服务（Brave、Tavily、Exa 或 SearXNG）；Claude Code 和 Codex 自带搜索。
 
 ## 数据和花费
 
 - 你说的话、她的人设、相关的记忆会发给你选的模型。发出之前，像密钥那样的文字会被遮住。
-- 对话和记忆只存在你的电脑上。换模型或换内核，它们都还在。
+- 对话和记忆只存在你的电脑上。换模型或换 AI 引擎，它们都还在。
 - 步骤条最后一格写着今天的花费。没有公开价格的模型（本机模型、Codex 等）按估价计入，**不是真实账单**。
 - 关掉「AI 对话」后，她不再回复，也不记录新的对话。改这个开关后，后台服务会自己重启，等几秒生效。
 
@@ -143,7 +143,7 @@ related: voice, reply-language, other-kernels, model-offline
 
 **尚未选择模型**：除了 Anthropic 和 DeepSeek，都要自己选模型，选完点「应用」。
 
-**「本地无需密钥」仅支持兼容 API**：较早的版本里用过「填入 Ollama」以后又换成别的服务商，会这样。先选回「兼容 API」，再选你要的服务商，点「应用」；换服务商时会自动改回「API Key」。
+**「本地无需密钥」仅支持兼容 API**：认证方式还是「本地无需密钥」，服务商却不是「兼容 API」时，会这样。先选回「兼容 API」，再选你要的服务商，点「应用」；换服务商时会自动改回「API Key」。
 
 **连不上需要的网络服务**：检查网络；用本机模型时，看 Ollama 或 LM Studio 开着没有。改过系统代理后，要重启后台服务。
 
@@ -151,7 +151,7 @@ related: voice, reply-language, other-kernels, model-offline
 
 **角色对话上下文尚未就绪**：还没有角色。导入一个，让她出现在桌面上。
 
-**外部内核写「未登录」**：在终端登录后，点「重新检测」。
+**外部 AI 引擎写「未登录」**：在终端登录后，点「重新检测」。
 
 其他情况见[模型连不上](../trouble/model-offline.md)。
 

@@ -107,8 +107,8 @@ export const BUILTIN_ENTRIES: readonly CodexEntry[] = Object.entries(manualFiles
 export const BUILTIN_GUIDES: readonly CodexGuide[] = [
   {
     id: 'local-models',
-    title: '本地模型与外部内核快速接入',
-    titleEn: 'Local Models & External Kernels',
+    title: '本地模型与外部 AI 引擎快速接入',
+    titleEn: 'Local Models & External AI Engines',
     subtitle: 'Ollama / LM Studio 一键预设，或直接复用 Claude Code / Codex',
     subtitleEn: 'Ollama / LM Studio one-click presets, or reuse Claude Code / Codex',
     bodyZh: localGuideZh.trim(),

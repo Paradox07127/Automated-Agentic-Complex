@@ -1,6 +1,6 @@
-# Local Models & External Kernel Quick Setup
+# Local Models & External AI Engine Quick Setup
 
-Prefer local inference without cloud API billing, or want to reuse your existing coding CLI? The built-in **Pi** kernel works out of the box with **Ollama**, **LM Studio**, and any OpenAI-compatible endpoint—and you can also bridge local **Claude Code**, **Codex**, or **ACP** agents.
+Prefer local inference without cloud API billing, or want to reuse your existing coding CLI? The built-in **Pi** engine works out of the box with **Ollama**, **LM Studio**, and any OpenAI-compatible endpoint—and you can also bridge local **Claude Code**, **Codex**, or **ACP** agents.
 
 ## Hardware Baseline
 
@@ -34,6 +34,6 @@ ollama serve
 
 If **Claude Code**, **Codex**, or an ACP agent is already installed and signed in on your machine:
 
-1. Open **Settings › AI Engine** and click **Switch Kernel** in Step ①.
-2. Select the external kernel and apply (turning on the External Kernel Bridge plug-in the first time requires a backend restart; switching kernels afterward applies live).
+1. Open **Settings › AI Engine** and click **Change AI Engine** in Step ①.
+2. Select the external AI engine and apply (turning on the External AI Engines plug-in the first time requires a backend restart; switching AI engines afterward applies live).
 3. For Claude Code and Codex, choose **Reuse local CLI login** or sign in inside the app; an ACP agent signs in its own way.

@@ -52,9 +52,9 @@
       "3": "Once connected, open the 「Chat」 page or press {key:hk_quick} to start talking with me."
     },
     "teach-kernel": {
-      "title": "External Kernel Bridge",
-      "1": "Open 「Switch Kernel」 here to connect your locally installed Claude Code, Codex, or compatible agent.",
-      "2": "After applying and restarting the daemon, I will run on that external kernel using its own sign-in."
+      "title": "Connect an External AI Engine",
+      "1": "Open 「Change AI Engine」 here to switch to the Claude Code, Codex, or other compatible agent installed and signed in on this computer.",
+      "2": "After you save and the background service restarts, I will run on the external AI engine you picked, with no separate API key needed."
     },
     "teach-dance": {
       "title": "Dance & Motion Import",

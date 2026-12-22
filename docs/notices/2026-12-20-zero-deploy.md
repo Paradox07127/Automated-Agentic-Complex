@@ -16,7 +16,7 @@ bannerEn: No server to set up
 - **只要一个模型账号，或者电脑上的 Ollama**：AI 对话、记忆、屏幕识读和指着教、派发任务、每日简报。在[设置 › AI 引擎](app:settings/kernel)里连上。
 - **本机语音**：默认用内置的 Breeze，在[功能 › 语音](app:features/voiceProvider)下载一次（约 3.6 GB）或导入本地的 `.gguf` 就能出声。
 
-部署指南：[本地模型与外部内核快速接入](../guides/local-models.md)
+部署指南：[本地模型与外部 AI 引擎快速接入](../guides/local-models.md)
 
 <!-- en -->
 
@@ -28,4 +28,4 @@ Features marked as self-hosted (motions from text, remote motion capture, your o
 - **One model account, or Ollama on your computer**: AI chat, memory, screen reading and pointing things out, tasks, daily briefs. Connect it in [Settings › AI Engine](app:settings/kernel).
 - **Local voice**: Breeze is built in. Download its model once (about 3.6 GB) or import your own `.gguf` in [Features › Voice](app:features/voiceProvider).
 
-Setup guide: [Local Models & External Kernel Quick Setup](../guides/local-models.en.md)
+Setup guide: [Local Models & External AI Engine Quick Setup](../guides/local-models.en.md)

@@ -1,7 +1,7 @@
 ---
 id: other-kernels
 group: tasks
-title: 外部内核接入
+title: 外部 AI 引擎接入
 order: 4
 plugin: harness_bridge
 target: {"page":"settings","group":"kernel","item":"kernel"}
@@ -15,7 +15,7 @@ related: ai-chat, model-offline, coding-sessions, dispatch-tasks
 
 ## 选哪一个
 
-| 内核 | 要准备什么 | 花谁的钱 |
+| AI 引擎 | 要准备什么 | 花谁的钱 |
 | --- | --- | --- |
 | Pi（内置） | 不用装，要接一个模型账号 | 你接的模型账号 |
 | Claude Code | 装好并登录 | Claude 账号的额度 |
@@ -27,11 +27,11 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 ## 换过去
 
 1. 在电脑上装好并登录那个程序。Claude Code 用 `claude auth login`，Codex 用 `codex login`。
-2. 打开[设置 › AI 引擎](app:settings/kernel/kernel)，点开「更换内核」，选中它。
+2. 打开[设置 › AI 引擎](app:settings/kernel/kernel)，点开「更换 AI 引擎」，选中它。
 3. 选 ACP 时，再在[ACP 智能体](app:settings/kernel/acpAgent)里挑一个。
 4. 点底部的「应用」。
 
-第一次换会连同「外部内核接入」一起打开，等几秒。然后跟她说一句话，她能回答就好了。
+第一次换会连同「外部 AI 引擎接入」一起打开，等几秒。然后跟她说一句话，她能回答就好了。
 
 ### 找不到它
 
@@ -55,7 +55,7 @@ ACP 是智能体之间通用的接法，Cursor、GitHub Copilot、Kimi Code、Qw
 | --- | --- |
 | [账号来源](app:settings/kernel/acct) | 「复用本机 CLI 登录」用终端里登录的账号；「在应用内登录」另登一个，互不影响。Codex 还能选「使用 API 凭据」，只支持 OpenAI 官方的 Key |
 | [登录](app:settings/kernel/kernelLogin) | 选了「在应用内登录」时，在这里打开浏览器登录或登出。5 分钟内没登完要重来 |
-| [主会话模型](app:settings/kernel/mainModel) | 不选就用内核自己的默认模型。新出的模型点「刷新列表」 |
+| [主会话模型](app:settings/kernel/mainModel) | 不选就用 AI 引擎自己的默认模型（「引擎默认」）。新出的模型点「刷新列表」 |
 | [主会话强度](app:settings/kernel/mainEffort) | 越高想得越久，也越费额度 |
 
 ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek Harness 可以选用 DeepSeek 账号，或用应用里存的 DeepSeek Key。
@@ -63,11 +63,11 @@ ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek H
 ## 能做多少事
 
 > [!WARNING]
-> 外部内核在对话里会带着它自己的文件和命令工具，也用你给它配的插件和说明。它要改文件或运行命令时，会出一张审批卡，3 分钟没人理就算拒绝。你在它自己的设置里放行过的操作，可能不会再问。
+> 外部 AI 引擎在对话里会带着它自己的文件和命令工具，也用你给它配的插件和说明。它要改文件或运行命令时，会出一张审批卡，3 分钟没人理就算拒绝。你在它自己的设置里放行过的操作，可能不会再问。
 
 自带的 Pi 有同样的工具，只在打开[派发任务与定时任务](app:features/plugins.personal_agent)后才能用，下面几项管着它：
 
-| 设置 | 管什么 | 默认 | 哪个内核有 |
+| 设置 | 管什么 | 默认 | 哪个 AI 引擎有 |
 | --- | --- | --- | --- |
 | [写文件或运行命令前请求批准](app:settings/kernel/piApproval) | 写文件、改文件、运行命令之前先出卡片 | 开 | Pi |
 | [单次运行费用上限](app:settings/kernel/maxCost) | 她做一件事花到这个数就中止 | 10 美元 | Pi |
@@ -76,7 +76,7 @@ ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek H
 > [!WARNING]
 > 关掉「写文件或运行命令前请求批准」后，她改文件、运行命令、读工作区以外的文件都不再问你，删错了也找不回来。建议一直开着。
 
-[每日费用上限](app:settings/kernel/capUsd)对所有内核都有效，见[花费和每日上限](../basics/usage-cap.md)。外部内核的金额是估算，看实际用量要去它自己的账号里查。
+[每日费用上限](app:settings/kernel/capUsd)对所有 AI 引擎都有效，见[花费和每日上限](../basics/usage-cap.md)。外部 AI 引擎的金额是估算，看实际用量要去它自己的账号里查。
 
 ## 开发者模式里的设置
 
@@ -84,12 +84,12 @@ ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek H
 
 | 设置 | 管什么 | 默认 |
 | --- | --- | --- |
-| [按用途分配内核](app:settings/kernel/routes) | 让不同的事用不同的内核、模型和强度 | 跟随主内核 |
+| [按用途分配 AI 引擎](app:settings/kernel/routes) | 让不同的事用不同的 AI 引擎、模型和强度 | 跟随主 AI 引擎 |
 | [Pi 内置工具](app:settings/kernel/piTools) | 只供查看：Pi 有哪些工具、哪些要审批、哪些电脑上没装 | — |
 | [运行来源](app:settings/kernel/runsrc) | 用应用自带的 Pi，还是电脑上另装的 | 随应用提供 |
 | [可执行文件](app:settings/kernel/exe) | 指定用哪一个程序，电脑上装了好几个版本时用 | 自动检测 |
 
-「按用途分配内核」分成六种用途：
+「按用途分配 AI 引擎」分成六种用途：
 
 | 用途 | 什么时候用到 |
 | --- | --- |
@@ -104,23 +104,23 @@ ACP 智能体用它自己的登录，这里没有「账号来源」。DeepSeek H
 
 ## 换了以后
 
-- **对话和记忆都在**。它们存在应用里，换内核不会丢。
+- **对话和记忆都在**。它们存在应用里，换 AI 引擎不会丢。
 - **正在做的事会中断**。点「应用」前等她做完。
 - **能联网的方式会变**。Claude Code 和 Codex 自带搜索，Pi 要另配一个搜索服务。
 - **说话的感觉会变**。人设一样，模型不一样。
 
-换回来：在「更换内核」里选 Pi，点「应用」。
+换回来：在「更换 AI 引擎」里选 Pi，点「应用」。
 
 ## 常见问题
 
-**没有「测试连接」**：只有 Pi 有。外部内核直接跟她说句话就知道通不通。
+**没有「测试连接」**：只有 Pi 有。外部 AI 引擎直接跟她说句话就知道通不通。
 
 **终端里登录了，这里还写未登录**：点「重新检测」。「账号来源」要选「复用本机 CLI 登录」。
 
 **提示 API 凭据仅支持 OpenAI 官方地址**：Codex 不能接别家的兼容接口。用 Pi 的「兼容 API」。
 
-**内核启动超时**：点「重新检测」。还不行，就在终端里单独运行一次那个程序，看它报什么。
+**AI 引擎启动超时**：点「重新检测」。还不行，就在终端里单独运行一次那个程序，看它报什么。
 
-**额度用完了**：外部内核用的是它自己的额度，等它恢复，或先换回 Pi。
+**额度用完了**：外部 AI 引擎用的是它自己的额度，等它恢复，或先换回 Pi。
 
 更多情况见[模型连不上](../trouble/model-offline.md)。

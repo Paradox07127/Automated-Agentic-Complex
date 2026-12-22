@@ -11,7 +11,7 @@ const C = 664;
 const F: Array<[string, string, IconName, number, number, CanvasNodeState, string]> = [
   ['ai', 'AI 对话', 'g-chat', A, 110, 'lit', '和你对话，记住你说过的事'],
   ['voice', '语音', 'voice', A, 186, 'lit', '角色用语音说，你也能对角色说'],
-  ['krn', '外部内核接入', 'kernel', A, 300, 'off', '用本机已装的智能体当内核'],
+  ['krn', '外部 AI 引擎接入', 'kernel', A, 300, 'off', '使用本机已安装的外部 AI 引擎'],
   ['code', '智能体会话', 'file', A, 376, 'off', '跟进你交给编程智能体的任务'],
   ['ext', '外部智能体接入', 'hub', B, 300, 'off', '本机其他智能体能和角色对话'],
   ['task', '派发任务与定时任务', 'g-task', B, 110, 'lit', '后台办较长的事，可定时'],

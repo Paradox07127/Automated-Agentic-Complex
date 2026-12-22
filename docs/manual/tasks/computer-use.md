@@ -17,7 +17,7 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 
 ## 打开它
 
-1. 先打开下面三项中的任意一项：[AI 对话](app:features/plugins.light_ai)、[外部内核接入](app:features/plugins.harness_bridge)或[实时桌面协作](app:features/plugins.screen_live)。
+1. 先打开下面三项中的任意一项：[AI 对话](app:features/plugins.light_ai)、[外部 AI 引擎接入](app:features/plugins.harness_bridge)或[实时桌面协作](app:features/plugins.screen_live)。
 2. 在[功能 › 电脑操作](app:features/plugins.computer_use)点「开启」，等几秒。
 3. 在 Mac 上，到[系统权限](app:settings/privacy/perms)给两项权限，步骤见[功能和系统权限](../start/permissions.md)。Windows 不用给。
 
@@ -104,4 +104,4 @@ related: dispatch-tasks, screen-reading, screen-live, filters, permissions
 
 **她说做完了，其实没有**：告诉她哪里不对。应用没有给出结果时，她也可能看错。
 
-**用的是外部内核**：Claude Code 和 Codex 都能连续操作。ACP 智能体要支持看图才行。
+**用的是外部 AI 引擎**：Claude Code 和 Codex 都能连续操作。ACP 智能体要支持看图才行。
