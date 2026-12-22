@@ -13,7 +13,7 @@ afterEach(() => {
 
 const shown = { presentation: { mode: 'card', system_note: false } };
 const question = { id: 'q1', kind: 'question', at: 2, item: { id: 'q1', kind: 'question', interaction_kind: 'question', source: '', questions: [] }, ...shown };
-const coding = { id: 'c-t1', kind: 'review', source: 'coding', at: 3, reason: 'timeout', summary: '', item: { id: 'c-t1', task_id: 'task:t1', source: 'Codex │ x' }, delivery: { summary: '' }, ...shown };
+const coding = { id: 'c-t1', kind: 'review', source: 'coding', at: 3, reason: 'no_verify_cmd', summary: '', item: { id: 'c-t1', task_id: 'task:t1', source: 'Codex │ x' }, delivery: { summary: '' }, ...shown };
 const approval = { id: 'a1', kind: 'approval', at: 1, item: { id: 'a1' }, ...shown };
 const view = (cards: unknown[]) => ({ cards, history: [{ id: 'h-rem-c1-5', at: 5, title: '交周报', card: { id: 'rem-c1', kind: 'notice', at: 4 } }], pending_count: 1, notes: [], now: 9 });
 const voice = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: 6, title: '麦克风被拒', phase: 'mic_denied' } as const;
@@ -56,7 +56,7 @@ describe('watchStack', () => {
     const last = h.pushes.at(-1)!;
     expect(h.ids()).toEqual(['q1', 'c-t1', 'voice-hint']);
     expect((last.cards[0] as { item: { source: string } }).item.source).toBe('角色');
-    expect((last.cards[1] as { summary: string }).summary).toBe('请求超时，请重试。');
+    expect((last.cards[1] as { summary: string }).summary).toBe('未配置校验命令，请人工复核结果。');
     expect(last.history).toEqual([]);
     h.native({ cards: [voice], offline: true });
     expect(h.ids()).toEqual(['voice-hint']);

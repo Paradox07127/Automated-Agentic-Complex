@@ -15,7 +15,7 @@ export interface GuideStep {
   /** The frame round the target; square unless given. */
   shape?: 'square' | 'circle';
   /** A hand over the target that shows how to use it. */
-  gesture?: 'click' | 'drag';
+  gesture?: 'click';
   /** A strong step that also moves on with 下一步: its target is a switch the user may already have on. */
   next?: boolean;
   /** Where the step's target is, when not where the step before left the user. */

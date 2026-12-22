@@ -35,7 +35,7 @@ const MICRO = { off: 'STATE CLOSED', unlinked: 'POWER NOT LINKED' } as const;
 /** icon_ui_power_pole_machine_state_4：缺两段的环里一个 ×。 */
 function OffGlyph({ size }: { size: number }) {
   return (
-    <svg className={styles.glyph} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape="off">
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape="off">
       <circle cx="12" cy="12" r="9.6" fill="none" stroke="currentColor" strokeWidth="2.6" pathLength="100" strokeDasharray="38 12" transform="rotate(-80 12 12)" />
       <path d="M6.8 6.8l3.8 3.8M17.2 6.8l-3.8 3.8M6.8 17.2l3.8-3.8M17.2 17.2l-3.8-3.8" stroke="currentColor" strokeWidth="2.8" />
     </svg>
@@ -45,7 +45,7 @@ function OffGlyph({ size }: { size: number }) {
 /** icon_ui_power_pole_machine_state_1：插头和插座分开，中间的插脚是呼吸的连线。 */
 function PlugGlyph({ size }: { size: number }) {
   return (
-    <svg className={styles.glyph} width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false" data-shape="plug">
+    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false" data-shape="plug">
       <path d="M0 14.6h6v2.8H0zM13 9v14h-1.5a7 7 0 0 1 0-14z" fill="currentColor" />
       <path className={styles.link} d="M16 11.5h3.5v2.6H16zM16 17.9h3.5v2.6H16z" fill="currentColor" />
       <path d="M19.5 9H21a7 7 0 0 1 0 14h-1.5zM26 14.6h6v2.8h-6z" fill="currentColor" />

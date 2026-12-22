@@ -185,12 +185,7 @@
     "operator": "Operator",
     "taskSource": "Operator Task │ {{title}}",
     "coding": {
-      "timeout": "The request timed out. Try again.",
-      "restart": "The background service restarted and interrupted the task. You can continue it.",
-      "cancelled": "This round was canceled.",
       "no_verify_cmd": "No check command is set; review the result yourself.",
-      "not_started": "The check command couldn’t start; check the command and working folder.",
-      "invalid_verify_cmd": "The check command failed the safety check; use a read-only or safe command.",
       "verify_rejected": "The run mode you chose doesn’t allow the check command, so no check ran; review the result yourself.",
       "unknown": "Something went wrong; see the details"
     },

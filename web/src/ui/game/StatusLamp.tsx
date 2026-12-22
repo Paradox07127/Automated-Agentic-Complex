@@ -24,7 +24,7 @@ export function StatusLamp({ state, label, onDark, size = 'md', wrap }: StatusLa
       <i className={styles.light} aria-hidden="true">
         {size === 'sm' && <StateGlyph shape={v.shape} size={8} />}
       </i>
-      <span className={styles.word}>{label ?? v.label}</span>
+      <span>{label ?? v.label}</span>
     </span>
   );
 }

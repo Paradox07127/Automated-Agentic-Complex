@@ -277,20 +277,17 @@
   display: none;
 }
 
-.text:hover:not([aria-disabled='true']),
-:global([data-force='hover']) > .text {
+.text:hover:not([aria-disabled='true']) {
   --btn-fg: var(--ef-text-1);
 }
 
 /* Link: body text over a 2 px yellow underline, inline in a row, a chip or a ban plate; hover takes the accent ink,
    press dims it. */
-.link:hover:not([aria-disabled='true']),
-:global([data-force='hover']) > .link {
+.link:hover:not([aria-disabled='true']) {
   --btn-fg: var(--ef-accent-text);
 }
 
-.link:active:not([aria-disabled='true']),
-:global([data-force='press']) > .link {
+.link:active:not([aria-disabled='true']) {
   --btn-fg: var(--ef-text-2);
 }
 
@@ -302,30 +299,25 @@
 }
 
 /* Capsules: hover lays 8 % white over the fill, press sinks the layers 2.5 px and darkens the fill to 86 %. */
-:is(.primary, .secondary, .ghost, .danger):hover:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='hover']) > :is(.primary, .secondary, .ghost, .danger) {
+:is(.primary, .secondary, .ghost, .danger):hover:not([aria-disabled='true'], [aria-busy='true']) {
   --btn-face: color-mix(in srgb, var(--btn-fill) 92%, var(--ef-g-btn-hover));
 }
 
-:is(.primary, .secondary, .ghost, .danger):active:not([aria-disabled='true'], [aria-busy='true']),
-:global([data-force='press']) > :is(.primary, .secondary, .ghost, .danger) {
+:is(.primary, .secondary, .ghost, .danger):active:not([aria-disabled='true'], [aria-busy='true']) {
   --btn-sink: 2.5px;
   --btn-face: color-mix(in srgb, var(--btn-fill) 86%, var(--ef-popup-text));
 }
 
-.btn:focus-visible,
-:global([data-force='focus']) > .btn {
+.btn:focus-visible {
   outline: none;
 }
 
-.btn:focus-visible .face,
-:global([data-force='focus']) > .btn .face {
+.btn:focus-visible .face {
   outline: var(--ef-lw-focus) solid var(--ef-focus);
   outline-offset: var(--ef-sp-2);
 }
 
-:is(.text, .link):focus-visible,
-:global([data-force='focus']) > :is(.text, .link) {
+:is(.text, .link):focus-visible {
   outline: var(--ef-lw-focus) solid var(--ef-focus);
 }
 
@@ -388,4 +380,56 @@
 
 :global([data-reduce-motion]) .btn[aria-busy='true'] .face {
   animation: none;
+}
+
+/* Dense small button: no side padding and the words centred, for keys that share a narrow strip evenly. */
+.dense[data-size='sm'] {
+  justify-content: center;
+  padding: 0;
+}
+
+/* Mouse-only buttons: the wrapper and the hint shown when a key tries to press them. */
+.wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.hint {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  z-index: var(--ef-z-tooltip);
+  padding: var(--ef-sp-4) var(--ef-sp-8);
+  border: 1px solid var(--ef-rule);
+  border-radius: 0;
+  background: var(--ef-overlay);
+  color: var(--ef-overlay-fg);
+  font: var(--ef-t-meta);
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: hint-in 160ms var(--ef-ease-snap);
+}
+
+@keyframes hint-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hint {
+    animation: none;
+  }
+}
+
+:global([data-reduce-motion]) .hint {
+  animation: none;
+}
+
+/* Pressed toggle (aria-pressed) or an open menu button (aria-expanded): the capsule sinks 1 px right and down and drops its shadow. */
+.press[aria-pressed='true'],
+.press[aria-expanded='true'] {
+  --btn-shadow: 0 0 transparent;
+  transform: translate(1px, 1px);
 }

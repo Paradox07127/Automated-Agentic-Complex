@@ -149,11 +149,6 @@
   pointer-events: auto;
 }
 
-/* Tall enough for 重试预览 beside the reason. */
-.tag:has([data-stub='WhiteCapsule']) {
-  height: var(--slot-h);
-}
-
 .tagT {
   display: flex;
   align-items: center;

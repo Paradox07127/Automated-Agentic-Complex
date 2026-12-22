@@ -80,8 +80,8 @@ export type StackPayload = Omit<DomainStackPayload, 'cards' | 'history'> & {
 type Card = StackPayload['cards'][number];
 type Json = Record<string, unknown>;
 
-/** The reasons a `/tasks` result carries (agentd sessions/tasks.py and own.py) with words of their own; any other reads as `unknown`. */
-const CODING_REASONS = new Set(['timeout', 'restart', 'cancelled', 'no_verify_cmd', 'not_started', 'invalid_verify_cmd', 'verify_rejected']);
+/** The reasons agentd puts on a coding review card (sessions/tasks.py verify) with words of their own; any other reads as `unknown`. */
+const CODING_REASONS = new Set(['no_verify_cmd', 'verify_rejected']);
 const RESUME_LIFE_MS = 60_000;
 
 /** What this page knows of agentd's cards beyond agentd's view: the receipts of its own decisions, the resume notices it

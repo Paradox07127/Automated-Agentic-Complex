@@ -184,12 +184,7 @@
     "operator": "角色",
     "taskSource": "角色任务 │ {{title}}",
     "coding": {
-      "timeout": "请求超时，请重试。",
-      "restart": "后台服务已重启，任务已中断，可继续处理。",
-      "cancelled": "本轮已取消。",
       "no_verify_cmd": "未配置校验命令，请人工复核结果。",
-      "not_started": "校验命令无法启动，请检查命令与工作目录。",
-      "invalid_verify_cmd": "校验命令未通过安全检查，请改用只读或安全命令。",
       "verify_rejected": "所选运行模式不允许运行校验命令，本次未做校验，请人工复核结果。",
       "unknown": "执行异常，请查看详情"
     },

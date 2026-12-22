@@ -33,6 +33,15 @@ export function useSavedOn(): (id: string) => boolean {
   }, [model.vals, running]);
 }
 
+/** Whether a node is on: a user plug-in's switch is agentd's own, a built-in's as saved. */
+export function useFeatureOn(entries: FeatureEntry[]): (id: string) => boolean {
+  const saved = useSavedOn();
+  return useMemo(() => {
+    const users = new Map(entries.flatMap((e) => (e.user ? [[e.id, e.user.on && e.user.state !== 'broken'] as const] : [])));
+    return (id: string) => users.get(id) ?? saved(id);
+  }, [entries, saved]);
+}
+
 /** Height kept clear at the bottom of the first view, over the fit's own margin, for the legend. */
 const LEGEND_ROW = 24;
 /** The first view's margin round the frames. */
@@ -79,13 +88,8 @@ export function useFeatureEntries(): FeatureEntry[] {
 export function FeatureBoard() {
   const { t, i18n } = useTranslation(['settings', 'common']);
   const { item } = useSettings();
-  const saved = useSavedOn();
   const entries = useFeatureEntries();
-  // A user plug-in's switch is agentd's own.
-  const on = useMemo(() => {
-    const users = new Map(entries.flatMap((e) => (e.user ? [[e.id, e.user.on && e.user.state !== 'broken'] as const] : [])));
-    return (id: string) => users.get(id) ?? saved(id);
-  }, [entries, saved]);
+  const on = useFeatureOn(entries);
   const services = useServices();
   // Only the voice and mocap cards show a component; a restart for one is 关于's.
   const components = useComponents({ enabled: on('voice') || on('motion_capture') });

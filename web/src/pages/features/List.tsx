@@ -24,7 +24,7 @@ import { kernelKnown, usePluginFlip } from '../settings/flip';
 import { permMissingText } from '../settings/perms';
 import { useVoiceBase } from '../settings/groups/BreezeModels';
 import { labelOf, REGISTRY } from '../settings/registry';
-import { useFeatureEntries, useSavedOn } from './Board';
+import { useFeatureEntries, useFeatureOn, useSavedOn } from './Board';
 import { costText, nameOf, type FeatureEntry } from './entries';
 import { SECTIONS, type SectionId } from './graph';
 import { PluginImport } from './PluginImport';
@@ -217,12 +217,8 @@ function UserCard({ user, on }: { user: UserPlugin; on: (id: string) => boolean 
 export function FeatureList() {
   const { t } = useTranslation('settings');
   const navigate = useNavigate();
-  const saved = useSavedOn();
   const entries = useFeatureEntries();
-  const on = useMemo(() => {
-    const users = new Map(entries.flatMap((e) => (e.user ? [[e.id, e.user.on && e.user.state !== 'broken'] as const] : [])));
-    return (id: string) => users.get(id) ?? saved(id);
-  }, [entries, saved]);
+  const on = useFeatureOn(entries);
 
   const sections = useMemo(() => {
     const by = new Map<SectionId, FeatureEntry[]>(SECTIONS.map((s) => [s.id, []]));

@@ -5,9 +5,6 @@ import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
 import { useReasonTip } from './ReasonTip';
 import styles from './Btn.module.css';
-import denseStyles from './BtnDense.module.css';
-import hintStyles from './BtnHint.module.css';
-import pressStyles from './BtnPressed.module.css';
 
 /**
  * 按钮（游戏胶囊键）：primary 黄=确认，secondary 深=取消，ghost 白=前往或次要，danger 红=不可恢复；
@@ -104,7 +101,7 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
     <button
       ref={btn}
       type="button"
-      className={`${styles.btn} ${styles[v]} ${styles[size]} ${pressStyles.press}${dense ? ` ${denseStyles.dense}` : ''}`}
+      className={`${styles.btn} ${styles[v]} ${styles[size]} ${styles.press}${dense ? ` ${styles.dense}` : ''}`}
       style={minWidth ? { minWidth } : undefined}
       data-stub="Btn"
       data-variant={v}
@@ -157,11 +154,11 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
       button
     );
   return (
-    <span className={hintStyles.wrap}>
+    <span className={styles.wrap}>
       {button}
       {reason.tip}
       {hint && (
-        <span role="status" className={hintStyles.hint}>
+        <span role="status" className={styles.hint}>
           {mouseOnlyHint()}
         </span>
       )}
