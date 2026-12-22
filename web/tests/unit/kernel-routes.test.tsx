@@ -133,13 +133,13 @@ describe('settings › 角色内核 › 按用途指定', () => {
     );
     openSteps();
     await act(async () => {});
-    await pick('对话的内核', 'Claude Code');
+    await pick('对话的 AI 引擎', 'Claude Code');
     expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('');
-    await pick('对话的内核', 'Codex');
+    await pick('对话的 AI 引擎', 'Codex');
     expect((screen.getByRole('textbox', { name: '对话的模型' }) as HTMLInputElement).value).toBe('fast-model');
     expect(screen.getByRole('button', { name: '对话的强度' }).textContent).toBe('高');
     expect(screen.queryByRole('region', { name: '未应用的改动' })).toBeNull();
-    await pick('对话的内核', 'Claude Code');
+    await pick('对话的 AI 引擎', 'Claude Code');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用' })));
     expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', { routes: { chat: { backend: 'claude', acp_agent: null, model: null, effort: null } } }, undefined);
   });
@@ -155,8 +155,8 @@ describe('settings › 角色内核 › 按用途指定', () => {
     const cell = screen.getByRole('textbox', { name: '主动判断的模型' }).closest('[role="gridcell"], td') as HTMLElement;
     expect(cell.textContent).toMatch(/未能获取模型列表：.+/);
     lists = MODELS;
-    await pick('记忆与日志的内核', 'Goose');
-    expect(await openOptions('主动判断的模型')).toEqual(['内核默认', 'Opus']);
+    await pick('记忆与日志的 AI 引擎', 'Goose');
+    expect(await openOptions('主动判断的模型')).toEqual(['引擎默认', 'Opus']);
   });
 
   it('drops a route set back to 跟随主内核', () => {

@@ -93,7 +93,7 @@ describe('视频动捕', () => {
     await pickVideo('dance.mp4');
     const start = screen.getByRole('button', { name: /开始提取/ });
     expect(isDisabled(start)).toBe(true);
-    expect(start.getAttribute('title') ?? '').toContain('无法连通动捕服务');
+    expect(document.getElementById(start.getAttribute('aria-describedby') ?? '')?.textContent ?? '').toContain('无法连通动捕服务');
   });
 
   it('points a refused screen capture to the system settings instead of showing the browser’s error', async () => {

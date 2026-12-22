@@ -167,7 +167,7 @@ describe('chat: kernel not ready', () => {
   it('an unready kernel’s notice says why it is not ready', async () => {
     bridgeWith([idle, { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: piRuntime('missing_provider_api_key') }) }]);
     const thread = await mountDefault();
-    const notice = (await within(thread).findByText('内核未就绪')).closest<HTMLElement>('[role="alert"]')!;
+    const notice = (await within(thread).findByText('AI 引擎未就绪')).closest<HTMLElement>('[role="alert"]')!;
     expect(notice.textContent).toContain(i18next.t('domain:errorText.code.missing_provider_api_key'));
   });
 });

@@ -4,10 +4,9 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DOCS, readDoc, readNotices } from '../src/docs.mjs';
+import { DOCS, readDoc, readNotices, siteMarkdown } from '../src/docs.mjs';
 
 const OUT = resolve(process.argv[2] ?? fileURLToPath(new URL('../../web/dist-docs', import.meta.url)));
-const WEB_ONLY = /^<!-- web -->$/m;
 
 function manualEntry(rel) {
   const { head, body } = readDoc(rel);
@@ -16,7 +15,7 @@ function manualEntry(rel) {
     group: head.group,
     title: head.title,
     order: Number(head.order ?? 0),
-    body,
+    body: siteMarkdown(rel, body).markdown,
   };
 }
 
@@ -28,13 +27,16 @@ const manual = groups.flatMap((g) =>
     .sort((a, b) => a.order - b.order),
 );
 
-const guide = (id, title) => ({ id, title, body: readDoc(`guides/${id}.md`).body });
-const guides = [
-  guide('local-models', '本地模型与外部内核快速接入'),
-  guide('tts-deploy', '语音服务部署与声线微调指南'),
-  guide('motion-import', '外部动作、舞蹈工程与 MMD 导入'),
-  guide('browser-extension', '浏览器扩展安装与隐私过滤'),
-];
+const guides = readdirSync(join(DOCS, 'guides'))
+  .filter((file) => file.endsWith('.md') && !file.endsWith('.en.md'))
+  .sort()
+  .map((file) => {
+    const rel = `guides/${file}`;
+    const { body } = readDoc(rel);
+    const title = /^# (.+)$/m.exec(body)?.[1];
+    if (!title) throw new Error(`docs/${rel}: has no "# " title`);
+    return { id: file.replace(/\.md$/, ''), title, body: siteMarkdown(rel, body).markdown };
+  });
 const notices = readNotices();
 
 const hash = createHash('sha256').update(JSON.stringify(notices)).digest('hex').slice(0, 10);
@@ -71,7 +73,7 @@ const fullParts = [
   '# Agentic Complex — Complete User & Deployment Documentation',
   `Version: ${version}`,
   '',
-  ...manual.map((e) => `## ${e.title} (${e.id})\n\n${e.body.replace(WEB_ONLY, '')}`),
+  ...manual.map((e) => `## ${e.title} (${e.id})\n\n${e.body}`),
   ...guides.map((g) => `## Guide: ${g.title} (${g.id})\n\n${g.body}`),
 ];
 

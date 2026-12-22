@@ -22,6 +22,9 @@ const page = (slug, label, en) => ({ slug, label, translations: { en } });
 const folder = (directory) => ({ autogenerate: { directory } });
 
 const manual = JSON.parse(readFileSync(join(DOCS, 'manual/index.json'), 'utf8')).groups;
+for (const { id } of manual) {
+  if (!MANUAL_EN[id]) throw new Error(`docs/manual/index.json: group ${id} has no English label in MANUAL_EN of docs-site/astro.config.mjs`);
+}
 const start = ['features', 'components', 'product'];
 const listed = (id) => ['index', 'troubleshooting', ...start].includes(id) || /^(en|manual|guides)(\/|$)/.test(id);
 

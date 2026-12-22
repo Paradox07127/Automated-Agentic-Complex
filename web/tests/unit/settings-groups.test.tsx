@@ -693,7 +693,7 @@ describe('groups follow live state and the agentd-off lock', () => {
       fireEvent.click(test);
       await act(async () => {});
       expect(req.mock.calls.filter(([, p]) => p === '/mocap/health')).toEqual([]);
-      expect(test.getAttribute('title')).toBe('测试只用已保存的令牌，请先保存输入的令牌再测试');
+      expect(document.getElementById(test.getAttribute('aria-describedby') ?? '')?.textContent).toBe('测试只用已保存的令牌，请先保存输入的令牌再测试');
     });
 
     it('MotionTokenRow says why the service settings were not read', async () => {

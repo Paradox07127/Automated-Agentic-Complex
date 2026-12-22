@@ -108,7 +108,12 @@ it('opens the mail a link names', async () => {
 
 it('offers 重试 while GitHub is out of reach with nothing saved, and shows saved mails with their time', async () => {
   const { request } = await mount([], false);
-  const retry = await screen.findByRole('button', { name: '重试' });
+  // The toast queue outlives a page: an earlier case's toast may still offer its own 重试.
+  const retry = await waitFor(() => {
+    const own = screen.getAllByRole('button', { name: '重试' }).find((b) => !b.closest('[aria-live]'));
+    if (!own) throw new Error('the page offers no 重试 yet');
+    return own;
+  });
   await act(async () => void fireEvent.click(retry));
   expect(request).toHaveBeenLastCalledWith('POST', '/release-mail/sync', { force: true }, undefined);
   cleanup();

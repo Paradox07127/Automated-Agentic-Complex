@@ -186,7 +186,7 @@ it('draws no slab or key of the home page again while it sits idle with nothing 
   expect(renders).toEqual(before);
 });
 
-it('reads none of 每日简报’s day and brief while home sits idle with 每日简报 on; 每日简报 itself still reads them', async () => {
+it('reads none of 每日简报’s conversations and turns while home sits idle with 每日简报 on; 每日简报 itself still reads them', async () => {
   await mountHome(true);
   await act(() => vi.advanceTimersByTimeAsync(180_000));
   const brief = (p: string) => /^\/(day\/segments|conversations|episodes)/.test(p);
@@ -195,5 +195,6 @@ it('reads none of 每日简报’s day and brief while home sits idle with 每�
   const client = createQueryClient();
   renderHook(() => useOverview(null, null), { wrapper: ({ children }: { children: ReactNode }) => createElement(QueryClientProvider, { client }, children) });
   await act(() => vi.advanceTimersByTimeAsync(100));
-  expect(paths.filter(brief)).toEqual(expect.arrayContaining(['/day/segments', '/conversations', '/episodes']));
+  // The brief no longer reads /day/segments or /episodes at all.
+  expect(paths.filter(brief)).toEqual(expect.arrayContaining(['/conversations', expect.stringMatching(/^\/conversations\/[^/]+\/turns$/)]));
 });

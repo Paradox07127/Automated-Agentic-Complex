@@ -109,6 +109,7 @@ describe('试听', () => {
 
   it('drops the clips a few minutes after the pane closes', async () => {
     window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    await window.agenticComplex.settings.save({ voiceProvider: 'gsv_cpp' });
     const client = createQueryClient();
     const at = (pane: OperatorProps['pane']) => (
       <QueryClientProvider client={client}>
