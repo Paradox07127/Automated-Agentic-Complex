@@ -77,7 +77,8 @@
     "aimed": "Click the highlighted area to continue",
     "armed": "Click anywhere to continue",
     "targetMissing": "The highlighted item is no longer visible, so the tour ended",
-    "unavailable": "No guided tour items are currently available on this page"
+    "unavailable": "No guided tour items are currently available on this page",
+    "markFailed": "Couldn't save that you've seen this tour, so it may open again the next time you visit this page. Click Skip to close it then."
   },
   "key": "Shortcut"
 }

@@ -7,10 +7,15 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { canOpen } from '../../src/guide/engine';
 import { GuideRun, WAIT_MS } from '../../src/guide/GuideRun';
 import { TOURS, type GuideTour } from '../../src/guide/tours';
+import { GuideLayer, REPLAY_GUIDE, startTour } from '../../src/guide/GuideLayer';
 import { FeaturesPage } from '../../src/pages/features/Page';
+import { toast } from '../../src/shell/toast';
+import { Dialog } from '../../src/ui';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { FakeAudio } from './fakeAudio';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
+
+vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
 
 /** A `[data-guide]` element the page laid out at a box on screen. */
 function anchor(id: string, box = { left: 100, top: 120, width: 80, height: 32 }): HTMLElement {
@@ -59,6 +64,16 @@ describe('weak tour', () => {
     fireEvent.click(screen.getByRole('button', { name: '完成' }));
     expect(onEnd).toHaveBeenCalledWith('done');
   });
+
+  it('leaves Esc to a dialog opened over the page while it runs', () => {
+    const onEnd = vi.fn();
+    const onClose = vi.fn();
+    render(<GuideRun tour={{ ...tour, steps: tour.steps.slice(2) }} saved={{}} her={her} voice={null} onEnd={onEnd} />);
+    render(<Dialog open title="删除角色？" onClose={onClose} />);
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onEnd).not.toHaveBeenCalled();
+  });
 });
 
 describe('strong tour', () => {
@@ -90,6 +105,19 @@ describe('strong tour', () => {
     render(<GuideRun tour={teach} saved={{}} her={her} voice={null} onEnd={() => {}} />);
     expect(card()?.getAttribute('data-guide-card')).toBe('teach-import');
     expect(screen.getByRole('button', { name: '下一步' })).toBeTruthy();
+    // The count starts at the step it opened at.
+    expect(screen.getByText(`1/${teach.steps.length - 2}`)).toBeTruthy();
+  });
+
+  it('shows its title only at the step it opened at, also once that step\'s target has left the page', () => {
+    const here = anchor('here');
+    anchor('later', { left: 400, top: 300, width: 120, height: 32 });
+    here.addEventListener('click', () => here.remove());
+    render(<GuideRun tour={{ ...tour, steps: [{ target: 'here', speaker: 'tip', text: '一' }, { target: 'later', speaker: 'tip', text: '二' }] }} saved={{}} her={her} voice={null} onEnd={() => {}} />);
+    expect(screen.getByText('按住说话')).toBeTruthy();
+    fireEvent.click(here);
+    expect(card()?.textContent).toContain('二');
+    expect(screen.queryByText('按住说话')).toBeNull();
   });
 
   it('waits for a target that shows only after the click that moved on', async () => {
@@ -110,6 +138,44 @@ describe('strong tour', () => {
     expect(card()!.querySelector('[aria-live]')).toBe(live);
     expect(live.textContent).toBe('第二步');
     expect(screen.getByText('2/2').closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
+describe('GuideLayer', () => {
+  beforeEach(() => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    vi.mocked(toast).mockReset();
+  });
+  afterEach(() => {
+    delete window.agenticComplex;
+  });
+
+  const layer = (page: string) =>
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <GuideLayer page={page} still={false} demo={null} />
+      </QueryClientProvider>,
+    );
+
+  it('says no tour is available when 带我用 names a tour that does not exist', () => {
+    layer('chat');
+    startTour('teach-nothing');
+    expect(toast).toHaveBeenCalledWith('当前页面没有可展示的导览内容', { severity: 'warning' });
+  });
+
+  it('says the tour may open again when marking it seen fails, and logs a narrator that failed', async () => {
+    const bridge = window.agenticComplex!;
+    bridge.guide.mark = () => Promise.reject(new Error('disk full'));
+    const lost = new Error('avatar gone');
+    vi.spyOn(bridge.avatar, 'state').mockRejectedValue(lost);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    for (const id of ['home-pages', 'home-tools', 'home-notice']) anchor(id);
+    layer('home');
+    window.dispatchEvent(new Event(REPLAY_GUIDE));
+    fireEvent.click(await screen.findByRole('button', { name: '跳过' }, { timeout: 3000 }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('没能记下你已看过这段导览，下次进入本页时它可能再次出现，届时点「跳过」即可关闭', { severity: 'warning' }));
+    expect(warn).toHaveBeenCalledWith('guide narrator failed', lost);
   });
 });
 

@@ -14,6 +14,9 @@ const ARM_MS = 600;
 /** A strong step whose target is not on screen (a pane still opening after the click that moved on) waits this long before the tour ends. */
 export const WAIT_MS = 1500;
 
+/** What ui/overlay.ts's overlayOpen counts as open over the page; that check would count the tour's own card. */
+const OVER = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"][data-overlay]';
+
 /** Room between a target and its frame. */
 const PAD = 6;
 
@@ -49,7 +52,9 @@ const at = (b: Box): CSSProperties => ({ left: b.left, top: b.top, width: b.widt
 export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const { t } = useTranslation(['guide', 'common']);
   const strong = tour.kind === 'strong';
-  const [index, setIndex] = useState(() => nextStep(tour, 0));
+  // The step it opened at: a strong tour's title and count start there.
+  const [first] = useState(() => nextStep(tour, 0));
+  const [index, setIndex] = useState(first);
   // The weak steps already shown before this one: the count leaves out the steps passed over.
   const [passed, setPassed] = useState(0);
   const step = index >= 0 ? tour.steps[index] : undefined;
@@ -163,9 +168,11 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
     return () => document.removeEventListener('click', onClick, true);
   }, [index]);
 
+  // Esc is the tour's unless a dialog or menu is open over it that is not part of the tour (its card, or a popup holding the target).
   useEffect(() => {
+    const over = () => [...document.querySelectorAll(OVER)].some((el) => !el.closest('[data-closing], [data-guide-layer]') && !(anchor.current && el.contains(anchor.current)));
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || over()) return;
       e.preventDefault();
       e.stopPropagation();
       live.current.end('skip');
@@ -184,7 +191,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
   const tip = !isHer && frame ? placeTip(frame, card, view) : null;
   const pos = isHer ? placeHer(frame, card, view) : tip ?? { left: 0, top: 0 };
   const last = strong ? index === tour.steps.length - 1 : nextStep(tour, index + 1) < 0;
-  const count = strong ? `${index + 1}/${tour.steps.length}` : `${passed + 1}/${passed + 1 + shownAfter(tour, index)}`;
+  const count = strong ? `${index - first + 1}/${tour.steps.length - first}` :`${passed + 1}/${passed + 1 + shownAfter(tour, index)}`;
   // A framed feature switch offers 下一步 only while the feature is on.
   const button = !strong || (step.next === true && sw !== 'off');
   const text = fillKeys(step.text, saved);
@@ -201,7 +208,7 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
         <div className={styles.dim} aria-hidden="true" />
       )}
       {strong && (frame ? <Blockers hole={frame} view={view} /> : <div className={`${styles.block} ${styles.all}`} data-guide-block="" onClick={anywhere} aria-hidden="true" />)}
-      {strong && tour.title && index === nextStep(tour, 0) && (
+      {strong && tour.title && index === first && (
         <div className={styles.title} data-theme="dark" aria-hidden="true">
           <span>{tour.title}</span>
         </div>

@@ -73,7 +73,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
         if (live) setVoice((mine = n));
         else n?.close();
       },
-      () => {},
+      (e) => console.warn('guide narrator failed', e),
     );
     return () => {
       live = false;
@@ -127,9 +127,11 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
       return setEndedHere(tour?.id ?? id);
     }
     setEndedHere(id);
-    if (how === 'missing') return;
     setSeen((s) => [...(s ?? []), id]);
-    void getBridge().guide.mark(id).catch((e) => console.error('guide mark failed', e));
+    void getBridge().guide.mark(id).catch((e) => {
+      console.error('guide mark failed', e);
+      toast(i18next.t('guide:run.markFailed'), { severity: 'warning' });
+    });
   };
 
   // Leaving the page ends its tour as a skip, and drops a strong tour that has not opened yet.
@@ -141,7 +143,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   useEffect(() => {
     const onStart = (e: Event) => {
       const t = TOURS.find((x) => x.kind === 'strong' && x.id === (e as CustomEvent<unknown>).detail);
-      if (!t) return;
+      if (!t) return toast(i18next.t('guide:run.unavailable'), { severity: 'warning' });
       if (run) end('skip');
       setAsked(t);
       if (t.start) navigate(t.start);
