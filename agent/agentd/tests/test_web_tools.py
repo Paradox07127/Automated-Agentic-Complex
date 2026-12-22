@@ -129,6 +129,17 @@ class FetchTests(unittest.TestCase):
         self.assertNotIn('sk-aaaa', fetch.urls[0])
         self.assertIn('[已遮蔽:密钥]', fetch.urls[0])
 
+    def test_a_pdf_cut_at_the_extraction_limit_says_it_was_cut(self):
+        value = {'title': 'Report', 'sections': [{'text': 'x' * 50}], 'truncated': True}
+        session = turn(fetch=FakeFetch(content_type='application/pdf', body=b'%PDF-1.4'))
+        with mock.patch.object(web.documents, 'extract', return_value=value):
+            cut = session.call('web_fetch', {'url': 'https://lake.example/report.pdf'})
+            value['truncated'] = False
+            whole = session.call('web_fetch', {'url': 'https://lake.example/report.pdf'})
+        self.assertEqual((cut['truncated'], cut['next_index'], cut['total_chars']), (True, None, 50))
+        self.assertEqual((whole['truncated'], whole['next_index']), (False, None))
+        self.assertFalse(turn().call('web_fetch', {'url': 'https://lake.example/a'})['truncated'])
+
 
 class SearchTests(unittest.TestCase):
     def search(self, backend, query='lake trips', **kwargs):
@@ -230,7 +241,7 @@ class ConversationWebTests(integration.IntegrationFixture):
             results['river'] = options['tool_handler']('web_fetch', {'url': 'https://river.example/'})
             yield from integration.chat(session, prompt, options)
         self.script = fetch
-        page = ('https://lake.example/a', 'text/html', 'Lake', 'A quiet lake.')
+        page = ('https://lake.example/a', 'text/html', 'Lake', 'A quiet lake.', False)
         with mock.patch.object(web, 'fetch_page', return_value=page) as fetched:
             self.line('读一下这个网页', read_url='https://lake.example/a?ref=x')
         self.assertIn('web_fetch', self.names())

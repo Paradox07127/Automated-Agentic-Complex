@@ -825,6 +825,12 @@ class Fields(unittest.TestCase):
         action = resolve(fill("Ada", 60, 70), FRAME, v, "填入「Ada」")
         self.assertEqual((action.params["action"], action.params["element_id"]), ("set_value", "2"))
 
+    def test_a_fill_names_its_field_as_a_field_or_a_box(self):
+        v = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", ""), (1, "AXTextField", "Name", ""))
+        for goal in ('Fill the Name field with "Bob"', 'Fill the Name box with "Bob"', 'Fill Name with "Bob"'):
+            with self.subTest(goal):
+                self.assertEqual(resolve(fill("Bob"), FRAME, v, goal).params["element_id"], "3")
+
     def test_typing_into_a_named_field_needs_that_field_focused(self):
         goal = 'Type "Ada" in the Name field'
         on_search = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "Search", ""), (1, "AXTextField", "Name", ""),

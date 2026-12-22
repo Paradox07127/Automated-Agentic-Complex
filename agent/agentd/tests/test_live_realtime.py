@@ -101,6 +101,7 @@ class LiveWireTest(unittest.TestCase):
         self.assertEqual(checked_answer(answer, ""), "上海小雨，9°C/14°C。")
         self.assertEqual(checked_answer("更新时间为13:40。", evidence), "更新时间为13:40。")
         self.assertFalse(checked_answer("气温39°C。", evidence))
+        self.assertFalse(checked_answer("It is 12°C in Paris.", "Paris weather forecast: partly cloudy today"))
 
     def test_a_request_that_refuses_the_internet_or_needs_a_guide_or_the_page_is_not_looked_up(self):
         from live.lookup import requested

@@ -5,7 +5,7 @@ from sessions.events import command_text, tool_category
 
 TEST_CMD = re.compile(r"unittest|pytest|swift test|xcodebuild\b.*\btest|_gate\.sh|\bgate\.sh|npm (run )?test|cargo test"
                       r"|go test")
-COUNT = re.compile(r"Ran \d+ tests?|\d+ passed|\d+ failed|GATE PASS|GATE FAIL|\bFAILED\b|Executed \d+ tests?|^OK\b")
+COUNT = re.compile(r"Ran \d+ tests?|\d+ passed|\d+ failed|\d+ errors?\b|GATE PASS|GATE FAIL|\bFAILED\b|Executed \d+ tests?|^OK\b")
 FAIL = re.compile(r"GATE FAIL|\bFAILED\b|\b[1-9]\d* failed")
 EXIT_TEXT = re.compile(r"Exit code (\d+)")
 XCTEST = re.compile(r"Test Case '-\[([^\s]+) ([^\]]+)\]' failed")

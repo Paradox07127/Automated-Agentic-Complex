@@ -211,8 +211,8 @@ def checked_answer(answer, evidence):
     def temperatures(text):
         return {(n, _UNIT.get(unit, "".join(unit.split()).upper())) for n, unit in _TEMPERATURE.findall(text.replace("−", "-"))}
 
-    observed = temperatures(evidence)
-    if observed and not temperatures(answer).issubset(observed):
+    # Empty evidence is a screen readback whose OCR is not in yet: the model read the picture itself.
+    if evidence and not temperatures(answer).issubset(temperatures(evidence)):
         return ""
     times = clocks(evidence)
     if clocks(answer).issubset(times):

@@ -789,7 +789,7 @@ def named_field(goal):
     goal = goal or ""
     matches = re.findall(
         r"(?:在|向|往)\s*([^，。；,;\n…]{1,80}?)\s*(?:输入框中?|栏中?|字段中?)?\s*(?:输入|填入|填写|写入)|"
-        r"\bfill\s+(?:in\s+)?(?:the\s+)?([^,.;\n…]{1,80}?)\s+(?:field\s+)?with\b|"
+        r"\bfill\s+(?:in\s+)?(?:the\s+)?([^,.;\n…]{1,80}?)\s+(?:(?:field|box)\s+)?with\b|"
         r"\b(?:type|enter|write)\b.*?\b(?:in|into)\s+(?:the\s+)?(.{1,80}?)\s+(?:field|box)\b|"
         r"(?:^|[、。])\s*([^、。\n…]{1,80}?)\s*(?:欄)?に(?:入力|記入)", outside(_QUOTED.sub(unquote, goal)), re.I)
     names = [name for match in matches for value in match if value.strip()

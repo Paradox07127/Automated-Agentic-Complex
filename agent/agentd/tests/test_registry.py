@@ -125,6 +125,17 @@ class TtlTest(unittest.TestCase):
         reg.tick(220.0)
         self.assertEqual(reg.sessions[A].state, "stale")
 
+    def test_a_compaction_from_the_session_log_keeps_the_work_state(self):
+        # The logs report only the end of a compaction, often in the middle of a turn.
+        reg = Registry()
+        reg.ingest(claude("PreToolUse", 0.0, tool_name="Bash", tool_input={"command": "make"}))
+        reg.ingest(claude("PostCompact", 100.0))
+        [session] = reg.snapshot(100.0)["sessions"]
+        self.assertEqual((session["state"], session["since"], session["tool_name"], session["expires_at"]),
+                         ("running_tool", 0.0, "Bash", 280.0))
+        reg.ingest(codex("PostCompact", 100.0))
+        self.assertEqual(reg.sessions[B].state, "idle")
+
 
 class LateAndReplayTest(unittest.TestCase):
     def test_tool_end_after_stop_of_same_turn_keeps_done(self):

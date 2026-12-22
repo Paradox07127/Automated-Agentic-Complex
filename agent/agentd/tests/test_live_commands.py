@@ -781,6 +781,19 @@ class DesktopStream(unittest.TestCase):
         self.assertFalse(self.dispatches)
         self.assertFalse(any(d.get("code") == "review" for _, d in self.events))
 
+    def test_the_card_of_a_point_click_names_the_control_under_the_point_not_the_models_words(self):
+        def read(method, args, **kw):
+            self.calls.append((method, args))
+            return dict(mode="full", target=TARGET, snapshot_id=str(len(self.calls)), user_inputs=0,
+                        elements=[control("1", "AXGroup", 50)], tree="1 group Delete")
+        self.client.call = read
+        self.request("打开这个菜单")
+        self.emit("click", 1080, 136, "Continue")
+        label = self.notice("review")["label"]
+        self.assertIn("Delete", label)
+        self.assertIn("(540, 68)", label)
+        self.assertNotIn("Continue", label)
+
     def test_a_requested_save_waits_for_every_requested_step(self):
         self.form()
         results = self.results()

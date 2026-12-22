@@ -16,8 +16,9 @@ from infra.platform.launch import applications, launch
 from live import editor, lookup, sites, tables
 from live.commands import ACTIONS, Command, MAX_LINES
 from live.desktop import (Action, Desktop, Refused, FORMATS, background_request, canonical, check_intent, controls, copies_title, title_transfer, draft_field, explicit_result,
-                          edit_anchor, edit_changes, focused_field, format_controls, format_requested, insertion_verified, mentioned, named, peak_target, resolve,
-                          same_document_after_edit, same_edit, same_review, same_selection, shows, switch_verified, toggle_verified, visible, window_title)
+                          edit_anchor, edit_changes, family, focused_field, format_controls, format_requested, insertion_verified, mentioned, named, peak_target,
+                          resolve, same_document_after_edit, same_edit, same_review, same_selection, says, shows, switch_verified, toggle_verified, under, visible,
+                          window_title)
 from live.effects import Effects, save_key
 from live.geometry import projection, unchanged
 from live.guidance import Practice, announcement, done, narrated, progress
@@ -362,11 +363,16 @@ class Turn:
         }.get(action.params["action"], ("点击", "Click", "クリック")), self.owner._language())
         editable = action.params.get("text")
         value = action.title if editable is None else ""
-        label = f"{name}  {value}" if value else name
-        if action.params["action"] == "drag":
-            p = action.params
-            label += f'  ({p["x"]:.0f}, {p["y"]:.0f}) → ({p["to_x"]:.0f}, {p["to_y"]:.0f})'
         before = self.desktop.view
+        p = action.params
+        if p["action"] in ("click", "double_click", "right_click"):
+            # Name the native control under the point, never the model's own words for it.
+            smallest = under(before, family(before), (p["x"], p["y"]), self.goal)[1]
+            native = next(filter(None, says(smallest[0])), "") if len(smallest) == 1 else ""
+            value = "  ".join(filter(None, (native, f'({p["x"]:.0f}, {p["y"]:.0f})')))
+        label = f"{name}  {value}" if value else name
+        if p["action"] == "drag":
+            label += f'  ({p["x"]:.0f}, {p["y"]:.0f}) → ({p["to_x"]:.0f}, {p["to_y"]:.0f})'
         title = window_title(before)
         if title:
             label = title + "\n" + label

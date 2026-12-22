@@ -375,8 +375,13 @@ class Registry:
                 session.compact_return = session.state
             self._set(session, "compacting", now)
         elif kind == "compact_end":
-            back = session.compact_return
-            self._set(session, "idle" if back in (None, "done", "compacting") else back, now)
+            back, session.compact_return = session.compact_return, None
+            if back is None:
+                # The session logs report only the end of a compaction, often mid-turn: the work state stays.
+                ttl = self.ttl[session.state]
+                session.expires_at = None if ttl is None else now + ttl
+            else:
+                self._set(session, "idle" if back in ("done", "compacting") else back, now)
 
     def _turn_ended(self, event):
         return bool(event.turn_id) and (event.source, event.session_id, event.turn_id) in self._ended_turns

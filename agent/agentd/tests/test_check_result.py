@@ -22,3 +22,11 @@ class CheckResultTest(unittest.TestCase):
                                                     "2 failed, 5 passed", "stderr": "", "exit_code": 1}})
         self.assertEqual(result["names"], ["a.py::C::test_a", "b.py::D::test_b"])
         self.assertEqual((result["failed"], result["total"], result["suites"]), (2, 7, ["C", "D"]))
+
+    def test_piped_pytest_with_only_errors_counts_them(self):
+        result = parse("Bash", {"command": "pytest 2>&1 | tail -20"},
+                       {"tool_response": {"stdout": "ERROR a.py - ImportError\n=== 2 errors in 0.3s ===", "stderr": ""}})
+        self.assertEqual((result["exit"], result["failed"], result["total"]), (None, 2, 2))
+        clean = parse("Bash", {"command": "pytest 2>&1 | tail -20"},
+                      {"tool_response": {"stdout": "=== 5 passed in 0.3s ===", "stderr": ""}})
+        self.assertEqual((clean["exit"], clean["failed"], clean["total"]), (None, 0, 5))

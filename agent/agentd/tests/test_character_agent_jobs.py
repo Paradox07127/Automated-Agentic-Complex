@@ -97,6 +97,20 @@ class JobTests(unittest.TestCase):
         self.wait(lambda: self.store.get(next_job['job_id'])['state'] == 'succeeded')
         self.assertFalse(self.db.in_transaction)
 
+    def test_failed_job_logs_where_it_failed_without_the_exception_message(self):
+        job = self.job()
+        def execute(*_):
+            raise KeyError('synthetic-private-request')
+        c = self.coordinator = JobCoordinator(self.store, execute, lambda _: None, concurrency=1)
+        with self.assertLogs('character_agent.services.jobs', 'ERROR') as logs:
+            c.start()
+            self.wait(lambda: self.store.get(job['job_id'])['state'] == 'failed')
+        text = '\n'.join(logs.output)
+        self.assertIn(job['job_id'], text)
+        self.assertIn('KeyError', text)
+        self.assertIn('test_character_agent_jobs.py', text)
+        self.assertNotIn('synthetic-private', text)
+
     def test_worker_survives_publish_error_after_execution(self):
         ran = threading.Event(); injected = threading.Event()
         job = self.job(); pending_events = self.store.pending_events
