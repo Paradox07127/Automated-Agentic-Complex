@@ -15,6 +15,8 @@ from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import RuntimeSettings
 from infra import plugins
+from infra.secrets import MemorySecrets
+from models.model_backends import ModelSettings
 from personal.history import PAGE_MAX, History
 from personal.memory import Memory
 from infra.store import open_store
@@ -1249,6 +1251,81 @@ class RuntimeAutoSelectTests(test_server.FeedServerCase):
         status = self.controller.public()
         self.assertEqual((status['backend'], status['runtime_source'], status['auto_selected']),
                          ('pi', 'bundled', False))
+
+    def connect(self, provider, **backend):
+        """Saves provider, with a fake key, as the 「pi 账号与凭据」 connection."""
+        if self.server.models is None:
+            self.server.models = ModelSettings(self.root / 'models', MemorySecrets())
+        self.server.models.save({'provider': provider, **backend})
+        self.server.models.save({'provider': provider, 'api_key': 'fake-' + provider + '-key'})
+
+    def test_the_pi_model_list_follows_a_changed_connection(self):
+        def listing(integration, config):
+            saved = integration.server.models.snapshot()
+            backend = saved['backends'][saved['provider']]
+            return [saved['provider'] + ' ' + backend['base_url'] + ' ' + backend.get('pi_provider', '')]
+        with patch('character_agent.harness.model_list.listing', listing):
+            listed = []
+            for provider, backend in (('deepseek', {'model': 'deepseek-chat'}), ('openai', {'model': 'gpt-5.5'}),
+                                      ('openai', {'base_url': 'https://gateway.example/openai/v1'}),
+                                      ('pi_catalog', {'pi_provider': 'groq'}), ('pi_catalog', {'pi_provider': 'mistral'})):
+                self.connect(provider, **backend)
+                listed.append(self.controller.kernel_models('pi')['models'])
+        self.assertEqual(listed, [['deepseek https://api.deepseek.com '], ['openai https://api.openai.com/v1 '],
+                                  ['openai https://gateway.example/openai/v1 '], ['pi_catalog  groq'], ['pi_catalog  mistral']])
+
+    def pi_ready(self):
+        self.pi_node.write_text('', encoding='utf-8')
+        package = self.pi_runtime / 'node_modules/@earendil-works/pi-coding-agent'
+        package.mkdir(parents=True); (package / 'package.json').write_text('{}', encoding='utf-8')
+        self.connect('deepseek', model='deepseek-chat')
+        self.server.runtime_notice = Mock()
+
+    def test_the_runtime_snapshot_reads_pis_catalog_off_the_request_thread(self):
+        self.pi_ready()
+        readers = []
+        def catalog(integration, provider):
+            readers.append(threading.current_thread())
+            return {'providers': [provider], 'models': [{'id': 'deepseek-chat', 'priced': True}]}
+        with patch('character_agent.integration.pi_catalog', catalog):
+            first = self.controller.runtime_snapshot()
+            self.assertEqual((first['error'], first['capability_flags']['catalog_priced']), (None, False))
+            until(self, lambda: self.server.runtime_notice.poke.called, message='no runtime notice after the catalog read')
+            self.assertTrue(self.controller.runtime_snapshot()['capability_flags']['catalog_priced'])
+        self.assertEqual(len(readers), 1)
+        self.assertIsNot(readers[0], threading.current_thread())
+
+    def test_a_failed_pi_catalog_read_is_kept_for_a_while(self):
+        self.pi_ready()
+        readers = []
+        def catalog(integration, provider):
+            readers.append(provider)
+            raise ValueError('pi_runtime_unavailable')
+        with patch('character_agent.integration.pi_catalog', catalog):
+            self.controller.runtime_snapshot()
+            until(self, lambda: readers and not any(t.name == 'pi-catalog-prices' for t in threading.enumerate()),
+                  message='the catalog read never ended')
+            for wait in (False, False, True):
+                self.assertIs(self.controller.public(wait=wait)['capability_flags']['catalog_priced'], False)
+        self.assertEqual(readers, ['deepseek'])
+
+    def test_a_picked_executable_outside_discovery_is_ready(self):
+        picked = str(self.root / 'picked' / 'codex')
+        self.controller.discovery.inspect_runtime = lambda path, backend, refresh=False, *, wait=True: (
+            {**self.found('codex', 'local_cli', True), 'path': path} if path == picked else None)
+        self.controller.settings.save({'backend': 'codex', 'runtime_source': 'local', 'executable': picked})
+        status = self.controller.public()
+        self.assertEqual(next(row for row in status['available_backends'] if row['id'] == 'codex')['available'], True)
+        self.assertEqual((status['error'], status['selected_runtime']['path']), (None, picked))
+
+    def test_a_windows_login_command_is_quoted_for_cmd(self):
+        from infra.platform import windows_shell_quote
+        self.rows = [{**self.found('codex', 'local_cli', False), 'path': path} for path in
+                     (r'C:\Users\u\AppData\Roaming\npm\codex.cmd', r'C:\Program Files\Codex\codex.exe')]
+        with patch('character_agent.integration.shell_quote', windows_shell_quote, create=True):
+            commands = [row['login_command'] for row in self.controller.installed_runtimes()]
+        self.assertEqual(commands, [r'C:\Users\u\AppData\Roaming\npm\codex.cmd login',
+                                    r'"C:\Program Files\Codex\codex.exe" login'])
 
 
 class IntegrationLifecycleTests(unittest.TestCase):

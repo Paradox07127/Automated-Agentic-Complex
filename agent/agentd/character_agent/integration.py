@@ -6,7 +6,6 @@ import json
 import logging
 import os
 from pathlib import Path
-import shlex
 import shutil
 import sys
 import threading
@@ -39,6 +38,7 @@ from character_agent.harness.transport import HarnessError
 from character_agent.services.workspace import READ_SUFFIXES, WorkspaceError, WorkspaceService, _is_env_file
 from infra import paths, plugins
 from infra.localtime import local_time
+from infra.platform import shell_quote
 from infra.secrets import MemorySecrets
 from infra.store import checkpoint
 from infra.urls import api_url_problem
@@ -55,6 +55,8 @@ JOB_FAILURE_REASONS = frozenset({'auth_expired', 'credentials_rejected', 'rate_l
 # A model span's model while the harness runs its own default: the trace format refuses an empty one.
 DEFAULT_MODEL = "default"
 NO_CHARACTER_CONTEXT = "character_context_unavailable"
+# Seconds a failed read of Pi's catalog prices stands before a runtime snapshot reads it again.
+PRICES_RETRY_SECONDS = 60
 _INFER_CONVERSATION = object()
 
 
@@ -157,11 +159,14 @@ class CharacterAgentController:
         self._last_public = None
         # What the last Pi session with Pi's own tools reported: SDK version, tools and shells found, approval, folder.
         self._pi_facts = None
-        # Pi provider -> {model id: whether Pi's offline catalog prices it}.
+        # Pi provider -> (monotonic time read, {model id: whether Pi's offline catalog prices it}, None when the read failed).
         self._pi_prices = {}
+        # Pi providers whose catalog a background thread is reading.
+        self._pi_pricing = set()
         # ACP registry id -> initialize probe of its local command, from the last refresh.
         self._acp_probes = {}
-        # (kernel, ACP agent, auth source, executable) -> (monotonic time, GET /character/models body)
+        # (kernel, ACP agent, auth source, executable[, Pi connection's provider, base URL, catalog provider])
+        # -> (monotonic time, GET /character/models body)
         self._kernel_models = {}
         # ACP registry id -> whether its last session start got past the agent's authentication.
         self._acp_logins = {}
@@ -527,7 +532,7 @@ class CharacterAgentController:
             return []
         rows = self.discovery.scan(refresh, wait=wait)["runtimes"]
         return [{**row, "backend": backend,
-                 "login_command": shlex.quote(row["path"]) + HARNESSES[backend].login_suffix
+                 "login_command": shell_quote(row["path"]) + HARNESSES[backend].login_suffix
                  if row.get("path") and backend in HARNESSES and HARNESSES[backend].login_suffix else None}
                 for row in rows for backend in (DISCOVERED.get(row["backend"], row["backend"]),)]
 
@@ -583,6 +588,12 @@ class CharacterAgentController:
         acp = self.discovery is not None and (bool(acp_agents.find_local()) or any(
             shutil.which(runner, path=acp_agents.search_path()) for runner in ("npx", "uvx")))
         found = {row["backend"] for row in rows if row["entry_supported"]}
+        # An executable the user picked outside PATH and the known install folders is one discovery never scans.
+        config = self.settings.snapshot()
+        h = HARNESSES.get(config["backend"])
+        if (config["executable"] and h and h.discovery_name and config["backend"] not in found and self.discovery is not None
+                and self.discovery.inspect_runtime(config["executable"], h.discovery_name, wait=wait)):
+            found.add(config["backend"])
         if pi: found.add("pi")
         if acp: found.add("acp")
         return [self._backend_row(key, found) for key in HARNESSES]
@@ -620,7 +631,7 @@ class CharacterAgentController:
                 "capability_flags": {"product_checkpoint": True, "cost_limit_supported": h is not None and h.cost_limit_supported,
                     # A session override runs no Pi runtime.
                     "catalog_priced": config["backend"] == "pi" and error is None and not self.session_factory_override
-                        and self._catalog_priced(config),
+                        and self._catalog_priced(config, wait),
                     "native_images": False, "custom_tools": True},
                 "pi_session": self._pi_facts, "product_login": self.logins.public()}
         self._last_public = value
@@ -808,6 +819,11 @@ class CharacterAgentController:
         from character_agent.harness import model_list
         config = model_list.kernel_config(self.settings.snapshot(), kernel, acp_agent)
         key = (kernel, acp_agent, config["auth_source"], config["executable"])
+        if kernel == "pi" and self.server.models is not None:
+            # Pi lists the models of the connection saved in 「pi 账号与凭据」.
+            saved = self.server.models.snapshot()
+            backend = saved["backends"][saved["provider"]]
+            key += (saved["provider"], backend.get("base_url"), backend.get("pi_provider"))
         with self._lock:
             cached = self._kernel_models.get(key)
         if cached and not refresh and time.monotonic() - cached[0] < model_list.CACHE_SECONDS:
@@ -1388,18 +1404,37 @@ class CharacterAgentController:
         self._pi_facts = {key: event[key] for key in ("sdk_version", "builtin_tools", "builtin_tools_unavailable", "shell",
                                                        "tool_approval", "workspace_dir")}
 
-    def _catalog_priced(self, config):
+    def _catalog_priced(self, config, wait=True):
         """Whether Pi's offline catalog prices the main connection's model; only then does Pi count USD and stop a run at
-        max_budget_usd."""
+        max_budget_usd. wait False never runs the catalog's subprocess: False until a background read, which pokes
+        the runtime notice when done, has the answer."""
         provider = self._pi_connection(config)["provider"]
-        if provider not in self._pi_prices:
-            try:
-                models = pi_catalog(self, provider)["models"]
-            except ValueError:
-                # A runtime that cannot list its catalog runs no session either; /character/runtime still answers.
-                return False
-            self._pi_prices[provider] = {m["id"]: m["priced"] for m in models}
-        return self._pi_prices[provider].get(self._model(config), False)
+        with self._lock:
+            known = self._pi_prices.get(provider)
+            unread = known is None or known[1] is None and time.monotonic() - known[0] >= PRICES_RETRY_SECONDS
+            if unread and not wait and provider not in self._pi_pricing:
+                self._pi_pricing.add(provider)
+                threading.Thread(target=self._read_prices, args=(provider, True), name="pi-catalog-prices",
+                                 daemon=True).start()
+        if unread and wait:
+            known = self._read_prices(provider)
+        return bool(known and known[1] and known[1].get(self._model(config), False))
+
+    def _read_prices(self, provider, background=False):
+        """(monotonic time, {model id: priced}) of Pi's catalog for provider, None in place of the prices when it fails."""
+        try:
+            prices = {m["id"]: m["priced"] for m in pi_catalog(self, provider)["models"]}
+        except ValueError:
+            # A runtime that cannot list its catalog runs no session either; /character/runtime still answers.
+            prices = None
+        value = (time.monotonic(), prices)
+        with self._lock:
+            self._pi_prices[provider] = value
+            if background:
+                self._pi_pricing.discard(provider)
+        if background:
+            self._runtime_changed()
+        return value
 
     def _session_factory(self, definitions, config, actor_id=None, native_tools=True, max_turns=None, private_workspace=False,
                          spoken=False):

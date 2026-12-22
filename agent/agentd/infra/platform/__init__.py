@@ -92,6 +92,9 @@ plain_text(text)                   text with every \\?\ (and \\?\UNC\) prefix ta
 command_line(cmd)                  what Popen starts for a stored command line: on Windows the line whole, which
                                    CreateProcess splits as Windows programs expect, backslashes included; elsewhere
                                    shlex.split(cmd), which raises ValueError when it cannot be split.
+shell_quote(arg)                   arg as one word of a command line the user runs in a terminal: shlex.quote on POSIX;
+                                   windows_shell_quote(arg), subprocess.list2cmdline's quoting that cmd.exe reads, on
+                                   Windows, where single quotes quote nothing; string work, on every platform.
 reread_timezone()                  makes localtime follow a time zone changed since start: tzset on POSIX, where a process
                                    keeps the zone it read until then; nothing on Windows, whose C runtime rereads it.
 agent_cli_dirs()                   (native, managers): lists of (directory, suffix) where an agent CLI named name is
@@ -110,6 +113,7 @@ from pathlib import Path
 import platform
 import re
 import shlex
+import subprocess
 import sys
 import time
 
@@ -176,6 +180,10 @@ def windows_cli_dirs(home, environ):
             [(appdata / "npm", ".cmd")])
 
 
+def windows_shell_quote(arg):
+    return subprocess.list2cmdline([arg])
+
+
 if sys.platform == "win32":
     def agent_cli_dirs(): return windows_cli_dirs(Path.home(), os.environ)
 else:
@@ -184,6 +192,7 @@ else:
 if sys.platform == "win32":
     long_path, plain_path, plain_text = windows_long_path, windows_plain_path, windows_plain_text
     def command_line(cmd): return cmd
+    shell_quote = windows_shell_quote
     def reread_timezone(): pass
     private_ipc_endpoint = windows_pipe_name
 else:
@@ -191,6 +200,7 @@ else:
     def plain_path(path): return os.fspath(path)
     def plain_text(text): return text
     def command_line(cmd): return shlex.split(cmd)
+    shell_quote = shlex.quote
     def reread_timezone(): time.tzset()
 
 if sys.platform == "win32":
