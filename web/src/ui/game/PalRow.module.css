@@ -33,6 +33,11 @@
   mask: url('/game-ui/kit/deco_wiki_group_22.png') right 14px center / 8px 100% no-repeat;
 }
 
+/* Pointing selects the row (onHover), so the press is the only pointer state left to show. */
+.row:active:not([aria-disabled='true']) {
+  transform: translateY(1px);
+}
+
 .row[aria-disabled='true'] {
   color: var(--ef-text-3);
   cursor: default;

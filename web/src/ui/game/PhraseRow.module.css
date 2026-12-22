@@ -55,7 +55,18 @@
   color: inherit;
   font: inherit;
   line-height: 1;
+  border-radius: inherit;
   cursor: pointer;
+  transition: background-color var(--ef-dur-g-btn) linear;
+}
+
+/* On the dark card in both themes, so white layers as on the game's capsule keys. */
+.pp[data-add] > button:hover {
+  background: var(--ef-k-w10);
+}
+
+.pp[data-add] > button:active {
+  background: var(--ef-k-w20);
 }
 
 .pp:focus-visible,
