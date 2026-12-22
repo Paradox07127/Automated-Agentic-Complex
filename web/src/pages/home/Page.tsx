@@ -13,7 +13,7 @@ import { localMidnight, sortPending, unhidden } from '../../domain';
 import { isoToMs } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { doing as doingWord, stateWord } from '../../features/character/labels';
-import { openHelp } from '../../features/help';
+import { noticeText, openHelp } from '../../features/help';
 import { language } from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
@@ -225,7 +225,7 @@ export function HomePage() {
   const mail = releases.find((m) => !read.has(m.id));
   if (news.length === 0) {
     const lang = language();
-    if (notice) news.push({ kind: t('common:nav.notice'), title: (lang !== 'zh-Hans' && notice.titleEn) || notice.title, at: dayText(new Date(`${notice.date}T00:00`).getTime()), go: () => openHelp({ tab: 'notice', noticeId: notice.id }) });
+    if (notice) news.push({ kind: t('common:nav.notice'), title: noticeText(notice).title, at: dayText(new Date(`${notice.date}T00:00`).getTime()), go: () => openHelp({ tab: 'notice', noticeId: notice.id }) });
     if (inbox && mail) news.push({ kind: pageTitle(inbox), title: readNote(mail.body, mail.name, lang).title, at: dayText(isoToMs(mail.published_at)), go: () => go({ page: 'inbox', sel: mail.tag }) });
   }
   // New versions' mails and notices are fetched once a visit, and only while 自动检查更新 is on.

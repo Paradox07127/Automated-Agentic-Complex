@@ -193,8 +193,8 @@ export function RightList({ keys, scale, style }: { keys: ListKey[]; scale: numb
     const all = buttons();
     const i = all.indexOf(e.target as HTMLButtonElement);
     if (!step || i < 0) return;
-    if (Math.abs(step) === 1 && Math.floor((i + step) / 2) !== Math.floor(i / 2)) return;
     for (let j = i + step; j >= 0 && j < all.length; j += step) {
+      if (Math.abs(step) === 1 && Math.floor(j / 2) !== Math.floor(i / 2)) return;
       if (all[j]!.disabled) continue;
       e.preventDefault();
       all[j]!.focus();

@@ -19,9 +19,10 @@
   pointer-events: none;
 }
 
-/* A key whose middle has left the window: no cut-off plate at either end. */
+/* A key whose middle has left the window: no cut-off plate at either end. Not visibility: a hidden key takes no focus, and
+   focus is what scrolls it in. */
 .list [data-stub='WatchKey'][data-out] {
-  visibility: hidden;
+  opacity: 0;
 }
 
 .list [data-stub='WatchKey'][data-out] [data-tone] > * {

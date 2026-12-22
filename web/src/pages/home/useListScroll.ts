@@ -141,7 +141,7 @@ export function useListScroll(max: number, view: number, scale: number) {
       p.samples.push([m.timeStamp, s.pos]);
       while (p.samples.length > 2 && m.timeStamp - p.samples[0]![0] > FLING_MS) p.samples.shift();
     };
-    const up = () => {
+    const up = (u: globalThis.PointerEvent) => {
       window.removeEventListener('pointermove', move);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
@@ -149,8 +149,12 @@ export function useListScroll(max: number, view: number, scale: number) {
       s.press = null;
       if (!p?.dragging) return;
       s.dragged = true;
+      // The drag's own click comes in this task; one let go outside the list never comes, so a later keyboard press is not it.
+      setTimeout(() => (s.dragged = false));
       const [first, last] = [p.samples[0], p.samples.at(-1)];
-      s.speed = !fxCalm() && first && last && last[0] > first[0] ? ((last[1] - first[1]) / (last[0] - first[0])) * 1000 : 0;
+      // A drag held still before the release does not fling.
+      const moving = !!last && u.timeStamp - last[0] <= FLING_MS;
+      s.speed = !fxCalm() && moving && first && last && last[0] > first[0] ? ((last[1] - first[1]) / (last[0] - first[0])) * 1000 : 0;
       if (fxCalm()) put(clamp(s.pos));
       else run();
     };

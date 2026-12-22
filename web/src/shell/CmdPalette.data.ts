@@ -150,7 +150,7 @@ const pane = (id: string, title: () => string, icon: IconName, to: NavTarget, pl
 
 /** 主页's RIGHT keys with a page (功能 is a page of its own here), then 声线, 视频动捕 and 动作生成. */
 const places = (): Place[] => [
-  ...RIGHT.flatMap((k): Place[] => (k.to && k.to.page !== 'features' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, block: (plugins: PluginState) => (k.id === 'mmd' ? pluginBlock('dance', plugins) : rightBlock(k, plugins)), ...(k.dev ? { dev: true as const } : {}) }] : [])),
+  ...RIGHT.flatMap((k): Place[] => (k.to && k.to.page !== 'features' ? [{ id: k.id, title: k.title, icon: k.icon, to: k.to, block: (plugins: PluginState) => rightBlock(k, plugins), ...(k.dev ? { dev: true as const } : {}) }] : [])),
   pane('voice', () => i18next.t('common:nav.voice'), 'voice', { page: 'character', pane: 'voice' }, 'voice'),
   pane('mocap', () => i18next.t('surfaces:ring.goMocap'), 'eye', { page: 'character', pane: 'mmd', view: 'mocap' }, 'motion_capture'),
   pane('generate', () => i18next.t('surfaces:ring.goGenerate'), 'bolt', { page: 'character', pane: 'motion', view: 'generate' }, 'motion_generation'),

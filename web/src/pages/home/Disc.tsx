@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PendingItem, Question } from '../../domain';
 import { dangerRuleText, useApprove } from '../../features/approval';
@@ -57,6 +57,14 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
     else if (item.kind === 'question') send(() => act.onAnswer(item, allow ? ALLOW : DENY));
   };
   const approve = useApprove(dangerous, () => decide(true));
+  const approval = item.kind === 'approval' || (item.kind === 'question' && item.interaction_kind === 'approval');
+  // Esc denies from any of its buttons, as on DecisionBar.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Escape' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!busy) decide(false);
+  };
   return (
     <div className={styles.focus} data-depth="" role="group" aria-label={t('disc.itemLabel', { kind: KIND_LABEL[item.kind], title: item.title })}>
       <div className={styles.focusT}>
@@ -64,8 +72,8 @@ function Focus({ item, act, go }: { item: PendingItem; act: DiscProps['act']; go
         <span>{item.source}</span>
         {danger && <em>{t('disc.dangerHit', { rule: danger })}</em>}
       </div>
-      <div className={styles.focusActs}>
-        {item.kind === 'approval' || (item.kind === 'question' && item.interaction_kind === 'approval') ? (
+      <div className={styles.focusActs} onKeyDown={approval ? onKeyDown : undefined}>
+        {approval ? (
           <>
             <Btn size="sm" variant="secondary" onClick={open}>{t('common:actions.details')}</Btn>
             <Btn size="sm" variant="secondary" loading={busy} onClick={() => decide(false)}>{t('common:actions.deny')}</Btn>

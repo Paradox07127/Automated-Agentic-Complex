@@ -14,7 +14,11 @@ import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3 } from '../../src/mock/fixtures/ids';
 import { Disc } from '../../src/pages/home/Disc';
 import { HomePage } from '../../src/pages/home/Page';
+import { RIGHT, rightBlock } from '../../src/pages/home/rightKeys';
 import { setDevMode } from '../../src/shell/devMode';
+import type { PluginState } from '../../src/shell/plugins';
+import { pluginBlock } from '../../src/shell/switches';
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
 import { NewsBanner } from '../../src/ui/game';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -84,6 +88,31 @@ describe('home disc', () => {
     fireEvent.click(screen.getByRole('button', { name: '批准' }));
     fireEvent.click(screen.getByRole('button', { name: '拒绝' }));
     expect(act.onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  it('denies an approval on Esc from any of its buttons, as every approval surface does', () => {
+    const a = { ...pick(APPROVALS, A2), dangerous: false };
+    const act = { onApprove: vi.fn(async () => {}), onAnswer: vi.fn(async () => {}), onReply: vi.fn(async () => {}) };
+    render(<Disc title="圆盘" her={null} urgent={[a]} act={act} go={vi.fn()} />);
+    fireEvent.keyDown(screen.getByRole('button', { name: '详情' }), { key: 'Escape' });
+    expect(act.onApprove).toHaveBeenCalledExactlyOnceWith(a, 'deny');
+  });
+});
+
+describe('home right keys', () => {
+  const all = Object.fromEntries(PLUGINS.map((p) => [p.id, true])) as PluginState;
+  const key = (id: string) => RIGHT.find((k) => k.id === id)!;
+
+  it('mark 舞蹈 已关闭 while 舞蹈 is off, as ⌘K does', () => {
+    expect(rightBlock(key('mmd'), { ...all, dance: false })).toEqual(pluginBlock('dance', { ...all, dance: false }));
+    expect(rightBlock(key('mmd'), all)).toBeUndefined();
+  });
+
+  it('mark 时间 已关闭 while 屏幕感知 is off, its apps column being empty then', () => {
+    const plugins = { ...all, screen_awareness: false };
+    expect(rightBlock(key('time'), plugins)).toEqual(pluginBlock('screen_awareness', plugins));
+    expect(rightBlock(key('time'), { ...plugins, daily_brief: false })).toEqual(pluginBlock('daily_brief', { ...plugins, daily_brief: false }));
+    expect(rightBlock(key('time'), all)).toBeUndefined();
   });
 });
 
