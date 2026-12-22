@@ -1,5 +1,5 @@
 """Shutdown, chat clear, POST /reset and server close."""
-from contextlib import closing, ExitStack
+from contextlib import closing, ExitStack, nullcontext
 from pathlib import Path
 import shutil
 import sqlite3
@@ -110,7 +110,9 @@ def reset_local_data(state_dir):
         compact(path)
     logs = truncate_logs(state_dir, [])
     (state_dir / "inbox.json").unlink(missing_ok=True)
-    for directory in (state_dir / "mocap-cache", state_dir / TRIED_DIR):  # captured clips, her motion library
+    paths.focus(state_dir).unlink(missing_ok=True)
+    # captured clips, her motion library, trace rows archived with their text
+    for directory in (state_dir / "mocap-cache", state_dir / TRIED_DIR, state_dir / "trace-archive"):
         if directory.exists():
             shutil.rmtree(directory)
     rows = {table: count_rows(path, table) for table, path in files.items()}
@@ -187,7 +189,17 @@ class LifecycleMixin:
             self._line_entries.clear()
             self._cut_lines.clear()
             self._window_ops.clear()
-        deleted = self.history.clear()
+        runs = getattr(self.character_agent, 'store', None)
+        with (runs.lock if runs is not None else nullcontext()):
+            with self.history.lock:  # the run ids History.clear forgets, a queued or running job's kept
+                run_ids = [row[0] for row in self.history.db.execute(
+                    "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries"
+                    " WHERE conversation_id IS NOT NULL UNION SELECT run_id FROM personal_job_runs"
+                    " WHERE conversation_id IS NOT NULL EXCEPT SELECT run_id FROM personal_job_runs WHERE job_id IN"
+                    " (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))")]
+            deleted = self.history.clear()
+            if runs is not None:
+                runs.forget_runs(run_ids)
         if self.mouth is not None:
             self.mouth.history.clear()
         if self.trace is not None:
@@ -289,6 +301,8 @@ class LifecycleMixin:
                 self.capture.clear()
             if self.mocap is not None:
                 self.mocap.store.clear()
+            elif self.state_dir is not None:  # the clips of the last run with the plug-in on
+                shutil.rmtree(Path(self.state_dir) / "mocap-cache", ignore_errors=True)
             if self.motion is not None:
                 self.motion.clear_library()
             if self.mouth is not None:

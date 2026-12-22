@@ -508,6 +508,33 @@ class ResetTest(unittest.TestCase):
         self.assertEqual((performer.library(), performer.recent_prompts()), ([], []))
         self.assertEqual([path for path in (self.state / TRIED_DIR).rglob("*") if path.is_file()], [])
 
+    def test_reset_deletes_the_mocap_clips_left_while_the_plug_in_is_off(self):
+        from character_agent.integration import CharacterAgentController
+        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
+        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
+        self.server.state_dir = self.state
+        clip = self.state / "mocap-cache" / "clips" / "mc-0000000000000000"
+        clip.mkdir(parents=True)
+        (clip / "keys.bin").write_bytes(b"keys")
+        status, body = self.request("POST", "/reset", CONFIRM)
+        self.assertEqual(status, 200, body)
+        self.assertFalse((self.state / "mocap-cache").exists())
+
+    def test_history_clear_forgets_the_cleared_runs_and_keeps_a_queued_jobs(self):
+        from character_agent.integration import CharacterAgentController
+        controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
+        self.addCleanup(controller.store.close); self.addCleanup(controller.workspace.close)
+        conversation = self.server.history.conversations.active
+        self.turn("你好")
+        controller.store.begin("t", conversation, "aster", 0)
+        job = controller.jobs.store.submit('核查', {'user_request': 'private-job-text'},
+                                           conversation_id=conversation, source_turn_id='t')
+        controller.store.begin(job['run_id'], conversation, 'aster', 0)
+        status, body = self.request("DELETE", "/memory?scope=history")
+        self.assertEqual(status, 200, body)
+        self.assertEqual([r[0] for r in controller.store.db.execute("SELECT run_id FROM character_runs")],
+                         [job['run_id']])
+
     def test_a_motion_generating_at_reset_stores_no_library_row(self):
         performer, client = self.motion(gate=threading.Event())
         ended = []
@@ -674,6 +701,16 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual((self.state / "capture.jsonl").stat().st_size, 0)
         self.assertFalse((self.state / "inbox.json").exists())
         open_store(self.state / "agentd.sqlite").close()  # agentd starts over on an empty store
+
+    def test_the_trace_archive_and_the_focus_timer_are_removed(self):
+        from infra import paths
+        (self.state / "trace-archive").mkdir()
+        (self.state / "trace-archive" / "2026-10-01.jsonl.gz").write_bytes(b"archived trace text")
+        paths.focus(self.state).write_text('{"ends_at": 1}', encoding="utf-8")
+        code, line = reset_local_data(self.state)
+        self.assertEqual(code, 0, line)
+        self.assertFalse((self.state / "trace-archive").exists())
+        self.assertFalse(paths.focus(self.state).exists())
 
     def test_a_user_store_from_a_newer_agentd_is_removed_whole(self):
         db = open_store(self.state / "agentd.sqlite")
