@@ -152,6 +152,34 @@ class DangerTest(unittest.TestCase):
                 self.assertEqual(classify("Bash", command), {"dangerous": False, "rule": None})
         self.assertFalse(classify("Write", "/Users/a/project/config/app.json")["dangerous"])
 
+    def test_windows_recursive_deletes_and_system_writes(self):
+        commands = {"Remove-Item -Recurse -Force C:\\Users\\me\\Documents": "rm_recursive",
+                    "remove-item C:/proj -recurse": "rm_recursive", "Remove-Item -Path C:\\proj -r": "rm_recursive",
+                    "ri -Rec C:\\proj": "rm_recursive", "rd /s /q C:\\proj": "rm_recursive",
+                    "RD /S /Q C:/proj": "rm_recursive", "rmdir /s C:\\x": "rm_recursive",
+                    "rd /s/q C:\\x": "rm_recursive", "rmdir.exe /S C:\\x": "rm_recursive",
+                    "del /f /s /q *.*": "rm_recursive", "DEL /S C:\\proj\\*.tmp": "rm_recursive",
+                    "erase /s x": "rm_recursive", "del -Recurse C:\\proj": "rm_recursive",
+                    "Format-Volume -DriveLetter D": "disk", "format D: /q": "disk", "Clear-Disk -Number 1": "disk"}
+        for command, rule in commands.items():
+            with self.subTest(command):
+                self.assertEqual(classify("commandExecution", command), {"dangerous": True, "rule": rule})
+        for path in ("C:\\Windows\\System32\\drivers\\etc\\hosts", "c:/windows/system32/drivers/etc/hosts",
+                     "C:\\Program Files\\x", "C:/PROGRAM FILES (X86)/x", "C:\\ProgramData\\x", "d:\\Windows\\x.dll"):
+            with self.subTest(path):
+                self.assertEqual(classify("fileChange", path), {"dangerous": True, "rule": "sensitive_path"})
+        self.assertTrue(classify("fileChange", "hosts", "C:\\Windows\\System32\\drivers\\etc")["dangerous"])
+        # controls: single-file deletes in the user's own folders, listings, and look-alike folder names
+        for command in ("Remove-Item a.txt", "Remove-Item C:\\Users\\me\\Documents\\a.txt -Force", "del /q a.txt",
+                        "del /f C:\\Users\\me\\a.txt", "rd C:\\proj\\empty", "rmdir /q C:\\x", "dir /s",
+                        "Get-ChildItem -Recurse C:\\proj", "Format-Table", "format.py"):
+            with self.subTest(command):
+                self.assertEqual(classify("commandExecution", command), {"dangerous": False, "rule": None})
+        for path in ("C:\\Users\\me\\Documents\\notes.txt", "C:\\WindowsApps\\x", "C:\\proj\\windows\\x.txt",
+                     "C:\\Program Files Backup\\x"):
+            with self.subTest(path):
+                self.assertFalse(classify("fileChange", path)["dangerous"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,6 +26,10 @@ FETCHERS = {"curl", "wget"}
 # git options before the subcommand that take the next word as their value
 GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
 SYSTEM_DIRS = ("/etc/", "/system/", "/usr/", "/bin/", "/sbin/", "/library/", "/private/etc/")  # casefolded
+_WIN_SYSTEM_DIRS_RE = re.compile(r"^[a-z]:/(?:windows|program files|program files \(x86\)|programdata)/")
+# cmd's del/erase/rd/rmdir and PowerShell's Remove-Item with its aliases, which delete a tree with /s or -Recurse
+WIN_DELETERS = {"del", "erase", "rd", "rmdir", "remove-item", "ri"}
+WIN_DISK = {"format-volume", "clear-disk"}
 RC_FILES = {".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile"}
 HEREDOC = "\x00"  # stands for a heredoc in the stripped command; its body is kept apart
 _HOME_SECRETS = (".ssh", ".gnupg", ".aws", ".kube", ".azure", ".docker", ".config/gcloud",
@@ -311,6 +315,14 @@ def _program(program, args):
     if program == "find" and ("-delete" in args or any(
             a in FIND_EXEC and os.path.basename(b) == "rm" for a, b in zip(args, args[1:]))):
         return "find_delete"
+    # Windows command and parameter names in any case; PowerShell accepts -r, -rec ... for -Recurse
+    name = program.casefold().removesuffix(".exe")
+    folded = [a.casefold() for a in args]
+    if name in WIN_DELETERS and any(re.fullmatch(r"(?:/[a-z])+", a) and "/s" in a
+                                    or len(a) > 1 and "-recurse".startswith(a) for a in folded):
+        return "rm_recursive"
+    if name in WIN_DISK or name == "format" and any(re.fullmatch(r"[a-z]:", a) for a in folded):
+        return "disk"
     return None
 
 
@@ -345,7 +357,7 @@ def _path(path, cwd):
         path = cwd.replace("\\", "/") + "/" + path
     # both separators, no repeated slashes or dot segments, casefolded as on the default macOS and Windows volumes
     path = posixpath.normpath(re.sub(r"/+", "/", path)).casefold()
-    if path.startswith(SYSTEM_DIRS) or secret_path(path) \
+    if path.startswith(SYSTEM_DIRS) or _WIN_SYSTEM_DIRS_RE.match(path) or secret_path(path) \
             or posixpath.basename(path) in RC_FILES or "/.git/hooks/" in path or path.endswith("/.git/config"):
         return "sensitive_path"
     return None
