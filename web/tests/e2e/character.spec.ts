@@ -1,11 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { collectErrors } from './shots.ts';
 
-// The section jump row scrolls sideways on purpose (`data-hscroll`).
 const overflowX = (page: Page, id: string) =>
   page.evaluate((id) =>
     [document.documentElement, document.querySelector('[data-shell="content"]'), ...document.querySelectorAll(`[data-page="${id}"] *`)].some(
-      (e) => e != null && !e.hasAttribute('data-hscroll') && getComputedStyle(e).overflowX !== 'visible' && getComputedStyle(e).overflowX !== 'hidden' && getComputedStyle(e).overflowX !== 'clip' && e.scrollWidth > e.clientWidth + 1,
+      (e) => e != null && getComputedStyle(e).overflowX !== 'visible' && getComputedStyle(e).overflowX !== 'hidden' && getComputedStyle(e).overflowX !== 'clip' && e.scrollWidth > e.clientWidth + 1,
     ),
   id);
 

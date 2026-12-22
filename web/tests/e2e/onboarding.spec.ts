@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 // First-run guide on main.html#/onboarding (fake bridge, onboarding surface): the step cells, the settings rows, the action bar.
 
-async function open(page: Page, query = '') {
+async function open(page: Page) {
   await page.goto('about:blank');
-  await page.goto(`main.html#/onboarding${query ? `?${query}` : ''}`);
+  await page.goto('main.html#/onboarding');
   const guide = page.locator('[data-page="onboarding"]');
   await expect(guide).toBeVisible();
   return guide;

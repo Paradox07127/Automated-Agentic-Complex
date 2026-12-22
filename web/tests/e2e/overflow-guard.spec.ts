@@ -5,9 +5,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 /** Demo names and titles swapped for long ones in the drawn text; the elements' own titles keep the demo text. */
 const LONG: ReadonlyArray<readonly [string, string]> = [
-  ['示例乙', '示例乙·阿斯特丽德·冯·霍恩海姆'],
-  ['示例甲', '示例甲·伊莉雅斯菲尔·冯·艾因兹贝伦'],
-  ['示例丙', '示例丙·长名字测试用角色全称'],
+  ['祀', '祀·阿斯特丽德·冯·霍恩海姆'],
+  ['佩丽卡', '佩丽卡·伊莉雅斯菲尔·冯·艾因兹贝伦'],
+  ['陈千语', '陈千语·长名字测试用角色全称'],
   ['周报整理', '周报整理：本周全部项目的提交、会议纪要与待办合并成一份给经理的长周报'],
   ['应龙特勤队见面会', '应龙特勤队见面会以及之后的全体成员聚餐和下季度行动计划讨论'],
   ['小林', '小林·一个非常非常长的称呼'],

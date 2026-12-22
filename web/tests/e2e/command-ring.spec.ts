@@ -9,7 +9,7 @@ async function open(page: Page, params: Record<string, string>, path = '/cmd') {
 }
 
 /** 快速输入 in the bubble, opened by the fake bridge's `open input` command. */
-const openInput = (page: Page, params: Record<string, string> = {}) => open(page, { ...params, mode: 'input' }, '/bubble');
+const openInput = (page: Page) => open(page, { mode: 'input' }, '/bubble');
 
 test('wheel: 6 opens the chat page; Esc closes it', async ({ page }) => {
   const errors = collectErrors(page);

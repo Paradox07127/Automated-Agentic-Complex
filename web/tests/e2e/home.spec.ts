@@ -27,8 +27,8 @@ test('home: on the tilted watch every key, card and slot takes the pointer at th
 
 // 主页右列：一屏五行，滚轮滚出第 6–8 行；开发者模式时第 9 行起是诊断和管线。
 
-async function open(page: Page, dev: boolean) {
-  await page.addInitScript((d) => localStorage.setItem('ef.devMode', d), dev ? '1' : '0');
+async function open(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('ef.devMode', '1'));
   await page.setViewportSize({ width: 1385, height: 770 });
   await page.goto('main.html#/home?plugins=all&still=1');
   await expect(page.getByRole('button', { name: '搜索' })).toBeVisible();
@@ -47,7 +47,7 @@ async function wheel(page: Page, notches: number) {
 const DEV_ROWS = ['诊断', '对话轮次', '日志', '管线'];
 
 test('home list: in 开发者模式 the wheel reaches rows 9 on, the developer views', async ({ page }) => {
-  await open(page, true);
+  await open(page);
   expect(await shown(page)).not.toContain('诊断');
   await wheel(page, 20);
   await expect.poll(() => shown(page)).toEqual(expect.arrayContaining(DEV_ROWS));

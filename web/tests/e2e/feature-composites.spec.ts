@@ -1,9 +1,9 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const demo = (c: string, d: string, extra = '') => `tests/fixtures/catalog/index.html#?c=${c}&d=${d}&still=1${extra}`;
+const demo = (c: string, d: string) => `tests/fixtures/catalog/index.html#?c=${c}&d=${d}&still=1`;
 
-async function open(page: Page, c: string, d: string, extra = '') {
-  await page.goto(demo(c, d, extra));
+async function open(page: Page, c: string, d: string) {
+  await page.goto(demo(c, d));
   await expect(page.locator(`[data-stub="${c}"]`).first()).toBeVisible();
 }
 

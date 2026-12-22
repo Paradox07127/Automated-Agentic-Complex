@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 // Base components in the component catalog; each demo opens from the catalog mount, tests/fixtures/catalog/index.html#?c=<Name>&d=<demo>.
 
-const open = async (page: Page, c: string, d: string, extra = '') => {
+const open = async (page: Page, c: string, d: string) => {
   await page.goto('about:blank');
-  await page.goto(`tests/fixtures/catalog/index.html#?c=${c}&d=${d}&still=1${extra}`);
+  await page.goto(`tests/fixtures/catalog/index.html#?c=${c}&d=${d}&still=1`);
   await expect(page.locator(`[data-demo="${c}-${d}"]`)).toBeVisible();
 };
 

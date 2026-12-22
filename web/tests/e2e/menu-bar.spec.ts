@@ -2,9 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 
 type Call = { op: string; args: unknown[] };
 
-async function open(page: Page, params: Record<string, string>, path = '/console') {
+async function open(page: Page) {
   await page.goto('about:blank');
-  await page.goto(`stack.html#${path}?${new URLSearchParams({ ...params, still: '1' }).toString()}`);
+  await page.goto('stack.html#/console?still=1');
 }
 
 /**
@@ -39,7 +39,7 @@ async function recordBridge(page: Page, fx: Record<string, unknown>) {
 
 const proc = (state: string) => ({ state, pid: state === 'running' ? 1 : null });
 
-function desktopState(o: { hidden?: boolean; agentd?: string } = {}) {
+function desktopState(o: { hidden?: boolean } = {}) {
   return {
     hidden: o.hidden ?? false,
     freeRoam: false,
@@ -49,14 +49,14 @@ function desktopState(o: { hidden?: boolean; agentd?: string } = {}) {
     characters: [{ id: 'si', name: '示例乙' }],
     screens: [],
     hotkeys: { hk_quick: '⌃Space', hk_look: '⌃⌥L', hk_hide: '⌃⌥H' },
-    pips: { agentd: proc(o.agentd ?? 'running'), avatar: proc('running'), voice: 'on' },
+    pips: { agentd: proc('running'), avatar: proc('running'), voice: 'on' },
     plugins: ['light_ai'],
   };
 }
 
 test('menu bar: 显示 on her card shows her while she is hidden, and its X closes on the first click', async ({ page }) => {
   const calls = await recordBridge(page, { 'desktop.onCommand': { kind: 'openConsole' }, 'desktop.onState': desktopState({ hidden: true }) });
-  await open(page, {}, '/console');
+  await open(page);
   const menu = page.getByRole('dialog', { name: 'Agentic Complex 菜单' });
   await menu.getByRole('button', { name: '显示' }).click();
   await expect.poll(() => calls('desktop.action')).toEqual([['show']]);
