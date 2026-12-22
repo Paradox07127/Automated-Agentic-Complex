@@ -27,6 +27,9 @@ class ServiceEnsurer:
         self.why = None  # the latest failed ensure's answer (`fail <why>`, `exit <n>`, `timeout`, an OSError's class)
         self._owners = set()  # who asked for the running ensure (request's owner)
         self._withdrawn = False  # every owner of the running ensure cancelled it, which stopped the service
+        self._answered = False  # the running ensure has its outcome; a request() from then on starts the next one
+        self._stopped = threading.Event()  # set once the latest stop has ended
+        self._stopped.set()
         # callable(event, why, retry_after): ensure_started, then ensure_ready or ensure_failed, whose
         # retry_after is the clock time the negative cache ends
         self.on_change = lambda event, why, retry_after: None
@@ -35,8 +38,8 @@ class ServiceEnsurer:
         """Run one ensure in the background; joins the one running, and skips while a success or failure is fresh.
         owner: who asks, for cancel()."""
         with self._lock:
-            if not self._done.is_set():
-                self._owners.add(owner)
+            if not self._done.is_set() and not self._answered:
+                self._owners.add(owner)  # after a withdraw, the ensure runs again once its stop ended
                 return
             if self._ready_at is not None and self.clock() - self._ready_at < FRESH:
                 return
@@ -44,9 +47,10 @@ class ServiceEnsurer:
                 return
             self._done = done = threading.Event()
             self._ready = False  # until this ensure answers
-            self._owners, self._withdrawn = {owner}, False
+            self._owners, self._withdrawn, self._answered = {owner}, False, False
+            stopped = self._stopped
         self.on_change("ensure_started", None, None)
-        threading.Thread(target=self._ensure, args=(done,), daemon=True).start()
+        threading.Thread(target=self._ensure, args=(done, stopped), daemon=True).start()
 
     def cancel(self, owner):
         """owner no longer waits for the running ensure; once none does, the remote script stops the service it
@@ -58,14 +62,17 @@ class ServiceEnsurer:
             if self._owners:
                 return
             self._withdrawn = True
-        threading.Thread(target=self._stop, daemon=True).start()
+            self._stopped = stopped = threading.Event()
+        threading.Thread(target=self._stop, args=(stopped,), daemon=True).start()
 
-    def _stop(self):
+    def _stop(self, stopped):
         try:
             result = self.run(self._command("stop"), capture_output=True, text=True, errors="replace", timeout=TIMEOUT)
             why = result.stdout.strip() or f"exit {result.returncode}"
         except (subprocess.TimeoutExpired, OSError) as e:
             why = type(e).__name__
+        finally:
+            stopped.set()
         LOG.info("%s ensure withdrawn: stop %s", self.service, why)
 
     def _command(self, verb):
@@ -82,30 +89,38 @@ class ServiceEnsurer:
             done = self._done
         return done.wait(timeout) and self._ready
 
-    def _ensure(self, done):
+    def _ensure(self, done, stopped):
+        """stopped: the stop to wait for before starting, since a stop that lands after the start ends the service."""
         try:
             start = self.clock()
-            try:
-                result = self.run(self._command("ensure"), capture_output=True, text=True, errors="replace", timeout=TIMEOUT)
-                lines = result.stdout.splitlines()
-                first = lines[0].strip() if lines else ""
-                ready = result.returncode == 0 and first.split(" ")[0] == "ready"
-                why = first or f"exit {result.returncode}"
-            except subprocess.TimeoutExpired:
-                ready, why = False, "timeout"
-            except OSError as e:
-                ready, why = False, type(e).__name__
-            with self._lock:
-                # Its stop ran: an answer of ready describes a service that is gone.
-                ready = ready and not self._withdrawn
-                self._ready = ready
-                if not self._withdrawn:
-                    self.why = None if ready else why
-                if ready:
-                    self._ready_at, self._failed_at = self.clock(), None
-                elif not self._withdrawn:
-                    self._failed_at = self.clock()
-                retry_after = None if ready or self._withdrawn else self._failed_at + NEGATIVE
+            while True:
+                stopped.wait()
+                try:
+                    result = self.run(self._command("ensure"), capture_output=True, text=True, errors="replace", timeout=TIMEOUT)
+                    lines = result.stdout.splitlines()
+                    first = lines[0].strip() if lines else ""
+                    ready = result.returncode == 0 and first.split(" ")[0] == "ready"
+                    why = first or f"exit {result.returncode}"
+                except subprocess.TimeoutExpired:
+                    ready, why = False, "timeout"
+                except OSError as e:
+                    ready, why = False, type(e).__name__
+                with self._lock:
+                    if self._withdrawn and self._owners:  # asked for again after its stop
+                        self._withdrawn, stopped = False, self._stopped
+                        continue
+                    # Its stop ran: an answer of ready describes a service that is gone.
+                    ready = ready and not self._withdrawn
+                    self._ready = ready
+                    if not self._withdrawn:
+                        self.why = None if ready else why
+                    if ready:
+                        self._ready_at, self._failed_at = self.clock(), None
+                    elif not self._withdrawn:
+                        self._failed_at = self.clock()
+                    retry_after = None if ready or self._withdrawn else self._failed_at + NEGATIVE
+                    self._answered = True
+                break
             LOG.log(logging.INFO if ready else logging.WARNING, "%s ensure %s (%s) in %.1fs", self.service,
                     "ready" if ready else "fail", why, self.clock() - start)
             self.on_change("ensure_ready" if ready else "ensure_failed", why, retry_after)  # before waiters wake
