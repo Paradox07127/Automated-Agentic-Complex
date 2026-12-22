@@ -4,8 +4,8 @@ import type { AvatarHost } from '../ops/avatar.ts';
 import type { OfferedCapability } from './link.ts';
 
 /** What of HostLink the ops reach; `setVisible` goes through the shell's own. */
-export type AvatarLink = Omit<Required<AvatarHost>, 'setVisible' | 'clickThroughAll' | 'playingAction' | 'linkKey'> & { clickThroughAll: boolean }
-  & Pick<AvatarHost, 'playingAction'>;
+export type AvatarLink = Omit<Required<AvatarHost>, 'setVisible' | 'clickThroughAll' | 'livePlays' | 'linkKey'> & { clickThroughAll: boolean }
+  & Pick<AvatarHost, 'livePlays'>;
 
 /** The link's hello lists these; the ops send their messages. */
 export const MOTION_OFFERS: readonly OfferedCapability[] = ['motion_overrides', 'play_chain', 'action_transport'];
@@ -34,7 +34,7 @@ export function linkAvatarHost(link: AvatarLink, setHidden: (hidden: boolean) =>
     playListed: (character, id, speed, loop) => link.playListed(character, id, speed, loop),
     stopAction: (playId) => link.stopAction(playId), linkKey: link,
     controlAction: (op, at) => link.controlAction(op, at), get actionProgress() { return link.actionProgress; },
-    get playingAction() { return link.playingAction; },
+    get livePlays() { return link.livePlays; },
     setMotionOverrides: (character, overrides) => link.setMotionOverrides(character, overrides),
     playChain: (playId, character, start, speed, onResult) => link.playChain(playId, character, start, speed, onResult),
     send: (m) => link.send(m), on: (listener) => link.on(listener),

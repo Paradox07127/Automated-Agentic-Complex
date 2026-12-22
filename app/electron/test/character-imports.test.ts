@@ -1195,6 +1195,26 @@ test('character.import inspect: a panel that answers after a later inspection st
   }
 });
 
+test('character.importPackage check: a panel that answers after a later check started gives up and leaves that one alone', async () => {
+  const f = fixture();
+  try {
+    const b = batch(f);
+    const late = join(f.dir, 'late.acchar');
+    f.tool = (_script, args) => (args[0] === 'check' ? b.check() : { last: '{}', status: 0, stderr: '' });
+    const picked = Promise.withResolvers<string[]>();
+    f.picks = [picked.promise, [b.dir]];
+    const first = f.call('character.importPackage', { step: 'check', folder: false });
+    const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+    picked.resolve([late]);
+    assert.deepEqual(await first, { ok: false, reason: 'cancelled' });
+    assert.ok(!f.tools.some((t) => t.includes(late)), 'the late panel\'s package is not checked');
+    const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 0, replace: false }] }) as { ok: boolean };
+    assert.equal(reply.ok, true, 'the later check still installs');
+  } finally {
+    await f.done();
+  }
+});
+
 test('character.import lets go of an inspection once its page ends, its packages are installed or its conversion is cancelled', async () => {
   const f = fixture();
   try {

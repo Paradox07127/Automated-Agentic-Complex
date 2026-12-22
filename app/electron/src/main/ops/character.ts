@@ -690,6 +690,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** The files of the last `character.import` inspection, until the next; `rebuild`: the installed character they are the kept source of. */
   let inspected: { task: string; files: { path: string; held: HeldFile }[]; packages: PackageCandidate[]; rebuild: { id: string; name: string } | null } | null = null;
   let inspecting: AbortController | null = null;
+  /** The last `character.importPackage` check started. */
+  let checking: AbortController | null = null;
   let converting: Conversion | null = null;
   type Damage = { package: string };
   let damaged = new Map<string, Damage>();
@@ -808,20 +810,25 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   async function checkPackages(library: string, folder: boolean): Promise<unknown> {
+    // The check is the last one started from here on, also while its panel is open.
+    checking?.abort();
+    const stop = checking = new AbortController(), signal = AbortSignal.any([stop.signal, quitting.signal]);
     const paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importPacks'),
       message: i18n.t('appMain:character.importPacksMessage'),
       extensions: ['acchar'],
       folder });
-    if (paths.length === 0) return { ok: false, reason: 'cancelled' };
+    if (signal.aborted || paths.length === 0) return { ok: false, reason: 'cancelled' };
     try {
       // character_tool finds the packages in a picked folder.
-      const reply = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library], undefined, quitting.signal);
+      const reply = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library], undefined, signal);
+      if (signal.aborted) return { ok: false, reason: 'cancelled' };
       if (reply.status !== 0) throw new ToolError(reply.stderr);
       const candidates = checkedPackages(reply.last);
       if (candidates.length === 0) return { ok: false, reason: i18n.t('appMain:character.noPacks') };
       checked = { token: randomUUID(), candidates };
       return { ok: true, token: checked.token, candidates };
     } catch (e) {
+      if (signal.aborted) return { ok: false, reason: 'cancelled' };
       const failure = e instanceof ToolError ? packageToolFailure(e.stderr) : { code: 'internal_error', detail: errorText(e) };
       importFailed(paths.join(' '), failure);
       return { ok: false, reason: failure.code, ...detailField(failure) };

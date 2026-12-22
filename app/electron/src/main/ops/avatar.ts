@@ -70,8 +70,8 @@ export interface AvatarHost {
   /** HostLink.controlAction and actionProgress. */
   controlAction(op: TransportOp, at?: number): Promise<void>;
   readonly actionProgress?: ActionProgress | null;
-  /** HostLink.playingAction: the action stopAction would stop, progress sample or not. */
-  readonly playingAction?: string | null;
+  /** HostLink.livePlays: each play sent and not answered yet, and the one playing. */
+  readonly livePlays?: { playId: string; id: string }[];
 }
 
 /** Her appearance, layers, action switches and mod settings (src/main/renderer/looks.ts). */
@@ -296,11 +296,9 @@ export function stopDances(ctx: OpsContext): void {
   const h = link?.linkKey ? playlistHosts.get(link.linkKey) : undefined;
   if (h) h.starts += 1;
   try {
-    // The setlist's stop stops the play it sent; a dance the user played over it is stopped apart.
+    // The setlist's stop stops the play it sent; a dance the user played, shown or under a newer motion, is stopped apart.
     if (h?.player.state.kind === 'playing') h.player.stop();
-    if (link?.playingAction?.startsWith('mmd_')) link.stopAction();
-    // A dance given up before her answer leaves the one she plays shown, which may be a dance too.
-    if (link?.playingAction?.startsWith('mmd_')) link.stopAction();
+    for (const p of link?.livePlays ?? []) if (p.id.startsWith('mmd_')) link!.stopAction(p.playId);
   } catch (e) {
     ctx.log(`dance off: stop_action not sent: ${errorText(e)}`);
   }

@@ -1501,6 +1501,12 @@ export class HostLink {
   /** The action of the play shown; null when none is. */
   get playingAction(): string | null { return this.shown?.id ?? null; }
 
+  /** Each play sent and not answered yet, and the one she plays; `stopAction(playId)` ends any of them. */
+  get livePlays(): { playId: string; id: string }[] {
+    const sent = [...this.sent.values()].map((p) => ({ playId: p.message.play_id, id: p.message.id }));
+    return this.live === null ? sent : [{ playId: this.live.playId, id: this.live.id }, ...sent];
+  }
+
   /** The newest play sent until her answer to it, else the one she plays. */
   private get shown(): { playId: string; id: string } | null {
     const p = this.newest;

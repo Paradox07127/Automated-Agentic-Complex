@@ -226,6 +226,21 @@ test('y-down helper (Windows): scene geometry stays in helper pixels and a push 
   assert.deepEqual(s.requests.filter(([op]) => op === 'windows.nudge').map(([, p]) => [p.window_id, p.direction, p.contact_y]), [[640, -1, 590]]);
 });
 
+test('a play\'s scene body is her standing box in either capsule space, however her pose moves the capsules', async () => {
+  for (const space of ['global', 'window'] as const) {
+    const s = setup({ capabilities: ['surfaces', 'window_play'], helperY });
+    s.source.helper(true);
+    s.hello();
+    const origin = space === 'window' ? { x: 100, y: 100 } : { x: 0, y: 0 };
+    s.message({ type: 'window_frame', display_id: 1, frame: { ...origin, w: 400, h: 600 } });
+    for (const top of [100, 40, 160]) {
+      s.message({ type: 'hit_capsules', space, capsules: [{ a: [200, top], b: [200, 400], r: 60 }], stand: [150, 50, 100, 500] });
+      await s.step(200);
+      assert.deepEqual(s.scenes.at(-1)?.scene?.body, { x: 150 + origin.x, y: 50 + origin.y, w: 100, h: 500 }, `${space}, capsule top ${top}`);
+    }
+  }
+});
+
 test('Her display\'s Dock shown at the bottom goes out first and agentd\'s scene leaves it out; hidden while she sits on it, its track is gone within 0.5 s', async () => {
   const s = setup();
   // The Dock's tiles 200...840 in a 70 pt band under the visible frame.

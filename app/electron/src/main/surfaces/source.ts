@@ -298,7 +298,7 @@ export class SurfaceSource {
       const box = (a: unknown): Box | null => Array.isArray(a) && a.length === 4 &&
         a.every(n => Number.isFinite(n) && Math.abs(n) <= MAX_COORDINATE) && a[2] > 0 && a[3] > 0
         ? { x: a[0], y: a[1], w: a[2], h: a[3] } : null;
-      c.stand = c.capsulesGlobal ? box(m.stand) : null;
+      c.stand = box(m.stand);
       c.visual = c.capsulesGlobal ? box(m.visual) : null;
     } else if (m.type === 'window_frame') {
       if (typeof m.display_id === 'number' && m.display_id !== c.displayId) {
@@ -317,7 +317,11 @@ export class SurfaceSource {
 
   /** HostLink.body: the capsules' bounds in global points; null without any. */
   private body(c: Connection): Box | null {
-    const box = capsulesBox(c.capsules);
+    return this.global(c, capsulesBox(c.capsules));
+  }
+
+  /** `box` in the capsules' space, in global points; null without it or, in window points, without her frame. */
+  private global(c: Connection, box: Box | null): Box | null {
     if (box === null || c.capsulesGlobal) return box;
     return c.frame && { x: box.x + c.frame.x, y: box.y + c.frame.y, w: box.w, h: box.h };
   }
@@ -437,7 +441,8 @@ export class SurfaceSource {
       || !(play || link.capabilities.includes('opacity'))) return null;
     const visual = c.visual ?? body;
     // A raised hand or swaying sleeve changes the silhouette, never the standing anchor.
-    if (play && c.stand && !c.dragging && !c.tracking?.attached) body = c.stand;
+    const stand = this.global(c, c.stand);
+    if (play && stand && !c.dragging && !c.tracking?.attached) body = stand;
     const attached = c.tracking?.attached != null;
     const her: Her = attached ? 'attached' : c.dragging ? 'dragging' : c.dropped ? 'dropped' : 'free';
     const y = this.ports.helperY;

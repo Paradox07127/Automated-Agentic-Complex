@@ -224,12 +224,7 @@ test('after any run of plays, stops, setlist steps, 舞蹈 off and renderer answ
         } else if (r < 0.47) {
           dance = !dance;
           trace.push(`dance ${dance ? 'on' : 'off'}`);
-          // The host shows 舞蹈 off only the play the page shows: a dance she plays or was asked for under a newer motion
-          // still unanswered is out of its sight.
-          const dances = (id: string | undefined) => id?.startsWith('mmd_') === true;
-          const behind = !dances(link.playingAction ?? undefined)
-            && (dances(stage.playing?.id) || stage.plays.some((m) => dances(m.id as string)));
-          if (!dance && !behind) danceOff = true;
+          if (!dance) danceOff = true;
           await call('settings.save', { 'plugins.dance': dance });
         } else if (r < 0.62) {
           trace.push('she starts the oldest');

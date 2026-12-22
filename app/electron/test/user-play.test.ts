@@ -68,7 +68,7 @@ test('a stop while a play waits out busy ends the wait: nothing more is sent and
       if (e.kind !== 'message' || e.message.type !== 'action_played') return;
       off();
       setImmediate(() => {
-        waiting = link.playingAction;
+        waiting = link.livePlays[0]?.id ?? null;
         link.stopAction();
       });
     });
