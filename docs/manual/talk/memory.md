@@ -64,6 +64,8 @@ related: ai-chat, local-data, usage-cap
 - **项目**：把你在做的事整理成一个个项目。要打开[每日简报](app:features/plugins.daily_brief)、[屏幕感知](app:features/plugins.screen_awareness)和[智能体会话](app:features/plugins.coding_sessions)，并开着「自动记录」。
 - **回顾**：看屏幕感知记下的片段，只能看。要打开屏幕感知。
 
+怎么看、留多久、怎么删，见[回顾和项目](../sense/review.md)。
+
 ## 导出和清空
 
 在「档案」的底栏右侧点「管理」：

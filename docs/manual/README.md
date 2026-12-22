@@ -77,6 +77,7 @@
 - [实时桌面协作](sense/screen-live.md)
 - [每日简报](sense/daily-brief.md)
 - [智能体会话](sense/coding-sessions.md)
+- [回顾和项目：她记下的一天](sense/review.md)
 
 ## 任务
 

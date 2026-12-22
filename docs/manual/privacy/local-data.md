@@ -30,7 +30,7 @@ related: filters, memory, copy-diagnostics, install
 | 想删什么 | 在哪删 |
 | --- | --- |
 | 最近看到的屏幕内容 | [功能 › 屏幕感知 › 清除最近观察记录](app:features/delrecent)，选 15 分钟、1 小时或今日 |
-| 全部活动记录 | [功能 › 屏幕感知 › 清空活动记录](app:features/delact) |
+| 全部活动记录 | [功能 › 屏幕感知 › 清空活动记录](app:features/delact)。整理好的项目不会删，见[回顾和项目](../sense/review.md) |
 | 某一条记忆，或全部记忆 | [记忆](app:memory)页 |
 | 所有内容 | [删除所有本地数据](app:settings/privacy/delall) |
 
