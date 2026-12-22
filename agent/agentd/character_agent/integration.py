@@ -1741,9 +1741,9 @@ class CharacterAgentController:
         self.server.cancel_run_speech(run_id)
         return 202, {'run_id': run_id, 'cancellation_requested': True}
 
-    def cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None):
+    def cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None):
         with self.server._turn_lock:
-            return self._cancel(reason, fact_ids=fact_ids, context_kind=context_kind)
+            return self._cancel(reason, fact_ids=fact_ids, context_kind=context_kind, scope_id=scope_id)
 
     def _continued_runs(self, run_ids):
         """Follow only product continuation receipts, bounded and scoped to their owner."""
@@ -1769,14 +1769,18 @@ class CharacterAgentController:
             pending.append(link['run_id'])
         return found
 
-    def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None):
-        if reason in ('context_changed','scope_revoked') and self.observations:
+    def _cancel(self, reason="cancelled", *, fact_ids=None, context_kind=None, scope_id=None):
+        if reason == 'context_changed' and self.observations:
             self.observations.clear()
         if self.observation_briefs:
-            if reason in ('context_changed', 'scope_revoked'): self.observation_briefs.clear()
+            if reason == 'context_changed': self.observation_briefs.clear()
             elif reason == 'observations_deleted': self.observation_briefs.forget_changed()
-        if fact_ids is not None or context_kind is not None:
+        if fact_ids is not None or context_kind is not None or scope_id is not None:
             affected = set()
+            if scope_id is not None:
+                with self.store.lock:
+                    affected.update(row[0] for row in self.store.db.execute(
+                        "SELECT run_id FROM character_runs WHERE scope_id=? AND state IN ('running','waiting_user')", (scope_id,)))
             if fact_ids is not None:
                 fact_ids = set(fact_ids)
                 current = {}
@@ -1812,14 +1816,18 @@ class CharacterAgentController:
                     if runtime is foreground or runtime in sides:
                         # An ended run's words stay in the session it ran on; invalidate ends that session too.
                         for run_id in affected:
-                            runtime.invalidate(reason, run_id=run_id, interrupted=True)
+                            runtime.invalidate(reason, run_id=run_id, interrupted=scope_id is None)
             if self.jobs:
-                for job in self.jobs.store.list(states=('queued', 'running', 'waiting_user'), limit=None):
-                    if job['run_id'] in affected or job['previous_run_id'] in affected:
+                states = ('queued', 'running', 'waiting_user') + (('interrupted',) if scope_id is not None else ())
+                for job in self.jobs.store.list(states=states, limit=None, private=True):
+                    if job['run_id'] in affected or job['previous_run_id'] in affected or \
+                            scope_id is not None and (job['payload'] or {}).get('scope_id') == scope_id:
                         affected.add(job['run_id'])
-                        self.jobs.cancel(job['job_id'], reason, interrupted=True,
-                            run_id=job['run_id'], generation=job['generation'])
-            self.store.redact_items(affected)
+                        # jobs.cancel settles an interrupted job only when no run is named.
+                        self.jobs.cancel(job['job_id'], reason, interrupted=scope_id is None,
+                            run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
+            # A revoked folder stops its work; what those runs already said stays in the conversation.
+            if scope_id is None: self.store.redact_items(affected)
             if self.deliveries: self.deliveries.revoke(affected)
             self.interactions.invalidate(run_ids=affected)
             for run_id in affected: self.tools.desktop.release(run_id, reason)
@@ -1836,14 +1844,14 @@ class CharacterAgentController:
             with self._lock:
                 self._closing = True
         if reason != "turn_cancelled": self.semantic.cancel()
-        if reason in ('context_changed', 'scope_revoked', 'memory_changed', 'history_cleared', 'shutdown'):
+        if reason in ('context_changed', 'memory_changed', 'history_cleared', 'shutdown'):
             with self.store.lock:
                 roots = [] if self.store._closed else [row[0] for row in self.store.db.execute(
                     "SELECT run_id FROM character_runs WHERE state='waiting_user'")]
             for ident, generation in self._continued_runs(roots).items():
                 if self.store.get(ident) is None:
                     self.server.cancel_turn('context_cleared', generation=generation)
-        if self.memory_journal and reason in ('context_changed', 'scope_revoked', 'memory_changed'):
+        if self.memory_journal and reason in ('context_changed', 'memory_changed'):
             self.memory_journal.redact(reason)
         with self._lock:
             # Her resident session outlives its lines as the foreground's does.
@@ -1858,7 +1866,7 @@ class CharacterAgentController:
             side.cancel(reason)
         if self.jobs and reason not in ('turn_cancelled', 'runtime_changed'):
             self.jobs.cancel_all(reason)
-        if reason in ("history_cleared", "context_changed", "scope_revoked", "memory_changed"):
+        if reason in ("history_cleared", "context_changed", "memory_changed"):
             self.interactions.invalidate()
 
     def cancel_task(self, task_id):

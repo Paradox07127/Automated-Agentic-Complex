@@ -759,18 +759,19 @@ class ScopedCancelTests(unittest.TestCase):
         if not import_module(owner).route(h, method, path): return 404, {'error': 'not_found'}
         return result[0]
 
-    def job(self, conversation, running=True):
+    def job(self, conversation, running=True, scope_id=None):
         topics = self.server.history.conversations
         topics.update(conversation, {'expected_version': topics.get(conversation)['revision']}, activate=True)
-        job = self.c.submit_job('work', 'synthetic work', 'synthetic work')
+        job = self.c.submit_job('work', 'synthetic work', 'synthetic work', scope_id)
         if running:
             self.wait(lambda: job['run_id'] in self.sessions)
         return job
 
-    def foreground(self, ident='foreground', generation=7):
+    def foreground(self, ident='foreground', generation=7, scope_id=None):
         runtime = self.c._ensure_runtime()
         worker = threading.Thread(target=lambda: runtime.run(run_id=ident, text='synthetic foreground',
-            system_prompt='role', history=[], character_id='aster', generation=generation, conversation_id=self.a))
+            system_prompt='role', history=[], character_id='aster', generation=generation, conversation_id=self.a,
+            scope_id=scope_id))
         worker.start(); self.addCleanup(lambda: (self.release.set(), worker.join(3)))
         self.wait(lambda: ident in self.sessions)
         return runtime
@@ -1017,6 +1018,44 @@ class ScopedCancelTests(unittest.TestCase):
             self.assertEqual(self.c.jobs.store.get(job['job_id'])['state'], 'cancelled')
         self.assertEqual(self.c.interactions.list(), [])
 
+    def scope(self, name):
+        (self.fixture.root / name).mkdir()
+        return self.c.workspace.create_scope([str(self.fixture.root / name)], str(self.fixture.root / (name + '-out')))['scope_id']
+
+    def test_scope_revocation_stops_only_that_scopes_work_and_keeps_observations(self):
+        a, b = self.scope('a'), self.scope('b')
+        paused = self.job(self.a, scope_id=a)
+        self.c.jobs.cancel(paused['job_id'], 'runtime_changed', interrupted=True)
+        self.wait(lambda: self.c.store.get(paused['run_id'])['state'] != 'running')
+        self.assertEqual(self.c.jobs.store.get(paused['job_id'])['state'], 'interrupted')
+        one = self.job(self.a, scope_id=a); two = self.job(self.b, scope_id=b)
+        queued = self.job(self.a, running=False, scope_id=a)
+        runtime = self.foreground()
+        self.c.interactions.wait_seconds = 0
+        for run in (one['run_id'], two['run_id'], 'foreground'):
+            with self.assertRaisesRegex(ValueError, 'interaction_pending'):
+                self.c.interactions.ask(run, [{'id': 'q', 'question': '用途？'}], valid=lambda: True, character_id='aster')
+        self.c.observations, self.c.observation_briefs = Mock(), Mock()
+        self.c.memory_journal = Mock()
+        self.assertEqual(self.request('/agent/scopes/unknown-scope/revoke', {})[0], 400)
+        self.assertEqual(self.c.jobs.store.get(two['job_id'])['state'], 'running')
+        self.assertEqual(len(self.c.interactions.list()), 3)
+        self.assertEqual(self.request('/agent/scopes/' + a + '/revoke', {})[0], 200)
+        for job in (one, queued, paused):
+            self.assertEqual(self.c.jobs.store.get(job['job_id'])['state'], 'cancelled')
+        self.assertEqual(self.c.jobs.store.get(two['job_id'])['state'], 'running')
+        self.assertEqual(sorted(r['run_id'] for r in self.c.interactions.list()), sorted([two['run_id'], 'foreground']))
+        self.assertTrue(runtime.busy()); self.assertEqual(self.sessions['foreground'].interrupted, 0)
+        self.c.observations.clear.assert_not_called(); self.c.observation_briefs.clear.assert_not_called()
+        self.c.memory_journal.redact.assert_called_once_with('scope_revoked')
+
+    def test_scope_revocation_cancels_that_scopes_foreground_run(self):
+        a = self.scope('a')
+        runtime = self.foreground('scoped', scope_id=a)
+        self.assertEqual(self.request('/agent/scopes/' + a + '/revoke', {})[0], 200)
+        self.wait(lambda: not runtime.busy())
+        self.assertEqual(self.c.store.get('scoped')['state'], 'cancelled')
+
     def test_scope_revocation_deletes_cards_created_during_cancellation(self):
         ask_now = threading.Event()
         self.addCleanup(ask_now.set)
@@ -1028,14 +1067,15 @@ class ScopedCancelTests(unittest.TestCase):
                 yield from chat(session, prompt, options)
             return FakeSession(work)
         self.c.session_factory_override = factory
-        job = self.job(self.a)
-        cancel_all = self.c.jobs.cancel_all
-        def cancel(reason):
+        scope = self.scope('a')
+        job = self.job(self.a, scope_id=scope)
+        cancel_job = self.c.jobs.cancel
+        def cancel(*args, **kwargs):
             ask_now.set()
             self.wait(lambda: bool(self.c.interactions.list()))
-            cancel_all(reason)
-        with patch.object(self.c.jobs, 'cancel_all', side_effect=cancel):
-            self.c.cancel('scope_revoked')
+            return cancel_job(*args, **kwargs)
+        with patch.object(self.c.jobs, 'cancel', side_effect=cancel):
+            self.c.cancel('scope_revoked', scope_id=scope)
         self.assertEqual(self.c.jobs.store.get(job['job_id'])['state'], 'cancelled')
         self.assertEqual(self.c.interactions.list(), [])
 

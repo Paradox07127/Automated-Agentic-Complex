@@ -257,8 +257,8 @@ def route(handler, method, path):
             return reply(200, controller.workspace.revert_artifact(body["run_id"], body["path"], scope_id=artifact["scope_id"],
                                                                   expected_version=body["expected_version"]))
         if scope and method == "POST":
-            controller.cancel("scope_revoked")
             controller.workspace.revoke_scope(scope[1])
+            controller.cancel("scope_revoked", scope_id=scope[1])
             if controller.deliveries is not None:
                 controller.deliveries.revoke(scope_id=scope[1])
             return reply(200, {"revoked": True})
