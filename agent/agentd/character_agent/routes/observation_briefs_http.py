@@ -1,5 +1,6 @@
 """UI-authenticated backend contract for the future observation frontend."""
 from character_agent.routes import service_or_refusal
+from character_agent.services.observation_briefs import dismiss_stored
 from route_registry import BRIEF_PATH
 
 
@@ -9,7 +10,16 @@ def route(handler, method, path):
     def reply(code, body):
         handler.json(code,body)
         return True
-    refused, service = service_or_refusal(server,getattr(server.character_agent,'observation_briefs',None),'observation_briefs_unavailable')
+    briefs = getattr(server.character_agent,'observation_briefs',None)
+    if briefs is None and method=='DELETE' and match and server.memory is not None:
+        # The daily brief off: no service, the brief goes from the store all the same.
+        refused, memory = service_or_refusal(server,server.memory,'observation_briefs_unavailable')
+        if refused: return reply(*refused)
+        with memory.lock, memory.db:
+            dismiss_stored(memory.db,server.character,match[1])
+        server.feed.publish('observation_brief',{'id':match[1],'state':'dismissed'})
+        return reply(200,{'id':match[1],'state':'dismissed'})
+    refused, service = service_or_refusal(server,briefs,'observation_briefs_unavailable')
     if refused: return reply(*refused)
     try:
         if method=='GET':

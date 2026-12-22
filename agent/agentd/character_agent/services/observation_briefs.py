@@ -97,6 +97,12 @@ def _log_failure(exc):
         LOG.exception('observation_brief_failed')
 
 
+def dismiss_stored(db, character, ident):
+    """The brief's report and failure go, its row stays as dismissed; the caller holds the store's lock and commits."""
+    db.execute("UPDATE observation_briefs SET state='dismissed',body=NULL,dependencies=NULL WHERE id=? AND character_id=?", (ident,character))
+    db.execute('DELETE FROM observation_brief_failures WHERE brief_id=?',(ident,))
+
+
 class ObservationBriefs:
     def __init__(self, controller, clock=time.time):
         self.controller, self.server, self.clock = controller, controller.server, clock
@@ -336,8 +342,7 @@ class ObservationBriefs:
 
     def dismiss(self, ident):
         with self.lock:
-            self.db.execute("UPDATE observation_briefs SET state='dismissed',body=NULL,dependencies=NULL WHERE id=? AND character_id=?", (ident,self.server.character))
-            self.db.execute('DELETE FROM observation_brief_failures WHERE brief_id=?',(ident,))
+            dismiss_stored(self.db, self.server.character, ident)
             self.db.commit()
         self.epoch += 1
         self.server.feed.publish('observation_brief',{'id':ident,'state':'dismissed'})

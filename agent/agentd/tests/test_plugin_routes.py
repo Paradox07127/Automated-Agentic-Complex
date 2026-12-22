@@ -2,6 +2,7 @@
 import io
 import json
 from pathlib import Path
+import re
 import sys
 import tempfile
 import unittest
@@ -15,11 +16,84 @@ from infra.store import open_store
 from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
 from personal.memory import Memory
+from route_registry import REGISTRY
 
 
-def request(server, method, path, body=None):
+LIVE = "reads what runs now, not what the user stored"
+SETTINGS = "the plug-in's own settings, credentials or engine files, not the user's data"
+RUNS = "the model's run records, which stay with the work that made them"
+COMPUTED = "computed on each read from stores the plug-in keeps, not a stored row"
+INVALIDATES = "the read prunes and invalidates stale briefs, work of the brief service"
+SERVICE = "answered by the plug-in's service, which is not built while it is off"
+OUTSIDE = "the outside agents' API, under its own token"
+# Every GET and DELETE of a plug-in that stays with its switch, and why.
+FEATURE_READS_AND_DELETES = {
+    "GET /context/browser/policy": LIVE, "GET /speech": LIVE, "GET /approvals": LIVE, "GET /attention/browser": LIVE,
+    "GET /sessions": LIVE, "GET /sessions/:session_id/lines": LIVE, "GET /diag/observations/:request_id": LIVE,
+    "GET /mocap/health": LIVE, "GET /mocap/live/stream": LIVE, "GET /live/state": LIVE, "GET /play/blackjack": LIVE,
+    "GET /observation/state": LIVE, "GET /task-understanding": LIVE, "GET /agent/interactions": LIVE,
+    "GET /character/runtime": LIVE, "GET /character/models": LIVE, "GET /character/acp/agents": LIVE,
+    "DELETE /context/items/:type": LIVE,
+    "GET /voice/reference": SETTINGS, "GET /voice/base": SETTINGS, "GET /voice/models": SETTINGS,
+    "DELETE /voice/models/:model_id": SETTINGS, "DELETE /voice/base": SETTINGS, "DELETE /voice/base/old/:version": SETTINGS,
+    "GET /model/settings": SETTINGS, "GET /motion/settings": SETTINGS, "GET /mocap/settings": SETTINGS,
+    "GET /proactive/settings": SETTINGS, "GET /observation/briefs/settings": SETTINGS, "GET /live/key": SETTINGS,
+    "GET /blacklist": SETTINGS, "DELETE /blacklist": SETTINGS,
+    "GET /memory/runs": RUNS, "GET /memory/runs/:run_id": RUNS, "GET /summary/runs": RUNS,
+    "GET /episodes/:episode_id/evidence": RUNS, "GET /agent/runs": RUNS, "GET /agent/runs/:run_id/items": RUNS,
+    "GET /proactive/stats": RUNS,
+    "GET /day/segments": COMPUTED, "GET /brief/day": COMPUTED, "GET /brief/range": COMPUTED,
+    "GET /attention/summary": COMPUTED, "GET /context/timeline/summaries": COMPUTED,
+    "GET /observation/briefs": INVALIDATES, "GET /observation/briefs/:brief_id": INVALIDATES,
+    "GET /observation/sources": SERVICE, "GET /observation/sources/:source_id": SERVICE, "GET /tasks": SERVICE,
+    "GET /schedules": SERVICE, "DELETE /schedules/:schedule_id": SERVICE, "GET /agent/scopes": SERVICE,
+    "GET /agent/goals": SERVICE, "GET /agent/jobs": SERVICE, "GET /agent/jobs/:job_id": SERVICE,
+    "GET /agent/tasks": SERVICE, "GET /agent/tasks/:task_id": SERVICE, "GET /agent/tasks/:task_id/files": SERVICE,
+    "GET /agent/deliveries": SERVICE, "GET /conversations": SERVICE, "GET /conversations/:conversation_id/turns": SERVICE,
+    "DELETE /conversations/:conversation_id": SERVICE, "DELETE /sessions/:session_id": SERVICE,
+    "GET /motions/library": SERVICE, "DELETE /motions/library/:motion_id": SERVICE, "GET /motions/:motion_id/meta": SERVICE,
+    "GET /motions/:motion_id/tracks": SERVICE, "GET /mocap/clips/:clip_id/meta": SERVICE,
+    "GET /integration/motions": OUTSIDE, "GET /integration/reminders/:request_id": OUTSIDE,
+    "GET /integration/memory": OUTSIDE, "GET /integration/timeline": OUTSIDE,
+}
+# The user_data routes that are neither GET nor DELETE, and why each only corrects what is stored.
+USER_DATA_WRITES = {
+    "POST /memory/facts": "a fact the user types in: one row, which no model reads while chat is off",
+    "POST /memory/facts/:fact_id/confirm": "the user confirms a stored fact: one row",
+    "POST /memory/facts/:fact_id/reject": "the user rejects a stored candidate: one row",
+    "PUT /memory/paused": "the user pauses or resumes memory taking: one setting row, and nothing takes memories while chat is off",
+    "PUT /memory/facts/:fact_id/locked": "the user locks a stored fact or marks it quiet: one row",
+    "PATCH /memory/facts/:fact_id": "the user corrects a stored fact: one row",
+    "PATCH /memory/tasks/:task_id": "the user corrects a task card at its revision: one row",
+}
+# A minimal request each user_data route answers with its own handler.
+QUERIES = {"DELETE /memory": "?scope=all", "DELETE /memory/facts/:fact_id": "?expected_version=1&cascade=",
+           "DELETE /observation": "?range=15m"}
+BODIES = {"POST /memory/facts": {"text": "喜欢乌龙茶"}, "POST /memory/facts/:fact_id/confirm": {"expected_version": 1},
+          "POST /memory/facts/:fact_id/reject": {"expected_version": 1}, "PUT /memory/paused": {"paused": True},
+          "PUT /memory/facts/:fact_id/locked": {"locked": True},
+          "PATCH /memory/facts/:fact_id": {"text": "喜欢红茶", "expected_version": 1},
+          "PATCH /memory/tasks/:task_id": {"expected_revision": 0, "title": "整理笔记"}}
+# A value for each path parameter that its route's pattern takes; others take 32 zeros.
+VALUES = {"motion_id": "gm-0123456789abcdef", "clip_id": "mc-0123456789abcdef", "session_id": "own:" + "0" * 12,
+          "request_id": "0" * 12, "source_id": "obs-" + "0" * 32, "brief_id": "brief-" + "0" * 32,
+          "delivery_id": "delivery-" + "0" * 32, "episode_id": "1", "item_id": "seg-1"}
+
+
+def key(route):
+    return f"{route.method} {route.templates[0] if route.templates else route.path}"
+
+
+def concrete(route):
+    """A path route matches, and its key."""
+    path = re.sub(r":(\w+)", lambda m: VALUES.get(m[1], "0" * 32), key(route).split(" ", 1)[1])
+    assert isinstance(route.path, str) or route.path.fullmatch(path), f"add a value its pattern takes for {key(route)}"
+    return path, key(route)
+
+
+def request(server, method, path, body=None, token=None):
     payload = json.dumps(body).encode() if body is not None else b""
-    raw = (f"{method} {path} HTTP/1.1\r\nHost: localhost:48810\r\nAuthorization: Bearer {server.ui_token}\r\n"
+    raw = (f"{method} {path} HTTP/1.1\r\nHost: localhost:48810\r\nAuthorization: Bearer {token or server.ui_token}\r\n"
            f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode() + payload
     handler = Handler.__new__(Handler)
     handler.server = server
@@ -37,16 +111,47 @@ class PluginRoutesTest(unittest.TestCase):
         self.server = server
         self.addCleanup(server.server_close)
 
+    def test_a_plugin_off_blocks_each_of_its_routes_but_those_reading_or_deleting_what_the_user_stored(self):
+        server = self.server
+        tmp = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32"))
+        db = open_store(Path(tmp) / "agentd.sqlite")
+        self.addCleanup(db.close)
+        server.memory = Memory(db)  # the store alone: no plug-in's object is built
+        server.events_token, server.integration_token = "events", "integration"
+        ids = list(plugins.DEFAULTS)
+        owned = [route for route in REGISTRY if route.plugin or route.shared_plugins]
+        data = [route for route in REGISTRY if route.user_data]
+        cases = [{plugin} for plugin in ids] + [set(ids)]
+        for route in data:
+            self.assertTrue(route.method in ("GET", "DELETE") or key(route) in USER_DATA_WRITES,
+                            f"{key(route)} changes what the user stored: give its reason in USER_DATA_WRITES")
+        for route in owned:
+            if route.method in ("GET", "DELETE"):
+                self.assertNotEqual(route.user_data, key(route) in FEATURE_READS_AND_DELETES,
+                                    f"{key(route)}: give Route user_data=True, or add it to FEATURE_READS_AND_DELETES"
+                                    " with why it stays with its plug-in")
+        known = {key(route) for route in REGISTRY}
+        self.assertLessEqual(set(FEATURE_READS_AND_DELETES) | set(USER_DATA_WRITES), known)
+        for route in data:
+            path, name = concrete(route)
+            for off in cases:
+                with self.subTest(route=name, off=sorted(off)), patch.dict(plugins.resolved, {p: p not in off for p in ids}):
+                    status, body = request(server, route.method, path + QUERIES.get(name, ""), BODIES.get(name))
+                    self.assertTrue(status < 500 and body.get("error") != "plugin_off",
+                                    f"{name} with {sorted(off)} off answered {status} {body}; "
+                                    f"{len(data)} user data routes x {len(cases)} cases")
+        for route in owned:
+            if not route.user_data:
+                path, name = concrete(route)
+                token = getattr(server, route.tokens[0])
+                off = {route.plugin} if route.plugin else set(route.shared_plugins)
+                with self.subTest(route=name), patch.dict(plugins.resolved, {p: p not in off for p in ids}):
+                    self.assertEqual(request(server, route.method, path, token=token),
+                                     (409, {"error": "plugin_off", "plugin": route.plugin or route.shared_plugins[0]}),
+                                     f"{sum(not r.user_data for r in owned)} routes that stay with their plug-in")
+
     def test_default_routes(self):
         server = self.server
-        for method, path, plugin in (("GET", "/agent/jobs", "personal_agent"),
-                                     ("GET", "/observation/briefs", "daily_brief"),
-                                     ("GET", "/brief/day?date=2026-11-20", "daily_brief"),
-                                     ("GET", "/attention/summary", "screen_awareness"),
-                                     ("GET", "/attention/browser", "screen_awareness"),
-                                     ("POST", "/context/image", "screen_reading")):
-            with self.subTest(path=path):
-                self.assertEqual(request(server, method, path), (409, {"error": "plugin_off", "plugin": plugin}))
         self.assertEqual(request(server, "GET", "/health")[0], 200)
         self.assertEqual(request(server, "POST", "/say", {"text": "unmute"}), (200, {"command": "unmute"}))
         server.mouth = object()
@@ -98,27 +203,6 @@ class PluginRoutesTest(unittest.TestCase):
                         self.assertEqual(request(server, method, path, body), (409, {"error": "plugin_off", "plugin": plugin}))
                     with patch.dict(plugins.resolved, {plugin: True}):  # on: the route's own handler answers
                         self.assertEqual(request(server, method, path, body), (503, unbuilt[plugin]))
-
-    def test_memory_stays_the_users_to_read_resume_and_delete_while_chat_is_off(self):
-        server = self.server
-        tmp = self.enterContext(tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32"))
-        db = open_store(Path(tmp) / "agentd.sqlite")
-        self.addCleanup(db.close)
-        server.memory = memory = Memory(db)
-        fact = memory.add("喜欢乌龙茶", "asserted_by_user", manual=True)
-        memory.set_paused(True)
-        with patch.dict(plugins.resolved, light_ai=False):
-            status, body = request(server, "GET", "/memory")
-            self.assertEqual(status, 200, body)
-            self.assertEqual((body["paused"], [f["text"] for f in body["facts"]]), (True, ["喜欢乌龙茶"]))
-            self.assertEqual(request(server, "PUT", "/memory/paused", {"paused": False}), (200, {"paused": False}))
-            self.assertFalse(memory.paused())
-            self.assertEqual(request(server, "GET", f"/memory/facts/{fact}/cascade"), (200, {"fact_ids": []}))
-            self.assertEqual(request(server, "DELETE", f"/memory/facts/{fact}?expected_version=1&cascade="),
-                             (200, {"deleted": True}))
-            self.assertEqual(memory.active(), [])
-            # The memory pipeline's runs are the model's work and stay with chat.
-            self.assertEqual(request(server, "GET", "/memory/runs"), (409, {"error": "plugin_off", "plugin": "light_ai"}))
 
     def test_runtime_settings_remain_accessible_for_harness_only(self):
         server = self.server

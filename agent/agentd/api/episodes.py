@@ -5,6 +5,7 @@ import re
 from urllib.parse import parse_qs, urlparse
 
 from infra.store import checkpoint
+from personal.episodes import Episodes
 from sessions import threads
 from infra.localtime import wall
 
@@ -40,10 +41,17 @@ def _thread_json(thread):
 
 
 class EpisodesMixin:
+    def _stored_episodes(self):
+        """The open episodes; with chat and the daily brief off, the store's for this request alone; None without one."""
+        server = self.server
+        if server.episodes is not None or server.memory is None:
+            return server.episodes
+        return Episodes(server.memory.db, lock=server.memory.lock)
+
     def _episodes_day(self, day):
         """GET /episodes?date=:the episodes that start on day, only with page text consent, and the threads of
         the day's permitted session summaries."""
-        episodes = self.server.episodes
+        episodes = self._stored_episodes()
         if episodes is None:
             return self.json(503, {"error": "no_episodes"})
         date = datetime.date.fromisoformat(day)
@@ -105,10 +113,11 @@ class EpisodesMixin:
         """DELETE /episodes/<id>:one episode, and the consolidated facts it is evidence of."""
         episode_id = int(episode_id)
         server = self.server
-        if server.episodes is None:
+        episodes = self._stored_episodes()
+        if episodes is None:
             return self.json(503, {"error": "no_episodes"})
-        if not server.episodes.delete([episode_id]):
+        if not episodes.delete([episode_id]):
             return self.json(404, {"error": "unknown_episode"})
         facts = server._forget_derived([episode_id])  # publishes memory deleted for each
-        checkpoint(server.episodes)
+        checkpoint(episodes)
         self.json(200, {"deleted": 1, "facts": len(facts)})

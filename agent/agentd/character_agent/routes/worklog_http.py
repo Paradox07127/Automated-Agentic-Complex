@@ -4,7 +4,7 @@ import re
 from urllib.parse import parse_qs, urlparse
 
 from character_agent.routes import service_or_refusal
-from personal.worklog import work_row_allowed
+from personal.worklog import WorkLog, work_row_allowed
 from route_registry import MEMORY_TASK_PATH
 from sessions.registry import APPS
 
@@ -35,6 +35,12 @@ def _task(row):
     return {key: row[key] for key in TASK_FIELDS}
 
 
+def _stored(server):
+    """With the daily brief off, the work memory over the store for this request alone; None without a store."""
+    memory = getattr(server, 'memory', None)
+    return None if memory is None else WorkLog(memory.db, lambda: server.character, lock=memory.lock)
+
+
 def route(handler, method, path):
     task_match = MEMORY_TASK_PATH.fullmatch(path)
     server = handler.server
@@ -43,7 +49,7 @@ def route(handler, method, path):
         handler.json(code, body)
         return True
 
-    refused, work = service_or_refusal(server, getattr(server, 'worklog', None), 'worklog_unavailable')
+    refused, work = service_or_refusal(server, getattr(server, 'worklog', None) or _stored(server), 'worklog_unavailable')
     if refused: return reply(*refused)
 
     def allowed(row):

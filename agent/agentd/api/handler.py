@@ -108,6 +108,8 @@ def _find(method, path):
 
 
 def _plugin_off(route):
+    if route.user_data:
+        return None
     return route.plugin if route.plugin and not plugins.on(route.plugin) else route.shared_plugins[0] \
         if route.shared_plugins and not any(map(plugins.on, route.shared_plugins)) else None
 

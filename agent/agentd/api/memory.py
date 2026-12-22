@@ -24,7 +24,7 @@ def _character_id(value):
 class MemoryMixin:
     def _history(self):
         query = parse_qs(urlparse(self.path).query)
-        history = self.server.history
+        history = self.server.stored_history()
         if history is None:
             return self.json(503, NO_HISTORY)
         try:
@@ -182,7 +182,7 @@ class MemoryMixin:
             facts = memory.clear(scope, owner)
             self.server._memories_changed(cleared, deleted=True, said=said)
         history = 0
-        if scope != "facts" and self.server.history is not None:
+        if scope != "facts":
             history = self.server.clear_history()
         checkpoint(memory)
         self.json(200, {"facts_deleted": facts, "history_deleted": history})

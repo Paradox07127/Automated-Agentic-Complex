@@ -100,6 +100,7 @@ class MemorySyncMixin:
             if line in self._live_lines and not line.is_set() or self.speech is not None \
                     and self._voiced is not None and self._voiced[0] == turn["line_id"] and self.speech.busy():
                 self.cancel_turn("memory_changed")
+        history = self.stored_history()
         with self._mouth_lock:
             self._apply_window_ops()  # first: a turn a receipt just kept is in the window to take back
             entries = []
@@ -112,9 +113,9 @@ class MemorySyncMixin:
                     self._erased[line_id] = deleted or self._erased.get(line_id, False)
                     while len(self._erased) > LINE_ENTRIES:
                         self._erased.popitem(last=False)
-                if self.history is not None:
+                if history is not None:
                     try:
-                        self.history.retract(line_id, blank=deleted)
+                        history.retract(line_id, blank=deleted)
                     except sqlite3.Error:  # the other lines still go; their rows and the window must not wait on it
                         LOG.exception("history_retract_failed")
             if deleted and self.trace is not None:

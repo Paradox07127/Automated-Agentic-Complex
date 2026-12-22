@@ -11,6 +11,7 @@ from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_
 from infra.localtime import wall
 from motion.performer import TRIED_DIR
 from personal import conversation_deletion
+from personal.history import History
 
 
 def forget_agent_files(state_dir, ledger=True, workspace=True):
@@ -180,6 +181,13 @@ class LifecycleMixin:
         while self._live_lines and time.monotonic() < deadline:
             time.sleep(0.01)
 
+    def stored_history(self):
+        """The chat history to read or delete: the open one; with chat off, one over the store for this caller alone,
+        which creates no conversation; None without either."""
+        if self.history is not None or self.memory is None:
+            return self.history
+        return History(self.memory.db, lock=self.memory.lock, character_id=None)
+
     def clear_history(self):
         """/memory?scope=history|all, in /reset's order: the live turn ends, then nothing a line
         from before stores lands, then the rows, the mouth's window and the trace go. The rows deleted."""
@@ -189,24 +197,29 @@ class LifecycleMixin:
             self._line_entries.clear()
             self._cut_lines.clear()
             self._window_ops.clear()
-        runs = getattr(self.character_agent, 'store', None)
-        with (runs.lock if runs is not None else nullcontext()):
-            with self.history.lock:  # the run ids History.clear forgets, a queued or running job's kept
-                run_ids = [row[0] for row in self.history.db.execute(
-                    "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries"
-                    " WHERE conversation_id IS NOT NULL UNION SELECT run_id FROM personal_job_runs"
-                    " WHERE conversation_id IS NOT NULL EXCEPT SELECT run_id FROM personal_job_runs WHERE job_id IN"
-                    " (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))")]
-            deleted = self.history.clear()
-            if runs is not None:
-                runs.forget_runs(run_ids)
+        history = self.stored_history()
+        with ExitStack() as dormant:
+            runs = getattr(self.character_agent, 'store', None)
+            if runs is None and self.state_dir is not None and paths.runs_db(self.state_dir).is_file():
+                from character_agent.services.store import RunStore
+                runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))  # the ledger chat left
+            with (runs.lock if runs is not None else nullcontext()):
+                with history.lock:  # the run ids History.clear forgets, a queued or running job's kept
+                    run_ids = [row[0] for row in history.db.execute(
+                        "SELECT turn_id FROM history_turns UNION SELECT run_id FROM personal_deliveries"
+                        " WHERE conversation_id IS NOT NULL UNION SELECT run_id FROM personal_job_runs"
+                        " WHERE conversation_id IS NOT NULL EXCEPT SELECT run_id FROM personal_job_runs WHERE job_id IN"
+                        " (SELECT job_id FROM personal_jobs WHERE state IN ('queued','running'))")]
+                deleted = history.clear()
+                if runs is not None:
+                    runs.forget_runs(run_ids)
         self.inbox.forget_unread()
         if self.mouth is not None:
             self.mouth.history.clear()
         if self.trace is not None:
             self.trace.clear()
             checkpoint(self.trace)
-        checkpoint(self.history)
+        checkpoint(history)
         return deleted
 
     def reset(self, timeout=5.0):

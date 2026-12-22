@@ -218,6 +218,18 @@ class ChangedSourceTest(MemoryServerCase):
                              ("cancelled", "", "", None))
         self.assertEqual((self.in_window(CAT), self.in_window("我养了一只橘猫，再说一句")), (False, False))
 
+    def test_with_chat_off_a_deleted_fact_and_the_cleared_history_still_take_the_stored_turns(self):
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
+        said, _ = self.line(CAT)
+        self.server.history = self.server.mouth = None  # agentd started with chat off opens neither
+        self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
+        row = self.row(said["line_id"])
+        self.assertEqual((row["state"], row["user_text"], row["reply"]), ("cancelled", "", ""))
+        self.assertEqual(self.request("GET", "/history")[1]["turns"][0]["turn_id"], said["line_id"])
+        self.assertEqual(self.request("DELETE", "/memory?scope=history"), (200, {"facts_deleted": 0, "history_deleted": 1}))
+        self.assertEqual(history_rows(History(open_store(self.db), character_id=None)), [])
+
     def test_deleting_a_fact_takes_back_an_older_text_only_turn_that_said_it(self):
         self.server.speech = None  # each line completes shown only, with no utterance
         fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
