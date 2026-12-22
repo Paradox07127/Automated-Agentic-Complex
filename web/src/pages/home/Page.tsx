@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { useMemory } from '../../data/memory';
+import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { useCodex, useReleaseMail, useUnreadNotices } from '../../data/releaseMail';
 import { useRoster } from '../../data/roster';
 import { gameClips } from '../../design/gameClips.generated';
@@ -263,7 +264,9 @@ export function HomePage() {
     void sync(false).catch(() => {});
     void syncNotices().catch(() => {});
   }, [lookForUpdates, sync, syncNotices]);
-  const doing = [snap.role?.app ? t('page.currentApp', { app: unhidden(snap.role.app) }) : null, snap.role?.doing].filter(Boolean).join(' │ ');
+  // agentd keeps her body's state while the shell hides her.
+  const hidden = useRuntimeSnapshot()[0]?.visibility.hidden === true;
+  const doing = [snap.role?.app ? t('page.currentApp', { app: unhidden(snap.role.app) }) : null, hidden ? t('status.process.hidden') : snap.role?.doing].filter(Boolean).join(' │ ');
   // Her state on the disc, from /character/state, which no plug-in owns.
   const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: state !== 'loading', refetchInterval: 60_000 }).data;
   const herNow = her ? [doingWord(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;

@@ -330,6 +330,19 @@ describe('home status row', () => {
       await getBridge().avatar.setVisible(true);
     }
   });
+
+  it('while she is hidden, her card says so too and her status tab opens her page, where she is shown again', async () => {
+    await getBridge().avatar.setVisible(false);
+    try {
+      await mountRead();
+      const card = screen.getByRole('button', { name: /^角色：/ });
+      expect(card.textContent).toContain('已隐藏');
+      fireEvent.click(within(screen.getByRole('group', { name: '组件状态' })).getByRole('button', { name: /^角色已隐藏/ }));
+      expect(window.location.hash).toBe('#/character?');
+    } finally {
+      await getBridge().avatar.setVisible(true);
+    }
+  });
 });
 
 describe('home after a character switch', () => {

@@ -97,4 +97,6 @@ export type AvatarOps = MotionAvatarOps & {
   preview: PreviewOps;
   onState(cb: (s: AvatarState) => void): Unsubscribe;
   onStats(cb: (s: AvatarStats) => void): Unsubscribe;
+  /** `gpuLoad` alone, pushed when it changes. */
+  onGpuLoad(cb: (s: Pick<AvatarStats, 'gpuLoad'>) => void): Unsubscribe;
 };

@@ -77,7 +77,6 @@
   --ef-hud-row-head: #2A2A2A;
   --ef-hud-solid: #222222;
   --ef-hud-text-2: #DFDFDF;
-  --ef-dlg-backing: #222222;
   --ef-shadow-btn: 0 6px 8px -1px rgba(0,0,0,.6);
   --ef-shadow-card: 6px 6px 0 rgba(0,0,0,.5);
   --ef-shadow-popup: 0 24px 24px -16px rgba(0,0,0,.5);
@@ -437,7 +436,6 @@
   --ef-hud-row-head: #E4E4E0;
   --ef-hud-solid: #FFFFFF;
   --ef-hud-text-2: #383838;
-  --ef-dlg-backing: #FFFFFF;
   --ef-shadow-btn: 0 6px 8px -1px rgba(0,0,0,.38);
   --ef-shadow-card: 6px 6px 0 rgba(45,45,45,.2);
   --ef-shadow-popup: 0 24px 24px -16px rgba(0,0,0,.3);

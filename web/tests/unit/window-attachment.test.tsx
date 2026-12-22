@@ -54,7 +54,7 @@ describe('window attachment', () => {
   it('快速输入 with a window and nothing typed sends 看看这个窗口 with lookWindow, and 附上当前窗口 is not offered', async () => {
     const { bridge } = withCommands();
     const say = vi.spyOn(bridge.desktop, 'say');
-    render(<QuickInput kind="capsule" role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onClose={() => {}} />);
+    render(<QuickInput kind="capsule" role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onClose={() => {}} onSent={() => {}} />);
     expect(screen.queryByRole('button', { name: '附上当前窗口' })).toBeNull();
     await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
     expect(say).toHaveBeenCalledWith({ text: '请查看当前窗口', attachWindow: false, lookWindow: { windowId: 77, pid: 123 }, surface: 'quick_input' });
@@ -65,7 +65,7 @@ describe('window attachment', () => {
     let land: (r: { ok: true }) => void = () => {};
     vi.spyOn(bridge.desktop, 'say').mockImplementation(() => new Promise((resolve) => (land = resolve)));
     const drop = vi.fn();
-    const box = (key: number) => <QuickInput key={key} kind="capsule" role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onDrop={drop} onClose={() => {}} />;
+    const box = (key: number) => <QuickInput key={key} kind="capsule" role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onDrop={drop} onClose={() => {}} onSent={() => {}} />;
     const { rerender, unmount } = render(box(1));
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '旧的' } });
     await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
@@ -99,7 +99,7 @@ describe('window attachment', () => {
     const { bridge } = withCommands();
     let land: (r: { ok: true }) => void = () => {};
     vi.spyOn(bridge.desktop, 'say').mockImplementation(() => new Promise((resolve) => (land = resolve)));
-    const box = <QuickInput kind="capsule" role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onClose={() => {}} />;
+    const box = <QuickInput kind="capsule" role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onClose={() => {}} onSent={() => {}} />;
     const { unmount } = render(box);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '发出的' } });
     await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
@@ -112,7 +112,7 @@ describe('window attachment', () => {
   describe('重新检测 after a kernel failure sends what the box holds now', () => {
     function Box() {
       const [attachment, setAttachment] = useState<typeof WINDOW | null>(WINDOW);
-      return <QuickInput kind="capsule" role="她" autoFocus={false} look attachment={attachment} surface="quick_input" onDrop={() => setAttachment(null)} onClose={() => {}} />;
+      return <QuickInput kind="capsule" role="她" autoFocus={false} look attachment={attachment} surface="quick_input" onDrop={() => setAttachment(null)} onClose={() => {}} onSent={() => {}} />;
     }
     async function failOnce() {
       const { bridge } = withCommands();
@@ -169,7 +169,7 @@ describe('QuickInput model check', () => {
     vi.spyOn(bridge.agentd, 'request').mockImplementationOnce(async () => ({ status: 500, body: { error: 'internal_error' }, error: { code: 'internal_error' } }) as never)
       .mockImplementation((method, path, body) => request(method, path, body));
     window.agenticComplex = bridge;
-    render(<QuickInput kind="capsule" role="她" autoFocus={false} look surface="quick_input" onClose={() => {}} />);
+    render(<QuickInput kind="capsule" role="她" autoFocus={false} look surface="quick_input" onClose={() => {}} onSent={() => {}} />);
     expect(await screen.findByText('未能检查模型状态')).toBeTruthy();
     await flush(async () => fireEvent.click(screen.getByRole('button', { name: '重试' })));
     await waitFor(() => expect(screen.queryByText('未能检查模型状态')).toBeNull());
@@ -182,7 +182,7 @@ describe('QuickInput 重启后台服务', () => {
     window.agenticComplex = bridge;
     let done: () => void = () => {};
     const restart = vi.spyOn(bridge.supervisor, 'restart').mockImplementation(() => new Promise<void>((resolve) => (done = resolve)) as never);
-    render(<QuickInput kind="capsule" role="她" autoFocus={false} look initial={{ text: '你好', error: { ok: false, reason: 'agentd' } }} surface="quick_input" onClose={() => {}} />);
+    render(<QuickInput kind="capsule" role="她" autoFocus={false} look initial={{ text: '你好', error: { ok: false, reason: 'agentd' } }} surface="quick_input" onClose={() => {}} onSent={() => {}} />);
     const button = () => screen.getByRole('button', { name: '重启后台服务' });
     await flush(async () => fireEvent.click(button()));
     expect(screen.getByText('正在重启后台服务…')).toBeTruthy();

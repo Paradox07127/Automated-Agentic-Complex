@@ -14,10 +14,7 @@ import { fakeDemo, readPresence } from '../../tags/presence';
 import { Attached } from './Attached';
 import { QuickInputBox, sayText, type SayFailure } from './QuickInputBox';
 import { dropSay, type Attachment } from './selection';
-import styles from './QuickInput.module.css';
 
-/** How long 「你：…」 stays before native is asked to close the panel. */
-const ECHO_MS = 2000;
 /** How long after a restart agentd may stay unreachable before the restart counts as failed. */
 const RESTART_WAIT_MS = 30_000;
 
@@ -97,15 +94,15 @@ export interface QuickInputProps {
   replyTo?: SayReplyTo;
   /** ✕ on the attachment. */
   onDrop?: () => void;
-  /** Esc, ⌘J, or the echo ended: native hides the panel. `sent` is true after the echo. */
-  onClose: (sent: boolean) => void;
+  /** Esc or ⌘J: native hides the panel. */
+  onClose: () => void;
   /** 结束 in the 通讯窗's input row. */
   onEnd?: () => void;
-  /** Given, a sent line goes here at once instead of echoing in place. */
-  onSent?: (text: string) => void;
+  /** A sent line goes here at once. */
+  onSent: (text: string) => void;
 }
 
-/** 快速输入 through `desktop.say`: a sent line echoes in place for 2 s; a failed one stays with its reason and a fix. Without
+/** 快速输入 through `desktop.say`: a sent line goes to `onSent`; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
 export function QuickInput({ role, kind, prefill, voice, recording = false, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon']);
@@ -116,7 +113,6 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   const attachOn = look && attach;
   const [error, setError] = useState<SayFailure | null>(initial?.error ?? null);
   const [sending, setSending] = useState(false);
-  const [echo, setEcho] = useState<string | null>(null);
   /** 重启后台服务: asked, or done and waiting for agentd to answer. */
   const [restarting, setRestarting] = useState<'asked' | 'waiting' | null>(null);
   const [talking, setTalking] = useState(false);
@@ -127,8 +123,6 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   const inFlight = useRef(false);
   /** Bumped by an edit, a send and closing: a 重新检测 whose probe returns after one sends nothing. */
   const turn = useRef(0);
-  const closeRef = useRef(onClose);
-  closeRef.current = onClose;
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -184,12 +178,6 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     });
   };
 
-  useEffect(() => {
-    if (echo == null) return;
-    const t = setTimeout(() => closeRef.current(true), ECHO_MS);
-    return () => clearTimeout(t);
-  }, [echo]);
-
   // A removed attachment or a changed toggle makes the last request stale: 重新检测 then builds one from the box.
   useEffect(() => {
     last.current = null;
@@ -220,11 +208,10 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       // Retyped while it went out: the box now holds a newer line and attachment. Closed or reopened since: the line still goes to the log.
       const retyped = draft !== sentDraft;
       if (!retyped) draft = '';
-      if (retyped || !mounted.current) return onSent?.(r.text);
+      if (retyped || !mounted.current) return onSent(r.text);
       setError(null);
       onDrop?.();
-      if (onSent) onSent(r.text);
-      else setEcho(r.text);
+      onSent(r.text);
     } else setError(res);
   };
 
@@ -276,8 +263,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
     if (!mounted.current) return;
     setError(null);
     onDrop?.();
-    if (onSent) onSent(said);
-    else setEcho(said);
+    onSent(said);
   };
 
   const tableReason = tableFailed == null ? null : tableFailed instanceof AgentdCallError ? failureText(tableFailed).text : failureText({ status: 0, ...bridgeFailure(tableFailed) }).text;
@@ -350,7 +336,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
   }, [restarting, offline, t]);
   const settings = (target: NavTarget) => {
     bridge.window.openMain(navRoute(target));
-    onClose(false);
+    onClose();
   };
   const unlinked = offline
     ? { state: 'unlinked' as const, title: t('agentd.noResponse'), reason: restarting ? t('quickInput.restarting') : t('quickInput.notSentKept'), action:{ label: t('common:actions.restartBackgroundService'), onClick: restartBackend } }
@@ -368,13 +354,6 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       : attachment?.kind === 'scope' && (attachment.scopeId || attachment.items?.length)
         ? t('quickInput.lookThese')
         : undefined;
-  if (echo != null)
-    return (
-      <p className={styles.echo} role="status" data-region="">
-        <span className={styles.you}>{t('quickInput.youSaid')}</span>
-        {echo}
-      </p>
-    );
   return (
     <QuickInputBox
       role={role}
@@ -403,7 +382,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       sending={sending}
       autoFocus={autoFocus}
       onSend={(r) => void send(typed(r))}
-      onClose={() => onClose(false)}
+      onClose={onClose}
       onEnd={onEnd}
       restarting={restarting != null}
       onRestartBackend={restartBackend}
@@ -419,7 +398,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       }}
       onOpenChat={() => {
         bridge.window.openMain(navRoute({ page: 'chat' }));
-        onClose(false);
+        onClose();
       }}
     />
   );

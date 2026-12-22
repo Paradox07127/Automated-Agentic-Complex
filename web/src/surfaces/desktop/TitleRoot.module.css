@@ -38,7 +38,8 @@
 }
 
 /* HarmonyOS Sans SC Bold, 24.72 % of the screen height, white. The box is trimmed to the ink: in a 1 em line the CJK ink
-   runs from 0 em to 0.926 em, and the glyphs' side bearings add up to 0.065 em on average, so glyphs stand `--gap` apart. */
+   runs from 0 em to 0.926 em, and the glyphs' side bearings add up to 0.065 em on average, so glyphs stand `--gap` apart.
+   A name too wide for that size gets a smaller inline font size from the page, so it fits 96 % of the screen width. */
 .name {
   position: relative;
   margin: 0 calc(0.0325em - var(--gap)) -0.074em -0.0325em;

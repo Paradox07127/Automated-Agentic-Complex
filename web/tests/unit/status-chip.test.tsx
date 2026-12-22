@@ -111,8 +111,9 @@ function mountChip() {
   let cards: ((p: StackPayload) => void) | null = null;
   const feed = vi.spyOn(bridge.feed, 'subscribe').mockImplementation(() => () => {});
   vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => ((cards = cb), () => {}));
-  const stats = new Set<(s: AvatarStats) => void>();
-  vi.spyOn(bridge.avatar, 'onStats').mockImplementation((cb) => (stats.add(cb), () => void stats.delete(cb)));
+  const stats = new Set<(s: Pick<AvatarStats, 'gpuLoad'>) => void>();
+  vi.spyOn(bridge.avatar, 'onGpuLoad').mockImplementation((cb) => (stats.add(cb), () => void stats.delete(cb)));
+  const fullStats = vi.spyOn(bridge.avatar, 'onStats');
   const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue(undefined);
   const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
   let renders = 0;
@@ -128,7 +129,8 @@ function mountChip() {
     renders: () => renders,
     anchor: (a: DesktopAnchor) => flush(async () => onAnchor?.(a)),
     statsReaders: () => stats.size,
-    stats: (gpuLoad: AvatarStats['gpuLoad']) => flush(async () => stats.forEach((cb) => cb({ fps: 60, frameMs: 16, cpuPercent: 5, gpuLoad }))),
+    fullStats,
+    stats: (gpuLoad: AvatarStats['gpuLoad']) => flush(async () => stats.forEach((cb) => cb({ gpuLoad }))),
     cards: (list: StackPayload['cards']) => flush(async () => cards?.({ now: NOW, cards: list, history: [] })),
     pointer: (p: PointerState) => flush(async () => onPointer?.(p)),
     push: (raw: unknown, s: Partial<DesktopState> = {}, a: DesktopAnchor = ANCHOR) =>
@@ -194,6 +196,8 @@ describe('the status column page', () => {
     expect(c.statsReaders()).toBe(1);
     await c.stats('background');
     expect(items()).toEqual(['mood', 'load']);
+    // The per-second frame stats are not needed for the one value the column shows.
+    expect(c.fullStats).not.toHaveBeenCalled();
     await c.push(presenceOf(), {}, { ...ANCHOR, state: 'docked', docked: 'hidden' });
     expect(c.statsReaders()).toBe(0);
     await c.push(presenceOf(), { dock: { open: true, side: 'right', compact: false } });

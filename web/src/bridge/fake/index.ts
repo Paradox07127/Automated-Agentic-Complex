@@ -467,6 +467,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         queueMicrotask(() => FAKE_STATS.forEach((s) => live && cb({ ...s, gpuLoad, ...(gpuMs > 0 ? { gpuMs } : {}) })));
         return () => void (live = false);
       },
+      onGpuLoad: (cb) => {
+        if (hashQuery().get('demo') === 'suspended' || hashQuery().get('stats') === 'none') return none;
+        const gpu = hashQuery().get('gpu');
+        let live = true;
+        queueMicrotask(() => live && cb({ gpuLoad: gpu === 'background' || gpu === 'settings' ? gpu : null }));
+        return () => void (live = false);
+      },
     },
     character: {
       list: async () => [...CHARACTERS.filter((c) => !removed.has(c.id)).map((c) => ({

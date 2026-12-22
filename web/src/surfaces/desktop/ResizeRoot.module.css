@@ -53,11 +53,13 @@
   padding-top: 11px;
 }
 
+/* As wide as the slider's track (Slider.module.css .track), which keeps its width in a wider row. */
 .marks {
   position: absolute;
   top: 0;
-  right: 0;
   left: 0;
+  width: 190px;
+  max-width: 100%;
   height: 11px;
   pointer-events: none;
 }
@@ -65,7 +67,7 @@
 .marks i {
   position: absolute;
   top: 0;
-  left: calc(19px + (100% - 38px) * var(--at));
+  left: calc(100% * var(--at));
   font: 600 9px / 1 var(--ef-font-num);
   font-style: normal;
   color: var(--ef-text-3);

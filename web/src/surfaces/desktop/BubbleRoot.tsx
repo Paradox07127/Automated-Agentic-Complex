@@ -8,6 +8,7 @@ import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { failureText } from '../../domain/errorText';
 import { formatAgo } from '../../domain/time';
+import { unmasked } from '../../i18n/unmask';
 import { navRoute, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn } from '../../ui/Btn';
@@ -28,7 +29,6 @@ import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
 import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
 import { keepRecent } from './bubble/recent';
-import { Reminder } from './bubble/Reminder';
 import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
 import { Speech } from './bubble/Speech';
 import { isLong, TalkFloat, useHead } from './bubble/TalkFloat';
@@ -381,8 +381,8 @@ export function BubbleRoot() {
     away = { key: `again:${again.kind}:${again.id}`, text: again.text, ms: lingerMs(again.text) };
   } else if (due && pick === `card:${due.id}`) {
     strip = { tone: 'remind', word: t('bubble.kind.remind') };
-    main = <Reminder card={due} />;
-    text = due.title;
+    text = unmasked(due.title);
+    main = <p className={bubble.text}>{text}</p>;
     sub = due.body;
     time = formatAgo(Date.now() - due.at);
     card = due.id;

@@ -120,7 +120,17 @@ const POSES: NonNullable<DesktopState['poses']> = {
 describe('the action table', () => {
   it('with 舞蹈 off the wheel offers no dance, setlist or dance page', () => {
     expect(actionItems({ ...STATE, poses: POSES, plugins: ['light_ai'] }, ['mmd_jile'], DANCES).map((i) => i.id)).toEqual(['poses']);
-    expect(playItems({ ...STATE, plugins: ['light_ai'] }).map((i) => i.id)).toEqual(['goFeatures']);
+    expect(playItems({ ...STATE, plugins: ['light_ai'] }).map((i) => i.id)).toEqual(['goGenerate', 'goMocap', 'goFeatures']);
+  });
+
+  it('玩法 keeps 动作生成 and 视频动捕 with their plug-ins off, greyed with where to turn them on', () => {
+    const off = playItems({ ...STATE, plugins: ['light_ai'] });
+    expect(off[0]).toMatchObject({ id: 'goGenerate', off: '已关闭：请在「功能」开启「动作生成」' });
+    expect(off[1]).toMatchObject({ id: 'goMocap', off: '已关闭：请在「功能」开启「视频动捕」' });
+    expect(wheelItems({ ...STATE, plugins: ['light_ai'] }).at(-1)).toMatchObject({ id: 'play', deeper: true });
+    const on = playItems({ ...STATE, plugins: ['motion_generation', 'motion_capture'] });
+    expect(on.find((i) => i.id === 'goGenerate')?.off).toBeUndefined();
+    expect(on.find((i) => i.id === 'goMocap')?.off).toBeUndefined();
   });
 
   it('a dance her renderer cannot play is neither in 舞蹈 nor counted for 播放歌单, and the rest keep their place in the saved list', () => {
@@ -244,7 +254,7 @@ describe('the wheel', () => {
     const press = (key: string) => flush(async () => fireEvent.keyDown(screen.getByRole('menu', { name: '角色的轮盘' }), { key }));
     try {
       await press('8');
-      await press('2');
+      await press('4');
       expect(action.mock.calls).toEqual([['collaborate']]);
       await push({ ...state, live: { on: false, scope: 'window', phase: 'starting', receiving: false, pending: 0, fps: 30, video: false, voice: false, ended: null } });
       await command({ kind: 'open', mode: 'ring', at: { x: 260, y: 260 } });

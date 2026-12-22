@@ -371,7 +371,6 @@
     "noModelTitle": "使用できるモデルが未設定",
     "runtimeUnreadTitle": "モデルの状態を確認できませんでした",
     "runtimeUnread": "原因：{{reason}}。送信はできます。「再試行」でもう一度確認できます",
-    "youSaid": "あなた：",
     "lookThese": "これらを確認してください",
     "tooLong": "最大 {{max}} 文字です。長文は会話ページから送信してください",
     "pluginOff": "必要な機能がOFFです。「機能」でONにしてから再試行してください",

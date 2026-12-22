@@ -1,6 +1,7 @@
 import { act as flush, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import i18n from '../../src/i18n';
 import type { AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { lingerMs } from '../../src/surfaces/desktop/comm/commReducer';
@@ -91,6 +92,17 @@ describe('what shows first', () => {
     expect(strip()?.textContent).toContain('c1 组会');
   });
 
+  it('a due reminder names a hidden part of its title in the display language', async () => {
+    await i18n.changeLanguage('en');
+    try {
+      const b = mountBubble();
+      await b.cards([{ ...REMINDER, title: '把 [已遮蔽:密钥] 换掉' }]);
+      expect(strip()?.textContent).toContain('把 [hidden: key] 换掉');
+    } finally {
+      await i18n.changeLanguage('zh-Hans');
+    }
+  });
+
   it('a result that comes while a reminder shows waits for it', async () => {
     vi.useFakeTimers();
     const b = mountBubble();
@@ -109,6 +121,57 @@ describe('what shows first', () => {
     expect(said('周报整理好了')).not.toBeNull();
     await run(200);
     expect(said('周报整理好了')).toBeNull();
+  });
+
+  // While she dances a due reminder is only its card: it comes to a hidden bubble, which shows once the strip is reported.
+  it('a due reminder that comes to the hidden bubble reports its strip at full size, and again once its entrance ends', async () => {
+    // Web Animations as jsdom lacks them: a strip mid-entrance (held or running) stands at scale 0, so it measures 0 wide.
+    const anims = new Map<Element, { playState: AnimationPlayState; end: () => void }[]>();
+    const animate = vi.fn(function (this: Element) {
+      let end = () => {};
+      const finished = new Promise<void>((resolve) => (end = resolve));
+      const a = {
+        playState: 'idle' as AnimationPlayState, playbackRate: 1, currentTime: 0, finished,
+        play: () => void (a.playState = 'running'),
+        pause: () => void (a.playState = 'paused'),
+        finish: () => {
+          a.playState = 'finished';
+          end();
+        },
+        cancel: () => void (a.playState = 'idle'),
+        end: () => a.finish(),
+      };
+      anims.set(this, [...(anims.get(this) ?? []), a]);
+      return a as unknown as Animation;
+    });
+    Element.prototype.animate = animate as unknown as Element['animate'];
+    Element.prototype.getAnimations = function (this: Element, o?: GetAnimationsOptions) {
+      const els = o?.subtree ? [this, ...this.querySelectorAll('*')] : [this];
+      return els.flatMap((el) => anims.get(el) ?? []) as unknown as Animation[];
+    };
+    const moving = (el: Element) => (anims.get(el) ?? []).some((a) => a.playState === 'running' || a.playState === 'paused');
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return DOMRect.fromRect({ x: 0, y: 0, width: this.hasAttribute('data-strip') && moving(this) ? 0 : 320, height: 64 });
+    });
+    let hidden = true;
+    vi.spyOn(document, 'hidden', 'get').mockImplementation(() => hidden);
+    try {
+      const b = mountBubble();
+      const sent = vi.spyOn(b.bridge.window, 'setInteractiveRegions');
+      await b.cards([REMINDER]);
+      // Native places the panel it is about to show.
+      await flush(async () => void window.dispatchEvent(new Event('resize')));
+      expect(sent.mock.calls.at(-1)?.[0]).not.toContainEqual(expect.objectContaining({ width: 0 }));
+      hidden = false;
+      await flush(async () => void document.dispatchEvent(new Event('visibilitychange')));
+      await flush(async () => void window.dispatchEvent(new Event('resize')));
+      expect(moving(strip()!)).toBe(true);
+      await flush(async () => (anims.get(strip()!) ?? []).forEach((a) => a.end()));
+      expect(sent.mock.calls.at(-1)?.[0]).not.toContainEqual(expect.objectContaining({ width: 0 }));
+    } finally {
+      delete (Element.prototype as Partial<Element>).animate;
+      delete (Element.prototype as Partial<Element>).getAnimations;
+    }
   });
 
   it('a brief notice, such as what an outside program asked her to pass on, shows in the strip and goes after its time', async () => {

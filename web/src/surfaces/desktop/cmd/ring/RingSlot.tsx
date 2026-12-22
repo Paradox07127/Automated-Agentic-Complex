@@ -153,7 +153,7 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
             ? danceItems(state, setlist, names)
             : level === 'actions'
               ? actionItems(state, setlist, names)
-              : wheelItems(state, Date.now(), names, choosing, actions ? giftOff(actions) : unread ? t('ring.actionsUnread') : null);
+              : wheelItems(state, Date.now(), names, actions ? giftOff(actions) : unread ? t('ring.actionsUnread') : null);
   }, [level, state, setlist, actions, unread, choosing, t]);
   // A level's centre names the slot that opened it on the level above: 动作 is 01, 免打扰 02, 展示 03, 位置与大小 05, 玩法 08, 舞蹈 01
   // and 姿态 its place in 动作's level, which drops 舞蹈 and 播放歌单 while 舞蹈 is off.

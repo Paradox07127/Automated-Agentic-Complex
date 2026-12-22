@@ -381,7 +381,6 @@
     "noModelTitle": "No Model Set Up",
     "runtimeUnreadTitle": "Couldn't Check the Model",
     "runtimeUnread": "Reason: {{reason}}. You can still send; choose Retry to check again.",
-    "youSaid": "You: ",
     "lookThese": "Please check these items",
     "tooLong": "Up to {{max}} characters. Send longer text from Chat.",
     "pluginOff": "A feature this needs is off. Turn it on in Features and try again.",

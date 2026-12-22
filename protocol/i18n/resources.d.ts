@@ -7026,7 +7026,6 @@ export interface Resources {
       "kept": "未扣除萝卜点",
       "gold": "+{{n}}",
       "out": "淘汰",
-      "outAlready": "已淘汰",
       "toShop": "即将进入商店…",
       "over": "胜负已分…"
     },
@@ -10332,7 +10331,6 @@ export interface Resources {
       "noModelTitle": "未配置可用模型",
       "runtimeUnreadTitle": "未能检查模型状态",
       "runtimeUnread": "原因：{{reason}}。消息仍可发送；点「重试」可再检查一次",
-      "youSaid": "你：",
       "lookThese": "请查看这些内容",
       "tooLong": "最多 {{max}} 字，长文请在对话页发送",
       "pluginOff": "所需功能已关闭，请在「功能」开启后重试",

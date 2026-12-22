@@ -191,15 +191,6 @@
   transform: translateY(-50%);
 }
 
-.row[data-state='outBefore'] {
-  background: color-mix(in srgb, var(--ef-hud-solid) 88%, var(--ef-g-btn-light-press));
-}
-
-.row[data-state='outBefore'] .who,
-.row[data-state='outBefore'] .avatar {
-  opacity: 0.6;
-}
-
 .points {
   display: grid;
   justify-items: center;
@@ -477,10 +468,6 @@
 
 .block[data-block='out'] {
   background: color-mix(in srgb, var(--ef-g-btn-light-press) 45%, transparent);
-}
-
-.block[data-block='outBefore'] {
-  color: var(--ef-g-btn-light-press);
 }
 
 /* bust and out at once: the two blocks share the end, one over the other. */

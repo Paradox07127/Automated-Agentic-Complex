@@ -51,12 +51,22 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
     const report = () => {
       queued = false;
       if (!live) return;
+      whenAnimated();
       const regions = collect(root);
       const glass = glassRects(root);
       const key = JSON.stringify([regions, glass]);
       if (key === sent) return;
       sent = key;
       bridge.window.setInteractiveRegions(regions, glass);
+    };
+    // A game clip (Web Animations) fires no animationend: what it moves is reported again once it ends.
+    const awaited = new WeakSet<Animation>();
+    const whenAnimated = () => {
+      for (const a of root.getAnimations?.({ subtree: true }) ?? []) {
+        if (a.playState !== 'running' || awaited.has(a)) continue;
+        awaited.add(a);
+        a.finished.then(later, later);
+      }
     };
     const later = () => {
       if (queued) return;

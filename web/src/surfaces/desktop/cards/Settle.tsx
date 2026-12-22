@@ -2,7 +2,7 @@
 // after another, with the points the settle counted (the extra points added on their bubble), the seat's head, name and carrots
 // with what this round took or a thumbs-up, the hand it ended with at 0.42 and the gold it brought, or the bust or elimination
 // block; at the bottom what comes next with agentd's last seconds of it. Rows that did not bust come first, then the busts,
-// then the eliminated, each by points.
+// each by points.
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
@@ -22,10 +22,9 @@ export interface Seat {
 const bust = (s: SideView) => s.marks.includes('bust');
 /** What the settle counts: the points and the extra points, unless the side went bust. */
 const settled = (s: SideView) => (bust(s) ? s.points : s.points + s.extra);
-/** Out of the game: no carrots left. Out before this round when this round took none. */
+/** Out of the game: no carrots left. With two seats the game ends in the round a seat goes out, so no row is out from before. */
 const out = (s: SideView) => s.hp <= 0;
-const outBefore = (s: SideView) => out(s) && s.lost === 0;
-const group = (s: SideView) => (outBefore(s) ? 2 : bust(s) ? 1 : 0);
+const group = (s: SideView) => (bust(s) ? 1 : 0);
 /** The game's default name card, for a player who has not chosen one, under every row. */
 const THEME = 'business_card_topic_normal_2';
 
@@ -80,24 +79,18 @@ export function Settle({ view, faces, seats, next, left, count }: {
 
 function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat; maxHp: number; faces: CardFaces | null }) {
   const { t } = useTranslation('play');
-  const state = outBefore(s) ? 'outBefore' : out(s) ? (bust(s) ? 'bustOut' : 'out') : bust(s) ? 'bust' : 'normal';
-  const extra = !bust(s) && !outBefore(s) && s.extra > 0 ? s.extra : 0;
+  const state = out(s) ? (bust(s) ? 'bustOut' : 'out') : bust(s) ? 'bust' : 'normal';
+  const extra = !bust(s) && s.extra > 0 ? s.extra : 0;
   return (
     <li className={styles.row} data-who={s.who} data-state={state} style={{ '--i': i } as CSSProperties}>
       <span className={styles.theme} style={{ backgroundImage: `url("${hud(THEME)}")` }} aria-hidden="true" />
       <span className={styles.points} data-extra={extra > 0 || undefined}>
-        {outBefore(s) ? (
-          <b>—</b>
-        ) : (
-          <>
-            {extra > 0 && (
-              <b className={styles.from} aria-hidden="true">
-                {s.points}
-              </b>
-            )}
-            <b className={styles.to}>{settled(s)}</b>
-          </>
+        {extra > 0 && (
+          <b className={styles.from} aria-hidden="true">
+            {s.points}
+          </b>
         )}
+        <b className={styles.to}>{settled(s)}</b>
       </span>
       {extra > 0 && (
         <span className={styles.extra}>
@@ -120,18 +113,17 @@ function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat;
           <b aria-hidden="true">{s.hp}</b>
           <small aria-hidden="true">/{maxHp}</small>
         </span>
-        {!outBefore(s) &&
-          (s.lost > 0 ? (
-            <span className={styles.delta} data-delta="lost">
-              {t('settle.hp', { n: s.lost })}
-              <img src={hud('icon_settlement_9')} alt="" draggable={false} />
-            </span>
-          ) : (
-            <span className={styles.delta} data-delta="kept" role="img" aria-label={t('settle.kept')}>
-              <img src={hud('icon_settlement_10')} alt="" draggable={false} />
-              <img src={hud('icon_settlement_8')} alt="" draggable={false} />
-            </span>
-          ))}
+        {s.lost > 0 ? (
+          <span className={styles.delta} data-delta="lost">
+            {t('settle.hp', { n: s.lost })}
+            <img src={hud('icon_settlement_9')} alt="" draggable={false} />
+          </span>
+        ) : (
+          <span className={styles.delta} data-delta="kept" role="img" aria-label={t('settle.kept')}>
+            <img src={hud('icon_settlement_10')} alt="" draggable={false} />
+            <img src={hud('icon_settlement_8')} alt="" draggable={false} />
+          </span>
+        )}
       </span>
       <span className={styles.hand} aria-label={t(s.who === 'user' ? 'aria.handUser' : 'aria.handCharacter')}>
         {s.cards.map((c, k) => (
@@ -156,11 +148,6 @@ function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat;
         {(state === 'out' || state === 'bustOut') && (
           <span className={styles.block} data-block="out">
             <span>{t('settle.out')}</span>
-          </span>
-        )}
-        {state === 'outBefore' && (
-          <span className={styles.block} data-block="outBefore">
-            <span>{t('settle.outAlready')}</span>
           </span>
         )}
       </span>

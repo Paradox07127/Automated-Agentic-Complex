@@ -54,8 +54,8 @@ export function quietHeld(s: DesktopState | null, now: number): { quiet: boolean
 /** 更多功能: the 功能 page, where every plug-in is turned on and opened. */
 const moreItem = (): CmdItem => ({ id: 'goFeatures', label: i18next.t('surfaces:ring.moreFeatures'), icon: 'hand', desc: i18next.t('surfaces:ring.moreFeaturesDesc'), to: { page: 'features' } });
 
-/** 玩法's entries from the plug-ins that are on, in order: 动作生成, 视频动捕, 打牌, 协作 (on the saved scope, greyed with why while
- *  it cannot start); developer mode shows 协作 with its plug-in off too, and adds 协作设置. */
+/** 玩法's entries, in order: 动作生成 and 视频动捕 (greyed with why while their plug-in is off), then from the plug-ins that are on 打牌
+ *  and 协作 (on the saved scope, greyed with why while it cannot start); developer mode shows 协作 with its plug-in off too, and adds 协作设置. */
 function playEntries(s: DesktopState | null, developer: boolean, now: number): CmdItem[] {
   const plugins = s?.plugins ?? [];
   const t = i18next.t;
@@ -64,8 +64,8 @@ function playEntries(s: DesktopState | null, developer: boolean, now: number): C
     : s?.hidden ? t('surfaces:ring.shareHidden')
     : held.quiet || held.meeting || held.paused ? t('surfaces:ring.sharePaused') : null;
   return [
-    ...(plugins.includes('motion_generation') ? [{ id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' } } satisfies CmdItem] : []),
-    ...(plugins.includes('motion_capture') ? [{ id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' } } satisfies CmdItem] : []),
+    { id: 'goGenerate', label: t('surfaces:ring.goGenerate'), icon: 'bolt', desc: t('surfaces:ring.goGenerateDesc'), to: { page: 'character', pane: 'motion', view: 'generate' }, ...(!plugins.includes('motion_generation') && { off: offReason('motion_generation') }) },
+    { id: 'goMocap', label: t('surfaces:ring.goMocap'), icon: 'eye', desc: t('surfaces:ring.goMocapDesc'), to: { page: 'character', pane: 'mmd', view: 'mocap' }, ...(!plugins.includes('motion_capture') && { off: offReason('motion_capture') }) },
     ...(plugins.includes('card_game') ? [{ id: 'playCards', label: t('surfaces:ring.goPlay'), icon: 'star', desc: t('surfaces:ring.goPlayDesc') } satisfies CmdItem] : []),
     ...(developer || plugins.includes('screen_live')
       ? [{ id: 'collaborate', label: t('surfaces:ring.collaborate'), icon: 'look', desc: t('surfaces:ring.shareHint'), ...(off && { off }) } satisfies CmdItem] : []),
@@ -75,9 +75,8 @@ function playEntries(s: DesktopState | null, developer: boolean, now: number): C
 
 /** The wheel's 8 fixed slots clockwise from the top, the four on the axes the ones used most: 动作 (停止 while she plays, named from her
  *  `actions`), 免打扰 (opens quietItems; 结束免打扰 while quiet, 开会 or the pause holds), 展示, 隐藏, 位置与大小 (回到屏幕底 in bust), 打开对话
- *  (an empty slot while no chat kernel runs), 送礼物 (off with `gift`, why it cannot play) and 玩法 (playItems; 更多功能 itself while no
- *  plug-in of it is on, 停止共享 while sharing). */
-export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = [], developer = false, gift: string | null = null): (CmdItem | null)[] {
+ *  (an empty slot while no chat kernel runs), 送礼物 (off with `gift`, why it cannot play) and 玩法 (playItems; 停止共享 while sharing). */
+export function wheelItems(s: DesktopState | null, now = Date.now(), actions: readonly AvatarAction[] = [], gift: string | null = null): (CmdItem | null)[] {
   const held = quietHeld(s, now);
   const t = i18next.t;
   return [
@@ -98,7 +97,7 @@ export function wheelItems(s: DesktopState | null, now = Date.now(), actions: re
     { id: 'gift', label: t('surfaces:ring.gift'), icon: 'redeem', desc: t('surfaces:ring.giftDesc'), ...(gift != null && { off: gift }) },
     s?.live?.on || s?.live?.phase === 'starting'
       ? { id: 'stopShare', label: t('surfaces:ring.stopShare'), icon: 'stop', desc: liveLabel(s.live), on: true }
-      : playItems(s, developer, now).length > 1 ? { id: 'play', label: t('surfaces:ring.play'), icon: 'star', deeper: true } : moreItem(),
+      : { id: 'play', label: t('surfaces:ring.play'), icon: 'star', deeper: true },
   ];
 }
 

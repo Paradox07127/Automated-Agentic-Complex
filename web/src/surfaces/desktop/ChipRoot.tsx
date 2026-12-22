@@ -113,8 +113,8 @@ export function ChipRoot() {
   }, [looked]);
   const shown = !anchor.docked && !state?.dock.open;
   const [gpuLoad, setGpuLoad] = useState<AvatarStats['gpuLoad']>(null);
-  // Native pushes the stats every second while anyone listens; only the drawn column shows them.
-  useEffect(() => (shown ? getBridge().avatar.onStats((s) => setGpuLoad(s.gpuLoad)) : undefined), [shown]);
+  // Only the drawn column shows it.
+  useEffect(() => (shown ? getBridge().avatar.onGpuLoad(({ gpuLoad }) => setGpuLoad(gpuLoad)) : undefined), [shown]);
 
   // agentd's clock: its time at the snapshot, plus the local time since it arrived.
   const received = useMemo(() => Date.now(), [presence]);

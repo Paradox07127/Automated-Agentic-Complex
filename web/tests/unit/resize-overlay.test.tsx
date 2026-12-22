@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Region } from '../../src/bridge';
@@ -109,5 +111,26 @@ describe('the resize overlay page', () => {
     act(() => slider.focus());
     fireEvent.wheel(slider, { deltaY: -100 });
     expect(calls.set.mock.calls).toEqual([[1.01]]);
+  });
+
+  it('each 大小 mark sits over the knob at its value, in a row wider than the track too', () => {
+    const css = (file: string) => readFileSync(join(process.cwd(), 'src', file), 'utf8');
+    const decl = (text: string, sel: string, prop: string) =>
+      new RegExp(`(?:^|\\n)${sel.replace(/[.]/g, '\\.')} \\{[^}]*?\\n\\s*${prop}: ([^;]+);`).exec(text)?.[1];
+    // Evaluates a calc() of px and % against the box it is set in, with the mark's or knob's place for --at / --fill-n.
+    const px = (v: string, box: number, at: number) =>
+      Number(new Function(`return ${v.replace(/var\(--track-w, (\d+)px\)/g, '$1').replace(/var\(--(at|fill-n)[^)]*\)/g, String(at)).replace(/(\d+(?:\.\d+)?)%/g, `($1 / 100 * ${box})`).replace(/px|calc/g, '')}`)());
+    const resize = css('surfaces/desktop/ResizeRoot.module.css');
+    const slider = css('ui/Slider.module.css');
+    for (const row of [190, 280]) {
+      const track = Math.min(px(decl(slider, '.track', 'width')!, row, 0), row);
+      const width = decl(resize, '.marks', 'width');
+      const marks = width ? Math.min(px(width, row, 0), row) : row;
+      for (const p of [75, 100, 150]) {
+        const at = (p - 50) / (200 - 50);
+        const knob = px(decl(slider, '.knob', 'left')!, track, at) + px(decl(slider, '.knob', 'width')!, track, at) / 2;
+        expect(px(decl(resize, '.marks i', 'left')!, marks, at), `${p} % in a ${row} px row`).toBeCloseTo(knob, 0);
+      }
+    }
   });
 });

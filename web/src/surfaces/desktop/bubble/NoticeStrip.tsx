@@ -43,7 +43,18 @@ export interface NoticeStripProps {
 export function NoticeStrip({ tone, icon, word, time, title, sub, tag, one, close, timer, children }: NoticeStripProps) {
   const ref = useRef<HTMLDivElement>(null);
   const sprite = icon ?? 'ui_main_menu_notice_btn';
-  useGameClip(gameClips.toastIn, ref, { autoplay: true });
+  const entry = useGameClip(gameClips.toastIn, ref);
+  // A hidden bubble shows only once it reports the strip: an entrance held on its first frame (0 wide) would keep it hidden.
+  useEffect(() => {
+    const shown = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', shown);
+      void entry.play();
+    };
+    document.addEventListener('visibilitychange', shown);
+    shown();
+    return () => document.removeEventListener('visibilitychange', shown);
+  }, [entry]);
   return (
     <div ref={ref} className={styles.strip} data-strip="" data-tone={tone} data-region="" data-theme="dark" role={tone === 'error' ? 'alert' : 'status'} data-g="toast">
       <span className={styles.tile} aria-hidden="true" data-sprite={isKitGlyph(sprite) || undefined}>

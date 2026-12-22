@@ -70,7 +70,7 @@ describe('快速输入 with AI Chat off', () => {
     setPlugins({ [pluginKey('light_ai')]: false });
     window.agenticComplex = createFakeBridge({ surface: 'stack', still: true, routes });
     vi.spyOn(window.agenticComplex.desktop, 'say').mockResolvedValue({ ok: false, reason: 'rejected', status: 409, code: 'plugin_off' });
-    render(<QuickInput kind="capsule" role="她" autoFocus={false} look={false} surface="quick_input" onClose={() => {}} />);
+    render(<QuickInput kind="capsule" role="她" autoFocus={false} look={false} surface="quick_input" onClose={() => {}} onSent={() => {}} />);
     await waitFor(() => expect(document.body.textContent).toContain(i18n.t('plugins:light_ai')));
     const box = screen.getByRole('textbox');
     await flush(async () => void fireEvent.change(box, { target: { value: '在吗' } }));
