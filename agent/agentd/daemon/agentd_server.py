@@ -283,6 +283,7 @@ class AgentdServer(AnnounceMixin, TurnsMixin, SpeechControlMixin, ContextMixin, 
         self.episodes = None  # Episodes; None keeps no episodes
         self.worklog = None  # WorkLog; None keeps no work memory
         self.avatar ={"visible": True, "reason": None, "since": wall(self.clock())}  # PUT /avatar/visibility
+        self.avatar_reported = threading.Event()  # the shell's first PUT /avatar/visibility, sent once agentd is ready
         self.dispatcher = Dispatcher(self.broker)
         self._decision_traces = OrderedDict()  # decision key -> {"trace_id", "last", "at"} (see _decision)
         self._decision_lock = threading.Lock()

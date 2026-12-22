@@ -158,7 +158,7 @@ class MemoryCursorTests(unittest.TestCase):
                 deadline=time.monotonic()+5
                 while pipeline.running and time.monotonic()<deadline:time.sleep(.01)
                 self.count-=1;step[0]=min(step[0]+1,1)
-        pipeline.stopped=Turns();pipeline.start();pipeline.worker.join(5)
+        self.server.avatar_reported.set();pipeline.stopped=Turns();pipeline.start();pipeline.worker.join(5)
         self.assertEqual(len(runs),2)
 
     def work_events(self, count, ago):

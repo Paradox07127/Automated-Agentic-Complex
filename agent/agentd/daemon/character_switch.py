@@ -360,6 +360,7 @@ class CharacterSwitchMixin:
             with self._ritual_lock:
                 self._ritual_kinds = None  # the shell may have dropped her cue while she was hidden
         self.avatar = {"visible": visible, "reason": reason, "since": since}
+        self.avatar_reported.set()
         self.user_now.set_overrides(hidden=not visible)
         if hiding or showing:
             self.voice.set_hidden(hiding)

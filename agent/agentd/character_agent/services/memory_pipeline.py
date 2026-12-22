@@ -218,6 +218,9 @@ class MemoryPipeline:
     def start(self):
         if self.worker is not None: return
         def loop():
+            # agentd starts with her shown; whether the user has her hidden is known once the shell reports it.
+            for _ in range(300):  # in slices, so close() still ends the thread at once
+                if self.server.avatar_reported.wait(.1) or self.stopped.is_set(): break
             while not self.stopped.is_set():
                 self.tick(self.pace())
                 self.stopped.wait(30)

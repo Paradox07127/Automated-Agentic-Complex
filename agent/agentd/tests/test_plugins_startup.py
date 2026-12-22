@@ -3,6 +3,7 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import random
 import subprocess
 import sys
 import tempfile
@@ -12,8 +13,33 @@ AGENTD = Path(__file__).resolve().parents[1]
 IDS = ("light_ai", "voice", "screen_awareness", "screen_reading", "daily_brief", "coding_sessions", "personal_agent",
        "harness_bridge", "computer_use", "external_access", "motion_generation", "motion_capture",
        "dance", "card_game", "screen_live")
-WORKERS = {"continuous-observation", "worklog", "personal-memory-maintenance", "personal-job-0",
-           "personal-job-1", "personal-job-leases", "runtime-discovery-refresh"}
+MANIFEST = json.loads((AGENTD.parents[1] / "protocol" / "plugins" / "plugins.json").read_text(encoding="utf-8"))
+# The threads and timers every agentd starts, whatever its plug-ins.
+ALWAYS = {"__main__.probe.<locals>.serve", "daemon.announce.AnnounceMixin._tick_loop", "daemon.main.flush_errors", "inbox",
+          "stack", "observation.desktop_presence.PresenceFeed.run", "observation.spatial.Spatial._motion_loop",
+          "observation.spatial.Spatial.run", "observation.user_now.UserNow.run"}
+RUNTIME = {"light_ai", "screen_awareness", "screen_reading", "screen_live", "daily_brief", "personal_agent", "harness_bridge"}
+# Each other thread or timer: the plug-ins any one of which running lets it start.
+OWNERS = {"continuous-observation": {"screen_awareness"}, "observation-summary": {"screen_awareness"},
+          "worklog": {"daily_brief"}, "role-observation-brief": {"daily_brief"},
+          "role-observation-brief-request": {"daily_brief"},
+          "personal-memory-maintenance": {"light_ai"}, "role-memory": {"light_ai"},
+          "personal-job-0": {"personal_agent"}, "personal-job-1": {"personal_agent"},
+          "personal-job-leases": {"personal_agent"}, "runtime-discovery-refresh": {"harness_bridge"},
+          "chat-prewarm": {"light_ai", "harness_bridge"}, "idle-runner-cleanup": {"light_ai", "harness_bridge"},
+          "session-logs": {"coding_sessions"}, "runtime-notice": RUNTIME,
+          "character_agent.services.memory_service.MemoryJournal._schedule_purge.<locals>.purge": RUNTIME,
+          "character_agent.services.store.RunStore._expire_items": RUNTIME}
+# What a running plug-in starts in this fixture without being asked: a queued job and a chat line gone quiet.
+STARTS = {"continuous-observation": "screen_awareness", "worklog": "daily_brief", "personal-memory-maintenance": "light_ai",
+          "personal-job-0": "personal_agent", "personal-job-1": "personal_agent", "personal-job-leases": "personal_agent",
+          "runtime-discovery-refresh": "harness_bridge"}
+# The model calls she may make on her own, by the plug-ins that ask them.
+ASKS = {"memory_extract": {"light_ai"}, "proactive_decide": {"light_ai"}, "thought": {"light_ai"}, "repeat": {"light_ai"},
+        "review": {"light_ai"}, "facing_decide": {"screen_awareness"}, "observation_interpret": {"screen_awareness"},
+        "observation_vision": {"screen_awareness", "screen_reading"}, "observation_summary": {"screen_awareness"},
+        "observation_brief": {"daily_brief"}, "worklog_fast": {"daily_brief"}, "worklog_deep": {"daily_brief"}}
+SEEDS = (0, 1, 28)
 
 
 def probe():
@@ -26,9 +52,10 @@ def probe():
     sys.path[:0] = [str(AGENTD), str(AGENTD / "tests")]
     from character_agent.harness.discovery import DiscoveryService
     from character_agent.services.jobs import JobStore
+    from character_agent.services.semantic import SemanticService
     from character_agent.services.workspace import WorkspaceService
     from daemon.main import AgentdServer, main
-    from infra import paths
+    from infra import paths, plugins
     from motion.performer import Performer
     from infra.store import open_store
     from observation.attention import AttentionStore
@@ -41,6 +68,14 @@ def probe():
     # Recovery starts the job workers only when there is queued work.
     with closing(open_store(paths.agentd_db(state))) as db:
         JobStore(Memory(db)).submit("fixture", {})
+        if os.environ.get("TEST_SETTLE"):  # a line gone quiet long enough for memory extraction to ask the model
+            from daemon.error_record import FILE
+            from personal.history import History
+            errors = state / "logs" / FILE
+            errors.unlink(missing_ok=True)  # the error records of the run before on this state directory
+            History(db, character_id="birch").record(
+                turn_id=os.urandom(8).hex(), source="text", character_id="birch", persona_revision="1", user_text="I drink tea at nine",
+                reply="Noted", state="completed", started_at=time.time() - 1200)
 
     directory = state / "character-agent" / "files"
     if os.environ.get("TEST_PLUGIN_RESET"):
@@ -49,6 +84,19 @@ def probe():
             attention.db.commit()
         with closing(WorkspaceService(directory)) as workspace:
             workspace.create_scope(files=[str(paths.__file__)])
+
+    started, asked = [], []  # every thread and timer started, every model call asked for, from here on
+    begin, ask = threading.Thread.start, SemanticService.run
+
+    def start(thread):
+        target = getattr(thread, "_target", None) or getattr(thread, "function", None)
+        started.append(f"{target.__module__}.{target.__qualname__}" if target is not None and
+                       thread.name.startswith("Thread-") else thread.name)
+        return begin(thread)
+
+    def run(service, purpose, *args, **kwargs):
+        asked.append(purpose)
+        return ask(service, purpose, *args, **kwargs)
 
     observed = threading.Event()
 
@@ -147,6 +195,42 @@ def probe():
                 snapshot["files"] = [paths.attention_db(state).exists(), paths.timeline_db(state).exists()]
                 snapshot["after"] = {"workers": [t.name for t in threading.enumerate()], "attention": server.attention is not None,
                                      "timeline": server.timeline is not None, "observations": agent.observations is not None}
+        if settle := os.environ.get("TEST_SETTLE"):
+            # As the shell does once agentd is ready: whether she is shown.
+            assert request(server, "PUT", "/avatar/visibility", {"visible": settle == "shown", "reason": "user"})[0] == 200
+
+            def kept():
+                counts = {}
+                for path, tables in ((paths.agentd_db(state), ("observation_frames", "observation_content")),
+                                     (paths.attention_db(state), ("events", "events_raw", "context"))):
+                    if path.is_file():
+                        with closing(sqlite3.connect(path)) as db:
+                            counts.update({t: db.execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in tables})
+                return counts
+            now = time.time()
+            if plugins.on("screen_awareness"):  # a window's text kept from before, due for interpretation once she is shown
+                observations = agent.observations
+                frame = observations.ingest("native_ax", "draft: tea at nine " * 20, at=now - 700, source_key="draft",
+                                            metadata={"app": "Editor", "bundle_id": "x.Editor", "window_id": 8, "title": "draft"})
+                with observations.lock:
+                    observations.db.execute("UPDATE observation_content SET created_at=created_at-700 WHERE hash="
+                                            "(SELECT content_hash FROM observation_frames WHERE id=?)", (frame,))
+                    observations.db.commit()
+            # The shell's screen intake for each screen plug-in that runs: heartbeats and a window's text.
+            before, intake = kept(), []
+            if plugins.on("screen_awareness"):
+                intake += [request(server, "POST", "/context/attention", {
+                    "ts": now - 3 + i, "front": {"app": "Editor", "bundle_id": "x.Editor", "pid": 1, "window_id": 7,
+                                                 "title": "notes"},
+                    "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
+                    "secure_input": False}) for i in range(3)]
+            if plugins.on("screen_awareness") or plugins.on("screen_reading"):
+                intake.append(request(server, "POST", "/context/text", {"window_id": 7, "app": "Editor", "bundle_id": "x.Editor",
+                                                                       "title": "notes", "text": "tea at nine", "source": "ax"}))
+            time.sleep(1.2)  # the ticker's beats and the workers' first rounds
+            snapshot.update(intake=intake, kept=[before, kept()])
+            snapshot.update(started=started, asked=asked,
+                            errors=errors.read_text(encoding="utf-8").splitlines() if errors.is_file() else [])
         print("snapshot " + json.dumps(snapshot), flush=True)
         observed.set()
 
@@ -158,7 +242,8 @@ def probe():
     with patch.object(AgentdServer, "server_bind", bind), patch.object(AgentdServer, "server_activate"), \
             patch.object(AgentdServer, "serve_forever", serve), patch.object(AgentdServer, "shutdown"), \
             patch.object(DiscoveryService, "_local_candidates", candidates), \
-            patch.object(Performer, "prewarm", lambda _, driver: prewarmed.append(driver)):
+            patch.object(Performer, "prewarm", lambda _, driver: prewarmed.append(driver)), \
+            patch.object(threading.Thread, "start", start), patch.object(SemanticService, "run", run):
         main()
     assert not paths.ui_runtime(state).exists(), "orderly shutdown left the daemon address published"
 
@@ -183,16 +268,87 @@ class PluginStartupTest(unittest.TestCase):
         self.assertNotIn("Exception in thread", result.stderr)
         return json.loads(next(line[9:] for line in result.stdout.splitlines() if line.startswith("snapshot ")))
 
-    def test_workers_capabilities_and_token_publication(self):
-        for flag in ("--plugin-off", "--plugin-on", None):
-            with self.subTest(flag=flag):
-                state = self.snapshot(*(arg for ident in IDS for arg in (flag, ident) if flag))
-                expected = {i: flag == "--plugin-on" or flag is None and i in ("light_ai", "voice", "dance") for i in IDS}
-                self.assertEqual(state["caps"]["plugins"], expected)
-                workers = WORKERS if flag == "--plugin-on" else {"personal-memory-maintenance"} if flag is None else set()
-                self.assertEqual(WORKERS.intersection(state["workers"]), workers)
-                self.assertEqual(state["integration"], expected["external_access"])
-                self.assertEqual(state["degraded"], [])
+    @staticmethod
+    def plan(seed):
+        """Two restarts on one state directory, as the shell restarts agentd for a plug-in switch: each with random
+        switches and her shown or hidden."""
+        rng = random.Random(seed)
+        return [({i: rng.random() < .5 for i in IDS}, rng.choice(("shown", "hidden"))) for _ in range(2)]
+
+    @staticmethod
+    def running(switches):
+        """A switched-on plug-in runs while each of its `requires` items has a part that runs."""
+        on = dict(switches)
+        while unmet := [p["id"] for p in MANIFEST if on[p["id"]] and not all(
+                any(on[part] for part in item.split("|")) for item in p["requires"])]:
+            on.update(dict.fromkeys(unmet, False))
+        return {i for i, value in on.items() if value}
+
+    def test_the_seeds_turn_every_plug_in_on_and_off_and_show_and_hide_her(self):
+        steps = [step for seed in SEEDS for step in self.plan(seed)]
+        for ident in IDS:
+            self.assertEqual({ident in self.running(switches) for switches, _ in steps}, {True, False}, ident)
+        self.assertTrue(any("light_ai" in self.running(s) and shown == "hidden" for s, shown in steps))
+        self.assertTrue(any("light_ai" in self.running(s) and shown == "shown" for s, shown in steps))
+        self.assertTrue(any(a[i] and not b[i] for seed in SEEDS for (a, _), (b, _) in [self.plan(seed)] for i in IDS))
+        for ident in (p["id"] for p in MANIFEST if p["requires"]):  # switched on, its prerequisites off
+            self.assertTrue(any(s[ident] and ident not in self.running(s) for s, _ in steps), ident)
+
+    def test_a_plug_in_that_is_off_or_a_character_hidden_does_no_background_work(self):
+        motion = ("--motion-url", "http://127.0.0.1:9", "--motion-ensure-host", "gpu", "--motion-ensure-script", "ensure.sh",
+                  "--mocap-url", "http://127.0.0.1:10", "--mocap-ensure-host", "gpu", "--mocap-ensure-script", "ensure.sh")
+        for seed in SEEDS:
+            with tempfile.TemporaryDirectory() as directory:
+                for step, (switches, shown) in enumerate(self.plan(seed)):
+                    on = self.running(switches)
+                    where = f"seed {seed} step {step} {shown}, running {sorted(on)}"
+                    flags = [arg for i in IDS for arg in ("--plugin-on" if switches[i] else "--plugin-off", i)]
+                    result = self.run_main(*flags, *motion, directory=directory, settings={"share_window_text": True},
+                                           TEST_SETTLE=shown, TEST_MOTION="1")
+                    self.assertEqual(result.returncode, 0, f"{where}\n{result.stderr}")
+                    state = json.loads(next(line[9:] for line in result.stdout.splitlines() if line.startswith("snapshot ")))
+                    self.assertEqual(state["caps"]["plugins"], switches, where)
+                    self.assertEqual(state["degraded"], [], where)
+                    self.assertEqual(state["integration"], "external_access" in on, where)
+                    started = set(state["started"])
+                    strays = {name for name in started - ALWAYS if not OWNERS.get(name, set()) & on}
+                    if not switches["external_access"]:  # the off switch takes its MCP entries out of the clients
+                        strays.discard("mcp-entry-removal")
+                    self.assertEqual(strays, set(), where)
+                    self.assertEqual({name for name, owner in STARTS.items() if owner in on} - started, set(), where)
+                    asked = state["asked"] if shown == "hidden" else [p for p in state["asked"] if not ASKS.get(p, set()) & on]
+                    self.assertEqual(asked, [], where)
+                    if shown == "shown" and "light_ai" in on:
+                        self.assertIn("memory_extract", state["asked"], where)
+                    if shown == "shown" and "screen_awareness" in on:
+                        self.assertIn("observation_interpret", state["asked"], where)
+                    # Hidden, the screen intake takes nothing; shown, it takes the heartbeats and reaches the text's capture.
+                    answers, (before, after) = [answer for _, answer in state["intake"]], state["kept"]
+                    self.assertEqual(bool(answers), bool({"screen_awareness", "screen_reading"} & on), where)
+                    if shown == "hidden":
+                        self.assertEqual(answers, [{"paused": True}] * len(answers), where)
+                        self.assertEqual(after, before, where)
+                    else:
+                        self.assertEqual([a for a in answers if "paused" in a], [], where)
+                        if "screen_awareness" in on:
+                            self.assertNotEqual(after, before, where)
+                    # The queued fixture job has no payload; only a running personal agent tries it, and logs its failure.
+                    logged = [line for line in state["errors"] + result.stderr.splitlines()
+                              if any(mark in line for mark in (" ERROR ", " WARNING ", "Traceback", "Exception in thread",
+                                                               '"component"'))
+                              and not ("personal_agent" in on and ("background turn failed: KeyError" in line
+                                                                   or "character_agent.services.jobs: job" in line))]
+                    self.assertEqual(logged, [], where)
+                    generation, capture = "motion_generation" in on, "motion_capture" in on
+                    self.assertEqual(state["motion"], {"service_url": "http://127.0.0.1:9" if generation else None,
+                                                       "prewarmed": ["game"] if generation else [],
+                                                       "mocap": "http://127.0.0.1:10" if capture else None}, where)
+
+    def test_without_switches_the_manifest_defaults_run(self):
+        state = self.snapshot()
+        self.assertEqual(state["caps"]["plugins"], {p["id"]: p["default"] for p in MANIFEST})
+        self.assertEqual(set(STARTS).intersection(state["workers"]), {"personal-memory-maintenance"})
+        self.assertEqual((state["integration"], state["degraded"]), (False, []))
 
     def test_what_screen_awareness_declares_it_sends_goes_with_each_turn_only_while_it_runs(self):
         manifest = json.loads((AGENTD.parents[1] / "protocol" / "plugins" / "plugins.json").read_text(encoding="utf-8"))
@@ -234,15 +390,6 @@ class PluginStartupTest(unittest.TestCase):
         self.assertFalse(state["ambient_capture"])
         self.assertFalse(state["attention_db"])
         self.assertFalse(state["services"]["observations"])
-
-    def test_motion_services_follow_their_plugins(self):
-        services = ("--motion-url", "http://127.0.0.1:9", "--motion-ensure-host", "gpu", "--motion-ensure-script", "ensure.sh",
-                    "--mocap-url", "http://127.0.0.1:10", "--mocap-ensure-host", "gpu", "--mocap-ensure-script", "ensure.sh")
-        off = self.snapshot(*services, TEST_MOTION="1")["motion"]
-        self.assertEqual(off, {"service_url": None, "prewarmed": [], "mocap": None})
-        on = self.snapshot(*services, "--plugin-on", "motion_generation", "--plugin-on", "motion_capture", TEST_MOTION="1")
-        self.assertEqual(on["motion"], {"service_url": "http://127.0.0.1:9", "prewarmed": ["game"],
-                                        "mocap": "http://127.0.0.1:10"})
 
     def test_a_restart_keeps_what_the_screenshot_switches_still_allow_and_takes_what_they_no_longer_do(self):
         background, attached, text = "background_screenshots", "screenshots", "window_text"
