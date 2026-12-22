@@ -43,6 +43,19 @@
   background: radial-gradient(circle, var(--ef-kit-radio-on) 45%, transparent 50%);
 }
 
+/* Hovered, an open dot gets a soft halo in its ring colour; pressed, it sinks 1 px. */
+.dot:hover:not([aria-disabled='true'], [aria-checked='true']) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ef-seg-track-text) 22%, transparent);
+}
+
+.dot[data-tone='paper']:hover:not([aria-disabled='true'], [aria-checked='true']) {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ef-kit-radio-rim) 22%, transparent);
+}
+
+.dot:active:not([aria-disabled='true'], [aria-checked='true']) {
+  transform: translateY(1px);
+}
+
 .dot:focus-visible {
   outline: 2px solid var(--ef-accent);
   outline-offset: 2px;

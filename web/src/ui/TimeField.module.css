@@ -7,7 +7,7 @@
 
 .time .box {
   gap: var(--ef-sp-2);
-  padding-right: var(--ef-sp-4);
+  padding-right: var(--ef-sp-8);
 }
 
 .seg,

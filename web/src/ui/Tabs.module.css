@@ -276,6 +276,12 @@
   background: var(--ef-accent);
 }
 
+/* The yellow block paints over the cell's own ring, so the focused cell draws its ring on the block, in the block's ink. */
+:global(html[data-keyboard]) .tab[aria-selected='true']:focus-visible > .slc {
+  outline: 2px solid var(--ef-tabpc-sel-icon);
+  outline-offset: -5px;
+}
+
 .tab[aria-selected='true'] > .slc::before {
   content: none !important;
 }
@@ -326,7 +332,7 @@
   display: flex;
 }
 
-.tab[aria-selected='true'] > :is(.ic, .name) {
+.tab[data-icon][aria-selected='true'] > :is(.ic, .name) {
   color: var(--ef-tabpc-sel-icon);
 }
 

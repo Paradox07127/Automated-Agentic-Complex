@@ -260,7 +260,7 @@ button.val {
 
 /* Number款: a typed number between the arrows, sized to its digits; changed draws a yellow frame and a yellow number. */
 .step[data-num] {
-  --st-h: 28px;
+  --st-h: 27px;
 
   width: auto;
 }
@@ -304,7 +304,7 @@ button.val {
 
 /* Compact (925 and alike): lower and narrower. */
 .wrap[data-size='compact'] .step {
-  --st-h: 28px;
+  --st-h: 27px;
 
   width: 150px;
 }
@@ -322,7 +322,7 @@ button.val {
 }
 
 .wrap[data-size='compact'] .step[data-num] {
-  --st-h: 22px;
+  --st-h: 24px;
 
   width: auto;
 }

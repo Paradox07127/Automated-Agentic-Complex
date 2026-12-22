@@ -182,8 +182,9 @@
   font-size: var(--ef-fs-key-xs);
 }
 
+/* The 12.5 px words sit 1 px high in a 24 px line: 1 px more above. */
 .seg[data-size='sm'] .opt {
-  padding: 0 var(--ef-sp-6);
+  padding: 1px var(--ef-sp-6) 0;
 }
 
 .seg[data-size='xs'] .track {

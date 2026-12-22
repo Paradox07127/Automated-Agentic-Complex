@@ -21,10 +21,19 @@
   white-space: nowrap;
   cursor: pointer;
   box-sizing: border-box;
+  transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .tabs > button:hover {
   color: var(--ef-k-ink-dark);
+}
+
+.tabs > button:hover:not([aria-selected='true']) {
+  background: var(--ef-chip);
+}
+
+.tabs > button:active:not([aria-selected='true']) {
+  background: var(--ef-surface-3);
 }
 
 .tabs > button:focus-visible {

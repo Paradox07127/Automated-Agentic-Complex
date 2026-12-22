@@ -63,6 +63,16 @@
   pointer-events: none;
 }
 
+.range:hover:not(:disabled) ~ .knob {
+  box-shadow:
+    var(--ef-shadow-kit-handle),
+    0 0 0 1px var(--ef-line-strong);
+}
+
+.range:active:not(:disabled) ~ .knob {
+  transform: translateY(1px);
+}
+
 .range:focus-visible ~ .knob {
   outline: 2px solid var(--ef-focus);
   outline-offset: 3px;
@@ -72,8 +82,13 @@
   cursor: not-allowed;
 }
 
-.slider[data-disabled] :is(.bar, .knob) {
+/* The handle stays solid so the dimmed fill does not show through it. */
+.slider[data-disabled] .bar {
   opacity: 0.5;
+}
+
+.slider[data-disabled] .knob {
+  box-shadow: none;
 }
 
 .tick {

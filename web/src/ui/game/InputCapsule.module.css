@@ -37,6 +37,11 @@
   outline-offset: var(--ef-sp-1);
 }
 
+/* The ring lies over the 1.5 px grey ring, so no grey shows inside it. */
+.cap[data-size='lg']:focus-within {
+  outline-offset: 0;
+}
+
 /* A failed send: a red line down the left end. */
 .cap[data-failed]::before {
   content: '';
