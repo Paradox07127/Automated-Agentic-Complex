@@ -8,6 +8,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { BUILTIN_NOTICES, codexEntry } from '../../src/features/codex/data';
 import { openHelp } from '../../src/features/help';
 import { HelpPanel } from '../../src/features/help/HelpPanel';
+import { HotkeyTables } from '../../src/features/help/tables';
 import { recentErrors } from '../../src/features/help/TroubleTab';
 import { GuideActions } from '../../src/features/message/GuideActions';
 import i18n from '../../src/i18n';
@@ -194,4 +195,11 @@ describe('公告 window', () => {
       await act(() => i18n.changeLanguage('zh-Hans'));
     }
   });
+});
+
+it('the manual’s hotkey tables show every key as a key cap', () => {
+  render(<HotkeyTables keyLabel={(id) => `key ${id}`} />);
+  const caps = screen.getAllByRole('img').map((e) => e.getAttribute('aria-label'));
+  expect(caps).toEqual(expect.arrayContaining(['key hk_ptt', 'key hk_cmdk', 'Q', 'E', 'Esc']));
+  expect(caps).toHaveLength(8 + 10 + 3);
 });

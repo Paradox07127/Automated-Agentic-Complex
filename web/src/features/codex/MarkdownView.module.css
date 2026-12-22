@@ -111,16 +111,6 @@
   font: inherit;
 }
 
-.key {
-  display: inline-block;
-  padding: 0 7px;
-  border-radius: 4px;
-  background: #2a2a2b;
-  color: #fff;
-  font: var(--ef-fw-semibold) var(--ef-fs-caption) / 22px var(--ef-font-sans);
-  white-space: nowrap;
-}
-
 .image {
   display: block;
   max-width: 100%;

@@ -7,6 +7,7 @@ import i18next from '../../i18n';
 import { costText } from '../../pages/features/entries';
 import { labelOf } from '../../pages/settings/registry';
 import { pluginKey, usePlugins } from '../../shell/plugins';
+import { Kbd } from '../../ui';
 import { SHOWCASE_ITEMS } from '../codex/data';
 import md from '../codex/MarkdownView.module.css';
 
@@ -47,7 +48,7 @@ function Table({ label, head, rows }: { label: string; head: string[]; rows: Arr
 
 export function HotkeyTables({ keyLabel }: { keyLabel: (id: string) => string }) {
   const { t } = useTranslation('features');
-  const key = (text: string) => <kbd className={md.key}>{text}</kbd>;
+  const key = (text: string) => <Kbd>{text}</Kbd>;
   const head = [t('help.keys.action'), t('help.keys.key')];
   return (
     <div className={md.body}>

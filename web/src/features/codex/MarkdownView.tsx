@@ -2,6 +2,7 @@ import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { NavTarget } from '../../shell/nav';
 import { toast } from '../../shell/toast';
+import { Kbd } from '../../ui';
 import { imageUrl } from './images';
 import { appTarget, imageWebUrl, leads, webUrlOf } from './links';
 import styles from './MarkdownView.module.css';
@@ -83,7 +84,7 @@ function inline(text: string, place: MarkdownPlace): ReactNode[] {
         ) : bold != null ? (
           <strong>{inline(bold, place)}</strong>
         ) : key != null ? (
-          <kbd className={styles.key}>{place.keyLabel(key)}</kbd>
+          <Kbd>{place.keyLabel(key)}</Kbd>
         ) : picture != null ? (
           image(alt!, picture, place)
         ) : struck != null ? (
