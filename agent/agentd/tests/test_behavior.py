@@ -6,12 +6,20 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from character.behavior import Behavior  # noqa: E402
+from character.behavior import Behavior, category  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 T0 = 1792300000.0
 NOON = time.mktime((2026, 10, 19, 12, 0, 0, 0, 0, -1))
+
+
+class CategoryTest(unittest.TestCase):
+    def test_a_packaged_windows_app_is_known_by_its_package_name(self):
+        for app_id, kind in (("Microsoft.YourPhone_8wekyb3d8bbwe!App", "chat"), ("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", "writing"),
+                             ("Vendor.Package_0123456789abc!App", "other")):
+            with self.subTest(app_id=app_id):
+                self.assertEqual(category({"bundle_id": app_id}), kind)
 
 
 class BehaviorTest(unittest.TestCase):

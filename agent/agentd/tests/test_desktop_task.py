@@ -144,7 +144,8 @@ class DesktopTaskTests(unittest.TestCase):
         from tool_gateway.computer_use import TARGET as TARGET_SCHEMA
         key = next(tool for tool in self.module().TOOLS if tool['name'] == 'key')
         self.assertIn(f'such as {SHORTCUT_MODIFIER}+s.', key['description'])
-        self.assertIn('notepad.exe' if sys.platform == 'win32' else 'com.apple.mail', TARGET_SCHEMA['properties']['bundle_id']['description'])
+        for app_id in ('com.apple.mail', 'notepad.exe'):
+            self.assertIn(app_id, TARGET_SCHEMA['properties']['bundle_id']['description'])
 
     def test_with_screenshots_off_a_screenshot_gives_the_controls_and_says_so_and_a_point_is_refused(self):
         class Withheld(Bridge):
