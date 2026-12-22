@@ -15,7 +15,7 @@ related: move, behavior, camera, click-through
 
 | 她做的事 | 由哪一行决定 | 默认 |
 | --- | --- | --- |
-| 自己爬到窗口顶上坐着，窗口移动时跟着走 | [允许坐在窗口顶部](app:settings/behavior/beh.sit) | 开 |
+| 自己坐到窗口顶上，窗口移动时跟着走 | [允许坐在窗口顶部](app:settings/behavior/beh.sit) | 开 |
 | 站在窗口旁边，伸手扶着 | [允许扶靠窗口边缘](app:settings/behavior/beh.lean) | 开 |
 | 你把她放到窗口侧边，她把窗口推开一点 | [允许她轻推窗口](app:settings/behavior/beh.push) | 关 |
 | 被你拖动时，身体跟着摆 | [拖动惯性](app:settings/behavior/beh.inertia) | 开 |
@@ -25,7 +25,9 @@ related: move, behavior, camera, click-through
 
 ## 让她坐到窗口上
 
-拖住她，在窗口的顶边上松手。她会坐在那里，直到你把她拖走，或她自己想换个姿势。关掉「允许坐在窗口顶部」，只是让她不再自己爬上去，你放上去仍然会坐。
+拖住她，在窗口的顶边上松手。她会坐在那里，直到你把她拖走，或她自己想换个姿势。关掉「允许坐在窗口顶部」，只是让她不再自己坐上去，你放上去仍然会坐。
+
+她自己坐上去时，先在原地淡出，再在窗顶淡入。她下来时，或那个窗口被关掉、最小化时，她会落回屏幕底边。
 
 ## 让她推窗口
 
@@ -68,7 +70,7 @@ related: move, behavior, camera, click-through
 
 ## 常见问题
 
-**她从来不爬窗口、不探头**：看[活动模式](app:settings/behavior/beh.stay)是不是「原地停驻」，展示方式是不是「半身」。再看[减弱动态效果](app:settings/general/reduceMotion)：应用里或系统里打开了它，她就不再爬窗口、躲到窗后和推窗口。
+**她从来不坐窗口、不探头**：看[活动模式](app:settings/behavior/beh.stay)是不是「原地停驻」，展示方式是不是「半身」。再看[减弱动态效果](app:settings/general/reduceMotion)：应用里或系统里打开了它，她就不再自己坐到窗口上、躲到窗后和推窗口。
 
 **推不动窗口**：先看开关和 Mac 的「辅助功能」，再看窗口是不是最大化了。松手时要让她站在窗口的侧边，不是中间。
 
