@@ -460,7 +460,8 @@ class CutAfterStreamingTest(PlaybackCase):
                          [(generation + 1, second)])
         self.assertEqual(self.receipt(second, "interrupted", HALF, reason="client_cancel")[1]["applied"], True)
         [row] = self.rows()
-        self.assertEqual((row["state"], row["reply"]), ("interrupted", "第一句话说完了，第二句话"))
+        # HALF of the 2 * HALF - 6400 samples before the last segment's silent tail.
+        self.assertEqual((row["state"], row["reply"]), ("interrupted", "第一句话说完了，第二句话也"))
 
     def test_a_tap_stop_by_speech_id_settles_the_line_of_that_clause(self):
         first, _ = self.two_clauses()

@@ -36,10 +36,12 @@ class Cuts:
         self.held = array("h")  # samples from `base` on, not yet given out
         self.base = 0
         self.index = 0  # the clause now receiving audio
+        self.voiced = True  # a frame above QUIET came since the pause the last boundary fell in
         self._reset()
 
     def _reset(self):
-        self.scanned = None  # absolute sample up to which frames have been looked at for the current boundary
+        if self.voiced:
+            self.scanned = None  # absolute sample up to which frames have been looked at for the current boundary
         self.run = 0
         self.quietest = None  # (rms, absolute sample in the middle of that frame)
 
@@ -59,11 +61,11 @@ class Cuts:
             early = int(expected * EARLY)
             if self.scanned is None:
                 self.scanned = max(early, self.base)
-            cut = self._scan(int(expected * LATE))
+            cut = self._scan(early, int(expected * LATE))
             if cut is None and last:
                 cut = self.quietest[1] if self.quietest else self.base + len(self.held)
             if cut is None:
-                self._give(out, min(early, self.base + len(self.held)))
+                self._give(out, min(early, self.scanned, self.base + len(self.held)))
                 return out
             self._give(out, cut)
             self.index += 1
@@ -71,18 +73,27 @@ class Cuts:
         self._give(out, self.base + len(self.held))
         return out
 
-    def _scan(self, late):
-        """Where the current boundary falls, judged on the whole frames held from `scanned` on; None: not yet."""
+    def _scan(self, early, late):
+        """Where the current boundary falls, judged on the whole frames held from `scanned` on; None: not yet. After a
+        boundary placed in a pause, the frames before early only show where that pause ends, and the next boundary
+        falls after it."""
         end = self.base + len(self.held)
         while self.scanned + self.frame <= end:
+            if self.voiced and self.scanned < early:
+                self.scanned = early
+                continue
             at = self.scanned - self.base
             frame = self.held[at:at + self.frame]
             rms = (sum(s * s for s in frame) / len(frame)) ** 0.5
             self.scanned += self.frame
+            self.voiced = self.voiced or rms >= QUIET
+            if not self.voiced or self.scanned - self.frame < early:
+                continue
             self.run = self.run + 1 if rms < QUIET else 0
             if self.quietest is None or rms < self.quietest[0]:
                 self.quietest = (rms, self.scanned - self.frame // 2)
             if self.run >= GAP_FRAMES:
+                self.voiced = False
                 return self.scanned - GAP_FRAMES // 2 * self.frame
             if self.scanned >= late:
                 return self.quietest[1]

@@ -2,6 +2,7 @@ from array import array
 import base64
 import importlib.util
 import json
+import math
 from pathlib import Path
 import sys
 import time
@@ -11,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.providers.base import AudioChunk, ClauseRequest, ClauseStream, EngineError  # noqa: E402
-from voice.providers.c2_writer import c2_items  # noqa: E402
+from voice.providers.c2_writer import C2Writer, c2_items  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 
 _spec = importlib.util.spec_from_file_location("c2_validate", ROOT / "protocol/C2-speech-stream/validate.py")
@@ -125,6 +126,35 @@ class WriterTest(unittest.TestCase):
                 got = self.resampled(groups, rate)
                 self.assertEqual(len(got), -(-len(flat) * 48000 // rate))
                 self.assertEqual(got, self.resampled([flat], rate))
+
+    def test_a_long_piece_resamples_in_short_lines_without_a_large_buffer(self):
+        import tracemalloc
+        x = [round(8000 * math.sin(i * 0.05)) for i in range(5 * 24000)]  # 5 s at 24 kHz in one piece
+        tracemalloc.start()
+        try:
+            lines = write([AudioChunk(pcm(x), 24000)])
+            peak = tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        audio, _ = self.check(lines)
+        self.assertLess(peak, 32 << 20)
+        self.assertLessEqual(max(line["samples"] for line in audio), 4800)
+        pieces = [x[i:i + 100] for i in range(0, len(x), 100)]
+        self.assertEqual(self.resampled([x], 24000), self.resampled(pieces, 24000))
+
+    def test_silence_after_the_speech_is_its_tail_not_speech(self):
+        for rate in (24000, 48000):
+            with self.subTest(rate=rate):
+                writer = C2Writer(REQUEST, "local", "breeze_cpp")
+                lines = writer.feed(AudioChunk(pcm([1000] * (rate // 10)), rate)) + writer.silence(rate // 20) \
+                    + writer.finish()
+                self.assertIsNone(c2.check([json.dumps(line) for line in lines]))
+                segment = next(line for line in lines if line["event"] == "segment")
+                self.assertEqual((segment["speech_samples"], segment["tail_silence_samples"]), (4800, 2400))
+                self.assertEqual(lines[-1]["total_samples"], 7200)
+                plain = C2Writer(REQUEST, "local", "breeze_cpp")
+                segment = self.check(plain.feed(AudioChunk(pcm([1000] * (rate // 10)), rate)) + plain.finish())[1]
+                self.assertEqual((segment["speech_samples"], segment["tail_silence_samples"]), (4800, 0))
 
 
 class RelayTest(unittest.TestCase):

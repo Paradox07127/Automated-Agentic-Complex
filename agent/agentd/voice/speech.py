@@ -50,7 +50,7 @@ def _line(line, last_seq):
     if not isinstance(line, dict) or line.get("event") not in EVENTS or type(line.get("seq")) is not int \
             or line["seq"] != (0 if last_seq is None else last_seq + 1):
         raise ValueError("not the next C2 line")
-    count = {"audio": "samples", "complete": "total_samples"}.get(line["event"])
+    count = {"audio": "samples", "segment": "tail_silence_samples", "complete": "total_samples"}.get(line["event"])
     if count is not None and (type(line.get(count)) is not int or line[count] < 0):
         raise ValueError(f"{count} is not a sample count")
     return line
@@ -89,8 +89,10 @@ class _Speech:
         self.playback_end = None  # clock time the renderer should finish: first audio + total_samples / SAMPLE_RATE
         self.sent_samples = 0  # forwarded to the renderer so far
         self.total_samples = None  # from `complete`
+        self.tail_samples = 0  # the silence total_samples ends with: the last segment's tail_silence_samples
         self.played = None  # the renderer's latest receipt state, `unknown` once it is lost; None before any
         self.played_samples = 0  # on the C2 clock
+        self.began = False  # the renderer reported it playing or past its first sample; a later receipt never clears it
         self.receipt_at = None
         self.stream = None  # its engine's ClauseStream once requested
         self.prepared = None
@@ -139,6 +141,8 @@ class _Out:
             speech.sent_samples = self.sent
             if first:
                 self.first_audio = relay.clock()
+        elif line["event"] == "segment":
+            speech.tail_samples = line["tail_silence_samples"]
         relay.lines.publish(None, line)
         if first:
             # Measure inside the relay: a queued clause may wait behind the previous one.
@@ -317,7 +321,7 @@ class SpeechRelay:
         self.text_language = None  # callable: the language lines are written in (zh, en, ja), None the voice's
         self.on_screen = None  # callable: the on-screen character's id, whose interface voice an engine reads
         self.gain = None  # callable: the speaker gain each speech.begin carries; None sends 1.0
-        self._pace = 1.0  # a Breeze voice's samples per _estimated_samples sample, learnt from its requests
+        self._paces = OrderedDict()  # a Breeze voice's samples per _estimated_samples sample by voicing and language
         self.engine = (engine or GsvRemoteEngine)(self)
 
     def speak(self, turn_id, text, generation=None):
@@ -408,9 +412,11 @@ class SpeechRelay:
         with self._lock:
             clauses = self._utterances[utterance_id].clauses
             for n, clause in enumerate(clauses):
-                # The host plays them in order: one it was playing when a later one got a receipt was played whole,
-                # though its own end receipt was lost or is still on its way.
-                over = clause.played in PLAYING and any(later.played is not None for later in clauses[n + 1:])
+                # The host plays them in order: one it was playing when a later one began playing was played whole,
+                # though its own end receipt was lost or is still on its way. A later one with no playback proves nothing.
+                over = clause.played in PLAYING and any(
+                    later.began or later.played_samples > 0
+                    for later in clauses[n + 1:])
                 if clause.interrupted and not over:
                     parts.append(self._heard_locked(clause)[0])
                     break
@@ -573,6 +579,7 @@ class SpeechRelay:
                 speech.interrupted = False  # it played to its end before a cut that marked it
             speech.played, speech.receipt_at = state, self.clock()
             speech.played_samples = round(sample * SAMPLE_RATE / rate)
+            speech.began = speech.began or state in PLAYING or speech.played_samples > 0
             return True, None
 
     def heard(self, speech_id):
@@ -597,7 +604,8 @@ class SpeechRelay:
             total = max(speech.sent_samples, SpeechRelay._estimated_samples(text))
             share = min(1.0, max(0.0, speech.played_samples / total)) if total > 0 else 0.0
             return text[:round(len(text) * share)], text
-        share = min(1.0, max(0.0, speech.played_samples / speech.total_samples)) if speech.total_samples else 0.0
+        spoken = speech.total_samples - speech.tail_samples  # its trailing silence holds no words
+        share = min(1.0, max(0.0, speech.played_samples / spoken)) if spoken > 0 else 0.0
         return text[:round(len(text) * share)], text
 
     def _expire(self, speech):
@@ -786,6 +794,12 @@ class SpeechRelay:
         from voice.providers.c2_writer import C2Writer  # c2_writer imports this module
         first = group[0]
         dispatched = self.clock()
+        voice = self._request(first.text, first.text_language, {}, None)
+        pace_key = repr((self._voicing(voice), voice.text_language))
+        pace = self._paces.get(pace_key, 1.0)
+        while len(group) > 1 and pace * sum(self._estimated_samples(c.text) for c in group) \
+                > pacing.GROUP_S * SAMPLE_RATE:
+            group = group[:-1]  # the rest stays queued for the next request
         text = "".join(clause.text for clause in group)
         request = self._request(text, first.text_language, self._ids(first), first.v2, first.emotion)
         stream = first.prepared if len(group) == 1 and self.prepared_for(first.prepared, text) \
@@ -813,22 +827,28 @@ class SpeechRelay:
         speech, index, out, write = first, 0, _Out(self, first, dispatched), writer(first)
         cuts, rate, samples, failure = None, None, 0, EMPTY_STREAM
 
+        def put(lines):
+            """Publishes the current clause's lines; False once it was cut, which may happen while they were written."""
+            for line in lines:
+                if self._superseded(speech):
+                    return False
+                out.put(line)
+            return True
+
         def deliver(pieces):
             """Puts each (clause index, pcm) into its clause's stream; False once the group stops short."""
             nonlocal speech, index, out, write
             for at, pcm in pieces:
                 while at > index:
-                    for line in write.finish():
-                        out.put(line)
+                    if not put(write.finish()):
+                        return False
                     out.finish(EMPTY_STREAM)
                     speech = take(index + 1)
                     if speech is None:
                         return False
                     index, out, write = index + 1, _Out(self, speech, self.clock()), writer(speech)
-                if self._superseded(speech):
+                if self._superseded(speech) or not put(write.feed(AudioChunk(pcm, rate))):
                     return False
-                for line in write.feed(AudioChunk(pcm, rate)):
-                    out.put(line)
             return True
 
         try:
@@ -838,7 +858,7 @@ class SpeechRelay:
                     raise ValueError("not audio at one rate")
                 if cuts is None:
                     rate = item.sample_rate
-                    cuts = pacing.Cuts(self._ends(group, rate), rate)
+                    cuts = pacing.Cuts(self._ends(group, rate, pace), rate)
                 samples += len(item.pcm) // 2
                 going = deliver(cuts.feed(item.pcm))
                 if not going:
@@ -846,17 +866,15 @@ class SpeechRelay:
             if going and cuts is not None and not self._superseded(speech) and deliver(cuts.end()):
                 with self._lock:
                     over = utterance.closed and not utterance.queue
-                if not over and index == len(group) - 1 and write.rate is not None:
-                    for line in write.feed(AudioChunk(bytes(2 * round(pacing.pause_s(speech.text) * rate)), rate)):
-                        out.put(line)
-                for line in write.finish():
-                    out.put(line)
-                if index == len(group) - 1:
-                    expected = sum(map(self._estimated_samples, (c.text for c in group))) * rate / SAMPLE_RATE
-                    self._pace = min(2.0, max(0.5, 0.7 * self._pace + 0.3 * samples / expected))
-                for rest in range(index + 1, len(group)):  # the audio never reached them
-                    if take(rest) is not None:
-                        _Out(self, group[rest], self.clock()).finish(EMPTY_STREAM)
+                pause = write.silence(round(pacing.pause_s(speech.text) * rate)) \
+                    if not over and index == len(group) - 1 and write.rate is not None else []
+                if put(pause) and put(write.finish()):
+                    if index == len(group) - 1:
+                        expected = sum(map(self._estimated_samples, (c.text for c in group))) * rate / SAMPLE_RATE
+                        _remember(self._paces, pace_key, min(2.0, max(0.5, 0.7 * pace + 0.3 * samples / expected)))
+                    for rest in range(index + 1, len(group)):  # the audio never reached them
+                        if take(rest) is not None:
+                            _Out(self, group[rest], self.clock()).finish(EMPTY_STREAM)
         except EngineError as e:
             failure = e.code
         except (ValueError, KeyError):
@@ -865,12 +883,12 @@ class SpeechRelay:
             stream.close()
             out.finish(failure)
 
-    def _ends(self, group, rate):
-        """Where each boundary between the group's clauses is expected, in samples at rate."""
+    def _ends(self, group, rate, pace):
+        """Where each boundary between the group's clauses is expected, in samples at rate and the voice's pace."""
         ends, total = [], 0
         for clause in group[:-1]:
             total += self._estimated_samples(clause.text)
-            ends.append(round(total * self._pace * rate / SAMPLE_RATE))
+            ends.append(round(total * pace * rate / SAMPLE_RATE))
         return ends
 
     def _event(self, kind, speech, attrs):

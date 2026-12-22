@@ -455,8 +455,8 @@ class UtteranceTest(unittest.TestCase):
         for raw, heard in (("(clears throat)一二三四", "一二"), ("一二(clears throat)三四五六", "一二三")):
             for total in (48000, None):
                 with self.subTest(raw=raw, total=total):
-                    speech = Namespace(text=raw, interrupted=True, total_samples=total, played_samples=24000,
-                                       sent_samples=48000 if total is None else 0)
+                    speech = Namespace(text=raw, interrupted=True, total_samples=total, tail_samples=0,
+                                       played_samples=24000, sent_samples=48000 if total is None else 0)
                     if total is None:
                         speech.played_samples = SpeechRelay._estimated_samples(heard * 2) // 2
                     self.assertEqual(SpeechRelay._heard_locked(speech)[0], heard)
@@ -596,17 +596,19 @@ def tone(seconds):
 
 class FakeBreeze:
     """A Breeze voice: each clause in a request comes back as speech its _estimated_samples long whose last 0.3 s are
-    silent. hold[n]: request n stops after its first 0.3 s until that event is set."""
+    silent. hold[n]: request n stops after its first 0.3 s until that event is set. slow[text language]: the speech of
+    a clause in that language takes this many times its estimate."""
     provider, kind = "breeze_cpp", "local"
 
     def __init__(self, clauses):
-        self.clauses, self.texts, self.hold, self.streams = clauses, [], {}, []
+        self.clauses, self.texts, self.hold, self.streams, self.slow = clauses, [], {}, [], {}
 
     def synthesize_clause(self, request):
         pcm, rest = b"", request.text
         while rest:
             clause = next(c for c in self.clauses if rest.startswith(c))
-            pcm += tone(SpeechRelay._estimated_samples(clause) / 48000 - 0.3) + bytes(2 * round(0.3 * RATE))
+            seconds = SpeechRelay._estimated_samples(clause) / 48000 * self.slow.get(request.text_language, 1)
+            pcm += tone(seconds - 0.3) + bytes(2 * round(0.3 * RATE))
             rest = rest[len(clause):]
         stream = _BreezeStream(pcm, self.hold.get(len(self.texts)))
         self.texts.append(request.text)
@@ -730,6 +732,132 @@ class BreezePacingTest(unittest.TestCase):
         self.assertEqual(streams[ids[1]][-1]["event"], "complete")
         self.assertNotIn(ids[2], streams)
         self.assertTrue(engine.streams[1].closed.is_set())
+
+    def test_a_cut_while_a_clause_s_lines_are_written_publishes_none_of_them_after_it(self):
+        from voice.providers.c2_writer import C2Writer
+        texts = ["嗯，我回来了，"]
+        for method, call in (("feed", 2), ("finish", 1)):
+            with self.subTest(method=method):
+                reached, release, calls = threading.Event(), threading.Event(), []
+
+                def held(writer, *args, original=getattr(C2Writer, method), call=call, reached=reached,
+                         release=release, calls=calls):
+                    lines = original(writer, *args)
+                    calls.append(1)
+                    if len(calls) == call:
+                        reached.set()
+                        release.wait(5)
+                    return lines
+
+                with mock.patch.object(C2Writer, method, held):
+                    relay, utterance, ids = self.spoken(FakeBreeze(texts), texts)
+                    self.assertTrue(reached.wait(5))
+                    cutting = threading.Thread(target=relay.cancel_utterance, args=(utterance,))
+                    cutting.start()
+                    self.assertTrue(wait_for(lambda: relay.was_cut(utterance)))
+                    before = len(relay.lines.since(0))
+                    release.set()
+                    self.assertEqual(self.settled(relay, utterance), ["cancelled"])
+                    cutting.join(5)
+                lines = [item["data"] for item in relay.lines.since(0)]
+                self.assertEqual([(line["event"], line.get("reason")) for line in lines[before:]],
+                                 [("cancelled", "client_cancel")])
+                self.assertIsNone(c2.check([json.dumps(line) for line in lines]))
+
+    def test_a_later_clause_s_receipt_counts_the_one_before_as_heard_only_when_it_shows_playback(self):
+        texts = ["甲乙丙丁，", "一二三四。"]
+        for later, sample, reason, heard in (("failed", 0, "device_lost", ""),
+                                             ("interrupted", 0, speech_module.CONNECTION_LOST, ""),
+                                             ("interrupted", 0, "barge_in", ""),
+                                             ("interrupted", 24000, speech_module.CONNECTION_LOST, "甲乙丙丁，"),
+                                             ("started", 0, None, "甲乙丙丁，"),
+                                             ("interrupted", 4800, "barge_in", "甲乙丙丁，")):
+            with self.subTest(later=later, sample=sample, reason=reason):
+                relay, utterance, ids = self.spoken(FakeBreeze(texts), texts)
+                self.assertEqual(self.settled(relay, utterance), ["ready"] * 2)
+                relay.receipt(ids[0], "started", 0, 48000)
+                relay.receipt(ids[1], later, sample, 48000, reason)
+                relay.cancel_utterance(utterance)
+                self.assertEqual(relay.heard_utterance(utterance), heard)
+        # A later clause that began playing and then ended at its first sample still proves the one before was played.
+        for later, reason in (("interrupted", "barge_in"), ("interrupted", speech_module.CONNECTION_LOST), ("failed", "device_lost")):
+            with self.subTest(began_then=later, reason=reason):
+                relay, utterance, ids = self.spoken(FakeBreeze(texts), texts)
+                self.assertEqual(self.settled(relay, utterance), ["ready"] * 2)
+                relay.receipt(ids[0], "started", 0, 48000)
+                relay.receipt(ids[1], "started", 0, 48000)
+                relay.receipt(ids[1], later, 0, 48000, reason)
+                relay.cancel_utterance(utterance)
+                self.assertEqual(relay.heard_utterance(utterance), "甲乙丙丁，")
+
+    def test_a_cut_in_the_pause_after_a_group_s_last_clause_keeps_all_its_words(self):
+        texts = ["好的，我看看。"]
+        spoken = round(1.54 * 48000)  # its speech; the line goes on, so the sentence's 0.4 s pause follows
+        for sample, heard in ((spoken + 9600, "好的，我看看。"), (spoken // 2, "好的，我")):
+            with self.subTest(sample=sample):
+                relay, utterance, ids = self.spoken(FakeBreeze(texts), texts, end=False)
+                self.assertTrue(wait_for(lambda: relay.utterance(utterance)[0]["state"] == "ready"))
+                relay.end_utterance(utterance)
+                lines = self.streams(relay)[ids[0]]
+                self.assertEqual(lines[-1]["total_samples"], spoken + round(0.4 * 48000))
+                relay.receipt(ids[0], "started", 0, 48000)
+                relay.receipt(ids[0], "interrupted", sample, 48000, "barge_in")
+                self.assertEqual(relay.heard(ids[0])[0], heard)
+                segment = next(line for line in lines if line["event"] == "segment")
+                self.assertEqual((segment["speech_samples"], segment["tail_silence_samples"]),
+                                 (spoken, round(0.4 * 48000)))
+
+    def test_each_language_keeps_its_own_pace_for_where_clauses_are_cut_and_how_many_go_together(self):
+        english = ["One two three, ", "four five six, ", "seven eight nine."]
+        chinese = ["嗯，我回来了，", "刚才那个问题，我看了一下。", "还要再查一遍吗？"]
+        engine = FakeBreeze(english + chinese)
+        engine.slow = {"en": 2.0}  # her English runs at twice its estimate
+        relay = SpeechRelay(None, 1, "voice", "zh", engine=lambda _: engine)
+
+        def spoken(texts, language=None):
+            utterance = relay.begin_utterance("line-1")
+            ids = [relay.add_clause(utterance, text, language) for text in texts]
+            relay.end_utterance(utterance)
+            self.settled(relay, utterance)
+            return ids
+
+        spoken(english, "en")
+        ids = spoken(chinese)
+        self.assertEqual(engine.texts[-2:], [chinese[0], chinese[1] + chinese[2]])
+        middle = self.audio(self.streams(relay)[ids[1]])
+        # The Chinese clause is cut in its own pause, not where the slow English would put its end.
+        self.assertTrue(2.59 * 48000 < len(middle) < 2.86 * 48000, len(middle) / 48000)
+        # 2.24 s of estimated English fit in 2.7 s, but not at the pace her English was heard to run.
+        with mock.patch("voice.pacing.GROUP_S", 2.7):
+            spoken(english, "en")
+        self.assertEqual(engine.texts[-3:], english)
+
+
+class CutsTest(unittest.TestCase):
+    """Cuts splits a request's audio among its clauses at pauses."""
+
+    def clauses(self, spans, ends):
+        """Each clause's PCM for spans of (seconds, voiced) and boundaries expected at ends seconds."""
+        pcm = b"".join(tone(seconds) if voiced else bytes(2 * round(seconds * RATE)) for seconds, voiced in spans)
+        cuts = speech_module.pacing.Cuts([round(end * RATE) for end in ends], RATE)
+        out = [array("h") for _ in range(len(ends) + 1)]
+        for index, piece in cuts.feed(pcm) + cuts.end():
+            out[index].frombytes(piece)
+        return out
+
+    def test_one_pause_ends_one_clause_however_near_the_next_boundary_is_expected(self):
+        # A 0.7 s pause from 1.3 s holds both boundaries' search starts (1.275 s and 1.785 s).
+        first, middle, last = self.clauses([(1.3, True), (0.7, False), (0.8, True), (0.4, False), (1.0, True)],
+                                           [1.5, 2.1])
+        self.assertAlmostEqual(len(first) / RATE, 1.36, delta=0.011)
+        self.assertAlmostEqual(len(middle) / RATE, 2.86 - 1.36, delta=0.011)
+        self.assertGreater(max(map(abs, middle)), 1000)
+        self.assertGreater(max(map(abs, last)), 1000)
+
+    def test_a_boundary_still_falls_in_the_pause_its_search_starts_in(self):
+        # Boundary 1 is looked for from 1.105 s, inside the pause after 1 s: it ends 60 ms into the 120 ms it needs.
+        clauses = self.clauses([(1.0, True), (0.3, False), (1.0, True), (0.3, False), (1.0, True)], [1.3, 2.6])
+        self.assertEqual([len(c) for c in clauses], [27960, 56640 - 27960, 86400 - 56640])
 
 
 class FakeRun:
