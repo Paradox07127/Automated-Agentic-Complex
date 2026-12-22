@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type DesktopState } from '../../../../bridge';
 import { post } from '../../../../bridge/agentd';
+import { bridgeFailure, callErrorText, failureText } from '../../../../domain/errorText';
 import { useDevMode } from '../../../../shell/devMode';
 import { navRoute, type NavTarget } from '../../../../shell/nav';
 import { usePlugins } from '../../../../shell/plugins';
@@ -42,7 +43,7 @@ const TIGHT_BELOW = 540;
 export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const bridge = getBridge();
-  const [note, setNote] = useState<string | null>(null);
+  const [note, setNote] = useState<{ message: string; detail?: string } | null>(null);
   const [switching, setSwitching] = useState(false);
   const [asking, setAsking] = useState(false);
   const cancelQuit = useCallback(() => setAsking(false), []);
@@ -87,7 +88,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
       await bridge.desktop.action(hide ? 'hide' : 'show');
     } catch (e) {
       console.error('console hide/show failed', e);
-      setNote(t(hide ? 'console.hideFailed' : 'console.showFailed'));
+      setNote({ message: t(hide ? 'console.hideFailed' : 'console.showFailed'), detail: failureText({ status: 0, ...bridgeFailure(e) }).text });
     } finally {
       setSwitching(false);
     }
@@ -95,18 +96,21 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
   const openAnnouncement = (id: string) => {
     void post<{ session_id: string | null }>('/desktop/inbox/read', { id }).then(
       (r) => (r.session_id === null ? close() : go({ page: 'overview', sel: r.session_id })),
-      () => setNote(t('console.openMessageFailed')),
+      (e: unknown) => {
+        console.error('open announcement failed', e);
+        setNote({ message: t('console.openMessageFailed'), detail: callErrorText(e) });
+      },
     );
   };
   const markAllRead = () => {
     void post('/desktop/inbox/read', { all: true }).catch((e) => {
       console.error('mark all read failed', e);
-      setNote(t('console.markReadFailed'));
+      setNote({ message: t('console.markReadFailed'), detail: callErrorText(e) });
     });
   };
 
   const dev = useDevMode();
-  const cells = statusCells(runtime, state?.pips.helper, offline, dev);
+  const cells = statusCells(runtime, state?.pips.helper, demo.agentdDown === true, dev);
   const hidden = state?.hidden === true;
   // Its name, Operator and doing lines need the full height in the short form too. 隐藏 or 显示 takes the arrow's place.
   const card = (
@@ -132,7 +136,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
               void bridge.desktop.action('quit').catch((e) => {
                 console.error('console quit failed', e);
                 setAsking(false);
-                setNote(t('console.quitFailed'));
+                setNote({ message: t('console.quitFailed') });
               });
             }}
           />
@@ -176,7 +180,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
                     setNote(null);
                     void bridge.desktop.action('collaborate', 'focus').then(close, (e) => {
                       console.error('collaborate focus failed', e);
-                      setNote(t('console.openMessageFailed'));
+                      setNote({ message: t('console.openMessageFailed') });
                     });
                   } else go(resolveWorkRoute(plugins, { kind: 'pending' }));
                 }}
@@ -191,7 +195,7 @@ export function ConsoleSlot({ state, presence, close, maxHeight }: ConsoleSlotPr
             <Keys go={go} />
           </>
         )}
-        {note && <ErrBar message={note} />}
+        {note && <ErrBar message={note.message} detail={note.detail} />}
         {cells.length > 0 && (
           <div className={styles.status}>
             {/* A failed cell is a link that is down: the same plug and 未接入 as the panels, its own word as the tip. Each opens its page. */}

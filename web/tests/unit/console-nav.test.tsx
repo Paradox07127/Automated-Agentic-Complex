@@ -26,8 +26,8 @@ function stackBridge(): AgenticComplexBridge {
   return bridge;
 }
 
-function mount(plugins = '') {
-  window.location.hash = `#/console?still=1${plugins ? `&plugins=${plugins}` : ''}`;
+function mount(plugins = '', demo = '') {
+  window.location.hash = `#/console?still=1${plugins ? `&plugins=${plugins}` : ''}${demo ? `&demo=${demo}` : ''}`;
   return render(
     <QueryClientProvider client={createQueryClient()}>
       <ConsoleRoot />
@@ -102,6 +102,55 @@ describe('控制台 page links', () => {
   });
 });
 
+describe('控制台 status row', () => {
+  it('shows 后台 as starting while the shell starts it, not as unanswering', async () => {
+    const bridge = stackBridge();
+    const starting = { state: 'starting' as const, pid: null, backoff: null, code: null, detail: null };
+    const onState = bridge.desktop.onState.bind(bridge.desktop);
+    vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => onState((s) => cb({ ...s, pips: { ...s.pips, agentd: { ...s.pips.agentd, ...starting } } })));
+    const rt = await bridge.app.runtime();
+    const snapshot = { ...rt, processes: { ...rt.processes, agentd: { ...rt.processes.agentd, state: 'starting' as const } } };
+    vi.spyOn(bridge.app, 'runtime').mockResolvedValue(snapshot);
+    vi.spyOn(bridge.app, 'onRuntime').mockImplementation((cb) => (queueMicrotask(() => cb(snapshot)), () => {}));
+    mount();
+    const row = await screen.findByRole('group', { name: '组件状态' });
+    await vi.waitFor(() => expect(screen.getByText('后台服务启动中，就绪后将自动连接')).toBeTruthy());
+    const agentd = row.children[0]!;
+    expect(agentd.textContent).toContain('后台');
+    expect(agentd.innerHTML).toContain('启动中');
+    expect(agentd.innerHTML).not.toContain('无响应');
+  });
+});
+
+describe('控制台 news', () => {
+  function offlineInbox() {
+    const bridge = stackBridge();
+    const request = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body, headers) =>
+      method === 'POST' && path === '/desktop/inbox/read'
+        ? Promise.resolve({ status: 0, body: null, error: { code: 'offline', detail: null } } as never)
+        : request(method, path, body, headers));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mount('', 'console-unread');
+    return screen.findByRole('dialog', { name: 'Agentic Complex 菜单' });
+  }
+
+  it('says why a message did not open', async () => {
+    await offlineInbox();
+    await flush(async () => fireEvent.click(await screen.findByRole('button', { name: /「周报草稿」已交付/ })));
+    expect(await screen.findByText('未能打开该消息，请重试')).toBeTruthy();
+    expect(screen.getByText('后台服务未运行')).toBeTruthy();
+    expect(console.error).toHaveBeenCalled();
+  });
+
+  it('says why 全部已读 did not go through', async () => {
+    await offlineInbox();
+    await flush(async () => fireEvent.click(await screen.findByRole('button', { name: '全部已读' })));
+    expect(await screen.findByText('未能标记为已读，请重试')).toBeTruthy();
+    expect(screen.getByText('后台服务未运行')).toBeTruthy();
+  });
+});
+
 describe('控制台 her card while she is hidden', () => {
   function hiddenMount(hidden: boolean) {
     const bridge = stackBridge();
@@ -120,6 +169,7 @@ describe('控制台 her card while she is hidden', () => {
     const hide = await screen.findByRole('button', { name: '隐藏' }) as HTMLButtonElement;
     await flush(async () => fireEvent.click(hide));
     expect(await screen.findByText('未能隐藏角色，请重试')).toBeTruthy();
+    expect(screen.getByText('应用未能完成该请求')).toBeTruthy();
     await flush(async () => fireEvent.click(hide));
     expect(isDisabled(hide)).toBe(true);
     fireEvent.click(hide);

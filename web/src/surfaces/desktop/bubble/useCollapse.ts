@@ -47,6 +47,8 @@ export function useCollapse(target: CollapseTarget | null, still: boolean, pause
   }, [token]);
 
   useEffect(() => {
+    // Again after the last run's cleanup, which took the time run so far off the same slot.
+    if (token && voicing) slot.current.ms = slot.current.total;
     if (!token || collapsed || still || paused || voicing) return;
     const cur = slot.current;
     const start = Date.now();

@@ -48,10 +48,6 @@
   font: var(--ef-fw-regular) var(--ef-fs-body) / 20px var(--ef-font-sans);
 }
 
-.items[data-many] .item > svg {
-  margin-top: var(--ef-sp-2);
-}
-
 .host {
   display: block;
 }

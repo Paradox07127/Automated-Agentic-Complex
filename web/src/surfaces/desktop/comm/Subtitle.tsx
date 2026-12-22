@@ -51,7 +51,7 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, acts, close, timer
           (b) =>
             b && (
               <div key={b.id} data-subtitle="">
-                <Speech bar={b} name="" onOpen={() => onOpen(b)} go={go} />
+                <Speech bar={b} onOpen={() => onOpen(b)} go={go} />
               </div>
             ),
         )}

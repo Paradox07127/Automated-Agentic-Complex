@@ -341,7 +341,7 @@ export function BubbleRoot() {
     const reopened = saidBar(again.id, again.text);
     main = again.kind === 'thought'
       ? <Thought thought={{ id: again.id, text: again.text, offer: null, reply: null }} />
-      : <Speech bar={reopened} name="" onOpen={() => input.expand(reopened)} />;
+      : <Speech bar={reopened} onOpen={() => input.expand(reopened)} />;
     text = again.text;
     replyTo = { kind: again.kind, id: again.id };
     onClose = () => setAgain(null);
@@ -430,14 +430,14 @@ export function BubbleRoot() {
     line = true;
     wide = true;
   } else if (bar && pick === `line:${bar.id}` && bar.phase === 'thinking') {
-    main = <Speech bar={bar} name="" onOpen={() => input.expand(bar)} />;
+    main = <Speech bar={bar} onOpen={() => input.expand(bar)} />;
     stop = stopOf(bar);
     line = true;
     wide = true;
   } else if (bar && pick === `line:${bar.id}`) {
     main = (
       <>
-        <Speech bar={bar} name="" onOpen={() => input.expand(bar)} />
+        <Speech bar={bar} onOpen={() => input.expand(bar)} />
         {preparing && <p className={bubble.note} role="status">{t('bubble.voicePreparing')}</p>}
       </>
     );
@@ -472,7 +472,7 @@ export function BubbleRoot() {
     main = (
       <div className={bubble.main}>
         {main}
-        <Speech bar={side} name="" onOpen={() => input.expand(side)} go={go} />
+        <Speech bar={side} onOpen={() => input.expand(side)} go={go} />
       </div>
     );
   }

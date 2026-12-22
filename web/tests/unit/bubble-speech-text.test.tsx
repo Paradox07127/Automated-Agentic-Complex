@@ -10,7 +10,7 @@ const bar = (text: string, phase: Phase = 'linger'): Bar => ({
 });
 
 const say = (text: string, phase?: Phase) => {
-  render(<Speech bar={bar(text, phase)} name="" onOpen={() => {}} />);
+  render(<Speech bar={bar(text, phase)} onOpen={() => {}} />);
   return screen.getByRole('status');
 };
 

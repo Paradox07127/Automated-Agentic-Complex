@@ -83,8 +83,8 @@ function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat;
   const state = outBefore(s) ? 'outBefore' : out(s) ? (bust(s) ? 'bustOut' : 'out') : bust(s) ? 'bust' : 'normal';
   const extra = !bust(s) && !outBefore(s) && s.extra > 0 ? s.extra : 0;
   return (
-    <li className={styles.row} data-who={s.who} data-state={state} data-depth="" style={{ '--i': i } as CSSProperties}>
-      <span className={styles.theme} data-layer="theme" style={{ backgroundImage: `url("${hud(THEME)}")` }} aria-hidden="true" />
+    <li className={styles.row} data-who={s.who} data-state={state} style={{ '--i': i } as CSSProperties}>
+      <span className={styles.theme} style={{ backgroundImage: `url("${hud(THEME)}")` }} aria-hidden="true" />
       <span className={styles.points} data-extra={extra > 0 || undefined}>
         {outBefore(s) ? (
           <b>—</b>
@@ -100,7 +100,7 @@ function Row({ s, i, seat, maxHp, faces }: { s: SideView; i: number; seat: Seat;
         )}
       </span>
       {extra > 0 && (
-        <span className={styles.extra} data-layer="extra">
+        <span className={styles.extra}>
           <span>{t('settle.extra')}</span>
           <b>+{extra}</b>
         </span>

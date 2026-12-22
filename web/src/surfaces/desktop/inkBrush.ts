@@ -332,7 +332,8 @@ export function useInkRenderer(): InkRenderer | null | undefined {
 }
 
 async function load(): Promise<InkRenderer | null> {
-  const gl = new OffscreenCanvas(1, 1).getContext('webgl2', { premultipliedAlpha: true, antialias: true });
+  const canvas = new OffscreenCanvas(1, 1);
+  const gl = canvas.getContext('webgl2', { premultipliedAlpha: true, antialias: true });
   if (!gl) return null;
   const imgs = await Promise.all(['stroke-dry', 'stroke-full', 'splats'].map((n) => image(`/game-ui/ink/${n}.png`)));
   const upload = (img: HTMLImageElement) => {
@@ -347,6 +348,14 @@ async function load(): Promise<InkRenderer | null> {
     return tex;
   };
   const [dry, full, splats] = imgs as [HTMLImageElement, HTMLImageElement, HTMLImageElement];
-  return new InkRenderer(gl, { tex: upload(dry), width: dry.width, height: dry.height, ...DRY },
+  const r = new InkRenderer(gl, { tex: upload(dry), width: dry.width, height: dry.height, ...DRY },
     { tex: upload(full), width: full.width, height: full.height, ...FULL }, upload(splats));
+  // A lost context is not restored without preventDefault: the next caller loads a renderer on a new canvas instead.
+  canvas.addEventListener('webglcontextlost', () => {
+    if (ready !== r) return;
+    ready = undefined;
+    loading = false;
+    listeners.forEach((f) => f());
+  });
+  return r;
 }

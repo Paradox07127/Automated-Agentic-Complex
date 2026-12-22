@@ -47,7 +47,9 @@ export function TaskTrack({ view, on, plans }: { view: PresenceView; on: boolean
   const plan = plans[run.runId];
   const title = plan?.title ?? run.title;
   if (!title) return null;
-  const at = plan ? plan.steps.findIndex((s) => s.status !== 'completed') : -1;
+  // The step she is on as 任务 marks it; a plan may skip ahead of a step still pending.
+  const cur = plan ? plan.steps.findIndex((s) => s.status === 'waiting' || s.status === 'in_progress') : -1;
+  const at = cur >= 0 ? cur : plan ? plan.steps.findIndex((s) => s.status !== 'completed') : -1;
   const questions = view.pending.questions;
   return (
     <div className={styles.track} data-track="" data-region="">

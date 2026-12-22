@@ -113,6 +113,21 @@ describe('her voiced line', () => {
     expect(said(TEXT)).toBeNull();
   });
 
+  it('gives a thought its words\' whole time after a voice that started seconds after it showed', async () => {
+    vi.useFakeTimers();
+    const b = await mountBubble();
+    await b.presence({ sampled_at: 1_800_000_000, proactive_speech: true, thought: { id: 't2', text: TEXT, offer: null, reply: null, reason: 'error', at: 1_800_000_000, session_id: null } });
+    expect(said(TEXT)).not.toBeNull();
+    await wait(3000);
+    await b.playback({ 'announce-u': 'playing' });
+    await wait(lingerMs(TEXT) + 5000);
+    await b.playback({ 'announce-u': 'ended' });
+    await wait(lingerMs(TEXT) - 200);
+    expect(said(TEXT)).not.toBeNull();
+    await wait(400);
+    expect(said(TEXT)).toBeNull();
+  });
+
   it('keeps 停止 until her voice ended, and while she speaks 停止 stops her voice', async () => {
     const b = await mountBubble();
     const bridge = window.agenticComplex!;

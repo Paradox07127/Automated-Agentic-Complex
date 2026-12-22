@@ -42,11 +42,11 @@ export function LineEnd({ bar, go }: { bar: Bar; go?: (to: NavTarget) => void })
 }
 
 /**
- * Her line as radio chatter: her name between two rules over the line, five lines at most. Streaming, the view follows the
+ * Her line as radio chatter, five lines at most. Streaming, the view follows the
  * newest words; once finished it stays at the end, scrolls, and opens whole in the 通讯窗.
  * An error says why, with its next step through `go`.
  */
-export function Speech({ bar, name, onOpen, go }: { bar: Bar; name: string; onOpen: () => void; go?: (to: NavTarget) => void }) {
+export function Speech({ bar, onOpen, go }: { bar: Bar; onOpen: () => void; go?: (to: NavTarget) => void }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const body = useRef<HTMLDivElement>(null);
   const [clamped, setClamped] = useState(false);
@@ -67,7 +67,6 @@ export function Speech({ bar, name, onOpen, go }: { bar: Bar; name: string; onOp
 
   return (
     <>
-      {name && <p className={styles.name}>{name}</p>}
       <div className={styles.main} data-kind="speech" data-phase={bar.phase} role="status" aria-live="polite">
         <div
           ref={body}

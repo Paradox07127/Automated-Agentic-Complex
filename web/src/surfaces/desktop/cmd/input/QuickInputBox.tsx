@@ -85,6 +85,10 @@ export function QuickInputBox(p: QuickInputBoxProps) {
   const send = () => {
     if (said && !p.sending) p.onSend({ text: said, attachWindow: p.attach });
   };
+  // ↩ does what ⏎ does: while the 「/」 list shows, it runs the picked action.
+  const press = () => {
+    if (!p.menu?.onKey('Enter')) send();
+  };
 
   useEffect(() => {
     const el = ta.current;
@@ -141,7 +145,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
           </>
         )
       }
-      send={comm ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || p.sending, onSend: send }}
+      send={comm ? undefined : { label: t('quickInput.sendMessage'), disabled: !said || tooLong || p.sending, onSend: press }}
     />
   );
   return (

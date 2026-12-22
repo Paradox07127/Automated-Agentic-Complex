@@ -182,6 +182,17 @@ describe('快速输入 「/」', () => {
     expect(await screen.findByText('发送失败：所需功能已关闭，请在「功能」开启后重试')).toBeTruthy();
   });
 
+  it('runs the picked action from the send button too, and says nothing to her', async () => {
+    const q = mount([USER_PLUGIN, BOTH], SELECTION);
+    const say = vi.spyOn(window.agenticComplex!.desktop, 'say');
+    await q.type('/改一下 客气点');
+    await list();
+    await flush(async () => void fireEvent.click(screen.getByRole('button', { name: '发送消息' })));
+    await waitFor(() => expect(q.posted).toHaveLength(1));
+    expect(q.posted[0]!.path).toBe('/plugins/carol.rewrite/actions/redo');
+    expect(say).not.toHaveBeenCalled();
+  });
+
   it('↓ picks the next action and esc folds the list without closing the box', async () => {
     const q = mount([USER_PLUGIN]);
     await q.type('/');

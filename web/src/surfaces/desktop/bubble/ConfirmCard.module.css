@@ -1,8 +1,5 @@
 /* 要你批准 (ConfirmCard) on PopWin, and the paper card 拖给角色 (DropCard) shares: its width, entrance, scroll and note. */
 .card {
-  --cc-r: calc(2 * var(--ef-r-card));
-  /* Half a small key: how far the keys hang below the window. */
-  --cc-ride: 14px;
   position: relative;
   box-sizing: border-box;
   display: flex;
@@ -79,16 +76,16 @@
   fill: var(--ef-pop-body);
 }
 
-:is(.card, .confirm)[data-tail='right'] .tail {
+.confirm[data-tail='right'] .tail {
   right: 14px;
   transform: scaleX(-1);
 }
 
-:is(.card, .confirm)[data-tail='left'] .tail {
+.confirm[data-tail='left'] .tail {
   left: 14px;
 }
 
-:is(.card, .confirm)[data-tail='bottom'] .tail {
+.confirm[data-tail='bottom'] .tail {
   left: calc(50% - 6px);
 }
 

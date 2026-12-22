@@ -36,8 +36,8 @@
   justify-content: flex-end;
 }
 
-/* The talk float and the 通讯窗 drag by their title bar and have no tail: the same inset all round. */
-.root:is([data-mode='comm'], [data-mode='talk']) {
+/* The talk float, the long reply and the 通讯窗 drag by their title bar and have no tail: the same inset all round. */
+.root:is([data-mode='comm'], [data-mode='talk'], [data-mode='long']) {
   --pad-top: var(--pad-x);
   --pad-bottom: var(--pad-x);
 }

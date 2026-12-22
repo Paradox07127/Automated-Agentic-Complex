@@ -173,7 +173,7 @@ function Deck({ side, faces }: { side: SideView; faces: CardFaces | null }) {
   const thrownKnown = side.pile != null;
   return (
     <>
-      <p className={styles.chips} data-end>
+      <p className={styles.chips}>
         <span>
           <img src={hud('icon_info_13')} alt="" draggable={false} />
           {t('info.deckCount', { n: side.deckCount })}
