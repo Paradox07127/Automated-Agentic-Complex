@@ -75,8 +75,11 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
         aria-label={label}
         onChange={(e) => setQ(e.currentTarget.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Escape' && q) setQ('');
-          else if (e.key === 'Enter' && !e.nativeEvent.isComposing) onSubmit?.(q);
+          if (e.key === 'Escape' && q) {
+            // Handled: an overlay around the box closes on the next Esc, not this one.
+            e.preventDefault();
+            setQ('');
+          } else if (e.key === 'Enter' && !e.nativeEvent.isComposing) onSubmit?.(q);
         }}
       />
       {shortcut && (
@@ -85,7 +88,12 @@ export function SearchField({ value, label, placeholder, inputRef, onChange, onS
         </span>
       )}
       {q && (
-        <button type="button" className={styles.clear} aria-label={t('searchField.clear')} title={t('searchField.clear')} onClick={() => setQ('')}>
+        <button type="button" className={styles.clear} aria-label={t('searchField.clear')} title={t('searchField.clear')} onClick={() => {
+            setQ('');
+            // The key unmounts as it clears; focus would fall out of an overlay's Tab trap.
+            own.current?.focus();
+          }}
+        >
           <Icon name="close" size={12} />
         </button>
       )}

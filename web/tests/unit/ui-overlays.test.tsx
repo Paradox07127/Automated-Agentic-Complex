@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ContextMenu, Dialog, Menu, Select, type MenuItem } from '../../src/ui';
+import { ContextMenu, Dialog, Menu, SearchField, Select, type MenuItem } from '../../src/ui';
 import { InfoTip } from '../../src/ui/InfoTip';
 import { Sheet } from '../../src/ui/Sheet';
 
@@ -213,8 +213,77 @@ describe('Dialog, Sheet and InfoTip overlays', () => {
           expect(dialog.contains(document.activeElement)).toBe(true);
         }
       });
+
+      it('scrolls the control Tab reaches into view', () => {
+        const scroll = vi.spyOn(Element.prototype, 'scrollIntoView');
+        render(<Harness kind={kind} />);
+        const { dialog } = openFrom();
+        const inside = Array.from(dialog.querySelectorAll<HTMLElement>('button, input'));
+        inside[0]?.focus();
+        scroll.mockClear();
+        fireEvent.keyDown(inside[0] as HTMLElement, { key: 'Tab' });
+        expect(document.activeElement).toBe(inside[1]);
+        expect(scroll.mock.contexts.at(-1)).toBe(inside[1]);
+        expect(scroll).toHaveBeenLastCalledWith({ block: 'nearest' });
+        scroll.mockRestore();
+      });
+
+      it('leaves Esc to an input method that is composing', () => {
+        const onClose = vi.fn();
+        render(<Harness kind={kind} onClose={onClose} />);
+        openFrom();
+        const box = screen.getByRole('textbox', { name: '名称' });
+        fireEvent.keyDown(box, { key: 'Escape', isComposing: true });
+        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.keyDown(box, { key: 'Escape' });
+        expect(onClose).toHaveBeenCalledTimes(1);
+      });
+
+      it('Esc in a search box with text clears it and keeps the overlay; a second Esc closes it', () => {
+        const onClose = vi.fn();
+        render(
+          <Harness kind={kind} onClose={onClose}>
+            <SearchField value="动作" label="搜索帮助" />
+          </Harness>,
+        );
+        openFrom();
+        const box = screen.getByRole('textbox', { name: '搜索帮助' }) as HTMLInputElement;
+        fireEvent.keyDown(box, { key: 'Escape' });
+        expect(box.value).toBe('');
+        expect(onClose).not.toHaveBeenCalled();
+        fireEvent.keyDown(box, { key: 'Escape' });
+        expect(onClose).toHaveBeenCalledTimes(1);
+      });
+
+      it('the search box clear key leaves focus in the box, inside the overlay', () => {
+        render(
+          <Harness kind={kind}>
+            <SearchField value="动作" label="搜索帮助" />
+          </Harness>,
+        );
+        const { dialog } = openFrom();
+        const clear = screen.getByRole('button', { name: '清除搜索' });
+        // Chromium focuses a clicked button; jsdom does not.
+        clear.focus();
+        fireEvent.click(clear);
+        const box = screen.getByRole('textbox', { name: '搜索帮助' });
+        expect(document.activeElement).toBe(box);
+        expect(dialog.contains(document.activeElement)).toBe(true);
+      });
     });
   }
+
+  it('a press on the white band beside the content column does not close the dialog; one above or below it does', () => {
+    const onClose = vi.fn();
+    render(<Dialog open title="重命名动作" onClose={onClose} />);
+    const scrim = document.querySelector<HTMLElement>('[data-stub="Dialog"]') as HTMLElement;
+    const band = scrim.querySelector<HTMLElement>('[data-part="band"]') as HTMLElement;
+    vi.spyOn(band, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 1200, 200));
+    fireEvent.mouseDown(scrim, { clientX: 20, clientY: 200 });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(scrim, { clientX: 20, clientY: 50 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 
   describe('Dialog opened inside a Sheet', () => {
     function Stacked() {

@@ -110,6 +110,25 @@ describe('Tabs', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: '搜索' }), { key: 'q' });
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it('does not report the tab already selected as a change', () => {
+    const onChange = vi.fn();
+    render(<Tabs tabs={tabs} value="p" onChange={onChange} />);
+    fireEvent.click(screen.getByRole('tab', { name: /待处理/ }));
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'Home' });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByRole('tablist'), { key: 'End' });
+    expect(onChange).toHaveBeenLastCalledWith('g');
+  });
+
+  it('leaves Shift+Q and Shift+E alone, as the command bar does', () => {
+    const onChange = vi.fn();
+    render(<Tabs tabs={tabs} value="p" onChange={onChange} />);
+    fireEvent.keyDown(window, { key: 'E', shiftKey: true });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'e' });
+    expect(onChange).toHaveBeenLastCalledWith('a');
+  });
 });
 
 describe('Slider', () => {

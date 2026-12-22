@@ -33,16 +33,25 @@ export function pickTracks(clip: GameClip, keys: readonly string[]): GameClip {
   return { ...clip, tracks: clip.tracks.filter((t) => keys.includes(t.key)) };
 }
 
-/** The clip held on its first frame for `ms` before it runs (a staggered list); the same clip for 0. Memoize it: a new clip replays. */
+// delayClip's result → the clip it delays.
+const delayed = new WeakMap<GameClip, GameClip>();
+const undelayed = (clip: GameClip) => delayed.get(clip) ?? clip;
+
+/**
+ * The clip held on its first frame for `ms` before it runs (a staggered list); the same clip for 0. Memoize it: a new clip replays,
+ * except an entrance that already ran to its end and now only has another delay (its row moved), which stays at its end frame.
+ */
 export function delayClip(clip: GameClip, ms: number): GameClip {
   if (ms <= 0) return clip;
   const total = clip.duration + ms;
   const at = (offset: number) => (ms + offset * clip.duration) / total;
-  return {
+  const out = {
     ...clip,
     duration: total,
     tracks: clip.tracks.map((t) => ({ ...t, keyframes: [{ ...t.keyframes[0]!, offset: 0, easing: 'linear' }, ...t.keyframes.map((k) => ({ ...k, offset: at(k.offset) }))] })),
   };
+  delayed.set(out, clip);
+  return out;
 }
 
 /** A track's keyframes as Web Animations keyframes. */
@@ -60,6 +69,8 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
   const done = useRef<Promise<void>>(Promise.resolve());
   // The caller paused or rested it: showing the document again must not resume it.
   const held = useRef(false);
+  // The undelayed clip whose autoplayed entrance last ran to its end.
+  const entered = useRef<GameClip | null>(null);
 
   const controls = useMemo(() => {
     const run = (rate: 1 | -1): Promise<void> => {
@@ -112,8 +123,10 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
   useEffect(() => {
     // The shell loads the main window before its first open: an entry clip that ran in the hidden document would be over
     // before anyone saw it, so it holds its first frame until the document shows.
-    const wait = opts.autoplay && !clip.loop && document.hidden && !fxCalm();
+    const again = opts.autoplay && !clip.loop && entered.current === undelayed(clip);
+    const wait = opts.autoplay && !clip.loop && !again && document.hidden && !fxCalm();
     if (opts.autoplay) void controls.play();
+    if (again) for (const a of anims.current) a.finish();
     const shown = () => {
       if (document.hidden) return;
       document.removeEventListener('visibilitychange', shown);
@@ -130,21 +143,36 @@ export function useGameClip(clip: GameClip, rootRef: RefObject<Element | null>, 
     }
     return () => {
       document.removeEventListener('visibilitychange', shown);
+      entered.current = opts.autoplay && anims.current.length > 0 && anims.current.every((a) => a.playState === 'finished') ? undelayed(clip) : null;
       for (const a of anims.current) a.cancel();
       anims.current = [];
     };
-  }, [controls, clip.loop, opts.autoplay]);
+  }, [controls, clip, opts.autoplay]);
 
   useEffect(() => {
     if (!clip.loop) return;
     const sync = () => {
+      // Reduce Motion turned on while the loop exists drops it to rest; play() starts it again once motion is back.
+      if (fxCalm()) {
+        for (const a of anims.current) a.cancel();
+        anims.current = [];
+        return;
+      }
       for (const a of anims.current) {
         if (document.hidden) a.pause();
         else if (!held.current && a.playState === 'paused') a.play();
       }
     };
     document.addEventListener('visibilitychange', sync);
-    return () => document.removeEventListener('visibilitychange', sync);
+    const media = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    media?.addEventListener('change', sync);
+    const app = new MutationObserver(sync);
+    app.observe(document.documentElement, { attributes: true, attributeFilter: ['data-reduce-motion'] });
+    return () => {
+      document.removeEventListener('visibilitychange', sync);
+      media?.removeEventListener('change', sync);
+      app.disconnect();
+    };
   }, [clip.loop]);
 
   return controls;

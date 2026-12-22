@@ -34,6 +34,57 @@ describe('NumberField', () => {
     expect(onChange).not.toHaveBeenCalled();
     expect(box.value).toBe('3');
   });
+
+  it('steps from the typed number when + is pressed before the save of the old one returns', () => {
+    const onChange = vi.fn();
+    render(<NumberField label="上下文窗口" value={10} onChange={onChange} />);
+    const box = screen.getByRole('spinbutton', { name: '上下文窗口' }) as HTMLInputElement;
+    box.focus();
+    fireEvent.change(box, { target: { value: '50' } });
+    const inc = screen.getByRole('button', { name: '增加上下文窗口' });
+    // The browser moves focus off the box on a press it did not cancel.
+    if (fireEvent.mouseDown(inc)) fireEvent.blur(box);
+    fireEvent.click(inc);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenLastCalledWith(51);
+  });
+
+  it('keeps the plain number in a formatted box while it has focus, so it can be edited again', () => {
+    const onChange = vi.fn();
+    const k = (v: number) => `${v / 1000}k`;
+    const { rerender } = render(<NumberField label="最大输出" value={128000} step={1000} format={k} onChange={onChange} />);
+    const box = screen.getByRole('spinbutton', { name: '最大输出' }) as HTMLInputElement;
+    fireEvent.focus(box);
+    fireEvent.keyDown(box, { key: 'ArrowUp' });
+    expect(onChange).toHaveBeenLastCalledWith(129000);
+    rerender(<NumberField label="最大输出" value={129000} step={1000} format={k} onChange={onChange} />);
+    expect(box.value).toBe('129000');
+    fireEvent.change(box, { target: { value: '130000' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(onChange).toHaveBeenLastCalledWith(130000);
+    fireEvent.blur(box);
+    expect(box.value).toBe('129k');
+  });
+
+  it('reads commas only as thousands separators', () => {
+    const onChange = vi.fn();
+    render(<NumberField label="费用上限" value={20} min={0} nullable onChange={onChange} />);
+    const box = screen.getByRole('spinbutton', { name: '费用上限' }) as HTMLInputElement;
+    commit(box, '1,5');
+    commit(box, ',');
+    expect(onChange).not.toHaveBeenCalled();
+    commit(box, '1,000');
+    expect(onChange).toHaveBeenLastCalledWith(1000);
+  });
+
+  it('steps from a typed number written with thousands separators', () => {
+    const onChange = vi.fn();
+    render(<NumberField label="费用上限" value={50} onChange={onChange} />);
+    const box = screen.getByRole('spinbutton', { name: '费用上限' }) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: '1,000' } });
+    fireEvent.keyDown(box, { key: 'ArrowUp' });
+    expect(onChange).toHaveBeenLastCalledWith(1001);
+  });
 });
 
 describe('TimeField', () => {

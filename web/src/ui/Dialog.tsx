@@ -60,7 +60,7 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     const self = {};
     openStack.push(self);
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || openStack.at(-1) !== self) return;
+      if (e.key !== 'Escape' || e.isComposing || e.defaultPrevented || openStack.at(-1) !== self) return;
       e.preventDefault();
       latest.current?.();
     };
@@ -87,7 +87,9 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
     const direction = e.shiftKey ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
     const active = document.activeElement;
     const next = active && list.find((control) => active.compareDocumentPosition(control) & direction);
-    (next ?? list[0]!).focus({ preventScroll: true });
+    const to = next ?? list[0]!;
+    to.focus({ preventScroll: true });
+    to.scrollIntoView({ block: 'nearest' });
   };
 }
 
@@ -124,7 +126,11 @@ function DialogBody({ title, children, footer, onClose, keepOnScrim, danger, ala
       className={styles.scrim}
       data-stub="Dialog"
       onMouseDown={(e) => {
-        if (!keepOnScrim && e.target === e.currentTarget) onClose?.();
+        if (keepOnScrim || e.target !== e.currentTarget) return;
+        // The band spans the scrim's full width but takes no pointer: a press on it lands here.
+        const band = panel.current?.querySelector('[data-part="band"]')?.getBoundingClientRect();
+        if (band && e.clientY >= band.top && e.clientY <= band.bottom) return;
+        onClose?.();
       }}
     >
       {/* The band is white in both themes, so its content reads light-theme tokens. */}

@@ -45,11 +45,20 @@ export interface NumberFieldProps {
   onChange?: (value: number | null) => void;
 }
 
+/** Typed text as a number; a comma counts only as a thousands separator ("1,000"), anything else is NaN. */
+function parse(text: string): number {
+  const t = text.trim();
+  if (t === '') return NaN;
+  if (t.includes(',') && !/^[-+]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(t)) return NaN;
+  return Number(t.replace(/,/g, ''));
+}
+
 export function NumberField({ label, value, min = -Infinity, max = Infinity, step = 1, int, nullable, prefix, unit, format, snap, freeInput, unread, autoFocus, disabled, disabledReason, onChange }: NumberFieldProps) {
   const { t } = useTranslation('ui');
   const [shown, set] = useControlled(value == null && unread ? min : value, onChange);
   const [draft, setDraft] = useState<string | null>(null);
-  const text = draft ?? (shown == null ? '' : format ? format(shown) : String(shown));
+  const [focused, setFocused] = useState(false);
+  const text = draft ?? (shown == null ? '' : format && !focused ? format(shown) : String(shown));
 
   const put = (v: number | null) => {
     setDraft(null);
@@ -59,17 +68,15 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
   const clamp = (v: number) => Math.min(max, Math.max(min, int ? Math.round(v) : tidy(v)));
   const commit = () => {
     if (draft === null || disabled) return setDraft(null);
-    // Focus seeds the draft with the value itself: left as it was, it changes nothing, not even onto the grid.
-    if (format && draft === String(shown)) return setDraft(null);
-    const t = draft.trim().replace(/,/g, '');
-    if (t === '') return nullable ? put(null) : setDraft(null);
-    const n = Number(t);
+    if (draft.trim() === '') return nullable ? put(null) : setDraft(null);
+    const n = parse(draft);
     if (!Number.isFinite(n)) return setDraft(null);
     put(clamp(snap && !freeInput ? Math.round(n / step) * step : n));
   };
   const by = (steps: number) => {
     if (disabled) return;
-    const from = draft !== null && Number.isFinite(Number(draft)) && draft.trim() !== '' ? Number(draft) : (shown ?? (Number.isFinite(min) ? min : 0));
+    const typed = draft === null ? NaN : parse(draft);
+    const from = Number.isFinite(typed) ? typed : (shown ?? (Number.isFinite(min) ? min : 0));
     // An off-grid value rounds toward the step's direction, so one step lands on the next grid point that way.
     const k = tidy((from + steps * step) / step);
     put(clamp(snap ? (steps > 0 ? Math.floor(k) : Math.ceil(k)) * step : from + steps * step));
@@ -111,7 +118,8 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
         suffix={
           <>
             {unit}
-            <span className={styles.steps}>
+            {/* A press keeps focus in the box, so − / + step from what was typed rather than saving it first. */}
+            <span className={styles.steps} onMouseDown={(e) => e.preventDefault()}>
               <Btn variant="text" size="sm" label={t('numberField.decrease', { label })} tabIndex={-1} disabled={disabled || atMin} onClick={() => by(-1)}>
                 −
               </Btn>
@@ -122,8 +130,11 @@ export function NumberField({ label, value, min = -Infinity, max = Infinity, ste
           </>
         }
         onChange={setDraft}
-        onFocus={format && shown != null ? () => setDraft(String(shown)) : undefined}
-        onBlur={commit}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          commit();
+        }}
         onKeyDown={onKeyDown}
       />
     </span>

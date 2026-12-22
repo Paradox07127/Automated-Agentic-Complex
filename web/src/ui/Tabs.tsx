@@ -90,7 +90,8 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
   const go = (i: number) => {
     const n = tabs.length;
     if (n === 0) return;
-    setCurrent(tabs[(i + n) % n]!.id);
+    const id = tabs[(i + n) % n]!.id;
+    if (id !== current) setCurrent(id);
   };
 
   // Q / E switch tabs from anywhere on the page, except while typing or while an overlay is open.
@@ -99,7 +100,7 @@ export function Tabs({ tabs, value, label, keys = true, loop = true, variant, on
   useEffect(() => {
     if (!keys) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.defaultPrevented) return;
       const k = e.key.toLowerCase();
       if (k !== 'q' && k !== 'e') return;
       if (pageKeysOff(e)) return;

@@ -1,8 +1,9 @@
 import { act, cleanup, render } from '@testing-library/react';
-import { useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gameClips, type GameClip } from '../../src/design/gameClips.generated';
 import { Sway } from '../../src/pages/home/watchMotion';
+import { delayClip, useGameClip } from '../../src/ui/fx/useGameClip';
 
 // jsdom has no Web Animations: a small stand-in records every animation the kit starts.
 class FakeAnimation {
@@ -60,6 +61,7 @@ afterEach(() => {
   delete (Element.prototype as Partial<Element>).animate;
   delete (document as Partial<Document>).getAnimations;
   document.documentElement.classList.remove('still');
+  document.documentElement.removeAttribute('data-reduce-motion');
 });
 
 /** One node for each data-g key the clip drives. */
@@ -107,5 +109,57 @@ describe('useGameClip', () => {
     expect(loops.every((a) => a.playState === 'paused')).toBe(true);
     rerender(<Watch on />);
     expect(loops.every((a) => a.playState === 'running')).toBe(true);
+  });
+
+  it('stops a running loop when Reduce Motion is turned on', async () => {
+    render(<Watch on />);
+    await settle();
+    const loops = [...live];
+    expect(loops.length).toBeGreaterThan(0);
+    document.documentElement.setAttribute('data-reduce-motion', '');
+    await settle();
+    expect(loops.every((a) => a.playState === 'idle')).toBe(true);
+  });
+
+  it('does not resume a loop under the system Reduce Motion when the window is shown again', async () => {
+    let calm = false;
+    Object.assign(window, { matchMedia: () => ({ matches: calm, addEventListener() {}, removeEventListener() {} }) });
+    try {
+      const { rerender } = render(<Watch on />);
+      await settle();
+      const loops = [...live];
+      expect(loops.length).toBeGreaterThan(0);
+      calm = true;
+      rerender(<Watch on={false} />);
+      rerender(<Watch on />);
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      hidden.mockReturnValue(false);
+      act(() => void document.dispatchEvent(new Event('visibilitychange')));
+      expect(loops.some((a) => a.playState === 'running')).toBe(false);
+    } finally {
+      delete (window as Partial<Window>).matchMedia;
+    }
+  });
+
+  it('leaves a row that has come in where it stands when its stagger delay changes', async () => {
+    function Row({ index }: { index: number }) {
+      const ref = useRef<HTMLDivElement>(null);
+      const clip = useMemo(() => delayClip(gameClips.missionCellIn, index * 35), [index]);
+      useGameClip(clip, ref, { autoplay: true });
+      return (
+        <div ref={ref}>
+          <ClipNodes clip={gameClips.missionCellIn} />
+        </div>
+      );
+    }
+    const { rerender } = render(<Row index={0} />);
+    await settle();
+    expect(live.size).toBeGreaterThan(0);
+    for (const a of live) a.finish();
+    rerender(<Row index={1} />);
+    await settle();
+    expect(live.size).toBeGreaterThan(0);
+    expect([...live].every((a) => a.playState === 'finished')).toBe(true);
   });
 });
