@@ -318,6 +318,17 @@ class ComputerUseTest(unittest.TestCase):
             self.assertEqual(error.exception.code, code)
         self.assertEqual(self.native.requests, [])
 
+    def test_agentd_s_own_observe_flags_are_refused_from_a_model_s_arguments(self):
+        # streaming would skip the shell's question which of two identical windows she means
+        for flag in ("fresh", "watch_input", "streaming"):
+            with self.subTest(flag), self.assertRaises(ComputerUseError) as error:
+                self.client.call("desktop_observe", {**OBSERVE, flag: True})
+            self.assertEqual(error.exception.code, "invalid_arguments")
+            self.assertIn(f"takes no {flag}", error.exception.message)
+        self.assertEqual(self.native.requests, [])
+        self.client.call("desktop_observe", {**OBSERVE, "streaming": True, "watch_input": True}, internal=True)
+        self.assertEqual(self.native.requests[-1]["params"], {**OBSERVE, "streaming": True, "watch_input": True})
+
     def test_timeout_and_wrong_response_identity_fail_closed(self):
         self.native.reply = lambda r: {"id": "other", "result": {}}
         with self.assertRaises(ComputerUseError) as error:

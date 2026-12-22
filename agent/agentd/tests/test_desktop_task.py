@@ -160,6 +160,18 @@ class DesktopTaskTests(unittest.TestCase):
         for app_id in ('com.apple.mail', 'notepad.exe'):
             self.assertIn(app_id, TARGET_SCHEMA['properties']['bundle_id']['description'])
 
+    def test_an_app_named_by_its_file_or_shown_name_is_the_window_the_shell_found(self):
+        for names, code in ((['Notepad.exe', '记事本'], 'completed'), (['Code.exe', 'Visual Studio Code'], 'target_changed')):
+            class Packaged(Bridge):
+                def window(self, **fields):
+                    window = super().window(**fields)
+                    return {**window, 'app_names': names,
+                            'target': {**window['target'], 'bundle_id': 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App'}}
+            with self.subTest(names=names):
+                result = self.run_task(('screenshot', {}), ('done', {'result': 'Seen.'}), bridge=Packaged(),
+                                       args={'target': {'bundle_id': 'notepad.exe'}, 'goal': 'Look'})
+                self.assertEqual(result['code'], code)
+
     def test_with_screenshots_off_a_screenshot_gives_the_controls_and_says_so_and_a_point_is_refused(self):
         class Withheld(Bridge):
             def __call__(self, name, args, **kwargs):
@@ -249,18 +261,21 @@ class DesktopTaskTests(unittest.TestCase):
         from tool_gateway.desktop import DesktopLeases
         shell = json.loads(Path(__file__).resolve().parents[3].joinpath('protocol/i18n/zh-Hans/appMain.json')
                            .read_text(encoding='utf-8'))['controlError']['axPermission']
-        lease = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
-        key = SessionKey('character', 'run', None)
-        with patch('tool_gateway.desktop.ComputerControlClient') as client:
-            client.return_value.timeout = 195
-            client.return_value.call.side_effect = ComputerUseError('ax_permission_required', shell)
-            result = self.run_task(('screenshot', {}), loop=True, bridge=lambda name, args, **options:
-                                   lease.computer_call(key, name, args, **options))
-        self.assertEqual((result['code'], result['actions'], result['effect']), ('permission_denied', 0, 'not_executed'))
-        self.assertIn('辅助功能', result['result'])
-        self.assertEqual(client.return_value.call.call_count, 1, 'no retry once the grant is missing')
-        self.assertEqual(self.factory_calls, [])
-        lease.release_all('shutdown')
+        # The shell names Accessibility for every grant the Mac helper lacks; the helper's own words say which it was.
+        for grant, told in (('Accessibility', True), ('Screen Recording', False)):
+            lease = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+            key = SessionKey('character', 'run', None)
+            with self.subTest(grant), patch('tool_gateway.desktop.ComputerControlClient') as client:
+                client.return_value.timeout = 195
+                client.return_value.call.side_effect = ComputerUseError(
+                    'ax_permission_required', f'{shell}（helper: the helper lacks the {grant} grant）')
+                result = self.run_task(('screenshot', {}), loop=True, bridge=lambda name, args, **options:
+                                       lease.computer_call(key, name, args, **options))
+                self.assertEqual((result['code'], result['actions'], result['effect']), ('permission_denied', 0, 'not_executed'))
+                self.assertEqual('辅助功能' in result.get('result', ''), told)
+                self.assertEqual(client.return_value.call.call_count, 1, 'no retry once the grant is missing')
+                self.assertEqual(self.factory_calls, [])
+            lease.release_all('shutdown')
         class Revoked(Bridge):
             def __call__(self, name, args, **kwargs):
                 if self.calls:

@@ -4,8 +4,8 @@ import threading
 import time
 
 from tool_gateway.computer_use import (ComputerUseError, ID, KEY_HELP, KEYS, MAX_GOAL, MAX_SCROLL, MAX_STEPS, MODIFIERS,
-                                       SCREENSHOTS_OFF, SHOW_TEXT, TASK_MODES, TEXT, WAIT_DEFAULT, WAIT_MAX, observation_text, png, schema,
-                                       snapshot_elements, validate)
+                                       SCREENSHOTS_OFF, SHOW_TEXT, TASK_MODES, TEXT, WAIT_DEFAULT, WAIT_MAX, answers, observation_text,
+                                       png, schema, snapshot_elements, validate)
 from infra.numbers import finite_number
 from infra.platform import SHORTCUT_MODIFIER, USER_MACHINE
 
@@ -214,8 +214,8 @@ class _Window:
 
     def _pin(self, result):
         """(pid and window_id of result's window, its snapshot_id); target_changed when it is another window."""
-        target = result['target']
-        if any(target.get(k) != v for k, v in self.target.items()):
+        target, names = result['target'], result.get('app_names')
+        if not answers(target, names if isinstance(names, list) else [], self.target):
             raise _Stop('target_changed')
         pinned = {k: target[k] for k in ('pid', 'window_id')}
         validate('desktop_observe', {'target': pinned})

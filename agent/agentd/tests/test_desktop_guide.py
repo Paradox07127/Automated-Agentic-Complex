@@ -77,9 +77,9 @@ class Window:
     def snapshot(self, snapshot_id):
         return self.snapshots.get(snapshot_id)
 
-    def call(self, method, params, *, timeout=None):
-        assert (method, params) == ("desktop_observe", {"target": {"pid": 7, "window_id": 42}, "include_text": True,
-                                                        "watch_input": True})
+    def call(self, method, params, *, timeout=None, internal=False):
+        assert (method, params, internal) == ("desktop_observe", {"target": {"pid": 7, "window_id": 42}, "include_text": True,
+                                                                  "watch_input": True}, True)
         self.reads_at.append(self.clock.since())
         read = self.reads.pop(0) if self.reads else ("", "diff")
         if isinstance(read, Exception):
@@ -126,6 +126,13 @@ class WaitUserTest(unittest.TestCase):
         self.assertEqual((result["outcome"], self.window.reads_at), ("target", [0.7, 1.4]))
         result = self.wait((TREE.replace("Export", "Export, Expanded"), "full"))
         self.assertEqual((result["outcome"], self.window.reads_at), ("target", [0.7]))
+        # Its structure still counts: the control, or another, gone before the first read.
+        gone = "0 window Budget\n\t1 menu bar\n\t2 button File\n\t3 text field Name\n\t4 button Save"
+        result = self.wait((gone, "full"), timeout_s=3, text=False)
+        self.assertEqual((result["outcome"], result["element_id"], self.window.reads_at), ("target", None, [0.7]))
+        other = "0 window Budget\n\t1 button File\n\t2 button Export\n\t3 text field Name\n\t4 button Save"
+        result = self.wait((other, "full"), timeout_s=3, text=False)
+        self.assertEqual((result["outcome"], result["element_id"]), ("elsewhere", "2"))
 
     def test_a_press_on_her_box_on_another_window_is_not_this_step(self):
         result = self.wait(presses=[(100.5, press("3", window_id=9))], timeout_s=1)
@@ -156,7 +163,7 @@ class Leased:
     def snapshot(self, snapshot_id):
         return self.snapshots.get(snapshot_id)
 
-    def call(self, method, params, *, timeout=None, seen=None):
+    def call(self, method, params, *, timeout=None, seen=None, internal=False):
         self.reads += 1
         return observed(f"r{self.reads}", "", "diff")
 
@@ -166,7 +173,7 @@ class Logged(Leased):
 
     log = []
 
-    def call(self, method, params, *, timeout=None, seen=None):
+    def call(self, method, params, *, timeout=None, seen=None, internal=False):
         Logged.log.append(method)
         return super().call(method, params, timeout=timeout)
 
@@ -188,7 +195,7 @@ class Desk(Leased):
 
     sent, refusing, during = [], set(), None
 
-    def call(self, method, params, *, timeout=None, seen=None):
+    def call(self, method, params, *, timeout=None, seen=None, internal=False):
         Desk.sent.append((self.session_id, method))
         if method == "desktop_release":
             Desk.refusing.discard(self.session_id)

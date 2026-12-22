@@ -112,7 +112,7 @@ class Guide:
         try:
             # fresh: the whole tree, never a diff against an earlier turn's read of the window
             result = client.call("desktop_observe", {"target": target, "include_text": True, "fresh": True},
-                                 timeout=READ_WAIT)
+                                 timeout=READ_WAIT, internal=True)
         except ComputerUseError as error:
             self._release()
             if error.code == "bridge_timeout":

@@ -175,8 +175,9 @@ class ComputerUseError(Exception):
         super().__init__(self.message)
 
 
-def validate(method, params):
-    """A deliberately small validator for our closed schema; native code validates again before acting."""
+def validate(method, params, *, internal=False):
+    """A deliberately small validator for our closed schema; native code validates again before acting. internal: agentd
+    built params itself, so desktop_observe may carry OWN_OBSERVE_FLAGS; a model's arguments never may."""
     if method == "desktop_status" and isinstance(params, dict) and set(params) == {"switches_only"} and params["switches_only"] is True:
         return  # internal tool availability only, never proof of permission to act
     if method == "desktop_release" and params == {}:
@@ -184,7 +185,7 @@ def validate(method, params):
     if method not in TOOL_NAMES + GUIDE_TOOL_NAMES or not isinstance(params, dict):
         raise ComputerUseError("invalid_arguments", "Unknown desktop tool or non-object arguments")
     spec = next(t["inputSchema"] for t in TOOLS + GUIDE_TOOLS if t["name"] == method)
-    own = OWN_OBSERVE_FLAGS if method == "desktop_observe" else ()
+    own = OWN_OBSERVE_FLAGS if method == "desktop_observe" and internal else ()
     missing, extra = sorted(set(spec["required"]) - set(params)), sorted(set(params) - set(spec["properties"]) - set(own))
     if missing or extra:
         said = [f"{method} needs {key}" + (f" ({spec['properties'][key]['description']})"
@@ -351,10 +352,11 @@ class ComputerControlClient:
         place = snapshot["elements"].get(element_id, {}).get("bounds") if snapshot else None
         return (dict(place), snapshot["target"]) if place else None
 
-    def call(self, method, params, *, timeout=None, seen=None):
+    def call(self, method, params, *, timeout=None, seen=None, internal=False):
         """seen: the snapshot ids the caller has read; a desktop_observe of the window whose last read in this session is
-        none of them asks for the whole tree (fresh), as a diff against a read the caller never saw tells it nothing."""
-        validate(method, params)
+        none of them asks for the whole tree (fresh), as a diff against a read the caller never saw tells it nothing.
+        internal: as validate's."""
+        validate(method, params, internal=internal)
         last = self.last_read
         if method == "desktop_observe" and seen is not None and last is not None and last[0] not in seen \
                 and answers(last[1], last[2], params["target"]):
@@ -502,6 +504,22 @@ def _tree_keys(tree):
     return [(m[2], m[1] + m[3]) for m in map(TREE_LINE.fullmatch, tree.split("\n") if tree else ())]
 
 
+STATES = re.compile(r"(?: \((?:selected|disabled|expanded|collapsed|showing \d+-\d+ of \d+ items)\))*$")  # a line's tail
+
+
+def _without_text(keys, bare):
+    """_tree_keys of a whole tree with text as a read without it gives them, against bare, those of one without text: each
+    line's depth, its role (the longest of bare's roles it starts with) and its states; no title, value or description."""
+    roles = {STATES.sub("", key.lstrip("\t")) for _, key in bare}
+    out = []
+    for n, key in keys:
+        line = key.lstrip("\t")
+        words = line.split(" ")
+        role = next((" ".join(words[:i]) for i in range(len(words), 0, -1) if " ".join(words[:i]) in roles), None)
+        out.append((n, key if role is None else key[:len(key) - len(line)] + role + STATES.search(line)[0]))
+    return out
+
+
 def _follow_whole(old, new, element_id):
     """As _follow_diff, between two whole trees' _tree_keys."""
     at = next((i for i, (n, _) in enumerate(old) if n == element_id), None)
@@ -536,9 +554,10 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
         raise ComputerUseError("stale_snapshot", "That snapshot or line is gone; observe the window again")
     target = {k: snapshot["target"][k] for k in ("pid", "window_id")}
     element, latest = params["element_id"], None
-    # the last whole tree's lines; one without text is none, as every titled line of a read with text differs from it
-    whole = _tree_keys(snapshot["tree"]) if snapshot.get("tree") is not None and snapshot["flags"].get("include_text") \
-        else None
+    # the last whole tree's lines, and whether they came without text: a read with text is then held to them in its
+    # structure alone, as every titled line differs from them
+    whole = _tree_keys(snapshot["tree"]) if snapshot.get("tree") is not None else None
+    bare = whole is not None and not snapshot["flags"].get("include_text")
     unseen = []  # (mode, tree) of each read since the snapshot that changed the window; a whole tree starts it again
     skipped = False  # a poll went unread since the last read
     inputs = snapshot.get("user_inputs")  # the shell's count at the last read
@@ -560,7 +579,7 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
         """(the window's new snapshot, None) or (None, window_gone or stopped)."""
         try:
             result = client.call("desktop_observe", {"target": target, "include_text": True, "watch_input": True},
-                                 timeout=TIMEOUT)
+                                 timeout=TIMEOUT, internal=True)
         except ComputerUseError as error:
             if error.code in WINDOW_GONE:
                 return None, "window_gone"
@@ -575,15 +594,15 @@ def wait_user(client, params, presses, *, is_current, deadline=None, clock=time.
 
     def take(result):
         """What changed in result: element follows its line into it."""
-        nonlocal element, whole
+        nonlocal element, whole, bare
         if result.get("mode") == "diff":
             whole = None
             element, change = _follow_diff(result.get("tree") or "", element)
             return change
         keys, change = _tree_keys(result.get("tree") or ""), None
         if whole is not None:  # a whole tree after a read the shell no longer diffs against, e.g. a truncated window
-            element, change = _follow_whole(whole, keys, element)
-        whole = keys
+            element, change = _follow_whole(whole, _without_text(keys, whole) if bare else keys, element)
+        whole, bare = keys, False
         return change
 
     while True:

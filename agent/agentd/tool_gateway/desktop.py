@@ -15,6 +15,7 @@ RELEASE_REASONS = frozenset({"run_end", "shutdown", "own_idle", "own_turn_end", 
 ACQUIRE_WAIT = 3.0  # seconds a new lease waits for releases still in flight
 IDLE_RELEASE = 120.0  # seconds a conversation's lease outlives its last run
 OBSERVE_AGAIN = "That snapshot is gone: an act, or a desktop_task run, used it up. Call desktop_observe and use its snapshot_id."
+AX_DENIED = "the helper lacks the Accessibility grant"  # the Mac helper's words (HelperCore/AX.swift) the shell passes on
 
 
 def revoke_session(config, session_id, reason, timeout, lift=False):
@@ -207,7 +208,8 @@ class DesktopLeases:
                 remaining = task_deadline - time.monotonic()
                 if remaining <= 0:
                     return tool_error("bridge_timeout")
-                result = client.call(name, args, timeout=min(client.timeout, remaining), **reading)
+                # a desktop_task run's own reads: computer_toolset and live build their params, never the model
+                result = client.call(name, args, timeout=min(client.timeout, remaining), internal=True, **reading)
             elif timeout is not None:
                 result = client.call(name, args, timeout=timeout, **reading)
             else:
@@ -226,8 +228,11 @@ class DesktopLeases:
                 return {"error": {**tool_error(error.code)["error"], "message": OBSERVE_AGAIN}}
             if error.code == "invalid_arguments":  # what the call lacks or has too much of
                 return {"error": {**tool_error(error.code)["error"], "message": error.message}}
-            if error.code == "ax_permission_required":  # the shell's text names Accessibility and where to allow it
-                return {"error": {**tool_error("permission_denied")["error"], "message": error.message}}
+            if error.code == "ax_permission_required":
+                # The shell gives every grant the helper lacks this code and a text that names Accessibility and where to
+                # allow it; only the helper's own words in it tell which grant it was.
+                said = {"message": error.message} if AX_DENIED in error.message else {}
+                return {"error": {**tool_error("permission_denied")["error"], **said}}
             # Why the executor would not act, e.g. the helper's "click it first", or which app or window was not found.
             if name == "desktop_act" or error.code == "target_ambiguous":
                 return {"error": {**tool_error(error.code)["error"], "message": error.message,
@@ -284,6 +289,8 @@ class DesktopLeases:
             lift = lease in self._stopped
             if lift and reason != "run_end":  # the release lifts the shell's Stop; the run stays stopped to its end
                 self._halted.add(run_id)
+            if lift and any(_lease(other) == lease for other in self._runs.values() if other.run_id != run_id):
+                return True  # the shell's Stop refuses the lease's other runs too: the last one's end lifts it
             client, done = self._take(lease)
         self._revoke(run_id, client, reason, done, lift)
         return True
@@ -314,8 +321,11 @@ class DesktopLeases:
         timer.start()
 
     def _take(self, lease):
-        """Called under _lock: removes a held lease; returns (client, its in-flight Event)."""
+        """Called under _lock: removes a held lease; returns (client, its in-flight Event). Its release lifts the shell's
+        Stop, so each run still open on a stopped lease stays stopped to its end."""
         self._owner.pop(lease, None)
+        if lease in self._stopped:
+            self._halted.update(run_id for run_id, key in self._runs.items() if _lease(key) == lease)
         self._stopped.discard(lease)
         timer = self._idle.pop(lease, None)
         if timer is not None:

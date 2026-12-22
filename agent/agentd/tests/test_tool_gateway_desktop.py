@@ -11,7 +11,7 @@ from support import until, HANG, dev_character  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
-from tool_gateway.computer_use import ComputerUseError  # noqa: E402
+from tool_gateway.computer_use import ComputerUseError, validate  # noqa: E402
 from personal.history import History  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
@@ -73,11 +73,34 @@ class LeaseTests(unittest.TestCase):
             self.assertEqual((error['code'], error['message']), ('target_ambiguous', 'synthetic'))
 
     def test_without_accessibility_she_is_told_it_is_that_permission_and_where_to_allow_it(self):
-        fake_bridge(self, refuse={'desktop_observe': 'ax_permission_required', 'desktop_act': 'ax_permission_required'})
-        for name, args in (('desktop_observe', {'target': {'pid': 1}}),
-                           ('desktop_act', {'snapshot_id': 's1', 'action': 'press', 'element_id': 'e0'})):
-            error = self.leases.call(SessionKey('character', 'run-a', None), name, args)['error']
-            self.assertEqual((error['code'], error['message']), ('permission_denied', 'synthetic'), name)
+        # The shell's text names Accessibility for every grant the helper lacks; the helper's words follow it.
+        shell = '辅助功能权限未授予：请在系统设置的「隐私与安全性 › 辅助功能」中允许本应用'
+        for helper, told in (('the helper lacks the Accessibility grant', True),
+                             ('the helper lacks the Screen Recording grant', False), (None, False)):
+            message = shell if helper is None else f'{shell}（helper: {helper}）'
+            def make(config, session_id, **kwargs):
+                def call(name, args, **options):
+                    raise ComputerUseError('ax_permission_required', message)
+                return SimpleNamespace(config=config, session_id=session_id, timeout=195, call=call)
+            for name, args in (('desktop_observe', {'target': {'pid': 1}}),
+                               ('desktop_act', {'snapshot_id': 's1', 'action': 'press', 'element_id': 'e0'})):
+                with self.subTest(helper=helper, name=name), \
+                        patch('tool_gateway.desktop.ComputerControlClient', side_effect=make):
+                    error = self.leases.call(SessionKey('character', f'run-{name}-{helper}', None), name, args)['error']
+                    self.assertEqual((error['code'], error.get('message')), ('permission_denied', message if told else None))
+
+    def test_her_turn_cannot_pass_agentd_s_own_observe_flags_but_a_desktop_task_s_reads_can(self):
+        def make(config, session_id, **kwargs):
+            def call(name, args, internal=False, **options):
+                validate(name, args, internal=internal)
+                return {'ready': True}
+            return SimpleNamespace(config=config, session_id=session_id, timeout=195, call=call)
+        patcher = patch('tool_gateway.desktop.ComputerControlClient', side_effect=make)
+        patcher.start(); self.addCleanup(patcher.stop)
+        key, args = SessionKey('character', 'run-a', None), {'target': {'pid': 1}, 'streaming': True}
+        error = self.leases.call(key, 'desktop_observe', args)['error']
+        self.assertEqual((error['code'], error['message']), ('invalid_arguments', 'desktop_observe takes no streaming'))
+        self.assertEqual(self.leases.computer_call(key, 'desktop_observe', args, timeout=5), {'ready': True})
 
 
 class FakeTimers:
@@ -167,6 +190,117 @@ class ConversationLeaseTests(unittest.TestCase):
         self.assertEqual(self.leases.call(b, 'desktop_status', {})['error']['code'], 'desktop_busy')
         self.assertEqual(calls, [('character:conv-1', 'desktop_observe'), ('character:run-b', 'desktop_status')])
         self.leases.release_all('shutdown')
+
+
+class Inline:
+    """threading.Thread whose target runs at start(): a revoke reaches the shell before the call that made it returns."""
+
+    def __init__(self, target, args=(), daemon=None):
+        self.target, self.args = target, args
+
+    def start(self):
+        self.target(*self.args)
+
+
+class SharedStopTests(unittest.TestCase):
+    """The shell's Stop refuses every session at work until agentd releases it. It holds every run of the conversation
+    open when the user pressed it, whichever of them ends or is cancelled first; a run the user starts after is not
+    held."""
+
+    def setUp(self):
+        self.refusing, self.timers = set(), FakeTimers()
+
+        def make(config, session_id, **kwargs):
+            def call(name, args, **options):
+                if name == 'desktop_release':
+                    self.refusing.discard(session_id)
+                elif name != 'desktop_cancel' and session_id in self.refusing:
+                    raise ComputerUseError('stopped', 'synthetic')
+                return {'ready': True}
+            return SimpleNamespace(config=config, session_id=session_id, call=call)
+        for patcher in (patch('tool_gateway.desktop.ComputerControlClient', side_effect=make),
+                        patch('tool_gateway.desktop.threading', SimpleNamespace(Thread=Inline, Lock=threading.Lock,
+                                                                                Event=threading.Event))):
+            patcher.start(); self.addCleanup(patcher.stop)
+        self.leases = desktop.DesktopLeases(lambda: object(), lambda: None, lambda *args: None, timer=self.timers)
+
+    def start(self, run_id, conversation_id='conv-1'):
+        self.leases.enter(SessionKey('character', run_id, conversation_id))
+
+    def use(self, run_id):
+        result = self.leases.call(SessionKey('character', run_id, None), 'desktop_status', {})
+        return result.get('error', {}).get('code', 'ready')
+
+    def stopped_in_shell(self, *run_ids):
+        """The user presses Stop while the runs are at work; the first of them learns it."""
+        for run_id in run_ids:
+            self.assertEqual(self.use(run_id), 'ready')
+        self.refusing.add('character:conv-1')
+        self.assertEqual(self.use(run_ids[0]), 'stopped')
+
+    def test_cancelling_or_ending_one_run_leaves_the_others_stopped(self):
+        for end in ('turn_cancelled', 'run_end', 'user_cancelled_task'):
+            with self.subTest(end):
+                self.refusing.clear()
+                self.start(f'f-{end}'); self.start(f's-{end}')
+                self.stopped_in_shell(f'f-{end}', f's-{end}')
+                self.leases.release(f's-{end}', end)
+                self.assertEqual(self.use(f'f-{end}'), 'stopped')
+                if end != 'run_end':
+                    self.assertEqual(self.use(f's-{end}'), 'stopped')
+                    self.leases.release(f's-{end}', 'run_end')
+                self.assertEqual(self.use(f'f-{end}'), 'stopped')
+                self.leases.release(f'f-{end}', 'run_end')
+                self.start(f'g-{end}')
+                self.assertEqual(self.use(f'g-{end}'), 'ready', 'the next run is not refused')
+                self.leases.release(f'g-{end}', 'run_end'); self.timers.fire()
+
+    def test_of_three_runs_the_last_ones_end_lifts_the_stop(self):
+        for run_id in ('f', 's', 't'):
+            self.start(run_id)
+        self.stopped_in_shell('f', 's', 't')
+        self.leases.release('s', 'turn_cancelled')
+        self.assertEqual([self.use(r) for r in ('f', 's', 't')], ['stopped'] * 3)
+        self.leases.release('t', 'turn_cancelled')
+        self.leases.release('s', 'run_end')
+        self.assertEqual([self.use(r) for r in ('f', 't')], ['stopped'] * 2)
+        self.leases.release('t', 'run_end')
+        self.assertEqual(self.use('f'), 'stopped')
+        self.leases.release('f', 'turn_cancelled')
+        self.assertEqual((self.use('f'), self.refusing), ('stopped', set()))
+        self.leases.release('f', 'run_end')
+        self.start('g')
+        self.assertEqual(self.use('g'), 'ready')
+
+    def test_cancelling_every_turn_leaves_each_open_run_stopped(self):
+        for reason in ('turn_cancelled', 'context_changed'):
+            with self.subTest(reason):
+                self.refusing.clear()
+                self.start(f'f-{reason}'); self.start(f's-{reason}')
+                self.stopped_in_shell(f'f-{reason}', f's-{reason}')
+                self.leases.release_all(reason)
+                self.assertEqual((self.use(f'f-{reason}'), self.use(f's-{reason}')), ('stopped', 'stopped'))
+                self.start(f'g-{reason}')
+                self.assertEqual(self.use(f'g-{reason}'), 'ready')
+                for run_id in (f'f-{reason}', f's-{reason}', f'g-{reason}'):
+                    self.leases.release(run_id, 'run_end')
+                self.timers.fire()
+
+    def test_another_conversation_leaves_the_stopped_ones_runs_stopped(self):
+        self.start('f')
+        self.stopped_in_shell('f')
+        self.start('g', 'conv-2')
+        self.assertEqual((self.use('f'), self.use('g')), ('stopped', 'ready'))
+
+    def test_a_run_the_user_starts_after_the_stop_goes_on_when_the_stopped_one_is_cancelled(self):
+        self.start('f')
+        self.stopped_in_shell('f')
+        self.refusing.discard('character:conv-1')  # her next line lifts the Stop in the shell
+        self.start('g')
+        self.leases.release('f', 'turn_cancelled')
+        self.assertEqual((self.use('f'), self.use('g')), ('stopped', 'ready'))
+        self.leases.release('f', 'run_end')
+        self.assertEqual(self.use('g'), 'ready')
 
 
 class CharacterDesktopTests(test_server.FeedServerCase):

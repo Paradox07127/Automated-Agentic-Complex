@@ -35,7 +35,7 @@ class FakeClient:
         from tool_gateway.computer_use import snapshot_elements
         self.results, self.calls, self.snapshots, self._elements = list(results), [], {}, snapshot_elements
 
-    def call(self, method, params, *, timeout=None, wait_for_permission=None):
+    def call(self, method, params, *, timeout=None, wait_for_permission=None, internal=False):
         self.calls.append((method, params, timeout))
         result = self.results.pop(0)
         if isinstance(result, Exception):
