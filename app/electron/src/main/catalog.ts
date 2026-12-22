@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { i18n } from '../common/i18n.ts';
 import { catalogDocumentFromObject, CatalogError, ConfigError } from '../common/config.ts';
 import { isObject } from '../common/json.ts';
-import { CharacterPackage, MAX_JSON_ENTRY_BYTES } from './character-package.ts';
+import { CharacterPackage, forgetPackages, MAX_JSON_ENTRY_BYTES } from './character-package.ts';
 
 export interface CatalogEntry {
   id: string;
@@ -55,7 +55,9 @@ export function readEntryJson(pkg: CharacterPackage, name: string, onNonObject?:
 export function readCatalogDocument(catalogPath: string): CatalogDocument {
   const raw = parseJsonObject(readFileSync(catalogPath, 'utf8'), () => new CatalogError('unsupported_catalog_schema'));
   const { entries, defaultCharacter } = catalogDocumentFromObject(raw);
-  return { root: resolve(dirname(catalogPath)), entries, defaultCharacter,
+  const root = resolve(dirname(catalogPath));
+  forgetPackages(root, new Set(entries.map((e) => join(root, ...e.package.split('/')))));
+  return { root, entries, defaultCharacter,
     revision: Number.isInteger(raw.revision) ? raw.revision as number : 0 };
 }
 

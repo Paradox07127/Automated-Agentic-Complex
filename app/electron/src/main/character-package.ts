@@ -80,6 +80,17 @@ function readIndex(fd: number, fileSize: number): Map<string, Entry> {
  *  rewritten, so a reader that opens it again reads only its stat. */
 const indexes = new Map<string, { stamp: string; index: Map<string, Entry> }>();
 
+/** Drops the indexes of the package files under `root` that `kept` does not name: those removed or replaced. */
+export function forgetPackages(root: string, kept: ReadonlySet<string>): void {
+  const under = root.endsWith(sep) ? root : root + sep;
+  for (const path of indexes.keys()) if (path.startsWith(under) && !kept.has(path)) indexes.delete(path);
+}
+
+/** How many package files have an index held. */
+export function heldIndexes(): number {
+  return indexes.size;
+}
+
 export class CharacterPackage {
   readonly path: string;
   readonly overlay: string | null;

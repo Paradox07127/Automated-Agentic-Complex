@@ -40,7 +40,8 @@ export class CameraCloseupDriver {
     const on = this.policy.update(this.ports.setting(), this.visible, id, capable, now);
     if (on !== null && id !== null && link!.sendCloseup(on)) this.policy.sent(on, id);
     const next = this.policy.nextCheck(now);
-    if (next === null) return;
+    // Without a link nothing can be sent; its hello refreshes.
+    if (next === null || id === null) return;
     this.cancel = afterSeconds(Math.max(0, next - now), () => this.refresh());
   }
 }

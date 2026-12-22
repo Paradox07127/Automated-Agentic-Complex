@@ -434,6 +434,17 @@ test('look_window: a window listed without its title is refused while a title ru
   assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: 'permission_denied' }]);
 });
 
+test('look_window text: with window text off or level status the window list is not read, so no title; with it on it is', async () => {
+  for (const [policy, listed] of [[contextPolicy({}), false], [{ ...WINDOW_TEXT, level: 'status' }, false], [WINDOW_TEXT, true]] as const) {
+    const s = await running({ policy });
+    await s.request('text', 77, 'look_window');
+    const where = JSON.stringify(policy);
+    assert.equal(s.ops().includes('windows.list'), listed, where);
+    assert.equal(s.ops().includes('ax.window_text'), listed, where);
+    if (!listed) assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: 'permission_denied' }], where);
+  }
+});
+
 test('look_window and text requests: while the last beat is locked or asleep nothing is read; look_window reports permission_denied', async () => {
   for (const over of [{ locked: true }, { asleep: true }]) {
     const s = await running({ policy: WINDOW_TEXT });
@@ -715,6 +726,18 @@ test('with our own window in front, a Chrome window behind it is unknown whateve
       assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }], where);
     }
   }
+});
+
+test('look: the list that finds the window behind ours asks for no titles; the window chosen is then read with its title', async () => {
+  // As the helpers answer: title, app name and app id only with include_titles.
+  const titled = (p: Record<string, unknown>) => list(...[OWN_MAIN, TEXTEDIT].map((w) => (p.include_titles === true ? w
+    : { window_id: w.window_id, pid: w.pid, bounds: w.bounds, layer: w.layer, alpha: w.alpha })));
+  const s = setup({ policy: ALL_ON, helper: { 'attention.sample': OWN_FRONT, 'windows.list': titled } });
+  s.c.start('manual');
+  assert.deepEqual(await s.c.lookTarget(), TEXTEDIT_TARGET);
+  const lists = s.requests.filter(([op]) => op === 'windows.list').map(([, p]) => p);
+  assert.deepEqual(lists[0], { layer0_only: true, include_titles: false });
+  assert.ok(lists.slice(1).every((p) => p.include_titles === true && p.layer0_only === undefined));
 });
 
 test('Chrome in front with another of its windows focused: the window asked about is unknown wherever it is listed', async () => {

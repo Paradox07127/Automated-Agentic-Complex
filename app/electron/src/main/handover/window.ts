@@ -23,7 +23,8 @@ export async function dragRelease(o: WindowPorts, at: Point, excludedPids: reado
   const modifiers = await o.helper.request('input.modifiers');
   const optionDown = modifiers.ok && modifiers.result.alt === true;
   let window = null;
-  if (optionDown) {
+  // Consent before the read: with window text off no other app's title is asked for.
+  if (optionDown && allowsRequest(contextPolicy(o.settings()), 'text')) {
     const found = await o.helper.request('windows.at_point', { point: { x: at.x, y: o.helperY(at.y, 0, o.mainHeight()) },
       exclude_pids: [...excludedPids], layer0_only: true, include_titles: true });
     window = found.ok ? pointWindow(found.result) : null;

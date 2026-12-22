@@ -275,7 +275,7 @@ export class ContextCapturer {
     const raw = r.ok ? decodeAttention(r.result) : null;
     if (raw?.locked) return { why: 'paused' };
     if (raw === null || raw.secureInput) return { why: 'secure_input' };
-    const list = await this.ports.helper.request('windows.list', { layer0_only: true, include_titles: true });
+    const list = await this.ports.helper.request('windows.list', { layer0_only: true, include_titles: false });
     const windows = list.ok ? decodeWindows(list.result) : [], own = this.ports.ownPids();
     const behind = raw.front !== null && own.includes(raw.front.pid);
     const windowId = behind
@@ -786,6 +786,11 @@ export class ContextCapturer {
    *  for an image. */
   private async readWindowText(request: FeedRequest): Promise<void> {
     const id = request.requestId, generation = this.consent.generation;
+    // Refused before the window list, which carries every window's title, is read.
+    if (!allowsOCR(this.policy)) {
+      this.ports.log(`CAPTURE request_blocked id=${id} reason=permission_denied`);
+      return this.reportFailure(request, namedWindow(request.windowId), 'permission_denied');
+    }
     const found = await this.windowNow(request.windowId);
     if (generation !== this.consent.generation) return;
     const window = found?.window ?? namedWindow(request.windowId);

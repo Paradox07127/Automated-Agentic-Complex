@@ -143,6 +143,8 @@ function showing(windows: Listed, i: number, refused: number[]): Rect[] {
 }
 
 async function snapshot(p: Ports, retained: DesktopFrame['target'] = null, retryCanvas = true): Promise<Snapshot> {
+  // Paused before the titled window list is read; checked again after it.
+  if (p.paused()) throw new Error('paused');
   const canvas = p.drawing(), barFocused = p.panelFocused();
   const [list, signals] = await Promise.all([
     p.helper.request('windows.list', { include_titles: true }),

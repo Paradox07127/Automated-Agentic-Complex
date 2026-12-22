@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { CharacterPackage, MAX_CD_BYTES, PackageError } from '../src/main/character-package.ts';
+import { loadCatalogCharacter } from '../src/main/catalog.ts';
+import { CharacterPackage, heldIndexes, MAX_CD_BYTES, PackageError } from '../src/main/character-package.ts';
 import { packageBytes, writePackage } from './character-package.ts';
 
 const tmp = mkdtempSync(join(tmpdir(), 'catalog-helper-'));
@@ -64,4 +65,34 @@ test('packages enforce size caps on central directory and read entries before al
   writeFileSync(join(overlay, 'character.json'), '{"id":"overlay-larger-than-8"}');
   const withOverlay = CharacterPackage.open(smallFile, overlay);
   assert.throws(() => withOverlay.read('character.json', 8), /entry too large: character\.json/);
+});
+
+test('packages replaced and removed in a library leave no index held: after many swaps only the catalog\'s packages and other libraries\' stay', () => {
+  const library = (name: string) => {
+    const root = join(tmp, name);
+    mkdirSync(join(root, 'packages', 'a'), { recursive: true });
+    const catalog = join(root, 'current.json');
+    const publish = (versions: string[]) => {
+      for (const v of versions) writePackage(join(root, 'packages', 'a', `${v}.acchar`), { 'character.json': { id: 'a' } });
+      writeFileSync(catalog, JSON.stringify({ characters: versions.map((v) => ({ id: 'a', version: v, package: `packages/a/${v}.acchar` })) }));
+      return loadCatalogCharacter(catalog, 'a');
+    };
+    return { root, catalog, publish };
+  };
+  const other = library('other-library');
+  other.publish(['1.0.0']);
+  const held = heldIndexes();
+  const mine = library('swapped-library');
+  for (let n = 0; n < 12; n += 1) {
+    const version = `1.0.${n}`;
+    assert.equal(mine.publish([version])!.json.id, 'a');
+    rmSync(join(mine.root, 'packages', 'a', `1.0.${n - 1}.acchar`), { force: true });
+  }
+  assert.equal(heldIndexes(), held + 1);
+  // A catalog that lists no package drops this library's index; the other library's is kept and still reads.
+  writeFileSync(mine.catalog, JSON.stringify({ characters: [] }));
+  assert.equal(loadCatalogCharacter(mine.catalog, 'a'), null);
+  assert.equal(heldIndexes(), held);
+  assert.equal(loadCatalogCharacter(other.catalog, 'a')!.json.id, 'a');
+  assert.equal(heldIndexes(), held);
 });

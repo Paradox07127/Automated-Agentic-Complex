@@ -287,10 +287,11 @@ test('whole-screen motion hides only her own windows, and neither a private wind
     assert.deepEqual(motions.at(-1)!.masks, [ownWin.bounds], 'no box over the dancer where the system leaves her out already');
     assert.deepEqual(h.asked, [], 'motion never moves what the shared desktop leaves out');
 
-    const beforeCount = motions.length;
+    const beforeCount = motions.length, lists = () => h.ops.filter((op) => op === 'windows.list').length, listed = lists();
     h.paused = true;
     await assert.rejects(hub.motionFrame('screen', WHOLE), { message: 'paused' });
     assert.equal(motions.length, beforeCount);
+    assert.equal(lists(), listed, 'paused: no window list, so no title, is read');
   } finally { hub.stopMotion(); }
 });
 
@@ -411,6 +412,19 @@ test('whole-screen motion drops a picture when her windows moved during the read
     h.onMotion = () => { h.windows = [{ ...ownWin, bounds: { ...moved, x: h.frame++ } }, foreground]; };
     await assert.rejects(hub.motionPreview('screen'), { message: 'capture_failed' }, 'the page\'s preview waits for no next frame');
   } finally { hub.stopMotion(); }
+});
+
+test('a shared desktop while observation is paused ends paused without reading the window list and its titles; unpaused it reads it', async () => {
+  for (const paused of [true, false]) {
+    const { hub, h } = fixture();
+    h.paused = paused;
+    const ended = Promise.withResolvers<string>();
+    const stop = hub.share(60, 2560, async () => ended.resolve('frame'), (reason) => ended.resolve(reason));
+    try {
+      assert.equal(await ended.promise, paused ? 'paused' : 'frame');
+      assert.equal(h.ops.includes('windows.list'), !paused);
+    } finally { stop(); }
+  }
 });
 
 test('the motion sources are not offered when observation pauses or the screen locks while the window list is read', async () => {

@@ -164,6 +164,26 @@ test('dragRelease: with Option down, the layer-0 window under the release point,
   assert.deepEqual(helper.asked[1]!.params!.point, { x: 5, y: 6 });
 });
 
+test('dragRelease: with text sharing off or level status no window is asked for, so no title is read; with it on the title is attached', async () => {
+  const run = async (settings: Record<string, unknown>) => {
+    const helper = fakeHelper({ 'input.modifiers': { ok: true, result: { alt: true, shift: false, control: false, meta: false } },
+      'windows.at_point': { ok: true, result: { window: { window_id: 7, pid: 42, bounds: {}, layer: 0, alpha: 1, title: 'Secret plan',
+        app_name: 'Pages', app_id: 'com.apple.Pages' } } } });
+    const desktop = fakeDesktop();
+    await dragRelease({ helper, settings: () => settings, helperY: appKitY, mainHeight: () => 900, desktop: () => desktop }, { x: 1, y: 1 }, []);
+    return { asked: helper.asked, calls: desktop.calls };
+  };
+  for (const settings of [{}, { share_window_text: false }, { share_window_text: true, screen_context_level: 'status' }]) {
+    const off = await run(settings);
+    assert.deepEqual(off.asked.map((a) => a.op), ['input.modifiers'], JSON.stringify(settings));
+    assert.ok(!off.asked.some((a) => a.params?.include_titles === true), JSON.stringify(settings));
+    assert.deepEqual(off.calls, ['notice 未开启窗口文本读取，可在「功能 › 屏幕感知」中启用']);
+  }
+  const on = await run({ share_window_text: true });
+  assert.equal(on.asked[1]!.params!.include_titles, true);
+  assert.deepEqual(on.calls, ['quickInput {"kind":"window","windowId":7,"pid":42,"title":"Secret plan","app":"Pages","bundleId":"com.apple.Pages"}']);
+});
+
 test('dragRelease: no Option asks for no window; text sharing off or level status, or no window, says why', async () => {
   const up = (alt: boolean, window: unknown, settings: Record<string, unknown>) => {
     const helper = fakeHelper({ 'input.modifiers': { ok: true, result: { alt, shift: false, control: false, meta: false } },
