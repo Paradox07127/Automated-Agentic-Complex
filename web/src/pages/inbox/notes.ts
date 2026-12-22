@@ -76,6 +76,7 @@ function blocks(body: string): Block[] {
       english ||= WHATS_NEW.test(title);
       section(title, []);
       open = false;
+      table = false;
       continue;
     }
     // The second is a bullet whose picture was dropped.
@@ -102,13 +103,13 @@ function blocks(body: string): Block[] {
     } else if (words === '') {
       open = false;
     } else if (runIn) {
-      section(runIn[1]!, runIn[2]!.split(/[;；]\s*/));
+      section(runIn[1]!, runIn[2]!.split(/[;；]\s*/).filter(Boolean));
     } else if (open || (at.items.length > 0 && /^\s/.test(line))) {
       at.items.push(`${at.items.pop()} ${words}`);
     } else if (!/^[-*_]{3,}$/.test(words)) at.lines.push(words);
   }
-  // From What's new on a note is English; before it, either.
-  for (const b of out) b.chinese &&= isChinese([b.title, ...b.items, ...b.lines].map(plain).join(' '));
+  // From What's new on a note is English; before it, either. A heading of KINDS in Chinese decides alone.
+  for (const b of out) b.chinese &&= (b.kind !== null && /\p{Script=Han}/u.test(b.title)) || isChinese([b.title, ...b.items, ...b.lines].map(plain).join(' '));
   return out;
 }
 

@@ -96,6 +96,30 @@ describe('readNote', () => {
     expect(note.count).toBe(2);
   });
 
+  it('starts a new table under each heading', () => {
+    const body = '## Changes\n| a | b |\n|---|---|\n| 1 | 2 |\n## Fixes\n| c | d |\n|---|---|\n| 3 | 4 |';
+    const note = readNote(body, 'v1', 'en');
+    expect(note.sections.map((s) => [s.kind, s.items])).toEqual([
+      ['changes', ['| a | b |\n|---|---|\n| 1 | 2 |']],
+      ['fixes', ['| c | d |\n|---|---|\n| 3 | 4 |']],
+    ]);
+    expect(note.count).toBe(0);
+  });
+
+  it('reads no empty entry after a paragraph\'s last semicolon', () => {
+    const note = readNote('Fixes: recording recovers; playback stops;', 'v1', 'en');
+    expect(note.sections.map((s) => [s.kind, s.items])).toEqual([['fixes', ['recording recovers', 'playback stops']]]);
+    expect(note.count).toBe(2);
+  });
+
+  it('takes a section under a Chinese heading as Chinese however many English names it holds', () => {
+    const body = "## 新功能\n- 支持 Windows ARM builds and Intel Mac devices.\n## What's new\n- Supports Windows ARM builds and Intel Mac devices.";
+    const zh = readNote(body, 'v1', 'zh-Hans');
+    expect([zh.sections.map((s) => s.title), zh.count]).toEqual([['新功能'], 1]);
+    const en = readNote(body, 'v1', 'en');
+    expect([en.sections.map((s) => s.title), en.count]).toEqual([["What's new"], 1]);
+  });
+
   it('takes the title from the mail comment by language, English where it has none, else the release name', () => {
     const body = `${BOTH}\n<!-- mail: 界面重画 | Redrawn -->`;
     expect(['zh-Hans', 'en', 'ja'].map((l) => readNote(body, 'App 1.2', l as 'en').title)).toEqual(['界面重画', 'Redrawn', 'Redrawn']);
