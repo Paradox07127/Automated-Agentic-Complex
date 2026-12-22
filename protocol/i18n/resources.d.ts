@@ -1728,6 +1728,8 @@ export interface Resources {
         "soft_body": "软体",
         "ik": "额外的 IK",
         "aim_constraint": "朝向约束",
+        "stiff_hair": "不会飘动的头发：文件没有带骨头，也分不清哪部分该动",
+        "stiff_cloth": "不会摆动的裙摆：文件没有带骨头，也分不清哪部分该动",
         "primitive": "线和点",
         "image_format": "读不出的贴图",
         "height": "原来的身高（米），已改成常人身高"
