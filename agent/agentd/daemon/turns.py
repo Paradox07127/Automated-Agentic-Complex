@@ -891,7 +891,7 @@ class TurnsMixin:
                                     self._cut_lines.popitem(last=False)
                     if not kept:  # an end receipt that came before the line was in _cut_lines
                         self._dropped((line_id, utterance, None))
-            elif utterance is not None and not error and added is not None:  # a finished stream has just appended this turn
+            elif not error and added is not None:  # a finished stream has just appended this turn
                 with self._write_lock:
                     if self._current(trace):
                         self._line_entries[line_id] = added

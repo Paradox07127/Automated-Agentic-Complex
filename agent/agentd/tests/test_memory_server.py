@@ -218,6 +218,15 @@ class ChangedSourceTest(MemoryServerCase):
                              ("cancelled", "", "", None))
         self.assertEqual((self.in_window(CAT), self.in_window("我养了一只橘猫，再说一句")), (False, False))
 
+    def test_deleting_a_fact_takes_back_an_older_text_only_turn_that_said_it(self):
+        self.server.speech = None  # each line completes shown only, with no utterance
+        fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
+        self.use_mouth(["[intent:greet]你养了一只橘猫", "啊。"])
+        self.line(CAT)
+        self.line("我养了一只橘猫，再说一句")  # the newer turn's facts no longer reach the older line
+        self.request("DELETE", f"/memory/facts/{fact_id}?expected_version=1&cascade=")
+        self.assertEqual((self.in_window(CAT), self.in_window("我养了一只橘猫，再说一句")), (False, False))
+
     def test_a_fact_deleted_just_before_the_row_is_written_leaves_none_of_its_words(self):
         self.use_trace()
         fact_id = self.memory.add("我养了一只橘猫", "asserted_by_user")
