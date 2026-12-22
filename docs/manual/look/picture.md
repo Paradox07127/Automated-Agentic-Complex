@@ -28,7 +28,7 @@ related: camera, window-play, app-look, avatar-missing
 这一行还显示现在的帧率，和显卡画一帧花的时间，条越满越吃力。页面顶上的「显卡负载」和「内存占用」算的是整台电脑，不只是她。
 
 > [!NOTE]
-> 这些时候帧率会自己降到 30：用电池，并且开着「使用电池供电时降低帧率」；系统开着低电量模式；Mac 发热严重。Mac 过热时降到 15。
+> 这些时候帧率会自己降到 30：用电池，并且开着「使用电池供电时降低帧率」；系统开着低电量模式（Windows 是节电模式）；Mac 发热严重。Mac 过热时降到 15。
 
 ## 画质总档怎么选
 
@@ -71,6 +71,8 @@ related: camera, window-play, app-look, avatar-missing
 | [自阴影精度](app:settings/render/rnd.shadow) | 512、1024 或 2048，越高影子边缘越细 | 只影响外观 |
 | [纹理过滤](app:settings/render/rnd.texture) | 斜着看时花纹更清楚。默认 4× | 没有标注 |
 | [锐化](app:settings/render/rnd.sharpen) | 边缘更锐利。默认 0，换档时归零 | 没有标注 |
+
+表里的「内存」，在有独立显卡的 Windows 电脑上是显存。
 
 觉得衣服花纹糊，先调高「贴图分辨率」；觉得边缘糊，先调高「桌面渲染比例」。
 
