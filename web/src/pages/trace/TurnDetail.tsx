@@ -6,7 +6,7 @@ import type { WireTraceTurn } from '../../domain/wire';
 import { errText } from '../../features/error/errText';
 import { Btn, Empty, Fold, SecHead, Skel } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
-import { clockOf, dayOf, fmtK, LAMP, shapeOf, srcLabel, turnLabel } from './data';
+import { clockOf, dayOf, fmtK, headTitle, isCue, LAMP, shapeOf, srcLabel, turnLabel } from './data';
 import { StepRows } from './StepRows';
 import { longestOf, type Turn } from './steps';
 import type { Seq } from './useLogs';
@@ -117,7 +117,7 @@ export function TurnDetail({ row, no, turn, st, error, emptyText, convTitle, rel
     return (
       <GameFrame label={tr('detail.label')}>
         <div className={d.dt}>
-          <Head row={row} no={no} title={row?.head ?? ''} />
+          <Head row={row} no={no} title={row ? (headTitle(row) ?? srcLabel(row.source)) : ''} />
           <div className={d.scroll}>
             {st === 'loading' ? (
               <Skel rows={3} />
@@ -141,7 +141,7 @@ export function TurnDetail({ row, no, turn, st, error, emptyText, convTitle, rel
     );
   }
   const start = isoToMs(row.started_at);
-  const title = turn.input ? turn.input.split('\n')[0]! : row.head ? `${row.head}${(row.len ?? 0) > row.head.length ? '…' : ''}` : srcLabel(row.source);
+  const title = turn.input && !isCue(turn.input) ? turn.input.split('\n')[0]! : (headTitle(row) ?? srcLabel(row.source));
   const top = longestOf(turn.steps);
   const tok = turn.tokens;
   const input = tok ? tok.in + (tok.cache ?? 0) + (tok.write ?? 0) : 0;

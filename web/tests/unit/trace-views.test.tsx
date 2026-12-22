@@ -9,6 +9,8 @@ import type { WireTraceTurn } from '../../src/domain/wire';
 import { errText } from '../../src/features/error/errText';
 import { LaneView } from '../../src/pages/trace/LaneView';
 import { DEFAULT_LEVELS, type LogFilters, LogView } from '../../src/pages/trace/LogView';
+import type { Turn } from '../../src/pages/trace/steps';
+import { TurnDetail } from '../../src/pages/trace/TurnDetail';
 import { TurnList, type TurnListProps } from '../../src/pages/trace/TurnList';
 import type { Logs, Seq } from '../../src/pages/trace/useLogs';
 
@@ -118,6 +120,19 @@ describe('对话轮次 turn list', () => {
   it('calls a turn the user stopped 已取消, as the chat does, and one cut off otherwise 已中断', () => {
     render(turnList([{ ...turnRow(1), result: 'interrupted', turn_state: 'cancelled' }, { ...turnRow(2), result: 'interrupted', turn_state: 'interrupted' }]));
     expect(screen.getAllByRole('option').map((x) => x.querySelector('[data-sign]')?.textContent)).toEqual(['已取消', '已中断']);
+  });
+
+  it('titles a touch or proactive turn by its source, not by her <event> cue, in the list and the detail', () => {
+    const cue = '<event kind="tap" region="head" count="1">\n管理员摸了摸你的头\n</event>\n回应一句';
+    const tap = { ...turnRow(1, cue.slice(0, 8)), source: 'tap', len: cue.length };
+    const proactive = { ...turnRow(2, cue.slice(0, 8)), source: 'proactive', len: cue.length };
+    render(turnList([tap, proactive]));
+    expect(screen.getAllByRole('option').map((x) => x.firstElementChild?.textContent)).toEqual(['触碰交互', '主动发起']);
+    cleanup();
+    const turn: Turn = { steps: [], total: 0, ttft: null, tokens: null, cost: null, model: null, stop: null, code: null, input: cue, events: [] };
+    render(<TurnDetail row={tap} no={1} turn={turn} st="ok" emptyText="" convTitle={null} related={[]} onRetry={() => {}} onOpenChat={null} onLogs={() => {}} onCopy={() => {}} />);
+    expect(screen.queryByText(/<event/)).toBeNull();
+    expect(screen.getByTitle('触碰交互')).toBeTruthy();
   });
 });
 

@@ -62,6 +62,12 @@ export const SRC_WORD: Readonly<Record<string, SrcWord>> = {
 };
 export const srcLabel = (s: string) => i18next.t(`trace:source.${SRC_WORD[s] ?? 'text'}`);
 
+/** Her cue (agentd brain/persona.py `cue`) opens a turn's text with `<event `: no one said it, so the turn goes by its source's word. */
+export const isCue = (text: string) => text.startsWith('<event ');
+/** A turn's opening words as its title; null for none or a cue. */
+export const headTitle = (r: Pick<WireTraceTurn, 'head' | 'len'>) =>
+  r.head && !isCue(r.head) ? `${r.head}${(r.len ?? 0) > r.head.length ? '…' : ''}` : null;
+
 /** The list's source filter groups. */
 export type SrcGroup = 'all' | 'user' | 'proactive' | 'tap' | 'background';
 export const SRC_GROUPS: readonly SrcGroup[] = ['all', 'user', 'proactive', 'tap', 'background'];

@@ -9,7 +9,7 @@ import { errText } from '../../features/error/errText';
 import { Btn, Empty, Menu, type MenuItem, SearchField, Skel } from '../../ui';
 import { GameSeg, StatusLamp } from '../../ui/game';
 import { useAttended } from '../home/watchMotion';
-import { clockOf, groupOf, hourOf, inFilter, LAMP, no4, type ResFilter, shapeOf, SRC_GROUPS, srcGroupLabel, srcLabel, type SrcGroup, turnLabel } from './data';
+import { clockOf, groupOf, headTitle, hourOf, inFilter, LAMP, no4, type ResFilter, shapeOf, SRC_GROUPS, srcGroupLabel, srcLabel, type SrcGroup, turnLabel } from './data';
 import s from './List.module.css';
 
 const PAGE = 40;
@@ -114,7 +114,7 @@ export function TurnList({ rows, noOf, sel, st, error, q, group, res, searchRef,
       const shape = shapeOf(r);
       const src = srcLabel(r.source);
       const no = noOf.get(r.turn_id) ?? 0;
-      const title = r.head ? `${r.head}${(r.len ?? 0) > r.head.length ? '…' : ''}` : null;
+      const title = headTitle(r);
       out.push(
         <button key={r.turn_id} type="button" role="option" className={s.tr} data-s={shape} data-turn={r.turn_id} aria-selected={r.turn_id === sel} onClick={() => onPick(r.turn_id)}>
           <span className={s.h}>{title ?? <span className={s.src}>{src}</span>}</span>
