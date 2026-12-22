@@ -24,7 +24,7 @@ export const canNote = (task: Task, view: TasksView) => task.source === 'role' &
 /** The editor for a new task or schedule, as ⌘N opens it. */
 export function NewButton({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <Btn variant="ghost" size="lg" go kbd={keyText('⌘N')} onClick={onClick}>
+    <Btn variant="ghost" size="lg" go kbd={keyText('⌘N')} data-new="" onClick={onClick}>
       {label}
     </Btn>
   );

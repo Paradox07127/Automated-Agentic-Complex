@@ -45,7 +45,7 @@ export interface TabsProps {
   label?: string;
   /** 响应 Q/E 换页签，默认 true */
   keys?: boolean;
-  /** Q / E 到两端时绕回另一端，默认 true；false 时停在两端 */
+  /** Q / E 到两端时绕回另一端，默认 true（steps 变体默认 false）；false 时停在两端 */
   loop?: boolean;
   /** 切换 */
   onChange?: (id: string) => void;
@@ -56,7 +56,7 @@ type TabStep = 'done' | 'todo' | 'mark' | 'skip';
 /** tabSelectOut: the tab just left folds its plate for this long. */
 const LEAVE_MS = 333;
 
-export function Tabs({ tabs, value, label, keys = true, loop = true, variant, onChange }: TabsProps) {
+export function Tabs({ tabs, value, label, keys = true, variant, loop = variant !== 'steps', onChange }: TabsProps) {
   const { t: tr } = useTranslation('ui');
   const [current, setCurrent] = useControlled(value, onChange);
   const sel = tabs.findIndex((t) => t.id === current);

@@ -532,6 +532,19 @@ describe('onboarding page', () => {
     await waitFor(() => expect(runtimePuts).toEqual([expect.objectContaining({ backend: 'claude', auth_source: 'product_login' })]));
   });
 
+  it('a kernel ready on this machine says it uses the login there, and under the kernels a line says where chat goes and who bills it', async () => {
+    install({}, { local: true });
+    mount();
+    await roster();
+    await toStep(2);
+    const kernels = await screen.findByRole('radiogroup', { name: 'AI 引擎' });
+    const cell = (name: RegExp) => within(kernels).getByRole('radio', { name });
+    await waitFor(() => expect(cell(/^Codex/).textContent).toContain('可用 │ 使用本机已登录的账号'));
+    expect(cell(/^DeepSeek Harness/).textContent).toContain('可用 │ 使用本机已登录的账号');
+    expect(cell(/^Claude Code/).textContent).not.toContain('本机已登录');
+    expect(kernels.nextElementSibling?.textContent).toContain('对话发给下面接入的模型服务，花费由你接入的账号承担：用订阅额度，或按用量付费');
+  });
+
   it('drops an API key typed for one service when another is picked, so it is never saved for that one', async () => {
     install();
     mount();

@@ -554,6 +554,7 @@
       "fillOllama": "填入 Ollama",
       "fillLmStudio": "填入 LM Studio",
       "guide": "接入指南",
+      "info": "先安装 Ollama（ollama.com）或 LM Studio，在其中下载一个模型，并让它在这台电脑上运行。日常聊天（7B–9B 量化模型）要 16 GB 统一内存或 8 GB 显存；看屏幕和调用工具（14B–32B）要 32 GB 统一内存或 16–24 GB 显存。完整步骤见接入指南。",
       "filled": "已填入 {{name}} 本地地址（{{url}}），点击底部「应用」后刷新模型列表"
     }
   },

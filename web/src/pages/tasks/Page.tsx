@@ -171,6 +171,17 @@ export function TasksPage() {
     setDraft(null);
     setLeave(null);
   };
+  // 取消 and Esc hand focus to the new key that takes 取消's place; otherwise it falls to the page.
+  const refocus = useRef(false);
+  const dismiss = () => {
+    refocus.current = true;
+    close();
+  };
+  useEffect(() => {
+    if (draft || !refocus.current) return;
+    refocus.current = false;
+    document.querySelector<HTMLElement>('[data-page="tasks"] [data-new]')?.focus();
+  }, [draft]);
   // A changed draft is dropped only after the leave dialog says so.
   const guard = (next: () => void) => (dirty ? setLeave(() => () => {
     close();
@@ -250,8 +261,8 @@ export function TasksPage() {
         e.preventDefault();
         if (l.note) setNote(false);
         else if (l.reject) setReject(false);
-        else if (l.dirty) setLeave(() => close);
-        else close();
+        else if (l.dirty) setLeave(() => dismiss);
+        else dismiss();
       } else if (e.key.toLowerCase() === 'f' && l.noteKey && !l.note && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
         e.preventDefault();
         setReject(false);
@@ -478,7 +489,7 @@ export function TasksPage() {
         draft={draft}
         problem={problem}
         busy={busy}
-        onCancel={() => (dirty ? setLeave(() => close) : close())}
+        onCancel={() => (dirty ? setLeave(() => dismiss) : dismiss())}
         onSubmit={() => void submit()}
         task={task}
         desk={desk}

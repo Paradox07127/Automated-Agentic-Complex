@@ -5,8 +5,9 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CommandBar } from '../../src/shell/CommandBar';
-import { HeaderSlotContext } from '../../src/shell/headerSlot';
+import { HeaderSlotContext, PageHeaderSlot } from '../../src/shell/headerSlot';
 import { pageRoutes, useVisibleRoutes } from '../../src/shell/registry';
+import { Tabs } from '../../src/ui';
 import { stubMatchMedia } from './mediaStub';
 
 afterEach(() => {
@@ -59,5 +60,23 @@ describe('CommandBar', () => {
     expect(window.location.hash).toBe('');
     fireEvent.keyDown(document.body, { key: 'Escape' });
     expect(window.location.hash).toMatch(/^#\/home\?/);
+  });
+
+  it('stops Q and E at either end of the first-time setup steps instead of jumping to the other end', async () => {
+    const onChange = vi.fn();
+    const steps = ['角色', '对话', '声音', '完成'].map((label, i) => ({ id: String(i + 1), label, icon: 'user' as const }));
+    const guide = (value: string) => () => <PageHeaderSlot tabs={<Tabs variant="steps" value={value} onChange={onChange} tabs={steps} />} />;
+    await mountCommandBar('onboarding', guide('1'));
+    fireEvent.keyDown(document.body, { key: 'q' });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: 'e' });
+    expect(onChange).toHaveBeenLastCalledWith('2');
+    cleanup();
+    onChange.mockClear();
+    await mountCommandBar('onboarding', guide('4'));
+    fireEvent.keyDown(document.body, { key: 'e' });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: 'q' });
+    expect(onChange).toHaveBeenLastCalledWith('3');
   });
 });

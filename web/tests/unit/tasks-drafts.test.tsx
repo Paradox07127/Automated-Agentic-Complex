@@ -108,3 +108,19 @@ describe('tasks page: a changed draft is not dropped without asking', () => {
     await waitFor(() => expect(document.querySelector(`[data-row="${CSS.escape(row.getAttribute('data-row')!)}"]`)?.getAttribute('aria-pressed')).toBe('true'));
   });
 });
+
+describe('tasks page: leaving the editor', () => {
+  const bar = () => document.querySelector<HTMLElement>('[data-tasks-bar]')!;
+  const leaveBy: [string, () => void][] = [
+    ['取消', () => fireEvent.click(within(bar()).getByRole('button', { name: /^取消/ }))],
+    ['Esc', () => fireEvent.keyDown(document, { key: 'Escape' })],
+  ];
+  for (const [what, leave] of leaveBy) {
+    it(`${what} hands focus to the new key that takes its place in the foot`, async () => {
+      await editor();
+      leave();
+      await waitFor(() => expect(form()).toBeNull());
+      expect(document.activeElement).toBe(within(bar()).getByRole('button', { name: /^派发任务/ }));
+    });
+  }
+});

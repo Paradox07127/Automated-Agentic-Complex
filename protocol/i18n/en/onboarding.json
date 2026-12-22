@@ -61,10 +61,15 @@
     "pi": "Pi (Built-in)",
     "state": {
       "ready": "Ready",
+      "readyOwn": "Ready │ Uses the account signed in on this computer",
       "signed_out": "Signed out",
       "unsupported": "Unsupported version",
       "missing": "Not installed"
     },
+    "whoPi": "Conversations go to the model service you connect below, and the account you connect pays: from its subscription quota, or by usage; a model running on this computer costs nothing.",
+    "whoLocal": "Conversations go through {{name}} to its model service, and the account {{name}} is signed in with pays: from its subscription quota, or by usage.",
+    "localInfo": "To pay nothing and keep conversations on this computer, install Ollama (ollama.com) or LM Studio, download a model in it, then connect it under Settings › AI Engine with Compatible API. Everyday chat (7B–9B quantized) needs 16 GB unified memory or 8 GB VRAM; screen reading and tool use (14B–32B) need 32 GB unified memory or 16–24 GB VRAM.",
+    "localGuide": "Local model guide",
     "checking": "Checking…",
     "unread": "Unavailable",
     "needsAccount": "Needs an account",

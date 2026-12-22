@@ -558,6 +558,7 @@
       "fillOllama": "Use Ollama",
       "fillLmStudio": "Use LM Studio",
       "guide": "Setup Guide",
+      "info": "Install Ollama (ollama.com) or LM Studio first, download a model in it and keep it running on this computer. Everyday chat (7B–9B quantized) needs 16 GB unified memory or 8 GB VRAM; screen reading and tool use (14B–32B) need 32 GB unified memory or 16–24 GB VRAM. The Setup Guide has every step.",
       "filled": "Filled in the local {{name}} address ({{url}}). Click Apply, then refresh the model list."
     }
   },

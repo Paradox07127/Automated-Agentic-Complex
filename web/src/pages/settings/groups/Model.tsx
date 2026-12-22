@@ -178,6 +178,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
             id="svc_llm_presets"
             title={t('engineSteps.localPreset.title')}
             desc={t('engineSteps.localPreset.desc')}
+            info={t('engineSteps.localPreset.info')}
             control={
               <>
                 <Btn size="sm" variant="secondary" disabled={off} onClick={() => applyLocalPreset('Ollama', 'http://127.0.0.1:11434/v1')}>

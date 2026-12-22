@@ -6026,10 +6026,15 @@ export interface Resources {
       "pi": "Pi（内置）",
       "state": {
         "ready": "可用",
+        "readyOwn": "可用 │ 使用本机已登录的账号",
         "signed_out": "未登录",
         "unsupported": "版本不支持",
         "missing": "未安装"
       },
+      "whoPi": "对话发给下面接入的模型服务，花费由你接入的账号承担：用订阅额度，或按用量付费；在这台电脑上运行的模型不收费。",
+      "whoLocal": "对话经 {{name}} 发给它的模型服务，花费由 {{name}} 登录的账号承担：用订阅额度，或按用量付费。",
+      "localInfo": "想不花钱、对话不离开这台电脑：先安装 Ollama（ollama.com）或 LM Studio，在其中下载一个模型，再到设置 › AI 引擎里用兼容 API 接上。日常聊天（7B–9B 量化模型）要 16 GB 统一内存或 8 GB 显存；看屏幕和调用工具（14B–32B）要 32 GB 统一内存或 16–24 GB 显存。",
+      "localGuide": "本地模型接入指南",
       "checking": "检测中…",
       "unread": "未能读取",
       "needsAccount": "需要账号",
@@ -8981,6 +8986,7 @@ export interface Resources {
         "fillOllama": "填入 Ollama",
         "fillLmStudio": "填入 LM Studio",
         "guide": "接入指南",
+        "info": "先安装 Ollama（ollama.com）或 LM Studio，在其中下载一个模型，并让它在这台电脑上运行。日常聊天（7B–9B 量化模型）要 16 GB 统一内存或 8 GB 显存；看屏幕和调用工具（14B–32B）要 32 GB 统一内存或 16–24 GB 显存。完整步骤见接入指南。",
         "filled": "已填入 {{name}} 本地地址（{{url}}），点击底部「应用」后刷新模型列表"
       }
     },

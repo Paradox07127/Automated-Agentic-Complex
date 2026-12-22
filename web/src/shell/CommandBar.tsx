@@ -251,7 +251,9 @@ export function CommandBar({ routes, activeId, title, tabsRef, rightRef, actionR
       const inBar = [...(bar.current?.querySelectorAll<HTMLElement>('[role="tab"], [data-tab]') ?? [])];
       const tabs = inBar.length > 0 ? inBar : [...document.querySelectorAll<HTMLElement>(PAGE_TABS)];
       const idx = tabs.findIndex((t) => t.getAttribute('aria-selected') === 'true' || t.hasAttribute('data-on'));
-      const next = tabs[(idx + (k === 'q' ? -1 : 1) + tabs.length) % tabs.length];
+      const to = idx + (k === 'q' ? -1 : 1);
+      // Steps stop at either end: Q on the first step is not a jump to the last.
+      const next = tabs[tabs[0]?.closest('[data-variant="steps"]') ? to : (to + tabs.length) % tabs.length];
       if (idx < 0 || !next) return;
       e.preventDefault();
       next.click();
