@@ -69,9 +69,9 @@ describe('a failed chat turn says why and what to do next', () => {
     const net = await send(thread, '第三句', 3);
     fail(emit, 3, 'network', { code: 'network', retryable: true, public_message: '连接服务失败，请稍后重试。' });
 
-    expect(await within(auth).findByText(/登录已过期，请前往「设置 › AI 引擎」重新登录/)).toBeTruthy();
-    expect(within(quota).getByText(/模型账号余额不足或额度已用完，请充值或更换账号后在「设置 › AI 引擎」重新检测/)).toBeTruthy();
-    expect(within(net).getByText(/无法连接网络服务，请检查网络与代理设置后重试/)).toBeTruthy();
+    expect(await within(auth).findByText(/对话用的模型账号登录已过期，在设置的「AI 引擎」页重新登录后再试/)).toBeTruthy();
+    expect(within(quota).getByText(/模型账号余额不足或可用额度已经用完，去模型服务那边充值或换个账号，再到设置的「AI 引擎」页重新检测/)).toBeTruthy();
+    expect(within(net).getByText(/连不上需要的网络服务，检查网络和系统的代理设置后重试/)).toBeTruthy();
     for (const row of [auth, quota, net]) expect(within(row).queryByText(/未返回回复/)).toBeNull();
 
     expect(within(quota).queryByRole('button', { name: '前往登录' })).toBeNull();
@@ -156,7 +156,7 @@ describe('a failed chat turn says why and what to do next', () => {
     );
     const thread = await screen.findByRole('region', { name: '消息' });
     // A proactive turn's user_text is her cue, not something he said: it has no 重试.
-    expect(await within(thread).findAllByText(/无法连接网络服务，请检查网络与代理设置后重试/)).toHaveLength(2);
+    expect(await within(thread).findAllByText(/连不上需要的网络服务，检查网络和系统的代理设置后重试/)).toHaveLength(2);
     expect(within(thread).getAllByRole('button', { name: '重试' })).toHaveLength(1);
     fireEvent.click(within(thread).getByRole('button', { name: '重试' }));
     await waitFor(() => expect(said).toEqual([expect.objectContaining({ text: '早上好' })]));
@@ -191,7 +191,7 @@ describe('a failed chat turn says why and what to do next', () => {
     const row = await send(thread, '你好', 1);
     const cause = 'compatible/test-noquota via http://127.0.0.1:48931/v1: 429: {"message":"You exceeded your current quota"}';
     fail(emit, 1, 'quota_exhausted', { code: 'quota_exhausted', retryable: false, public_message: '-', detail: cause });
-    expect(await within(row).findByText(/模型账号余额不足或额度已用完/)).toBeTruthy();
+    expect(await within(row).findByText(/模型账号余额不足或可用额度已经用完/)).toBeTruthy();
     expect(within(row).queryByText(cause)).toBeNull();
   });
 

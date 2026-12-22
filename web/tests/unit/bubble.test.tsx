@@ -607,7 +607,7 @@ describe('her reply in the bubble: side answers, endings, errors and 停止', ()
     const open = vi.spyOn(b.bridge.window, 'openMain');
     await b.presence(presenceOf({ thought: null }));
     await b.send('line', { line_id: 'e1', text_delta: '我去读一下', final: true, error: 'auth_expired' });
-    screen.getByText('登录已过期，请前往「设置 › AI 引擎」重新登录');
+    screen.getByText('对话用的模型账号登录已过期，在设置的「AI 引擎」页重新登录后再试');
     expect(said('本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '前往登录' }));
     expect(open).toHaveBeenCalledWith(navRoute({ page: 'settings', group: 'kernel', item: 'kcur' }));

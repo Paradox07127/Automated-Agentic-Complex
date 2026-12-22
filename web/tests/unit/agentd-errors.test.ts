@@ -1,7 +1,7 @@
 // A handler that fails inside agentd answers 500 internal_error: the page says which call failed, never「后台服务未运行」.
 import { describe, expect, it } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
-import { codeText, failureText } from '../../src/domain/errorText';
+import { codeText, failureLine, failureText } from '../../src/domain/errorText';
 import { failure as characterFailure } from '../../src/pages/character/api';
 import { reasonOf as chatReason } from '../../src/pages/chat/reasons';
 import { errorText as memoryText } from '../../src/pages/memory/errors';
@@ -57,5 +57,13 @@ describe('codes a new user meets first', () => {
     expect(codeText('no_character')).not.toBeNull();
     expect(codeText('no_character')).toContain('当前角色库为空');
     expect(codeText('no_character')).toContain('导入角色');
+  });
+});
+
+describe('a code in the shared failure table', () => {
+  it('reads the same on a page that calls agentd and on a page that shows a turn failure', () => {
+    for (const code of ['auth_expired', 'quota_exhausted', 'rate_limited', 'network', 'timeout', 'refusal', 'tool_failed', 'no_llm']) {
+      expect(codeText(code)).toBe(failureLine({ code }));
+    }
   });
 });

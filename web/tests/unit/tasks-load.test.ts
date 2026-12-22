@@ -87,7 +87,7 @@ describe('task page reads split', () => {
       return null;
     });
     const extras = await loadTaskExtras({ id: T6 }, false);
-    expect(extras.failure).toEqual({ reason: '请求响应超时，请稍后重试；若反复出现，请在「设置 › AI 引擎」测试模型连接' });
+    expect(extras.failure).toEqual({ reason: '这次请求等了太久仍无响应，已经超时，再试一次；反复出现时测试一下模型连接' });
     expect(extras.runs.map((r) => r.run_id)).toEqual(['run-0f11']);
   });
 
