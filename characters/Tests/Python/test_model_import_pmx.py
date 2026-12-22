@@ -161,6 +161,18 @@ class PmxImport(unittest.TestCase):
             with mock.patch.object(source, 'MAX_BYTES', 2*len(held)):found = self.opened(encoding+'.zip', data); model = pmx.read(found, found.models[0])
             self.assertEqual(found.models, [folder+'/a.pmx', folder+'/b.pmx'])
             self.assertIsNotNone(model.materials[0].color); self.assertEqual(found.used, [folder+'/a.pmx', f'{folder}/Tex/{picture}'])
+        # A glTF names its pictures in UTF-8, whatever the ZIP's names are written in.
+        for encoding, picture in (('gbk', '衣服颜色.png'), ('cp932', 'ソ表.png'), ('utf-8', '模型.png')):
+            with self.subTest(encoding):
+                data = packed([(b'a.gltf', ('{"images": [{"uri": "%s"}]}' % picture).encode()), (picture.encode(encoding), png(CLOTH))])
+                self.assertTrue(self.opened(encoding+'.zip', data).holds(picture))
+
+    def test_an_archive_is_opened_once_and_each_model_read_once(self):
+        held = Figure().bytes(); data = packed([('模型/a.pmx'.encode('gbk'), held), ('模型/b.pmx'.encode('gbk'), held)]); path = self.folder/'a.zip'; path.write_bytes(data); real = zipfile.ZipFile
+        with mock.patch.object(real, 'open', autospec=True, side_effect=real.open) as read, mock.patch.object(source.zipfile, 'ZipFile', wraps=real) as opened:
+            found = source.open(path)
+            for name in found.models:found.file(name)
+        self.assertEqual((opened.call_count, read.call_count), (1, 4))
 
     def test_what_a_source_refuses(self):
         model = Figure().bytes()
@@ -183,6 +195,20 @@ class PmxImport(unittest.TestCase):
         with mock.patch.object(source, 'MAX_BYTES', len(model)):
             both = self.opened('y.zip', archive('b.png')); both.file('a.pmx')
             with self.assertRaisesRegex(ValueError, 'too_large'):both.file('b.png')
+        (self.folder/'__MACOSX').mkdir(); (self.folder/'__MACOSX/b.png').write_bytes(b'x'); self.assertFalse(self.opened('box.pmx', model).holds('__MACOSX/b.png'))
+        # Two names that differ in case only, as a case-sensitive volume holds them; the folder is listed once for all lookups.
+        alone = self.opened('box.pmx', model)
+        with mock.patch.object(Path, 'iterdir', autospec=True, return_value=[self.folder/'Skin.png', self.folder/'skin.png', self.folder/'b.png']) as listed:
+            self.assertTrue(alone.holds('b.png')); self.assertFalse(alone.holds('c.png'))
+            with self.assertRaisesRegex(ValueError, 'duplicate_name:skin.png'):alone.file('skin.png')
+        self.assertEqual(listed.call_count, 1)
+        alone = self.opened('box.pmx', model)
+        with mock.patch.object(Path, 'iterdir', side_effect=PermissionError(13, 'denied')), self.assertRaisesRegex(ValueError, 'unreadable'):alone.file('tex/b.png')
+        (self.folder/'tex').mkdir(); scandir = source.os.scandir
+        def denied(top):
+            if Path(top).name == 'tex':raise PermissionError(13, 'denied', top)
+            return scandir(top)
+        with mock.patch.object(source.os, 'scandir', side_effect=denied), self.assertRaisesRegex(ValueError, 'unreadable:tex$'):source.folder(self.folder)
 
     def test_a_false_length_takes_no_memory(self):
         data = Figure().bytes(); start = 4+4+1+8
@@ -263,16 +289,28 @@ class PmxImport(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, f'^unsupported_model:{code}:'):self.read(figure)
 
     def test_the_command_replaces_nothing_and_leaves_no_part(self):
-        out = self.folder/'made/x.acchar'; out.parent.mkdir(); (self.folder/'card.json').write_text('{}', encoding='utf-8')
-        run = lambda: import_model.main(['m.pmx', *(f'--{k}={v}' for k, v in dict(library='l', base='b', id='box', name='x', persona=self.folder/'card.json', out=out).items())])
+        # A folder that is not there yet, and a name as long as a folder's entries may be.
+        out = self.folder/'made/new'/('x'*248+'.acchar'); (self.folder/'card.json').write_text('{}', encoding='utf-8')
+        run = lambda out=out, id='box': import_model.main(['m.pmx', *(f'--{k}={v}' for k, v in dict(library='l', base='b', id=id, name='x', persona=self.folder/'card.json', out=out).items())])
         def write(base, model, id, name, persona, path):path.write_bytes(b'new'); return {}
-        with mock.patch.multiple(import_model, Library=mock.DEFAULT, Package=mock.DEFAULT, formats=mock.DEFAULT, print=mock.DEFAULT, create=True) as held, mock.patch.object(import_model.build, 'write', side_effect=write):
+        def files():return [(p.name, p.read_bytes()) for p in out.parent.iterdir()]
+        with mock.patch.multiple(import_model, Library=mock.DEFAULT, Package=mock.DEFAULT, formats=mock.DEFAULT, print=mock.DEFAULT, taken=mock.DEFAULT, create=True) as held, mock.patch.object(import_model.build, 'write', side_effect=write):
+            held['taken'].return_value = {'b', 'taken'}
+            for args, code in ((dict(out=self.folder/'x.zip'), 'unsupported_package_file'), (dict(id='b'), 'invalid_character_id'), (dict(id='taken'), 'invalid_character_id')):
+                with self.subTest(code), self.assertRaisesRegex(ValueError, code):run(**args)
             held['Package'].side_effect = [None, ValueError('broken')]
             with self.assertRaisesRegex(ValueError, 'broken'):run()
-            self.assertEqual(list(out.parent.iterdir()), []); held['Package'].side_effect = None; run(); self.assertEqual([(p.name, p.read_bytes()) for p in out.parent.iterdir()], [('x.acchar', b'new')])
+            self.assertEqual(list(out.parent.iterdir()), [])
+            held['Package'].side_effect = None
+            with mock.patch.object(import_model.os, 'replace', side_effect=OSError('full')), self.assertRaisesRegex(OSError, 'full'):run()
+            self.assertEqual(list(out.parent.iterdir()), []); run(); self.assertEqual(files(), [(out.name, b'new')])
             out.write_bytes(b'old')
             with self.assertRaisesRegex(ValueError, 'output_already_exists'):run()
-            self.assertEqual([(p.name, p.read_bytes()) for p in out.parent.iterdir()], [('x.acchar', b'old')])
+            self.assertEqual(files(), [(out.name, b'old')]); out.unlink()
+            # Another run writes the file after this one looked.
+            held['Package'].side_effect = lambda path: out.write_bytes(b'other') if path.parent.parent == out.parent else None
+            with mock.patch.object(import_model.os.path, 'lexists', return_value=False), self.assertRaisesRegex(ValueError, 'output_already_exists'):run()
+            self.assertEqual(files(), [(out.name, b'other')])
 
 
 if __name__ == '__main__':

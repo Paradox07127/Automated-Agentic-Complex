@@ -14,7 +14,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT/'characters'), str(ROOT/'characters/packaging'), str(ROOT/'agent/agentd')]
 from agentic_complex_build.model_import import build, formats
-from character_library import ID, Library, Package, need, read_json
+from character_library import ID, SUFFIX, Library, Package, need, read_json
+from model_tool import taken
 
 
 def main(argv=None):
@@ -24,12 +25,21 @@ def main(argv=None):
     for name in ("library", "persona", "out"): p.add_argument("--" + name, type=Path, required=True)
     for name in ("base", "id", "name"): p.add_argument("--" + name, required=True)
     a = p.parse_args(argv)
-    need(ID.fullmatch(a.id), "invalid_character_id"); need(not os.path.lexists(a.out), "output_already_exists: %s" % a.out)
-    installed = Library(a.library).package(a.base); need(installed is not None, "unknown_character: " + a.base)
+    need(a.out.suffix.lower() == SUFFIX, "unsupported_package_file: %s" % a.out); need(not os.path.lexists(a.out), "output_already_exists: %s" % a.out)
+    library = Library(a.library); need(ID.fullmatch(a.id) and a.id not in taken(library), "invalid_character_id: " + a.id)
+    installed = library.package(a.base); need(installed is not None, "unknown_character: " + a.base)
+    a.out.parent.mkdir(parents=True, exist_ok=True)
     # The base's own package file: the user's imports on it stay with it.
-    with tempfile.TemporaryDirectory(prefix=a.out.name + ".", dir=a.out.parent) as folder:
-        report = build.write(Package(installed.path), formats.read(a.model, a.member), a.id, a.name, read_json(a.persona), part := Path(folder) / a.out.name)
-        Package(part); need(not os.path.lexists(a.out), "output_already_exists: %s" % a.out); os.replace(part, a.out)
+    with tempfile.TemporaryDirectory(prefix=".import-", dir=a.out.parent) as folder:
+        report = build.write(Package(installed.path), formats.read(a.model, a.member), a.id, a.name, read_json(a.persona), part := Path(folder) / ("package" + SUFFIX))
+        Package(part)
+        # The name is taken first: replace would write over a file another run made since the check.
+        try: a.out.open("xb").close()
+        except FileExistsError: need(False, "output_already_exists: %s" % a.out)
+        try: os.replace(part, a.out)
+        except BaseException:
+            a.out.unlink(missing_ok=True)
+            raise
     print(json.dumps(report, ensure_ascii=False))
 
 

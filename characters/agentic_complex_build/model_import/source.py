@@ -1,5 +1,5 @@
 """What the user gave to import, one file, a folder or a ZIP: the one way its bytes reach a reader."""
-import contextlib
+import functools
 import lzma
 import os
 from pathlib import Path
@@ -7,6 +7,7 @@ import posixpath
 import re
 import stat
 import unicodedata
+from urllib.parse import quote
 import zipfile
 import zlib
 
@@ -39,7 +40,7 @@ def folded(name):
     return plain('/'.join(parts))
 
 
-def hidden(name):return any(p.startswith('.') or p == '__MACOSX' for p in name.replace('\\', '/').split('/') if p not in ('.', '..'))
+def hidden(name):return any(p.startswith('.') or p.casefold() == '__macosx' for p in name.replace('\\', '/').split('/') if p not in ('.', '..'))
 
 
 def linked(path):
@@ -53,7 +54,7 @@ class Source:
     def __init__(self, files, beside=None):
         """files: [(name, a function that opens it)]; beside: the folder in which a lone model file's other files are looked for."""
         if len(files) > MAX_FILES:raise bad_model('too_many_files', len(files))
-        self.files, self.beside, self.sizes, self.used = {}, beside, {}, []
+        self.files, self.beside, self.sizes, self.used, self.listed = {}, beside, {}, [], {}
         for name, opened in files:
             if (key := folded(name)) in self.files:raise bad_model('duplicate_name', name)
             self.files[key] = name, opened
@@ -67,8 +68,16 @@ class Source:
         if hidden(key):return None
         at = self.beside
         for part in key.split('/'):
-            at = next((p for p in sorted(at.iterdir()) if plain(p.name) == part and not linked(p)), None) if at.is_dir() else None
-            if at is None:return None
+            if not at.is_dir():return None
+            if at not in self.listed:
+                try:entries = list(at.iterdir())
+                except OSError as e:raise bad_model('unreadable', at.relative_to(self.beside).as_posix()) from e
+                self.listed[at] = {}
+                for p in entries:self.listed[at].setdefault(plain(p.name), []).append(p)
+            match = [p for p in self.listed[at].get(part, ()) if not linked(p)]
+            if len(match) > 1:raise bad_model('duplicate_name', name)
+            if not match:return None
+            at, = match
         return (at.relative_to(self.beside).as_posix(), lambda: at.open('rb')) if at.is_file() else None
 
     def holds(self, name):
@@ -98,8 +107,9 @@ class Source:
 
 
 def folder(root):
+    def unreadable(e):raise bad_model('unreadable', Path(e.filename).relative_to(root).as_posix()) from e
     files = []
-    for top, dirs, names in os.walk(root):
+    for top, dirs, names in os.walk(root, onerror=unreadable):
         dirs[:] = [d for d in dirs if not hidden(d)]
         for name in [*dirs, *(n for n in names if not hidden(n))]:
             path = Path(top)/name
@@ -110,40 +120,48 @@ def folder(root):
 
 
 def archive(path):
-    try:
-        with zipfile.ZipFile(path) as z:items = z.infolist()
+    try:z = zipfile.ZipFile(path); items = z.infolist()
     except (zipfile.BadZipFile, ValueError, NotImplementedError, OSError) as e:raise bad_model('archive', path.name) from e
-    if len(items) > MAX_FILES:raise bad_model('too_many_files', len(items))
-    for item in items:
-        if item.flag_bits & 0x2041:raise bad_model('encrypted', item.filename)
-        if stat.S_ISLNK(item.external_attr >> 16):raise bad_model('link', item.filename)
-    @contextlib.contextmanager
-    def opened(item):
-        with zipfile.ZipFile(path) as z, z.open(item) as f:yield f
+    try:
+        if len(items) > MAX_FILES:raise bad_model('too_many_files', len(items))
+        for item in items:
+            if item.flag_bits & 0x2041:raise bad_model('encrypted', item.filename)
+            if stat.S_ISLNK(item.external_attr >> 16):raise bad_model('link', item.filename)
+    except BaseException:z.close(); raise
     def named(encoding):
         """The Source with the names that lack the UTF-8 flag read in `encoding`: zipfile reads them as cp437."""
         # orig_filename: on Windows zipfile turns the second byte of some cp932 letters into a separator.
         names = [(i.filename if i.flag_bits & 0x800 else i.orig_filename.split('\0')[0].encode('cp437').decode(encoding), i) for i in items]
-        return Source([(name, lambda item=item: opened(item)) for name, item in names if not name.endswith(('/', '\\')) and not hidden(name)])
+        # One ZipFile for every read: each opening reads the whole directory again.
+        return Source([(name, functools.partial(z.open, item)) for name, item in names if not name.endswith(('/', '\\')) and not hidden(name)])
     found, refused = [], None
     for encoding in ENCODINGS if any(not i.flag_bits & 0x800 and not i.orig_filename.isascii() for i in items) else ENCODINGS[:1]:
         try:found.append(named(encoding))
         except UnicodeError:continue
         except ValueError as e:refused = refused or e
-    if not found:raise refused or bad_model('archive_names', path.name)
-    return found[0] if len(found) == 1 else max(found, key=matched)
+    if not found:z.close(); raise refused or bad_model('archive_names', path.name)
+    held = {}; return found[0] if len(found) == 1 else max(found, key=lambda source: matched(source, held))
 
 
-def matched(source):
-    """How many of the textures its PMX files name it holds."""
-    count = 0
+def matched(source, held):
+    """How many of the files its model files name it holds; held: the bytes of each model file read so far by its ZIP entry, which every encoding shares,
+    None for one that cannot be read."""
+    count, names = 0, {own.rsplit('/', 1)[-1] for own, _ in source.files.values() if not own.lower().endswith(MODELS)}
     for name in source.models:
-        if not name.lower().endswith('.pmx'):continue
-        try:textures = pmx.textures(source.read(name, source.find(name)[1]))
-        except ValueError:continue
-        count += sum(source.holds(pmx.beside(name, t)) for t in textures)
-    # The import has taken none of them yet.
-    source.sizes.clear(); return count
+        own, opened = source.find(name)
+        if (item := opened.args[0]) not in held:
+            try:held[item] = source.read(own, opened)
+            except ValueError:held[item] = None
+            # The import has taken none of them yet.
+            source.sizes.clear()
+        if (data := held[item]) is None:continue
+        if name.lower().endswith('.pmx'):
+            try:textures = pmx.textures(data)
+            except ValueError:continue
+            count += sum(source.holds(pmx.beside(name, t)) for t in textures)
+        # glTF and FBX write their files' names in UTF-8, glTF some as a URI; an ASCII name is the same in every encoding.
+        else:count += sum(n.encode() in data or quote(n).encode() in data for n in names if not n.isascii())
+    return count
 
 
 def open(path):
