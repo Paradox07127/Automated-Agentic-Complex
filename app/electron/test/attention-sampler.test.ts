@@ -130,6 +130,33 @@ test('the sample asks for titles only once agentd answered it is not paused, at 
   assert.equal('input' in off.posts[0]!, false);
 });
 
+test('input counts start over when sense_input_counts is turned back on; while it stays on they add up', async () => {
+  const run = async (turnOff: boolean) => {
+    const sensing = { input: true, redact: true };
+    let n = 0;
+    let appId = 'com.apple.Safari';
+    const t = setup({ sensing, helper: { 'attention.sample': () => {
+      n += 1;
+      const front = sampleResult().front as { window: object };
+      // The helper's counters are system totals: they keep counting while the switch is off.
+      return ok(sampleResult({ ts: 1763539200 + n, front: { ...front, app_id: appId, window: { ...front.window, app_id: appId } },
+        input_counters: { keys: 100 * n, left_clicks: 10 * n, right_clicks: n, scrolls: 5 * n, moves: 50 * n }, input_idles: { key: 1, pointer: 1, scroll: 1, click: 1 } }));
+    } } });
+    t.sampler.agentd(true);
+    await t.second();
+    sensing.input = !turnOff;
+    appId = 'com.apple.TextEdit';
+    t.sampler.refresh();
+    for (let i = 0; i < 3; i++) await t.second();
+    sensing.input = true;
+    await t.second();
+    const last = t.samples.at(-1)!.input!;
+    return { keys10s: last.keys10s, clicks10s: last.clicks10s, scrolls30s: last.scrolls30s, moves10s: last.moves10s, switches60s: last.switches60s };
+  };
+  assert.deepEqual(await run(true), { keys10s: 0, clicks10s: 0, scrolls30s: 0, moves10s: 0, switches60s: 0 });
+  assert.deepEqual(await run(false), { keys10s: 500, clicks10s: 55, scrolls30s: 25, moves10s: 250, switches60s: 1 });
+});
+
 test('lock: a beat with edge lock at once, paused polls that post nothing, then unlock seen by the poll resumes', async () => {
   let locked = false;
   const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ locked })) } });

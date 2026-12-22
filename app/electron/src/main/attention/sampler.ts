@@ -526,7 +526,9 @@ export class AttentionSampler {
     const mainHeight = decodeRect(main?.frame)?.height ?? null;
     const ownPids = this.ports.ownPids();
     const frontOut = raw.audioClients && frontAudioOut(raw.audioClients, front?.pid ?? null);
-    // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it.
+    // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it;
+    // the helper's counters keep counting, so turning it back on starts from a fresh baseline.
+    if (!sensing.input) this.inputActivity = new InputActivity();
     const input = sensing.input && raw.inputCounters !== null && raw.inputIdles !== null
       ? this.inputActivity.record(raw.ts, raw.inputCounters, bundleId, raw.inputIdles) : null;
     if (input !== null) input.nearClicks10s = this.ports.nearClicks?.() ?? null;
