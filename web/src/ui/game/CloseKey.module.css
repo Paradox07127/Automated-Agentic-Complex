@@ -42,6 +42,17 @@
   position: relative;
 }
 
+/* The pointer finds a small ✕ key anywhere in the 24 px square around it. */
+.close:not([data-danger]) {
+  position: relative;
+}
+
+.close:not([data-danger])::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
+}
+
 /* Pressed: down onto its shadow. */
 .close:active {
   translate: 1px 1px;

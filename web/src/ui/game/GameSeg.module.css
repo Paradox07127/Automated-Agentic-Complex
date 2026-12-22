@@ -191,6 +191,17 @@
   font-size: var(--ef-fs-caption);
 }
 
+/* The pointer finds an option 1 px above and below the 22 px track : both pseudo-elements are taken, so a clear child. */
+.hit {
+  display: none;
+}
+
+.seg[data-size='xs'] .hit {
+  display: block;
+  position: absolute;
+  inset: -1px 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .opt {
     transition: none;

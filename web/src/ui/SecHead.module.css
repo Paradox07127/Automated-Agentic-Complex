@@ -142,15 +142,19 @@
 }
 
 /* Folding head (Fold variant="head"): the chevron, bar, title, count and summary are one button inside the heading. */
+/* The clear 3 px borders above and below, taken back by the margin, make the one-line head a 24 px band for the pointer.
+   The toggle is not positioned: the bar inside it is placed against the heading. */
 .toggle {
   display: inline-flex;
   align-items: center;
   gap: var(--ef-sp-8);
   min-width: 0;
   max-width: 100%;
+  margin-block: -3px;
   padding: 0 var(--ef-sp-4) 0 0;
-  border: 0;
-  background: none;
+  border: solid transparent;
+  border-width: 3px 0;
+  background: none padding-box;
   color: inherit;
   font: inherit;
   text-align: left;
@@ -158,7 +162,7 @@
 }
 
 .toggle:hover {
-  background: var(--ef-chip);
+  background-color: var(--ef-chip);
 }
 
 .toggle:focus-visible {

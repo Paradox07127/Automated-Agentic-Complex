@@ -6,6 +6,7 @@
 }
 
 .btn {
+  position: relative;
   display: inline-grid;
   width: 15px;
   height: 15px;
@@ -16,6 +17,13 @@
   color: var(--ef-kit-info-mark);
   opacity: 0.8;
   cursor: help;
+}
+
+/* The pointer finds the 15 px ring anywhere in the 24 px square around it. */
+.btn::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
 }
 
 .ring {

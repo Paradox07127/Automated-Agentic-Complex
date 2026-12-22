@@ -33,7 +33,15 @@
 }
 
 .value {
+  position: relative;
   cursor: text;
+}
+
+/* The pointer finds the 22 px reading anywhere in the 24 px band around it. */
+.value::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
 }
 
 .value:hover:not(:disabled) {

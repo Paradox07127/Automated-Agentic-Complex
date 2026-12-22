@@ -17,3 +17,17 @@ test('an unapplied kernel change can be undone from the bottom bar', async ({ pa
   await expect(bar).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('a folding group head keeps its bar ahead of the arrow, on the title line', async ({ page }) => {
+  await page.goto('main.html#/settings?plugins=all&group=kernel&still=1');
+  const head = page.locator('[data-stub="SecHead"][data-fold]').first();
+  await expect(head).toBeVisible();
+  const at = await head.evaluate((el) => {
+    const toggle = el.querySelector('button')!;
+    const bar = toggle.querySelector('i')!.getBoundingClientRect();
+    const title = toggle.getBoundingClientRect();
+    return { left: bar.left - title.left, off: bar.top + bar.height / 2 - (title.top + title.height / 2) };
+  });
+  expect(at.left).toBeLessThan(0);
+  expect(Math.abs(at.off)).toBeLessThanOrEqual(2);
+});

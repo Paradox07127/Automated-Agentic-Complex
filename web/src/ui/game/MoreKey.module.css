@@ -5,6 +5,7 @@
 }
 
 .more > button {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
@@ -30,6 +31,13 @@
   height: auto;
   font-size: inherit;
   line-height: var(--ef-lh-caption);
+}
+
+/* The pointer finds the key anywhere in the 24 px square around it. */
+.more > button::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
 }
 
 .more > button:hover {

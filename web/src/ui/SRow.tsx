@@ -85,7 +85,7 @@ export function SRowFootScope({ children }: SRowFootScopeProps) {
   );
 }
 
-/** 窄栏里的设置行（功能详情栏 .fc-row）：29 高、白 7% 平底板、12.5 字、左 10 右 8 内边距、行距 3；没指定尺寸的控件取最小档。 */
+/** 窄栏里的设置行（功能详情栏 .fc-row）：34 高、白 7% 平底板、12.5 字、左 10 右 8 内边距、行距 3；没指定尺寸的控件取最小档。 */
 export interface SRowCompactScopeProps {
   /** 设置行 */
   children: ReactNode;

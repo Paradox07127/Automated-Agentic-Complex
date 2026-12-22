@@ -88,7 +88,10 @@
   border-color: var(--sf-rim);
 }
 
+/* The clear box reaches over the 1 px rim above and below, so the whole 24 px bar takes a click. */
 .field[data-look='bar'] .input {
+  height: calc(100% + 2px);
+  margin-block: -1px;
   font: var(--ef-fw-regular) var(--ef-fs-12h) / 1.4 var(--ef-font-sans);
 }
 

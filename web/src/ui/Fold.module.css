@@ -49,7 +49,7 @@
 
 /* In a narrow column the fold row is drawn as the settings rows there (SRow data-compact). */
 .fold[data-compact] .line {
-  min-height: 29px;
+  min-height: var(--ef-row-min-compact);
   margin-bottom: var(--ef-sp-3);
   padding: 0 var(--ef-sp-8) 0 var(--ef-sp-10);
   background: var(--ef-k-w07);
@@ -57,7 +57,12 @@
 }
 
 .fold[data-compact] .head {
-  height: 29px;
+  height: var(--ef-row-min-compact);
+}
+
+/* A control in the right slot keeps the narrow row's room above and below it; a taller one grows the row. */
+.fold[data-compact] .right {
+  padding-block: var(--ef-row-pad-y-compact);
 }
 
 /* In a light page, as SRow's light plate and rim. */

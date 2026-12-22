@@ -74,7 +74,15 @@
 }
 
 .chips > button {
+  position: relative;
   cursor: pointer;
+}
+
+/* The pointer finds a 22 px chip anywhere in the 24 px band around it. */
+.chips > button::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
 }
 
 .chips > button:hover {

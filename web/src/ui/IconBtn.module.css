@@ -194,12 +194,15 @@
   transition: none;
 }
 
-/* Square (the brief's date keys, .y-date button): 22 px, a #2f2f2f face, a white 12 px glyph; disabled at 35 %. */
+/* Square (the brief's date keys, .y-date button): 22 px, a #2f2f2f face, a white 12 px glyph; disabled at 35 %. The pointer
+   finds it 1 px past each edge: a clear border around the 22 px face, taken back by the margin. */
 .btn[data-shape='square'],
 .btn[data-shape='square']:is(:disabled, [aria-disabled='true']) {
   --plate: var(--ef-k-rail);
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
+  margin: -1px;
+  border: 1px solid transparent;
   color: var(--ef-hud-ink);
 }
 

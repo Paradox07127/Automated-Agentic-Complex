@@ -88,6 +88,7 @@
 
 /* ↩ as the game's key cap (.g-key) on a dark face: it sends. */
 .send {
+  position: relative;
   display: inline-grid;
   flex: none;
   place-items: center;
@@ -100,6 +101,13 @@
   color: var(--ef-k-ink-gs);
   font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);
   cursor: pointer;
+}
+
+/* The pointer finds the 18 px cap anywhere in the 24 px square around it. */
+.send::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
 }
 
 .send[aria-disabled] {

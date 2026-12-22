@@ -1,6 +1,7 @@
 /* Key hint (.a-hint): the key cap, then what it does in 12 px at 60 % white (55 % black on a light page); no plate. */
 .hint {
   all: unset;
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -9,6 +10,13 @@
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 18px var(--ef-font-sans);
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* The pointer finds the 18 px line anywhere in the 24 px band around it. */
+.hint::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
 }
 
 :global([data-theme='light']) .hint {

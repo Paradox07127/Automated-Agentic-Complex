@@ -103,6 +103,7 @@ export function GameSeg({ options, value, defaultValue, size: asked, width: aske
             data-g={options.length === 2 ? (i === 0 ? 'leftText' : 'rightText') : undefined}
             onClick={() => pick(options.length === 2 && i === sel ? 1 - i : i)}
           >
+            <span className={styles.hit} aria-hidden="true" />
             {o.icon && <Icon name={o.icon} size={12} />}
             {o.label}
           </button>

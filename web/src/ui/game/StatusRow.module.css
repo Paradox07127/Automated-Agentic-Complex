@@ -24,12 +24,21 @@
 }
 
 button.item {
+  position: relative;
   border-top: 0;
   border-right: 0;
   border-bottom: 0;
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+
+/* The pointer finds the 18 px tab anywhere in the 24 px band around it. Placed on a stage the page may pack wrapped lines
+   closer than that, so the tab stays its own size there. */
+.status:not([data-placed]) button.item::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px));
 }
 
 button.item:hover {

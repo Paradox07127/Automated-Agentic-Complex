@@ -13,15 +13,15 @@ import { settle } from './shots.ts';
 //    columns), holding a control and a label outside it, and holding no shared row.
 // A control is CONTROLS below, outermost only; the label is the row's first visible text outside its controls.
 
-/** Initial values of the size rules; they will change. */
+/** The size rules; the row gaps are the --ef-row-pad-y tokens. */
 const RULES = {
-  /** px a control in a row keeps above and below it. */
-  rowControlGap: 8,
+  /** px a control in a row keeps above and below it; compact is the narrow column's rows (COMPACT_ROWS). */
+  rowControlGap: { row: 8, compact: 6 },
   /** px by which a key's text may sit off its vertical middle. */
   buttonTextCentered: 1,
   /** px between a key's text and its left and right edges (keys without text are exempt). */
   buttonTextPad: 8,
-  /** Smallest clickable width and height, px. */
+  /** Smallest clickable width and height, px: what the pointer hits, a pseudo-element grown past the drawn box included. */
   hitArea: 24,
   /** px a control in a row may reach past the row's box. */
   noClip: 0.5,
@@ -29,6 +29,8 @@ const RULES = {
 type Rule = keyof typeof RULES;
 
 const SHARED_ROWS = ['SRow', 'Row', 'OptionRow', 'ClipRow', 'DarkRow', 'DeviceRow', 'DocRow', 'ExpandRow', 'MailRow', 'PalRow', 'ParamRow', 'PhraseRow'];
+/** Row kinds held to the compact gap: SRow in an SRowCompactScope, and KV's bar looks. */
+const COMPACT_ROWS = ['SRow:compact', 'KV:row', 'KV:pop'];
 const ROW_WORDS = ['row', 'rows', 'line', 'item', 'trow', 'srow', 'crow'];
 const CONTROLS =
   'button, select, input:not([type="hidden"]), textarea, a[href], [role="button"], [role="switch"], [role="slider"], [role="combobox"], [role="checkbox"], [role="radio"], [role="spinbutton"], [role="tab"], [role="option"], [role="menuitem"]';
@@ -127,7 +129,11 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
     const s = stubOf(e)!;
     found.set(e, s === 'SRow' && (e as HTMLElement).dataset.compact != null ? 'SRow:compact' : s === 'Row' && (e as HTMLElement).dataset.height ? `Row:${(e as HTMLElement).dataset.height}` : s);
   }
-  for (const e of document.querySelectorAll('[data-stub="KV"] > *, [data-stub="SideKV"] > *')) found.set(e, stubOf(e.parentElement!)!);
+  for (const e of document.querySelectorAll('[data-stub="KV"] > *, [data-stub="SideKV"] > *')) {
+    const list = e.parentElement as HTMLElement;
+    const look = list.dataset.look;
+    found.set(e, stubOf(list) === 'KV' && look && look !== 'list' ? `KV:${look}` : stubOf(list)!);
+  }
   for (const e of document.querySelectorAll('body *')) {
     if (found.has(e)) continue;
     const local = locals(e).find((l) => words(l).some((w) => arg.words.includes(w)));
@@ -189,21 +195,49 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
     buttons.push({ name: say(b), stub: st ? stubOf(st) : null, h: r1(bb.height), w: r1(bb.width), text, centered: text && Math.abs(text.top - text.bottom) <= 1 });
   }
 
+  // What the pointer hits: points every STEP px along the lines through the target's middle that land on it or inside it,
+  // so a pseudo-element grown past the drawn box counts and a neighbour drawn over it does not. A target found short where
+  // it stands, out of sight or under the page's edge bars, is scrolled to the middle and measured again (this runs after
+  // rows and keys are measured); one whose middle is then under something else keeps the first reading, or its drawn box.
+  const STEP = 0.25;
+  const hitBox = (e: Element, drawn: DOMRect) => {
+    const on = (x: number, y: number) => {
+      const t = document.elementFromPoint(x, y);
+      return !!t && (t === e || e.contains(t));
+    };
+    const probe = (b: DOMRect) => {
+      const cx = b.left + b.width / 2;
+      const cy = b.top + b.height / 2;
+      if (!on(cx, cy)) return null;
+      const run = (dx: number, dy: number) => {
+        let n = 0;
+        while (n * STEP < arg.hitMin && on(cx + dx * (n + 1) * STEP, cy + dy * (n + 1) * STEP)) n += 1;
+        return n;
+      };
+      return { w: (1 + run(-1, 0) + run(1, 0)) * STEP, h: (1 + run(0, -1) + run(0, 1)) * STEP };
+    };
+    const here = probe(drawn);
+    if (here && here.w >= arg.hitMin && here.h >= arg.hitMin) return here;
+    e.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+    return probe(e.getBoundingClientRect()) ?? here ?? { w: drawn.width, h: drawn.height };
+  };
   const hits: Hit[] = [];
   let clickable = 0;
   for (const e of document.querySelectorAll(`${arg.controls}, [tabindex]:not([tabindex="-1"])`)) {
     if (!shown(e)) continue;
     clickable += 1;
     const b = e.getBoundingClientRect();
-    if (b.width < arg.hitMin || b.height < arg.hitMin) hits.push({ name: say(e), w: r1(b.width), h: r1(b.height) });
+    if (b.width >= arg.hitMin && b.height >= arg.hitMin) continue;
+    const h = hitBox(e, b);
+    if (h.w < arg.hitMin || h.h < arg.hitMin) hits.push({ name: say(e), w: r1(h.w), h: r1(h.h) });
   }
   return { rows, buttons, hits, clickable };
 }
 
 function violations(m: Measured): Violation[] {
   const out: Violation[] = [];
-  const g = RULES.rowControlGap;
   for (const row of m.rows) {
+    const g = COMPACT_ROWS.includes(row.kind) ? RULES.rowControlGap.compact : RULES.rowControlGap.row;
     for (const c of row.controls) {
       const where = `${row.name} > ${c.name}`;
       if (c.top < g || c.bottom < g) out.push({ rule: 'rowControlGap', where, measured: `top ${c.top} / bottom ${c.bottom} in ${row.h}`, need: `≥ ${g} each` });
