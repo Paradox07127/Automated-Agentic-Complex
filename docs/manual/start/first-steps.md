@@ -46,7 +46,7 @@ related: import-pack, ai-chat, voice, hotkeys, menu-icon
 | 找任何功能或设置 | 在主窗口按 {key:hk_cmdk} |
 | 藏起来，再叫回来 | 按 {key:hk_hide} |
 
-关掉主窗口不等于退出，她还在桌面上。应用不在程序坞里，它的图标在菜单栏（Windows 是任务栏右下角），见[菜单栏图标](../basics/menu-icon.md)。
+关掉主窗口不等于退出，她还在桌面上。应用不在程序坞里，它的图标在菜单栏（Windows 是任务栏右下角的系统托盘），见[菜单栏和托盘图标](../basics/menu-icon.md)。
 
 ## 默认开着什么
 

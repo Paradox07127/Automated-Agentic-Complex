@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { post } from '../../bridge/agentd';
 import { REPLAY_GUIDE, startTour } from '../../guide/GuideLayer';
 import { pageTour } from '../../guide/tours';
+import { language } from '../../i18n';
 import { ONBOARDING_ROW } from '../../shell/CmdPalette.data';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -110,6 +111,7 @@ export function EntryPaper({ entry, page, actions }: { entry: CodexEntry; page: 
         </>
       }
     >
+      {language() === 'ja' && entry.en && <p className={styles.more}>{t('help.manualLanguages')}</p>}
       <MarkdownView text={entry.body} place={actions} />
       {LIVE[entry.id]?.(actions)}
       {entry.more && !LIVE[entry.id] && (

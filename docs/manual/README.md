@@ -43,7 +43,7 @@
 - [搜索和恢复默认](basics/settings-search.md)
 - [开机启动](basics/launch-at-login.md)
 - [花费和每日上限](basics/usage-cap.md)
-- [菜单栏图标](basics/menu-icon.md)
+- [菜单栏和托盘图标](basics/menu-icon.md)
 - [通知送达和免打扰](basics/notifications.md)
 - [公告、手册、信箱和更新](basics/news.md)
 - [开发者模式](basics/developer-mode.md)

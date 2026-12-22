@@ -1,12 +1,12 @@
 ---
 id: menu-icon
 group: basics
-title: Menu Bar Icon
+title: Menu Bar & Tray Icon
 order: 4
 related: hide, avatar-missing, install
 ---
 
-Most of the time the app has no window and is not in the Dock. Its icon is in the menu bar at the top right of the Mac screen, or at the bottom right of the Windows taskbar. If you can't find it on Windows, click the small arrow in the taskbar to show hidden icons.
+Most of the time the app has no window and is not in the Dock. Its icon is in the menu bar at the top right of the Mac screen, or in the system tray at the bottom right of the Windows taskbar. If you can't find it on Windows, click the small arrow in the taskbar to show hidden icons.
 
 Left-click and right-click open different things.
 

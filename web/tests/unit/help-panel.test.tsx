@@ -158,6 +158,18 @@ describe('公告 window', () => {
     expect(voice.body).not.toContain('api_v2.py');
   });
 
+  it('a manual entry in Japanese says the manual is only in Chinese and English, and shows the English text', async () => {
+    await act(() => i18n.changeLanguage('ja'));
+    try {
+      show({ entryId: 'voice' });
+      const paper = within(screen.getByRole('dialog'));
+      expect(paper.getByText('このマニュアルは今のところ中国語と英語だけです。ここでは英語版を表示しています')).toBeTruthy();
+      expect(paper.getByRole('heading', { level: 2, name: codexEntry('voice')!.en!.title })).toBeTruthy();
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
+  });
+
   it('刚刚的报错 leaves out what is older than a day', () => {
     const at = Date.now();
     const row = (code: string, hours: number) => ({ code, at: at - hours * 3_600_000 }) as ErrorRecordRow;

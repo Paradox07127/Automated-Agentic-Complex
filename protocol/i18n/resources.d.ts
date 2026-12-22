@@ -4276,6 +4276,7 @@ export interface Resources {
       "sendFailedWhy": "没有发出去：{{reason}}。请在对话页再说一次",
       "quickActions": "快捷操作",
       "moreOnWeb": "在文档网站看全文",
+      "manualLanguages": "使用手册暂时只有中文和英文，这里显示的是英文版",
       "webFailed": "没能打开浏览器",
       "recent": "刚刚的报错",
       "noErrors": "最近没有报错",

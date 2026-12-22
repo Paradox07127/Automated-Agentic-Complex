@@ -46,7 +46,7 @@ When her answer appears in the bubble next to her, everything is connected. Next
 | Find any feature or setting | Press {key:hk_cmdk} in the main window |
 | Hide her and call her back | Press {key:hk_hide} |
 
-Closing the main window does not quit the app; she stays on your desktop. The app has no Dock icon; its icon is in the menu bar (on Windows, at the bottom right of the taskbar). See [The menu bar icon](../basics/menu-icon.md).
+Closing the main window does not quit the app; she stays on your desktop. The app has no Dock icon; its icon is in the menu bar (on Windows, in the system tray at the bottom right of the taskbar). See [Menu bar & tray icon](../basics/menu-icon.md).
 
 ## What is on by default
 

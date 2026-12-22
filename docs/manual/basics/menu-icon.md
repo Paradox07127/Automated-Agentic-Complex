@@ -1,12 +1,12 @@
 ---
 id: menu-icon
 group: basics
-title: 菜单栏图标
+title: 菜单栏和托盘图标
 order: 4
 related: hide, avatar-missing, install
 ---
 
-应用平时没有窗口，也不在程序坞里。它的图标在 Mac 屏幕右上角的菜单栏，或 Windows 任务栏的右下角。Windows 上找不到时，点任务栏里的小箭头展开看看。
+应用平时没有窗口，也不在程序坞里。它的图标在 Mac 屏幕右上角的菜单栏，或 Windows 任务栏右下角的系统托盘。Windows 上找不到时，点任务栏里的小箭头展开看看。
 
 左键和右键打开的东西不一样。
 

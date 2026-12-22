@@ -69,6 +69,12 @@ it('a manual page reads its .en.md in English and Japanese, and its Chinese text
   expect(first.title).toBe(first.en!.title);
 });
 
+it('the Windows word for the app’s icon, 托盘 or tray, finds the article on it', async () => {
+  expect(searchCodex('托盘').entries[0]?.id).toBe('menu-icon');
+  await i18n.changeLanguage('en');
+  expect(searchCodex('tray').entries[0]?.id).toBe('menu-icon');
+});
+
 it('a website link with a heading opens the page in its file’s language, any other in the app’s', async () => {
   const site = ids.urls.docs_site;
   expect(webUrlOf('../../troubleshooting.en.md#voice')).toBe(`${site}/en/troubleshooting/#voice`);
