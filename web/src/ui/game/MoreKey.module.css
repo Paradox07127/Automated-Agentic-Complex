@@ -20,8 +20,10 @@
   cursor: pointer;
 }
 
+/* lg: the key, and the light on hover, 10 px wider than the dots each side. */
 .more[data-size='lg'] > button {
-  width: 26px;
+  width: auto;
+  padding: 0 var(--ef-sp-10);
   letter-spacing: 0;
 }
 

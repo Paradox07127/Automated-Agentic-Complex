@@ -55,7 +55,7 @@ export interface GraphLayout {
 export const SIZE = {
   trigger: { w: 124, h: 50 },
   base: { w: 108, h: 80 },
-  seg: { w: 108, h: 66 },
+  seg: { w: 108, h: 72 },
   gap: { w: 108, h: 66 },
   back: { w: 96, h: 22 },
 } as const;
@@ -68,9 +68,9 @@ const BASE_ROOM = 36;
 const TRIGGER_ROOM = 14;
 /** Extra room before the end of a hard wire, whose slot names the jump. */
 const HARD_ROOM = 96;
-/** Pose ports sit level on every clip; the trigger port near the top. */
+/** Pose ports sit level on every clip; the trigger port at the middle of a clip's head (GraphNodes). */
 const POSE_Y = 44;
-const SIGNAL_Y = 11;
+const SIGNAL_Y = 15;
 
 const SIT = new Set(['sit']);
 const FLOOR = new Set(['floor', 'lie']);

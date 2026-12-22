@@ -247,7 +247,7 @@
   font: var(--ef-fw-regular) var(--ef-fs-eyebrow) / 1.3 var(--ef-font-sans);
 }
 
-/* A clip node: a 22 px head with the source strip, then the role and the length. */
+/* A clip node: a 28 px head with the source strip, then the role and the length; every word 8 px in from the node's edges. */
 .card {
   position: absolute;
   inset: var(--ef-sp-1);
@@ -268,11 +268,11 @@
   flex: none;
   align-items: center;
   gap: var(--ef-sp-5);
-  height: 22px;
-  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-8);
+  height: 28px;
+  padding: 0 var(--ef-sp-7) 0 var(--ef-sp-8);
   background: color-mix(in srgb, var(--ink) 8%, var(--ef-hud-row));
   font: var(--ef-fw-medium) var(--ef-fs-12h) / 1 var(--ef-font-sans);
-  line-height: 22px;
+  line-height: 28px;
   white-space: nowrap;
 }
 
@@ -315,7 +315,7 @@
 }
 
 .body {
-  padding: var(--ef-sp-5) 0 0 var(--ef-sp-8);
+  padding: var(--ef-sp-5) var(--ef-sp-7) 0 var(--ef-sp-8);
   overflow: hidden;
   color: color-mix(in srgb, var(--ink) 62%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-11h) / 1 var(--ef-font-sans);

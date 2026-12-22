@@ -1,15 +1,16 @@
-/* Catchphrase capsule (.cr-pp): 34 px, a 17 px radius, #f2f1ef with dark ink at 14 px, its shadow straight down; the trigger
-   after a hairline at 12 px grey, ⋯ in #555. The add row is clear with a 1.5 px 40 % white rim, its words centred. */
+/* Catchphrase capsule (.cr-pp): 38 px (8 above and below the ··· key), round ends, #f2f1ef with dark ink at 14 px, its shadow
+   straight down; the trigger after a hairline at 12 px grey, ⋯ in #555. The add row is clear with a 1.5 px 40 % white rim, its
+   words centred. */
 .pp {
   display: flex;
   align-items: center;
   gap: var(--ef-sp-10);
   width: 100%;
-  height: var(--ef-sp-34);
-  /* 10 at the end: the ··· key's room beside the dots stays inside the capsule. */
+  height: 38px;
+  /* 10 at the end keeps the lit ··· key's corners inside the round end. */
   padding: 0 var(--ef-sp-10) 0 var(--ef-sp-16);
   border: 0;
-  border-radius: var(--ef-r-17);
+  border-radius: 19px;
   background: var(--ef-btn-light);
   color: var(--ef-k-pp-text);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);

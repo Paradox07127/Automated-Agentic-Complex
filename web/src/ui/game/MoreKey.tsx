@@ -7,7 +7,7 @@ import styles from './MoreKey.module.css';
 export interface MoreKeyProps {
   /** 读屏名称和悬停提示，默认「更多」 */
   label?: string;
-  /** md：键值行；lg：点不加字距（角色页面板）；bar：字号和行高随所在的深色条（面板头 bar）。三款在行里都和三点一样宽 */
+  /** md：键值行；lg：点不加字距，键在点两边各宽 10（角色页面板）；bar：字号和行高随所在的深色条（面板头 bar）。md 和 bar 在行里和三点一样宽 */
   size?: 'md' | 'lg' | 'bar';
   /** 按下后开着菜单：aria-expanded，并带 aria-haspopup=menu；不给时不是菜单键 */
   expanded?: boolean;
