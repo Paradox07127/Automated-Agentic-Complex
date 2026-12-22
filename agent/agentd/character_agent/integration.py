@@ -677,6 +677,8 @@ class CharacterAgentController:
                 routes[purpose] = {**entry, "follows_main": False, "ready": failure is None, "error": failure}
         value = {**config, "routes": routes, "ready": error is None, "error": error, "auto_selected": auto_selected, "available_backends": available,
                 "installed_runtimes": self.installed_runtimes() if discover else [],
+                # True until the first discovery scan ends; the feed's runtime notice follows when it does.
+                "installed_runtimes_pending": pending,
                 "selected_runtime": selected, "busy": self.busy(),
                 "capability_flags": {"product_checkpoint": True, "cost_limit_supported": h is not None and h.cost_limit_supported,
                     # A session override runs no Pi runtime.

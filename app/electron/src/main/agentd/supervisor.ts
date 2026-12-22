@@ -357,15 +357,15 @@ export class AgentdSupervisor {
       if (quit?.logged !== true) {
         this.log(`${outcome} runtime=${((performance.now() - began) / 1000).toFixed(3)}s${cause === null ? '' : ` cause=${cause.split('\n').at(-1)}`}`);
       }
-      if (quit === undefined) {
+      // agentd ends with its own `error: <code>: <detail>` only when a restart cannot help; its state carries that code.
+      const refused = cause !== null ? errorLineFailure(cause) : null;
+      if (quit === undefined && refused === null) {
         recordError(this.config.supportDir, { component: 'agentd', code: 'agentd_exit', message: how, ...(cause !== null && { detail: cause }) });
       }
       if (gen !== this.generation) return;
       // Ends the health probe, which would otherwise count this crash again at its deadline.
       this.generation += 1;
       this.child = null;
-      // agentd ends with its own `error: <code>: <detail>` only when a restart cannot help.
-      const refused = cause !== null ? errorLineFailure(cause) : null;
       if (refused !== null) {
         this.setState({ kind: 'failed', reason: failureReason(refused.code), ...refused });
         return;

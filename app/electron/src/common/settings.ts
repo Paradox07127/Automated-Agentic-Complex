@@ -273,6 +273,8 @@ function hotkeyName(combo: string, rightOption: boolean, platform: ShellPlatform
   const single = rest.length === 1 && /^[a-z0-9]$/.test(key);
   if (key !== 'space' && !single && !fn) return null;
   if (!fn && !['control', 'option', 'command'].some((m) => held.has(m))) return null;
+  // The Windows helper refuses the Win key: the system keeps it.
+  if (platform === 'windows' && held.has('command')) return null;
   return canonicalHotkey([...MODIFIER_CAPS.map(([, n]) => n).filter((n) => held.has(n)), key].join('+'), platform);
 }
 

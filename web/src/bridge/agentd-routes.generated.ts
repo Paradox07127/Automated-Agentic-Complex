@@ -700,6 +700,7 @@ export interface PlayBlackjackResponse {
         relics_used: number;
         relic_suits: Record<string, string>;
         relic_slots: number;
+        slotless_relics: string[];
         ready: boolean;
       };
       character: {
@@ -727,6 +728,7 @@ export interface PlayBlackjackResponse {
         relics_used: number;
         relic_suits: Record<string, string>;
         relic_slots: number;
+        slotless_relics: string[];
         ready: boolean;
       };
     };
@@ -2871,6 +2873,7 @@ export interface CharacterRuntimeResponse {
     login_command: string | null;
     auth_error?: string;
   }>;
+  installed_runtimes_pending: boolean;
   selected_runtime: {
     backend: string;
     runtime_source: string;

@@ -121,22 +121,22 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `switching` | renderer | 另一次角色切换还没有完成 | 等当前切换结束后再试 | — |
 | `load_failed` | renderer | 角色渲染程序没能载入这个角色 | 查看日志里的详情；反复出现时重新导入这个角色包 | 打开日志目录、导入角色包 |
 | `pack_rejected` | renderer | 角色包没有通过角色渲染程序的检查 | 重新导入这个角色包 | 导入角色包 |
-| `pack_frame_missing` | renderer | 角色包缺少渲染数据文件（frame.bin） | 重新导入这个角色包 | 导入角色包 |
+| `pack_frame_missing` | renderer | 角色包缺少渲染数据文件 | 重新导入这个角色包 | 导入角色包 |
 | `pack_clip_missing` | renderer | 角色包缺少它要用的动作文件 | 重新导入这个角色包 | 导入角色包 |
-| `expression_mapping_unadaptable` | renderer | 角色包的表情映射与当前 app 的表情驱动不匹配 | 更新 app，或重新导入这个角色包 | 导入角色包 |
-| `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色渲染 | 更新显卡驱动后重新打开 app | — |
+| `expression_mapping_unadaptable` | renderer | 角色包的表情设置与当前版本的 app 不兼容 | 更新 app，或重新导入这个角色包 | 导入角色包 |
+| `gpu_unavailable` | renderer | 这台电脑的显卡现在无法运行角色渲染 | 更新系统和显卡驱动后重新打开 app；仍不行时复制诊断信息 | 复制诊断信息 |
 | `host_exit` | renderer | 角色渲染程序意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |
 | `startup_timeout` | renderer | 角色渲染程序没有在限定时间内完成启动 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
 | `unknown_character` | library | 角色库里没有这个角色 | 重新导入这个角色包 | 导入角色包 |
 | `catalog_character_identity_mismatch` | library | 角色库条目指向的是另一个角色的包 | 重新导入这个角色包 | 导入角色包 |
 | `missing_or_escaping_file` | library | 角色包缺少文件，或有文件指向包外 | 重新导入这个角色包 | 导入角色包 |
 | `invalid_persona_or_lore` | library | 角色包里的人设或设定资料已损坏 | 重新导入这个角色包 | 导入角色包 |
-| `missing_character_definition` | library | 角色包缺少 character.json | 换一个完整的角色包再导入 | 导入角色包 |
-| `invalid_json` | library | 角色包里的 JSON 文件无法解析 | 重新导入这个角色包 | 导入角色包 |
-| `invalid_character_id` | library | 角色包里的角色 ID 无效 | 换一个正确的角色包再导入 | 导入角色包 |
+| `missing_character_definition` | library | 角色包缺少角色定义文件 | 换一个完整的角色包再导入 | 导入角色包 |
+| `invalid_json` | library | 角色包里有文件内容损坏，无法读取 | 重新导入这个角色包 | 导入角色包 |
+| `invalid_character_id` | library | 角色包里的角色标识写法不对，或已被另一个角色占用 | 换一个正确的角色包再导入 | 导入角色包 |
 | `invalid_character_version` | library | 角色包的版本号无效 | 换一个正确的角色包再导入 | 导入角色包 |
 | `missing_display_name` | library | 角色包缺少角色名 | 换一个正确的角色包再导入 | 导入角色包 |
-| `character_definition_too_large` | library | 角色包的 character.json 过大 | 换一个正确的角色包再导入 | 导入角色包 |
+| `character_definition_too_large` | library | 角色包的角色定义文件过大 | 换一个正确的角色包再导入 | 导入角色包 |
 | `invalid_package` | library | 角色包内容损坏或格式不对 | 重新导入这个角色包 | 导入角色包 |
 | `catalog_sync_unconfirmed` | library | 角色库变更已可见，但可能没有存到磁盘 | 再操作一次 | — |
 | `upgrade_base_changed` | library | 升级时这个角色同时在别处被改动了，这次升级没有生效 | 再升级一次 | — |
@@ -147,7 +147,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `same_version_different_content` | import | 与已装角色版本相同、内容不同 | 确认要替换时打开「覆盖」后再导入 | 导入角色包 |
 | `alias_collision` | import | 角色别名与已装角色冲突 | 先删除冲突的角色，或换一个角色包 | 导入角色包 |
 | `unsupported_model` | import | 这个模型文件不能导入 | 看具体原因，修好或换一个模型文件后再导入 | 导入角色包 |
-| `unsupported_base` | import | 这个角色不能给模型提供动作和光照 | 在「动作和光照取自」里换一个角色 | — |
+| `unsupported_base` | import | 这个角色不能给模型提供动作和光照 | 在「动作和光照取自」里换一个角色 | 导入角色包 |
 | `missing_base` | import | 给模型提供动作和光照的角色不在角色库里 | 先导入那个角色包，或换一个角色 | 导入角色包 |
 | `unsupported_archive` | import | 只支持 ZIP 压缩包，或这个 ZIP 已损坏 | 请先解压，再选整个文件夹 | 导入角色包 |
 | `unsupported_texture` | import | 模型有一张贴图读不出来 | 把这张贴图换成 PNG 后再导入 | 导入角色包 |
@@ -157,7 +157,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `preview_request_invalid` | preview | 实时预览收到了它不能执行的请求 | 重试；仍失败时查看日志 | 打开日志目录 |
 | `preview_render_failed` | preview | 实时预览画这一帧时出错 | 点击重试；反复出现时查看日志 | 打开日志目录 |
 | `preview_disconnected` | preview | 实时预览服务断开了 | 点击重试 | — |
-| `preview_failed` | preview | 实时预览没有显示出来 | 点击重试；反复出现时重新导入这个角色包 | 导入角色包 |
+| `preview_failed` | preview | 实时预览没有显示出来 | 重新打开实时预览；反复出现时重新导入这个角色包，仍失败时查看日志 | 导入角色包、打开日志目录 |
 | `superseded` | shell | 这次请求已被之后的请求取代 | 无需处理 | — |
 | `not_connected` | shell | 角色还没在桌面上运行 | 先让角色出现在桌面上，再试一次 | — |
 | `connection_lost` | shell | app 与角色渲染程序的连接中断了 | 稍后重试；app 会自动重连 | — |
@@ -168,7 +168,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `link_start_failed` | shell | app 没能建立与角色渲染程序的连接通道 | 重新打开 app；仍失败时查看日志 | 打开日志目录 |
 | `crash_loop` | shell | 这个进程在 300 秒内崩溃了 5 次，现在每分钟自动再试一次 | 稍等它自己恢复；一直不好时查看日志或重新打开 app | 打开日志目录、复制诊断信息 |
 | `op_failed` | shell | 界面要求的一项操作没有完成 | 再试一次；反复出现时复制诊断信息 | 复制诊断信息 |
-| `host_message_rejected` | shell | 角色画面发来了一条无法识别的消息，已被忽略 | 无需处理；反复出现时更新到最新版本 | 打开日志目录 |
+| `host_message_rejected` | shell | 角色画面送来的一项内容 app 认不出，已跳过 | 无需处理；反复出现时复制诊断信息 | 复制诊断信息 |
 | `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | 复制诊断信息 |
 | `switch_failed` | shell | 角色没有切换成功 | 看提示里的原因后再切换一次 | 打开日志目录 |
 | `import_failed` | shell | 角色包没有导入成功 | 看提示里的原因，换一个完整的角色包再导入 | 导入角色包 |
@@ -179,7 +179,7 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `unknown_switch` | agentd | 后台服务找不到这次切换的记录 | 重新发起切换 | — |
 | `commit_failed` | agentd | 后台服务没能完成角色切换 | 查看日志后重试 | 打开日志目录 |
 | `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | 重启后台服务、复制诊断信息 |
-| `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |
+| `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；app 会自动重启它，一直不好时复制诊断信息 | 打开日志目录、复制诊断信息 |
 | `local_data_newer_version` | agentd | 本地数据来自更新版本的 app，当前版本无法读取 | 重置本地数据，或装回更新版本的 app | 打开数据设置 |
 | `task_already_accepted` | agentd | 这项任务已被接受，不能再继续 | 在对话里把要做的事再说一次 | 打开任务页 |
 | `delete_incomplete` | agentd | 模型文件没能全部删掉，可能有别的程序正打开着它 | 稍后再删一次；仍删不掉时重启 app 后再删 | — |
@@ -199,10 +199,10 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `quota_exhausted` | provider | 模型账号余额不足或可用额度已经用完 | 去模型服务那边充值或换个账号，再到设置的「AI 引擎」页重新检测 | 打开 AI 引擎设置 |
 | `refusal` | provider | 模型拒绝回答这次的内容 | 换个说法再试 | — |
 | `tool_failed` | agentd | 角色这次用到的工具没有做成 | 检查相关的文件或操作后重试 | — |
-| `provider_overloaded` | provider | 模型服务现在太忙，暂时接不了请求 | 过一会儿再试；一直这样可以在设置的「AI 引擎」页换个模型 | — |
+| `provider_overloaded` | provider | 模型服务现在太忙，暂时接不了请求 | 过一会儿再试；一直这样可以在设置的「AI 引擎」页换个模型 | 打开 AI 引擎设置 |
 | `provider_error` | provider | 模型服务那边出了错，这次请求没有完成 | 再试一次；反复出现时等模型服务恢复后再用 | 重新测试模型连接 |
 | `access_denied` | provider | 当前模型账号没有权限用这个模型，或所在地区不受支持 | 在设置的「AI 引擎」页换个模型或账号 | 打开 AI 引擎设置 |
-| `context_too_long` | provider | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「AI 引擎」页换个能读更长内容的模型 | — |
+| `context_too_long` | provider | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「AI 引擎」页换个能读更长内容的模型 | 打开 AI 引擎设置 |
 | `model_unavailable` | provider | 模型服务找不到当前选的模型，它可能已经下线或改了名字 | 在设置的「AI 引擎」页重新选一个模型 | 打开 AI 引擎设置 |
 | `request_rejected` | provider | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「AI 引擎」页换个模型 | 打开 AI 引擎设置 |
 | `model_tools_unsupported` | provider | 当前选的模型不支持工具调用，角色没法用它 | 在设置的「AI 引擎」页换一个支持工具调用的模型 | 打开 AI 引擎设置 |
@@ -216,10 +216,10 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `sdk_startup_timeout` | agentd | 负责对话的程序没有按时启动 | 在设置的「AI 引擎」页重新检测后再试 | 打开 AI 引擎设置 |
 | `sdk_unavailable` | agentd | 负责对话的程序缺少需要的部分 | 在设置的「AI 引擎」页重新检测；仍不行时重新安装 | 打开 AI 引擎设置 |
 | `pi_runtime_unavailable` | agentd | 内置的对话程序没能启动 | 在设置的「AI 引擎」页重新检测后再试 | 打开 AI 引擎设置、打开日志目录 |
-| `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 在「功能」页确认相关开关已打开后重试 | — |
+| `tool_unavailable` | agentd | 角色想用的工具现在用不了 | 再发一次；反复出现时复制诊断信息 | 复制诊断信息 |
 | `unknown_tool` | agentd | 角色想用一个不存在的工具 | 再发一次；反复出现时复制诊断信息 | 复制诊断信息 |
 | `frame_too_large` | agentd | 这次要传给模型的内容太大，没能送出 | 缩短内容或少带几个文件后再试 | — |
-| `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；app 会自动重启它 | 打开日志目录 |
+| `helper_exit` | helper | 系统助手进程意外退出 | 查看日志；app 会自动重启它，一直不好时重新打开 app | 打开日志目录 |
 | `helper_protocol_mismatch` | helper | 系统助手与当前 app 的版本不一致 | 重新安装 app | — |
 | `permission_denied` | helper | 系统没有授予 app 这项操作所需的权限 | 在系统设置里授权后重试 | 打开系统权限 |
 <!-- END:error-codes -->

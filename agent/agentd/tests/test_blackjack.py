@@ -133,6 +133,13 @@ class RoundTest(unittest.TestCase):
         self.assertEqual([snap['sides'][s]['hp'] for s in (USER, CHARACTER)], [bj.MAX_HP, bj.MAX_HP])
         self.assertEqual([snap['sides'][s]['gold'] for s in (USER, CHARACTER)], [6, 6])
 
+    def test_the_side_names_the_relics_that_take_no_slot(self):
+        game = bj.Game(Rigged([10, 8], [10, 8]))
+        game._seats[USER].relics.extend(['R95', 'R21'])
+        side = game.snapshot()['sides'][USER]
+        self.assertEqual(side['relics_used'], 1)
+        self.assertEqual(side['slotless_relics'], ['R95', 'R96', 'R98', 'R99'])
+
     def test_the_round_settles_as_it_stands_after_the_turn_limit(self):
         game = bj.Game(Rigged([2], [2]))
         game._seats[USER].relics.append('R95')  # a hand of three that never fills: the user can always draw

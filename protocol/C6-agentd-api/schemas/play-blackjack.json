@@ -292,6 +292,12 @@
                     "relic_slots": {
                       "type": "integer"
                     },
+                    "slotless_relics": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "ready": {
                       "type": "boolean"
                     }
@@ -321,6 +327,7 @@
                     "relics_used",
                     "relic_suits",
                     "relic_slots",
+                    "slotless_relics",
                     "ready"
                   ],
                   "additionalProperties": false
@@ -559,6 +566,12 @@
                     "relic_slots": {
                       "type": "integer"
                     },
+                    "slotless_relics": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    },
                     "ready": {
                       "type": "boolean"
                     }
@@ -588,6 +601,7 @@
                     "relics_used",
                     "relic_suits",
                     "relic_slots",
+                    "slotless_relics",
                     "ready"
                   ],
                   "additionalProperties": false
@@ -972,6 +986,12 @@
             "relics_used": 0,
             "relic_suits": {},
             "relic_slots": 4,
+            "slotless_relics": [
+              "R95",
+              "R96",
+              "R98",
+              "R99"
+            ],
             "ready": false
           },
           "character": {
@@ -1180,6 +1200,12 @@
             "relics_used": 0,
             "relic_suits": {},
             "relic_slots": 4,
+            "slotless_relics": [
+              "R95",
+              "R96",
+              "R98",
+              "R99"
+            ],
             "ready": false
           }
         },

@@ -260,12 +260,15 @@ class RuntimeDiscoveryTests(unittest.TestCase):
                         self.assertEqual(replies[-1][0], 200)
                         self.assertFalse(replies[-1][1]['ready'])
                         self.assertIn(replies[-1][1]['error'], ('runtime_discovery_pending','runtime_probe_pending'))
+                        # An empty list before the first scan must not read as "nothing installed".
+                        self.assertIs(replies[-1][1]['installed_runtimes_pending'], cold)
                     finally:
                         release.set(); request_thread.join(5)
                         if service._background: service._background.join(5)
                         deadline = time.monotonic()+5
                         while getattr(service, '_inspecting', ()) and time.monotonic()<deadline: time.sleep(0.01)
                     self.assertTrue(self.c.public()['ready'])
+                    self.assertFalse(self.c.runtime_snapshot()['installed_runtimes_pending'])
 
 
 if __name__ == '__main__':

@@ -56,7 +56,7 @@ describe('the import confirm', () => {
     expect(row(4).textContent).toContain('当前 1.0.0 → 1.0.0');
     expect(replace(5)).toBeNull();
     expect(row(5).textContent).toContain('notes.acchar');
-    expect(row(5).textContent).toContain('缺少 character.json');
+    expect(row(5).textContent).toContain('角色包缺少角色定义文件');
     // The new one and the newer one.
     expect(within(dialog).getByRole('button', { name: '导入 2 个' })).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: '覆盖已安装版本：较旧' }));

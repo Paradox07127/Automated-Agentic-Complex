@@ -3250,7 +3250,7 @@ export interface Resources {
       "next": "重新导入这个角色包"
     },
     "pack_frame_missing": {
-      "reason": "角色包缺少渲染数据文件（frame.bin）",
+      "reason": "角色包缺少渲染数据文件",
       "next": "重新导入这个角色包"
     },
     "pack_clip_missing": {
@@ -3258,12 +3258,12 @@ export interface Resources {
       "next": "重新导入这个角色包"
     },
     "expression_mapping_unadaptable": {
-      "reason": "角色包的表情映射与当前 app 的表情驱动不匹配",
+      "reason": "角色包的表情设置与当前版本的 app 不兼容",
       "next": "更新 app，或重新导入这个角色包"
     },
     "gpu_unavailable": {
       "reason": "这台电脑的显卡现在无法运行角色渲染",
-      "next": "更新显卡驱动后重新打开 app"
+      "next": "更新系统和显卡驱动后重新打开 app；仍不行时复制诊断信息"
     },
     "host_exit": {
       "reason": "角色渲染程序意外退出",
@@ -3290,15 +3290,15 @@ export interface Resources {
       "next": "重新导入这个角色包"
     },
     "missing_character_definition": {
-      "reason": "角色包缺少 character.json",
+      "reason": "角色包缺少角色定义文件",
       "next": "换一个完整的角色包再导入"
     },
     "invalid_json": {
-      "reason": "角色包里的 JSON 文件无法解析",
+      "reason": "角色包里有文件内容损坏，无法读取",
       "next": "重新导入这个角色包"
     },
     "invalid_character_id": {
-      "reason": "角色包里的角色 ID 无效",
+      "reason": "角色包里的角色标识写法不对，或已被另一个角色占用",
       "next": "换一个正确的角色包再导入"
     },
     "invalid_character_version": {
@@ -3310,7 +3310,7 @@ export interface Resources {
       "next": "换一个正确的角色包再导入"
     },
     "character_definition_too_large": {
-      "reason": "角色包的 character.json 过大",
+      "reason": "角色包的角色定义文件过大",
       "next": "换一个正确的角色包再导入"
     },
     "invalid_package": {
@@ -3395,7 +3395,7 @@ export interface Resources {
     },
     "preview_failed": {
       "reason": "实时预览没有显示出来",
-      "next": "点击重试；反复出现时重新导入这个角色包"
+      "next": "重新打开实时预览；反复出现时重新导入这个角色包，仍失败时查看日志"
     },
     "superseded": {
       "reason": "这次请求已被之后的请求取代",
@@ -3438,8 +3438,8 @@ export interface Resources {
       "next": "再试一次；反复出现时复制诊断信息"
     },
     "host_message_rejected": {
-      "reason": "角色画面发来了一条无法识别的消息，已被忽略",
-      "next": "无需处理；反复出现时更新到最新版本"
+      "reason": "角色画面送来的一项内容 app 认不出，已跳过",
+      "next": "无需处理；反复出现时复制诊断信息"
     },
     "page_exception": {
       "reason": "页面出错了，部分内容可能没有显示",
@@ -3483,7 +3483,7 @@ export interface Resources {
     },
     "agentd_exit": {
       "reason": "后台服务意外退出",
-      "next": "查看日志；app 会自动重启它"
+      "next": "查看日志；app 会自动重启它，一直不好时复制诊断信息"
     },
     "local_data_newer_version": {
       "reason": "本地数据来自更新版本的 app，当前版本无法读取",
@@ -3631,7 +3631,7 @@ export interface Resources {
     },
     "tool_unavailable": {
       "reason": "角色想用的工具现在用不了",
-      "next": "在「功能」页确认相关开关已打开后重试"
+      "next": "再发一次；反复出现时复制诊断信息"
     },
     "unknown_tool": {
       "reason": "角色想用一个不存在的工具",
@@ -3643,7 +3643,7 @@ export interface Resources {
     },
     "helper_exit": {
       "reason": "系统助手进程意外退出",
-      "next": "查看日志；app 会自动重启它"
+      "next": "查看日志；app 会自动重启它，一直不好时重新打开 app"
     },
     "helper_protocol_mismatch": {
       "reason": "系统助手与当前 app 的版本不一致",

@@ -1,6 +1,6 @@
 // `app.info`, `app.action`, `app.look`, `app.lookTarget`, `app.openQuickInput`, `app.runtime` and `app.onRuntime`.
 import { readFileSync } from 'node:fs';
-import { availableParallelism, loadavg } from 'node:os';
+import { availableParallelism } from 'node:os';
 import { dirname, join } from 'node:path';
 import { APP_ACTIONS, SERVICE_IDS, type ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
 import { i18n } from '../../common/i18n.ts';
@@ -20,15 +20,15 @@ const ACTIONS: ReadonlySet<string> = new Set(APP_ACTIONS);
 
 /** `<devResources>/dev-receipt.json`, read at each call since a deployment replaces it; empty without
  *  one or with any of its four fields missing. */
-function devReceipt(devResources: string | null): { devCommit: string; devDirty: boolean; devUiHash: string; devAgentdHash: string } {
+function devReceipt(devResources: string | null): { devCommit: string; devDirty: boolean } {
   let r: unknown = null;
   try {
     r = devResources === null ? null : JSON.parse(readFileSync(join(devResources, 'dev-receipt.json'), 'utf8'));
   } catch { /* `try?` there: none */ }
   const o = asObject(r) ?? {};
   return typeof o.commit === 'string' && typeof o.dirty === 'boolean' && typeof o.ui_sha256 === 'string' && typeof o.agentd_sha256 === 'string'
-    ? { devCommit: o.commit, devDirty: o.dirty, devUiHash: o.ui_sha256, devAgentdHash: o.agentd_sha256 }
-    : { devCommit: '', devDirty: false, devUiHash: '', devAgentdHash: '' };
+    ? { devCommit: o.commit, devDirty: o.dirty }
+    : { devCommit: '', devDirty: false };
 }
 
 /** The packaged app's build (platform/index.ts `buildRecord`); empty without one, as with no packaged app (`contents` null). */
@@ -75,7 +75,7 @@ export function appOps(ctx: OpsContext): Ops {
       const hook = ctx.library?.hookCommand ?? '';
       return {
         version: ctx.app.version, build: ctx.app.build ?? '', buildGit: ctx.app.buildGit ?? '', os: ctx.app.os,
-        loadAverage: loadavg()[0], cores: availableParallelism(), source: ctx.config.devResources === null ? 'bundle' : 'dev',
+        cores: availableParallelism(), source: ctx.config.devResources === null ? 'bundle' : 'dev',
         ...devReceipt(ctx.config.devResources),
         hookInstallSteps: hook === '' ? [] : [{ label: i18n.t('appMain:app.hookPreview'), command: `${hook} --dry-run`, terminal: true },
           { label: i18n.t('appMain:app.hookInstall'), command: hook, terminal: true }],

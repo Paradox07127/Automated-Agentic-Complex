@@ -7,13 +7,10 @@
       "build": "20261220.42050",
       "buildGit": "abc",
       "os": "macOS",
-      "loadAverage": 1,
       "cores": 1,
       "source": "bundle",
       "devCommit": "",
       "devDirty": false,
-      "devUiHash": "",
-      "devAgentdHash": "",
       "hookInstallSteps": [
         {
           "label": "先看会改什么",

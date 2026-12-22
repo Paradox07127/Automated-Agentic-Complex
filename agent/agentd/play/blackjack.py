@@ -21,7 +21,7 @@ Pure logic: the caller injects a random.Random, so the same seed plays the same 
 (CHOICE_S, then time_out(); SHOP_S, then shop_timeout(); her shop steps, character_step() after next_step_s(); a settled
 round's summary, end_summary() after SETTLE_IN_S + SETTLE_COUNT_S)."""
 from play import character_policy, relics
-from play.shop import (ENHANCES, HAND_CAP, HIT, KINGDOM_CAP, RELIC_SLOTS, SHOP_S, STAND, SUITS, Visit, card,
+from play.shop import (ENHANCES, HAND_CAP, HIT, KINGDOM_CAP, RELIC_SLOTS, SHOP_S, SLOTLESS, STAND, SUITS, Visit, card,
                        card_points, change_offer, changed, full, option_view, pack_offer, shown, slots_used)
 
 USER, CHARACTER = "user", "character"
@@ -654,6 +654,7 @@ class Game:
             "relics_used": slots_used(seat.relics),
             "relic_suits": {relic: state["suit"] for relic, state in seat.state.items() if state["suit"] is not None},
             "relic_slots": RELIC_SLOTS,
+            "slotless_relics": sorted(SLOTLESS),
             "ready": seat.visit is not None and seat.visit.ready,
         }
 

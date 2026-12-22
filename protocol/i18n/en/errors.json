@@ -12,7 +12,7 @@
     "next": "Re-import this Operator pack"
   },
   "pack_frame_missing": {
-    "reason": "The Operator pack is missing its render data file (frame.bin)",
+    "reason": "The Operator pack is missing its render data file",
     "next": "Re-import this Operator pack"
   },
   "pack_clip_missing": {
@@ -20,12 +20,12 @@
     "next": "Re-import this Operator pack"
   },
   "expression_mapping_unadaptable": {
-    "reason": "The Operator pack’s expression mapping doesn’t match this app’s expression driver",
+    "reason": "The Operator pack’s expression settings don’t work with this version of the app",
     "next": "Update the app, or re-import this Operator pack"
   },
   "gpu_unavailable": {
     "reason": "This computer’s graphics card can’t run the Operator renderer right now",
-    "next": "Update the graphics driver, then reopen the app"
+    "next": "Update the system and graphics driver, then reopen the app; if it still fails, copy the diagnostics"
   },
   "host_exit": {
     "reason": "The Operator renderer quit unexpectedly",
@@ -52,15 +52,15 @@
     "next": "Re-import this Operator pack"
   },
   "missing_character_definition": {
-    "reason": "The Operator pack is missing character.json",
+    "reason": "The Operator pack is missing its character definition file",
     "next": "Import a complete Operator pack instead"
   },
   "invalid_json": {
-    "reason": "A JSON file in the Operator pack can’t be parsed",
+    "reason": "A file in the Operator pack is damaged and can’t be read",
     "next": "Re-import this Operator pack"
   },
   "invalid_character_id": {
-    "reason": "The Operator ID in the Operator pack is invalid",
+    "reason": "The Operator pack’s Operator identifier is malformed or already used by another Operator",
     "next": "Import a valid Operator pack instead"
   },
   "invalid_character_version": {
@@ -72,7 +72,7 @@
     "next": "Import a valid Operator pack instead"
   },
   "character_definition_too_large": {
-    "reason": "The Operator pack’s character.json is too large",
+    "reason": "The Operator pack’s character definition file is too large",
     "next": "Import a valid Operator pack instead"
   },
   "invalid_package": {
@@ -157,7 +157,7 @@
   },
   "preview_failed": {
     "reason": "The live preview failed to display",
-    "next": "Click Retry; if it keeps happening, re-import this Operator pack"
+    "next": "Open the live preview again; if it keeps happening, re-import this Operator pack, and if it still fails, check the log"
   },
   "superseded": {
     "reason": "This request was replaced by a later one",
@@ -200,8 +200,8 @@
     "next": "Try again; if it keeps happening, copy the diagnostics"
   },
   "host_message_rejected": {
-    "reason": "The Operator view sent a message it couldn’t read; it was ignored",
-    "next": "Nothing to do; if it keeps happening, update to the latest version"
+    "reason": "The app didn’t recognize something the Operator view sent, so it skipped it",
+    "next": "Nothing to do; if it keeps happening, copy the diagnostics"
   },
   "page_exception": {
     "reason": "Something went wrong on this page; some content may be missing",
@@ -245,7 +245,7 @@
   },
   "agentd_exit": {
     "reason": "The background service quit unexpectedly",
-    "next": "Check the log; the app restarts it automatically"
+    "next": "Check the log; the app restarts it automatically, and if it keeps failing, copy the diagnostics"
   },
   "local_data_newer_version": {
     "reason": "Local data comes from a newer version of the app, which this version can’t read",
@@ -393,7 +393,7 @@
   },
   "tool_unavailable": {
     "reason": "A tool the Operator wants to use isn’t available right now",
-    "next": "In Features, make sure the related switch is on, then try again"
+    "next": "Send again; if it keeps happening, copy the diagnostics"
   },
   "unknown_tool": {
     "reason": "The Operator tried to use a tool that doesn’t exist",
@@ -405,7 +405,7 @@
   },
   "helper_exit": {
     "reason": "The system helper quit unexpectedly",
-    "next": "Check the log; the app restarts it automatically"
+    "next": "Check the log; the app restarts it automatically, and if it keeps failing, reopen the app"
   },
   "helper_protocol_mismatch": {
     "reason": "The system helper’s version doesn’t match this app",

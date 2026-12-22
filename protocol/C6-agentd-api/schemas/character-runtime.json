@@ -625,6 +625,9 @@
         "additionalProperties": false
       }
     },
+    "installed_runtimes_pending": {
+      "type": "boolean"
+    },
     "selected_runtime": {
       "type": [
         "object",
@@ -1253,6 +1256,7 @@
     "auto_selected",
     "available_backends",
     "installed_runtimes",
+    "installed_runtimes_pending",
     "selected_runtime",
     "busy",
     "capability_flags",
@@ -1398,6 +1402,7 @@
           "login_command": "/Users/demo/.local/bin/claude auth login"
         }
       ],
+      "installed_runtimes_pending": false,
       "selected_runtime": {
         "backend": "codex",
         "runtime_source": "local_cli",

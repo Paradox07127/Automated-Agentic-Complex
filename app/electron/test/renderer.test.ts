@@ -121,7 +121,7 @@ setTimeout(() => process.exit(78), 1500);`);
       captureDir: s.dir, prefix: s.prefix, onLoading: (l) => loading.push(l) });
     r.start();
     const failure = { code: 'expression_mapping_unadaptable', detail: 'player core: Unadaptable original expression mapping' };
-    const reason = '角色包的表情映射与当前 app 的表情驱动不匹配';
+    const reason = '角色包的表情设置与当前版本的 app 不兼容';
     assert.ok(await until(5, () => failures.length === 1), JSON.stringify(loading));
     assert.equal(r.state.kind, 'running', 'before it exits');
     assert.deepEqual(loading.at(-1), { kind: 'failed', message: reason, ...failure });

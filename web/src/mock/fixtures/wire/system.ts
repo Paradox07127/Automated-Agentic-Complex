@@ -82,6 +82,7 @@ export const WIRE_RUNTIME: WireRuntimePublic = {
     { id: 'pi', title: 'Pi', available: true, reason: null },
   ],
   installed_runtimes: [installed('codex', '/opt/homebrew/bin/codex', '0.51.0')],
+  installed_runtimes_pending: false,
   selected_runtime: installed('codex', '/opt/homebrew/bin/codex', '0.51.0'),
   busy: false,
   pi_session: {
