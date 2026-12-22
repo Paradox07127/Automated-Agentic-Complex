@@ -90,3 +90,7 @@ export const MAX_SCOPE_FILES = 16;
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 /** The image types among the scope files' types. */
 export const IMAGE_FILE_TYPES = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
+
+/** `character.removePackage`'s reason when the damaged or healthy package is not what the page read: nothing is removed,
+ *  the page reads the roster again and asks anew. */
+export const CATALOG_CHANGED = 'catalog_changed';

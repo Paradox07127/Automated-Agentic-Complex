@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
+import { CATALOG_CHANGED } from '../../../protocol/ui-bridge/shell.mts';
 import { handle } from '../src/common/bridge.ts';
 import type { Actions, AvatarHello } from '../src/common/c3.ts';
 import { silentSource } from '../src/common/feed.ts';
@@ -1014,7 +1015,8 @@ test('character.removePackage answers catalog_changed and removes nothing when t
       if (args[0] === 'damage') return foundDamage(scanned);
       assert.fail(`ran ${args[0]}`);
     };
-    const changed = { ok: false, reason: 'catalog_changed' };
+    // The page tells this answer apart by the shared constant.
+    const changed = { ok: false, reason: CATALOG_CHANGED };
     // Damaged on the page, never read as damaged.
     assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), changed);
     await f.call('character.list');

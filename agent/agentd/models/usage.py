@@ -95,6 +95,7 @@ class UsageMeter:
         self.db, self.clock, self.limits = db, clock, limits
         self.lock = threading.Lock() if lock is None else lock
         self.on_near_cap = None  # (headline) once a day, when a call takes the cost or the tokens past 80% of its cap first
+        self._caps = None  # the caps the last recorded call saw: a call after a change warns even when already past 80%
         self.language = lambda: None  # the reply language code of that headline; None takes the Chinese one
 
     def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None, attempt_id=None,
@@ -135,6 +136,8 @@ class UsageMeter:
         rate = limits["unpriced_usd_per_mtok"]
         # the day's totals only feed the near-cap headline
         watch = self.on_near_cap is not None and (limits["daily_budget_usd"] is not None or limits["daily_token_cap"] is not None)
+        caps = (limits["daily_budget_usd"], limits["daily_token_cap"])
+        changed, self._caps = self._caps not in (None, caps), caps
         estimate = (sum(tokens[:3]) * rate["input"] + tokens[3] * rate["output"]) / 1e6 if unpriced else 0.0
         day = self._day()
         with self.lock:
@@ -173,19 +176,19 @@ class UsageMeter:
                 self.db.rollback()
                 raise
         if watch:
-            headline = self._near_cap(before, after)
+            headline = self._near_cap(before, after, changed)
             if headline is not None:
                 self.on_near_cap(headline)
 
-    def _near_cap(self, before, after):
-        """The headline of the first daily cap whose 80% this call crossed; None once one was crossed today. Where both
-        cross in one call, the one further on."""
+    def _near_cap(self, before, after, changed):
+        """The headline of the first daily cap whose 80% this call crossed; None once one was crossed today, unless the
+        caps changed since the last call. Where both cross in one call, the one further on."""
         limits = self.limits()
         budget, tokens = limits["daily_budget_usd"], limits["daily_token_cap"]
         spent = [total["cost_usd"] + total["estimated_usd"] for total in (before, after)]
         used = [sum(total[name] for name in TOKENS) for total in (before, after)]
         caps = [(name, cap, value) for name, cap, value in (("cost", budget, spent), ("tokens", tokens, used)) if cap is not None]
-        if not caps or any(value[0] >= 0.8 * cap for _, cap, value in caps):
+        if not caps or not changed and any(value[0] >= 0.8 * cap for _, cap, value in caps):
             return None
         ratio, name = max((value[1] / cap, name) for name, cap, value in caps)
         if ratio < 0.8:

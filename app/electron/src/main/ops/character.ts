@@ -41,6 +41,7 @@ import { watch } from './events.ts';
 import { holdingMotions, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
+import { CATALOG_CHANGED } from '../../../../../protocol/ui-bridge/shell.mts';
 
 /** Between two pictures of the followed window for the page. */
 const PREVIEW_MS = 100;
@@ -51,8 +52,6 @@ const NO_LIBRARY = () => i18n.t('appMain:character.noLibrary');
 const CHANGED = () => i18n.t('appMain:shared.changed');
 const CLEANUP_PATH = '/memory?scope=uninstalled_character';
 const CATALOG_SYNC_UNCONFIRMED = 'catalog_sync_unconfirmed';
-/** A removal whose damaged or healthy package is not what the page read: the page reads the roster again and asks anew. */
-const CATALOG_CHANGED = 'catalog_changed';
 const STALE_PACKAGE_CHECK = () => i18n.t('appMain:shared.staleScan');
 const CLEANUP_INTENT = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 

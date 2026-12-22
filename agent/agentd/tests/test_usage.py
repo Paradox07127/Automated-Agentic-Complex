@@ -63,6 +63,17 @@ class UsageMeterTest(unittest.TestCase):
         self.assertTrue(meter.admit("mouth"))
         self.assertTrue(meter.today()["over_daily_cap"])
 
+    def test_a_cap_set_under_todays_use_warns_once_on_the_next_call(self):
+        caps, said = {}, []
+        meter = self.meter()
+        meter.limits = lambda: {**NO_LIMITS, **caps}
+        meter.on_near_cap = said.append
+        meter.record(MODEL, "mouth", usage(3000, 0))
+        caps["daily_token_cap"] = 2000
+        meter.record(MODEL, "mouth", usage(10, 0))
+        meter.record(MODEL, "mouth", usage(10, 0))
+        self.assertEqual(said, ["今日 Token 3k / 2k，已到上限的 150%"])
+
     def test_unpriced_calls_are_estimated_at_the_configured_rate(self):
         from models.usage import UNPRICED_USD_PER_MTOK
         meter = self.meter()
