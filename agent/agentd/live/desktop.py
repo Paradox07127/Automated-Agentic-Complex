@@ -439,12 +439,15 @@ def visible(view, expected):
 
 def shows(view, text):
     """A static text or heading shows `text`, alone, as whole words of a longer line or, with CJK, inside one; never a
-    button title, and never a few words after a negation in its own clause."""
+    button title, and never a few words after a negation in its own clause or followed by one (完了していません, 完成不了)."""
     words = r"\s+".join(map(re.escape, text.split()))
     found = re.compile(words if re.search(r"[\u3040-\u9fff]", text) else r"(?<!\w)" + words + r"(?!\w)", re.I)
     negated = re.compile(r"(?:(?<!\w)(?:not|no|never)|n['’]t)(?:\W+\w+){0,2}\W*$|[未不没].{0,3}$", re.I)
+    negated_after = re.compile(r"[\u3041-\u309f]{0,4}?(?:ない|ません|なかった|ず(?!み))|不了|失败")
+    clause = r"[.,;:!?。，、；：！？]"
     return any(c.role in ("AXStaticText", "AXHeading") and
-               any(not negated.search(re.split(r"[.,;:!?。，、；：！？]", line[:m.start()])[-1])
+               any(not negated.search(re.split(clause, line[:m.start()])[-1]) and
+                   not negated_after.match(re.split(clause, line[m.end():])[0])
                    for m in found.finditer(line))
                for c in controls(view) for line in (c.value or c.label,))
 

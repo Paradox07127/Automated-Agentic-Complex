@@ -48,10 +48,30 @@ def _clauses(text):
     return phrases + [words[start:]]
 
 
+def _before_until(phrase):
+    """The phrase without its "until" words (click Next until X, X と表示されるまで), never cut inside a quoted name."""
+    masked = _LITERAL.sub(lambda m: " " * len(m[0]), phrase)
+    head = re.search(r"\s*(?:直到|\buntil\b|到(?=显示|出现|看到|变成)).*", masked, re.I)
+    tail = re.match(r".*まで", masked[:head.start()] if head else masked)
+    return phrase[tail.end() if tail else 0:head.start() if head else len(phrase)]
+
+
+def _until(goal):
+    """The text an "until" waits for, never one inside a quoted text to type."""
+    quoted = [m.span() for m in _LITERAL.finditer(goal)]
+    for pattern in (_UNTIL_TEXT, _UNTIL_SHOWN):
+        start = 0
+        while match := pattern.search(goal, start):
+            if not any(a < match.start() < b for a, b in quoted):
+                return match["text"].strip()
+            start = match.start() + 1
+    return None
+
+
 def _steps(text):
     previous = None
     for phrase in _clauses(text):
-        phrase = phrase.strip(" 。！")
+        phrase = _before_until(phrase).strip(" 。！")
         match = _CLICK.search(phrase)
         if match:
             target, count = match["label"], match["before"] or match["after"]
@@ -168,8 +188,7 @@ class ClickSteps:
         self.point_first = pointing_route(goal)
         self.form = form_route(goal)
         self.open_ended = bool(_UNTIL.search(click_words(goal or "")))
-        match = _UNTIL_TEXT.search(goal or "") or _UNTIL_SHOWN.search(goal or "")
-        self.until = match["text"].strip() if match else None  # the text that ends an "until", None when not named
+        self.until = _until(goal or "")  # the text that ends an "until", None when not named
         self.completed = 0
         self.previous = {}
         self.matched = False

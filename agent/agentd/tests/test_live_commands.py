@@ -51,9 +51,32 @@ class StreamParsing(unittest.TestCase):
                                  ("Setup complete", "complete", True), ("No errors, setup complete", "complete", True),
                                  ("Setup is now complete", "complete", True),
                                  ("安装尚未完成", "完成", False), ("安装还没有完成", "完成", False), ("安装已完成", "完成", True),
-                                 ("セットアップは未完了です", "完了", False), ("セットアップが完了しました", "完了", True)):
+                                 ("セットアップは未完了です", "完了", False), ("セットアップが完了しました", "完了", True),
+                                 ("完了していません", "完了", False), ("完了してない", "完了", False),
+                                 ("完了ではありません", "完了", False), ("完了じゃない", "完了", False),
+                                 ("まだ完了していない", "完了", False), ("完了しました", "完了", True),
+                                 ("完了です", "完了", True), ("完了", "完了", True),
+                                 ("完成不了", "完成", False), ("完成失败", "完成", False), ("完成了", "完成", True),
+                                 ("安装完成，没有错误", "完成", True)):
             view = dict(elements=[dict(control("1", "AXStaticText", 0), actions=[])], tree=f"1 static text {line}")
             self.assertIs(shows(view, text), seen, line)
+
+    def test_an_until_clause_names_no_button_and_a_typed_until_awaits_nothing(self):
+        from live.steps import ClickSteps
+        for goal, requested, until in (
+            ("Click Next until it shows Finished, then click Close", ("next", "close"), "Finished"),
+            ("Click Next 3 times until it shows Finished", ("next",) * 3, "Finished"),
+            ("Click Next, then click Close", ("next", "close"), None),
+            ("点击下一步直到显示完成，然后点击关闭", ("下一步", "关闭"), "完成"),
+            ("「完了」と表示されるまで「次へ」をクリック", ("次へ",), "完了"),
+            ('Click "Wait until ready", then click Close', ("waituntilready", "close"), None),
+            ('Type "keep going until it says ok", then click Save', ("save",), None),
+            ("Type keep going, then click Save until it says ok", ("save",), "ok"),
+            ("输入「直到显示完成」，然后点击保存", ("保存",), None),
+            ("输入你好，然后点击保存直到显示完成", ("保存",), "完成"),
+        ):
+            steps = ClickSteps(goal)
+            self.assertEqual((steps.requested, steps.until), (requested, until), goal)
 
     def test_never_dispatch_a_prefix_incomplete_or_unsupported_line(self):
         stream = Lines(41, 3, 900, 400)
