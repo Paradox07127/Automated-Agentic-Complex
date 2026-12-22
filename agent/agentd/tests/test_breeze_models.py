@@ -219,6 +219,26 @@ class BreezeModelsTest(Case):
         self.assertNotIn(model_id, [m["id"] for m in models.state()["models"]])
         self.assertEqual((models.state()["current"], self.current), (None, []))
 
+    def test_a_cancel_after_the_last_block_installs_nothing(self):
+        models = self.models()
+        real = models._install
+
+        def install(entry):  # cancel lands after the file is in place, before its entry is written
+            models.cancel()
+            real(entry)
+        models._install = install
+
+        models.download("q8_0")
+        self.finish(models)
+        model_id = models.import_file(self.gguf("big.gguf", DATA)).id
+        self.finish(models)
+
+        self.assertIsNone(models.state()["job"])
+        self.assertFalse((models.root / "q8_0").exists())
+        self.assertFalse((models.root / model_id).exists())
+        self.assertEqual([m["id"] for m in models.state()["models"] if m["installed"]], [])
+        self.assertEqual((models.state()["current"], self.current), (None, []))
+
     def test_an_import_without_the_space_fails_with_disk_space(self):
         models = self.models(free_space=lambda path: transfer.SPACE_MARGIN + len(DATA) - 1)
 

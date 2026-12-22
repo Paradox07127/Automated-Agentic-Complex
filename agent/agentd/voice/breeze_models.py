@@ -229,9 +229,12 @@ class BreezeModels:
         return None
 
     def _install(self, entry):
-        """Records entry's model, made current when none is."""
+        """Records entry's model, made current when none is; Cancelled, its folder removed, when a cancel came first."""
         with self._changes:
             with self._lock:
+                if self._worker.stop.is_set():  # cancel() takes this lock: it lands before this point or finds it installed
+                    shutil.rmtree(self.root / entry["id"])
+                    raise transfer.Cancelled
                 index = _read_index(self.root / INDEX)
                 index["models"][entry["id"]] = entry
                 first = index["current"] is None
