@@ -1002,6 +1002,42 @@ class AskedRiseTest(DirectedCase):
                 self.step()
                 self.assertEqual(self.performs(), [])
 
+    def test_asked_while_a_clip_plays_over_her_seat_she_stands_up_once_it_is_over(self):
+        """Fails when the act waits for the clip only and is then refused for her seat."""
+        sit = self.seat()
+        del self.unity[sit]
+        self.spatial.body_report(body("seat", rev=2))
+        over = {**perform(self.generation), "behavior_id": "b-over", "chosen": True, "layer": "base", "within": sit,
+                "clip": {"id": "seat_one_shot"}, "priority": 0}
+        with self.spatial._lock:
+            self.spatial.active["b-over"] = {**self.spatial.active[sit], "spec": over, "behavior": over, "length": None}
+        self.assertTrue(self.spatial.can_rise())
+        self.assertEqual(self.spatial.offer(self.asked()), (True, None))
+        self.now += 12  # longer than the act itself would wait
+        self.step(0)
+        self.assertEqual((self.rises(sit), self.heard), ([], []))
+        with self.spatial._lock:
+            del self.spatial.active["b-over"]
+        self.step(0)
+        self.assertEqual(self.rises(sit), ["expired"])
+        self.receipt(sit, "cancelled")
+        self.spatial.body_report(body(rev=3))
+        self.routine.wanted = None
+        self.run_clock(0.5)
+        self.step()
+        self.assertEqual(len(self.performs()), 1)
+
+    def test_no_clip_of_her_own_starts_while_an_asked_act_is_made(self):
+        """Fails when the act, made a moment later, then waits for that clip."""
+        self.seat()
+        one_shot = {**perform(self.generation), "chosen": True, "layer": "base", "clip": {"id": "seat_one_shot"},
+                    "priority": 0}
+        s = {**self.s, "speaking": False}
+        self.assertNotEqual(self.spatial.admit(one_shot, s, self.now)[1], "speech")
+        self.spatial.acting = lambda: True
+        self.assertEqual(self.spatial.admit(one_shot, s, self.now), (False, "speech"))
+        self.assertNotEqual(self.spatial.admit({**one_shot, "loop": True}, s, self.now)[1], "speech")
+
     def test_a_walk_asked_for_goes_first_and_the_act_after_it_once_she_is_there(self):
         """Fails when the act takes the place of the walk that waits, cuts it, or runs out of time on the way."""
         sit = self.seat()

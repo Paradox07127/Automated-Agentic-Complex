@@ -122,6 +122,7 @@ class Performer:
         self._catalog = (None, {}, [])  # (Package.key, its game gestures as catalog.load, motions() of it)
         self._pending = None  # the next motion to run: (parts, generation, trace_id, began, trace texts, asked)
         self._busy = False  # the worker thread runs
+        self._acting = False  # it makes an act the user asked for
         self._varying = False  # a library variant is generated in the background
         self._recent = collections.deque(maxlen=RECENT)  # the last remembered markers' prompts, oldest first
         self._requests = {}  # behavior_id -> its waiting geometry job (request, began), oldest first
@@ -318,8 +319,8 @@ class Performer:
     def _made(self, parts, retarget, model, generate, left):
         """parts generated and retargeted until it passes, at most TRIES times and only while left() seconds allow another:
         (motion_id, meta, keys, tracks, length, checks, attempts), the last one's when none passed. generate(parts, seed,
-        constraints) -> npz. A motion that leaves the stage is asked for again with an end on it, one that ends low with
-        RISE after it, any other with a new seed."""
+        constraints) -> npz. A motion that leaves the stage is asked for again along its own way laid on it, one
+        point a second, one that ends low with RISE after it, any other with a new seed."""
         sent, seed, constraints = asked(parts), secrets.randbelow(2**31 - 1), None
         for attempt in range(1, TRIES + 1):
             began = self.clock()
@@ -335,11 +336,17 @@ class Performer:
             if not checks or left() < 1.2 * took:
                 return made
             if "stage" in checks:
-                end = None if stage is None else stages.end_for(stage, tracks["path"], " ".join(p for p, _ in sent))
-                if end is None or constraints is not None:
+                if constraints is not None:
+                    seed = secrets.randbelow(2**31 - 1)
+                    continue
+                way = None if stage is None else stages.way_for(stage, tracks["path"], " ".join(p for p, _ in sent))
+                if way is None:
                     return made
-                x, _, z = retarget.to_soma([end["x"], 0.0, end["z"]])
-                constraints = {"root": [_root(0), {"t": sum(s for _, s in sent), "x": x, "z": z}]}
+                total = sum(s for _, s in sent)
+                constraints = {"root": [_root(0)]}
+                for t in [*range(1, math.ceil(total)), total]:
+                    x, _, z = retarget.to_soma([way[k := round(t / total * (len(way) - 1))][0], 0.0, way[k][1]])
+                    constraints["root"].append({"t": t, "x": x, "z": z})
             elif "low_end" in checks and RISE not in sent and sum(s for _, s in sent) + RISE[1] <= catalog.MAX_LENGTH \
                     and len(sent) < self.client.capabilities(self.service_url).get("segments", 1):
                 sent = [*sent, RISE]
@@ -566,10 +573,15 @@ class Performer:
     def _answer(self, body, fields):
         self.publish("motion", {"request_id": body["request_id"], "behavior_id": body["behavior_id"], **fields})
 
+    def acting(self):
+        """Whether an act the user asked for waits for the worker or is being made there."""
+        return self._acting or self._pending is not None and self._pending[-1]
+
     def _work(self):
         while True:
             with self._lock:
                 job, self._pending = self._pending, None
+                self._acting = job is not None and job[-1]
                 if job is None:
                     self._busy = False
                     self._service.notify_all()

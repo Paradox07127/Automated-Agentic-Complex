@@ -42,7 +42,7 @@ TAKEN = ("drag", "user", "local", "pose")  # body_state holders that keep every 
 SEATS = ("seat", "window_seat")
 KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
 CLIPS_OPEN = 32  # started clips clip_played waits on the end of
-ASKED_WALK_MAX = 60  # seconds a perform waits, past its own lifetime, for the walk of its turn that goes first
+ASKED_WAIT_MAX = 60  # seconds an asked offer waits, past its own lifetime, for a walk or a clip over her seat to end
 STAY_WITHIN = 0.5  # metres to each side a motion may take her while stay_in_place holds
 DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
 # receipt phase -> what agentd records once a behavior ends with it
@@ -276,7 +276,7 @@ class Spatial:
         # to end, first chosen first
         self._waiting = None
         self._refused_local = []  # _choose's arguments but s and now of the base choices her local reaction refused
-        # (spec, clock time offered, the record of the seat she leaves for it or None) of the perform that waits (offer)
+        self.acting = lambda: False  # Performer.acting: an act the user asked for is being made
         self._deferred = []  # offers that wait, in the order they go out: (spec, since, the seat she leaves first, until ms)
         # whether the current chooser's entrance waits for a stage she shows on and for her to stand; a return
         # performance that plays meanwhile has greeted the user in its place
@@ -418,6 +418,13 @@ class Spatial:
             deferred, since, seat, until = self._deferred[0]
             expired = now * 1000 >= until
             stale = seat is not None and deferred["turn_generation"] != self.generation()
+            if seat is not None and not (stale or expired or seat.get("leaving")):
+                # her sit may have been renewed or have ended since
+                seat = self.director.leavable(later=True)
+                self._deferred[0] = (deferred, since, seat, until)
+                if seat is not None:
+                    self._leave(seat)
+                    return
             if not stale and not (expired and seat is not None):
                 if seat is not None and (seat["phase"] not in c1.ENDED or self.posture() != "stand") or self._held_off(deferred):
                     return
@@ -432,12 +439,15 @@ class Spatial:
 
     def _defer(self, spec, now, seat=None):
         """Under the lock: spec waits, for her to leave seat when there is one. A walk takes the place of all that waits, a
-        perform of the performs that do: it goes out after a walk of the same turn, which its lifetime does not count."""
+        perform of the performs that do: it goes out after a walk of the same turn. Its lifetime does not count that walk,
+        nor what plays over her seat first."""
         walk = spec["type"] != "perform"
         dropped = [d for d in self._deferred if walk or d[0]["type"] == "perform"]
         self._deferred = [d for d in self._deferred if d not in dropped]
-        behind = bool(self._deferred) or any(_asked_walk(r["spec"]) for r in self.active.values())
-        self._deferred.append((spec, now, None if self._deferred else seat, spec["expires_at_ms"] + ASKED_WALK_MAX * 1000 * behind))
+        longer = bool(self._deferred) or seat is not None and not seat.get("leaving") \
+            or any(_asked_walk(r["spec"]) for r in self.active.values())
+        self._deferred.append((spec, now, None if self._deferred else seat,
+                               spec["expires_at_ms"] + ASKED_WAIT_MAX * 1000 * longer))
         for deferred in dropped:
             self._reject_deferred(deferred[0], "replaced")
 
@@ -449,7 +459,13 @@ class Spatial:
 
     def _rising(self):
         """Under the lock: whether she stands up from a seat for a deferred offer."""
-        return bool(self._deferred) and self._deferred[0][2] is not None
+        return bool(self._deferred) and (self._deferred[0][2] or {}).get("leaving", False)
+
+    def _leave(self, seat):
+        """Under the lock: she stands up from seat for the offer that waits, once what plays over it is over."""
+        if self.director.leavable() is seat:
+            self.cancel(seat, "expired", "offer")
+            seat["leaving"] = True
 
     def _reject_deferred(self, spec, reason):
         """Under the lock: the deferred perform's offer was answered admitted, so its receipt hears it rejected; without
@@ -796,7 +812,7 @@ class Spatial:
         (a chosen perform while the renderer's local reaction holds her body),
         give_way (one that needs her body while the body_state's blocks say her give-way locks it, and a chosen base perform
         but the rest loop while she gives way, gives_way), stage, typing,
-        speech, posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
+        speech (also a chosen one-shot while acting() or an asked offer waits), posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
         chosen perform takes no channel another owner holds; an expired sit owns its channels and its within until the
         renderer has stood her up; or the renderer rejected its key busy and her body has not come free since).
         Changes nothing."""
@@ -830,6 +846,10 @@ class Spatial:
             if self.forbidden(kind, target, s["typing"]):
                 return False, "typing"
             if speaking and not renewal and _autonomous(spec):
+                return False, "speech"
+            # an asked act on its way would wait for it to play out
+            if spec.get("chosen") and spec["layer"] == "base" and not spec.get("loop") \
+                    and (self.acting() or any(d[0].get("asked") for d in self._deferred)):
                 return False, "speech"
             if speaking and source in SPOKEN and body and self.holds_posture():
                 return False, "posture"
@@ -890,12 +910,12 @@ class Spatial:
         with self._lock:
             self._trace_observed(s, "offer")
             now = self.clock()
-            if spec.get("asked") and self.admit(spec, s, now)[1] in (None, "posture"):
-                rising = self._rising()
-                seat = self._deferred[0][2] if rising else self.director._leavable()
+            refused = self.admit(spec, s, now)[1]
+            if spec.get("asked") and (refused in (None, "posture") or refused == "busy" and self._held_off(spec)):
+                seat = self._deferred[0][2] if self._rising() else self.director.leavable(later=True)
                 if seat is not None:
-                    if not rising:
-                        self.cancel(seat, "expired", "offer")
+                    if not seat.get("leaving"):
+                        self._leave(seat)
                     self._defer(spec, now, seat)
                     return True, None
             self._flush_deferred(s, now)  # an older deferred offer goes out before this one
@@ -906,9 +926,9 @@ class Spatial:
             return self._send(spec, s, now)[:2]
 
     def can_rise(self):
-        """Whether she sits on the ground in a seat she can leave now, as an asked perform makes her (offer)."""
+        """Whether she sits on the ground in a seat she can leave, as what the user asked for makes her (offer)."""
         with self._lock:
-            return self.director._leavable() is not None
+            return self.director.leavable(later=True) is not None
 
     def motion_stage(self):
         """motion.stage's stage from the latest body_state, None without one; within STAY_WITHIN of her while

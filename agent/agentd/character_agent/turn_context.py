@@ -44,10 +44,10 @@ MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate somethi
                      "listed act: write it yourself for exactly that thing. Asked for a duck, for example: "
                      "[motion:walks like a duck while swinging her arms|5].")
 # In place of all of the above while her posture holds her body (Spatial.holds_posture), which plays no [motion:].
-MOTION_BUSY_NOTE = "No [motion:] marker this turn: your body is busy."
+MOTION_BUSY_NOTE = "No [motion:] marker this turn."
 # In its place on a turn the user began, while she can stand up from her seat (Spatial.can_rise).
 MOTION_RISE_NOTE = ("You are seated. Write a [motion:...|seconds] marker only if this message of the user's asks you to do a motion: "
-                    "you will stand up first and then do it.")
+                    "you will stand up first by yourself, so leave standing up out of it, and going somewhere is not an act.")
 
 # Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
 CATCHPHRASE_REPLIES = 3
@@ -143,7 +143,9 @@ def foreground_instructions(offered):
          if "task_continue" in offered else "") + "\n" +
         ("- When the user asks you to do a motion or pose, or a motion outside your [motion:] list fits, call avatar_motions_list, "
          "then avatar_motion.\n" if {"avatar_motions_list", "avatar_motion"} <= offered else "") +
-        ("- When the user asks you to go somewhere on the screen, or closer or farther away, call avatar_move.\n"
+        ("- When the user asks you to go or come somewhere on the screen, closer or farther away, call avatar_move, not a "
+         "[motion:] marker with a walk in it. Seated or in the middle of something, call it all the same: you get up or finish "
+         "first by yourself. What you are to do once there still goes in the marker, without the walk.\n"
          if "avatar_move" in offered else "") +
         "- Verify by receipt" + (" (" + receipts + ")" if receipts else "") + "; fix and recheck, or say it failed.\n"
         "- No folder scope but files needed: ask the user to pick folders in settings.\n" +

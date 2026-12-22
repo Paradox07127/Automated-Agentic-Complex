@@ -8,7 +8,8 @@ import math
 import re
 
 SIDE_MARGIN_M = 0.25  # her torso's half width
-SHORTEST = 0.4  # the least share of its own way a motion is shortened to
+WAY_MARGIN_M = 0.1  # how far inside the stage a way is laid: a motion passes its points by some centimetres
+SHORTEST = 0.3  # the least share of its own way a motion is shortened to
 TURNS = (0, 30, -30, 60, -60, 90, -90, 120, -120, 150, -150, 180)  # degrees a way is turned by, the first that fits
 # Words that say which way she goes: such a motion is shortened only, never turned.
 _DIRECTED = re.compile(r"\b(?:left|right|back|backwards?|away|toward|towards|closer|sideways|side)\b", re.IGNORECASE)
@@ -34,15 +35,16 @@ def apart(stage, target):
     return math.hypot(x - stage["x"], depth - stage["depth"])
 
 
-def end_for(stage, path, text):
-    """{x, z, turned (degrees toward her right)}: the end nearest path's own, turned and shortened, whose straight way stays
-    on the stage; None when there is none. text: what the motion was asked as."""
-    x, z = path[-1]
+def way_for(stage, path, text):
+    """path turned and shortened, the nearest to it that stays WAY_MARGIN_M inside the stage all along; None when there is
+    none. text: what the motion was asked as."""
     turns = TURNS[:1] if _DIRECTED.search(text) else TURNS
+    tight = {**stage, "near": stage["near"] + WAY_MARGIN_M, "far": stage["far"] - WAY_MARGIN_M,
+             "width": stage["width"] - 2 * WAY_MARGIN_M}
     for turned in turns:
         c, s = math.cos(math.radians(turned)), math.sin(math.radians(turned))
-        tx, tz = x * c + z * s, -x * s + z * c
         for share in (1.0, 0.8, 0.6, SHORTEST):
-            if all(inside(stage, tx * share * k / 10, tz * share * k / 10) for k in range(1, 11)):
-                return {"x": tx * share, "z": tz * share, "turned": turned}
+            way = [[(x * c + z * s) * share, (-x * s + z * c) * share] for x, z in path]
+            if all(inside(tight, x, z) or math.hypot(x, z) < WAY_MARGIN_M for x, z in way):
+                return way
     return None

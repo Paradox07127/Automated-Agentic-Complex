@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import c1  # noqa: E402
 from infra.secrets import MemorySecrets
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from motion import stage as stages  # noqa: E402
 from motion.performer import Performer, ServiceError  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import support  # noqa: E402
@@ -539,17 +540,46 @@ class MadeTest(MotionCase):
         self.assertTrue(wait_for(lambda: self.traced))
         return self.traced[0], asked
 
-    def test_one_that_leaves_the_stage_gets_an_end_on_it(self):
-        (kind, _, attrs), asked = self.made({"path": [[0.0, 0.0], [0.0, 4.0]]}, {"path": [[0.0, 0.0], [1.6, 0.0]]})
+    def test_one_that_leaves_the_stage_gets_its_own_way_laid_on_it(self):
+        """Fails when only the end is asked for: the way there then still leaves the stage."""
+        out = [[0.0, 4.0 * k / 90] for k in range(91)]
+        (kind, _, attrs), asked = self.made({"path": out}, {"path": [[0.0, 0.0], [1.6, 0.0]]})
         self.assertEqual((kind, attrs["tries"], [a[0] for a in asked]),
                          ("motion.published", 2, [[("A person walks forward.", 3.0)]] * 2))
         self.assertIsNone(asked[0][1])
-        start, end = asked[1][1]["root"]
-        self.assertEqual((start["t"], end["t"], round(end["z"] / 2, 3) <= 1.0), (0, 3.0, True))
+        root = asked[1][1]["root"]
+        self.assertEqual([p["t"] for p in root], [0, 1, 2, 3.0])
+        self.assertTrue(stages.fits(self.STAGE, [[p["x"] / -2, p["z"] / 2] for p in root]))
+        self.assertGreater(abs(root[-1]["x"]) + abs(root[-1]["z"]), abs(root[1]["x"]) + abs(root[1]["z"]))
         self.assertEqual(asked[0][2], asked[1][2])
         motion_id = attrs["motion_id"]
         self.assertEqual(json.loads(self.server.motion.clip(motion_id)[2])["path"], [[0.0, 0.0], [1.6, 0.0]])
         self.assertTrue(self.behaviors()[0]["motion"]["travels"])
+
+    def test_one_that_still_leaves_it_is_tried_once_more_the_same_way(self):
+        out = [[0.0, 4.0 * k / 90] for k in range(91)]
+        (kind, _, attrs), asked = self.made({"path": out}, {"path": out}, {"path": [[0.0, 0.0], [0.5, 0.0]]})
+        self.assertEqual((kind, attrs["tries"], asked[1][1] == asked[2][1], asked[1][2] == asked[2][2]),
+                         ("motion.published", 3, True, False))
+
+    def test_an_asked_act_is_under_way_until_it_is_made(self):
+        seen = []
+
+        class Client(FakeClient):
+            def generate(client, *args, **kwargs):
+                seen.append(self.server.motion.acting())
+                return super().generate(*args, **kwargs)
+
+        for asked in (True, False):
+            self.client = Client(self.clock)
+            self.traced.clear()
+            self.server.motion = Performer(self.settings, self.server.registry.publish_event,
+                                           lambda: fixture_package(self.state / "pkg"), self.state / "cache",
+                                           offer=self.server.spatial.offer, trace=self.trace, client=self.client,
+                                           retarget=FakeRetarget, clock=self.clock, service_url=SERVICE_URL)
+            self.server.motion.start([(f"walks {asked}", 3.0)], 4, "trace-1", asked=asked)
+            self.assertTrue(wait_for(lambda: self.traced and not self.server.motion.acting()))
+        self.assertEqual(seen, [True, False])
 
     def test_one_that_ends_low_is_followed_by_getting_up(self):
         (kind, _, _), asked = self.made({"pelvis_end": 0.5, "pelvis_min_m": 0.4}, {"pelvis_min_m": 0.4})

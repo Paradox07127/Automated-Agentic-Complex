@@ -1075,7 +1075,7 @@ class Director:
         """Sends her walk to beside the pointed place's window, her body GUIDE_GAP outside its side, when it is within
         her walk (body_state places, which spans the displays she walks across), in her reach (NEAR, FAR, STAY) and none of hers went for this place yet: the side she stands on, else, in
         front of the window, the side nearer the place, so that she crosses no side of it. Seated where she would walk,
-        she first stands up from a seat she can leave (_leavable), once per pointing, and walks once the renderer's
+        she first stands up from a seat she can leave (leavable), once per pointing, and walks once the renderer's
         receipt ended that seat, which it sends once she stood, and her posture stands. Guide hears she set out as her
         seat or her walk goes. A place FAR or farther is beyond her; so is one she would walk to but cannot, as she
         stands: on a window, kept in place, with no room to walk, beside the window past the ends of her walk, or in a
@@ -1109,7 +1109,7 @@ class Director:
         if not mine or scene["her"] not in ("free", "attached"):
             return stays
         target = {"kind": "point", "x": stand, "y": spot["y"], "display_id": window["display_id"]}
-        seat = self._leavable() if seated else None
+        seat = self.leavable() if seated else None
         if not span or scene["her"] == "attached" or seated and seat is None \
                 or not self.port.capable("short_walk", target) or self.port.forbidden("short_walk", target, False):
             guiding["beyond"] = away
@@ -1137,16 +1137,16 @@ class Director:
         guiding["beyond"] = reason == "unsupported"
         return reason == "unsupported"
 
-    def _leavable(self):
+    def leavable(self, later=False):
         """Her floor sit when she can stand up from it now, else None: none yet in this pointing, its enter played, no
-        one-shot plays over it, and her pack's seat use has an exit clip that ends standing. None on a window either, nor
+        one-shot plays over it (later: or she can once these are over), and her pack's seat use has an exit clip that ends standing. None on a window either, nor
         in a seat the renderer gave her without a sit or a seated posture of her chooser's own."""
         pack = self.port.chooser.pack if self.port.chooser is not None else None
         end = (pack.seat_use or {}).get("exit") if pack is not None else None
         sit = next((r for r in self.port.active.values() if r["behavior"]["type"] in SEATED), None)
         if self._rose is not None or end not in (pack.lengths if pack is not None else ()) \
                 or pack.posture(end) != "stand" or sit is None or sit["behavior"]["target"] is not None \
-                or sit["phase"] != "running" or sit.get("exiting") or self.port.performing():
+                or sit.get("exiting") or not later and (sit["phase"] != "running" or self.port.performing()):
             return None
         return sit
 
