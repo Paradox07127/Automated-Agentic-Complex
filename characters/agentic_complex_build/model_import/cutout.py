@@ -70,13 +70,13 @@ def threshold(work, draw):
     return int(struct.unpack_from('<f', work.read_blob(block), THRESHOLD)[0]*255)+1
 
 
-def testable(draw):
-    """Give a draw that is drawn where one stencil bit is not its own the same test as an equality: beside a mask, which takes a bit of the
-    stencil, the renderers can only test for equal, greater or always."""
-    state = draw['native_state']; test, fields = state['stencil']['stencilOp'], state['fields']; bits = int(fields['stencilReadMask'])
-    if test['comp'] != NOT_EQUAL:return
-    if bits.bit_count() != 1 or any(test[k] for k in ('pass', 'fail', 'zFail')):raise bad_model('stencil', draw['mesh'])
-    draw['native_state'] = dict(state, fields=dict(fields, stencilRef=float(~int(fields['stencilRef']) & bits)), stencil=dict(state['stencil'], stencilOp=dict(test, comp=EQUAL)))
+def testable(state):
+    """The native state of a draw with a mask: one that is drawn where a stencil bit is not its own tests for the other value instead. The
+    mask takes a bit of the stencil, beside which the renderers can only test for equal, greater or always."""
+    test, fields = state['stencil']['stencilOp'], state['fields']; bits = int(fields['stencilReadMask'])
+    if test['comp'] != NOT_EQUAL:return state
+    if bits.bit_count() != 1 or any(test[k] for k in ('pass', 'fail', 'zFail')):raise bad_model('stencil')
+    return dict(state, fields=dict(fields, stencilRef=float(~int(fields['stencilRef']) & bits)), stencil=dict(state['stencil'], stencilOp=dict(test, comp=EQUAL)))
 
 
 def write(work, model, drawn):
@@ -101,12 +101,14 @@ def write(work, model, drawn):
                     pixels = np.frombuffer(work.read_blob(r), np.uint8).reshape(-1, 4).copy(); pixels[:, 3] = moved(pixels[:, 3], HALF, least)
                     r.update(work.put(pixels.tobytes(), outfit_compose.texture_entry(name, r), r))
         def masked(d):return any('_HairBrowMask' in r['names'] for r in d['resources'])
-        own = clipped or masked(depth); left = []
-        for _, d in draws:
+        own = clipped or masked(depth); left = {}
+        for i, d in draws:
             # A draw that only colours what the depth pass left is cut with it.
-            if not (masked(d) or own and (d is depth or d['native_state']['fields']['zTest'] == 3)):left.append(d)
+            if not (masked(d) or own and (d is depth or d['native_state']['fields']['zTest'] == 3)):left[i] = d
         if not left:continue
         h, w = holes.shape; raw = np.repeat(np.where(thickened(holes >= HALF), 255, 0).astype(np.uint8)[::-1, :, None], 4, -1).tobytes()
         record = dict(work.put(raw, outfit_compose.entries(name)+'.cutout.tex'), channel=3, threshold=.5,
                       texture=dict(width=w, height=h, rd_format_name='R8G8B8A8_UNORM', mip_count=1, mips=[dict(level=0, width=w, height=h, offset=0, size=len(raw))]))
-        for d in left:testable(d); d['cutout'] = record
+        # A frame may replace a draw's state.
+        for row in [*left.values(), *(o for o in work.graph['frame_inputs']['state_overrides'] if o['draw_index'] in left)]:row['native_state'] = testable(row['native_state'])
+        for d in left.values():d['cutout'] = record

@@ -26,7 +26,8 @@ def package(draws, shadows=()):
     """A package copy of these draws, all in one pass; a constant block's file is its bytes."""
     stored = {}
     def put(raw, name, like=None):stored[key := f'{name}#{len(stored)}'] = raw; return dict(file=key)
-    return types.SimpleNamespace(source=dict(draws=draws), graph=dict(passes=[dict(draws=list(range(len(draws)))), dict(geometry=list(shadows))]), put=put, stored=stored,
+    return types.SimpleNamespace(source=dict(draws=draws), graph=dict(passes=[dict(draws=list(range(len(draws)))), dict(geometry=list(shadows))],
+                                                                         frame_inputs=dict(state_overrides=[dict(draw_index=i, native_state=d['native_state']) for i, d in enumerate(draws)])), put=put, stored=stored,
                                  read_blob=lambda r: r['file'] if isinstance(r['file'], bytes) else stored[r['file']])
 
 
@@ -91,10 +92,11 @@ class ModelCutout(unittest.TestCase):
         def cut(work):return [(d['indices']['file'], d['pass_name']) for d in work.source['draws'] if 'cutout' in d]
         work = self.write('skin', draws(False), (left, right, None)); passes = ('PreGBuffer', 'ForwardLit', 'CharacterOutline')
         self.assertEqual(cut(work), [(k, p) for k in '01' for p in passes])
-        for d in work.source['draws']:
+        for d, frame in zip(work.source['draws'], work.graph['frame_inputs']['state_overrides']):
             if 'cutout' not in d:continue
             # Beside a mask the renderers test the stencil only for equal, greater or always.
-            state = d['native_state']; test = state['stencil']['stencilOp']['comp'], state['fields']['stencilRef'], state['fields']['stencilReadMask']; self.assertEqual(test, (3, 0, 16) if d['pass_name'] == 'CharacterOutline' else (8, 0, 255))
+            for state in (d['native_state'], frame['native_state']):
+                test = state['stencil']['stencilOp']['comp'], state['fields']['stencilRef'], state['fields']['stencilReadMask']; self.assertEqual(test, (3, 0, 16) if d['pass_name'] == 'CharacterOutline' else (8, 0, 255))
             c = d['cutout']; mask = np.frombuffer(work.stored[c['file']], np.uint8).reshape(8, 8, 4)[..., c['channel']]/255 >= c['threshold']; np.testing.assert_array_equal(mask, (left, right)[int(d['indices']['file'])] > 0)
         # Cloth that clips itself leaves its outline to cut; hair cuts both by its own mask.
         self.assertEqual(cut(self.write('cut', draws(True), (left, None, None))), [('0', 'CharacterOutline')])

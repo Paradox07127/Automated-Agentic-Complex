@@ -12,7 +12,7 @@ import zlib
 from . import pmx
 from .model import bad_model
 
-MODELS = ('.vrm', '.glb', '.fbx', '.pmx')
+MODELS = ('.vrm', '.glb', '.gltf', '.fbx', '.pmx')
 # For one file, and for all that is taken from one source.
 MAX_BYTES = 1024**3
 MAX_FILES = 4096
