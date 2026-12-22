@@ -2,13 +2,14 @@
 import datetime
 import json
 from pathlib import Path
+import random
 import sys
 import tempfile
 import threading
 from types import SimpleNamespace as NS
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from character_agent.services.worklog import WorkLogService
+from character_agent.services.worklog import TASK_STATUSES, WorkLogService
 from infra.store import open_store
 from models.usage import UsageMeter
 from personal.worklog import WorkLog
@@ -16,6 +17,7 @@ from personal.worklog import WorkLog
 T0 = datetime.datetime(2026, 11, 4, 10, 0).timestamp()
 MIN = 60
 HOUR = 3600
+SEEDS = 20
 
 
 class Observations:
@@ -161,27 +163,107 @@ class WorkLogL2Test(unittest.TestCase):
         self.assertEqual((task["progress"], task["next_step"], task["sessions"]), ("加了重连", None, 1))
         self.assertIsNotNone(self.log.task(other))
 
-    def test_a_card_the_user_edits_while_the_round_runs_is_not_merged_away(self):
-        edited = self.log.upsert_task(card("修 HostLink 断线"))
-        plain = self.log.upsert_task(card("修 HostLink 断线问题"))
-        into = self.log.upsert_task(card("HostLink 重连"))
-        self.log.assign(self.l1("e1", T0 - HOUR, "修 HostLink 断线"), edited)
-        self.log.assign(self.l1("p1", T0 - HOUR, "修 HostLink 断线问题"), plain)
-        session = self.l1("s1", T0, "HostLink 重连")
-        deep = Client([reply(assign=[(session, into)], merge=[(edited, into), (plain, into)])])
-        run = deep.run
+    def test_a_round_planned_before_the_user_s_edits_never_writes_over_one_that_went_through(self):
+        """Fixed seeds: a round planned from the cards as they were, and the user's edits, some sent with a revision read
+        before the round, landing before it, during its model call, before any of its writes or while git checks a
+        card the round would mark done."""
+        for seed in range(SEEDS):
+            self.log.clear()  # the service starts over, as on a fresh store
+            rng, steps = random.Random(seed), []
 
-        def run_while_the_user_edits(*args, **kwargs):
-            self.assertEqual(self.log.edit_task(edited, 1, title="HostLink 断线重连")[0], "ok")
-            return run(*args, **kwargs)
-        deep.run = run_while_the_user_edits
-        self.service.deep = deep
-        self.service.tick(self.now)
-        task = self.log.task(edited)
-        self.assertEqual((task["title"], task["edited"], task["sessions"]), ("HostLink 断线重连", True, 1))
-        self.assertIsNone(self.log.task(plain))
-        self.assertEqual(self.log.task(into)["sessions"], 2)
-        self.assertIs(self.log.merge_tasks(edited, into), False)
+            def fail(what):
+                self.fail(f"seed {seed}: {what}\n  " + "\n  ".join(steps))
+            cards = [self.log.upsert_task(card(f"卡片{n}")) for n in range(4)]
+            checked = {}  # git root -> the session whose snapshot passes every check before landed
+            sessions = []
+            for n in range(3):
+                git = {"git": {"root": f"/r{n}", "branch": f"w{n}", "head": "b" * 40, "dirty": 0, "linked": True,
+                               "committed_at": T0 + n * MIN + 5 * MIN}} if rng.random() < 0.7 else {}
+                sessions.append(self.l1(f"s{n}", T0 + n * MIN, f"会话{n}", **git))
+                if git:
+                    checked[git["git"]["root"]] = sessions[-1]
+            shown = {ident: self.log.task(ident)["revision"] for ident in cards}  # the revisions the page holds
+            mine = {}  # card id -> the fields of the user's edits that went through
+
+            def edit(where, statuses=TASK_STATUSES, ident=None):
+                ident = ident or rng.choice(cards)
+                n, status = len(steps), rng.choice(statuses or ("active",))
+                fields = rng.choice([{"title": f"用户的标题{n}"}, {"goal": f"用户的目标{n}"},
+                                     *([{"status": status}, {"title": f"用户的标题{n}", "status": status}] if statuses else [])])
+                before = self.log.task(ident)
+                revision = shown.get(ident, 1) if before is None or rng.random() < 0.3 else before["revision"]
+                result, after = self.log.edit_task(ident, revision, **fields)
+                steps.append(f"{where}: edit {ident} at revision {revision} {fields} -> {result}")
+                expected = "missing" if before is None else "conflict" if revision != before["revision"] else "ok"
+                if result != expected or result == "conflict" and self.log.task(ident) != before:
+                    fail(f"edit answered {result}, expected {expected}")
+                if result == "ok":
+                    mine.setdefault(ident, {}).update(fields)
+                    shown[ident] = after["revision"]
+            moments = [rng.choice(("before", "call", *range(10))) for _ in range(rng.randint(1, 4))]
+            for _ in range(moments.count("before")):
+                edit("before the round", ())  # a status the round does not show would make its plan invalid
+            targets = [*cards, "new:1"]
+            said = reply(assign=[(s, rng.choice(targets)) for s in sessions],
+                         updates=[{"task_id": ident, "status": rng.choice(TASK_STATUSES), "progress": f"进展{n}",
+                                   "next_step": "", "blockers": []}
+                                  for n, ident in enumerate(rng.sample(cards, rng.randint(0, 3)))],
+                         merge=[tuple(rng.sample(cards, 2)) for _ in range(rng.randint(0, 3))])
+            said["new_tasks"] = reply(new_tasks=[("new:1", "新的卡片")])["new_tasks"] \
+                if any(item["task"] == "new:1" for item in said["assign"]) else []
+            steps.append(f"plan: assign {said['assign']}, merge {said['merge']}, updates {said['updates']}")
+            writes = [0]
+
+            def hooked(name, real):
+                def write(*args, **kwargs):
+                    for _ in range(moments.count(writes[0])):
+                        edit(f"before write {writes[0]} ({name})")
+                    writes[0] += 1
+                    if name != "merge_tasks":
+                        return real(*args, **kwargs)
+                    source, into = self.log.task(args[0]), self.log.task(args[1])
+                    merged = real(*args, **kwargs)
+                    expected = source is not None and into is not None and args[0] != args[1] and not source["edited"]
+                    steps.append(f"merge {args[0]} into {args[1]} -> {merged}")
+                    if merged is not expected or self.log.task(args[0]) != (None if expected else source):
+                        fail(f"merge answered {merged}, expected {expected}")
+                    return merged
+                return write
+            for name in ("upsert_task", "assign", "merge_tasks", "finish_landed", "park_stale"):
+                setattr(self.log, name, hooked(name, getattr(self.log, name)))
+            deep = Client([said])
+            run = deep.run
+
+            def run_while_the_user_edits(*args, **kwargs):
+                for _ in range(moments.count("call")):
+                    edit("during the model call")
+                return run(*args, **kwargs)
+            deep.run = run_while_the_user_edits
+
+            def landed(root, head):  # finish_landed has read the cards and has not written yet
+                if rng.random() < 0.8:
+                    holder = next(task["id"] for task in self.log.tasks()
+                                  if any(s["id"] == checked[root] for s in self.log.sessions_for_task(task["id"])))
+                    # another status takes the card out of the rule's reach without the edited check
+                    edit(f"while git checks {root}", ("active",), holder)
+                said_landed = rng.random() < 0.7
+                steps.append(f"landed {root} -> {said_landed}")
+                return said_landed
+            self.service.landed = landed
+            self.service.deep = deep
+            self.service.tick(self.now)
+            for name in ("upsert_task", "assign", "merge_tasks", "finish_landed", "park_stale"):
+                delattr(self.log, name)
+            if sum(task["sessions"] for task in self.log.tasks()) != len(sessions):
+                fail("a session was left without a card")
+            for ident, fields in mine.items():
+                task = self.log.task(ident)
+                if task is None:
+                    fail(f"{ident}, which the user edited, is gone")
+                kept = {field: task[field] for field in fields}
+                if kept != fields or not task["edited"] or "status" in fields and task["status_authority"] != "user_corrected" \
+                        or "goal" in fields and task["goal_authority"] != "user_corrected":
+                    fail(f"{ident} holds {kept}, the user's edits gave {fields}")
 
     def test_a_card_deleted_while_the_round_reads_its_cards_is_never_sent(self):
         secret = self.log.upsert_task(card("迁移 payroll 数据库"))

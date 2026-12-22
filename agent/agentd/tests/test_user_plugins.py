@@ -3,6 +3,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import random
 import shutil
 import sys
 import tempfile
@@ -40,6 +41,7 @@ EXAMPLE = {
 }
 ICON = b'<svg xmlns="http://www.w3.org/2000/svg"/>'
 READY = {"ready": True, "error": None}
+STEPS = 25
 
 
 def package(folder, manifest=EXAMPLE, files=None):
@@ -289,21 +291,115 @@ class StoreTest(Scratch):
         self.assertEqual(state[ID]["settings"], {"target": "en"})
         self.assertEqual(self.store().values(ID), {"target": "en"})
 
-    def test_a_plug_in_that_does_not_load_for_a_while_keeps_its_saved_settings(self):
-        root = self.tmp / "state" / "plugins"
-        store = self.store()
-        store.confirm(store.stage(package(self.tmp / "src"))["token"])
-        store.confirm(store.stage(package(self.tmp / "other", changed(id="bob.other")))["token"])
-        store.set(ID, on=False, settings={"target": "en"})
-        (root / ID / "plugin.json").write_text("{", encoding="utf-8")
-        broken = self.store()
-        broken.set("bob.other", on=False)
-        state = json.loads((root / "state.json").read_text(encoding="utf-8"))
-        self.assertEqual((state[ID]["on"], state[ID]["settings"]), (False, {"target": "en"}))
-        package(root / ID)
-        entry = self.store().entry(ID)
-        self.assertEqual((entry["on"], entry["settings"][0]["value"]), (False, "en"))
+    def test_each_plug_in_keeps_the_last_switch_and_settings_given_it_through_any_run_of_saves_imports_and_restarts(self):
+        """Fixed seeds × STEPS random steps: saves (each made twice), imports staged earlier and confirmed later, removals,
+        a package that stops and starts loading, restarts and a restart while state.json cannot be opened."""
+        tone = {"key": "tone", "kind": "select", "title": "Tone", "description": "How she says it",
+                "options": [{"value": "calm", "label": "Calm"}, {"value": "brisk", "label": "Brisk"}], "default": "calm"}
+        target = {**EXAMPLE["settings"][0],
+                  "options": [*EXAMPLE["settings"][0]["options"], {"value": "ja", "label": "日本語"}]}
+        ids, defaults = (ID, "bob.other", "carol.third"), {"target": "zh-Hans", "tone": "calm"}
+        choices = (None, {}, {"target": "en"}, {"target": "ja"}, {"tone": "brisk"}, {"tone": "calm"},
+                   {"target": "zh-Hans", "tone": "brisk"}, {"target": "fr"}, {"nope": "x"})
+        sources = {plugin_id: package(self.tmp / "src" / plugin_id, changed(id=plugin_id, settings=[target, tone]))
+                   for plugin_id in ids}
+        for seed in range(8):
+            rng, root, steps = random.Random(seed), self.tmp / f"seed-{seed}" / "plugins", []
+            model, broken, staged, made = {}, set(), {}, [0]  # id -> {"on", "settings"}; id -> (token, store number)
 
+            def restart():
+                made[0] += 1
+                store = UserPlugins(root, lambda: READY)
+                store.scan()
+                return store
+
+            def fail(what):
+                self.fail(f"seed {seed}: {what}\n  " + "\n  ".join(steps))
+            store = restart()
+            for plugin_id in ids:
+                store.confirm(store.stage(sources[plugin_id])["token"])
+                model[plugin_id] = {"on": True, "settings": dict(defaults)}
+            for n in range(STEPS):
+                kind = rng.choice(("set", "set", "set", "set", "stage", "stage", "confirm", "confirm", "remove", "break",
+                                   "fix", "fix", "restart", "refused"))
+                plugin_id = rng.choice(ids)
+                if kind == "set" and plugin_id in model:
+                    on, settings = rng.choice((None, True, False)), rng.choice(choices)
+                    if on is None and settings is None:  # PUT refuses a body with neither
+                        continue
+                    steps.append(f"set {plugin_id} on={on} settings={settings}")
+                    refused = settings and (plugin_id in broken or any(
+                        key not in defaults or value == "fr" for key, value in settings.items()))
+                    try:
+                        first = store.set(plugin_id, on=on, settings=settings)
+                    except PluginError as error:
+                        if not refused or not str(error).startswith("invalid_setting"):
+                            fail(f"set raised {error}")
+                    else:
+                        if refused:
+                            fail("a setting that does not fit was saved")
+                        model[plugin_id] = {"on": model[plugin_id]["on"] if on is None else on,
+                                            "settings": {**model[plugin_id]["settings"], **(settings or {})}}
+                        saved = (root / "state.json").read_bytes()
+                        again = store.set(plugin_id, on=on, settings=settings)
+                        if again != first or (root / "state.json").read_bytes() != saved:
+                            fail("the same save made twice left another result than once")
+                elif kind == "stage" and plugin_id not in staged:
+                    steps.append(f"stage {plugin_id}")
+                    staged[plugin_id] = (store.stage(sources[plugin_id])["token"], made[0])
+                elif kind == "confirm" and plugin_id in staged:
+                    token, number = staged.pop(plugin_id)
+                    steps.append(f"confirm {plugin_id}" + (" staged before a restart" if number != made[0] else ""))
+                    confirmed = store.confirm(token)
+                    if number != made[0]:
+                        if confirmed is not None:
+                            fail("an import staged before a restart was confirmed")
+                    else:
+                        model[plugin_id] = {"on": True, "settings": model.get(plugin_id, {"settings": defaults})["settings"]}
+                        broken.discard(plugin_id)
+                elif kind == "remove" and plugin_id in model:
+                    steps.append(f"remove {plugin_id}")
+                    store.remove(plugin_id)
+                    del model[plugin_id]
+                    broken.discard(plugin_id)
+                elif kind == "break" and plugin_id in model and plugin_id not in broken:
+                    steps.append(f"break {plugin_id}, restart")
+                    (root / plugin_id / "plugin.json").write_text("{", encoding="utf-8")
+                    broken.add(plugin_id)
+                    store = restart()
+                elif kind == "fix" and plugin_id in broken:
+                    steps.append(f"fix {plugin_id}, restart")
+                    shutil.copytree(sources[plugin_id], root / plugin_id, dirs_exist_ok=True)
+                    broken.discard(plugin_id)
+                    store = restart()
+                elif kind == "restart":
+                    steps.append("restart")
+                    store = restart()
+                elif kind == "refused" and plugin_id in model:
+                    on = rng.choice((True, False))
+                    steps.append(f"restart while state.json cannot be opened, set {plugin_id} refused; "
+                                 f"once it opens again set {plugin_id} on={on}")
+                    saved = (root / "state.json").read_bytes()
+                    with patch("plugins.store.read_json", side_effect=PermissionError(13, "in use")):
+                        store = restart()
+                        if any(e["on"] or e["state"] != "broken" and e["reason"] != "state_unreadable"
+                               for e in store.entries()):
+                            fail("a plug-in ran or said nothing while state.json could not be opened")
+                        with self.assertRaisesRegex(PluginError, "state_unreadable"):
+                            store.set(plugin_id, on=on)
+                    if (root / "state.json").read_bytes() != saved:
+                        fail("state.json was written while it could not be opened")
+                    store.set(plugin_id, on=on)
+                    model[plugin_id]["on"] = on
+                else:
+                    continue
+                on_disk = {key: {"on": record["on"], "settings": record["settings"]} for key, record in
+                           json.loads((root / "state.json").read_text(encoding="utf-8")).items()}
+                if on_disk != model:
+                    fail(f"state.json holds {on_disk}, the last saves gave {model}")
+                held = {e["id"]: {"on": e["on"], "settings": store.values(e["id"])} for e in store.entries()}
+                if held != model:
+                    fail(f"agentd holds {held}, the last saves gave {model}")
     def test_on_needs_the_switch_and_every_prerequisite(self):
         store = self.store()
         store.confirm(store.stage(package(self.tmp / "src"))["token"])
