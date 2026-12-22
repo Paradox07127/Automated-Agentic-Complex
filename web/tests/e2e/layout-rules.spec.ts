@@ -236,6 +236,8 @@ async function open(page: Page, url: string, w: number, h: number) {
 }
 
 const cases = [...MAIN.map((r) => ['main', r] as const), ...STACK.map((r) => ['stack', r] as const)];
+// A report or a strict run is asked for by name; a plain e2e run does not spend its time here.
+test.skip(!OUT && !STRICT, 'set EF_LAYOUT_OUT or EF_LAYOUT_STRICT=1');
 for (const [win, route] of cases) {
   for (const [w, h] of VIEWPORTS) {
     for (const lang of LANGS) {
