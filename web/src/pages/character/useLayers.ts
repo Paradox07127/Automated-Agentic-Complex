@@ -27,8 +27,8 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
   const [asked, setAsked] = useState<{ character: string; shown: Shown }>();
   const seen = useRef<Layers>(undefined);
   seen.current = ch?.layers;
-  // The host refuses a `setLayers` while one is open: one goes at a time, and the clicks meanwhile go together when it answers.
-  const req = useRef<{ busy: boolean; next?: { character: string; shown: Shown; done: string } }>({ busy: false }).current;
+  // The host refuses a `setLayers` while one is open: one goes at a time, and the clicks meanwhile go together, one call per character, when it answers.
+  const req = useRef<{ busy: boolean; next: { character: string; shown: Shown; done: string }[] }>({ busy: false, next: [] }).current;
   const tookNow = took && took.character === ch?.id && took.of === ch?.layers ? took.shown : undefined;
   const askedNow = asked && asked.character === ch?.id ? asked.shown : undefined;
   const layers = (ch?.layers ?? []).map((l) => ({ ...l, visible: askedNow?.[l.id] ?? tookNow?.[l.id] ?? l.visible }));
@@ -40,8 +40,7 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
     req.busy = true;
     const settle = () => {
       req.busy = false;
-      const next = req.next;
-      req.next = undefined;
+      const next = req.next.shift();
       if (next) run(next.character, next.shown, next.done);
     };
     getBridge()
@@ -67,8 +66,9 @@ export function useLayers(ch: CharacterEntry | undefined, current: string, toast
   const send = (shown: Shown, done: string) => {
     setAsked((a) => ({ character: current, shown: { ...(a?.character === current ? a.shown : {}), ...shown } }));
     if (!req.busy) return run(current, shown, done);
-    const next = req.next?.character === current ? req.next.shown : {};
-    req.next = { character: current, shown: { ...next, ...shown }, done };
+    const last = req.next.at(-1);
+    if (last?.character === current) req.next[req.next.length - 1] = { character: current, shown: { ...last.shown, ...shown }, done };
+    else req.next.push({ character: current, shown, done });
   };
   return {
     layers,

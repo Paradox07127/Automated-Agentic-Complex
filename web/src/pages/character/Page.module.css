@@ -28,7 +28,7 @@
 }
 
 .page[data-stage-span] > [data-training-room] {
-  --room-panel: clamp(440px, 46cqw, 900px);
+  --room-panel: var(--panel-w);
 }
 
 /* The panel is a drawer over the stage there (OperatorPart1.css). */

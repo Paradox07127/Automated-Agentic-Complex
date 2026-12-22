@@ -117,6 +117,20 @@ test("her shadow's span on the room follows the stage in every language", async 
   expect(await offset('ja')).toBe(zh);
 });
 
+test("her shadow's span on the room stops where the detail panel starts at every width", async ({ page }) => {
+  const offset = async (width: number) => {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, 'still=1&pane=look');
+    await page.locator('[data-head]').nth(1).click();
+    await page.getByRole('dialog').getByRole('button').last().click();
+    const shadow = page.locator('[data-room-shadow]');
+    await expect(shadow).toHaveCount(1);
+    return shadow.evaluate((d) => d.parentElement!.getBoundingClientRect().right - document.querySelector('[data-preview-stage]')!.getBoundingClientRect().right);
+  };
+  // 2400 wide: the panel is at its widest, which neither the room nor the stage can miss.
+  expect(Math.abs((await offset(1280)) - (await offset(2400)))).toBeLessThanOrEqual(1);
+});
+
 /** Text under `boxes` that runs past its own box with no title on it or above it to read it from. */
 function cutUntitled(boxes: Locator) {
   return boxes.evaluateAll((all) =>

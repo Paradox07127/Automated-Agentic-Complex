@@ -12,7 +12,7 @@ const BLOCKS = [0, 83, 167, 333];
 /** charRowIn starts its five rows 50 ms apart; later rows start with the fifth. */
 const ROW = 50;
 const ROWS_STAGGERED = 5;
-const ROW_SEL = '[data-motion], [data-look], [data-layer], [data-imported-motion], [id^="set-"]';
+const ROW_SEL = '[data-motion], [data-look], [data-layer], [id^="set-"]';
 
 /** The tracks of `key` on the part itself, or with no key every track on its `[data-g]` nodes under the part. */
 type Use = { clip: GameClip; key?: string };

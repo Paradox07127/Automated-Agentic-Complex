@@ -73,6 +73,25 @@ describe('角色页 · 服装分层', () => {
     expect(layer('外套').getAttribute('aria-checked')).toBe('false');
   });
 
+  it('still sends a waiting click of the character left behind, after a click on the one she became', async () => {
+    const pending: Array<() => void> = [];
+    const set = vi.spyOn(bridge.avatar, 'setLayers').mockImplementation(() => new Promise<void>((ok) => void pending.push(ok)));
+    const ce: CharacterEntry = { ...si([{ id: 'hat', name: '帽子', visible: true }]), id: 'ce', name: '示例丙' };
+    const roster = [si(CHARACTER_LAYERS.map((l) => ({ ...l, visible: true }))), ce];
+    const { rerender } = render(<Op roster={roster} />, { wrapper: WithQuery });
+    fireEvent.click(screen.getByRole('tab', { name: '分层' }));
+    hide('外套');
+    hide('披风');
+    rerender(<Op roster={roster} current="ce" />);
+    hide('帽子');
+    pending[0]!();
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(set).toHaveBeenLastCalledWith('si', { hide: ['cape'], show: [] });
+    pending[1]!();
+    await waitFor(() => expect(pending).toHaveLength(3));
+    expect(set).toHaveBeenLastCalledWith('ce', { hide: ['hat'], show: [] });
+  });
+
   it('shows what the avatar reported when a switch fails', async () => {
     vi.spyOn(bridge.avatar, 'setLayers').mockRejectedValueOnce({ code: 'failed' });
     const toast = vi.fn();

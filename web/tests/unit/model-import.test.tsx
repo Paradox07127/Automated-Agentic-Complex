@@ -78,6 +78,13 @@ it('starts a model whose author forbids changes only after the user says they ma
   expect(onSwitch).toHaveBeenCalledWith(expect.objectContaining({ id: 'box', name: '方块' }));
 });
 
+it('titles the window with the name the character will get: the file\'s stem for a model without one, then what the user types', async () => {
+  await open(held({ file: 'miku.pmx', model: { ...MODEL, format: 'pmx', members: ['miku.pmx'], member: 'miku.pmx', info: { ...MODEL.info, name: null } } }));
+  expect(screen.getByRole('dialog', { name: '导入「miku」' })).toBeTruthy();
+  fireEvent.change(screen.getByRole('textbox', { name: '名字' }), { target: { value: '初音' } });
+  expect(screen.getByRole('dialog', { name: '导入「初音」' })).toBeTruthy();
+});
+
 it('greys the characters that cannot lend their motions, with the reason', async () => {
   await open(held());
   fireEvent.click(screen.getByRole('button', { name: '动作和光照取自' }));

@@ -401,7 +401,7 @@ export function ImportWindow(p: ImportWindowProps) {
       const choice = choices.files[f.index]!;
       const off = fileOff(f, choice, who);
       return {
-        id: `f${f.index}`, name: p.rebuild ?? (choice.as === 'model' ? (f.model?.info.name ?? f.file) : f.file), off, baseless: baseless(f, choice), bad: choice.as === null || (choice.as === 'model' && f.error !== null),
+        id: `f${f.index}`, name: p.rebuild ?? (choice.as === 'model' ? choice.name : f.file), off, baseless: baseless(f, choice), bad: choice.as === null || (choice.as === 'model' && f.error !== null),
         view: <FileView file={f} choice={choice} onChoice={(c) => setFile(f, c)} onMember={(m) => p.onMember(f.index, m)} reading={p.reading} who={who} rebuild={p.rebuild} />,
         row: <FileRow key={`f${f.index}`} f={f} choice={choice} off={off} onOpen={() => setOpen(`f${f.index}`)} />,
       };

@@ -71,6 +71,21 @@ describe('动作编排 › 播放参数', () => {
   });
 });
 
+describe('动作编排 › 从图里拿掉', () => {
+  it('stays off while another trigger draws the chain as its only entry, so the chain would stay in the graph', async () => {
+    const uses = MOTION_GRAPH.clips.find((c) => c.name === PONDER)!.uses as Record<string, unknown>[];
+    uses.push({ type: 'event', key: 'session.pondering', group: 'session.thinking', via: 'events', weight: 1, active: true });
+    try {
+      await mount();
+      await toView('思考');
+      const pane = await pick(node(PONDER));
+      expect(isDisabled(within(pane).getByRole('button', { name: '从图里拿掉' }))).toBe(true);
+    } finally {
+      uses.pop();
+    }
+  });
+});
+
 describe('动作编排 › 候选', () => {
   it('badges a swap whose joint after is unmeasured as unmeasured', async () => {
     // ponder_start leaves at 5 cm; ponder_end has no pose, so every joint into it is unmeasured.

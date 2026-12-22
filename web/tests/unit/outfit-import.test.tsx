@@ -11,7 +11,7 @@ import { useModTable } from '../../src/pages/character/LookPane';
 import { Operator } from '../../src/pages/character/Operator';
 import { pageProps } from './operatorPage';
 import type { Toast } from '../../src/shell/feedback';
-import { outfitImportReason } from '../../src/pages/character/labels';
+import { outfitImportReason, outfitImportWarning } from '../../src/pages/character/labels';
 
 const noop = () => {};
 
@@ -143,6 +143,14 @@ describe('角色页 · 导入外观', () => {
       ),
     );
     expect(toast).not.toHaveBeenCalledWith(expect.stringContaining('桌面角色没有给出原因'), expect.anything());
+  });
+
+  it('says in words which mesh layout of the mod could not be read', () => {
+    for (const name of ['Components.buf', 'VB0']) {
+      const words = outfitImportWarning(`layout_invalid:${name}`);
+      expect(words).toContain(`「${name}」`);
+      expect(words).not.toContain('layout_invalid');
+    }
   });
 
   it('reads her motion graph again after an import and after a remove, whose overlay its package key names', async () => {

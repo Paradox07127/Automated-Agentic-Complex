@@ -506,6 +506,7 @@
       "weights_renormalized": "The mod model’s bone weights didn’t add up and were scaled to fit",
       "zero_weights_fixed": "Some vertices in the mod model had no bone weights; they were filled in",
       "file_missing": "File “{{name}}” the mod refers to doesn’t exist; skipped",
+      "layout_invalid": "The mod’s mesh layout “{{name}}” couldn’t be read, so the model changes that use it weren’t applied; download the mod again and import it",
       "bones_appended": "The mod added bones to “{{name}}”",
       "normals_recomputed": "The mod model’s normals were recalculated; lighting may differ slightly from the original mod",
       "outline_normals_recomputed": "The mod model’s outline normals were recalculated; outlines may differ slightly from the original mod",

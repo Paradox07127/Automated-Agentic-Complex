@@ -34,6 +34,11 @@ describe('SettingRows', () => {
     expect(setMany).toHaveBeenCalledTimes(2);
   });
 
+  it('says what 角色自阴影 does under its name, as its neighbours in the render rows do', async () => {
+    draw(await demoNative(null), 'render');
+    expect(document.getElementById('set-rnd.selfShadow')!.textContent).toContain('身上投下阴影');
+  });
+
   it('disables imported physics and cloth controls when their prerequisites are off', async () => {
     const n = await demoNative(null);
     for (const [physics, imported] of [[true, true], [false, true], [true, false]] as const) {

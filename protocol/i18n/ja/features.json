@@ -503,6 +503,7 @@
       "weights_renormalized": "MOD モデルのボーンウェイトの合計が異常だったため、比率に合わせて正規化しました",
       "zero_weights_fixed": "MOD モデルの一部の頂点にボーンウェイトがなかったため、自動で補いました",
       "file_missing": "MOD が参照するファイル「{{name}}」が存在しないため、スキップしました",
+      "layout_invalid": "MOD のメッシュレイアウト「{{name}}」を読み取れないため、それを使うモデル変更は適用されていません。MOD をダウンロードし直してから再度インポートしてください",
       "bones_appended": "MOD が「{{name}}」にボーンを追加しました",
       "normals_recomputed": "MOD モデルの法線を再計算しました。陰影が元の MOD とわずかに異なることがあります",
       "outline_normals_recomputed": "MOD モデルのアウトライン法線を再計算しました。アウトラインが元の MOD とわずかに異なることがあります",

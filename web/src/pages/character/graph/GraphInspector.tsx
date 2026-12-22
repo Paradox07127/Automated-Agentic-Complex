@@ -227,7 +227,8 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
   const unitOf = (s: number) => (unit === 'loop' && len ? Math.round((s / len) * 10) / 10 : s);
   const max = unit === 'loop' && len ? Math.ceil(10 / len) : 10;
   const outOf = drawers.filter((p) => !p.locked && c.entriesOf(p).length > 1);
-  const removeWhy = off ? lockWhy : outOf.length === 0 ? t('graph.cantRemove') : undefined;
+  // Dropped from only some of its triggers, the chain would stay in the graph through the others.
+  const removeWhy = off ? lockWhy : outOf.length === 0 || outOf.length < drawers.length ? t('graph.cantRemove') : undefined;
   return (
     <div data-inspector="seg" className={styles.pinned}>
       <div className={styles.iscroll}>

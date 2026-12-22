@@ -19,8 +19,9 @@
   color: #262626;
 }
 
-/* The detail panel: 580 of the board's 1280 wide screen. */
-.op[data-panel='wide'] {
+/* The detail panel: 580 of the board's 1280 wide screen. The character page's room, outside .op, leaves her the same width (Page.module.css). */
+.op[data-panel='wide'],
+[data-stage-span] > [data-training-room] {
   --panel-w: clamp(440px, 45.3125cqw, 900px);
 }
 
