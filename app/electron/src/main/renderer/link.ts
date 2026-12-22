@@ -265,6 +265,9 @@ class Connection {
   lastCursorAt = -Infinity;
   lastPoint: { x: number; y: number } | null = null;
   readonly kinematics = new CursorKinematics();
+  /** The inputs of the last `kinematics` sample, since when they have not changed, and the sample times left out since. */
+  kinematicsFed: { t: number; since: number; x: number; y: number; box: Box | null; hit: boolean } | null = null;
+  kinematicsSkipped: number[] = [];
   pointerSent: PointerState = { speed: 0, hoverMs: 0, near: false, shake: false };
   pointerAt = -Infinity;
   /** Lines not yet handed to the socket; a `cursor`, `pointer` or `surfaces` replaces the queued one of its type. */
@@ -285,6 +288,25 @@ const sameTable = (a: Record<string, boolean>, b: Record<string, boolean>) =>
 function capsulesGlobalBox(c: Connection): Box | null {
   const origin = c.capsulesGlobal ? { x: 0, y: 0 } : c.frame, box = capsulesBox(c.capsules);
   return box && origin && { ...box, x: box.x + origin.x, y: box.y + origin.y };
+}
+
+/** The longest window CursorKinematics looks back over. */
+const KINEMATICS_MEMORY = Math.max(CursorKinematics.speedWindow, CursorKinematics.shakeWindow, CursorKinematics.nearBoundsWindow);
+const sameBox = (a: Box | null, b: Box | null) => a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h);
+
+/** `c.kinematics.sample`, left out while its inputs have stayed the same longer than KINEMATICS_MEMORY, where a sample
+ *  changes none of its state; the samples left out within that memory are fed in before the next one that differs. */
+function sampleKinematics(c: Connection, t: number, p: { x: number; y: number }, box: Box | null, hit: boolean): void {
+  const k = c.kinematicsFed, same = k !== null && k.x === p.x && k.y === p.y && k.hit === hit && sameBox(k.box, box);
+  if (same && k.t - k.since > KINEMATICS_MEMORY) {
+    c.kinematicsSkipped.push(t);
+    while (t - c.kinematicsSkipped[0]! > KINEMATICS_MEMORY) c.kinematicsSkipped.shift();
+    return;
+  }
+  if (k !== null) for (const s of c.kinematicsSkipped) c.kinematics.sample(s, k, k.box, k.hit);
+  c.kinematicsSkipped = [];
+  c.kinematics.sample(t, p, box, hit);
+  c.kinematicsFed = { t, since: same ? k.since : t, x: p.x, y: p.y, box, hit };
 }
 
 /** A `play_action` the user asked for, through playAction or playListed. */
@@ -367,8 +389,13 @@ export class HostLink {
   private switchQueue: ({ resolve(r: SwitchReply): void; reject(e: Error): void } | null)[] = [];
   private readonly modRequests = new Map<number, { acked: boolean; resolve(r: ModReceipt): void; reject(e: Error): void }>();
 
+  /** companionCapabilities, from the options, which do not change after construction. */
+  private readonly companion: { list: string[]; set: Set<string> };
+
   constructor(options: LinkOptions) {
     this.options = options;
+    const list = HostLink.companionList(options);
+    this.companion = { list, set: new Set(list) };
   }
 
   get listening(): boolean { return this._listening; }
@@ -409,7 +436,10 @@ export class HostLink {
    *  the lines for `trace`, `behavior_receipt` and `motion_requests` and a cursor for `pointer`; then, in this
    *  order, the ones of the other receivers, `touchSettings` and `offers`. */
   get companionCapabilities(): string[] {
-    const o = this.options, offers: readonly string[] = o.offers ?? [];
+    return this.companion.list;
+  }
+  private static companionList(o: LinkOptions): string[] {
+    const offers: readonly string[] = o.offers ?? [];
     const given: Record<string, unknown> = { presentation: o.onPresentationState, drop: o.onDrop, reactions: o.onReaction, touch: o.touchSettings,
       poses: o.onPoseState, camera_gesture: o.onCameraGesture, surfaces: o.onSurfaceTrack, opacity: o.onSurfaceTrack, layering: o.onSurfaceTrack, window_play: o.onSurfaceTrack,
       right_drag: o.onRightDrag, moving: o.onMoving };
@@ -424,7 +454,7 @@ export class HostLink {
   }
   /** Both this link and the handshaken avatar list `capability`. */
   private both(c: Connection, capability: string): boolean {
-    return c.capabilities.includes(capability) && this.companionCapabilities.includes(capability);
+    return c.capabilities.includes(capability) && this.companion.set.has(capability);
   }
   /** Her appearances and outfit layers as she last reported them; empty when she has none. */
   get appearances(): AppearanceOption[] { return this.appearanceOptions; }
@@ -1310,9 +1340,9 @@ export class HostLink {
     const t = now(), g = this.options.cursor!();
     const fresh = t - c.capsulesAt <= CURSOR.fresh;
     const origin = c.capsulesGlobal ? { x: 0, y: 0 } : f;
-    const box = capsulesBox(c.capsules), globalBox = capsulesGlobalBox(c);
+    const box = capsulesBox(c.capsules), globalBox = box && { ...box, x: box.x + origin.x, y: box.y + origin.y };
     const onBody = capsuleHit({ x: g.x - origin.x, y: g.y - origin.y }, c.capsules);
-    c.kinematics.sample(t, g, globalBox, onBody);
+    sampleKinematics(c, t, g, globalBox, onBody);
     if (c.capabilities.includes('pointer') && t - c.pointerAt >= CURSOR.pointerInterval) {
       const s = c.kinematics.state(t), last = c.pointerSent;
       if (s.hoverMs !== last.hoverMs || s.near !== last.near || s.shake !== last.shake || Math.abs(s.speed - last.speed) >= CURSOR.pointerSpeedStep) {
@@ -1333,7 +1363,7 @@ export class HostLink {
     // While a button is held the hit only stays on, and a press held since a hit goes past the pass-through rects.
     const pinnedOff = this._hidden || this.characterRequest !== null;
     const held = this.options.buttonsDown?.() ?? false, heldOnHer = held && c.lastCursor?.hit === true;
-    const onCapsules = fresh && capsuleHit(hp, c.capsules) && !c.above.some((b) => boxContains(b, g)) && (!held || heldOnHer)
+    const onCapsules = fresh && onBody &&!c.above.some((b) => boxContains(b, g)) && (!held || heldOnHer)
       && !(c.passThrough.some((b) => boxContains(b, g)) && !heldOnHer);
     const sample = { x: p.x, y: p.y, inside: p.x >= 0 && p.x < f.w && p.y >= 0 && p.y < f.h,
       hit: !pinnedOff && (c.dragging || c.rightHeld || (!this._clickThroughAll && !this._actingThrough && onCapsules)) };

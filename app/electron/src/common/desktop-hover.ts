@@ -112,10 +112,12 @@ function inTriangle(p: Point, [a, b, c]: [Point, Point, Point]): boolean {
 export function dockStep(s: DockState, x: DockSample, now: number): DockState {
   const moved = !s.last || s.last.x !== x.p.x || s.last.y !== x.p.y;
   const base = { ...s, last: x.p, movedAt: moved ? now : s.movedAt };
-  if (x.blocked) return { ...DOCK_IDLE, last: x.p, movedAt: base.movedAt };
+  // The end of a block (a drag let go, a tip closed) arms as a move does: the pointer was at work on her.
+  if (x.blocked) return { ...DOCK_IDLE, last: x.p, movedAt: now };
   switch (s.phase) {
     case 'idle':
-      return x.enter ? { ...base, phase: 'arming', since: now } : base;
+      // Only a pointer that moved arms: her stance changing under a still pointer opens nothing.
+      return x.enter && now - base.movedAt < HOVER_DWELL ? { ...base, phase: 'arming', since: now } : base;
     case 'arming':
       if (!x.keep) return { ...base, phase: 'idle' };
       return now - s.since >= HOVER_DWELL ? { ...base, phase: 'open', exit: x.p, aimEnded: false } : base;

@@ -50,6 +50,52 @@ test('dead zone: the pointer passing over her does not open the buttons', () => 
   assert.equal(h.state.phase, 'idle');
 });
 
+test('dead zone: she moving under a still pointer does not open the buttons; the pointer moving onto her still does', () => {
+  // She stands and sits every second under a pointer that has not moved for 10 s.
+  const p = { x: 100, y: 260 };
+  let s: DockState = DOCK_IDLE, now = 0;
+  const tick = (q: { x: number; y: number }, under: boolean) => {
+    s = dockStep(s, { p: q, enter: under, keep: under, body: BODY, dock: RIGHT, blocked: false, held: false }, now);
+    now += TICK;
+    return s;
+  };
+  while (now < 10) tick(p, false);
+  for (let i = 0; i < 10 * 30; i += 1) {
+    tick(p, Math.floor(i / 30) % 2 === 0);
+    assert.equal(s.phase, 'idle', `still pointer, tick ${i}`);
+  }
+  // A 1 px move onto her arms and opens after the usual dwell.
+  const start = now;
+  tick({ x: 101, y: 260 }, true);
+  assert.equal(s.phase, 'arming');
+  while (now - start < HOVER_DWELL - 1e-9) {
+    assert.equal(dockOpen(s), false);
+    tick({ x: 101, y: 260 }, true);
+  }
+  tick({ x: 101, y: 260 }, true);
+  assert.equal(s.phase, 'open');
+});
+
+test('dead zone: a pointer still for just over the dwell does not arm when she moves under it; one held still through a drag opens them once let go', () => {
+  const p = { x: 100, y: 260 };
+  let s: DockState = DOCK_IDLE, now = 0;
+  const tick = (under: boolean, blocked = false) => {
+    s = dockStep(s, { p, enter: under, keep: under, body: BODY, dock: RIGHT, blocked, held: false }, now);
+    now += TICK;
+  };
+  tick(false);
+  while (now <= HOVER_DWELL + TICK) tick(false);
+  tick(true);
+  assert.equal(s.phase, 'idle');
+  // Dragged, then held still for half a second before the button goes up: the buttons open after the usual dwell.
+  for (let i = 0; i < 30; i += 1) tick(true, true);
+  const let_go = now;
+  tick(true);
+  assert.equal(s.phase, 'arming');
+  while (now - let_go < HOVER_DWELL + TICK) tick(true);
+  assert.equal(s.phase, 'open');
+});
+
 test('dead zone: along the corridor from her box to the buttons they stay', () => {
   const h = opened();
   // By her leg, out of its keep zone (13 + 24) but between her box (140) and the buttons (156).

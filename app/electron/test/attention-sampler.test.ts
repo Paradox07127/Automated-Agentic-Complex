@@ -335,6 +335,50 @@ test('a browser tab answer counts only for the window it names: another window, 
   t.sampler.agentd(false);
 });
 
+test('a title notification naming the focused window title already read reads nothing again; a new title, a window change or no title reads the window at once', async () => {
+  let title = 'notes.txt';
+  const front = () => ({ pid: 702, name: 'TextEdit', app_id: 'com.apple.TextEdit', focused_window_title: title,
+    window: { window_id: 640, pid: 702, bounds: { x: 200, y: 120, width: 900, height: 600 }, title, app_name: 'TextEdit', app_id: 'com.apple.TextEdit' } });
+  const t = setup({ helper: { 'attention.sample': () => ok(sampleResult({ front: front() })), 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }) } });
+  const full = () => t.requests.filter(([op, p]) => op === 'attention.sample' && p.signals_only === false).length;
+  const notify = async (notification: string, window: unknown) => {
+    t.axWatch.event('ax.notification', { pid: 702, notification, element: null, window });
+    await t.debounce();
+  };
+  t.sampler.agentd(true);
+  await t.second();
+  const read = full();
+  for (let i = 0; i < 10; i += 1) await notify('title', { title: 'notes.txt', doc: null });
+  await t.second();
+  assert.equal(full(), read, 'the same title reads nothing again');
+  title = 'notes 2.txt';
+  await notify('title', { title, doc: null });
+  assert.equal(full(), read + 1);
+  assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).title, 'notes 2.txt');
+  await notify('window', { title, doc: null });
+  assert.equal(full(), read + 2, 'a window change reads it again');
+  await notify('title', null);
+  assert.equal(full(), read + 3, 'no title read is not the same title');
+  t.sampler.agentd(false);
+});
+
+test('a title notification in a browser asks for its tab again even under the same window title', async () => {
+  let host = 'docs.example';
+  const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', focused_window_title: 'Docs',
+    window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Docs' } } });
+  const t = setup({ helper: { 'attention.sample': ok(chrome), 'ax.watch': (p) => ok({ watching: p.pid !== null, pid: p.pid }),
+    'browser.front_tab': () => ok({ url_host: host, incognito: false, window_id: 3 }) } });
+  t.sampler.agentd(true);
+  await t.second();
+  const tabs = t.ops().filter((op) => op === 'browser.front_tab').length;
+  host = 'bank.example';
+  t.axWatch.event('ax.notification', { pid: 9, notification: 'title', element: null, window: { title: 'Docs', doc: null } });
+  await t.debounce();
+  assert.equal(t.ops().filter((op) => op === 'browser.front_tab').length, tabs + 1);
+  assert.equal((t.posts.at(-1)!.front as Record<string, unknown>).url_host, 'bank.example');
+  t.sampler.agentd(false);
+});
+
 test('screen awareness off: no titles, no browser tab, no audio app ids, and each beat goes to /user/coarse only', async () => {
   const chrome = sampleResult({ mic_active: true,
     front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 } } },

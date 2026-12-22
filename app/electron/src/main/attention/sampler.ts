@@ -290,6 +290,15 @@ export class AttentionSampler {
     this.queueRefresh();
   }
 
+  /** A `title` notification that names the focused window title the last full sample read, with no read pending or in flight. */
+  private titleKnown(data: Record<string, unknown>): boolean {
+    const front = this.workspaceSample?.front, window = data.window as { title?: unknown } | null | undefined;
+    if (data.notification !== 'title' || this.workspaceDirty || this.sending || !this.workspaceTitled || !front || front.pid !== data.pid) return false;
+    // A browser's tab can change under the same window title.
+    if (browserAsks(front.appId)) return false;
+    return typeof window?.title === 'string' && window.title === front.focusedWindowTitle;
+  }
+
   private queueRefresh(): void {
     if (!this.beats.running || this.paused || this.workspaceTimer !== null) return;
     this.workspaceTimer = this.ports.after(WINDOW_EVENT_DEBOUNCE_MS, () => {
@@ -486,7 +495,7 @@ export class AttentionSampler {
       const pid = signals.front?.pid;
       void this.ports.axWatch.set('attention', pid && this.reading ? {
         pid, notifications: ['focus', 'window', 'title', 'geometry'], onNotification: (data) => {
-          if (['focus', 'window', 'title', 'geometry'].includes(String(data.notification))) this.refresh();
+          if (['focus', 'window', 'title', 'geometry'].includes(String(data.notification)) && !this.titleKnown(data)) this.refresh();
         },
       } : null);
     }
