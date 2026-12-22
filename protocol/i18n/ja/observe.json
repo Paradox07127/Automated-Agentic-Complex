@@ -54,10 +54,11 @@
       "scheduled": "予約済み",
       "empty": "この期間に使える内容はありません",
       "interrupted": "作成中断",
-      "dismissed": "非表示"
+      "dismissed": "非表示",
+      "invalidated": "無効：引用した記録または権限が変わりました"
     },
     "source": {
-      "segment": "タスクセグメント",
+      "timeline_summary": "タスクセグメント",
       "episode": "アクティビティセグメント",
       "work_event": "作業記録"
     },
@@ -66,7 +67,6 @@
     "date": "{{month}}月{{day}}日",
     "week": "{{month}}月{{day}}日からの1週間",
     "report": "簡易レポート",
-    "unreadable": "この簡易レポートは現在読めません",
     "caption_other": "{{period}} │ {{date}} │ 記録 <num>{{count}}</num> 件を抽出（使用記録の全体ではありません）",
     "details": "観察の詳細",
     "problems": "繰り返し起きている問題",
@@ -85,7 +85,7 @@
     "generate": "今すぐ作成",
     "empty": "レポートはまだありません。毎日 {{hour}} 以降に前日の会話とタスクから自動作成され、「画面認識」がONならパソコンでの活動も含まれます。「今すぐ作成」で手動作成もできます。",
     "emptyOn": "レポートはまだありません。毎日 {{hour}} 以降に前日の記録から自動作成されます。「今すぐ作成」で手動作成もできます。",
-    "otherState": "その他の状態"
+    "otherState": "不明な状態"
   },
   "health": {
     "state": {
@@ -94,7 +94,8 @@
       "queued": "待機中",
       "running": "作成中",
       "failed": "作成失敗",
-      "interrupted": "作成中断"
+      "interrupted": "作成中断",
+      "invalidated": "無効：引用した記録または権限が変わりました"
     },
     "error": {
       "invalid_brief_shape": "出力の構造が要件を満たしていません",
@@ -107,7 +108,7 @@
       "semantic_repair_budget": "構造の修復が今回の上限に達しました",
       "semantic_output_limit": "出力が長さの上限を超えました"
     },
-    "errorOther": "バックグラウンドでの作成が完了しませんでした",
+    "errorOther": "原因不明で完了しませんでした",
     "empty": "この日は使える記録がないため、レポートは作成されませんでした",
     "label": "簡易レポートの作成状況",
     "failedField": "失敗した出力フィールド：{{path}}",
@@ -192,6 +193,7 @@
     "correctionUndone": "訂正を取り消しました",
     "corrected": "訂正しました：{{label}} │ 1時間はこの理解で進めます",
     "rejected": "記録しました：現在のタスクは「{{task}}」ではありません",
-    "itemsCleared": "今回のコンテキストを消去しました"
+    "itemsCleared": "今回のコンテキストを消去しました",
+    "clearedSome": "{{done}}を消去しました │ {{failed}}は消去できませんでした：{{reason}} │ 「消去」をもう一度押すと再試行できます"
   }
 }

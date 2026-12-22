@@ -54,10 +54,11 @@
       "scheduled": "Scheduled",
       "empty": "Nothing to report for this period",
       "interrupted": "Interrupted",
-      "dismissed": "Hidden"
+      "dismissed": "Hidden",
+      "invalidated": "Withdrawn: the records it cites or your permissions changed"
     },
     "source": {
-      "segment": "Task Segment",
+      "timeline_summary": "Task Segment",
       "episode": "Activity Segment",
       "work_event": "Work Record"
     },
@@ -66,7 +67,6 @@
     "date": "{{month}}/{{day}}",
     "week": "Week of {{month}}/{{day}}",
     "report": "Report",
-    "unreadable": "This report can’t be read right now",
     "caption_one": "{{period}} │ {{date}} │ Sampled <num>{{count}}</num> record (not a full usage log)",
     "caption_other": "{{period}} │ {{date}} │ Sampled <num>{{count}}</num> records (not a full usage log)",
     "details": "Observed Details",
@@ -86,7 +86,7 @@
     "generate": "Write Now",
     "empty": "No reports yet. One is generated daily from {{hour}} from the previous day’s chats and tasks, plus your computer activity when Screen Awareness is on, or click “Write Now”.",
     "emptyOn": "No reports yet. One is generated daily from {{hour}} based on the previous day’s records, or click “Write Now”.",
-    "otherState": "Other status"
+    "otherState": "Unknown status"
   },
   "health": {
     "state": {
@@ -95,7 +95,8 @@
       "queued": "Queued",
       "running": "Writing",
       "failed": "Failed to write",
-      "interrupted": "Interrupted"
+      "interrupted": "Interrupted",
+      "invalidated": "Withdrawn: the records it cites or your permissions changed"
     },
     "error": {
       "invalid_brief_shape": "The output didn’t have the required structure",
@@ -108,7 +109,7 @@
       "semantic_repair_budget": "Structure repairs reached this run’s limit",
       "semantic_output_limit": "The output was too long"
     },
-    "errorOther": "Background writing didn’t finish",
+    "errorOther": "Unknown cause; it didn’t finish",
     "empty": "No usable records for this day, so no report was written",
     "label": "Report status",
     "failedField": "Failed output field: {{path}}",
@@ -198,6 +199,7 @@
     "correctionUndone": "Correction undone",
     "corrected": "Corrected: {{label}} │ Used for the next hour",
     "rejected": "Noted: the current task isn’t “{{task}}”",
-    "itemsCleared": "Cleared this turn’s context"
+    "itemsCleared": "Cleared this turn’s context",
+    "clearedSome": "Cleared {{done}} │ Couldn’t clear {{failed}}: {{reason}} │ Click Clear to try again"
   }
 }

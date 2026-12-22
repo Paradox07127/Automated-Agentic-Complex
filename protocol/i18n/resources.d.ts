@@ -5849,10 +5849,11 @@ export interface Resources {
         "scheduled": "已排队",
         "empty": "该时段无可用内容",
         "interrupted": "生成中断",
-        "dismissed": "已隐藏"
+        "dismissed": "已隐藏",
+        "invalidated": "已作废：引用的记录或授权已变化"
       },
       "source": {
-        "segment": "任务片段",
+        "timeline_summary": "任务片段",
         "episode": "活动片段",
         "work_event": "工作记录"
       },
@@ -5861,7 +5862,6 @@ export interface Resources {
       "date": "{{month}}月{{day}}日",
       "week": "{{month}}月{{day}}日起一周",
       "report": "简报",
-      "unreadable": "此简报暂不可读",
       "caption_other": "{{period}} │ {{date}} │ 抽样 <num>{{count}}</num> 条记录（非完整使用记录）",
       "details": "观察细节",
       "problems": "反复出现的问题",
@@ -5880,7 +5880,7 @@ export interface Resources {
       "generate": "立即生成",
       "empty": "尚无观察日报。每日 {{hour}} 起将自动基于前一日的对话和任务生成，开启「屏幕感知」后还会写入电脑上的活动；也可点击「立即生成」手动创建",
       "emptyOn": "尚无观察日报。每日 {{hour}} 起将基于前一日的记录自动生成，也可点击「立即生成」手动创建",
-      "otherState": "其他状态"
+      "otherState": "状态未知"
     },
     "health": {
       "state": {
@@ -5889,7 +5889,8 @@ export interface Resources {
         "queued": "排队中",
         "running": "正在生成",
         "failed": "生成失败",
-        "interrupted": "生成中断"
+        "interrupted": "生成中断",
+        "invalidated": "已作废：引用的记录或授权已变化"
       },
       "error": {
         "invalid_brief_shape": "输出结构不符合要求",
@@ -5902,7 +5903,7 @@ export interface Resources {
         "semantic_repair_budget": "结构修复已达到本次限额",
         "semantic_output_limit": "输出超过长度上限"
       },
-      "errorOther": "后台生成未完成",
+      "errorOther": "原因未知，生成未完成",
       "empty": "这一天没有可用的记录，没有生成简报",
       "label": "简报生成状态",
       "failedField": "失败的输出字段：{{path}}",
@@ -5987,7 +5988,8 @@ export interface Resources {
       "correctionUndone": "已撤销更正",
       "corrected": "已更正为「{{label}}」 │ 未来 1 小时将按此理解",
       "rejected": "已记录：当前任务不是「{{task}}」",
-      "itemsCleared": "已清除本轮上下文"
+      "itemsCleared": "已清除本轮上下文",
+      "clearedSome": "已清除{{done}} │ 未能清除{{failed}}：{{reason}} │ 可再点「清除」重试"
     }
   };
   "onboarding": {

@@ -5,12 +5,11 @@ import { unmasked } from '../../i18n/unmask';
 import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, Fold, Region, Row, Sheet, Skel, timeText } from '../../ui';
-import { briefError, useBrief, useBriefs, type Brief, type BriefStatus } from './useBriefs';
+import { briefError, dateLabel, NOT_WRITTEN, periodName, useBrief, useBriefs, type Brief, type BriefStatus } from './useBriefs';
 import s from './Briefs.module.css';
 import { BriefHealth } from './BriefHealth';
 import { isOne } from './data';
 
-const PERIODS = ['daily', 'weekly'] as const;
 const STATE = {
   completed: 'observe:briefs.state.completed',
   queued: 'observe:briefs.state.queued',
@@ -20,18 +19,11 @@ const STATE = {
   interrupted: 'observe:briefs.state.interrupted',
   cancelled: 'common:status.canceled',
   dismissed: 'observe:briefs.state.dismissed',
+  invalidated: 'observe:briefs.state.invalidated',
 } as const;
-const SOURCES = ['segment', 'episode', 'work_event'] as const;
+const SOURCES = ['timeline_summary', 'episode', 'work_event'] as const;
 
-/** 日报 / 周报, or 简报 for a period this list does not know. */
-const periodName = (period: string) => (isOne(PERIODS, period) ? i18next.t(`observe:briefs.period.${period}`) : i18next.t('observe:briefs.report'));
-const stateName = (state: string, other: string) => (Object.hasOwn(STATE, state) ? i18next.t(STATE[state as keyof typeof STATE]) : other);
-
-/** `2026-10-28` as 10月28日; a weekly's date is its Monday. */
-function dateLabel(period: string, date: string): string {
-  const [, m = 0, d = 0] = date.split('-').map(Number);
-  return i18next.t(period === 'weekly' ? 'observe:briefs.week' : 'observe:briefs.date', { month: m, day: d });
-}
+const stateName = (state: string) => (Object.hasOwn(STATE, state) ? i18next.t(STATE[state as keyof typeof STATE]) : i18next.t('observe:briefs.otherState'));
 
 type Ev = Brief['observed_details'][number]['evidence'];
 
@@ -66,7 +58,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 /** The report as agentd returned it: plain text and its quoted evidence, no links. */
 function BriefBody({ b }: { b: BriefStatus }) {
   const { t } = useTranslation('observe');
-  if (b.state !== 'completed') return <p className={s.cap}>{stateName(b.state, t('briefs.unreadable'))}</p>;
+  if (b.state !== 'completed') return <p className={s.cap}>{stateName(b.state)}</p>;
   const details = b.observed_details ?? [];
   const problems = b.recurring_problems ?? [];
   const steps = b.next_steps ?? [];
@@ -212,8 +204,8 @@ export function BriefsSec({ no }: { no: string }) {
       setBusy(false);
     }
   };
-  // BriefHealth shows the latest daily and weekly attempt when it failed.
-  const failed = ['daily', 'weekly'].some((period) => ['failed', 'interrupted'].includes(b.list.data?.attempts.find((a) => a.period === period)?.state ?? ''));
+  // BriefHealth shows the latest daily and weekly attempt when it did not end in a report.
+  const failed = ['daily', 'weekly'].some((period) => NOT_WRITTEN.includes(b.list.data?.attempts.find((a) => a.period === period)?.state ?? ''));
   return (
     <Fold
       id="briefs"
@@ -234,12 +226,12 @@ export function BriefsSec({ no }: { no: string }) {
           <ul className={s.rows}>
             {writing && (
               <li>
-                <Row height="compact" title={`${periodName(writing.period)} │ ${dateLabel(writing.period, writing.date)}`} right={<span className={s.cap}>{stateName(writing.state, t('briefs.otherState'))}</span>} />
+                <Row height="compact" title={`${periodName(writing.period)} │ ${dateLabel(writing.period, writing.date)}`} right={<span className={s.cap}>{stateName(writing.state)}</span>} />
               </li>
             )}
             {b.reports.map((r) => (
               <li key={r.id}>
-                <Row height="compact" title={`${periodName(r.period)} │ ${dateLabel(r.period, r.date)}`} right={<span className={s.cap}>{stateName(r.state, t('briefs.otherState'))}</span>} onClick={() => setOpen(r.id)} />
+                <Row height="compact" title={`${periodName(r.period)} │ ${dateLabel(r.period, r.date)}`} right={<span className={s.cap}>{stateName(r.state)}</span>} onClick={() => setOpen(r.id)} />
               </li>
             ))}
           </ul>

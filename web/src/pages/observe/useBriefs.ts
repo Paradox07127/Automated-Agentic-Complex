@@ -5,7 +5,21 @@ import { getBridge } from '../../bridge';
 import { AgentdCallError, del, get, post, seg } from '../../bridge/agentd';
 import type { ObservationBriefsResponse } from '../../bridge/agentd-routes.generated';
 import i18next from '../../i18n';
-import { errorText } from './data';
+import { errorText, isOne } from './data';
+
+const PERIODS = ['daily', 'weekly'] as const;
+
+/** Attempt states that ended without a report; agentd offers a retry for each (observation_briefs.py `attempts`). */
+export const NOT_WRITTEN: readonly string[] = ['failed', 'interrupted', 'cancelled', 'invalidated'];
+
+/** 日报 / 周报, or 简报 for a period this list does not know. */
+export const periodName = (period: string) => (isOne(PERIODS, period) ? i18next.t(`observe:briefs.period.${period}`) : i18next.t('observe:briefs.report'));
+
+/** `2026-10-28` as 10月28日; a weekly's date is its Monday. */
+export function dateLabel(period: string, date: string): string {
+  const [, m = 0, d = 0] = date.split('-').map(Number);
+  return i18next.t(period === 'weekly' ? 'observe:briefs.week' : 'observe:briefs.date', { month: m, day: d });
+}
 
 export type Brief = ObservationBriefsResponse['reports'][number];
 /** GET /observation/briefs/:id: the whole report, or only its state while it is not a completed one. */
@@ -38,7 +52,10 @@ export function useBriefs(poll = false) {
           }
           void qc.resetQueries({ queryKey: id ? ['observe', 'brief', id] : ['observe', 'brief'] });
         },
-        () => void qc.invalidateQueries({ queryKey: LIST }),
+        () => {
+          void qc.invalidateQueries({ queryKey: LIST });
+          void qc.resetQueries({ queryKey: ['observe', 'brief'] });
+        },
       ),
     [qc],
   );

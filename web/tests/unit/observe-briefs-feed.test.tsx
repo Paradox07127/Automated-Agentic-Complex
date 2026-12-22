@@ -24,3 +24,15 @@ describe('an observation_brief event', () => {
     expect(client.getQueryData(['observe', 'brief', 'b1'])).toBeUndefined();
   });
 });
+
+describe('a feed reload', () => {
+  it('drops every read report too, since the events it missed may have withdrawn them', () => {
+    let onReload: (() => void) | null = null;
+    window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true }), feed: { subscribe: (_e, r) => ((onReload = r), () => {}) } };
+    const client = createQueryClient();
+    client.setQueryData(['observe', 'brief', 'b1'], { id: 'b1', state: 'completed' });
+    renderHook(() => useBriefs(), { wrapper: ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+    act(() => onReload?.());
+    expect(client.getQueryData(['observe', 'brief', 'b1'])).toBeUndefined();
+  });
+});

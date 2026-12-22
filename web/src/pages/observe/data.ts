@@ -53,7 +53,7 @@ const REASON_LABEL = {
 } as const;
 
 export const isOne = <T extends string>(list: readonly T[], v: string): v is T => (list as readonly string[]).includes(v);
-const itemLabel = (type: string) => (isOne(ITEMS, type) ? i18next.t(`observe:now.item.${type}`) : i18next.t('observe:now.item.other'));
+export const itemLabel = (type: string) => (isOne(ITEMS, type) ? i18next.t(`observe:now.item.${type}`) : i18next.t('observe:now.item.other'));
 const modeLabel = (mode: string) => (isOne(MODES, mode) ? i18next.t(`observe:now.mode.${mode}`) : i18next.t('plugins:screen_reading'));
 const reasonLabel = (reason: string | null | undefined) =>
   reason && Object.hasOwn(REASON_LABEL, reason) ? i18next.t(REASON_LABEL[reason as keyof typeof REASON_LABEL]) : i18next.t('observe:now.reason.other');

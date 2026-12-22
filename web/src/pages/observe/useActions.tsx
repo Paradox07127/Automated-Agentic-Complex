@@ -10,7 +10,7 @@ import { FACTS_KEY } from '../../data/memory';
 import type { Episode } from '../../domain';
 import { useFeedback } from '../../shell/feedback';
 import { toast } from '../../shell/toast';
-import { errorText, KEY, type TaskGuess } from './data';
+import { errorText, itemLabel, KEY, type TaskGuess } from './data';
 
 /** Minutes an activity correction holds. */
 const CORRECTION_MIN = 60;
@@ -28,7 +28,7 @@ export interface ObserveActions {
 }
 
 export function useActions(): ObserveActions {
-  const { t } = useTranslation(['observe', 'common']);
+  const { t, i18n } = useTranslation(['observe', 'common']);
   const qc = useQueryClient();
   const { ask, node } = useFeedback();
   const refresh = (...keys: ReadonlyArray<readonly unknown[]>) => keys.forEach((queryKey) => void qc.invalidateQueries({ queryKey }));
@@ -102,6 +102,22 @@ export function useActions(): ObserveActions {
         t('actions.rejected', { task: g.task }),
         [KEY.task],
       ),
-    clearItems: (types) => void run('clear', () => Promise.all(types.map((type) => del(`/context/items/${seg(type)}`))), t('actions.itemsCleared'), [DIAG_STATE_KEY]),
+    clearItems: (types) =>
+      void (async () => {
+        const results = await Promise.allSettled(types.map((type) => del(`/context/items/${seg(type)}`)));
+        const failed = results.flatMap((r, i) => (r.status === 'rejected' ? [{ type: types[i]!, reason: r.reason as unknown }] : []));
+        const names = (list: string[]) => new Intl.ListFormat(i18n.language, { type: 'conjunction' }).format(list.map(itemLabel));
+        if (failed.length === 0) toast(t('actions.itemsCleared'));
+        else if (failed.length === types.length) toast(t('actions.failed.clear', { reason: errorText(failed[0]!.reason) }));
+        else
+          toast(
+            t('actions.clearedSome', {
+              done: names(types.filter((type) => !failed.some((f) => f.type === type))),
+              failed: names(failed.map((f) => f.type)),
+              reason: errorText(failed[0]!.reason),
+            }),
+          );
+        refresh(DIAG_STATE_KEY);
+      })(),
   };
 }

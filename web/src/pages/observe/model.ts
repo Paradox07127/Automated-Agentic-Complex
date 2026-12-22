@@ -9,11 +9,6 @@ export interface ObsSegment {
   t1: number;
 }
 
-export interface ObsShot {
-  t: number;
-  app: string;
-}
-
 /** The server's own rest bucket in `/attention/summary`. */
 const REST_KEY = '其他';
 

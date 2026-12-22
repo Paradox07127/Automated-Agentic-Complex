@@ -1,5 +1,5 @@
 // 观察页 `full` demo 的数据：`GET /attention/events` 还没有，routes.json 里也没有这条路由，所以不注册它的 mock 路由，
-// 只导出数据给页面在假桥的 full demo 里画应用细条、按小时柱、截图点和暂停斜纹。时间和记忆页 fixtures 的活动片段对齐。
+// 只导出数据给页面在假桥的 full demo 里画应用细条、按小时柱和暂停斜纹。时间和记忆页 fixtures 的活动片段对齐。
 // 文件末尾是持续观察几条路由（character_agent/routes/observation_http.py、observation_briefs_http.py）的回包；观察页的「简报」区块和设置 › 隐私读写简报这几条。
 import type {
   ObservationBriefsResponse,
@@ -7,21 +7,12 @@ import type {
   ObservationSourcesResponse,
   ObservationStateResponse,
 } from '../bridge/agentd-routes.generated';
-import { at, atS, MINUTE } from './fixtures';
+import { at, atS } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
 import type { MockRoute } from './types';
 import { ok } from './respond';
-import type { ObsSegment, ObsShot } from '../pages/observe/model';
+import type { ObsSegment } from '../pages/observe/model';
 import { hashQuery } from '../ui/pageQuery';
-
-/** Foreground window title per app (the screenshot hover card). */
-export const OBS_TITLES: Readonly<Record<string, string>> = {
-  Terminal: 'Terminal — ~/demo-app/app — swift test',
-  Xcode: 'Xcode — HostLink.swift',
-  Safari: 'Safari — MTLRenderPipelineState | Apple Developer',
-  Zoom: 'Zoom 会议 — 周会',
-  飞书: '飞书 — 消息',
-};
 
 /** Foreground app spans today (bucket=app); 12:10–13:05 the user was away. */
 export const OBS_SEGMENTS: ObsSegment[] = (
@@ -46,21 +37,6 @@ export const OBS_SEGMENTS: ObsSegment[] = (
   t0: at(h0, m0),
   t1: at(h1, m1),
 }));
-
-/** One screenshot every 6 minutes inside the foreground spans, thinned evenly to `n` (37 = today's budget used). */
-export function obsShots(segs: ReadonlyArray<ObsSegment>, n: number): ObsShot[] {
-  const all: ObsShot[] = [];
-  for (const s of segs) for (let t = s.t0 + MINUTE; t < s.t1; t += 6 * MINUTE) all.push({ t, app: s.app });
-  if (all.length <= n) return all;
-  return Array.from({ length: n }, (_, i) => all[Math.round((i * (all.length - 1)) / (n - 1))]!);
-}
-
-/** Screenshot requests the collector refused today. */
-export const OBS_BLOCKED: Array<{ t: number; why: string }> = [
-  { t: at(10, 21), why: '无痕窗口，始终排除' },
-  { t: at(13, 44), why: '窗口标题含「工资」' },
-  { t: at(14, 9), why: '本小时截图额度已满' },
-];
 
 /** `paused` demo: observation paused at 14:12 for an hour. */
 export const OBS_PAUSE = { from: at(14, 12), until: at(15, 12) };
@@ -134,7 +110,7 @@ const WORK_SOURCE = {
 /** observation_briefs.py DEFAULTS. */
 const SETTINGS: ObservationBriefsSettingsResponse = { enabled: true, daily: true, weekly: true, minute: 9 * 60, timezone: 'America/New_York' };
 
-const SEGMENTS = ['segment:seg-8cf7a49da1084eb8a4561230bbe6523d', 'segment:seg-be3b667196ee4860a0e9b9aca0f32a7a'];
+const SEGMENTS = ['timeline_summary:1793196000', 'timeline_summary:1792765200'];
 const refs = SEGMENTS.map((source_id) => ({ source_id, quote: '预算报告' }));
 
 /** Yesterday's daily brief (2026-10-28 in America/New_York) and last week's (from Monday 2026-10-19). */

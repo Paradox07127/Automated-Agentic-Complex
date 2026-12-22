@@ -169,11 +169,13 @@ describe('简报 section', () => {
     fireEvent.click((await within(sec).findAllByRole('button', { name: /^(日报|周报) │ / }))[0]!);
     const sheet = await screen.findByRole('dialog', { name: '简报' });
     expect(await within(sheet).findByText('在改预算报告')).toBeTruthy();
+    // agentd names a timeline summary `timeline_summary:<segment>`.
+    expect(within(sheet).getAllByText('任务片段').length).toBeGreaterThan(0);
     const invalidated: StreamEvent = { event: 'observation_brief', id: null, data: JSON.stringify({ id: open, state: 'invalidated' }) };
     invalid = true;
     act(() => subs.forEach((on) => on(invalidated)));
     await waitFor(() => expect(screen.queryByText('在改预算报告')).toBeNull());
-    expect(screen.getByRole('dialog', { name: '简报' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: '简报' }).textContent).toContain('已作废：引用的记录或授权已变化');
     unlisted = true;
     act(() => subs.forEach((on) => on(invalidated)));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '简报' })).toBeNull());
@@ -265,16 +267,16 @@ describe('简报 section', () => {
 });
 
 describe('简报生成状态', () => {
-  const attempt = (id: string, period: string, state: string): ObservationBriefsResponse['attempts'][number] => ({
+  const attempt = (id: string, period: string, state: string, more: Partial<ObservationBriefsResponse['attempts'][number]> = {}): ObservationBriefsResponse['attempts'][number] => ({
     id, state, period, date: '2026-10-29', timezone: 'Asia/Shanghai', start: 0, end: 0, updated_at: 0, attempts: 2,
-    error_code: state === 'failed' ? 'timeout' : null, validation_path: null, retry_at: null, automatic_retry: false, can_retry: state === 'failed',
+    error_code: state === 'failed' ? 'timeout' : null, validation_path: null, retry_at: null, automatic_retry: false, can_retry: state === 'failed', ...more,
   });
 
   it('shows only a failed production, as an error bar with its retry', () => {
     render(<BriefHealth attempts={[attempt('a1', 'daily', 'completed'), attempt('a2', 'weekly', 'failed')]} onRetry={async () => {}} />);
     const bars = screen.getAllByRole('alert');
     expect(bars).toHaveLength(1);
-    expect(bars[0]!.textContent).toContain('周报 2026-10-29 │ 生成失败 │ 已尝试 2 次 │ 生成超时');
+    expect(bars[0]!.textContent).toContain('周报 10月29日起一周 │ 生成失败 │ 已尝试 2 次 │ 生成超时');
     expect(within(bars[0]!).getByRole('button', { name: '重新生成本期' })).toBeTruthy();
   });
 
@@ -282,7 +284,21 @@ describe('简报生成状态', () => {
     render(<BriefHealth attempts={[attempt('a1', 'daily', 'empty'), attempt('a2', 'weekly', 'completed')]} onRetry={async () => {}} />);
     const bars = screen.getAllByRole('alert');
     expect(bars).toHaveLength(1);
-    expect(bars[0]!.textContent).toContain('日报 2026-10-29 │ 这一天没有可用的记录，没有生成简报');
+    expect(bars[0]!.textContent).toContain('日报 10月29日 │ 这一天没有可用的记录，没有生成简报');
     expect(within(bars[0]!).queryByRole('button')).toBeNull();
+  });
+
+  it('shows a withdrawn or cancelled report with its retry, saying why', () => {
+    render(<BriefHealth attempts={[attempt('a1', 'daily', 'invalidated', { can_retry: true }), attempt('a2', 'weekly', 'cancelled', { can_retry: true })]} onRetry={async () => {}} />);
+    const bars = screen.getAllByRole('alert');
+    expect(bars.map((b) => b.textContent)).toEqual([expect.stringContaining('日报 10月29日 │ 已作废：引用的记录或授权已变化'), expect.stringContaining('周报 10月29日起一周 │ 已取消')]);
+    expect(bars.map((b) => within(b).queryByRole('button', { name: '重新生成本期' }) != null)).toEqual([true, true]);
+  });
+
+  it('gives an error it does not know as an unknown cause', () => {
+    render(<BriefHealth attempts={[attempt('a1', 'daily', 'failed', { error_code: 'brand_new_code' })]} onRetry={async () => {}} />);
+    const bar = screen.getByRole('alert');
+    expect(bar.textContent).toContain('原因未知，生成未完成');
+    expect(bar.textContent).not.toContain('后台');
   });
 });
