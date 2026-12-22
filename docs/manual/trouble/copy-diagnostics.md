@@ -26,6 +26,6 @@ related: no-voice, model-offline, avatar-missing
 
 ## 需要日志时
 
-别人向你要日志的话，先在[设置 › 关于](app:settings/about/dev)打开「开发者模式」，再点「日志目录」旁的「打开」。日志里可能有文件名和报错原文，发出去之前先看一遍。
+别人向你要日志的话，先在[设置 › 关于](app:settings/about/dev)打开「开发者模式」（[它能看什么](../basics/developer-mode.md)），再点「日志目录」旁的「打开」。日志里可能有文件名和报错原文，发出去之前先看一遍。
 
 想自己查，看[排障](../../troubleshooting.md#复制诊断信息)里的全部错误码。

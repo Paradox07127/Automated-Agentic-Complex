@@ -42,7 +42,7 @@ related: import-pack, ai-chat, voice, hotkeys, menu-icon
 | --- | --- |
 | 和她互动 | 左键点她，按住拖动她 |
 | 跳舞、打牌、免打扰、拍照 | 右键点她，打开[快捷轮盘](../her/wheel.md) |
-| 打开主窗口 | 左键点菜单栏（Windows 是任务栏右下角）的应用图标，再点「打开主窗口」 |
+| 打开主窗口 | 左键点菜单栏（Windows 是任务栏右下角）的应用图标，再点「打开主窗口」。里面有什么，见[认识主窗口](main-window.md) |
 | 找任何功能或设置 | 在主窗口按 {key:hk_cmdk} |
 | 藏起来，再叫回来 | 按 {key:hk_hide} |
 

@@ -6,7 +6,7 @@ order: 7
 plugin: dance
 target: {"page":"character","pane":"mmd"}
 tour: teach-dance
-related: motion-capture, wheel, look-and-motion
+related: motions, motion-capture, wheel
 ---
 
 把网上的 MMD 作品导进来，她就能在桌面上配着音乐跳。这项功能默认开着，在你的电脑上处理，不用模型，也不花钱。

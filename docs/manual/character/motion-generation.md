@@ -5,7 +5,7 @@ title: 动作生成
 order: 8
 plugin: motion_generation
 target: {"page":"features","item":"plugins.motion_generation"}
-related: look-and-motion, motion-capture
+related: motions, motion-graph, motion-capture
 ---
 
 写一句话，为她做一个新动作，比如「开心地挥手，再转一圈」。这项功能默认关着，macOS 和 Windows 都能用。

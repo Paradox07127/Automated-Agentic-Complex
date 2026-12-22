@@ -22,6 +22,7 @@
 - [快捷键](start/hotkeys.md)
 - [功能和系统权限](start/permissions.md)
 - [安装、更新和卸载](start/install.md)
+- [认识主窗口](start/main-window.md)
 
 ## 认识她
 
@@ -34,6 +35,8 @@
 - [她什么时候会睡](her/sleep.md)
 - [把文件、文字或链接拖给她](her/drop-file.md)
 - [和她打牌](her/card-game.md)
+- [她平时会做什么](her/behavior.md)
+- [她身边的气泡和图标](her/bubble.md)
 
 ## 基本操作
 
@@ -41,6 +44,9 @@
 - [开机启动](basics/launch-at-login.md)
 - [花费和每日上限](basics/usage-cap.md)
 - [菜单栏图标](basics/menu-icon.md)
+- [通知送达和免打扰](basics/notifications.md)
+- [公告、手册、信箱和更新](basics/news.md)
+- [开发者模式](basics/developer-mode.md)
 
 ## 对话与声音
 
@@ -56,7 +62,10 @@
 
 - [切换角色](character/switch-character.md)
 - [导入和管理角色包](character/import-pack.md)
-- [外观与动作表](character/look-and-motion.md)
+- [外观和外观模组](character/look-and-motion.md)
+- [动作和表情](character/motions.md)
+- [动作编排](character/motion-graph.md)
+- [总览、设定和语音面板](character/profile.md)
 - [舞蹈](character/mmd.md)
 - [动作生成](character/motion-generation.md)
 - [视频动捕](character/motion-capture.md)
@@ -78,8 +87,10 @@
 
 ## 画面与行为
 
-- [画质、帧率与镜头](look/picture.md)
+- [画质、帧率、光照和天气](look/picture.md)
 - [和窗口互动](look/window-play.md)
+- [全身、半身和拍照](look/camera.md)
+- [深色、字号和界面语言](look/app-look.md)
 
 ## 隐私与数据
 
