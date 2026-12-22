@@ -278,8 +278,9 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
   const body = draft.mode !== 'off' && (
     <>
       {draft.mode === 'app' ? components && <MocapServiceLine c={components} /> : fields}
-      {id === 'motion' && <MotionTokenRow pending={dirty} configured={record.mode !== 'off'} />}
-      {id === 'mocap' && <MocapTokenRow pending={dirty} app={draft.mode === 'app'} />}
+      {/* Keyed by the saved record: a test result, a typed token and the read belong to the service it names. */}
+      {id === 'motion' && <MotionTokenRow key={JSON.stringify(record)} pending={dirty} configured={record.mode !== 'off'} />}
+      {id === 'mocap' && <MocapTokenRow key={JSON.stringify(record)} pending={dirty} app={draft.mode === 'app'} />}
       {id === 'llm' && <LlmSecretRows pending={dirty} record={record} />}
     </>
   );

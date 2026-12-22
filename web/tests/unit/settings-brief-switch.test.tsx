@@ -72,6 +72,35 @@ describe('每日简报 turned on', () => {
     await waitFor(() => expect(posts(calls)).toEqual(['POST brief {"daily":true}']));
     expect(calls.indexOf(`save ${JSON.stringify({ [pluginKey('daily_brief')]: true })}`)).toBeLessThan(calls.indexOf('POST brief {"daily":true}'));
   });
+
+  it('waits for the backend to restart with the switch on when the running one holds no daily report yet', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const bridge = window.agenticComplex!;
+      const request = bridge.agentd.request.bind(bridge.agentd);
+      let restarted = false;
+      const posts: unknown[] = [];
+      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body, headers) => {
+        if (path !== '/observation/briefs/settings') return request(method, path, body, headers);
+        if (!restarted) return { status: 503, body: { error: 'observation_briefs_unavailable' }, error: { code: 'observation_briefs_unavailable' } };
+        if (method === 'POST') posts.push(body);
+        return { status: 200, body: { enabled: true, daily: false, weekly: true, minute: 540, timezone: 'UTC' } };
+      });
+      render(
+        <SettingsHost native={native} runtime={piRuntime()}>
+          <Flip id="daily_brief" on />
+        </SettingsHost>,
+      );
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      restarted = true;
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(posts).toEqual([{ daily: true }]);
+      expect(screen.queryByTestId('toast')?.textContent ?? '').not.toContain('未保存');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
 
 describe('turned on with its prerequisites', () => {
@@ -112,6 +141,25 @@ describe('turned on with its prerequisites', () => {
     expect(done).not.toHaveBeenCalled();
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '取消' })));
     await waitFor(() => expect(done).toHaveBeenCalledWith(false));
+  });
+
+  it('asks about slow voice when 语音 is turned on as another plug-in\'s prerequisite', async () => {
+    const bridge = window.agenticComplex!;
+    const request = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body, headers) =>
+      path.startsWith('/capabilities') ? { status: 200, body: { voice_slow: true } } : request(method, path, body, headers),
+    );
+    const save = vi.spyOn(bridge.settings, 'save');
+    render(
+      <SettingsHost native={{ ...native, saved: { ...native.saved, [pluginKey('voice')]: false, [pluginKey('screen_reading')]: false } }} runtime={piRuntime()}>
+        <Flip id="screen_reading" on withIds={['voice']} />
+      </SettingsHost>,
+    );
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
+    const dialog = await screen.findByRole('dialog', { name: '仍要开启语音？' });
+    expect(save).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '仍然开启' })));
+    await waitFor(() => expect(save).toHaveBeenCalledWith({ [pluginKey('voice')]: true, [pluginKey('screen_reading')]: true }));
   });
 });
 

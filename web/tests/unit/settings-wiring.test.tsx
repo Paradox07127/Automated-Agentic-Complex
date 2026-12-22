@@ -597,6 +597,26 @@ describe('资料范围 with picked handles', () => {
     await click(within(screen.getByRole('dialog')).getByRole('button', { name: '撤销授权' }));
     expect(sent('POST', `/agent/scopes/${d.scopes[0]!.scope_id}/revoke`)).toEqual({});
   });
+
+  it('lists the files a drop granted, names them in the revoke ask, and drops the pages\' reads of what the revoke cleared', async () => {
+    const drop = { ...d.scopes[0]!, scope_id: 'drop-1', kind: 'drop', roots: [], files: [{ path: '/Users/me/周报/b.txt', directory: '/Users/me/周报' }], output: { path: '/x/drop-outputs/drop-1' }, expires_at: Date.now() / 1000 + 3600 };
+    const reload = vi.fn();
+    render(<SettingsHost native={d.native} runtime={runtimeView(d.runtime)} scopes={[drop]} reload={reload}><ActGroup /></SettingsHost>);
+    const item = screen.getByText(/b\.txt/).closest('li')!;
+    expect(item.textContent).toContain('/Users/me/周报/b.txt');
+    expect(item.textContent).toContain('文件');
+    await click(within(item).getByRole('button', { name: '撤销授权' }));
+    expect(screen.getByRole('dialog', { name: '确认撤销「b.txt」的访问授权？' })).toBeTruthy();
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '撤销授权' }));
+    await waitFor(() => expect(reload).toHaveBeenCalledWith('purged'));
+  });
+
+  it('says the folder picker did not open, not that the settings service is down', async () => {
+    vi.spyOn(window.agenticComplex!.files, 'pickFolder').mockRejectedValue(Object.assign(new Error('x'), { code: 'dialog_failed' }));
+    render(<Harness d={d}><ActGroup /></Harness>);
+    await click(screen.getByRole('button', { name: '添加文件夹' }));
+    expect(screen.getByTestId('toast').textContent).toBe('未能打开文件夹选择窗口：未知原因。请重试；反复出现时复制诊断信息');
+  });
 });
 
 describe('errors', () => {

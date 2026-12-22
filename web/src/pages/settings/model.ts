@@ -101,6 +101,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const [restarting, setRestarting] = useState(false);
   const [applying, setApplying] = useState(false);
   const applyingNow = useRef(false);
+  const sending = useRef<Vals>({});
   // Service cards' fields the last 应用 refused, by card row.
   const [rejected, setRejected] = useState<Record<string, ServiceRejected>>({});
   const timers = useRef<number[]>([]);
@@ -190,12 +191,14 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
    *  picked file sent for it. */
   const settle = useCallback((sent: Vals, sentHandles: Handles) => {
     setVals((v) => ({ ...v, ...sent }));
+    // A file picked again may bear the same name as the one sent.
+    const took = Object.keys(sent).filter((id) => handles.current[id] === sentHandles[id]);
     setDraft((d) => {
       const next = { ...d };
-      for (const [id, v] of Object.entries(sent)) if (next[id] === v) delete next[id];
+      for (const id of took) if (next[id] === sent[id]) delete next[id];
       return next;
     });
-    for (const id of Object.keys(sent)) if (handles.current[id] === sentHandles[id]) delete handles.current[id];
+    for (const id of took) delete handles.current[id];
   }, []);
 
   /** agentd: one request per target, the reply folded back into the read; each target's drafts go once it took them. */
@@ -270,9 +273,11 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   const set = useCallback(
     (id: string, v: SettingValue, extra?: Vals): void | Promise<boolean> => {
       if (DRAFT_SECTION[id]) {
+        // A row 应用 is sending stays a draft: settle drops it if it holds the value taken, a failed save keeps it.
+        const held = id in sending.current;
         setDraft((d) => {
           const next = { ...d };
-          if (v === vals[id]) delete next[id];
+          if (v === vals[id] && !held) delete next[id];
           else next[id] = v;
           return next;
         });
@@ -297,8 +302,9 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         ).then((count) => setConfirm((c) => (c === asking ? deleteConfirm(gone, onConfirm, count) : c)));
         return;
       }
-      // 语音 turned on where agentd says her voice would be slow (it lists the GPUs at the first such ask): it says so first.
-      if (id === VOICE_PLUGIN && v === true) {
+      // 语音 turned on, itself or saved with this one, where agentd says her voice would be slow (it lists the GPUs at the first
+      // such ask): it says so first.
+      if (all[VOICE_PLUGIN] === true && vals[VOICE_PLUGIN] !== true) {
         return bridge.agentd.request<WireCapabilities>('GET', '/capabilities?voice_speed=1').then(
           (r) => r.status === 200 && r.body?.voice_slow === true,
           () => false,
@@ -316,13 +322,11 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   setLatest.current = set;
 
   /** A picked file for a draft row: the handle goes into the request, its name onto the screen. */
-  const setHandle = useCallback(
-    (id: string, h: PickedHandle) => {
-      handles.current[id] = h;
-      set(id, h.displayName);
-    },
-    [set],
-  );
+  const setHandle = useCallback((id: string, h: PickedHandle) => {
+    handles.current[id] = h;
+    // Drafted even under the name it already shows: it may be another file of that name.
+    setDraft((d) => ({ ...d, [id]: h.displayName }));
+  }, []);
 
   /** Saves every draft at once (the bottom「未应用 N 项」bar): agentd's first, then config.json, then each service card's;
    *  a failed target keeps its drafts. Edits made while it runs stay drafts; a second call meanwhile does nothing. True when none of the sent is left. */
@@ -332,6 +336,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     if (n === 0) return true;
     if (applyingNow.current) return false;
     applyingNow.current = true;
+    sending.current = sent;
     setApplying(true);
     try {
       const agentd = Object.fromEntries(Object.entries(sent).filter(([id]) => targetOf(id)));
@@ -347,7 +352,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       }
       let left = 0;
       const refused: Record<string, ServiceRejected> = {};
-      let note: ToastSpec | null = null;
+      const notes: ToastSpec[] = [];
       for (const [row, v] of Object.entries(sent)) {
         const id = serviceOf(row);
         if (!id) continue;
@@ -359,27 +364,39 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
             const { [row]: _sent, ...rest } = d;
             return rest;
           });
-          if (r.tokenCleared) note = { message: i18next.t('settings:services.tokenCleared'), severity: 'warning', persistent: true };
+          if (r.tokenCleared) notes.push({ message: i18next.t('settings:services.tokenCleared'), severity: 'warning', persistent: true });
           continue;
         }
         left += 1;
         if (r.rejected) refused[row] = r.rejected;
-        if (r.message) note = { message: r.message, severity: 'danger', persistent: true };
+        if (r.message) notes.push({ message: r.message, severity: 'danger', persistent: true });
       }
       // A voice interface drafted with its service's record is saved only once every record was taken.
+      let voiceRefused = false;
       if (VOICE_PROVIDER in sent) {
         const res = left === 0 ? await saveNative({ [VOICE_PROVIDER]: sent[VOICE_PROVIDER]! }, labelOf(VOICE_PROVIDER)) : null;
         if (res?.saved) {
           nativeNotApplied ||= res.notApplied;
           settle({ [VOICE_PROVIDER]: sent[VOICE_PROVIDER]! }, {});
-        } else left += 1;
+        } else {
+          left += 1;
+          voiceRefused = res !== null;
+        }
       }
       setRejected(refused);
       const done = n - left;
-      if (note || !nativeNotApplied) setToast(note ?? (done ? { message: i18next.t('settings:model.applied', { count: done }), severity: 'success' } : null));
+      // saveNative's own notice says why the voice interface was not saved; the cards' notes go above it.
+      if (voiceRefused) {
+        if (notes.length) setToast((t) => t && { ...t, message: [...notes.map((x) => x.message), t.message].join('\n') });
+        return false;
+      }
+      const danger = notes.some((x) => x.severity === 'danger');
+      if (notes.length) setToast({ message: notes.map((x) => x.message).join('\n'), severity: danger ? 'danger' : 'warning', persistent: true });
+      else if (!nativeNotApplied) setToast(done ? { message: i18next.t('settings:model.applied', { count: done }), severity: 'success' } : null);
       return left === 0;
     } finally {
       applyingNow.current = false;
+      sending.current = {};
       setApplying(false);
     }
   }, [saveAgentd, saveNative, settle, draft]);

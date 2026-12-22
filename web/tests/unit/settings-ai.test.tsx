@@ -331,5 +331,104 @@ describe('applyAll order and refusal', () => {
       expect(save).not.toHaveBeenCalled();
       expect(modelRef.draft).toEqual({ kernel: 'codex', 'plugins.harness_bridge': true });
     });
+
+    it('applyAll keeps the refusal of the voice interface on screen, not a success after it', async () => {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      vi.spyOn(bridge.settings, 'save').mockResolvedValue({ error: 'write_failed' } as never);
+      vi.spyOn(bridge.services, 'save').mockResolvedValue({ ok: true, ttsTokenCleared: true });
+      window.agenticComplex = bridge;
+      const native = await demoNative(null);
+      const card = JSON.stringify({ mode: 'url', url: 'http://127.0.0.1:9880', ssh_host: '', start_script: '', command: '', cwd: '' });
+      let modelRef!: ReturnType<typeof useSettingsModel>;
+      function Grab() {
+        modelRef = useSettingsModel({ draft: { svc_tts_api: card, voiceProvider: 'gsv_api' } }, { native });
+        return null;
+      }
+      render(<Grab />);
+      await act(async () => void (await modelRef.applyAll()));
+      expect(modelRef.toast).toMatchObject({ severity: 'danger' });
+      // The token-cleared warning of the record saved first stays with the refusal.
+      expect(modelRef.toast!.message).toContain('原有令牌已清除');
+      expect(modelRef.toast!.message).toContain('未能保存「语音接口」');
+      expect(modelRef.draft).toEqual({ voiceProvider: 'gsv_api' });
+    });
+
+    /** The runtime write waits for `release`, then answers 400 when `refuse`; every other request answers at once. */
+    async function heldRuntime(refuse = false) {
+      const bridge = createFakeBridge({ surface: 'main', still: true });
+      const realReq = bridge.agentd.request.bind(bridge.agentd);
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      vi.spyOn(bridge.agentd, 'request').mockImplementation(async (m, p, b) => {
+        if (m !== 'PUT' || p !== '/character/runtime') return realReq(m, p, b);
+        await gate;
+        return refuse ? ({ status: 400, body: { error: 'invalid_runtime_settings' }, error: { code: 'invalid_runtime_settings' } } as never) : realReq(m, p, b);
+      });
+      window.agenticComplex = bridge;
+      const native = await demoNative(null);
+      const runtime = (await realReq('GET', '/character/runtime')).body as WireRuntimePublic;
+      return { native, runtime, release };
+    }
+
+    it('applyAll keeps a file picked again under the same name while the first one is being sent', async () => {
+      const { native, runtime, release } = await heldRuntime();
+      let modelRef!: ReturnType<typeof useSettingsModel>;
+      function Grab() {
+        modelRef = useSettingsModel({}, { native, runtime });
+        return null;
+      }
+      render(<Grab />);
+      act(() => modelRef.setHandle('exe', { handle: 'a', displayName: 'codex' }));
+      let applied!: Promise<boolean>;
+      await act(async () => void (applied = modelRef.applyAll()));
+      act(() => modelRef.setHandle('exe', { handle: 'b', displayName: 'codex' }));
+      await act(async () => {
+        release();
+        await applied;
+      });
+      expect(modelRef.draft).toEqual({ exe: 'codex' });
+    });
+
+    it('applyAll keeps a row set back to its saved value while the new one is being sent', async () => {
+      const { native, runtime, release } = await heldRuntime();
+      let modelRef!: ReturnType<typeof useSettingsModel>;
+      function Grab() {
+        modelRef = useSettingsModel({}, { native, runtime });
+        return null;
+      }
+      render(<Grab />);
+      const saved = modelRef.vals.maxCost;
+      act(() => void modelRef.set('maxCost', 7));
+      let applied!: Promise<boolean>;
+      await act(async () => void (applied = modelRef.applyAll()));
+      act(() => void modelRef.set('maxCost', saved!));
+      await act(async () => {
+        release();
+        await applied;
+      });
+      expect(modelRef.draft).toEqual({ maxCost: saved });
+      expect(modelRef.value('maxCost')).toBe(saved);
+    });
+
+    it('applyAll keeps a row set back to the value being sent when that save fails', async () => {
+      const { native, runtime, release } = await heldRuntime(true);
+      let modelRef!: ReturnType<typeof useSettingsModel>;
+      function Grab() {
+        modelRef = useSettingsModel({}, { native, runtime });
+        return null;
+      }
+      render(<Grab />);
+      act(() => void modelRef.set('maxCost', 7));
+      let applied!: Promise<boolean>;
+      await act(async () => void (applied = modelRef.applyAll()));
+      act(() => void modelRef.set('maxCost', 8));
+      act(() => void modelRef.set('maxCost', 7));
+      await act(async () => {
+        release();
+        await applied;
+      });
+      expect(modelRef.draft).toEqual({ maxCost: 7 });
+      expect(modelRef.value('maxCost')).toBe(7);
+    });
   });
 });

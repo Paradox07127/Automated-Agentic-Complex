@@ -1,3 +1,4 @@
+import { AgentdCallError } from '../../bridge/agentd';
 import i18next from '../../i18n';
 import { pluginKey } from '../../shell/plugins';
 import { pluginSaveChanges } from '../../shell/switches';
@@ -8,12 +9,30 @@ import type { SettingsModel, ToastSpec } from './model';
 import { labelOf } from './registry';
 import type { PluginId } from '../../../../protocol/plugins/plugins.generated.mts';
 
+const BRIEF_RETRY_MS = 2000;
+const BRIEF_WAIT_MS = 60_000;
+
+/** agentd holds the daily report only while 每日简报 runs: the one running at the save answers it has none, or none answers,
+ *  until the backend restarted with the switch on. */
+async function readBriefsAfterRestart() {
+  const until = Date.now() + BRIEF_WAIT_MS;
+  for (;;) {
+    try {
+      return await readBriefSettings();
+    } catch (e: unknown) {
+      const restarting = e instanceof AgentdCallError && (e.code === 'observation_briefs_unavailable' || e.code === 'offline');
+      if (!restarting || Date.now() >= until) throw e;
+      await new Promise((r) => setTimeout(r, BRIEF_RETRY_MS));
+    }
+  }
+}
+
 /** 每日简报 saved on (`saved` resolves true) also turns on the daily report agentd holds, when agentd holds it off. */
 export function dailyOnAfter(saved: void | Promise<boolean>, model: { notify: (t: ToastSpec) => void }) {
   void Promise.resolve(saved).then(async (ok) => {
     if (ok !== true) return;
     try {
-      const b = await readBriefSettings();
+      const b = await readBriefsAfterRestart();
       if (b.daily !== false) return;
       // The switch's own notice stays.
       await saveBriefSettings({ daily: true });

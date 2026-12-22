@@ -650,6 +650,50 @@ describe('groups follow live state and the agentd-off lock', () => {
       await waitFor(() => expect(within(row).getByText(/选「地址」「SSH」或「本机命令」.*点「应用」后再测试/)).toBeTruthy());
     });
 
+    it('MocapTokenRow does not test the saved token while another one is typed, and says to save it first', async () => {
+      const req = vi.spyOn(window.agenticComplex!.agentd, 'request');
+      pluginsOn('motion_capture');
+      render(
+        <SettingsHost native={await demoNative(null)}>
+          <MocapTokenRow pending={false} app={false} />
+        </SettingsHost>,
+      );
+      await waitFor(() => expect(screen.getByLabelText('动捕服务令牌').hasAttribute('disabled')).toBe(false));
+      fireEvent.change(screen.getByLabelText('动捕服务令牌'), { target: { value: 'abc' } });
+      const test = screen.getByRole('button', { name: '测试' });
+      fireEvent.click(test);
+      await act(async () => {});
+      expect(req.mock.calls.filter(([, p]) => p === '/mocap/health')).toEqual([]);
+      expect(test.getAttribute('title')).toBe('测试只用已保存的令牌，请先保存输入的令牌再测试');
+    });
+
+    it('MotionTokenRow says why the service settings were not read', async () => {
+      pluginsOn('motion_generation');
+      const request = window.agenticComplex!.agentd.request.bind(window.agenticComplex!.agentd);
+      vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation(async (method, path, body) =>
+        path === '/motion/settings' ? ({ status: 503, body: { error: 'no_motion' }, error: { code: 'no_motion' } } as never) : request(method, path, body));
+      render(<Harness><MotionTokenRow pending={false} configured /></Harness>);
+      await waitFor(() => expect(document.querySelector('[data-row="motionToken"]')!.textContent).toContain('后台服务尚未启用这项服务'));
+      expect(document.querySelector('[data-row="motionToken"]')!.textContent).not.toContain('未接受此项修改');
+    });
+
+    it('MotionTokenRow holds its other switches and the token while 实时生成 is being saved', async () => {
+      window.location.hash = '#/features?demo=motion-generated';
+      pluginsOn('motion_generation');
+      const request = window.agenticComplex!.agentd.request.bind(window.agenticComplex!.agentd);
+      vi.spyOn(window.agenticComplex!.agentd, 'request').mockImplementation((method, path, body) =>
+        method === 'PUT' && path === '/motion/settings' ? new Promise(() => {}) : request(method, path, body));
+      render(<Harness><MotionTokenRow pending={false} configured /></Harness>);
+      const realtime = screen.getByRole('switch', { name: '对话实时动作生成' });
+      await waitFor(() => expect(realtime.getAttribute('aria-checked')).toBe('true'));
+      const ambient = screen.getByRole('switch', { name: '空闲时构思新动作' });
+      expect(ambient.getAttribute('aria-disabled')).not.toBe('true');
+      fireEvent.click(realtime);
+      await waitFor(() => expect(ambient.getAttribute('aria-disabled')).toBe('true'));
+      const token = within(document.querySelector<HTMLElement>('[data-row="motionToken"]')!);
+      expect((token.queryByRole('button', { name: '移除' }) ?? token.getByLabelText('动作生成服务令牌')).matches('[disabled], [aria-disabled="true"]')).toBe(true);
+    });
+
     it('MotionTokenRow saves a typed number with the others, sends none out of range, and 恢复默认 sends an empty set', async () => {
       window.location.hash = '#/features?demo=motion-generated';
       pluginsOn('motion_generation');

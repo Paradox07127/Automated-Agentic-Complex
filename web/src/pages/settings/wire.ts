@@ -73,6 +73,8 @@ export interface WireScope {
   scope_id: string;
   revision: number;
   roots: Array<{ path: string }>;
+  /** Files dragged onto her, each readable alone; older grants have none. */
+  files?: Array<{ path: string; directory: string }>;
   output: { path: string };
   created_at: number;
   /** Null: in force until revoked (an added folder). */

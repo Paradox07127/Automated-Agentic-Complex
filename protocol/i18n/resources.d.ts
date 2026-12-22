@@ -7931,6 +7931,7 @@ export interface Resources {
     },
     "scope": {
       "noFolder": "未选择文件夹",
+      "pickFailed": "未能打开文件夹选择窗口：{{reason}}。请重试；反复出现时复制诊断信息",
       "noOutput": "未选择产物保存目录，已取消授权",
       "granted": "已授权「{{name}}」，撤销前一直有效",
       "grantFailed": "未能授权「{{name}}」",
@@ -7948,6 +7949,7 @@ export interface Resources {
       "add": "添加文件夹",
       "desc": "添加的文件夹在撤销前一直有效；拖给{{ta}}的文件 24 小时后到期",
       "folder": "目录",
+      "file": "文件",
       "outputTo": "产物输出至 {{path}}",
       "left": "剩余 {{duration}}",
       "untilRevoked": "撤销前有效",
@@ -8816,6 +8818,8 @@ export interface Resources {
       "tokenSaveFailed": "未能保存令牌：{{error}}",
       "tokenDeleteFailed": "未能删除令牌：{{error}}",
       "notReadBackend": "尚未读取后台服务配置",
+      "readBackendFailed": "未能读取后台服务配置：{{error}}。离开此页再回来即可重试",
+      "readBackendNoService": "未能读取后台服务配置：后台服务尚未启用这项服务，通常是插件刚开启、后台服务还没重启。后台服务重启后会自动重新读取",
       "accountOf": "账号 │ {{kernel}}",
       "model": "模型",
       "table": {
@@ -9536,6 +9540,7 @@ export interface Resources {
       "mocapTokenStored": "可不填；填了才会校验。令牌仅保存于后台服务，不予回显；更换地址后须重新保存",
       "mocapTokenLabel": "动捕服务令牌",
       "mocapOff": "视频动捕未开启",
+      "mocapSaveFirst": "测试只用已保存的令牌，请先保存输入的令牌再测试",
       "llmKeyLabel": "自建模型接口 API Key",
       "llmKeyCleared": "地址已更改，原有 API Key 已清除，不会发往新地址；请重新填写并保存",
       "llmNeedPi": "需将内核设为 Pi 且模型提供方选择「兼容 API」后方可测试",

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AgentdCallError } from '../../../bridge/agentd';
 import i18next from '../../../i18n';
 import { usePlugins } from '../../../shell/plugins';
 import { Btn, Field, NumberField, StatusTag, Switch } from '../../../ui';
@@ -56,15 +57,24 @@ function useServiceSecret<S>(on: boolean, read: () => Promise<S>, write: (src: S
   const [src, setSrc] = useState<S | null>(null);
   const [token, setToken] = useState('');
   const [savingToken, setSavingToken] = useState(false);
+  const [readFailed, setReadFailed] = useState<string | null>(null);
   useEffect(() => {
     if (!on) {
       setSrc(null);
       return;
     }
     let live = true;
+    setReadFailed(null);
     read().then(
       (r) => live && setSrc(r),
-      (e) => console.error('reading service secrets failed', e),
+      (e) =>
+        live &&
+        setReadFailed(
+          // agentd started before the plug-in went on has no such service until it restarts, which reads again.
+          e instanceof AgentdCallError && (e.code === 'no_motion' || e.code === 'no_mocap')
+            ? i18next.t('settingsGroups:shared.readBackendNoService')
+            : i18next.t('settingsGroups:shared.readBackendFailed', { error: failure(e).text }),
+        ),
     );
     return () => {
       live = false;
@@ -84,7 +94,9 @@ function useServiceSecret<S>(on: boolean, read: () => Promise<S>, write: (src: S
       )
       .finally(() => setSavingToken(false));
   };
-  return { src, setSrc, token, setToken, savingToken, save };
+  /** What a row says while `src` is null. */
+  const notRead = readFailed ?? i18next.t('settingsGroups:shared.notReadBackend');
+  return { src, setSrc, token, setToken, savingToken, save, notRead };
 }
 
 /** A service card's token row: 已保存 with 移除, or a field with 保存; both wait while the card has a draft. */
@@ -141,7 +153,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
   const [refused, setRefused] = useState<MotionSource['parameters']>({});
   /** The numbers last sent: an earlier save's answer is older than what the fields show. */
   const latest = useRef<MotionSource['parameters']>(null);
-  const { src, setSrc, token, setToken, savingToken, save } = useServiceSecret<MotionSource>(motionOn, readMotion, (s, body) => saveMotion({ backend: s.backend, ...body }));
+  const { src, setSrc, token, setToken, savingToken, save, notRead } = useServiceSecret<MotionSource>(motionOn, readMotion, (s, body) => saveMotion({ backend: s.backend, ...body }));
   useEffect(() => setTest(null), [src?.token_set]);
   // agentd has the ranges only once the service has answered it, which it asks after the switch goes on or a test.
   const awaiting = motionOn && configured && !agentdOff && src?.backend === 'generated' && Object.keys(src.ranges).length === 0;
@@ -150,6 +162,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     const timer = setInterval(() => void readMotion().then(({ ranges }) => setSrc((s) => s && { ...s, ranges }), (e) => console.error('reading motion ranges failed', e)), 3000);
     return () => clearInterval(timer);
   }, [awaiting, setSrc]);
+  // Every save sends the backend: while one changes it, the others wait, so none sends the old one after it.
   const toggleBackend = (on: boolean) => {
     if (!src) return;
     setSavingBackend(true);
@@ -219,14 +232,14 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
       : !configured
         ? t('secrets.needService')
         : off
-          ? t('shared.notReadBackend')
+          ? notRead
           : undefined;
   const backendDesc = !motionOn
     ? t('secrets.needPlugin')
     : !configured
       ? t('secrets.needService')
       : src == null
-        ? t('shared.notReadBackend')
+        ? notRead
         : src.backend === 'generated'
           ? t('secrets.backendOn')
           : t('secrets.backendOff');
@@ -236,7 +249,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
     : !configured
       ? t('secrets.needService')
       : src == null
-        ? t('shared.notReadBackend')
+        ? notRead
         : src.backend !== 'generated'
           ? t('secrets.ambientNeedRealtime')
           : t('secrets.ambientDesc');
@@ -253,7 +266,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
           <Switch
             label={t('secrets.realtime')}
             checked={src?.backend === 'generated'}
-            disabled={off || !configured || pending || savingBackend}
+            disabled={off || !configured || pending || savingBackend || savingAmbient || savingToken}
             disabledReason={backendReason}
             onChange={toggleBackend}
           />
@@ -268,7 +281,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
           <Switch
             label={t('secrets.ambient')}
             checked={src?.backend === 'generated' && src.ambient}
-            disabled={ambientReason !== undefined || savingAmbient}
+            disabled={ambientReason !== undefined || savingAmbient || savingBackend}
             disabledReason={ambientReason}
             onChange={toggleAmbient}
           />
@@ -297,7 +310,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
                 int={int}
                 format={int ? undefined : (n) => n.toFixed(1)}
                 snap
-                disabled={reason !== undefined}
+                disabled={reason !== undefined || savingBackend}
                 onChange={(n) => n != null && setParameter(key, labelOf(id), n)}
               />
             }
@@ -313,7 +326,7 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
         desc={resetReason ? undefined : t('secrets.parametersDesc')}
         control={
           <Btn
-            disabled={resetReason !== undefined || Object.keys(src?.parameters ?? {}).length === 0}
+            disabled={resetReason !== undefined || Object.keys(src?.parameters ?? {}).length === 0 || savingBackend}
             disabledReason={resetReason}
             onClick={() => {
               setRefused({});
@@ -326,14 +339,14 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
       />
       <TokenRow
         id="motionToken"
-        desc={src == null ? t('shared.notReadBackend') : t('secrets.tokenStored')}
+        desc={src == null ? notRead : t('secrets.tokenStored')}
         info={t('secrets.motionTokenInfo')}
         label={t('secrets.motionTokenLabel')}
         deleted={t('secrets.motionTokenDeleted')}
         saved={src?.token_set === true}
         token={token}
         setToken={setToken}
-        off={off}
+        off={off || savingBackend}
         pending={pending}
         saving={savingToken}
         save={save}
@@ -361,7 +374,7 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
   const { t } = useTranslation(['settingsGroups', 'common']);
   const { ro, agentdOff } = useSettings();
   const mocapOn = usePlugins().motion_capture;
-  const { src, token, setToken, savingToken, save } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
+  const { src, token, setToken, savingToken, save, notRead } = useServiceSecret<MocapSource>(mocapOn, readMocap, (s, body) => saveMocap({ engine: s.engine, ...body }));
   const [test, setTest] = useState<{ ok: boolean; text: string; note?: string | undefined } | null>(null);
   const [testing, setTesting] = useState(false);
   useEffect(() => setTest(null), [src?.token_set]);
@@ -379,12 +392,13 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
   };
 
   const off = agentdOff || src == null;
+  const typed = !app && token.trim() !== '';
   return (
     <>
       {!app && (
         <TokenRow
           id="mocapToken"
-          desc={src == null ? t('shared.notReadBackend') : t('secrets.mocapTokenStored')}
+          desc={src == null ? notRead : t('secrets.mocapTokenStored')}
           label={t('secrets.mocapTokenLabel')}
           deleted={t('secrets.mocapTokenDeleted')}
           saved={src?.token_set === true}
@@ -403,7 +417,13 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
         control={
           <>
             {test && <StatusTag state={test.ok ? 'ok' : 'broken'} label={test.text} />}
-            <Btn loading={testing} disabled={ro || agentdOff || !mocapOn || pending} disabledReason={!mocapOn ? t('secrets.mocapOff') : pending ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : t('shared.cantOperate')} onClick={() => void runTest()}>
+            {/* GET /mocap/health tries only the saved token. */}
+            <Btn
+              loading={testing}
+              disabled={ro || agentdOff || !mocapOn || pending || typed}
+              disabledReason={!mocapOn ? t('secrets.mocapOff') : pending ? t('shared.pendingApply') : agentdOff ? t('shared.agentdOff') : typed ? t('secrets.mocapSaveFirst') : t('shared.cantOperate')}
+              onClick={() => void runTest()}
+            >
               {t('shared.test')}
             </Btn>
           </>

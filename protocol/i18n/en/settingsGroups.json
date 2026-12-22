@@ -87,6 +87,8 @@
     "tokenSaveFailed": "Couldn’t save the token: {{error}}",
     "tokenDeleteFailed": "Couldn’t delete the token: {{error}}",
     "notReadBackend": "The background service’s settings haven’t been read yet",
+    "readBackendFailed": "Couldn’t read the background service’s settings: {{error}}. Leave this page and come back to try again",
+    "readBackendNoService": "Couldn’t read the background service’s settings: the background service hasn’t set up this service yet, usually because the plug-in was just turned on and the background service hasn’t restarted. They’re read again by themselves once it restarts",
     "accountOf": "Account │ {{kernel}}",
     "model": "Model",
     "table": {
@@ -810,6 +812,7 @@
     "mocapTokenStored": "Optional; the service checks it only when one is set. The token is kept only in the background service and never shown again; save it again after changing the address",
     "mocapTokenLabel": "Motion capture service token",
     "mocapOff": "Video Motion Capture is off",
+    "mocapSaveFirst": "The test uses only the saved token. Save the token you typed, then test",
     "llmKeyLabel": "Self-Hosted Model API key",
     "llmKeyCleared": "The address changed, so the saved API key was removed and isn’t sent to the new address; enter it again and save",
     "llmNeedPi": "To test, set the AI engine to Pi and the model provider to Compatible API",

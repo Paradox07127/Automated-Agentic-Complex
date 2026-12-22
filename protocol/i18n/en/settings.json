@@ -493,6 +493,7 @@
   },
   "scope": {
     "noFolder": "No folder chosen",
+    "pickFailed": "Couldn’t open the folder picker: {{reason}}. Try again; if it keeps happening, copy the diagnostics",
     "noOutput": "No output folder chosen, so access wasn’t granted",
     "granted": "Granted access to “{{name}}” until you revoke it",
     "grantFailed": "Couldn’t grant access to “{{name}}”",
@@ -510,6 +511,7 @@
     "add": "Add Folder",
     "desc": "A folder you add stays allowed until you revoke it; files you drop on the Operator expire after 24 hours",
     "folder": "Folder",
+    "file": "File",
     "outputTo": "Output goes to {{path}}",
     "left": "{{duration}} left",
     "untilRevoked": "Until revoked",
