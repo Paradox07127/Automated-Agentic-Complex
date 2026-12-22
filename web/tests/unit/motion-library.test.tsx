@@ -157,4 +157,18 @@ describe('motion library', () => {
     expect(screen.queryByRole('toolbar', { name: '多选' })).toBeNull();
     expect(onRemove).not.toHaveBeenCalled();
   });
+
+  it('全选 picks only the rows a search leaves on screen, and 删除所选 hands over only those', async () => {
+    const onRemove = vi.fn();
+    const RUN: ImportedMotionEntry = { ...BVH, id: 'bvh_run', clip: 'imported_bvh_run', title: '跑步' };
+    const groups: MotionGroup[] = [{ key: 'idle', name: '待机', rows: [GROUPS[0]!.rows[0]!, { a: { id: RUN.id, label: RUN.title, enabled: true, section: 'idle', durationS: 3 }, no: '02' }] }];
+    render(<MotionTable groups={groups} sel="" onSel={() => {}} library={{ ...lib('si'), byId: { [ID]: BVH, [RUN.id]: RUN } }} onRemove={onRemove} offline={false} lock={false} />);
+    await act(async () => void fireEvent.change(screen.getByRole('textbox', { name: '搜索动作' }), { target: { value: '跑步' } }));
+    expect(Array.from(document.querySelectorAll('[data-motion]')).map((r) => r.getAttribute('data-motion'))).toEqual([RUN.id]);
+    await click(screen.getByRole('button', { name: '多选' }));
+    await click(screen.getByRole('button', { name: '全选' }));
+    expect(screen.getByRole('toolbar', { name: '多选' }).textContent).toContain('已选1个');
+    await click(screen.getByRole('button', { name: '删除所选' }));
+    expect(onRemove).toHaveBeenCalledWith([RUN.id]);
+  });
 });

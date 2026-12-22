@@ -125,8 +125,9 @@ export function MotionTable(p: MotionTableProps) {
   const qq = q.trim().toLowerCase();
   const shown = all.filter((r) => (filter === 'all' || sourceOf(lib[r.a.id]) === filter) && (!qq || r.a.label.toLowerCase().includes(qq)));
   const removable = all.filter((r) => sourceOf(lib[r.a.id]) !== 'own').map((r) => r.a.id);
-  // Picks of rows that went (deleted, or another list read) fall away.
-  const chosen = removable.filter((id) => picked.has(id));
+  // Only rows on screen are picked or deleted: picks a search or filter hides fall away like deleted ones.
+  const visible = shown.filter((r) => sourceOf(lib[r.a.id]) !== 'own').map((r) => r.a.id);
+  const chosen = visible.filter((id) => picked.has(id));
   if (multi && removable.length === 0) setMulti(false);
   // The rows' callbacks stay the same across renders and call the newest props.
   const latest = useRef(p);
@@ -162,7 +163,7 @@ export function MotionTable(p: MotionTableProps) {
             count={<Trans t={t} i18nKey="motionTable.picked" count={chosen.length} components={{ b: <b /> }} />}
             actions={
               <>
-                <Btn variant="text" size="sm" onClick={() => setPicked(new Set(removable))}>
+                <Btn variant="text" size="sm" onClick={() => setPicked(new Set(visible))}>
                   {t('motionTable.pickAll')}
                 </Btn>
                 <Btn variant="text" size="sm" onClick={leave}>

@@ -399,6 +399,27 @@ describe('联网 › 搜索服务', () => {
     expect(sent('PUT', '/agent/web-search')).toEqual({ key: '' });
     expect(within(document.querySelector('[data-row="webSearchKey"]') as HTMLElement).queryByRole('button', { name: '移除' })).toBeNull();
   });
+
+  it('asks before another service drops the saved key, and keeps the service when the ask is canceled', async () => {
+    request.mockImplementation((method, p, body) =>
+      p === '/agent/web-search'
+        ? Promise.resolve({ status: 200, body: method === 'GET' ? { provider: 'brave', url: null, key_set: true } : { provider: 'tavily', url: null, key_set: false } } as never)
+        : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+    render(<Harness d={searching()}><AgentActSection /></Harness>);
+    await act(async () => {});
+    const choose = async () => {
+      await click(within(document.querySelector('[data-row="webSearchProvider"]') as HTMLElement).getByRole('button', { name: '搜索服务' }));
+      await click(within(screen.getByRole('listbox', { name: '搜索服务' })).getByRole('option', { name: /^Tavily/ }));
+    };
+    await choose();
+    expect(sent('PUT', '/agent/web-search')).toBeUndefined();
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }));
+    expect(sent('PUT', '/agent/web-search')).toBeUndefined();
+    expect((document.querySelector('[data-row="webSearchProvider"]') as HTMLElement).textContent).toContain('Brave');
+    await choose();
+    await click(within(screen.getByRole('dialog')).getByRole('button', { name: '移除' }));
+    expect(sent('PUT', '/agent/web-search')).toEqual({ provider: 'tavily' });
+  });
 });
 
 describe('角色回复用的语言', () => {

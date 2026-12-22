@@ -90,7 +90,9 @@ export function MemoryPage() {
 
   const [picked, setPicked] = useState<View | null>(viewParam(params));
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set());
-  const [clearing, setClearing] = useState(false);
+  // 清空 holds the owner it was opened for, and closes (dropping the typed word) once the address names another.
+  const [clearing, setClearing] = useState<{ owner: string | null } | null>(null);
+  if (clearing && clearing.owner !== owner) setClearing(null);
   const [exportOff, setExportOff] = useState<string | null>(null);
   const view: View = picked === 'pipeline' && !dev ? 'about' : (picked ?? 'about');
   const sel = params.get('sel');
@@ -198,8 +200,9 @@ export function MemoryPage() {
     }
   };
   const onClear = () => {
-    setClearing(false);
-    void del<{ facts_deleted: number }>(owner ? `/memory?scope=character_facts&character=${encodeURIComponent(owner)}` : '/memory?scope=facts')
+    const of = clearing?.owner ?? null;
+    setClearing(null);
+    void del<{ facts_deleted: number }>(of ? `/memory?scope=character_facts&character=${encodeURIComponent(of)}` : '/memory?scope=facts')
       .then((r) => toast(who ? t('toast.clearedOne', { who, count: r.facts_deleted }) : t('toast.clearedAll', { count: r.facts_deleted })))
       .catch((e: unknown) => toast(t('toast.failed.clear', { reason: errorText(e) }), { severity: 'danger' }))
       // A cleared fact also retires the episodes it cites.
@@ -224,7 +227,7 @@ export function MemoryPage() {
         align="right"
         items={[
           { kind: 'item', label: who ? t('page.exportOne', { who }) : t('page.exportAll'), disabled: !any || exportOff != null, reason: exportOff ?? t('page.exportNone'), onSelect: () => void onExport() },
-          ...(any ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('page.clearMenu'), danger: true, onSelect: () => setClearing(true) }] : []),
+          ...(any ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('page.clearMenu'), danger: true, onSelect: () => setClearing({ owner }) }] : []),
         ]}
       />
     </>
@@ -352,7 +355,7 @@ export function MemoryPage() {
       ) : (
         archive
       )}
-      {clearing && <ClearCard who={who} facts={facts?.filter((f) => f.kind !== 'name' && f.kind !== 'birthday') ?? []} onCancel={() => setClearing(false)} onConfirm={onClear} />}
+      {clearing && <ClearCard who={who} facts={facts?.filter((f) => f.kind !== 'name' && f.kind !== 'birthday') ?? []} onCancel={() => setClearing(null)} onConfirm={onClear} />}
     </div>
   );
 }

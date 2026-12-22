@@ -69,15 +69,17 @@ function WebAccessSection() {
   const desc = !web || web.mode === 'off' ? i18next.t('settings:rowDesc.webAccess')
     : web.backend_required ? t('webAccess.noSearch')
     : [searchVia && t('webAccess.searchVia', { via: searchVia }), web.fetch_via && t('webAccess.fetchVia', { via: web.fetch_via === 'kernel' ? t('webAccess.viaKernel') : t('webAccess.builtIn') })].filter(Boolean).join(' │ ');
-  const removeKey = () =>
+  // agentd drops the saved key whenever the service changes, so a switch asks as 移除 does.
+  const removeKey = (provider?: string | null) =>
     model.ask({
       title: t('apiKey.removeTitle', { name: PROVIDERS.find((o) => o.value === backend?.provider)?.label ?? backend?.provider ?? '' }),
       danger: true,
       warning: t('apiKey.removeWarning'),
-      note: i18next.t('settings:webSearch.removeNote'),
+      note: i18next.t(provider === undefined ? 'settings:webSearch.removeNote' : 'settings:webSearch.switchNote'),
       confirmLabel: t('common:actions.remove'),
-      onConfirm: () => save({ key: '' }),
+      onConfirm: () => save(provider === undefined ? { key: '' } : { provider }),
     });
+  const pickProvider = (v: string) => (backend?.key_set ? removeKey(v || null) : void save({ provider: v || null }));
   return (
     <>
       <SetRow id="webAccess" title={labelOf('webAccess')} desc={desc} descTone={web?.backend_required ? 'attention' : undefined} control={c.seg('webAccess', LEVELS.map((value) => ({ value, label: t(`webAccess.level.${value}`) })))} />
@@ -102,7 +104,7 @@ function WebAccessSection() {
             title={t('webAccess.searchService')}
             desc={i18next.t('settings:rowDesc.webSearchProvider')}
             indent
-            control={<Select label={t('webAccess.searchService')} value={backend.provider ?? ''} options={[{ value: '', label: t('common:status.notSetUp') }, ...PROVIDERS]} disabled={ro || saving} onChange={(v) => void save({ provider: v || null })} />}
+            control={<Select label={t('webAccess.searchService')} value={backend.provider ?? ''} options={[{ value: '', label: t('common:status.notSetUp') }, ...PROVIDERS]} disabled={ro || saving} onChange={pickProvider} />}
           />
           {backend.provider === 'searxng' && (
             <SetRow
@@ -129,7 +131,7 @@ function WebAccessSection() {
                     onBlur={(e) => { const v = e.currentTarget.value.trim(); if (v) void save({ key: v }); }}
                     onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
                   {backend.key_set && (
-                    <Btn variant="danger" tail="del" disabled={ro || saving} onClick={removeKey}>
+                    <Btn variant="danger" tail="del" disabled={ro || saving} onClick={() => removeKey()}>
                       {t('common:actions.remove')}
                     </Btn>
                   )}

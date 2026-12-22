@@ -980,7 +980,8 @@
     }
   },
   "webSearch": {
-    "removeNote": "Without it, the Operator can’t search the web through this service until you add a key again."
+    "removeNote": "Without it, the Operator can’t search the web through this service until you add a key again.",
+    "switchNote": "Switching to another search service deletes the saved key. The new service needs its own key."
   },
   "rowDesc": {
     "logdir": "Opens the folder with the app’s logs, for troubleshooting",
