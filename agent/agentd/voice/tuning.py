@@ -243,12 +243,15 @@ def wav_reply(raw):
         with wave.open(io.BytesIO(raw)) as clip:
             if clip.getsampwidth() != 2:
                 return "bad_audio", None
-            rate, channels, pcm = clip.getframerate(), clip.getnchannels(), clip.readframes(clip.getnframes())
+            rate, channels, frames = clip.getframerate(), clip.getnchannels(), clip.getnframes()
+            pcm = clip.readframes(frames)
     except (wave.Error, EOFError):
+        return "bad_audio", None
+    if len(pcm) != frames * channels * 2:
         return "bad_audio", None
     if channels > 1:
         # Not at module level: numpy slows agentd's start.
         import numpy as np
-        mixed = np.frombuffer(pcm, "<i2")[:len(pcm) // (2 * channels) * channels].reshape(-1, channels).mean(axis=1)
+        mixed = np.frombuffer(pcm, "<i2").reshape(-1, channels).mean(axis=1)
         pcm = np.round(mixed).astype("<i2").tobytes()
     return None, {"sample_rate": rate, "pcm_base64": base64.b64encode(pcm).decode()}

@@ -245,7 +245,9 @@ class ReferenceTest(RouteCase):
         mono = struct.pack(f"<{len(left)}h", *(v + 1 for v in left))
         self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=ref-base"),
                          (200, {"sample_rate": 24000, "pcm_base64": base64.b64encode(mono).decode()}))
-        for broken in (b"RIFF not a wav", wav(b"\x01\x02\x03", width=1)):
+        whole = wav(frames, channels=2)
+        cut = [whole[:-1], whole[:-2], wav(mono)[:-1]]  # a header promising more frames than the data holds
+        for broken in (b"RIFF not a wav", wav(b"\x01\x02\x03", width=1), *cut):
             self.tts.audio = broken
             self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=ref-base"),
                              (502, {"error": "bad_audio"}))
