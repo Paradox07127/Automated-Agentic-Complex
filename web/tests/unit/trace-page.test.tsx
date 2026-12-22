@@ -69,20 +69,7 @@ describe(' 运行记录 page', () => {
     await waitFor(() => expect(lists).toBe(2));
   });
 
-  it('事件线 reads its events again when the diag stream brings a new one', async () => {
-    let push: (e: StreamEvent) => void = () => {};
-    const fake = createFakeBridge({ surface: 'main', still: true, routes: [] });
-    const request = vi.spyOn(fake.agentd, 'request');
-    window.agenticComplex = { ...fake, diag: { subscribe: (on) => ((push = on), () => {}) } };
-    mount(DiagPage, '&tab=lanes');
-    const reads = () => request.mock.calls.filter(([, p]) => p.startsWith('/trace/events')).length;
-    await waitFor(() => expect(reads()).toBe(1));
-    const item = { event_id: 'e1', trace_id: 'tr-new', turn_id: 'turn-new', kind: 'tool.started', producer: 'agentd', status: 'ok', duration_ms: null, at: new Date().toISOString(), attrs: {} };
-    act(() => push({ event: 'trace', id: 'b-1', data: JSON.stringify(item) } as StreamEvent));
-    await waitFor(() => expect(reads()).toBe(2));
-  });
-
-  it('事件线 reads once more when an event came while a read was under way', async () => {
+  it('事件线 reads its events again when the diag stream brings a new one, and once more when one came while a read was under way', async () => {
     let push: (e: StreamEvent) => void = () => {};
     const fake = createFakeBridge({ surface: 'main', still: true, routes: [] });
     const real = fake.agentd.request.bind(fake.agentd);

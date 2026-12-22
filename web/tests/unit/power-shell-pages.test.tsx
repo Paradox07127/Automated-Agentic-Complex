@@ -66,43 +66,26 @@ function mount(Page: ComponentType, search = '') {
 
 const slotsEmpty = () => ['tabs', 'right', 'action', 'bottom'].every((s) => screen.getByTestId(`slot-${s}`).childElementCount === 0);
 
-describe('每日简报 off', () => {
-  it('greys the page under a 已关闭 board leading to its switch, with no tabs or bottom bar to press and no agentd or feed calls', async () => {
+describe.each([
+  ['每日简报', OverviewGate, '每日简报', 'overview', 'plugins.daily_brief'],
+  ['任务', TasksGate, '派发任务与定时任务', 'tasks', 'plugins.personal_agent'],
+])('%s off', (_, Gate, board, page, item) => {
+  it('greys the page under a 已关闭 board leading to its switch, with nothing to press in the header or bottom bar and no agentd or feed calls', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const req = vi.spyOn(bridge.agentd, 'request');
     const sub = vi.spyOn(bridge.feed, 'subscribe');
     window.agenticComplex = bridge;
-    mount(OverviewGate);
-    const board = await screen.findByRole('status', { name: '每日简报' });
-    expect(board.textContent).toContain('已关闭');
-    expect(document.querySelector('[inert] [data-page="overview"]')).not.toBeNull();
+    mount(Gate);
+    const status = await screen.findByRole('status', { name: board });
+    expect(status.textContent).toContain('已关闭');
+    expect(document.querySelector(`[inert] [data-page="${page}"]`)).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
     await act(async () => new Promise((r) => setTimeout(r, 50)));
     expect(req).not.toHaveBeenCalled();
     expect(sub).not.toHaveBeenCalled();
-    fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
+    fireEvent.click(within(status).getByRole('button', { name: /前往开启/ }));
     expect(window.location.hash).toMatch(/^#\/features\?/);
-    expect(hashQuery().get('item')).toBe('plugins.daily_brief');
-  });
-});
-
-describe('任务 off', () => {
-  it('greys the page under a 已关闭 board leading to 派发任务和定时任务, with no 派发任务 to press and no agentd or feed calls', async () => {
-    const bridge = createFakeBridge({ surface: 'main', still: true });
-    const req = vi.spyOn(bridge.agentd, 'request');
-    const sub = vi.spyOn(bridge.feed, 'subscribe');
-    window.agenticComplex = bridge;
-    mount(TasksGate);
-    const board = await screen.findByRole('status', { name: '派发任务与定时任务' });
-    expect(board.textContent).toContain('已关闭');
-    expect(document.querySelector('[inert] [data-page="tasks"]')).not.toBeNull();
-    expect(slotsEmpty()).toBe(true);
-    await act(async () => new Promise((r) => setTimeout(r, 50)));
-    expect(req).not.toHaveBeenCalled();
-    expect(sub).not.toHaveBeenCalled();
-    fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
-    expect(window.location.hash).toMatch(/^#\/features\?/);
-    expect(hashQuery().get('item')).toBe('plugins.personal_agent');
+    expect(hashQuery().get('item')).toBe(item);
   });
 });
 
@@ -129,7 +112,7 @@ describe('gated pages make no agentd or feed calls', () => {
       expect(routeOff(chatRoute, { ...DEFAULT_PLUGINS, light_ai: false, harness_bridge: false })).toContain('AI 对话');
       expect(routeOff(chatRoute, { ...DEFAULT_PLUGINS, light_ai: false, harness_bridge: true })).toBeUndefined();
 
-      mountWithRouter(<ChatGate />);
+      mount(ChatGate);
       expect(await screen.findByRole('status', { name: /AI 对话/ })).toBeTruthy();
       await act(async () => new Promise((r) => setTimeout(r, 50)));
       expect(req).not.toHaveBeenCalled();
@@ -137,7 +120,7 @@ describe('gated pages make no agentd or feed calls', () => {
       cleanup();
 
       setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': true });
-      mountWithRouter(<ChatGate />);
+      mount(ChatGate);
       expect(await screen.findByRole('region', { name: '消息' })).toBeTruthy();
     });
 

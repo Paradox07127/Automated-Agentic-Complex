@@ -160,40 +160,25 @@ describe('控制台 her card while she is hidden', () => {
     return bridge;
   }
 
-  it('隐藏 hides her through desktop.action, once while it is asked, and says so when it failed', async () => {
-    const bridge = hiddenMount(false);
+  it.each([
+    [false, '隐藏', 'hide', '未能隐藏角色，请重试'],
+    [true, '显示', 'show', '未能显示角色，请重试'],
+  ])('hidden=%s: %s goes through desktop.action, once while it is asked, and says so when it failed', async (hidden, name, kind, failed) => {
+    const bridge = hiddenMount(hidden);
     let answer: (() => void) | null = null;
     const action = vi.spyOn(bridge.desktop, 'action')
       .mockRejectedValueOnce(new Error('unavailable'))
       .mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)));
-    const hide = await screen.findByRole('button', { name: '隐藏' }) as HTMLButtonElement;
-    await flush(async () => fireEvent.click(hide));
-    expect(await screen.findByText('未能隐藏角色，请重试')).toBeTruthy();
+    const button = await screen.findByRole('button', { name }) as HTMLButtonElement;
+    await flush(async () => fireEvent.click(button));
+    expect(await screen.findByText(failed)).toBeTruthy();
     expect(screen.getByText('应用未能完成该请求')).toBeTruthy();
-    await flush(async () => fireEvent.click(hide));
-    expect(isDisabled(hide)).toBe(true);
-    fireEvent.click(hide);
-    expect(action.mock.calls).toEqual([['hide'], ['hide']]);
+    await flush(async () => fireEvent.click(button));
+    expect(isDisabled(button)).toBe(true);
+    fireEvent.click(button);
+    expect(action.mock.calls).toEqual([[kind], [kind]]);
     await flush(async () => answer?.());
-    expect(screen.queryByText('未能隐藏角色，请重试')).toBeNull();
-    expect(screen.getByRole('dialog', { name: 'Agentic Complex 菜单' })).toBeTruthy();
-  });
-
-  it('显示 shows her through desktop.action, once while it is asked, and says so when it failed', async () => {
-    const bridge = hiddenMount(true);
-    let answer: (() => void) | null = null;
-    const action = vi.spyOn(bridge.desktop, 'action')
-      .mockRejectedValueOnce(new Error('unavailable'))
-      .mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)));
-    const show = await screen.findByRole('button', { name: '显示' }) as HTMLButtonElement;
-    await flush(async () => fireEvent.click(show));
-    expect(await screen.findByText('未能显示角色，请重试')).toBeTruthy();
-    await flush(async () => fireEvent.click(show));
-    expect(isDisabled(show)).toBe(true);
-    fireEvent.click(show);
-    expect(action.mock.calls).toEqual([['show'], ['show']]);
-    await flush(async () => answer?.());
-    expect(screen.queryByText('未能显示角色，请重试')).toBeNull();
+    expect(screen.queryByText(failed)).toBeNull();
     expect(screen.getByRole('dialog', { name: 'Agentic Complex 菜单' })).toBeTruthy();
   });
 });

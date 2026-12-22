@@ -6,7 +6,7 @@ import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
 
 // 快速输入 under the bubble: no key hints; 语音输入 (while push-to-talk is on, `pips.voice`), 附上当前窗口 (while 屏幕识读 is
-// on) and 发送消息 are keys in the one capsule; once a line is out the 通讯窗's input has 结束 beside it.
+// on, and not sent once it is off) and 发送消息 are keys in the one capsule; once a line is out the 通讯窗's input has 结束 beside it.
 
 stubMatchMedia();
 afterEach(() => {
@@ -32,13 +32,17 @@ const STATE: DesktopState = {
 /** The bubble page's command listeners, to open 快速输入 again as native's hotkey does. */
 const commands = new Set<(c: DesktopCommand) => void>();
 const reopen = () => act(async () => commands.forEach((cb) => cb({ kind: 'open', mode: 'input' })));
+/** The bubble page's state listeners, to push a desktop state as native does. */
+const watchers = new Set<(s: DesktopState) => void>();
+const push = (s: DesktopState) => act(async () => watchers.forEach((cb) => cb(s)));
 
 async function mount(hotkeys: Record<string, string>, voice: DesktopState['pips']['voice'] = 'on', plugins: DesktopState['plugins'] = ['light_ai', 'screen_reading']) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => {
+    watchers.add(cb);
     queueMicrotask(() => cb({ ...STATE, hotkeys, plugins, pips: { ...STATE.pips, voice } }));
-    return () => {};
+    return () => watchers.delete(cb);
   });
   const onCommand = bridge.desktop.onCommand;
   vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => {
@@ -65,6 +69,18 @@ describe('快速输入 controls', () => {
     fireEvent.change(ta, { target: { value: '这是什么' } });
     await act(async () => fireEvent.keyDown(ta, { key: 'Enter' }));
     expect(say).toHaveBeenCalledWith(expect.objectContaining({ text: '这是什么', attachWindow: true }));
+  });
+
+  it('a window attached before 屏幕识读 was turned off is not sent', async () => {
+    const dialog = await mount({});
+    const say = vi.spyOn(window.agenticComplex!.desktop, 'say').mockResolvedValue({ ok: true });
+    fireEvent.click(within(dialog).getByRole('button', { name: '附上当前窗口' }));
+    await push(STATE);
+    expect(within(dialog).queryByRole('button', { name: '附上当前窗口' })).toBeNull();
+    const ta = within(dialog).getByRole('textbox');
+    fireEvent.change(ta, { target: { value: '这是什么' } });
+    await act(async () => fireEvent.keyDown(ta, { key: 'Enter' }));
+    expect(say).toHaveBeenCalledWith(expect.objectContaining({ text: '这是什么', attachWindow: false }));
   });
 
   it('once a line is out, 结束 beside the input closes the 通讯窗, hands the key back, and the next open is a new capsule', async () => {
@@ -108,19 +124,8 @@ describe('快速输入 controls', () => {
   });
 
   it('语音输入 lets go when native ends the recording on its own', async () => {
-    const bridge = createFakeBridge({ surface: 'stack', still: true });
-    window.agenticComplex = bridge;
-    const watchers = new Set<(s: DesktopState) => void>();
-    vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => {
-      watchers.add(cb);
-      queueMicrotask(() => cb(STATE));
-      return () => watchers.delete(cb);
-    });
-    const push = (s: DesktopState) => act(async () => watchers.forEach((cb) => cb(s)));
-    window.location.hash = '#/bubble?mode=input&still=1';
-    render(<BubbleRoot />);
-    const dialog = await screen.findByRole('dialog', { name: '快速输入' });
-    const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue();
+    const dialog = await mount({}, 'on', ['light_ai']);
+    const action = vi.spyOn(window.agenticComplex!.desktop, 'action').mockResolvedValue();
     await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '语音输入' })));
     await push({ ...STATE, dock: { ...STATE.dock, talking: true } });
     within(dialog).getByRole('button', { name: '录音中，点击发送' });

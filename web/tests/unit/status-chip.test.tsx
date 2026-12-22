@@ -7,6 +7,7 @@ import type { DesktopAnchor, DesktopCommand, DesktopState, AgenticComplexBridge,
 import type { AvatarStats } from '../../src/bridge/avatar';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
+import { state } from './bubbleHarness';
 import { stubMatchMedia } from './mediaStub';
 
 // The status column beside her (`#/chip`, its pure part in status-column.test.ts), and the bubble drawing no card for what it marks.
@@ -89,10 +90,6 @@ describe('the bubble opens only for something to read or answer', () => {
   });
 });
 
-const state = (extra: Partial<DesktopState> = {}): DesktopState => ({
-  hidden: false, freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false }, character: null, characters: [], screens: [], hotkeys: {},
-  pips: { agentd: { state: 'running', pid: 1, backoff: null }, avatar: { state: 'running', pid: 2, backoff: null }, voice: 'on' }, plugins: ['light_ai'], ...extra,
-});
 const ANCHOR: DesktopAnchor = { panel: 'chip', state: 'settled', side: 'right', docked: null, far: false, toHead: { dx: -40, dy: 0 }, room: { width: 400, height: 400 } };
 
 /** ChipRoot on the fake bridge, with presence, desktop state and anchor pushed by the test. */

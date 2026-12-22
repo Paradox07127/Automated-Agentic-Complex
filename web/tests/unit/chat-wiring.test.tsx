@@ -253,17 +253,14 @@ describe('chat writes', () => {
     return thread;
   };
 
-  it('a 静音 command shows the line and a local confirmation, with no pending reply', async () => {
-    const thread = await sendLine('静音', [command(200, { command: 'mute' })]);
+  it.each([
+    ['静音', { command: 'mute' }],
+    ['拒绝', { command: 'deny', request_id: 'r1' }],
+  ])('a %s command shows the line and a local confirmation, with no pending reply', async (text, body) => {
+    const thread = await sendLine(text, [command(200, body)]);
     expect(await within(thread).findByText('已处理')).toBeTruthy();
     const live = thread.querySelector<HTMLElement>('[data-live]')!;
-    expect(within(live).getByText('静音')).toBeTruthy();
-    expect(thread.querySelector('[data-live] [aria-live]')).toBeNull();
-  });
-
-  it('a 拒绝 command shows 已处理', async () => {
-    const thread = await sendLine('拒绝', [command(200, { command: 'deny', request_id: 'r1' })]);
-    expect(await within(thread).findByText('已处理')).toBeTruthy();
+    expect(within(live).getByText(text)).toBeTruthy();
     expect(thread.querySelector('[data-live] [aria-live]')).toBeNull();
   });
 

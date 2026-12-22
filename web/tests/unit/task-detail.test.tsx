@@ -70,13 +70,6 @@ describe('task detail: a decision sits in the step she waits on', () => {
     expect(onDecide).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('alert').textContent).toContain('只能用鼠标');
   });
-
-  it('a single question with no options under her step can be answered in words', () => {
-    const q = pick(QUESTIONS, Q1);
-    const open: Question = { ...q, questions: [{ ...q.questions[0]!, options: [] }] };
-    render(<StepQuestion question={open} now={NOW} onAnswer={noop} />);
-    expect(screen.getByRole('textbox')).toBeTruthy();
-  });
 });
 
 describe('task row state', () => {

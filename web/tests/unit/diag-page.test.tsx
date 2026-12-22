@@ -104,22 +104,19 @@ describe('diag voice reconnect', () => {
     expect(toast.textContent).not.toBe('语音服务已重新连接');
     expect(toast.textContent).toContain('底模未下载');
   });
-
-  it('a voice that comes back off says so', async () => {
-    expect((await reconnect({ state: 'off', reason: 'plugin_off' })).textContent).toContain('语音已关闭');
-  });
 });
 
 describe('diag voice reconnect', () => {
   it.each([
-    ['off', '语音没有重新连接：语音已关闭。要用语音，请在设置里打开'],
-    ['probing', '仍在检测语音服务，结果出来后这一行会自动更新'],
-    ['unreachable', '重新连接语音失败：无法连接'],
-  ])('says what came of a reconnect that answered %s', async (state, said) => {
+    ['off', null, '语音没有重新连接：语音已关闭。要用语音，请在设置里打开'],
+    ['off', 'plugin_off', '语音没有重新连接：语音已关闭。要用语音，请在设置里打开'],
+    ['probing', null, '仍在检测语音服务，结果出来后这一行会自动更新'],
+    ['unreachable', null, '重新连接语音失败：无法连接'],
+  ])('says what came of a reconnect that answered %s (%s)', async (state, reason, said) => {
     const agentd = window.agenticComplex!.agentd;
     const real = agentd.request.bind(agentd);
     vi.spyOn(agentd, 'request').mockImplementation(async (m, path, ...rest) => {
-      if (m === 'POST' && path === '/voice/reset') return { status: 200, body: { tts: { provider: 'remote-ws', state, reason: null, retry_after_s: null } } } as never;
+      if (m === 'POST' && path === '/voice/reset') return { status: 200, body: { tts: { provider: 'remote-ws', state, reason, retry_after_s: null } } } as never;
       const r = await real(m, path, ...rest);
       if (m !== 'GET' || path !== '/diag/state') return r;
       const s = r.body as typeof DIAG_STATE;
@@ -132,6 +129,7 @@ describe('diag voice reconnect', () => {
     const before = screen.queryAllByText(said).length;
     await act(async () => fireEvent.click(reconnect));
     await waitFor(() => expect(screen.queryAllByText(said)).toHaveLength(before + 1));
+    expect(screen.queryAllByText(said).at(-1)!.closest('[data-kind]')?.getAttribute('data-kind')).toBe('normal');
   });
 });
 

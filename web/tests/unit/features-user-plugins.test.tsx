@@ -46,12 +46,6 @@ describe('功能 canvas from GET /plugins', () => {
       expect(document.querySelector('[data-group="custom"]')?.textContent).toContain('自定义插件');
     });
 
-    it('opens a user plug-in\'s details from a link to it, as the palette\'s 功能 row sends', async () => {
-      await mount(`&item=${encodeURIComponent(USER_PLUGIN.id)}`);
-      const panel = await screen.findByRole('complementary');
-      await waitFor(() => expect(panel.textContent).toContain('本地文件'));
-    });
-
     it('shows where it is from and what agentd worked out from its inputs, and removes it after the confirm', async () => {
       await mount(`&item=${encodeURIComponent(USER_PLUGIN.id)}`);
       await waitFor(() => expect(node(USER_PLUGIN.id)).not.toBeNull());

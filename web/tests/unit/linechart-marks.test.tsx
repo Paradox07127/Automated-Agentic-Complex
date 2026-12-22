@@ -60,4 +60,15 @@ describe('LineChart values', () => {
     expect(told.mock.calls.length).toBeLessThan(pts.length);
     expect(tableRows(container)).toHaveLength(pts.length);
   });
+
+  it('switches to the table and back', () => {
+    const { container } = render(<LineChart label="读数" series={[{ id: 'a', label: 'A', pts: [[t0, 1], [t0 + m, 2]] }]} w={400} fmtT={fmtT} />);
+    const root = container.querySelector('[data-stub="LineChart"]') as HTMLElement;
+    fireEvent.click(root.querySelector('[data-table-toggle]') as Element);
+    expect(root.getAttribute('data-table')).toBe('true');
+    expect(root.querySelectorAll('[data-chart-table] tbody tr').length).toBeGreaterThan(0);
+    expect(root.querySelector('[data-table-toggle]')?.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(root.querySelector('[data-table-toggle]') as Element);
+    expect(root.querySelector('[data-chart-table]')).toBeNull();
+  });
 });

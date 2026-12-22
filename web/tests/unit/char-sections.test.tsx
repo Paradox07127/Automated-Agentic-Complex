@@ -38,9 +38,10 @@ describe('SettingRows', () => {
     expect(setMany).toHaveBeenCalledTimes(2);
   });
 
-  it('says what 角色自阴影 does under its name, as its neighbours in the render rows do', async () => {
-    draw(await demoNative(null), 'render');
-    expect(document.getElementById('set-rnd.selfShadow')!.textContent).toContain('身上投下阴影');
+  it.each(['high', 'custom'])('says what 角色自阴影 does under its name at quality %s, as its neighbours in the render rows do', async (quality) => {
+    const n = await demoNative(null);
+    draw({ ...n, saved: { ...n.saved, 'rnd.quality': quality } }, 'render');
+    expect(document.getElementById('set-rnd.selfShadow')!.textContent).toMatch(/让头发、衣服等在(她|他|角色)身上投下阴影/);
   });
 
   it('disables imported physics and cloth controls when their prerequisites are off', async () => {
@@ -78,12 +79,6 @@ describe('SettingRows', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('says under 角色自阴影 what it does', async () => {
-    const n = await demoNative(null);
-    draw({ ...n, saved: { ...n.saved, 'rnd.quality': 'custom' } }, 'render');
-    expect(document.getElementById('set-rnd.selfShadow')!.textContent).toMatch(/让头发、衣服等在(她|他|角色)身上投下阴影/);
   });
 
   it('greys 活动模式 in 半身, which always stays in place', async () => {

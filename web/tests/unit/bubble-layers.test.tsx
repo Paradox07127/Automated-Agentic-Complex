@@ -5,7 +5,7 @@ import type { AgenticComplexBridge, DesktopState, StackPayload, StreamEvent } fr
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
 import { lingerMs } from '../../src/surfaces/desktop/comm/commReducer';
-import { unreadCalls } from './bubbleHarness';
+import { state, unreadCalls } from './bubbleHarness';
 import { stubMatchMedia } from './mediaStub';
 
 // The 对话气泡 setting off: none of her lines or thoughts draw, her own go unread, a reminder and an approval still show.
@@ -28,11 +28,6 @@ const THOUGHT = { id: 't1', text: '测试又红了，像是同一个超时。', 
 const REMINDER: Card = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: NOW - 60_000, title: 'c1 组会', commitment_id: 'c1' };
 /** The bubble's own demo approval, read before the bridge is installed. */
 const APPROVAL = bubbleCards('confirm')!.cards[0]!;
-
-const state = (extra: Partial<DesktopState> = {}): DesktopState => ({
-  hidden: false, freeRoam: false, quietUntil: null, dock: { open: false, side: 'right', compact: false }, character: null, characters: [], screens: [], hotkeys: {},
-  pips: { agentd: { state: 'running', pid: 1, backoff: null }, avatar: { state: 'running', pid: 2, backoff: null }, voice: 'on' }, plugins: ['light_ai'], ...extra,
-});
 
 function mountBubble(desktop: Partial<DesktopState> = {}) {
   const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
