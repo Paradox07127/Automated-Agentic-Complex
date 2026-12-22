@@ -18,6 +18,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from types import SimpleNamespace
 
 import support  # noqa: F401
@@ -27,6 +28,7 @@ from brain.provider import Mouth  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from character_agent.integration import CharacterAgentController  # noqa: E402
+from character_agent.services.observation_briefs import ObservationBriefs  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import build_capture  # noqa: E402
 from infra import paths  # noqa: E402
@@ -444,6 +446,12 @@ def plan(rng):
 
 
 class ClearProperties(unittest.TestCase):
+    def setUp(self):
+        # The scheduled brief starts by the wall clock (09:00 local) and would write rows between two clears.
+        scheduled = mock.patch.object(ObservationBriefs, "tick", lambda briefs: None)
+        scheduled.start()
+        self.addCleanup(scheduled.stop)
+
     def carry_out(self, steps):
         """The failures of steps on a fresh World, each a line."""
         world = World(self)

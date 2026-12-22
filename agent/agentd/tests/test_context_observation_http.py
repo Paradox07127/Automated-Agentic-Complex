@@ -5,6 +5,7 @@ import sys
 import threading
 import time
 import unittest
+from unittest import mock
 from types import SimpleNamespace
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -14,6 +15,7 @@ from support import deny_blacklist
 from brain.egress import EgressPolicy
 from character.judge import Judge
 from character_agent.integration import CharacterAgentController
+from character_agent.services.observation_briefs import ObservationBriefs
 from daemon.error_record import ErrorLog
 from infra import paths
 from personal.episodes import Episodes
@@ -30,6 +32,8 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
 
     def setUp(self):
         super().setUp()
+        # The scheduled brief starts by the wall clock (09:00 local) and would add rows to the ones a test counts.
+        scheduled=mock.patch.object(ObservationBriefs,'tick',lambda briefs:None);scheduled.start();self.addCleanup(scheduled.stop)
         self.root=Path(self.tmp.name)/'context';self.root.mkdir()
         self.db=open_store(self.root/'domain.sqlite');lock=threading.RLock()
         self.server.memory=Memory(self.db,lock=lock);self.server.history=History(self.db,lock=lock, character_id="birch")
