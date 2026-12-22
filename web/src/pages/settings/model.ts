@@ -25,6 +25,8 @@ export interface ConfirmSpec {
   cancelLabel?: string;
   confirmWord?: string;
   onConfirm: () => void | Promise<void>;
+  /** Dismissed without confirming. */
+  onCancel?: () => void;
 }
 
 export interface ToastSpec {
@@ -238,7 +240,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
   );
 
   /** Writes one setting: drafts stay local, a destructive switch going off asks first. `extra`: values saved with it, undone without it.
-   *  A write sent at once resolves false when it was not saved. */
+   *  A write sent at once, or 语音 on after its slow-voice ask, resolves false when it was not saved. */
   const set = useCallback(
     (id: string, v: SettingValue, extra?: Vals): void | Promise<boolean> => {
       if (DRAFT_SECTION[id]) {
@@ -271,14 +273,15 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
       }
       // 语音 turned on where agentd says her voice would be slow (it lists the GPUs at the first such ask): it says so first.
       if (id === VOICE_PLUGIN && v === true) {
-        void bridge.agentd.request<WireCapabilities>('GET', '/capabilities?voice_speed=1').then(
+        return bridge.agentd.request<WireCapabilities>('GET', '/capabilities?voice_speed=1').then(
           (r) => r.status === 200 && r.body?.voice_slow === true,
           () => false,
         ).then((slow) => {
-          if (!slow) return void write(id, v, old);
-          setConfirm({ title: i18next.t('settings:voiceSlow.title'), note: i18next.t('settings:voiceSlow.note'), confirmLabel: i18next.t('settings:voiceSlow.confirm'), onConfirm: async () => void (await write(id, v, old)) });
+          if (!slow) return write(id, v, old, extra);
+          return new Promise<boolean>((resolve) =>
+            setConfirm({ title: i18next.t('settings:voiceSlow.title'), note: i18next.t('settings:voiceSlow.note'), confirmLabel: i18next.t('settings:voiceSlow.confirm'), onConfirm: async () => resolve(await write(id, v, old, extra)), onCancel: () => resolve(false) }),
+          );
         });
-        return;
       }
       return write(id, v, old, extra);
     },

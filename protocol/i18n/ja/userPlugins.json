@@ -31,6 +31,11 @@
     "confirm": "インストールしてオン",
     "confirmWith": "{{names}}と一緒にインストールしてオン",
     "done": "「{{name}}」をインストールしました",
+    "doneOff": "「{{name}}」をインストールしましたが、{{names}}をオンにできなかったため、まだ使えません。「機能」で{{names}}をオンにしてから使ってください。",
+    "replaces": "置き換え",
+    "replacesValue": "インストール済みの {{version}}（設定は引き継がれます）",
+    "replacesSame": "インストール済みの同じプラグイン（設定は引き継がれます）",
+    "added": "この版で追加：{{items}}",
     "failed": "インストールできませんでした：{{reason}}"
   },
   "outbound": {

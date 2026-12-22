@@ -61,6 +61,7 @@ describe('a plug-in\'s details', () => {
     pluginsOn('screen_awareness');
     await mount('&item=plugins.screen_awareness');
     await waitFor(() => within(side()).getByRole('heading', { name: /缺 \d+ 项权限/ }));
+    expect(side().textContent).toContain(i18n.t('settings:featureBoard.permWhy', { perms: ['屏幕录制', '自动化（浏览器）'].join(i18n.t('settings:listSep')) }));
     fireEvent.click(within(side()).getByRole('button', { name: /屏幕录制.*未授权/ }));
     expect(window.location.hash).toMatch(/^#\/settings\?.*item=screenRecording/);
   });

@@ -1,5 +1,5 @@
 // Turning 每日简报 on also turns on the daily report agentd holds, wherever the switch is flipped; 「AI 对话」 waits for the kernel.
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
@@ -37,10 +37,10 @@ function record(daily: boolean) {
   return calls;
 }
 
-function Flip({ id, on }: { id: PluginId; on: boolean }) {
+function Flip({ id, on, withIds, onDone }: { id: PluginId; on: boolean; withIds?: PluginId[]; onDone?: (saved: boolean) => void }) {
   const flip = usePluginFlip();
   return (
-    <button type="button" onClick={() => flip(id, on)}>
+    <button type="button" onClick={() => void Promise.resolve(flip(id, on, withIds)).then(onDone)}>
       flip
     </button>
   );
@@ -74,17 +74,60 @@ describe('每日简报 turned on', () => {
   });
 });
 
+describe('turned on with its prerequisites', () => {
+  for (const id of ['light_ai', 'voice'] as const)
+    it(`saves every prerequisite with ${id}, not the first alone`, async () => {
+      const calls = record(false);
+      render(
+        <SettingsHost native={{ ...native, saved: { ...native.saved, [pluginKey(id)]: false, [pluginKey('screen_reading')]: false } }} runtime={piRuntime()}>
+          <Flip id={id} on withIds={['screen_reading']} />
+        </SettingsHost>,
+      );
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
+      await waitFor(() => expect(calls.find((c) => c.startsWith('save'))).toBeDefined());
+      const saved = JSON.parse(calls.find((c) => c.startsWith('save'))!.slice('save '.length)) as Record<string, unknown>;
+      expect(saved).toMatchObject({ [pluginKey(id)]: true, [pluginKey('screen_reading')]: true });
+    });
+
+  it('tells its caller 语音 was not turned on when the save fails or the slow-voice ask is cancelled', async () => {
+    const bridge = window.agenticComplex!;
+    const request = bridge.agentd.request.bind(bridge.agentd);
+    let slow = false;
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body, headers) =>
+      path.startsWith('/capabilities') ? { status: 200, body: { voice_slow: slow } } : request(method, path, body, headers),
+    );
+    vi.spyOn(bridge.settings, 'save').mockRejectedValue(new Error('down'));
+    const done = vi.fn();
+    render(
+      <SettingsHost native={{ ...native, saved: { ...native.saved, [pluginKey('voice')]: false, [pluginKey('screen_reading')]: false } }} runtime={piRuntime()}>
+        <Flip id="voice" on withIds={['screen_reading']} onDone={done} />
+      </SettingsHost>,
+    );
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
+    await waitFor(() => expect(done).toHaveBeenCalledWith(false));
+    done.mockClear();
+    slow = true;
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
+    const dialog = await screen.findByRole('dialog', { name: '仍要开启语音？' });
+    expect(done).not.toHaveBeenCalled();
+    await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: '取消' })));
+    await waitFor(() => expect(done).toHaveBeenCalledWith(false));
+  });
+});
+
 describe('「AI 对话」 while the kernel is not read', () => {
-  it('saves nothing when flipped, and its switch says it has not read the settings', async () => {
+  it('saves nothing when flipped, says so to its caller, and its switch says it has not read the settings', async () => {
     const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    const done = vi.fn();
     render(
       <SettingsHost native={native} runtime={null}>
-        <Flip id="light_ai" on={false} />
+        <Flip id="light_ai" on={false} onDone={done} />
         <ActGroup />
       </SettingsHost>,
     );
     await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
     expect(save).not.toHaveBeenCalled();
+    expect(done).toHaveBeenCalledWith(false);
     const sw = screen.getByRole('switch', { name: 'AI 对话' });
     expect(sw.getAttribute('aria-disabled')).toBe('true');
     expect(sw.getAttribute('title')).toBe('尚未读取设置');

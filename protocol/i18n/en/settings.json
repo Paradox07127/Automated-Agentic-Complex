@@ -380,7 +380,7 @@
     "field": {
       "app_names": {
         "label": "App Name",
-        "hint": "e.g. WeChat"
+        "hint": "The app’s full name as shown, e.g. WeChat"
       },
       "bundle_ids": {
         "label": "App ID",
@@ -396,8 +396,8 @@
       }
     },
     "prefix": {
-      "app_names": "App",
-      "bundle_ids": "App",
+      "app_names": "App name",
+      "bundle_ids": "App ID",
       "domains": "Site",
       "title_patterns": "Title"
     },
@@ -485,7 +485,7 @@
     "shotsToday": "Today {{used}}/{{limit}}",
     "erase": {
       "recent": "Deletes screen observations from the last 15 minutes, hour or today, with their activity summaries, derived memories and the daily and weekly reports that used them; can’t be undone",
-      "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories and Trace events; can’t be undone",
+      "act": "Deletes every screen observation, the action timeline, activity summaries, derived memories and Trace events; can’t be undone. Left alone, screenshots are kept 2 hours, observed text 24 hours and work segments 30 days",
       "all": "Deletes memories, chats, tasks, activity records, Trace and logs, keeping settings and API keys; can’t be undone"
     }
   },
@@ -1249,6 +1249,7 @@
     "permMissing": "{{perm}} · not granted",
     "permNotConfirmed": "{{perm}} · not confirmed yet",
     "permOptional": "{{perm}} · optional",
+    "permWhy": "Turned on but not running: {{perms}} is not allowed for this app. Click what is not granted under Permissions in Permissions & cost below to allow it, and it can run.",
     "listCount": "{{on}} on, {{off}} off",
     "needOn": "Needs: {{name}}",
     "listOr": " or ",

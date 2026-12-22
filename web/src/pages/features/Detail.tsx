@@ -94,6 +94,7 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   const missing = rowsOf(p.permissions as readonly string[]);
   // Asked for by part of the feature only; it runs without them.
   const optional = rowsOf(p.asks_permissions as readonly string[]);
+  const lacking = missing.filter((row) => f.missing.includes(row.kind));
   const sends = sendsOf(id, model.value);
   const withIds = lacks.map((r) => r.split('|')[0] as PluginId);
   const blocked = !native || ([id, ...withIds].includes('light_ai') && !kernelKnown(model, runtime));
@@ -190,6 +191,11 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
         {isOn && f.why && (
           <div className={styles.why}>
             <Why f={f} plugin={id} />
+          </div>
+        )}
+        {isOn && f.state === 'missing_permission' && (
+          <div className={styles.why}>
+            <span>{t('featureBoard.permWhy', { perms: lacking.map((row) => row.label).join(t('listSep')) })}</span>
           </div>
         )}
         {need.length > 0 && <SideKV look="need" items={need} />}

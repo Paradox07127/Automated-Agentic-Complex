@@ -1,12 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { MockRoute } from '../../src/mock/types';
 import { createQueryClient } from '../../src/data/queryClient';
+import i18n from '../../src/i18n';
 import { pluginsBody, STAGED_PLUGIN, USER_PLUGIN } from '../../src/mock/plugins';
 import { FeaturesPage } from '../../src/pages/features/Page';
+import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
 
 async function mount(search = '') {
@@ -15,6 +17,7 @@ async function mount(search = '') {
   render(
     <QueryClientProvider client={createQueryClient()}>
       <RouterProvider router={router} />
+      <ToastHost />
     </QueryClientProvider>,
   );
 }
@@ -102,6 +105,56 @@ describe('功能 canvas from GET /plugins', () => {
     await act(async () => void fireEvent.click(node(USER_PLUGIN.id)!));
     expect(image(await screen.findByRole('complementary')).style.getPropertyValue('--fi-img')).toBe(`url("${icon}")`);
     expect(image(node(STAGED_PLUGIN.id)!).style.getPropertyValue('--fi-img')).toContain('icon_magnifier');
+  });
+
+  it('shows what an update replaces and adds, and a permission not granted as such, before installing', async () => {
+    window.location.hash = '#/?perms=denied:screenRecording';
+    const update = { ...STAGED_PLUGIN, permissions: ['screenRecording'], outbound: ['kernel', 'wintext', 'shot'], replaces: { version: '0.1.0', added: { requires: [], outbound: ['shot'], permissions: ['screenRecording'] } } };
+    const stage: MockRoute = { method: 'POST', path: '/plugins/install', handler: () => ({ status: 200, body: { token: '1'.repeat(32), preview: update } }) };
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: [stage] });
+    pluginsOn('light_ai', 'screen_reading');
+    await mount();
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+    const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
+    expect(pop.textContent).toContain('已装的 0.1.0，它的设置保留');
+    expect(pop.textContent).toContain('这一版新增：屏幕录制、你按下时那一屏的截图');
+    expect(pop.textContent).toContain('屏幕录制 · 未授权');
+  });
+
+  it('keeps 导入插件… busy while agentd checks the package, and the window open with its key busy until the install is done', async () => {
+    let checked: (() => void) | undefined;
+    let installed: (() => void) | undefined;
+    const routes: MockRoute[] = [
+      { method: 'POST', path: '/plugins/install', handler: () => new Promise((r) => void (checked = () => r({ status: 200, body: { token: '2'.repeat(32), preview: { ...STAGED_PLUGIN, replaces: null } } }))) },
+      { method: 'POST', path: '/plugins/install/:token', handler: () => new Promise((r) => void (installed = () => r({ status: 200, body: { plugin: STAGED_PLUGIN } }))) },
+    ];
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
+    pluginsOn('light_ai', 'screen_reading');
+    await mount();
+    const key = await screen.findByRole('button', { name: '导入插件…' });
+    await act(async () => void fireEvent.click(key));
+    await waitFor(() => expect(checked).toBeDefined());
+    expect(key.getAttribute('aria-busy')).toBe('true');
+    await act(async () => void checked!());
+    const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
+    const ok = within(pop).getByRole('button', { name: '安装并开启' });
+    await act(async () => void fireEvent.click(ok));
+    await waitFor(() => expect(installed).toBeDefined());
+    expect(screen.getByRole('dialog', { name: '安装插件「礼貌改写」' })).toBe(pop);
+    expect(ok.getAttribute('aria-busy')).toBe('true');
+    await act(async () => void installed!());
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '安装插件「礼貌改写」' })).toBeNull());
+  });
+
+  it('says the plug-in cannot run yet when the prerequisites it turns on were not saved', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    pluginsOn('light_ai');
+    await mount();
+    vi.spyOn(window.agenticComplex.settings, 'save').mockRejectedValue(new Error('down'));
+    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '导入插件…' })));
+    const pop = await screen.findByRole('dialog', { name: '安装插件「礼貌改写」' });
+    await act(async () => void fireEvent.click(within(pop).getByRole('button', { name: '连同屏幕识读一起安装并开启' })));
+    expect(await screen.findByText(i18n.t('userPlugins:install.doneOff', { name: '礼貌改写', names: '屏幕识读' }))).toBeTruthy();
   });
 
   it('takes a built-in\'s section from the table, not from a list of its own', async () => {

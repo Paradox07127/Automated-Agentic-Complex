@@ -31,6 +31,11 @@
     "confirm": "安装并开启",
     "confirmWith": "连同{{names}}一起安装并开启",
     "done": "已安装「{{name}}」",
+    "doneOff": "已安装「{{name}}」，但没能打开{{names}}，它暂时用不了。请在「功能」里打开{{names}}后再用。",
+    "replaces": "替换",
+    "replacesValue": "已装的 {{version}}，它的设置保留",
+    "replacesSame": "已装的同一插件，它的设置保留",
+    "added": "这一版新增：{{items}}",
     "failed": "安装失败：{{reason}}"
   },
   "outbound": {

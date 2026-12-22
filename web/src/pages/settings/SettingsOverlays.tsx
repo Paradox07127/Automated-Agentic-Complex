@@ -49,7 +49,11 @@ function Paper({ spec, onClose }: { spec: ConfirmSpec; onClose: () => void }) {
   const panel = useRef<HTMLDivElement>(null);
   const veil = useRef<HTMLDivElement>(null);
   useGameClip(POPUP_IN, veil, { autoplay: true });
-  const dismiss = () => !busy && onClose();
+  const dismiss = () => {
+    if (busy) return;
+    spec.onCancel?.();
+    onClose();
+  };
   const trap = useOverlayFocus(panel, dismiss);
   const ok = !spec.confirmWord || word.trim() === spec.confirmWord;
   const run = async () => {

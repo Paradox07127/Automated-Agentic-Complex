@@ -4641,7 +4641,7 @@ export interface Resources {
       "unquieted": "已恢复提及：{{text}}",
       "reinforced": "已存在该条记忆，已强化权重",
       "added": "已新增 1 条记忆 │ 来源「用户陈述」",
-      "paused": "已暂停记录新记忆，既有记忆仍正常使用",
+      "paused": "已暂停记录新记忆，既有记忆仍正常使用。屏幕观察不受影响；要暂停观察，右键点她，选「免打扰 › 暂停观察」",
       "resumed": "已恢复记忆记录",
       "exportedOne": "已导出 {{who}} 的记忆",
       "exportedAll": "已导出全部记忆",
@@ -7746,7 +7746,7 @@ export interface Resources {
       "field": {
         "app_names": {
           "label": "应用名",
-          "hint": "例如 微信"
+          "hint": "应用显示的完整名称，例如 微信"
         },
         "bundle_ids": {
           "label": "应用 ID",
@@ -7762,8 +7762,8 @@ export interface Resources {
         }
       },
       "prefix": {
-        "app_names": "应用",
-        "bundle_ids": "应用",
+        "app_names": "应用名",
+        "bundle_ids": "应用 ID",
         "domains": "网站",
         "title_patterns": "标题"
       },
@@ -7849,7 +7849,7 @@ export interface Resources {
       "shotsToday": "今日 {{used}}/{{limit}} 张",
       "erase": {
         "recent": "删除最近 15 分钟、1 小时或今天的屏幕观察记录，连同关联的活动摘要与衍生记忆；用到这些记录的日报和周报也会删除，需重新生成；删除后无法恢复",
-        "act": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆与 Trace 事件；删除后无法恢复",
+        "act": "删除全部屏幕观察记录、操作时间线、活动摘要、衍生记忆与 Trace 事件；删除后无法恢复。不清除时，截图保留 2 小时，观察到的文字保留 24 小时，工作片段保留 30 天",
         "all": "删除记忆、对话、任务、活动记录、Trace 与日志，设置项与 API Key 保留；删除后无法恢复"
       }
     },
@@ -8613,6 +8613,7 @@ export interface Resources {
       "permMissing": "{{perm}} · 未授权",
       "permNotConfirmed": "{{perm}} · 尚未确认",
       "permOptional": "{{perm}} · 可选",
+      "permWhy": "已打开但没在运行：系统还没给本应用{{perms}}权限。在下方「权限与费用」的「系统权限」一栏点未授权的项去授权，授权后才能运行。",
       "listCount": "开着 {{on}} 项，关着 {{off}} 项",
       "needOn": "要开：{{name}}",
       "listOr": " 或 ",
@@ -11601,6 +11602,11 @@ export interface Resources {
       "confirm": "安装并开启",
       "confirmWith": "连同{{names}}一起安装并开启",
       "done": "已安装「{{name}}」",
+      "doneOff": "已安装「{{name}}」，但没能打开{{names}}，它暂时用不了。请在「功能」里打开{{names}}后再用。",
+      "replaces": "替换",
+      "replacesValue": "已装的 {{version}}，它的设置保留",
+      "replacesSame": "已装的同一插件，它的设置保留",
+      "added": "这一版新增：{{items}}",
       "failed": "安装失败：{{reason}}"
     },
     "outbound": {

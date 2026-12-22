@@ -31,6 +31,11 @@
     "confirm": "Install and turn on",
     "confirmWith": "Install and turn on with {{names}}",
     "done": "Installed “{{name}}”",
+    "doneOff": "Installed “{{name}}”, but {{names}} could not be turned on, so it can’t run yet. Turn on {{names}} on Features to use it.",
+    "replaces": "Replaces",
+    "replacesValue": "The installed {{version}}; its settings are kept",
+    "replacesSame": "The installed copy; its settings are kept",
+    "added": "New in this version: {{items}}",
     "failed": "Install failed: {{reason}}"
   },
   "outbound": {
