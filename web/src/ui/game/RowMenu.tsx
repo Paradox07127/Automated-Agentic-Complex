@@ -57,7 +57,7 @@ export function RowMenu({ label, items, onClose }: RowMenuProps) {
     } else if (e.key === 'Tab') onClose();
   };
   return (
-    <div ref={box} className={styles.menu} data-stub="RowMenu" role="menu" aria-label={label} onKeyDown={onKeyDown}>
+    <div ref={box} className={styles.menu} data-stub="RowMenu" data-theme="light" role="menu" aria-label={label} onKeyDown={onKeyDown}>
       {items.map((it) => (
         <button
           key={it.label}

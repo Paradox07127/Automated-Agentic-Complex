@@ -38,9 +38,36 @@
   box-shadow: var(--ef-shadow-g-drop);
 }
 
+/* Busy is the turning ring at the right end; the row keeps its ink, so it does not read as disabled. */
 .row[data-busy] > button {
   cursor: default;
-  opacity: 0.7;
+}
+
+.spin {
+  display: grid;
+  flex: none;
+  place-items: center;
+}
+
+.spin [data-spin] {
+  transform-origin: 6px 6px;
+  animation: mr-spin var(--ef-dur-g-spin) linear infinite;
+}
+
+@keyframes mr-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spin [data-spin] {
+    animation: none;
+  }
+}
+
+:global(.still) .spin [data-spin] {
+  animation: none;
 }
 
 .tp {
@@ -77,7 +104,7 @@
 /* 12 px: the board's 11.5 rounded up to the smallest Chinese size. */
 .tx small {
   overflow: hidden;
-  color: var(--ef-k-w55);
+  color: var(--ef-k-w85);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.2 var(--ef-font-sans);
   white-space: nowrap;
   text-overflow: ellipsis;

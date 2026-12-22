@@ -1,5 +1,5 @@
 /* Switch: GameSeg's drawing (the game's white segmented switch), 开 | 关 in two halves, the white block over the chosen one
-   (on = 开, left). The button is the track. */
+   (on = 开, left). The button is the track. A light plate's --plate-seg-* (SRow) gives it GameSeg's paper look. */
 .sw {
   position: relative;
   flex: none;
@@ -8,7 +8,7 @@
   padding: 0;
   border: 0;
   border-radius: var(--ef-r-seg);
-  background: var(--ef-kit-seg-track);
+  background: var(--plate-seg-track, var(--ef-kit-seg-track));
   box-shadow: inset 0 0 0 1px var(--ef-kit-seg-edge);
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
   cursor: pointer;
@@ -16,7 +16,7 @@
 
 .sw[data-size='sm'] {
   height: 24px;
-  background: var(--ef-kit-seg-track-sm);
+  background: var(--plate-seg-track, var(--ef-kit-seg-track-sm));
   font-size: var(--ef-fs-key-xs);
 }
 
@@ -54,7 +54,7 @@
   left: 0;
   width: 50%;
   border-radius: var(--ef-r-seg-knob);
-  background: var(--ef-kit-seg-knob);
+  background: var(--plate-seg-knob, var(--ef-kit-seg-knob));
   box-shadow: var(--ef-shadow-kit-knob);
   --anchor-min-x: 1;
   /* % here is the knob's own width: 关 is one knob width right. */
@@ -79,7 +79,7 @@
   justify-content: center;
   padding: 0 var(--ef-sp-10);
   border-radius: var(--ef-r-seg-knob);
-  color: var(--ef-kit-seg-ink);
+  color: var(--plate-seg-ink, var(--ef-kit-seg-ink));
   white-space: nowrap;
   transition: color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
@@ -90,12 +90,17 @@
 
 .sw[aria-checked='false'] .side:last-child,
 .sw[aria-checked='true'] .side:first-child {
-  color: var(--ef-kit-seg-knob-ink);
+  color: var(--plate-seg-knob-ink, var(--ef-kit-seg-knob-ink));
 }
 
+/* Disabled: GameSeg's hatch on the track and a faded block; the labels keep their ink so they stay readable. */
 .sw[aria-disabled] {
-  opacity: 0.45;
+  background-image: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--ef-g-btn-hover) 8%, transparent) 4px 5px);
   cursor: not-allowed;
+}
+
+.sw[aria-disabled] .knob {
+  opacity: 0.5;
 }
 
 @media (prefers-reduced-motion: reduce) {

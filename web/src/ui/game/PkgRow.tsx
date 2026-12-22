@@ -86,7 +86,10 @@ export function PkgRow({ head, mark, name, en, version, sub, own, tags, size, ac
       <span className={styles.own} title={own}>
         {own}
       </span>
-      <span className={styles.tg}>{tags}</span>
+      {/* The row is dark in both themes. */}
+      <span className={styles.tg} data-theme="dark">
+        {tags}
+      </span>
       <span className={`${styles.sz} num`}>{size}</span>
     </>
   );

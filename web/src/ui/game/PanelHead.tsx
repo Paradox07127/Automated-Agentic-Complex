@@ -25,7 +25,11 @@ export function PanelHead({ title, icon, right, look = 'doc' }: PanelHeadProps) 
       <h3 className={styles.title} title={title}>
         {title}
       </h3>
-      {right != null && <div className={styles.right}>{right}</div>}
+      {right != null && (
+        <div className={styles.right} data-theme={look === 'line' ? undefined : 'dark'}>
+          {right}
+        </div>
+      )}
     </div>
   );
 }

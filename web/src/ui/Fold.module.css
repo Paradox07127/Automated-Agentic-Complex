@@ -142,9 +142,10 @@
   white-space: nowrap;
 }
 
+/* 72 % white: 4.5:1 on the band over a light page too. */
 .count {
   flex: none;
-  color: var(--ef-k-w50);
+  color: var(--ef-k-w72);
   font-family: var(--ef-font-ui);
   font-variant-numeric: tabular-nums;
 }
@@ -152,7 +153,7 @@
 .summary {
   min-width: 0;
   overflow: hidden;
-  color: var(--ef-k-w50);
+  color: var(--ef-k-w72);
   font-size: var(--ef-fs-caption);
   white-space: nowrap;
   text-overflow: ellipsis;

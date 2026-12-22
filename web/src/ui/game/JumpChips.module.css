@@ -33,6 +33,42 @@
   color: var(--ef-kit-cnt-ink);
 }
 
+/* Dark theme: FilterChips' dark capsule, the current one yellow (#2f2f2f would vanish on a dark page). */
+:global([data-theme='dark']) .chips > button {
+  background: var(--ef-chip);
+  color: var(--ef-text-1);
+}
+
+:global([data-theme='dark']) .chips > button:hover:not([aria-pressed='true']) {
+  background: var(--ef-chip);
+  box-shadow: inset 0 0 0 999px var(--ef-slab-hover);
+}
+
+:global([data-theme='dark']) .chips > button[aria-pressed='true'] {
+  background: var(--ef-accent);
+  color: var(--ef-on-accent);
+}
+
+/* A light scope inside the dark app (the training room, the dance page) keeps the base look: the nearest scope decides. */
+:global([data-theme='dark'] [data-theme='light']) .chips > button {
+  background: var(--ef-k-w55);
+  color: var(--ef-kit-cap-ink);
+}
+
+:global([data-theme='dark'] [data-theme='light']) .chips > button:hover:not([aria-pressed='true']) {
+  background: var(--ef-k-w85);
+  box-shadow: 0 var(--ef-sp-1) var(--ef-sp-2) var(--ef-k-b18);
+}
+
+:global([data-theme='dark'] [data-theme='light']) .chips > button:active:not([aria-pressed='true']) {
+  box-shadow: none;
+}
+
+:global([data-theme='dark'] [data-theme='light']) .chips > button[aria-pressed='true'] {
+  background: var(--ef-kit-cnt);
+  color: var(--ef-kit-cnt-ink);
+}
+
 .chips > button:focus-visible {
   outline: var(--ef-lw-focus) solid var(--ef-focus);
   outline-offset: var(--ef-sp-2);

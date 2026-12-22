@@ -130,6 +130,12 @@
   color: var(--ef-text-3);
 }
 
+/* The empty block's caption is its only text: full ink, not MicroLabel's faint decoration. */
+.reads > [data-stub='MicroLabel'] {
+  color: var(--ef-text-2);
+  opacity: 1;
+}
+
 .row[data-dim] .reads {
   opacity: 0.55;
 }

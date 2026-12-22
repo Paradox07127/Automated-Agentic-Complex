@@ -36,6 +36,11 @@
   transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
+/* On a light page the light caption is near the page's own colour: a 1 px edge outlines it. */
+:global([data-theme='light']) .drop:not([data-look='dark']) .head {
+  box-shadow: inset 0 0 0 1px var(--ef-line-strong), var(--ef-shadow-kit-drop);
+}
+
 .head:hover:not(:disabled) {
   background-color: var(--ef-field-hover);
   transition-duration: var(--ef-dur-g-btn-hover);
