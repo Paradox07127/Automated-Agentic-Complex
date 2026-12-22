@@ -1,5 +1,6 @@
 """Shutdown, chat clear, POST /reset and server close."""
 from contextlib import closing, ExitStack, nullcontext
+import math
 from pathlib import Path
 import shutil
 import sqlite3
@@ -238,7 +239,7 @@ class LifecycleMixin:
                 self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason='context_changed'"
                                        " WHERE detail IS NOT NULL")
                 self.memory.db.commit()
-        self.inbox.forget_unread()
+        unread_gone = self.inbox.forget_unread()
         # Off the replay a reconnecting client gets: the cleared lines and unread views; a line's end stays, its words
         # blanked, for a stream still showing that line.
         def scrub(item):
@@ -259,6 +260,8 @@ class LifecycleMixin:
             self.trace.clear()
             checkpoint(self.trace)
         checkpoint(history)
+        if not unread_gone:  # a restart would bring them back: the clear is not done
+            raise OSError("the inbox file still holds her unread lines")
         return deleted
 
     def reset(self, timeout=5.0):
@@ -376,6 +379,10 @@ class LifecycleMixin:
             if self.proactive is not None:
                 self.proactive.reset()
             self.gate.reset()
+            # Nothing is placed until the reset is numbered: an announcement a follower placed in between would put its
+            # headline after the reset in the replay.
+            self.stack_view.clear(math.inf)
+            self.inbox.clear(math.inf)
             for buffer in (self.feed, self.diag, self.speech and self.speech.lines):
                 if buffer is not None:
                     buffer.reset()

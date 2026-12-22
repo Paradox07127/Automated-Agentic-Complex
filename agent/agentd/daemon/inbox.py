@@ -118,10 +118,11 @@ class Inbox:
                 self._changed()
 
     def forget_unread(self):
-        """DELETE /memory?scope=history|all: her unread lines and thoughts go with the chat they were part of."""
+        """DELETE /memory?scope=history|all: her unread lines and thoughts go with the chat they were part of. False when
+        the file was not written and may still hold them."""
         with self._lock:
             self._unread = []
-            self._changed()
+            return self._changed()
 
     def read(self, ident):
         """Marks 最近消息's entry ident read; the session it names, None without one or when it is gone."""
@@ -164,17 +165,23 @@ class Inbox:
                 "recent": [dict(x) for x in self._recent]}
 
     def _changed(self):
-        self._save()
+        saved = self._save()
         self._publish("inbox", self._view())
+        return saved
 
     def _save(self):
-        if self._path is None or self._held:
-            return
+        """False when a kept file was not written over."""
+        if self._path is None:
+            return True
+        if self._held:
+            return False
         try:
             atomic_write_json(self._path, {"launch": self._launch, "run": self._run, "unread": self._unread,
                                            "recent": self._recent, "progress": self._progress}, ensure_ascii=False)
         except OSError as error:
             LOG.warning("inbox not saved: %s", error)
+            return False
+        return True
 
     def _restore(self, saved):
         def mark(ident):

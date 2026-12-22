@@ -129,6 +129,7 @@ class KeptTest(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), saved)
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
         self.assertEqual(self.run_once("launch-1").view()["unread"], {"count": 1, "text": "第一句。"})
+        self.assertIs(held.forget_unread(), False)  # the file it may not write still holds them
         held.clear(1)
         self.assertFalse(self.path.exists())
 

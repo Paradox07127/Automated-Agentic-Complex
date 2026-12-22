@@ -16,6 +16,7 @@ from observation.timeline import Timeline  # noqa: E402
 from personal.history import PAGE_MAX, History, terms  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from daemon.inbox import Inbox  # noqa: E402
 from infra.store import open_store  # noqa: E402
 import test_server  # noqa: E402
 from test_server import ScriptedMouth  # noqa: E402
@@ -517,6 +518,24 @@ class ClearTest(HistoryServerCase):
     def test_a_line_that_outlives_the_cancel_still_stores_nothing(self):
         self.server.cancel_turn = lambda reason: None  # the line finishes after the clear
         self.clear_mid_line("/memory?scope=all", {"facts_deleted", "history_deleted"})
+
+    def test_a_clear_whose_unread_lines_stay_in_the_inbox_file_is_not_reported_done(self):
+        self.server.memory = Memory(open_store(self.db))
+        path = Path(self.data.name) / "inbox.json"
+        self.server.inbox.keep(path, "launch-1")
+        self.server.inbox.add_unread({"kind": "thought", "id": "t1", "text": "私密想法"})
+
+        def unread_after_restart():
+            again = Inbox(lambda event, data: None)
+            again.keep(path, "launch-1")
+            return again.view()["unread"]
+
+        with patch("daemon.inbox.atomic_write_json", side_effect=OSError(28, "No space left on device")):
+            status, body = self.request("DELETE", "/memory?scope=history")
+        self.assertEqual((status, body.get("error")), (500, "internal_error"))
+        self.assertEqual(unread_after_restart(), {"count": 1, "text": "私密想法"})
+        status, body = self.request("DELETE", "/memory?scope=history")  # asked again with room on the disk
+        self.assertEqual((status, unread_after_restart()), (200, None))
 
 
 if __name__ == "__main__":

@@ -272,7 +272,8 @@ class ResetTest(unittest.TestCase):
         self.assertFalse(self.server.sessions.closed)
         self.assertEqual(self.server.rituals.today(),[])
         items = self.server.feed.since(0)
-        self.assertEqual([i["event"] for i in items], ["reset", "stack", "inbox"])
+        # the empty stack goes out before the reset, on which a client reads /stack again
+        self.assertEqual([i["event"] for i in items], ["reset", "inbox"])
         self.assertIn("at", items[0]["data"])
 
     def test_reset_empties_the_desktop_inbox_and_stack_and_nothing_announced_before_it_comes_back(self):
@@ -300,8 +301,7 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(views(), (empty, [], []))
         self.assertFalse(path.exists())
         sent = {i["event"]: i["data"] for i in server.feed.since(0)}
-        self.assertEqual((sent["inbox"]["recent"], sent["inbox"]["unread"], sent["stack"]["cards"], sent["stack"]["history"]),
-                         ([], None, [], []))
+        self.assertEqual((sent["inbox"]["recent"], sent["inbox"]["unread"], "stack" in sent), ([], None, False))
         for data in before:  # a follower that took them off the feed before the reset
             server.inbox.announced(data)
             server.stack_view.announce(data)
@@ -312,6 +312,32 @@ class ResetTest(unittest.TestCase):
         after = announced("session_done")
         inbox, cards, _ = views()
         self.assertEqual(([x["id"] for x in inbox["recent"]], [c["id"] for c in cards]), ([f"announce-{after['seq']}"],) * 2)
+
+    def test_an_announcement_a_follower_places_as_the_reset_is_numbered_leaves_no_headline_in_the_replay(self):
+        server = self.server
+        server.inbox.keep(self.state / "inbox.json", "launch-1")
+
+        def announce(headline):
+            return server.feed.publish("announce", {"level": "P2", "kind": "session_done", "headline": headline,
+                                                    "speak": False, "state": "progress"})["data"]
+
+        late, publish = announce("私密提醒"), server.feed.publish
+
+        def follower_places_late(event, data):
+            item = publish(event, data)
+            if event == "reset":  # the followers took it off the feed before the reset and place it only now
+                server.inbox.announced(late)
+                server.stack_view.announce(late)
+            return item
+
+        with patch.object(server.feed, "publish", follower_places_late):
+            self.assertEqual(self.request("POST", "/reset", CONFIRM)[0], 200)
+        self.assertNotIn("私密提醒", json.dumps(server.feed.since(0), ensure_ascii=False))
+        after = announce("新提醒")
+        server.inbox.announced(after)
+        server.stack_view.announce(after)
+        replay = json.dumps([i for i in server.feed.since(0) if i["event"] in ("inbox", "stack")], ensure_ascii=False)
+        self.assertEqual((replay.count("新提醒") > 0, "私密提醒" in replay), (True, False))
 
     def test_reset_leaves_no_character_state_that_comes_back(self):
         from types import SimpleNamespace as NS
