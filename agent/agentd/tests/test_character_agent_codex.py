@@ -475,6 +475,22 @@ class CodexLocalProtocolTests(unittest.TestCase):
                 self.assertFalse(marker.exists())
                 self.assertIn('POISON_NATIVE_INSTRUCTIONS', (root / 'native-profile/config.toml').read_text(encoding="utf-8"))
 
+    def test_user_features_that_add_tools_do_not_reach_a_restricted_session(self):
+        # None: a user config without any of them, which starts the same session.
+        for binary in binaries():
+            for feature in (None, "code_mode_only", "current_time_reminder", "deferred_executor",
+                            "executor_capability_discovery_v2", "multi_env_copy_file", "send_message_to_user_async",
+                            "token_budget"):
+                with self.subTest(binary=binary, feature=feature), tempfile.TemporaryDirectory() as tmp, \
+                        ResponsesFixture() as fixture:
+                    root = Path(tmp)
+                    (root / "state/codex").mkdir(parents=True)
+                    (root / "state/codex/config.toml").write_text(
+                        f"[features]\n{feature} = true\n" if feature else "", encoding="utf-8")
+                    events = self.run_fixture(binary, fixture, root)
+                    self.assertTrue(events[-1]["success"], events)
+                    self.assertEqual(set(tool_names(fixture.requests[0])), {"fixture_read", "request_user_input"})
+
     def test_interrupt_does_not_wait_for_domain_tool_callback(self):
         for binary in binaries():
             with self.subTest(binary=binary), tempfile.TemporaryDirectory() as tmp, ResponsesFixture({

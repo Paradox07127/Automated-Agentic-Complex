@@ -355,7 +355,10 @@ DISABLED_FEATURES = ("shell_tool", "view_image", "apps", "plugins", "memories", 
                      "request_permissions_tool", "code_mode", "code_mode_host", "shell_snapshot",
                      "workspace_dependencies", "skill_search", "skill_mcp_dependency_install",
                      "goals", "sleep_tool", "chronicle", "hooks", "plugin_hooks", "external_migration",
-                     "enable_request_compression")
+                     "enable_request_compression",
+                     # Off by default, but each adds a tool when the user's Codex config turns it on.
+                     "code_mode_only", "current_time_reminder", "deferred_executor", "executor_capability_discovery_v2",
+                     "multi_env_copy_file", "send_message_to_user_async", "token_budget")
 
 
 def toml_value(value):
