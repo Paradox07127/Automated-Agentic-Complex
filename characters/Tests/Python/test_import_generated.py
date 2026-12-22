@@ -220,12 +220,18 @@ class GeneratedImportTests(unittest.TestCase):
         ankles=lambda source:(lambda Q,T,_:self.rig.fk(Q,T,feet)[:,feet,1,3])(*convert.bake(source,rot,contacts,ground=True))
         rise=lambda high,first,last:xyz+(high*((np.arange(frames)>=first)&(np.arange(frames)<last)))[:,None,None]*np.array([0,1,0])
         np.testing.assert_allclose(ankles(rise(.08,0,frames)),np.broadcast_to(rest,(frames,2)),atol=1e-6)
-        self.assertLess(np.abs(ankles(rise(.08,30,frames))[45:]-rest).max(),1e-6)
+        late=ankles(rise(.08,30,frames));self.assertLess(np.abs(np.r_[late[:30],late[45:]]-rest).max(),1e-6)
         np.testing.assert_allclose(ankles(rise(.4,30,50))[30:50],np.broadcast_to(rest+.4*convert.ret.scale,(20,2)),atol=1e-6)
+        # A jump at either end of the clip is as short as one within it; a hover of exactly HOVER_S is still a hover.
+        for first,last in [(0,25),(frames-25,frames)]:
+            np.testing.assert_allclose(ankles(rise(.4,first,last))[first:last],np.broadcast_to(rest+.4*convert.ret.scale,(25,2)),atol=1e-6)
+        short=ankles(rise(.08,30,66));np.testing.assert_allclose(np.r_[short[:30],short[33:63],short[66:]],np.broadcast_to(rest,(84,2)),atol=1e-6)
         seated=[rise(high,0,frames)for high in(0,.3)]
         for pose in seated:pose[:,self.si['Hips'],1]=.1
-        hips=[convert.bake(pose,rot,contacts,ground=True)[1][:,self.rig.hips,1]for pose in seated]
-        np.testing.assert_allclose(hips[1],hips[0],atol=1e-6)
+        baked=[convert.bake(pose,rot,contacts,ground=True)for pose in seated]
+        np.testing.assert_allclose(baked[1][1][:,self.rig.hips,1],baked[0][1][:,self.rig.hips,1],atol=1e-6)
+        # The raised feet of the seated pose stay raised.
+        np.testing.assert_allclose(self.rig.fk(*baked[1][:2],feet)[:,feet,1,3],np.broadcast_to(rest+.3*convert.ret.scale,(frames,2)),atol=1e-6)
     def testAFlatSourceFootKeepsTheTallerTargetFootsToesAtItsOwnHeight(self):
         # The source foot reaches twice as far forward as the rig's 45-degree foot; the reference pose keeps the rig's foot.
         sk=soma_skeleton(self.rig);neutral=np.array(sk['neutral_joints']);si=self.si

@@ -91,6 +91,8 @@ class ModelImportChains(unittest.TestCase):
             t = np.radians([a-8, a, a+8]); down = np.linspace(0, length, 12); return sheet(np.array([[((.1+.25*d)*np.sin(s), 1.27-d, (.1+.25*d)*np.cos(s)) for s in t] for d in down]), False)
         for length, count in ((.35, 5), (.06, 0)):
             self.setUp(); self.add(tube(BALL), 'Face', 'head'); mesh = self.add(together(tube(CAP), *(lock(a, length) for a in (120, 150, 180, 210, 240)), linked=True), 'Hair', 'head'); springs = self.grown(); self.assertEqual(len(springs), count); self.assertEqual(self.model.left_out, [] if count else ['stiff_hair'])
+            # The import and the build both grow a model: the second time adds and reports nothing.
+            joints = mesh.joints.copy(); self.assertEqual(self.grown(), []); self.assertEqual(self.model.left_out, [] if count else ['stiff_hair']); np.testing.assert_array_equal(mesh.joints, joints)
             head = self.model.humanoid['head']; top = mesh.positions[:, 1] > 1.28; self.assertTrue((mesh.joints[top][mesh.weights[top] > 0] == head).all())
             if count:self.assertTrue((mesh.joints[mesh.positions[:, 1] < 1][:, 0] != head).all()); self.assertEqual({t for t, _ in self.teams()}, {'VRM_Hair_1'})
 
@@ -111,10 +113,12 @@ class ModelImportChains(unittest.TestCase):
 
     def test_a_lock_that_a_spring_moves_leaves_the_others_their_chains(self):
         def lock(a):s = np.radians([a-8, a, a+8]); return sheet(np.array([[((.1+.25*d)*np.sin(x), 1.27-d, (.1+.25*d)*np.cos(x)) for x in s] for d in np.linspace(0, .35, 12)]), False)
-        model = self.model; head, first = model.humanoid['head'], len(model.bones); self.add(tube(BALL), 'Face', 'head'); mesh = self.add(together(tube(CAP), lock(120), lock(240), linked=True), 'Hair', 'head')
-        model.bones += [Bone('ring', head, np.array([.09, 1.2, 0])), Bone('ring_end', first, np.array([.09, 1.15, 0]))]; model.springs.append(Spring('ring', [first, first+1], np.ones(2), np.zeros((2, 3)), np.ones(2), np.zeros(2), []))
-        mesh.joints[-3:, 1], mesh.weights[-3:, :2] = first, (.6, .4); joints = mesh.joints.copy(); self.assertEqual(len(self.grown()), 1)
-        np.testing.assert_array_equal(mesh.joints[-36:], joints[-36:]); self.assertTrue((mesh.joints[-40:-36, 0] != head).any())
+        # The spring carries the tip of one lock by less or by more than half.
+        for share in (.4, .9):
+            self.setUp(); model = self.model; head, first = model.humanoid['head'], len(model.bones); self.add(tube(BALL), 'Face', 'head'); mesh = self.add(together(tube(CAP), lock(120), lock(240), linked=True), 'Hair', 'head')
+            model.bones += [Bone('ring', head, np.array([.09, 1.2, 0])), Bone('ring_end', first, np.array([.09, 1.15, 0]))]; model.springs.append(Spring('ring', [first, first+1], np.ones(2), np.zeros((2, 3)), np.ones(2), np.zeros(2), []))
+            mesh.joints[-3:, 1], mesh.weights[-3:, :2] = first, (1-share, share); joints = mesh.joints.copy(); self.assertEqual(len(self.grown()), 1)
+            np.testing.assert_array_equal(mesh.joints[-36:], joints[-36:]); self.assertTrue((mesh.joints[-40:-36, 0] != head).any())
 
     def test_more_locks_than_a_character_may_have_share_chains(self):
         # Thin ones, and ones as wide as several chains.
@@ -143,6 +147,11 @@ class ModelImportChains(unittest.TestCase):
     def test_a_skirt_that_swings_already_stays_as_it_is(self):
         mesh = self.add(tube(SKIRT), 'Suit2', 'hips'); model = self.model; first = len(model.bones); model.bones += [Bone('skirt_0', model.humanoid['hips'], np.array([0, .8, .1])), Bone('skirt_1', first, np.array([0, .5, .2]))]
         model.springs = [Spring('skirt', [first, first+1], np.ones(2), np.zeros((2, 3)), np.ones(2), np.zeros(2), [])]; mesh.joints[mesh.positions[:, 1] < .8] = first; joints = mesh.joints.copy(); self.assertEqual(self.grown(), []); np.testing.assert_array_equal(mesh.joints, joints)
+        # A spring that moves a few of its vertices keeps them; the rest still hangs on a ring.
+        self.setUp(); mesh = self.add(tube(SKIRT), 'Suit2', 'hips'); model = self.model; first = len(model.bones); model.bones += [Bone('bow_0', model.humanoid['hips'], np.array([0, .6, .2])), Bone('bow_1', first, np.array([0, .5, .25]))]
+        model.springs = [Spring('bow', [first, first+1], np.ones(2), np.zeros((2, 3)), np.ones(2), np.zeros(2), [])]; bow = np.arange(len(mesh.positions)) % 24 == 0; bow &= (mesh.positions[:, 1] < .7) & (mesh.positions[:, 1] > .5)
+        mesh.joints[bow, 0] = first; joints = mesh.joints.copy(); weights = mesh.weights.copy(); self.assertTrue(self.grown())
+        np.testing.assert_array_equal(mesh.joints[bow], joints[bow]); np.testing.assert_array_equal(mesh.weights[bow], weights[bow])
 
 
 if __name__ == '__main__':unittest.main()

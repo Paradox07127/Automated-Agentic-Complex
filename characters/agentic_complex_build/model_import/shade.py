@@ -29,7 +29,10 @@ def grids(corners, step):
 
 
 def coarse(corners, step):
-    """`step`, or the wider one at which spread() covers the triangles with no more than POINTS."""
+    """`step`, or the wider one at which spread() covers the triangles with no more than POINTS; None for triangles whose sides
+    cannot be measured, which no step covers."""
+    with np.errstate(over='ignore', invalid='ignore'):
+        if not np.isfinite(((corners[:, [2, 0, 1]]-corners[:, [1, 2, 0]])**2).sum(-1)).all():return None
     while True:
         _, along, across = grids(corners, step)
         if (STEPS[along]*STEPS[across]).sum() <= max(POINTS, len(corners)):return step
@@ -49,7 +52,8 @@ def sky(points, normals, walls, step, stands=lambda at, weights: np.ones((len(at
     """How much of the sky over each point the (n, 3, 3) triangles leave open, 0 to 1, what is straight ahead counting most. Every ray of one
     direction meets one picture of how far the walls reach that way. stands: (triangles, (m, 3) weights of their corners) -> which of these
     points of each are no hole."""
-    step = coarse(walls, step); cover = np.concatenate([np.einsum('mc,ncd->nmd', w, walls[at])[stands(at, w)] for at, w, _ in spread(walls, step)]).astype(np.float32)
+    if (step := coarse(walls, step)) is None:return np.ones(len(points), np.float32)
+    cover =np.concatenate([np.einsum('mc,ncd->nmd', w, walls[at])[stands(at, w)] for at, w, _ in spread(walls, step)]).astype(np.float32)
     if not len(cover):return np.ones(len(points), np.float32)
     k = np.arange(RAYS)+.5; up = 1-2*k/RAYS; turn = k*np.pi*(3-5**.5); pixel = max(1.5*step, float(np.linalg.norm(np.ptp(cover, axis=0)))/CELLS**.5)
     start, normals = (points+normals*pixel).astype(np.float32), normals.astype(np.float32); seen = np.zeros(len(points), np.float32)
@@ -64,8 +68,10 @@ def sky(points, normals, walls, step, stands=lambda at, weights: np.ones((len(at
 
 
 def texels(uvs, area, side):
-    """Points covering the (n, 3, 2) triangles on a (side, side) picture: (the texel, the triangle, the (m, 3) weights of its corners, the surface) of each."""
-    rows = [(np.repeat(at, len(w)), np.tile(w, (len(at), 1)), (area[at, None]*share).ravel()) for at, w, share in spread(uvs*side, coarse(uvs*side, 1.))]
+    """Points covering the (n, 3, 2) triangles on a (side, side) picture: (the texel, the triangle, the (m, 3) weights of its corners, the surface) of each;
+    None for triangles too large to cover."""
+    if (step := coarse(uvs*side, 1.)) is None:return None
+    rows = [(np.repeat(at, len(w)), np.tile(w, (len(at), 1)), (area[at, None]*share).ravel()) for at, w, share in spread(uvs*side, step)]
     triangle, weights, surface = (np.concatenate(c) for c in zip(*rows)); at = np.floor(np.einsum('mc,mcd->md', weights, uvs[triangle])*side).astype(int) % side
     return at[:, 1]*side+at[:, 0], triangle, weights, surface
 
@@ -114,4 +120,6 @@ class Shade:
         p, uv = self.places[t], self.uvs[t]; area = np.linalg.norm(np.cross(p[:, 1]-p[:, 0], p[:, 2]-p[:, 0]), axis=1); a, b = uv[:, 1]-uv[:, 0], uv[:, 2]-uv[:, 0]
         side = np.sqrt(area.sum()/max(abs(a[:, 0]*b[:, 1]-a[:, 1]*b[:, 0]).sum(), 1e-9))/(TEXEL*self.unit)
         if side > CRAMPED*SIDES[1]:return None
-        side = int(np.clip(2**np.ceil(np.log2(max(side, 1))), *SIDES)); texel, at, w, surface = texels(uv, area, side); return picture(texel, (value[t][at]*w).sum(1), surface, side)
+        side = int(np.clip(2**np.ceil(np.log2(max(side, 1))), *SIDES))
+        if (covered := texels(uv, area, side)) is None:return None
+        texel, at, w, surface = covered; return picture(texel, (value[t][at]*w).sum(1), surface, side)

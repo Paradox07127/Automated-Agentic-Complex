@@ -170,10 +170,9 @@ def line_place(lines, points):
     best = away.argmin(1)[:, None]; return tuple(np.take_along_axis(a, best, 1)[:, 0] for a in (np.cumsum(size, 1)-size+t*size, away))
 
 
-def hair(shape, sprung):
+def hair(shape):
     """A chain a lock for the hair that the head carries: what hangs free of the hair that lies on the head."""
     model = shape.model; triangles = shape.triangles[shape.of('hair')]; head = shape.region == 'head'
-    if sprung and shape.carried(shape.swings)[np.unique(triangles)].max(initial=0) > .5:return
     # Locks that bones of their own move, or that hang from the body, are as the file means them.
     stiff = shape.share(shape.carried(head & ~shape.own) > .9) > .98; mine = triangles[stiff[shape.piece[triangles[:, 0]]]]
     if not len(triangles):return
@@ -294,8 +293,9 @@ def skirt(shape, sprung):
     # Slits up both sides part it into flaps.
     def flaps(k, way):filled = np.zeros(WAYS, bool); filled[way[mine[k]]] = True; return sum(n > WAYS/36 for _, n in gaps(filled))
     if np.mean([flaps(k, way) > 1 for k, way, _ in rows[HIPS:last+1]]) >= .5:model.left_out.append('stiff_cloth'); return
-    top = min(float(np.percentile(shape.points[drawn & tube[shape.piece], 1], 99)), heights[0]); at = np.flatnonzero(drawn & mine[shape.piece])
-    if shape.carried(shape.swings)[at[shape.points[at, 1] < top]].mean() < .05 and not ring(shape, triangles[mine[piece]], at, top, legs):model.left_out.append('stiff_cloth')
+    top = min(float(np.percentile(shape.points[drawn & tube[shape.piece], 1], 99)), heights[0]); at = np.flatnonzero(drawn & mine[shape.piece]); swung = shape.carried(shape.swings)[at]
+    # Vertices a spring already moves keep it.
+    if swung[shape.points[at, 1] < top].mean() < .05 and not ((free := at[swung == 0]).size and ring(shape, triangles[mine[piece]], free, top, legs)):model.left_out.append('stiff_cloth')
 
 
 def fused(shape, triangles, piece, heights, legs):
@@ -352,6 +352,7 @@ def ring(shape, triangles, at, top, legs):
 
 def grow(model):
     """Add chains of bones, their vertex weights and their springs to a Model whose hair or cloth has none."""
-    shape = Shape(model); sprung = bool(model.springs)
+    if getattr(model, 'grown', False):return
+    model.grown = True; shape = Shape(model); sprung = bool(model.springs)
     if not sprung:named(shape); shape.tell()
-    hair(shape, sprung); shape.tell(); skirt(shape, sprung)
+    hair(shape); shape.tell(); skirt(shape, sprung)

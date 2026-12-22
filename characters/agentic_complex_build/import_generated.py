@@ -98,11 +98,13 @@ def hover(xyz, feet, stand):
     jump. xyz (F, J, 3): the source's joints; feet: its foot joints, stand: their heights as she stands. Whatever else of
     her lies within BODY_M of the ground, as she sits, keeps her there."""
     height = xyz[..., 1]-BODY_M; height[:, feet] = xyz[:, feet, 1]-stand
-    up = np.maximum(height.min(1), 0); half = round(HOVER_S*FPS/2)
-    windows = lambda v: np.lib.stride_tricks.sliding_window_view(np.pad(v, half, mode='edge'), 2*half+1)
-    up = windows(windows(up).min(1)).max(1)
+    up = np.maximum(height.min(1), 0); n = round(HOVER_S*FPS)
+    # Outside the clip she stands: a run at either end is as long as it is within the clip.
+    windows = lambda v: np.lib.stride_tricks.sliding_window_view(v, n)
+    up = windows(np.pad(windows(up).min(1), n-1)).max(1) if len(up) >= n else 0*up
     up = up*np.clip((up-HOVER_M[0])/(HOVER_M[1]-HOVER_M[0]), 0, 1)
-    k = round(HOVER_BLUR_S*FPS/2); return np.convolve(np.pad(up, k, mode='edge'), np.full(2*k+1, 1/(2*k+1)), 'valid')
+    k = round(HOVER_BLUR_S*FPS/2)
+    return np.minimum(np.convolve(np.pad(up, k, mode='edge'), np.full(2*k+1, 1/(2*k+1)), 'valid'), up)
 
 
 def ground_toes(rig, Q, T, legs, heights):

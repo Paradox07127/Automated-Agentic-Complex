@@ -488,6 +488,20 @@ filename = Meshes/vb0.buf
         self.assertEqual([(e.key, e.value) for e in lines],
                          [('run', 'CommandListA'), ('$a', '1'), ('run', 'CommandListB'), ('$b', '1'), ('run', 'CommandListA'), ('run', 'CommandListB')])
 
+    def test_a_list_that_runs_itself_is_spliced_under_each_branch_that_runs_it(self):
+        sections = efmi_mod.parse_ini('[TextureOverrideRoot]\nif $x == 1\n    run = CommandListL\nelse\n    run = CommandListL\nendif\n'
+                                      '[CommandListL]\ndrawindexed = 3, 0, 0\nrun = CommandListL\n')
+        lines = self.reach_counted(sections, 'textureoverrideroot', 20)
+        self.assertEqual([e.conditions for e in lines if e.key == 'drawindexed'], [(((), '$x == 1'),), ((('$x == 1',), None),)])
+
+    def test_lists_that_run_the_next_twice_over_are_refused_and_a_deep_chain_stops(self):
+        twice = [efmi_mod.Section('TextureOverrideRoot', [efmi_mod.Entry('run', 'CommandList0')])]
+        twice += [efmi_mod.Section(f'CommandList{n}', [efmi_mod.Entry('run', f'CommandList{n+1}')]*2) for n in range(40)]
+        with self.assertRaisesRegex(ValueError, '^mod_too_large$'):self.reach_counted(twice, 'textureoverrideroot', efmi_mod.MAX_STEPS+10)
+        chain = [efmi_mod.Section('TextureOverrideRoot', [efmi_mod.Entry('run', 'CommandList0')])]
+        chain += [efmi_mod.Section(f'CommandList{n}', [efmi_mod.Entry('run', f'CommandList{n+1}')]) for n in range(3000)]
+        self.assertEqual(len(self.reach_counted(chain, 'textureoverrideroot', 3000)), efmi_mod.MAX_DEPTH)
+
     def test_a_command_list_run_from_several_places_without_a_loop_is_spliced_at_each(self):
         ini = ('[Constants]\nglobal $x = 0\n'
                + component('if $x == 1\n    run = CommandListA\nelse\n    run = CommandListB\nendif\nrun = CommandListC', count=3)

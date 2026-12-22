@@ -41,6 +41,17 @@ class Shade(unittest.TestCase):
         # A picture tiled over a surface so often that every texel is met a thousand times.
         texel, at, _, surface = shade.texels(np.tile(uv[t]*40, (2, 1, 1)), np.ones(4), 64); self.assertLess(len(texel), 2**24); np.testing.assert_allclose(np.bincount(at, surface), 1, rtol=1e-3)
 
+    def test_surfaces_too_large_to_measure_are_left_unshaded(self):
+        corners, t, uv = sheet(0, 0, 0); calls = []; grids = shade.grids
+        def counted(*args):
+            calls.append(1)
+            if len(calls) > 200:raise AssertionError('coarse() keeps widening its step')
+            return grids(*args)
+        with mock.patch.object(shade, 'grids', counted):
+            self.assertIsNone(shade.texels(np.tile(uv[t], (3, 1, 1))*1e155, np.ones(6), 64))
+            np.testing.assert_array_equal(shade.sky(corners, np.tile((0., 1, 0), (4, 1)), np.tile(corners[t], (3, 1, 1))*1e155, .01), 1)
+            self.assertIsNotNone(shade.texels(uv[t], np.ones(2), 64))
+
     def test_a_hole_casts_no_shade(self):
         def shut(alpha):
             model = fixture.ModelImport().model(); body = model.meshes[1]; body.positions = body.positions.copy(); hips = body.positions[:8]; hips[:] = hips.mean(0)+(hips-hips.mean(0))*5

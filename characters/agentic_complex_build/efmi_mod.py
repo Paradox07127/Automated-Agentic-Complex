@@ -325,21 +325,25 @@ def target(value):
 
 def reach(entries, by_name, seen):
     """`entries` with the lines of each command list they run or ref spliced in after the line, under that line's blocks; `seen`
-    holds the sections on the way here, which are not entered again, and a list whose lines stopped at such a loop is spliced once."""
-    return spliced(entries, by_name, seen, set())[0]
+    holds the sections on the way here, which are not entered again, and a list whose lines stopped at such a loop is spliced once
+    under the same tests. Lists past MAX_DEPTH are not entered; past MAX_STEPS lines the mod is refused."""
+    return spliced(entries, by_name, seen, set(), (), [0])[0]
 
 
-def spliced(entries, by_name, seen, looped):
-    """(reach's lines, whether a loop stopped them); `looped` collects the lists whose lines a loop stopped."""
+def spliced(entries, by_name, seen, looped, outer, count):
+    """(reach's lines, whether a loop stopped them); `looped` collects (list, tests around its call) whose lines a loop stopped,
+    `outer` holds the tests around this call, `count` the lines so far."""
     out, stopped = [], False
     for e in entries:
-        out.append(e)
+        out.append(e); count[0] += 1
+        if count[0] > MAX_STEPS:raise ValueError('mod_too_large')
         name = target(e.value)
         if (e.key in ('run', 'pre run', 'post run') or e.value.lower().startswith('ref ')) and name.startswith('commandlist') and name in by_name:
-            if name in seen or name in looped:
+            key = (name, outer+e.conditions)
+            if name in seen or key in looped or len(seen) >= MAX_DEPTH:
                 stopped = True; continue
-            lines, cut = spliced(by_name[name].entries, by_name, seen | {name}, looped)
-            if cut:looped.add(name); stopped = True
+            lines, cut = spliced(by_name[name].entries, by_name, seen | {name}, looped, key[1], count)
+            if cut:looped.add(key); stopped = True
             out += [Entry(c.key, c.value, e.conditions+c.conditions, c.part, e.blocks+c.blocks) for c in lines]
     return out, stopped
 
