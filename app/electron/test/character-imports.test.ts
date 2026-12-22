@@ -502,8 +502,9 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
       { index: 4, source: b.notes, name: 'notes.txt', id: null, outcome: 'failed', reason: 'unsupported_package_file' },
     ] });
     assert.deepEqual(f.tools, [
-      ['character_tool.py', 'install', b.sources[0], '--library', LIBRARY(f)],
-      ['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--replace']]);
+      ['character_tool.py', 'install', b.sources[0], '--library', LIBRARY(f), '--expect', 'aster'],
+      ['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--expect', 'si', '--replace']],
+      'each install names the character the check read, so a file changed since names no other');
     assert.equal(f.rosters, 1);
     assert.deepEqual(f.calls, ['tool held=true', `log character import ${b.sources[0]} failed: pack_rejected: host: FAIL exit 78`,
       'tool held=true', 'restartAvatar held=true'],
@@ -748,7 +749,7 @@ test('character.importPackage shares the repairing import reservation with start
     assert.equal(install.results.find((r) => r.id === 'si')?.outcome, 'installed');
     assert.ok(hold);
     const writes = f.tools.filter((call) => call[1] !== 'check');
-    assert.deepEqual(writes, [['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--replace', '--repair']]);
+    assert.deepEqual(writes, [['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--expect', 'si', '--replace', '--repair']]);
     assert.equal(f.switcher.held, false);
   } finally {
     await f.done();

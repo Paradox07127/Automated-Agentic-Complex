@@ -1032,7 +1032,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
           let lost: string[] = [];
           try {
             await imports(ctx).tracker.run('package', i18n.t('appMain:character.packProgress', { index: i + 1, total: todo.length, name: c.name }), async (progress) => {
-              const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library,
+              const reply = await ctx.library!.runTool('character_tool.py', ['install', c.source, '--library', library, '--expect', c.id,
                 ...(replace ? ['--replace'] : []),
                 ...(c.relation === 'damaged' ? ['--repair'] : [])], progress, quitting.signal);
               if (reply.status !== 0) throw new ToolError(reply.stderr);

@@ -81,6 +81,7 @@ def main():
             sub.add_argument("--library", type=Path, required=True)
             sub.add_argument("--replace", action="store_true", help="replace the installed package of the same id, whatever its version")
             sub.add_argument('--repair', action='store_true', help='recheck that the selected installed package is damaged before replacing it')
+            sub.add_argument("--expect", metavar="ID", help="refuse a source that names another character than ID, the one the user confirmed")
             sub.add_argument("--model", type=Path, help="the directory model_tool made with this package, kept in the library with it")
     sub = commands.add_parser("export", help="write the installed character's package, with the user's changes, to a new file")
     sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
@@ -105,6 +106,7 @@ def main():
     try:
         if args.command == "install":
             library = Library(args.library)
+            need(args.expect is None or Package(args.source).id == args.expect, "invalid_package: the source changed after it was checked")
             doc, lost = library.install(args.source, replace=args.replace, repair=args.repair, model=args.model,
                                         progress=lambda stage, fraction: print(json.dumps(dict(event="progress", stage=stage, fraction=fraction)), flush=True))
             result = dict(revision=doc["revision"], ids=[x["id"] for x in doc["characters"]], not_carried_over=lost)
