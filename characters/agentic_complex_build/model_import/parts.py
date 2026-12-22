@@ -150,9 +150,14 @@ def head_bones(model):
     return under
 
 
+def expressive(mesh):
+    """Whether an expression moves some vertex of the mesh."""
+    return any(len(at) for at, _ in mesh.morphs.values())
+
+
 def on_face(model, mesh, under_head):
     """Whether a see-through mesh of the head is part of the face: an expression moves it, or it lies on the solid surface."""
-    if any(len(at) for at, _ in mesh.morphs.values()):return True
+    if expressive(mesh):return True
     solid = [m.positions[(m.weights*under_head[m.joints]).sum(1) > .9] for m in model.meshes if model.materials[m.material].alpha != 'blend' and 'hair' not in model.materials[m.material].name.lower()]
     solid = np.concatenate([np.zeros((0, 3)), *solid]); mine = mesh.positions[::len(mesh.positions)//200+1]
     return len(solid) > 0 and float(np.median([np.linalg.norm(solid-p, axis=1).min() for p in mine])) < ON_FACE
@@ -178,7 +183,7 @@ def decide(model):
         # An expression's prop that waits shrunk to a point.
         if not len(mesh.triangles) or np.ptp(mesh.positions, axis=0).max() < .001:continue
         material = materials[mesh.material]; holes = cutout.alpha(material)
-        if material.alpha == 'mask' and holes is not None and holes.max() < cutout.HALF:continue
+        if holes is not None and holes.max() < (cutout.HALF if material.alpha == 'mask' else 1):continue
         name = lowered(material); n = len(mesh.triangles)
         area, layer = areas(mesh), material.alpha == 'blend'
         piece, open_edge = components(mesh); total = np.maximum(np.bincount(piece, area), 1e-12)
@@ -197,11 +202,11 @@ def decide(model):
         elif re.search(MOUTH, name):kinds, reason = 'overlay' if layer else 'face', 'material name'
         elif layer and on_head and on_face(model, mesh, under_head):kinds, reason = 'overlay', 'see-through layer on the face'
         elif layer:kinds, reason = 'glass', 'see-through material'
-        elif material.emission_factor.any() or 'emit' in name:kinds, reason = np.where(skin() > .55, 'face' if mesh.morphs and on_head else 'skin', 'emit'), 'it glows'
+        elif material.emission_factor.any() or 'emit' in name:kinds, reason = np.where(skin() > .55, 'face' if expressive(mesh) and on_head else 'skin', 'emit'), 'it glows'
         elif re.search(WORN, name) and 'skin' not in name:kinds, reason = 'cloth', 'material name'
         elif re.search(FACE, name) and on_head:kinds, reason = 'face', 'material name'
         elif re.search(SKIN, name):kinds, reason = 'skin', 'material name'
-        elif mesh.morphs and on_head:kinds, reason = np.where(skin() > .35, 'face', 'cloth'), 'expression mesh, split by skin colour'
+        elif expressive(mesh) and on_head:kinds, reason = np.where(skin() > .35, 'face', 'cloth'), 'expression mesh, split by skin colour'
         elif not material.toon and re.search(ENGLISH_SKIN, name):kinds, reason = 'skin', 'material name'
         elif not material.toon:kinds, reason = 'cloth', 'realistic material'
         # So named, it is skin from her face's paleness on.

@@ -85,6 +85,31 @@ class ModelCutout(unittest.TestCase):
         model.meshes = [model.meshes[1]]
         with self.assertRaisesRegex(ValueError, '^unsupported_model:no_mesh$'):parts.decide(model)
 
+    def test_a_plain_see_through_colour_cuts_what_cannot_be_see_through(self):
+        def made(name, clear):
+            model = self.model(); m = model.materials[1]; m.name, m.alpha, m.color, m.factor = name, 'blend', None, np.array([.5, .4, .3, clear])
+            return {p.kind: p.textures for p in kit.parts(model, parts.decide(model)) if p.material == 1}
+        # Wholly clear, it is not drawn.
+        self.assertEqual(made('HairBack', 0.), {}); self.assertEqual(made('Veil', 0.), {})
+        def mask(clear):return np.frombuffer(made('HairBack', clear)['hair']['_HairBrowMask'].data, np.uint8)[:64]
+        self.assertLess(mask(.3).max(), cutout.HALF); self.assertGreaterEqual(mask(.6).min(), cutout.HALF); self.assertEqual(set(made('Veil', .3)), {'glass'})
+
+    def test_a_masked_draw_tests_the_stencil_of_each_side_it_tests(self):
+        native = draw('m', '0', 'CharacterOutline')['native_state']; unequal = native['stencil']['stencilOp']; always = dict(unequal, comp=8.)
+        def sides(front, back):return dict(native, stencilMode='separate', stencil=dict(stencilOp=always, stencilOpFront=front, stencilOpBack=back))
+        for back in (unequal, always):
+            made = cutout.testable(sides(unequal, back)); self.assertEqual(made['fields']['stencilRef'], 0)
+            self.assertEqual([made['stencil'][k]['comp'] for k in ('stencilOp', 'stencilOpFront', 'stencilOpBack')], [8, 3, 3 if back is unequal else 8])
+        plain = sides(always, dict(unequal, comp=3.)); self.assertEqual(cutout.testable(plain), plain)
+        # One reference cannot serve a side that tests for unequal and one that tests the stencil as it is.
+        for state in (sides(unequal, dict(unequal, comp=3.)), dict(native, stencilMode='other')):
+            with self.assertRaisesRegex(ValueError, '^unsupported_model:stencil$'):cutout.testable(state)
+
+    def test_a_head_mesh_that_no_expression_moves_is_no_expression_mesh(self):
+        for at, kind in ((np.arange(0), 'cloth'), (np.arange(3), 'face')):
+            model = self.model(); model.materials[1].toon = False; body = model.meshes[1]; body.joints[:] = model.humanoid['head']; body.morphs = {'0': (at, np.full((len(at), 3), .01))}
+            self.assertEqual(self.named(model, 'Surface', 'opaque', picture(np.full((4, 4), 255), vrm_box.SKIN)), {kind}, len(at))
+
     def test_a_see_through_part_keeps_its_own_colours(self):
         """A blue veil, of which a corner is solid red."""
         a = np.full((4, 4), 76); a[0, 0] = 255; m = self.model().materials[1]; m.alpha, m.color = 'blend', picture(a); m.color[0, 0, :3] = 255, 0, 0

@@ -28,8 +28,8 @@ def moved(alpha, old, new):
 def alpha(material):
     """The (height, width) uint8 alpha that cuts a material out, HALF its least kept value; None for one that has no holes. A kind that
     cannot be see-through is cut where a 'blend' material is half clear."""
-    if material.alpha == 'opaque' or material.color is None and material.alpha != 'mask':return None
-    a = (np.full((4, 4), 255) if material.color is None else material.color[..., 3])*float(material.factor[3]); least = 255*(material.cutoff if material.alpha == 'mask' else .5)
+    if material.alpha == 'opaque':return None
+    a = (np.full((8, 8), 255) if material.color is None else material.color[..., 3])*float(material.factor[3]); least = 255*(material.cutoff if material.alpha == 'mask' else .5)
     return moved(a, least, HALF) if (a < least).any() else None
 
 
@@ -78,10 +78,14 @@ def threshold(work, draw):
 def testable(state):
     """The native state of a draw with a mask: one that is drawn where a stencil bit is not its own tests for the other value instead. The
     mask takes a bit of the stencil, beside which the renderers can only test for equal, greater or always."""
-    test, fields = state['stencil']['stencilOp'], state['fields']; bits = int(fields['stencilReadMask'])
-    if test['comp'] != NOT_EQUAL:return state
-    if bits.bit_count() != 1 or any(test[k] for k in ('pass', 'fail', 'zFail')):raise bad_model('stencil')
-    return dict(state, fields=dict(fields, stencilRef=float(~int(fields['stencilRef']) & bits)), stencil=dict(state['stencil'], stencilOp=dict(test, comp=EQUAL)))
+    sides = {'common': ('stencilOp',), 'separate': ('stencilOpFront', 'stencilOpBack')}.get(state.get('stencilMode', 'common'))
+    if sides is None:raise bad_model('stencil')
+    fields = state['fields']; bits = int(fields['stencilReadMask']); unequal = [k for k in sides if state['stencil'][k]['comp'] == NOT_EQUAL]
+    if not unequal:return state
+    # The sides share one reference: another side may only ignore it.
+    if bits.bit_count() != 1 or any(state['stencil'][s][k] for s in unequal for k in ('pass', 'fail', 'zFail')) or any(state['stencil'][s]['comp'] not in (0, 1, 8) for s in sides if s not in unequal):
+        raise bad_model('stencil')
+    return dict(state, fields=dict(fields, stencilRef=float(~int(fields['stencilRef']) & bits)), stencil=dict(state['stencil'], **{s: dict(state['stencil'][s], comp=EQUAL) for s in unequal}))
 
 
 def strays(work, kind, mesh):
