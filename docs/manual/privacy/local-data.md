@@ -53,7 +53,7 @@ related: filters, memory, copy-diagnostics, install
 | 内容 | Mac | Windows |
 | --- | --- | --- |
 | 对话、记忆、活动记录 | `~/Library/Application Support/AgenticComplex/agentd/` | `%LOCALAPPDATA%\Agentic Complex\agentd\` |
-| 设置、日志、角色和舞蹈 | `~/Library/Application Support/local.agenticcomplex.companion/` | `%APPDATA%\Agentic Complex\` |
+| 设置、日志、角色和舞蹈 | `~/Library/Application Support/local.agenticcomplex.companion/` | `%APPDATA%\local.agenticcomplex.companion\` |
 | 语音模型 | `~/Library/Application Support/AgenticComplex/` | `%LOCALAPPDATA%\Agentic Complex\` |
 | API Key 和登录 | 系统的「钥匙串」，名称是 Agentic Complex | 加密保存，只有你的 Windows 账户能读 |
 
