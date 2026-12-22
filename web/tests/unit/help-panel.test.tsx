@@ -10,7 +10,9 @@ import { openHelp } from '../../src/features/help';
 import { HelpPanel } from '../../src/features/help/HelpPanel';
 import { recentErrors } from '../../src/features/help/TroubleTab';
 import { GuideActions } from '../../src/features/message/GuideActions';
+import i18n from '../../src/i18n';
 import { navRoute, type NavTarget } from '../../src/shell/nav';
+import { ToastHost } from '../../src/shell/toast';
 
 let bridge: ReturnType<typeof createFakeBridge>;
 
@@ -156,5 +158,22 @@ describe('公告 window', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /看图鉴/ }));
     expect(tab(/使用手册/).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('a follow-up card that is not sent says why in the window’s language', async () => {
+    vi.spyOn(bridge.agentd, 'request').mockResolvedValue({ status: 503, body: null, error: { code: 'no_llm' } });
+    await act(() => i18n.changeLanguage('en'));
+    try {
+      render(
+        <>
+          <GuideActions actions={[{ kind: 'ask_followup', label: 'Next step', prompt: 'What next?' }]} />
+          <ToastHost />
+        </>,
+      );
+      fireEvent.click(within(screen.getByRole('group', { name: 'Quick actions' })).getByRole('button', { name: /Next step/ }));
+      expect(await screen.findByText("That wasn't sent: No model available yet. Please say it again on the Chat page")).toBeTruthy();
+    } finally {
+      await act(() => i18n.changeLanguage('zh-Hans'));
+    }
   });
 });

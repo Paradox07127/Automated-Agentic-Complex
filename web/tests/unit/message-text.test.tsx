@@ -59,4 +59,25 @@ describe('MessageText', () => {
     expect(screen.queryByRole('link')).toBeNull();
     expect(container.textContent).toContain('https://x.dev');
   });
+
+  it('draws a list item whose text holds a Unicode line or paragraph separator', () => {
+    for (const [text, tag, item] of [['- foo\u2028bar', 'ul', 'foo\u2028bar'], ['1. a\u2029b', 'ol', 'a\u2029b']] as const) {
+      const { container, unmount } = render(<MessageText text={text} />);
+      expect([...container.querySelectorAll(`${tag} > li`)].map((li) => li.textContent)).toEqual([item]);
+      unmount();
+    }
+  });
+
+  it('keeps a streaming code block whole past a line inside it that starts with ``` without closing it', () => {
+    const { container } = render(<MessageText streaming text={'```md\nline1\n```js [a](http://x.example) **b**\nline3\n```\n[c](https://y.example)'} />);
+    expect([...container.querySelectorAll('a')].map((a) => a.getAttribute('href'))).toEqual(['https://y.example/']);
+    expect(container.querySelector('strong')).toBeNull();
+    expect(container.textContent).toContain('[a](http://x.example) **b**');
+  });
+
+  it('wraps no file name, home path or CamelCase word in an element of its own', () => {
+    const { container } = render(<MessageText text="改 notes.md 和 ~/work/a，见 MessageText" />);
+    expect(container.querySelectorAll('span')).toHaveLength(0);
+    expect(container.textContent).toBe('改 notes.md 和 ~/work/a，见 MessageText');
+  });
 });

@@ -180,6 +180,7 @@
   },
   "link": {
     "title": "Open External Link?",
+    "copied": "Address copied",
     "copy": "Copy Address"
   },
   "image": {

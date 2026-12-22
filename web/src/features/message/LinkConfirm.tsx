@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { toast } from '../../shell/toast';
 import { Btn, Dialog, Icon, OverlayPortal, reasonOf, useOverlayFocus } from '../../ui';
 import styles from './Message.module.css';
 
@@ -32,7 +33,7 @@ export function LinkConfirm({ url, onClose }: { url: URL; onClose: () => void })
       footer={
         <>
           <Btn variant="secondary" tail="close" onClick={onClose}>{t('common:actions.cancel')}</Btn>
-          <Btn onClick={() => void getBridge().clipboard.writeText(href).then(onClose, failed)}>{t('link.copy')}</Btn>
+          <Btn onClick={() => void getBridge().clipboard.writeText(href).then(() => { toast(t('link.copied')); onClose(); }, failed)}>{t('link.copy')}</Btn>
           <Btn variant="primary" onClick={() => void getBridge().open.url(href).then(onClose, failed)}>{t('common:actions.open')}</Btn>
         </>
       }

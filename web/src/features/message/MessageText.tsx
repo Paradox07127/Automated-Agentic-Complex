@@ -4,7 +4,6 @@ import { MessageCode } from './MessageCode';
 import { LinkCard, MessageImage, MessageLink, webUrl } from './LinkConfirm';
 import styles from './Message.module.css';
 
-const KEYWORD = /(~\/[^\s，。、「」]+|[\w-]+\.(?:md|csv|swift|json|log)|\b[A-Z][a-z]+[A-Z][A-Za-z]+\b)/;
 /** A bare web address; it stops before full-width punctuation and brackets. */
 const BARE = /https?:\/\/[^\s<>"'`（）「」【】，。、；：！？]+/u;
 /** A link target: no spaces, one level of parentheses may nest. */
@@ -30,8 +29,8 @@ const SENTENCE_END = /^[.,;:!?)\]。，、；：！？」』）】]*$/u;
 const PICTURE = /^(?:data:image\/|blob:|agentic-complex-ui:)/i;
 const BULLET = /^\s*[-*+]\s+/;
 const NUMBERED = /^\s*\d+[.)]\s+/;
-/** A list item: indent, ordered number (absent for a bullet), its text. */
-const ITEM = /^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$/;
+/** A list item: indent, ordered number (absent for a bullet), its text; `s` keeps a U+2028 or U+2029 that \s let in. */
+const ITEM = /^(\s*)(?:[-*+]|(\d+)[.)])\s+(.*)$/s;
 const TASK = /^\[([ xX])\]\s+/;
 const RULE = /^\s*([-*_])(?:\s*\1){2,}\s*$/;
 const HEADING = /^#{1,6}\s+/;
@@ -60,10 +59,6 @@ function lineUrl(line: string) {
   return SENTENCE_END.test(text.slice(url.length)) ? webUrl(url) : null;
 }
 
-function words(text: string, key: string) {
-  return text.split(KEYWORD).map((word, j) => (j % 2 ? <span key={`${key}-${j}`} className={styles.kw}>{word}</span> : word));
-}
-
 /** Inline marks; without `live` (the desktop bubble) links and images stay their words. */
 function inline(text: string, live: boolean, key = 'i'): ReactNode[] {
   const out: ReactNode[] = [];
@@ -73,7 +68,7 @@ function inline(text: string, live: boolean, key = 'i'): ReactNode[] {
     let whole = m[0];
     const [, code, alt, src, label, href, bold, strike, star, under, bare] = m;
     if (bare) whole = trimUrl(bare);
-    out.push(...words(text.slice(at, m.index), `${k}w`));
+    out.push(text.slice(at, m.index));
     at = m.index + whole.length;
     const url = (target: string) => (live ? webUrl(target) : null);
     if (code) out.push(<code className={styles.kw} key={k}>{code.slice(1, -1)}</code>);
@@ -91,7 +86,7 @@ function inline(text: string, live: boolean, key = 'i'): ReactNode[] {
       out.push(u ? <MessageLink key={k} url={u}>{whole}</MessageLink> : whole);
     }
   }
-  out.push(...words(text.slice(at), `${key}-end`));
+  out.push(text.slice(at));
   return out;
 }
 
@@ -205,17 +200,33 @@ function paragraph(text: string, key: string, live: boolean) {
   });
 }
 
+/** Whether a line opens a ``` block (it starts ```) or closes the open one (``` alone), as blocks() reads them. */
+const fenceFlips = (line: string, open: boolean) => (open ? /^```[ \t]*$/.test(line) : line.startsWith('```'));
+
 /** A reply's last paragraph still arriving, as one inline run; what lies between fences stays plain, so an open fence makes
  *  no link or picture. */
 function arriving(text: string, live: boolean, cut: number) {
-  const parts = text.split(/^```/m);
-  return parts.flatMap((part, i) => (i % 2 ? [`\`\`\`${part}${i < parts.length - 1 ? '```' : ''}`] : inline(part, live, `s${cut}-${i}`)));
+  const out: ReactNode[] = [];
+  let open = false;
+  let from = 0;
+  let at = 0;
+  for (const line of text.split('\n')) {
+    if (fenceFlips(line, open)) {
+      const end = open ? at + line.length : at;
+      out.push(...(open ? [text.slice(from, end)] : inline(text.slice(from, end), live, `s${cut}-${from}`)));
+      from = end;
+      open = !open;
+    }
+    at += line.length + 1;
+  }
+  out.push(...(open ? [text.slice(from)] : inline(text.slice(from), live, `s${cut}-${from}`)));
+  return out;
 }
 
-/** Whether a ``` block is still open at the end: one opens on a line starting ``` and closes only as blocks() closes it. */
+/** Whether a ``` block is still open at the end. */
 function fenceOpen(text: string) {
   let open = false;
-  for (const line of text.split('\n')) if (open ? /^```[ \t]*$/.test(line) : line.startsWith('```')) open = !open;
+  for (const line of text.split('\n')) if (fenceFlips(line, open)) open = !open;
   return open;
 }
 

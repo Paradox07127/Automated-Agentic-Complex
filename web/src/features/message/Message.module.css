@@ -39,7 +39,6 @@
   white-space: pre;
 }
 
-/* A keyword cut out of the words (span.kw) reads as the words; only inline code is mono. */
 code.kw {
   font-family: var(--ef-font-mono);
   font-size: max(12px, 0.87em);

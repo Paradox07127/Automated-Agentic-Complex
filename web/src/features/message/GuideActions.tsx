@@ -1,5 +1,7 @@
+import { useTranslation } from 'react-i18next';
 import { post } from '../../bridge/agentd';
 import { startTour } from '../../guide/GuideLayer';
+import { reasonOf } from '../../pages/chat/reasons';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { toast } from '../../shell/toast';
 import { openHelp } from '../help/open';
@@ -26,6 +28,7 @@ const KIND_TAG: Record<GuideActionItem['kind'], string> = {
 };
 
 export function GuideActions({ actions }: { actions: readonly GuideActionItem[] }) {
+  const { t } = useTranslation('features');
   if (!actions.length) return null;
 
   const run = (a: GuideActionItem) => {
@@ -41,14 +44,14 @@ export function GuideActions({ actions }: { actions: readonly GuideActionItem[] 
         ...(a.guide_id ? { guideId: a.guide_id } : {}),
       });
     } else if (a.kind === 'ask_followup' && a.prompt) {
-      void post('/say', { text: a.prompt }).catch(() => {
-        toast('发送失败，请重试', { severity: 'danger' });
+      void post('/say', { text: a.prompt }).catch((e: unknown) => {
+        toast(t('help.sendFailedWhy', { reason: reasonOf(e) }), { severity: 'danger' });
       });
     }
   };
 
   return (
-    <div className={styles.wrap} role="group" aria-label="快捷操作" data-guide-actions="">
+    <div className={styles.wrap} role="group" aria-label={t('help.quickActions')} data-guide-actions="">
       {actions.map((a, i) => (
         <button
           key={`${a.kind}-${a.label}-${i}`}

@@ -5,6 +5,7 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { MessageImage } from '../../src/features/message/LinkConfirm';
 import { MessageText } from '../../src/features/message';
+import { ToastHost } from '../../src/shell/toast';
 
 let bridge: AgenticComplexBridge;
 
@@ -124,6 +125,14 @@ describe('chat message rich text', () => {
     fireEvent.click(screen.getByRole('button', { name: '复制地址' }));
     expect(await screen.findByText('剪贴板不可用')).toBeTruthy();
     expect(screen.getByRole('dialog', { name: '打开外部链接？' })).toBeTruthy();
+  });
+
+  it('says the address was copied when 复制地址 succeeds', async () => {
+    render(<><MessageText text="[这里](https://example.org/)" /><ToastHost /></>);
+    fireEvent.click(screen.getByRole('link', { name: '这里' }));
+    fireEvent.click(screen.getByRole('button', { name: '复制地址' }));
+    expect(await screen.findByText('已复制地址')).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   it('makes no link inside a link label', () => {
