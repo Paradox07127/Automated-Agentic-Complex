@@ -34,7 +34,7 @@ related: switch-character, avatar-missing, look-and-motion
 
 都在[角色管理](app:character/manage)里。
 
-- **导出**：存成角色包。你自己导入的外观和声线默认不带上。
+- **导出**：存成角色包。你自己导入的[外观](look-and-motion.md)和声线默认不带上。
 - **卸载**：删掉角色包，默认保留她的记忆和设置，确认时可以选择一起删。点「多选」可以一次卸载几个。
 
 ## 常见问题

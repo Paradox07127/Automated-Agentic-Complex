@@ -4,7 +4,7 @@ group: character
 title: 切换角色
 order: 1
 target: {"page":"character"}
-related: import-pack, look-and-motion, memory
+related: import-pack, look-and-motion, profile, memory
 ---
 
 桌面上一次有一个角色，随时可以换。
@@ -19,8 +19,8 @@ related: import-pack, look-and-motion, memory
 
 | 跟着角色走 | 不变 |
 | --- | --- |
-| 模型、动作、外观和声线 | AI 引擎和账号 |
-| 性格和说话的方式 | 功能开关、快捷键和其他设置 |
+| 模型、[动作](motions.md)、[外观](look-and-motion.md)和[声线](profile.md) | AI 引擎和账号 |
+| [性格和说话的方式](profile.md) | 功能开关、快捷键和其他设置 |
 | 对话页里和她的话题 | 她们都知道的、关于你的记忆 |
 | 只属于你和她的记忆 | 正在运行的任务 |
 
