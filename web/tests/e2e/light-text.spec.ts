@@ -113,3 +113,43 @@ test('the light task page sets its rows and cards as plates on a paper ground', 
   expect(await resting.evaluateAll((els) => els.map((e) => e.closest('[data-theme]')!.getAttribute('data-theme')))).not.toContain('light');
   await expect(page.locator('[data-page="tasks"] [data-stub="Ground"][data-tone="paper"]')).toBeVisible();
 });
+
+// The light chat page is a light frost holding deep topic plates that carry dark-theme ink; the open topic is the white plate, the dialog a light
+// grey panel. Every text in the topic column and the dialog reads at 4.5:1.
+test('the light chat page sets its topics as plates on a light frost', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 800 });
+  const texts = await contrasts(page, 'chat', '[data-g="list"], [data-g="dialog"]');
+  const shown = texts.filter((x) => x.inScope);
+  expect(shown.length).toBeGreaterThan(12);
+  expect(shown.filter((x) => x.ratio < 4.5).map((x) => `${x.text} (${x.ratio.toFixed(2)})`)).toEqual([]);
+  const resting = page.locator('[data-page="chat"] [data-stub="TopicCell"]:not([data-selected])');
+  expect(await resting.count()).toBeGreaterThan(3);
+  expect(await resting.evaluateAll((els) => els.map((e) => e.closest('[data-theme]')!.getAttribute('data-theme')))).not.toContain('light');
+  const open = page.locator('[data-page="chat"] [data-stub="TopicCell"][data-selected]');
+  expect(await open.evaluate((e) => e.closest('[data-theme]')!.getAttribute('data-theme'))).toBe('light');
+  // The ground in the gap between the column and the dialog: the frost's mid grey, not the shell's near-white base.
+  const list = (await page.locator('[data-g="list"]').boundingBox())!;
+  const dot = (await page.screenshot({ clip: { x: list.x + list.width + 12, y: list.y + list.height / 2, width: 1, height: 1 } })).toString('base64');
+  const px = await page.evaluate(async (dot) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${dot}`;
+    await img.decode();
+    const g = new OffscreenCanvas(1, 1).getContext('2d')!;
+    g.drawImage(img, 0, 0);
+    return [...g.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }, dot);
+  expect(Math.max(...px)).toBeLessThan(0xe0);
+});
+
+test('the light settings and feature list lie on the light frost', async ({ page }) => {
+  // Taller than the catalog's 800 px ground stage, which a demo page must not take on.
+  await page.setViewportSize({ width: 1200, height: 1100 });
+  for (const at of ['settings', 'features?view=list', 'settings?demo=kernel']) {
+    await page.goto('about:blank');
+    await page.goto(`main.html#/${at}${at.includes('?') ? '&' : '?'}plugins=all&still=1&theme=light`);
+    const ground = page.locator('[data-stub="Ground"][data-tone="frost"]');
+    await expect(ground, at).toBeVisible();
+    const [box, frost] = await ground.evaluate((e) => [e.getBoundingClientRect().height, e.parentElement!.getBoundingClientRect().height]);
+    expect(box, at).toBe(frost);
+  }
+});

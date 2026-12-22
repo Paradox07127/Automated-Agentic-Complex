@@ -39,3 +39,8 @@
   color: var(--ef-kit-input-hint);
   cursor: not-allowed;
 }
+
+/* Light theme: the disabled word still reads at 4.5:1 on the capsule. */
+:global([data-theme='light']) .key > button:disabled {
+  color: var(--ef-text-3);
+}

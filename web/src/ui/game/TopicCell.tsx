@@ -21,7 +21,7 @@ export interface TopicCellProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ti
 
 export const TopicCell = forwardRef<HTMLDivElement, TopicCellProps>(function TopicCell({ title, sub, tag, time, mark, lead = false, selected = false, ...rest }, ref) {
   return (
-    <div ref={ref} className={styles.card} data-stub="TopicCell" data-selected={selected || undefined} data-lead={lead || undefined} data-depth="" {...rest}>
+    <div ref={ref} className={styles.card} data-stub="TopicCell" data-selected={selected || undefined} data-lead={lead || undefined} data-theme={selected ? undefined : 'dark'} data-depth="" {...rest}>
       {selected && (
         <>
           <span className={styles.rim} data-g="sel" aria-hidden="true" />

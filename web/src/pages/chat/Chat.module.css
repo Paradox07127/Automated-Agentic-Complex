@@ -34,9 +34,24 @@
   background: color-mix(in srgb, var(--ef-raised) 72%, transparent);
 }
 
+/* The light theme's ground is Ground's light frost, laid on the shell's main so it runs on under the top; over the window's glass
+   the real frost is behind the page. */
+:global(html[data-theme='light']:not([data-window-glass]) main):has(.root) {
+  background:
+    linear-gradient(180deg, var(--ef-k-b12), transparent 70px),
+    radial-gradient(90% 80% at 62% 38%, var(--ef-k-gf-mid), var(--ef-k-gf) 55%, var(--ef-k-gf-edge));
+}
+
+/* On the frost the dialog is a light grey panel under a white rim. */
 :global([data-theme='light']) .thread {
-  border-color: var(--ef-rule);
-  background: var(--ef-raised);
+  border-color: var(--ef-k-w85);
+  background: var(--ef-canvas);
+  box-shadow: 0 4px 12px var(--ef-k-b18);
+}
+
+/* The user's bubble on that panel: the white sprite a shade brighter, its drop shadow darker. */
+:global(html[data-kit][data-theme='light']) .thread .msgs [data-stub='Bubble'][data-kind='me'] [data-bub] {
+  filter: brightness(1.06) drop-shadow(0 2px 3px var(--ef-k-b25));
 }
 
 .banner {
@@ -77,6 +92,10 @@
   flex: none;
   padding: var(--ef-sp-10) var(--ef-sp-14) var(--ef-sp-12) var(--ef-sp-16);
   border-top: 1px solid var(--ef-hud-ink-rail);
+}
+
+:global([data-theme='light']) .compose {
+  border-top-color: var(--ef-k-b12);
 }
 
 /* No conversation at all: one centered empty state over NotSelected's backdrop mask. */

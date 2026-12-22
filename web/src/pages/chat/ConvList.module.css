@@ -96,6 +96,11 @@
   white-space: nowrap;
 }
 
+/* The light frost's grey is darker than the light canvas: its grey text a step darker for 4.5:1. */
+:global([data-theme='light']) :is(.pv, .archRow > button) {
+  color: var(--ef-ink-s1);
+}
+
 /* Archived topics stay dimmer, also among search hits. */
 .topics > [data-archived] {
   opacity: 0.7;

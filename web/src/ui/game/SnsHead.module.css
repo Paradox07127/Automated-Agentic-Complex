@@ -49,6 +49,11 @@
   white-space: nowrap;
 }
 
+/* Light theme: the grey line a step brighter, clear of 4.5:1 on the strip. */
+:global([data-theme='light']) .meta {
+  color: var(--ef-k-w60);
+}
+
 .hatch,
 .lead,
 .ppl,

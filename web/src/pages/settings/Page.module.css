@@ -42,16 +42,24 @@
   pointer-events: none;
 }
 
-/* The light theme's frost: the same grey thinned toward the light canvas, so the dark text beside the rows keeps its contrast. */
-:global([data-theme='light']) .frost {
-  background:
-    linear-gradient(180deg, color-mix(in srgb, var(--ef-scrim) 20%, transparent), transparent 70px),
-    radial-gradient(90% 80% at 62% 38%, color-mix(in srgb, var(--ef-g-frost) 14%, var(--ef-canvas)), color-mix(in srgb, var(--ef-g-frost) 22%, var(--ef-canvas)) 55%, color-mix(in srgb, var(--ef-g-frost) 32%, var(--ef-canvas)));
+/* The light theme's frost is Ground's light frost. */
+:global([data-theme='dark']) .frost > [data-stub='Ground'] {
+  display: none;
+}
+
+/* The page's data-demo would turn it into the catalog's 800 px ground stage. */
+.page > .frost > [data-stub='Ground'] {
+  position: absolute;
+  height: auto;
 }
 
 /* 功能's canvas: the strip under the top is the canvas's own ground, with no frost or dark band. */
 .page:has([data-stub='Canvas']) .frost {
   background: var(--ef-canvas);
+}
+
+.page:has([data-stub='Canvas']) .frost > [data-stub='Ground'] {
+  display: none;
 }
 
 /* Over the window's glass the real frost is behind the page; the painted one would cover it. */

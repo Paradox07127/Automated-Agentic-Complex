@@ -16,7 +16,7 @@ import { navigate as navTo } from '../../shell/nav';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { Btn, ErrBar, Region, SRowFootScope, type RegionSource } from '../../ui';
-import { PageMark, PowerState } from '../../ui/game';
+import { Ground, PageMark, PowerState } from '../../ui/game';
 import { startClip } from '../../ui/ToggleClip';
 import { ApplyBar } from './ApplyBar';
 import { runtimeView, SettingsCtx, type PageReset, type Reloadable, type SettingsCtxValue } from './ctx';
@@ -356,7 +356,9 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   return (
     <SettingsCtx.Provider value={ctx}>
       <div ref={page} className={styles.page} data-group={group} data-view={features ? 'features' : undefined} data-demo={demo ?? undefined}>
-        <div className={styles.frost} aria-hidden="true" />
+        <div className={styles.frost} aria-hidden="true">
+          <Ground tone="frost" />
+        </div>
         <EdgeDeco />
         {!features && <PageMark />}
         {!features && (

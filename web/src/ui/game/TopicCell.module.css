@@ -92,6 +92,48 @@
   box-shadow: 0 3px 5px var(--ef-k-b40);
 }
 
+/* Light theme: the resting card is an opaque deep plate, its own data-theme dark giving the ink; the open one is the white plate
+   with the 4 px yellow bar. */
+:global([data-theme='light']) .card {
+  background: var(--ef-k-plate-deep);
+  box-shadow: var(--ef-k-plate-drop);
+}
+
+:global([data-theme='light']) .card[data-lead] {
+  box-shadow:
+    inset 3px 0 0 var(--ef-accent),
+    var(--ef-k-plate-drop);
+}
+
+:global([data-theme='light']) .card:not([data-selected]) .tx small {
+  color: var(--ef-k-w72);
+}
+
+:global([data-theme='light']) .card:not([data-selected]) .time {
+  color: var(--ef-k-w80);
+}
+
+:global([data-theme='light']) .card[data-selected] {
+  --ef-k-bracket: var(--ef-text-1);
+  background: var(--ef-k-plate-white);
+  box-shadow:
+    inset 4px 0 0 var(--ef-accent),
+    var(--ef-k-plate-lift);
+  color: var(--ef-text-1);
+}
+
+:global([data-theme='light']) .card[data-selected]::before {
+  background: var(--ef-k-b08);
+}
+
+:global([data-theme='light']) .card[data-selected] :is(.tx small, .time) {
+  color: var(--ef-text-2);
+}
+
+:global([data-theme='light']) .card[data-selected] .time {
+  border-left-color: var(--ef-k-b28);
+}
+
 .rim,
 .corners {
   position: absolute;
@@ -156,7 +198,7 @@
 
 :global([data-theme='light']) .group,
 :global([data-theme='light']) .group em {
-  color: var(--ef-text-2);
+  color: var(--ef-ink-s1);
 }
 
 :global([data-theme='light']) .group i {
