@@ -93,13 +93,15 @@ export interface QuickInputProps {
   onDrop?: () => void;
   /** Esc, ⌘J, or the echo ended: native hides the panel. `sent` is true after the echo. */
   onClose: (sent: boolean) => void;
+  /** 结束 in the 通讯窗's input row. */
+  onEnd?: () => void;
   /** Given, a sent line goes here at once instead of echoing in place. */
   onSent?: (text: string) => void;
 }
 
 /** 快速输入 through `desktop.say`: a sent line echoes in place for 2 s; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
-export function QuickInput({ role, kind, prefill, voice, recording = false, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onSent }: QuickInputProps) {
+export function QuickInput({ role, kind, prefill, voice, recording = false, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onEnd, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon']);
   const bridge = getBridge();
   const [text, setText] = useState(initial?.text ?? prefill ?? draft);
@@ -353,6 +355,7 @@ export function QuickInput({ role, kind, prefill, voice, recording = false, auto
       autoFocus={autoFocus}
       onSend={(r) => void send(typed(r))}
       onClose={() => onClose(false)}
+      onEnd={onEnd}
       onRestartBackend={restartBackend}
       onRecheck={() => {
         const t = ++turn.current;

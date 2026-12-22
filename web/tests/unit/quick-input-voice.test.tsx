@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { DesktopState } from '../../src/bridge/protocol';
+import type { DesktopCommand, DesktopState } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
 
@@ -31,12 +31,25 @@ const STATE: DesktopState = {
   plugins: ['light_ai'],
 };
 
+/** The bubble page's command listeners, to open 快速输入 again as native's hotkey does. */
+const commands = new Set<(c: DesktopCommand) => void>();
+const reopen = () => act(async () => commands.forEach((cb) => cb({ kind: 'open', mode: 'input' })));
+
 async function mount(hotkeys: Record<string, string>, voice: DesktopState['pips']['voice'] = 'on', plugins: DesktopState['plugins'] = ['light_ai', 'screen_reading']) {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => {
     queueMicrotask(() => cb({ ...STATE, hotkeys, plugins, pips: { ...STATE.pips, voice } }));
     return () => {};
+  });
+  const onCommand = bridge.desktop.onCommand;
+  vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => {
+    commands.add(cb);
+    const off = onCommand(cb);
+    return () => {
+      commands.delete(cb);
+      off();
+    };
   });
   window.location.hash = '#/bubble?mode=input&still=1';
   render(<BubbleRoot />);
@@ -56,7 +69,7 @@ describe('快速输入 controls', () => {
     expect(say).toHaveBeenCalledWith(expect.objectContaining({ text: '这是什么', attachWindow: true }));
   });
 
-  it('once a line is out, 结束 beside the input closes the 通讯窗 and hands the key back', async () => {
+  it('once a line is out, 结束 beside the input closes the 通讯窗, hands the key back, and the next open is a new capsule', async () => {
     const dialog = await mount({});
     expect(within(dialog).queryByRole('button', { name: '结束' })).toBeNull();
     vi.spyOn(window.agenticComplex!.desktop, 'say').mockResolvedValue({ ok: true });
@@ -69,6 +82,12 @@ describe('快速输入 controls', () => {
     fireEvent.click(end);
     expect(release).toHaveBeenCalledOnce();
     expect(screen.queryByRole('dialog', { name: '快速输入' })).toBeNull();
+    // Opened again, it is a new capsule with its keys, not the ended talk.
+    await reopen();
+    const again = await screen.findByRole('dialog', { name: '快速输入' });
+    within(again).getByRole('button', { name: '语音输入' });
+    within(again).getByRole('button', { name: '附上当前窗口' });
+    expect(screen.queryByRole('button', { name: '结束' })).toBeNull();
   });
 
   it('leaves 语音输入 out while push-to-talk is off or the microphone is denied', async () => {

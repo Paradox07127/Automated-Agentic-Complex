@@ -62,7 +62,7 @@
     "dangerRuleGeneric": "Matches a danger rule",
     "ruleLine": "Matches a danger rule: {{rule}}",
     "confirmLeft": " ({{seconds}}s)",
-    "confirmApprove": "Confirm Approval",
+    "confirmApprove": "Confirm",
     "dir": "Folder",
     "noSession": "No linked session",
     "openSessionTip": "Open this session",

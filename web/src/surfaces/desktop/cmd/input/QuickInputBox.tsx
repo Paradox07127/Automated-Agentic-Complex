@@ -47,6 +47,8 @@ interface QuickInputBoxProps {
   autoFocus?: boolean;
   onSend: (r: SayRequest) => void;
   onClose: () => void;
+  /** 结束 in the 通讯窗's input row: the talk ends, and the next open is the capsule. */
+  onEnd?: () => void;
   onRestartBackend: () => void;
   onRecheck: () => void;
   onOpenChat: () => void;
@@ -147,7 +149,7 @@ export function QuickInputBox(p: QuickInputBoxProps) {
           field
         )}
         {comm && (
-          <Btn size="sm" tail="close" onClick={p.onClose}>
+          <Btn size="sm" tail="close" onClick={p.onEnd}>
             {t('quickInput.end')}
           </Btn>
         )}

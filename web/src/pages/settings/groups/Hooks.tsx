@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { getBridge, type AppInfo } from '../../../bridge';
 import { DIAG_STATE_KEY, readDiagState } from '../../../data/diag';
+import { bridgeFailure } from '../../../domain/errorText';
 import { disconnectHooks, failure } from '../api';
 import { useSettings } from '../ctx';
 import { diagView, type Hook } from '../diag';
@@ -60,7 +61,8 @@ export function HookRows() {
   const run = (s: Step) =>
     void runInTerminal(bridge, s.command).then(
       (how) => model.notify({ message: how === 'ran' ? t('hooks.ranInTerminal', { step: s.label }) : t('hooks.copied') }),
-      () => model.notify({ message: t('hooks.cantRun'), severity: 'warning' }),
+      // `declined`: the user cancelled the shell's confirm, which needs no word.
+      (e: unknown) => bridgeFailure(e).code !== 'declined' && model.notify({ message: t('hooks.cantRun'), severity: 'warning' }),
     );
   const uninstall = () =>
     model.ask({

@@ -52,6 +52,19 @@ describe('approval hook install steps', () => {
     expect(run).toHaveBeenCalledWith(info.hookInstallSteps[0]!.command);
   });
 
+  it('says nothing when the user cancels the shell\'s own confirm before running', async () => {
+    const run = vi.spyOn(bridge.open, 'runInTerminal').mockRejectedValue({ code: 'declined', detail: 'open.runInTerminal' });
+    render(<Harness />);
+    const first = await waitFor(() => {
+      const b = within(steps()).getAllByRole('button', { name: '在终端运行' })[0]!;
+      expect(b.getAttribute('aria-disabled')).toBeNull();
+      return b;
+    });
+    await act(async () => void fireEvent.click(first));
+    expect(run).toHaveBeenCalledOnce();
+    expect(screen.queryByTestId('toast')).toBeNull();
+  });
+
   it('disables terminal steps when this build gives no installer', async () => {
     vi.spyOn(bridge.app, 'info').mockResolvedValue({ ...info, hookInstallSteps: [] });
     render(<Harness />);

@@ -18,6 +18,8 @@ export interface BubbleInputProps {
   onDrop: () => void;
   /** Esc or the box's own ✕. */
   onClose: () => void;
+  /** 结束 beside the 通讯窗's input. */
+  onEnd: () => void;
   /** A line went out: the box starts afresh for the next one. */
   onSent: (text: string) => void;
   /** Why a drop was not taken, to show for a moment. */
@@ -26,7 +28,7 @@ export interface BubbleInputProps {
 
 /** 快速输入 in the 通讯窗's input row; each open starts from its prefill or the draft esc kept, and only its first line
  *  answers what 回复 quoted. */
-export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, onSent, onNote }: BubbleInputProps) {
+export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, onEnd, onSent, onNote }: BubbleInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'chat']);
   // Files come in only with 任务与定时 on; off, a drop says so as the chat's does.
   const refuses = state != null && !state.plugins.includes('personal_agent');
@@ -61,6 +63,7 @@ export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, 
         replyTo={first ? open.replyTo : undefined}
         onDrop={onDrop}
         onClose={onClose}
+        onEnd={onEnd}
         onSent={(text) => {
           onSent(text);
           setSent({ n: open.n, count: rounds + 1 });

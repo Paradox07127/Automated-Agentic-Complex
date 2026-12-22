@@ -28,7 +28,7 @@ export const saidBar = (id: string, text: string): Bar => ({
 
 /**
  * 快速输入 as the 通讯窗: native's `{kind:'open', mode:'input'}` unfolds it with the selection or scope sent just before;
- * esc or ✕ folds it and hands the key back. Its log of the last three rounds stays with the page.
+ * esc or ✕ folds it and hands the key back. Its log of the last three rounds stays with the page until 结束.
  * The attachment stays until ✕ or a sent line.
  */
 export function useQuickInput(initialLog: CommEntry[] = []) {
@@ -93,6 +93,8 @@ export function useQuickInput(initialLog: CommEntry[] = []) {
         const at = sentAt(l);
         return [...l.slice(0, at), { kind: 'you' as const, id: (sent.current += 1), text }, ...l.slice(at)].slice(-KEEP);
       }),
+    /** 结束: the log goes, so the next open is the capsule again. */
+    end: () => setLog([]),
     close: () => {
       getBridge().window.releaseKey();
       opens.current += 1;

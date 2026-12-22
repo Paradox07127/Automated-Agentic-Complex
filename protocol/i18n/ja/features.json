@@ -62,7 +62,7 @@
     "dangerRuleGeneric": "危険ルールに該当",
     "ruleLine": "危険ルールに該当：{{rule}}",
     "confirmLeft": "（{{seconds}} 秒）",
-    "confirmApprove": "承認を確定",
+    "confirmApprove": "承認確定",
     "dir": "フォルダー",
     "noSession": "関連するセッションがありません",
     "openSessionTip": "このセッションを開く",

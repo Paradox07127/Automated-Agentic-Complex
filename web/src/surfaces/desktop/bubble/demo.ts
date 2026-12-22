@@ -1,6 +1,7 @@
 // Browser-preview data of `stack.html#/bubble` (`demo=speech|stack|talk|long|thought|offer|reminder|done|error|look|usage|confirm|confirm-danger|drop|voice|mic|voice-base|voice-base-failed|loading|queue|hidden`,
 // `mode=input`, with `demo=comm` for a 通讯窗 two rounds in, `demo=comm-plugin` for her answer to a plug-in action); native never reads it.
 import type { StackPayload } from '../../../bridge';
+import { appNow } from '../../../bridge/clock';
 import type { useComm } from '../comm/useComm';
 import { saidBar, type CommEntry } from './useQuickInput';
 import type { TalkRow } from './useTalkLog';
@@ -63,8 +64,9 @@ export function bubbleCards(demo: string | null): StackPayload | null {
     loading: { id: 'avatar-loading', kind: 'notice', variant: 'loading', at: now, phase: 'failed', title: '角色进程没能启动' },
     look: { id: `look-${now}`, kind: 'notice', variant: 'look', at: now, title: '已识读：Xcode — AppDelegate.swift' },
     usage: { id: 'usage-d1', kind: 'notice', variant: 'usage', at: now, title: '今日费用 $4.12 / $5.00，已到上限的 82%' },
-    confirm: approval(now),
-    'confirm-danger': approval(now, true),
+    // ConfirmCard counts down on the page clock, which the fake bridge pins.
+    confirm: approval(appNow()),
+    'confirm-danger': approval(appNow(), true),
     drop: { id: 'drop-d1', kind: 'notice', variant: 'drop', at: now, title: '拖给角色', truncated: false, items: [{ kind: 'text', text: '据点之间的物流线路在高峰时段会出现拥堵，建议错峰调度。' }] },
   };
   // `queue`: a due reminder and a result at once, while her reply streams (`bubbleLine`).

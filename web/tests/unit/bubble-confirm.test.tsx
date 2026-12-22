@@ -2,9 +2,12 @@ import { act as flush, cleanup, fireEvent, render, screen, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgentdResponse, AgenticComplexBridge, StackPayload } from '../../src/bridge/protocol';
+import type { ApprovalStackItem } from '../../src/features/approval';
 import { DOUBLE_CLICK_MS } from '../../src/features/approval/ApprovalCard';
 import i18next from '../../src/i18n';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
+import { ConfirmCard } from '../../src/surfaces/desktop/bubble/ConfirmCard';
+import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
 
@@ -23,7 +26,7 @@ afterEach(() => {
 type Card = StackPayload['cards'][number];
 
 /** The bubble with an empty agentd stack, whose cards come on `stack.onCards`; `decision` answers each POST to agentd. */
-function mountBubble(decision: AgentdResponse<unknown> = { status: 200, body: { ok: true } }) {
+function mountBubble(decision: AgentdResponse<unknown> = { status: 200, body: { ok: true } }, stack: Card[] = []) {
   const bridge: AgenticComplexBridge = createFakeBridge({ surface: 'stack', still: true });
   window.agenticComplex = bridge;
   window.location.hash = '#/bubble';
@@ -34,7 +37,7 @@ function mountBubble(decision: AgentdResponse<unknown> = { status: 200, body: { 
   });
   const request = bridge.agentd.request.bind(bridge.agentd);
   const posts = vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, body) => {
-    if (method === 'GET' && path === '/stack?watched=1') return Promise.resolve({ status: 200, body: { cards: [], history: [], pending_count: 0, notes: [], now: Date.now() } });
+    if (method === 'GET' && path === '/stack?watched=1') return Promise.resolve({ status: 200, body: { cards: stack, history: [], pending_count: stack.length, notes: [], now: Date.now() } });
     if (method === 'POST' && path.startsWith('/approvals/')) return Promise.resolve(decision);
     return request(method, path, body);
   });
@@ -66,6 +69,21 @@ describe('the bubble approval card', () => {
     expect(screen.getByRole('timer').textContent).toBe('48 秒');
   });
 
+  it('counts the browser preview\'s card on the fake bridge\'s pinned clock', () => {
+    const demo = bubbleCards('confirm')!.cards[0]! as ApprovalStackItem;
+    render(<ConfirmCard card={demo} more={0} act={() => {}} />);
+    expect(screen.getByRole('timer').textContent).toBe('48 秒');
+  });
+
+  it('counts from when agentd listed it, so one shown after the approval before it went has that time less', async () => {
+    const card = approvalCard() as Extract<Card, { kind: 'approval' }>;
+    const listed = Date.now() - 28_000;
+    const second = { ...card, id: 'a2', item: { ...card.item, id: 'a2', since: listed - 7_000, fetched_at: listed } };
+    const b = mountBubble();
+    await b.cards([second]);
+    expect(screen.getByRole('timer').textContent).toBe('20 秒');
+  });
+
   it('keeps 拒绝 │ 批准 only, even where the main window offers 本对话都允许', async () => {
     const plain = approvalCard() as Extract<Card, { kind: 'approval' }>;
     const scoped = { ...plain, item: { ...plain.item, scope_ok: true } } as Card;
@@ -82,6 +100,16 @@ describe('the bubble approval card', () => {
     const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
     expect(card.textContent).toContain('Codex 想在「endfield」里运行');
     expect(card.textContent).not.toContain('codex:s1');
+  });
+
+  it('names the session\'s folder, not its id, for agentd\'s card that runs no command', async () => {
+    const plain = approvalCard() as Extract<Card, { kind: 'approval' }>;
+    const { cmd: _, ...edit } = plain.item;
+    const b = mountBubble(undefined, [{ ...plain, item: { ...edit, tool: 'Edit', agent: 'claude', source: 'Claude Code · claude:s1', display_session: 'claude:s1', cwd: '/Users/me/endfield' } }]);
+    await b.cards([]);
+    const card = await screen.findByRole('alertdialog', { name: /^待批准：/ });
+    expect(card.textContent).toContain('endfield');
+    expect(card.textContent).not.toContain('claude:s1');
   });
 });
 

@@ -41,3 +41,19 @@ test('a dangerous call\'s longest rule shows whole, in English too', async ({ pa
   expect(fit.tall).toBeLessThanOrEqual(fit.high);
   await expect(alarm).toHaveText(rule);
 });
+
+test('确认批准 keeps 拒绝 and itself inside the card, in each language', async ({ page }) => {
+  for (const lang of ['zh-Hans', 'en', 'ja']) {
+    await open(page, { demo: 'confirm-danger', lang });
+    const card = page.locator('[data-confirm]');
+    await expect(card).toBeVisible();
+    const [deny, allow] = await card.locator('[data-stub="PopWin"] > :last-child button').all();
+    await allow!.click();
+    await expect(allow!).toContainText(/确认批准|Confirm|承認確定/);
+    const box = (await card.boundingBox())!;
+    const left = (await deny!.boundingBox())!;
+    const right = (await allow!.boundingBox())!;
+    expect(left.x, `${lang}: ${left.width} + ${right.width} in ${box.width}`).toBeGreaterThanOrEqual(box.x);
+    expect(right.x + right.width, lang).toBeLessThanOrEqual(box.x + box.width);
+  }
+});
