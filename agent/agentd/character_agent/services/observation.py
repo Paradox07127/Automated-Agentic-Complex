@@ -20,7 +20,7 @@ import uuid
 
 from infra.store import compact, path_of
 from observation.capture import image_size
-from observation.privacy import delete_stored, scope_signature
+from observation.privacy import delete_stored, same_scope, scope_signature
 from infra.canonical_json import digest, dump
 from infra.loop_failures import LoopFailures
 from tool_gateway.registry import tool
@@ -365,9 +365,9 @@ class ObservationService:
     def _restore_permissions(self):
         old=self.memory.setting('observation_permission_signature')
         if old is None: return
-        epoch=self.server.consent.snapshot()[1]
+        permissions,epoch=self.server.consent.snapshot()
         with self.lock:
-            if old!=self._permission_signature():
+            if not same_scope(old,permissions,self.server.consent.level):
                 delete_stored(self.db)
             else:
                 self.permissions_restored=True

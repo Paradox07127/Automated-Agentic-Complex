@@ -2512,6 +2512,15 @@ class ObservationControlTest(FeedServerCase):
                 self.assertEqual(self.request("DELETE", "/blacklist", {"field": "domains", "value": value.upper()}),
                                  (200, {"removed": True}))
 
+    def test_a_windows_program_name_typed_in_any_case_hides_the_program(self):
+        entry = {"field": "bundle_ids", "value": "Notepad.EXE"}
+        self.assertEqual(self.request("POST", "/blacklist", {**entry, "delete_existing": False})[0], 200)
+        blacklist = self.server.attention.blacklist
+        self.assertTrue(blacklist.hides({"app": "Editor", "bundle_id": "notepad.exe"}))
+        self.assertEqual(self.request("DELETE", "/blacklist", entry), (200, {"removed": True}))
+        self.request("POST", "/blacklist", {"field": "bundle_ids", "value": "com.example.Editor", "delete_existing": False})
+        self.assertTrue(blacklist.hides({"app": "Editor", "bundle_id": "com.example.Editor"}))
+
     @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_allow_list_entries_and_the_mode_over_http(self):
         file = Path(self.tmp.name) / "blacklist.json"

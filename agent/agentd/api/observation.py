@@ -19,7 +19,9 @@ CORRECTION_MAX = 240  # minutes PUT /context/activity may hold for
 def _entry(field, value):
     """value as the list `field` holds it: a domain as the lower-case IDNA A-label browsers report (UTS 46), without its
     root dot, or, when IDNA refuses a host blacklist.HOST takes (a bracketed IPv6 address, an underscore), its
-    normal_host(); None when a domain is no host name."""
+    normal_host(); None when a domain is no host name. A Windows program name is lower case, as the helper reports it."""
+    if field == "bundle_ids" and value.lower().endswith(".exe"):
+        return value.lower()
     if field != "domains":
         return value
     try:

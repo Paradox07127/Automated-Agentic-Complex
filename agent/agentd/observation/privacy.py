@@ -12,6 +12,8 @@ from infra.canonical_json import digest
 from infra.settings_generated import SETTINGS
 
 SPECS = {entry["key"]: entry for entry in SETTINGS}
+_KINDS = ("window_text", "page_text", "screenshots", "typed_text", "agent_sessions")
+SIGNED_KINDS = (_KINDS, (*_KINDS, "background_screenshots"))  # the kinds earlier versions signed, each with its true or false
 PAUSE_MAX = 1440  # minutes the user's observation pause may last
 _PARSED = {}  # path -> ((st_ino, st_mtime_ns, st_size), body) of its last good read; callers only read the body
 _PARSED_LOCK = threading.Lock()
@@ -100,13 +102,23 @@ def delete_stored(db):
 
 def scope_signature(permissions, level):
     """What stored observations are kept under, in memory_settings' `observation_permission_signature`."""
-    return digest([permissions, level])
+    return digest([sorted(kind for kind, on in permissions.items() if on), level])
 
 
-def forget_rescoped(memory, signature):
-    """Stored observations go when they were kept under another scope than `signature`; None: whatever the scope."""
-    if signature is not None and memory.setting("observation_permission_signature") in (None, signature):
-        return
+def same_scope(stored, permissions, level):
+    """Whether the signature `stored`, in today's form or an earlier version's, stands for these grants and level."""
+    granted = {kind for kind, on in permissions.items() if on}
+    return stored == scope_signature(permissions, level) or any(
+        granted <= set(kinds) and stored == digest([{kind: kind in granted for kind in kinds}, level]) for kinds in SIGNED_KINDS)
+
+
+def forget_rescoped(memory, scope):
+    """Stored observations go when they were kept under another scope than `scope`, (permissions, level); None: whatever
+    the scope."""
+    if scope is not None:
+        stored = memory.setting("observation_permission_signature")
+        if stored is None or same_scope(stored, *scope):
+            return
     with memory.lock:
         delete_stored(memory.db)
         memory.db.commit()

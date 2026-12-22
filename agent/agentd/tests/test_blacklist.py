@@ -36,6 +36,10 @@ class BlacklistTest(unittest.TestCase):
             with self.subTest(app_id=app_id):
                 self.assertTrue(blacklist.hides({"app": name, "bundle_id": app_id, "title": "chat"}))
                 self.assertEqual(blacklist.scrub({"app": name, "bundle_id": app_id, "pid": 4}), HIDDEN)
+        for name in ("1Password", "Bitwarden", "KeePass", "KeePassXC", "Dashlane", "LastPass", "Proton Pass", "Enpass",
+                     "NordPass", "WeChat", "Weixin", "微信", "QQ", "Telegram Desktop", "WhatsApp", "LINE"):
+            with self.subTest(packaged=name):
+                self.assertTrue(blacklist.hides({"app": name, "bundle_id": "Vendor.Package_0123456789abc!App"}))
         for bundle_id in ("org.keepassxc.keepassxc", "com.keepassium.macos", "com.hicknhacksoftware.MacPass",
                           "com.strongboxsafe.Strongbox", "com.dashlane.Dashlane", "com.lastpass.LastPass",
                           "me.proton.pass.electron", "in.sinew.Enpass-Desktop", "com.nordpass.macos.NordPass",

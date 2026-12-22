@@ -16,7 +16,8 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist, entry_hides
 from support import deny_blacklist  # noqa: E402
 from sessions.events import normalize_codex
-from infra.canonical_json import dump
+from infra.canonical_json import digest, dump
+from observation.privacy import forget_rescoped
 from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, MIN_GAP, ObservationService, TEXT_KEEP_S
 from character_agent.services.worklog import WorkLogService
 from character_agent.services.observation_briefs import window
@@ -206,6 +207,34 @@ class ObservationTests(unittest.TestCase):
         self.o.restore_report_consents()
         self.assertEqual(len(service.list()),2)
         self.assertEqual(self.pipeline.sources(),[])
+
+    def test_an_update_keeps_a_store_whose_grants_stand_and_a_lost_grant_or_other_level_empties_it(self):
+        self.ready()
+        now={'window_text':True,'page_text':True,'screenshots':False,'background_screenshots':False,'typed_text':True,'agent_sessions':True}
+        released={kind:on for kind,on in now.items() if kind!='background_screenshots'}
+        frames=lambda:self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0]
+        def restart(permissions,level):
+            with patch.object(self.server.consent,'snapshot',lambda:(permissions,self.server.consent.epoch)),patch.object(self.server.consent,'level',level):
+                ObservationService(self.c)
+        starts={'awareness on':restart,'awareness off':lambda permissions,level:forget_rescoped(self.server.memory,(permissions,level))}
+        for name,start in starts.items():
+            for stored in (released,now):
+                for case,permissions,level,kept in (
+                        ('unchanged',now,'focused',1),('a further kind, off',{**now,'later_kind':False},'focused',1),
+                        ('typed text off',{**now,'typed_text':False},'focused',0),('another level',now,'window',0)):
+                    with self.subTest(start=name,kinds=len(stored),case=case):
+                        self.source(key=f'{name}{len(stored)}{case}')
+                        self.server.memory.set_setting('observation_permission_signature',digest([stored,'focused']))
+                        self.assertGreater(frames(),0)
+                        start(permissions,level)
+                        self.assertEqual(frames()>0,bool(kept))
+
+    def test_a_store_kept_now_survives_a_further_kind_that_is_off(self):
+        self.ready();self.source()
+        permissions,epoch=self.server.consent.snapshot()
+        with patch.object(self.server.consent,'snapshot',lambda:({**permissions,'later_kind':False},epoch)):
+            ObservationService(self.c)
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],1)
 
     def test_product_nonrecursive_memory_lock_and_search_cursor(self):
         self.ready();self.server.memory.lock=self.o.lock=threading.Lock()

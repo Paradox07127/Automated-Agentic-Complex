@@ -41,7 +41,9 @@ DEFAULTS = {
                    "credentialuibroker.exe", "consent.exe",
                    "wechat.exe", "weixin.exe", "qq.exe", "telegram.exe", "whatsapp.exe",
                    "5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App", "line.exe"],
-    "app_names": [],
+    # The names of the apps above that Windows also has as packages, whose app_id is an AUMID.
+    "app_names": ["1Password", "Bitwarden", "KeePass", "KeePassXC", "Dashlane", "LastPass", "Proton Pass", "Enpass",
+                  "NordPass", "WeChat", "Weixin", "微信", "QQ", "Telegram Desktop", "WhatsApp", "LINE"],
     "domains": ["1password.com", "bitwarden.com", "dashlane.com", "lastpass.com", "pass.proton.me", "nordpass.com",
                 "icbc.com.cn", "ccb.com", "boc.cn", "abchina.com",
                 "bankcomm.com", "cmbchina.com", "paypal.com", "alipay.com", "web.whatsapp.com",

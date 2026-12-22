@@ -5,7 +5,7 @@ import math
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import forget_rescoped, saved_consent, saved_settings, scope_signature
+from observation.privacy import forget_rescoped, saved_consent, saved_settings
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -38,10 +38,10 @@ class SwitchesMixin:
         if self.memory is None or plugins.on("screen_awareness"):
             return
         capabilities = {**dict.fromkeys(self.consent.capabilities(), True), "agent_sessions": plugins.on("coding_sessions")}
-        signature = scope_signature(*saved_consent(self.privacy_config, capabilities))
-        if revoked or signature != self._stored_scope:
-            forget_rescoped(self.memory, None if revoked else signature)
-            self._stored_scope = signature
+        scope = saved_consent(self.privacy_config, capabilities)
+        if revoked or scope != self._stored_scope:
+            forget_rescoped(self.memory, None if revoked else scope)
+            self._stored_scope = scope
 
     def sync_privacy(self, revoked=()):
         """Apply saved revocations before reading context, dispatching, or accepting a late result."""
