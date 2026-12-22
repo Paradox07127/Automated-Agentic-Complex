@@ -122,16 +122,16 @@ export function createChatActions(d: ChatDeps) {
         d.reload.tasks();
       }, kernelReasonOf),
 
-    /** `forTab`: a tab's menu, which switches to that tab as it calls this. */
-    newConversation: (forTab?: string) => {
-      const character = forTab ?? d.character;
+    /** `forTab`: a tab's menu, which switches to that tab as it calls this; `stays` turns false once the user opens another topic or tab. */
+    newConversation: (forTab?: { id: string; stays: () => boolean }) => {
+      const character = forTab?.id ?? d.character;
       const from = d.shown();
       return attempt(i18next.t('chat:actions.newFailed'), async () => {
         const row = await post<WireConversation>('/conversations', character ? conversationCreate(character) : {});
         // Selected before the list has it, the page would lose the open topic and look for the row elsewhere.
         await d.reload.list();
         // The user opened another topic or tab meanwhile: the new row waits in its list. agentd makes the new row active, so an unpicked page already shows it.
-        if (forTab != null || d.shown() === from || d.shown() === row.id) {
+        if (forTab ? forTab.stays() : d.shown() === from || d.shown() === row.id) {
           d.select(row.id);
           d.editTitle(row.id);
         }
@@ -184,6 +184,7 @@ export function createChatActions(d: ChatDeps) {
     /** 换她出来 from her tab. */
     swap: (id: string, name: string) =>
       attempt(i18next.t('chat:actions.swapFailed'), async () => {
+        d.push(i18next.t('chat:actions.swapping', { name }));
         await bringOut(id);
         d.reload.present();
         d.reload.list();
@@ -202,7 +203,7 @@ export function createChatActions(d: ChatDeps) {
       const r = await d.reload.runtime(true).catch(() => undefined);
       // agentd answers a line through the chat route, whatever the main kernel is.
       if (r?.wire.routes.chat.ready) d.push(i18next.t('chat:actions.kernelReady'), { severity: 'success' });
-      else d.push(r ? i18next.t('chat:actions.mainKernelNotReady') : i18next.t('chat:actions.kernelNotReady'), { severity: 'warning' });
+      else d.push(!r ? i18next.t('chat:actions.kernelNotReady') : r.wire.routes.chat.follows_main ? i18next.t('chat:actions.mainKernelNotReady') : i18next.t('chat:actions.chatKernelNotReady'), { severity: 'warning' });
     },
   };
 }

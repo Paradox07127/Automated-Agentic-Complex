@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import type { Conversation } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { intlLocale, pronounOf } from '../../i18n';
+import { pronounOf } from '../../i18n';
 import { capCount, ContextMenu, Field, Icon, Pill, SearchField, type MenuItem } from '../../ui';
 import { Diamond, FieldKey, TopicCell, TopicGroup } from '../../ui/game';
 import { startClip } from '../../ui/ToggleClip';
@@ -40,12 +40,11 @@ export interface ConvListProps {
 
 const sameDay = (at: number, now: number) => new Date(at).toDateString() === new Date(now).toDateString();
 
-/** 「14:02」 today; another day 「11月02日」, or with `short` the list's 「11-02」. */
-function whenOf(at: number, now: number, short = false): string {
+/** 「14:02」 today; another day 「11-02」. */
+function whenOf(at: number, now: number): string {
   if (sameDay(at, now)) return formatClock(at);
   const d = new Date(at);
-  if (short) return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  return d.toLocaleDateString(intlLocale(), { month: 'short', day: 'numeric' });
+  return `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** The row's title box: Enter or leaving it saves, Esc keeps the title. `onDone` also gets the row as it was when the box opened: the save carries that revision. */
@@ -114,7 +113,7 @@ function TopicCard({ c, on, home, ta, now, unread, editing, onOpen, onDone }: {
       aria-pressed={on}
       title={editing ? <TitleBox c={c} onDone={onDone} /> : c.title}
       sub={home ? t('topics.homeNote', { ta }) : c.preview}
-      {...(home ? { tag: <Pill tone="attention">{t('topics.home')}</Pill> } : { time: whenOf(c.updated_at, now, true) })}
+      {...(home ? { tag: <Pill tone="attention">{t('topics.home')}</Pill> } : { time: whenOf(c.updated_at, now) })}
       lead={home}
       selected={on}
       mark={unread > 0 && (
@@ -136,7 +135,7 @@ function TopicCard({ c, on, home, ta, now, unread, editing, onOpen, onDone }: {
   );
 }
 
-/** Her contact line: head, name, her topics' message count and an orange count of the unread ones. */
+/** Her contact line: head, name, her topics' turn count and an orange count of the unread ones. */
 function Contact({ c, topics, unread }: { c: ChatCharacter; topics: Conversation[]; unread: number }) {
   const { t } = useTranslation('chat');
   const turns = topics.reduce((n, x) => (x.archived ? n : n + x.turn_count), 0);
@@ -175,7 +174,8 @@ export function ConvList(p: ConvListProps) {
   }
   const root = useRef<HTMLElement>(null);
   const needle = q.trim();
-  const hit = (c: Conversation) => needle === '' || c.title.includes(needle) || c.preview.includes(needle);
+  const low = needle.toLocaleLowerCase();
+  const hit = (c: Conversation) => needle === '' || c.title.toLocaleLowerCase().includes(low) || c.preview.toLocaleLowerCase().includes(low);
   // The topic open now is the one her desktop lines go to: agentd's active topic.
   const home = conversations.find((c) => c.active && hit(c)) ?? null;
   const live = conversations.filter((c) => c !== home && hit(c));

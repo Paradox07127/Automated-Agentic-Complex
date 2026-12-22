@@ -39,6 +39,12 @@ describe('archived topics and a search', () => {
     expect(screen.getByText('旧版协议的问题')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /已归档/ })).toBeNull();
   });
+
+  it('a search ignores letter case', () => {
+    render(<ConvList {...props({ conversations: [conv('a', '周报整理', { active: true }), conv('b', 'Dinner plans')] })} />);
+    fireEvent.change(screen.getByRole('textbox', { name: '搜索话题' }), { target: { value: 'dinner' } });
+    expect(screen.getByText('Dinner plans')).toBeTruthy();
+  });
 });
 
 it('shows her unread count on the contact and flags only the topic with new replies', () => {
@@ -49,7 +55,7 @@ it('shows her unread count on the contact and flags only the topic with new repl
   })} />);
   const contact = document.querySelector('[data-contact="si"]')!;
   expect(contact.textContent).toContain('示例乙');
-  expect(contact.textContent).toContain('4 条消息');
+  expect(contact.textContent).toContain('4 轮对话');
   expect(contact.querySelector('img')?.getAttribute('src')).toBe('/si.png');
   expect(contact.querySelector('[data-unread]')?.getAttribute('data-unread')).toBe('2');
   expect(document.querySelector('[data-topic="b"] [data-unread]')).not.toBeNull();

@@ -14,12 +14,12 @@ export function useBottomPin(scroller: RefObject<HTMLDivElement | null>, on: boo
     place();
     if (typeof ResizeObserver === 'undefined') return;
     let pinned = true;
-    // Our own scroll's event lands a frame later, after growth; only a position we did not set can unpin.
+    // Our own scroll's event lands a frame later, after growth; only a position we did not set can unpin. The bottom always pins.
     let lastSet = el.scrollTop;
     let frame = 0;
     const onScroll = () => {
-      if (el.scrollTop === lastSet) return;
-      pinned = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
+      const bottom = el.scrollHeight - el.scrollTop - el.clientHeight < 2;
+      if (bottom || el.scrollTop !== lastSet) pinned = bottom;
     };
     const ro = new ResizeObserver(() => {
       if (!pinned || frame) return;

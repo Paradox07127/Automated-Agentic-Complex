@@ -1813,7 +1813,7 @@ export interface Resources {
       "add": "导入角色"
     },
     "head": {
-      "meta": "{{name}} · {{count}} 条"
+      "meta": "{{name}} · {{count}} 轮"
     },
     "readBanner": {
       "disconnected": "后台服务未运行：当前显示上次读取的对话与任务缓存",
@@ -1895,7 +1895,7 @@ export interface Resources {
       "titleField": "话题名称",
       "home": "默认",
       "homeNote": "桌面上和{{ta}}说的话都接在这里",
-      "messages_other": "{{count}} 条消息",
+      "messages_other": "{{count}} 轮对话",
       "contactTitle": "{{name}}，{{messages}}",
       "unread_other": "{{count}} 条未读",
       "busyNew": "{{ta}}执行中，结束后可新建",
@@ -2021,10 +2021,12 @@ export interface Resources {
       "deleteFailed": "未能删除",
       "deleted": "已删除「{{title}}」",
       "swapFailed": "未能切换出场角色",
+      "swapping": "正在换「{{name}}」出场…",
       "swapped": "已切换「{{name}}」出场",
       "activateFailed": "未能切换对话",
       "kernelReady": "内核已就绪",
       "mainKernelNotReady": "重新检测：主内核仍未就绪",
+      "chatKernelNotReady": "重新检测：对话用的内核仍未就绪，请到 设置 › 内核 › 按用途分配内核 检查对话的内核",
       "kernelNotReady": "重新检测：内核仍未就绪",
       "rejected": "已驳回 v{{version}}",
       "copiedMessage": "已复制消息",

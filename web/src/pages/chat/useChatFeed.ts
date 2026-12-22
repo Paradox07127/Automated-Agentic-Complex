@@ -70,7 +70,8 @@ const EARLY_LINES = 12;
 export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
   const [replies, setReplies] = useState<LiveReply[]>([]);
   const [runEnd, setRunEnd] = useState<RunEnd | null>(null);
-  const [incomplete, setIncomplete] = useState(false);
+  /** The replies still streaming when the feed last lost events, by `key ?? line_id` (a 202 changes `line_id`, not that). */
+  const [gapped, setGapped] = useState<ReadonlySet<string>>(new Set());
   const [allowedTools, setAllowedTools] = useState<Array<Extract<Message, { kind: 'tool' }>>>([]);
   const convRef = useRef(conv);
   const on = useRef(handlers);
@@ -85,7 +86,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
   useEffect(() => {
     convRef.current = conv;
     setRunEnd(null);
-    setIncomplete(false);
+    setGapped(new Set());
     setAllowedTools([]);
   }, [conv]);
 
@@ -148,7 +149,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
       }
     };
     const lost = () => {
-      if (live.current.some((r) => !r.final)) setIncomplete(true);
+      setGapped(new Set(live.current.filter((r) => !r.final).map((r) => r.key ?? r.line_id)));
       on.current.reload();
     };
     return getBridge().feed.subscribe(onEvent, lost);
@@ -168,5 +169,6 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
     setReplies((rs) => (r ? rs.map((x) => (x.line_id === id ? { ...x, ...r, ...beforeAck, key: id, final: x.final || r.note != null || beforeAck?.final === true } : x)) : rs.filter((x) => x.line_id !== id)));
   }, []);
 
+  const incomplete = replies.some((r) => !r.final && gapped.has(r.key ?? r.line_id));
   return { replies, runEnd, incomplete, allowedTools, add, settle };
 }

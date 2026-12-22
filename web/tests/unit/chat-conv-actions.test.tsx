@@ -3,9 +3,9 @@ import { act, cleanup } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { fromConversation } from '../../src/domain';
+import { fromConversation, fromRuntimePublic } from '../../src/domain';
 import type { MockRoute } from '../../src/mock';
-import { NOW, WIRE_CONVERSATIONS } from '../../src/mock/fixtures';
+import { NOW, WIRE_CONVERSATIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { createChatActions, type ChatDeps } from '../../src/pages/chat/actions';
 import { pluginsOn, pluginsReset } from './plugins';
 
@@ -77,5 +77,37 @@ describe('topic actions answer for the topic still on screen', () => {
     await pending;
     expect(select).not.toHaveBeenCalled();
     expect(editTitle).not.toHaveBeenCalled();
+  });
+
+  it('a new topic from a tab menu leaves the topic the user opened before the reply came', async () => {
+    const post = held('POST', '/conversations', { ...WIRE_CONVERSATIONS[0]!, id: 'conv-new' });
+    bridge([post.route]);
+    let stays = true;
+    const select = vi.fn();
+    const editTitle = vi.fn();
+    const pending = createChatActions(deps({ select, editTitle })).newConversation({ id: 'si', stays: () => stays });
+    stays = false;
+    post.open();
+    await pending;
+    expect(select).not.toHaveBeenCalled();
+    expect(editTitle).not.toHaveBeenCalled();
+  });
+
+  it('换她出来 says it is under way while it waits for her to come out', async () => {
+    const state = held('GET', '/state', { character: 'si' });
+    bridge([state.route]);
+    const push = vi.fn();
+    const pending = createChatActions(deps({ push })).swap('si', '示例乙');
+    expect(push.mock.calls.map((c) => c[0])).toEqual(['正在换「示例乙」出场…']);
+    state.open();
+    await pending;
+    expect(push.mock.calls.map((c) => c[0])).toEqual(['正在换「示例乙」出场…', '已切换「示例乙」出场']);
+  });
+
+  it('重新检测 with chat on its own kernel names that kernel, not the ready main one', async () => {
+    const wire = { ...WIRE_RUNTIME, ready: true, routes: { ...WIRE_RUNTIME.routes, chat: { ...WIRE_RUNTIME.routes.chat, follows_main: false, ready: false } } };
+    const push = vi.fn();
+    await createChatActions(deps({ push, reload: { ...deps({}).reload, runtime: async () => ({ wire, info: fromRuntimePublic(wire) }) } })).recheck();
+    expect(push.mock.calls[0]![0]).toBe('重新检测：对话用的内核仍未就绪，请到 设置 › 内核 › 按用途分配内核 检查对话的内核');
   });
 });

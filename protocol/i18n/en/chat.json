@@ -15,7 +15,7 @@
     "add": "Import Operator"
   },
   "head": {
-    "meta": "{{name}} │ {{count}} lines"
+    "meta": "{{name}} │ Turns: {{count}}"
   },
   "readBanner": {
     "disconnected": "The background service isn’t running: chats and tasks show the last cached data",
@@ -100,8 +100,8 @@
     "titleField": "Topic name",
     "home": "Default",
     "homeNote": "Everything you say to the character on the desktop lands here",
-    "messages_one": "{{count}} message",
-    "messages_other": "{{count}} messages",
+    "messages_one": "{{count}} turn",
+    "messages_other": "{{count}} turns",
     "contactTitle": "{{name}}, {{messages}}",
     "unread_one": "{{count}} unread",
     "unread_other": "{{count}} unread",
@@ -231,10 +231,12 @@
     "deleteFailed": "Couldn’t delete",
     "deleted": "Deleted “{{title}}”",
     "swapFailed": "Couldn’t switch the Operator",
+    "swapping": "Bringing {{name}} out…",
     "swapped": "Switched to {{name}}",
     "activateFailed": "Couldn’t switch chats",
     "kernelReady": "The AI Engine is ready",
     "mainKernelNotReady": "Checked again: the main AI Engine still isn’t ready",
+    "chatKernelNotReady": "Checked again: the AI Engine set for chat still isn’t ready. Check it in Settings › AI Engine › AI Engine by Purpose",
     "kernelNotReady": "Checked again: the AI Engine still isn’t ready",
     "rejected": "Rejected v{{version}}",
     "copiedMessage": "Message copied",

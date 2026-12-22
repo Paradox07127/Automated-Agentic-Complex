@@ -5,7 +5,7 @@ import type { CharacterEntry } from '../../bridge/character';
 import { AgentdCallError, get, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { ROSTER_KEY, readRoster } from '../../data/roster';
-import { refreshRuntime } from '../../data/runtime';
+import { refreshRuntime, runtimeQuery, useRuntimePublic } from '../../data/runtime';
 import { TasksLoadError, type TasksBase } from '../../data/tasksBase';
 import { usePlugins } from '../../shell/plugins';
 import {
@@ -95,7 +95,9 @@ export function useTurns(id: string | null) {
     const messages: Message[] = turnsToMessages(turns);
     return { messages, turnIds: new Set(turns.flatMap((t) => (t.turn_id ? [t.turn_id] : []))) };
   }, [q.data]);
-  return { query: q, messages, turnIds };
+  // A query's own refetch reads even while disabled; with no topic there is nothing to read.
+  const refetch = () => void (id != null && q.refetch());
+  return { query: q, messages, turnIds, refetch };
 }
 
 export interface ChatTasks {
@@ -180,36 +182,37 @@ export interface ChatRuntime {
 /** Bounded backoff intervals for an unready runtime (stops after the final step until focus or manual recheck). */
 const UNREADY_BACKOFF_MS = [3000, 6000, 15_000, 30_000] as const;
 
-/** `GET /character/runtime`: whether the role can answer, and the kernel chain when it cannot. */
+const chatRuntime = (wire: WireRuntimePublic): ChatRuntime => ({ wire, info: fromRuntimePublic(wire) });
+
+/** `GET /character/runtime`, the shared entry agentd's runtime notices reread: whether the role can answer, and the kernel chain when it cannot. */
 export function useRuntime(loggedOutDemo: boolean, enabled: boolean) {
   const qc = useQueryClient();
-  const key = ['chat-runtime', loggedOutDemo];
+  const demo = loggedOutDemo ? 'logged-out' : null;
   const unreadyTries = useRef(0);
+  const counted = useRef(0);
+  useRuntimePublic({ demo, enabled });
   const query = useQuery({
-    queryKey: key,
-    queryFn: async (): Promise<ChatRuntime> => {
-      const wire = await get<WireRuntimePublic>(`/character/runtime${demoQuery(loggedOutDemo, '?demo=logged-out')}`);
-      const r = { wire, info: fromRuntimePublic(wire) };
-      unreadyTries.current = r.info.ready ? 0 : unreadyTries.current + 1;
-      return r;
-    },
+    ...runtimeQuery(demo),
+    select: chatRuntime,
     enabled,
     // An unready kernel is reread on focus or remount: the user may have logged in elsewhere.
-    staleTime: (q) => (q.state.data?.info.ready === false ? 0 : Number.POSITIVE_INFINITY),
+    staleTime: (q) => (q.state.data?.ready === false ? 0 : Number.POSITIVE_INFINITY),
     refetchInterval: (q) => {
-      if (document.hidden) return false;
-      if (q.state.data?.info.ready !== false) return false;
+      if (document.hidden || !q.state.data) return false;
+      // Each read counts once, whichever reader made it.
+      if (q.state.dataUpdatedAt !== counted.current) {
+        counted.current = q.state.dataUpdatedAt;
+        unreadyTries.current = q.state.data.ready ? 0 : unreadyTries.current + 1;
+      }
+      if (q.state.data.ready) return false;
       const idx = Math.max(0, unreadyTries.current - 1);
       return idx < UNREADY_BACKOFF_MS.length ? UNREADY_BACKOFF_MS[idx]! : false;
     },
   });
-  /** 重新检测: the rescanning read, kept in this page's entry too. */
+  /** 重新检测: the rescanning read, which replaces the shared entry. */
   const recheck = async (): Promise<ChatRuntime> => {
     unreadyTries.current = 0;
-    const wire = await refreshRuntime(qc, loggedOutDemo ? 'logged-out' : null);
-    const r = { wire, info: fromRuntimePublic(wire) };
-    qc.setQueryData(key, r);
-    return r;
+    return chatRuntime(await refreshRuntime(qc, demo));
   };
   return { query, recheck };
 }

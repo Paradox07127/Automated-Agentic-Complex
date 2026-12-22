@@ -105,7 +105,7 @@ export function ChatPage() {
   useEffect(() => getBridge().avatar.onState((s) => setSpeaking(s.speaking)), []);
 
   const reloadTurns = () => {
-    void turns.query.refetch();
+    turns.refetch();
     void traceRows.refetch();
     void convs.refetch();
   };
@@ -175,7 +175,7 @@ export function ChatPage() {
     settleReply: feed.settle,
     reload: {
       list: () => qc.invalidateQueries({ queryKey: ['chat-convs'] }),
-      turns: () => void turns.query.refetch(),
+      turns: () => turns.refetch(),
       tasks: () => refetchTasks(),
       present: () => void presentQ.refetch(),
       runtime: async (refresh?: boolean) => (refresh ? recheckRuntime() : (await runtime.refetch()).data),
@@ -187,7 +187,10 @@ export function ChatPage() {
   const manage = (c: Conversation) =>
     manageItems(c, topBusy, { restore: () => void actions.restore(c), pin: () => void actions.pin(c), archive: () => void actions.archive(c), rename: () => setRenaming(c.id), remove: () => setDeleting(c) });
 
+  // Topics and tabs the user opened: a tab menu's new topic is opened only while none came after it.
+  const moves = useRef(0);
   const pickChar = (id: string) => {
+    moves.current += 1;
     setPickedChar(id);
     setPicked(null);
     setAim(null);
@@ -199,9 +202,11 @@ export function ChatPage() {
   const tabMenuFor = (c: ChatCharacter) =>
     tabMenu(c, present, working, () => {
       pickChar(c.id);
-      void actions.newConversation(c.id);
+      const at = moves.current;
+      void actions.newConversation({ id: c.id, stays: () => moves.current === at });
     }, () => void ask(c, '').then((yes) => { if (yes) void actions.swap(c.id, c.name); }));
   const openTopic = useTopicOpen(topBusy, actions.activate, (c) => {
+    moves.current += 1;
     setPicked(c.id);
     setAim(null);
   });

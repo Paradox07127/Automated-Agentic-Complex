@@ -15,7 +15,7 @@
     "add": "オペレーターをインポート"
   },
   "head": {
-    "meta": "{{name}} │ {{count}} 件"
+    "meta": "{{name}} │ {{count}} ターン"
   },
   "readBanner": {
     "disconnected": "バックグラウンドサービスが停止しています：会話とタスクは前回読み込んだデータを表示しています",
@@ -97,7 +97,7 @@
     "titleField": "トピック名",
     "home": "デフォルト",
     "homeNote": "デスクトップでキャラクターに話したことはここに続きます",
-    "messages_other": "{{count}} 件のメッセージ",
+    "messages_other": "{{count}} ターン",
     "contactTitle": "{{name}}、{{messages}}",
     "unread_other": "未読 {{count}} 件",
     "busyNew": "オペレーターの実行中は、完了後に作成できます",
@@ -223,10 +223,12 @@
     "deleteFailed": "削除できませんでした",
     "deleted": "「{{title}}」を削除しました",
     "swapFailed": "オペレーターを切り替えられませんでした",
+    "swapping": "「{{name}}」を呼び出しています…",
     "swapped": "「{{name}}」に切り替えました",
     "activateFailed": "会話を切り替えられませんでした",
     "kernelReady": "AIエンジンの準備ができました",
     "mainKernelNotReady": "再チェック：メインのAIエンジンはまだ準備できていません",
+    "chatKernelNotReady": "再チェック：会話用のAIエンジンはまだ準備できていません。設定 › AIエンジン › 用途別のAIエンジン で確認してください",
     "kernelNotReady": "再チェック：AIエンジンはまだ準備できていません",
     "rejected": "v{{version}} を差し戻しました",
     "copiedMessage": "メッセージをコピーしました",
