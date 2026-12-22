@@ -38,7 +38,7 @@ class HistoryServerCase(test_server.FeedServerCase):
 
     def setUp(self):
         super().setUp()
-        self.data = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
+        self.data = tempfile.TemporaryDirectory()
         self.addCleanup(self.data.cleanup)
         self.db = Path(self.data.name) / "agentd.sqlite"
         self.server.history = History(self.store(), character_id=self.server.character)

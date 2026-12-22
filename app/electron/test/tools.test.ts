@@ -11,8 +11,7 @@ function withTemp(fn: (dir: string) => Promise<void>): Promise<void> {
   return fn(dir).finally(() => rmSync(dir, { recursive: true, force: true }));
 }
 
-test('stopTools escalates to SIGKILL when a tool ignores SIGTERM past timeoutMs',
-  { skip: process.platform === 'win32' ? 'Windows has no catchable SIGTERM' : false }, async () => {
+test('stopTools escalates to SIGKILL when a tool ignores SIGTERM past timeoutMs', async () => {
     await withTemp(async (dir) => {
       writeFileSync(join(dir, 'stubborn.mjs'), [
         'process.on("SIGTERM", () => {});',

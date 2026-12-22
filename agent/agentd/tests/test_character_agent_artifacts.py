@@ -4,6 +4,7 @@ from unittest import mock
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from support import link_dir
 from test_character_agent_workspace import WorkspaceCase
 
 
@@ -53,7 +54,7 @@ class ArtifactTests(WorkspaceCase):
         receipt = self.write()
         run_dir = Path(receipt['absolute_path']).parent
         outside = self.root / 'outside'; outside.mkdir()
-        (run_dir / 'redirect').symlink_to(outside)
+        link_dir(run_dir / 'redirect', outside)
         self.assertCode('path_not_allowed', lambda: self.write(path='redirect/escape.md'))
         self.assertFalse((outside / 'escape.md').exists())
         other = self.service.create_scope([str(self.inputs)], str(self.root / 'other-output'))['scope_id']

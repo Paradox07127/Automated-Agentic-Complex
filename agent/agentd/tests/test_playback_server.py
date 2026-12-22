@@ -11,7 +11,6 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 from support import deny_blacklist  # noqa: E402
 from personal.memory import Memory  # noqa: E402
-from infra.store import open_store  # noqa: E402
 from test_history_server import REPLY, HistoryServerCase, history_rows  # noqa: E402
 from test_server import KernelLines, Script, ScriptedMouth  # noqa: E402
 import test_speech  # noqa: E402
@@ -379,7 +378,7 @@ class CutLineFactTest(PlaybackCase):
 
     def setUp(self):
         super().setUp()
-        self.server.memory = Memory(open_store(self.db))
+        self.server.memory = Memory(self.store())
         self.server.mouth = ScriptedMouth(self.fake, memory=self.server.memory)
         self.fact_id = self.server.memory.add("我养了一只橘猫", "asserted_by_user")
 

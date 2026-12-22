@@ -599,7 +599,6 @@ class CloseTest(unittest.TestCase):
             time.sleep(0.02)
         self.assertEqual(alive, [])
 
-    @unittest.skipIf(sys.platform == "win32", "the test needs POSIX signals, pty or time.tzset")
     def test_children_that_ignore_sigterm_are_killed_within_one_shared_timeout(self):
         manager, pids = self.started("ignore_term", 2)
         start = time.monotonic()

@@ -169,7 +169,7 @@ def _keep_version(path, version, digest, beside=None):
         if _hash(data) != digest: raise WorkspaceError('artifact_changed')
         store = beside.parent / VERSIONS
         store.mkdir(mode=0o700, exist_ok=True)
-        if store.is_symlink(): raise WorkspaceError('path_not_allowed', 'The version store is a symlink')
+        if store.is_symlink() or store.is_junction(): raise WorkspaceError('path_not_allowed', 'The version store is a link')
         target, temp = store / f'{beside.name}.v{version}', store / ('.agentic-complex-' + secrets.token_hex(12))
         _create(temp, data)
         try:

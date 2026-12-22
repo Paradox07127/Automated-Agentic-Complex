@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.workspace import WorkspaceError, WorkspaceService
-from support import link_file
+from support import link_dir, link_file
 
 
 class WorkspaceCase(unittest.TestCase):
@@ -139,7 +139,7 @@ class WorkspaceTests(WorkspaceCase):
     def test_a_version_store_linked_outside_the_output_is_refused(self):
         first = self.write('first')
         outside = self.root / 'elsewhere'; outside.mkdir()
-        (Path(first['absolute_path']).parent / '.versions').symlink_to(outside, target_is_directory=True)
+        link_dir(Path(first['absolute_path']).parent / '.versions', outside)
         self.assertCode('path_not_allowed', lambda: self.write('second', expected_version=1))
         self.assertEqual(list(outside.iterdir()), [])
         self.assertEqual(Path(first['absolute_path']).read_text(encoding='utf-8'), 'first')

@@ -472,14 +472,14 @@ class ServerTest(unittest.TestCase):
         _, state = self.request("GET", "/state")
         self.assertNotEqual(state["sessions"][0]["state"], "awaiting_approval")
 
+    @unittest.skipIf(sys.platform == "win32", "Windows' select() limits how many sockets one call watches, not their numbers")
     def test_closed_hook_connection_abandons_card_past_fd_1024(self):
         # A long-running agentd can hold more than FD_SETSIZE (1024) descriptors; select() refuses those.
-        if sys.platform != "win32":  # a default macOS shell allows only 256
-            import resource
-            limit = resource.getrlimit(resource.RLIMIT_NOFILE)
-            if limit[0] < 1200:
-                resource.setrlimit(resource.RLIMIT_NOFILE, (min(1200, limit[1]), limit[1]))
-                self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, limit)
+        import resource
+        limit = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if limit[0] < 1200:  # a default macOS shell allows only 256
+            resource.setrlimit(resource.RLIMIT_NOFILE, (min(1200, limit[1]), limit[1]))
+            self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, limit)
         pad = [os.open(os.devnull, os.O_RDONLY) for _ in range(1100)]
         self.addCleanup(lambda: [os.close(fd) for fd in pad])
         self.test_closed_hook_connection_abandons_card()

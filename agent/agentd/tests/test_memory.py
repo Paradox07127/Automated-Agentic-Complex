@@ -213,7 +213,6 @@ class MemoryTest(unittest.TestCase):
         self.memory.delete(self.memory.add("I like Tea", "asserted_by_user"))
         self.assertTrue(self.memory._suppressed("i  like TEA"))
 
-    @unittest.skipIf(sys.platform == "win32", "the test uses a file name character Windows forbids")
     def test_clear_removes_usage_only_for_the_deleted_scope(self):
         fact=self.memory.add("普通事实","asserted_by_user")
         name=self.memory.add("小林","confirmed_by_user",kind="name")

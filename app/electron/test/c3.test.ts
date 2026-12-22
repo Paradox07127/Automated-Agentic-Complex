@@ -193,9 +193,10 @@ const RAW = [
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 const MUTANTS = 2;
-const NOT_PYTHON = process.platform === 'win32' ? 'the check is the same on both systems and this suite runs no Python on Windows' : false;
+// Windows has no python3; the gate gives the host's Python as AGENTD_PYTHON.
+const PYTHON = process.platform === 'win32' ? process.env.AGENTD_PYTHON! : 'python3';
 
-test(`the shell takes a renderer line exactly when its kinds, required keys, enum and const fit its definition, and takes every line validate.py takes, and validate.py refuses each NUL in a string with a byte limit: each a2c example and invalid example, ${SEEDS.length} seeds x ${MUTANTS} mutants and a NUL in each string of each example line`, { skip: NOT_PYTHON }, () => {
+test(`the shell takes a renderer line exactly when its kinds, required keys, enum and const fit its definition, and takes every line validate.py takes, and validate.py refuses each NUL in a string with a byte limit: each a2c example and invalid example, ${SEEDS.length} seeds x ${MUTANTS} mutants and a NUL in each string of each example line`, () => {
   const examples = files.filter((f) => f.startsWith('avatar-to-companion')).flatMap((file) =>
     readFileSync(join(EXAMPLES, file), 'utf8').split('\n').filter((l) => l !== '').map((line, n) => ({ label: `${file}:${n + 1}`, line })));
   const invalid = readdirSync(join(EXAMPLES, 'invalid')).filter((f) => f.startsWith('a2c-')).sort().flatMap((file) =>
@@ -249,7 +250,7 @@ test(`the shell takes a renderer line exactly when its kinds, required keys, enu
     writeFileSync(linesPath, cases.map((c) => `${c.line}\n`).join(''));
     const stdin = openSync(linesPath, 'r');
     try {
-      run = spawnSync('python3', ['-I', '-c', ORACLE, REPO], { stdio: [stdin, 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 26, timeout: 60_000 });
+      run = spawnSync(PYTHON, ['-I', '-c', ORACLE, REPO], { stdio: [stdin, 'pipe', 'pipe'], encoding: 'utf8', maxBuffer: 1 << 26, timeout: 60_000 });
     } finally {
       closeSync(stdin);
     }

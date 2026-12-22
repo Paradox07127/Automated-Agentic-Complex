@@ -11,7 +11,7 @@ const ROOT = resolve(import.meta.dirname, '..');
 const PATH_FILE = join(ROOT, 'node_modules/electron/path.txt');
 
 /** The test's skip reason, or false when it can open the panel. */
-export const NO_PANEL = process.platform === 'win32' ? 'opens an Electron window; the Windows host runs in session 0'
+export const NO_PANEL = process.platform === 'win32' ? "Electron's main process on Windows reads nothing from a stdin pipe, so the driver gets no command"
   : !existsSync(PATH_FILE) ? 'no Electron runtime; run node node_modules/electron/install.js' : false;
 
 export interface PanelDriver {

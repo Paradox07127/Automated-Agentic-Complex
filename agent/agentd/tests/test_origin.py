@@ -58,7 +58,7 @@ class TtyTest(unittest.TestCase):
                             "1" if keep_stderr else "0", str(out)], timeout=20, check=True)
             return json.loads(out.read_text(encoding="utf-8"))
 
-    @unittest.skipIf(sys.platform == "win32", "the test needs POSIX signals, pty or time.tzset")
+    @unittest.skipIf(sys.platform == "win32", "Windows has no pty or tty devices; origin reads no terminal device there")
     def test_hook_reports_the_real_terminal_device(self):
         for keep_stderr in (False, True):
             with self.subTest(keep_stderr=keep_stderr):
