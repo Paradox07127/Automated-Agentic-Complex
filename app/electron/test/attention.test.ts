@@ -111,6 +111,12 @@ test('blacklist: a rule list that is not a list of strings hides every window, a
   for (const field of ['bundle_ids', 'app_names', 'domains']) {
     assert.deepEqual(rules({ allow: { [field]: 'com.other' } }), EMPTY_BLACKLIST, `allow.${field}`);
   }
+  // An allow entry that is not an object cannot be read either, in deny mode too.
+  for (const allow of [null, [], 'x', 5, ['com.other']]) {
+    assert.deepEqual(rules({ allow }), EMPTY_BLACKLIST, `allow ${JSON.stringify(allow)}`);
+    assert.equal(hides(rules({ allow }), { ...w, bundleId: 'com.other', title: null }, OWN), true, `allow ${JSON.stringify(allow)}`);
+  }
+  assert.equal(hides(rules({ allow: {} }), { ...w, bundleId: 'com.other', title: null }, OWN), false);
 });
 
 // ---- Privacy: allow list
@@ -240,6 +246,28 @@ test('redactText: credentials, secret values, API keys and the key vectors of ag
   // Only `+` numbers and Chinese mobiles are phones; long digit runs, version numbers and failed checks stay.
   for (const kept of ['Meeting 10 20 30 40 50', 'token_count=5', 'secretary: Alice', '12345678901234567890', '991380013800099',
     '1.2.3', 'sk-short', '+1234567', '+1234567890123456', '@@ -1,2 +1,2 @@\n+13800138000']) assert.equal(redactText(kept), kept, kept);
+});
+
+test('redactText: credentials across lines, glued or after odd spaces, as test_egress.py masks them; the label forms left alone stay', () => {
+  const key = '[已遮蔽:密钥]';
+  for (const [given, sent] of [
+    // agentd reads a text opening with `{` as JSON; the shell finds the value on the line after its name.
+    ['{\n  "password":\n    "hunter22secret"\n}', `{\n  "password":\n    "${key}"\n}`],
+    ['x {\n  "password":\n    "hunter22secret"\n}', `x {\n  "password":\n    "${key}"\n}`],
+    ['password:\u00a0hunter22secret', `password:\u00a0${key}`],
+    ['Authorization: Bearer\n abcdef0123456789xyz', `Authorization: Bearer\n ${key}`],
+    ['Authorization: Token\n\tabc123secret', `Authorization: ${key}`],
+    ['DBPASSWORD=hunter22', `DBPASSWORD=${key}`], ['AWSSECRETACCESSKEY=1234', `AWSSECRETACCESSKEY=${key}`],
+    ['PASSWORD=<actual-secret', `PASSWORD=${key}`], ['password=abc；xyz', `password=${key}`],
+    ['+1 2025550.123', '[已遮蔽:电话]'], ['+44 12345678.901', '[已遮蔽:电话]'], ['+1 415 555 2671.5', '[已遮蔽:电话]'],
+  ]) {
+    assert.equal(redactText(given!), sent, given);
+    assert.equal(redactText(sent!), sent, `second pass: ${given}`);
+  }
+  for (const kept of ['Password:\n    Then click OK', 'DBPASSWORD: see the vault', 'resetpassword=true', 'PASSWORDLESS=1',
+    'password=<your password here>', 'api_key=<YOUR_API_KEY>', '+1.25 -0.5 3.75 4.0', 'class WithToken:\n    """The relay."""']) {
+    assert.equal(redactText(kept), kept, kept);
+  }
 });
 
 test('redactText: every shared case, named or generated around secrets of each kind, comes out as agentd\'s and stays on a second pass', () => {

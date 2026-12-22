@@ -32,7 +32,9 @@ PLAIN = ["12345678901234567890", "991380013800099", "1.2.3", "sk-short", "今天
          "the basic idea is arithmetic", "Meeting 10 20 30 40 50", "2026-11-20T10:00 report", "@MainActor", "C++17",
          "UTC+0800", "x86_64", "21808263-4061-4375-b1eb-fe27eea55af9", "192.168.1.20", "¥1,234,567.89",
          "the bearer bonds were sold", "Bearer tokens are sent in a header", "api_key=<YOUR_API_KEY>", "sk-folding-cube",
-         "commit 9f3040970d8b64c9fc83c073fab7eee7909bbe62", "Enter your password:\nThen click OK"] + [
+         "commit 9f3040970d8b64c9fc83c073fab7eee7909bbe62", "Enter your password:\nThen click OK",
+         "Password:\n    Then click OK", "DBPASSWORD: see the vault", "resetpassword=true", "the TOPSECRET stamp",
+         "PASSWORDLESS=1", "password=<your password here>", 'class WithToken:\n    """The relay."""'] + [
             f"-----BEGIN {label}-----{nl}mQENBGfakeArmorBody{nl}-----END {label}-----"
             for label in ("PUBLIC KEY", "PGP PUBLIC KEY BLOCK", "CERTIFICATE", "PGP MESSAGE", "PGP SIGNATURE")
             for nl in ("\n", "\r\n")]
@@ -400,6 +402,40 @@ print('complete long body and email redaction verified')
                 self.assertEqual(counts, {"key": 1, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
                 self.assertEqual(redact(masked), (masked, dict.fromkeys(counts, 0)))
 
+    def test_credentials_written_across_lines_glued_or_after_odd_spaces_are_masked(self):
+        # The shell's attention.test.ts runs these through redactText too, and the shared cases hold more of each.
+        from brain.egress import redact
+        cases = {
+            'x {\n  "password":\n    "hunter22secret"\n}': 'x {\n  "password":\n    "[已遮蔽:密钥]"\n}',
+            "password:\u00a0hunter22secret": "password:\u00a0[已遮蔽:密钥]",
+            "Authorization: Bearer\n abcdef0123456789xyz": "Authorization: Bearer\n [已遮蔽:密钥]",
+            "Authorization: Token\n\tabc123secret": "Authorization: [已遮蔽:密钥]",
+            "DBPASSWORD=hunter22": "DBPASSWORD=[已遮蔽:密钥]",
+            "AWSSECRETACCESSKEY=1234": "AWSSECRETACCESSKEY=[已遮蔽:密钥]",
+            "PASSWORD=<actual-secret": "PASSWORD=[已遮蔽:密钥]",
+            "password=abc；xyz": "password=[已遮蔽:密钥]",
+        }
+        for value, expected in cases.items():
+            with self.subTest(value=value):
+                masked, counts = redact(value)
+                self.assertEqual(masked, expected)
+                self.assertEqual(counts, {"key": 1, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
+                self.assertEqual(redact(masked), (masked, dict.fromkeys(counts, 0)))
+        for value in ("Password:\n    Then click OK", "DBPASSWORD: see the vault", "resetpassword=true", "PASSWORDLESS=1",
+                      "password=<your password here>", "api_key=<YOUR_API_KEY>"):
+            with self.subTest(value=value):
+                self.assertEqual(redact(value)[0], value)
+
+    def test_an_international_number_with_a_dot_in_its_last_group_is_masked_whole(self):
+        from brain.egress import redact
+        for value in ("+1 2025550.123", "+44 12345678.901", "+1 415 555 2671.5", "+44 20 7946 0958.25"):
+            with self.subTest(value=value):
+                self.assertEqual(redact(value), ("[已遮蔽:电话]", {"key": 0, "email": 0, "phone": 1, "private_key": 0,
+                                                                  "card": 0, "id_card": 0, "ssn": 0}))
+        for value in ("+1.25 -0.5 3.75 4.0", "+1.2.3.4.5.6.7.8.9.0.1.2.3.4.5.6"):
+            with self.subTest(value=value):
+                self.assertEqual(redact(value)[0], value)
+
     def test_every_rule_stays_linear_on_a_long_line(self):
         code = """import time
 from brain.egress import redact
@@ -412,7 +448,10 @@ for body in ('aB' * (n // 2), 'secret_' + 'aB' * (n // 2), 'Authorization: Token
              '+1 415 555 2671' * (n // 15), 'a@example.com.' * (n // 14),
              'Bearer ' + 'a' * n, 'Bearer a.' * (n // 9), 'Basic ' + 'A' * n, 'token: Bearer ' * (n // 14),
              'Authorization: Token a="' * (n // 24), 'Authorization: Token ' + ' a="b"' * (n // 6),
-             'Authorization: Token x ' + "'" + 'a\\\\n' * (n // 4), 'password=' + 'a<' * (n // 2), 'ghu_' * (n // 4)):
+             'Authorization: Token x ' + "'" + 'a\\\\n' * (n // 4), 'password=' + 'a<' * (n // 2), 'ghu_' * (n // 4),
+             'DB' * (n // 2) + '=', 'DBPASSWORD' * (n // 10), 'Authorization: ' + 'a' * n, 'Authorization: ' + 'a\\n ' * (n // 3),
+             'password=' + 'a；' * (n // 2), 'password=<' + 'a' * n, '"password":' + '\\n' * n, '+1 2' + '.2' * (n // 2),
+             '+12345678' + '.2' * (n // 2) + 'a'):
     start = time.monotonic()
     redact(body)
     assert time.monotonic() - start < 1, body[:30]

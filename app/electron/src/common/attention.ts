@@ -155,7 +155,9 @@ const record = (v: unknown): Record<string, unknown> =>
 export function parseBlacklist(json: unknown): BlacklistRules {
   const o = record(json), allow = record(o.allow);
   const mode = o.mode === 'deny' ? 'deny' : 'allow';
-  // A rule list that is not a list of strings hides every window, as blacklist.py's unreadable file does.
+  // A rule list that is not a list of strings, or an allow entry that is not an object, hides every window, as
+  // blacklist.py's unreadable file does.
+  if (o.allow !== undefined && asObject(o.allow) === null) return EMPTY_BLACKLIST;
   const lists = [o.bundle_ids, o.app_names, o.domains, o.title_patterns, allow.bundle_ids, allow.app_names, allow.domains];
   if (lists.some((v) => v !== undefined && !(Array.isArray(v) && v.every((s) => typeof s === 'string')))) return EMPTY_BLACKLIST;
   return {
@@ -208,22 +210,31 @@ const NAME_PART = String.raw`(?:(?:[_-]|(?-i:(?<=[a-z0-9])(?=[A-Z])))(?!(?:${SEC
 const SECRET_NAME = String.raw`(?i:(?:${SECRET_WORD})(?=(?<parts>${NAME_PART}*))\k<parts>|access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)`;
 // A name starts at a word boundary or at a camel-case hump, as in agentd: `authToken`, `appSecret`, not `mytoken`.
 const NAMED = String.raw`(?:(?<![A-Za-z0-9])["']?|(?<=[a-z0-9])(?=[A-Z]))`;
-const SEP = String.raw`["']?[ \t]*[:=][ \t]*`;
+// A no-break, thin or ideographic space counts as a space around the colon. After a quoted name a quoted value may stand
+// on the next line, as formatted JSON puts it; after a bare one that is code, `class Token:` and its docstring.
+const SPACE = String.raw`[ \t\u00a0\u2000-\u200a\u202f\u3000]`;
+const SEP = String.raw`(?:["']${SPACE}*:${SPACE}*\r?\n${SPACE}*(?=["'])|["']?${SPACE}*[:=]${SPACE}*)`;
+// Upper-case words written together name a secret only when assigned: `DBPASSWORD=…`, `AWSSECRETACCESSKEY=…`.
+const GLUED = String.raw`(?<![A-Za-z0-9_])[A-Z0-9_]+(?:PASSWORD|PASSWD|SECRET|TOKEN|ACCESSKEY|APIKEY|PRIVATEKEY)["']?${SPACE}*=${SPACE}*`;
 // A quote cut before its close, or in its final escape, runs to the end of the text.
 const QUOTED = String.raw`"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?$)`;
-// A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it; it may
-// hold `<` and `>`, but one opening with `<` is a placeholder.
-const VALUE = String.raw`[^\s,;，；。、"'<>}][^\s,;，；。、"'}]*`;
-const NO_SCHEME = String.raw`(?!(?i:bearer|basic)[ \t]+[^\s,;"'<>])(?!\[已遮蔽:密钥\])`;
+// A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it; a
+// full-width semicolon before ASCII that starts no new field is part of it. It may hold `<` and `>`, but one opening
+// with a `<…>` closed on its line is a placeholder.
+const VALUE = String.raw`(?:[^\s,;，；。、"'<>}]|<(?![^<>\r\n]*>))(?:[^\s,;，；。、"'}]|；(?![A-Za-z0-9_-]+[:=])(?=[\x21-\x7e])(?![,;"'}]))*`;
+// A scheme word's credential may stand on the next line, indented as a folded header line is.
+const GAP = String.raw`(?:[ \t]+|[ \t]*\r?\n[ \t]+)`;
+const NO_SCHEME = String.raw`(?!(?i:bearer|basic)${GAP}[^\s,;"'<>])(?!\[已遮蔽:密钥\])`;
 const KEY = new RegExp(
   // Any Authorization scheme but Bearer and Basic (`Token`, `Digest`, `Negotiate`) is masked with its credential to the
-  // end of the line; a quote opened there at a word's start or after `=` or `:` is taken to its close, on a later line too.
-  String.raw`(?<authz>${NAMED}(?i:authorization)${SEP})${NO_SCHEME}${VALUE}`
+  // end of the line, a credential folded onto the next line too; a quote opened there at a word's start or after `=` or
+  // `:` is taken to its close, on a later line too.
+  String.raw`(?<authz>${NAMED}(?i:authorization)${SEP})${NO_SCHEME}(?:[A-Za-z]+[ \t]*\r?\n[ \t]+)?${VALUE}`
   + String.raw`(?:[ \t]+(?:${QUOTED}|[^ \t\r\n"'])(?:(?<=[=:])(?:${QUOTED})|[^ \t\r\n])*)*[ \t]*|`
   // A named value: `password=…`, `api_key: …`, `"token": "…"`; after a scheme word only the credential is masked.
-  + String.raw`(?<named>${NAMED}${SECRET_NAME}${SEP})`
+  + String.raw`(?<named>${NAMED}${SECRET_NAME}${SEP}|${GLUED})`
   + String.raw`(?:(?<quote>["'])(?<quoted>(?:\\[\s\S]|(?!\k<quote>)[^\\])*)(?:(?<close>\k<quote>)|\\?$)|`
-  + String.raw`(?<scheme>(?i:bearer|basic)[ \t]+)(?<credential>[^\s,;"'<>]+)|${NO_SCHEME}${VALUE})|`
+  + String.raw`(?<scheme>(?i:bearer|basic)${GAP})(?<credential>[^\s,;"'<>]+)|${NO_SCHEME}${VALUE})|`
   // Elsewhere a scheme word counts only before a credential-shaped value, so prose keeps it.
   // The credential is a whole word; a closing bracket or text in another script may follow it, and a full stop or a
   // hyphen, which base64 does not hold, a Basic one.
@@ -334,10 +345,10 @@ function cardSpans(text: string, phones: Uint8Array): [number, number][] {
 
 // International and Chinese mobile numbers are found apart, so neither takes the first digits of the other. A digit
 // may come right before `+`: it ends the number before, as when two phones are written together. Dots count only after
-// the country code and area group and with no space after them, so `+1.25 -0.5` stays. Possessive runs of agentd's
-// pattern are written as a lookahead and its backreference.
+// the country code and area group and with no space after them, so `+1.25 -0.5` stays; digits after a dot that follows
+// a number are taken with it. Possessive runs of agentd's pattern are written as a lookahead and its backreference.
 const PHONES = [
-  String.raw`(?<![A-Za-z_+])(?:\+[0-9](?:(?:(?=(?<s1>[ -]*))\k<s1>\(?|\)(?=(?<s2>[ -]*))\k<s2>)[0-9]){7,14}|`
+  String.raw`(?<![A-Za-z_+])(?:\+[0-9](?:(?:(?=(?<s1>[ -]*))\k<s1>\(?|\)(?=(?<s2>[ -]*))\k<s2>)[0-9]){7,14}(?:\.[0-9]+)*|`
     + String.raw`(?<dotted>\+[0-9]{1,3}(?:(?=(?<s3>[ -]*))\k<s3>\((?=(?<d1>[0-9]+))\k<d1>\)(?=(?<s4>[ -]*))\k<s4>|(?=(?<s5>[ -]+))\k<s5>|\.)`
     + String.raw`(?=(?<d2>[0-9]+))\k<d2>(?=(?<d3>(?:\.[0-9]+)+))\k<d3>))`,
   String.raw`(?<![0-9A-Za-z_+])(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9}`,

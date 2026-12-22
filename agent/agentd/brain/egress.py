@@ -19,22 +19,33 @@ _SECRET_NAME = (rf"(?i:(?:{_SECRET_WORD})"
 _NAME_START = r"(?:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z]))"
 # The shell's attention.ts redactText runs the same pattern, written without conditionals or possessive runs.
 _NAMED = r"(?:(?<![A-Za-z0-9])[\"']?|(?<=[a-z0-9])(?=[A-Z]))"
-_SEP = r"[\"']?[ \t]*[:=][ \t]*"
+# A no-break, thin or ideographic space counts as a space around the colon. After a quoted name a quoted value may stand
+# on the next line, as formatted JSON puts it; after a bare one that is code, `class Token:` and its docstring.
+_SPACE = r"[ \t\u00a0\u2000-\u200a\u202f\u3000]"
+_SEP = rf"(?:[\"']{_SPACE}*:{_SPACE}*\r?\n{_SPACE}*(?=[\"'])|[\"']?{_SPACE}*[:=]{_SPACE}*)"
+# Upper-case words written together name a secret only when assigned: `DBPASSWORD=…`, `AWSSECRETACCESSKEY=…`.
+_GLUED = (r"(?<![A-Za-z0-9_])[A-Z0-9_]+(?:PASSWORD|PASSWD|SECRET|TOKEN|ACCESSKEY|APIKEY|PRIVATEKEY)"
+          rf"[\"']?{_SPACE}*={_SPACE}*")
 # A quote cut before its close, or in its final escape, runs to the end of the text.
 _QUOTED = r"\"(?:\\[\s\S]|[^\"\\])*(?:\"|\\?\Z)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?\Z)"
-# A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it; it may
-# hold `<` and `>`, but one opening with `<` is a placeholder.
-_VALUE = r"[^\s,;，；。、\"'<>}][^\s,;，；。、\"'}]*"
-_NO_SCHEME = r"(?!(?i:bearer|basic)[ \t]+[^\s,;\"'<>])(?!\[已遮蔽:密钥\])"
+# A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it; a
+# full-width semicolon before ASCII that starts no new field is part of it. It may hold `<` and `>`, but one opening
+# with a `<…>` closed on its line is a placeholder.
+_VALUE = (r"(?:[^\s,;，；。、\"'<>}]|<(?![^<>\r\n]*>))"
+          r"(?:[^\s,;，；。、\"'}]|；(?![A-Za-z0-9_-]+[:=])(?=[\x21-\x7e])(?![,;\"'}]))*")
+# A scheme word's credential may stand on the next line, indented as a folded header line is.
+_GAP = r"(?:[ \t]+|[ \t]*\r?\n[ \t]+)"
+_NO_SCHEME = rf"(?!(?i:bearer|basic){_GAP}[^\s,;\"'<>])(?!\[已遮蔽:密钥\])"
 _KEY = re.compile(
     # Any Authorization scheme but Bearer and Basic (`Token`, `Digest`, `Negotiate`) is masked with its credential to the
-    # end of the line; a quote opened there at a word's start or after `=` or `:` is taken to its close, on a later line too.
-    rf"(?P<authz>{_NAMED}(?i:authorization){_SEP}){_NO_SCHEME}{_VALUE}"
+    # end of the line, a credential folded onto the next line too; a quote opened there at a word's start or after `=` or
+    # `:` is taken to its close, on a later line too.
+    rf"(?P<authz>{_NAMED}(?i:authorization){_SEP}){_NO_SCHEME}(?:[A-Za-z]+[ \t]*\r?\n[ \t]+)?{_VALUE}"
     rf"(?:[ \t]+(?:{_QUOTED}|[^ \t\r\n\"'])(?:(?<=[=:])(?:{_QUOTED})|[^ \t\r\n])*)*[ \t]*|"
     # A named value: `password=…`, `api_key: …`, `"token": "…"`; after a scheme word only the credential is masked.
-    rf"(?P<named>{_NAMED}{_SECRET_NAME}{_SEP})"
+    rf"(?P<named>{_NAMED}{_SECRET_NAME}{_SEP}|{_GLUED})"
     r"(?:(?P<quote>[\"'])(?P<quoted>(?:\\[\s\S]|(?!(?P=quote))[^\\])*)(?:(?P<close>(?P=quote))|\\?\Z)|"
-    rf"(?P<scheme>(?i:bearer|basic)[ \t]+)(?P<credential>[^\s,;\"'<>]+)|{_NO_SCHEME}{_VALUE})|"
+    rf"(?P<scheme>(?i:bearer|basic){_GAP})(?P<credential>[^\s,;\"'<>]+)|{_NO_SCHEME}{_VALUE})|"
     # Elsewhere a scheme word counts only before a credential-shaped value, so prose keeps it.
     # The credential is a whole word; a closing bracket or text in another script may follow it, and a full stop or a
     # hyphen, which base64 does not hold, a Basic one.
@@ -58,7 +69,8 @@ _PHONES = tuple(re.compile(
     rf"(?:{number})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])"
 ) for number in (
     # A digit may come right before `+`: it ends the number before, as when two phones are written together.
-    r"(?<![A-Za-z_+])(?:\+[0-9](?:(?:[ -]*+\(?|\)[ -]*+)[0-9]){7,14}|"
+    # Digits after a dot that follows the number are taken with it, so none of it stays.
+    r"(?<![A-Za-z_+])(?:\+[0-9](?:(?:[ -]*+\(?|\)[ -]*+)[0-9]){7,14}(?:\.[0-9]+)*|"
     # Dots count only after the country code and area group and with no space after them, so `+1.25 -0.5` stays.
     r"(?P<dotted>\+[0-9]{1,3}(?:[ -]*+\([0-9]++\)[ -]*+|[ -]++|\.)[0-9]++(?:\.[0-9]++)++))",
     r"(?<![0-9A-Za-z_+])(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9}"))
