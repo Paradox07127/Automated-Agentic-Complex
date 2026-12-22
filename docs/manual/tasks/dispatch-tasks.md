@@ -61,7 +61,7 @@ related: computer-use, coding-sessions, other-kernels, drop-file, usage-cap
 | [定时](app:tasks/sched) | 「她建议」「已启用」「已暂停」的定时任务 |
 | [历史记录](app:tasks/done) | 按天排的旧任务，可以按标题或结果搜索 |
 
-页签上有黄色标记，说明有事等你。点一条任务，右边写着做到第几步、结果和交付的文件。打开了「智能体会话」时，Claude Code 和 Codex 的会话也列在这里。
+页签上有黄色标记，说明有事等你。点一条任务，右边写着做到第几步、结果和交付的文件。你自己在终端里开的 Claude Code 和 Codex 会话不列在这里，见[智能体会话](../sense/coding-sessions.md)。
 
 ![任务页：左边是「等你处理」和「她在做」，右边是选中任务的步骤、要你回答的问题和交付的文件](../../images/tasks-running.webp)
 

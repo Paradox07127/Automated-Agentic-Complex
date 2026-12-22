@@ -85,6 +85,7 @@
 - [电脑操作](tasks/computer-use.md)
 - [外部智能体接入](tasks/external-agents.md)
 - [外部内核接入](tasks/other-kernels.md)
+- [自定义插件](tasks/plugins.md)
 
 ## 画面与行为
 

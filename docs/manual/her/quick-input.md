@@ -22,7 +22,7 @@ related: drop-file, touch, screen-reading, voice
 | 换行 | Shift+回车 |
 | 关掉，写了一半的字还在 | Esc |
 | 转到对话页 | ⌘J（Windows 是 Ctrl+J） |
-| 用自己导入的插件动作 | 输入 `/` |
+| 用自己导入的[插件](../tasks/plugins.md)动作 | 输入 `/` |
 
 右边还有两个图标：点麦克风开始说话，再点一次发送；「附上当前窗口」把你正在看的窗口一起带给她，要先打开[屏幕识读](app:features/plugins.screen_reading)。窗口不能读时，这句话不会发出，输入框下面会写明原因。
 
