@@ -167,6 +167,8 @@ export const PLUGINS = [
     ],
     "cost": "model_high",
     "outbound": [
+      "kernel",
+      "wintext",
       "shot"
     ],
     "agentd": {

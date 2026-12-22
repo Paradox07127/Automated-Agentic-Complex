@@ -111,6 +111,19 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertFalse(any(args.get("include_image") for _, args, _ in self.bridge.calls))
         self.assertEqual(self.bridge.calls[-1][1], {"action": "press", "element_id": "e0", "snapshot_id": "s2"})
 
+    def test_the_computer_use_plug_in_declares_all_a_task_sends_the_model(self):
+        from infra.plugins_generated import PLUGINS
+        class Window(Bridge):
+            def window(self, **fields):
+                return super().window(**{'selected_text': 'Quarterly report', **fields})
+        self.run_task(('screenshot', {}), ('done', {'result': 'Seen.'}), bridge=Window())
+        sent = json.dumps([self.session.prompt, self.session.results], ensure_ascii=False)
+        kinds = {kind for kind, seen in (('kernel', 'Open the tab' in self.session.prompt),
+                                         ('wintext', 'Quarterly report' in sent),
+                                         ('shot', self.bridge.image in sent)) if seen}
+        self.assertEqual(kinds, {'kernel', 'wintext', 'shot'})
+        self.assertLessEqual(kinds, set(next(p['outbound'] for p in PLUGINS if p['id'] == 'computer_use')))
+
     def test_sub_run_screenshots_clicks_and_returns_done(self):
         result = self.run_task(('screenshot', {}), ('click', {'x': 400, 'y': 150}), ('screenshot', {}),
                                ('done', {'result': 'The tab is open.'}))

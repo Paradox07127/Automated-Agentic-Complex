@@ -658,6 +658,47 @@ class RuntimeTests(unittest.TestCase):
                 self.assertFalse(reply.result['ok'])
                 self.assertNotEqual(self.tasks.get(reply.task_id)['state'], 'succeeded')
 
+    def test_the_last_screen_check_decides_an_act_the_helper_sent_without_seeing_its_change(self):
+        confirmed, mismatch = {'effect': 'confirmed'}, {'effect': 'unverifiable'}
+        for run, checks, state in (('confirmed', [confirmed], 'succeeded'),
+                                   ('then-mismatch', [confirmed, mismatch], 'failed'),
+                                   ('mismatch-then-confirmed', [mismatch, confirmed], 'succeeded'),
+                                   ('never-confirmed', [mismatch], 'failed'),
+                                   ('unchecked', [], 'failed')):
+            with self.subTest(run=run):
+                self.runtime.invalidate('test_case')
+                self.desktop({'desktop_act': [{'effect': 'unverifiable'}], 'desktop_verify': list(checks)})
+                def script(session, prompt, options, count=len(checks)):
+                    yield from session.use(options, 'desktop_act', {'snapshot_id': 's', 'action': 'type', 'element_id': 'e', 'text': 'hi'})
+                    for _ in range(count):
+                        yield from session.use(options, 'desktop_verify', {'snapshot_id': 's2', 'element_id': 'e', 'expected_value': 'hi'})
+                    yield {'type': 'result', 'success': True, 'final_text': 'Typed.'}
+                self.script = script
+                reply = self.run_agent(run, scope_id=None)
+                self.assertIsNone(reply.error)
+                self.assertEqual(self.tasks.get(reply.task_id)['state'], state)
+                self.assertEqual(reply.result['ok'], state == 'succeeded')
+                # The check settles the task, never the act's own receipt: a resume still may not replay it.
+                self.assertEqual([e['state'] for e in self.runtime.tools.ledger.effects(run)], ['unknown'])
+
+    def test_directive_lines_stay_out_of_the_answer_its_history_and_speech(self):
+        from character_agent.presentation import StreamedReply
+        final = 'Saved it.\n::browser-complete{title="Q3"}\nUse `std::vector`.\n::before{content:""}'
+        def script(session, prompt, options):
+            for part in ('Saved it.\n', '::browser-', 'complete{title="Q3"}\n', 'Use `std::vector`.\n::before{content:""}'):
+                yield {'type': 'text_delta', 'item_id': 'i1', 'kind': 'assistant_text', 'phase': 'final', 'status': 'delta', 'text': part}
+            yield {'type': 'result', 'success': True, 'final_text': final, 'text': final}
+        self.script = script
+        mouth = SimpleNamespace(history=[], max_turns=2)
+        streamed = StreamedReply(mouth); streamed.history_lock = threading.Lock()
+        cancel = threading.Event(); cancel.answer = streamed
+        reply = self.run_agent(scope_id=None, cancelled=cancel)
+        streamed.prepared(PreparedReply(mouth, reply.text, 'test'))
+        spoken = ''.join(streamed.stream('Question', ''))
+        clean = 'Saved it.\nUse `std::vector`.\n::before{content:""}'
+        self.assertEqual((reply.text, spoken, mouth.history[-1][1]['content']), (clean, clean, clean))
+        self.assertNotIn('browser-complete', json.dumps(self.events))
+
     def test_required_outputs_are_checked_even_without_any_tool_call(self):
         reply = self.run_agent(expected_outputs=self.expected())
         self.assertIsNone(reply.error)

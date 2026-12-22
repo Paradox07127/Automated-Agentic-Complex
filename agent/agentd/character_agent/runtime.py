@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 import json
 import logging
 from pathlib import Path
+import re
 import threading
 import time
 import uuid
@@ -105,6 +106,50 @@ def _unsent(context, sent, last):
             continue
         out.append(line)
     return UNCHANGED_LEFT_OUT + "\n" + "\n".join(out) if skipped else context
+
+
+# A Codex app directive line, e.g. ::browser-complete{title=…} or ::git-commit{cwd="…"}: no surface here consumes it.
+DIRECTIVE = re.compile(r"::[a-z][a-z0-9]*(?:-[a-z0-9]+)*\{(?:[A-Za-z_][\w-]*=[^\n]*)?\}[ \t]*\r?")
+DIRECTIVE_START = re.compile(r":{1,2}|::[a-z][a-z0-9-]*(?:\{[^\n]*)?")  # a line start that may still become one
+
+
+class _Directives:
+    """One text's directive lines dropped as it streams, outside code fences; a line that may become one waits for its end."""
+    def __init__(self):
+        self.held, self.start, self.fenced = "", True, False
+
+    def feed(self, text, end=False):
+        out, text, self.held = [], self.held + text, ""
+        for line in text.splitlines(keepends=True):
+            whole = line.endswith("\n")
+            if self.start and not self.fenced and (whole or end) and DIRECTIVE.fullmatch(line.rstrip("\n")):
+                continue
+            if self.start and not self.fenced and not whole and not end and DIRECTIVE_START.fullmatch(line):
+                self.held = line
+                break
+            if self.start and line.lstrip(" ").startswith("```"):
+                self.fenced = not self.fenced
+            out.append(line)
+            self.start = whole
+        return "".join(out)
+
+
+def _without_directives(events):
+    """The kernel's events with directive lines out of each item's text deltas and the final text."""
+    open_items = {}
+    for event in events:
+        key = event.get("item_id")
+        if event.get("type") == "text_delta":
+            event = {**event, "text": open_items.setdefault(key, _Directives()).feed(event.get("text") or "")}
+        elif key in open_items and event.get("status") == "completed" or event.get("type") == "result":
+            for item in [key] if event.get("type") != "result" else list(open_items):
+                rest = open_items.pop(item).feed("", end=True)
+                if rest:
+                    yield {"type": "text_delta", "item_id": item, "status": "delta", "text": rest}
+            if event.get("type") == "result":
+                event = {**event, **{k: _Directives().feed(event[k], end=True) for k in ("text", "final_text")
+                                     if isinstance(event.get(k), str)}}
+        yield event
 
 
 def _turn_prompt(text, before_input, context, directives=""):
@@ -675,8 +720,8 @@ class PersonalAgentRuntime:
                 memory_session.assembled(prompt=prompt, system_prompt=system_prompt, history=replayed, tools=definitions,
                                          continuation=resume_options)
             requested_at = time.monotonic()
-            events = self._session.stream(prompt, system_prompt=system_prompt, history=replayed, cancelled=lambda: not current(),
-                                          run_id=run_id, tool_handler=call, **resume_options)
+            events = _without_directives(self._session.stream(prompt, system_prompt=system_prompt, history=replayed,
+                                         cancelled=lambda: not current(), run_id=run_id, tool_handler=call, **resume_options))
             knowledge.record_prompt_uses(run_id)
             own_tools, native_open = {d['name'] for d in definitions}, set()
             for event in events:
@@ -817,7 +862,10 @@ class PersonalAgentRuntime:
                 if effects:
                     has_act = any(e['tool'] == 'desktop_act' for e in effects)
                     has_mcp = any(e['tool'].startswith('mcp_') for e in effects)
-                    effects_ok = (not has_act or native_verified) and all(e['state'] == 'committed' for e in effects)
+                    # An act sent but unseen by the helper (unverifiable) counts when the last check after the last action confirmed it.
+                    effects_ok = (not has_act or native_verified) and all(
+                        e['state'] == 'committed' or native_verified and e['tool'] == 'desktop_act'
+                        and (e['receipt'] or {}).get('effect') == 'unverifiable' for e in effects)
                     check = {"name": "external_operation_returned" if has_mcp else "native_effect_confirmed", "ok": effects_ok}
                     checked = native_verified and not has_mcp
                     # Files and effects are checked apart; the task passes only when both do.
