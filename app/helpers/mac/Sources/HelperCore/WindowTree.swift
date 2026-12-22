@@ -420,9 +420,11 @@ enum WindowTree {
         return .success(answer(walked, window: "\(pid):\(CFHash(window))", previous: params["previous"] as? String))
     }
 
-    /// `answer` of a walk: secure also when a subtree was left out after an AX error that may have hidden a password control.
+    /// `answer` of a walk: secure and truncated also when a subtree was left out after an AX error that may have hidden a
+    /// password control.
     static func answer(_ walked: Control.Walked, window: String, previous: String?) -> [String: Any] {
-        answer(lines: walked.tree.lines, truncated: truncated(walked.tree, skipped: walked.skipped), secure: walked.secure || walked.uncertain,
+        answer(lines: walked.tree.lines, truncated: truncated(walked.tree, skipped: walked.skipped || walked.uncertain),
+               secure: walked.secure || walked.uncertain,
                window: window, previous: previous)
     }
 
@@ -470,10 +472,35 @@ enum WindowTree {
         }
     }
 
-    /// Nil for a hidden or role-less element. A secure one's value is never read.
+    /// Nil for a hidden or role-less element. A secure one's value is never read, nor one's whose roles and names do not
+    /// rule that out.
     static func node(_ element: AXUIElement, _ reader: AXReader, values: TreeValues) -> (node: TreeNode, children: [AXUIElement])? {
-        let v = reader.attributes(element, attributes)
-        guard (v[4] as? Bool) != true, let role = v[0] as? String else { return nil }
+        checked(element, reader, values: values).got
+    }
+
+    /// `node` with whether an AX error hit the read of its roles and names (`failed`) or of its items (`lost`).
+    static func checked(_ element: AXUIElement, _ reader: AXReader, values: TreeValues)
+        -> (got: (node: TreeNode, children: [AXUIElement])?, failed: Bool, lost: Bool) {
+        node(read: { names in
+            let failures = reader.failures
+            return (reader.attributes(element, names), reader.failures > failures)
+        }, values: values, value: { reader.value(element, $0) }, ranged: { reader.parameterized(element, $0, $1) })
+    }
+
+    /// `node` over `read`, a batched read of attributes and whether an item of it failed, and `value` and `ranged`, the
+    /// element's reads of an attribute and a parameterized one.
+    static func node(read: ([String]) -> (values: [CFTypeRef?], failed: Bool), values: TreeValues, value: (String) -> CFTypeRef?,
+                     ranged: (String, CFTypeRef) -> CFTypeRef?) -> (got: (node: TreeNode, children: [AXUIElement])?, failed: Bool, lost: Bool) {
+        var (v, failed) = read(attributes)
+        var lost = false
+        if failed {
+            // Only an error in the roles and names may hide a password control, and only one in the items what is under it.
+            let names = read(Array(attributes[0..<4])), items = read(Array(attributes[8..<12]))
+            v.replaceSubrange(0..<4, with: names.values)
+            v.replaceSubrange(8..<12, with: items.values)
+            (failed, lost) = (names.failed, items.failed)
+        }
+        guard (v[4] as? Bool) != true, let role = v[0] as? String else { return (nil, failed, lost) }
         var node = TreeNode(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
                             selected: (v[5] as? Bool) == true, disabled: (v[6] as? Bool) == false, expanded: v[7] as? Bool,
                             frame: AXReader.rect(v[12], v[13]))
@@ -482,10 +509,10 @@ enum WindowTree {
         if let visible, let head = visible.first {
             node.shown = range(first: all.firstIndex { CFEqual($0, head) }, shown: visible.count, total: all.count)
         }
-        if valueRoles.contains(role), !node.secure {
-            (node.value, node.partial) = value(role: role, values: values, read: { reader.value(element, $0) },
-                                               ranged: { reader.parameterized(element, $0, $1) })
+        if valueRoles.contains(role), !node.secure,
+           Control.vouched(role: role, subrole: node.subrole, title: node.title, description: node.description, failed: failed) {
+            (node.value, node.partial) = WindowTree.value(role: role, values: values, read: value, ranged: ranged)
         }
-        return (node, visible ?? all)
+        return ((node, visible ?? all), failed, lost)
     }
 }

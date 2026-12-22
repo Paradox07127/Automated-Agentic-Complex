@@ -517,7 +517,7 @@ enum Control {
             }
         }
         let previous = (params["previous"] as? String).flatMap { snapshots.lines($0, of: target, text: text, now: now) }
-        var result = answer(walked, skipped: skipped, target: target, previous: previous, focused: focused, pointer: pointer)
+        var result = answer(walked, skipped: skipped || read.uncertain, target: target, previous: previous, focused: focused, pointer: pointer)
         result["selected_text"] = JSON.optional(selected)
         result["image_sensitive"] = read.imageSensitive
         if flag(params, "selection_range") {
@@ -562,7 +562,7 @@ enum Control {
         var skipped = false
         var stopped = false
         var secure = false
-        /// A subtree left out after an AX error.
+        /// A node or what is under it left out after an AX error.
         var uncertain = false
 
         var imageSensitive: Bool { secure || skipped || stopped || tree.truncated || uncertain || tree.lines.isEmpty }
@@ -589,15 +589,27 @@ enum Control {
         return (got, false)
     }
 
+    /// `vouched` of a `WindowTree.checked` read: a kept node whose items failed to read (`lost`) has what is under it left
+    /// out, which is uncertain too.
+    static func vouched(_ read: (got: (node: TreeNode, children: [AXUIElement])?, failed: Bool, lost: Bool))
+        -> (got: (node: TreeNode, children: [AXUIElement])?, uncertain: Bool) {
+        let (got, uncertain) = vouched(read.got, failed: read.failed)
+        return (got, uncertain || got != nil && read.lost)
+    }
+
     /// Whether an element's role, subrole, title and description, read with an AX error somewhere in the read (`failed`),
-    /// still decide whether it is a password control; without an error they always do.
+    /// still decide whether it is a password control; without a role they never do, without an error they always do.
     static func vouched(role: String?, subrole: String?, title: String?, description: String?, failed: Bool) -> Bool {
+        guard let role, !role.isEmpty else { return false }
         guard failed else { return true }
-        guard let role else { return false }
         // The error may have hidden a subrole, title or description that names one.
         return AXRules.isSecure(role: role, subrole: subrole, title: title, description: description)
             || subrole != nil && (!AXRules.isEditable(role: role, subrole: subrole) || title != nil && description != nil)
     }
+
+    /// The reads of `reader` since it had `failures` failures had an AX error or a timeout, either of which may hide a
+    /// password control.
+    static func failed(_ reader: AXReader, since failures: Int) -> Bool { reader.failures > failures || reader.timedOut }
 
     /// A window as `control.observe`, `ax.window_tree` and `ax.window_text` read it: `WindowTree.outline` over each
     /// element once with its actions and its value as `values` says, password controls and elements wholly outside
@@ -613,9 +625,7 @@ enum Control {
             let hash = CFHash(element)
             if visited[hash, default: []].contains(where: { CFEqual($0, element) }) { return nil }
             visited[hash, default: []].append(element)
-            let failures = reader.failures
-            let node = WindowTree.node(element, reader, values: values)
-            let (got, unsure) = vouched(node, failed: reader.failures > failures)
+            let (got, unsure) = vouched(WindowTree.checked(element, reader, values: values))
             uncertain = uncertain || unsure
             secure = secure || got?.node.secure == true
             var item = got.flatMap { keeps($0.node, in: bounds) ? $0 : nil }
@@ -752,7 +762,7 @@ enum Control {
         let failures = reader.failures
         let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                             kAXWindowAttribute])
-        let failed = reader.failures > failures
+        let failed = Control.failed(reader, since: failures)
         guard let role = v[0] as? String else {
             return .failure(OutcomeError(outcome: reader.timedOut ? timedOut : .failure(code: "element_gone", message: "the element no longer exists")))
         }
@@ -947,10 +957,10 @@ enum Control {
                 let failures = reader.failures
                 let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
                 // An element that does not answer counts as one.
-                return v[0] == nil || AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
-                                                       description: v[3] as? String)
+                return AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
+                                        description: v[3] as? String)
                     || !vouched(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                                failed: reader.failures > failures)
+                                failed: failed(reader, since: failures))
             },
             post: { postKeys(events, to: target.pid, inFront: { Foreground.inFront(target, window) }) }), request)
     }
@@ -1027,8 +1037,8 @@ enum Control {
         var node = focus
         for _ in 0..<64 {
             guard let current = node else { break }
-            if current == element { return nil }
             if secure(current) { return .failure(code: "secure_element", message: "the keyboard focus went to a password field") }
+            if current == element { return nil }
             node = parent(current)
         }
         return .failure(code: "action_refused", message: "the element did not take the keyboard focus")
@@ -1088,20 +1098,28 @@ enum Control {
     /// The app's keyboard focus after the checks a key or typed text needs: no password field, in the target's window;
     /// nil when nothing has it.
     private static func focus(_ window: AXUIElement, _ reader: AXReader) -> Result<AXUIElement?, OutcomeError> {
-        guard let focus = reader.element(reader.app(), kAXFocusedUIElementAttribute) else {
-            return reader.timedOut ? .failure(OutcomeError(outcome: timedOut)) : .success(nil)
-        }
         let failures = reader.failures
+        guard let focus = reader.element(reader.app(), kAXFocusedUIElementAttribute) else { return noFocus(reader, since: failures) }
         let v = reader.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXWindowAttribute])
         guard !AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String),
               vouched(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                      failed: reader.failures > failures) else {
+                      failed: failed(reader, since: failures)) else {
             return .failure(OutcomeError(outcome: .failure(code: "secure_element", message: "the keyboard focus is on a password field")))
         }
         guard inWindow(focus, role: v[0] as? String, owner: v[4], window) else {
             return .failure(OutcomeError(outcome: .failure(code: "foreground_required", message: "the keyboard focus is in another window")))
         }
         return .success(focus)
+    }
+
+    /// What `focus` answers when the read of the keyboard focus since `failures` gave none: an AX error may hide a focus,
+    /// so only a read without one is no focus.
+    static func noFocus(_ reader: AXReader, since failures: Int) -> Result<AXUIElement?, OutcomeError> {
+        if reader.timedOut { return .failure(OutcomeError(outcome: timedOut)) }
+        guard reader.failures == failures else {
+            return .failure(OutcomeError(outcome: .failure(code: "action_refused", message: "the keyboard focus could not be read")))
+        }
+        return .success(nil)
     }
 
     /// The action goes out after every check, unless the request was cancelled by then (also after a raise committed it);
@@ -1130,7 +1148,7 @@ enum Control {
         let role = v[0] as? String
         guard !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String),
               vouched(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                      failed: reader.failures > failures) else { return false }
+                      failed: failed(reader, since: failures)) else { return false }
         return inWindow(hit, role: role, owner: v[4], window)
     }
 

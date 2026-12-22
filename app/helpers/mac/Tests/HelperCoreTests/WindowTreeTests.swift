@@ -134,4 +134,48 @@ final class WindowTreeTests: XCTestCase {
             }
         }
     }
+
+    func testTheValueOfAnElementThatMayBeAPasswordControlIsNotRead() {
+        var asked: [String] = []
+        func node(_ attributes: [String: CFTypeRef], failing: Set<String>) -> (value: String?, failed: Bool) {
+            asked = []
+            let read = WindowTree.node(read: { names in
+                (names.map { failing.contains($0) ? nil : attributes[$0] }, names.contains(where: failing.contains))
+            }, values: .whole, value: { name in
+                asked.append(name)
+                return "hunter2" as CFString
+            }, ranged: { name, _ in
+                asked.append(name)
+                return nil
+            })
+            return (read.got?.node.value, read.failed)
+        }
+        let field: [String: CFTypeRef] = [kAXRoleAttribute: "AXTextField" as CFString, kAXTitleAttribute: "Name" as CFString,
+                                          kAXDescriptionAttribute: "Your name" as CFString]
+        let unknown = node(field, failing: [kAXSubroleAttribute])
+        XCTAssertTrue(unknown.failed)
+        XCTAssertNil(unknown.value)
+        XCTAssertEqual(asked, [], "the value of a text field whose subrole failed to read was read")
+        var secure = field
+        secure[kAXSubroleAttribute] = "AXSecureTextField" as CFString
+        XCTAssertNil(node(secure, failing: []).value)
+        XCTAssertEqual(asked, [])
+        XCTAssertEqual(node(field, failing: []).value, "hunter2")
+        XCTAssertEqual(asked, [kAXValueAttribute])
+    }
+
+    /// The lines an AX error kept out of a walk were not removed from the window.
+    func testAWalkThatLeftOutASubtreeAfterAnAXErrorIsAFullTreeWithoutMinusLines() {
+        let window = TreeLine(depth: 0, id: 0, head: "window notes.txt", tail: "")
+        let a = TreeLine(depth: 1, id: 1, head: "button A", tail: ""), b = TreeLine(depth: 1, id: 2, head: "button B", tail: "")
+        let first = WindowTree.answer(lines: [window, a, b], truncated: false, secure: false, window: "lost", previous: nil)
+        let next = WindowTree.answer(Control.Walked(tree: TreeWalk(lines: [window, a]), uncertain: true), window: "lost",
+                                     previous: first["tree_id"] as? String)
+        XCTAssertEqual(next["mode"] as? String, "full", "a subtree an AX error kept out was reported as removed lines")
+        XCTAssertEqual(next["truncated"] as? Bool, true)
+        let read = WindowTree.answer(Control.Walked(tree: TreeWalk(lines: [window, a])), window: "lost",
+                                     previous: first["tree_id"] as? String)
+        XCTAssertEqual(read["mode"] as? String, "diff")
+        XCTAssertEqual(read["truncated"] as? Bool, false)
+    }
 }

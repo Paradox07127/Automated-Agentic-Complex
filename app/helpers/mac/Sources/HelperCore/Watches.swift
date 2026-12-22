@@ -430,8 +430,10 @@ enum ActionWatch {
         let reader = AXReader(pid: pid, limit: AX.probe)
         let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                             kAXPlaceholderValueAttribute])
-        let failed = reader.failures > 0
+        let failed = Control.failed(reader, since: 0)
         let text = v[0] as? String == kAXStaticTextRole
+            && Control.vouched(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
+                               failed: failed)
             ? reader.string(element, kAXValueAttribute).map { String(String.UnicodeScalarView($0.unicodeScalars.prefix(textLabel))) } : nil
         let w = reader.element(element, kAXWindowAttribute).map { reader.attributes($0, [kAXTitleAttribute, kAXDocumentAttribute]) }
         let info = AXWatch.elementJSON(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
@@ -638,7 +640,7 @@ enum AXWatch {
         let failures = reader.failures
         let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                             kAXPlaceholderValueAttribute])
-        let failed = reader.failures > failures
+        let failed = Control.failed(reader, since: failures)
         let window = reader.element(element, kAXWindowAttribute) ?? reader.element(app, kAXFocusedWindowAttribute)
         let length = { (reader.value(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue }
         let value = { () -> String? in

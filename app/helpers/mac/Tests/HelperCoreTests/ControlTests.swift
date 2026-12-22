@@ -273,6 +273,89 @@ final class ControlTests: XCTestCase {
         XCTAssertFalse(Control.vouched(nil as (node: TreeNode, children: [Int])?, failed: false).uncertain)
     }
 
+    func testOnlyAnErrorThatMayHideAPasswordControlLeavesANodeOrWhatIsUnderItOut() {
+        let child = AXUIElementCreateApplication(999_999)
+        // What the walk keeps of a made-up element whose `failing` attributes fail to read, and how many items it walks.
+        func kept(_ attributes: [String: CFTypeRef], failing: Set<String>) -> (node: TreeNode?, items: Int, uncertain: Bool) {
+            let read = WindowTree.node(read: { names in
+                (names.map { failing.contains($0) ? nil : attributes[$0] }, names.contains(where: failing.contains))
+            }, values: .visible, value: { _ in "Ada" as CFString }, ranged: { _, _ in nil })
+            let (got, uncertain) = Control.vouched(read)
+            return (got?.node, got?.children.count ?? 0, uncertain)
+        }
+        let window: [String: CFTypeRef] = [kAXRoleAttribute: "AXWindow" as CFString, kAXSubroleAttribute: "AXStandardWindow" as CFString,
+                                           kAXTitleAttribute: "notes.txt" as CFString, kAXChildrenAttribute: [child] as CFArray]
+        let whole = kept(window, failing: [])
+        XCTAssertEqual(whole.items, 1)
+        XCTAssertFalse(whole.uncertain)
+        let lost = kept(window, failing: [kAXChildrenAttribute])
+        XCTAssertEqual(lost.node?.title, "notes.txt")
+        XCTAssertTrue(lost.uncertain, "a walk whose window's children failed to read vouched for the image")
+        let line = TreeLine(depth: 0, id: 0, head: "AXWindow notes.txt", tail: "")
+        XCTAssertTrue(Control.Walked(tree: TreeWalk(lines: [line]), uncertain: lost.uncertain).imageSensitive)
+
+        let text: [String: CFTypeRef] = [kAXRoleAttribute: "AXStaticText" as CFString]
+        for failing in [[kAXPositionAttribute, kAXSizeAttribute], [kAXExpandedAttribute], [kAXSelectedAttribute]] as [Set<String>] {
+            let read = kept(text, failing: failing)
+            XCTAssertEqual(read.node?.value, "Ada", "a text whose \(failing) failed to read was left out")
+            XCTAssertFalse(read.uncertain, "a text whose \(failing) failed to read kept the image back")
+        }
+        let field: [String: CFTypeRef] = [kAXRoleAttribute: "AXTextField" as CFString, kAXTitleAttribute: "Name" as CFString,
+                                          kAXDescriptionAttribute: "Your name" as CFString]
+        let unknown = kept(field, failing: [kAXSubroleAttribute, kAXPositionAttribute])
+        XCTAssertNil(unknown.node, "a text field whose subrole failed to read was walked")
+        XCTAssertTrue(unknown.uncertain)
+    }
+
+    func testAnAttributeThatTimesOutMayHideAPasswordControl() throws {
+        var status = AXError.cannotComplete
+        let slow = try XCTUnwrap(AXValueCreate(.axError, &status))
+        let reader = AXReader(pid: 999_999, limit: AX.probe)
+        let v = reader.values(["AXTextField" as CFString, slow, "Login" as CFString], count: 4)
+        XCTAssertEqual(reader.failures, 0)
+        XCTAssertFalse(Control.vouched(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
+                                       failed: Control.failed(reader, since: 0)),
+                       "a text field whose subrole timed out was taken for no password control")
+        let read = AXReader(pid: 999_999, limit: AX.probe)
+        let w = read.values(["AXTextField" as CFString, "AXSearchField" as CFString, "Login" as CFString], count: 4)
+        XCTAssertTrue(Control.vouched(role: w[0] as? String, subrole: w[1] as? String, title: w[2] as? String, description: w[3] as? String,
+                                      failed: Control.failed(read, since: 0)))
+    }
+
+    func testAKeyDoesNotGoWhenTheFocusCouldNotBeRead() {
+        var done: [String] = []
+        let field = Fake(TreeNode(role: "AXTextField", title: "Name"))
+        func steps(_ reader: AXReader) -> HelperCore.Control.KeyboardSteps<Fake> {
+            Control.KeyboardSteps<Fake>(
+                focus: { Control.noFocus(reader, since: 0).map { _ in nil } }, insertable: { _ in true },
+                insert: { _ in
+                    done.append("insert")
+                    return .success([:])
+                }, forward: { nil }, moveFocus: { _ in }, focused: { field }, parent: { $0.parent }, secure: { $0.node.secure },
+                post: {
+                    done.append("post")
+                    return nil
+                })
+        }
+        let failed = AXReader(pid: 999_999, limit: AX.probe)
+        failed.note(.failure)
+        for action in ["key", "insert_text"] {
+            XCTAssertEqual(code(Control.keyboard(action, "a", nil as Fake?, steps(failed), liveRequest)), "action_refused", action)
+        }
+        XCTAssertEqual(done, [], "keys went while the keyboard focus could not be read")
+        let none = AXReader(pid: 999_999, limit: AX.probe)
+        none.note(.noValue)
+        XCTAssertEqual(code(Control.keyboard("insert_text", "a", nil as Fake?, steps(none), liveRequest)), "element_required")
+        guard case .success(nil) = Control.noFocus(none, since: 0) else { return XCTFail("an app without a focus was refused") }
+    }
+
+    func testAnElementWhoseRoleDidNotComeBackIsNoElementToActOn() {
+        XCTAssertFalse(Control.vouched(role: nil, subrole: nil, title: nil, description: nil, failed: false),
+                       "an element whose role did not come back was taken for no password control")
+        XCTAssertFalse(Control.vouched(role: "", subrole: nil, title: nil, description: nil, failed: false))
+        XCTAssertTrue(Control.vouched(role: "AXTextField", subrole: nil, title: "Name", description: nil, failed: false))
+    }
+
     func testAnEmptyOrUncertainWalkCannotVouchForTheImage() {
         let line = TreeLine(depth: 0, id: 0, head: "AXWindow notes.txt", tail: "")
         XCTAssertFalse(Control.Walked(tree: TreeWalk(lines: [line])).imageSensitive)
@@ -511,6 +594,18 @@ final class ControlTests: XCTestCase {
         let (ok, went) = keyboard("key", form, before: other, after: other, moved: name)
         XCTAssertNil(code(ok))
         XCTAssertEqual(went, ["forward", "focus Form", "post into Name"])
+    }
+
+    func testKeysDoNotGoIntoAnElementThatTurnedIntoAPasswordFieldOnFocus() {
+        let code = Fake(TreeNode(role: "AXTextField", subrole: "AXSecureTextField", title: "Code"))
+        let other = Fake(TreeNode(role: "AXTextField", title: "Search"))
+        let (refused, done) = keyboard("key", code, before: other, after: other)
+        XCTAssertEqual(self.code(refused), "secure_element")
+        XCTAssertEqual(done, ["forward", "focus Code"], "keys went into the element once it was a password field")
+        let name = Fake(TreeNode(role: "AXTextField", title: "Name"))
+        let (ok, went) = keyboard("key", name, before: other, after: other)
+        XCTAssertNil(self.code(ok))
+        XCTAssertEqual(went, ["forward", "focus Name", "post into Name"])
     }
 
     func testMultiLineTextThatCannotGoInAsTheValueIsRefusedNotTyped() {
