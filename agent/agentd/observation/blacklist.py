@@ -87,6 +87,11 @@ class Blacklist:
                 if not isinstance(data, dict):
                     raise TypeError(f"top level is {type(data).__name__}, not an object")
                 allow = data.get("allow", {})
+                for prefix, lists, fields in (("", data, FIELDS), ("allow.", allow, ALLOW_FIELDS)):
+                    for field in fields:
+                        value = lists.get(field, [])
+                        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                            raise TypeError(f"{prefix}{field} is not a list of strings")
                 titles = []
                 for p in data.get("title_patterns", []):
                     try:

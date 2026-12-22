@@ -171,7 +171,12 @@ class BlacklistTest(unittest.TestCase):
         self.assertIn(str(self.path), record["detail"])
 
     def test_an_unreadable_file_hides_every_window_and_is_recorded(self):
-        for text in ("{not json", "[]", json.dumps({**self.deny, "bundle_ids": 5})):
+        # A list written as one string would otherwise be read as its characters.
+        malformed = [{**self.deny, field: "bank.com"} for field in ("bundle_ids", "app_names", "domains", "title_patterns")]
+        malformed += [{**self.deny, "allow": {**DEFAULTS["allow"], field: "bank.com"}}
+                      for field in ("bundle_ids", "app_names", "domains")]
+        malformed += [{**self.deny, "bundle_ids": ["com.bank.app", 5]}, {**self.deny, "bundle_ids": {"com.bank.app": True}}]
+        for text in ("{not json", "[]", json.dumps({**self.deny, "bundle_ids": 5}), *map(json.dumps, malformed)):
             with self.subTest(text=text):
                 self.path.write_text(text, encoding="utf-8")
                 bl = self.recording()
