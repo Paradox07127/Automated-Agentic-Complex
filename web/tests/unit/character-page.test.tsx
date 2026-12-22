@@ -1,7 +1,7 @@
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider, type RouteComponent } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within, renderHook } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished, vi, beforeEach } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -76,6 +76,15 @@ describe('character · 角色与动作', () => {
 });
 
 describe('角色 page layout', () => {
+  it('opens 语音 on 声线 for a link to one of its rows, which the link can land on', async () => {
+    setPlugins({ [pluginKey('voice')]: true });
+    onTestFinished(() => pluginsReset());
+    await mount('&pane=voice&demo=voice-openai&row=voice_openai_voice&focus=set-voice_openai_voice');
+    expect((await screen.findByRole('tab', { name: /声线/ })).getAttribute('aria-selected')).toBe('true');
+    const voice = await waitFor(() => document.querySelector('[data-nav-target="set-voice_openai_voice"]') as HTMLElement);
+    expect(voice.getAttribute('role')).toBe('group');
+  });
+
   it('keeps a damaged package manageable without letting the user activate it', async () => {
     await mount('&pane=manage&pkg=damaged');
     const list = await screen.findByRole('region', { name: '角色管理' });

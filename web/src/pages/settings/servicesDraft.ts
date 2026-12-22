@@ -125,6 +125,8 @@ type ServiceApplied =
 /** Saves one card's draft through `services.save`, which restarts the service and the backend. */
 export async function applyService(id: ServiceId, draft: ServiceDraft): Promise<ServiceApplied> {
   const record = recordOf(draft);
+  // agentd appends /v1/audio/speech to this address, so the /v1 a provider's base URL ends in would come twice.
+  if (id === 'tts_openai') record.url = record.url.replace(/\/v1\/?$/, '');
   const fail = (why: string, rejected?: ServiceRejected): ServiceApplied => ({ ok: false, message: i18next.t('settings:services.notSaved', { name: SERVICE_NAME[id], why }), rejected });
   const bad = problem(record, id);
   if (bad) return fail(bad[1], { field: bad[0], message: bad[1] });

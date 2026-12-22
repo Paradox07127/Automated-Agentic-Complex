@@ -389,6 +389,18 @@ describe('settings › 服务 cards', () => {
     expect((within(card(VOICE)).getByLabelText('API Key', { selector: 'input' }) as HTMLInputElement).value).toBe('');
   });
 
+  it('offers 选择音色 while the OpenAI 兼容接口 has no voice for her, landing on 音色 in her 声线', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'openai_speech' } };
+    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, provider: 'openai-speech', reason: 'unsupported:no_openai_voice' } } } as WireDiagSlice;
+    draw({ ...ALL_OFF, tts_openai: { ...OFF, mode: 'url', url: 'https://api.example.com' } }, NONE);
+    await click(within(card(VOICE)).getByRole('button', { name: '选择音色' }));
+    expect(goPage).toHaveBeenCalledWith({ page: 'character', pane: 'voice', row: 'voice_openai_voice', focus: 'set-voice_openai_voice' });
+    cleanup();
+    diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.ready, provider: 'openai-speech' } } } as WireDiagSlice;
+    draw({ ...ALL_OFF, tts_openai: { ...OFF, mode: 'url', url: 'https://api.example.com' } }, NONE);
+    expect(within(card(VOICE)).queryByRole('button', { name: '选择音色' })).toBeNull();
+  });
+
   it('after a switch of interface, says 重启后台服务后生效 in place of the lamp and the test until the backend restarts', async () => {
     native = { ...native, saved: { ...native.saved, voiceProvider: 'gsv_api' } };
     diag = { connections: { ...WIRE_DIAG_CONNECTIONS, tts: WIRE_TTS.ready } } as WireDiagSlice;
@@ -462,6 +474,19 @@ describe('settings › 服务 wired to services.* and app.runtime', () => {
     expect(picked(LLM)).toBe('地址');
     expect(head(LLM).textContent).not.toContain('未应用');
     expect((screen.getByRole('textbox', { name: `${LLM} 地址` }) as HTMLInputElement).value).toBe('https://llm.example:8000/v1');
+  });
+
+  it('saves an OpenAI 兼容接口 address typed with the /v1 a provider gives without it, as agentd adds /v1 itself', async () => {
+    native = { ...native, saved: { ...native.saved, voiceProvider: 'openai_speech' } };
+    await bridge().services.save('tts_openai', { ...OFF, mode: 'url', url: 'http://127.0.0.1:8880' });
+    const save = vi.spyOn(bridge().services, 'save');
+    await mount();
+    for (const typed of ['https://api.example.com/v1', 'https://api.example.com/v1/']) {
+      type('OpenAI 兼容接口 地址', typed);
+      await apply();
+      expect(save, typed).toHaveBeenLastCalledWith('tts_openai', { ...OFF, mode: 'url', url: 'https://api.example.com' });
+      expect((screen.getByRole('textbox', { name: 'OpenAI 兼容接口 地址' }) as HTMLInputElement).value, typed).toBe('https://api.example.com');
+    }
   });
 
   it('invalid_record: says the shell\'s message, marks that field and keeps the draft', async () => {

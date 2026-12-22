@@ -455,7 +455,8 @@ export function CharacterPage() {
           {...(row && pane === 'motion' ? { motionRow: row } : {})}
           {...(pane === 'persona' ? { personaOpen: { edit: params.get('edit'), more: params.get('more') } } : {})}
           {...(pane === 'motion' && (view === 'generate' || view === 'switches') ? { motionView: view } : {})}
-          {...(pane === 'voice' && params.get('tab') === 'cfg' ? { voiceTab: 'cfg' as const } : {})}
+          // A link to a row of 语音 lands on 声线, which holds them all.
+          {...(pane === 'voice' && (params.get('tab') === 'cfg' || row) ? { voiceTab: 'cfg' as const } : {})}
           // agentd's state of the character before a switch is not hers.
           charState={none || cs.data?.character_id !== cur ? null : (cs.data ?? null)}
           {...(demo === 'ok' && pane === 'motion' ? { seed: OK_SEED } : {})}

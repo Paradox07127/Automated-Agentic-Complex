@@ -613,6 +613,27 @@ describe('外部语音服务', () => {
     expect(row.textContent).not.toContain('原因不明');
   });
 
+  it('on the OpenAI-compatible interface tells a missing voice, a missing key and a refused key apart', async () => {
+    let reason = 'unsupported:no_openai_voice';
+    request.mockImplementation((method, p, body) =>
+      method === 'POST' && p === '/voice/test'
+        ? Promise.resolve({ status: 200, body: { ok: false, first_audio_ms: null, total_ms: null, reason } })
+        : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+    const noKey = { ...d, diag: { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.off, provider: 'openai-speech', reason, token_set: false } } } } as Loaded;
+    render(<Harness d={noKey}><TtsSecretRows pending={false} waiting={false} service="tts_openai" /></Harness>);
+    const row = document.querySelector('[data-row="ttsTest"]') as HTMLElement;
+    await click(screen.getByRole('button', { name: '测试' }));
+    await waitFor(() => expect(row.textContent).toContain('尚未选择音色'));
+    expect(row.textContent).toContain('地址和 API Key 可用');
+    reason = 'http_401';
+    await click(screen.getByRole('button', { name: '测试' }));
+    await waitFor(() => expect(row.textContent).toContain('未保存 API Key'));
+    fireEvent.change(screen.getByLabelText('API Key', { selector: 'input' }), { target: { value: 'sk-wrong' } });
+    await click(screen.getByRole('button', { name: '测试' }));
+    await waitFor(() => expect(row.textContent).toContain('服务拒绝了这个 API Key'));
+    expect(row.textContent).not.toContain('未保存 API Key');
+  });
+
   it('adds no empty block under the test row while a restart is waited for', () => {
     render(<Harness d={d}><TtsSecretRows pending={false} waiting service="tts" /></Harness>);
     const row = document.querySelector('[data-row="ttsTest"]') as HTMLElement;

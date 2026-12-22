@@ -499,7 +499,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   // The rows are dark on either theme, as the game's file pages draw them.
   const rowTheme = 'dark';
   const row = (id: string, title: string, desc: string, control: ReactNode, children?: ReactNode) => (
-    <SRow id={id} title={title} desc={desc} className={rowStyles.row} control={control}>
+    <SRow id={id} title={title} desc={desc} className={rowStyles.row} control={control} data-nav-target={`set-${id}`}>
       {children}
     </SRow>
   );
@@ -670,7 +670,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
                   t('voice.openaiModel'),
                   t('voice.desc.openaiModel'),
                   <span className={styles.input}>
-                    <Field label={t('voice.openaiModel')} value={openai.model} spellCheck={false} invalid={noModel} error={t('voice.modelNeeded')} onChange={(v) => setOpenaiDraft({ ...openai, model: v })} />
+                    <Field label={t('voice.openaiModel')} value={openai.model} placeholder={t('voice.openaiModelPlaceholder')} spellCheck={false} invalid={noModel} error={t('voice.modelNeeded')} onChange={(v) => setOpenaiDraft({ ...openai, model: v })} />
                   </span>,
                 )}
                 {/* A service that lists no voices still takes one by name. */}

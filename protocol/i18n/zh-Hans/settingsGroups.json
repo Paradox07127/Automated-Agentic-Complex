@@ -850,8 +850,13 @@
     "interface": {
       "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
       "gsv": "兼容原版 GPT-SoVITS 的语音合成接口（/tts），同时适用于 gsv.cpp、MLX 及各加速版本",
-      "openai": "兼容 OpenAI 的语音合成接口（/v1/audio/speech），使用服务端自带音色",
+      "openai": "在线语音服务或自建服务：地址填服务商的网址，不带路径，例如 https://api.example.com；她要说的话会发给这家服务商，按它的价目收费",
       "sync": "本应用专用语音服务，支持同步输出口型时间戳，需配备 NVIDIA 显卡"
+    },
+    "openaiVoice": {
+      "title": "音色",
+      "desc": "当前角色还没有这个接口的音色，她的回复暂不朗读",
+      "choose": "选择音色"
     },
     "section": "服务",
     "info": "仅 SSH 与本机命令模式由应用托管启停。修改后须点击底部「应用」，生效后将自动重启对应服务与后台服务。更换服务地址将清除原有的访问令牌或 API Key。",
@@ -1025,7 +1030,12 @@
     "bad_stream": "返回值非有效语音流",
     "no_voice": "当前角色没有声线",
     "passed": "通过 │ 首包延迟 {{ms}} ms",
-    "ttsOff": "语音合成未启用"
+    "ttsOff": "语音合成未启用",
+    "noOpenaiVoice": "尚未选择音色",
+    "noOpenaiVoiceNote": "地址和 API Key 可用，但当前角色还没有这个接口的音色，所以没有试读。点「选择音色」填写模型和音色",
+    "noKey": "未保存 API Key",
+    "noKeyNote": "服务拒绝了测试：还没有保存 API Key。粘贴服务商给的 Key，保存后再测试",
+    "keyRefusedNote": "服务拒绝了这个 API Key。请核对服务商给的 Key，重新粘贴并保存后再测试"
   },
   "ttsSecret": {
     "token": {

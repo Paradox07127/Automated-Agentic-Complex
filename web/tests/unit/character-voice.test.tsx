@@ -484,6 +484,8 @@ describe('声线 tab on each voice interface', () => {
     await open({ voiceTab: 'cfg' }, [unlisted], undefined, 'openai_speech');
     await screen.findByRole('group', { name: '接口' });
     expect(screen.queryByRole('button', { name: '音色' })).toBeNull();
+    // Most online services list no voices: the boxes name the usual values.
+    expect([box('模型').placeholder, box('音色').placeholder]).toEqual(['服务的模型名，例如 tts-1、gpt-4o-mini-tts', '服务支持的音色名，例如 alloy、nova']);
     await act(async () => void fireEvent.change(box('音色'), { target: { value: 'alloy' } }));
     await act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
     await waitFor(() => expect(sent('PUT', '/characters/si/voice')).toEqual([{ tuning: UNSET_TUNING, openai_speech: { model: 'tts-1', voice: 'alloy' } }]));

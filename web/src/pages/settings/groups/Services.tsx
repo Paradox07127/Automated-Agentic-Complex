@@ -354,7 +354,7 @@ type VoiceCardProps = RunProps & Pick<ServicesGroupProps, 'records' | 'runtimes'
  */
 function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProps) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, hl, diag } = useSettings();
+  const { model, ro, hl, diag, goPage } = useSettings();
   const compact = useCompact();
   const cards: Record<VoiceService, ReturnType<typeof useServiceDraft>> = {
     tts: useServiceDraft('tts', records.tts, run.disabled),
@@ -459,6 +459,19 @@ function VoiceCard({ use, records, runtimes, components, ...run }: VoiceCardProp
       {card && id && card.draft.mode !== 'off' && (
         <>
           {card.fields}
+          {/* The voice on this interface is chosen per character, on her 声线. */}
+          {picked === 'openai' && !waiting && diag.voice?.reason === 'unsupported:no_openai_voice' && (
+            <SetRow
+              id="openaiVoice"
+              title={t('services.openaiVoice.title')}
+              desc={t('services.openaiVoice.desc')}
+              control={
+                <Btn go onClick={() => goPage({ page: 'character', pane: 'voice', row: 'voice_openai_voice', focus: 'set-voice_openai_voice' })}>
+                  {t('services.openaiVoice.choose')}
+                </Btn>
+              }
+            />
+          )}
           <TtsSecretRows key={`${id} ${record?.url ?? ''}`} pending={card.dirty} waiting={waiting} service={id} />
         </>
       )}

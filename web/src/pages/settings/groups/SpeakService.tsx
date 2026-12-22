@@ -37,6 +37,7 @@ const VOICE_FAIL = ['invalid_url', 'bad_stream', 'no_voice'] as const;
 
 const voiceOwn: OwnFailure = (r) => {
   const known = VOICE_FAIL.find((x) => x === r);
+  if (r === 'unsupported:no_openai_voice') return i18next.t('settingsGroups:voiceTest.noOpenaiVoice');
   return known ? i18next.t(`settingsGroups:voiceTest.${known}`) : null;
 };
 
@@ -45,9 +46,19 @@ export function voiceTestFailure(reason: string | null): string {
   return testFailure(reason, voiceOwn);
 }
 
+/** What a failed test of the OpenAI 兼容接口 says: its tag and the note under it; null for a reason said as on any interface. */
+function openaiTestFailure(reason: string | null, keyGiven: boolean): { text: string; note: string } | null {
+  if (reason === 'unsupported:no_openai_voice') return { text: i18next.t('settingsGroups:voiceTest.noOpenaiVoice'), note: i18next.t('settingsGroups:voiceTest.noOpenaiVoiceNote') };
+  if (reason !== 'http_401') return null;
+  return keyGiven
+    ? { text: i18next.t('settingsGroups:shared.testFail.badToken'), note: i18next.t('settingsGroups:voiceTest.keyRefusedNote') }
+    : { text: i18next.t('settingsGroups:voiceTest.noKey'), note: i18next.t('settingsGroups:voiceTest.noKeyNote') };
+}
+
 /** 测试连接 of the voice provider in use, with `token` when one is on screen. `pending`: the card has a
- *  draft, so the running address is not the one shown; `waiting`: the interface shown runs only after a backend restart. */
-function VoiceTestRow({ token, pending, waiting }: { token: string; pending: boolean; waiting: boolean }) {
+ *  draft, so the running address is not the one shown; `waiting`: the interface shown runs only after a backend restart;
+ *  `apiKey`: the OpenAI 兼容接口's, which agentd tests by its address and key while her voice there is not chosen. */
+function VoiceTestRow({ token, pending, waiting, apiKey }: { token: string; pending: boolean; waiting: boolean; apiKey: boolean }) {
   const { t } = useTranslation('settingsGroups');
   const { agentdOff, diag } = useSettings();
   const [test, setTest] = useState<{ ok: boolean; text: string; note?: string | undefined } | null>(null);
@@ -58,7 +69,8 @@ function VoiceTestRow({ token, pending, waiting }: { token: string; pending: boo
     const typed = token.trim();
     try {
       const r = await testVoice(typed ? { token: typed } : {});
-      setTest(r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) });
+      const openai = apiKey && !r.ok ? openaiTestFailure(r.reason, typed !== '' || diag.voiceTokenSet) : null;
+      setTest(r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) } : openai ? { ok: false, ...openai } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) });
     } catch (e) {
       setTest({ ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? t('voiceTest.ttsOff') : failure(e).text });
     }
@@ -131,7 +143,7 @@ export function TtsSecretRows({ pending, waiting, service }: { pending: boolean;
           </>
         }
       />
-      <VoiceTestRow token={token} pending={pending} waiting={waiting} />
+      <VoiceTestRow token={token} pending={pending} waiting={waiting} apiKey={apiKey} />
     </>
   );
 }

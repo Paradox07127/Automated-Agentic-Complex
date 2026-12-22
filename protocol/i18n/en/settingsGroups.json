@@ -854,8 +854,13 @@
     "interface": {
       "breeze": "Expressive Chinese and English speech, on the built-in engine (downloads its model the first time) or on a Breeze server you run",
       "gsv": "Works with the original GPT-SoVITS speech API (/tts), also used by gsv.cpp, MLX and the accelerated versions",
-      "openai": "Works with OpenAI-compatible speech APIs (/v1/audio/speech), with the service’s own voices",
+      "openai": "An online or self-hosted speech service: enter your provider’s address without a path, e.g. https://api.example.com. Her lines are sent to that provider, which charges at its own prices",
       "sync": "This app’s voice service, which also gives lip sync timing; needs an NVIDIA graphics card"
+    },
+    "openaiVoice": {
+      "title": "Voice",
+      "desc": "The current Operator has no voice on this interface, so her replies aren’t read aloud",
+      "choose": "Choose a Voice"
     },
     "section": "Services",
     "info": "Only SSH and Local modes are started and stopped by the app. After a change, click Apply at the bottom; the service and the background service then restart. Changing a service address clears its access token or API Key.",
@@ -1030,7 +1035,12 @@
     "bad_stream": "The reply isn’t a valid voice stream",
     "no_voice": "The current Operator has no voice style",
     "passed": "Passed │ First audio in {{ms}} ms",
-    "ttsOff": "Voice synthesis isn’t enabled"
+    "ttsOff": "Voice synthesis isn’t enabled",
+    "noOpenaiVoice": "No voice chosen",
+    "noOpenaiVoiceNote": "The address and API Key work, but nothing was read aloud because the current Operator has no voice on this interface. Click Choose a Voice to enter a model and a voice",
+    "noKey": "No API Key saved",
+    "noKeyNote": "The service refused the test because no API Key is saved. Paste the key your provider gave you, save it, then test again",
+    "keyRefusedNote": "The service refused this API Key. Check the key your provider gave you, paste and save it again, then test again"
   },
   "ttsSecret": {
     "token": {
