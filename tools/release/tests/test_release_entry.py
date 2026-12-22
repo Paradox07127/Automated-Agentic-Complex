@@ -129,7 +129,7 @@ class CanonicalReleaseTests(unittest.TestCase):
     def test_release_without_gate_receipt_is_refused_before_any_subprocess(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root)
-            with self.assertRaisesRegex(ValueError,'gate receipt.*gate.py --profile commit --checkout '+str(root)):self.build(root,self.args())
+            with self.assertRaisesRegex(ValueError,r'gate receipt.*; run python3 -I tools/qa/gate_daemon\.py release$'):self.build(root,self.args())
     def test_gate_receipt_must_pass_whole_on_these_sources(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp);self.release_repo(root);store=gate_receipt.store_dir(root)

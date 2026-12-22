@@ -134,7 +134,7 @@ def require(root, fingerprint, path=None):
 
     Without path, the newest valid commit receipt in the store is taken, else the newest release receipt.
     """
-    run = f'run python3 -I tools/qa/gate.py --profile commit --checkout {root}'
+    run = 'run python3 -I tools/qa/gate_daemon.py release'
     suites = [name for name in SUITES if Path(root, name).exists()]
     suites_sha256, runner_sha256 = _sha256(root, suites), runner_digest(root)
 

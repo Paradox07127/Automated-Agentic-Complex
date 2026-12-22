@@ -69,5 +69,21 @@ class SuiteCoverageTest(unittest.TestCase):
                                 self.assertTrue(gate.reads(suite, target.relative_to(REPO).as_posix()), ref)
                             break
 
+    def test_a_suite_names_the_repo_files_its_python_tests_borrow(self):
+        # agentd tests import these fixtures from characters/; test_artifact_smoke copies these agentd files into its app.
+        suites = gate.load_suites()['suites']
+        for sid in ('agentd-unit', 'agentd-unit-win'):
+            for path in ('characters/Tests/Python/mmd_fixtures.py', 'characters/Tests/Python/test_model_import.py'):
+                with self.subTest(sid=sid):
+                    self.assertTrue(gate.reads(suites[sid], path), path)
+        for name in ('character_tool.py', 'character_library.py', 'resource_store.py', 'fsutil.py', 'character/__init__.py',
+                     'character/pack_rows.py', 'brain/__init__.py', 'brain/persona.py', 'brain/language.py',
+                     'brain/lorebook.py', 'brain/markers.py', 'motion/__init__.py', 'motion/catalog.py', 'motion/acts.json',
+                     'motion/phrases.json', 'c1.py', 'infra/__init__.py', 'infra/schema.py', 'infra/c1_messages_generated.py',
+                     'infra/errors_generated.py', 'infra/platform/__init__.py', 'infra/platform/_common.py',
+                     'infra/platform/posix.py', 'infra/platform/windows.py'):
+            with self.subTest(sid='qa-unit'):
+                self.assertTrue(gate.reads(suites['qa-unit'], 'agent/agentd/' + name), name)
+
 if __name__ == '__main__':
     unittest.main()

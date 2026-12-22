@@ -27,6 +27,9 @@ let frame = null;
 let browser = null;
 
 const pages = (browser) => browser.contexts().flatMap((c) => c.pages());
+// The onboarding window loads main.html too, at #/onboarding.
+const isMain = (p) => p.url().includes('main.html') && !p.url().includes('#/onboarding');
+const NOTE_ID = /^\d{8}-\d{6}(?:-\d+)?$/;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function attach() {
@@ -36,10 +39,10 @@ async function attach() {
         browser = await chromium.connectOverCDP(CDP);
         browser.on('disconnected', () => { browser = null; });
       }
-      let main = pages(browser).find((p) => p.url().includes('main.html'));
+      let main = pages(browser).find(isMain);
       if (!main) {
         await pages(browser).find((p) => p.url().includes('stack.html'))?.evaluate(() => window.agenticComplex.window.openMain('home'));
-        for (let i = 0; i < 20 && !main; i++, await wait(500)) main = pages(browser).find((p) => p.url().includes('main.html'));
+        for (let i = 0; i < 20 && !main; i++, await wait(500)) main = pages(browser).find(isMain);
       }
       if (!main) throw new Error('no main window');
       const s = await main.context().newCDPSession(main);
@@ -75,20 +78,39 @@ async function body(req) {
 async function save({ note, rects, marked }) {
   const at = new Date();
   const stamp = at.toISOString().replace(/[-:]/g, '').replace(/\..*/, '').replace('T', '-');
-  const dir = join(OUT, stamp);
-  await mkdir(dir, { recursive: true });
+  await mkdir(OUT, { recursive: true });
+  let id = stamp;
+  for (let n = 2; ; n++) {
+    try {
+      await mkdir(join(OUT, id));
+      break;
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      id = `${stamp}-${n}`;
+    }
+  }
+  const dir = join(OUT, id);
   const shot = await session.send('Page.captureScreenshot', { format: 'png' });
   const where = await page.evaluate(() => ({ hash: location.hash, theme: document.documentElement.dataset.theme ?? null, lang: document.documentElement.lang }));
   await writeFile(join(dir, 'raw.png'), Buffer.from(shot.data, 'base64'));
   await writeFile(join(dir, 'marked.jpg'), Buffer.from(marked.replace(/^data:image\/\w+;base64,/, ''), 'base64'));
   await writeFile(join(dir, 'note.json'), JSON.stringify({ at: at.toISOString(), note, rects, viewport: { w: frame?.w, h: frame?.h }, ...where }, null, 2));
-  await appendFile(join(OUT, 'index.md'), `- [ ] ${stamp} \`${where.hash}\` ${note.replace(/\s+/g, ' ')} (${stamp}/marked.jpg)\n`);
-  return stamp;
+  await appendFile(join(OUT, 'index.md'), `- [ ] ${id} \`${where.hash}\` ${note.replace(/\s+/g, ' ')} (${id}/marked.jpg)\n`);
+  return id;
 }
 
 async function list() {
-  const names = (await readdir(OUT).catch(() => [])).filter((n) => /^\d{8}-\d{6}$/.test(n)).sort().reverse();
-  return Promise.all(names.map(async (n) => ({ id: n, ...JSON.parse(await readFile(join(OUT, n, 'note.json'), 'utf8')) })));
+  const names = (await readdir(OUT).catch(() => [])).filter((n) => NOTE_ID.test(n)).sort().reverse();
+  const notes = await Promise.all(names.map(async (n) => {
+    try {
+      return { id: n, ...JSON.parse(await readFile(join(OUT, n, 'note.json'), 'utf8')) };
+    } catch (e) {
+      // A save that failed or is still being written has no whole note.json.
+      if (e.code === 'ENOENT' || e instanceof SyntaxError) return null;
+      throw e;
+    }
+  }));
+  return notes.filter(Boolean);
 }
 
 const server = createServer(async (req, res) => {
@@ -129,7 +151,7 @@ const server = createServer(async (req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(notes));
     } else if (req.method === 'GET' && url.pathname.startsWith('/shot/')) {
       const [, , id, file] = url.pathname.split('/');
-      if (!/^\d{8}-\d{6}$/.test(id) || file !== 'marked.jpg') throw new Error('bad path');
+      if (!NOTE_ID.test(id) || file !== 'marked.jpg') throw new Error('bad path');
       const shot = await readFile(join(OUT, id, file));
       res.writeHead(200, { 'content-type': 'image/jpeg' }).end(shot);
     } else {
@@ -176,16 +198,19 @@ const PAGE = String.raw`<!doctype html>
 <script>
 const $ = (id) => document.getElementById(id);
 const img = $('screen'), cv = $('marks'), ctx = cv.getContext('2d'), keys = $('keys');
-let size = { w: 1, h: 1 }, rects = [], drag = null, mode = 'use';
+let size = { w: 1, h: 1 }, rects = [], drag = null, mode = 'use', last = null;
 const post = (path, data) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
 
+// The app sends a frame only when it repaints, so the newest one is kept while marking and shown on leaving.
 new EventSource('/frames').onmessage = (m) => {
-  if (mode === 'mark') return;
-  const f = JSON.parse(m.data);
+  last = JSON.parse(m.data);
+  if (mode !== 'mark') show(last);
+};
+function show(f) {
   size = { w: f.w, h: f.h };
   img.src = 'data:image/jpeg;base64,' + f.data;
   $('status').textContent = '已连接 · ' + f.w + '×' + f.h;
-};
+}
 img.onload = () => {
   cv.width = img.naturalWidth; cv.height = img.naturalHeight;
   cv.style.width = img.clientWidth + 'px'; cv.style.height = img.clientHeight + 'px';
@@ -247,19 +272,24 @@ function setMode(m) {
   mode = m; document.body.dataset.mode = m;
   $('use').setAttribute('aria-pressed', m === 'use'); $('mark').setAttribute('aria-pressed', m === 'mark');
   $('hint').textContent = m === 'mark' ? '画面已停住。拖出一个或几个框，写上要怎么改，再保存。按 Esc 清掉框。' : '在左边直接点、滚、打字，和用应用一样。要改的地方切到「圈选」。';
-  if (m === 'use') { rects = []; draw(); ready(); }
+  if (m === 'use') { rects = []; draw(); ready(); if (last) show(last); }
 }
 $('use').onclick = () => setMode('use');
 $('mark').onclick = () => setMode('mark');
 addEventListener('keydown', (e) => { if (mode === 'mark' && e.key === 'Escape') { rects = []; draw(); ready(); } });
 
 $('save').onclick = async () => {
-  const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
-  const g = c.getContext('2d'); g.drawImage(img, 0, 0); g.drawImage(cv, 0, 0);
-  const scale = size.w / cv.width;
-  const res = await post('/note', { note: $('note').value.trim(), rects: rects.map((r) => ({ x: Math.round(r.x * scale), y: Math.round(r.y * scale), w: Math.round(r.w * scale), h: Math.round(r.h * scale) })), marked: c.toDataURL('image/jpeg', 0.9) });
-  if (!res.ok) { $('status').textContent = '保存失败：' + await res.text(); return; }
-  $('note').value = ''; setMode('use'); load();
+  $('save').disabled = true;
+  try {
+    const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+    const g = c.getContext('2d'); g.drawImage(img, 0, 0); g.drawImage(cv, 0, 0);
+    const scale = size.w / cv.width;
+    const res = await post('/note', { note: $('note').value.trim(), rects: rects.map((r) => ({ x: Math.round(r.x * scale), y: Math.round(r.y * scale), w: Math.round(r.w * scale), h: Math.round(r.h * scale) })), marked: c.toDataURL('image/jpeg', 0.9) });
+    if (!res.ok) { $('status').textContent = '保存失败：' + await res.text(); return; }
+    $('note').value = ''; setMode('use'); load();
+  } finally {
+    ready();
+  }
 };
 
 async function load() {

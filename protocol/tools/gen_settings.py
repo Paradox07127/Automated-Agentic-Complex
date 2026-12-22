@@ -28,14 +28,18 @@ def problems(entries):
             continue
         wrong = sorted(entry.keys() - {"key", "kind", "restart", *fields}) + sorted({"restart", *fields} - entry.keys())
         out += [f"{name}: {field}: unknown or missing" for field in wrong]
-        out += [f"{name}: {field}: wrong type" for field, kind in fields.items() if field in entry
-                and (isinstance(entry[field], bool) != (kind is bool) or not isinstance(entry[field], kind))]
+        typed = [field for field, kind in fields.items() if field in entry
+                 and (isinstance(entry[field], bool) != (kind is bool) or not isinstance(entry[field], kind)
+                      or field == "options" and not all(isinstance(option, str) for option in entry[field]))]
+        out += [f"{name}: {field}: wrong type" for field in typed]
         if entry.get("restart") not in RESTART:
             out.append(f"{name}: restart: must be one of {', '.join(RESTART)}")
         if "options" in fields and isinstance(entry.get("options"), list) and entry.get("default") not in entry["options"]:
             out.append(f"{name}: default: not among its options")
-        if entry["kind"] == "slider" and not wrong and not entry["min"] <= entry["default"] <= entry["max"]:
+        if entry["kind"] == "slider" and not wrong and not typed and not entry["min"] <= entry["default"] <= entry["max"]:
             out.append(f"{name}: default: outside min..max")
+        if entry["kind"] == "slider" and "step" not in wrong + typed and entry["step"] <= 0:
+            out.append(f"{name}: step: must be above 0")
         if entry["kind"] == "slider" and entry.get("format") not in FORMATS:
             out.append(f"{name}: format: must be one of {', '.join(FORMATS)}")
         if name in keys:
