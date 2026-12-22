@@ -1,4 +1,5 @@
-"""avatar_motions_list and avatar_motion: the character plays one of her own package actions by id, never generated."""
+"""avatar_motions_list and avatar_motion: the character plays one of her own package actions by id, never generated;
+avatar_move: she walks to a place on her stage."""
 import json
 from pathlib import Path
 import sys
@@ -89,6 +90,43 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
         result = self.server.motion.play_action("wave", generation=self.server.turn_generation, trace_id=new_trace_id())
         self.assertTrue(result["accepted"], result)
         self.assertEqual(len(self.behaviors()), 1)
+
+    def on_stage(self, **stage):
+        found = {"x": 0.4, "depth": 1.0, "near": -0.6, "far": 4.9, "width": 3.8, "z0": 3.07, **stage}
+        return patch.object(self.server.spatial, "motion_stage", lambda: found, create=True)
+
+    def test_a_move_is_one_walk_to_that_place_on_the_stage(self):
+        offered = []
+        with patch.object(self.server.spatial, "offer", lambda spec: offered.append(spec) or (True, None)):
+            for where, stage, target in (("left", {}, {"across": -0.6}), ("right", {}, {"across": 0.6}),
+                                         ("center", {}, {"across": 0, "depth": 0}), ("closer", {}, {"depth": -0.2}),
+                                         ("closer", {"depth": 0.0}, {"depth": -0.6}), ("farther", {}, {"depth": 2.5}),
+                                         ("farther", {"depth": 4.0}, {"depth": 4.9}), ("back", {}, {"depth": 3.0}),
+                                         ("back", {"far": 2.0}, {"depth": 2.0})):
+                with self.subTest(where=where, stage=stage), self.on_stage(**stage):
+                    self.assertTrue(self.native("avatar_move", {"where": where, "reason": "去那边"})["accepted"])
+                    got = dict(offered[-1]["target"])
+                    self.assertEqual(got.pop("kind"), "stage")
+                    self.assertEqual({k: round(v, 6) for k, v in got.items()}, target)
+        trace = self.server._open_trace("turn-motion", self.server.turn_generation, "text", "到左边去")
+        with self.on_stage():
+            result = self.native("avatar_move", {"where": "left", "reason": "去左边"})
+        [behavior] = self.behaviors()
+        self.assertEqual(c1.check_message(behavior), [])
+        self.assertEqual((result, behavior["type"], behavior["trace_id"]),
+                         ({"accepted": True, "behavior_id": behavior["behavior_id"]}, "short_walk", trace["trace_id"]))
+        events = self.server.trace.turn(trace["trace_id"])["events"]
+        self.assertEqual(events[-1]["attrs"], {"behavior_id": result["behavior_id"], "behavior_type": "short_walk"})
+        self.assertEqual(validate_stream(events), [])
+
+    def test_a_move_without_a_stage_or_to_no_known_place_walks_nowhere(self):
+        with patch.object(self.server.spatial, "motion_stage", lambda: None, create=True):
+            self.assertEqual(self.native("avatar_move", {"where": "left", "reason": "去左边"}),
+                             {"accepted": False, "reason": "no_stage"})
+        with self.on_stage():
+            for args in ({"where": "up", "reason": "x"}, {"where": ["left"], "reason": "x"}, {"where": "left", "reason": ""}, {"where": "left"}):
+                self.assertEqual(self.native("avatar_move", args), {"error": {"code": "invalid_arguments"}})
+        self.assertEqual(self.behaviors(), [])
 
 
 if __name__ == "__main__":

@@ -86,6 +86,18 @@ class ReuseTest(base.MotionCase):
         threading.Event().wait(0.1)
         self.assertEqual(self.client.calls, [])  # three variants: none more
 
+    def test_the_same_acts_for_other_seconds_are_another_motion(self):
+        performer = self.performer()
+        first, other = [("waves", 2.0), ("bows", 5.0)], [("waves", 5.0), ("bows", 2.0)]
+        for parts, cached in ((first, None), (other, None), (first, True)):
+            self.traced.clear()
+            performer.start(parts, 4, "trace-1")
+            self.assertTrue(base.wait_for(lambda: self.traced and not performer.generating()))
+            self.assertEqual((self.traced[0][0], self.traced[0][2].get("cached")), ("motion.published", cached))
+        rows = performer.tried.rows(PACKAGE)
+        self.assertEqual([row["key"] == rows[0]["key"] for row in rows], [True, False, True])  # the last a variant of the first
+        self.assertEqual({row["prompt"] for row in rows}, {"waves > bows"})
+
     def test_a_play_count_that_cannot_be_written_keeps_the_worker_generating(self):
         performer = self.performer()
         offer, played = performer.offer, performer.tried.played

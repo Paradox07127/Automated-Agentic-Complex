@@ -108,7 +108,7 @@ def route(h, method, path):
     else:
         body = h.body_or_none()
         was = motion.settings.backend
-        status, reply = motion.settings.update(body)
+        status, reply = motion.settings.update(body, motion.ranges())
         if status == 200 and motion.settings.backend != was and h.server.mouth is not None:
             # the motion marker rule is in or out of the prompt from the next turn
             h.server.mouth.refresh_system(effective(h.server), service_available=motion_service_available(h.server))

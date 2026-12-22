@@ -184,7 +184,10 @@ class PerformerTest(MotionCase):
         self.settings.update(SERVICE)
 
     def test_success_publishes_one_perform_and_serves_its_files(self):
-        self.performer().start([("waves her right hand happily", 3.0)], 4, "trace-1")
+        performer, offered = self.performer(), []
+        offer = performer.offer
+        performer.offer = lambda spec: offered.append(spec) or offer(spec)
+        performer.start([("waves her right hand happily", 3.0)], 4, "trace-1", True, True)
         self.assertTrue(wait_for(lambda: self.traced))
         kind, trace_id, attrs = self.traced[0]
         self.assertEqual((kind, trace_id), ("motion.published", "trace-1"))
@@ -206,6 +209,11 @@ class PerformerTest(MotionCase):
         self.assertEqual(self.fetch("/motions/gm-0000000000000000/keys")[::2], (404, b'{"error": "unknown_motion"}'))
         self.assertEqual(self.fetch(f"/motions/{motion['id']}/meta", token="hook-token")[0], 401)
         self.assertEqual(self.texts[0], {"prompt": "waves her right hand happily"})
+        self.assertTrue(offered[0]["asked"])
+        self.assertNotIn("asked", behavior)
+        performer.start([("waves her right hand happily", 3.0)], 4, "trace-2", True, True)  # the library's
+        performer.start([("waves her right hand happily", 3.0)], 4, "trace-3")
+        self.assertEqual([spec.get("asked") for spec in offered], [True, True, None])
 
     def test_a_failure_and_a_replaced_motion_not_remembered_carry_no_prompt(self):
         gate = threading.Event()
@@ -388,6 +396,12 @@ class SettingsRouteTest(MotionCase):
         self.assertEqual(saved, {"backend": "generated", "token_set": True, "ambient": True, **rest})
         for bad in ({"steps": 8.5}, {"steps": True}, {"speed": 1}, [8]):
             self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "generated", "parameters": bad})[0], 400)
+        over = {"backend": "generated", "parameters": {"steps": 11}}
+        self.assertEqual(self.request("PUT", "/motion/settings", over), (400, {"error": "invalid_parameters"}))
+        self.server.motion.service_url = None  # no service, no ranges
+        self.assertEqual(self.request("PUT", "/motion/settings", over)[0], 200)
+        self.server.motion.service_url = SERVICE_URL
+        self.assertEqual(self.request("GET", "/motion/settings")[1]["parameters"], {"steps": 11})
         chosen = {"steps": 6, "text_weight": 3}
         self.assertEqual(self.request("PUT", "/motion/settings", {"backend": "generated", "parameters": chosen})[1]["parameters"], chosen)
         self.assertEqual(MotionSettings(self.state, self.settings.secrets).parameters, chosen)
@@ -471,6 +485,11 @@ class MotionTurnTest(MotionCase):
         self.server.bindings = Bindings(self.state, self.server.characters, lambda: self.settings.backend)
         self.assertEqual(self.say()[1], "你好。")
         self.assertEqual([parts for parts, *_ in self.starts], [[("waves her right hand happily", 3.0)], [("bows deeply", 2.0)]])
+        self.assertEqual([asked for *_, asked in self.starts], [True, True])
+        self.starts.clear()
+        self.server.start_line("line-own", "she speaks up", source="proactive")
+        self.assertTrue(wait_for(lambda: len(self.starts) == 2 and not self.server._live_lines))
+        self.assertEqual([asked for *_, asked in self.starts], [False, False])
         self.assertTrue(self.server.set_character("birch"))
         self.say()
         self.assertEqual(len(self.starts), 2)

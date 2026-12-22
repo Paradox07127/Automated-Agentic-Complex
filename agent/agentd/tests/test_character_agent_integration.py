@@ -89,7 +89,7 @@ class IntegrationTests(IntegrationFixture):
     def test_role_main_session_uses_the_current_characters_binding(self):
         from brain.persona import MOTION_RULE, SOUND_RULES
         from character.binding import Bindings
-        from character_agent.turn_context import MOTION_ASKED_NOTE
+        from character_agent.turn_context import MOTION_ASKED_NOTE, MOTION_BUSY_NOTE, MOTION_RISE_NOTE
         (self.root / 'character-bindings.json').write_text(json.dumps({
             'revision': 1,
             'characters': {self.server.character: {'motion': {'driver': 'generated'},
@@ -112,6 +112,16 @@ class IntegrationTests(IntegrationFixture):
         self.assertNotIn('Motions you have done', self.sessions[0].calls[0]['prompt'])
         # Further from the user's words, the model answers a request to act something out with a listed act.
         self.assertIn('</reply_style>\n' + MOTION_ASKED_NOTE, self.sessions[0].calls[0]['prompt'])
+        # Seated: only a user's turn may have her stand up for a motion, and only from a seat she can leave.
+        for source, can_rise, note in (('text', True, MOTION_RISE_NOTE), ('text', False, MOTION_BUSY_NOTE), ('gift', True, MOTION_BUSY_NOTE)):
+            with self.subTest(source=source, can_rise=can_rise), patch.object(self.server.spatial, 'holds_posture', lambda: True), \
+                    patch.object(self.server.spatial, 'can_rise', lambda: can_rise, create=True):
+                asked = f'坐着的一轮 {source} {can_rise}'
+                self.controller.prepare(asked, asked, threading.Event(), self.server.turn_generation, source,
+                                        {'remember': True, 'reset': None, 'history': None})
+                prompt = next(call['prompt'] for session in self.sessions for call in session.calls if asked in call['prompt'])
+                self.assertEqual([n for n in (MOTION_RISE_NOTE, MOTION_BUSY_NOTE) if n in prompt], [note])
+                self.assertNotIn(MOTION_ASKED_NOTE, prompt)
 
     def desktop_bridge(self):
         """Route desktop tools to a fake native client; returns (session_id, method, client) per call."""

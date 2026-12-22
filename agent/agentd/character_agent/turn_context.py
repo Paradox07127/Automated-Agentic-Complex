@@ -45,6 +45,9 @@ MOTION_ASKED_NOTE = ("The user may ask you to act something out, imitate somethi
                      "[motion:walks like a duck while swinging her arms|5].")
 # In place of all of the above while her posture holds her body (Spatial.holds_posture), which plays no [motion:].
 MOTION_BUSY_NOTE = "No [motion:] marker this turn: your body is busy."
+# In its place on a turn the user began, while she can stand up from her seat (Spatial.can_rise).
+MOTION_RISE_NOTE = ("You are seated. Write a [motion:...|seconds] marker only if this message of the user's asks you to do a motion: "
+                    "you will stand up first and then do it.")
 
 # Her last replies whose catchphrases the turn's tail names; with 8 to 11 phrases a card, about three stay barred at a time.
 CATCHPHRASE_REPLIES = 3
@@ -140,6 +143,8 @@ def foreground_instructions(offered):
          if "task_continue" in offered else "") + "\n" +
         ("- When the user asks you to do a motion or pose, or a motion outside your [motion:] list fits, call avatar_motions_list, "
          "then avatar_motion.\n" if {"avatar_motions_list", "avatar_motion"} <= offered else "") +
+        ("- When the user asks you to go somewhere on the screen, or closer or farther away, call avatar_move.\n"
+         if "avatar_move" in offered else "") +
         "- Verify by receipt" + (" (" + receipts + ")" if receipts else "") + "; fix and recheck, or say it failed.\n"
         "- No folder scope but files needed: ask the user to pick folders in settings.\n" +
         ("- Before reminder_create, confirm the date, time zone and item. A reminder that played was not necessarily heard or done.\n"
@@ -441,11 +446,12 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source in ("proactive", "ritual") else []
     reminded = motion and (motion != "game" or phrases)
     held = reminded and server.spatial.holds_posture()
+    rises = held and source in ("text", "voice") and server.spatial.can_rise()
     recent = server.motion.recent_prompts() if motion is True and not held else []
     known = server.motion.library_prompts() if motion is True and not held else []  # in the tail: the system prompt stays cached
     before_input = (CATCHPHRASE_NOTE.format(CATCHPHRASE_REPLIES, ", ".join(f'"{p}"' for p in used)) + "\n" if used else "") + \
         (OPENING_NOTE.format(", ".join(f'"{o}"' for o in openings)) + "\n" if openings else "") + \
-        (MOTION_BUSY_NOTE + "\n" if held else MOTION_REMINDER + "\n" if reminded else "") + \
+        (MOTION_RISE_NOTE + "\n" if rises else MOTION_BUSY_NOTE + "\n" if held else MOTION_REMINDER + "\n" if reminded else "") + \
         (MOTION_RECENT_NOTE.format(json.dumps(recent)) + "\n" if recent else "") + \
         (MOTION_LIBRARY_NOTE.format(json.dumps(known)) + "\n" if known else "") + \
         "<reply_style>\n" + card["post_history_instructions"] + "\n</reply_style>" + \

@@ -61,7 +61,7 @@ BUILTIN = {
     **_family("embodied", ("actions", "embodied_only"), _FOREGROUND, [
         ("avatar_face", "none", False), ("avatar_facing_status", "none", False),
         ("avatar_motions_list", "none", False), ("avatar_motion", "none", False),
-        ("avatar_outfits_list", "none", False)]),
+        ("avatar_move", "none", False), ("avatar_outfits_list", "none", False)]),
     # Companion saves what she wears as the user's own choice: only the user's own turn may change it.
     **_family("embodied", ("actions",), _FOREGROUND, [("avatar_outfit", "none", False)]),
     **_family("workspace", ("actions", "background"), _WORK, [
@@ -126,12 +126,12 @@ class ToolRegistry:
         reading or computer use on), desktop_act and desktop_verify only with act (computer use on), desktop_task with
         the modes it can run in now."""
         from observation.facing_decisions import FACING_TOOL, FACING_STATUS_TOOL
-        from motion.performer import MOTION_TOOL, MOTIONS_LIST_TOOL
+        from motion.performer import MOTION_TOOL, MOTIONS_LIST_TOOL, MOVE_TOOL
         from character.looks import OUTFIT_TOOL, OUTFITS_LIST_TOOL
         tools = [{"name": t["name"], "description": t["description"], "input_schema": t["inputSchema"]}
                  for t in DESKTOP_TOOLS + GUIDE_TOOLS if act or t["name"] not in ACT_TOOLS] if desktop else []
         return [*tools, *([desktop_task_tool(desktop_task)] if desktop and desktop_task else []), FACING_TOOL,
-                FACING_STATUS_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL, OUTFITS_LIST_TOOL, OUTFIT_TOOL]
+                FACING_STATUS_TOOL, MOTIONS_LIST_TOOL, MOTION_TOOL, MOVE_TOOL, OUTFITS_LIST_TOOL, OUTFIT_TOOL]
 
     def mcp_tools(self, caller):
         return [t for t in DESKTOP_TOOLS if caller in BUILTIN[t["name"]].callers]

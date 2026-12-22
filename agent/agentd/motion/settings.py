@@ -33,9 +33,10 @@ class MotionSettings(TokenSettings):
             return {"backend": self.backend, "token_set": self.token() is not None, "ambient": self.ambient,
                     "parameters": self.parameters}
 
-    def update(self, body):
+    def update(self, body, ranges=None):
         """PUT /motion/settings {backend, token?, ambient?, parameters?}: (status, reply). A token "" removes the saved one;
-        ambient or parameters left out stay as saved, parameters given replace all the saved ones."""
+        ambient or parameters left out stay as saved, parameters given replace all the saved ones. ranges: {name: {min, max}}
+        the service declared, which parameters given keep within."""
         if not isinstance(body, dict) or "backend" not in body or set(body) - {"backend", "token", "ambient", "parameters"}:
             return 400, {"error": "invalid_payload"}
         if body["backend"] not in BACKENDS:
@@ -44,7 +45,8 @@ class MotionSettings(TokenSettings):
             return 400, {"error": "invalid_token"}
         if "ambient" in body and not isinstance(body["ambient"], bool):
             return 400, {"error": "invalid_ambient"}
-        if "parameters" in body and not _parameters(body["parameters"]):
+        if "parameters" in body and not (_parameters(body["parameters"]) and all(
+                r["min"] <= body["parameters"].get(k, r["min"]) <= r["max"] for k, r in (ranges or {}).items())):
             return 400, {"error": "invalid_parameters"}
         with self._lock:
             saved = {"backend": body["backend"], "ambient": body.get("ambient", self.ambient),

@@ -70,6 +70,19 @@ MOTION_TOOL = {"name": "avatar_motion", "description":
                    "description": "Short note on why, for the log; not spoken."}},
         "required": ["action_id", "reason"], "additionalProperties": False}}
 
+MOVES = ("left", "right", "center", "closer", "farther", "back")
+MOVE_TOOL = {"name": "avatar_move", "description":
+    "Walk to another place on the user's screen and stay there: left or right side, center (front middle), closer to the "
+    "user, farther away, or back (far behind). Use it when you are to be somewhere else on the screen. To act out a way of "
+    "walking, write the [motion:...] marker instead, and never use both for the same move in one reply. It may be refused "
+    "(no_stage, busy, typing, stage and so on); accepted only means it was sent, so do not describe it as done when refused.",
+    "input_schema": {"type": "object", "properties": {
+        "where": {"type": "string", "enum": list(MOVES), "description": "Left and right are the user's, as seen on the screen."},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 200,
+                   "description": "Short note on why, for the log; not spoken."}},
+        "required": ["where", "reason"], "additionalProperties": False}}
+MOVE_LIFETIME = 60.0  # s a walk of avatar_move lasts at most
+
 
 def request_trace(request_id):
     """The trace_id of a geometry request's steps: a stable UUID, since trace events refuse other ids."""
@@ -107,7 +120,7 @@ class Performer:
         self._retarget = retarget
         self._retargets = {}  # (Package.key, service URL) -> its LiveRetarget, fed that service's skeleton; the last one only
         self._catalog = (None, {}, [])  # (Package.key, its game gestures as catalog.load, motions() of it)
-        self._pending = None  # the next motion to run: (parts, generation, trace_id, began, trace texts)
+        self._pending = None  # the next motion to run: (parts, generation, trace_id, began, trace texts, asked)
         self._busy = False  # the worker thread runs
         self._varying = False  # a library variant is generated in the background
         self._recent = collections.deque(maxlen=RECENT)  # the last remembered markers' prompts, oldest first
@@ -125,36 +138,37 @@ class Performer:
     def client(self):
         return HttpMotionProvider()
 
-    def start(self, parts, generation, trace_id, remember=True):
+    def start(self, parts, generation, trace_id, remember=True, asked=False):
         """parts: a marker's [(prompt, seconds)], done in a row as one motion. Publishes the character's game gesture whose
         phrase a single part's prompt is at once, else her library's motion of the parts' key; any other motion runs on the
         worker thread, one at a time, a newer one replacing one still waiting.
-        remember False (「这一轮不记」): its traces leave the prompt out and the library keeps nothing of it."""
+        remember False (「这一轮不记」): its traces leave the prompt out and the library keeps nothing of it.
+        asked: the user began the turn, which its spec tells Spatial."""
         prompt = written(parts)
         texts = {"prompt": prompt} if remember else {}
         if remember:
             self._recent.append(prompt)
         hit = catalog.named(*parts[0], self._gestures()) if len(parts) == 1 else None
         if hit is not None:
-            self._play(*hit, parts[0][1], generation, trace_id, texts)
+            self._play(*hit, parts[0][1], generation, trace_id, texts, asked=asked)
             return
-        if self._reuse(parts, generation, trace_id, texts):
+        if self._reuse(parts, generation, trace_id, texts, asked):
             return
         with self._lock:
-            replaced, self._pending = self._pending, (parts, generation, trace_id, self.clock(), texts)
+            replaced, self._pending = self._pending, (parts, generation, trace_id, self.clock(), texts, asked)
             busy, self._busy = self._busy, True
         if replaced is not None:
             self.trace("motion.fallback", replaced[2], attrs={"reason": "replaced"}, texts=replaced[4])
         if not busy:
             threading.Thread(target=self._work, name="motion", daemon=True).start()
 
-    def gesture(self, parts, generation, trace_id, remember=True):
+    def gesture(self, parts, generation, trace_id, remember=True, asked=False):
         """The game driver's start: publishes the character's game gesture whose phrase the first part's prompt is; any other
         prompt is dropped. Returns _play's (behavior_id, reason), or None for a dropped prompt."""
         prompt, seconds = parts[0]
         hit = catalog.named(prompt, seconds, self._gestures())
         if hit is not None:
-            return self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {})
+            return self._play(*hit, seconds, generation, trace_id, {"prompt": prompt} if remember else {}, asked=asked)
 
     def phrases(self):
         """The phrases gesture() plays for the current character, in table order."""
@@ -199,10 +213,10 @@ class Performer:
             return {"accepted": False, "reason": reason}
         return {"accepted": True, "behavior_id": behavior_id, "length_s": row["length_s"]}
 
-    def _play(self, action_id, group, length_s, seconds, generation, trace_id, texts, linkage=None):
+    def _play(self, action_id, group, length_s, seconds, generation, trace_id, texts, linkage=None, asked=False):
         """(behavior_id, None) of the perform Spatial admitted, else (None, its reason)."""
         spec = _perform_spec("b-ga-" + secrets.token_hex(8), "action", {"id": action_id, "length_s": length_s},
-                             generation, trace_id, linkage=linkage)
+                             generation, trace_id, linkage=linkage, asked=asked)
 
         def receipt(phase, reason):  # an offer that waited for her body may be refused once it may go out
             if phase == "rejected":
@@ -218,17 +232,18 @@ class Performer:
         self.trace("motion.matched", trace_id, attrs=attrs, texts=texts)
         return spec["behavior_id"], None
 
-    def _reuse(self, parts, generation, trace_id, texts):
+    def _reuse(self, parts, generation, trace_id, texts, asked):
         """Offers the library's motion of the parts' key, topping the key up to VARIANTS in the background; False
         when the library has none and the parts go to generation."""
         began = self.clock()
         package = self._current()
-        chosen = None if package is None else self.tried.choose((package.id, package.version), prompt_key(written(parts)),
+        chosen = None if package is None else self.tried.choose((package.id, package.version), library_key(parts),
                                                                     self._fits)
         if chosen is None:
             return False
         row, variants = chosen
-        spec = _perform_spec("b-ml-" + secrets.token_hex(8), "motion", _library_motion(package, row), generation, trace_id)
+        spec = _perform_spec("b-ml-" + secrets.token_hex(8), "motion", _library_motion(package, row), generation, trace_id,
+                             asked=asked)
         if "prompt" in texts:
             spec["receipt"] = self._count((package.id, package.version), row["id"])
         self.tried.offered(row["id"])
@@ -292,7 +307,7 @@ class Performer:
         if checks:
             raise ServiceError("quality")
         if not self._put_row(cleared, package, motion_id, json.dumps(meta).encode(), keys, tracks, prompt=written(parts),
-                             source=source, length_s=length, checks=[]):
+                             key=library_key(parts), source=source, length_s=length, checks=[]):
             raise ServiceError("reset")
         return motion_id
 
@@ -437,10 +452,10 @@ class Performer:
     def library_prompts(self):
         """The prompts a generated turn names: of her library's rows that pass the checks, kept first, then the most
         played, one per key, leaving out the keys of recent_prompts."""
-        seen, prompts = {prompt_key(prompt) for prompt in self._recent}, []
+        seen, prompts = {prompt_key(prompt) for prompt in self._recent}, []  # the model reads no seconds: by the words alone
         for row in sorted(self.library_rows(), key=lambda row: (not row["kept"], -row["plays"])):
-            if row["prompt"] and row["checks"] == [] and row["key"] not in seen:
-                seen.add(row["key"])
+            if row["prompt"] and row["checks"] == [] and prompt_key(row["prompt"]) not in seen:
+                seen.add(prompt_key(row["prompt"]))
                 prompts.append(row["prompt"])
         return prompts[:REMINDED]
 
@@ -710,7 +725,7 @@ class Performer:
                       length_s=length, checks=checks)
         return _motion(motion_id, retarget.rig_package, length, tracks is not None)
 
-    def _perform(self, parts, generation, trace_id, began, texts):
+    def _perform(self, parts, generation, trace_id, began, texts, asked):
         stage, cleared = "retarget", self._cleared
         try:
             url = self.service_url
@@ -743,7 +758,8 @@ class Performer:
                 return
             meta_bytes = json.dumps(meta).encode()
             spec = _perform_spec(f"b-{motion_id}", "motion",
-                                 _motion(motion_id, retarget.rig_package, length, tracks is not None), generation, trace_id)
+                                 _motion(motion_id, retarget.rig_package, length, tracks is not None), generation, trace_id,
+                                 asked=asked)
             if "prompt" in texts:
                 spec["receipt"] = self._count((package.id, package.version), motion_id)
             self.store.put(motion_id, meta_bytes, keys, _document(tracks))
@@ -763,8 +779,8 @@ class Performer:
             return
         if "prompt" in texts:
             try:
-                self._put_row(cleared, package, motion_id, meta_bytes, keys, tracks, prompt=written(parts), source="chat",
-                              length_s=length, checks=[])
+                self._put_row(cleared, package, motion_id, meta_bytes, keys, tracks, prompt=written(parts), key=library_key(parts),
+                              source="chat", length_s=length, checks=[])
                 with self._lock:
                     if motion_id in self._ran:
                         self._ran.discard(motion_id)
@@ -870,6 +886,13 @@ def written(parts):
     return " > ".join(prompt for prompt, _ in parts)
 
 
+def library_key(parts):
+    """The library's key of parts: a single one's prompt_key, else each one's with its seconds."""
+    if len(parts) == 1:
+        return prompt_key(parts[0][0])
+    return " > ".join(f"{prompt_key(prompt)}|{seconds:g}" for prompt, seconds in parts)
+
+
 def _last_played(row):
     return row["played"] if row["played"] is not None else row["created"]
 
@@ -920,8 +943,8 @@ class TriedStore:
             self._offered = {key: at for key, at in self._offered.items() if now - at <= HOST_WAIT}
             self._offered[motion_id] = now
 
-    def put(self, package, motion_id, meta_bytes, keys_bytes, tracks=None, *, prompt, source, length_s, checks):
-        """checks: the quality checks it fails, as _failed_checks names them."""
+    def put(self, package, motion_id, meta_bytes, keys_bytes, tracks=None, *, prompt, source, length_s, checks, key=None):
+        """checks: the quality checks it fails, as _failed_checks names them; key: None for prompt's own prompt_key."""
         folder = self._dir(package)
         with self._lock:
             clip = folder / motion_id
@@ -931,7 +954,7 @@ class TriedStore:
             if tracks is not None:
                 (clip / "tracks.json").write_bytes(_document(tracks))
             index = self._index(folder) + [{
-                "id": motion_id, "prompt": prompt, "key": prompt_key(prompt), "source": source, "length_s": length_s,
+                "id": motion_id, "prompt": prompt, "key": key or prompt_key(prompt), "source": source, "length_s": length_s,
                 "checks": checks, "created": time.time(), "played": None, "plays": 0, "kept": False,
                 "path": None if tracks is None else tracks["path"][::PATH_STEP] + tracks["path"][-1:]}]
             self._drop(folder, index, self._excess(index))
@@ -1110,14 +1133,29 @@ def _skin_attrs(quality):
     return {key: quality[key] for key in ("skin_offset_ratio", "skin_step_deg", "skin_node")}
 
 
-def _perform_spec(behavior_id, kind, payload, generation, trace_id, source="agent", linkage=None):
+def _perform_spec(behavior_id, kind, payload, generation, trace_id, source="agent", linkage=None, asked=False):
     """The perform behavior Spatial.offer takes for payload: kind action, a game action {id, length_s}, or motion, a
-    generated motion {id, package, length_s}. linkage: the turn that records it, as Spatial.request_facing takes it."""
+    generated motion {id, package, length_s}. linkage: the turn that records it, as Spatial.request_facing takes it.
+    asked: the user asked for it, so Spatial may stand her up first."""
     return {"behavior_id": behavior_id, "type": "perform", "target": None,
             "trigger": {"source": source, "event": None}, "display_session": None, "turn_id": None,
             "turn_generation": generation, "priority": PRIORITY,
             "expires_at_ms": int((time.time() + payload["length_s"] + ONE_SHOT_WAIT) * 1000), "intensity": 1.0,
-            "channels": ["full_body"], "exit": [], "trace_id": trace_id, kind: payload, **(linkage or {})}
+            "channels": ["full_body"], "exit": [], "trace_id": trace_id, kind: payload, **({"asked": True} if asked else {}),
+            **(linkage or {})}
+
+
+def move_spec(where, stage, generation, trace_id, linkage):
+    """The short_walk Spatial.offer takes for avatar_move's where, one of MOVES, from where she stands on motion.stage's
+    stage. linkage: as _perform_spec's."""
+    target = {"left": {"across": -0.6}, "right": {"across": 0.6}, "center": {"across": 0, "depth": 0},
+              "closer": {"depth": max(stage["depth"] - 1.2, stage["near"])},
+              "farther": {"depth": min(stage["depth"] + 1.5, stage["far"])},
+              "back": {"depth": min(3.0, stage["far"])}}[where]
+    return {"behavior_id": "b-mv-" + secrets.token_hex(8), "type": "short_walk", "target": {"kind": "stage", **target},
+            "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
+            "turn_generation": generation, "priority": PRIORITY, "lifetime": MOVE_LIFETIME, "intensity": 0.5,
+            "channels": ["full_body"], "exit": ["user_drag"], "trace_id": trace_id, **linkage}
 
 
 def _library_motion(package, row):

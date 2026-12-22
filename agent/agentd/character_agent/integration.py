@@ -1209,6 +1209,26 @@ class CharacterAgentController:
                 self.server._step(trace, 'behavior.dispatched', new_span_id(),
                     attrs={'behavior_id': result['behavior_id'], 'behavior_type': 'perform'})
             return result
+        if name == 'avatar_move':
+            from motion.performer import MOVES, move_spec
+            if not isinstance(args,dict) or set(args)!={'where','reason'} or args['where'] not in MOVES \
+                    or not isinstance(args['reason'],str) or not 1<=len(args['reason'])<=200:
+                return {'error':{'code':'invalid_arguments'}}
+            stage = self.server.spatial.motion_stage()
+            if stage is None:
+                return {'accepted':False,'reason':'no_stage'}
+            trace = run_trace(self.server, run_id)
+            linkage = {'trace_turn_id': run_id,
+                       'trace_epoch': (trace['reset'], trace['history'], trace['trace_generation'])} if trace else {}
+            spec = move_spec(args['where'], stage, trace['generation'] if trace else self.server.turn_generation,
+                             trace['trace_id'] if trace else new_trace_id(), linkage)
+            admitted, reason = self.server.spatial.offer(spec)
+            if not admitted:
+                return {'accepted':False,'reason':reason}
+            if trace:
+                self.server._step(trace, 'behavior.dispatched', new_span_id(),
+                    attrs={'behavior_id': spec['behavior_id'], 'behavior_type': 'short_walk'})
+            return {'accepted':True,'behavior_id':spec['behavior_id']}
         if name == 'avatar_outfits_list':
             return {'error':{'code':'invalid_arguments'}} if args != {} else self.looks.outfits()
         if name == 'avatar_outfit':

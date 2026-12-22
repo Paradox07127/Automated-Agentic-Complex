@@ -2,13 +2,29 @@
 
 在「功能 › 动作生成」配置地址和令牌，支持直连、本机命令或 SSH 隧道。「测试连接」（`POST /motion/test`）依次检查服务健康、格式声明和骨架，再以固定种子生成一段 2 秒动作并为当前角色重定向，返回生成与重定向的耗时，或失败原因码；整次测试受 30 秒试播预算约束，可使用页面上尚未保存的令牌。「角色 › 动作」中的生成试播会走完整路径，包括生成、重定向和播放。ARDY（`ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60`，默认）和 Kimodo 是这个接口的参考实现，其他模型可用适配器输出相同格式。替换地址或骨架版本后重启后台服务，使骨架与角色校准缓存一起更新。
 
-角色的动作库在后台状态目录 `motion-tried/<角色 id>/<角色包版本>/`，每段动作一个子目录（`meta.json`、`keys.bin`），`index.json` 每段一行：`id, prompt, key, source, length_s, checks, created, played, plays, kept`；`plays`、`played` 只在渲染器回执 `running` 时计数，Spatial 接收或渲染器拒绝都不算。来源有三种：「角色 › 动作」试播（`try`，与对话一样生成，首尾不固定姿势，由渲染器混合进出；没通过的质量检查记在 `checks`，这样的一段只能在动作库里手动播放，对话复用和空闲动作都不选；辅助骨超出角色自己动作里的范围或有骨头一帧转过 60° 的一段换种子重生成一次，仍不过就报「套不到这个角色身上」，不入库），对话中 `[motion:...]` 生成并被 Spatial 接收的动作和它的后台变体（`chat`），以及她空闲时自己预生成的动作（`ambient`）；「这一轮不记」的对话不入库。`key` 是提示词的归一化：小写、去标点、合并空白、去掉开头的 `a person ` / `she ` / `her `。未收藏的只留最近生成的 10 段：每次写索引（入库、取消收藏、播放计数）和本进程第一次读某个包版本时删除最早生成的，刚交给宿主不到 6 秒的那段除外，宿主还要取它的文件；收藏的不占这 10 段，最多 200 段，满了拒绝再收藏。入库时同一角色其他包版本中未收藏的动作一并删除，收藏的保留。`index.json` 读不了，或其中有一行缺少上述任一字段时，整份索引按空库读取：其中的动作不再列出、复用或播放，下次入库时索引只剩新的一段。
+角色的动作库在后台状态目录 `motion-tried/<角色 id>/<角色包版本>/`，每段动作一个子目录（`meta.json`、`keys.bin`，有走位的另有 `tracks.json`），`index.json` 每段一行：`id, prompt, key, source, length_s, checks, created, played, plays, kept, path`（`path` 是走位路径每秒 5 个点的摘要，不走位为 `null`）；`plays`、`played` 只在渲染器回执 `running` 时计数，Spatial 接收或渲染器拒绝都不算。来源有三种：「角色 › 动作」试播（`try`，与对话一样生成，首尾不固定姿势，由渲染器混合进出；没通过的质量检查记在 `checks`，这样的一段只能在动作库里手动播放，对话复用和空闲动作都不选；辅助骨超出角色自己动作里的范围或有骨头一帧转过 60° 的一段重做后（见[走位与重做](#走位与重做)）仍不过就报「套不到这个角色身上」，不入库），对话中 `[motion:...]` 生成并被 Spatial 接收的动作和它的后台变体（`chat`），以及她空闲时自己预生成的动作（`ambient`）；「这一轮不记」的对话不入库。`key` 是提示词的归一化：小写、去标点、合并空白、去掉开头的 `a person ` / `she ` / `her `；多段动作的 `key` 由每段的归一化加秒数组成（`waves|2 > bows|5`），段落相同而秒数不同是两条。未收藏的只留最近生成的 10 段：每次写索引（入库、取消收藏、播放计数）和本进程第一次读某个包版本时删除最早生成的，刚交给宿主不到 6 秒的那段除外，宿主还要取它的文件；收藏的不占这 10 段，最多 200 段，满了拒绝再收藏。入库时同一角色其他包版本中未收藏的动作一并删除，收藏的保留。`index.json` 读不了，或其中有一行缺少上述任一字段（`path` 除外）时，整份索引按空库读取：其中的动作不再列出、复用或播放，下次入库时索引只剩新的一段。
 
-对话中的标记与角色某个游戏动作的短语完全一致（大小写、空白和句末标点不计）时播放那个游戏动作，否则查库：同一 `key` 有通过质量检查的库存时直接把其中最久未播的那段交给 Spatial，不调动作生成服务，trace `motion.published` 带 `cached: true`；该 `key` 不足 3 段、没有动作在生成、插件开启、服务有地址且上次就绪时，后台再生成一段新种子的变体入库但不播放。`agent/agentd/motion/acts.json` 列出在服务上试过的动作：生成驱动角色的系统提示在她自己的游戏动作之外给出其中做得出的，并说明模型仍可自己写；标记是表中某个动作的说法时，用试过的写法（`ask`）发给服务，其余标记原样发送。生成驱动的每轮尾部（不在系统提示里）列出库中最多 12 条通过质量检查的提示词，收藏优先、再按播放次数，让模型意思相同时照抄原词；最近几轮用过的提示词不在这份列表里。
+对话中的标记与角色某个游戏动作的短语完全一致（大小写、空白和句末标点不计）时播放那个游戏动作，否则查库：同一 `key` 有通过质量检查、且从她现在的位置走得开的库存时直接把其中最久未播的那段交给 Spatial，不调动作生成服务，trace `motion.published` 带 `cached: true`；该 `key` 不足 3 段、没有动作在生成、插件开启、服务有地址且上次就绪时，后台再生成一段新种子的变体入库但不播放。`agent/agentd/motion/acts.json` 列出在服务上试过的动作：生成驱动角色的系统提示在她自己的游戏动作之外给出其中做得出的，并说明模型仍可自己写；标记是表中某个动作的说法时，用试过的写法（`ask`）发给服务，其余标记原样发送。生成驱动的每轮尾部（不在系统提示里）列出库中最多 12 条通过质量检查的提示词，收藏优先、再按播放次数，让模型意思相同时照抄原词；最近几轮用过的提示词不在这份列表里。
+
+一个标记可以写最多 3 段先后做的动作：`[motion:walks to the right|3 > waves with her right hand|2]`，每段 1–6 秒，合计不超过 10 秒，否则整个标记丢弃。各段用 `segments` 一次发给服务，得到一段连续的动作，作为一段播放和入库；库、trace 和界面显示的提示词是 `walks to the right > waves with her right hand`。只有一段时才与游戏动作的短语比对。
+
+`PUT /motion/settings` 的 `parameters`（`steps`、`text_weight`、`path_weight`）是用户选的生成参数，未列出的用服务的默认值；`GET` 另返回 `ranges`，即服务最近一次 health 声明的 `parameters`，服务答复过才有。有 `ranges` 时超出范围的值返回 400 `{"error": "invalid_parameters"}`；没有时只检查名称、类型和有限。范围外的已存值照原样返回，发送时夹到范围内。
+
+### 走位与重做
+
+标记生成的动作若离开起点或转身超过阈值，重定向器另出一份 tracks（`GET /motions/<id>/tracks`）：`path` 是每帧相对起点的 `[x, z]`（米，+x 为她的右手侧，+z 为她的正前方），`yaw` 是每帧相对起始朝向的角度（度，正值朝她的右侧），`meta.json`、`keys.bin` 中的姿势不含这段位移和转向。perform 的 `motion` 此时带 `travels: true`，渲染器按 tracks 移动她；原地动作没有 tracks，也没有 `travels`。
+
+能走到哪里由渲染器在 `body_state` 中报告的舞台决定（`agent/agentd/motion/stage.py`）：路径的每一点都要在可站的深度和该深度的可见宽度之内。对话、试播和后台变体生成后都检查质量，不合格就在时间预算内重做，连第一次最多生成 3 次：
+
+- 出界：同样的提示词和种子，加起点和终点两个 `root` 约束。终点取原终点缩短到最少 40% 后仍在舞台内的一处；提示词没有写明方向时还可以转向。只加一次，加了仍出界就不再重做。渲染器没有报告舞台时，有走位的动作按出界处理，不重做。
+- 结束时骨盆低于站姿的 85%：在末尾加一段 2 秒的「站直」，合计超过 10 秒时改换种子。
+- 其他不合格：换种子。
+
+3 次都不合格，或剩余时间不够再生成一次时，对话不播放这段动作，由分句意图驱动的游戏手势代替。
 
 空闲动作（`agent/agentd/motion/ambient.py`）：Director 每次轮询时检查一次，角色隐藏时 Spatial 不轮询，插件 `motion_generation` 关闭时不做任何事。同时满足以下条件才预生成一段：当前角色的动作驱动为 `generated`，`motion-settings.json` 的 `ambient` 开启（默认开，`GET/PUT /motion/settings` 读写，只在生成驱动下起作用），服务有地址，用户在场，没有打字、开会、玩游戏或全屏，没有进行中的对话或语音，动作生成服务没有其他生成，机器接交流电（macOS 读 `pmset -g batt`，Windows 读 `GetSystemPowerStatus`，结果缓存 60 秒，未知按电池算），距上次尝试（无论成败）至少 600 秒，当前包版本中 `ambient` 来源的动作少于 4 段（少于未收藏的 10 段，试播的动作总有位置）。提示词从固定的 7 条日常小动作中取库中最少的一条，时长 3–4 秒，生成前按需由服务启动器拉起服务，与后台变体走同一套生成和质量检查，入库但不播放。每次开始、跳过（理由变化时记一次，「间隔未到」不记）和结束都写 trace `motion.ambient`（`started`、`skipped`、`motion_id` 或 `failed` 与 `ms`）。Director 的「坐不住」一次性动作（`fidget`，不含 `yawn` 和 `react`）出现时，若库中有通过质量检查的 `ambient` 或已收藏的动作，并且她身上没有 agentd 的行走、坐、扶边、攀爬或演出，则以 0.5 的概率改播其中最久未播的一段：与「播放」接口同一路径，触发来源为 `tick`，Spatial 把它当作她自己的行为，说话时和离场时不接收，用户或回复要求的演出可以替换它；Spatial 未接收时照常播放角色包的小动作；渲染器拒绝时 Director 不等它，收到拒绝回执后的下一次轮询补播角色包的小动作。
 
-接口（插件 `motion_generation`）：`GET /motions/library` 返回当前角色当前包版本的 `{"motions": [{id, prompt, source, length_s, created, plays, kept}], "recent_limit": 10}`，动作按创建时间倒序，`recent_limit` 是未收藏动作的上限；`PUT /motions/library/<id>` 以 `{"kept": bool}` 收藏或取消，返回该行，未知 id 为 404，收藏已满为 409 `{"error": "library_full"}`；`DELETE /motions/library/<id>` 从磁盘和内存删除，返回 204；`POST /motions/library/<id>/play` 以用户触发的 perform 交给 Spatial，返回 `{"accepted": bool, "reason"?}`：Spatial 拒绝时为 `false` 带其原因；接收后最多等 1 秒渲染器的第一条回执，`rejected` 为 `false` 带回执的原因，`prepared`、`running` 或 1 秒内没有回执为 `true`。`POST /motions/library/<id>/table`（只由外壳调用）把这段动作加入当前角色的动作表：agentd 把 `meta.json` 和 `keys.bin` 写成一个 `generated` 格式文件（见[导入外部动作](../guides/motion-import.md)），以自己的解释器参数运行 `motion_tool.py import`，成功返回它的导入结果，失败为 409 `{"error": <原因>, "detail"}`（同一段再次加入为 `already_imported`），未知 id 为 404；外壳在切换锁内调用它，之后重启渲染进程，动作表和编排即可看到这段动作。重启后 `GET /motions/<id>/meta|keys` 仍可取到当前角色当前包版本的库内动作；升级角色包后旧版本的动作不再提供；收藏的留在磁盘上，未收藏的在新版本第一次入库时删除；卸载角色时删除该角色的整个目录。宿主请求的动作和「这一轮不记」的实时动作只在内存中保留，内存中共留最近 16 段。
+接口（插件 `motion_generation`）：`GET /motions/library` 返回当前角色当前包版本的 `{"motions": [{id, prompt, source, length_s, created, plays, kept}], "recent_limit": 10}`，动作按创建时间倒序，`recent_limit` 是未收藏动作的上限；`PUT /motions/library/<id>` 以 `{"kept": bool}` 收藏或取消，返回该行，未知 id 为 404，收藏已满为 409 `{"error": "library_full"}`；`DELETE /motions/library/<id>` 从磁盘和内存删除，返回 204；`POST /motions/library/<id>/play` 以用户触发的 perform 交给 Spatial，返回 `{"accepted": bool, "reason"?}`：Spatial 拒绝时为 `false` 带其原因；接收后最多等 1 秒渲染器的第一条回执，`rejected` 为 `false` 带回执的原因，`prepared`、`running` 或 1 秒内没有回执为 `true`。`POST /motions/library/<id>/table`（只由外壳调用）把这段动作加入当前角色的动作表：agentd 把 `meta.json` 和 `keys.bin` 写成一个 `generated` 格式文件（见[导入外部动作](../guides/motion-import.md)），以自己的解释器参数运行 `motion_tool.py import`，成功返回它的导入结果，失败为 409 `{"error": <原因>, "detail"}`（同一段再次加入为 `already_imported`），未知 id 为 404；外壳在切换锁内调用它，之后重启渲染进程，动作表和编排即可看到这段动作。重启后 `GET /motions/<id>/meta|keys|tracks` 仍可取到当前角色当前包版本的库内动作；升级角色包后旧版本的动作不再提供；收藏的留在磁盘上，未收藏的在新版本第一次入库时删除；卸载角色时删除该角色的整个目录。宿主请求的动作和「这一轮不记」的实时动作只在内存中保留，内存中共留最近 16 段。
 
 ## HTTP 接口
 
@@ -16,9 +32,9 @@
 
 | 请求 | 响应 |
 | --- | --- |
-| `GET /v1/health` | JSON，包含 `ok: true` 和 `format: "endfield-soma30-npz/v1"`，缺少 `format` 的服务不予接入。建议返回 `model`、`device`、`busy`。可选 `capabilities: {effectors, max_seconds, fps, keyframes, styles}`：支持的末端关节、单段最长秒数、帧率（须为 30）、是否支持全骨关键帧起止约束以及可用风格标识列表；声明后，超出范围的生成请求在本机直接拒绝，不发往服务。 |
+| `GET /v1/health` | JSON，包含 `ok: true` 和 `format: "endfield-soma30-npz/v1"`，缺少 `format` 的服务不予接入。建议返回 `model`、`device`、`busy`。可选 `capabilities: {effectors, max_seconds, fps, keyframes, styles, segments}`：支持的末端关节、一次请求最长的总秒数、帧率（须为 30）、是否支持全骨关键帧起止约束、可用风格标识列表以及一次请求最多几段（未声明按 1 段）；超出声明的生成请求在本机直接拒绝，不发往服务。可选 `parameters: {steps, text_weight, path_weight}`，每项为 `{min, max, default}`：应用只发送这里声明的参数，并夹到范围内。 |
 | `GET /v1/skeleton` | JSON，提供 SOMA-30 标准关节名 `names`、父节点索引 `parents`、中性关节位置 `neutral_joints`、`root_idx` 和 `foot_indices`。骨盆是根节点，父节点先于子节点，脚接触列与 `foot_indices` 顺序一致。建议使用 Kimodo 默认骨架表和中性姿势，让应用可用现有站姿校准参考。 |
-| `POST /v1/generate` | JSON 请求带 `prompt`、`seconds`，可选 `seed`、`steps`、`style`、`constraints`。成功返回 NumPy NPZ，坐标采用右手系、Y 轴向上、米，统一为 30 帧/秒。 |
+| `POST /v1/generate` | JSON 请求带 `prompt`、`seconds`，或改带 `segments: [{prompt, seconds}, …]`（先后连续做的几段，合计不超过 `max_seconds`）；可选 `seed`、`steps`、`text_weight`、`path_weight`、`style`、`constraints`。成功返回 NumPy NPZ，坐标采用右手系、Y 轴向上、米，统一为 30 帧/秒。 |
 
 请求约束描述角色动作所需的局部几何，以下以右手接触为例。
 
@@ -34,7 +50,7 @@
 }
 ```
 
-`t` 使用秒，`yaw` 使用角度，正值朝角色的左侧。末端约束支持 `Hips`、`LeftHand`、`RightHand`、`LeftFoot`、`RightFoot`。当服务声明 `capabilities.keyframes: true` 时，`constraints.keyframes` 可附带 `[ { "t": 0, "joints": [[x,y,z]×30], "rotations": [[[3×3]]×30] } ]` 用于起止姿态对齐；`style` 可指定角色风格标识。NPZ 使用一批结果，第一条是供应用播放的动作。
+`t` 使用秒，从第一段开头算起；`yaw` 使用弧度，正值朝角色的左侧。`steps` 是扩散步数，`text_weight`、`path_weight` 是跟随提示词和跟随约束的强度；参考实现中 ARDY 默认 8 步、最多 4 段，Kimodo 默认 50 步、只接受 1 段，两个强度都是 0–5、默认 2。末端约束支持 `Hips`、`LeftHand`、`RightHand`、`LeftFoot`、`RightFoot`。当服务声明 `capabilities.keyframes: true` 时，`constraints.keyframes` 可附带 `[ { "t": 0, "joints": [[x,y,z]×30], "rotations": [[[3×3]]×30] } ]` 用于起止姿态对齐；`style` 可指定角色风格标识。NPZ 使用一批结果，第一条是供应用播放的动作。
 
 | 数组 | 形状 |
 | --- | --- |
