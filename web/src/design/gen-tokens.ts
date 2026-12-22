@@ -8,7 +8,7 @@ type Themed = { dark: Vars; light: Vars };
 export interface Tokens {
   color: Themed;
   chart: Themed;
-  hud: { base: Vars; reduceTransparency: Vars };
+  hud: { base: Vars };
   /** `role` holds `font` shorthands for the type roles (`font: var(--ef-t-h1)`). */
   type: { family: Vars; size: Vars; weight: Vars; lineHeight: Vars; role: Vars };
   space: Vars;
@@ -58,8 +58,6 @@ function renderTokensCss(t: Tokens): string {
     block(':root,\n[data-theme="dark"]', dark, ['color-scheme: dark;']),
     block('[data-theme="light"]', light, ['color-scheme: light;']),
     block(':root', rest),
-    media('(prefers-reduced-transparency: reduce)', block(':root', t.hud.reduceTransparency)),
-    block('[data-reduce-transparency]', t.hud.reduceTransparency),
     media('(prefers-reduced-motion: reduce)', block(':root', t.motion.reduceMotion)),
     block('[data-reduce-motion]', t.motion.reduceMotion),
     media('(max-height: 699px)', block(':root', t.compactHeight)),

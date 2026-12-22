@@ -24,12 +24,6 @@
   }
 }
 
-:global([data-reduce-transparency]) .veil {
-  background: rgb(0 0 0 / 0.6);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
 .window {
   position: relative;
   display: grid;

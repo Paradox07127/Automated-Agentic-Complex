@@ -41,8 +41,8 @@ describe('readable controls and warnings', () => {
       ['text-1', 'base'],
       ['text-2', 'base'],
       ['field-text', 'field'],
-      ['on-danger', 'danger'],
-      ['btn-accent-text', 'accent'],
+      ['on-danger-strong', 'danger-strong'],
+      ['on-accent', 'accent'],
       ['danger-text', 'base'],
     ] as const) {
       expect(contrast(resolve(theme, fg), resolve(theme, bg)), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
@@ -91,7 +91,29 @@ describe('a cancelled status tag in the light theme', () => {
 describe('a busy text or link key', () => {
   it('shows its busy hatch although it has no capsule', () => {
     const busy = rules('ui/Btn.module.css').filter(([sel, body]) => /\.(text|link)\b/.test(sel) && sel.includes('aria-busy') && sel.includes('.face') && /display:\s*(?!none)/.test(body));
-    expect(busy).not.toEqual([]);
+    expect(busy).not.toEqual([]);  });
+});
+
+describe('token set', () => {
+  it('defines only tokens some source reads', () => {
+    const { meta: _meta, ...groups } = tokensJson as Record<string, object>;
+    const keys = new Set<string>();
+    const collect = (o: object) => Object.entries(o).forEach(([k, v]) => (typeof v === 'string' ? keys.add(k) : collect(v as object)));
+    collect(groups);
+    const code = [...sources('.ts'), ...sources('.tsx')].map(({ text }) => text);
+    const texts = [...sources('.css').filter(({ file }) => !file.endsWith('tokens.css')).map(({ text }) => text), ...code, JSON.stringify(groups)];
+    const refs = new Set(texts.flatMap((t) => [...t.matchAll(/--ef-([\w-]+)/g)].map((m) => m[1]!)));
+    // `--ef-${name}` builders take the bare key: the literals of the building file (tone.ts's map) and tokenMs's name argument.
+    code.filter((t) => t.includes('--ef-${')).forEach((t) => [...t.matchAll(/['"]([\w-]+)['"]/g)].forEach((m) => keys.has(m[1]!) && refs.add(m[1]!)));
+    code.forEach((t) => [...t.matchAll(/tokenMs\([^,]+,\s*['"]([\w-]+)['"]/g)].forEach((m) => refs.add(m[1]!)));
+    const prefixes = texts.flatMap((t) => [...t.matchAll(/--ef-([\w-]+)\$\{/g)].map((m) => m[1]!));
+    expect([...keys].filter((k) => !refs.has(k) && !prefixes.some((p) => k.startsWith(p)))).toEqual([]);
+  });
+
+  it('styles react only to the data-reduce-* attributes the shell sets', () => {
+    const shell = readFileSync(new URL('../../../app/electron/src/common/appearance.ts', import.meta.url), 'utf8');
+    const attrs = new Set(sources('.css').flatMap(({ text }) => [...text.matchAll(/\[(data-reduce-[\w-]+)\]/g)].map((m) => m[1]!)));
+    expect([...attrs].filter((a) => !shell.includes(`'${a}'`))).toEqual([]);
   });
 });
 

@@ -359,11 +359,6 @@
   }
 }
 
-:global([data-reduce-transparency]) .scrim {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-
 /* Title and body share the free height: centred together above the keys. */
 .head {
   flex: none;
