@@ -161,6 +161,15 @@
       "hoursMinutes": "{{hours}}時間{{minutes}}分"
     }
   },
+  "reminders": {
+    "group": "リマインダー",
+    "approvalWaiting": "承認待ちが {{minutes}} 分を超えたとき",
+    "cancel": "リマインダー「{{text}}」を取り消す",
+    "cancelled": "リマインダー「{{text}}」を取り消しました",
+    "cancelGone": "リマインダー「{{text}}」は取り消されませんでした：すでに時刻になったか、取り消し済みか、削除されています。一覧を読み込み直しました。",
+    "cancelFailed": "リマインダー「{{text}}」は取り消されませんでした：{{reason}}。しばらくしてからもう一度お試しください。",
+    "readFailed": "リマインダーを読み込めませんでした"
+  },
   "rows": {
     "queuedSub": "現在のフォアグラウンドタスクの終了後に開始",
     "queued": "順番待ち",

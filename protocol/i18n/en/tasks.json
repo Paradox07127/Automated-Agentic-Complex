@@ -165,6 +165,15 @@
       "hoursMinutes": "{{hours}} hr {{minutes}} min"
     }
   },
+  "reminders": {
+    "group": "Reminders",
+    "approvalWaiting": "When an approval waits over {{minutes}} min",
+    "cancel": "Cancel reminder “{{text}}”",
+    "cancelled": "Cancelled reminder “{{text}}”",
+    "cancelGone": "Reminder “{{text}}” wasn’t cancelled: it already went off, was cancelled or was deleted. The list was reloaded.",
+    "cancelFailed": "Reminder “{{text}}” wasn’t cancelled: {{reason}}. Try again in a moment.",
+    "readFailed": "Couldn’t load reminders"
+  },
   "rows": {
     "queuedSub": "Starts when the current foreground task ends",
     "queued": "Queued",

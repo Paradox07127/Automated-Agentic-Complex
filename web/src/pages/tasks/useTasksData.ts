@@ -290,9 +290,9 @@ const BASE_EVENTS: ReadonlySet<string> = new Set(['delivery', 'background_job', 
 /** agent_run phases (runtime.py _emit) that happen inside a running run and change no row. */
 const IN_RUN_PHASES: ReadonlySet<string> = new Set(['capabilities_checked', 'first_token', 'tool_started', 'tool_finished']);
 
-type FeedChange = 'base' | 'extras';
+type FeedChange = 'base' | 'extras' | 'reminders';
 
-/** Subscribes to `/feed`: plans by run id, `base` when a row may change, `extras` when an item of a run of the selected task arrives. */
+/** Subscribes to `/feed`: plans by run id, `base` when a row may change, `extras` when an item of a run of the selected task arrives, `reminders` when a reminder is set, re-armed or settled. */
 /** `onTools` gets each change to the tool per run (toolsAfter); a feed reset or gap empties it and calls `onPlansGone`, as plan events may have been missed. */
 export function watchTasksFeed(
   onPlan: (runId: string, plan: Plan) => void,
@@ -310,6 +310,7 @@ export function watchTasksFeed(
       } else if (e.event === 'session' && parseRecord(e.data)?.kind === 'line') {
         // A transcript line changes no row; useSessionLines reads it.
       } else if (BASE_EVENTS.has(e.event)) onChange('base');
+      else if (e.event === 'commitment') onChange('reminders');
       // A coding task leaves 验证中 after its verify command, once its session has stopped changing; agentd announces the end here.
       else if (e.event === 'announce') {
         const kind = parseRecord(e.data)?.kind;

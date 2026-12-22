@@ -37,10 +37,14 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
       queryClient.invalidateQueries({ queryKey: ['session-lines'] }),
       // A schedule's occurrences start and settle as jobs; their feed events land here.
       queryClient.invalidateQueries({ queryKey: ['schedules'] }),
+      queryClient.invalidateQueries({ queryKey: ['reminders'] }),
     ]);
   }, [queryClient, key]);
   const selectedRun = useRef<(runId: string) => boolean>(() => false);
-  const { plans, tools } = useTasksFeed((what) => (what === 'base' ? reload() : queryClient.invalidateQueries({ queryKey: ['task-extras'] })), (runId) => selectedRun.current(runId));
+  const { plans, tools } = useTasksFeed(
+    (what) => (what === 'base' ? reload() : queryClient.invalidateQueries({ queryKey: what === 'reminders' ? ['reminders'] : ['task-extras'] })),
+    (runId) => selectedRun.current(runId),
+  );
   useEffect(() => {
     // Task events can arrive while another page owns the window. Read again after reconnecting the feed.
     if (live && queryClient.getQueryData(key)) void reload();

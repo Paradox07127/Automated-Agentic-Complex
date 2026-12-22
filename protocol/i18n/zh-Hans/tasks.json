@@ -161,6 +161,15 @@
       "hoursMinutes": "{{hours}} 小时 {{minutes}} 分"
     }
   },
+  "reminders": {
+    "group": "提醒",
+    "approvalWaiting": "审批等待超过 {{minutes}} 分钟时",
+    "cancel": "取消提醒「{{text}}」",
+    "cancelled": "已取消提醒「{{text}}」",
+    "cancelGone": "提醒「{{text}}」没有取消：它已经到点、已被取消或已删除。列表已重新读取。",
+    "cancelFailed": "提醒「{{text}}」没有取消：{{reason}}。请稍后再试一次。",
+    "readFailed": "未能读取提醒"
+  },
   "rows": {
     "queuedSub": "等待当前前台任务结束后开始",
     "queued": "排队中",

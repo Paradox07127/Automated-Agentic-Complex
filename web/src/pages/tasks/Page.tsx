@@ -26,8 +26,9 @@ import { draftFromSchedule, newDraft, problemOf, schedulePayload, type EditDraft
 import { Editor } from './Editor';
 import { TypeIcon, Warn } from './Glyphs';
 import { ItemDetail } from './ItemDetail';
-import { Group, ListHead } from './List';
+import { Group, ListHead, ReminderGroup } from './List';
 import { parseTasksParams, type CreateKind, type TasksTab } from './params';
+import { pendingReminders, useReminderCancel, useReminders } from './reminders';
 import { doneGroups, endedTasks, matches, runGroups, schedGroups, type RowGroup } from './rows';
 import { ScheduleDetail } from './ScheduleDetail';
 import { useContextOptions, useSchedules, useScheduleWrites } from './schedules';
@@ -102,6 +103,8 @@ export function TasksPage() {
   });
   const sched = useSchedules(state, agentOn);
   const writes = useScheduleWrites(push);
+  const rem = useReminders(state, agentOn);
+  const remCancel = useReminderCancel(state, push);
   const opts = useContextOptions(state !== 'loading' && agentOn, desk.now);
   const convTitle = (id: string) => opts.data?.conversations?.find((c) => c.id === id)?.label ?? null;
   const view = desk.view;
@@ -122,6 +125,7 @@ export function TasksPage() {
     return doneGroups(hits.slice(0, limit), view, now);
   }, [tab, scheds, view, runList, hits, limit, now]);
   const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
+  const reminders = tab === 'sched' ? pendingReminders(rem.data ?? [], now) : [];
   // A `sel` naming an open item or an external session picks the row that holds it.
   const keyed = params.sel && !ids.includes(params.sel) ? groups.flatMap((g) => g.rows).find((r) => r.keys?.includes(params.sel!))?.id : undefined;
   // An explicit `sel` that is not in the tab selects nothing; the detail says so. 已完成 knows it past the search and the page shown.
@@ -143,7 +147,7 @@ export function TasksPage() {
   const listError = off ? null : readError;
   // A bare `sel` picks its tab only once the schedules and the rest of the list are read.
   const settling = !!params.sel && !params.tab && ((agentOn && sched.isPending) || !!desk.list.rest?.isPending);
-  const loading = state === 'loading' || (!listError && (settling || (tab === 'sched' ? sched.isPending : !desk.listReady)));
+  const loading = state === 'loading' || (!listError && (settling || (tab === 'sched' ? sched.isPending || rem.isPending : !desk.listReady)));
   const errText = listError instanceof TasksLoadError ? listError.reason : listError ? (failMessage(listError) ?? listError.message) : null;
   // A failed approvals or questions read lists none of them; 进行中 says so. A part whose plug-in is off has nothing to list.
   const pendFail = tab === 'run' && !listError ? (desk.pend.error ?? desk.pend.data?.failed ?? null) : null;
@@ -151,7 +155,8 @@ export function TasksPage() {
   // A later page that failed leaves its rows out of 进行中 and 已完成.
   const restFail = tab !== 'sched' && !listError ? (desk.list.rest?.error ?? null) : null;
   const restText = restFail ? (restFail instanceof TasksLoadError ? restFail.reason : restFail.message) : null;
-  const empty = !loading && !listError && !pendText && !restText && ids.length === 0 && (tab !== 'done' || !q.trim());
+  const remText = tab === 'sched' && rem.error && !isPluginOff(rem.error) ? rem.error.message : null;
+  const empty = !loading && !listError && !pendText && !restText && !remText && ids.length === 0 && reminders.length === 0 && (tab !== 'done' || !q.trim());
 
   const canPick = getBridge().capabilities.nativeFilePicker;
   const problem = draft ? problemOf(draft, canPick) : null;
@@ -351,9 +356,22 @@ export function TasksPage() {
           </Btn>
         </div>
       )}
+      {remText && (
+        <div className={styles.tipsR} role="alert">
+          <Warn />
+          <span>
+            <b>{t('reminders.readFailed')}</b>
+            <small>{remText}</small>
+          </span>
+          <Btn size="sm" variant="ghost" onClick={() => void rem.refetch()}>
+            {t('common:actions.retry')}
+          </Btn>
+        </div>
+      )}
       {groups.map((g, gi) => (
         <Group key={g.key} group={g} start={groups.slice(0, gi).reduce((n, x) => n + x.rows.length, 0)} selected={draft ? null : sel} onSelect={pick} />
       ))}
+      {reminders.length > 0 && <ReminderGroup rows={reminders} start={ids.length} now={now} busy={remCancel.busy} onCancel={(c) => void remCancel.cancel(c)} />}
       {tab === 'done' && q.trim() && ids.length === 0 && (
         <Empty
           inline

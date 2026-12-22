@@ -2,9 +2,11 @@
 import { useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
-import { Icon, Pill, pickTracks, Row as Cell, useCountdown, useGameClip } from '../../ui';
+import { Btn, Icon, Pill, pickTracks, Row as Cell, useCountdown, useGameClip } from '../../ui';
 import { ClockTag, KitGlyph, MissionHead } from '../../ui/game';
+import type { WireCommitment } from '../overview/wire';
 import { useRowIn } from './motion';
+import { reminderWhen } from './reminders';
 import type { ListRow, RowGroup, Shape } from './rows';
 import page from './Page.module.css';
 import gs from './Group.module.css';
@@ -104,6 +106,53 @@ function Row({ row, index, selected, onSelect }: RowProps) {
       />
       {tracked && !selected && <Rings />}
     </div>
+  );
+}
+
+interface ReminderRowProps {
+  c: WireCommitment;
+  index: number;
+  now: number;
+  busy: boolean;
+  onCancel: (c: WireCommitment) => void;
+}
+
+function ReminderRow({ c, index, now, busy, onCancel }: ReminderRowProps) {
+  const { t } = useTranslation(['tasks', 'common']);
+  const ref = useRowIn<HTMLDivElement>(index);
+  const when = reminderWhen(c, now);
+  return (
+    <div ref={ref} className={styles.cell}>
+      <Cell
+        data-g="cell"
+        category="timed"
+        icon={<KitGlyph name="mission" size={34} />}
+        title={c.text}
+        sub={when}
+        tip={`${c.text} │ ${when}`}
+        right={
+          <Btn size="sm" variant="ghost" label={t('reminders.cancel', { text: c.text })} loading={busy} onClick={() => onCancel(c)}>
+            {t('common:actions.cancel')}
+          </Btn>
+        }
+      />
+    </div>
+  );
+}
+
+/** 提醒 under the schedules: what and when, and 取消 on the row; a row selects nothing. */
+export function ReminderGroup({ rows, start, now, busy, onCancel }: { rows: readonly WireCommitment[]; start: number; now: number; busy: (id: string) => boolean; onCancel: (c: WireCommitment) => void }) {
+  const { t } = useTranslation('tasks');
+  const title = t('reminders.group');
+  return (
+    <section className={gs.grp} aria-label={title}>
+      <MissionHead title={title} count={rows.length} />
+      <div className={gs.rows} role="group" aria-label={title}>
+        {rows.map((c, i) => (
+          <ReminderRow key={c.id} c={c} index={start + i} now={now} busy={busy(c.id)} onCancel={onCancel} />
+        ))}
+      </div>
+    </section>
   );
 }
 

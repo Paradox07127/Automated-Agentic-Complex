@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
@@ -214,6 +215,60 @@ describe('tasks page 定时 tab', () => {
     expect(segs.length).toBeGreaterThan(0);
     for (const s of segs) expect(s.style.width).toBe('auto');
     bottom.remove();
+  });
+
+  it('lists the reminders not yet due under 提醒 with their time; 取消 sends POST /commitments/:id/cancel and takes the row away', async () => {
+    const spy = install();
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    mountTasks();
+    const reminders = await within(await list()).findByRole('group', { name: '提醒' });
+    expect(within(reminders).getByText('交报销单')).toBeTruthy();
+    expect(within(reminders).getByText('今天 15:00')).toBeTruthy();
+    expect(within(reminders).getByText('给房东打电话')).toBeTruthy();
+    // One that already went off is not listed.
+    expect(within(reminders).queryByText('午餐')).toBeNull();
+    await act(async () => {
+      fireEvent.click(within(reminders).getByRole('button', { name: '取消提醒「交报销单」' }));
+    });
+    await waitFor(() => expect(sent(spy, 'POST', '/commitments/c0a1b2c3d4e5/cancel')).toEqual([['POST', '/commitments/c0a1b2c3d4e5/cancel', undefined, undefined]]));
+    expect(await screen.findByText('已取消提醒「交报销单」')).toBeTruthy();
+    await waitFor(() => expect(within(reminders).queryByText('交报销单')).toBeNull());
+    expect(within(reminders).getByText('周会')).toBeTruthy();
+  });
+
+  it('says a reminder was not cancelled, and why, when it went off meanwhile', async () => {
+    const spy = install();
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const real = createFakeBridge({ surface: 'main', still: true }).agentd;
+    spy.mockImplementation((method, path, ...rest) =>
+      method === 'POST' && path === '/commitments/c0f6a7b8c9d0/cancel'
+        ? Promise.resolve({ status: 409, body: { error: 'illegal_transition' }, error: { code: 'illegal_transition' } } as never)
+        : real.request(method, path, ...rest));
+    mountTasks();
+    const reminders = await within(await list()).findByRole('group', { name: '提醒' });
+    await act(async () => {
+      fireEvent.click(within(reminders).getByRole('button', { name: '取消提醒「周会」' }));
+    });
+    expect(await screen.findByText('提醒「周会」没有取消：它已经到点、已被取消或已删除。列表已重新读取。')).toBeTruthy();
+  });
+
+  it('reads the reminders again on a commitment feed event: one set meanwhile shows, an armed one past its time does not', async () => {
+    const spy = install();
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const hear: Array<(e: StreamEvent) => void> = [];
+    vi.spyOn(window.agenticComplex!.feed, 'subscribe').mockImplementation((e) => (hear.push(e), () => {}));
+    const real = createFakeBridge({ surface: 'main', still: true }).agentd;
+    const row = (id: string, text: string, due: number) => ({ id, text, due_at: due, state: 'armed', created_at: NOW / 1000, created_line: null, delivered_line: null, updated_at: NOW / 1000, revision: 1, repeat: null, trigger: null, seen_at: null, handled_at: null });
+    let later: unknown[] | null = null;
+    spy.mockImplementation((method, path, ...rest) =>
+      method === 'GET' && path.startsWith('/commitments') && later ? Promise.resolve({ status: 200, body: { commitments: later } } as never) : real.request(method, path, ...rest));
+    mountTasks();
+    await within(await list()).findByRole('group', { name: '提醒' });
+    later = [row('c9a8b7c6d5e4', '去开会', NOW / 1000 + 1800), row('c9a8b7c6d5e5', '喝水', NOW / 1000 - 60)];
+    act(() => hear.forEach((h) => h({ event: 'commitment', id: null, data: JSON.stringify({ action: 'added' }) })));
+    const reminders = await within(await list()).findByRole('group', { name: '提醒' });
+    expect(await within(reminders).findByText('去开会', {}, { timeout: 3000 })).toBeTruthy();
+    expect(within(reminders).queryByText('喝水')).toBeNull();
   });
 });
 
