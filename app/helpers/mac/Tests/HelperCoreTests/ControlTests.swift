@@ -209,12 +209,58 @@ final class ControlTests: XCTestCase {
     }
 
     func testTheSelectionIsReadOnlyAfterTheFocusRoleWasRead() {
-        XCTAssertFalse(Control.readsSelection(role: nil, subrole: nil, title: nil, description: nil, timedOut: false),
+        XCTAssertFalse(Control.readsSelection(role: nil, subrole: nil, title: nil, description: nil, timedOut: false, failed: false),
                        "a focus whose attributes did not come back was read")
-        XCTAssertFalse(Control.readsSelection(role: "AXTextField", subrole: nil, title: "Name", description: nil, timedOut: true))
-        XCTAssertTrue(Control.readsSelection(role: "AXTextField", subrole: nil, title: "Name", description: nil, timedOut: false))
+        XCTAssertFalse(Control.readsSelection(role: "AXTextField", subrole: nil, title: "Name", description: nil, timedOut: true,
+                                              failed: false))
+        XCTAssertTrue(Control.readsSelection(role: "AXTextField", subrole: nil, title: "Name", description: nil, timedOut: false,
+                                             failed: false))
         XCTAssertFalse(Control.readsSelection(role: "AXTextField", subrole: "AXSecureTextField", title: "Name", description: nil,
-                                              timedOut: false))
+                                              timedOut: false, failed: false))
+    }
+
+    func testAnAttributeThatFailsToReadMayHideAPasswordControl() throws {
+        func item(_ status: AXError) throws -> AnyObject {
+            var status = status
+            return try XCTUnwrap(AXValueCreate(.axError, &status))
+        }
+        // A text field's role, subrole, title and description from one batched read, and whether an item failed.
+        func read(subrole: AnyObject, title: AnyObject = "Name" as CFString) throws -> (node: TreeNode, failed: Bool) {
+            let reader = AXReader(pid: 999_999, limit: AX.probe)
+            let v = reader.values(["AXTextField" as CFString, subrole, title, try item(.noValue)], count: 4)
+            return (TreeNode(role: try XCTUnwrap(v[0] as? String), subrole: v[1] as? String, title: v[2] as? String,
+                             description: v[3] as? String), reader.failures > 0)
+        }
+        func selects(_ read: (node: TreeNode, failed: Bool)) -> Bool {
+            Control.readsSelection(role: read.node.role, subrole: read.node.subrole, title: read.node.title,
+                                   description: read.node.description, timedOut: false, failed: read.failed)
+        }
+        func kept(_ read: (node: TreeNode, failed: Bool)) -> (node: String?, uncertain: Bool) {
+            let vouched = Control.vouched((node: read.node, children: [Int]()), failed: read.failed)
+            return (vouched.got.map { "\($0.node)" }, vouched.uncertain)
+        }
+
+        let failed = try read(subrole: try item(.failure))
+        XCTAssertTrue(failed.failed)
+        XCTAssertFalse(selects(failed), "the selection of a focus whose subrole failed to read was read")
+        XCTAssertNil(kept(failed).node, "a text field whose subrole failed to read was walked")
+        XCTAssertTrue(kept(failed).uncertain, "a walk that left out a text field after an AX error vouched for the image")
+        XCTAssertNil(kept(try read(subrole: "AXSearchField" as CFString, title: try item(.failure))).node,
+                     "a search field whose title failed to read was walked")
+
+        for read in [try read(subrole: try item(.noValue)), try read(subrole: try item(.attributeUnsupported)),
+                     try read(subrole: "AXSearchField" as CFString)] {
+            XCTAssertFalse(read.failed)
+            XCTAssertTrue(selects(read))
+            XCTAssertEqual(kept(read).node, "\(read.node)")
+            XCTAssertFalse(kept(read).uncertain)
+        }
+        let button = TreeNode(role: "AXButton", subrole: "AXCloseButton")
+        XCTAssertEqual(Control.vouched((node: button, children: [Int]()), failed: true).got.map { "\($0.node)" }, "\(button)",
+                       "a button whose roles rule out a password control was left out after an error elsewhere")
+        let gone = Control.vouched(nil as (node: TreeNode, children: [Int])?, failed: true)
+        XCTAssertTrue(gone.got == nil && gone.uncertain)
+        XCTAssertFalse(Control.vouched(nil as (node: TreeNode, children: [Int])?, failed: false).uncertain)
     }
 
     func testAnEmptyOrUncertainWalkCannotVouchForTheImage() {

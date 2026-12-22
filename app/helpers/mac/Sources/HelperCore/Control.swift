@@ -502,9 +502,10 @@ enum Control {
         let focused = line(of: focus, in: ids, parent: parent), pointer = line(of: hit, in: ids, parent: parent)
         var selected: String?, selection: CFRange?
         if text, focused != nil, let focus {
+            let failures = after.failures
             let v = after.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
             if readsSelection(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                              timedOut: after.timedOut) {
+                              timedOut: after.timedOut, failed: after.failures > failures) {
                 if let chosen = after.string(focus, kAXSelectedTextAttribute), !chosen.isEmpty {
                     selected = WindowTree.cut(chosen, C12Ops.Limits.controlObserveSelectedTextScalars)
                 }
@@ -567,10 +568,25 @@ enum Control {
         var imageSensitive: Bool { secure || skipped || stopped || tree.truncated || uncertain || tree.lines.isEmpty }
     }
 
-    /// The focused element's selection may be read: its sensitivity was read and it is no password control.
-    static func readsSelection(role: String?, subrole: String?, title: String?, description: String?, timedOut: Bool) -> Bool {
-        guard let role, !role.isEmpty, !timedOut else { return false }
+    /// The focused element's selection may be read: its sensitivity was read without an AX error (`failed`) and it is no
+    /// password control.
+    static func readsSelection(role: String?, subrole: String?, title: String?, description: String?, timedOut: Bool,
+                               failed: Bool) -> Bool {
+        guard let role, !role.isEmpty, !timedOut, !failed else { return false }
         return !AXRules.isSecure(role: role, subrole: subrole, title: title, description: description)
+    }
+
+    /// What the walk keeps of a node `WindowTree.node` read, and whether an AX error left it out: after an error during the
+    /// read (`failed`) a node is left out unless what was read rules out a password control.
+    static func vouched<Children>(_ got: (node: TreeNode, children: Children)?, failed: Bool)
+        -> (got: (node: TreeNode, children: Children)?, uncertain: Bool) {
+        guard failed else { return (got, false) }
+        guard let got else { return (nil, true) }
+        // The error may have hidden a subrole, title or description that names one.
+        let node = got.node
+        guard node.secure || node.subrole != nil && (!AXRules.isEditable(role: node.role, subrole: node.subrole)
+                                                     || node.title != nil && node.description != nil) else { return (nil, true) }
+        return (got, false)
     }
 
     /// A window as `control.observe`, `ax.window_tree` and `ax.window_text` read it: `WindowTree.outline` over each
@@ -588,8 +604,9 @@ enum Control {
             if visited[hash, default: []].contains(where: { CFEqual($0, element) }) { return nil }
             visited[hash, default: []].append(element)
             let failures = reader.failures
-            let got = WindowTree.node(element, reader, values: values)
-            uncertain = uncertain || (got == nil && reader.failures > failures)
+            let node = WindowTree.node(element, reader, values: values)
+            let (got, unsure) = vouched(node, failed: reader.failures > failures)
+            uncertain = uncertain || unsure
             secure = secure || got?.node.secure == true
             var item = got.flatMap { keeps($0.node, in: bounds) ? $0 : nil }
             item?.node.actions = actions(actionNames(element, reader))
