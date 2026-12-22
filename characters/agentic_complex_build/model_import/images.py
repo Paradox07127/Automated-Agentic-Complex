@@ -54,9 +54,13 @@ def decode(data, label):
 
 def halved(pixels):
     """(height, width, channels) pixels averaged two by two; an odd last row or column joins the one before it."""
-    h, w = pixels.shape[:2]
-    if h > 1:pixels = (pixels[:h//2*2:2]+pixels[1:h//2*2:2])/2
-    if w > 1:pixels = (pixels[:, :w//2*2:2]+pixels[:, 1:w//2*2:2])/2
+    pixels = pixels.astype(np.result_type(pixels, np.float32), copy=False)
+    for axis in range(2):
+        rows = np.moveaxis(pixels, axis, 0); n = len(rows)
+        if n == 1:continue
+        out = (rows[:n//2*2:2]+rows[1:n//2*2:2])/2
+        if n % 2:out[-1] = (out[-1]*2+rows[-1])/3
+        pixels = np.moveaxis(out, 0, axis)
     return pixels
 
 

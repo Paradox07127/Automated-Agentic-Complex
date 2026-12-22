@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT/'characters'), str(ROOT/'characters/packaging'), str(ROOT/'agent/agentd')]
 from agentic_complex_build import keys_v2
 from agentic_complex_build.model_import import build, clips, images, kit, parts, skeleton, vrm
-from agentic_complex_build.model_import.model import Bone, Spring
+from agentic_complex_build.model_import.model import Bone, Constraint, Look, Spring
 
 SKIN, CLOTH = (250, 215, 195), (40, 60, 160)
 # Slot -> (parent slot, place) of a small T-posed body in VRM 1.0 axes, her left at +X.
@@ -138,6 +138,18 @@ class ModelImport(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'unsupported_model:image:skin'):images.decode(b'\x89PNG\r\n\x1a\nbroken', 'skin')
         model = self.model(); del model.humanoid['leftFoot']
         with self.assertRaisesRegex(ValueError, 'missing_bone:leftFoot'):vrm.check(model)
+        def mesh(**v):return lambda m: vars(m.meshes[1]).update(v)
+        def look(m):m.look = Look(True, (90, 10), (90, np.nan), (90, 10), (90, 10))
+        def spring(m):m.springs = [Spring('s', [0, 1], np.ones((2, 1)), np.zeros((2, 3)), np.ones(2), np.ones(2), [])]
+        body = self.model().meshes[1]; n = len(body.positions); at, move = np.arange(2), np.ones((2, 3))
+        for code, edit in (('vertex:body', mesh(uvs=np.zeros((n, 3)))), ('vertex:body', mesh(normals=body.normals[1:])), ('vertex:body', mesh(positions=body.positions[:, :2])), ('vertex:body', mesh(triangles=body.triangles.astype(float))),
+                           ('vertex:body', mesh(triangles=body.triangles.reshape(-1))), ('index:body', mesh(material=-1)), ('index:body', mesh(material=9)), ('weights:body', mesh(joints=body.joints[:, :3])), ('morph:body/k', mesh(morphs=dict(k=(at, move[:, :2])))),
+                           ('morph:body/k', mesh(morphs=dict(k=(at*1., move)))), ('material:Suit', lambda m: vars(m.materials[1]).update(emission=np.zeros((8, 72), np.uint8))), ('material:Suit', lambda m: vars(m.materials[1]).update(color=np.zeros((4, 4, 4)))),
+                           ('material:Suit', lambda m: vars(m.materials[1]).update(factor=np.ones(3))), ('material:Suit', lambda m: vars(m.materials[1]).update(roughness=np.nan)), ('material:Suit', lambda m: vars(m.materials[1]).update(alpha='none')),
+                           ('skeleton:humanoid', lambda m: m.humanoid.update(leftFoot=m.humanoid['rightFoot'])), ('skeleton:humanoid', lambda m: m.humanoid.update(jaw=99)), ('expression', lambda m: m.expressions['lookLeft'].binds.append((0, '0', np.inf))),
+                           ('expression:look', look), ('constraint', lambda m: m.constraints.append(Constraint(0, 1, np.nan))), ('constraint', lambda m: m.constraints.append(Constraint(0, 1, 1., np.ones(2)))), ('spring:s', spring)):
+            model = self.model(); edit(model)
+            with self.subTest(code), self.assertRaisesRegex(ValueError, f'^unsupported_model:{code}$'):vrm.check(model)
 
     def test_pieces_split_by_colour_and_gaze(self):
         model = self.model(); face, body = parts.decide(model); kinds = [parts.KINDS[k] for k in face.kinds]
@@ -163,6 +175,8 @@ class ModelImport(unittest.TestCase):
         material = self.model().materials[1]; material.toon = False; material.metallic = material.roughness = 1.; a = np.full((4, 4, 3), 90, np.float32)
         material.metal_map = np.zeros((2, 2, 4), np.uint8); material.metal_map[0] = (0, 128, 255, 255); out = kit.surface(material, a)
         self.assertTrue((out[:2, :, 0] == 215).all() and (out[2:, :, 0] == 0).all()); np.testing.assert_allclose(out[0, 0], (215, 255, 255, 127), atol=1)
+        # A tall map on a wide picture: each keeps its own detail.
+        material.metal_map = np.zeros((4, 1, 4), np.uint8); material.metal_map[::2] = 255; out = kit.surface(material, a[:1]); np.testing.assert_array_equal(out[..., 0], np.repeat([[215], [0], [215], [0]], 4, 1))
 
     def test_what_gltf_lets_a_file_leave_out(self):
         whole = self.model()

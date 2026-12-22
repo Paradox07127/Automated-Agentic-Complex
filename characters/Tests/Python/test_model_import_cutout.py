@@ -3,6 +3,7 @@ from pathlib import Path
 import struct
 import types
 import unittest
+from unittest import mock
 
 import numpy as np
 
@@ -16,10 +17,10 @@ def picture(alpha, rgb=(40, 60, 160)):
     out = np.full((*np.shape(alpha), 4), 255, np.uint8); out[..., :3] = rgb; out[..., 3] = alpha; return out
 
 
-def draw(mesh, block, name, queue=2000, equal=False, slots=('_BaseMap',), threshold=0.):
+def draw(mesh, block, name, queue=2000, equal=False, slots=('_BaseMap',), threshold=0., material='cloth'):
     """A draw of the game's; its outlines leave out what the hair's stencil bit covers."""
     outline = name == 'CharacterOutline'; stencil = dict(stencilOp=dict(comp=6. if outline else 8., fail=0., zFail=0.) | {'pass': 0.})
-    return dict(mesh=mesh, indices=dict(file=block), pass_name=name, queue=queue,
+    return dict(mesh=mesh, material=material, indices=dict(file=block), pass_name=name, queue=queue,
                 native_state=dict(fields=dict(zTest=3 if equal else 4, stencilReadMask=16. if outline else 255., stencilRef=16. if outline else 0.), stencil=stencil),
                 resources=[dict(names=[s], file=block+s, texture=dict(name=s)) for s in slots]+[dict(names=['UnityPerMaterial'], file=struct.pack('<10f', *[0]*9, threshold))])
 
@@ -44,8 +45,19 @@ class ModelCutout(unittest.TestCase):
     def test_a_materials_name_comes_before_how_it_is_seen_through(self):
         clear = picture(np.tile((0, 255), (4, 2)))
         for name, alpha, kind in (('FaceEyelash', 'blend', 'overlay'), ('FaceEyelash', 'mask', 'brow'), ('Face_Blush', 'blend', 'overlay'), ('EyeHighlight', 'blend', 'overlay'), ('EyeIris', 'blend', 'eyes'),
-                                  ('EyeWhite', 'mask', 'face'), ('HairBack', 'blend', 'hair'), ('Glasses', 'blend', 'glass'), ('Veil', 'blend', 'glass')):
+                                  ('EyeWhite', 'mask', 'face'), ('HairBack', 'blend', 'hair'), ('Glasses', 'blend', 'glass'), ('Glasses', 'mask', 'cloth'), ('Glasses', 'opaque', 'cloth'), ('Veil', 'blend', 'glass')):
             self.assertEqual(self.named(self.model(), name, alpha, clear), {kind}, (name, alpha))
+
+    def test_a_name_counts_by_its_whole_words(self):
+        solid = picture(np.full((4, 4), 255))
+        for name, kind in (('Chair', 'cloth'), ('Brown_Leather', 'cloth'), ('Splash', 'cloth'), ('Eyelet', 'cloth'), ('HAIR_01', 'hair'), ('fronthair.002', 'hair'), ('Eyelashes', 'brow'), ('eyeL', 'eyes'), ('口袋', 'cloth'), ('眼镜', 'cloth')):
+            self.assertEqual(self.named(self.model(), name, 'opaque', solid), {kind}, name)
+
+    def test_a_realistic_materials_name_tells_skin(self):
+        for name, head, kind in (('Body_skin', False, 'skin'), ('BodySkin.001', False, 'skin'), ('Face', True, 'face'), ('FaceSkin', True, 'face'), ('Surface', True, 'cloth'), ('Skin_Jacket_cloth', False, 'skin'), ('Jacket', False, 'cloth')):
+            model = self.model(); model.materials[1].toon = False
+            if head:model.meshes[1].joints[:] = model.humanoid['head']
+            self.assertEqual(self.named(model, name, 'opaque', picture(np.full((4, 4), 255))), {kind}, name)
 
     def test_names_in_japanese_and_chinese(self):
         """The body's boxes, blue, under the names of MikuMikuDance models."""
@@ -65,6 +77,23 @@ class ModelCutout(unittest.TestCase):
         self.assertIn('cloth', {p.kind for p in kit.parts(model, parts.decide(model))})
         m.color[0, 0, 3] = 127; self.assertIsNotNone(cutout.alpha(m)); self.assertIn('cut', {p.kind for p in kit.parts(model, parts.decide(model))})
 
+    def test_a_plain_colour_under_the_cutoff_is_not_drawn(self):
+        model = self.model(); m = model.materials[1]; m.color, m.alpha, m.cutoff = None, 'mask', .5; m.factor = np.array([.2, .3, .6, .6])
+        self.assertEqual({p.kind for p in kit.parts(model, parts.decide(model)) if p.material == 1}, {'cloth'})
+        m.factor[3] = .3; self.assertEqual([d.mesh for d in parts.decide(model)], [0])
+        model.meshes = [model.meshes[1]]
+        with self.assertRaisesRegex(ValueError, '^unsupported_model:no_mesh$'):parts.decide(model)
+
+    def test_a_see_through_part_keeps_its_own_colours(self):
+        """A blue veil, of which a corner is solid red."""
+        a = np.full((4, 4), 76); a[0, 0] = 255; m = self.model().materials[1]; m.alpha, m.color = 'blend', picture(a); m.color[0, 0, :3] = 255, 0, 0
+        for kind, share in (('glass', 1), ('overlay', .9)):
+            raw = np.frombuffer(kit.textures(m, kind, None, 1., 255.)['_BaseMap'].data, np.uint8)[:64].reshape(4, 4, 4)[::-1]; np.testing.assert_allclose(raw[1, 1], (*np.multiply((40, 60, 160), share), 76), atol=1)
+
+    def test_a_colour_and_its_factor_multiply_as_light(self):
+        m = self.model().materials[1]; m.color = picture(np.full((4, 4), 255), (20, 128, 255)); m.factor = np.array([.1, .5, .5, 1]); m.emission, m.emission_factor = m.color, m.factor[:3]
+        for made in (parts.base_color(m), parts.shone(m)):np.testing.assert_allclose(made[0, 0], 255*parts.srgb(parts.linear(np.array([20, 128, 255])/255)*m.factor[:3]), atol=.01)
+
     def test_the_games_threshold_cuts_what_the_models_cut(self):
         a = np.arange(256)
         for cutoff in (.05, .333, .5, .9, 1.):
@@ -72,6 +101,8 @@ class ModelCutout(unittest.TestCase):
             np.testing.assert_array_equal(mine >= cutout.HALF, a/255 >= cutoff); self.assertTrue((np.diff(mine.astype(int)) >= 0).all())
             for threshold in (.177, .4, .5):
                 least = cutout.threshold(package([]), draw('m', 'b', 'PreGBuffer', threshold=threshold)); np.testing.assert_array_equal(cutout.moved(mine, cutout.HALF, least)/255 >= np.float32(threshold), a/255 >= cutoff)
+
+        self.assertEqual(cutout.threshold(package([]), draw('m', 'b', 'PreGBuffer', threshold=1.)), 255)
 
     def test_thin_lines_stay_whole_from_afar(self):
         kept = np.zeros((64, 64), bool); kept[:, 20:22] = True; kept[:, 40:60] = True; kept[:, 49:51] = False
@@ -81,7 +112,17 @@ class ModelCutout(unittest.TestCase):
         for mip in blob.mips[1:4]:
             level = np.frombuffer(blob.data[mip['offset']:mip['offset']+mip['size']], np.uint8).reshape(mip['height'], mip['width'], 4); self.assertGreaterEqual((level[..., 3] >= cutout.HALF).mean(), kept.mean()-.04, mip)
 
-    def write(self, kind, draws, masks, shadows=()):
+    def test_a_smaller_level_keeps_as_much_as_the_first(self):
+        def last(alpha):return np.frombuffer(kit.texture(picture(alpha), True, 3).data, np.uint8)[-4:][3]
+        self.assertEqual(last(np.full((2, 2), 100)), 100)
+        # One bright texel among nine dark ones: a level is as near to it as rounding lets it be.
+        level = np.array([[[200.], [90], [89.9], [89.8]]]); self.assertEqual([int((np.rint(cutout.covered(level, 0, share)) >= cutout.HALF).sum()) for share in (0, .1, .25, .8, 1)], [1, 0, 1, 4, 1])
+
+    def test_a_brow_leaves_out_the_other_piece_of_the_mesh_it_borrows(self):
+        rows = [draw(mesh, block, p, material=m) for mesh, blocks in (('m', '01'), ('outfit:model/m', 'xx')) for block, m in zip(blocks, ('M_face', 'M_brow')) for p in ('PreGBuffer', 'ForwardLit')]
+        work = self.write('brow', rows, (None,), rows[4::2], 'x'); self.assertEqual(work.graph['passes'][0]['draws'], [0, 1, 2, 3, 6, 7]); self.assertEqual([g['material'] for g in work.graph['passes'][1]['geometry']], ['M_brow'])
+
+    def write(self, kind, draws, masks, shadows=(), block=None):
         """cutout.write over parts of one kind that share a mesh, part k drawn from index file str(k)."""
         model = self.model(); base = model.materials[1]; work = package(draws, shadows); model.materials = []
         for k, mask in enumerate(masks):model.materials.append(parts.replace(base, alpha='opaque' if mask is None else 'mask', color=picture(np.zeros((4, 4)) if mask is None else mask)))
@@ -90,7 +131,7 @@ class ModelCutout(unittest.TestCase):
                 for r in d['resources']:
                     if r['names'] != ['_BaseMap']:continue
                     raw, lies = images.stored([picture(np.zeros((4, 4)) if (m := masks[int(d['indices']['file'])]) is None else m)[::-1]], True, True); work.stored[r['file']] = raw; r['texture'] = dict(r['texture'], **lies)
-        cutout.write(work, model, [(kit.Part(kind+str(k), kind, k), 'outfit:model/m', str(k)) for k in range(len(masks))]); return work
+        cutout.write(work, model, [(kit.Part(kind+str(k), kind, k), 'outfit:model/m', block or str(k)) for k in range(len(masks))]); return work
 
     def test_each_part_of_a_shared_mesh_gets_its_own_mask(self):
         left, right = (np.where(np.arange(8)[None] < 4, a, 255-a)*np.ones((8, 1), int) for a in (0, 255)); mesh = 'outfit:model/m'
@@ -118,6 +159,13 @@ class ModelCutout(unittest.TestCase):
         native = draw('m', '0', 'CharacterOutline')['native_state']; state = dict(front_func=6, back_func=6, stencil_ref=16, stencil_read_mask=16); states = [dict(state, front_func=8), state]
         self.assertEqual([vulkan_outfit.tested(states, k, cutout.testable(native)) for k in (1, 1, 0)], [2, 2, 0]); self.assertEqual(states[2:], [dict(state, front_func=3, back_func=3, stencil_ref=0)])
         self.assertEqual(vulkan_outfit.tested(states, 1, native), 1)
+        # The state the frame gives a draw counts, not the one its manifest holds.
+        source = vulkan_outfit.E['DrawKind']['source']; states = [dict(state)]; table = types.SimpleNamespace(header=None, text=str, texture=lambda r: 0, t=dict(
+            draws=[dict(kind=source, source_draw=0, mesh='m', depth_stencil_state=0)], passes=[dict(name='p', first_draw=0, draw_count=1)], depth_stencil_states=states))
+        plain = draw('m', '0', 'ForwardLit')['native_state']; graph = dict(passes=[dict(id='p', draws=[0])], frame_inputs=dict(state_overrides=[dict(draw_index=0, native_state=cutout.testable(native))]))
+        with mock.patch.multiple(vulkan_outfit, Table=lambda *a: table, actors=lambda *a: None, write_table=lambda header, t: t):
+            made = vulkan_outfit.extend(b'', dict(draws=[dict(mesh='m', native_state=plain, cutout={})]), graph, None, None, None, None, None)
+        self.assertEqual(states[made['draws'][0]['depth_stencil_state']], dict(state, front_func=3, back_func=3, stencil_ref=0))
 
     def test_the_back_of_a_sheet_has_no_outline(self):
         """Both sides are drawn at one depth, so the back's outline would lie over the front."""

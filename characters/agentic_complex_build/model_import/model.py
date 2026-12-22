@@ -162,38 +162,57 @@ GAZE = ('lookLeft', 'lookRight', 'lookUp', 'lookDown')
 
 
 def gazes(model):
-    """Per mesh how far the look expressions or the eye bones move each vertex, in metres."""
+    """Per mesh how far the eye bones or the look expressions move each vertex, in metres: whichever Look names, the other when that moves
+    nothing (face.Face chooses alike)."""
     eyes = [model.humanoid[s] for s in ('leftEye', 'rightEye') if s in model.humanoid]
-    out = [(m.weights*np.isin(m.joints, eyes)).sum(1)*.01 for m in model.meshes]
+    turned = [(m.weights*np.isin(m.joints, eyes)).sum(1)*.01 for m in model.meshes]; shown = [np.zeros(len(m.positions)) for m in model.meshes]
     for name in GAZE:
+        moved = [np.zeros((len(m.positions), 3)) for m in model.meshes]
         for i, key, weight in model.expressions[name].binds if name in model.expressions else ():
-            at, moves = model.meshes[i].morphs[key]; out[i][at] = np.maximum(out[i][at], np.linalg.norm(moves, axis=1)*abs(weight))
-    return out
+            at, moves = model.meshes[i].morphs[key]; moved[i][at] += moves*weight
+        shown = [np.maximum(a, np.linalg.norm(b, axis=1)) for a, b in zip(shown, moved)]
+    ways = [(turned, 3e-3), (shown, 5e-4)]
+    if model.look is not None and not model.look.bones:ways.reverse()
+    return next((way for way, least in ways if any((g > least).any() for g in way)), ways[1][0])
+
+
+def finite(values, *shape):
+    """Whether values has this shape and no infinity or NaN."""
+    return np.shape(values) == shape and bool(np.isfinite(values).all())
 
 
 def check(model):
     """model, whose numbers the rest of the import relies on: ValueError names the first that breaks it."""
     missing = [slot for slot in REQUIRED if slot not in model.humanoid]
     if missing:raise bad_model('missing_bone', ','.join(missing))
+    count = len(model.bones); body = [model.humanoid[slot] for slot in REQUIRED]
+    if len(set(body)) < len(body) or not all(0 <= b < count for b in model.humanoid.values()):raise bad_model('skeleton', 'humanoid')
     if not model.meshes:raise bad_model('no_mesh')
     for i, bone in enumerate(model.bones):
-        if not -1 <= bone.parent < i or not np.isfinite(bone.head).all():raise bad_model('skeleton', bone.name)
+        if not -1 <= bone.parent < i or not finite(bone.head, 3):raise bad_model('skeleton', bone.name)
+    for m in model.materials:
+        pictures = [a for a in (m.color, m.metal_map, m.normal, m.emission) if a is not None]
+        if any(a.dtype != np.uint8 or a.ndim != 3 or a.shape[2] != 4 or not a.size for a in pictures) or not finite(m.factor, 4) or not finite(m.emission_factor, 3) or \
+                not finite([m.metallic, m.roughness, m.cutoff, m.order], 4) or m.alpha not in ('opaque', 'mask', 'blend'):
+            raise bad_model('material', m.name)
     for m in model.meshes:
-        n = len(m.positions)
+        n = len(m.positions); shapes = (m.positions, (n, 3)), (m.normals, (n, 3)), (m.uvs, (n, 2)), (m.triangles, (len(m.triangles), 3))
+        if not n or any(a.shape != shape for a, shape in shapes) or any(a.dtype.kind not in 'iu' for a in (m.joints, m.triangles)):raise bad_model('vertex', m.name)
+        if not 0 <= m.material < len(model.materials):raise bad_model('index', m.name)
         if not all(np.isfinite(a).all() for a in (m.positions, m.normals, m.uvs, m.weights)):raise bad_model('not_finite', m.name)
         if m.triangles.size and not 0 <= m.triangles.min() <= m.triangles.max() < n:raise bad_model('index', m.name)
-        if not 0 <= m.joints.min() <= m.joints.max() < len(model.bones):raise bad_model('joint', m.name)
         if m.joints.shape != (n, 4) or m.weights.shape != (n, 4) or m.weights.min() < 0 or abs(m.weights.sum(1)-1).max() > 1e-3:raise bad_model('weights', m.name)
+        if not 0 <= m.joints.min() <= m.joints.max() < count:raise bad_model('joint', m.name)
         for key, (at, moves) in m.morphs.items():
-            if len(at) != len(moves) or not np.isfinite(moves).all() or len(at) and not 0 <= at.min() <= at.max() < n:raise bad_model('morph', m.name+'/'+key)
-    count = len(model.bones)
-    if any(not 0 <= i < len(model.meshes) or key not in model.meshes[i].morphs for e in model.expressions.values() for i, key, _ in e.binds):raise bad_model('expression')
+            if at.ndim != 1 or at.dtype.kind not in 'iu' or moves.shape != (len(at), 3) or not np.isfinite(moves).all() or len(at) and not 0 <= at.min() <= at.max() < n:raise bad_model('morph', m.name+'/'+key)
+    if any(not 0 <= i < len(model.meshes) or key not in model.meshes[i].morphs or not np.isfinite(weight) for e in model.expressions.values() for i, key, weight in e.binds):raise bad_model('expression')
+    if model.look is not None and not all(finite(v, 2) for v in (model.look.inner, model.look.outer, model.look.down, model.look.up)):raise bad_model('expression', 'look')
     if any(not 0 <= c.bone < count or not np.isfinite([*c.start, *c.end, c.radius]).all() for c in model.colliders):raise bad_model('collider')
-    if any(not (0 <= c.bone < count and 0 <= c.source < count) for c in model.constraints):raise bad_model('constraint')
+    if any(not (0 <= c.bone < count and 0 <= c.source < count and np.isfinite(c.weight) and (c.axis is None or finite(c.axis, 3))) for c in model.constraints):raise bad_model('constraint')
     for s in model.springs:
         numbers = s.stiffness, s.drag, s.radius
         if len(s.bones) < 2 or not all(0 <= b < count for b in s.bones) or any(model.bones[b].parent != a for a, b in zip(s.bones, s.bones[1:])) or \
-                any(len(v) != len(s.bones) or not np.isfinite(v).all() for v in numbers) or np.shape(s.gravity) != (len(s.bones), 3) or not np.isfinite(s.gravity).all() or \
+                not all(finite(v, len(s.bones)) for v in numbers) or not finite(s.gravity, len(s.bones), 3) or \
                 not all(0 <= c < len(model.colliders) for c in s.colliders):
             raise bad_model('spring', s.name)
     for m, gaze in zip(model.meshes, gazes(model)):m.gaze = gaze

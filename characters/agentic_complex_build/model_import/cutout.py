@@ -28,14 +28,19 @@ def moved(alpha, old, new):
 def alpha(material):
     """The (height, width) uint8 alpha that cuts a material out, HALF its least kept value; None for one that has no holes. A kind that
     cannot be see-through is cut where a 'blend' material is half clear."""
-    if material.alpha == 'opaque' or material.color is None:return None
-    a = material.color[..., 3]*float(material.factor[3]); least = 255*(material.cutoff if material.alpha == 'mask' else .5)
+    if material.alpha == 'opaque' or material.color is None and material.alpha != 'mask':return None
+    a = (np.full((4, 4), 255) if material.color is None else material.color[..., 3])*float(material.factor[3]); least = 255*(material.cutoff if material.alpha == 'mask' else .5)
     return moved(a, least, HALF) if (a < least).any() else None
 
 
 def covered(level, channel, share):
-    """A mip whose `channel` is scaled so that `share` of it is HALF or more, or a thin strand would vanish from afar."""
-    least = np.quantile(level[..., channel], 1-share, method='lower'); out = level.copy(); out[..., channel] *= HALF/max(float(least), 1); return out
+    """A mip whose `channel` is scaled so that, rounded, as near to `share` of it as can be is HALF or more, or a thin strand would vanish
+    from afar."""
+    if share in (0, 1):return level
+    # Scaled to HALF, the k-th value keeps those that round up to it as well.
+    out = level.copy(); want = share*out[..., channel].size; a = np.sort(out[..., channel], axis=None); a = a[a > 0]; kept = len(a)-np.searchsorted(a, a*((HALF-.5)/HALF)); k = abs(kept-want).argmin()
+    # To keep none may be the nearest.
+    out[..., channel] *= HALF/a[k] if abs(kept[k]-want) <= want else (HALF-1)/a[-1]; return out
 
 
 def filled(color, kept):
@@ -67,7 +72,7 @@ def lift(model, layers):
 def threshold(work, draw):
     """The alpha under which a draw of clipped cloth drops a pixel, as the least kept of 255."""
     block = next(r for r in draw['resources'] if 'UnityPerMaterial' in r['names'] and r.get('file'))
-    return int(struct.unpack_from('<f', work.read_blob(block), THRESHOLD)[0]*255)+1
+    return min(int(struct.unpack_from('<f', work.read_blob(block), THRESHOLD)[0]*255)+1, 255)
 
 
 def testable(state):
@@ -79,19 +84,25 @@ def testable(state):
     return dict(state, fields=dict(fields, stencilRef=float(~int(fields['stencilRef']) & bits)), stencil=dict(state['stencil'], stencilOp=dict(test, comp=EQUAL)))
 
 
+def strays(work, kind, mesh):
+    """The materials of the pieces of the base's mesh `mesh` other than the one a kind borrows, the one named for it: a clone has the draws of all."""
+    rows = [(d['indices']['file'], d['material']) for d in work.source['draws'] if d['mesh'] == mesh and d['pass_name'] == 'ForwardLit']
+    mine = next((piece for piece, material in rows if kind in material), None); return {m for piece, m in rows if mine is not None and piece != mine}
+
+
 def write(work, model, drawn):
     """Add their masks to the draws of the package copy `work`; drawn: (kit part, its mesh, the index file of its draws) each."""
     for part, name, block in drawn:
-        packed = {}
+        packed, stray, layer = {}, strays(work, part.kind, name.split('/', 1)[1]), part.kind == 'overlay'
         def mine(d):return d['mesh'] == name and d['indices']['file'] == block
         draws = [(i, d) for i, d in enumerate(work.source['draws']) if mine(d)]
-        if part.kind == 'overlay':
-            # Only the colour of a layer is drawn: no outline, no depth, no shadow.
-            gone = {i for i, d in draws if d['pass_name'] != 'ForwardLit'}
+        # Only the colour of a layer is drawn: no outline, no depth, no shadow.
+        if gone := {i for i, d in draws if layer and d['pass_name'] != 'ForwardLit' or d['material'] in stray}:
             for p in work.graph['passes']:
                 if 'draws' in p:p['draws'] = [i for i in p['draws'] if i not in gone]
-                if 'geometry' in p:p['geometry'] = [g for g in p['geometry'] if not mine(g)]
-            continue
+                if 'geometry' in p:p['geometry'] = [g for g in p['geometry'] if not (mine(g) and (layer or g['material'] in stray))]
+        if layer:continue
+        draws = [(i, d) for i, d in draws if i not in gone]
         holes = None if part.kind == 'glass' else alpha(model.materials[part.material])
         if holes is None:continue
         depth = next(d for _, d in draws if d['pass_name'] == 'PreGBuffer'); clipped = part.kind == 'cut' and depth['queue'] == CLIPPED

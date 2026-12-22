@@ -98,7 +98,7 @@ class Fit:
         seen = [self.placed(m)[m.gaze > 5e-4] for m in self.model.meshes if (m.gaze > 5e-4).any()]; points = np.concatenate([np.empty((0, 3)), *seen])
         for side, slot in zip((-1, 1), ('leftEye', 'rightEye')):
             if slot not in self.slots:continue
-            mine = points[points[:, 0]*side > 0]
+            mine = points[(points[:, 0]-self.at['head'][0])*side > 0]
             if len(mine):self.at[slot] = mine.mean(0)
             elif slot not in self.at:self.at[slot] = self.at['head']+self.scale*(self.old[self.slots[slot]][:3, 3]-self.old[self.slots['head']][:3, 3])
 
@@ -131,10 +131,12 @@ class Fit:
         for b in model.humanoid.values():
             while b >= 0:above.add(b); b = model.bones[b].parent
         for m in model.meshes:needed[np.unique(m.joints[m.weights > 0])] = True
-        for s in model.springs:
-            if needed[s.bones[:-1]].any():needed[s.bones] = True
-        for b in range(len(model.bones)-1, -1, -1):
-            if needed[b] and model.bones[b].parent >= 0:needed[model.bones[b].parent] = True
+        while True:
+            for b in range(len(model.bones)-1, -1, -1):
+                if needed[b] and model.bones[b].parent >= 0:needed[model.bones[b].parent] = True
+            short = [s for s in model.springs if needed[s.bones[:-1]].any() and not needed[s.bones].all()]
+            if not short:break
+            for s in short:needed[s.bones] = True
         swinging = {pair for s in model.springs if needed[s.bones[:-1]].any() for pair in zip(s.bones, s.bones[1:])}
         for b, bone in enumerate(model.bones):
             if not needed[b] or b in body or b in above:continue

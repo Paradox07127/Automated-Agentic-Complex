@@ -33,5 +33,20 @@ class Shade(unittest.TestCase):
         texel, at, w, surface = shade.texels(uv[floor_t], np.ones(2), 64); made = shade.picture(texel, np.einsum('mc,mc->m', w, uv[floor_t][at][..., 0]), surface, 64)
         np.testing.assert_allclose(made, np.tile((np.arange(64)+.5)/64, (64, 1)), atol=.02)
 
+    def test_far_and_tiled_surfaces_stay_within_bounds(self):
+        corners, t, uv = sheet(0, 0, 0, .01); walls = np.concatenate([corners[t], corners[t]+(300, 0, 200)]); full = np.full
+        def small(size, *rest):self.assertLess(np.prod(size), 2**25); return full(size, *rest)
+        with mock.patch.object(np, 'full', small):np.testing.assert_allclose(shade.sky(corners, np.tile((0., 1, 0), (4, 1)), walls, .004), 1, atol=.1)
+        # A picture tiled over a surface so often that every texel is met a thousand times.
+        texel, at, _, surface = shade.texels(np.tile(uv[t]*40, (2, 1, 1)), np.ones(4), 64); self.assertLess(len(texel), 2**24); np.testing.assert_allclose(np.bincount(at, surface), 1, rtol=1e-3)
+
+    def test_a_hole_casts_no_shade(self):
+        def shut(alpha):
+            model = fixture.ModelImport().model(); body = model.meshes[1]; body.positions = body.positions.copy(); hips = body.positions[:8]; hips[:] = hips.mean(0)+(hips-hips.mean(0))*5
+            model.materials.append(parts.replace(model.materials[1], alpha='mask', color=np.dstack([np.full((4, 4, 3), 90, np.uint8), np.uint8(alpha)]))); model.meshes.append(parts.replace(body, material=len(model.materials)-1, triangles=body.triangles[:12])); body.triangles = body.triangles[12:]
+            decisions = parts.decide(model); made = shade.Shade(model, skeleton.Fit(*fixture.base_rig(), model), decisions); return made.open[made.first[1]+8:made.first[1]+16].mean()
+        # The boxes' texture coordinates all lie in the middle of the picture.
+        holes = np.zeros((4, 4)); holes[0, 0] = 255; self.assertLess(shut(255-holes), .3); self.assertGreater(shut(holes), .5)
+
 
 if __name__ == '__main__':unittest.main()

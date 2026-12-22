@@ -100,6 +100,9 @@ agent_cli_dirs()                   (native, managers): lists of (directory, suff
 read_ac_power()                    whether the machine runs on AC power, read now: `pmset -g batt` on macOS (a Mac without
                                    a battery reports AC), GetSystemPowerStatus on Windows; None when unknown.
 on_ac_power()                      read_ac_power's answer, read again at most every AC_POWER_TTL seconds.
+own_memory()                       the bytes of memory this process holds, also what the system compressed or moved to disk:
+                                   its physical footprint on macOS, its private bytes on Windows, its resident set on Linux.
+machine_memory()                   the bytes of physical memory of this machine.
 """
 import ntpath
 import os
@@ -193,19 +196,19 @@ else:
 if sys.platform == "win32":
     from infra.platform.windows import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
                                         dir_lock_path, dir_may_be_locked, interrupt_socket, launch_desktop_app,
-                                        lock_dir, lock_file, make_private_dir, make_private_tree, new_group_options,
-                                        on_stop_signals, open_private_file, owned_by_current_user, private_mode,
-                                        read_ac_power, release_group, secret_store, serve_ipc, set_private_mode,
-                                        signal_group, stop_own_group, store_app_folders, sync_directory, track_group,
-                                        unlock_file, user_app_dir, watch_parent)
+                                        lock_dir, lock_file, machine_memory, make_private_dir, make_private_tree,
+                                        new_group_options, on_stop_signals, open_private_file, own_memory,
+                                        owned_by_current_user, private_mode, read_ac_power, release_group, secret_store,
+                                        serve_ipc, set_private_mode, signal_group, stop_own_group, store_app_folders,
+                                        sync_directory, track_group, unlock_file, user_app_dir, watch_parent)
 else:
     from infra.platform.posix import (child_environment, clone_file, connect_ipc, connect_ipc_until, connect_tcp,
                                       dir_lock_path, dir_may_be_locked, interrupt_socket, launch_desktop_app, lock_dir,
-                                      lock_file, make_private_dir, make_private_tree, new_group_options,
-                                      on_stop_signals, open_private_file, owned_by_current_user, private_ipc_endpoint,
-                                      private_mode, read_ac_power, release_group, secret_store, serve_ipc,
-                                      set_private_mode, signal_group, stop_own_group, store_app_folders, sync_directory,
-                                      track_group, unlock_file, user_app_dir, watch_parent)
+                                      lock_file, machine_memory, make_private_dir, make_private_tree, new_group_options,
+                                      on_stop_signals, open_private_file, own_memory, owned_by_current_user,
+                                      private_ipc_endpoint, private_mode, read_ac_power, release_group, secret_store,
+                                      serve_ipc, set_private_mode, signal_group, stop_own_group, store_app_folders,
+                                      sync_directory, track_group, unlock_file, user_app_dir, watch_parent)
 
 _ac_power = [None, None]  # [read_ac_power's last answer, clock time it was read or None]
 

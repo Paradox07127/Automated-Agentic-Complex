@@ -16,25 +16,41 @@ TEXEL = .004
 SIDES = 64, 1024
 # How many times too coarse a picture may be: a surface whose every colour is one spot of its texture has no room for more.
 CRAMPED = 8
+# The most points one covering takes, and the most cells of a picture of the walls: what needs more is covered more coarsely.
+POINTS, CELLS = 2**23, 2**24
 STEPS = np.array([1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384, 512, 768, 1024, 1536, 2048])
+
+
+def grids(corners, step):
+    """((n,) places in STEPS of the points along the longest side of (n, 3, d) triangles, across it), the points about `step` apart."""
+    edges = corners[:, [2, 0, 1]]-corners[:, [1, 2, 0]]; squares = (edges**2).sum(-1); apex = squares.argmax(1); rows = np.arange(len(corners)); long = squares[rows, apex]
+    beside = edges[rows, (apex+1) % 3]; high = np.sqrt(np.maximum((beside**2).sum(-1)-(edges[rows, apex]*beside).sum(-1)**2/np.maximum(long, 1e-20), 0))
+    return apex, *(np.minimum(np.searchsorted(STEPS, v/step), len(STEPS)-1) for v in (np.sqrt(long), high))
+
+
+def coarse(corners, step):
+    """`step`, or the wider one at which spread() covers the triangles with no more than POINTS."""
+    while True:
+        _, along, across = grids(corners, step)
+        if (STEPS[along]*STEPS[across]).sum() <= max(POINTS, len(corners)):return step
+        step *= 2**.5
 
 
 def spread(corners, step):
     """Cover (n, 3, d) triangles with points about `step` apart: yields (triangle indices, (m, 3) weights of the corners, (m,) shares of the area)."""
-    edges = corners[:, [2, 0, 1]]-corners[:, [1, 2, 0]]; squares = (edges**2).sum(-1); apex = squares.argmax(1); rows = np.arange(len(corners)); long = squares[rows, apex]
-    beside = edges[rows, (apex+1) % 3]; high = np.sqrt(np.maximum((beside**2).sum(-1)-(edges[rows, apex]*beside).sum(-1)**2/np.maximum(long, 1e-20), 0)); n = len(STEPS)
-    along, across = (np.minimum(np.searchsorted(STEPS, v/step), n-1) for v in (np.sqrt(long), high))
+    apex, along, across = grids(corners, step); n = len(STEPS)
     group = (apex*n+along)*n+across; order = np.argsort(group, kind='stable'); keys, first = np.unique(group[order], return_index=True)
     for key, mine in zip(keys, np.split(order, first[1:])):
         top, a, b = key//n**2, STEPS[key//n % n], STEPS[key % n]; r, t = (v.ravel() for v in np.meshgrid((np.arange(b)+.5)/b, (np.arange(a)+.5)/a, indexing='ij'))
         weights = np.empty((len(r), 3), np.float32); weights[:, top], weights[:, (top+1) % 3], weights[:, (top+2) % 3] = 1-r, r*(1-t), r*t; yield mine, weights, (r/r.sum()).astype(np.float32)
 
 
-def sky(points, normals, walls, step):
+def sky(points, normals, walls, step, stands=lambda at, weights: np.ones((len(at), len(weights)), bool)):
     """How much of the sky over each point the (n, 3, 3) triangles leave open, 0 to 1, what is straight ahead counting most. Every ray of one
-    direction meets one picture of how far the walls reach that way."""
-    cover = np.concatenate([np.einsum('mc,ncd->nmd', w, walls[at]).reshape(-1, 3) for at, w, _ in spread(walls, step)]).astype(np.float32)
-    k = np.arange(RAYS)+.5; up = 1-2*k/RAYS; turn = k*np.pi*(3-5**.5); pixel = 1.5*step
+    direction meets one picture of how far the walls reach that way. stands: (triangles, (m, 3) weights of their corners) -> which of these
+    points of each are no hole."""
+    step = coarse(walls, step); cover = np.concatenate([np.einsum('mc,ncd->nmd', w, walls[at])[stands(at, w)] for at, w, _ in spread(walls, step)]).astype(np.float32)
+    k = np.arange(RAYS)+.5; up = 1-2*k/RAYS; turn = k*np.pi*(3-5**.5); pixel = max(1.5*step, float(np.linalg.norm(np.ptp(cover, axis=0)))/CELLS**.5)
     start, normals = (points+normals*pixel).astype(np.float32), normals.astype(np.float32); seen = np.zeros(len(points), np.float32)
     for ray in np.stack([np.sqrt(1-up*up)*np.cos(turn), up, np.sqrt(1-up*up)*np.sin(turn)], 1).astype(np.float32):
         side = np.cross(ray, np.eye(3, dtype=np.float32)[np.argmin(abs(ray))]); side /= np.linalg.norm(side); plane = side/pixel, np.cross(ray, side)/pixel
@@ -48,7 +64,7 @@ def sky(points, normals, walls, step):
 
 def texels(uvs, area, side):
     """Points covering the (n, 3, 2) triangles on a (side, side) picture: (the texel, the triangle, the (m, 3) weights of its corners, the surface) of each."""
-    rows = [(np.repeat(at, len(w)), np.tile(w, (len(at), 1)), (area[at, None]*share).ravel()) for at, w, share in spread(uvs*side, 1.)]
+    rows = [(np.repeat(at, len(w)), np.tile(w, (len(at), 1)), (area[at, None]*share).ravel()) for at, w, share in spread(uvs*side, coarse(uvs*side, 1.))]
     triangle, weights, surface = (np.concatenate(c) for c in zip(*rows)); at = np.floor(np.einsum('mc,mcd->md', weights, uvs[triangle])*side).astype(int) % side
     return at[:, 1]*side+at[:, 0], triangle, weights, surface
 
@@ -72,10 +88,18 @@ class Shade:
         for k in range(4):
             move = moves[nodes[:, k]]; stood += weights[:, k:k+1]*(np.einsum('nij,nj->ni', move[:, :3, :3], self.places)+move[:, :3, 3]); turned += weights[:, k:k+1]*np.einsum('nij,nj->ni', move[:, :3, :3], normals)
         turned /= np.maximum(np.linalg.norm(turned, axis=1, keepdims=True), 1e-9); self.open = np.ones(len(stood))
+        masks = [cutout.alpha(m) for m in model.materials]
         def of(*kinds):return np.concatenate([model.meshes[d.mesh].triangles[np.isin(d.kinds, [KINDS.index(k) for k in kinds])]+self.first[d.mesh] for d in decisions])
+        def stands(at, weights):
+            out = np.ones((len(at), len(weights)), bool)
+            for i in np.unique(material[at]):
+                if masks[i] is None:continue
+                mine = material[at] == i; u, v = np.moveaxis(np.einsum('mc,ncd->nmd', weights, self.uvs[walls[at[mine]]]) % 1, -1, 0); h, w = masks[i].shape
+                out[mine] = masks[i][(v*h).astype(int).clip(0, h-1), (u*w).astype(int).clip(0, w-1)] >= cutout.HALF
+            return out
         # Hair swings: it shades neither the body nor the clothes.
-        used = np.unique(of('skin', 'cloth', 'emit'))
-        if len(used):self.open[used] = sky(stood[used], turned[used], stood[of('face', 'skin', 'cloth', 'emit')], COVER*self.unit)
+        used, walls = np.unique(of('skin', 'cloth', 'emit')), of('face', 'skin', 'cloth', 'emit'); material = np.repeat([m.material for m in model.meshes], [len(m.positions) for m in model.meshes])[walls[:, 0]]
+        if len(used):self.open[used] = sky(stood[used], turned[used], stood[walls], COVER*self.unit, stands)
 
     def __call__(self, part):
         """The (height, width) picture, 0 to 255, of a part's occlusion, None for a kind that has none. A part of one colour gets a ramp and,

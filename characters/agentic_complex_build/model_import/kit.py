@@ -13,7 +13,7 @@ import numpy as np
 from ..outfit_compose import TextureBlob
 from . import cutout
 from .images import halved, stored
-from .parts import KINDS, areas, base_color, sampled, settled, shone, skin_likeness
+from .parts import KINDS, areas, base_color, linear, sampled, settled, shone, skin_likeness, srgb
 
 # The name part of the borrowed mesh of each kind.
 BORROWED = {'face': '_face_', 'skin': '_body_', 'eyes': '_iris_', 'brow': 'brow_', 'hair': '_hair_', 'cloth': '_cloth_', 'emit': '_cloth_',
@@ -58,8 +58,9 @@ def borrowed(source):
     def samples(d, name):return any(name in r['names'] for r in d['resources'])
     def both(d):return d['native_state']['fields']['culling'] == 0
     def rank(kind, d):
-        """Lower is better: glass that glows is still glass; then a kind's own glow, then cloth that shows both sides."""
-        return (samples(d, '_EmissionMap') != (kind == 'emit'), kind == 'cloth' and not both(d))
+        """Lower is better: glass that glows is still glass; then a kind's own glow, then cloth that shows both sides, then the piece of a mesh
+        that cutout.strays keeps."""
+        return (samples(d, '_EmissionMap') != (kind == 'emit'), kind == 'cloth' and not both(d), kind == 'brow' and 'brow' not in d['material'])
     out = {}
     for kind, name in BORROWED.items():
         found = [d for d in lit if name in d['mesh'] and (d['queue'] >= SEE_THROUGH) == (kind in ('glass', 'overlay')) and (kind != 'emit' or samples(d, '_EmissionMap'))]
@@ -73,16 +74,17 @@ def borrowed(source):
 
 
 def texture(pixels, color, holes=None):
-    """The TextureBlob of (height, width, 3 or 4) pixels from 0 to 255, stored bottom row first as Unity does, with its mips. holes: the
-    channel that cuts it out; every mip leaves as much of it standing as the first. The same pixels give the same blob while it is in use."""
+    """The TextureBlob of (height, width, 3 or 4) pixels from 0 to 255, stored bottom row first as Unity does, with its mips, a colour's averaged
+    in linear light. holes: the channel that cuts it out; every mip leaves as much of it standing as the first. The same pixels give the same blob while it is in use."""
     pixels = np.ascontiguousarray(pixels, np.float32); key = hashlib.sha256(pixels).digest(), pixels.shape, color, holes
     if (made := MADE.get(key)) is not None:return made
     if pixels.shape[2] == 3:pixels = np.concatenate([pixels, np.full((*pixels.shape[:2], 1), 255, np.float32)], -1)
-    level, levels = pixels[::-1], []; share = None if holes is None else (level[..., holes] >= cutout.HALF).mean()
-    while True:
-        levels.append(np.rint((level if holes is None or not levels else cutout.covered(level, holes, share)).clip(0, 255)).astype(np.uint8))
-        if level.shape[0] == level.shape[1] == 1:break
-        level = halved(level)
+    level = pixels[::-1]; levels = [np.rint(level.clip(0, 255)).astype(np.uint8)]; share = None if holes is None else (levels[0][..., holes] >= cutout.HALF).mean()
+    if color:level = level.copy(); level[..., :3] = linear(np.arange(256)/255)[levels[0][..., :3]]
+    while max(level.shape[:2]) > 1:
+        level = halved(level); shown = level if holes is None else cutout.covered(level, holes, share)
+        if color:shown = np.concatenate([255*srgb(level[..., :3]), shown[..., 3:]], -1)
+        levels.append(np.rint(shown.clip(0, 255)).astype(np.uint8))
     # cutout.write moves the alpha of cloth that cuts itself, which it can only do to plain pixels, and stores it compressed.
     raw, lies = stored(levels, color, color and holes is not None)
     made = MADE[key] = TextureBlob(raw, lies['width'], lies['height'], lies['rd_format_name'], lies['mips']); return made
@@ -107,9 +109,8 @@ def surface(material, a):
     out = np.zeros((*a.shape[:2], 4), np.float32); out[..., 1:3] = 255; name = material.name.lower(); top = a.max(-1)
     if not material.toon:
         metal, rough = material.metallic, material.roughness
-        if material.metal_map is not None and material.metal_map.shape[0]*material.metal_map.shape[1] > a.shape[0]*a.shape[1]:out = np.tile(out[:1, :1], (*material.metal_map.shape[:2], 1))
         if material.metal_map is not None:
-            h, w = material.metal_map.shape[:2]; near = material.metal_map[np.ix_(np.arange(len(out))*h//len(out), np.arange(out.shape[1])*w//out.shape[1])]/255
+            h, w = material.metal_map.shape[:2]; out = np.tile(out[:1, :1], (*np.maximum(a.shape[:2], (h, w)), 1)); near = material.metal_map[np.ix_(np.arange(len(out))*h//len(out), np.arange(out.shape[1])*w//out.shape[1])]/255
             metal, rough = metal*near[..., 2], rough*near[..., 1]
         out[..., 0], out[..., 3] = 215*metal, np.maximum(ROUGHEST, 255*(1-rough))
     elif 'metal' in name:out[..., 0], out[..., 3] = 215, METAL
@@ -154,7 +155,7 @@ def textures(material, kind, skin, pale, white, shade=None):
     """Slot name -> TextureBlob of one part; skin, pale, white: levels(); shade: the (height, width) picture of its occlusion."""
     if shade is None:shade = np.full((4, 4), 255, np.float32)
     a = base_color(material).astype(np.float32); alpha = cutout.alpha(material)
-    if alpha is not None:a = cutout.filled(a, alpha >= cutout.HALF)
+    if alpha is not None and kind not in ('glass', 'overlay'):a = cutout.filled(a, alpha >= cutout.HALF)
     out = {'_BumpMap': solid(FLAT_NORMAL), **{k: solid(*v) for k, v in {**PAINTED, **NEUTRAL.get(kind, {})}.items()}}
     if kind in ('face', 'skin'):
         k = skin_likeness(a, pale)[..., None] if skin is not None else 0

@@ -263,6 +263,23 @@ def read_ac_power(*, run=subprocess.run):
     return parse_pmset_batt(done.stdout) if done.returncode == 0 else None
 
 
+class _Usage(C.Structure):
+    # rusage_info_v0 of <sys/resource.h>, its fields before and after phys_footprint in one each.
+    _fields_ = [("before", C.c_uint8 * 72), ("phys_footprint", C.c_uint64), ("after", C.c_uint64 * 2)]
+
+
+def own_memory():
+    if sys.platform != "darwin":
+        return int(Path("/proc/self/statm").read_text(encoding="ascii").split()[1]) * os.sysconf("SC_PAGE_SIZE")
+    usage = _Usage()
+    if C.CDLL(None).proc_pid_rusage(os.getpid(), 0, C.byref(usage)): raise OSError("proc_pid_rusage failed")
+    return usage.phys_footprint
+
+
+def machine_memory():
+    return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+
+
 def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):
     return run(["open", "-b", bundle_id], capture_output=True, timeout=30).returncode == 0
 

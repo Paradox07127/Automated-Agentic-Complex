@@ -123,13 +123,14 @@ def around(group, fit, given):
 
 def numbers(group, kind, model, fit, moves):
     """The team's numbers from its springs'. A spring moves a bone's tip by so many metres a second, whatever its length; the solver turns a bone
-    back by a share of its angle in each of three passes of a step of 1/90 s, and gravity is an acceleration."""
+    back by a share of its angle in each of three passes of a step of 1/90 s, and gravity is an acceleration. One that nothing pulls back falls as
+    one whose gravity is weak beside its pull."""
     rows, depth = [], {}
     for t in group:
         for b in t.bones:
             a = model.bones[b].parent; s, k = moves[b]; length = max(float(np.linalg.norm(fit.heads[b]-fit.heads[a])), 1e-4); depth[b] = depth.get(a, 0)+length
             pull = max(float(s.stiffness[k]), 0)/60; back = 1-(1-pull/(length+pull))**(2/3); power = float(np.linalg.norm(s.gravity[k]))
-            rows.append((depth[b], min((1-(1-back)**(1/3))/.2, 1), np.arctan2(power, 60*pull)*back*length*8100/2.75 if power else 0, min((1-(1-np.clip(s.drag[k], 0, 1))**(2/3))/.2, .6), max(float(s.radius[k]), .005), *s.gravity[k]))
+            rows.append((depth[b], min((1-(1-back)**(1/3))/.2, 1), (np.arctan2(power, 60*pull)*back*length if pull else power/90)*8100/2.75, min((1-(1-np.clip(s.drag[k], 0, 1))**(2/3))/.2, .6), max(float(s.radius[k]), .005), *s.gravity[k]))
     rows = np.array(rows); d = rows[:, 0]/rows[:, 0].max()
     def ends(v):
         slope, start = np.polyfit(d, v, 1) if np.ptp(d) > .05 else (0., v.mean()); return np.clip((start, start+slope), v.min(), v.max())
@@ -311,14 +312,21 @@ def lifted(fit, group):
 
 def drivers(model, fit, moves, skirts):
     """(ribbonDrivers, attachmentRebinds) that turn the constrained bones: a driver places a bone by its parent and the source as well as turning
-    it, so a rebind to the parent then puts it back in its place. A turn about one axis takes the source's whole turn. A body bone's constraint
-    goes to model.left_out. skirts: the tops of lifted()."""
-    carrier = fit.carriers(); body_bones = set(model.humanoid.values()); setups, back, turned = [], [], list(skirts)
+    it, so a rebind to the parent then puts it back in its place. A body bone's constraint and one about one axis, for a driver takes the
+    source's whole turn, go to model.left_out. skirts: the tops of lifted()."""
+    carrier = fit.carriers(); body_bones = set(model.humanoid.values()); setups, back, turned, left = [], [], list(skirts), []
     for c in sorted(model.constraints, key=lambda c: c.bone):
         if c.bone in body_bones:model.left_out.append('constraint:'+model.bones[c.bone].name); continue
         # A bone that swings goes by its spring; one that moves nothing has no node.
         if c.bone in moves or c.bone not in fit.own:continue
-        node = fit.own[c.bone]; share = float(np.clip(c.weight, 0, 1)); turned.append((node, ((fit.rest[node]['parent'], 1-share), (int(carrier[c.source]), share))))
+        if c.axis is not None:model.left_out.append('constraint:'+model.bones[c.bone].name); continue
+        left.append(c)
+    # The solver takes them in order: one comes after those that turn its source, its parent or what these hang from.
+    bones, near = {c.bone for c in left}, []
+    for b, bone in enumerate(model.bones):near.append(b if b in bones else near[bone.parent] if bone.parent >= 0 else -1)
+    while left:
+        waiting = {c.bone for c in left}; ready = [c for c in left if not waiting & {near[c.source], near[model.bones[c.bone].parent]}-{c.bone}] or left[:1]; left = [c for c in left if not any(c is r for r in ready)]
+        for c in ready:node = fit.own[c.bone]; share = float(np.clip(c.weight, 0, 1)); turned.append((node, ((fit.rest[node]['parent'], 1-share), (int(carrier[c.source]), share))))
     for node, by in turned:
         rows = []
         for n, w in by:
@@ -330,7 +338,7 @@ def drivers(model, fit, moves, skirts):
     return [dict(script='JsspsiRibbonSolver', enabled=True, bExcute=True, bIsExcuteAfterMC=False, drivenSetups=setups)] if setups else [], back
 
 
-def record(name, group, kind, joined, team, colliders, model, fit):
+def record(name, group, kind, joined, team, colliders, fit):
     """The team's record."""
     bones = [dict(bone=node_name(fit, t.top), attribute='Fixed', parent=None) for t in group]; mode = 2 if joined else 1
     for t in group:bones += [dict(bone=node_name(fit, fit.own[b]), attribute='Move', parent=node_name(fit, fit.rest[fit.own[b]]['parent'])) for b in t.bones]
@@ -366,9 +374,8 @@ def grouped(model, fit, all_trees, moves):
 
 
 def write(work, model, fit):
-    """Write interaction/actor-cloth.json into the package copy `work`; a model without springs has none."""
+    """Write interaction/actor-cloth.json into the package copy `work`; a model without springs and drivers has none."""
     all_trees, moves = trees(model, fit)
-    if not moves:model.left_out += ['constraint:'+model.bones[c.bone].name for c in model.constraints]; return
     points, nodes = body(model, fit, moves); own = limbs(fit, points, nodes); chair = seats(work, fit); files = the_files(model, fit, points); hem = hems(model, fit); colliders, seen, teams, count, skirts = [], {}, [], {}, []
     def listed(key, made):
         """The number of the collider with this key, made and added when it is new."""
@@ -378,8 +385,9 @@ def write(work, model, fit):
         used, floor = touched(group, kind, joined, team, model, fit, moves, files, own, hem); at = [listed((s.node, *exact((*s.start, *s.end, *s.radii))), dict(s.document(fit), name=s.limb or 'file')) for s in used]
         if floor is not None:at.append(listed(floor, dict(type='BeyondBonePlaneCollider', name='ground', enabled=True, bone='Root', offsets=[], center=[0, floor, 0], size=[0, 0, 0])))
         if kind in ROUND:
-            skirts += lifted(fit, group); at += [listed(('seat', *exact(s.start)), dict(s.document(fit), name=s.limb, clips=clips)) for s, clips in chair]
-        count[kind] = count.get(kind, 0)+1; teams.append(record(f'VRM_{kind}_{count[kind]}', group, kind, joined, team, at, model, fit))
+            skirts += lifted(fit, group); at += [listed(('seat', s.node, *exact((*s.start, *s.end, *s.radii)), *clips), dict(s.document(fit), name=s.limb, clips=clips)) for s, clips in chair]
+        count[kind] = count.get(kind, 0)+1; teams.append(record(f'VRM_{kind}_{count[kind]}', group, kind, joined, team, at, fit))
     ribbons, rebinds = drivers(model, fit, moves, skirts)
+    if not teams and not ribbons:return
     work.write(FILE, dict(schema='actor-cloth/v1', teams=teams, colliders=colliders, ribbonDrivers=ribbons, attachmentRebinds=rebinds, followDampers=[], extensions=dict(lengthLimit=1.05, settleFrames=SETTLE)))
     work.pack['interaction']['data'].append(dict(file=FILE))

@@ -70,26 +70,47 @@ class ModelImportChains(unittest.TestCase):
         legs = [tube([(.065, y) for y in np.linspace(.76, .1, 14)], middle=x) for x in (.07, -.07)]; hip = tube([(.14, .85), (.14, .8), (.135, .76)]); plates = [tube([(.16, .82), (.18, .7), (.2, .58)], a-25, a+25, 4) for a in (0, 90, 180, 270)]
         for piece, left in ((together(hip, *legs, linked=True), []), (together(*plates), []), (together(tube(SKIRT), *legs, linked=True), ['stiff_cloth']), (together(*(tube(SKIRT, a, a+130) for a in (25, 205)), tube(SKIRT[:2])), None)):
             self.setUp(); mesh = self.add(piece, 'Suit2', 'hips', 'leftUpperLeg', 'rightUpperLeg'); joints = mesh.joints.copy(); self.assertEqual(self.grown(), []); np.testing.assert_array_equal(mesh.joints, joints)
-            if left is not None:self.assertEqual([c for c in self.model.left_out if 'cloth' in c], left)
+            if left is not None:self.assertEqual(self.model.left_out, left)
+
+    def test_a_gap_in_a_skirt_hangs_as_the_cloth_beside_it(self):
+        self.add(together(tube(SKIRT[:2]), tube(SKIRT[1:], 20, 340)), 'Suit2', 'hips'); springs = self.grown(); self.assertGreaterEqual(len(springs), 12); self.assertEqual(self.model.left_out, [])
+        out = np.array([np.linalg.norm(self.model.bones[s.bones[-2]].head[[0, 2]]) for s in springs]); self.assertLess(np.ptp(out), .01)
+
+    def test_a_skirt_too_little_of_which_can_be_measured_is_reported(self):
+        # Nearly all of its points lie in the lace of its hem.
+        self.add(tube([(.12, .85), *((.24, y) for y in np.linspace(.455, .45, 300))]), 'Suit2', 'hips'); self.assertEqual(self.grown(), []); self.assertEqual(self.model.left_out, ['stiff_cloth'])
+
+    def test_a_skirts_top_keeps_all_that_carries_it(self):
+        mesh = self.add(tube([(.12, .85), (.121, .845), *SKIRT[1:]]), 'Suit2', 'hips'); arms = [self.model.humanoid[s+'UpperArm'] for s in skeleton.SIDES]
+        mesh.joints[:] = [self.model.humanoid['hips'], self.model.humanoid['spine'], *arms]; mesh.weights = np.tile((.4, .3, .15, .15), (len(mesh.joints), 1)); self.assertTrue(self.grown())
+        near = mesh.positions[:, 1] > .84; self.assertGreater((mesh.weights*np.isin(mesh.joints, arms)).sum(1)[near].min(), .25)
 
     def test_long_locks_get_chains_and_short_hair_none(self):
         def lock(a, length):
             """A strip from the edge of the cap of hair down her back."""
             t = np.radians([a-8, a, a+8]); down = np.linspace(0, length, 12); return sheet(np.array([[((.1+.25*d)*np.sin(s), 1.27-d, (.1+.25*d)*np.cos(s)) for s in t] for d in down]), False)
         for length, count in ((.35, 5), (.06, 0)):
-            self.setUp(); self.add(tube(BALL), 'Face', 'head'); mesh = self.add(together(tube(CAP), *(lock(a, length) for a in (120, 150, 180, 210, 240)), linked=True), 'Hair', 'head'); springs = self.grown(); self.assertEqual(len(springs), count)
+            self.setUp(); self.add(tube(BALL), 'Face', 'head'); mesh = self.add(together(tube(CAP), *(lock(a, length) for a in (120, 150, 180, 210, 240)), linked=True), 'Hair', 'head'); springs = self.grown(); self.assertEqual(len(springs), count); self.assertEqual(self.model.left_out, [] if count else ['stiff_hair'])
             head = self.model.humanoid['head']; top = mesh.positions[:, 1] > 1.28; self.assertTrue((mesh.joints[top][mesh.weights[top] > 0] == head).all())
             if count:self.assertTrue((mesh.joints[mesh.positions[:, 1] < 1][:, 0] != head).all()); self.assertEqual({t for t, _ in self.teams()}, {'VRM_Hair_1'})
 
     def test_more_locks_than_a_character_may_have_share_chains(self):
-        self.add(tube(BALL), 'Face', 'head'); strip = np.linspace(0, .4, 8); locks = [sheet(np.array([[((.12+.3*d)*np.sin(s), 1.26-d, (.12+.3*d)*np.cos(s)) for s in (a, a+.02)] for d in strip]), False) for a in np.linspace(.6, 5.6, 90)]
-        mesh = self.add(together(tube(CAP), *locks), 'Hair', 'head'); springs = self.grown(); self.assertTrue(10 < len(springs) <= chains.LOCKS); self.assertTrue((mesh.joints[mesh.positions[:, 1] < 1][:, 0] != self.model.humanoid['head']).all())
+        # Thin ones, and ones as wide as several chains.
+        for count, wide in ((90, .02), (20, 2.)):
+            self.setUp(); self.add(tube(BALL), 'Face', 'head'); strip = np.linspace(0, .4, 8); locks = [sheet(np.array([[((.12+.3*d)*np.sin(s), 1.26-d, (.12+.3*d)*np.cos(s)) for s in np.linspace(a, a+wide, 2 if wide < 1 else 13)] for d in strip]), False) for a in np.linspace(.6, 5.6, count)]
+            mesh = self.add(together(tube(CAP), *locks), 'Hair', 'head'); springs = self.grown(); self.assertTrue(10 < len(springs) <= chains.LOCKS); self.assertTrue((mesh.joints[mesh.positions[:, 1] < 1][:, 0] != self.model.humanoid['head']).all())
 
     def test_bones_of_its_own_get_springs_and_keep_their_weights(self):
         model = self.model; first = len(model.bones); hips, head = model.humanoid['hips'], model.humanoid['head']
         model.bones += [Bone('tail_0', hips, np.array([0, .8, -.1])), Bone('tail_1', first, np.array([0, .7, -.2])), Bone('jaw', head, np.array([0, 1.2, .03]))]; mesh = model.meshes[1]
         for k in range(3):mesh.joints[8*k:8*k+8] = first+k; mesh.positions[8*k:8*k+8] += model.bones[first+k].head+(0, -.05, -.05)-mesh.positions[8*k:8*k+8].mean(0)
         joints = mesh.joints.copy(); (tail,) = self.grown(); self.assertEqual(tail.bones, [first, first+1, first+3]); np.testing.assert_array_equal(mesh.joints, joints); self.assertEqual(self.teams(), [('VRM_Tail_1', None)])
+
+    def test_what_hangs_from_one_bone_is_told_apart(self):
+        model = self.model; first = len(model.bones); names = 'holder', 'hair_0', 'hair_1', 'glasses', 'ear'; above = model.humanoid['head'], first, first+1, first, first; places = (0, 1.3, 0), (0, 1.3, -.1), (0, 1.2, -.12), (0, 1.25, .1), (.08, 1.3, 0)
+        model.bones += [Bone(n, a, np.array(p, float)) for n, a, p in zip(names, above, places)]; mesh = model.meshes[1]
+        for k in range(1, 5):mesh.joints[8*k:8*k+8] = first+k; mesh.positions[8*k:8*k+8] += places[k]+np.array((0, -.08, 0))-mesh.positions[8*k:8*k+8].mean(0)
+        springs = self.grown(); self.assertEqual([s.bones[:-1] for s in springs], [[first+1, first+2], [first+4]]); self.assertEqual({t for t, _ in self.teams()}, {'VRM_Hair_1', 'VRM_Ear_1'})
 
     def test_a_skirt_that_swings_already_stays_as_it_is(self):
         mesh = self.add(tube(SKIRT), 'Suit2', 'hips'); model = self.model; first = len(model.bones); model.bones += [Bone('skirt_0', model.humanoid['hips'], np.array([0, .8, .1])), Bone('skirt_1', first, np.array([0, .5, .2]))]

@@ -617,7 +617,7 @@ class Library:
     def _prune_locked(self, report):
         """Delete every package file, unpacked directory, overlay and leftover .import-*.tmp of packages/ and user/ the catalog
         does not name; user/<id>/imports stays, but for the kept model source of an uninstalled character. A file another process holds open
-        on Windows stays until the next prune."""
+        on Windows stays until the next prune, and so does the model source set aside that could not come back for it."""
         if not _plain_entry(self.root / self.catalog_name, stat.S_ISREG):
             return "skipped"
         current = self.snapshot()
@@ -647,19 +647,20 @@ class Library:
             if not _plain_entry(self.root / top, stat.S_ISDIR): continue
             for role in (self.root / top).iterdir():
                 if not _plain_entry(role, stat.S_ISDIR): remove(role); continue
-                if keep_imports:
+                waiting = None
+                if keep_imports and _plain_entry(role / "imports", stat.S_ISDIR):
                     package = next((entry["package"] for entry in current["characters"] if entry["id"] == role.name), None)
                     # The model source of an uninstalled character goes; the motions and outfits the user added to it stay.
                     if package is None and (role / "imports" / "model").exists():
                         remove(role / "imports" / "model")
                         with suppress(OSError): (role / "imports").rmdir()
-                    if package is not None: self._settle_model(role, package, remove)
+                    if package is not None: waiting = self._settle_model(role, package, remove)
                 # A publish_overlay stopped between its two renames left the overlay in .import-*.tmp/overlay.
                 for aside in role.glob(".import-*.tmp/overlay") if keep_imports else ():
                     overlay = next((role / entry["version"] for entry in current["characters"] if entry["id"] == role.name), None)
                     if overlay is not None and not overlay.exists(): os.rename(aside, overlay)
                 for child in role.iterdir():
-                    if keep_imports and child.name == "imports": continue
+                    if keep_imports and child.name == "imports" or child == waiting: continue
                     if f"{top}/{role.name}/{child.name}".casefold() not in kept: remove(child)
                 if not keep_imports or not any(role.iterdir()):
                     with suppress(OSError): role.rmdir()
@@ -816,6 +817,8 @@ class Library:
             before = self.snapshot()
             target = next((entry for entry in before['characters'] if entry['id'] == package.id), None)
             if kept is not None:
+                imports = self.imports_dir(package.id)
+                need(_plain_entry(imports, stat.S_ISDIR) or not os.path.lexists(imports), "runtime_symlink: " + plain_path(imports))
                 need(any(entry["id"] == kept["base"]["id"] for entry in before["characters"]), "missing_base: " + kept["base"]["id"])
                 need(kept["replaces"] is None or target is not None and target["package"] == kept["replaces"], "upgrade_base_changed")
             current, damaged = self.load_or_damage(target, before) if target is not None else (None, None)
@@ -885,7 +888,7 @@ class Library:
     @staticmethod
     def _settle_model(role, package, remove):
         """Leave at the user directory role's imports/model the source kept with package, the package file the catalog names: one
-        an unfinished install set aside comes back, one of another package goes."""
+        an unfinished install set aside comes back, one of another package goes. Returns the .import-*.tmp whose source could not come back."""
         def owner(folder):
             try: return read_json(folder / "imports.json").get("package")
             except (PackageError, AttributeError): return None
@@ -894,7 +897,9 @@ class Library:
         if found == package: return
         aside = next((path for path in role.glob(".import-*.tmp/model") if owner(path) == package), None)
         if aside is not None or found is not None: remove(held)
-        if aside is not None and not held.exists(): os.rename(aside, held)
+        if aside is None: return
+        if held.exists(): return aside.parent
+        os.rename(aside, held)
 
     def _place(self, package, progress, snapshot):
         """Copy package's file to packages/<id>/<version>[-N].acchar beside its unpacked entries, under the held

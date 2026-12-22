@@ -35,7 +35,7 @@ def patch(model):
     model.expressions.update({k: Expression([(len(model.meshes)-1, k, 1.)]) for k in moves}); return check(model)
 
 
-def fitted(model, base=None):
+def fitted(model, base=None, lids=LIDS):
     """(the controls' bones by name, the emotion profiles, a function: weights of controls -> each vertex's place in rig axes and in rest)."""
     nodes, slots = fixture.base_rig(); curve = dict(m_Curve=[dict(time=0, value=0)])
     def node(name, parent):
@@ -48,9 +48,10 @@ def fitted(model, base=None):
         root = Path(folder); (root/'animation').mkdir(); write = lambda name, doc: (root/name).write_text(json.dumps(doc), encoding='utf-8')
         write(face.CONTROLS, dict(controls=[dict(name=c, bones=[], blend_shapes=[]) for c in CONTROLS], poses=base.get('poses', []), lipsync_groups=[]))
         write(face.PROFILES, dict(emotions=[dict(name=p['name'], blink_anim=None) for p in base.get('poses', [])], animations=[dict(name='blink', role='blink', animation=dict(file='animation/blink.json'))]))
-        write('animation/blink.json', dict(curves=[dict(control=c) for c in LIDS]))
+        write('animation/blink.json', dict(curves=[dict(control=c) for c in lids]))
         palette = dict(face_base=[dict(source_transform_id=nodes[i]['source_id'], position=still, rotation=still, scale=still) for i in faces], blink=dict(curves=[dict(control=LIDS[1], curve=curve)]), face_blink_controls=[dict(name=LIDS[1])])
         body = skeleton.Fit(nodes, slots, model); bound = face.fit(SimpleNamespace(root=root, palette=palette, write=write), model, body); doc, profiles = (json.loads((root/n).read_text(encoding='utf-8')) for n in (face.CONTROLS, face.PROFILES))
+        assert {c['control'] for c in json.loads((root/'animation/blink.json').read_text(encoding='utf-8'))['curves']} == {*LIDS}
     controls = {c['name']: c['bones'] for c in doc['controls']}; ids = {n['source_id']: n['index'] for n in nodes}; of = lambda b: [np.array([b[k][c] for c in 'xyz']) for k in ('position', 'rotation', 'scale')]
     def posed(**weights):
         moved = {ids[b['source_transform_id']]: of(b) for b in palette['face_base']}
@@ -114,10 +115,28 @@ class Faces(unittest.TestCase):
         self.assertEqual(fitted(model, dict(poses=poses))[1], dict(calm='blink', happy='blink', asleep=None, data_facialmorph_emotion_sleepy=None))
         model.expressions['happy'].blocks_blink = True; self.assertIsNone(fitted(model, dict(poses=poses))[1]['happy'])
 
+    def test_a_base_with_one_eye_covered_blinks_with_both(self):
+        poses = [dict(name='calm', weights=[])]; self.assertEqual(fitted(patch(self.model()), dict(poses=poses), LIDS[1:])[1], dict(calm='blink'))
+
+    def test_the_gaze_is_one_way_and_the_sum_of_its_moves(self):
+        model = self.model(); mesh = model.meshes[0]; at, moves = mesh.morphs['0']; mesh.morphs['back'] = at, -moves; binds = model.expressions['lookLeft'].binds; binds.append((0, 'back', 1.)); self.assertEqual(check(model).meshes[0].gaze.max(), 0)
+        # Lids that hang from the eye bones do not turn the eyes of a file that looks by its expressions.
+        binds.pop(); mesh.joints[:8] = model.humanoid['leftEye']; model.look = Look(False, *[(90., 1.)]*4); gaze = check(model).meshes[0].gaze; np.testing.assert_allclose(gaze, [0]*8+[.004]*16, atol=1e-6)
+        model.look.bones = True; gaze = check(model).meshes[0].gaze; self.assertTrue((gaze[:8] > 0).all() and not gaze[8:].any())
+
+    def test_groups_that_fall_together_again_end_the_search(self):
+        r = np.random.default_rng(138); n, e = int(r.integers(4, 30)), int(r.integers(1, 4)); p = r.normal(size=(n, 3))*.02; r.normal(size=(e, n, 3)); d = -p[None]*r.uniform(.5, 2.5, (e, 1, 1))
+        pool = face.Pool(p, d, np.ones(n), np.full(n, 3), ()); bones = pool.bones; calls = []
+        def counted(*a):calls.append(1); self.assertLess(len(calls), 500); return bones(*a)
+        pool.bones = counted; self.assertLessEqual(len(pool.clusters(int(r.integers(2, 40)))[0]), n)
+
     def test_a_vertex_keeps_what_the_body_holds_of_it(self):
         model = patch(self.model()); mesh = model.meshes[-1]; low = mesh.positions[:, 1] < 1.22; mesh.joints[low, 1] = model.humanoid['spine']; mesh.weights[low, :2] = .5
         *_, bound = fitted(model); nodes, slots = fixture.base_rig(); on, weights = bound[len(model.meshes)-1]
         np.testing.assert_allclose((weights*(on == slots['spine'])).sum(1), np.where(low, .5, 0), atol=1e-9); np.testing.assert_allclose(weights.sum(1), 1)
+        # Three vertices that one face bone moves.
+        model = self.model(); mesh = model.meshes[1]; mesh.joints[:3] = model.humanoid['head'], model.humanoid['spine'], 0, 0; mesh.weights[:3] = .5, .5, 0, 0; mesh.morphs['aa'] = np.arange(3), np.tile((0, -.01, 0), (3, 1)); model.expressions['aa'] = Expression([(1, 'aa', 1.)])
+        on, weights = fitted(check(model))[-1][1]; np.testing.assert_allclose((weights*(on == slots['spine'])).sum(1)[:3], .5, atol=1e-9)
 
 
 if __name__ == '__main__':

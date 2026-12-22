@@ -17,6 +17,8 @@ from character_library import Library, Package, need, package_failure, package_s
 BAD_PACKAGE = (OSError, ValueError, zipfile.BadZipFile, zlib.error, KeyError, TypeError, AttributeError)
 # The prefix of the directories the import tools make in the scratch directory the shell gives them.
 WORK = "character-import-"
+# The most bytes of a picture the import window shows; a larger one counts as none.
+MAX_PICTURE = 8 * 1024**2
 
 
 def reason(error, where):
@@ -27,7 +29,7 @@ def reason(error, where):
 
 def contents(package, scratch):
     """What the import window shows of package beside Library.check's row. Its pictures are written into a new directory in scratch,
-    which model_tool clean deletes; without scratch they are null."""
+    which model_tool clean deletes; one that is missing or too large is null."""
     components, root = package.components, package.root
     pack = read_json(package.resolve(package.native_entry["presentation"])) if package.render_enabled else {}
     def rows(section, name, key):
@@ -35,10 +37,12 @@ def contents(package, scratch):
         return read_json(path)[key] if path is not None else []
     art = {name: components["ui"][name] for name in ("head", "portrait") if name in components.get("ui", {})}
     pictures = dict(head=None, portrait=None)
-    if scratch is not None and art:
+    if art:
         scratch.mkdir(parents=True, exist_ok=True); folder = Path(tempfile.mkdtemp(prefix=WORK, dir=scratch))
         for name, ref in art.items():
-            path = folder / (name + Path(ref["file"]).suffix); path.write_bytes(package.resolve(ref).read_bytes()); pictures[name] = str(path)
+            try: data = package.resolve(ref).read_bytes()
+            except (OSError, ValueError): continue
+            if len(data) <= MAX_PICTURE: path = folder / (name + Path(ref["file"]).suffix); path.write_bytes(data); pictures[name] = str(path)
     voice = components.get("voice") or {}
     return dict(**pictures, profile=[{key: field.get(key) for key in ("key", "label", "value")} for field in package.game_data()["fields"]]
                 if package.game_ref is not None else [],
@@ -88,9 +92,9 @@ def main():
     sub = commands.add_parser("remove"); sub.add_argument("character"); sub.add_argument("--library", type=Path, required=True)
     sub.add_argument("--cleanup", nargs=2, metavar=("STATE_DIR", "INTENT"))
     sub.add_argument('--damaged', action='store_true', help='remove the damaged package of character')
-    sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources), and what each holds")
+    sub = commands.add_parser("check", help="what install would do with each package among the sources (package_sources)")
     sub.add_argument("sources", type=Path, nargs="+"); sub.add_argument("--library", type=Path, required=True)
-    sub.add_argument("--scratch", type=Path, help="where the packages' pictures are written; without it they are left out")
+    sub.add_argument("--scratch", type=Path, help="also tell what each package holds, its pictures written here")
     sub = commands.add_parser("unpacked", help="keep (on) or delete and stop writing (off) the .unpacked directories beside the package files")
     sub.add_argument("--library", type=Path, required=True); sub.add_argument("state", choices=("on", "off"))
     sub = commands.add_parser("compose")
@@ -127,7 +131,7 @@ def main():
                 except OSError as error: sources = []; result.append(dict(source=str(picked), error=reason(error, picked)))
                 for source in [s for s in sources if s not in seen]:
                     seen.add(source)
-                    try: result.append(dict(source=str(source), **library.check(source), **contents(Package(source), args.scratch)))
+                    try: result.append(dict(source=str(source), **library.check(source), **(contents(Package(source), args.scratch) if args.scratch else {})))
                     except BAD_PACKAGE as error: result.append(dict(source=str(source), error=reason(error, source)))
             # One install per character: of the versions picked, the highest, a copy of the installed one last; the rest are refused
             # here, not by the install after it.

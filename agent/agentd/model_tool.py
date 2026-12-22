@@ -8,6 +8,7 @@ On success stdout ends with one JSON result line, after build's and rebuild's pr
 several (unsupported_model:missing_bone).
 """
 import argparse
+from collections import namedtuple
 from contextlib import contextmanager
 import datetime
 import json
@@ -19,28 +20,31 @@ import signal
 import stat
 import sys
 import tempfile
+import threading
+import time
 import zipfile
 import zlib
 
 AGENTD = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTD))  # -I leaves the script's folder off the path
 from character_library import ID, SUFFIX, VERSION, Library, Package, PackageError, _plain_entry, merged_entries, own_model, package_failure, read_json, version_key, write_json
-from character_tool import BAD_PACKAGE, WORK
-from infra.platform import lock_file, long_path, plain_path
-from motion.zip_import import AUDIO, Failure, fail, skipped
+from character_tool import BAD_PACKAGE, MAX_PICTURE, WORK
+from infra.platform import lock_file, long_path, machine_memory, own_memory, plain_path
+from motion.zip_import import AUDIO, Failure, fail
 from motion_tool import Progress, content_module
 
 # Each stage's share of the progress bar, in order: roughly its share of a timed conversion.
 STAGES = (("read", .15), ("textures", .25), ("motions", .4), ("package", .2))
 SCHEMA = "endfield-model-import/v1"
 SOURCE = "source.zip"
-# What a folder or a ZIP is imported as, by the files in it; the first that matches.
 MODELS = (".pmx", ".vrm", ".glb", ".gltf", ".fbx")
-HOLDS = (("package", (SUFFIX,)), ("model", MODELS), ("dance", (".vmd",)), ("outfit", (".ini",)))
 SINGLE = {SUFFIX: "package", **dict.fromkeys(MODELS, "model"), ".vmd": "dance", **dict.fromkeys(AUDIO, "dance"), ".bvh": "motion", ".vrma": "motion"}
 ARCHIVES = (".rar", ".7z", ".lzh", ".tar", ".gz")
-# The most files of a folder looked at to tell what it holds.
-MAX_NAMES = 4096
+# How long a command may take, in seconds, and how much memory it may hold, in bytes: this much or 3/4 of the machine's.
+SECONDS = dict(inspect=300, build=1800, rebuild=1800)
+MAX_MEMORY = 12 * 1024**3
+# How much of the model's own text a report carries: characters of a name and of a longer text, items of a list.
+NAME, TEXT, ITEMS = 200, 2000, 200
 # The importer's codes about a picture; their detail names it.
 TEXTURE = ("image", "image_format", "external_image", "images_too_large")
 # What a reader raises for a file it cannot make sense of.
@@ -76,22 +80,51 @@ def load(files, member):
         fail("unsupported_model:bad_file", "%s: %s" % (type(error).__name__, error))
 
 
-def holds(path):
-    """(what path is imported as, null for nothing known; the model files in it; what else it can be imported as)."""
+Held = namedtuple("Held", "kind models member also bytes", defaults=([], None, [], 0))
+
+
+def inventory(path):
+    """{name: bytes} of the files in a folder or ZIP but for the hidden ones and links, as model_import.source reads them."""
+    source = content_module("model_import.source"); found = {}
+    if path.is_dir():
+        for top, folders, names in os.walk(path):
+            folders[:] = [name for name in folders if not source.hidden(name)]
+            for file in (Path(top) / name for name in names if not source.hidden(name)):
+                if file.is_file() and not source.linked(file): found[file.relative_to(path).as_posix()] = file.stat().st_size
+                if len(found) > source.MAX_FILES: fail("unsupported_model:too_many_files", len(found))
+        return found
+    try:
+        with zipfile.ZipFile(path) as archive: return {item.filename: item.file_size for item in archive.infolist() if not item.is_dir() and not source.hidden(item.filename)}
+    except zipfile.BadZipFile as error: fail("unsupported_archive", error)
+
+
+def contained(path, names):
+    """The kinds of import whose tool finds its files among names, those of the folder or ZIP path; the first is what it is imported as."""
+    suffixes, folder, mod = {PurePosixPath(name).suffix.lower() for name in names}, path.is_dir(), content_module("efmi_mod")
+    # character_tool takes the packages right in a folder, outfit_tool a folder with a mod in it; neither opens a ZIP.
+    package = folder and any("/" not in name and name.lower().endswith(SUFFIX) for name in names)
+    outfit = folder and any(mod.loaded_ini(PurePosixPath(name).name) and not any(map(mod.excluded, PurePosixPath(name).parts)) for name in names)
+    return [kind for kind, found in (("package", package), ("model", suffixes.intersection(MODELS)), ("dance", ".vmd" in suffixes), ("outfit", outfit)) if found]
+
+
+def holds(path, member=None):
+    """What path is imported as (kind, None for nothing known); for a model the model files in it, the one to import, which is member or else the
+    first that has a body, what that can be imported as besides, and the bytes of all files."""
     suffix = path.suffix.lower()
     if suffix in ARCHIVES: fail("unsupported_archive", path.name)
     if path.is_dir() or suffix == ".zip":
-        if path.is_dir(): names = [p.relative_to(path).as_posix() for p, _ in zip(path.rglob("*"), range(MAX_NAMES))]
-        else:
-            try:
-                with zipfile.ZipFile(path) as archive: names = archive.namelist()
-            except zipfile.BadZipFile as error: fail("unsupported_archive", error)
-        found = {PurePosixPath(name).suffix.lower() for name in names if not skipped(name)}; kinds = [kind for kind, suffixes in HOLDS if found.intersection(suffixes)]
+        names = inventory(path); kinds = contained(path, names)
         kind = kinds[0] if kinds else None; also = [kind for kind in kinds[1:] if kind == "dance"]
     else: kind, also = SINGLE.get(suffix), []
-    if kind != "model": return kind, [], []
-    files = opened(path); body, moves = carries(files, files.models[0])
-    return ("model", files.models, also + ["motion"] * moves) if body else ("motion", [], [])
+    if kind != "model": return Held(kind)
+    files = opened(path)
+    if member is not None and member not in files.models: fail("unsupported_model:member", member)
+    for name in files.models if member is None else [member]:
+        body, moves = carries(files, name)
+        if body or member is not None: return Held(kind, files.models, name, also + ["motion"] * moves, sum(names.values()) if path.is_dir() else path.stat().st_size)
+        # A Source counts what it read against one import's limit.
+        files.sizes.clear()
+    return Held("motion")
 
 
 def carries(files, member):
@@ -99,7 +132,7 @@ def carries(files, member):
     suffix = PurePosixPath(member).suffix.lower()
     if suffix not in (".glb", ".gltf", ".fbx"): return True, False
     try: doc = (content_module("model_import.fbx").document(files.file(member)) if suffix == ".fbx" else content_module("model_import.glb").document(files, member))["json"]
-    except ValueError as error: return failure(error)[0] not in ("unsupported_model:motion", "unsupported_model:no_mesh"), False
+    except ValueError as error: code = failure(error)[0]; return code not in ("unsupported_model:motion", "unsupported_model:no_mesh"), code == "unsupported_model:motion"
     moves = bool(doc.get("animations")); return bool(doc.get("skins") or doc.get("meshes") and not moves), moves
 
 
@@ -146,12 +179,16 @@ def bases(library, wanted, current):
     return rows, current if current in usable else max(usable, key=motions.get, default=None)
 
 
+# What the run made and a failed one deletes; ENDING is taken by the thread that says how the run ends.
+MADE, ENDING = [], threading.Lock()
+
+
 @contextmanager
 def working(scratch):
     """A new directory in scratch, which also takes every temporary file of the block. It stays when the block succeeds, for the
     shell to read, and goes when it fails; clean leaves it alone while the block runs."""
     scratch = Path(long_path(scratch.resolve())); scratch.mkdir(parents=True, exist_ok=True)
-    folder, before = Path(tempfile.mkdtemp(prefix=WORK, dir=scratch)), tempfile.tempdir
+    folder, before = Path(tempfile.mkdtemp(prefix=WORK, dir=scratch)), tempfile.tempdir; MADE.append(folder)
     try:
         with (folder / ".lock").open("a", encoding="utf-8") as lock:
             lock_file(lock, blocking=False); tempfile.tempdir = str(folder)
@@ -162,18 +199,55 @@ def working(scratch):
     finally: tempfile.tempdir = before
 
 
+def told(reason, detail):
+    """Print the failure line; the shell reads only the end of stderr."""
+    print(json.dumps(dict(ok=False, reason=reason, detail=str(detail)[:TEXT]), ensure_ascii=False), file=sys.stderr, flush=True)
+
+
+def watch(seconds, done):
+    """Until the event done, end this process as a failed run once it takes longer than seconds or holds too much memory. It may be in a native call,
+    which no exception interrupts."""
+    end, most = time.monotonic() + seconds, min(MAX_MEMORY, machine_memory() * 3 // 4)
+    while not done.wait(1):
+        if time.monotonic() > end: why = "timeout", "%d s" % seconds
+        elif own_memory() > most: why = "too_large", "memory"
+        else: continue
+        with ENDING:
+            if done.is_set(): return
+            # The command still runs and may write a file meanwhile.
+            for _ in range(5):
+                for folder in MADE: shutil.rmtree(folder, ignore_errors=True)
+            told("unsupported_model:" + why[0], why[1])
+            os._exit(2)
+
+
+def short(value, length=NAME):
+    """The model's own text as a report carries it."""
+    return value[:length] if isinstance(value, str) else value
+
+
+def listed(values):
+    """The list of the model's own texts as a report carries it, each once."""
+    return list(dict.fromkeys(map(short, values)))[:ITEMS]
+
+
 def run_inspect(args):
+    with working(args.scratch) as folder: out = inspected(args, folder)
+    if out.get("info", {}).get("thumbnail") is None: shutil.rmtree(folder, ignore_errors=True)
+    return out
+
+
+def inspected(args, folder):
     path = args.source
-    try: kind, members, also = holds(path)
+    try: held = holds(path, args.member)
     except Failure as error: return dict(kind=None, error=dict(zip(("code", "detail"), failure(error))))
-    if kind is None: return dict(kind=None, error=dict(code="unsupported_model:unknown_file", detail=path.name))
-    if kind != "model": return dict(kind=kind)
-    member = args.member or members[0]
-    if member not in members: fail("unsupported_model:member", member)
-    out = dict(kind=kind, **(dict(also=also) if also else {}), format=PurePosixPath(member).suffix.lower()[1:], members=members, member=member,
+    if held.kind is None: return dict(kind=None, error=dict(code="unsupported_model:unknown_file", detail=path.name))
+    if held.kind != "model": return dict(kind=held.kind)
+    member = held.member
+    out = dict(kind=held.kind, **(dict(also=held.also) if held.also else {}), format=PurePosixPath(member).suffix.lower()[1:],
+               members=sorted({member, *held.models[:ITEMS - 1]}), member=member,
                info=dict(name=None, author=None, version=None, comment=None, license={}, may_change=None, thumbnail=None),
-               body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False), left_out=[], missing_textures=[], triangles=0,
-               bytes=path.stat().st_size if path.is_file() else sum(p.stat().st_size for p in path.rglob("*") if p.is_file()))
+               body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False), left_out=[], missing_textures=[], triangles=0, bytes=held.bytes)
     model, info, wanted, files = None, None, set(), opened(path)
     if out["format"] == "vrm":
         try: out["format"], info = about(files, member)
@@ -183,21 +257,20 @@ def run_inspect(args):
         content_module("model_import.chains").grow(model)
         wanted = kinds(model)
     except (Failure, ValueError) as error:
-        out["error"] = dict(zip(("code", "detail"), failure(error)))
-        if out["error"]["code"] == "unsupported_model:missing_bone": out["body"]["missing"] = out["error"]["detail"].split(",")
+        code, detail = failure(error); out["error"] = dict(code=code, detail=detail[:TEXT])
+        if code == "unsupported_model:missing_bone": out["body"]["missing"] = detail.split(",")
     if model is not None:
         gaze = content_module("model_import.model").GAZE
         out["body"].update(bones=True, expressions=sum(bool(e.binds) and name not in gaze for name, e in model.expressions.items()),
                            eyes=any(float(mesh.gaze.max(initial=0)) > 0 for mesh in model.meshes), swings=bool(model.springs))
         # A reader records a texture it did not find as missing_texture:<name>.
         lost = [code for code in model.left_out if code.startswith("missing_texture:")]
-        out.update(left_out=[code for code in model.left_out if code not in lost], missing_textures=[code.partition(":")[2] for code in lost],
+        out.update(left_out=listed(code for code in model.left_out if not code.startswith("missing_texture:")), missing_textures=listed(code.partition(":")[2] for code in lost),
                    triangles=sum(len(mesh.triangles) for mesh in model.meshes))
     if info is not None:
-        out["info"].update({key: getattr(info, key) for key in ("name", "author", "version", "comment", "license", "may_change")})
-        if info.thumbnail is not None:
-            with working(args.scratch) as folder:
-                picture = folder / ("thumbnail.png" if info.thumbnail.startswith(b"\x89PNG") else "thumbnail.jpg"); picture.write_bytes(info.thumbnail)
+        out["info"].update({key: short(getattr(info, key)) for key in ("name", "author", "version", "may_change")}, comment=short(info.comment, TEXT), license={key: short(value, TEXT) for key, value in info.license.items()})
+        if info.thumbnail is not None and len(info.thumbnail) <= MAX_PICTURE:
+            picture = folder / ("thumbnail.png" if info.thumbnail.startswith(b"\x89PNG") else "thumbnail.jpg"); picture.write_bytes(info.thumbnail)
             out["info"]["thumbnail"] = plain_path(picture)
     out["bases"], out["base"] = bases(Library(args.library), wanted, args.character)
     return out
@@ -215,13 +288,13 @@ def new_id(library, name):
 def taken(library):
     """Every id a new character cannot have: those of the catalog with their aliases, and those whose imports the library still keeps."""
     snapshot = library.snapshot(); installed, _ = library._survivors(snapshot, None)
-    return {name for package in installed for name in (package.id, *package.aliases)} | {row.get("id") for row in snapshot["unread"] if isinstance(row, dict)} | \
+    return {name for package in installed for name in (package.id, *package.aliases)} | {row["id"] for row in snapshot["unread"] if isinstance(row, dict) and isinstance(row.get("id"), str)} | \
         {path.name for top in ("packages", "user") if (library.root / top).is_dir() for path in (library.root / top).iterdir()}
 
 
-def convert(library, args, source, member, name, base, character, version, replaces=None):
-    """Write the package of the model file member of source to args.out, and beside a copy of what it was made from the index install keeps with it; replaces:
-    the installed package file (its catalog name) this one is made to replace."""
+def convert(library, args, folder, source, member, name, base, character, version, replaces=None):
+    """Write the package of the model file member of source to args.out, and in the run's directory folder a copy of what it was made from with the
+    index install keeps with it; replaces: the installed package file (its catalog name) this one is made to replace."""
     progress = Progress().span(STAGES); progress("read", 0)
     if args.out.exists(): fail("output_already_exists", args.out)
     installed = library.package(base)
@@ -229,46 +302,54 @@ def convert(library, args, source, member, name, base, character, version, repla
     # The base's own package file: the user's imports on it stay with it.
     package = Package(installed.path); reason, lends, _ = lent(package)
     if reason is not None: fail("unsupported_base:" + reason, base)
-    try:
-        with working(args.scratch) as folder:
-            keep = folder / "model"; keep.mkdir()
-            files = opened(source); model = load(files, member); lacks = kinds(model) - lends
-            if lacks: fail("unsupported_base:no_material", ",".join(sorted(lacks)))
-            # Every file the model took; its names may be none a directory of this system can hold.
-            with zipfile.ZipFile(keep / SOURCE, "w") as archive:
-                for used in files.used: archive.writestr(used, files.file(used))
-            part = folder / ("package" + SUFFIX)
-            report = content_module("model_import.build").write(package, model, character, name, CARD, part, version=version, tell=lambda stage: progress(stage, 0))
-            Package(part)
-            write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, member=member, base=dict(id=package.id, version=package.version),
-                                                   author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces,
-                                                   created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")))
-            args.out.parent.mkdir(parents=True, exist_ok=True); os.replace(part, args.out)
+    keep = folder / "model"; keep.mkdir()
+    files = opened(source); model = load(files, member)
+    # build.write grows them too, which changes nothing in a model that has them.
+    content_module("model_import.chains").grow(model); lacks = kinds(model) - lends
+    if lacks: fail("unsupported_base:no_material", ",".join(sorted(lacks)))
+    # Every file the model took; its names may be none a directory of this system can hold.
+    with zipfile.ZipFile(keep / SOURCE, "w") as archive:
+        for used in files.used: archive.writestr(used, files.file(used))
+    part = folder / ("package" + SUFFIX)
+    report = content_module("model_import.build").write(package, model, character, name, CARD, part, version=version, tell=lambda stage: progress(stage, 0))
+    Package(part)
+    write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, member=member, base=dict(id=package.id, version=package.version),
+                                           author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces,
+                                           created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")))
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    # Another run may have written it since.
+    try: args.out.open("xb").close()
+    except FileExistsError: fail("output_already_exists", args.out)
+    try: os.replace(part, args.out)
     except BaseException:
         args.out.unlink(missing_ok=True)
         raise
     progress("package", 1)
     return dict(ok=True, character=character, name=name, version=version, base=package.id, package=str(args.out), model=plain_path(keep), bytes=args.out.stat().st_size,
-                left_out=report["left_out"])
+                left_out=listed(report["left_out"]))
 
 
 def run_build(args):
-    library = Library(args.library); name = args.name.strip(); kind, members, _ = holds(args.source)
+    library = Library(args.library); name = args.name.strip()
     if not name: fail("missing_display_name", "--name is empty")
-    if kind != "model" or args.member and args.member not in members: fail("unsupported_model:member", args.member or args.source.name)
     if args.id is not None and (not ID.fullmatch(args.id) or args.id in taken(library)): fail("invalid_character_id", args.id)
     if not VERSION.fullmatch(args.version): fail("invalid_character_version", args.version)
-    return convert(library, args, args.source, args.member or members[0], name, args.base, args.id or new_id(library, name), args.version)
+    with working(args.scratch) as folder:
+        held = holds(args.source, args.member)
+        if held.kind != "model": fail("unsupported_model:member", args.member or args.source.name)
+        return convert(library, args, folder, args.source, held.member, name, args.base, args.id or new_id(library, name), args.version)
 
 
 def run_rebuild(args):
     library = Library(args.library); package = library.package(args.character)
     if package is None: fail("unknown_character", args.character)
-    index = library.import_index(package.id, "model"); kept = read_json(index) if index.exists() else {}; installed = package.path.relative_to(library.root).as_posix()
+    index = library.import_index(package.id, "model"); installed = package.path.relative_to(library.root).as_posix()
+    kept = read_json(index) if _plain_entry(library.imports_dir(package.id), stat.S_ISDIR) and index.exists() else {}
     if kept.get("package") != installed: fail("unsupported_model:no_source", package.id)
     major, minor, patch = version_key(package.version)
-    return convert(library, args, index.parent / SOURCE, kept["member"], kept["name"], args.base or kept["base"]["id"],
-                   package.id, "%d.%d.%d" % (major, minor, patch + 1), installed)
+    with working(args.scratch) as folder:
+        return convert(library, args, folder, index.parent / SOURCE, kept["member"], kept["name"], args.base or kept["base"]["id"],
+                       package.id, "%d.%d.%d" % (major, minor, patch + 1), installed)
 
 
 def run_clean(args):
@@ -301,13 +382,15 @@ def main(argv=None):
             sub.add_argument("--out", type=Path, required=True, help="the new package file, on the volume of --scratch")
         if command == "build": sub.add_argument("--name", required=True); sub.add_argument("--id"); sub.add_argument("--version", default="1.0.0")
     args = parser.parse_args(argv)
-    signal.signal(signal.SIGTERM, terminated)
-    try:
-        print(json.dumps(dict(inspect=run_inspect, build=run_build, rebuild=run_rebuild, clean=run_clean)[args.command](args), ensure_ascii=False))
-        return 0
-    except Exception as error: reason, detail = failure(error)
-    print(json.dumps(dict(ok=False, reason=reason, detail=detail), ensure_ascii=False), file=sys.stderr)
-    return 2
+    signal.signal(signal.SIGTERM, terminated); done, failed = threading.Event(), None
+    if args.command in SECONDS: threading.Thread(target=watch, args=(SECONDS[args.command], done), daemon=True).start()
+    try: result = dict(inspect=run_inspect, build=run_build, rebuild=run_rebuild, clean=run_clean)[args.command](args)
+    except Exception as error: failed = failure(error)
+    finally:
+        with ENDING: done.set()
+    if failed is not None: told(*failed); return 2
+    print(json.dumps(result, ensure_ascii=False))
+    return 0
 
 
 if __name__ == "__main__":

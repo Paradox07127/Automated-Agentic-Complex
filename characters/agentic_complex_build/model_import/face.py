@@ -102,13 +102,15 @@ class Pool:
 
     def clusters(self, most):
         """Up to `most` groups of vertices, each moved nearly as one: the bones' first places and moves."""
-        p, d, w = self.p, self.d, self.weight; label = np.zeros(len(p), int); count = 1
+        p, d, w = self.p, self.d, self.weight; label = np.zeros(len(p), int); count = 1; most_seen, least = 0, np.inf
         while True:
             for _ in range(4):
                 centres, moves = self.bones(label, count); cost = self.cost(centres, moves); label = cost.argmin(1); used, label = np.unique(label, return_inverse=True); count = len(used)
             cost = cost[np.arange(len(p)), used[label]]; total = np.bincount(label, cost, count); wanted = min(count, most-count); split = np.argsort(-total)[:wanted]
             split = [k for k in split if total[k] > 1e-9 and (label == k).sum() > 3]
-            if not split:return (*self.bones(label, count), label)
+            # Groups that a split parts may fall together again.
+            if not split or count <= most_seen and total.sum() > .999*least:return (*self.bones(label, count), label)
+            most_seen, least = max(most_seen, count), min(least, total.sum())
             for k in split:
                 mine = np.flatnonzero(label == k); seed = mine[cost[mine].argmax()]; feature = np.concatenate([p[mine]*.3, *d[:, mine]*np.sqrt(w[:, mine, None])], 1); far = ((feature-feature[mine == seed])**2).sum(1)
                 other = far.argmax(); label[mine[((feature-feature[other])**2).sum(1) > far]] = count; count += 1
@@ -304,6 +306,11 @@ def control(name, bones, looks, still):
     return out or rows([(still, np.zeros((3, 3)))])
 
 
+def paired(curves):
+    """Give the lid that curves leave out the other's: a base with one eye covered blinks with the other alone. Returns the lids it adds."""
+    lid = next(c for c in curves if c['control'] in LIDS); added = [n for n in LIDS if n not in {c['control'] for c in curves}]; curves += [dict(lid, control=n) for n in added]; return added
+
+
 def document(work, bones, looks, still, closed):
     """Rewrite the base's face documents. closed: expression -> how far it closes the eyes, 1 for a blink."""
     doc = read_json(work.root/CONTROLS); poses = {p['name']: p for p in doc['poses']}; names = {c['name'] for c in doc['controls']}; shut = {}
@@ -314,10 +321,7 @@ def document(work, bones, looks, still, closed):
         for vowel, pose in group['vowels'].items():
             if (own := f"mouth_{vowel}_{group['label']}_ctrl") in names:poses[pose]['weights'] = [dict(control=own, weight=1.)]
     doc['boneless_controls'] = []; work.write(CONTROLS, doc)
-    # A base with one eye covered blinks with the other alone.
-    curves, copies = work.palette['blink']['curves'], work.palette['face_blink_controls']; lid = next(c for c in curves if c['control'] in LIDS)
-    for name in LIDS:
-        if name not in {c['control'] for c in curves}:curves.append(dict(lid, control=name)); copies.append(dict(name=name))
+    copies = work.palette['face_blink_controls']; copies += [dict(name=n) for n in paired(work.palette['blink']['curves'])]
     for c in copies:c['bones'] = control(c['name'], bones, looks, still)
     for name, pose in poses.items():
         total = 0.
@@ -327,8 +331,9 @@ def document(work, bones, looks, still, closed):
             mood, gain = ('blink', 1) if found[2] == 'thinkcloseeyes_a' else MAP['expressions'].get(found[2], (None, 0)); total += closed.get(mood, 0)*gain*w['weight']/2
         shut[name] = total >= CLOSED
     doc = read_json(work.root/PROFILES)
-    both = next(a['name'] for a in doc['animations'] if a['role'] == 'blink' and {*LIDS} <= {c['control'] for c in read_json(work.root/a['animation']['file'])['curves']})
-    for e in doc['emotions']:e['blink_anim'] = None if shut.get(e['name']) else both
+    clips = [(a, read_json(work.root/a['animation']['file'])) for a in doc['animations'] if a['role'] == 'blink']; blink, clip = max(clips, key=lambda r: len({*LIDS} & {c['control'] for c in r[1]['curves']}))
+    if paired(clip['curves']):work.write(blink['animation']['file'], clip)
+    for e in doc['emotions']:e['blink_anim'] = None if shut.get(e['name']) else blink['name']
     work.write(PROFILES, doc)
 
 
@@ -359,8 +364,8 @@ def fit(work, model, body):
         # Vertices at one place that move alike get one set of weights, or the skin tears there.
         key = np.round(np.concatenate([face.p[at], *left[:, at], most[at, None], room[at, None]], 1), 5); _, first, same = np.unique(key, axis=0, return_index=True, return_inverse=True); same = same.reshape(-1); one = at[first]
         centres, moves, weights = Pool(face.p[one], left[:, one], most[one], room[one], [names.index(n) for n in BLINKS if n in names]).fit(len(free)); region = regions(face, one, names, d[:, one], weights)
-        order = np.argsort(-weights, 1, kind='stable')[:, :3]; order = np.pad(order, ((0, 0), (0, 3-order.shape[1]))); spots = np.array(free)
-        out[at, :3], on[at, :3] = np.take_along_axis(weights, order, 1)[same], spots[order][same]; left[:, at] -= sum(weights[:, k, None]*moved(face.p[one], c, [m[:, k] for m in moves]) for k, c in enumerate(centres))[:, same]
+        order = np.argsort(-weights, 1, kind='stable')[:, :3]; k = order.shape[1]; spots = np.array(free)
+        out[at, :k], on[at, :k] = np.take_along_axis(weights, order, 1)[same], spots[order][same]; left[:, at] -= sum(weights[:, k, None]*moved(face.p[one], c, [m[:, k] for m in moves]) for k, c in enumerate(centres))[:, same]
         for k, centre in enumerate(centres):places[free[k]] = centre; bones.append((source[free[k]], region[k], named([m[:, k] for m in moves])))
     closed = {}
     if 'blinkLeft' in names or 'blinkRight' in names:

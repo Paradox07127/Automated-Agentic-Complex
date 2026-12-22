@@ -218,8 +218,11 @@ def extend(data, manifest, graph, palette, pack, rig, read, put):
     for v in manifest.get('texture_variants') or []:t.texture(v)
     for d in manifest['draws']:
         if 'cutout' in d:t.texture(d['cutout'])
+    # A frame may replace a draw's state.
+    states = {o['draw_index']: o['native_state'] for o in (graph.get('frame_inputs') or {}).get('state_overrides', [])}
     for d in t.t['draws']:
-        if d['kind'] == K['source'] and 'cutout' in (row := manifest['draws'][d['source_draw']]):d['depth_stencil_state'] = tested(t.t['depth_stencil_states'], d['depth_stencil_state'], row['native_state'])
+        if d['kind'] == K['source'] and 'cutout' in (row := manifest['draws'][d['source_draw']]):
+            d['depth_stencil_state'] = tested(t.t['depth_stencil_states'], d['depth_stencil_state'], states.get(d['source_draw'], row['native_state']))
     return write_table(t.header, t.t)
 
 

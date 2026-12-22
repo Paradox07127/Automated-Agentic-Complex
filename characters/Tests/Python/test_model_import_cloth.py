@@ -5,7 +5,7 @@ import unittest
 import numpy as np
 
 import test_model_import as box
-from agentic_complex_build.model_import import cloth, skeleton
+from agentic_complex_build.model_import import clips, cloth, skeleton
 from agentic_complex_build.model_import.model import Bone, Collider, Constraint, Spring
 
 
@@ -44,10 +44,10 @@ class ModelImportCloth(unittest.TestCase):
 
     def test_a_springs_numbers_in_the_solvers_units(self):
         head, hips = (self.model.humanoid[s] for s in ('head', 'hips'))
-        self.chain('髪', head, [(0, 1.3, -.1), (0, 1.2, -.1), (0, 1.1, -.1)], gravity=.1); self.chain('裙', hips, [(0, .8, .1), (0, .6, .1)], stiffness=0., drag=.1)
-        hair, skirt = ({**t, **t['angleRestoration']} for t in self.document()[0]['teams'])
-        self.assertEqual([hair['name'], skirt['name']], ['VRM_Hair_1', 'VRM_Skirt_1'])
-        for team, expected in ((hair, (.31, 2.6, .6, .01)), (skirt, (0, 5, .34, .01))):
+        self.chain('髪', head, [(0, 1.3, -.1), (0, 1.2, -.1), (0, 1.1, -.1)], gravity=.1); self.chain('裙', hips, [(0, .8, .1), (0, .6, .1)], stiffness=0., drag=.1); self.chain('尾', hips, [(0, .8, -.1), (0, .6, -.1)], stiffness=0., gravity=.1, drag=.1)
+        hair, tail, skirt = ({**t, **t['angleRestoration']} for t in self.document()[0]['teams'])
+        self.assertEqual([t['name'] for t in (hair, skirt, tail)], ['VRM_Hair_1', 'VRM_Skirt_1', 'VRM_Tail_1'])
+        for team, expected in ((hair, (.31, 2.6, .6, .01)), (skirt, (0, 5, .34, .01)), (tail, (0, 3.3, .34, .01))):
             self.assertEqual((team['stiffness']['value'], team['gravity'], team['damping']['value'], team['collider']['radius']['value']), expected)
 
     def test_a_skirt_is_joined_round_her_and_touches_nothing_as_it_was_made(self):
@@ -72,14 +72,34 @@ class ModelImportCloth(unittest.TestCase):
         self.assertEqual(seen, 8)
 
     def test_a_constrained_bone_turns_with_its_source_in_its_own_place(self):
-        chest, arm = (self.model.humanoid[s] for s in ('spine', 'leftUpperArm')); self.chain('hair', self.model.humanoid['head'], [(0, 1.3, -.1), (0, 1.2, -.1)]); copy = self.chain('crane', chest, [(.2, 1.4, -.2)]); self.model.springs.pop()
-        self.model.constraints = [Constraint(copy[0], arm, .5), Constraint(arm, chest, 1.)]; doc, fit = self.document(); (setup,), (back,) = doc['ribbonDrivers'][0]['drivenSetups'], doc['attachmentRebinds']
+        chest, arm = (self.model.humanoid[s] for s in ('spine', 'leftUpperArm')); copy = self.chain('crane', chest, [(.2, 1.4, -.2)]); self.model.springs = []
+        self.model.constraints = [Constraint(copy[0], arm, .5), Constraint(arm, chest, 1.)]; doc, fit = self.document(); self.assertEqual(doc['teams'], []); (setup,), (back,) = doc['ribbonDrivers'][0]['drivenSetups'], doc['attachmentRebinds']
         names = {n['path'].rsplit('/', 1)[-1]: i for i, n in enumerate(fit.rest)}; self.assertEqual([(names[d['driver']], d['weight']) for d in setup['drivers']], [(fit.slots['spine'], .5), (fit.slots['leftUpperArm'], .5)])
         for d in setup['drivers']:np.testing.assert_allclose((fit.bind[names[d['driver']]]@[*d['bakedLocalPosition'], 1])[:3], fit.heads[copy[0]], atol=1e-6)
         self.assertEqual((names[back['armour']], back['chain'][0]['bakedLocalPosition']), (fit.slots['spine'], fit.rest[fit.own[copy[0]]]['position'])); self.assertEqual(self.model.left_out, ['constraint:leftUpperArm'])
 
+    def test_a_constrained_bone_turns_after_its_source(self):
+        arm = self.model.humanoid['leftUpperArm']; a, b, twist, _ = (self.chain(n, arm, [(.2, 1.1, z)])[0] for n, z in (('a', .1), ('b', .2), ('twist', .3), ('idle', .4))); below = self.chain('below', b, [(.2, 1, .2)])[0]; self.model.springs = []
+        self.model.constraints = [Constraint(a, below, 1.), Constraint(b, twist, 1.), Constraint(twist, arm, 1., np.array([1., 0, 0]))]; doc, fit = self.document()
+        # A driver cannot take the turn about one axis alone.
+        self.assertEqual([s['driven'] for s in doc['ribbonDrivers'][0]['drivenSetups']], [cloth.node_name(fit, fit.own[k]) for k in (b, a)]); self.assertEqual(self.model.left_out, ['constraint:twist0'])
+        self.model.constraints[1] = Constraint(b, a, 1.); self.assertEqual(len(self.document()[0]['ribbonDrivers'][0]['drivenSetups']), 2)
+
     def test_a_model_without_springs_has_no_document(self):
-        self.assertIsNone(self.document()[0])
+        self.model.constraints = [Constraint(self.model.humanoid['leftUpperArm'], self.model.humanoid['spine'], 1.)]; self.assertIsNone(self.document()[0])
+
+    def test_a_joint_that_only_carries_another_bone_keeps_its_tip(self):
+        joint, tip = self.chain('hair', self.model.humanoid['head'], [(0, 1.3, -.1), (0, 1.2, -.1)]); self.model.bones.append(Bone('bow', joint, np.array([0, 1.25, -.1]))); mesh = self.model.meshes[0]
+        mesh.joints[np.isin(mesh.joints, (joint, tip))] = len(self.model.bones)-1; doc, fit = self.document(); team, = doc['teams']; self.assertIn(cloth.node_name(fit, fit.own[tip]), [b['bone'] for b in team['bones']])
+
+    def test_the_eyes_are_left_and_right_of_the_head(self):
+        for slot in ('head', 'leftEye', 'rightEye'):bone = self.model.bones[self.model.humanoid[slot]]; bone.head = bone.head+(.1, 0, 0)
+        self.model.meshes[0].positions = self.model.meshes[0].positions+(.1, 0, 0); fit = skeleton.Fit(*box.base_rig(), self.model); np.testing.assert_allclose([fit.at[s+'Eye'][0]-fit.at['head'][0] for s in skeleton.SIDES], (-.03, .03), atol=1e-6)
+
+    def test_a_leg_without_a_plane_or_a_way_still_turns(self):
+        """Along its own hinge, folded to its hip, and bent a little backwards with its foot where it should be: that one stays."""
+        hip = np.zeros((3, 3)); knee = np.array([(.4, 0, 0), (0, -.4, .02), (0, -.4, -.002)]); ankle = np.array([(.8, 0, 0), (0, -.02, 0), (0, -.8, 0)]); target = np.array([(.7, 0, 0), (0., 0, 0), (0, -.8, 0)])
+        for turn in clips.reached(hip, knee, ankle, target, np.tile((1., 0, 0), (3, 1))):np.testing.assert_allclose(turn@turn.transpose(0, 2, 1), np.tile(np.eye(3), (3, 1, 1)), atol=1e-6); np.testing.assert_array_equal(turn[2], np.eye(3))
 
 
 if __name__ == '__main__':unittest.main()

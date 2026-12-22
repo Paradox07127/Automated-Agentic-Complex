@@ -90,6 +90,17 @@ class _PowerStatus(ctypes.Structure):
                 ("BatteryFullLifeTime", wintypes.DWORD)]
 
 
+class _MemoryStatus(ctypes.Structure):
+    _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD), ("ullTotalPhys", ctypes.c_uint64),
+                ("rest", ctypes.c_uint64 * 6)]
+
+
+class _MemoryCounters(ctypes.Structure):
+    # PROCESS_MEMORY_COUNTERS_EX
+    _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD), ("sizes", ctypes.c_size_t * 8),
+                ("PrivateUsage", ctypes.c_size_t)]
+
+
 class _Blob(ctypes.Structure):
     _fields_ = [("size", ctypes.c_uint32), ("data", ctypes.c_void_p)]
 
@@ -111,6 +122,8 @@ _declare(_kernel32.CreateNamedPipeW, wintypes.HANDLE, wintypes.LPCWSTR, wintypes
          wintypes.DWORD, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(_SecurityAttributes))
 _declare(_kernel32.LocalFree, ctypes.c_void_p, ctypes.c_void_p)
 _declare(_kernel32.GetSystemPowerStatus, wintypes.BOOL, ctypes.POINTER(_PowerStatus))
+_declare(_kernel32.GlobalMemoryStatusEx, wintypes.BOOL, ctypes.POINTER(_MemoryStatus))
+_declare(_kernel32.K32GetProcessMemoryInfo, wintypes.BOOL, wintypes.HANDLE, ctypes.POINTER(_MemoryCounters), wintypes.DWORD)
 _declare(_advapi32.OpenProcessToken, wintypes.BOOL, wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE))
 _declare(_advapi32.GetTokenInformation, wintypes.BOOL, wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
          ctypes.POINTER(wintypes.DWORD))
@@ -511,6 +524,19 @@ def read_ac_power():
     if not _kernel32.GetSystemPowerStatus(ctypes.byref(status)):
         return None
     return {1: True, 0: False}.get(status.ACLineStatus)  # 255: unknown
+
+
+def own_memory():
+    counters = _MemoryCounters(cb=ctypes.sizeof(_MemoryCounters))
+    if not _kernel32.K32GetProcessMemoryInfo(_kernel32.GetCurrentProcess(), ctypes.byref(counters), counters.cb):
+        raise ctypes.WinError(ctypes.get_last_error())
+    return counters.PrivateUsage
+
+
+def machine_memory():
+    status = _MemoryStatus(dwLength=ctypes.sizeof(_MemoryStatus))
+    if not _kernel32.GlobalMemoryStatusEx(ctypes.byref(status)): raise ctypes.WinError(ctypes.get_last_error())
+    return status.ullTotalPhys
 
 
 def launch_desktop_app(bundle_id, windows_relpath, *, run=subprocess.run):

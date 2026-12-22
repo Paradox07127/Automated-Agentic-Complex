@@ -31,6 +31,10 @@ class ModelImportSettle(unittest.TestCase):
         cloth.write(work, case.model, skeleton.Fit(*springs.box.base_rig(), case.model)); bars = [c for c in work.files[cloth.FILE]['colliders'] if 'clips' in c]; found = cloth.seats(work, fit); self.assertGreater(len(bars), 1); self.assertEqual({tuple(c['clips']) for c in bars}, {('sit',)})
         for s, _ in found:self.assertAlmostEqual(s.start[1]+s.radii[0], .45, 3); self.assertTrue(-.3 <= s.start[0]-s.radii[0]+1e-6 and s.end[0]+s.radii[0] <= .3+1e-6)
         self.assertAlmostEqual(min(s.start[2]-s.radii[0] for s, _ in found), -.8, 3); self.assertAlmostEqual(max(s.start[2]+s.radii[0] for s, _ in found), -.3, 3)
+        # A wider seat for another clip begins at the same place.
+        wide, _ = box((-.3, .35, -.8), (.5, .45, -.3)); blobs['w'] = np.concatenate([wide, b]).tobytes(); work.source['draws'].append(dict(work.source['draws'][0], mesh='S_prop_bench', attributes=[dict(source_channel=0, file='w')]))
+        work.palette['meshes'].append(dict(work.palette['meshes'][0], mesh='S_prop_bench', visible_with_clips=['lie'])); cloth.write(work, case.model, skeleton.Fit(*springs.box.base_rig(), case.model))
+        self.assertEqual(sorted(c['clips'][0] for c in work.files[cloth.FILE]['colliders'] if 'clips' in c), ['lie']*len(bars)+['sit']*len(bars))
 
 
 if __name__ == '__main__':

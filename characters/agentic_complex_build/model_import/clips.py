@@ -56,23 +56,30 @@ def posed(local, nodes):
 def dot(a, b):return (a*b).sum(-1, keepdims=True)
 
 
+def square(along, normal):
+    """The unit part of `normal` square to the unit `along`; where it has none, another direction square to it."""
+    out = normal-along*dot(along, normal); other = np.cross(along, np.eye(3)[abs(along).argmin(1)]); out = np.where(np.linalg.norm(out, axis=1, keepdims=True) > 1e-6, out, other)
+    return out/np.linalg.norm(out, axis=1, keepdims=True)
+
+
 def frame(along, normal):
     """(n, 3, 3) rotations whose first axis is `along` and whose second is `normal` square to it."""
-    along = along/np.linalg.norm(along, axis=1, keepdims=True); normal = normal-along*dot(along, normal); normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    along = along/np.linalg.norm(along, axis=1, keepdims=True); normal = square(along, normal)
     return np.stack([along, normal, np.cross(along, normal)], 2)
 
 
 def reached(hip, knee, ankle, target, hinge):
     """The (n, 3, 3) turns of thigh and calf in rig space that bring the ankle to `target`, or as near as the leg reaches, the knee
-    in its plane. hinge: the knee's axis, for a leg too straight to show one."""
+    in its plane; none where it is there. hinge: the knee's axis, for a leg too straight to show one."""
     thigh, calf = knee-hip, ankle-knee; a, b = np.linalg.norm(thigh, axis=1, keepdims=True), np.linalg.norm(calf, axis=1, keepdims=True)
     bend = np.cross(thigh, calf)/(a*b); normal = bend+hinge*np.maximum(0, .05-np.linalg.norm(bend, axis=1, keepdims=True))
-    way = target-hip; far = np.linalg.norm(way, axis=1, keepdims=True); way /= far
+    way = target-hip; far = np.linalg.norm(way, axis=1, keepdims=True); way = np.where(far > 1e-6, way, thigh); way /= np.linalg.norm(way, axis=1, keepdims=True)
     # A leg the clip stretches further than this stays as far stretched.
-    far = np.clip(far, abs(a-b)*1.001, np.maximum(.999*(a+b), np.linalg.norm(ankle-hip, axis=1, keepdims=True)))
-    normal -= way*dot(way, normal); normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+    far = np.clip(far, np.maximum(abs(a-b)*1.001, 1e-3*(a+b)), np.maximum(.999*(a+b), np.linalg.norm(ankle-hip, axis=1, keepdims=True)))
+    normal = square(way, normal)
     along = (a*a+far*far-b*b)/(2*far); aside = np.sqrt(np.maximum(a*a-along*along, 0)); new = way*along+np.cross(way, normal)*aside
-    return frame(new, normal)@frame(thigh, normal).transpose(0, 2, 1), frame(way*far-new, normal)@frame(calf, normal).transpose(0, 2, 1)
+    still = (np.linalg.norm(target-ankle, axis=1) < 1e-6)[:, None, None]
+    return tuple(np.where(still, np.eye(3), frame(to, normal)@frame(bone, normal).transpose(0, 2, 1)) for to, bone in ((new, thigh), (way*far-new, calf)))
 
 
 def grounded(raw, moved, fit, base_soles, soles):

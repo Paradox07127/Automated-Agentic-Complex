@@ -8,7 +8,7 @@ import numpy as np
 
 import test_model_import as vrm_box
 from agentic_complex_build import native_library, texture_mips
-from agentic_complex_build.model_import import cutout, images, kit
+from agentic_complex_build.model_import import cutout, images, kit, parts
 import vulkan_outfit
 
 SHAPE = 100, 132
@@ -44,14 +44,22 @@ def bmp(pixels, down=False):
     return b'BM'+struct.pack('<IHHI', 54+len(rows), 0, 0, 54)+struct.pack('<IiiHHIIiiII', 40, w, -h if down else h, 1, 24, 0, len(rows), 0, 0, 0, 0)+rows
 
 
+def light(pixels):return 255*parts.linear(np.asarray(pixels, float)/255)
+
+
 class ModelImages(unittest.TestCase):
     def test_a_compressed_texture_looks_like_its_picture_at_every_size(self):
         a = painted()
         for color in (True, False):
             blob = kit.texture(a, color); self.assertEqual(blob.rd_format_name, 'BC7_SRGB_BLOCK' if color else 'BC7_UNORM_BLOCK')
             vulkan_outfit.texture_rows(dict(width=blob.width, height=blob.height, mip_count=len(blob.mips), rd_format_name=blob.rd_format_name), blob.data); want = a[::-1]
-            for level in levels(blob):self.assertEqual(level.shape[:2], want.shape[:2]); self.assertGreater(psnr(level[..., :3], want), 40 if want.shape == a.shape else 30); want = images.halved(want)
+            for level in levels(blob):self.assertEqual(level.shape[:2], want.shape[:2]); self.assertGreater(psnr(level[..., :3], want), 40 if want.shape == a.shape else 30); want = 255*parts.srgb(images.halved(light(want))/255) if color else images.halved(want)
             self.assertEqual(level.shape, (1, 1, 4))
+
+    def test_a_smaller_level_takes_every_texel_in_and_a_colours_as_light(self):
+        self.assertEqual(images.halved(np.uint8([[[0], [0], [255]]])).item(), 85); self.assertEqual(images.halved(np.full((3, 5, 1), 255, np.uint8)).tolist(), [[[255], [255]]])
+        checks = np.array([[0, 255], [255, 0]])[..., None]*np.ones(4)
+        for color, shown in ((True, 188), (False, 128)):self.assertEqual(list(kit.texture(checks, color).data[-4:]), [shown]*3+[128])
 
     def test_encoding_gives_the_same_bytes_every_time_and_on_any_number_of_threads(self):
         a = np.concatenate([painted((300, 90)), strands((300, 90))[..., None]], -1).astype(np.uint8); one = images.compressed([a], 1)
