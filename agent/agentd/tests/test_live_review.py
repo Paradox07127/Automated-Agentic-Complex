@@ -221,6 +221,11 @@ CARD = [
     *[press(label, True) for label in ("Move to Recycle Bin", "Recycle Bin", "Sign-out", "Log off", "Destroy", "Purge",
                                        "删掉", "付费", "充值", "续费", "批准", "送る", "メールを送る", "初期化", "課金", "購読",
                                        "恢复出厂设置", "还原默认设置", "アクセスを取り消す")],
+    # Ending a subscription, an order or a booking by name; a bare Cancel and the lists they sit in are not.
+    *[press(label, True) for label in ("Cancel Subscription", "Cancel Order", "Cancel my plan", "Cancel Membership",
+                                       "Cancel Reservation", "取消订单", "取消预订", "退订", "解約", "予約をキャンセル",
+                                       "サブスクリプションをキャンセル")],
+    *[press(label, False) for label in ("Cancel", "取消", "キャンセル", "Orders", "订单", "My Plan")],
     # An ordinary label, including words left out on purpose.
     (click("Format"), "click Format", button("Format"), False),
     (click("Save"), "click Save", button("Save"), False),
@@ -830,6 +835,21 @@ class Fields(unittest.TestCase):
         for goal in ('Fill the Name field with "Bob"', 'Fill the Name box with "Bob"', 'Fill Name with "Bob"'):
             with self.subTest(goal):
                 self.assertEqual(resolve(fill("Bob"), FRAME, v, goal).params["element_id"], "3")
+
+    def test_a_field_named_with_box_is_that_whole_field_when_the_form_has_one(self):
+        for order in (("PO", "PO Box"), ("PO Box", "PO")):
+            v = view((0, "AXWindow", "Form", ""), *[(1, "AXTextField", label, "") for label in order])
+            box = str(order.index("PO Box") + 2)
+            for goal in ('Fill "PO Box" with "123"', "Fill PO Box with 123", 'Fill the "PO Box" field with "123"',
+                         "Fill in the PO Box with 123", "在「PO Box」输入框中输入 123"):
+                with self.subTest(order=order, goal=goal):
+                    self.assertEqual(resolve(fill("123"), FRAME, v, goal).params["element_id"], box)
+                    self.assertEqual(refused(self, lambda: resolve(insert("123"), FRAME, dict(v, focused=str(5 - int(box))),
+                                                                   goal)), "focus")
+            # A quoted PO before the word box could mean either field.
+            self.assertEqual(refused(self, lambda: resolve(fill("123"), FRAME, v, 'Fill "PO" box with "123"')), "ambiguous")
+        only = view((0, "AXWindow", "Form", ""), (1, "AXTextField", "PO", ""))
+        self.assertEqual(refused(self, lambda: resolve(fill("123"), FRAME, only, 'Fill "PO Box" with "123"')), "not_found")
 
     def test_typing_into_a_named_field_needs_that_field_focused(self):
         goal = 'Type "Ada" in the Name field'

@@ -22,6 +22,8 @@ _LAST = r"(?:\s*,\s*|\s+)(?:or|nor|and)\s+"
 # the effects may start an instruction ("don't send, save and close").
 _OR = r"(?:\s*,\s*|\s+)(?:or|nor)\s+"
 _WORD = r"[a-z]+"
+_JOIN_WORD = re.compile(r"or|nor|and|do|not|don['’]?t|never|without|avoid", re.I)
+_ALSO_WORD = re.compile(r"shar(?:e|es|ed|ing)", re.I)
 _EFFECT_ZH = r"(?:发送|发布|提交|保存|存盘)"
 _AND_ZH = r"(?:、|或者|或|和|以及|及)"
 _EFFECT_JA = r"(?:送信|提出|保存)"
@@ -57,8 +59,9 @@ _NO = re.compile(
     r"取消操作|我自己|我来[吧做点操作]|停下|住手|仅仅|"
     r"只(?:用|说|讲|告诉|看|指|教|解释|展示|演示)|"
     r"\b(?:do not|don['’]?t|never|just show|only explain|only tell|myself)\b|"
-    # A Stop or Cancel button to click is not a prohibition.
+    # A Stop or Cancel button to click is not a prohibition; Cancel or Stop with an object (Cancel Subscription) still is.
     r"(?<!click )(?<!press )(?<!click the )(?<!press the )\b(?:stop|cancel)\b(?!\s+button)|"
+    r"\b(?:stop|cancel)\s+(?!(?:button|in|on|at|inside|within|then|and|now|please|again|here|there)\b)\w|"
     r"しないで|やめて|自分で|しなくて|だけ", re.I)
 _SAVE = re.compile(r"(?<!自动)保存(?!为|草稿|设置项|間隔)|(?<!auto)\bsave\b(?!\s+as\b)|存盘", re.I)
 _CHANGED = re.compile(r"替换|改成|改为|填入|填写|写入|输入|插入|修改|编辑(?!器)|更新|変更|"
@@ -118,13 +121,31 @@ def wants_help(text):
     return bool(_GUIDE.search(outside(text)))
 
 
+def _joined(s, m, other, other_effect):
+    """Whether the negated list m of s also holds something it is not only a limit on: a word joined after it, an
+    English word outside the effects (edit, automatically) or a first word that is not one (as before lists), a word
+    joined before a Japanese list (編集や送信, 自動保存, 上書き、送信も), or an effect the other prohibition misses."""
+    if re.match(r"\s*(?:或|和|、|以及|或者|及|并|and\b|or\b|nor\b)", s[m.end():], re.I):
+        return True
+    words = [w for w in re.findall(r"[a-z]+(?:[-'’][a-z]+)*", re.sub(r"\bauto\s+(?=sav)", "auto", m[0], flags=re.I), re.I)
+             if not _JOIN_WORD.fullmatch(w)]
+    if words and (not re.fullmatch(_EFFECT, words[0], re.I) or
+                  not all(re.fullmatch(_EFFECT, w, re.I) or _ALSO_WORD.fullmatch(w) for w in words)):
+        return True
+    if re.match(_EFFECT_JA, m[0]):
+        before = re.sub(r"(?:まだ|絶対に|決して|もう|一切|今は)+\s*$", "", s[:m.start()])
+        if before.strip() and not re.search(r"(?:(?:て|で|ください)\s*[、,，]|[。！!？?])\s*$", before):
+            return True
+    return bool(re.search(other_effect, m[0], re.I) and not other.search(m[0]))
+
+
 def _unlimited(s):
     """s without its limits on sending and saving; None when such a limit is joined to another effect."""
     # A negative constraint on submission still permits preparing a draft.
     s = _NO_BOTH.sub("", s)
-    for prohibition in (_NO_SEND, _NO_SAVE):
-        if any(re.match(r"\s*(?:或|和|、|以及|或者|及|并|and\b|or\b|nor\b)", s[m.end():], re.I)
-               for m in prohibition.finditer(s)):
+    for prohibition, other, other_effect in ((_NO_SEND, _NO_SAVE, r"保存|存盘|sav"),
+                                             (_NO_SAVE, _NO_SEND, r"发送|发布|提交|送信|提出|send|submit|publish")):
+        if any(_joined(s, m, other, other_effect) for m in prohibition.finditer(s)):
             return None
         s = prohibition.sub("", s)
     return re.sub(r"不要重复(?:点击)?|不要做其他操作|do not repeat|don't repeat", "", s, flags=re.I)

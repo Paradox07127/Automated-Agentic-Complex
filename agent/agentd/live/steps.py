@@ -2,7 +2,7 @@
 import re
 
 from live.desktop import (Refused, canonical, controls, explicit_result, named, named_field, quoted_values,
-                          same_page_after_press, same_review, window_title)
+                          same_page_after_press, same_review, shows, window_title)
 from live.language import _LITERAL, NAVIGATION, click_words
 
 _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[步页頁]))\s*"
@@ -115,7 +115,11 @@ def pointing_route(goal):
     words = click_words(goal or "")
     if not _POINT_FIRST.search(words):
         return ()
-    steps = tuple(_steps(goal))
+    marked = _marked(goal)
+    # An "until" asks for as many presses as the page needs, which no fixed route holds.
+    if any(repeats for _, repeats in marked):
+        return ()
+    steps = tuple(key for key, _ in marked)
     return steps if steps and all(label in NAVIGATION for label in steps) else ()
 
 
@@ -141,8 +145,9 @@ def form_route(goal):
         field = named_field(goal)
     except Refused:
         return ()
-    names = tuple(_steps(goal))
-    if not field or len(names) < len(clauses) - 2:
+    marked = _marked(goal)
+    names = tuple(key for key, _ in marked)
+    if not field or len(names) < len(clauses) - 2 or any(repeats for _, repeats in marked):
         return ()
     return (("fill", values[0]), *(("click", name) for name in names))
 
@@ -217,9 +222,14 @@ class ClickSteps:
         return (self.matched or bool(self.point_first) or len(self.requested) > 1 or not self.previous) and \
             self.completed < len(self.requested)
 
+    def past_until(self):
+        """A press follows the one an "until" repeats: the until text then lets that press start, and no longer ends
+        the request by itself."""
+        return self.repeated is not None and self.repeated + 1 < len(self.requested)
+
     def done(self):
         """The user's words alone say the request is complete."""
-        return not self.open_ended and self.completed >= len(self.requested)
+        return (not self.open_ended or self.past_until()) and self.completed >= len(self.requested)
 
     def _again(self, action, view, prior):
         """Another press of a control the user did not count, once the view shows the last press took effect."""
@@ -249,6 +259,10 @@ class ClickSteps:
         if again and self.repeated is not None and self.completed == self.repeated + 1 and \
                 label == self.requested[self.repeated]:
             expected = label
+        # The press after the repeated one waits for the text the until names.
+        if self.past_until() and self.completed == self.repeated + 1 and label == self.requested[self.completed] and \
+                not again and not (self.until and shows(view, self.until)):
+            raise Refused("missing_steps")
         if self.requested and label in self.requested and label != expected and not again:
             raise Refused("duplicate" if label in self.previous else "missing_steps")
         if label in self.previous:

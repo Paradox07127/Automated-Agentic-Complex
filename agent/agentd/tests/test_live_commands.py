@@ -232,6 +232,54 @@ class StreamParsing(unittest.TestCase):
                 self.assertEqual(press(goal, "Wi-Fi", wifi="0"), (True, False))
         self.assertEqual(press("If Wi-Fi is off turn it on and turn off Bluetooth", "Bluetooth"), (False, False))
 
+    def test_a_shared_off_a_condition_and_a_switch_name_keep_each_switch_as_asked(self):
+        def press(goal, name, state="1", role="AXSwitch", labels=("Wi-Fi", "Bluetooth", "Disable notifications")):
+            rows = {"AXSwitch": "switch", "AXRadioButton": "radio button"}
+            view = dict(elements=[control(str(i), role, i * 50) for i in range(1, len(labels) + 1)],
+                        tree="\n".join(f"{i} {rows[role]} {label}, Value: {state if label == name else '1'}"
+                                       for i, label in enumerate(labels, 1)))
+            action = resolve(Command("click", (name,), 1, 1), dict(width=800, height=520, bounds=BOUNDS), view, goal)
+            return action.switch, action.already
+        # One off word over a list of switches, and "it" for the switch a condition names.
+        for goal in ("Turn off Wi-Fi and Bluetooth", "Disable Wi-Fi and Bluetooth", "关闭 Wi-Fi 和 Bluetooth",
+                     "Wi-FiとBluetoothをオフにして", "Turn Wi-Fi and Bluetooth off"):
+            for name in ("Wi-Fi", "Bluetooth"):
+                with self.subTest(goal=goal, name=name):
+                    self.assertEqual(press(goal, name), (False, False))
+                    self.assertEqual(press(goal, name, "0"), (False, True))
+        # The on or off in another switch's name is no word of the request, and a switch left alone is not pressed.
+        timer = ("Auto-off timer", "Wi-Fi")
+        self.assertEqual(press("Enable Auto-off timer and Wi-Fi", "Wi-Fi", labels=timer), (True, True))
+        self.assertEqual(press("Enable Auto-off timer and Wi-Fi", "Wi-Fi", "0", labels=timer), (True, False))
+        self.assertEqual(press("Turn on Wi-Fi but leave Auto-off timer alone", "Wi-Fi", labels=timer), (True, True))
+        self.assertTrue(press("Turn on Wi-Fi but leave Auto-off timer alone", "Auto-off timer", labels=timer)[1])
+        self.assertTrue(press("Turn on Wi-Fi but leave Auto-off timer alone", "Auto-off timer", "0", labels=timer)[1])
+        for goal in ("If Wi-Fi is on, disable it", "If Wi-Fi is enabled, turn it off", "如果 Wi-Fi 开着，就把它关掉",
+                     "Wi-Fiがオンなら、オフにして"):
+            with self.subTest(goal=goal):
+                self.assertEqual(press(goal, "Wi-Fi"), (False, False))
+                self.assertEqual(press(goal, "Wi-Fi", "0"), (False, True))
+        self.assertEqual(press("Turn on Wi-Fi and Bluetooth", "Bluetooth", "0"), (True, False))
+        # A click under a condition on the switch's own state presses only when the condition holds.
+        for goal in ("Click Wi-Fi if it is off", "Tap Wi-Fi if it isn't on", "Click Wi-Fi unless it is on",
+                     "If Wi-Fi is off, click it", "如果 Wi-Fi 关着就点一下", "如果 Wi-Fi 没开着就点 Wi-Fi", "Wi-Fiがオフならクリックして"):
+            with self.subTest(goal=goal):
+                self.assertEqual(press(goal, "Wi-Fi"), (True, True))
+                self.assertEqual(press(goal, "Wi-Fi", "0"), (True, False))
+        self.assertEqual(press("Click Wi-Fi if it is on", "Wi-Fi"), (False, False))
+        self.assertEqual(press("Click Wi-Fi if it is on", "Wi-Fi", "0"), (False, True))
+        # Words in the switch's own name ask nothing.
+        for goal in ('Enable "Disable notifications"', 'Turn on "Disable notifications"', "Enable Disable notifications"):
+            with self.subTest(goal=goal):
+                self.assertEqual(press(goal, "Disable notifications", "0"), (True, False))
+                self.assertEqual(press(goal, "Disable notifications"), (True, True))
+        self.assertEqual(press('Turn off "Disable notifications"', "Disable notifications"), (False, False))
+        # A click selects a radio button; it does not flip it.
+        for goal in ("Click Basic", "点 Basic", "Basicをクリックして"):
+            with self.subTest(goal=goal):
+                self.assertEqual(press(goal, "Basic", role="AXRadioButton", labels=("Basic", "Advanced")), (True, True))
+                self.assertEqual(press(goal, "Basic", "0", role="AXRadioButton", labels=("Basic", "Advanced")), (True, False))
+
     def test_rebuilt_editor_selection_needs_both_unchanged_context_and_new_text(self):
         def view(i, value, selection):
             return dict(focused=i, elements=[control(i, "AXTextArea", 12)],
@@ -880,6 +928,42 @@ class DesktopStream(unittest.TestCase):
         launch.assert_not_called()
         self.assertEqual(results, ["blocked"])
 
+    def test_an_app_excluded_by_one_of_its_names_is_not_opened_by_another(self):
+        import tempfile
+        from observation.blacklist import Blacklist
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        apps = [("Calculator", "/Applications/Calculator.app", "com.apple.calculator"),
+                ("计算器", "/Applications/Calculator.app", "com.apple.calculator"),
+                ("計算機", "/Applications/Calculator.app", "com.apple.calculator"),
+                ("Notes", "/Applications/Notes.app", "com.apple.notes")]
+        for excluded in ("Calculator", "计算器", "計算機"):
+            self.live.blacklist = Blacklist(Path(folder.name) / f"{excluded}.json")
+            self.live.blacklist.add("app_names", excluded)
+            for said in ("打开计算器", "open Calculator", "計算機を開いて", "启动计算器"):
+                with self.subTest(excluded=excluded, said=said):
+                    results = self.results()
+                    with patch("live.turn.applications", return_value=apps), patch("live.turn.launch") as launch:
+                        self.request(said, "auto")
+                        self.assertTrue(support.wait_for(lambda: results))
+                    launch.assert_not_called()
+                    self.assertEqual(results, ["blocked"])
+            # Another app still opens.
+            results = self.results()
+            with patch("live.turn.applications", return_value=apps), patch("live.turn.launch") as launch:
+                self.request("open Notes", "auto")
+                self.assertTrue(support.wait_for(lambda: results))
+            launch.assert_called_once_with("/Applications/Notes.app", website=False)
+        # An allow list goes by the name she opens it by, as before.
+        self.live.blacklist = Blacklist(Path(folder.name) / "allow.json")
+        self.live.blacklist.set_mode("allow")
+        self.live.blacklist.add("app_names", "Calculator", allow=True)
+        results = self.results()
+        with patch("live.turn.applications", return_value=apps), patch("live.turn.launch") as launch:
+            self.request("open Calculator", "auto")
+            self.assertTrue(support.wait_for(lambda: results))
+        launch.assert_called_once_with("/Applications/Calculator.app", website=False)
+
     def test_system_settings_opens_the_settings_app_by_its_name_on_either_system(self):
         for said, installed in (("打开系统设置", "System Settings"), ("打开系统设置", "Settings"), ("打开系统设置", "设置"),
                                 ("open System Settings", "System Settings"), ("open System Settings", "Settings"),
@@ -1055,6 +1139,26 @@ class StepLoop(unittest.TestCase):
         reply = s.done()
         self.assertEqual((s.dispatches, s.state), (["3"] * 11, "Step 12 of 12"))
         self.assertIn("Step 12 of 12", reply)
+
+    def test_the_press_after_an_until_comes_once_its_text_shows_and_ends_the_request(self):
+        s = self.s
+        self.wizard(3)
+        s.actions = {"3": "Next", "1": "Close"}
+        s.request("Click Next until it says Step 3 of 3, then click Close")
+        for title in ("Next", "Next", "Close"):
+            s.emit("click", title)
+        s.done()
+        self.assertEqual((s.dispatches, s.state), (["3", "3", "1"], "Step 3 of 3"))
+
+    def test_the_press_after_an_until_waits_for_its_text(self):
+        s = self.s
+        self.wizard(3)
+        s.actions = {"3": "Next", "1": "Close"}
+        s.request("Click Next until it says Step 3 of 3, then click Close")
+        s.emit("click", "Next")
+        s.emit("click", "Close")
+        s.done()
+        self.assertEqual((s.dispatches, s.state), (["3"], "Step 2 of 3"))
 
     def test_a_named_press_comes_again_only_after_a_verified_press_that_changed_the_view(self):
         s = self.s

@@ -619,8 +619,10 @@ class Turn:
                 not same_document_after_edit(self._edited[1], old):
             raise Refused("target_changed")
         button = op == "click" and bool(action.title)
-        if button and self.clicks.until and shows(old, self.clicks.until):
-            # The text the user's "until" names already shows: another press would go past it.
+        if button and self.clicks.until and shows(old, self.clicks.until) and not (
+                self.clicks.past_until() and canonical(action.title) == self.clicks.requested[self.clicks.repeated + 1]):
+            # The text the user's "until" names already shows: another press would go past it. The press the user
+            # asked for after it is the one it lets start.
             self.clicks.applied(action, True)
             self._record(receipt, verified=True, reason="already")
             self.result = "already"
@@ -886,8 +888,8 @@ class Turn:
 
     def _reached(self):
         """The text the user's "until" names shows after a verified write: the request is complete, whatever the model
-        still sends."""
-        until = self.clicks.until if self.clicks else None
+        still sends. With a press asked for after it, the request ends with that press instead."""
+        until = self.clicks.until if self.clicks and not self.clicks.past_until() else None
         if not until or self.result == "verified" or not self.desktop or not self.receipts or \
                 not self.receipts[-1].get("verified") or not shows(self.desktop.view, until):
             return False
@@ -959,7 +961,7 @@ class Turn:
                                  r"完成了|已(?:经|保存|发送|执行)|成功|\b(?:done|saved|completed|sent)\b|完了|保存しました", args[0], re.I):
                     self._answer = args[0]
         elif op == "check":
-            if self.many or self.clicks and self.clicks.until:
+            if self.many or self.clicks and self.clicks.until and not self.clicks.done():
                 # _reached() ends an "until" by the text the user named, and a task of many steps ends when the model
                 # has no step left; the model's check, early or of a page on the way, is not the end.
                 return
@@ -1150,12 +1152,14 @@ class Turn:
                 target, window = value, {"url_host": urlsplit(value).hostname}
             else:
                 names = app_names(value)
-                matches = {path: (name, bundle) for name, path, bundle in applications()
+                installed = list(applications())
+                matches = {path: (name, bundle) for name, path, bundle in installed
                            if name.casefold() in names}
                 if len(matches) != 1:
                     raise Refused("ambiguous" if matches else "app_missing")
                 target, (name, bundle) = matches.popitem()
                 window = {"app": name, "bundle_id": bundle}
+                aliases = {other for other, path, _ in installed if path == target} - {name}
             if self.reading_launch:
                 # Use the OS-resolved application or the locally constructed search host, never a model URL.
                 source = window.get("url_host") if website else window.get("bundle_id")
@@ -1167,6 +1171,12 @@ class Turn:
                                          self.owner.blacklist.hides({**window, "bundle_id": PureWindowsPath(bundle).name.lower()})):
                 # A Windows window's bundle_id is the lower-case name of its exe, not the Start menu's AppID.
                 raise Refused("blocked")
+            if self.owner.blacklist and not website and aliases:
+                # An app excluded by any of its names (Calculator) stays excluded under another (计算器); the allow
+                # list still goes by the name it was opened by.
+                deny = {**self.owner.blacklist.rules(), "mode": "deny"}
+                if any(self.owner.blacklist.hides({**window, "app": other}, deny) for other in aliases):
+                    raise Refused("blocked")
             if self.destination and self.destination.kind == "site" and kind == "website":
                 title = _pick(("搜索结果，尚未核实官网身份。要打开吗？", "Search result. Official status unverified. Open?",
                                "検索結果です。公式かは未確認です。開きますか？"), self.owner._language())
@@ -1678,7 +1688,7 @@ class Turn:
             if self.result == "sent" and expected:
                 self._check(expected)
             # Here _reached() never saw the text the user's "until" names.
-            if self.clicks and self.clicks.until and self.result != "verified":
+            if self.clicks and self.clicks.until and not self.clicks.past_until() and self.result != "verified":
                 raise Refused("missing_steps")
             # A step that never went out is no write to verify.
             out = [r for r in self.receipts if r.get("sent") is not False]

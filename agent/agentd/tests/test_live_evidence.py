@@ -85,8 +85,10 @@ class ConsentAndEffects(unittest.TestCase):
             with self.subTest(text=text):
                 self.assertTrue(stops(text))
                 self.assertNotEqual(classify(text), "act")
+        # A Cancel or Stop that names what it ends is not a button name alone: it stays as it was, no action.
         for text in ("Stop", "Cancel", "Cancel that", "停下", "やめて", "don't click anything", "Don't click Cancel",
-                     "Stop, click Cancel", "Click Cancel and stop"):
+                     "Stop, click Cancel", "Click Cancel and stop", "Click Cancel Subscription", "Press Cancel Order",
+                     "Click the Cancel Membership button", "Click Cancel my plan", "Click Stop Sharing"):
             with self.subTest(text=text):
                 self.assertTrue(forbids_action(text))
                 self.assertNotEqual(classify(text), "act")

@@ -32,15 +32,18 @@ _RISK = re.compile(
 # a Mac text area's value is only its visible range, unmarked, so its text scrolled out of view is not read.
 # A heavy action by a control's own name: verbs only, so folders, tabs and states (Sent, 已发送, 送信済み) are not.
 _ZH = (r"(?<!已)(?<!最近)(?:发送|发出|发表|分享|外发|提交|发布|付款|支付|付费|充值|续费|转账|购买|下单|结算|结账|订阅|删除|删掉|"
-       r"清空|清除|移除|卸载|抹掉|抹除|销毁|重置|恢复出厂|还原默认|覆盖|全部替换|丢弃|放弃更改|注销|退出登录|废纸篓|回收站|授权|允许|批准|格式化)")
-_JA = (r"(?<!最近)(?:送信|送る|投稿|支払|購入|注文|決済|課金|購読|削除|消去|クリア|空にする|ゴミ箱|アンインストール|許可|承認|提出|"
+       r"清空|清除|移除|卸载|抹掉|抹除|销毁|重置|恢复出厂|还原默认|覆盖|全部替换|丢弃|放弃更改|注销|退出登录|废纸篓|回收站|授权|允许|批准|格式化|"
+       r"取消(?:订单|预订|预约|会员|套餐|计划)|退订)")
+_JA = (r"(?<!最近)(?:送信|送る|投稿|支払|購入|注文|決済|課金|購読|削除|消去|クリア|空にする|ゴミ箱|アンインストール|許可|承認|提出|解約|"
+       r"(?:予約|定期購入|サブスク(?:リプション)?|プラン|会員|メンバーシップ)を?(?:キャンセル|停止)|"
        r"共有|(?<!非)公開|リセット|初期化|破棄|上書き(?!保存)|ログアウト|サインアウト|アクセスを取り消)(?!済)")
 # Letter boundaries rather than \b, so that an English word right after CJK text still matches.
 _EN = (r"(?:re)?send|(?:re)?submit|share|post|publish|buy|pay|purchase|"
        r"(?:place|complete|confirm) (?:an |your |the |my )?order|order now|(?:complete|confirm|make) (?:a |the |my )?payment|"
        r"check[- ]?out|transfer|delete|remove|erase|clear|discard|reset|overwrite|replace all|revoke|(?:de)?authori[sz]e|sign[- ]?out|log[- ]?(?:out|off)|uninstall|"
        r"(?:empty|move to) (?:the )?(?:trash|bin|recycle bin)|trash|recycle bin|wipe|destroy|purge|allow|approve|grant|"
-       r"(?:un)?subscribe")
+       r"(?:un)?subscribe|cancel (?:an? |the |my |your |this )?(?:subscription|order|plan|membership|account|booking|"
+       r"reservation|appointment|payment|transfer|renewal|auto[- ]?renewal|trial)s?")
 _HEAVY_LABEL = re.compile(rf"{_ZH}|{_JA}|(?<![a-z])(?:{_EN})(?![a-z])", re.I)
 # A dialog's text or a request about a heavy action: also its inflections, nouns and warnings.
 _HEAVY_TEXT = re.compile(
@@ -535,30 +538,80 @@ def desired_state(kind, goal):
 
 _ON = re.compile(r"打开|开启|启用|勾选|オン|\b(?:turn on|switch on|enabled?|check|on)\b", re.I)
 _CLICK_WORDS = re.compile(r"点|按|クリック|押|\b(?:click|press|tap)\b", re.I)
-# The state a condition tests (if it is off, 如果开着, 关闭的话); its subject stays.
+# The state a condition tests (if it is off, 如果开着, 关闭的话, オフなら) and its subject.
 _CONDITION = re.compile(
-    r"\b(?:if|when|whenever)\b(?P<who>[^,，;；.。]{0,40}?)(?:\s+(?:is|are|was)(?:\s+not|n['’]t)?|['’]s)\s+"
-    r"(?:(?:not|already|currently|still|now)\s+)*(?:off|on|disabled|enabled)\b|"
-    r"(?:如果|要是|假如|若是?)(?P<zh>[^，,；;。]{0,20}?)(?:是|处于|已经|已|还|现在)*(?:关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)"
-    r"(?:(?:的|着|状态)+(?:的话)?|的话|(?=\s*[就，,]))|(?:关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)(?:的|着|状态)*的话", re.I)
+    r"\b(?:if|when|whenever)\b(?P<who>[^,，;；.。]{0,40}?)(?:\s+(?:is|are|was)(?P<neg>\s+not|n['’]t)?|['’]s)\s+"
+    r"(?P<adv>(?:(?:not|already|currently|still|now)\s+)*)(?P<en>off|on|disabled|enabled)\b|"
+    r"(?:如果|要是|假如|若是?)(?P<zh>[^，,；;。]{0,20}?)(?:是|处于|已经|已|还|现在)*(?P<zneg>没有?|未)?"
+    r"(?P<zs>关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)(?:(?:的|着|状态)+(?:的话)?|的话|(?=\s*[就，,]))|"
+    r"(?P<zneg2>没有?|未)?(?P<zs2>关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)(?:的|着|状态)*的话|"
+    r"(?P<ja>[^、。，,]{0,20}?)\s*(?:が|は)\s*(?P<js>オフ|オン|無効|有効)\s*(?:の場合|なら|だったら|になっていたら)", re.I)
+_PRONOUN = re.compile(r"\b(?:it|them|this|that)\b|它|それ|これ", re.I)
+# A condition left after the state conditions are read: one this code cannot judge.
+_IF = re.compile(r"\b(?:if|when|whenever|unless)\b|如果|要是|假如|若|なら|たら|場合", re.I)
 
 
-def switch_wanted(label, state, goal):
-    """The state the clause naming the switch asks for; a bare click or toggle there flips it. A quoted name counts
-    only as the switch's own."""
-    words = _LITERAL.sub(lambda m: f" {m[0][1:-1]} " if canonical(m[0][1:-1]) == canonical(label) else " … ", goal or "")
-    words = _CONDITION.sub(lambda m: m["who"] or m["zh"] or " ", words)
+def _tested(m):
+    """The state a _CONDITION match asks for."""
+    if m["en"]:
+        return (m["en"].casefold() in ("on", "enabled")) != bool(m["neg"] or "not" in m["adv"].casefold())
+    if m["js"]:
+        return m["js"] in ("オン", "有効")
+    return ((m["zs"] or m["zs2"]) in ("开着", "打开", "开启", "启用")) != bool(m["zneg"] or m["zneg2"])
+
+
+def switch_wanted(label, state, goal, role=None, others=()):
+    """The state the request asks of this switch, from the clauses naming it, or saying "it" right after one: their own
+    off, toggle, on or click, else those of the nearest clause before (after) them that has one ("turn off Wi-Fi and
+    Bluetooth"). A condition on this switch's state that does not hold asks for no change. A bare click flips a switch,
+    not a radio button, and not under a condition this cannot read. The switch's own name is never an instruction."""
+    words = _LITERAL.sub(lambda m: " \x00 " if canonical(m[0][1:-1]) == canonical(label) else " … ", goal or "")
+    name = re.escape(label.strip())
+    if name:
+        words = re.sub(r"(?<!\w)" + name + r"(?!\w)" if label.isascii() else name, " \x00 ", words, flags=re.I)
+    for other in sorted(others, key=len, reverse=True):
+        if other.strip() and canonical(other) != canonical(label):
+            o = re.escape(other.strip())
+            words = re.sub(r"(?<!\w)" + o + r"(?!\w)" if other.isascii() else o, " … ", words, flags=re.I)
+    conditions = []
+
+    def condition(m):
+        conditions.append((m["who"] or m["zh"] or m["ja"] or "", _tested(m)))
+        return f" {conditions[-1][0]} \x01{len(conditions) - 1}\x01 "
+    words = _CONDITION.sub(condition, words)
     clauses = re.split(r",|，|;|；|、|\band\b|并|然后", words, flags=re.I)
-    named = [re.sub(r"\b(?:click|press|tap) on\b", "click", s, flags=re.I) for s in clauses
-             if format_at(label, s) is not None]
-    own = named or clauses
-    if any(_OFF.search(s) or re.search(r"\boff\b", s, re.I) for s in own):
-        return False
-    if any(re.search(r"切换|\btoggle\b", s, re.I) for s in own):
-        return not state
-    if any(_ON.search(s) for s in own):
-        return True
-    return not state if any(_CLICK_WORDS.search(s) for s in named) else True
+    own = []
+    for i, s in enumerate(clauses):
+        if "\x00" in s or own and own[-1] == i - 1 and _PRONOUN.search(s):
+            own.append(i)
+    for i, (who, wanted) in enumerate(conditions):
+        at = next(k for k, s in enumerate(clauses) if f"\x01{i}\x01" in s)
+        alone = not clauses[at].replace(f"\x01{i}\x01", "").replace(who, "").strip()
+        if wanted != state and ("\x00" in who or (not who.strip() or _PRONOUN.fullmatch(who.strip())) and
+                                (at in own or alone and at + 1 in own)):
+            return state
+
+    def asked(s):
+        s = re.sub(r"\b(?:click|press|tap) on\b", "click", s, flags=re.I)
+        if _OFF.search(s) or re.search(r"\boff\b", s, re.I):
+            return False
+        if re.search(r"切换|\btoggle\b", s, re.I):
+            return "toggle"
+        if _ON.search(s):
+            return True
+        return "click" if _CLICK_WORDS.search(s) else None
+    if any(re.search(r"\bleave\b[^,，;；]*\x00[^,，;；]*\balone\b|不要动\s*\x00|别动\s*\x00|\x00\s*(?:は|を)?そのまま", clauses[i], re.I)
+           for i in own):
+        return state
+    found = [w for w in map(asked, (clauses[i] for i in own) if own else clauses) if w is not None]
+    if own and not found:
+        nearest = [k for k in range(own[0] - 1, -1, -1)] + [k for k in range(own[-1] + 1, len(clauses))]
+        found = next(([w] for k in nearest if (w := asked(clauses[k])) is not None), [])
+    for w in (False, "toggle", True):
+        if w in found:
+            return not state if w == "toggle" else w
+    flips = own and "click" in found and role != "AXRadioButton" and not _IF.search(words)
+    return not state if flips else True
 
 
 def format_controls(view, kind):
@@ -804,22 +857,35 @@ _QUOTED = re.compile(r"「([^」]*)」|“([^”]*)”|\"([^\"]*)\"")
 _GENERIC_FIELDS = {"field", "box", "it", "this", "that", "thisfield", "thefield", "该", "这个", "这里", "ここ"}
 
 
-def named_field(goal):
+def named_field(goal, labels=()):
     """Only the name in an explicit field instruction. Neither replacement text nor screen content can select a field;
-    a quoted name counts only in field-name position."""
+    a quoted name counts only in field-name position, whole. labels: the canonical labels of the fields in view; an
+    unquoted name before "box" keeps the word when that makes one of them (PO Box)."""
+    quoted = []
+
     def unquote(m):
         if re.match(r"\s*(?:field|box|栏|输入框|欄)", goal[m.end():], re.I) or \
                 re.search(r"\bfill\s+(?:in\s+)?(?:the\s+)?$", goal[:m.start()], re.I):
-            return "".join(part or "" for part in m.groups())
+            quoted.append("".join(part or "" for part in m.groups()))
+            return f"\x00{len(quoted) - 1}\x00"
         return m[0]
     goal = goal or ""
     matches = re.findall(
         r"(?:在|向|往)\s*([^，。；,;\n…]{1,80}?)\s*(?:输入框中?|栏中?|字段中?)?\s*(?:输入|填入|填写|写入)|"
-        r"\bfill\s+(?:in\s+)?(?:the\s+)?([^,.;\n…]{1,80}?)\s+(?:(?:field|box)\s+)?with\b|"
+        r"\bfill\s+(?:in\s+)?(?:the\s+)?([^,.;\n…]{1,80}?)\s+(?:(?:field|(box))\s+)?with\b|"
         r"\b(?:type|enter|write)\b.*?\b(?:in|into)\s+(?:the\s+)?(.{1,80}?)\s+(?:field|box)\b|"
         r"(?:^|[、。])\s*([^、。\n…]{1,80}?)\s*(?:欄)?に(?:入力|記入)", outside(_QUOTED.sub(unquote, goal)), re.I)
-    names = [name for match in matches for value in match if value.strip()
-             if (name := canonical(value)) not in _GENERIC_FIELDS]
+    names = []
+    for zh, fill, box, typed, ja in matches:
+        if box and canonical(re.sub(r"\x00(\d+)\x00", lambda p: quoted[int(p[1])], fill) + box) in labels:
+            # A quoted name stays whole: "PO" box next to a PO Box field could be either.
+            if "\x00" in fill:
+                raise Refused("ambiguous")
+            fill += box
+        for value in (zh, fill, typed, ja):
+            name = canonical(re.sub(r"\x00(\d+)\x00", lambda p: quoted[int(p[1])], value))
+            if value.strip() and name not in _GENERIC_FIELDS:
+                names.append(name)
     if len(names) > 1:
         raise Refused("ambiguous")
     return names[0] if names else None
@@ -848,7 +914,8 @@ def resolve(command, frame, view, goal):
         if not view.get("selected_text") and re.search(r"选区|选中|选段|替换|选择的|selection|selected|replace|選択|置換",
                                                        outside(goal), re.I):
             raise Refused("focus")
-        if (name := named_field(goal)) and canonical(focus.label) != name:
+        labels = {canonical(c.label) for c in controls(view) if c.role in _FIELDS}
+        if (name := named_field(goal, labels)) and canonical(focus.label) != name:
             raise Refused("focus")
         if projected_editor(view, text):
             raise Refused("manual")
@@ -858,7 +925,7 @@ def resolve(command, frame, view, goal):
     point = _local(frame, *args[:2]) if len(args) > 1 else None
     if op == "fill":
         fields = [c for c in controls(view) if c.role in _FIELDS and c.rect]
-        name = named_field(goal)
+        name = named_field(goal, {canonical(c.label) for c in fields})
         if name:
             fields = [field for field in fields if canonical(field.label) == name]
             if len(fields) == 1 and point and not contains(fields[0].rect, *point):
@@ -891,7 +958,8 @@ def resolve(command, frame, view, goal):
                 state = toggled(button)
                 if state is None:
                     raise Refused("ambiguous")
-                desired = switch_wanted(button.label, state, goal)
+                desired = switch_wanted(button.label, state, goal, button.role,
+                                        {c.label for c in controls(view) if c.role in _TOGGLES})
             satisfied = desired is not None and toggled(button) == desired
             review = not light(view, tree, button, goal, (text,), press=op == "click" and button.pressable) or \
                 bool(loose) and button not in loose

@@ -6,11 +6,11 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
-from live.desktop import Action, Refused
+from live.desktop import Action, Refused, check_intent
 from live.effects import Effects
 from live.intent import needs_view, no_view
-from live.language import forbids_save, forbids_send, needs_save
-from live.steps import ClickSteps, form_route, page_advanced
+from live.language import forbids_action, forbids_save, forbids_send, needs_save, read_only
+from live.steps import ClickSteps, form_route, page_advanced, pointing_route
 from test_live_review import view
 
 
@@ -32,6 +32,14 @@ def key(name):
 
 def before(effects, command):
     return list(effects.before(command))
+
+
+def refused(step):
+    try:
+        step()
+    except Refused as exc:
+        return exc.code
+    return None
 
 
 VERIFIED = dict(sent=True, verified=True)
@@ -79,13 +87,40 @@ class SaveWords(unittest.TestCase):
                 effects = Effects(goal)
                 effects.applied(fill("Bob"), VERIFIED)
                 self.assertIsNone(effects.final_save(1, 1))
-        for goal in ("Type Bob and save it, don't send, share, or print", "Type Bob, don't send, print, save it"):
+        for goal in ("Type Bob and save it, don't send or share", "Type Bob, don't send, print, save it"):
             with self.subTest(goal=goal):
                 self.assertFalse(forbids_save(goal))
                 self.assertTrue(needs_save(goal))
                 effects = Effects(goal)
                 effects.applied(fill("Bob"), VERIFIED)
                 self.assertEqual(effects.final_save(1, 1), key("s"))
+
+
+    def test_a_negated_list_with_an_edit_or_a_modifier_in_it_stays_a_prohibition(self):
+        for goal in ("Click Review, do not edit or send", "Click Review, don't send or edit", "Open the draft, never change or submit it",
+                     "Type hello, do not send or automatically save", "Type hello, never submit, or save it",
+                     "Type Bob, dont reply or save it", "Type hello, do not share, print, or save",
+                     "点击审阅，不要发送或者自动保存", "在姓名里输入Bob，不必发送以及保存",
+                     "レビューをクリックして、編集や送信はしないで", "helloと入力して、送信や自動保存はしないで",
+                     "helloと入力して、返信、送信もしないで",
+                     # A list that holds printing, or a Japanese one that opens on a word that is no send or save.
+                     "Type Bob and do not send or print", "Type Bob and save it, don't send, share, or print",
+                     "名前にBobと入力して、編集も上書き保存もしないで", "名前にBobと入力して、入力も上書き保存もしないで",
+                     "フォームに入力して、まだ編集、保存はしないで", "名前にBobと入力して、まだエクスポート、送信はしないで",
+                     "名前にBobと入力して、編集と名前を付けて保存はしないで"):
+            with self.subTest(goal=goal):
+                self.assertTrue(read_only(goal))
+                self.assertTrue(forbids_action(goal))
+                self.assertFalse(needs_save(goal))
+                self.assertEqual(refused(lambda: check_intent(fill("X"), goal)), "read_only")
+                self.assertEqual(refused(lambda: check_intent(key("s"), goal, True)), "read_only")
+        # A list of sends and saves alone limits only those, and a plain request still acts.
+        for goal in ("Type hello, don't send or save", "Type Bob, don't send, save, or share", "在姓名里输入Bob，不要发送或保存",
+                     "名前にBobと入力して、送信も保存もしないで", "名前にBobと入力して、送信はしないで",
+                     "名前にBobと入力して、まだ送信はしないで", "Click Send", "点发送", "打开 Wi-Fi", "Wi-Fiをオンにして"):
+            with self.subTest(goal=goal):
+                self.assertFalse(read_only(goal))
+                self.assertFalse(forbids_action(goal))
 
 
 class ViewWords(unittest.TestCase):
@@ -152,30 +187,49 @@ class ClickGrammar(unittest.TestCase):
         def press(title):
             return Action({"action": "press", "element_id": title}, dict(x=20, y=60, width=120, height=24), title)
 
-        def run(goal, titles, advanced=True):
+        def run(goal, titles, advanced=True, shown=None):
+            """shown: the until text on the page before the last press."""
             steps, prior = ClickSteps(goal), None
-            for title in titles:
-                steps.check(press(title), page, prior)
-                steps.applied(press(title), True, advanced, page)
+            for i, title in enumerate(titles):
+                now = view(*page_rows, (1, "AXStaticText", "", shown)) if shown and i == len(titles) - 1 else page
+                steps.check(press(title), now, prior)
+                steps.applied(press(title), True, advanced, now)
                 prior = dict(verified=True)
             return steps
 
-        for goal, ahead, last in (("Click Next until it says Finished, then click Close", "Next", "Close"),
-                                  ("Click Next until it shows Finished, then click Close", "Next", "Close"),
-                                  ("一直点下一步直到显示完成，然后点关闭", "下一步", "关闭"),
-                                  ("一直点下一步，直到显示完成，然后点关闭", "下一步", "关闭")):
+        page_rows = ((0, "AXWindow", "Setup", ""), (1, "AXButton", "Next", ""), (1, "AXButton", "下一步", ""),
+                     (1, "AXButton", "Close", ""), (1, "AXButton", "关闭", ""))
+        for goal, ahead, last, text in (("Click Next until it says Finished, then click Close", "Next", "Close", "Finished"),
+                                        ("Click Next until it shows Finished, then click Close", "Next", "Close", "Finished"),
+                                        ("一直点下一步直到显示完成，然后点关闭", "下一步", "关闭", "完成"),
+                                        ("一直点下一步，直到显示完成，然后点关闭", "下一步", "关闭", "完成")):
             with self.subTest(goal=goal):
-                self.assertFalse(run(goal, (ahead, ahead, ahead, last)).missing())
+                self.assertFalse(run(goal, (ahead, ahead, ahead, last), shown=text).missing())
+                self.assertFalse(run(goal, (ahead, last), shown=text).missing())
+                # The press after the repeated one waits for the text the until names.
+                for titles in ((ahead, last), (ahead, ahead, last)):
+                    with self.assertRaises(Refused):
+                        run(goal, titles)
                 with self.assertRaises(Refused):
                     run(goal, (ahead, ahead), advanced=False)
                 with self.assertRaises(Refused):
-                    run(goal, (last,))
+                    run(goal, (last,), shown=text)
         for goal, titles in (("Click Next, then click Close", ("Next", "Next")),
                              ("点下一步，然后点关闭", ("下一步", "下一步")),
                              ("Click Next 2 times until it shows Finished, then click Close", ("Next", "Next", "Next")),
                              ("Click Close, then click Next until it says Finished", ("Close", "Close"))):
             with self.subTest(goal=goal), self.assertRaises(Refused):
                 run(goal, titles)
+
+
+    def test_an_until_after_a_point_first_keeps_its_presses_open(self):
+        for goal in ("First point, then click Next until it says Done", "先指出来，然后一直点下一步直到显示完成",
+                     "まず指し示して、完了と表示されるまで次へをクリックして"):
+            with self.subTest(goal=goal):
+                self.assertEqual(pointing_route(goal), ())
+                self.assertTrue(ClickSteps(goal).open_ended)
+        self.assertEqual(pointing_route("First point, then click Next"), ("next",))
+        self.assertEqual(form_route('Fill Name with "Ada", then click Next until it says Done. Check the page shows "Done".'), ())
 
 
 class Advance(unittest.TestCase):
