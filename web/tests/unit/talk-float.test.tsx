@@ -33,6 +33,11 @@ describe('the talk float under a long reply', () => {
     fireEvent.click(screen.getByRole('button', { name: '在对话页打开' }));
     expect(onRead).toHaveBeenCalledWith('h-1');
   });
+
+  it('offers no 在对话页打开 under a long thought of hers', () => {
+    renderFloat('thought');
+    expect(screen.queryByRole('button', { name: '在对话页打开' })).toBeNull();
+  });
 });
 
 describe('the user line sent while her answer is already accepted', () => {

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, renderHook, waitFor } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge, type StreamEvent } from '../../src/bridge';
 import { createQueryClient } from '../../src/data/queryClient';
@@ -38,6 +38,16 @@ describe('shared /character/runtime entry', () => {
     release();
     await waitFor(() => expect(hook.result.current.fetchStatus).toBe('idle'));
     expect(qc.getQueryData(RUNTIME_KEY)).toEqual(r);
+  });
+
+  it('sends no request while disabled', async () => {
+    const spy = vi.spyOn(getBridge().agentd, 'request');
+    const qc = createQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
+    const hook = renderHook(() => useRuntimePublic({ enabled: false }), { wrapper });
+    await act(() => new Promise((r) => setTimeout(r, 50)));
+    expect(spy).not.toHaveBeenCalled();
+    expect(hook.result.current.fetchStatus).toBe('idle');
   });
 });
 

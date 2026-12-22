@@ -20,7 +20,7 @@ const list = (d: string[]) => (
 const region = (container: HTMLElement) => container.querySelector('[data-stub="Region"]') as HTMLElement;
 const failed = (data: string[] | undefined): RegionSource<string[]> => ({ status: 'error', data, error: new Error('后台没有响应'), dataUpdatedAt: data ? AT : 0 });
 
-describe('Region: the eight placeholder states', () => {
+describe('Region: a slow read and a failed read, with and without data', () => {
   it('读得慢: after 8 s the head reads 仍在读取 · 已等 N 秒 · 重试 and keeps counting', () => {
     vi.useFakeTimers();
     const refetch = vi.fn();

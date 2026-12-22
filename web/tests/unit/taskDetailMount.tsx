@@ -6,10 +6,18 @@ import { createQueryClient } from '../../src/data/queryClient';
 import type { TasksBase } from '../../src/data/tasksBase';
 import type { Task } from '../../src/domain';
 import { NOW } from '../../src/mock/fixtures';
+import { WIRE_DELIVERIES } from '../../src/mock/fixtures/wire/work';
 import { createTasksActions, type ActionDeps } from '../../src/pages/tasks/actions';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
 import { TaskDetail, type TaskDetailProps } from '../../src/pages/tasks/TaskDetail';
 import type { TaskDesk } from '../../src/pages/tasks/useTaskDesk';
+
+/** A first delivery, produced and not yet seen, whose artifact failed its calculation check on column net. */
+export const FAILED_CHECKS = {
+  ...WIRE_DELIVERIES[0]!, delivery_version: 1, generation: 42, revision: 1,
+  state: 'produced' as const, decided_at: null, presented_at: null, viewed_at: null, outcome: 'failed',
+  artifacts: [{ ...WIRE_DELIVERIES[0]!.artifacts[0]!, self_checked: true, validation: { ok: false, checks: [{ check: 'calculation', ok: false, column: 'net' }] } }],
+};
 
 /** Action deps over `view` whose callbacks are all spies. */
 export function actionDeps(view: TasksView) {

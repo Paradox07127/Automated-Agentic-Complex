@@ -23,9 +23,11 @@ const PUSHED: Record<string, (b: AgenticComplexBridge) => Promise<unknown>> = {
 };
 
 // The fake bridge (web/src/mock, web/src/bridge/fake) is replaced by one generated from the schema examples; until then
-// these routes are listed instead of faked. A listed route the fake starts serving makes its case fail.
-const UNSERVED = new Set([
+// these routes are listed with the status the fake answers instead. A listed route the fake answers otherwise makes its case fail.
+const answer = (status: number, keys: string[]) => keys.map((key) => [key, status] as const);
+const UNSERVED = new Map<string, number>([
   // the fake has no handler
+  ...answer(404, [
   'DELETE /characters/:character_id/state',
   'DELETE /characters/:character_id/voice/references/:clip_id',
   'DELETE /focus',
@@ -123,7 +125,9 @@ const UNSERVED = new Set([
   'PUT /motions/library/:motion_id',
   'PUT /plugins/:plugin_id',
   'PUT /sessions/:session_id',
+  ]),
   // the empty probe body breaks the request schema
+  ...answer(400, [
   'DELETE /blacklist',
   'DELETE /character/state',
   'DELETE /context/items/:type',
@@ -168,19 +172,24 @@ const UNSERVED = new Set([
   'PUT /observation/quiet',
   'PUT /proactive/settings',
   'PUT /schedules/:schedule_id',
+  ]),
   // the fake answers from a state the probe does not set up
+  ...answer(409, [
   'DELETE /conversations/:conversation_id',
   'DELETE /voice/base',
-  'GET /character/models',
   'POST /approvals/:request_id/decision',
   'POST /conversations',
   'POST /conversations/:conversation_id/activate',
   'POST /play/blackjack/shop',
+  ]),
+  ['GET /character/models', 503],
   // the route accepts work and answers 202
+  ...answer(202, [
   'POST /agent/jobs/:job_id/cancel',
   'POST /tasks/:task_id/cancel',
   'POST /observation/briefs',
   'POST /voice/models/import',
+  ]),
 ]);
 // The fake answers these with a body that predates the schema.
 const DRIFTED = new Set([
@@ -230,7 +239,7 @@ describe('fake agentd bodies fit the C6 schemas', () => {
     // Some fake routes read the shell's platform from window, which node lacks; an empty one reads as a plain browser.
     vi.stubGlobal('window', {});
     const res = await body(r);
-    if (UNSERVED.has(key)) return expect(res.status).not.toBe(200);
+    if (UNSERVED.has(key)) return expect(res.status).toBe(UNSERVED.get(key));
     expect(res.status).toBe(200);
     const found = problems(schema(r.response ?? ''), JSON.parse(JSON.stringify(res.body)));
     if (DRIFTED.has(key)) return expect(found).not.toEqual([]);

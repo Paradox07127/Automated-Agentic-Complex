@@ -28,6 +28,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   pluginsReset();
+  delete window.agenticComplex;
   localStorage.clear();
   window.location.hash = '';
 });
@@ -66,12 +67,19 @@ function mount(Page: ComponentType, search = '') {
 const slotsEmpty = () => ['tabs', 'right', 'action', 'bottom'].every((s) => screen.getByTestId(`slot-${s}`).childElementCount === 0);
 
 describe('每日简报 off', () => {
-  it('greys the page under a 已关闭 board leading to its switch, with no tabs or bottom bar to press', async () => {
+  it('greys the page under a 已关闭 board leading to its switch, with no tabs or bottom bar to press and no agentd or feed calls', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    const req = vi.spyOn(bridge.agentd, 'request');
+    const sub = vi.spyOn(bridge.feed, 'subscribe');
+    window.agenticComplex = bridge;
     mount(OverviewGate);
     const board = await screen.findByRole('status', { name: '每日简报' });
     expect(board.textContent).toContain('已关闭');
     expect(document.querySelector('[inert] [data-page="overview"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(req).not.toHaveBeenCalled();
+    expect(sub).not.toHaveBeenCalled();
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
     expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(hashQuery().get('item')).toBe('plugins.daily_brief');
@@ -79,12 +87,19 @@ describe('每日简报 off', () => {
 });
 
 describe('任务 off', () => {
-  it('greys the page under a 已关闭 board leading to 派发任务和定时任务, with no 派发任务 to press', async () => {
+  it('greys the page under a 已关闭 board leading to 派发任务和定时任务, with no 派发任务 to press and no agentd or feed calls', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    const req = vi.spyOn(bridge.agentd, 'request');
+    const sub = vi.spyOn(bridge.feed, 'subscribe');
+    window.agenticComplex = bridge;
     mount(TasksGate);
     const board = await screen.findByRole('status', { name: '派发任务与定时任务' });
     expect(board.textContent).toContain('已关闭');
     expect(document.querySelector('[inert] [data-page="tasks"]')).not.toBeNull();
     expect(slotsEmpty()).toBe(true);
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+    expect(req).not.toHaveBeenCalled();
+    expect(sub).not.toHaveBeenCalled();
     fireEvent.click(within(board).getByRole('button', { name: /前往开启/ }));
     expect(window.location.hash).toMatch(/^#\/features\?/);
     expect(hashQuery().get('item')).toBe('plugins.personal_agent');
@@ -92,20 +107,6 @@ describe('任务 off', () => {
 });
 
 describe('gated pages make no agentd or feed calls', () => {
-  beforeEach(() => {
-    localStorage.clear();
-    pluginsReset();
-    Element.prototype.scrollIntoView = vi.fn();
-  });
-
-  afterEach(() => {
-    cleanup();
-    vi.restoreAllMocks();
-    pluginsReset();
-    delete window.agenticComplex;
-    window.location.hash = '';
-  });
-
   function mountWithRouter(node: ReactNode, initial = '/?still=1') {
     const root = createRootRoute({ component: () => <>{node}</> });
     const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [initial] }) });
@@ -138,23 +139,6 @@ describe('gated pages make no agentd or feed calls', () => {
       setPlugins({ 'plugins.light_ai': false, 'plugins.harness_bridge': true });
       mountWithRouter(<ChatGate />);
       expect(await screen.findByRole('region', { name: '消息' })).toBeTruthy();
-    });
-
-    it('OverviewGate and TasksGate render static shells with zero agentd or feed calls when disabled', async () => {
-      const bridge = createFakeBridge({ surface: 'main', still: true });
-      const req = vi.spyOn(bridge.agentd, 'request');
-      const sub = vi.spyOn(bridge.feed, 'subscribe');
-      window.agenticComplex = bridge;
-
-      mountWithRouter(<OverviewGate />);
-      expect(await screen.findByRole('status', { name: '每日简报' })).toBeTruthy();
-      cleanup();
-
-      mountWithRouter(<TasksGate />);
-      expect(await screen.findByRole('status', { name: '派发任务与定时任务' })).toBeTruthy();
-      await act(async () => new Promise((r) => setTimeout(r, 50)));
-      expect(req).not.toHaveBeenCalled();
-      expect(sub).not.toHaveBeenCalled();
     });
 
     it('MemoryPage gates archive reads on light_ai and hides header action button when offline or pipeline', async () => {

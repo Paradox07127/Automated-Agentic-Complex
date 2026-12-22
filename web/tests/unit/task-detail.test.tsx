@@ -14,13 +14,12 @@ import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/mo
 import { AskPaper, StepQuestion } from '../../src/pages/tasks/Papers';
 import type { TaskDetailProps } from '../../src/pages/tasks/TaskDetail';
 import { fromDelivery, fromGoal } from '../../src/domain';
-import { WIRE_DELIVERIES } from '../../src/mock/fixtures/wire/work';
 import { useState, type ReactNode } from 'react';
 import { useJobReason } from '../../src/pages/tasks/useTasksData';
 import { useDeliveryVisibility } from '../../src/features/delivery';
 import { sendReceipt } from '../../src/pages/tasks/deliveryCalls';
 import { useReceipts } from '../../src/pages/tasks/live';
-import { actionDeps as deps, mountTaskDetail } from './taskDetailMount';
+import { actionDeps as deps, FAILED_CHECKS, mountTaskDetail } from './taskDetailMount';
 
 const GOALS = WIRE_GOALS.map(fromGoal);
 
@@ -232,7 +231,7 @@ describe('task detail: notes and messages', () => {
 });
 
 describe('task detail: 产物', () => {
-  it('撤回到 v1 asks first and only then reverts that file of that version; a first version has no 撤回', async () => {
+  it('恢复至 v1 asks first and only then reverts that file of that version; a first version has no 恢复至', async () => {
     const onRevert = vi.fn();
     render(<Artifacts delivery={pick(DELIVERIES, DLV_T1_V2)} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={onRevert} />);
     const files = within(screen.getByRole('group', { name: '产物' }));
@@ -280,11 +279,7 @@ describe('task detail: 产物', () => {
   });
 });
 
-const wire = { ...WIRE_DELIVERIES[0]!, delivery_version: 1, generation: 42, revision: 1,
-  state: 'produced' as const, decided_at: null, presented_at: null, viewed_at: null, outcome: 'failed',
-  artifacts: [{ ...WIRE_DELIVERIES[0]!.artifacts[0]!, self_checked: true,
-    validation: { ok: false, checks: [{ check: 'calculation', ok: false, column: 'net' }] } }] };
-const delivery = fromDelivery(wire);
+const delivery = fromDelivery(FAILED_CHECKS);
 
 describe('delivery receipts follow visibility', () => {
   afterEach(() => vi.mocked(sendReceipt).mockReset());

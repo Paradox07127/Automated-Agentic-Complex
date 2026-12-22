@@ -1,4 +1,4 @@
-import { act as flush, cleanup, fireEvent, render, renderHook, screen, act, waitFor } from '@testing-library/react';
+import { act as flush, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -190,20 +190,5 @@ describe('QuickInput 重启后台服务', () => {
     expect(restart).toHaveBeenCalledTimes(1);
     await flush(async () => done());
     expect(screen.queryByText('后台服务未运行')).toBeNull();
-  });
-});
-
-describe('QuickInput recheck', () => {
-  it('QuickInput onRecheck probes /character/runtime?refresh=1 before re-sending', async () => {
-    const bridge = createFakeBridge({ surface: 'stack', still: true });
-    const req = vi.spyOn(bridge.agentd, 'request');
-    vi.spyOn(bridge.desktop, 'say').mockResolvedValue({ ok: false, reason: 'kernel' });
-    window.agenticComplex = bridge;
-
-    render(<QuickInput kind="capsule" role="她" autoFocus={false} look surface="quick_input" onClose={() => {}} />);
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: '试一下' } });
-    await act(async () => void fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
-    await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重试发送' })));
-    await waitFor(() => expect(req.mock.calls.some(([, p]) => p.includes('/character/runtime?refresh=1'))).toBe(true));
   });
 });

@@ -35,6 +35,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   pluginsReset();
   delete window.agenticComplex;
+  setDevMode(false);
   localStorage.clear();
   window.location.hash = '';
 });

@@ -78,7 +78,7 @@ describe('a tap on an option answers', () => {
     expect(onAnswer).toHaveBeenCalledTimes(1);
   });
 
-  it('arrow keys and digits move between the options; ⏎ on one answers with it', () => {
+  it('arrow keys and digits move between the options; activating one answers with it', () => {
     vi.useFakeTimers();
     const onAnswer = vi.fn();
     render(<QuestionBox question={q1} now={NOW} onAnswer={onAnswer} />);

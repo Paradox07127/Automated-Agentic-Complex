@@ -50,8 +50,9 @@ const node = (plate: HTMLElement, name: RegExp) => within(plate).getByRole('butt
 const sent = (plate: HTMLElement) => within(plate).queryAllByRole('button', { name: /：送到.+，前往设置$/ }).map((b) => b.getAttribute('aria-label'));
 
 describe('隐私与数据 › 外部数据流向', () => {
-  it('with everything off, greys every source as 未开启 and sends nothing', () => {
+  it('with every plug-in off, greys every source as 未开启 and sends nothing, whatever its own switch says', () => {
     only();
+    set({ wintext: true, web: true, typing: true, shot: true, bgshot: true, agent_sessions: true });
     const { plate } = flow();
     for (const s of ['对话内容（语音与文字）', '窗口标题和文字', '网页正文', '输入中的文字', '截图', '智能体会话记录', '语音（送去合成的文字）']) {
       expect(node(plate, new RegExp(`^${s.replace(/[()（）]/g, '.')}.*：未开启，前往设置$`)).dataset.on).toBe('false');

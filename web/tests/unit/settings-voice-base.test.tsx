@@ -98,6 +98,7 @@ beforeEach(async () => {
   stubAgentd();
 });
 afterEach(() => {
+  vi.useRealTimers();
   cleanup();
   pluginsReset();
   delete window.agenticComplex;
@@ -203,8 +204,10 @@ describe('管理模型 with the GPT-SoVITS base model', () => {
 
   it('reads nothing and offers no fold while the voice feature is off', async () => {
     setPlugins(Object.fromEntries(PLUGINS.map((p) => [pluginKey(p.id), p.id !== 'voice'])));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
     await draw('gsv_cpp');
-    await new Promise((r) => setTimeout(r, 50));
+    // Runs every timer the card set, however late, and the promises they chain.
+    await act(() => vi.runAllTimersAsync());
     expect(row('语音模型').textContent).toContain('已关闭');
     expect(within(card()).queryByRole('button', { name: /^语音模型/ })).toBeNull();
     expect(calls).toEqual([]);

@@ -782,7 +782,7 @@ describe("tasks: an external coding session's approval", () => {
   });
 });
 
-describe('tasks: a decided approval moves the selection', () => {
+describe('tasks: a pick on a question answers at once', () => {
   it('a pick on the question under her step sends the answer at once, with no undo hold', async () => {
     const q = pick(QUESTIONS, Q1);
     const { calls } = install();

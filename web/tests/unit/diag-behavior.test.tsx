@@ -6,8 +6,6 @@ import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
 import { DiagPage } from '../../src/pages/diag/Page';
 
-vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
-
 afterEach(() => {
   cleanup();
   delete window.agenticComplex;

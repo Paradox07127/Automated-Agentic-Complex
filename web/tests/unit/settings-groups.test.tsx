@@ -559,6 +559,7 @@ describe('groups follow live state and the agentd-off lock', () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.restoreAllMocks();
     pluginsReset();
     delete window.agenticComplex;
@@ -782,7 +783,6 @@ describe('groups follow live state and the agentd-off lock', () => {
       await act(async () => answers[0]!());
       type('听从路线的程度', '3');
       expect(sent.at(-1)).toEqual({ steps: 6, text_weight: 2.5, path_weight: 3 });
-      vi.useRealTimers();
     });
   });
 });

@@ -94,7 +94,7 @@ describe('tasks page: the editor choices read apart', () => {
   });
 });
 
-describe('tasks page: new tasks are told in the chat', () => {
+describe('tasks page: turning 开发者模式 off keeps open editors', () => {
   const bar = () => document.body.appendChild(document.createElement('div'));
   const rows = () => waitFor(() => expect(document.querySelector('[data-row]')).not.toBeNull());
 

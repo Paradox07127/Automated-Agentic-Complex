@@ -21,3 +21,14 @@ it('a privacy change drops the cached /diag/state', () => {
   expect(client.getQueryData(DIAG_STATE_KEY)).toBeUndefined();
   expect(client.getQueryData(['cmd-palette', true])).toBeUndefined();
 });
+
+it('a change outside the privacy rows keeps the cached reads', () => {
+  const client = createQueryClient();
+  let push: (c: { ids: string[] }) => void = () => {};
+  resetOnAccessChange(client, (cb) => ((push = cb), () => {}));
+  client.setQueryData(DIAG_STATE_KEY, DIAG_STATE);
+  client.setQueryData(['cmd-palette', true], { facts: ['留着的事实'] });
+  push({ ids: ['voiceProvider', 'kernel'] });
+  expect(client.getQueryData(DIAG_STATE_KEY)).toEqual(DIAG_STATE);
+  expect(client.getQueryData(['cmd-palette', true])).toEqual({ facts: ['留着的事实'] });
+});

@@ -11,12 +11,15 @@ const one = <T>(list: readonly T[], pred: (x: T) => boolean): T => {
 };
 
 describe('decision bodies carry the concurrency fields', () => {
-  it('approval: generation and decision; mode only on a dispatch card', () => {
+  it('approval: generation and decision; mode only on a dispatch card; a reason only with a deny that has one', () => {
     const tool = one(APPROVALS, (a) => a.id === A1);
     expect(approvalDecision(tool, 'deny')).toEqual({ generation: tool.generation, decision: 'deny' });
     expect(approvalDecision(tool, 'allow', 'workspace_write')).toEqual({ generation: tool.generation, decision: 'allow' });
     const dispatch = { ...tool, approval_kind: 'dispatch' as const };
     expect(approvalDecision(dispatch, 'allow', 'workspace_write')).toEqual({ generation: tool.generation, decision: 'allow', mode: 'workspace_write' });
+    expect(approvalDecision(tool, 'deny', undefined, ' 换个目录 ')).toEqual({ generation: tool.generation, decision: 'deny', message: '换个目录' });
+    expect(approvalDecision(tool, 'deny', undefined, '  ')).toEqual({ generation: tool.generation, decision: 'deny' });
+    expect(approvalDecision(tool, 'allow', undefined, '好')).toEqual({ generation: tool.generation, decision: 'allow' });
   });
 
   it('approval: the reason rides only with a deny that has one', () => {
