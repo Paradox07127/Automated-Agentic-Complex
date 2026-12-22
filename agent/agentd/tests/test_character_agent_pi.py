@@ -550,6 +550,15 @@ class PiSDKTests(unittest.TestCase):
                 self.assertIn(message.replace('fixture-secret-key', '[redacted]'), detail)
                 self.assertNotIn('fixture-secret-key', json.dumps(result))
 
+    def test_a_retried_reply_streams_the_words_a_dropped_call_already_sent_once(self):
+        model = self.model([('The first half, ', 'error'), ('The first', 'error'),
+                            'The first half, then the rest.'])
+        events = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))
+        self.assertEqual(len(model.requests), 3)
+        self.assertTrue(events[-1]['success'], events)
+        streamed = ''.join(e['text'] for e in events if e['type'] == 'text_delta')
+        self.assertEqual((streamed, events[-1]['final_text']), ('The first half, then the rest.',) * 2)
+
     def catalog_session(self, model_server=None, **changes):
         return self.session(model_server, provider='deepseek', model='deepseek-flash', auth_source='api_key',
                             api_key='fixture-key', **changes)

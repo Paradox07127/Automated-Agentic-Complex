@@ -445,9 +445,15 @@ async function init(message) {
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
       // Each assistant message is one final-answer item; final_text below is all of them, as streamed.
       const item = { item_id: `${run.id}:m${run.turns}`, kind: "assistant_text", phase: "final" };
-      if (run.textItem !== item.item_id) { run.textItem = item.item_id; emit("item", { run_id: run.id, ...item, status: "started" }); }
-      run.text.push(event.assistantMessageEvent.delta);
-      emit("text_delta", { run_id: run.id, ...item, status: "delta", text: event.assistantMessageEvent.delta });
+      // Pi's retry of a failed call streams the answer from its start; the part a failed call already sent stays out.
+      const delta = event.assistantMessageEvent.delta;
+      run.streamed += delta;
+      const fresh = run.streamed.slice(Math.max(run.resent, run.streamed.length - delta.length));
+      if (fresh) {
+        if (run.textItem !== item.item_id) { run.textItem = item.item_id; emit("item", { run_id: run.id, ...item, status: "started" }); }
+        run.text.push(fresh);
+        emit("text_delta", { run_id: run.id, ...item, status: "delta", text: fresh });
+      }
     }
     if (event.type === "turn_start") {
       run.turns++;
@@ -459,6 +465,8 @@ async function init(message) {
         emit("item", { run_id: run.id, item_id: run.textItem, kind: "assistant_text", phase: "final", status: "completed" });
         run.textItem = null;
       }
+      run.resent = msg.stopReason === "error" ? Math.max(run.resent, run.streamed.length) : 0;
+      run.streamed = "";
       run.last = msg;
       for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"]) run.usage[key] += Number(msg.usage?.[key] || 0);
       run.cost += spent(msg.usage);
@@ -507,7 +515,7 @@ async function query(message) {
   if (!initialized) return fail("pi_not_initialized", message.run_id);
   if (active) return fail("run_busy", message.run_id);
   const run = { id: message.run_id, started: Date.now(), cancelled: false, turns: 0, cost: 0, text: [], textItem: null,
-    usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [] };
+    streamed: "", resent: 0, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [] };
   active = run;
   try {
     // The connection's current key; a subscription token may have been refreshed since init.
