@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { test } from 'node:test';
-import { type AttentionSample, attentionPayload, type BlacklistRules, browserAsks, browserState, CaptureTracker,
+import { type AttentionSample, attentionPayload, type BlacklistRules, browserAsks, browserState, CallMic, CaptureTracker,
   coarseBeat, composeSample, decodeAttention, EMPTY_BLACKLIST, isBrowser, hides, type InputActivity, parseBlacklist,
   redactText, Reflex, appKitY, helperY } from '../src/common/attention.ts';
 
@@ -291,4 +291,14 @@ test('fullscreen: Windows takes it from screen_mode, so a maximized window on a 
   // macOS keeps reading the bounds whatever screen_mode says.
   assert.deepEqual(read('windowed', false), [true, true]);
   assert.equal(sample(textEdit({ screen_mode: 'fullscreen' }), { screenModeDecides: false }).fullscreen, false);
+});
+
+test('CallMic: packaged Teams, known by its AUMID, is a call at the first sample; a packaged app named alike is not', () => {
+  const first = (bundleId: string) => new CallMic().update(1000, true,
+    [{ pid: 702, bundleId, app: null, runningInput: true, runningOutput: null }], OWN);
+  assert.equal(first('MSTeams_8wekyb3d8bbwe!MSTeams'), true);
+  assert.equal(first('ms-teams.exe'), true);
+  for (const id of ['MSTeamsRecorder_8wekyb3d8bbwe!App', 'Contoso.Recorder_abc123!MSTeams', 'Microsoft.WindowsSoundRecorder_8wekyb3d8bbwe!App']) {
+    assert.equal(first(id), false, id);
+  }
 });

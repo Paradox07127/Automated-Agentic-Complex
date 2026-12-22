@@ -355,6 +355,12 @@ const CALL_APPS = new Set(['us.zoom.xos', 'com.microsoft.teams2', 'com.microsoft
   'com.bytedance.macos.feishu', 'com.electron.lark', 'Cisco-Systems.Spark',
   'zoom.exe', 'ms-teams.exe', 'teams.exe', 'msteams', 'wemeetapp.exe', 'feishu.exe', 'lark.exe', 'webex.exe']);
 
+/** A packaged app is looked up by its package name, the lower-case part of its AUMID before `_` (new Teams: package MSTeams,
+ *  family MSTeams_8wekyb3d8bbwe, per Microsoft's new Teams deployment docs), as agentd's behavior._windows_id does. */
+function isCallApp(bundleId: string): boolean {
+  return CALL_APPS.has(bundleId) || (bundleId.includes('!') && CALL_APPS.has(bundleId.toLowerCase().split('!')[0].split('_')[0]));
+}
+
 /** Whether the mic is in a call: a call app records with it, or others than this shell have kept it for CALL_MIC_AFTER.
  *  Times in Unix seconds. */
 export class CallMic {
@@ -368,7 +374,7 @@ export class CallMic {
       return micActive === null ? null : false;
     }
     this.since ??= ts;
-    return others.some((a) => a.bundleId !== null && CALL_APPS.has(a.bundleId)) || ts - this.since >= CALL_MIC_AFTER;
+    return others.some((a) => a.bundleId !== null && isCallApp(a.bundleId)) || ts - this.since >= CALL_MIC_AFTER;
   }
 }
 
