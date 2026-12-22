@@ -213,7 +213,7 @@ class TraceStoreTest(unittest.TestCase):
         # agentd dies after the archive took the rows and before they leave trace_events
         self.db.set_authorizer(lambda action, table, *args: sqlite3.SQLITE_DENY
                                if action == sqlite3.SQLITE_DELETE and table == "trace_events" else sqlite3.SQLITE_OK)
-        with self.assertRaises(sqlite3.DatabaseError):
+        with self.assertLogs("traces.trace_store", "WARNING"):
             self.input()
         self.db.set_authorizer(None)
         self.assertEqual((len(self.archived()), self.rows()), (2, 3))
@@ -236,6 +236,28 @@ class TraceStoreTest(unittest.TestCase):
         self.input()
         self.input()
         self.assertEqual(([r["trace_id"] for r in self.archived()], self.rows()), ([old], 4))
+
+    def test_an_unreadable_archive_file_is_kept_and_the_write_still_returns(self):
+        broken = bytearray(gzip.compress(b'{"event_id": "e"}\n'))
+        broken[10] = 0xFF  # an invalid deflate block
+        for name, content in (("bad json", gzip.compress(b'{"event_id": \n')),
+                              ("bad utf-8", gzip.compress(b'{"event_id": "\xff"}\n')),
+                              ("bad deflate", bytes(broken))):
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                old = self.input()
+                file = Path(self.tmp.name) / "trace-archive" / "2026-10-19.jsonl.gz"
+                file.parent.mkdir()
+                file.write_bytes(content)
+                self.now += 31 * DAY
+                with self.assertLogs("traces.trace_store", "WARNING") as logged:
+                    self.assertIsNotNone(self.trace.emit("input.received", new_trace_id(), turn_id="t2"))
+                self.assertEqual((len(logged.output), self.rows(), file.read_bytes()), (1, 2, content))
+                file.unlink()
+                self.now += 3600
+                self.input()
+                self.assertEqual(([r["trace_id"] for r in self.archived()], self.rows()), ([old], 2))
 
     def test_a_failed_archive_drop_leaves_the_write_stored(self):
         self.input()

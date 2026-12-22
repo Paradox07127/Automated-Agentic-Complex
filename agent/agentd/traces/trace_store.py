@@ -8,9 +8,11 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import sqlite3
 import threading
 import time
 import uuid
+import zlib
 
 from infra.localtime import local, wall
 from infra.store import path_of
@@ -279,7 +281,7 @@ class TraceStore:
                     _drop_archive(self.db)
                 else:
                     self._archive(due)
-        except (OSError, EOFError) as e:
+        except (OSError, EOFError, ValueError, zlib.error, sqlite3.Error) as e:
             # the rows stay in trace_events; purged_at is left as set, so the pass runs again PURGE_EVERY later
             LOG.warning("trace archive pass failed, retried within %ss: %s", PURGE_EVERY, e)
 
