@@ -528,6 +528,19 @@ class Counted:
         return BreezeCppStatus(READY if self.starts > self.stops else STOPPED, None, None, None, None, None, None)
 
 
+class ListDevicesTest(unittest.TestCase):
+    def test_a_failed_listing_is_read_again_and_a_good_one_is_kept(self):
+        from voice.providers import breeze_cpp_proc
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
+        self.addCleanup(tmp.cleanup)
+        good = SimpleNamespace(returncode=0, stdout=b"GPU Metal Apple M2 (20.00/24.00 GiB free)\n")
+        with mock.patch.object(breeze_cpp_proc.subprocess, "run",
+                               side_effect=[SimpleNamespace(returncode=1, stdout=b""), good]) as run:
+            listed = [breeze_cpp_proc.list_devices(Path(tmp.name) / "breeze-server", tmp.name) for _ in range(3)]
+        self.assertEqual([[d.type for d in devices] for devices in listed], [[], ["GPU"], ["GPU"]])
+        self.assertEqual(run.call_count, 2)  # control: the good listing is not run again
+
+
 # breeze-server as voice/breeze/build_mac.sh builds it into the cache voice/breeze/tests/test_server.py keeps, the
 # model and the shipped reference clip test_server.py reads; the tests below skip without one of them.
 CACHE = REPO / ".local" / "cache" / "breeze-build" / "server"

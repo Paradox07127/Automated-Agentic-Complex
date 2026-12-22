@@ -124,11 +124,11 @@ observer = new MutationObserver((changes) => {
 observer.observe(document.documentElement, { subtree: true, childList: true, characterData: true });
 
 function reportSelection() {
-  if (!alive() || !enabled || !textEnabled || document.visibilityState !== "visible" || editable(document.activeElement)) return;
-  const selection = getSelection();
-  if (editable(selection?.anchorNode) || editable(selection?.focusNode)) return;
-  if (selection?.rangeCount && [...document.querySelectorAll(excluded)].some(el => selection.getRangeAt(0).intersectsNode(el))) return;
-  const text = String(selection || "").trim().slice(0, 2000);
+  if (!alive() || !enabled || !textEnabled || document.visibilityState !== "visible") return;
+  const selection = editable(document.activeElement) ? null : getSelection();
+  const text = !selection || editable(selection.anchorNode) || editable(selection.focusNode) ||
+    selection.rangeCount && [...document.querySelectorAll(excluded)].some(el => selection.getRangeAt(0).intersectsNode(el))
+    ? "" : String(selection).trim().slice(0, 2000);
   if (text === lastSelection) return;
   lastSelection = text;
   send(text ? { type: "selection", text, captured_at: Date.now() } : { type: "selection_cleared", captured_at: Date.now() });

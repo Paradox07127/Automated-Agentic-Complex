@@ -1864,10 +1864,12 @@ class Spatial:
         self._base_id = behavior_id
         record = self.active[self._base_id]
         spec = record["spec"]
-        self._kept_base = {"pack": self.chooser.pack.id, "clip": spec["clip"]["id"],
-                           "until_ms": min(record["behavior"]["expires_at_ms"], int((now + spec["ttl_s"]) * 1000))} \
+        kept = {"pack": self.chooser.pack.id, "clip": spec["clip"]["id"],
+                "until_ms": min(record["behavior"]["expires_at_ms"], int((now + spec["ttl_s"]) * 1000))} \
             if spec.get("loop") else None
-        self._save()
+        if kept != self._kept_base:
+            self._kept_base = kept
+            self._save()
 
     def _return_left(self, base):
         """Seconds the return's one-shot clip on the base layer still plays on the chooser's clock; 0 for any other."""

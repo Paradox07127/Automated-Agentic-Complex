@@ -294,13 +294,10 @@ def snapshot(server, now=None):
     broker = server.broker
     approvals = {}
     with broker.cv:
-        # Approval creation uses the broker's monotonic clock, not epoch seconds.
-        offset = now - broker.clock()
         for row in broker.pending():
-            request = broker._requests[row['request_id']]
             pending['approvals'].append({'id': row['request_id'], 'generation': row['generation'],
                 'title': (row['tool_name'] or row['kind']) + ': ' + (row['tool_summary'] or ''),
-                'since': offset + request.created})
+                'since': row['created_at']})
             approvals.setdefault(row['display_session'], []).append(row['request_id'])
     for row in sessions:
         row['approvals'] = approvals.get(row['id'], [])
@@ -318,12 +315,16 @@ def snapshot(server, now=None):
             pending['tasks'].append({'id': row['job_id'], 'generation': row['generation'],
                 'title': row['title'], 'since': row['created_at'], 'state': row['state']})
     deliveries = getattr(controller, 'deliveries', None)
-    if deliveries:
-        for row in deliveries.list(limit=100, character_id=character_id)['deliveries']:
+    page = {'next_cursor': None}
+    while deliveries:
+        page = deliveries.list(cursor=page['next_cursor'], limit=100, character_id=character_id)
+        for row in page['deliveries']:
             if row['state'] in ('produced', 'presented', 'viewed') and not row.get('redacted'):
                 pending['results'].append({'id':row['delivery_id'], 'generation':row['generation'],
                     'revision':row['revision'], 'title':row['title'], 'since':row['produced_at'],
                     'state':row['state'], 'canonical_task_id':row['canonical_task_id']})
+        if page['next_cursor'] is None:
+            break
     waiting = [row['since'] for row in pending['questions'] + pending['approvals']]
     for kind, rows in list(pending.items()):
         rows.sort(key=lambda row: -row['since'])

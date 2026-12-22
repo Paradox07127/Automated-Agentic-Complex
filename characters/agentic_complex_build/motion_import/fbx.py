@@ -30,6 +30,7 @@ def _run(args):
     # The tool prints UTF-8 names; Windows would decode a text pipe in its ANSI code page.
     try: run = subprocess.run([tool(), *map(str, args)], capture_output=True, encoding='utf-8', errors='strict', timeout=TIMEOUT_S)
     except UnicodeDecodeError: raise bad_source('fbx_tool') from None
+    except subprocess.TimeoutExpired: raise bad_source('fbx_tool_timeout') from None
     if run.returncode == 2:
         error = json.loads(run.stderr.strip().splitlines()[-1])
         reason = error['error']

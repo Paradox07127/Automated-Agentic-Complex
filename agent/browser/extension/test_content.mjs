@@ -123,6 +123,17 @@ test("the timer asks for a sample only while sharing is on", () => {
   assert.deepEqual(h.sent.map(m => m.type), ["hello", "sample"]);
 });
 
+test("moving into an editor clears the shared selection without reading it", () => {
+  const h = harness(); h.snapshot(true, true);
+  h.selection("paragraph"); h.handlers.mouseup();
+  assert.deepEqual(h.sent.at(-1).type, "selection");  // control: a page selection is shared
+  h.document.activeElement = { nodeType: 1, closest: () => ({}) };
+  const reads = h.selectionReads();
+  h.handlers.mouseup(); h.handlers.mouseup();
+  assert.deepEqual(h.sent.slice(-2).map(m => m.type), ["selection", "selection_cleared"]);
+  assert.equal(h.selectionReads(), reads);
+});
+
 test("a result title leaves out text inside hidden and editable elements", () => {
   const h = harness(); h.snapshot(true, true);
   h.link("https://cats.example", [["Cats", false], ["ARIA_HIDDEN", true], ["guide", false], ["EDITABLE", true]]);

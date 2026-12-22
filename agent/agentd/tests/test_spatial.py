@@ -1178,6 +1178,16 @@ class LocalMotionsTest(SpatialCase):
         self.assertNotIn("character.enter", [m["trigger"]["event"] for m in self.performs()[count:]])
         self.assertValid()
 
+    def test_a_one_shot_base_leaves_the_kept_file_alone_and_a_loop_rewrites_it(self):
+        self.start()
+        self.spatial.keep(Path(self.root) / "spatial.json")
+        with unittest.mock.patch.object(spatial, "atomic_write_json", wraps=spatial.atomic_write_json) as write:
+            self.run_clock(spatial.MOTION_WAKE)
+            self.assertEqual(self.performs()[0]["clip"], {"id": "wave"})
+            self.assertEqual(write.call_count, 0)
+            self.run_clock(4)  # control: the loop after the entrance is kept
+            self.assertGreater(write.call_count, 0)
+
     def run_expiring(self, seconds, **over):
         """run_clock, with the renderer's expired receipts and a poll each second."""
         for _ in range(round(seconds)):

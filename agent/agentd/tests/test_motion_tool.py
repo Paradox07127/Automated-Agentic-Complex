@@ -350,5 +350,15 @@ class PackagedFbxToolTest(unittest.TestCase):
             output = b"\xff\n"
             with self.assertRaisesRegex(ValueError, "^bad_source: fbx_tool$"): fbx.probe(Path("walk.fbx"))
 
+    @needs_numpy
+    def test_an_fbx_tool_past_its_time_is_a_bad_source(self):
+        import os
+        from unittest import mock
+        import motion_tool
+        def run(args, **options): raise subprocess.TimeoutExpired(args, options["timeout"])
+        with mock.patch.dict(os.environ, AAC_FBX_TOOL=sys.executable), mock.patch("subprocess.run", side_effect=run):
+            fbx = motion_tool.motion_import(".fbx")
+            with self.assertRaisesRegex(ValueError, "^bad_source: fbx_tool_timeout$"): fbx.probe(Path("walk.fbx"))
+
 
 if __name__ == "__main__": unittest.main()

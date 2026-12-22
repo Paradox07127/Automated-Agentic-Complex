@@ -34,12 +34,15 @@ _DEVICE_LINE = re.compile(r"^(\S+)\s+(\S+)\s+(.*?)\s+\(([\d.]+)/([\d.]+) GiB fre
 
 def list_devices(server, state_dir):
     """The devices breeze-server can run on, as `server --list-devices` run under state_dir's breeze_cpp/work prints
-    them; [] when it timed out or failed. For one server and state_dir only the first call that starts it runs it.
+    them; [] when it timed out or failed. For one server and state_dir it runs until one listing succeeds.
     OSError when it cannot be started. breeze-server runs on the first GPU, else the first iGPU, else the CPU."""
     key = (str(Path(server).absolute()), str(Path(state_dir).absolute()))
     with _LISTINGS_LOCK:
         if key not in _LISTINGS:
-            _LISTINGS[key] = _list_devices(server, state_dir)
+            devices = _list_devices(server, state_dir)
+            if devices is None:
+                return []
+            _LISTINGS[key] = devices
         return _LISTINGS[key]
 
 
@@ -53,10 +56,10 @@ def _list_devices(server, state_dir):
                               cwd=root / "work", **new_group_options())
     except subprocess.TimeoutExpired:
         logging.getLogger(__name__).warning("breeze-server --list-devices timed out")
-        return []
+        return None
     if done.returncode != 0:
         logging.getLogger(__name__).warning("breeze-server --list-devices exited %s", done.returncode)
-        return []
+        return None
     devices = []
     for line in done.stdout.decode("utf-8", "replace").splitlines():
         match = _DEVICE_LINE.match(line)

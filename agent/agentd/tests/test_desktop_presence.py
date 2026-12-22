@@ -131,13 +131,31 @@ class PendingPresenceTests(unittest.TestCase):
         self.assertIn(other.request_id, [r['id'] for r in value['pending']['approvals']])
 
     def test_pending_approval_exposes_only_tool_and_clipped_card_summary(self):
-        card = self.broker.open('claude', 'one', 'Edit', tool_summary='  safe\n ' + 's' * 100,
-                                content_preview='PRIVATE_FILE_CONTENTS',
-                                dispatch={'prompt': 'PRIVATE_TOOL_INPUT'}, cwd='/PRIVATE_PATH')
+        with patch('sessions.approvals.time.time', return_value=self.now):
+            card = self.broker.open('claude', 'one', 'Edit', tool_summary='  safe\n ' + 's' * 100,
+                                    content_preview='PRIVATE_FILE_CONTENTS',
+                                    dispatch={'prompt': 'PRIVATE_TOOL_INPUT'}, cwd='/PRIVATE_PATH')
         value = snapshot(self.server, now=self.now)['pending']
         self.assertEqual(value['approvals'], [{'id': card.request_id, 'generation': card.generation,
                          'title': ('Edit: safe ' + 's' * 100)[:80], 'since': self.now}])
         self.assertNotIn('PRIVATE_', json.dumps(value))
+
+    def test_pending_approval_since_is_the_same_on_every_snapshot(self):
+        ticks = iter(range(1000))
+        self.broker.clock = lambda: next(ticks) * 1e-6
+        self.broker.open('claude', 'one', 'Edit', window=90)
+        first, second = (snapshot(self.server, now=self.now)['pending']['approvals'][0]['since'] for _ in range(2))
+        self.assertEqual(first, second)
+
+    def test_pending_results_include_one_older_than_the_newest_hundred(self):
+        from character_agent.services.deliveries import _page
+        rows = [{'delivery_id': 'd%03d' % i, 'generation': 1, 'revision': 1, 'title': 'Result', 'produced_at': self.now - i,
+                 'state': 'viewed' if i == 100 else 'accepted', 'canonical_task_id': 't%03d' % i} for i in range(101)]
+        self.server.character_agent.deliveries = SimpleNamespace(list=lambda cursor=None, limit=50, character_id=None: dict(
+            zip(('deliveries', 'next_cursor'), _page(rows, cursor, limit, ['deliveries', None, character_id],
+                                                     lambda row: (-row['produced_at'], row['delivery_id'])))))
+        value = snapshot(self.server, now=self.now)['pending']
+        self.assertEqual([r['id'] for r in value['results']], ['d100'])
 
     def test_pending_tasks_include_jobs_that_wait_for_the_user(self):
         states = {}

@@ -110,8 +110,8 @@ class BreezeModels:
             self._start(Job(model_id, None, 0, entry["bytes"]), self._download, entry)
 
     def cancel(self):
-        """Stops the running download at its next block, its partial kept for the next download to resume, or the
-        running import, its partial removed."""
+        """Stops the running download at its next block, its partial kept for the next download to resume (one stopped
+        after its check starts over), or the running import, its partial removed."""
         with self._lock:
             self._worker.cancel()
 
@@ -195,6 +195,9 @@ class BreezeModels:
             partial.unlink(missing_ok=True)
             (folder / MODEL_FILE).unlink(missing_ok=True)
             return "sha_mismatch"
+        if self._worker.stop.is_set():
+            partial.unlink(missing_ok=True)
+            raise transfer.Cancelled
         os.replace(partial, folder / MODEL_FILE)
         self._install({"id": entry["id"], "name": entry["name"], "source": f"{source}@{commit}",
                        "bytes": entry["bytes"], "precision": entry["id"]})
@@ -215,6 +218,8 @@ class BreezeModels:
             else:
                 with open(path, "rb") as stream, open(partial, "xb") as out:
                     transfer.copy_blocks(stream, out, None, self._worker.stop, lambda done: self._update(done=done))
+            if self._worker.stop.is_set():
+                raise transfer.Cancelled
             os.replace(partial, folder / MODEL_FILE)
         except Exception:
             shutil.rmtree(folder)  # a folder that stays fails the job by its own error

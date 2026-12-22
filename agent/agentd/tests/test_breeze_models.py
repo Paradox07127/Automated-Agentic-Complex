@@ -189,6 +189,36 @@ class BreezeModelsTest(Case):
         self.assertFalse((models.root / model_id).exists())
         self.assertNotIn(model_id, [m["id"] for m in models.state()["models"]])
 
+    def test_a_cancel_during_verifying_installs_nothing(self):
+        models = self.models()
+        real = breeze_models.digest
+
+        def verify(path):
+            models.cancel()
+            return real(path)
+
+        with mock.patch.object(breeze_models, "digest", verify):
+            models.download("q8_0")
+            support.until(self, lambda: models.state()["job"] is None)
+        self.assertEqual(list((models.root / "q8_0").iterdir()), [])
+        self.assertFalse(self.entry(models, "q8_0")["installed"])
+        self.assertEqual((models.state()["current"], self.current), (None, []))
+
+    def test_a_cancel_after_a_cloned_import_installs_nothing(self):
+        models = self.models()
+
+        def clone(source, target):
+            Path(target).write_bytes(Path(source).read_bytes())
+            models.cancel()
+            return True
+
+        with mock.patch.object(breeze_models, "clone_file", clone):
+            model_id = models.import_file(self.gguf("big.gguf", DATA)).id
+            support.until(self, lambda: models.state()["job"] is None)
+        self.assertFalse((models.root / model_id).exists())
+        self.assertNotIn(model_id, [m["id"] for m in models.state()["models"]])
+        self.assertEqual((models.state()["current"], self.current), (None, []))
+
     def test_an_import_without_the_space_fails_with_disk_space(self):
         models = self.models(free_space=lambda path: transfer.SPACE_MARGIN + len(DATA) - 1)
 

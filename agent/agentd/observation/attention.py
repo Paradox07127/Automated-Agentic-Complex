@@ -37,7 +37,7 @@ KEYS = {"app": "app", "title": "title", "domain": "url_host"}
 IDENTITY = ("browser_session", "tab_id", "document_id", "revision")
 # Browsers that can run the extension; only their windows borrow its url_host.
 CHROMIUM = {"com.google.Chrome", "com.google.Chrome.canary", "com.microsoft.edgemac", "com.brave.Browser",
-            "company.thebrowser.Browser"}
+            "company.thebrowser.Browser", "chrome.exe", "msedge.exe", "brave.exe"}
 RAW_COLUMNS = ("ts", "kind", "app", "bundle_id", "window", "url_host", "doc", "role", "subrole", "label", "value",
                "value_len", "shrink", "edits", "input_near")
 AGENT_KINDS = ("agent", "prompt")  # events_raw rows of coding sessions, under agent_sessions

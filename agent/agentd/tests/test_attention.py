@@ -150,6 +150,12 @@ class AttentionTest(unittest.TestCase):
         self.browse(T0 + 10)
         self.assertEqual(self.items("domain"), {})
 
+    def test_windows_chrome_window_borrows_extension_hosts(self):
+        self.browse(T0)
+        self.feed(T0, 10, {"app": "Google Chrome", "bundle_id": "chrome.exe", "title": "PR", "url_host": None})
+        self.browse(T0 + 10)
+        self.assertEqual(self.items("domain"), {"github.com": 10.0})
+
     def test_blacklisted_host_is_hidden_and_its_text_dropped(self):
         self.browse(T0, url_host="mybank.icbc.com.cn", title="账户")
         self.browse(T0 + 1, "page", url_host="mybank.icbc.com.cn", text="余额 100")
