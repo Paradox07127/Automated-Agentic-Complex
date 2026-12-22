@@ -3,8 +3,9 @@
  *   fbx-model <source> <document.json> <buffer.bin>
  *
  * Metres, Y up, in the pose the nodes have in the file. What differs from glTF: images may be named by the file's own `uri`
- * path; a skin's `space` is the column-major matrix from its mesh to the world in the bind pose; a material's `metalness` and
- * `roughness` are the images of maps of their own, and `plain` says it is of FBX's own shading model, which has neither.
+ * path; a skin's `space` is the column-major matrix from its mesh to the world in the bind pose; a material's `metalness`,
+ * `roughness` and `opacity` are the images of maps of their own, the last of transparency where `inverse` is true, and `plain`
+ * says it is of FBX's own shading model, which has no metalness or roughness. What the file hides is left out.
  * A failure prints {"error":reason,"detail":text} on stderr and exits 2. It exits 3 when stdin ends: its parent is gone.
  */
 #include "ufbx.h"
@@ -41,7 +42,8 @@ typedef struct {
 } corner;
 
 static FILE *bin;
-static size_t written, vertices, triangles;
+/* listed: the bytes of all texts. */
+static size_t written, listed, vertices, triangles;
 static int accessor_count, view_count, skin_count, mesh_count;
 static text accessors, views, skins, meshes, nodes, materials, images, textures;
 
@@ -70,6 +72,8 @@ static void add(text *t, const char *format, ...)
 	va_start(args, format);
 	size = vsnprintf(NULL, 0, format, args);
 	va_end(args);
+	if (written + listed + size > MAX_OUTPUT) fail("too_large", "output");
+	listed += size;
 	if (t->length + size + 1 > t->capacity) {
 		t->capacity = (t->length + size + 1) * 2;
 		t->data = realloc(t->data, t->capacity);
@@ -111,7 +115,7 @@ static int add_view(const void *data, size_t size)
 {
 	static const char zero[4];
 	size_t pad = (4 - size % 4) % 4;
-	if (size > MAX_OUTPUT - written) fail("too_large", "output");
+	if (written + listed + size + pad > MAX_OUTPUT) fail("too_large", "output");
 	if (fwrite(data, 1, size, bin) != size || fwrite(zero, 1, pad, bin) != pad) fail("write", "buffer");
 	add(&views, "%s{\"buffer\":0,\"byteOffset\":%zu,\"byteLength\":%zu}", view_count ? "," : "", written, size);
 	written += size + pad;
@@ -131,9 +135,10 @@ static int is_plain(const ufbx_material *m)
 	return m->shader_type == UFBX_SHADER_FBX_LAMBERT || m->shader_type == UFBX_SHADER_FBX_PHONG;
 }
 
-/* The index of the image file a texture shows, -1 for none. */
-static int image_of(const ufbx_texture *t)
+/* The index of the image file a map shows, -1 for none. */
+static int image_of(const ufbx_material_map *m)
 {
+	const ufbx_texture *t = m->texture_enabled && !m->feature_disabled ? m->texture : NULL;
 	if (t && t->file_textures.count) t = t->file_textures.data[0];
 	return t && t->has_file ? (int)t->file_index : -1;
 }
@@ -149,38 +154,84 @@ static int names(const ufbx_scene *scene, int image, const char *word)
 	return 0;
 }
 
+/* The map with a texture, even a disabled one. */
+static const ufbx_material_map *either(const ufbx_material_map *a, const ufbx_material_map *b)
+{
+	return a->texture ? a : b;
+}
+
+/* pbr.opacity holds opacity, the other two hold transparency. */
+static const ufbx_material_map *opacity_map(const ufbx_material *m)
+{
+	return either(&m->pbr.opacity, either(&m->fbx.transparency_factor, &m->fbx.transparency_color));
+}
+
+/* What the file states as the opacity of the whole material. */
+static double stated_opacity(const ufbx_material *m)
+{
+	const ufbx_material_map *factor = &m->fbx.transparency_factor, *color = &m->fbx.transparency_color;
+	ufbx_props own = m->props;
+	const ufbx_prop *stated;
+	double value = 1;
+	/* A texture takes the place of the value. */
+	if (image_of(opacity_map(m)) >= 0) return 1;
+	own.defaults = NULL;
+	stated = ufbx_find_prop(&own, "Opacity");
+	if (m->pbr.opacity.has_value) value = m->pbr.opacity.value_real;
+	else if (stated) value = stated->value_real;
+	/* One without the other says nothing. */
+	else if (factor->has_value && color->has_value) value = 1 - factor->value_real * (color->value_vec3.x + color->value_vec3.y + color->value_vec3.z) / 3;
+	return isfinite(value) ? fmin(fmax(value, 0), 1) : 1;
+}
+
+/* The opacity of a material; 0 is not drawn. A file that states 0 for all of them means none of them. */
+static double opacity_of(const ufbx_material *m)
+{
+	const ufbx_material_list *all = &m->element.scene->materials;
+	size_t i;
+	double value = stated_opacity(m);
+	for (i = 0; value <= 0 && i < all->count; i++)
+		if (stated_opacity(all->data[i]) > 0) return value;
+	return value > 0 ? value : 1;
+}
+
+/* The colour that multiplies a map's texture. A grey one is what exporters write beside a texture, not a tint. */
+static ufbx_vec3 tint(const ufbx_material_map *m)
+{
+	const ufbx_vec3 white = { { { 1, 1, 1 } } }, own = m->value_vec3;
+	return m->has_value && (fabs(own.x - own.y) > 1e-4 || fabs(own.y - own.z) > 1e-4) ? own : white;
+}
+
 static void write_materials(const ufbx_scene *scene)
 {
 	size_t i;
 	for (i = 0; i < scene->materials.count; i++) {
 		const ufbx_material *m = scene->materials.data[i];
-		int color = image_of(m->pbr.base_color.texture), normal = image_of(m->pbr.normal_map.texture), glow = image_of(m->pbr.emission_color.texture);
-		int metal = image_of(m->pbr.metalness.texture), rough = image_of(m->pbr.roughness.texture), plain = is_plain(m);
+		const ufbx_material_map *mask = opacity_map(m);
+		int color = image_of(&m->pbr.base_color), normal = image_of(either(&m->pbr.normal_map, &m->fbx.normal_map)), glow = image_of(&m->pbr.emission_color);
+		int metal = image_of(either(&m->pbr.metalness, &m->fbx.reflection_factor)), rough = image_of(either(&m->pbr.roughness, &m->fbx.specular_exponent));
+		int holes = image_of(mask), plain = is_plain(m);
 		ufbx_vec3 base = m->pbr.base_color.value_vec3, light = m->pbr.emission_color.value_vec3;
-		double share = number(m->pbr.base_factor.value_real), power = number(m->pbr.emission_factor.value_real), alpha = m->pbr.opacity.has_value ? number(m->pbr.opacity.value_real) : 1;
-		int holes = m->pbr.opacity.texture || m->fbx.transparency_factor.texture || m->fbx.transparency_color.texture;
-		if (normal < 0) normal = image_of(m->fbx.normal_map.texture);
-		if (metal < 0) metal = image_of(m->fbx.reflection_factor.texture);
-		if (rough < 0) rough = image_of(m->fbx.specular_exponent.texture);
+		double share = number(m->pbr.base_factor.value_real), power = number(m->pbr.emission_factor.value_real), alpha = opacity_of(m);
 		/* In FBX's own model these places hold a reflection and a shininess unless the file's name says otherwise. */
 		if (plain && metal >= 0 && !names(scene, metal, "metal")) metal = -1;
 		if (plain && rough >= 0 && !names(scene, rough, "rough")) rough = -1;
-		/* Files name an opacity of 0 for materials that are drawn. */
-		if (alpha <= 0 || alpha > 1) alpha = 1;
-		/* A texture takes the place of the colour. */
-		if (color >= 0) base.x = base.y = base.z = share = 1;
+		if (color >= 0) base = tint(&m->pbr.base_color), share = 1;
 		add(&materials, "%s{\"name\":", i ? "," : "");
 		add_string(&materials, m->name);
 		add(&materials, ",\"doubleSided\":true,\"plain\":%s,\"alphaMode\":\"%s\",\"pbrMetallicRoughness\":{\"baseColorFactor\":[%.9g,%.9g,%.9g,%.9g],\"metallicFactor\":%.9g,\"roughnessFactor\":%.9g",
-		    plain && metal < 0 && rough < 0 ? "true" : "false", alpha < 1 ? "BLEND" : holes && color >= 0 ? "MASK" : "OPAQUE", number(base.x) * share, number(base.y) * share, number(base.z) * share,
+		    plain && metal < 0 && rough < 0 ? "true" : "false", alpha < 1 ? "BLEND" : holes >= 0 && holes == color ? "MASK" : "OPAQUE", number(base.x) * share, number(base.y) * share, number(base.z) * share,
 		    alpha, metal >= 0 ? 1 : number(m->pbr.metalness.value_real), rough >= 0 ? 1 : number(m->pbr.roughness.value_real));
 		if (color >= 0) add(&materials, ",\"baseColorTexture\":{\"index\":%d}", color);
 		add(&materials, "}");
 		if (normal >= 0) add(&materials, ",\"normalTexture\":{\"index\":%d}", normal);
-		if (glow >= 0 && power > 0) light.x = light.y = light.z = 1, add(&materials, ",\"emissiveTexture\":{\"index\":%d}", glow);
+		if (glow >= 0 && !m->pbr.emission_factor.has_value) power = 1;
+		if (glow >= 0 && power > 0) light = tint(&m->pbr.emission_color), add(&materials, ",\"emissiveTexture\":{\"index\":%d}", glow);
 		add(&materials, ",\"emissiveFactor\":[%.9g,%.9g,%.9g]", number(light.x) * power, number(light.y) * power, number(light.z) * power);
 		if (metal >= 0) add(&materials, ",\"metalness\":%d", metal);
 		if (rough >= 0) add(&materials, ",\"roughness\":%d", rough);
+		if (holes >= 0 && holes != color)
+			add(&materials, ",\"opacity\":%d,\"inverse\":%s", holes, mask == &m->pbr.opacity || names(scene, holes, "opac") || names(scene, holes, "alpha") || names(scene, holes, "mask") ? "false" : "true");
 		add(&materials, "}");
 	}
 	for (i = 0; i < scene->texture_files.count; i++) {
@@ -271,27 +322,54 @@ static void write_weights(const ufbx_skin_deformer *skin, const corner *corners,
 	free(weights);
 }
 
-/* Writes the triangles of one material as a primitive. */
-static void write_part(const ufbx_node *node, const ufbx_mesh *mesh, const ufbx_mesh_part *part, const ufbx_skin_deformer *skin, const ufbx_matrix *place, float *scratch)
+static const ufbx_material *material_of(const ufbx_node *node, const ufbx_mesh_part *part)
 {
-	size_t total = part->num_triangles * 3, at = 0, i, k, count, d, n;
+	const ufbx_material_list *own = node->materials.count ? &node->materials : &node->mesh->materials;
+	return part->index < own->count ? own->data[part->index] : NULL;
+}
+
+static int is_hole(const ufbx_mesh *mesh, uint32_t face)
+{
+	return face < mesh->face_hole.count && mesh->face_hole.data[face];
+}
+
+/* The number of a part's triangles that are drawn. */
+static size_t drawn(const ufbx_node *node, const ufbx_mesh_part *part)
+{
+	const ufbx_material *material = material_of(node, part);
+	size_t i, count = part->num_triangles;
+	if (material && opacity_of(material) <= 0) return 0;
+	for (i = 0; i < part->num_faces; i++) {
+		uint32_t face = part->face_indices.data[i], corners = node->mesh->faces.data[face].num_indices;
+		if (corners > 2 && is_hole(node->mesh, face)) count -= corners - 2;
+	}
+	return count;
+}
+
+/* Writes the triangles of one material, `total` corners, as a primitive. */
+static void write_part(const ufbx_node *node, const ufbx_mesh *mesh, const ufbx_mesh_part *part, size_t total, const ufbx_skin_deformer *skin, const ufbx_matrix *place, float *scratch)
+{
+	size_t at = 0, i, k, count, d, n;
+	/* A mirroring place turns the triangles over. */
+	int over = ufbx_matrix_determinant(place) < 0;
 	corner *corners = room(total, sizeof(corner));
 	uint32_t *indices = room(total, sizeof(uint32_t)), *face = room(mesh->max_face_triangles * 3, sizeof(uint32_t));
 	float *column = NULL;
 	ufbx_vertex_stream stream = { 0 };
 	ufbx_error error;
 	ufbx_matrix turn = ufbx_matrix_for_normals(place);
-	const ufbx_material_list *own = node->materials.count ? &node->materials : &mesh->materials;
+	const ufbx_material *material = material_of(node, part);
 
 	for (i = 0; i < part->num_faces; i++) {
-		size_t size = 3 * (size_t)ufbx_triangulate_face(face, mesh->max_face_triangles * 3, mesh, mesh->faces.data[part->face_indices.data[i]]);
+		size_t size = is_hole(mesh, part->face_indices.data[i]) ? 0 : 3 * (size_t)ufbx_triangulate_face(face, mesh->max_face_triangles * 3, mesh, mesh->faces.data[part->face_indices.data[i]]);
 		for (k = 0; k < size && at < total; k++) {
 			corner *c = &corners[at++];
-			c->vertex = mesh->vertex_indices.data[face[k]];
-			copy(c->position, ufbx_transform_position(place, ufbx_get_vertex_vec3(&mesh->vertex_position, face[k])));
-			copy(c->normal, ufbx_transform_direction(&turn, ufbx_get_vertex_vec3(&mesh->vertex_normal, face[k])));
+			uint32_t from = face[over ? k + 2 - k % 3 * 2 : k];
+			c->vertex = mesh->vertex_indices.data[from];
+			copy(c->position, ufbx_transform_position(place, ufbx_get_vertex_vec3(&mesh->vertex_position, from)));
+			copy(c->normal, ufbx_transform_direction(&turn, ufbx_get_vertex_vec3(&mesh->vertex_normal, from)));
 			if (mesh->vertex_uv.exists) {
-				ufbx_vec2 uv = ufbx_get_vertex_vec2(&mesh->vertex_uv, face[k]);
+				ufbx_vec2 uv = ufbx_get_vertex_vec2(&mesh->vertex_uv, from);
 				c->uv[0] = (float)uv.x, c->uv[1] = 1 - (float)uv.y;
 			}
 		}
@@ -304,7 +382,7 @@ static void write_part(const ufbx_node *node, const ufbx_mesh *mesh, const ufbx_
 	if (!count) fail("fbx", error.description.data);
 	vertices += count;
 	triangles += total / 3;
-	if (vertices > MAX_VERTICES || triangles > MAX_TRIANGLES) fail("too_large", "geometry");
+	if (vertices > MAX_VERTICES) fail("too_large", "geometry");
 
 	column = room(count, 3 * sizeof(float));
 #define COLUMN(field, width, name, type) \
@@ -315,7 +393,7 @@ static void write_part(const ufbx_node *node, const ufbx_mesh *mesh, const ufbx_
 	COLUMN(uv, 2, ",\"TEXCOORD_0\":%d", "VEC2");
 	if (skin) write_weights(skin, corners, count);
 	add(&meshes, "},\"indices\":%d", add_accessor(indices, total * sizeof(uint32_t), total, 5125, "SCALAR"));
-	if (part->index < own->count && own->data[part->index]) add(&meshes, ",\"material\":%u", own->data[part->index]->typed_id);
+	if (material) add(&meshes, ",\"material\":%u", material->typed_id);
 	add(&meshes, ",\"targets\":[");
 	for (d = 0, n = 0; d < mesh->blend_deformers.count; d++)
 		for (k = 0; k < mesh->blend_deformers.data[d]->channels.count; k++) {
@@ -330,17 +408,31 @@ static void write_part(const ufbx_node *node, const ufbx_mesh *mesh, const ufbx_
 	free(column);
 }
 
-/* Writes the node's mesh as mesh mesh_count; false when it has no triangles. */
+/* The mesh's first skin that holds vertices, else its first with bones, NULL without one. */
+static const ufbx_skin_deformer *skin_of(const ufbx_mesh *mesh)
+{
+	const ufbx_skin_deformer *best = NULL;
+	size_t i;
+	for (i = 0; i < mesh->skin_deformers.count; i++) {
+		const ufbx_skin_deformer *skin = mesh->skin_deformers.data[i];
+		if (skin->clusters.count && (!best || (!best->weights.count && skin->weights.count))) best = skin;
+	}
+	return best;
+}
+
+/* Writes the node's mesh as mesh mesh_count; false when nothing of it is drawn. */
 static int write_mesh(const ufbx_node *node, int *skin_index)
 {
 	const ufbx_mesh *mesh = node->mesh;
-	const ufbx_skin_deformer *skin = mesh->skin_deformers.count && mesh->skin_deformers.data[0]->clusters.count ? mesh->skin_deformers.data[0] : NULL;
+	const ufbx_skin_deformer *skin = skin_of(mesh);
 	const ufbx_matrix place = skin ? ufbx_identity_matrix : node->geometry_to_node;
-	size_t i, k, n = 0;
+	size_t i, k, n = 0, total = 0;
 	float *scratch;
 
 	*skin_index = -1;
-	if (!mesh->num_triangles) return 0;
+	for (i = 0; i < mesh->material_parts.count; i++) total += drawn(node, &mesh->material_parts.data[i]);
+	if (!total) return 0;
+	if (total > MAX_TRIANGLES - triangles || mesh->num_vertices > MAX_VERTICES) fail("too_large", "geometry");
 	if (skin && skin->clusters.count > MAX_NODES) fail("too_large", "bones");
 	scratch = room(mesh->num_vertices, 3 * sizeof(float));
 	if (skin) *skin_index = write_skin(skin);
@@ -352,11 +444,19 @@ static int write_mesh(const ufbx_node *node, int *skin_index)
 			add(&meshes, n++ ? "," : "");
 			add_string(&meshes, mesh->blend_deformers.data[i]->channels.data[k]->name);
 		}
-	add(&meshes, "]},\"primitives\":[");
+	add(&meshes, "]}");
+	for (i = 0, n = 0; i < mesh->blend_deformers.count; i++)
+		for (k = 0; k < mesh->blend_deformers.data[i]->channels.count; k++) {
+			const ufbx_blend_channel *c = mesh->blend_deformers.data[i]->channels.data[k];
+			ufbx_real full = c->keyframes.count ? c->keyframes.data[c->keyframes.count - 1].target_weight : 0;
+			add(&meshes, "%s%.9g", n++ ? "," : ",\"weights\":[", full != 0 ? number(c->weight / full) : 0.0);
+		}
+	add(&meshes, n ? "],\"primitives\":[" : ",\"primitives\":[");
 	for (i = 0, n = 0; i < mesh->material_parts.count; i++) {
-		if (!mesh->material_parts.data[i].num_triangles) continue;
+		size_t count = drawn(node, &mesh->material_parts.data[i]);
+		if (!count) continue;
 		if (n++) add(&meshes, ",");
-		write_part(node, mesh, &mesh->material_parts.data[i], skin, &place, scratch);
+		write_part(node, mesh, &mesh->material_parts.data[i], count * 3, skin, &place, scratch);
 	}
 	add(&meshes, "]}");
 	free(scratch);
@@ -364,9 +464,22 @@ static int write_mesh(const ufbx_node *node, int *skin_index)
 	return 1;
 }
 
+/* Whether the file hides a node. A hidden node hides what is below it, but for one that holds bones: that hides the skeleton. */
+static int is_hidden(const ufbx_node *node, const char *holds)
+{
+	while (node->visible && node->parent && !holds[node->parent->typed_id] && ufbx_find_int(&node->props, "Visibility Inheritance", 1)) node = node->parent;
+	return !node->visible;
+}
+
 static void write_nodes(const ufbx_scene *scene)
 {
 	size_t i, k;
+	/* The skins' bones and all above them. */
+	char *holds = room(scene->nodes.count, 1);
+	for (i = 0; i < scene->skin_clusters.count; i++) {
+		const ufbx_node *node = scene->skin_clusters.data[i]->bone_node;
+		for (; node && !holds[node->typed_id]; node = node->parent) holds[node->typed_id] = 1;
+	}
 	for (i = 0; i < scene->nodes.count; i++) {
 		const ufbx_node *node = scene->nodes.data[i];
 		ufbx_matrix local = node->node_to_parent;
@@ -385,12 +498,13 @@ static void write_nodes(const ufbx_scene *scene)
 			for (k = 0; k < node->children.count; k++) add(&nodes, "%s%u", k ? "," : "[", node->children.data[k]->typed_id);
 			add(&nodes, "]");
 		}
-		if (node->mesh && write_mesh(node, &skin)) {
+		if (node->mesh && !is_hidden(node, holds) && write_mesh(node, &skin)) {
 			add(&nodes, ",\"mesh\":%d", mesh_count - 1);
 			if (skin >= 0) add(&nodes, ",\"skin\":%d", skin);
 		}
 		add(&nodes, "}");
 	}
+	free(holds);
 }
 
 #ifdef _WIN32
