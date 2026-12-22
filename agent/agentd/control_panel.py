@@ -2,6 +2,7 @@
 from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import MAX_MESSAGE, NO_HISTORY, say_text
+from infra.store import checkpoint
 from personal import conversation_deletion
 from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH, OWN_SESSION_PATH
 
@@ -157,6 +158,7 @@ def route(h, method, path):
                     server.cancel_turn('client_cancel')
                     server.reload_conversation()
                 conversation_deletion.finish(store.db, store.lock, ident, intent, runs)
+                checkpoint(store)  # the WAL keeps no copy of the deleted turns
                 return reply(200, {'deleted': True})
             with server._write_lock:
                 item = store.get(ident)

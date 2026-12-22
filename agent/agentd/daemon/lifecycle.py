@@ -239,6 +239,16 @@ class LifecycleMixin:
                                        " WHERE detail IS NOT NULL")
                 self.memory.db.commit()
         self.inbox.forget_unread()
+        # Off the replay a reconnecting client gets: the cleared lines and unread views; a line's end stays, its words
+        # blanked, for a stream still showing that line.
+        def scrub(item):
+            data = item["data"]
+            if item.get("event") == "inbox" and data.get("unread") is not None:
+                return None
+            if data.get("line_id") not in run_ids and data.get("run_id") not in run_ids:
+                return item
+            return {**item, "data": {**data, "text_delta": ""}} if item.get("event") == "line" and data["final"] else None
+        self.feed.redact(scrub)
         if self.mouth is not None:
             self.mouth.history.clear()
         if self.character_agent is not None:

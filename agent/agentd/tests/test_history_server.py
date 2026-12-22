@@ -489,7 +489,7 @@ class ClearTest(HistoryServerCase):
         """path is deleted while a line streams; that line must leave no row, window turn or trace behind."""
         self.server.memory = Memory(open_store(self.db))
         self.server.trace = TraceStore(open_store(self.db), producer_epoch=self.server.registry.epoch)
-        self.line("第一句")
+        first = self.line("第一句")[0]["line_id"]
         self.fake.chunks, self.fake.delay = ["[intent:explain]一"] + ["二"] * 10, 0.05
         conn, response = self.open_feed()
         self.assertEqual(self.request("POST", "/say", {"text": "长句"})[0], 202)
@@ -499,6 +499,9 @@ class ClearTest(HistoryServerCase):
         self.assertTrue(wait_for(lambda: ("长句", "failed") in [(r["user_text"], r["state"]) for r in self.rows()]))
         status, body = self.request("DELETE", path)
         self.assertEqual((status, set(body)), (200, keys))  # the cancelled row may land before the clear or not at all
+        # a reconnecting client is replayed a cleared line's end alone, without its words
+        self.assertEqual([(i["data"]["final"], i["data"]["text_delta"]) for i in self.server.feed.since(0)
+                          if i["event"] == "line" and i["data"]["line_id"] == first], [(True, "")])
         self.lines_until_final(response)
         conn.close()
         self.assertTrue(wait_for(lambda: not self.server._live_lines))

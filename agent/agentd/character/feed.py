@@ -37,6 +37,14 @@ class Feed:
                 self.stream_epoch = secrets.token_hex(4)
                 self.cv.notify_all()
 
+    def redact(self, change):
+        """Each replay item replaced by change(item), dropped where that is None, under the same stream_epoch: what
+        stays keeps its seq, so a stream still open reads on, to the end of a line it is showing."""
+        with self.cv:
+            kept = [new for new in map(change, self.items) if new is not None]
+            self.items.clear()
+            self.items.extend(kept)
+
     def stream_state(self):
         """{stream_epoch, oldest_seq, latest_seq}; oldest_seq is latest_seq + 1 when nothing is held."""
         with self.cv:

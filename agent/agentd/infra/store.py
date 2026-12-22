@@ -414,6 +414,8 @@ def open_store(path):
                 db.execute(statement)
         for statement in SCHEMA:
             db.execute(statement)
+        for index in sorted(FTS):  # a deleted row's words leave the index pages too, not only the row
+            db.execute(f"INSERT INTO {index}({index}, rank) VALUES('secure-delete', 1)")
         db.execute(f"PRAGMA user_version = {USER_VERSION}")
     return db
 
