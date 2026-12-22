@@ -13,6 +13,7 @@ import {
 import { loadConfig } from '../config.ts';
 import { configStore } from '../config-store.ts';
 import { logPath, webLogs } from '../log.ts';
+import { DEFAULTS_MARK } from '../packaged.ts';
 import { stopDances } from './avatar.ts';
 import { danceOn } from './character.ts';
 import type { Ops, OpsContext, ToolResult } from './context.ts';
@@ -173,8 +174,14 @@ export function settingsOps(ctx: OpsContext): Ops {
     if (plan.error !== undefined) return { restart: 'none', notApplied: [], error: plan.error };
     if (Object.keys(plan.write).length === 0) return { restart: 'none', notApplied: [] };
     const danced = danceOn(ctx);
+    // Her own choice of a sharing switch makes the switches hers: agentd's next start takes them as the user's.
+    const hers = Object.keys(REVOKE_KINDS).some((id) => Object.hasOwn(plan.write, rowById(id)!.item.key));
     try {
-      saveSettings(path, plan.write);
+      configStore.update(path, (doc) => {
+        const next = withSettings(doc, plan.write);
+        if (hers) delete next[DEFAULTS_MARK];
+        return next;
+      });
     } catch (e) {
       return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.writeFailed', { error: errorText(e) }) };
     }

@@ -12,7 +12,7 @@ import { type Composition, prepareComponents, setComposition } from './component
 import { readCatalog } from './config.ts';
 import { renameRetrying, writeAtomic } from './files.ts';
 import { appendLog } from './log.ts';
-import { configText } from './config-store.ts';
+import { configStore, configText } from './config-store.ts';
 import { packagedAppDir, pythonFlags } from './platform/index.ts';
 import { asObject, errorText } from '../../../../protocol/ui-bridge/values.mts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
@@ -90,8 +90,15 @@ export interface PackagedLaunch {
   webRoot: string;
   /** `config.json.unreadable` (`-2`, `-3` … beside earlier ones) when this launch found config.json no JSON object and copied it there; else null. */
   configSetAside: string | null;
-  /** This launch wrote the defaults: config.json was missing or no JSON object, so none of its switches is the user's. */
-  configDefaulted: boolean;
+}
+
+/** config.json's mark on the defaults a launch wrote for a missing or unreadable file: none of its switches is the user's
+ *  until her first save of a sharing switch drops it. */
+export const DEFAULTS_MARK = 'settings_defaulted';
+
+/** Whether config.json at `path` carries DEFAULTS_MARK; false when it does not read. */
+export function settingsDefaulted(path: string): boolean {
+  return configStore.read(path)?.[DEFAULTS_MARK] === true;
 }
 
 /**
@@ -180,6 +187,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
       share_screenshots: false, share_background_screenshots: false,
       proactive_speech: true, mute: false,
       system_notifications: true, hide_on_screen_capture: true,
+      [DEFAULTS_MARK]: true,
     };
     // The set-aside config named the library the user's characters were imported into, which may be an earlier build's.
     const libraries = join(support, 'character-libraries');
@@ -290,5 +298,5 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
       }
     }
   }
-  return { configPath, composition: resolved, webRoot: join(webUI, 'ui'), configSetAside, configDefaulted: existing === null };
+  return { configPath, composition: resolved, webRoot: join(webUI, 'ui'), configSetAside };
 }

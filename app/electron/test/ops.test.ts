@@ -229,6 +229,25 @@ test('settings.save writes the changed keys and refuses launch keys and bad valu
   }
 });
 
+test('the shell\'s defaults stay marked through saves of other settings, and her first save of a sharing switch drops the mark', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'settings-'));
+  try {
+    const path = join(dir, 'config.json');
+    writeFileSync(path, JSON.stringify({ settings_defaulted: true, mute: false, share_page_text: false }));
+    const ops = registry(context(dir)), page = new PageSession(() => {});
+    const save = (changes: Record<string, unknown>) => handle('main', page0, { op: 'settings.save', args: [changes] }, ops, page);
+    const file = () => JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    assert.ok((await save({ mute: true })).ok);
+    assert.equal(file().mute, true);
+    assert.equal(file().settings_defaulted, true);
+    assert.ok((await save({ web: true })).ok);
+    assert.equal(file().share_page_text, true);
+    assert.equal('settings_defaulted' in file(), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('services.save refuses an id or record that does not hold, with its code and field, and writes nothing', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'services-'));
   try {

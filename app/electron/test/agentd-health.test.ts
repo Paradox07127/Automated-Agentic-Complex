@@ -1,6 +1,6 @@
 // AgentdSupervisor's `onHealth` against a fake agentd in Node whose /health walks through stages and
 // degraded subsystems before it is ready; the host's C6 check of a ready reply; a restart with a catalog set after the launch;
-// --settings-defaulted until a restart.
+// --settings-defaulted while config.json carries the shell's defaults.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -110,16 +110,17 @@ test('a restart after config.json names a usable character_catalog starts agentd
   }
 });
 
-test('agentd hears that config.json holds the defaults put in place of an unreadable one until a restart reads it again', async () => {
+test('agentd hears that config.json holds the shell\'s defaults at every launch, restarts too, until a save drops their mark', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'health-')), support = join(dir, 's');
   mkdirSync(support);
   const script = join(dir, 'agentd.cjs');
   writeFileSync(script, fakeReady({ status: 'ok', degraded: [] }));
   const configPath = join(dir, 'config.json');
-  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir,
-    python: process.execPath, agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
+  const saved = { characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir,
+    python: process.execPath, agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state'), share_page_text: false };
+  writeFileSync(configPath, JSON.stringify({ ...saved, settings_defaulted: true }));
   const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), reload: () => loadConfig(configPath), launcherScript: script,
-    character: '', privacyConfigPath: configPath, settingsDefaulted: true });
+    character: '', privacyConfigPath: configPath });
   const launches: string[][] = [];
   const run = async (_file: string, args: string[]) => {
     launches.push(args);
@@ -129,7 +130,10 @@ test('agentd hears that config.json holds the defaults put in place of an unread
     await supervisor.resetLocalData(run);
     await supervisor.restart();
     await supervisor.resetLocalData(run);
-    assert.deepEqual(launches.map((args) => args.includes('--settings-defaulted')), [true, false]);
+    writeFileSync(configPath, JSON.stringify(saved));
+    await supervisor.restart();
+    await supervisor.resetLocalData(run);
+    assert.deepEqual(launches.map((args) => args.includes('--settings-defaulted')), [true, true, false]);
   } finally {
     await supervisor.stop();
     rmSync(dir, { recursive: true, force: true });

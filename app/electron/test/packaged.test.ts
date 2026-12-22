@@ -11,7 +11,7 @@ import { rendererPreflight } from '../src/common/components.ts';
 import { ConfigError, IDS } from '../src/common/config.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
-import { packagedConfigPath, packagedContents, preparePackaged, webRoot } from '../src/main/packaged.ts';
+import { packagedConfigPath, packagedContents, preparePackaged, settingsDefaulted, webRoot } from '../src/main/packaged.ts';
 import { openAtLogin } from '../src/main/platform/index.ts';
 import { fakeTools, ID, packagedApp, temp, write } from './packaged-app.ts';
 
@@ -36,7 +36,7 @@ test('a portable app writes a fresh config from its components with the defaults
     share_page_text: false, share_window_text: false, share_typed_text: false, share_actions: false, share_agent_sessions: false,
     share_screenshots: false, share_background_screenshots: false,
     proactive_speech: true, mute: false,
-    system_notifications: true, hide_on_screen_capture: true,
+    system_notifications: true, hide_on_screen_capture: true, settings_defaulted: true,
     character_catalog: join(seeded, 'current.json'),
     avatar_app: app.app,
     avatar_executable: join(app.contents, 'MacOS/AgenticComplexMetalAvatar'),
@@ -120,10 +120,12 @@ test('a launch that fails after finding config.json no JSON object leaves it in 
   renameSync(away, webUI);
   const launch = (await preparePackaged(app.options, tools.ports))!;
   assert.equal(launch.configSetAside, `${configPath}.unreadable`);
-  assert.equal(launch.configDefaulted, true);
+  assert.equal(settingsDefaulted(configPath), true);
   assert.equal(readFileSync(`${configPath}.unreadable`, 'utf8'), '{"mute": tru');
   assert.equal(readJSON(configPath).character_catalog, library);
   assert.equal(tools.calls.length, 1);
+  await preparePackaged(app.options, tools.ports);
+  assert.equal(settingsDefaulted(configPath), true);
 });
 
 test('an existing config keeps the user settings, and a gone catalog is reseeded', async (t) => {
@@ -195,11 +197,17 @@ test('start at login reads off on Windows when the user disabled it under Startu
   assert.equal(openAtLogin(loginItems({ '': [false, false] }), true, null, false, 'mac'), false);
 });
 
-test('a launch says it wrote the defaults when config.json was missing, and not when it read the user\'s', async (t) => {
+test('the defaults a launch wrote for a missing config.json stay the shell\'s at later launches until a save drops their mark', async (t) => {
   const root = temp(t), app = packagedApp(root), tools = fakeTools();
-  const first = (await preparePackaged(app.options, tools.ports))!;
-  assert.equal(first.configDefaulted, true);
-  assert.equal((await preparePackaged(app.options, tools.ports))!.configDefaulted, false);
-  rmSync(first.configPath);
-  assert.equal((await preparePackaged(app.options, tools.ports))!.configDefaulted, true);
+  const { configPath } = (await preparePackaged(app.options, tools.ports))!;
+  assert.equal(settingsDefaulted(configPath), true);
+  await preparePackaged(app.options, tools.ports);
+  assert.equal(settingsDefaulted(configPath), true);
+  const { settings_defaulted: _, ...saved } = readJSON(configPath);
+  write(configPath, JSON.stringify({ ...saved, share_page_text: false }));
+  await preparePackaged(app.options, tools.ports);
+  assert.equal(settingsDefaulted(configPath), false);
+  rmSync(configPath);
+  await preparePackaged(app.options, tools.ports);
+  assert.equal(settingsDefaulted(configPath), true);
 });
