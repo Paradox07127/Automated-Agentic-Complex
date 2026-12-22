@@ -88,8 +88,8 @@
       "interpUnlisted": "Interpretation records need {{plugin}} on",
       "memStarted": "Consolidation started at {{time}}",
       "memFailed": "Consolidation failed",
-      "entries_one": "{{count}}",
-      "entries_other": "{{count}}"
+      "entries_one": "{{count}} entry",
+      "entries_other": "{{count}} entries"
     },
     "line": {
       "trouble_one": "{{count}} station: {{state}}",
@@ -243,7 +243,7 @@
     },
     "log": "Consolidation Log",
     "none": "No consolidation records yet",
-    "noneHint": "After a chat, the background service consolidates memory about every 2 minutes",
+    "noneHint": "About 10 minutes after a chat goes quiet, the background service consolidates it into memory",
     "toChat": "Go to Chat",
     "read": {
       "written": "Adds/Edits/Deletes Today",

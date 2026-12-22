@@ -6728,7 +6728,7 @@ export interface Resources {
       },
       "log": "整理记录",
       "none": "尚无整理记录",
-      "noneHint": "对话后，后台约每 2 分钟执行一次记忆整理",
+      "noneHint": "对话停下约 10 分钟后，后台会把它整理成记忆",
       "toChat": "前往对话",
       "read": {
         "written": "今日写入（新增、更新、删除）",
