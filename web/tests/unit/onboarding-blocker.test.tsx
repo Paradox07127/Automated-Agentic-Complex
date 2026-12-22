@@ -1,6 +1,6 @@
 // First-run guide: what holds 下一步 on 对话, where its jumps lead, and 声音 without a voice service.
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
@@ -10,7 +10,7 @@ import { WIRE_TTS } from '../../src/mock/fixtures/wire/system';
 
 /** `key`/`model`: DeepSeek's saved key and model; `testOk`: what POST /model/test answers; `voiceNone`: /diag/state has no voice service;
  *  `unread`: GET /model/settings fails. */
-function install(opts: { key?: boolean; model?: string; testOk?: boolean; voiceNone?: boolean; noPtt?: boolean; unread?: boolean } = {}) {
+function install(opts: { key?: boolean; model?: string; testOk?: boolean; voiceNone?: boolean; noPtt?: boolean; unread?: boolean; permsUnsupported?: boolean } = {}) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   const deepseek = { ...MODELS, provider: 'deepseek', backends: { ...MODELS.backends, deepseek: { ...MODELS.backends.deepseek, has_key: opts.key ?? true, model: opts.model ?? '' } } };
   const agentd = {
@@ -28,7 +28,10 @@ function install(opts: { key?: boolean; model?: string; testOk?: boolean; voiceN
       return fake.agentd.request(method, path, body);
     }) as AgenticComplexBridge['agentd']['request'],
   };
-  const permissions = { ...fake.permissions, status: async () => ({ ...(await fake.permissions.status()), microphone: 'denied' as const }) };
+  const permissions = {
+    ...fake.permissions,
+    status: async () => ({ ...(await fake.permissions.status()), ...(opts.permsUnsupported ? { microphone: 'unsupported' as const, inputMonitoring: 'unsupported' as const } : { microphone: 'denied' as const }) }),
+  };
   const capabilities = opts.noPtt ? { ...fake.capabilities, helperPushToTalk: false } : fake.capabilities;
   window.agenticComplex = { ...fake, agentd, permissions, capabilities };
 }
@@ -76,7 +79,7 @@ describe('onboarding completion', () => {
     const test = await screen.findByRole('button', { name: '测试' });
     await waitFor(() => expect(test).toHaveProperty('disabled', false));
     fireEvent.click(test);
-    await screen.findByText('连接失败：模型未响应');
+    await screen.findByText('连接失败：模型没有给出回复。请检查网络、API Key 和模型名称后重试');
     fireEvent.click(screen.getByRole('tab', { name: '04 完成' }));
     await waitFor(() => expect(step()).toBe('4'));
     expect(guide().textContent).toContain('连接测试未通过');
@@ -102,5 +105,23 @@ describe('onboarding jumps', () => {
     (document.querySelector('[data-row="microphone"]') as HTMLElement).scrollIntoView = seen;
     fireEvent.click(await screen.findByRole('button', { name: /查看系统权限/ }));
     await waitFor(() => expect(seen).toHaveBeenCalled());
+  });
+
+  it('a jump that finds no permission row is dropped, not carried to a later visit of 声音', async () => {
+    const opts = { noPtt: true, permsUnsupported: true };
+    install(opts);
+    mount();
+    await toStep(3);
+    fireEvent.click(await screen.findByRole('button', { name: /查看系统权限/ }));
+    fireEvent.click(screen.getByRole('tab', { name: '04 完成' }));
+    await waitFor(() => expect(step()).toBe('4'));
+    opts.permsUnsupported = false;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    const seen = vi.fn();
+    Element.prototype.scrollIntoView = seen;
+    fireEvent.click(screen.getByRole('tab', { name: '03 声音' }));
+    await screen.findByRole('group', { name: '麦克风与语音识别' });
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    expect(seen).not.toHaveBeenCalled();
   });
 });

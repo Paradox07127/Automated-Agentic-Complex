@@ -124,7 +124,7 @@
   },
   "test": {
     "ok": "Connected │ took {{seconds}} s",
-    "noResponse": "Connection failed: the model didn’t respond",
+    "noResponse": "Connection failed: the model gave no reply. Check your network, API key and model name, then try again",
     "failed": "Connection failed: {{reason}}"
   },
   "voice": {
@@ -159,7 +159,8 @@
     "downloadFailed": "Could not start downloading the voice base model: {{reason}}",
     "breezeDownloadFailed": "Could not start downloading the voice model: {{reason}}",
     "cancelFailed": "Could not cancel the download: {{reason}}",
-    "downloadCanceled": "Voice base model download canceled"
+    "downloadCanceled": "Voice base model download canceled",
+    "readFailed": "Couldn’t read the voice model’s download progress: {{reason}}. The download may still be running; this page keeps checking, or come back to it later"
   },
   "perm": {
     "state": {
@@ -202,6 +203,7 @@
     "ptt": "Hold to Talk",
     "chatDisabled": "Chat is off",
     "missingPerms": "Missing permission: {{list}}",
+    "permsUnread": "Permission status not read yet: {{list}}",
     "ready": "Ready",
     "grant": "Allow Access",
     "results": "Setup Results",

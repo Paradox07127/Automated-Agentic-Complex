@@ -119,26 +119,28 @@ const GUIDE_SVC = SVC.filter((o) => o.value !== 'pi_catalog');
 
 /** The saved service's 模型 and 思考强度: its own /models once the account is there (ChatGPT, 兼容 API), else Pi's offline catalog; a model ID without a list.
  *  `missing` says on the row that no model holds 下一步. */
-function ModelRows({ connected, missing }: { connected: boolean; missing: boolean }) {
+function ModelRows({ connected, missing, keys }: { connected: boolean; missing: boolean; keys: number }) {
   const { t } = useTranslation(['onboarding', 'ui']);
   const { model, models } = useSettings();
   const { notify } = model;
   const c = useControls();
   const saved = models?.provider;
-  const [catalog, setCatalog] = useState<{ svc: string; list: WireCatalog } | null>(null);
+  // A list belongs to the service, the ChatGPT account and the key (`keys` counts the keys saved here) it was read with.
+  const id = `${saved}:${models?.chatgpt?.active ?? ''}:${keys}`;
+  const [catalog, setCatalog] = useState<{ id: string; list: WireCatalog } | null>(null);
   const readable = saved !== undefined && (connected || !listsOwnModels(saved));
   useEffect(() => {
     if (!readable) return;
     let live = true;
     readCatalog().then(
-      (list) => live && setCatalog({ svc: saved, list }),
+      (list) => live && setCatalog({ id, list }),
       (e: unknown) => live && notify({ message: t('ui:pageIssues.readFailed', { what: labelOf('chatModel'), reason: failure(e).text }), severity: 'danger' }),
     );
     return () => {
       live = false;
     };
-  }, [readable, saved, notify, t]);
-  const listed = catalog && catalog.svc === saved ? catalog.list.models : [];
+  }, [readable, id, notify, t]);
+  const listed = readable && catalog?.id === id ? catalog.list.models : [];
   const picked = listed.find((m) => m.id === String(model.value('chatModel') ?? ''));
   const levels = saved === 'compatible' ? (model.value('reasoning') === true ? COMPATIBLE_THINKING : null) : picked?.reasoning ? picked.thinking_levels : null;
   return (
@@ -190,6 +192,7 @@ function AccountRows({ connected, missingModel, onKey }: { connected: boolean; m
   // A typed key belongs to the service it was typed for: picking another one starts empty.
   const [typed, setTyped] = useState({ svc, key: '', replacing: false });
   const [saving, setSaving] = useState(false);
+  const [keys, setKeys] = useState(0);
   const mine = typed.svc === svc ? typed : { svc, key: '', replacing: false };
   const { key, replacing } = mine;
   const setKey = (k: string) => setTyped({ ...mine, key: k });
@@ -202,6 +205,7 @@ function AccountRows({ connected, missingModel, onKey }: { connected: boolean; m
       .then(
         () => {
           setTyped((t) => (t.svc === svc ? { svc, key: '', replacing: false } : t));
+          setKeys((n) => n + 1);
           reload('models');
           onKey();
           model.notify({ message: t('chat.keySaved'), severity: 'success' });
@@ -245,7 +249,7 @@ function AccountRows({ connected, missingModel, onKey }: { connected: boolean; m
           }
         />
       )}
-      <ModelRows connected={connected} missing={missingModel} />
+      <ModelRows connected={connected} missing={missingModel} keys={keys} />
     </>
   );
 }
@@ -318,11 +322,18 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
   const copy = doneCopy(her?.name ?? null, ready);
   const quick = o.hotkeys.hk_quick ?? String(model.value('hk_quick') ?? '');
   const { voice, voiceSource: source } = g.ctx.diag;
-  const [voiceTone, voiceLabel]: [VisualStateKey, string] = v.base && v.base.state !== 'ready' ? baseText(v.base, model.value('voiceProvider') === 'breeze_cpp') : voice ? voiceLamp(voice, null) : ['idle', t('done.textOnly')];
+  const [voiceTone, voiceLabel]: [VisualStateKey, string] =
+    v.base && v.base.state !== 'ready' ? baseText(v.base, model.value('voiceProvider') === 'breeze_cpp')
+      : v.test.state === 'bad' ? ['broken', v.test.text]
+      : voice ? voiceLamp(voice, null) : ['idle', t('done.textOnly')];
   const voicePlugin = usePlugins().voice;
   // An unfinished 对话 names what to fix there: the background service, the account read, the account, the model or the test.
   const backend = backendIndicator(g.backendStatus);
   const pi = g.kernel === 'pi';
+  // A service that is down, or an account that cannot be read, outranks an earlier test or the account last read.
+  const down = !backendReachable(g.backendStatus) || (pi && g.accountError);
+  // `missing` also holds the permissions not read yet.
+  const lacking = missing.filter((p) => p.state === 'denied' || p.state === 'notDetermined');
   const [chatTone, chatLabel]: [VisualStateKey, string] =
     !backendReachable(g.backendStatus) ? [backend.tone, backend.text]
       : pi && g.accountError ? ['broken', t('chat.accountUnread')]
@@ -334,8 +345,12 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
     [t('common:nav.operator'), her ? <StatusLamp size="sm" wrap state={DESK[o.desk]} label={o.desk === 'here' ? t('done.running', { name: her.name }) : `${her.name} │ ${t(`desk.${o.desk}`)}`} /> : <StatusLamp size="sm" wrap state="idle" label={t('done.noOperator')} />, !her && <Btn size="sm" onClick={o.importPackage}>{t('common:actions.import')}</Btn>],
     [
       t('common:nav.chat'),
-      !g.talks ? <StatusLamp size="sm" wrap state="stopped" label={t('done.chatOff')} /> : g.test.state === 'ok' ? <StatusLamp size="sm" wrap state="ok" label={t('done.connected', { service: g.service ?? '' })} /> : ready ? <StatusLamp size="sm" wrap state="ok" label={t('done.configured', { service: g.service ?? '' })} /> : <StatusLamp size="sm" wrap state={chatTone} label={chatLabel} />,
-      g.talks && !ready && <Btn size="sm" onClick={() => goto(2)}>{t('done.setUp')}</Btn>,
+      !g.talks ? <StatusLamp size="sm" wrap state="stopped" label={t('done.chatOff')} />
+        : down ? <StatusLamp size="sm" wrap state={chatTone} label={chatLabel} />
+        : g.test.state === 'ok' ? <StatusLamp size="sm" wrap state="ok" label={t('done.connected', { service: g.service ?? '' })} />
+        : ready ? <StatusLamp size="sm" wrap state="ok" label={t('done.configured', { service: g.service ?? '' })} />
+        : <StatusLamp size="sm" wrap state={chatTone} label={chatLabel} />,
+      g.talks && (!ready || down) && <Btn size="sm" onClick={() => goto(2)}>{t('done.setUp')}</Btn>,
     ],
     [
       labelOf('mute'),
@@ -349,7 +364,9 @@ export function StepDone({ o, g, v, missing, goto }: { o: Onboarding; g: GuideSe
       t('done.ptt'),
       !g.talks ? <StatusLamp size="sm" wrap state="stopped" label={t('done.chatDisabled')} />
         : !voicePlugin ? <StatusLamp size="sm" wrap state="stopped" label={t('done.voiceOff')} />
-        : missing.length ? <StatusLamp size="sm" wrap state="waiting" label={t('done.missingPerms', { list: missing.map((p) => p.label).join(t('listSep')) })} /> : <StatusLamp size="sm" wrap state="ok" label={t('done.ready')} />,
+        : lacking.length ? <StatusLamp size="sm" wrap state="waiting" label={t('done.missingPerms', { list: lacking.map((p) => p.label).join(t('listSep')) })} />
+        : missing.length ? <StatusLamp size="sm" wrap state="idle" label={t('done.permsUnread', { list: missing.map((p) => p.label).join(t('listSep')) })} />
+        : <StatusLamp size="sm" wrap state="ok" label={t('done.ready')} />,
       g.talks && voicePlugin && missing.length > 0 && <Btn size="sm" onClick={() => goto(3)}>{t('done.grant')}</Btn>,
     ],
   ];

@@ -9,6 +9,9 @@ import { OnboardingPage } from '../../src/pages/onboarding/Page';
 import { CHATGPT, MODELS } from '../../src/mock/fixtures/modelSettings';
 import type { WireCatalog } from '../../src/pages/settings/wire';
 import { createQueryClient } from '../../src/data/queryClient';
+import { stateVisual } from '../../src/domain/status';
+import { WIRE_TTS } from '../../src/mock/fixtures/wire/system';
+import { labelOf } from '../../src/pages/settings/registry';
 import { Layout } from '../../src/shell/Layout';
 import { ToastHost } from '../../src/shell/toast';
 import { stubMatchMedia } from './mediaStub';
@@ -52,7 +55,10 @@ let runtimePuts: unknown[];
 /** `refuse`: the shell refuses to save this setting; `down.on`: GET /diag/state answers agentd unreachable while it is set. */
 function install(
   over: Partial<OnboardingOps> = {},
-  opts: { testOk?: boolean; base?: Record<string, unknown>; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; signedOut?: boolean; bridge?: boolean; testGate?: Promise<void>; kernelsGate?: Promise<void>; accountFails?: boolean; refuse?: string; down?: { on: boolean } } = {},
+  opts: {
+    testOk?: boolean; base?: Record<string, unknown>; tts?: Record<string, unknown>; chatgpt?: boolean; local?: boolean; signedOut?: boolean; bridge?: boolean; testGate?: Promise<void>; kernelsGate?: Promise<void>; accountFails?: boolean; refuse?: string; down?: { on: boolean };
+    voiceTestOk?: boolean; baseDown?: boolean; diagDown?: boolean; permsFail?: boolean; compatible?: WireCatalog[];
+  } = {},
 ) {
   const fake = createFakeBridge({ surface: 'onboarding', still: true });
   if (opts.bridge) void fake.settings.save({ 'plugins.harness_bridge': true });
@@ -63,7 +69,7 @@ function install(
     }) as OnboardingOps[K];
   const onboarding: OnboardingOps = { state: log('state'), advance: log('advance'), back: log('back'), goto: log('goto'), skip: log('skip'), complete: log('complete'), ...over };
   const permissions = Object.fromEntries(
-    Object.entries(fake.permissions).map(([k, f]) => [k, (...a: unknown[]) => (asked.push(k), (f as (...x: unknown[]) => unknown)(...a))]),
+    Object.entries(fake.permissions).map(([k, f]) => [k, (...a: unknown[]) => (asked.push(k), k === 'status' && opts.permsFail ? Promise.reject(new Error('helper')) : (f as (...x: unknown[]) => unknown)(...a))]),
   ) as unknown as AgenticComplexBridge['permissions'];
   const settings = {
     ...fake.settings,
@@ -78,7 +84,9 @@ function install(
       if (path === '/model/test') modelTests += 1;
       if (path === '/model/test' && opts.testGate) return opts.testGate.then(() => fake.agentd.request(method, path, body));
       if (method === 'PUT' && path === '/character/runtime') runtimePuts.push(body);
+      if (path === '/voice/test' && opts.voiceTestOk === false) return Promise.resolve({ status: 200, body: { ok: false, first_audio_ms: null, total_ms: null, reason: 'bad_stream' } });
       if (path.startsWith('/voice/base')) {
+        if (method === 'GET' && opts.baseDown) return Promise.resolve({ status: 500, body: null, error: { code: 'internal_error', detail: 'internal_error' } });
         if (method === 'POST') basePosts.push(path);
         if (!opts.base) return Promise.resolve({ status: 200, body: { ...ABSENT, in_use: false } });
         if (path === '/voice/base/retry') opts.base = { ...opts.base, state: 'downloading', fraction: 0.25, bytes_done: 659_029_381 };
@@ -91,6 +99,10 @@ function install(
         return fake.agentd.request(method, path, body).then((r) => ({ ...r, body: { ...(r.body as object), error: 'product_login_required' } }));
       if (opts.accountFails && method === 'GET' && path === '/model/settings')
         return Promise.resolve({ status: 500, body: null, error: { code: 'internal_error', detail: 'internal_error' } });
+      if (opts.compatible && path === '/model/settings')
+        return Promise.resolve({ status: 200, body: { ...MODELS, provider: 'compatible', backends: { ...MODELS.backends, compatible: { ...MODELS.backends.compatible, has_key: true } } } });
+      // Each key answers its own list, the first one before the second.
+      if (opts.compatible && path === '/model/catalog') return Promise.resolve({ status: 200, body: opts.compatible[Math.min(modelPosts.length, opts.compatible.length - 1)] });
       if (opts.chatgpt && path === '/model/settings') {
         if (method === 'POST' && typeof (body as { model?: unknown }).model === 'string') gptModel = (body as { model: string }).model;
         return Promise.resolve({ status: 200, body: gpt() });
@@ -102,6 +114,7 @@ function install(
       if (path !== '/diag/state') return fake.agentd.request(method, path, body);
       diagReads += 1;
       if (opts.down?.on) return Promise.resolve({ status: 0, body: null, error: { code: 'offline', detail: 'agentd is unreachable' } });
+      if (opts.diagDown) return Promise.resolve({ status: 0, body: null, error: { code: 'offline', detail: 'offline' } });
       return fake.agentd.request(method, path, body).then((r) => {
         const d = r.body as { connections?: { tts?: Record<string, unknown> } };
         if (!opts.tts || !d.connections?.tts) return r;
@@ -167,6 +180,7 @@ afterEach(() => {
   delete window.agenticComplex;
   pluginsReset();
   vi.unstubAllGlobals();
+  window.location.hash = '';
 });
 
 /** Moves the guide's own timers (its base model's 1 s read, a change's test after 800 ms) on at once: needs fake timers. */
@@ -274,6 +288,122 @@ describe('onboarding page', () => {
     fireEvent.click(within(row).getByRole('button', { name: '取消' }));
     await waitFor(() => expect(within(row).getByRole('button', { name: '下载' })).toBeTruthy());
     expect(basePosts).toEqual(['/voice/base/retry', '/voice/base/retry', '/voice/base/cancel']);
+  });
+
+  it('keeps a running base download on screen through failed progress reads, says so after three, and reads on', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const opts: { base: Record<string, unknown>; baseDown?: boolean } = { base: ABSENT };
+    install({}, opts);
+    mount();
+    render(<ToastHost />);
+    await roster();
+    await toStep(3);
+    const row = () => screen.getByRole('group', { name: '语音底模' });
+    await waitFor(() => expect(row().textContent).toContain('约 2.6 GB'));
+    fireEvent.click(within(row()).getByRole('button', { name: '下载' }));
+    await waitFor(() => expect(row().textContent).toContain('已下载 659 MB / 2.6 GB'));
+    opts.baseDown = true;
+    await pass(1000);
+    await pass(1000);
+    expect(screen.queryByText(/暂时读不到语音模型下载进度/)).toBeNull();
+    await pass(1000);
+    expect(row().textContent).toContain('已下载 659 MB / 2.6 GB');
+    await screen.findByText(/暂时读不到语音模型下载进度/);
+    opts.baseDown = false;
+    opts.base = { ...opts.base, fraction: 0.5, bytes_done: 1_318_058_763 };
+    await pass(1000);
+    await waitFor(() => expect(row().textContent).toContain('已下载 1.3 GB / 2.6 GB'));
+  });
+
+  it('a failed voice test while the service reads ready marks the voice broken, on 声音, on 完成 and in 跳过', async () => {
+    install({}, { voiceTestOk: false, tts: WIRE_TTS.ready });
+    mount();
+    await roster();
+    await toStep(3);
+    const row = () => document.querySelector('[data-row="tts"]') as HTMLElement;
+    const lamp = () => row().querySelector('[data-stub="StatusLamp"]')?.getAttribute('data-tone');
+    await waitFor(() => expect(lamp()).toBe(stateVisual('ok').tone));
+    fireEvent.click(within(row()).getByRole('button', { name: '测试' }));
+    await waitFor(() => expect(lamp()).toBe(stateVisual('broken').tone));
+    press('跳过引导');
+    const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
+    expect(paper.textContent).toContain('仅文字回复');
+    fireEvent.click(within(paper).getByRole('button', { name: '继续设置' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '跳过首次设置？' })).toBeNull());
+    await toStep(4);
+    const voice = (await screen.findByText(labelOf('mute'))).parentElement as HTMLElement;
+    expect(voice.querySelector('[data-stub="StatusLamp"]')?.getAttribute('data-tone')).toBe(stateVisual('broken').tone);
+    expect(within(voice).getByRole('button', { name: '前往配置' })).toBeTruthy();
+  });
+
+  it('a voice test result belongs to the character it ran for', async () => {
+    window.location.hash = '#/?male=1';
+    install();
+    mount();
+    await roster();
+    await toStep(3);
+    const row = () => document.querySelector('[data-row="tts"]') as HTMLElement;
+    await waitFor(() => expect(within(row()).getByRole('button', { name: '测试' })).toBeTruthy());
+    fireEvent.click(within(row()).getByRole('button', { name: '测试' }));
+    await within(row()).findByText(/^语音正常/);
+    fireEvent.click(screen.getByRole('tab', { name: '01 角色' }));
+    await waitFor(() => expect(step()).toBe('1'));
+    fireEvent.click(within(await roster()).getByRole('radio', { name: /^祀/ }));
+    await waitFor(async () => expect(within(await roster()).getByRole('radio', { name: /^祀/ }).getAttribute('aria-checked')).toBe('true'));
+    fireEvent.click(screen.getByRole('tab', { name: '03 声音' }));
+    await waitFor(() => expect(row()).toBeTruthy());
+    expect(within(row()).queryByText(/^语音正常/)).toBeNull();
+  });
+
+  it('a replaced API key reads its own model list', async () => {
+    const list = (id: string): WireCatalog => ({ providers: [], models: [{ id, name: id, ...UNKNOWN }] });
+    install({}, { compatible: [list('old-account-model'), list('new-account-model')] });
+    mount();
+    await roster();
+    await toStep(2);
+    const row = () => document.querySelector('[data-row="chatModel"]') as HTMLElement;
+    const options = async () => {
+      fireEvent.click(await waitFor(() => within(row()).getByRole('button', { name: '模型' })));
+      const names = within(await screen.findByRole('listbox', { name: '模型' })).getAllByRole('option').map((o) => o.textContent);
+      fireEvent.keyDown(screen.getByRole('listbox', { name: '模型' }), { key: 'Escape' });
+      return names;
+    };
+    expect(await options()).toEqual(['old-account-model']);
+    const key = () => document.querySelector('[data-row="apikey"]') as HTMLElement;
+    fireEvent.click(within(key()).getByRole('button', { name: '更换' }));
+    fireEvent.change(within(key()).getByLabelText('API Key', { selector: 'input' }), { target: { value: 'sk-other-0123456789' } });
+    fireEvent.click(within(key()).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(modelPosts).toEqual([{ provider: 'compatible', api_key: 'sk-other-0123456789' }]));
+    await waitFor(async () => expect(await options()).toEqual(['new-account-model']));
+  });
+
+  it('完成 does not call 对话 configured while the background service is down', async () => {
+    const opts = { diagDown: false };
+    install({}, opts);
+    mount();
+    await roster();
+    await toStep(4);
+    await waitFor(() => expect(guide().textContent).toContain('已配置'));
+    opts.diagDown = true;
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(guide().textContent).not.toContain('已配置'));
+    expect(within(guide()).getAllByRole('button', { name: '前往配置' }).length).toBeGreaterThan(0);
+  });
+
+  it('按住说话 is not called ready on 完成 or in 跳过 while its permissions are unread', async () => {
+    install({}, { permsFail: true });
+    mount();
+    await roster();
+    await toStep(3);
+    press('跳过引导');
+    const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
+    expect(paper.textContent).not.toContain('按住语音输入权限已就绪');
+    fireEvent.click(within(paper).getByRole('button', { name: '继续设置' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: '跳过首次设置？' })).toBeNull());
+    await toStep(4);
+    const row = (await screen.findByText('按住语音输入')).parentElement as HTMLElement;
+    expect(row.textContent).not.toContain('已就绪');
+    expect(within(row).getByRole('button', { name: '前往授权' })).toBeTruthy();
   });
 
   it('picking a ChatGPT model saves it and tests it once by itself; a result belongs to that model', async () => {

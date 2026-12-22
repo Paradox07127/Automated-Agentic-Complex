@@ -35,16 +35,15 @@ export function OnboardingPage() {
     (id: string) => {
       const kind = id === 'perms' ? GUIDE_PERMS[0] : GUIDE_PERMS.find((k) => k === id);
       if (!kind) return;
-      if (step !== 3) void run('goto', (ops) => ops.goto(3));
-      setSeek(kind);
+      if (step === 3) setSeek(kind);
+      else void run('goto', (ops) => ops.goto(3)).then((r) => r && setSeek(kind));
     },
     [run, step],
   );
   useEffect(() => {
     if (!seek || step !== 3) return;
-    const row = document.querySelector(`[data-row="${seek}"]`);
-    if (!row) return;
-    row.scrollIntoView?.({ block: 'center' });
+    // A folded 声音 or a platform without the permission has no row: the jump ends here either way.
+    document.querySelector(`[data-row="${seek}"]`)?.scrollIntoView?.({ block: 'center' });
     setSeek(null);
   }, [seek, step]);
   const g = useGuideSettings(goRow);
@@ -64,11 +63,12 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
   const media = useRef<HTMLDivElement>(null);
   const out = useGuideMotion(root);
   const roster = o.characters?.length ?? 0;
-  const missing = g.ctx.perms.filter((p) => GUIDE_PERMS.includes(p.kind) && (p.state === 'denied' || p.state === 'notDetermined'));
+  // A permission still being read, or unreadable, is not granted either.
+  const missing = g.ctx.perms.filter((p) => GUIDE_PERMS.includes(p.kind) && p.state !== 'granted' && p.state !== 'unsupported');
   // Her voice and 按住说话 work only with 对话 and the voice plug-in on.
   const plugins = usePlugins();
   const voiceOn = g.talks && plugins.voice;
-  const v = useGuideVoice(g, voiceOn, o.current?.voice === true);
+  const v = useGuideVoice(g, voiceOn, o.current?.voice === true, o.current?.id ?? null);
   const chatReady = !g.talks || g.configured || g.test.state === 'ok';
   const canNext = step === 1 ? roster > 0 : step === 2 ? chatReady : step === 3;
   const live = !!s && !s.done;
@@ -92,7 +92,7 @@ function Guide({ o, g }: { o: Onboarding; g: GuideSettings }) {
     void run('complete', (ops) => ops.complete(destination ? { destination } : undefined)).then((r) => r?.done && leave());
   const askSkip = () => {
     const { voice, voiceSource: source } = g.ctx.diag;
-    const reads = voiceOn && o.current?.voice && g.ctx.model.value('mute') !== true && voice != null && voiceLamp(voice, null)[0] === 'ok';
+    const reads = voiceOn && o.current?.voice && g.ctx.model.value('mute') !== true && v.test.state !== 'bad' && voice != null && voiceLamp(voice, null)[0] === 'ok';
     const voiceName = reads ? voiceSource(source?.provider ?? 'none') : null;
     g.ctx.model.ask({
       title: t('skip.title'),

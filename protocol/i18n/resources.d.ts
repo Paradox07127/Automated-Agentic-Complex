@@ -6099,7 +6099,7 @@ export interface Resources {
     },
     "test": {
       "ok": "已连接 │ 耗时 {{seconds}} s",
-      "noResponse": "连接失败：模型未响应",
+      "noResponse": "连接失败：模型没有给出回复。请检查网络、API Key 和模型名称后重试",
       "failed": "连接失败：{{reason}}"
     },
     "voice": {
@@ -6134,7 +6134,8 @@ export interface Resources {
       "downloadFailed": "未能开始下载语音底模：{{reason}}",
       "breezeDownloadFailed": "未能开始下载语音模型：{{reason}}",
       "cancelFailed": "未能取消下载：{{reason}}",
-      "downloadCanceled": "已取消语音底模下载"
+      "downloadCanceled": "已取消语音底模下载",
+      "readFailed": "暂时读不到语音模型下载进度：{{reason}}。下载可能仍在进行，本页会继续读取，也可稍后回到此页查看"
     },
     "perm": {
       "state": {
@@ -6177,6 +6178,7 @@ export interface Resources {
       "ptt": "按住语音输入",
       "chatDisabled": "对话未启用",
       "missingPerms": "缺少{{list}}权限",
+      "permsUnread": "尚未读取到{{list}}权限状态",
       "ready": "已就绪",
       "grant": "前往授权",
       "results": "设置结果",

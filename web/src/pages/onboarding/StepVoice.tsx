@@ -98,8 +98,10 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
   const provider = diag.voiceSource?.provider ?? 'none';
   const voice = diag.voice;
   const mute = model.value('mute');
-  const verdict = !v.base && voice && mute === false ? voiceVerdict(voice, provider, null) : null;
-  const lamp = voice ? voiceLamp(voice, null) : null;
+  // A failed test outranks the service's health check, which a synthesis failure leaves ready.
+  const failed = v.test.state === 'bad';
+  const verdict = !v.base && voice && mute === false && !failed ? voiceVerdict(voice, provider, null) : null;
+  const lamp: [VisualStateKey, string] | null = failed ? ['broken', v.test.text] : voice ? voiceLamp(voice, null) : null;
   // An interface switch saved in the settings runs only after a backend restart; an agentd started since runs it.
   const switched = loadPendingRestart().voiceProvider;
   const waiting = switched !== undefined && (diag.agentdStartedAt == null || switched.at >= diag.agentdStartedAt);
@@ -133,7 +135,7 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
           title={labelOf('tts')}
           desc={
             <>
-              {voiceSource(provider)} {lamp && <StatusLamp size="sm" wrap state={lamp[0]} label={v.test.state === 'bad' ? v.test.text : lamp[1]} />}
+              {voiceSource(provider)} {lamp && <StatusLamp size="sm" wrap state={lamp[0]} label={lamp[1]} />}
             </>
           }
           descTone={lamp?.[0] === 'broken' ? 'bad' : undefined}

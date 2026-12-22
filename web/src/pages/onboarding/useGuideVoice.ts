@@ -28,15 +28,20 @@ const IDLE: GuideVoice['test'] = { state: 'idle', text: '' };
 
 /** The base model's download (Breeze's default model under Breeze, where /voice/base answers 404) and the voice test, kept over the guide's steps. A download the user asked for goes on after a restart of
  *  agentd (the first character, a kernel switch), and once it is there the voice is tested as soon as a character has one. */
-export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean): GuideVoice {
+export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, who: string | null): GuideVoice {
   const { demo } = useDemo();
   const preview = !window.agenticComplex;
   const { reload, diag } = g.ctx;
   const { notify } = g.ctx.model;
   const live = on && backendReachable(g.backendStatus);
   const [base, setBase] = useState<WireVoiceBase | null>(null);
+  const baseNow = useRef(base);
+  baseNow.current = base;
+  const misses = useRef(0);
   const [busy, setBusy] = useState<'download' | 'cancel' | null>(null);
-  const [test, setTest] = useState(IDLE);
+  // A test speaks in the voice of the character it ran for.
+  const [tested, setTested] = useState<{ who: string | null; test: GuideVoice['test'] }>({ who, test: IDLE });
+  const test = tested.who === who ? tested.test : IDLE;
   const wanted = useRef(false);
   const inFlight = useRef(false);
   const [testDue, setTestDue] = useState(false);
@@ -58,10 +63,21 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean):
   const read = useCallback(
     () =>
       readBase().then(
-        (b) => setBase(preview ? demoVoiceBase(demo, b) : b),
-        () => setBase(preview ? demoVoiceBase(demo, null) : null),
+        (b) => {
+          misses.current = 0;
+          setBase(preview ? demoVoiceBase(demo, b) : b);
+        },
+        (e: unknown) => {
+          if (preview) return setBase(demoVoiceBase(demo, null));
+          const was = baseNow.current;
+          // The download goes on while its progress cannot be read: keep its row, and a new object reads again after POLL_MS.
+          if (was?.state !== 'downloading' && was?.state !== 'verifying') return;
+          setBase({ ...was });
+          misses.current += 1;
+          if (misses.current === 3) notify({ message: i18next.t('onboarding:voice.readFailed', { reason: failure(e).text }), severity: 'warning' });
+        },
       ),
-    [readBase, preview, demo],
+    [readBase, preview, demo, notify],
   );
   const download = useCallback(() => {
     if (inFlight.current) return;
@@ -116,6 +132,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean):
   }, [live, base, preview, download, read, reload]);
 
   const runTest = useCallback(() => {
+    const setTest = (t: GuideVoice['test']) => setTested({ who, test: t });
     setTestDue(false);
     setTest({ state: 'testing', text: '' });
     testVoice({}).then(
@@ -125,7 +142,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean):
       },
       (e: unknown) => setTest({ state: 'bad', text: e instanceof AgentdCallError && e.code === 'no_tts' ? i18next.t('settingsGroups:voiceTest.ttsOff') : failure(e).text }),
     );
-  }, [reload]);
+  }, [reload, who]);
   useEffect(() => {
     if (testDue && live && hasVoice && base?.state === 'ready') runTest();
   }, [testDue, live, hasVoice, base, runTest]);

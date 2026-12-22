@@ -124,7 +124,7 @@
   },
   "test": {
     "ok": "接続済み │ 所要時間 {{seconds}} 秒",
-    "noResponse": "接続失敗：モデルが応答しません",
+    "noResponse": "接続失敗：モデルから返答がありません。ネットワーク、API キー、モデル名を確認してから再試行してください",
     "failed": "接続失敗：{{reason}}"
   },
   "voice": {
@@ -159,7 +159,8 @@
     "downloadFailed": "音声ベースモデルのダウンロードを開始できませんでした：{{reason}}",
     "breezeDownloadFailed": "音声モデルのダウンロードを開始できませんでした：{{reason}}",
     "cancelFailed": "ダウンロードをキャンセルできませんでした：{{reason}}",
-    "downloadCanceled": "音声ベースモデルのダウンロードをキャンセルしました"
+    "downloadCanceled": "音声ベースモデルのダウンロードをキャンセルしました",
+    "readFailed": "音声モデルのダウンロード進捗を読み取れません：{{reason}}。ダウンロードは続いている可能性があります。このページは確認を続けます。後でこのページに戻って確認することもできます"
   },
   "perm": {
     "state": {
@@ -202,6 +203,7 @@
     "ptt": "長押しで音声入力",
     "chatDisabled": "会話は無効",
     "missingPerms": "{{list}}の権限がありません",
+    "permsUnread": "{{list}}の権限の状態をまだ読み取れていません",
     "ready": "準備完了",
     "grant": "許可へ",
     "results": "設定結果",
