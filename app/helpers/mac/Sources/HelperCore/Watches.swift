@@ -292,10 +292,16 @@ struct ListenTap {
     }
 
     mutating func stop() {
-        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        if let tap { Self.retire(tap) }
         if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
         tap = nil
         source = nil
+    }
+
+    /// Off and invalid: a disabled tap that stays valid keeps its port in the window server until the helper exits.
+    static func retire(_ tap: CFMachPort) {
+        CGEvent.tapEnable(tap: tap, enable: false)
+        CFMachPortInvalidate(tap)
     }
 
     /// True for the system's notice that it turned the tap off, which turns it on again.

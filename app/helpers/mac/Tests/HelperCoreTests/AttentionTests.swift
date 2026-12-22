@@ -108,6 +108,15 @@ final class AttentionTests: XCTestCase {
         XCTAssertFalse(InputWatch.escapeWanted(enabled: false, asked: true, running: true, was: true))
     }
 
+    func testAStoppedTapLeavesNoValidPort() {
+        var context = CFMachPortContext()
+        let port = try! XCTUnwrap(CFMachPortCreate(nil, { _, _, _, _ in }, &context, nil))
+        let source = try! XCTUnwrap(CFMachPortCreateRunLoopSource(nil, port, 0))
+        ListenTap.retire(port)
+        XCTAssertFalse(CFMachPortIsValid(port), "each off and on would keep one more disabled tap and its port")
+        XCTAssertFalse(CFRunLoopSourceIsValid(source))
+    }
+
     func testPointerInputUsesTheReceivingWindowOrCountsAsUserInput() {
         // A click-through panel of the app over another app's window.
         let owners: [Int: Int32] = [1: 501, 2: 77]
