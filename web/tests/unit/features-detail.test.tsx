@@ -110,6 +110,7 @@ describe('what a feature sends out', () => {
   it('counts the front window Read My Screen hands the model, whatever Screen Awareness\'s own window-text switch says', () => {
     const off = (k: string) => (['wintext', 'shot', 'web', 'typing', 'bgshot'].includes(k) ? false : k === 'grain' ? 'status' : undefined);
     expect(sendsOf('screen_reading', off)).toEqual([i18n.t('settings:outbound.wintext')]);
-    expect(sendsOf('screen_awareness', off)).toEqual([]);
+    // The activity summary goes with every turn while Screen Awareness is on; no finer switch holds it back.
+    expect(sendsOf('screen_awareness', off)).toEqual([i18n.t('settings:feature.outbound.activity')]);
   });
 });
