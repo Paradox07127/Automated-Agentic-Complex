@@ -1402,7 +1402,8 @@ class CharacterAgentController:
             raise ValueError("plugin_off")
         if self.session_factory_override:
             return self.session_factory_override(definitions)
-        key = self._credential(config) if config["auth_source"] == "api_key" else ""
+        # An ACP agent's key reaches it through its own launch (registry.acp_launch).
+        key = self._credential(config) if config["auth_source"] == "api_key" and config["backend"] != "acp" else ""
         runner_root = paths.runner(self.state_dir) / config["backend"]
         if actor_id: runner_root = runner_root / 'jobs' / actor_id
         # private: an empty directory of the actor's own, never the user's workspace
