@@ -66,7 +66,7 @@ class LlamaEncoderTest(unittest.TestCase):
 
     def test_a_cached_prompt_starts_no_llama_server(self):
         cache = EmbedCache(self.tmp / 'embed-cache.npz')
-        cache.put('挥手', np.ones(4096, np.float32))
+        cache.put('挥手', np.ones(4096, np.float32), 'A person waves a hand.')
         cache.flush()
         lazy = self.lazy(cache=EmbedCache(self.tmp / 'embed-cache.npz'))
         np.testing.assert_array_equal(lazy.encode('挥手'), np.ones(4096, np.float16))

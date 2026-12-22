@@ -99,10 +99,12 @@ class ServerTest(unittest.TestCase):
         token = tmp / 'token'
         token.write_text(TOKEN, encoding='utf-8')
 
-        def cache(model):
+        def cache(model, projection='p.safetensors'):
+            for name in (model, projection, 'llama-server'):
+                (tmp / name).touch()
             backend = mock.Mock(return_value=FakeBackend())
             argv = ['server.py', '--token-file', str(token), '--text-encoder', 'llama', '--text-model', str(tmp / model),
-                    '--text-projection', str(tmp / 'p.safetensors'), '--llama-server', str(tmp / 'llama-server'),
+                    '--text-projection', str(tmp / projection), '--llama-server', str(tmp / 'llama-server'),
                     '--embed-cache', str(tmp / 'embed-cache.npz')]
             with mock.patch.object(sys, 'argv', argv), mock.patch.object(server, 'serve'), redirect_stdout(io.StringIO()), \
                     mock.patch.dict(sys.modules, {'backend_ardy': types.SimpleNamespace(ArdyBackend=backend)}):
@@ -111,6 +113,35 @@ class ServerTest(unittest.TestCase):
 
         self.assertNotEqual(cache('model-q4.gguf'), cache('model-q6.gguf'))
         self.assertNotEqual(cache('Embedding-0.6B'), cache('Embedding-0.8B'))
+        self.assertNotEqual(cache('Embedding-0.6B'), cache('Embedding-0.6B', 'other.safetensors'))
+
+    def test_a_text_model_missing_from_an_older_install_stops_the_service_at_start(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        token = tmp / 'token'
+        token.write_text(TOKEN, encoding='utf-8')
+        text, adapter, translator = tmp / 'Qwen3-Embedding-0.6B', tmp / 'adapter' / 'adapter.safetensors', tmp / 'Qwen3.5-2B-8bit'
+        backend = mock.Mock(return_value=FakeBackend())
+        argv = ['server.py', '--token-file', str(token), '--text-encoder', 'adapter', '--text-model', str(text),
+                '--text-projection', str(adapter), '--translate-model', str(translator)]
+
+        def main():
+            with mock.patch.object(sys, 'argv', argv), mock.patch.object(server, 'serve'), redirect_stdout(io.StringIO()), \
+                    mock.patch.dict(sys.modules, {'backend_ardy': types.SimpleNamespace(ArdyBackend=backend)}):
+                server.main()
+
+        text.mkdir()
+        adapter.parent.mkdir()
+        adapter.touch()
+        with self.assertRaises(SystemExit) as caught:
+            main()
+        self.assertIn(str(translator), str(caught.exception))
+        self.assertIn(str(adapter.parent / 'config.json'), str(caught.exception))
+        self.assertIn('setup', str(caught.exception))
+        backend.assert_not_called()
+        translator.mkdir()
+        (adapter.parent / 'config.json').touch()
+        main()
+        backend.assert_called_once()
 
     def test_a_text_encoder_option_the_backend_would_ignore_is_refused(self):
         tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -120,7 +151,12 @@ class ServerTest(unittest.TestCase):
                        '--translate-model', 't'],
                       ['--backend', 'ardy', '--text-encoder', 'adapter', '--text-model', 'm', '--text-projection', 'p'],
                       ['--backend', 'kimodo', '--text-model', 'm'], ['--backend', 'kimodo', '--llama-server', 'l'],
-                      ['--backend', 'ardy', '--text-projection', 'p'], ['--backend', 'ardy', '--embed-cache', 'c']):
+                      ['--backend', 'ardy', '--text-projection', 'p'], ['--backend', 'ardy', '--embed-cache', 'c'],
+                      ['--text-encoder', 'adapter', '--text-model', 'm', '--text-projection', 'p', '--translate-model', 't',
+                       '--llama-server', 'l'],
+                      ['--text-encoder', 'adapter', '--text-model', 'm', '--text-projection', 'p', '--translate-model', 't',
+                       '--mmap-vocab', 'on'],
+                      ['--backend', 'ardy', '--text-idle-s', 'nan'], ['--backend', 'ardy', '--text-idle-s', 'inf']):
             with self.subTest(extra=extra):
                 argv = ['server.py', '--token-file', str(token), *extra]
                 with mock.patch.object(sys, 'argv', argv), mock.patch.object(server, 'serve'), \
@@ -302,6 +338,12 @@ class FakeQwen:
     def embed(self, text):
         return np.full(4096, float(len(text)), np.float32)
 
+    def translate(self, text):
+        return 'A person walks to the left.'
+
+    def close(self):
+        pass
+
 
 class TextEncoderTest(unittest.TestCase):
     def setUp(self):
@@ -319,7 +361,7 @@ class TextEncoderTest(unittest.TestCase):
             return FakeQwen()
 
         cache = self.mod.EmbedCache(None)
-        cache.put('wave', np.ones(4096, np.float32))
+        cache.put('wave', np.ones(4096, np.float32), 'wave')
         lazy = self.mod.LazyTextEncoder(slow_load, idle_s=0, cache=cache)
         warm = threading.Thread(target=lazy.warm, daemon=True)
         warm.start()
@@ -351,6 +393,32 @@ class TextEncoderTest(unittest.TestCase):
             cache = self.mod.EmbedCache(path)
         self.assertEqual(len(cache), 0)
         self.assertIn(str(path), err.getvalue())
+        old = self.tmp / 'old.npz'  # vectors without the English they embed
+        np.savez(old, prompts=np.array(['wave']), vectors=np.ones((1, 4096), np.float16))
+        with mock.patch('sys.stderr', io.StringIO()):
+            self.assertEqual(len(self.mod.EmbedCache(old)), 0)
+
+    def test_a_cached_chinese_prompt_still_tells_its_english(self):
+        path = self.tmp / 'embed-cache.npz'
+        first = self.mod.LazyTextEncoder(FakeQwen, idle_s=0, cache=self.mod.EmbedCache(path))
+        first.encode(' 向左走 ')
+        first.cache.flush()
+        later = self.mod.LazyTextEncoder(FakeQwen, idle_s=0, cache=self.mod.EmbedCache(path))
+        self.assertEqual((later.english('向左走'), later.loaded, FakeQwen.loads), ('A person walks to the left.', False, 1))
+
+    def test_a_failed_translation_still_releases_the_loaded_encoder(self):
+        class Broken(FakeQwen):
+            def translate(self, text):
+                raise OSError('translator missing')
+
+        lazy = self.mod.LazyTextEncoder(Broken, idle_s=0.05, cache=self.mod.EmbedCache(None))
+        with self.assertRaises(OSError):
+            lazy.encode('向左走')
+        for _ in range(250):
+            if not lazy.loaded:
+                break
+            time.sleep(0.02)
+        self.assertFalse(lazy.loaded)
 
 
 class BenchTest(unittest.TestCase):
@@ -497,14 +565,17 @@ class BothBackendTest(unittest.TestCase):
             def _encode(self, prompt):
                 return prompt
 
+            def english(self, prompt):
+                return {'向左走': 'A person walks to the left.'}.get(prompt, prompt)
+
             def generate(self, segments, seed, steps, *rest):
                 made.append(('ardy', steps))
 
         class Kimodo:
             model_name, min_steps, max_steps = 'K', 10, 100
 
-            def __init__(self, device, half, fast_sampler, encode):
-                self.encode = encode
+            def __init__(self, device, half, fast_sampler, encode, english):
+                self.encode, self.english, self.fast_sampler = encode, english, fast_sampler
 
             def generate(self, segments, seed, steps, *rest):
                 made.append(('kimodo', steps))
@@ -515,10 +586,15 @@ class BothBackendTest(unittest.TestCase):
             from backend_both import BothBackend
         self.addCleanup(sys.modules.pop, 'backend_both', None)
         both = BothBackend('mps')
-        self.assertEqual(both.kimodo.encode('x'), 'x')
+        self.assertEqual((both.kimodo.encode('x'), both.kimodo.english('向左走'), both.fast_sampler),
+                         ('x', 'A person walks to the left.', True))
         start, there = {'frame': 0, 'x': 0, 'z': 0, 'yaw': 0}, {'frame': 60, 'x': 1, 'z': 0, 'yaw': None}
         for prompts, steps, root, keyframes, want in (
                 (['A person waves her hand.'], 8, [], (), ('kimodo', 25)),
+                (['向左走'], 8, [], (), ('ardy', 8)),
+                (['A person turns left.'], 8, [], (), ('ardy', 8)),
+                (['A person turns to the left.'], 8, [], (), ('ardy', 8)),
+                (['A person runs in place lifting her knees high.'], 8, [], (), ('kimodo', 25)),
                 (['A person turns a page of a book.'], 1, [start], (), ('kimodo', 10)),
                 (['A person stirs a pot.'], 60, [], (), ('kimodo', 100)),
                 (['A person walks to the left.'], 8, [], (), ('ardy', 8)),
@@ -560,9 +636,131 @@ class SegmentFramesTest(unittest.TestCase):
 
     def test_a_key_at_the_end_asked_for_is_in_the_motion_though_its_frames_end_earlier(self):
         parts = [{'prompt': 'A person walks.', 'seconds': 2.1}, {'prompt': 'A person bows.', 'seconds': 2.2}]
-        got = server.parse_generate({'segments': parts, 'constraints': {'root': [{'t': sum((2.1, 2.2)), 'x': 1, 'z': 0}]}}, FakeBackend(), 8)
+        got = server.parse_generate({'segments': parts, 'constraints': {'root': [{'t': 4.3, 'x': 1, 'z': 0}]}}, FakeBackend(), 8)
         self.assertEqual(got['root'][0]['frame'], 128)
         server.parse_generate({'prompt': 'A person walks.', 'seconds': 2.01, 'constraints': {'root': [{'t': 2.01, 'x': 1, 'z': 0}]}}, FakeBackend(), 8)
+        parts = [{'prompt': 'A person walks.', 'seconds': 1.2}, {'prompt': 'A person bows.', 'seconds': 1.4}]
+        got = server.parse_generate({'segments': parts, 'constraints': {'root': [{'t': 2.6, 'x': 1, 'z': 0}]}}, FakeBackend(), 8)
+        self.assertEqual(got['root'][0]['frame'], 77)
+
+
+class ActsTest(unittest.TestCase):
+    def test_an_act_in_place_does_not_travel_and_a_turn_goes_to_the_route_model(self):
+        import acts
+        for text, travels, goes in (('A person walks to the left.', True, True),
+                                    ('A person runs in place lifting her knees high.', False, False),
+                                    ('A person jogs on the spot with high knees.', False, False),
+                                    ('A person turns around in place.', False, True),
+                                    ('A person turns left.', False, True),
+                                    ('A person turns to the left.', False, True),
+                                    ('A person waves.', False, False)):
+            with self.subTest(text=text):
+                self.assertEqual((acts.travels(text), acts.goes(text)), (travels, goes))
+
+
+class PartsTest(unittest.TestCase):
+    """make_parts over numpy stand-ins for torch and the model, whose parts move 4 m along x in 120 frames: the root keys
+    and effector placements each part is held to."""
+
+    def setUp(self):
+        class Array(np.ndarray):
+            def float(self):
+                return self
+
+        self.arr = arr = lambda x: np.asarray(x, dtype=float).view(Array)  # noqa: E731
+        torch = types.SimpleNamespace(zeros=lambda *shape, device=None: arr(np.zeros(shape)), arange=np.arange, atan2=np.arctan2,
+                                      tensor=lambda x, device=None: np.asarray(x), cat=lambda xs, axis: arr(np.concatenate(xs, axis)),
+                                      linspace=lambda a, b, n, device=None: arr(np.linspace(a, b, n)))
+        self.enterContext(mock.patch.dict(sys.modules, {
+            'torch': torch, 'safetensors': types.SimpleNamespace(safe_open=None), 'safetensors.torch': types.SimpleNamespace(load_file=None),
+            'transformers': types.SimpleNamespace(AutoModel=None, AutoTokenizer=None)}))
+        sys.modules.pop('backend_common', None)
+        import backend_common
+        self.common = backend_common
+
+    def held(self, segments, root=(), effectors=(), keyframes=(), english=None):
+        """[(root keys (frame, x), effector placement x)] of each part."""
+        arr, common = self.arr, self.common
+
+        class Rep:
+            def inverse(self, x, is_normalized):  # feature 0 is the root's x
+                x = np.asarray(x)[0]
+                ground = np.stack([x[:, 0], np.zeros(len(x)), np.zeros(len(x))], -1)
+                return {'posed_joints': arr(np.zeros((1, len(x), J, 3))), 'global_rot_mats': arr(np.zeros((1, len(x), J, 3, 3))),
+                        'smooth_root_pos': arr(ground[None])}
+
+            def create_conditions_from_constraints_batched(self, held, total, to_normalize, device):
+                return arr(np.zeros((1, int(total[0]), 4))), arr(np.ones((1, int(total[0]), 4)))
+
+            def translate_2d(self, x, ground):
+                return x
+
+            def normalize(self, x):
+                return x
+
+            unnormalize = normalize
+
+        class Backend:
+            device, sk, model = 'cpu', None, types.SimpleNamespace(motion_rep=Rep())
+
+            def __init__(self):
+                self.held = []
+
+            def english(self, prompt):
+                return (english or {}).get(prompt, prompt)
+
+            def _root(self, keys):
+                self.held.append(([(k['frame'], round(k['x'], 3)) for k in keys], []))
+                return []
+
+            def _effector(self, effector, keys):
+                self.held[-1][1].append(round(common.placement(keys, effector['frame'])[0], 3))
+                return 'effector'
+
+            def _keyframes(self, keys):
+                return ['keyframe'] if keys else []
+
+            def _placed(self, constraint):
+                return constraint
+
+            def _part(self, feat, frames, *rest):
+                out = np.zeros((1, frames, 4))
+                out[0, :, 0] = np.arange(frames)*4/119
+                return arr(out)
+
+        cs = types.SimpleNamespace(FullBodyConstraintSet=lambda *a, **k: 'joined', EndEffectorConstraintSet=lambda *a, **k: 'joined',
+                                   compute_global_heading=lambda pos, sk: np.array([[1.0, 0.0]]))
+        backend = Backend()
+        common.make_parts(backend, cs, segments, ['feat']*len(segments), 8, (2., 2.), list(root), list(effectors), list(keyframes))
+        return backend.held
+
+    def test_an_act_on_the_spot_after_a_walk_stands_from_its_first_second_to_its_last_frame(self):
+        for frames, want in ((30, [34]), (45, [35, 49]), (60, [35, 64]), (90, [35, 65, 94])):
+            with self.subTest(frames=frames):
+                held = self.held([('A person walks forward.', 60), ('A person waves.', frames)])
+                self.assertEqual([f for f, _ in held[1][0]], want)
+                self.assertEqual({x for _, x in held[1][0]}, {2.387})
+        held = self.held([('A person walks forward.', 60), ('A person runs in place lifting her knees high.', 60)])
+        self.assertEqual([f for f, _ in held[1][0]], [35, 64])
+
+    def test_an_act_that_goes_on_in_chinese_is_not_held_where_the_walk_stopped(self):
+        held = self.held([('A person walks forward.', 60), ('向左走', 60)], english={'向左走': 'A person walks to the left.'})
+        self.assertEqual(held[1][0], [])
+
+    def test_a_full_body_or_hips_key_is_the_only_place_given_for_its_part(self):
+        body = {'frame': 90, 'joints': [[0, 0, 0]]*J, 'rotations': [np.eye(3).tolist()]*J}
+        self.assertEqual(self.held([('A person walks forward.', 60), ('A person waves.', 60)], keyframes=[body])[1][0], [])
+        hips = {'joint': 'Hips', 'frame': 90, 'pos': [2.4, 1.0, 0.0]}
+        self.assertEqual(self.held([('A person walks forward.', 60), ('A person waves.', 60)], effectors=[hips])[1][0], [])
+        hand = {'joint': 'RightHand', 'frame': 90, 'pos': [2.6, 1.2, 0.0]}
+        held = self.held([('A person walks forward.', 60), ('A person waves.', 60)], effectors=[hand])
+        self.assertEqual(held[1], ([(35, 2.387), (64, 2.387)], [2.387]))
+
+    def test_a_hand_target_is_placed_on_the_whole_route_in_every_part(self):
+        route = [{'frame': 0, 'x': 0., 'z': 0., 'yaw': None}, {'frame': 119, 'x': 4., 'z': 0., 'yaw': None}]
+        hands = [{'joint': 'RightHand', 'frame': f, 'pos': [1.0, 1.0, 0.0]} for f in (30, 90)]
+        held = self.held([('A person walks forward.', 60), ('A person walks forward.', 60)], root=route, effectors=hands)
+        self.assertEqual([placed for _, placed in held], [[1.008], [3.025]])
 
 
 if __name__ == '__main__':

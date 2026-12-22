@@ -34,9 +34,14 @@ TRANSLATE_SHOTS = (
 )
 
 
+def in_english(encoder, text):
+    """text, or encoder's English translation of it when it has Chinese."""
+    return encoder.translate(text) if CJK.search(text) else text
+
+
 def embed_prompt(encoder, text):
     """encoder's embedding of text, of its English translation when text has Chinese."""
-    return encoder.embed(encoder.translate(text) if CJK.search(text) else text)
+    return encoder.embed(in_english(encoder, text))
 
 
 def translate_messages(text):
@@ -57,9 +62,9 @@ def translation(text, reply, t0):
 
 
 class EmbedCache:
-    """Stripped prompt -> float16 [4096] embedding, kept in an .npz file (None: memory only); least recently used goes first.
-    Safe across threads; the file is written on a timer WRITE_DELAY_S after a put, or by flush(); a failed write is logged
-    and the entry stays in memory."""
+    """Stripped prompt -> (float16 [4096] embedding, the English it embeds), kept in an .npz file (None: memory only); least
+    recently used goes first. Safe across threads; the file is written on a timer WRITE_DELAY_S after a put, or by flush();
+    a failed write is logged and the entry stays in memory."""
 
     def __init__(self, path, limit=DISK_CACHE):
         self.path = Path(path) if path else None
@@ -71,8 +76,8 @@ class EmbedCache:
         if self.path is not None and self.path.exists():
             try:
                 with np.load(self.path, allow_pickle=False) as z:
-                    for prompt, vec in zip(z['prompts'].tolist(), z['vectors']):
-                        self._items[prompt] = vec
+                    for prompt, vec, english in zip(z['prompts'].tolist(), z['vectors'], z['english'].tolist()):
+                        self._items[prompt] = vec, english
             except (OSError, ValueError, zipfile.BadZipFile, KeyError) as exc:
                 self._items.clear()
                 print(f'embed cache {self.path} unreadable, starting empty: {exc}', file=sys.stderr, flush=True)
@@ -84,17 +89,18 @@ class EmbedCache:
         return prompt in self._items
 
     def get(self, prompt):
+        """(vector, English) of prompt, None when it is not kept."""
         with self._lock:
-            vec = self._items.get(prompt)
-            if vec is not None:
+            entry = self._items.get(prompt)
+            if entry is not None:
                 self._items.move_to_end(prompt)
-            return vec
+            return entry
 
-    def put(self, prompt, vec):
-        """Stores vec and returns the stored float16 copy."""
-        vec = np.asarray(vec, dtype=np.float16)
+    def put(self, prompt, vec, english):
+        """Stores vec with the English it embeds and returns (the stored float16 copy, english)."""
+        entry = np.asarray(vec, dtype=np.float16), english
         with self._lock:
-            self._items[prompt] = vec
+            self._items[prompt] = entry
             self._items.move_to_end(prompt)
             while len(self._items) > self.limit:
                 self._items.popitem(last=False)
@@ -104,7 +110,7 @@ class EmbedCache:
                 timer.daemon = True
         if timer is not None:
             timer.start()
-        return vec
+        return entry
 
     def flush(self):
         """Writes the file now when a put is not yet written."""
@@ -123,7 +129,8 @@ class EmbedCache:
             try:
                 with open(tmp, 'wb') as f:
                     np.savez(f, prompts=np.array([p for p, _ in items], dtype=str),
-                             vectors=np.stack([v for _, v in items]) if items else np.zeros((0, TEXT_DIM), np.float16))
+                             vectors=np.stack([v for _, (v, _) in items]) if items else np.zeros((0, TEXT_DIM), np.float16),
+                             english=np.array([e for _, (_, e) in items], dtype=str))
                 os.replace(tmp, self.path)
             except OSError as e:
                 tmp.unlink(missing_ok=True)
@@ -153,16 +160,26 @@ class LazyTextEncoder:
         return {'loaded': self.loaded, 'cache_size': len(self.cache)}
 
     def encode(self, prompt):
+        return self._entry(prompt)[0]
+
+    def english(self, prompt):
+        """The English prompt is embedded as: its translation when it has Chinese."""
+        return self._entry(prompt)[1]
+
+    def _entry(self, prompt):
         text = prompt.strip()
-        vec = self.cache.get(text)
-        if vec is not None:
-            return vec
+        entry = self.cache.get(text)
+        if entry is not None:
+            return entry
         with self._lock:
             if self._encoder is None:
                 self._encoder = self._load()
-            vec = embed_prompt(self._encoder, text)
-            self._used()
-        return self.cache.put(text, vec)
+            try:
+                english = in_english(self._encoder, text)
+                vec = self._encoder.embed(english)
+            finally:
+                self._used()
+        return self.cache.put(text, vec, english)
 
     def warm(self):
         """Loads the encoder if it is closed and restarts the idle clock; True when it loaded now."""
@@ -225,4 +242,3 @@ class MLXTranslator:
         self.lm = self.tokenizer = None
         gc.collect()
         self._mx.clear_cache()
-

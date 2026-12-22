@@ -11,7 +11,7 @@ from safetensors import safe_open
 from safetensors.torch import load_file
 from transformers import AutoModel, AutoTokenizer
 
-from acts import GOES
+from acts import travels
 
 TEXT_DIM = 4096
 # (upper, middle, end) joints the effector IK bends; a Hips effector moves the whole reference pose.
@@ -203,15 +203,21 @@ def make_parts(backend, cs, segments, feats, steps, weights, root, effectors, ke
     parts, start = [], 0
     for (text, frames), feat in zip(segments, feats):
         before, total = (JOINED, JOINED+frames) if parts else (0, frames)
-        own_root, own_effectors, own_keyframes = ([dict(k, frame=k['frame']-start+before) for k in keys if start <= k['frame'] < start+frames]
-                                                  for keys in (root, effectors, keyframes))
+        # Every root key counts from this part's start too: an effector is placed on the whole route.
+        route, own_effectors, own_keyframes = ([dict(k, frame=k['frame']-start+before) for k in keys] for keys in (root, effectors, keyframes))
+        own_root, own_effectors, own_keyframes = ([k for k in keys if before <= k['frame'] < before+frames]
+                                                  for keys in (route, own_effectors, own_keyframes))
         if parts:
             last = rep.inverse(parts[-1][:, -JOINED:], is_normalized=False)
             pos, rot, ground = last['posed_joints'][0], last['global_rot_mats'][0], last['smooth_root_pos'][0][..., [0, 2]]
-            if not own_root and not GOES.search(text):  # an act on the spot after a walk would be done walking on
+            # An act on the spot after a walk would be done walking on, unless a root, full-body or Hips key places her.
+            if not (own_root or own_keyframes or any(e['joint'] == 'Hips' for e in own_effectors)
+                    or (text.strip() and travels(backend.english(text)))):
                 x, z = (ground[-1]+(ground[-1]-ground[0])/(JOINED-1)*30*STOPPING_S).tolist()
-                own_root = [{'frame': before+f, 'x': x, 'z': z, 'yaw': None} for f in range(STOPPED, frames, 30)]
-        held = backend._root(own_root)+[backend._effector(e, own_root) for e in own_effectors]+backend._keyframes(own_keyframes)
+                own_root = [{'frame': before+f, 'x': x, 'z': z, 'yaw': None}
+                            for f in sorted({min(STOPPED, frames-1), *range(STOPPED, frames, 30), frames-1})]
+        held = (backend._root(own_root)+[backend._effector(e, route or own_root) for e in own_effectors]
+                + backend._keyframes(own_keyframes))
         heading = torch.zeros(1, device=dev)
         if parts:
             shared = torch.arange(JOINED)

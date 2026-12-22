@@ -163,8 +163,10 @@ class KimodoBackend:
     def styles(self):
         return [self.lora['name']] if self.lora else []
 
-    def __init__(self, device='cuda', half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None, encode=None):
-        """encode(prompt) -> its text vector [1, TEXT_DIM] on device, in place of the Qwen3-8B text path."""
+    def __init__(self, device='cuda', half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None, encode=None,
+                 english=None):
+        """encode(prompt) -> its text vector [1, TEXT_DIM] on device, and english(prompt) -> the English it embeds, in place
+        of the Qwen3-8B text path; given together."""
         self.device = device
         self.half, self.fast_sampler = half, fast_sampler
         self.cache = {}
@@ -177,7 +179,7 @@ class KimodoBackend:
         patch_denoiser(self.model, half, fast_sampler)
         self.sk = self.model.skeleton
         if encode is not None:
-            self._encode = encode
+            self._encode, self.english = encode, english
         else:
             self.tok, self.qwen, self.vocab, self.proj = load_qwen(device, mmap_vocab)
         self._reference()
@@ -199,6 +201,10 @@ class KimodoBackend:
 
     def _encode(self, prompt):
         return cached_encode(self.cache, self.tok, self.qwen, self.vocab, self.proj, prompt, self.device)
+
+    def english(self, prompt):
+        """The English prompt is embedded as: prompt itself on the Qwen3-8B path."""
+        return prompt
 
     def _root(self, root):
         sets = []

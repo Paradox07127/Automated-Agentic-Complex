@@ -103,6 +103,10 @@ class ArdyBackend:
             return torch.from_numpy(self.text.encode(prompt).astype(np.float32)).to(self.device)[None]
         return cached_encode(self.cache, self.tok, self.qwen, self.vocab, self.proj, prompt, self.device)
 
+    def english(self, prompt):
+        """The English prompt is embedded as; the torch path embeds prompt itself."""
+        return self.text.english(prompt) if self.text is not None else prompt
+
     def _root(self, root):
         sets = []
         for keys in ([k for k in root if k['yaw'] is not None], [k for k in root if k['yaw'] is None]):

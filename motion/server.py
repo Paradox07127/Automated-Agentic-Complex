@@ -10,11 +10,13 @@ usage: server.py --token-file PATH [--backend ardy|kimodo|both] [--host 127.0.0.
                  [--text-encoder torch|llama|adapter --text-model DIR|GGUF --text-projection FILE --text-idle-s S
                   --embed-cache PATH --translate-model DIR (MLX Qwen3 for --text-encoder adapter)
                   (ardy only; llama and adapter load on demand and close after S idle seconds, 0 never;
-                  the cache file takes the text model's name: embed-cache.npz -> embed-cache-Qwen3-Embedding-0.6B.npz)]
+                  the cache file takes the text model's name and a hash of the other text files:
+                  embed-cache.npz -> embed-cache-Qwen3-Embedding-0.6B-<hash>.npz)]
                  [--llama-server PATH (llama-server executable for --text-encoder llama)]
                  [--lora PATH (kimodo only: lora.pt from lora/train.py)]
 """
 import argparse
+import hashlib
 import hmac
 import io
 import json
@@ -132,7 +134,7 @@ def parse_generate(body, backend, default_steps):
 
     def frame(t, name):
         t = _number(t, name)
-        if not 0 <= t <= seconds:
+        if not 0 <= t <= seconds + 1e-6:
             raise BadRequest(f'{name} must be in [0, seconds]')
         return min(round(t*FPS), frames-1)
 
@@ -383,16 +385,28 @@ def main():
         p.error('--text-encoder llama needs --llama-server')
     if (text_encoder == 'adapter') != bool(args.translate_model):
         p.error('--translate-model is for, and needed by, --text-encoder adapter')
-    if args.text_idle_s < 0:
+    if text_encoder != 'llama' and args.llama_server:
+        p.error('--llama-server is for --text-encoder llama')
+    if text_encoder != 'torch' and args.mmap_vocab == 'on':
+        p.error('--mmap-vocab is for --text-encoder torch')
+    if not math.isfinite(args.text_idle_s) or args.text_idle_s < 0:
         p.error('--text-idle-s must be 0 (never release) or more')
+    if text_encoder != 'torch':  # these load on the first prompt, long after the service reports healthy
+        needed = [args.text_model, args.text_projection] + (
+            [Path(args.text_projection).parent / 'config.json', args.translate_model] if text_encoder == 'adapter' else [args.llama_server])
+        missing = [str(f) for f in needed if not Path(f).exists()]
+        if missing:
+            sys.exit(f'motion text models missing: {", ".join(missing)}; run the motion setup (setup_mac.py or setup_windows.py) again')
     token = Path(args.token_file).read_text(encoding='utf-8').strip()
     if not token:
         sys.exit(f'empty token file: {args.token_file}')
     warm = json.loads(Path(args.warm_prompts).read_text(encoding='utf-8')) if args.warm_prompts else []
     embed_cache = args.embed_cache
-    if embed_cache and args.text_model:  # one file per encoder: another quantization encodes a prompt differently
+    if embed_cache and args.text_model:  # one file per encoder: another quantization, projection or translator embeds differently
         embed_cache = Path(embed_cache)
-        embed_cache = str(embed_cache.with_name(f'{embed_cache.stem}-{Path(args.text_model).name.removesuffix(".gguf")}{embed_cache.suffix}'))
+        files = hashlib.sha256('\0'.join((text_encoder, args.text_projection, args.translate_model or '')).encode()).hexdigest()[:8]
+        embed_cache = str(embed_cache.with_name(
+            f'{embed_cache.stem}-{Path(args.text_model).name.removesuffix(".gguf")}-{files}{embed_cache.suffix}'))
     if args.backend != 'kimodo':
         if args.backend == 'both':
             from backend_both import BothBackend as Backend

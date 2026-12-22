@@ -4,7 +4,7 @@
 # With --backend both, acts done on the spot come from Kimodo-SOMA-RP-v1.2 in MODELS_DIR (setup_mac.py --kimodo).
 # MODELS_DIR holds ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60, Qwen3-Embedding-0.6B, kimodo-qwen3-0.6b-adapter and
 # Qwen3.5-2B-8bit (the MLX translator for Chinese prompts); embeddings are cached in
-# MODELS_DIR/embed-cache-Qwen3-Embedding-0.6B.npz (server.py adds the encoder's name).
+# MODELS_DIR/embed-cache-Qwen3-Embedding-0.6B-<hash>.npz (server.py adds the encoder's name).
 set -euo pipefail
 if [ $# -lt 4 ]; then
   echo "usage: $0 PYTHON MODELS_DIR TOKEN_FILE PORT [server.py options]" >&2
