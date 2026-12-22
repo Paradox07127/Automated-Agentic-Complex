@@ -122,7 +122,7 @@ def asserted_user_quote(source, text, quote):
         return False
     norm_text = normalized_text(text).strip(' 。.!?！？，,、；;：:"\'')
     norm_quote = normalized_text(quote).strip(' 。.!?！？，,、；;：:"\'')
-    return bool(norm_quote) and (norm_text == norm_quote or norm_quote in norm_text)
+    return bool(norm_quote) and norm_text == norm_quote
 
 
 # The words right before a title the user gives themself: 叫我小林, 我是小林, call me Lin.
@@ -351,7 +351,11 @@ class MemoryPipeline:
             return {'run_id': None, 'state': 'rejected', 'reason': 'unknown_character'}
         if not s.characters.available(character_id):
             return None  # An installed owner can return after repair; leave its sources pending.
-        existing = [fact for kind in ('fact','preference','experience','agreement') for fact in s.memory.similar(text, kind, character_id=character_id)]
+        with s.memory.lock:
+            trust = dict(s.memory.db.execute("SELECT fact_id,source FROM facts WHERE state IN ('active','candidate')"))
+        # Observed and inferred facts stay out while observation is paused or page text is off, as in KnowledgeService.
+        existing = [fact for kind in ('fact','preference','experience','agreement') for fact in s.memory.similar(text, kind, character_id=character_id)
+                    if c._permitted('memory', {'source':trust.get(fact['fact_id'])})]
         # The model reads content; version digests and an observation's read dependencies are bookkeeping hashes.
         shown = [{k:({f:x for f,x in v.items() if f!='dependencies'} if k=='content' and source['kind']=='authorized_observation' else v)
                   for k,v in source.items() if k!='version'} for source in sources]
@@ -452,7 +456,7 @@ class MemoryPipeline:
             nonlocal findings
             try: findings = self.validate_day(value, sources)
             except ValueError as exc: findings = exc
-        facts = memory.visible(s.character) + [f for f in memory.candidates() if f['owner'] in (None, s.character)]
+        facts = [f for f in memory.visible(s.character) + [f for f in memory.candidates() if f['owner'] in (None, s.character)] if c._permitted('memory', f)]
         existing = [{'fact_id':f['fact_id'], 'kind':f['kind'], 'text':f['text']} for f in sorted(facts, key=lambda f: f['recorded_at'])[-100:]]
         shown = [{k:v for k,v in source.items() if k not in ('version','id')} for source in sources]
         run = None

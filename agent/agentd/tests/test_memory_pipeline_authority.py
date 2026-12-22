@@ -1,7 +1,10 @@
 """Memory authority, hedge filtering and model-directed semantic reinforcement."""
+import datetime as dt
 from pathlib import Path
 import sys
+import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import test_character_agent_semantic as semantic_fixture
@@ -99,6 +102,50 @@ class MemoryAuthorityTests(unittest.TestCase):
         [fact] = self.pipeline.run_once()['memories']
         self.assertNotEqual(fact['fact_id'], old)
         self.assertEqual(self.versions(old), [(1, '我住在上海', 'active')])
+
+    def test_a_rewording_around_a_quoted_word_is_not_the_users_own_words(self):
+        memory = self.server.memory
+        old = memory.add('I love Python', 'asserted_by_user', kind='fact')
+        self.source(text='Python again today')
+        self.reply = self.findings('Python')
+        self.reply['memories'][0].update(kind='fact', text='The user hates Python', supersedes=old)
+        [fact] = self.pipeline.run_once()['memories']
+        self.assertEqual((fact['source'], fact['state']), ('inferred_hypothesis', 'candidate'))
+        self.assertNotEqual(fact['fact_id'], old)
+        self.assertEqual(self.versions(old), [(1, 'I love Python', 'active')])
+
+    def sent_existing(self):
+        return self.sessions[-1].calls[-1]['prompt']
+
+    def test_paused_observation_keeps_observed_facts_out_of_extraction(self):
+        memory = self.server.memory
+        memory.add('用户说过报告要先给证据', 'asserted_by_user', kind='fact')
+        memory.add('屏幕上看到用户在改报告', 'observed_context', kind='fact', state='candidate')
+        with patch.object(self.server, 'page_text_allowed', return_value=True):
+            self.source(ident='open')
+            self.reply = {'no_new_knowledge':True, 'projects':[], 'memories':[]}
+            self.pipeline.run_once()
+            self.assertIn('屏幕上看到用户在改报告', self.sent_existing())
+            with patch.object(self.server, 'observation_paused', return_value=True):
+                self.source(ident='paused')
+                self.pipeline.run_once()
+        self.assertIn('用户说过报告要先给证据', self.sent_existing())
+        self.assertNotIn('屏幕上看到用户在改报告', self.sent_existing())
+
+    def test_paused_observation_keeps_observed_facts_out_of_the_daily_pass(self):
+        memory = self.server.memory
+        memory.add('用户说过报告要先给证据', 'asserted_by_user', kind='fact')
+        memory.add('屏幕上看到用户在改报告', 'observed_context', kind='fact')
+        self.pipeline.clock = lambda: dt.datetime(2026, 12, 17, 12, 0).timestamp()
+        self.source(ago=time.time() - dt.datetime(2026, 12, 16, 10, 0).timestamp())
+        last = self.db.execute('SELECT MAX(id) FROM history_turns').fetchone()[0]
+        memory.set_setting('agent_memory_history_cursor', str(last))
+        self.reply = {'no_new_knowledge':True, 'memories':[]}
+        with patch.object(self.server, 'page_text_allowed', return_value=True), \
+                patch.object(self.server, 'observation_paused', return_value=True):
+            self.pipeline.run_day()
+        self.assertIn('用户说过报告要先给证据', self.sent_existing())
+        self.assertNotIn('屏幕上看到用户在改报告', self.sent_existing())
 
 
 if __name__ == '__main__': unittest.main()
