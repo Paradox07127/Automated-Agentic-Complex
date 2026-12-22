@@ -10,7 +10,7 @@ import type { SelectionCommand } from './desktop-hotkey.ts';
 import type { WindowCommand } from './handover.ts';
 import {
   anchorPayload, type AnchorPayload, type Bust, cardIn, type CardInsets, type CmdMode, type DockReason, EDGE, facingInset, fallbackInsets, type FollowState, GAP,
-  headTop, inset, keepOut, keepOutOf, type LayoutInput, type LayoutMemory, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelSide,
+  headTop, inset, keepOut, keepOutOf, type LayoutInput, type LayoutMemory, layoutScreen, overlaps, place, type PanelKind, type PanelPlacement, type PanelRequest, type PanelSide,
   type UserOffset, userOffset, wheelFrame,
 } from './desktop-layout.ts';
 import { contains, maxX, maxY, midX, midY, offset, type Point, type Rect, sameRect, type ScreenInfo } from './placement.ts';
@@ -84,6 +84,31 @@ const KINDS: PanelKind[] = ['bubble', 'chip', 'dock', 'cmd', 'console'];
 const near = (a: Rect, b: Rect) => Math.abs(a.x - b.x) < TOLERANCE && Math.abs(a.y - b.y) < TOLERANCE && Math.abs(a.w - b.w) < TOLERANCE
   && Math.abs(a.h - b.h) < TOLERANCE;
 const sameAnchor = (a: AnchorPayload | undefined, b: AnchorPayload) => !!a && JSON.stringify(a) === JSON.stringify(b);
+const sameParts = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+const sameList = <T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean) =>
+  a === b || (a.length === b.length && a.every((x, i) => same(x, b[i]!)));
+const samePoint = (a: Point | null | undefined, b: Point | null | undefined) => a === b || (!!a && !!b && a.x === b.x && a.y === b.y);
+const sameScreens = (a: readonly ScreenInfo[], b: readonly ScreenInfo[]) =>
+  sameList(a, b, (x, y) => x.id === y.id && sameRect(x.frame, y.frame) && sameRect(x.visibleFrame, y.visibleFrame));
+const sameRequest = (a: PanelRequest, b: PanelRequest) => a.kind === b.kind && a.size.w === b.size.w && a.size.h === b.size.h
+  && a.cardInsets.left === b.cardInsets.left && a.cardInsets.right === b.cardInsets.right && a.cardInsets.top === b.cardInsets.top
+  && a.cardInsets.bottom === b.cardInsets.bottom && a.mode === b.mode && sameRect(a.statusItem ?? null, b.statusItem ?? null)
+  && (a.userOffset === b.userOffset || (!!a.userOffset && !!b.userOffset && a.userOffset.side === b.userOffset.side
+    && a.userOffset.gap === b.userOffset.gap && a.userOffset.along === b.userOffset.along))
+  && samePoint(a.pin, b.pin) && a.pixelsPerCss === b.pixelsPerCss;
+/** Every field of a layout input but its time and memory. */
+const sameLayout = (a: LayoutInput, b: LayoutInput) => sameRect(a.body, b.body) && sameRect(a.head ?? null, b.head ?? null)
+  && sameRect(a.face ?? null, b.face ?? null) && a.screen === b.screen && a.lastScreen === b.lastScreen && a.docked === b.docked
+  && a.scale === b.scale && a.bust === b.bust && a.holdSides === b.holdSides && a.pixelsPerDip === b.pixelsPerDip
+  && samePoint(a.mouse, b.mouse) && sameList(a.reserved ?? [], b.reserved ?? [], sameRect) && sameScreens(a.screens, b.screens)
+  && sameList(a.requests, b.requests, sameRequest);
+type Slot = NonNullable<LayoutMemory[PanelKind]>;
+const sameSlot = (a: Slot | undefined, b: Slot | undefined) => a === b || (!!a && !!b && a.side === b.side
+  && a.candidate === b.candidate && a.since === b.since && a.hiddenAt === b.hiddenAt && a.mode === b.mode);
+/** `place` only reads the time for a side waiting to flip or a hidden column's memory: with neither, and the memory left as
+ *  it was given, the same input lays out the same at any later time. */
+const resting = (before: LayoutMemory, after: LayoutMemory) =>
+  KINDS.every((k) => sameSlot(before[k], after[k]) && (after[k] === undefined || (after[k].candidate === null && after[k].hiddenAt === null)));
 
 /** The dead zone's radius for her box of `height`, on a display of `unit` placement units a point. */
 function followRadius(height: number, unit = 1): number { return Math.max(48 * unit, 0.12 * height); }
@@ -188,6 +213,10 @@ export class DesktopFollow {
   /** Panels dropped or reset since the last tick. */
   private placeNow = new Set<PanelKind>();
   private lastInput: LayoutInput | null = null;
+  /** The last `place` run: its input, result and memory, and whether that memory is `resting`. */
+  private laidOut: { input: LayoutInput; placements: Partial<Record<PanelKind, PanelPlacement>>; memory: LayoutMemory; resting: boolean } | null = null;
+  /** Each panel's anchor as last made from a placement, and what it was made from. */
+  private made: Partial<Record<PanelKind, { from: unknown[]; screens: ScreenInfo[]; anchor: AnchorPayload }>> = {};
   /** Her box while she is on screen, live while she walks. */
   private live: Rect | null = null;
   private presents: Partial<Record<PanelKind, Present>> = {};
@@ -461,10 +490,16 @@ export class DesktopFollow {
         ...(kind === 'cmd' && this.cmdMode ? { mode: this.cmdMode } : {}), ...(kind === 'console' ? { statusItem: this.statusItem } : {}) })),
     };
     this.lastInput = input;
-    if (follow || eases || resized.size > 0 || this.placeNow.size > 0 || shown.some((k) => !this.applied[k])) {
-      const result = place(input);
-      placements = result.placements;
-      this.memory = result.memory;
+    const pending = resized.size > 0 || this.placeNow.size > 0 || shown.some((k) => !this.applied[k]);
+    if (follow || eases || pending) {
+      const last = this.laidOut;
+      if (!pending && last !== null && last.memory === this.memory && last.resting && sameLayout(last.input, input)) placements = last.placements;
+      else {
+        const result = place(input);
+        placements = result.placements;
+        this.laidOut = { input, placements, memory: result.memory, resting: resting(this.memory, result.memory) };
+        this.memory = result.memory;
+      }
     }
 
     const held = this.stepPresents(shown, placements, now);
@@ -522,15 +557,22 @@ export class DesktopFollow {
     for (const kind of shown) {
       const panel = this.panels[kind]!;
       const last = this.anchors[kind], placement = placements[kind];
-      let anchor: AnchorPayload;
+      let anchor: AnchorPayload, checked = false;
       if (next === 'dragging' && last) anchor = { ...last, state: 'dragging' };
       else if (placement) {
         const head = this.face && (kind === 'bubble' || kind === 'chip') ? headTop(this.face) : snapshot.head;
+        // `placements` stays the same object while the layout is not run again.
+        const from = [placement, next, head?.x, head?.y, head?.w, head?.h, this.ratios[kind], this.unit], made = this.made[kind];
+        if (last !== undefined && made?.anchor === last && sameParts(made.from, from) && sameScreens(made.screens, screens)) continue;
         anchor = anchorPayload(kind, placement, next, head, screens, this.pixelsPerDip);
+        checked = true;
+        const same = sameAnchor(last, anchor);
+        this.made[kind] = { from, screens, anchor: same ? last! : anchor };
+        if (same) continue;
       }
       else if (last) anchor = { ...last, state: next };
       else continue;
-      if (sameAnchor(last, anchor)) continue;
+      if (!checked && sameAnchor(last, anchor)) continue;
       this.anchors[kind] = anchor;
       panel.pushAnchor(anchor);
     }

@@ -5,7 +5,7 @@ import type { HelperY } from './attention.ts';
 import { type Box, boxContains, boxGrow, boxIntersection, boxUnion } from './c3.ts';
 import type { C2a } from './c3.generated.ts';
 import { finite, isObject } from './json.ts';
-import { maxX, maxY } from './placement.ts';
+import { maxX, maxY, sameRect } from './placement.ts';
 
 /** A 「桌面表面」 window item; `above` only on the attached track. */
 export type SurfaceWindow = NonNullable<C2a['surface']['window']>;
@@ -39,7 +39,8 @@ export interface SurfaceInput {
 interface UnderlayElement { role: string | null; subrole: string | null; frame: Box | null }
 
 // CGRect's semantics: `boxContains` is half-open, `boxIntersection` needs overlap, a null rect is `null`.
-const sameRects = (a: readonly Box[] | null, b: readonly Box[] | null) => JSON.stringify(a) === JSON.stringify(b);
+const sameRects = (a: readonly Box[] | null, b: readonly Box[] | null) =>
+  a === b || (a !== null && b !== null && a.length === b.length && a.every((r, i) => sameRect(r, b[i]!)));
 /** CG global bounds → global points. */
 const flip = (b: Box, mainHeight: number, y: HelperY): Box => ({ x: b.x, y: y(b.y, b.h, mainHeight), w: b.w, h: b.h });
 
@@ -152,6 +153,17 @@ function dockSeat(s: SurfaceScreen, down: boolean): Box | null {
   return band.h > 0 && band.y <= mid && mid <= band.y + band.h ? { x: d.x, y: band.y, w: d.w, h: band.h } : null;
 }
 
+const sameList = <T>(a: readonly T[], b: readonly T[], same: (x: T, y: T) => boolean) =>
+  a === b || (a.length === b.length && a.every((x, i) => same(x, b[i]!)));
+const sameScreen = (a: SurfaceScreen, b: SurfaceScreen) =>
+  a.displayId === b.displayId && sameRect(a.frame, b.frame) && sameRect(a.visible, b.visible) && sameRect(a.dock, b.dock);
+const sameRaw = (a: RawWindow, b: RawWindow) =>
+  a.id === b.id && a.pid === b.pid && a.layer === b.layer && a.alpha === b.alpha && sameRect(a.bounds, b.bounds);
+/** Everything of a read `DesktopSurfaces.update` uses. */
+const sameRead = (a: SurfaceInput, b: SurfaceInput) => a.mainHeight === b.mainHeight && a.helperY === b.helperY
+  && a.excludedPids.size === b.excludedPids.size && [...a.excludedPids].every((p) => b.excludedPids.has(p))
+  && sameList(a.screens, b.screens, sameScreen) && sameList(a.windows, b.windows, sameRaw);
+
 /** Which windows are listed, their generations and uncovered edges. */
 export class DesktopSurfaces {
   private readonly generations = new Map<number, number>();
@@ -159,6 +171,7 @@ export class DesktopSurfaces {
   private onScreen = new Set<number>();
   /** The display of the listed Dock or taskbar seat; null while none is listed. */
   private dockDisplay: number | null = null;
+  private last: { input: SurfaceInput; seat: Box | null } | null = null;
   /** Every listed window, front to back; `windows` is the part a `surfaces` snapshot carries. */
   all: SurfaceWindow[] = [];
   /** By window id, how each listed window differs from the previous update; unchanged ones are absent. */
@@ -171,10 +184,17 @@ export class DesktopSurfaces {
   /** A window id that left the list and comes back gets the next generation. `body`: her body frame; the Dock or taskbar of
    *  the display her body's middle is on, where it is a seat (`dockSeat`), comes first, in front of every window. */
   update(input: SurfaceInput, body: Box | null = null): void {
-    const before = new Map(this.all.map((w) => [w.window_id, w]));
     const down = keepsDown(input.helperY);
     const her = body && input.screens.find((s) => boxContains(s.frame, { x: body.x + body.w / 2, y: body.y + body.h / 2 }));
     const seat = her ? dockSeat(her, down) : null;
+    // A read equal to the last one with the same seat leaves every window as it is: `all` keeps its identity.
+    if (this.last !== null && (seat && her ? her.displayId : null) === this.dockDisplay && sameRect(seat, this.last.seat)
+      && sameRead(this.last.input, input)) {
+      if (this.changed.size > 0) this.changed = new Map();
+      return;
+    }
+    this.last = { input, seat };
+    const before = new Map(this.all.map((w) => [w.window_id, w]));
     const kept: { raw: RawWindow; frame: Box; display: number }[] = [];
     for (const w of input.windows) {
       const frame = flip(w.bounds, input.mainHeight, input.helperY);
@@ -240,6 +260,8 @@ export class SurfaceTracking {
   private requestTimes: number[] = [];
   private seq = 0;
   private lastSnapshot: SurfaceWindow[] | null = null;
+  /** The surfaces' `all` at the last check: while it is the same array the snapshot is too. */
+  private checkedAll: SurfaceWindow[] | null = null;
   private polledAt = -Infinity;
   private checkedAt = -Infinity;
   private refresh = true;
@@ -314,11 +336,14 @@ export class SurfaceTracking {
       this.polledAt = now;
       if (this.refresh || now - this.checkedAt >= TRACKING.snapshotInterval) {
         this.checkedAt = now;
-        const list = this.surfaces.windows;
-        if (this.lastSnapshot === null || list.length !== this.lastSnapshot.length || list.some((w, i) => !sameWindow(w, this.lastSnapshot![i]!))) {
-          this.lastSnapshot = list;
-          out.push({ kind: 'surfaces', seq: this.seq, windows: list });
-          this.seq += 1;
+        if (this.surfaces.all !== this.checkedAll) {
+          this.checkedAll = this.surfaces.all;
+          const list = this.surfaces.windows;
+          if (this.lastSnapshot === null || list.length !== this.lastSnapshot.length || list.some((w, i) => !sameWindow(w, this.lastSnapshot![i]!))) {
+            this.lastSnapshot = list;
+            out.push({ kind: 'surfaces', seq: this.seq, windows: list });
+            this.seq += 1;
+          }
         }
       }
       this.refresh = false;
@@ -345,7 +370,7 @@ export class SurfaceTracking {
           out.push(gone(t.id, 'closed'));
           continue;
         }
-        if (!sameWindow(at.window, t.last)) {
+        if (at.window !== t.last && !sameWindow(at.window, t.last)) {
           t.last = at.window;
           t.sentAt = -Infinity;
         }
@@ -470,6 +495,8 @@ const PASS_THROUGH = { probeInterval: 0.05, refreshAfter: 0.5, maxAge: 2, maxEnt
 /** Cached frames of the user's controls under her body, each with the time it was last probed. */
 export class PassThroughCache {
   private entries: { frame: Box; probedAt: number }[] = [];
+  private framesOf: { frame: Box; probedAt: number }[] | null = null;
+  private frames: Box[] = [];
   private lastProbeAt = -Infinity;
   private refused = false;
 
@@ -496,11 +523,17 @@ export class PassThroughCache {
   }
 
   expire(now: number): void {
-    this.entries = this.entries.filter((e) => now - e.probedAt < PASS_THROUGH.maxAge);
+    const live = (e: { probedAt: number }) => now - e.probedAt < PASS_THROUGH.maxAge;
+    if (!this.entries.every(live)) this.entries = this.entries.filter(live);
   }
 
+  /** The same array until `record` or `expire` changes the entries. */
   get rects(): Box[] {
-    return this.entries.map((e) => e.frame);
+    if (this.framesOf !== this.entries) {
+      this.framesOf = this.entries;
+      this.frames = this.entries.map((e) => e.frame);
+    }
+    return this.frames;
   }
 }
 

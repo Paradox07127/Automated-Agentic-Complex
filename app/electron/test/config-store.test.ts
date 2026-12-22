@@ -67,6 +67,35 @@ test('ConfigStore updates cache on write and invalidates automatically on extern
   });
 });
 
+test('Idle polls of a few config.json flags stat the file each time and copy nothing; a hand edit or an update shows on the next poll', () => {
+  withTemp((dir) => {
+    const path = join(dir, 'config.json');
+    let stats = 0, clones = 0;
+    const store = new ConfigStore({ statSync: (p, o) => { stats += 1; return statSync(p, o); }, readFileSync, writeAtomic });
+    writeFileSync(path, JSON.stringify({ desktop_hover_hints: false, stay_mode: 'roam', share_actions: true, padding: 'x'.repeat(9000) }));
+    const clone = globalThis.structuredClone;
+    globalThis.structuredClone = ((v: unknown, o?: StructuredSerializeOptions) => { clones += 1; return clone(v, o); }) as typeof structuredClone;
+    try {
+      // One idle second of index.ts: the hover hints once, her stay mode four times, the timeline and activity recorders
+      // twice each, and the attention sampler's sensing once.
+      for (let i = 0; i < 9; i += 1) assert.equal(store.peek(path)?.desktop_hover_hints, false);
+      console.log(`IDLE config.json per second: statSync ${stats}, structuredClone ${clones}`);
+      assert.deepEqual([stats, clones], [9, 0]);
+      assert.equal(Object.isFrozen(store.peek(path)), true, 'the cached object cannot be changed through a peek');
+
+      writeFileSync(path, JSON.stringify({ desktop_hover_hints: true }));
+      utimesSync(path, 2000, 2000);
+      assert.equal(store.peek(path)?.desktop_hover_hints, true, 'a hand edit shows on the next poll');
+      store.update(path, (c) => ({ ...c, desktop_hover_hints: false }));
+      assert.equal(store.peek(path)?.desktop_hover_hints, false, 'an update shows on the next poll');
+      unlinkSync(path);
+      assert.equal(store.peek(path), null, 'a deleted file reads as none');
+    } finally {
+      globalThis.structuredClone = clone;
+    }
+  });
+});
+
 test('ConfigStore read hands each caller its own copy', () => {
   withTemp((dir) => {
     const path = join(dir, 'config.json');

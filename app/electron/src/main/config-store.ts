@@ -35,6 +35,12 @@ const sortedKeys = (v: unknown): unknown => {
   return Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortedKeys((v as Record<string, unknown>)[k])]));
 };
 
+/** `v` frozen at every level: `peek` hands out the cached object itself. */
+const frozen = (v: unknown): unknown => {
+  if (typeof v === 'object' && v !== null) for (const x of Object.values(v)) frozen(x);
+  return Object.freeze(v);
+};
+
 /** A holder writes in milliseconds, so a lock this old was left by a process that died; agentd uses the same age. */
 export const LOCK_STALE_MS = 10_000;
 const LOCK_POLL_MS = 5;
@@ -121,6 +127,18 @@ export class ConfigStore {
     }
   }
 
+  /** `read` without the copy, for a caller that only looks: the cached object itself, frozen. The file is still checked
+   *  each time, so an edit by hand or by agentd shows at once. */
+  peek(path: string): Readonly<Record<string, unknown>> | null {
+    try {
+      const entry = this.load(path);
+      return entry !== null && entry.ok ? entry.value : null;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== undefined) return null;
+      throw e;
+    }
+  }
+
   /** Under `<path>.lock`: reads `path` as readStrict does (throwing, with nothing written, when it is unreadable), hands
    *  that copy to `change`, and atomically writes what it returns (owner-only), refreshing the cached entry; a null
    *  leaves the file as it is. `change` must not touch `path` itself. */
@@ -136,7 +154,7 @@ export class ConfigStore {
         this.cache.set(path, {
           ok: true,
           stamp: { mtimeNs: st.mtimeNs, size: st.size, ino: st.ino },
-          value: JSON.parse(text) as Record<string, unknown>,
+          value: frozen(JSON.parse(text)) as Record<string, unknown>,
         });
       } catch {
         // Left uncached: the next read loads the file.
@@ -177,7 +195,7 @@ export class ConfigStore {
       this.cache.set(path, entry);
       return entry;
     }
-    const entry: CacheEntry = { ok: true, stamp: st, value: parsed as Record<string, unknown> };
+    const entry: CacheEntry = { ok: true, stamp: st, value: frozen(parsed) as Record<string, unknown> };
     this.cache.set(path, entry);
     return entry;
   }

@@ -135,6 +135,24 @@ export function placementSpace(screen: ElectronScreen, platform: 'mac' | 'window
   };
 }
 
+/** `space.screens()` as one array from Electron's last `display-added`, `display-removed` or `display-metrics-changed` to
+ *  the next; its holders must not change it. */
+export function displayCache(space: PlacementSpace, screen: DisplayEvents): () => ScreenInfo[] {
+  let list: ScreenInfo[] | null = null;
+  const forget = () => { list = null; };
+  screen.on('display-added', forget);
+  screen.on('display-removed', forget);
+  screen.on('display-metrics-changed', forget);
+  return () => (list ??= space.screens());
+}
+
+/** What `displayCache` needs of Electron's `screen`. */
+interface DisplayEvents {
+  on(event: 'display-added', listener: () => void): unknown;
+  on(event: 'display-removed', listener: () => void): unknown;
+  on(event: 'display-metrics-changed', listener: () => void): unknown;
+}
+
 /** `fromDip`'s inverse: the Electron DIP rect, such as a window's bounds, of a placement space rect. */
 export function dipRect(screen: ElectronScreen, platform: 'mac' | 'windows'): (r: Rect) => Rectangle {
   if (platform === 'mac') return (r) => ({ x: r.x, y: screen.getPrimaryDisplay().bounds.height - (r.y + r.h), width: r.w, height: r.h });

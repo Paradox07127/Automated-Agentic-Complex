@@ -121,6 +121,48 @@ test('hidden, the bubble is the subtitle bar under the menu bar; a bubble page w
   assert.equal(b.anchors.at(-1)?.docked, 'hidden');
 });
 
+test('Settled at 30 Hz with nothing changed, no tick lays the panels out or serializes an anchor; her move, a new size or a display change is laid out on the next tick', () => {
+  const b = new Panel({ w: 380, h: 200 }), c = new Panel({ w: 708, h: 246 });
+  // `place` converts once per run and `anchorPayload` once per panel; the rest of a tick converts the same each time.
+  let conversions = 0;
+  const f = new DesktopFollow({ bubble: b, chip: c }, () => {}, () => {}, () => {}, memoryStore(), () => { conversions += 1; return 1; });
+  let now = 0, body = r(600, 100, 200, 400), screens = [main];
+  const tick = () => { now += 1 / 30; f.tick({ ...sample(body, now), screens }, { x: 0, y: 0 }); };
+  for (let i = 0; i < 30; i += 1) tick();
+  assert.equal(f.state, 'settled');
+  const stringify = JSON.stringify;
+  let serial = 0;
+  JSON.stringify = ((...a: Parameters<typeof stringify>) => { serial += 1; return stringify(...a); }) as typeof stringify;
+  conversions = 0;
+  const moves = b.moves.length + c.moves.length, anchors = b.anchors.length + c.anchors.length;
+  try { for (let i = 0; i < 60; i += 1) tick(); } finally { JSON.stringify = stringify; }
+  const quiet = conversions / 60;
+  console.log(`IDLE follow per second: pixelsPerDip ${conversions / 2}, JSON.stringify ${serial / 2}`);
+  assert.equal(serial, 0, 'no anchor serialized');
+  assert.equal(b.moves.length + c.moves.length, moves);
+  assert.equal(b.anchors.length + c.anchors.length, anchors);
+
+  // `place` once and both anchors on the tick after each change.
+  body = r(900, 100, 200, 400);
+  conversions = 0;
+  const was = b.moves.at(-1)!.frame.x;
+  tick();
+  assert.equal(conversions, quiet + 3, 'her move beyond the dead zone');
+  assert.equal(b.moves.at(-1)?.frame.x, was + 300, 'the bubble goes with her on that tick');
+  for (let i = 0; i < 30; i += 1) tick();
+  b.contentSize = { w: 380, h: 260 };
+  conversions = 0;
+  tick();
+  assert.ok(conversions >= quiet + 1, 'a new content size');
+  assert.equal(b.moves.at(-1)?.frame.h, 260);
+  for (let i = 0; i < 30; i += 1) tick();
+  screens = [{ ...main, visibleFrame: { x: 0, y: 0, w: 1300, h: 957 } }];
+  conversions = 0;
+  tick();
+  assert.ok(conversions >= quiet + 1, 'a display whose visible frame shrank');
+  assert.ok(b.moves.at(-1)!.frame.x + 380 <= 1300 - 8, 'the bubble keeps inside it');
+});
+
 // DesktopLayoutTests' command layer cases (rules 5, 6): the wheel and input in the cmd panel.
 
 // DesktopCoordinatorTests' command layer cases: open and close, the page closing it, 快速输入 in the bubble.

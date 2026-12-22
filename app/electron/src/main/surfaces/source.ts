@@ -75,6 +75,11 @@ class Connection {
   readRequested = true;
   readRevision = 0;
   input: SurfaceInput | null = null;
+  /** `input` without the avatar's windows, built once per read. */
+  full: { of: SurfaceInput; input: SurfaceInput } | null = null;
+  /** The last scene and pose built and the parts each was built from: the same parts build them again. */
+  built: { from: unknown[]; scene: WindowScene; key: string } | null = null;
+  posed: { from: unknown[]; pose: WindowPose } | null = null;
   inputRevision = 0;
   inputFresh = false;
   readonly cover = new CoverState();
@@ -126,6 +131,8 @@ const onTitleBand = (r: Box, p: { x: number; y: number }) =>
 const onFrame = (r: Box, p: { x: number; y: number }) =>
   onTitleBand(r, p)
   || (p.y >= r.y && p.y <= r.y + r.h && Math.min(Math.abs(p.x - r.x), Math.abs(p.x - r.x - r.w)) < 8);
+
+const sameParts = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((v, i) => v === b[i]);
 
 export class SurfaceSource {
   private readonly ports: SurfacePorts;
@@ -362,7 +369,8 @@ export class SurfaceSource {
       const snapshot = c.input;
       c.inputFresh = false;
       // The avatar's own windows never count; its pid is the one from its hello.
-      const full: SurfaceInput = { ...snapshot, excludedPids: new Set([...snapshot.excludedPids, c.avatarPid]) };
+      if (c.full?.of !== snapshot) c.full = { of: snapshot, input: { ...snapshot, excludedPids: new Set([...snapshot.excludedPids, c.avatarPid]) } };
+      const full = c.full.input;
       // judges each read once; tracking reuses the cached read every tick.
       if (fresh) {
         c.coverSurfaces.update(full, body);
@@ -418,14 +426,14 @@ export class SurfaceSource {
       c.recheckAt = Infinity;
       c.decision = restDecision;
     }
-    const key = sceneKey(scene), last = this.sceneQueued;
+    const key = scene !== null && c.built?.scene === scene ? c.built.key : sceneKey(scene), last = this.sceneQueued;
     const due = scene !== null && (c.recheckDue && fresh || now - last.at >= SCENE.heartbeat);
     // While only she moves, at most every SCENE.walkGap.
     const gap = scene !== null && (scene.window_drag || c.changes.size > 0) ? SCENE.gap : SCENE.walkGap;
     const changed = key !== last.key && (now - last.at >= gap || (scene?.her ?? null) !== last.her);
     if (due || changed) {
       c.recheckDue = false;
-      this.queueScene(c, scene, now);
+      this.queueScene(c, scene, now, key);
     }
     this.apply(c, body, now);
   }
@@ -447,17 +455,24 @@ export class SurfaceSource {
     const her: Her = attached ? 'attached' : c.dragging ? 'dragging' : c.dropped ? 'dropped' : 'free';
     const y = this.ports.helperY;
     const pressed = play ? this.pressedWindow(c, body) : null;
+    const above = attached ? c.tracking?.attachedAbove ?? null : null;
+    // `all` stays the same array over reads that list the same windows and exclude the same pids, and only then.
+    const from = [c.displayId, y, play, body.x, body.y, body.w, body.h, visual.x, visual.y, visual.w, visual.h, her, above,
+      pressed !== null && c.pressMoved, input.frontPid, c.coverSurfaces.all, this.pointedIds];
+    if (c.built !== null && sameParts(c.built.from, from)) return c.built.scene;
     // The Dock is a seat only: no window agentd covers her with, masks or pushes.
     const listed = c.coverSurfaces.all.filter((w) => w.window_id !== DOCK_WINDOW_ID);
     const windows = sceneWindows(listed, body, visual);
-    return {
+    const scene: WindowScene = {
       display_id: c.displayId, y_down: y(1, 0, 0) > y(0, 0, 0), play, body, visual, her,
-      attached_visible: attached ? visibleShare(body, c.tracking?.attachedAbove ?? []) : null,
+      attached_visible: attached ? visibleShare(body, above ?? []) : null,
       window_drag: pressed !== null && c.pressMoved,
       front: this.front(c, input, body),
       windows,
       pointed: pointedWindows(listed, this.pointedIds, windows),
     };
+    c.built = { from, scene, key: sceneKey(scene) };
+    return scene;
   }
 
   /** The front app's frontmost layer 0 window when the surfaces list it, with the share of her body under it. */
@@ -471,8 +486,8 @@ export class SurfaceSource {
     return { window_id: at.window.window_id, generation: at.window.generation, fraction: overlap ? Math.min(1, overlap.w * overlap.h / (body.w * body.h)) : 0 };
   }
 
-  private queueScene(c: Connection | null, scene: WindowScene | null, now: number): void {
-    this.sceneQueued = { key: sceneKey(scene), at: now, her: scene?.her ?? null };
+  private queueScene(c: Connection | null, scene: WindowScene | null, now: number, key = sceneKey(scene)): void {
+    this.sceneQueued = { key, at: now, her: scene?.her ?? null };
     const last = this.waiting.at(-1);
     if (last && (last.scene !== null || scene === null)) this.waiting.pop();
     this.waiting.push({ conn: c, scene, at: now });
@@ -528,8 +543,13 @@ export class SurfaceSource {
     let pose = restWindowPose;
     if (this.playing() && body && c.input && !link.hidden && !this.ports.systemPaused() && !c.tracking?.attached) {
       const windows = c.coverSurfaces.all;
-      pose = c.dragging ? { ...restWindowPose, climb: d.drag_gesture ? dragPhase(body, windows) : 0 }
-        : applyDecision(d, windows, c.visual ? boxUnion(body, c.visual) : body);
+      const from = [d, windows, c.dragging, c.visual, body.x, body.y, body.w, body.h];
+      if (c.posed !== null && sameParts(c.posed.from, from)) pose = c.posed.pose;
+      else {
+        pose = c.dragging ? { ...restWindowPose, climb: d.drag_gesture ? dragPhase(body, windows) : 0 }
+          : applyDecision(d, windows, c.visual ? boxUnion(body, c.visual) : body);
+        c.posed = { from, pose };
+      }
       const p = c.pendingPush;
       if (p && (!pose.push || this.ports.pointerDown())) c.pendingPush = null;
       else if (p && now >= p.due) {
@@ -545,10 +565,13 @@ export class SurfaceSource {
         }
       }
     } else c.pendingPush = null;
-    if (this.playing() && JSON.stringify(pose) !== JSON.stringify(c.playPose)
-      && link.sendWindowPlay(pose)) {
-      c.playPose = pose;
-      link.cursorMoved();
+    if (this.playing() && pose !== c.playPose) {
+      // An equal pose is kept as the one sent, so the next tick compares by identity.
+      if (JSON.stringify(pose) === JSON.stringify(c.playPose)) c.playPose = pose;
+      else if (link.sendWindowPlay(pose)) {
+        c.playPose = pose;
+        link.cursorMoved();
+      }
     }
     if (link.capabilities.includes('opacity')) this.covered(c, d);
   }
@@ -609,9 +632,10 @@ export class SurfaceSource {
 
   private sendPassThrough(c: Connection): void {
     const rects = c.passThrough.rects;
-    if (!this.ports.link.capabilities.includes('pass_through') || JSON.stringify(rects) === JSON.stringify(c.passSent)) return;
+    if (!this.ports.link.capabilities.includes('pass_through') || rects === c.passSent) return;
+    const same = JSON.stringify(rects) === JSON.stringify(c.passSent);
     c.passSent = rects;
-    this.ports.link.sendPassThrough(rects);
+    if (!same) this.ports.link.sendPassThrough(rects);
   }
 
   /** One read at a time, when asked or `interval` after the last. */

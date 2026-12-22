@@ -51,6 +51,7 @@ export interface DesktopOptions {
   /** The page URL for a hash route. */
   url(route: string): string;
   toDip(r: Rect): Rectangle;
+  /** The same array until the displays change. */
   screens(): ScreenInfo[];
   /** The pointer in DIPs, and in the placement space. */
   cursorDip(): { x: number; y: number };
@@ -179,6 +180,8 @@ export class DesktopAssembly {
   private readonly follow: DesktopFollow;
   private timer: ReturnType<typeof setInterval> | null = null;
   private presenceTimer: ReturnType<typeof setInterval> | null = null;
+  /** Each display's placement units per point, for the `screens` array they were measured with. */
+  private units: { screens: ScreenInfo[]; unit: Map<ScreenInfo, number> } | null = null;
   /** Between start and stop. */
   private started = false;
   /** `desktop.onState`'s `showHoverHints`; true until a state push turns it off. */
@@ -248,7 +251,7 @@ export class DesktopAssembly {
     this.panels = { bubble: panel('bubble', '/bubble'), dock: panel('dock', '/dock'), cmd: panel('cmd', '/cmd'),
       console: panel('console', '/console'), chip: panel('chip', '/chip') };
     this.follow = new DesktopFollow(this.panels, options.log, (c) => this.command.send(c), (c) => this.consoleCommand.send(c), new OffsetFile(join(supportDirOf(options.configPath, dirname(options.configPath)), OFFSETS_FILE), options.log),
-      (screen) => placementScale(screen.frame, options.toDip));
+      (screen) => this.scaleOf(screen));
     // Without the helper's mouse presses (no 输入监控 grant, `--no-attention`) the wheel and the console still close when
     // their panel loses the keyboard. The console keeps open while the command layer it opened has the keyboard.
     this.panels.cmd.onBlur = () => {
@@ -663,7 +666,17 @@ export class DesktopAssembly {
   /** Placement units per point on the display under `p`, else on the main one. */
   private unitAt(p: Point): number {
     const screens = this.o.screens(), on = screens.find((s) => boxContains(s.frame, p)) ?? screens[0];
-    return on ? placementScale(on.frame, this.o.toDip) : 1;
+    return on ? this.scaleOf(on) : 1;
+  }
+
+  /** Placement units per point on display `s`. `toDip` changes with the displays only, and so does the array `screens`
+   *  returns. */
+  private scaleOf(s: ScreenInfo): number {
+    const screens = this.o.screens();
+    if (this.units?.screens !== screens) this.units = { screens, unit: new Map() };
+    let unit = this.units.unit.get(s);
+    if (unit === undefined) this.units.unit.set(s, unit = placementScale(s.frame, this.o.toDip));
+    return unit;
   }
 
   private syncPresenceDemand(): void {

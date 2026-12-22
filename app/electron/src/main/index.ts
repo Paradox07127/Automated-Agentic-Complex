@@ -126,7 +126,7 @@ import {
   watchForeground,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
-import { placementScale, type PlacementSpace } from './platform/screens.ts';
+import { displayCache, placementScale, type PlacementSpace } from './platform/screens.ts';
 import { PreviewController, previewFailureRecord } from './preview/controller.ts';
 import { loadMotionLibrary } from './preview/library.ts';
 import { activeDevice, PipeTransport } from './preview/pipe.ts';
@@ -186,7 +186,9 @@ const LAUNCHER = resolve(import.meta.dirname, '../../Resources/agentd_launcher.p
 /** The repo's app/, under which the platform helper is built. */
 const APP_DIR = resolve(import.meta.dirname, '../..');
 
-const readSaved = (path: string) => configStore.read(path);
+/** For the polls that only look at a few flags: the cached object itself, frozen (ConfigStore.peek). */
+const readSaved = (path: string) => configStore.peek(path);
+const peekObject = (path: string) => configStore.peek(path) ?? {};
 const readObject = (path: string) => configStore.read(path) ?? {};
 /** The settings as they resolve now; `packed` is the update channel this build was packed for. */
 const settingsNow = (packed: UpdateChannel = 'stable') => current(settingValues(readObject(configPath)), null, shellPlatform(), {}, packed).values;
@@ -907,7 +909,7 @@ let mocapLiveEndedAt = 0;
 const attention = config && helper && agentdClient !== null && workspaceWatch && axWatch && sharedBlacklist ? shellAttention({
   argv: process.argv, helper, workspace: workspaceWatch, axWatch,
   blacklist: sharedBlacklist, agentd: agentdClient,
-  settings: () => readObject(configPath), plan, media: attentionMediaNeeded,
+  settings: () => peekObject(configPath), plan, media: attentionMediaNeeded,
   ownPids: () => (helper.pid === undefined ? [process.pid] : [process.pid, helper.pid]),
   userSpeaking: () => pushToTalk?.held ?? null,
   log: (line) => appendLog(config!.supportDir, 'companion', line),
@@ -1802,7 +1804,7 @@ const hoverHints = { on: true, at: -Infinity };
 function startDesktop(): void {
   if (!config || !serve || agentdClient === null) return;
   const client = agentdClient;
-  const toDip = c3Dip(screen), space = c3Space(screen);
+  const toDip = c3Dip(screen), space = c3Space(screen), screens = displayCache(space, screen);
   const panelWindows: GroupPorts = {
     options: () => ({ ...overlayOptions(), width: 100, height: 100,
       webPreferences: { preload: PRELOAD, contextIsolation: true, sandbox: true, nodeIntegration: false } }),
@@ -1817,7 +1819,7 @@ function startDesktop(): void {
     makeWindow: (kind) => panelWindows.make(kind, panelWindows.options()),
     group: new PanelGroup(panelWindows),
     url: (route) => `${ORIGIN}/stack.html#${route}`,
-    toDip, screens: () => space.screens(),
+    toDip, screens,
     cursorDip: () => screen.getCursorScreenPoint(),
     mouse: () => {
       const p = screen.getCursorScreenPoint();
@@ -1861,11 +1863,11 @@ function startDesktop(): void {
         buttonsDown: watchers?.buttonsDown ?? false, lastCursorHit: hostLink?.lastCursorHit ?? false });
       return {
         present: !!hostLink?.connected && !hidden && placer?.anchorSample().body != null,
-        hovered: near(0),
+        get hovered() { return near(0); },
         within: near,
         hints: (() => {
           const now = performance.now();
-          if (now - hoverHints.at >= 1000) Object.assign(hoverHints, { on: readObject(configPath).desktop_hover_hints !== false, at: now });
+          if (now - hoverHints.at >= 1000) Object.assign(hoverHints, { on: peekObject(configPath).desktop_hover_hints !== false, at: now });
           return hoverHints.on;
         })(),
       };
@@ -2105,7 +2107,7 @@ void app.whenReady().then(async () => {
       link: hostLink, supportDir: config.supportDir, space,
       stayInPlace: () => {
         const now = Date.now();
-        if (now - stay.at >= 250) Object.assign(stay, { on: stayInPlace(readObject(configPath)), at: now });
+        if (now - stay.at >= 250) Object.assign(stay, { on: stayInPlace(peekObject(configPath)), at: now });
         return stay.on;
       },
       keyIdle: readKeyIdle,

@@ -372,3 +372,99 @@ test('a lost renderer ends its tracks and reads; a new hello starts over with ge
   await s.step(17);
   assert.deepEqual(s.sent.map((m) => m.type === 'surfaces' && [m.seq, m.windows[0]!.generation]), [[0, 1]]);
 });
+
+/** Counts `JSON.stringify` calls while `run` runs. */
+async function serializations(run: () => Promise<void>): Promise<number> {
+  const stringify = JSON.stringify;
+  let n = 0;
+  JSON.stringify = ((...a: Parameters<typeof stringify>) => { n += 1; return stringify(...a); }) as typeof stringify;
+  try { await run(); } finally { JSON.stringify = stringify; }
+  return n;
+}
+
+test('Idle at 60 Hz while masked: an unchanged re-read rebuilds no scene and serializes nothing; a window, her body, the pointer or a display that changes is taken on the next tick', async () => {
+  // A scene build converts y twice (`y_down`), and so does each read's Dock seat check before an equal read stops it.
+  let conversions = 0;
+  const y: HelperY = (top, height, main) => { conversions += 1; return appKitY(top, height, main); };
+  const s = setup({ capabilities: ['surfaces', 'opacity', 'pass_through', 'window_play'], helperY: y });
+  s.decide(() => ({ mask: [640] }));
+  s.setCursor({ x: 1400, y: 50 });
+  playing(s);
+  const ticks = async (n: number) => { for (let i = 0; i < n; i += 1) await s.step(1000 / 60); };
+  await ticks(60);
+  assert.deepEqual(s.pose()?.rects, [{ x: 200, y: 180, w: 900, h: 600 }], 'masked: a read every 0.25 s');
+  s.clear();
+  conversions = 0;
+  const posted = s.scenes.length;
+  const idle = await serializations(() => ticks(120));
+  const reads = s.ops().filter((op) => op === 'windows.list').length;
+  const screenReads = s.ops().filter((op) => op === 'screens.list').length;
+  const builds = (conversions - reads * 2 - screenReads * 2) / 2;
+  const replies = s.scenes.length - posted;
+  console.log(`IDLE surfaces per second: windows.list ${reads / 2}, scene builds ${builds / 2}, JSON.stringify ${idle / 2}, scene posts ${replies / 2}`);
+  assert.equal(builds, 0, 'no scene build');
+  assert.equal(replies, 1, 'the heartbeat post');
+  assert.equal(idle, 2, 'one pose comparison, for the new decision object of its reply');
+  assert.equal(s.sent.length, 0);
+
+  s.moved([{ id: 640, x: 260, y: 120, w: 900, h: 600 }]);
+  conversions = 0;
+  await ticks(1);
+  assert.ok(conversions > 2, 'the moved window is read and the scene rebuilt on the next tick');
+  assert.deepEqual(s.pose()?.rects, [{ x: 260, y: 180, w: 900, h: 600 }], 'the mask follows it on that tick');
+  await ticks(6);
+  assert.equal(s.scenes.at(-1)?.scene?.windows[0]?.frame.x, 260, 'and agentd sees it within SCENE.gap');
+
+  conversions = 0;
+  await ticks(1);
+  const quiet = conversions;
+  s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [450, 500], b: [450, 680], r: 50 }] });
+  conversions = 0;
+  await ticks(1);
+  assert.equal(conversions, quiet + 2, 'her moved body rebuilds the scene on the next tick');
+  await ticks(15);
+  assert.equal(s.scenes.at(-1)?.scene?.body.x, 400, 'and agentd sees it within SCENE.walkGap');
+
+  s.clear();
+  s.setCursor({ x: 470, y: 600 });
+  await ticks(1);
+  s.setCursor({ x: 480, y: 600 });
+  await ticks(1);
+  assert.ok(s.ops().includes('windows.list'), 'a pointer moving near her asks for a read on the next tick');
+
+  s.clear();
+  s.changed({ reason: 'screens' });
+  await ticks(1);
+  assert.deepEqual(s.ops().slice(0, 2), ['screens.list', 'windows.list'], 'a display change reads the displays again on the next tick');
+});
+
+test('Idle while she sits on a window: each unchanged read at the seat pace rebuilds no surfaces and serializes nothing; a move goes out on the read that sees it', async () => {
+  let conversions = 0;
+  const y: HelperY = (top, height, main) => { conversions += 1; return appKitY(top, height, main); };
+  const s = setup({ helperY: y });
+  s.source.helper(true);
+  s.setWindows([{ id: 6, x: 100, y: 100, w: 300, h: 200 }, { id: 7, x: 0, y: 250, w: 1000, h: 400 }]);
+  s.hello();
+  s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [350, 700], b: [350, 800], r: 50 }] });
+  await s.step(17);
+  s.source.track({ kind: 'track', trackId: 'w', windowId: 7, generation: null });
+  await s.step(17);
+  s.source.track({ kind: 'attach', trackId: 'w' });
+  const ticks = async (n: number) => { for (let i = 0; i < n; i += 1) await s.step(1000 / 60); };
+  await ticks(30);
+  s.clear();
+  conversions = 0;
+  const idle = await serializations(() => ticks(120));
+  const reads = s.ops().filter((op) => op === 'windows.list').length;
+  const keepalives = s.sent.filter((m) => m.type === 'surface').length;
+  console.log(`IDLE seated per second: windows.list ${reads / 2}, y conversions ${conversions / 2}, JSON.stringify ${idle / 2}, keepalives ${keepalives / 2}`);
+  assert.ok(reads >= 100, 'reads at the seat pace');
+  assert.equal(idle, 0, 'no serialization');
+  assert.ok(keepalives >= 16, 'the keepalive still goes out every 0.1 s, on the tick after');
+
+  s.clear();
+  s.setWindows([{ id: 6, x: 100, y: 100, w: 300, h: 200 }, { id: 7, x: 0, y: 260, w: 1000, h: 400 }]);
+  await ticks(1);
+  const moved = s.sent.flatMap((m) => (m.type === 'surface' && m.s.state === 'tracking' ? [m.s.window.frame] : []));
+  assert.deepEqual(moved, [{ x: 0, y: 240, w: 1000, h: 400 }], 'the read that sees the move sends it');
+});

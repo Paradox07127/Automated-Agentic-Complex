@@ -6,13 +6,14 @@ import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
-import type { BrowserWindow, Rectangle } from 'electron';
+import type { BrowserWindow, Display, Rectangle } from 'electron';
 import type { Handler } from '../src/common/bridge.ts';
 import type { AgentdApi } from '../src/common/c6.ts';
 import { PageSession } from '../src/common/page.ts';
 import type { EventSource, StreamEvent } from '../src/common/page.ts';
 import type { Rect, ScreenInfo } from '../src/common/placement.ts';
 import { configStore } from '../src/main/config-store.ts';
+import { dipRect, displayCache, placementSpace } from '../src/main/platform/screens.ts';
 import { settle } from './wait.ts';
 
 /** The tokens of the presents sent. */
@@ -597,6 +598,67 @@ test('desktop assembly shares one 30 Hz clock across hover and panels, shares on
     globalThis.clearInterval = realClear;
   }
   assert.equal(ticks.size, 0);
+});
+
+test('Idle at 30 Hz with panels shown and hover on, a tick lists no displays; a display event has the next tick list them and place the panels on them', async () => {
+  const realSet = globalThis.setInterval, realClear = globalThis.clearInterval;
+  const ticks = new Map<unknown, () => void>();
+  /** Panel glides: their steps go at 60 Hz. */
+  let glides = 0;
+  globalThis.setInterval = ((fn: () => void, ms?: number) => {
+    const t = realSet(fn, ms);
+    if (ms === 1000 / 30) ticks.set(t, fn);
+    if (ms === 1000 / 60) glides += 1;
+    return t;
+  }) as typeof setInterval;
+  globalThis.clearInterval = ((t: ReturnType<typeof setInterval>) => {
+    ticks.delete(t);
+    realClear(t);
+  }) as typeof clearInterval;
+  let all = 0, primary = 0;
+  let display = { id: 1, bounds: { x: 0, y: 0, width: 1512, height: 982 }, workArea: { x: 0, y: 25, width: 1512, height: 957 } } as Display;
+  const electronScreen = Object.assign(new EventEmitter(), {
+    getAllDisplays: () => { all += 1; return [display]; },
+    getPrimaryDisplay: () => { primary += 1; return display; },
+  });
+  const space = placementSpace(electronScreen, 'mac');
+  const h = setup(['--no-attention'], { screens: displayCache(space, electronScreen), toDip: dipRect(electronScreen, 'mac'),
+    cursorDip: () => ({ x: 1400, y: 900 }), mouse: () => ({ x: 1400, y: 82 }),
+    state: () => ({ showPresence: true, showHoverHints: true }), request: async () => ({ status: 200, body: '{"role":{"state":"thinking"}}' }) });
+  try {
+    h.desktop.start();
+    await settle();
+    h.call('/chip', 'window.setContentSize', [{ width: 200, height: 48 }]);
+    h.call('/chip', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 48, height: 48 }]]);
+    h.desktop.notice('hello');
+    h.call('/bubble', 'window.setContentSize', [{ width: 300, height: 120 }]);
+    h.call('/bubble', 'window.setInteractiveRegions', [[{ x: 0, y: 0, width: 300, height: 120 }]]);
+    assert.equal(ticks.size, 1);
+    const tick = () => [...ticks.values()][0]!();
+    for (let i = 0; i < 30; i += 1) tick();
+    all = primary = 0;
+    for (let i = 0; i < 60; i += 1) tick();
+    console.log(`IDLE desktop per second: getAllDisplays ${all / 2}, getPrimaryDisplay ${primary / 2}`);
+    assert.deepEqual([all, primary], [0, 0], 'no display listed while none changed');
+
+    assert.deepEqual(h.bounds.get('/bubble'), { x: 752, y: 460, width: 300, height: 120 });
+    const glided = glides;
+    display = { ...display, bounds: { x: 0, y: 0, width: 1000, height: 982 }, workArea: { x: 0, y: 25, width: 1000, height: 957 } };
+    electronScreen.emit('display-metrics-changed', {}, display, ['bounds', 'workArea']);
+    tick();
+    assert.equal(all, 1, 'listed once on the tick after the event');
+    assert.ok(glides > glided, 'and the bubble, past the narrower display\'s edge, glides off it from that tick');
+    for (const event of ['display-added', 'display-removed']) {
+      all = 0;
+      electronScreen.emit(event, {}, display);
+      tick();
+      assert.equal(all, 1, `listed again after ${event}`);
+    }
+  } finally {
+    h.done();
+    globalThis.setInterval = realSet;
+    globalThis.clearInterval = realClear;
+  }
 });
 
 test('desktop.say: 附上当前窗口 names the window 屏幕识读 would read; a refused one sends nothing and says why', async () => {
