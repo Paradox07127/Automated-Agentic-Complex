@@ -102,12 +102,17 @@ def _clip(text, limit):
 
 def command_text(tool_input):
     """The whole command, an argv list joined as the shell would read it; None when there is none."""
-    value = tool_input.get("command") if isinstance(tool_input, dict) else None
+    value = _command_field(tool_input) if isinstance(tool_input, dict) else None
     if isinstance(value, str) and value:
         return value
     if isinstance(value, list) and value and all(isinstance(v, str) for v in value):
         return shlex.join(value)
     return None
+
+
+def _command_field(tool_input):
+    """`command` as sent, else the `cmd` of a Codex exec_command call from its rollout log."""
+    return tool_input.get("command", tool_input.get("cmd"))
 
 
 def tool_summary(tool_input):
@@ -117,9 +122,10 @@ def tool_summary(tool_input):
 
 def _summary(tool_input):
     if isinstance(tool_input, dict):
-        if isinstance(tool_input.get("command"), list) and command_text(tool_input) is not None:
-            return command_text(tool_input), TEXT_MAX
-        for field in ("command", "file_path", "notebook_path"):
+        command = command_text(tool_input)
+        if command is not None:
+            return command, TEXT_MAX
+        for field in ("file_path", "notebook_path"):
             value = tool_input.get(field)
             if isinstance(value, str) and value:
                 return value, TEXT_MAX
@@ -154,7 +160,7 @@ def tool_target(tool_name, tool_input):
     if lowered in TOOL_CATEGORIES["command"]:
         if description:
             return _clip(description, TARGET_MAX)
-        command = tool_input.get("command") if command_text(tool_input) else None
+        command = _command_field(tool_input) if command_text(tool_input) else None
         # An argv list runs its first item as is; a string goes through a shell first.
         program = PurePath(command[0]).name if isinstance(command, list) else _program(command) if command else None
         return _clip(program, TARGET_MAX) if program else None

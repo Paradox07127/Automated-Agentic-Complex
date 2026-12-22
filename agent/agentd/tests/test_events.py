@@ -1,10 +1,12 @@
 from pathlib import Path
+import json
 import shlex
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from sessions import check_result  # noqa: E402
 from sessions.danger import classify  # noqa: E402
 from sessions.events import command_text, normalize_claude, normalize_codex, tool_summary  # noqa: E402
 
@@ -91,6 +93,24 @@ class NormalizeTest(unittest.TestCase):
             with self.subTest(tool_input):
                 self.assertIsNone(command_text(tool_input))
 
+    def test_a_codex_cmd_field_is_read_and_judged(self):
+        argv = ["bash", "-lc", "rm -rf ~"]
+        for tool_input, command in (({"cmd": "rm -rf ~", "workdir": "/w"}, "rm -rf ~"), ({"cmd": argv}, shlex.join(argv))):
+            with self.subTest(tool_input):
+                self.assertEqual(command_text(tool_input), command)
+                self.assertEqual(tool_summary(tool_input), command)
+                self.assertTrue(classify("Bash", command_text(tool_input))["dangerous"])
+        self.assertEqual(tool_summary({"cmd": "pytest -q"}), "pytest -q")
+        self.assertFalse(classify("Bash", command_text({"cmd": "pytest -q"}))["dangerous"])
+        self.assertEqual(command_text({"command": "ls", "cmd": "rm -rf ~"}), "ls")
+        failed = {"tool_response": "FAILED tests/test_a.py::test_b\n1 failed in 0.1s", "exit_code": 1}
+        self.assertIsNotNone(check_result.parse("exec_command", {"cmd": "pytest"}, failed))
+        for tool_input in ({"cmd": 5}, {"cmd": []}, {"cmd": ["rm", 1]}, {"cmd": ""}, {"workdir": "/w"}):
+            with self.subTest(tool_input):
+                self.assertIsNone(command_text(tool_input))
+                # with no command the card judges this summary instead
+                self.assertEqual(tool_summary(tool_input), json.dumps(tool_input))
+
     def test_permission_suggestions_keep_only_session_scoped_allows(self):
         rule = {"type": "addRules", "rules": [{"toolName": "Bash", "ruleContent": "rm -rf node_modules"},
                                               {"toolName": "Read"}],
@@ -140,6 +160,10 @@ class ToolTargetTest(unittest.TestCase):
         for name in ("mcp__ccd_turn__wrap_up", "mcp__ccd_plan__update", "mcp__agentic_complex__receipt_check"):
             with self.subTest(name=name):
                 self.assertIsNone(self.target(name, {}))
+
+    def test_a_codex_cmd_names_its_program(self):
+        self.assertEqual(self.target("exec_command", {"cmd": "pytest -q", "workdir": "/w"}, normalize_codex), "pytest")
+        self.assertEqual(self.target("exec_command", {"cmd": ["/usr/bin/git", "status"]}, normalize_codex), "git")
 
 
 if __name__ == "__main__":
