@@ -244,7 +244,7 @@ test('mocap.captureVideo sends picked video handle to POST /mocap/capture and pl
 function liveOps() {
   const sockets: FakeLiveSocket[] = [], poses: unknown[] = [], active: boolean[] = [], stopped: string[] = [];
   let pictures = 0;
-  const h = { gone: false };
+  const h = { gone: false, dt: .04 };
   const base = context();
   const ctx: OpsContext = { ...base,
     agentd: Object.assign(Object.create(base.agentd), { socket: (path: string) => {
@@ -256,7 +256,7 @@ function liveOps() {
       start: async () => {}, stop: (stream) => { stopped.push(stream); }, setActive: (on) => { active.push(on); },
       frame: async () => {
         if (h.gone) throw new Error('stream_ended');
-        return { jpeg: new Uint8Array([++pictures]), dt: .04, at: Date.now() - 5 };
+        return { jpeg: new Uint8Array([++pictures]), dt: h.dt, at: Date.now() - 5 };
       },
       preview: async () => new Uint8Array([9]),
       listSources: async () => [{ id: 'window:42:0', name: 'Browser Video', kind: 'window', thumbnailDataUrl: 'data:image/png;base64,AA==' }],
@@ -304,6 +304,20 @@ test('a live follow sends a picture each time agentd asks and every pose to her,
   assert.deepEqual((await run('mocap.stopLive', [{ streamId: 'live-1' }])).value, { ok: true, streamId: 'live-1' });
   assert.equal(socket.readyState, WebSocket.CLOSED);
   assert.deepEqual([poses.at(-1), active], [{ active: false }, [true, false]]);
+});
+
+test("a live follow slower than four pictures a second gives agentd's retargeting at most 0.25 s, and the page the real interval", async () => {
+  const { run, sockets, h } = liveOps();
+  h.dt = .5;
+  await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
+  const first = run('mocap.pushFrame', [{ streamId: 'live-1' }]);
+  const [socket] = sockets;
+  socket.open();
+  await turn();
+  assert.equal((said(socket)[1] as number[])[0], .25);
+  socket.say({ detected_person: true });
+  assert.equal((await first).value.dt, .5);
+  await run('mocap.stopLive', [{ streamId: 'live-1' }]);
 });
 
 test('a live follow ends with the reason of agentd, of the capture or of the lost stream, and gives up the screen and her pose at once', async () => {

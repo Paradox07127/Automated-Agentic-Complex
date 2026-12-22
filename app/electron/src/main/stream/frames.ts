@@ -433,7 +433,7 @@ export class FrameHub {
     const passed = !ticket.at ? 1000 / 30 : time > ticket.time ? time - ticket.time : at - ticket.at;
     ticket.time = ticket.at && time <= ticket.time ? ticket.time + passed : time;
     ticket.at = at;
-    return { jpeg, at, dt: Math.min(.25, Math.max(1 / 60, passed / 1000)) };
+    return { jpeg, at, dt: passed / 1000 };
   }
 
   /** The whole of the window's last picture, for the page. */

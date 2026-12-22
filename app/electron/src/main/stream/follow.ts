@@ -85,7 +85,9 @@ export class LiveFollow {
     }
     if (this.ended) return;
     this.sent.push(picture);
-    this.p.socket.send(Buffer.concat([new Uint8Array(new Float64Array([picture.dt, ...part]).buffer), picture.jpeg]));
+    // agentd's retargeting steps 1/60 to 0.25 s; the page reads its rate from the real interval.
+    const dt = Math.min(.25, Math.max(1 / 60, picture.dt));
+    this.p.socket.send(Buffer.concat([new Uint8Array(new Float64Array([dt, ...part]).buffer), picture.jpeg]));
   }
 
   private message(body: Record<string, unknown> | null): void {

@@ -173,3 +173,63 @@ test('舞蹈 off while a setlist play waits out a busy answer gives it up', asyn
     assert.equal(playIds(a).length, sent);
   });
 });
+
+/** Answers each `play_action` with `busy`, but holds the answer to the `held`th one until the test sends it. */
+function busyHolding(a: FakeAvatar, held: number) {
+  const base = a.onReceive!;
+  const out: { answer: (() => void) | null } = { answer: null };
+  let n = 0;
+  a.onReceive = (m) => {
+    if (m.type !== 'play_action') return base(m);
+    const answer = () => a.send({ type: 'action_played', play_id: m.play_id, id: m.id, phase: 'rejected', reason: 'busy' });
+    if (++n === held) out.answer = answer; else answer();
+  };
+  return out;
+}
+
+test('舞蹈 off while a setlist play is sent again after busy and not yet answered gives it up; its late busy sends nothing more', async () => {
+  await desk(async ({ a, link, userPlays, call }) => {
+    const second = busyHolding(a, 2);
+    assert.deepEqual(await call('avatar.playPlaylist'), { ok: true });
+    assert.ok(await until(2, () => second.answer !== null));
+    assert.equal(saved(await call('settings.save', { 'plugins.dance': false })), true);
+    assert.equal(link.playingAction, null);
+    assert.equal(userPlays.at(-1), false);
+    assert.deepEqual(await call('avatar.playlistState'), { playing: false, index: null, id: null });
+    const sent = playIds(a).length;
+    second.answer!();
+    await sleep(600);
+    assert.equal(playIds(a).length, sent);
+    assert.deepEqual(stops(a), []);
+  });
+});
+
+test('舞蹈 off while a setlist play is sent again after busy: a started answer to it is stopped', async () => {
+  await desk(async ({ a, link, call }) => {
+    const second = busyHolding(a, 2);
+    assert.deepEqual(await call('avatar.playPlaylist'), { ok: true });
+    assert.ok(await until(2, () => second.answer !== null));
+    const playId = a.last('play_action')!.play_id;
+    assert.equal(saved(await call('settings.save', { 'plugins.dance': false })), true);
+    a.send({ type: 'action_played', play_id: playId, id: 'mmd_a', phase: 'started', reason: null });
+    assert.ok(await until(2, () => stops(a).length > 0));
+    assert.deepEqual(stops(a), [playId]);
+    assert.equal(link.playingAction, null);
+  });
+});
+
+test('舞蹈 off while a dance the user played is sent again after busy and not yet answered gives it up', async () => {
+  await desk(async ({ a, link, userPlays, call }) => {
+    const second = busyHolding(a, 2);
+    const played = call('avatar.playAction', 'mmd_a', 1, { loop: true });
+    assert.ok(await until(2, () => second.answer !== null));
+    assert.equal(saved(await call('settings.save', { 'plugins.dance': false })), true);
+    const sent = playIds(a).length;
+    second.answer!();
+    await sleep(600);
+    assert.equal(playIds(a).length, sent);
+    assert.equal(link.playingAction, null);
+    assert.equal(userPlays.at(-1), false);
+    assert.notEqual((await played as { error?: unknown }).error, undefined);
+  });
+});

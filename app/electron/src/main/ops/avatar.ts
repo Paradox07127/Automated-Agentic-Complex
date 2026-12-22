@@ -583,10 +583,12 @@ export function avatarOps(ctx: OpsContext): Ops {
         throw new BridgeFailure('not_stored', i18n.t('appMain:avatar.overridesNotStored', { error: errorText(e) }));
       }
       if (link.hello === null || !listing(link, 'motion_overrides', 'actions', 'ack')) throw new BridgeFailure('stored_not_applied', UNLISTED());
-      return bridged(async () => {
-        const receipt = await link.setMotionOverrides!(character, sentOverrides(overrides));
-        return { applied: { ...receipt.applied }, adjusted: receipt.adjusted };
-      });
+      return link.setMotionOverrides(character, sentOverrides(overrides)).then(
+        (receipt) => ({ applied: { ...receipt.applied }, adjusted: receipt.adjusted }),
+        (e: unknown) => {
+          if (e instanceof ActionFailure) throw new BridgeFailure('stored_not_applied', e.message);
+          throw e;
+        });
     },
     'avatar.playChain': async ([of, value]) => {
       const expected = characterArg(of);

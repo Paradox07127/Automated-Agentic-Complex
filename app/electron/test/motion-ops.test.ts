@@ -13,7 +13,7 @@ import { ORIGIN } from '../src/common/ui.ts';
 import { type AvatarHost } from '../src/main/ops/avatar.ts';
 import type { ToolResult } from '../src/main/ops/context.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
-import { type CommandResult, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
+import { ActionFailure, type CommandResult, type LinkEvent, type MotionOverrides } from '../src/main/renderer/link.ts';
 import { sleep } from './wait.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
@@ -190,6 +190,19 @@ test('avatar.motionOverrides.set: a renderer that does not list motion_overrides
     assert.deepEqual(await f.call('avatar.motionOverrides.get', 'si'), err('failed', '角色尚未连接'), 'no character is current');
   } finally {
     f.done();
+  }
+});
+
+test('avatar.motionOverrides.set: a renderer that is busy, refuses or does not answer in time is stored_not_applied; the store stays', async () => {
+  for (const failure of [new ActionFailure('busy', '角色正忙'), new ActionFailure('refused', '角色拒绝'), new ActionFailure('failed', '超时')]) {
+    const f = fixture();
+    f.link!.overridesReply = () => Promise.reject(failure);
+    try {
+      assert.deepEqual(await f.call('avatar.motionOverrides.set', 'si', OVERRIDES), err('stored_not_applied', failure.message));
+      assert.deepEqual((f.config().motion_overrides as Record<string, unknown>).si, OVERRIDES);
+    } finally {
+      f.done();
+    }
   }
 });
 

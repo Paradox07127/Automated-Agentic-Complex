@@ -205,8 +205,10 @@ test('a picture counts from the capture of the frame before it, and a still wind
     const dt = async (frame: number) => { h.frame = frame; return (await hub.motionFrame('solo', WHOLE)).dt; };
     assert.equal(await dt(1000), 1 / 30);
     assert.equal(await dt(1040), .04);
-    assert.equal(await dt(1040), 1 / 60, 'the same frame again, read at once');
-    assert.equal(await dt(3000), .25);
+    const again = await dt(1040);
+    assert.ok(again >= 0 && again < 1 / 60, 'the same frame again, read at once');
+    // Slower than agentd's retargeting takes: the page still gets the real interval.
+    assert.ok(Math.abs(await dt(3000) - (1.96 - again)) < 1e-9);
   } finally { hub.stopMotion(); }
 });
 

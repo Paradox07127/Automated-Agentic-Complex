@@ -344,6 +344,8 @@ export class HostLink {
   /** The play playListed sent last, sent again on `busy` until `until`; `busy` is the answer held back while it waits. */
   private listedPlay: { message: C2a['play_action']; until: number; busy: A2c['action_played'] | null;
     retry: ReturnType<typeof setTimeout> | null } | null = null;
+  /** A play stopAction gave up before any answer to it: a `started` of it is stopped, until a final answer. */
+  private abandoned: string | null = null;
   private _playingAction: string | null = null;
   /** Her last `action_progress` of `playing`. */
   private progress: ActionProgress | null = null;
@@ -1442,6 +1444,10 @@ export class HostLink {
   private handlePlayed(m: A2c['action_played'], c: Connection): boolean {
     // `chain` only from a renderer that lists `play_chain`.
     if (m.chain !== undefined && !c.capabilities.includes('play_chain')) return this.accepted(m, 'capability');
+    if (m.play_id === this.abandoned) {
+      if (m.phase === 'started') this.send({ v: 1, type: 'stop_action', play_id: m.play_id });
+      else this.abandoned = null;
+    }
     const listed = this.listedPlay;
     if (listed?.message.play_id === m.play_id && m.play_id === this.playing && m.phase === 'rejected' && m.reason === 'busy'
       && Date.now() < listed.until) {
@@ -1733,12 +1739,22 @@ export class HostLink {
   }
 
   /** `stop_action` for the play playAction or playListed sent last, given `playId` only when it is that one; does nothing when
-   *  none is playing. A setlist play or playAction waiting out `busy` is given up instead. */
+   *  none is playing. A setlist play or playAction waiting out `busy`, or sent and not answered yet, is given up instead. */
   stopAction(playId?: string): void {
     if (this.playing === null || (playId !== undefined && playId !== this.playing)) return;
     if (this.listedPlay?.busy?.play_id === this.playing) return this.dropRetry();
     if (this.userWait?.playId === this.playing) return this.userWait.stop();
-    if (!this.capabilities.includes('action_loop') || !this.send({ v: 1, type: 'stop_action', play_id: this.playing })) throw unsupported();
+    if (!this.capabilities.includes('action_loop')) throw unsupported();
+    // Sent and not answered yet: a busy answer must not send it again, and only a start needs a stop.
+    const waiter = this.playWaiters.get(this.playing), listed = this.listedPlay?.message.play_id === this.playing;
+    if ((waiter || listed) && this.live?.playId !== this.playing) {
+      this.abandoned = this.playing;
+      this.playWaiters.delete(this.playing);
+      if (listed) this.listedPlay = null;
+      this.ended();
+      return waiter?.reject(new ActionFailure('stopped', i18n.t('appMain:collaboration.interrupted')));
+    }
+    if (!this.send({ v: 1, type: 'stop_action', play_id: this.playing })) throw unsupported();
   }
 
   /** The handshaken connection when both sides list each of `capabilities`; null otherwise. */
