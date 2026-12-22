@@ -16,7 +16,8 @@
   "bubble": {
     "kind": {
       "remind": "Reminder",
-      "usage": "Cost"
+      "usage": "Cost",
+      "brief": "Message"
     },
     "failed": "{{title}}: {{reason}}",
     "justNow": "Just now",

@@ -19,6 +19,7 @@ type LoadingCard = Extract<StackCard, { variant: 'loading' }>;
 type LookCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'look' };
 type DoneCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'done' };
 type UsageCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'usage' };
+type BriefCard = Extract<StackCard, { variant: NoticeVariant }> & { variant: 'brief' };
 type ErrorCard = Extract<StackCard, { kind: 'error' }>;
 
 const isReminder = (c: StackCard): c is ReminderCard => c.kind === 'notice' && c.variant === 'reminder' && !c.collapsed;
@@ -28,6 +29,7 @@ const isLoading = (c: StackCard): c is LoadingCard => c.kind === 'notice' && c.v
 const isLook = (c: StackCard): c is LookCard => c.kind === 'notice' && c.variant === 'look' && !c.collapsed;
 const isDone = (c: StackCard): c is DoneCard => c.kind === 'notice' && c.variant === 'done' && !c.collapsed;
 const isUsage = (c: StackCard): c is UsageCard => c.kind === 'notice' && c.variant === 'usage' && !c.collapsed;
+const isBrief = (c: StackCard): c is BriefCard => c.kind === 'notice' && c.variant === 'brief' && !c.collapsed;
 const isError = (c: StackCard): c is ErrorCard => c.kind === 'error' && !c.collapsed;
 const newest = <T extends StackCard>(cards: T[]): T | null => cards.reduce<T | null>((a, c) => (a && a.at >= c.at ? a : c), null);
 
@@ -86,7 +88,7 @@ function waitingOffer(card: DropCard, agent: boolean): DropOffer | null {
 
 /**
  * What the bubble takes from the stack (`watchStack`): the approvals waiting on the user (oldest first; `folded` the ones ✕ put
- * away), the newest due reminder (`rem-*`), result, failed task and 80% usage notice, the newest open voice hint, avatar loading card and
+ * away), the newest due reminder (`rem-*`), result, failed task, brief notice and 80% usage notice, the newest open voice hint, avatar loading card and
  * 屏幕识读 receipt, and the newest drop card, which offers its choices on 拖给角色 (or, with none for it, opens 快速输入) until
  * one is taken or ✕ puts it away, and then leaves native's stack. `agent`: the personal agent runs.
  */
@@ -156,10 +158,11 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
   const done = newest(cards.filter(isDone));
   const failed = newest(cards.filter(isError));
   const usage = newest(cards.filter(isUsage));
+  const brief = newest(cards.filter(isBrief));
   const approvals = cards.filter((c): c is ApprovalStackItem => isStackApproval(c) && !c.outcome).sort((a, b) => a.at - b.at);
 
   return {
-    reminder, voice, loading, look, done, failed, usage,
+    reminder, voice, loading, look, done, failed, usage, brief,
     approvals: approvals.filter((c) => !c.collapsed),
     folded: approvals.filter((c) => c.collapsed),
     all: cards,

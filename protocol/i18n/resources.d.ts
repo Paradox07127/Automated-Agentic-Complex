@@ -10238,7 +10238,8 @@ export interface Resources {
     "bubble": {
       "kind": {
         "remind": "提醒",
-        "usage": "费用"
+        "usage": "费用",
+        "brief": "消息"
       },
       "failed": "{{title}}：{{reason}}",
       "justNow": "刚刚",

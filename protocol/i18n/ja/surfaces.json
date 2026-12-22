@@ -16,7 +16,8 @@
   "bubble": {
     "kind": {
       "remind": "リマインダー",
-      "usage": "利用料"
+      "usage": "利用料",
+      "brief": "お知らせ"
     },
     "failed": "{{title}}：{{reason}}",
     "justNow": "たった今",

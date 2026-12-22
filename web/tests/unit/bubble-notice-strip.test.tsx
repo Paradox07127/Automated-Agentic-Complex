@@ -1,4 +1,4 @@
-import { act as flush, cleanup, render, screen } from '@testing-library/react';
+import { act as flush, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, StackPayload, StreamEvent } from '../../src/bridge/protocol';
@@ -84,12 +84,25 @@ describe('what shows first', () => {
     await b.cards([REMINDER, DONE]);
     expect(strip()?.getAttribute('data-tone')).toBe('remind');
     expect(said('周报整理好了')).toBeNull();
+    // A due reminder has no time of its own: the result shows once 关闭 puts it away.
     await run(lingerMs('c1 组会') + 100);
+    expect(strip()?.getAttribute('data-tone')).toBe('remind');
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
     expect(strip()?.getAttribute('data-tone')).toBe('done');
     // A result stays 4 s.
     await run(3900);
     expect(said('周报整理好了')).not.toBeNull();
     await run(200);
     expect(said('周报整理好了')).toBeNull();
+  });
+
+  it('a brief notice, such as what an outside program asked her to pass on, shows in the strip and goes after its time', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    await b.cards([{ id: 'announce-9', kind: 'notice', variant: 'brief', at: NOW, title: '构建好了', body: '可以发布了' }]);
+    expect(strip()?.textContent).toContain('构建好了');
+    expect(strip()?.textContent).toContain('可以发布了');
+    await run(lingerMs('构建好了可以发布了') + 100);
+    expect(said('构建好了')).toBeNull();
   });
 });

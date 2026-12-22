@@ -430,17 +430,44 @@ describe('the bubble’s thought and acts', () => {
     expect(request).toHaveBeenCalledWith('POST', '/commitments/b/complete', undefined, undefined);
   });
 
-  it('a due reminder drawn in the bubble posts /commitments/<id>/seen, every commitment of a merged reminder_due', async () => {
+  it('a due reminder drawn in the bubble posts no seen; 关闭 posts /commitments/<id>/seen for every commitment of a merged reminder_due', async () => {
     const b = mountBubble();
     const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
+    const seen = () => request.mock.calls.filter(([, path]) => String(path).endsWith('/seen'));
     await b.presence(presenceOf());
-    await b.cards([{ id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } }]);
-    screen.getByText('c1 组会');
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/c1/seen', { revision: 2 }, undefined);
     const merged = { id: 'announce-7', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000 + 1, title: '两条到点', commitment_id: 'a', commitment_revisions: { a: 2, b: 4 } };
     await b.cards([merged as StackPayload['cards'][number]]);
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/a/seen', { revision: 2 }, undefined);
-    expect(request).toHaveBeenCalledWith('POST', '/commitments/b/seen', { revision: 4 }, undefined);
+    screen.getByText('两条到点');
+    expect(seen()).toHaveLength(0);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
+    expect(seen()).toEqual([['POST', '/commitments/a/seen', { revision: 2 }, undefined], ['POST', '/commitments/b/seen', { revision: 4 }, undefined]]);
+  });
+
+  it('a due reminder over a voice hint stays until 关闭, a newer one first, and none comes back after it was closed', async () => {
+    vi.useFakeTimers();
+    const hint = { id: 'voice-base', kind: 'notice', variant: 'voice', at: SAMPLED * 1000, phase: 'download_ask', title: '要下载语音合成模型', text: '约 2.6 GB' } as const;
+    const lamp = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: '关台灯', commitment_id: 'c1', commitment_revisions: { c1: 2 } } as const;
+    const parcel = { id: 'rem-c2', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000 + 3000, title: '收快递', commitment_id: 'c2', commitment_revisions: { c2: 2 } } as const;
+    const b = mountBubble();
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockResolvedValue({ status: 200, body: {} });
+    const collapse = vi.spyOn(b.bridge.stack, 'collapse');
+    const writes = () => request.mock.calls.filter(([method]) => method === 'POST').map(([, path]) => path);
+    await b.presence(presenceOf({ thought: null }));
+    await b.cards([hint, lamp]);
+    await flush(async () => vi.advanceTimersByTime(3000));
+    await b.cards([hint, lamp, parcel]);
+    await flush(async () => vi.advanceTimersByTime(60_000));
+    expect(said('收快递')).not.toBeNull();
+    expect(said('关台灯')).toBeNull();
+    expect(writes()).toEqual([]);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
+    await flush(async () => {});
+    expect(writes()).toEqual(['/commitments/c2/seen', '/commitments/c2/complete']);
+    expect(collapse).toHaveBeenCalledWith('rem-c2');
+    await b.cards([hint, lamp]);
+    await flush(async () => vi.advanceTimersByTime(60_000));
+    expect(said('关台灯')).not.toBeNull();
+    expect(said('收快递')).toBeNull();
   });
 
   it('a due reminder posts no seen while she is hidden and the bubble does not draw it', async () => {
@@ -459,7 +486,7 @@ describe('the bubble’s thought and acts', () => {
     expect(request.mock.calls.filter(([, path]) => String(path).endsWith('/seen'))).toHaveLength(0);
   });
 
-  it('a due reminder under an approval card posts no seen until the approval goes and it is drawn', async () => {
+  it('a due reminder under an approval card posts no seen until the approval goes, it is drawn and 关闭 is pressed', async () => {
     const approval = bubbleCards('confirm')!.cards[0]!;
     const reminder = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1', commitment_revisions: { c1: 2 } } as const;
     const b = mountBubble();
@@ -472,6 +499,8 @@ describe('the bubble’s thought and acts', () => {
     expect(seen()).toHaveLength(0);
     await b.cards([reminder]);
     screen.getByText('c1 组会');
+    expect(seen()).toHaveLength(0);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
     expect(seen()).toEqual([['POST', '/commitments/c1/seen', { revision: 2 }, undefined]]);
   });
 
@@ -492,7 +521,62 @@ describe('the bubble’s thought and acts', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: '拖给角色' })).getByRole('button', { name: '关闭' }));
     await b.cards([reminder]);
     screen.getByText('c1 组会');
+    expect(seen()).toHaveLength(0);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '关闭' })));
     expect(seen()).toEqual([['POST', '/commitments/c1/seen', { revision: 2 }, undefined]]);
+  });
+});
+
+describe('a decision that fails after its approval card gave way says so where the bubble is', () => {
+  const allow = () => within(screen.getByRole('alertdialog', { name: /^待批准：/ })).getByRole('button', { name: /批准$/ });
+  /** The bubble with one approval, whose decision agentd refuses only when `refuse` is called. */
+  async function deciding(docked = false) {
+    const approval = bubbleCards('confirm')!.cards[0]!;
+    const b = mountBubble();
+    let refuse = () => {};
+    const request = b.bridge.agentd.request.bind(b.bridge.agentd);
+    vi.spyOn(b.bridge.agentd, 'request').mockImplementation((method, path, body) => {
+      if (method === 'POST' && path.startsWith('/approvals/')) {
+        return new Promise<AgentdResponse<unknown>>((r) => {
+          refuse = () => r({ status: 503, body: null, error: { code: 'busy', detail: '' } });
+        });
+      }
+      if (path === '/stack?watched=1') return Promise.resolve({ status: 200, body: { cards: [], history: [], pending_count: 0, notes: [], now: 0 } });
+      return request(method, path, body);
+    });
+    if (docked) b.dock();
+    await b.presence(presenceOf({ thought: null }));
+    await b.cards([approval]);
+    await flush(async () => fireEvent.click(allow()));
+    return { ...b, approval, refuse: () => flush(async () => refuse()) };
+  }
+
+  it('on the drop card that took its place', async () => {
+    const b = await deciding();
+    await b.cards([b.approval, { id: 'drop-1', kind: 'notice', variant: 'drop', at: SAMPLED * 1000, title: '拖给角色', truncated: false, items: [{ kind: 'text', text: 'hello' }] }]);
+    await b.refuse();
+    expect(within(screen.getByRole('dialog', { name: '拖给角色' })).getByRole('alert').textContent).toMatch(/\S/);
+  });
+
+  it('in the 通讯窗 opened meanwhile, without breaking off a recording in its capsule', async () => {
+    const b = await deciding();
+    const action = vi.spyOn(b.bridge.desktop, 'action').mockResolvedValue();
+    await b.command({ kind: 'open', mode: 'input' });
+    const box = within(screen.getByRole('dialog', { name: '快速输入' })).getByRole('textbox');
+    await flush(async () => fireEvent.click(within(screen.getByRole('dialog', { name: '快速输入' })).getByRole('button', { name: '语音输入' })));
+    await b.refuse();
+    expect(within(document.querySelector<HTMLElement>('[data-comm]')!).getByRole('alert').textContent).toMatch(/\S/);
+    expect(within(screen.getByRole('dialog', { name: '快速输入' })).getByRole('textbox')).toBe(box);
+    expect(action.mock.calls.filter(([name]) => name === 'talk')).toEqual([['talk', 'start']]);
+  });
+
+  it('under the subtitle bar once the approval left', async () => {
+    const b = await deciding(true);
+    await b.line('c1', '我先去看看日志。', true);
+    await b.cards([]);
+    await b.refuse();
+    expect(document.querySelector('[data-subtitle]')).not.toBeNull();
+    expect(screen.getByRole('alert').textContent).toMatch(/\S/);
   });
 });
 

@@ -21,6 +21,8 @@ export interface CommWindowProps {
   name: string;
   log: CommEntry[];
   error: string | null;
+  /** A line from outside the talk (a decision that did not go out); unlike `error`, it does not open the window. */
+  note?: ReactNode;
   go: (to: NavTarget) => void;
   onClose: () => void;
   /** The input row. */
@@ -41,7 +43,7 @@ function Her({ bar, go }: { bar: Bar; go: (to: NavTarget) => void }) {
  * 通讯窗, a comm float over the scene: her lines and the user's, the input row under the white line; ✕ on the top right corner. Before anything is said it is the input capsule alone. The log keeps to its newest words unless scrolled up,
  * and its top fades once scrolled. It takes the talk float's place when the talk turns into a dialog.
  */
-export function CommWindow({ name, log, error, go, onClose, children }: CommWindowProps) {
+export function CommWindow({ name, log, error, note, go, onClose, children }: CommWindowProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const head = useHead();
   const msgs = usePinned<HTMLDivElement>(log);
@@ -79,6 +81,7 @@ export function CommWindow({ name, log, error, go, onClose, children }: CommWind
     return (
       <section ref={ref} className={styles.capsule} data-comm="" data-region="" {...own}>
         {children}
+        {note}
       </section>
     );
   }
@@ -116,6 +119,7 @@ export function CommWindow({ name, log, error, go, onClose, children }: CommWind
         )}
       </div>
       {error && <p className={bubble.err} role="alert">{error}</p>}
+      {note}
     </CommFloat>
   );
 }

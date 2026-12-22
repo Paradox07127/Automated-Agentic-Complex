@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type AgentdResponse, type DesktopAnchor, type DesktopState, type DockReason, type SayReplyTo, type UnreadItem } from '../../bridge';
-import { post } from '../../bridge/agentd';
+import { post, seg } from '../../bridge/agentd';
 import { collapseCard } from '../../bridge/stackCards';
 import { completeReminder } from '../../data/reminders';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -15,7 +15,6 @@ import type { KitGlyphName } from '../../ui/game/KitGlyph';
 import { AvatarLoadingStackCard } from '../stack/cards/AvatarLoadingStackCard';
 import { VoiceHintStackCard } from '../stack/cards/VoiceHintStackCard';
 import { useHover } from '../stack/useHover';
-import { useSeenReceipt } from '../stack/useSeenReceipt';
 import { useStackActions } from '../stack/useStackActions';
 import { Acts, type ActsProps, CloseAct, StopAct, type Vote } from './bubble/Acts';
 import { bubbleAlpha } from './bubble/alpha';
@@ -85,6 +84,7 @@ const MAX_TALK_MS = 20_000;
 const refusal = (res: AgentdResponse<unknown>) => failureText({ status: res.status, code: res.error?.code, detail: res.error?.detail }).text;
 const collapseFailed = (e: unknown) => console.error('bubble: card not put away', e);
 const dismissFailed = (e: unknown) => console.error('bubble: dismissed feedback failed', e);
+const seenFailed = (e: unknown) => console.error('bubble: reminder seen not recorded', e);
 
 /** The panel's fixed size in `mode`. */
 function panelSize(mode: Mode): CSSProperties {
@@ -111,7 +111,7 @@ function tailOf(a: DesktopAnchor | null): 'left' | 'right' | 'top' | 'bottom' | 
 /**
  * `stack.html#/bubble`, the bubble beside her head, only while there is something to say: an approval on the white paper
  * card, else her line or a new thought in the bubble, or a system event (a due reminder, a failure, a result, usage, a
- * voice hint) in the notice strip, one at a time by rank; each goes after its time (an approval stays). 快速输入 opens as
+ * voice hint) in the notice strip, one at a time by rank; each goes after its time (an approval and a due reminder stay). 快速输入 opens as
  * the 通讯窗, which takes her lines while open and keeps everything else back until it closes. Native sizes and places the panel.
  */
 /** Her line or thought put away unseen goes to agentd's 未读, which the status chip counts. */
@@ -158,7 +158,7 @@ export function BubbleRoot() {
   const quiet = state?.showBubble === false;
   const all = cards.all;
   // A decision that did not go out (a declined native confirm, busy, offline) shows on the approval card, else under the
-  // card that asked, for NOTICE_MS.
+  // card that asked, the drop card, the 通讯窗 or the subtitle bar, whichever shows, for NOTICE_MS.
   const [decideNote, setDecideNote] = useState<{ text: string; danger: boolean } | null>(null);
   useEffect(() => {
     if (!decideNote) return;
@@ -259,6 +259,7 @@ export function BubbleRoot() {
     [!quiet && !bar && thought && `thought:${thought.id}`, 6],
     [cards.done && `card:${cards.done.id}`, 7],
     [cards.usage && `card:${cards.usage.id}`, 7],
+    [cards.brief && `card:${cards.brief.id}`, 7],
     [hint && `card:${hint.id}`, 7],
   ];
   // Docked, only her line draws (in the subtitle bar), so nothing else may take its place and stop its time.
@@ -352,15 +353,18 @@ export function BubbleRoot() {
     sub = due.body;
     time = formatAgo(Date.now() - due.at);
     card = due.id;
-    // A failed complete keeps the card up, so 关闭 can be pressed again.
-    onClose = () => void Promise.all(dueIds.map(completeReminder)).then(
-      () => {
-        setActionError(null);
-        putCard(due.id);
-      },
-      (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: why(e) })),
-    );
-    away = { key: pick, text, ms: lingerMs(text) };
+    // It has no time of its own: it stays until 关闭, the only sign the user saw it (agentd's seen settles a one-off, and
+    // its card leaves the stack). A failed complete keeps the card up, so 关闭 can be pressed again.
+    const revisions = Object.entries(due.commitment_revisions ?? {});
+    onClose = () => void Promise.all(revisions.map(([id, revision]) => post(`/commitments/${seg(id)}/seen`, { revision }).catch(seenFailed)))
+      .then(() => Promise.all(dueIds.map(completeReminder)))
+      .then(
+        () => {
+          setActionError(null);
+          putCard(due.id);
+        },
+        (e: unknown) => setActionError(t('stack.toast.completeFailed', { reason: why(e) })),
+      );
   } else if (cards.failed && pick === `card:${cards.failed.id}`) {
     const f = cards.failed;
     strip = { tone: 'error', icon: 'warn', word: t('common:status.error') };
@@ -396,6 +400,16 @@ export function BubbleRoot() {
     one = <Btn variant="link" size="sm" onClick={() => go({ page: 'settings', group: 'kernel', item: 'capUsd' })}>{t('bubble.adjustLimit')}</Btn>;
     onClose = () => putCard(u.id);
     away = { key: pick, text, ms: lingerMs(text) };
+  } else if (cards.brief && pick === `card:${cards.brief.id}`) {
+    const n = cards.brief;
+    strip = { tone: 'done', icon: 'narrate', word: t('bubble.kind.brief') };
+    main = <p className={bubble.text}>{n.title}</p>;
+    text = n.title;
+    sub = n.body;
+    time = formatClock(n.at);
+    card = n.id;
+    onClose = () => putCard(n.id);
+    away = { key: pick, text, ms: lingerMs(text + (n.body ?? '')) };
   } else if (hint && pick === `card:${hint.id}`) {
     strip = { tone: 'warn', icon: hint.phase === 'mic_denied' ? 'mic' : 'voice', word: t('plugins:voice'), card: true };
     main = <VoiceHintStackCard card={hint} act={act} />;
@@ -519,8 +533,6 @@ export function BubbleRoot() {
   useEffect(() => {
     if (said && ownIds && hovered && !commOpen && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
   }, [said, ownIds, hovered, commOpen, covered]);
-  // The reminder is seen only where a body below draws `main`: when neither the 通讯窗, a drop card nor an approval covers it and she is on screen.
-  useSeenReceipt(due?.commitment_revisions, !demoCards && due != null && pick === `card:${due.id}` && said && !commOpen && !cards.drop && !confirm && !docked);
   // A thought shown once, then replaced or put away, does not come back.
   const showingThought = said && !docked && !cards.drop && !confirm && awayKey?.startsWith('thought:') ? awayKey.slice('thought:'.length) : null;
   const lastThought = useRef<string | null>(null);
@@ -557,7 +569,14 @@ export function BubbleRoot() {
       }
     };
     body = (
-      <CommWindow name={state?.character?.name ?? t('common:nav.operator')} log={input.log} error={input.error} go={go} onClose={closeComm}>
+      <CommWindow
+        name={state?.character?.name ?? t('common:nav.operator')}
+        log={input.log}
+        error={input.error}
+        note={decideNote && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
+        go={go}
+        onClose={closeComm}
+      >
         <BubbleInput open={input.open} inComm={input.log.length > 0 || input.error != null} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeComm} onSent={(said) => {
           input.said(said);
           talk.said(said);
@@ -570,7 +589,7 @@ export function BubbleRoot() {
     const { offer, act: dropAct, close: closeDrop } = cards.drop;
     body = (
       <DropCard key={offer.card.id} kind={offer.kind} items={offer.card.items} truncated={offer.card.truncated} acts={offer.acts} tail={tail === 'top' ? null : tail}
-        busy={offer.busy} waiting={offer.waiting} note={offer.note} onAct={dropAct} onClose={closeDrop} />
+        busy={offer.busy} waiting={offer.waiting} note={offer.note ?? decideNote?.text ?? null} onAct={dropAct} onClose={closeDrop} />
     );
   } else if (confirm) {
     mode = 'confirm';
@@ -711,6 +730,7 @@ export function BubbleRoot() {
             hovered={subHover.hovered}
           />
           {actionError && <p className={bubble.err} role="alert">{actionError}</p>}
+          {decideNote && !confirm && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
           {feedbackError?.id === bar.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>}
         </div>
       )}

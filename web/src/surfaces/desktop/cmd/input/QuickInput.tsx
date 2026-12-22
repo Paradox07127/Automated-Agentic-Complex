@@ -75,6 +75,8 @@ export interface QuickInputProps {
   prefill?: string;
   /** Push-to-talk is on: 语音输入 shows. */
   voice?: boolean;
+  /** Native records for 语音输入 (`dock.talking`). */
+  recording?: boolean;
   autoFocus: boolean;
   /** 屏幕识读 is on: 附上当前窗口 shows. */
   look: boolean;
@@ -96,7 +98,7 @@ export interface QuickInputProps {
 
 /** 快速输入 through `desktop.say`: a sent line echoes in place for 2 s; a failed one stays with its reason and a fix. Without
  *  agentd or a model it opens as 未接入, before anything is sent. */
-export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onSent }: QuickInputProps) {
+export function QuickInput({ role, kind, prefill, voice, recording = false, autoFocus, look, initial, attachment, surface, replyTo, onDrop, onClose, onSent }: QuickInputProps) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins', 'userPlugins', 'appCommon']);
   const bridge = getBridge();
   const [text, setText] = useState(initial?.text ?? prefill ?? draft);
@@ -135,6 +137,13 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
 
   // Closed while it records: the recording ends and goes out as it would on the second click.
   useEffect(() => () => void (talkingRef.current && bridge.desktop.action('talk', 'stop').catch((e) => console.error('talk stop failed', e))), [bridge]);
+
+  // Native also ends a recording itself (the microphone went, the silence after speech ran out): 语音输入 lets go with it.
+  const recorded = useRef(recording);
+  useEffect(() => {
+    if (recorded.current && !recording) setTalking(false);
+    recorded.current = recording;
+  }, [recording]);
 
   const talk = () => {
     const next = !talking;

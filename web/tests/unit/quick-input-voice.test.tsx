@@ -89,4 +89,27 @@ describe('快速输入 controls', () => {
     await act(async () => fireEvent.click(live));
     expect(action).toHaveBeenLastCalledWith('talk', 'stop');
   });
+
+  it('语音输入 lets go when native ends the recording on its own', async () => {
+    const bridge = createFakeBridge({ surface: 'stack', still: true });
+    window.agenticComplex = bridge;
+    const watchers = new Set<(s: DesktopState) => void>();
+    vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => {
+      watchers.add(cb);
+      queueMicrotask(() => cb(STATE));
+      return () => watchers.delete(cb);
+    });
+    const push = (s: DesktopState) => act(async () => watchers.forEach((cb) => cb(s)));
+    window.location.hash = '#/bubble?mode=input&still=1';
+    render(<BubbleRoot />);
+    const dialog = await screen.findByRole('dialog', { name: '快速输入' });
+    const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue();
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: '语音输入' })));
+    await push({ ...STATE, dock: { ...STATE.dock, talking: true } });
+    within(dialog).getByRole('button', { name: '录音中，点击发送' });
+    // The microphone went, or the silence after speech ran out.
+    await push(STATE);
+    expect(within(dialog).getByRole('button', { name: '语音输入' }).getAttribute('aria-pressed')).not.toBe('true');
+    expect(action.mock.calls.filter(([name]) => name === 'talk')).toEqual([['talk', 'start']]);
+  });
 });

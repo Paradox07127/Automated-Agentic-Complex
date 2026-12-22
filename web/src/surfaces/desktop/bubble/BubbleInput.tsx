@@ -38,6 +38,7 @@ export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, 
         kind={inComm ? 'comm' : 'capsule'}
         prefill={first ? open.prefill : undefined}
         voice={state?.pips.voice === 'on'}
+        recording={state?.dock?.talking === true}
         autoFocus={q.get('still') !== '1'}
         look={state?.plugins.includes('screen_reading') ?? false}
         initial={open.n === 1 && first ? preset : undefined}
