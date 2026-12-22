@@ -94,6 +94,8 @@ export class AttentionSampler {
   private readonly edges = new PresenceEdges();
   private readonly sleepState = new AttentionSleepState();
   private inputActivity = new InputActivity();
+  /** `now()` of the first beat with `sense_input_counts` on since a beat saw it off; null while off. */
+  private inputOnAt: number | null = -Infinity;
   private readonly capture = new CaptureTracker();
   private readonly callMic = new CallMic();
   /** Browsers whose Automation grant this run asked for. */
@@ -529,9 +531,11 @@ export class AttentionSampler {
     // The Settings switch `sense_input_counts`: off leaves `input` out and does not record it;
     // the helper's counters keep counting, so turning it back on starts from a fresh baseline.
     if (!sensing.input) this.inputActivity = new InputActivity();
+    this.inputOnAt = !sensing.input ? null : this.inputOnAt ?? nowMs;
     const input = sensing.input && raw.inputCounters !== null && raw.inputIdles !== null
       ? this.inputActivity.record(raw.ts, raw.inputCounters, bundleId, raw.inputIdles) : null;
-    if (input !== null) input.nearClicks10s = this.ports.nearClicks?.() ?? null;
+    // The watcher's near clicks keep counting while the switch is off: left out until its 10 s window holds none of those.
+    if (input !== null) input.nearClicks10s = nowMs - this.inputOnAt! >= 10_000 ? this.ports.nearClicks?.() ?? null : null;
     const sensed = { input, frontAudioOut: frontOut };
     const screenCaptured = this.capture.update(previous && !media ? previous.ts : raw.ts, raw.captureIndicator, raw.micActive, raw.cameraActive,
       this.ports.ownCaptureRecent?.() ?? false);

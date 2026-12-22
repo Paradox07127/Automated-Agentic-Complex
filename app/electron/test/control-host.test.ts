@@ -305,7 +305,9 @@ test('with 附带截图 off a window she is sharing gives its picture, cut at th
     const r = await h.ask('desktop_observe', { ...TARGET, include_image: true });
     assert.deepEqual([r.result?.image, r.result?.image_withheld], [{ mime_type: 'image/png', data: 'shared-crop-pixels' }, undefined]);
     // A crop at any other frame or window would hand the model pixels of whatever else is on screen there.
-    assert.deepEqual(shared.asked, [{ bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, launchedAt: 1000, frame: WINDOWS[0].bounds }]);
+    const frame = { bundleId: 'com.apple.TextEdit', pid: 702, windowId: 640, launchedAt: 1000, frame: WINDOWS[0].bounds };
+    // Cut once to know the helper needs no picture, and again after the walk while the share still holds.
+    assert.deepEqual(shared.asked, [frame, frame]);
     assert.equal(h.sent('control.observe').at(-1)![1].include_image, false, 'the helper takes no picture of its own');
     for (const sensitive of [true, undefined]) {
       h.helper['control.observe'] = () => ok({ snapshot_id: 'blocked', image_sensitive: sensitive });
@@ -313,6 +315,23 @@ test('with 附带截图 off a window she is sharing gives its picture, cut at th
       assert.equal(refused.error?.code, 'secure_input');
       assert.ok(!JSON.stringify(refused).includes('shared-crop-pixels'));
     }
+  } finally { h.cleanup(); }
+});
+
+test('with 附带截图 off a share that stops during the read gives no picture of the window; one still on gives it', async () => {
+  let live = true;
+  const h = await setup({ plugins: { read: true, act: true, images: false }, sharedCrop: async () => live ? 'shared-crop-pixels' : null });
+  try {
+    const walk = h.helper['control.observe'] as Exclude<Answer, FakeAnswer>;
+    h.helper['control.observe'] = (p, signal, watcher) => { live = false; return walk(p, signal, watcher); };
+    const stopped = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+    assert.equal(stopped.result?.image, undefined);
+    assert.equal(stopped.result?.image_withheld, 'screenshots_off');
+    assert.ok(!JSON.stringify(stopped).includes('shared-crop-pixels'));
+    live = true;
+    h.helper['control.observe'] = walk;
+    const shared = await h.ask('desktop_observe', { ...TARGET, include_image: true });
+    assert.deepEqual(shared.result?.image, { mime_type: 'image/png', data: 'shared-crop-pixels' });
   } finally { h.cleanup(); }
 });
 

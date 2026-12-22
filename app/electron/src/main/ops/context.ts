@@ -134,8 +134,8 @@ export interface OpsContext {
     /** Starts a deliberately empty runtime as the chosen, revalidated role. Null for an ordinary switch. */
     recoverRole?(id: string, repaired?: boolean, hold?: CharacterHold): Promise<{ ok: true } | { ok: false; stage: 'prepare' | 'avatar'; reason: string } | null>;
   } | null;
-  /** Asks the user natively; true to go on. */
-  confirm(text: string): Promise<boolean>;
+  /** Asks the user natively; true to go on. `signal` closes the dialog as a cancel. */
+  confirm(text: string, signal?: AbortSignal): Promise<boolean>;
   /** Whether the user's own click or key on `page`'s desktop panel was recent enough to stand for a workspace_write
    *  confirm (DesktopAssembly.gestured). */
   gestured?(page: PageSession): boolean;

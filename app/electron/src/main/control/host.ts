@@ -546,13 +546,15 @@ export class ControlHost {
   private async read(session: string, target: ControlTarget, text: boolean, image: boolean, previous: string | undefined,
     signal: AbortSignal, streaming = false): Promise<Record<string, unknown>> {
     const input = this.inputMonitorAvailable ? this.inputRevision : null, takeover = this.takeoverRevision;
-    const crop = image ? await this.ports.sharedCrop?.(target) : null;
+    let crop = image ? await this.ports.sharedCrop?.(target) : null;
     // A window the user is sharing now needs no other consent for its picture.
     const pictured = () => image && (!!crop || this.ports.enabled().images);
     throwIfAborted(signal);
     const r = await this.call('control.observe', { pid: target.pid, window_id: target.windowId, lifetime_ms: SNAPSHOT.seconds * 1000,
       include_text: text, include_image: pictured() && !crop, ...(previous !== undefined && { previous }),
       ...(text && streaming && { selection_range: true }) }, signal);
+    // A share stopped or paused during the walk no longer vouches for the window's picture: cut it again from the share now.
+    if (crop) crop = await this.ports.sharedCrop?.(target);
     const current = await this.current(target, signal);
     if ((crop || streaming) && !sameFrame(current, target)) throw new ControlError('target_changed', 'targetChangedGeometry');
     await this.require('read', session, target);

@@ -49,7 +49,7 @@ function later<T>() {
 
 function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress | null; name?: string; helper?: Record<string, Answer>; ops?: string[]; agentd?: Record<string, AgentdAnswer>;
   marks?: TurnMarks; locale?: () => Promise<string>; platform?: 'mac' | 'windows'; micDevice?: () => string;
-  frontWindow?: () => Promise<{ windowId: number; pid: number } | null> } = {}) {
+  frontWindow?: () => Promise<{ windowId: number; pid: number } | null>; savedHotkey?: () => unknown } = {}) {
   let clock = 1_800_000_000_000;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
   const requests: [string, Record<string, unknown>][] = [];
@@ -115,6 +115,7 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
     log: (line) => logs.push(line),
     notify: (title, body) => notices.push([title, body]),
     refused: (kept) => refusals.push(kept),
+    savedHotkey: o.savedHotkey ?? (() => null),
     escape: {
       hold: (pressed) => {
         escape.calls.push('hold');
@@ -348,7 +349,7 @@ test('a saved name replaces the key; an empty one turns push-to-talk off; one th
 
 test('a saved name another program holds keeps the old key recording, says so once, and voice shows off once no key is left', async () => {
   let refuse = false;
-  const s = setup({ helper: { 'ptt.register': () => (refuse ? err('hotkey_taken') : ok({ registered: true })) } });
+  const s = setup({ savedHotkey: () => 'control+option+k', helper: { 'ptt.register': () => (refuse ? err('hotkey_taken') : ok({ registered: true })) } });
   await s.up();
   refuse = true;
   s.ptt.hotkeySaved('control+option+k');
@@ -370,6 +371,24 @@ test('a saved name another program holds keeps the old key recording, says so on
   s.ptt.helper(true);
   await s.settle(20);
   assert.equal(s.ptt.voice, 'off', 'the restarted helper holds no key');
+});
+
+test('a refused key leaves config.json alone once it names another key; the key still held stays in use', async () => {
+  let saved: unknown = 'control+option+k';
+  const s = setup({ savedHotkey: () => saved, helper: { 'ptt.register': (p) => (p.combo === 'control+option+k' ? err('hotkey_taken') : ok({ registered: true })) } });
+  await s.up();
+  s.ptt.hotkeySaved('control+option+k');
+  await s.settle(20);
+  assert.deepEqual(s.refusals, ['control+option+space'], 'config.json still names the refused key: it goes back');
+  // Edited elsewhere while the helper answers; unreadable reads as not the refused key.
+  for (const other of ['control+option+j', undefined]) {
+    saved = other;
+    s.refusals.length = 0;
+    s.ptt.hotkeySaved('control+option+k');
+    await s.settle(20);
+    assert.deepEqual(s.refusals, [null], `config.json ${String(other)}`);
+  }
+  assert.equal(s.ptt.voice, 'on');
 });
 
 /** mulberry32: one seed, one sequence. */
@@ -399,7 +418,8 @@ test('after any run of hot key saves and helper or agentd restarts, the key that
     writeFileSync(path, JSON.stringify(initial));
     // The helper's key, and the name its last ptt.register refused ('' after one it took).
     let held: string | null = null, refusedVoice = '', voiceRefusals = 0, quickRefusals = 0;
-    const s = setup({ platform, name: current(initial, null, platform).values.voice_hotkey as string, helper: {
+    const s = setup({ platform, name: current(initial, null, platform).values.voice_hotkey as string,
+      savedHotkey: () => (JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>).voice_hotkey, helper: {
       'ptt.register': (p) => {
         if (!taken.has(p.combo as string)) {
           held = p.combo as string;
@@ -541,7 +561,7 @@ test('after any run of saves, helper replies of every kind, restarts, holds, los
     const presses = new Map<string, { from: number; pinned: string }>();
     const stops: boolean[] = [], wrong: string[] = [];
     const steps: string[] = [];
-    const s = setup({ locale: async () => pinned, helper: {
+    const s = setup({ locale: async () => pinned, savedHotkey: () => saved, helper: {
       'ptt.register': (p) => {
         if (!helperUp) return err('helper_exited');
         const answer = later<FakeAnswer>();

@@ -49,7 +49,7 @@ const LOCKED = { presence: 'locked', stage: 'offstage', doing: 'idle', absence: 
 
 /** `postCoarse` gives the status, `answer` the body of a 200 (LOCKED when absent). */
 function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number>; postCoarse?: () => Promise<number>; answer?: () => unknown;
-  aware?: boolean; sensing?: { input: boolean; redact: boolean }; blacklist?: BlacklistRules } = {}) {
+  aware?: boolean; sensing?: { input: boolean; redact: boolean }; blacklist?: BlacklistRules; nearClicks?: () => number | null } = {}) {
   let clock = 1_763_539_200_000;
   let fire: (() => void) | null = null;
   let interval = 0;
@@ -86,6 +86,7 @@ function setup(o: { helper?: Record<string, Answer>; post?: () => Promise<number
     blacklist: () => o.blacklist ?? NO_RULES,
     sensing: () => o.sensing ?? { input: true, redact: true },
     ownPids: () => [4000],
+    nearClicks: o.nearClicks,
     now: () => clock,
     every: (ms, fn) => { interval = ms; fire = fn; return () => { fire = null; }; },
     after: (_ms, fn) => { timers.add(fn); return () => { timers.delete(fn); }; },
@@ -170,6 +171,33 @@ test('input counts start over when sense_input_counts is turned back on; while i
   };
   assert.deepEqual(await run(true), { keys10s: 0, clicks10s: 0, scrolls30s: 0, moves10s: 0, switches60s: 0 });
   assert.deepEqual(await run(false), { keys10s: 500, clicks10s: 55, scrolls30s: 25, moves10s: 250, switches60s: 1 });
+});
+
+test('clicks near her while sense_input_counts was off are not counted once it is back on; while it stays on they are', async () => {
+  const run = async (turnOff: boolean) => {
+    const sensing = { input: true, redact: true };
+    let n = 0;
+    // The watcher counts clicks near her in its own 10 s window whatever the switch says.
+    const t = setup({ sensing, nearClicks: () => 3, helper: { 'attention.sample': () => {
+      n += 1;
+      return ok(sampleResult({ ts: 1763539200 + n, input_counters: { keys: 0, left_clicks: 0, right_clicks: 0, scrolls: 0, moves: 0 },
+        input_idles: { key: 1, pointer: 1, scroll: 1, click: 1 } }));
+    } } });
+    t.sampler.agentd(true);
+    await t.second();
+    sensing.input = !turnOff;
+    for (let i = 0; i < 3; i++) await t.second();
+    sensing.input = true;
+    const seen: (number | null | undefined)[] = [];
+    for (let i = 0; i < 11; i++) {
+      await t.second();
+      seen.push(t.samples.at(-1)!.input?.nearClicks10s);
+    }
+    return [seen[0], seen.at(-1)];
+  };
+  // Back on, the window still holds clicks from while it was off; a full window later it holds only clicks since.
+  assert.deepEqual(await run(true), [null, 3]);
+  assert.deepEqual(await run(false), [3, 3]);
 });
 
 test('lock: a beat with edge lock at once, paused polls that post nothing, then unlock seen by the poll resumes', async () => {

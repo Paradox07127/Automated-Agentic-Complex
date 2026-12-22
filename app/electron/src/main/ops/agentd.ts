@@ -1,6 +1,8 @@
 // `agentd.*`: requests to agentd on the page's behalf and the `/feed` connection's state.
 import { i18n } from '../../common/i18n.ts';
 import { checkRequest, HandleRequired, rejected, RouteTable, swapHandles } from '../../common/routes.ts';
+import { parseJson } from '../../common/json.ts';
+import type { StreamEvent } from '../../common/page.ts';
 import { markNow } from '../../common/turn-marks.ts';
 import { NotSentError } from '../agentd/client.ts';
 import type { Ops, OpsContext } from './context.ts';
@@ -38,6 +40,36 @@ function confirmQuestion(status: number, json: unknown): { text: string; gesture
   return ask.kind === 'workspace_write'
     ? { text: i18n.t('appCommon:stack.allowWorkspaceWrite', { prompt: ask.summary }), gesture: true } : null;
 }
+
+/** The native confirmations up for agentd's 428s, one per decision route, closed when agentd takes their approval back. */
+export class ApprovalDialogs {
+  private readonly open = new Map<string, AbortController>();
+
+  /** True only for a yes to the dialog `show` opens while agentd still holds the approval; another ask for a route whose
+   *  dialog is up opens none and is false. */
+  async ask(route: string, show: (signal: AbortSignal) => Promise<boolean>): Promise<boolean> {
+    if (this.open.has(route)) return false;
+    const controller = new AbortController();
+    this.open.set(route, controller);
+    try {
+      return await show(controller.signal) && !controller.signal.aborted;
+    } finally {
+      this.open.delete(route);
+    }
+  }
+
+  /** `/feed`: a retired approval card or an expired exact-call approval closes the dialog asking for it. */
+  readonly receive = (e: StreamEvent): void => {
+    const o = asObject(parseJson(e.data));
+    const id = typeof o?.request_id === 'string' ? o.request_id : null;
+    if (id === null) return;
+    if (e.event === 'approval' && o!.action === 'retired') this.open.get(`/approvals/${id}/decision`)?.abort();
+    if (e.event === 'agent_interaction' && o!.kind === 'approval' && o!.state === 'expired') this.open.get(`/agent/interactions/${id}/answer`)?.abort();
+  };
+}
+
+/** The app's one: every surface's decisions share it. */
+export const approvalDialogs = new ApprovalDialogs();
 
 export function agentdOps(ctx: OpsContext): Ops {
   const table = new RouteTable(ctx.routes);
@@ -79,7 +111,8 @@ export function agentdOps(ctx: OpsContext): Ops {
         // for workspace_write, else the native dialog; declined, nothing more goes out.
         const question = confirmQuestion(status, status === 428 ? parsed(data) : null);
         if (question !== null) {
-          if ((question.gesture && ctx.gestured?.(page) === true) || await ctx.confirm(question.text)) {
+          if ((question.gesture && ctx.gestured?.(page) === true)
+            || await approvalDialogs.ask(route, (signal) => ctx.confirm(question.text, signal))) {
             ({ status, body: data } = await send({ 'X-Native-Confirmed': '1' }));
           }
           else declined = true;

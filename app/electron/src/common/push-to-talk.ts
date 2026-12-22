@@ -113,6 +113,8 @@ interface PushToTalkPorts {
   notify?(title: string, body: string): void;
   /** The helper refused a saved key: config.json goes back to `kept`, the key it still holds, and the settings page reads again. */
   refused?(kept: string | null): void;
+  /** config.json's `voice_hotkey` now; a refusal hands `refused` the key to write back only while this is still the refused key. */
+  savedHotkey(): unknown;
   /** Esc as a global hot key while 按一下说话 listens: `hold` takes it with what a press does, `release` gives it back. */
   escape?: { hold(pressed: () => void): void; release(): void };
   /** Asked once at each press (voiceFrontWindow): the window in front then, which its `/say` names as `look_window`; null
@@ -556,7 +558,7 @@ export class PushToTalk {
       }
       this.failedHotkey = wanted;
       if (kept !== null) this.name = kept;
-      this.ports.refused?.(kept);
+      this.ports.refused?.(this.ports.savedHotkey() === wanted ? kept : null);
       return this.ports.log(`VOICE hotkey_failed ${wanted} code=${reply.error.code}`);
     }
     if (this.registered !== null || this.unsure) this.dropRelease();

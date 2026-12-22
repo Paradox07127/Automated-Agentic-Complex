@@ -16,11 +16,13 @@ import type { HandedItem } from '../src/common/stack-cards.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
 import { DropHandover } from '../src/main/handover/drop.ts';
+import { approvalDialogs } from '../src/main/ops/agentd.ts';
 import { bundleBuild } from '../src/main/ops/app.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { configStore } from '../src/main/config-store.ts';
 import { localPath } from '../src/main/platform/index.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
+import { until } from './wait.ts';
 
 const page0 = { mainFrame: true, origin: ORIGIN };
 
@@ -699,6 +701,67 @@ test('a decision agentd answers 428 confirm_required asks natively, then goes ag
     ask = { kind: 'unknown', summary: '' };
     assert.equal((await post('stack')).status, 428, 'a confirmation the shell cannot word is no question');
     assert.equal(asked.length, 3);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the native confirmation of a 428 closes, unconfirmed, when agentd retires or expires its approval, and is up once per approval', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'decisions-'));
+  try {
+    for (const platform of ['mac', 'windows'] as const) {
+      const sent: string[] = [];
+      /** The dialogs up: each one's abort signal and the user's answer. */
+      const dialogs: { signal: AbortSignal; answer: (yes: boolean) => void }[] = [];
+      const agentd = {
+        request: async (_method: string, path: string, _body: unknown, extra: Record<string, string>) => {
+          const confirmed = extra['X-Native-Confirmed'] === '1';
+          sent.push(`${path}${confirmed ? ' confirmed' : ''}`);
+          const body = confirmed ? { ok: true } : { error: 'confirm_required', confirm: { kind: 'dangerous', summary: 'rm -rf build' } };
+          return { status: confirmed ? 200 : 428, body: Buffer.from(JSON.stringify(body)) };
+        },
+      } as unknown as OpsContext['agentd'];
+      const ops = registry({ ...context(dir), platform, surface: 'stack', agentd, confirm: (_text, signal) => new Promise<boolean>((resolve) => {
+        dialogs.push({ signal: signal!, answer: resolve });
+        // Worst case: a dialog closed by its signal reads as a yes; Electron's reads as the cancel button.
+        signal!.addEventListener('abort', () => resolve(true));
+      }) });
+      const post = async (path: string, body: Record<string, unknown>) =>
+        ((await handle('stack', page0, { op: 'agentd.request', args: ['POST', path, body] }, ops, new PageSession(() => {}))) as
+          { ok: true; value: { status: number; error?: { code: string } } }).value;
+      const feed = (event: string, data: Record<string, unknown>) => approvalDialogs.receive({ event, id: null, data: JSON.stringify(data) });
+      const card = '/approvals/ab12/decision', call = `/agent/interactions/${'c'.repeat(32)}/answer`;
+      const asks: [string, Record<string, unknown>, string, Record<string, unknown>][] = [
+        [card, { decision: 'allow', generation: 4 }, 'approval', { action: 'retired', request_id: 'ab12' }],
+        [call, { answers: { q: ['allow'] } }, 'agent_interaction', { request_id: 'c'.repeat(32), kind: 'approval', state: 'expired' }],
+      ];
+      for (const [path, body, event, gone] of asks) {
+        sent.length = dialogs.length = 0;
+        const first = post(path, body), again = post(path, body);
+        assert.ok(await until(2, () => sent.length === 2));
+        assert.equal(dialogs.length, 1, `${platform} ${path}: a second approve while its dialog is up opens none`);
+        assert.equal((await again).error?.code, 'declined');
+        feed(event, { ...gone, request_id: 'ffff' });
+        feed('approval', { ...gone, action: 'decided' });
+        assert.equal(dialogs[0]!.signal.aborted, false, `${platform} ${path}: another approval or another event closes nothing`);
+        feed(event, gone);
+        assert.equal(dialogs[0]!.signal.aborted, true, `${platform} ${path}: taken back, its dialog closes`);
+        assert.equal((await first).error?.code, 'declined');
+        assert.deepEqual(sent, [path, path], `${platform} ${path}: nothing confirmed goes out`);
+
+        // Still held, the user's yes goes out confirmed once; then the route may ask again.
+        sent.length = dialogs.length = 0;
+        const yes = post(path, body);
+        assert.ok(await until(2, () => dialogs.length === 1));
+        dialogs[0]!.answer(true);
+        assert.equal((await yes).status, 200);
+        assert.deepEqual(sent, [path, `${path} confirmed`]);
+        const no = post(path, body);
+        assert.ok(await until(2, () => dialogs.length === 2));
+        dialogs[1]!.answer(false);
+        assert.equal((await no).error?.code, 'declined');
+      }
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

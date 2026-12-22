@@ -95,6 +95,7 @@ import { trayContextMenu } from './menus/tray.ts';
 import { SystemNotifier } from './notify/system.ts';
 import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd } from './onboarding/window.ts';
 import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
+import { approvalDialogs } from './ops/agentd.ts';
 import { bundleBuild } from './ops/app.ts';
 import { processUsageReader, resendOverrides } from './ops/avatar.ts';
 import { catalogGender, characterArt, danceOn, dropMmdScans, endLiveFollows, importDroppedMotion, mmdScanRoot, shellMmdSync, stopTools as stopCharacterTools } from './ops/character.ts';
@@ -795,6 +796,7 @@ store?.subscribe((e) => turnMarks?.feed(e));
 store?.subscribe((e) => void handleNudge(e, hostLink, helper, { helperY: helperYFor(), mainHeight: () => screen.getPrimaryDisplay().bounds.height },
   (line) => appendLog(config!.supportDir, 'companion', line)));
 store?.subscribe(annotations.receive);
+store?.subscribe(approvalDialogs.receive);
 store?.subscribe((e) => handleSettingsChanged(e, (keys) => {
   settingsChanges.changed(keys);
   if (keys.includes('reply_language') || keys.includes('ui_language')) pushToTalk?.refreshLocale();
@@ -893,6 +895,7 @@ const pushToTalk = config && helper && agentdClient !== null && !noPushToTalk ? 
       }
       settingsChanges.changed(['voice_hotkey']);
     },
+    savedHotkey: () => readObject(configPath).voice_hotkey,
   });
 })() : null;
 let collaborating = false;
@@ -1341,8 +1344,9 @@ function trayIcon(icon: IconBitmap): NativeImage {
 }
 
 /** Asks on the main window; true to go on. */
-async function confirm(text: string): Promise<boolean> {
-  const options = { type: 'question' as const, message: text, buttons: [i18n.t('appMain:dialog.cancel'), i18n.t('appMain:dialog.ok')], defaultId: 1, cancelId: 0 };
+async function confirm(text: string, signal?: AbortSignal): Promise<boolean> {
+  // An abort answers as the cancel button.
+  const options = { type: 'question' as const, message: text, buttons: [i18n.t('appMain:dialog.cancel'), i18n.t('appMain:dialog.ok')], defaultId: 1, cancelId: 0, signal };
   // A sheet on a hidden main window never shows.
   const { response } = mainWindow?.isVisible() ? await dialog.showMessageBox(mainWindow, options) : await dialog.showMessageBox(options);
   return response === 1;

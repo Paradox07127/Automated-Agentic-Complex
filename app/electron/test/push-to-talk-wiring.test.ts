@@ -102,6 +102,7 @@ test('ptt.down → barge-in, mic.start, the partial hint, ptt.up → mic.stop �
     },
     log: (line) => logs.push(line),
     platform: 'mac',
+    savedHotkey: () => 'control+option+space',
   });
   try {
     ptt.agentd(true);
