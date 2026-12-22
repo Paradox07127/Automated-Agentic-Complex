@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatMs } from '../../domain';
 import { RawFold } from '../../features/trace';
@@ -79,7 +79,16 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
   const { t: tr } = useTranslation('trace');
   const top = longestOf(turn.steps);
   const firstFail = turn.steps.find((x) => x.st === 'fail');
-  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(turn.steps.filter((x) => x.st === 'fail').map((x) => x.id)));
+  const fails = turn.steps.filter((x) => x.st === 'fail').map((x) => x.id).join('\n');
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set(fails.split('\n')));
+  // A step that fails later (a running turn, or run items read after the events) opens once too; one the user closed stays closed.
+  const opened = useRef(new Set(fails.split('\n')));
+  useEffect(() => {
+    const fresh = fails.split('\n').filter((id) => id && !opened.current.has(id));
+    if (!fresh.length) return;
+    for (const id of fresh) opened.current.add(id);
+    setOpen((o) => new Set([...o, ...fresh]));
+  }, [fails]);
   const total = turn.total;
   const toggle = (id: string, next: boolean) =>
     setOpen((o) => {
@@ -101,7 +110,7 @@ export function StepRows({ turn, related, onCopy }: StepRowsProps) {
       </div>
       <InTable.Provider value={true}>
         {turn.steps.map((x) => {
-          const body = !!(x.raw || x.kv.length || x.mems?.length || x.judge || x === firstFail);
+          const body = !!(x.raw || x.kv.length || x.mems?.length || x.judge || (x === firstFail && related != null));
           const c = x.st === 'fail' ? 'f' : x.st === 'cut' ? 'c' : x.st === 'wait' ? 'w' : x === top ? 'cr' : undefined;
           const sign: Shape | null = x.st === 'ok' ? null : x.st === 'wait' ? 'wait' : x.st;
           return (

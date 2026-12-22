@@ -3,6 +3,7 @@ import { expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { logIds, useLogs } from '../../src/pages/trace/useLogs';
 import type { LogRead } from '../../src/bridge/logs';
+import type { LogLine } from '../../../protocol/ui-bridge/shell.mts';
 
 it('keeps one read in flight and retries a failed cursor without a separate sources request', async () => {
   vi.useFakeTimers();
@@ -26,6 +27,34 @@ it('keeps one read in flight and retries a failed cursor without a separate sour
     expect(read.mock.lastCall?.[0].after).toEqual({ agentd: 10 });
     expect(read.mock.lastCall?.[0].includeSources).toBe(true);
     expect(sources).toHaveBeenCalledTimes(1);
+  } finally {
+    hook.unmount();
+    vi.useRealTimers();
+    delete window.agenticComplex;
+  }
+});
+
+it('shows a read failure once the poll keeps failing, and keeps the lines a rotated file reads again apart', async () => {
+  vi.useFakeTimers();
+  const bridge = createFakeBridge({ surface: 'main', still: true, routes: [] });
+  window.agenticComplex = bridge;
+  const ui = (off: number): LogLine => ({ source: 'ui', off, at: off, level: 'info', text: `ui ${off}`, more: [], turn: null });
+  const read = vi.spyOn(bridge.logs, 'read').mockImplementation(async (q) => (q.sources?.[0] === 'ui' && !q.after
+    ? { lines: [ui(0), ui(10)], cursor: { ui: 20 }, truncated: [] } : { lines: [], cursor: {}, truncated: [] }));
+  vi.spyOn(bridge.logs, 'sources').mockResolvedValue({ sources: [], dirs: { support: '', web: '' } });
+  const hook = renderHook(() => useLogs(true, true));
+  try {
+    await act(async () => {});
+    read.mockResolvedValueOnce({ lines: [ui(0)], cursor: { ui: 10 }, truncated: [] });
+    await act(() => vi.advanceTimersByTimeAsync(1500));
+    const keys = hook.result.current.lines.map((l) => l.key);
+    expect(keys).toHaveLength(3);
+    expect(new Set(keys).size).toBe(3);
+    read.mockRejectedValue(Object.assign(new Error("internal: EACCES: permission denied, open '/Users/me/agentd.log'"), { code: 'internal' }));
+    await act(() => vi.advanceTimersByTimeAsync(1500 * 3));
+    expect(hook.result.current.status).toBe('error');
+    // No raw bridge text: the view says the host is not answering instead.
+    expect(hook.result.current.error).toBeNull();
   } finally {
     hook.unmount();
     vi.useRealTimers();

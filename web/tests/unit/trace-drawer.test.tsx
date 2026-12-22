@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createQueryClient } from '../../src/data/queryClient';
 import type { WireTraceTurn } from '../../src/domain/wire';
 import { DiagPage } from '../../src/pages/diag/Page';
-import { buildTurn } from '../../src/pages/trace/steps';
+import { AgentdCallError } from '../../src/bridge/agentd';
+import { StepRows } from '../../src/pages/trace/StepRows';
+import { buildTurn, type Step, type Turn } from '../../src/pages/trace/steps';
 import { TurnDetail } from '../../src/pages/trace/TurnDetail';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -77,5 +79,37 @@ describe(' 运行记录 复制 JSON', () => {
     const out = JSON.parse(json) as Array<{ attrs: Record<string, unknown> }>;
     expect(out[0]!.attrs.text).toEqual({ len: 4, head: '' });
     expect(out[2]!.attrs.error_code).toBe('kernel_failed');
+  });
+});
+
+const ROW: WireTraceTurn = { trace_id: 't1', turn_id: 'u1', source: 'text', head: null, len: 4, producers: ['agentd'], started_at: '2026-11-24T10:00:00.000Z',
+  result: 'ok', duration_ms: 900, provider: null, account_label: null, model: null, error_code: null, turn_state: null, turn_outcome: null, conversation_id: null };
+const step = (st: Step['st'], p: Partial<Step> = {}): Step => ({ id: 'tool', icon: 'tool', name: 'Bash', sub: false, t0: 0, dur: 100, st, sum: [], kv: [], ...p });
+const turnOf = (steps: Step[], p: Partial<Turn> = {}): Turn => ({ steps, total: 900, ttft: null, tokens: null, cost: null, model: null, stop: null, code: null, input: null, events: [], ...p });
+const detail = (p: Partial<Parameters<typeof TurnDetail>[0]>) => (
+  <TurnDetail row={ROW} no={1} turn={turnOf([])} st="ok" emptyText="" convTitle={null} related={[]} onRetry={() => {}} onOpenChat={null} onLogs={() => {}} onCopy={() => {}} {...p} />
+);
+
+describe(' 运行记录 本轮详情', () => {
+  it('counts cache reads into the turn\'s input: their share and the token total', () => {
+    render(detail({ turn: turnOf([], { tokens: { in: 2000, out: 500, cache: 18000 } }) }));
+    expect(screen.getByText(/缓存 90%/)).toBeTruthy();
+    expect(screen.getByText('20.5k')).toBeTruthy();
+  });
+
+  it('says why the turn could not be read', () => {
+    render(detail({ turn: null, st: 'error', error: new AgentdCallError(0, 'offline', undefined, null, 'offline') }));
+    expect(screen.getByText('无法读取该轮次')).toBeTruthy();
+    expect(screen.getByText('后台服务未运行')).toBeTruthy();
+  });
+
+  it('opens a step that fails after the turn was first drawn; a failed step with nothing to show opens nothing', () => {
+    const r = render(<StepRows turn={turnOf([step('ok', { kv: [['exit', [{ t: '1' }]]] })])} related={null} onCopy={() => {}} />);
+    expect(screen.getByRole('button', { expanded: false })).toBeTruthy();
+    r.rerender(<StepRows turn={turnOf([step('fail', { kv: [['exit', [{ t: '1' }]]] })])} related={null} onCopy={() => {}} />);
+    expect(screen.getByRole('button', { expanded: true })).toBeTruthy();
+    cleanup();
+    render(<StepRows turn={turnOf([step('fail')])} related={null} onCopy={() => {}} />);
+    expect(document.querySelector('[data-open]')).toBeNull();
   });
 });

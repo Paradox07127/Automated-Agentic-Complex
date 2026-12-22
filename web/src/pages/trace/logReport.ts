@@ -1,5 +1,6 @@
 // 日志's 复制所选: the picked lines as plain text for an issue report, under the app's version, commit and OS.
 import type { AppInfo } from '../../bridge/appInfo';
+import { localMidnight } from '../../domain';
 import { isoWithOffset } from '../../domain/units';
 import i18next from '../../i18n';
 import { levelName, logName } from './useLogs';
@@ -32,17 +33,27 @@ export function redactLogText(text: string): string {
 
 const buildOf = (i: AppInfo) => (i.source === 'dev' ? `dev ${i.devCommit.slice(0, 9)}${i.devDirty ? ' dirty' : ''}` : i.buildGit);
 
-/** One block per line; the same words again from the same source fold into one block with ×N, as the list shows them. */
+const sameDay = (a: number | null, b: number | null) => (a == null || b == null ? a === b : localMidnight(a) === localMidnight(b));
+
+/** How many lines from `i` on fold into one with ×N: the same source, level, words and continuation, on the same day. */
+export function foldRun(lines: readonly LogLine[], i: number): number {
+  const l = lines[i]!;
+  const more = l.more.join('\n');
+  let n = 1;
+  for (let x = lines[i + 1]; x && x.source === l.source && x.level === l.level && x.text === l.text && x.more.join('\n') === more && sameDay(x.at, l.at); x = lines[i + n]) n += 1;
+  return n;
+}
+
+/** One block per line; lines that fold into one block with ×N carry the last one's time, as the list shows them. */
 export function logReport(lines: readonly LogLine[], info: AppInfo | null): string {
   const out: string[] = [];
   if (info) out.push(`Agentic Complex ${info.version} │ ${buildOf(info)} │ ${info.os}`);
   out.push(i18next.t('trace:logs.reportHead', { count: lines.length }));
   let no = 0;
   for (let i = 0; i < lines.length; i += 1) {
-    const l = lines[i]!;
-    let times = 1;
-    while (i + times < lines.length && lines[i + times]!.source === l.source && lines[i + times]!.text === l.text && lines[i + times]!.level === l.level) times += 1;
+    const times = foldRun(lines, i);
     i += times - 1;
+    const l = lines[i]!;
     no += 1;
     const all = [l.text, ...l.more].join('\n');
     const code = CODE.exec(all);

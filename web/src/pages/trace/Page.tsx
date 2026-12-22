@@ -29,7 +29,7 @@ import { RANGES } from './lanes';
 import { dayRange, DEFAULT_LEVELS, filledSources, type LogFilters, LogView, shownLines } from './LogView';
 import { buildTurn } from './steps';
 import { TurnDetail } from './TurnDetail';
-import { TurnList, visibleTurns } from './TurnList';
+import { isOffline, TurnList, visibleTurns } from './TurnList';
 import { logReport } from './logReport';
 import { logIds, useLogs } from './useLogs';
 import type { LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
@@ -183,13 +183,14 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     setGroup('all');
     put({ tab: 'turns', turn: r.turn_id });
   };
-  const onSelect = (k: string, range: boolean) => {
+  const onSelect = (ks: readonly string[], range: boolean) => {
     const shown = shownLines(logs, f).map((l) => l.key);
+    const k = ks[ks.length - 1]!;
     if (range && anchor.current) {
-      const [a, b] = [shown.indexOf(anchor.current), shown.indexOf(k)].sort((x, y) => x - y);
-      if (a! >= 0) setSel(new Set([...sel, ...shown.slice(a, b! + 1)]));
+      const at = [shown.indexOf(anchor.current), shown.indexOf(ks[0]!), shown.indexOf(k)].sort((x, y) => x - y);
+      if (at[0]! >= 0) setSel(new Set([...sel, ...shown.slice(at[0], at[2]! + 1)]));
     } else {
-      setSel(sel.has(k) && sel.size === 1 ? new Set() : new Set([k]));
+      setSel(sel.size === ks.length && ks.every((x) => sel.has(x)) ? new Set() : new Set(ks));
       anchor.current = k;
     }
     if (f.follow) onF({ follow: false, pausedAt: logs.last });
@@ -263,7 +264,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const lamp: [VisualStateKey, string] = tab === 'logs'
     ? logs.status === 'missing' || logs.status === 'error' ? ['broken', tr('page.readFailed')] : !f.follow ? ['stopped', tr('common:status.paused')] : ['ok', tr('page.live')]
     : tab === 'lanes' && lanes.isError ? ['broken', tr('page.readFailed')]
-    : listSt === 'error' ? ['broken', tr('page.agentdDown')] : ['ok', tr('page.live')];
+    : listSt === 'error' ? ['broken', isOffline(rows.error) ? tr('page.agentdDown') : tr('page.readFailed')] : ['ok', tr('page.live')];
   const conv = selRow?.conversation_id ?? null;
   const detail = (
     <TurnDetail
@@ -271,6 +272,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
       no={no}
       turn={turn}
       st={detailSt}
+      error={selRow ? ev.error : exact.error}
       emptyText={turnParam ? tr('page.noEvents') : all.length ? tr('page.pickTurn') : tr('page.turnHere')}
       convTitle={conv ? (convs.data?.get(conv) ?? null) : null}
       related={related}
@@ -345,6 +347,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
             noOf={noOf}
             sel={selRow?.turn_id ?? selId}
             st={listSt}
+            error={rows.error}
             q={q}
             group={group}
             res={res}

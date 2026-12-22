@@ -17,6 +17,8 @@ export const levelName = (l: LogLevel) => i18next.t(`trace:logs.level.${l}`);
 const POLL_MS = 1500;
 /** Lines kept, newest; older ones drop off the front. */
 const KEEP = 3000;
+/** Polls in a row that fail before the view says the logs can't be read. */
+const FAILS_SHOWN = 3;
 
 export type Seq = LogLine & { seq: number; key: string };
 
@@ -44,9 +46,11 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
   const loadedRound = useRef<number | null>(null);
   const polled = useRef(false);
   const pending = useRef(false);
+  const failures = useRef(0);
   const active = enabled && visible;
 
-  const add = useCallback((got: LogLine[]) => got.map((l): Seq => ({ ...l, seq: (seq.current += 1), key: `${l.source}:${l.off}` })), []);
+  // Keyed by arrival: a rotated file is read again from offset 0 while its old lines are still kept.
+  const add = useCallback((got: LogLine[]) => got.map((l): Seq => { seq.current += 1; return { ...l, seq: seq.current, key: `${l.source}:${seq.current}` }; }), []);
 
   useEffect(() => {
     const sync = () => setVisible(!document.hidden);
@@ -80,6 +84,7 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
     if (!active || !poll || state.status !== 'ok') return;
     let live = true;
     const bridge = getBridge();
+    failures.current = 0;
     const tick = async () => {
       if (pending.current || !cursor.current) return;
       pending.current = true;
@@ -99,8 +104,11 @@ export function useLogs(enabled: boolean, poll: boolean): Logs {
           return { ...s, sources, lines: fresh.length ? [...s.lines, ...fresh].slice(-KEEP) : s.lines, last: lastSeq,
             truncated: r.truncated.length ? new Set([...s.truncated, ...r.truncated]) : s.truncated };
         });
+        failures.current = 0;
       } catch {
-        // The next tick asks again; a shell that went away shows in the top bar's lamp.
+        // One miss is asked again at the next tick; repeated misses show as a host that does not answer, with its retry.
+        failures.current += 1;
+        if (live && failures.current >= FAILS_SHOWN) setState((s) => ({ ...s, status: 'error', error: null }));
       } finally {
         pending.current = false;
       }

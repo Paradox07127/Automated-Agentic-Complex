@@ -1,0 +1,114 @@
+// 日志's line list and 对话轮次's turn list, drawn alone.
+import { createRef } from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { AgentdCallError } from '../../src/bridge/agentd';
+import type { WireTraceTurn } from '../../src/domain/wire';
+import { errText } from '../../src/features/error/errText';
+import { DEFAULT_LEVELS, type LogFilters, LogView } from '../../src/pages/trace/LogView';
+import { TurnList, type TurnListProps } from '../../src/pages/trace/TurnList';
+import type { Logs, Seq } from '../../src/pages/trace/useLogs';
+
+afterEach(() => cleanup());
+
+const AT = new Date(2026, 10, 23, 12, 0, 0).getTime();
+const seqLine = (n: number, p: Partial<Seq> = {}): Seq => ({ source: 'agentd', off: n * 10, at: AT + n * 1000, level: 'info', text: `line ${n}`, more: [], turn: null, seq: n, key: `k${n}`, ...p });
+const logsOf = (lines: Seq[]): Logs => ({ status: 'ok', error: null, sources: [{ id: 'agentd', file: 'agentd.log', bytes: 100, mtime: null, exists: true }], dirs: null, lines,
+  last: lines.at(-1)?.seq ?? 0, truncated: new Set(), retry: () => {} });
+const F: LogFilters = { on: null, levels: DEFAULT_LEVELS, q: '', win: null, follow: true, pausedAt: 0 };
+
+function logView(logs: Logs, f = F, onF = vi.fn(), onSelect = vi.fn()) {
+  return <LogView logs={logs} f={f} sel={new Set()} now={AT} searchRef={createRef()} turnNo={() => null} onF={onF} onSelect={onSelect} onTurn={() => {}} onCopy={() => {}} />;
+}
+
+/** The list's scroll box with a fixed height, as jsdom lays nothing out. */
+function box(top: number) {
+  const el = screen.getByRole('log', { name: '日志行' });
+  const pos = { top };
+  Object.defineProperty(el, 'scrollHeight', { configurable: true, get: () => 900 });
+  Object.defineProperty(el, 'clientHeight', { configurable: true, get: () => 300 });
+  Object.defineProperty(el, 'scrollTop', { configurable: true, get: () => pos.top, set: (v: number) => { pos.top = v; } });
+  return { el, pos };
+}
+
+describe('日志 line list', () => {
+  it('follows the tail when a full buffer drops its oldest line for a new one', () => {
+    const lines = Array.from({ length: 5 }, (_, i) => seqLine(i + 1));
+    const r = render(logView(logsOf(lines)));
+    const { pos } = box(0);
+    r.rerender(logView(logsOf([...lines.slice(1), seqLine(6)])));
+    expect(pos.top).toBe(900);
+  });
+
+  it('stops following when the list is scrolled up without the wheel, not when it sits at the bottom', () => {
+    const onF = vi.fn();
+    render(logView(logsOf([seqLine(1), seqLine(2)]), F, onF));
+    const { el, pos } = box(600);
+    fireEvent.scroll(el);
+    expect(onF).not.toHaveBeenCalled();
+    pos.top = 200;
+    fireEvent.scroll(el);
+    expect(onF).toHaveBeenCalledWith({ follow: false, pausedAt: 2 });
+  });
+
+  it('counts as new only the paused lines the filters would show', () => {
+    const lines = [seqLine(1), seqLine(2, { level: 'dbg' }), seqLine(3), seqLine(4, { level: 'dbg' })];
+    render(logView(logsOf(lines), { ...F, follow: false, pausedAt: 1 }));
+    expect(screen.getByRole('button', { name: /已暂停/ }).textContent).toContain('新增 1 行');
+  });
+
+  it('folds only lines alike in continuation and day, and picks every line a folded row holds', () => {
+    const night = new Date(2026, 10, 23, 23, 59).getTime();
+    const lines = [
+      seqLine(1, { text: 'boom', more: ['at a'] }), seqLine(2, { text: 'boom', more: ['at b'] }),
+      seqLine(3, { text: 'same' }), seqLine(4, { text: 'same' }),
+      seqLine(5, { text: 'night', at: night }), seqLine(6, { text: 'night', at: night + 120_000 }),
+    ];
+    const onSelect = vi.fn();
+    render(logView(logsOf(lines), F, vi.fn(), onSelect));
+    const rows = [...screen.getByRole('log', { name: '日志行' }).querySelectorAll('[data-key]')];
+    expect(rows.map((x) => x.getAttribute('data-key'))).toEqual(['k1', 'k2', 'k4', 'k5', 'k6']);
+    fireEvent.mouseDown(rows[2]!);
+    expect(onSelect).toHaveBeenCalledWith(['k3', 'k4'], false);
+  });
+});
+
+const turnRow = (i: number, head = `Turn ${i}`): WireTraceTurn => ({ trace_id: `t${i}`, turn_id: `u${i}`, source: 'text', head, len: head.length, producers: ['agentd'],
+  started_at: new Date(AT - i * 60_000).toISOString(), result: 'ok', duration_ms: 900, provider: null, account_label: null, model: null, error_code: null, turn_state: null,
+  turn_outcome: null, conversation_id: null });
+
+function turnList(rows: WireTraceTurn[], p: Partial<TurnListProps> = {}) {
+  const noOf = new Map(rows.map((r, i) => [r.turn_id, rows.length - i]));
+  return <TurnList rows={rows} noOf={noOf} sel={null} st="ok" q="" group="all" res="all" searchRef={createRef()} onQ={() => {}} onGroup={() => {}} onRes={() => {}}
+    onPick={() => {}} onRetry={() => {}} onChat={() => {}} {...p} />;
+}
+
+describe('对话轮次 turn list', () => {
+  it('draws the picked turn even when it lies past the first page, and scrolls to it when the rows come after the link', () => {
+    const rows = Array.from({ length: 50 }, (_, i) => turnRow(i + 1));
+    const into = vi.fn();
+    Element.prototype.scrollIntoView = function (this: Element) { into(this.getAttribute('data-turn')); };
+    try {
+      const r = render(turnList([], { sel: 'u45', st: 'loading' }));
+      r.rerender(turnList(rows, { sel: 'u45' }));
+      expect(screen.getByRole('option', { selected: true }).getAttribute('data-turn')).toBe('u45');
+      expect(into).toHaveBeenCalledWith('u45');
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
+  });
+
+  it('finds a turn by its opening text in any letter case', () => {
+    render(turnList([turnRow(1, 'Weather today?'), turnRow(2, '你好')], { q: 'weather' }));
+    expect(screen.getAllByRole('option').map((x) => x.getAttribute('data-turn'))).toEqual(['u1']);
+  });
+
+  it('says why the turns could not be read; only a stopped service gets the restart hint', () => {
+    const busy = new AgentdCallError(503, 'service_unavailable', undefined, null, 'down');
+    const r = render(turnList([], { st: 'error', error: busy }));
+    expect(screen.queryByText(/重启/)).toBeNull();
+    expect(screen.getByText(errText(busy))).toBeTruthy();
+    r.rerender(turnList([], { st: 'error', error: new AgentdCallError(0, 'offline', undefined, null, 'offline') }));
+    expect(screen.getByText(/请在「诊断 › 总览」重启/)).toBeTruthy();
+  });
+});

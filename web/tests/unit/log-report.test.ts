@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AppInfo } from '../../src/bridge/appInfo';
+import { isoWithOffset } from '../../src/domain/units';
 import { logReport, redactLogText } from '../../src/pages/trace/logReport';
 import type { LogLine } from '../../../protocol/ui-bridge/shell.mts';
 
@@ -116,5 +117,19 @@ describe('logReport redaction', () => {
   it('redacts a secret in the turn the host read from the line', () => {
     const out = logReport([line({ text: 'step turn_id=sk-12345678901234567890 done', turn: 'sk-12345678901234567890' })], INFO);
     expect(out).not.toContain('sk-12345678901234567890');
+  });
+});
+
+describe('logReport folding', () => {
+  it('folds only lines alike in continuation and day, under the last one\'s time as the list shows it', () => {
+    const apart = logReport([line({ text: 'boom', more: ['at a'] }), line({ text: 'boom', more: ['at b'] })], INFO);
+    expect(apart).not.toContain('×2');
+    expect(apart).toContain('at a');
+    expect(apart).toContain('at b');
+    const night = new Date(2026, 10, 23, 23, 59).getTime();
+    expect(logReport([line({ text: 'x', at: night }), line({ text: 'x', at: night + 120_000 })], INFO)).not.toContain('×2');
+    const same = logReport([line({ text: 'x' }), line({ text: 'x', at: AT + 1000 })], INFO);
+    expect(same).toContain('×2');
+    expect(same).toContain(isoWithOffset(AT + 1000));
   });
 });

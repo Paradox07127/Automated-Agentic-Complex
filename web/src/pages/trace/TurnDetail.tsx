@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import type { ChartStatus } from '../../charts';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
+import { errText } from '../../features/error/errText';
 import { Btn, Empty, Fold, SecHead, Skel } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
 import { clockOf, dayOf, fmtK, LAMP, shapeLabel, shapeOf, srcLabel } from './data';
@@ -72,6 +73,8 @@ export interface TurnDetailProps {
   no: number;
   turn: Turn | null;
   st: ChartStatus;
+  /** Why the turn could not be read; none when the list itself failed. */
+  error?: unknown;
   emptyText: string;
   convTitle: string | null;
   /** Error and warning lines around the turn. */
@@ -105,7 +108,7 @@ function Head({ row, no, shape, title, sub }: { row: WireTraceTurn | null; no: n
   );
 }
 
-export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, onRetry, onOpenChat, onLogs, onCopy }: TurnDetailProps) {
+export function TurnDetail({ row, no, turn, st, error, emptyText, convTitle, related, onRetry, onOpenChat, onLogs, onCopy }: TurnDetailProps) {
   const { t: tr } = useTranslation(['trace', 'common']);
   const shape = row ? shapeOf(row) : null;
   if (!row || !turn || st !== 'ok') {
@@ -121,6 +124,7 @@ export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, o
               <Empty
                 size="compact"
                 title={msg}
+                desc={st === 'error' && error != null ? errText(error) : undefined}
                 action={
                   st === 'error' ? (
                     <Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{tr('common:actions.retry')}</Btn>
@@ -185,8 +189,9 @@ export function TurnDetail({ row, no, turn, st, emptyText, convTitle, related, o
               <span>{tr('steps.kv.firstToken')}</span>
             </div>
             <div className={d.ro}>
-              <b>{tok ? fmtK(tok.in + tok.out) : '—'}</b>
-              <span>{tok && tok.cache != null && tok.in > 0 ? `token │ ${tr('detail.cacheShare', { pct: Math.round((tok.cache / tok.in) * 100) })}` : 'token'}</span>
+              {/* `in` leaves out the cache reads, which are input too. */}
+              <b>{tok ? fmtK(tok.in + (tok.cache ?? 0) + tok.out) : '—'}</b>
+              <span>{tok && tok.cache != null && tok.in + tok.cache > 0 ? `token │ ${tr('detail.cacheShare', { pct: Math.round((tok.cache / (tok.in + tok.cache)) * 100) })}` : 'token'}</span>
             </div>
             <div className={d.ro}>
               <b>{turn.cost != null ? <><small>$</small>{turn.cost.toFixed(3)}</> : '—'}</b>

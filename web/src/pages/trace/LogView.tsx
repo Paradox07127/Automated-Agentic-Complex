@@ -6,6 +6,7 @@ import { GameFrame, GameSeg } from '../../ui/game';
 import { localMidnight } from '../../domain';
 import { clockOf, dayOf } from './data';
 import { LevelMark } from './Glyphs';
+import { foldRun } from './logReport';
 import { levelName, logIds, logName, type Logs, type Seq } from './useLogs';
 import type { LogLevel, LogSourceId } from '../../../../protocol/ui-bridge/shell.mts';
 import g from './Logs.module.css';
@@ -26,6 +27,8 @@ export interface LogFilters {
 
 export const DEFAULT_LEVELS: Record<LogLevel, boolean> = { err: true, warn: true, info: true, dbg: false };
 const LEVELS: readonly LogLevel[] = ['err', 'warn', 'info', 'dbg'];
+/** How far above the list's bottom still counts as at the tail; scroll positions can be fractional. */
+const AT_TAIL_PX = 16;
 
 /** Sources that hold lines: the ones on by default. */
 export const filledSources = ({ sources }: Pick<Logs, 'sources'>) => sources.filter((s) => s.exists && s.bytes > 0).map((s) => s.id);
@@ -143,7 +146,8 @@ export interface LogViewProps {
   /** The ordinal of the turn a line names, by turn_id or trace_id. */
   turnNo: (id: string) => number | null;
   onF: (patch: Partial<LogFilters>) => void;
-  onSelect: (key: string, range: boolean) => void;
+  /** The keys of every line the clicked row holds; a folded row holds several. */
+  onSelect: (keys: readonly string[], range: boolean) => void;
   onTurn: (id: string) => void;
   onCopy: (text: string, done: string) => void;
 }
@@ -161,7 +165,9 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
 
   const handlersRef = useRef({ onSelect, onTurn });
   handlersRef.current = { onSelect, onTurn };
-  const handleSelect = useCallback((key: string, range: boolean) => handlersRef.current.onSelect(key, range), []);
+  /** A folded row's key (its last line's) to the keys of every line it holds. */
+  const members = useRef<ReadonlyMap<string, string[]>>(new Map());
+  const handleSelect = useCallback((key: string, range: boolean) => handlersRef.current.onSelect(members.current.get(key) ?? [key], range), []);
   const handleTurn = useCallback((id: string) => handlersRef.current.onTurn(id), []);
   const handleToggleFold = useCallback((key: string) => {
     setFolds((s) => {
@@ -190,24 +196,21 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
   }, [logs.lines]);
   const { countByLevel, fresh } = useMemo(() => {
     const counts: Record<LogLevel, number> = { err: 0, warn: 0, info: 0, dbg: 0 };
-    let nextFresh = 0;
     for (const l of logs.lines) {
-      if (!on.has(l.source)) continue;
-      counts[l.level] += 1;
-      if (!f.follow && l.seq > f.pausedAt) nextFresh += 1;
+      if (on.has(l.source)) counts[l.level] += 1;
     }
+    const nextFresh = f.follow ? 0 : shownLines(logs, { ...f, follow: true }).filter((l) => l.seq > f.pausedAt).length;
     return { countByLevel: counts, fresh: nextFresh };
-  }, [logs.lines, on, f.follow, f.pausedAt]);
+  }, [logs.lines, logs.sources, on, f]);
   const entries = useMemo<LogEntry[]>(() => {
     const out: LogEntry[] = [];
+    const held = new Map<string, string[]>();
     let day: [number, number] = [0, 0];
     let prevTurn: string | null = null;
     for (let i = 0; i < lines.length; i += 1) {
-      const l = lines[i]!;
-      // The same words again from the same source fold into one line with ×N.
-      let times = 1;
-      while (i + times < lines.length && lines[i + times]!.source === l.source && lines[i + times]!.text === l.text && lines[i + times]!.level === l.level) times += 1;
+      const times = foldRun(lines, i);
       const last = lines[i + times - 1]!;
+      if (times > 1) held.set(last.key, lines.slice(i, i + times).map((l) => l.key));
       i += times - 1;
       if (last.at != null && (last.at < day[0] || last.at >= day[1])) {
         day = dayRange(last.at);
@@ -218,21 +221,32 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
       out.push({ kind: 'line', key: last.key, line: last, times, contTurn: last.turn != null && last.turn === prevTurn });
       prevTurn = last.turn;
     }
+    members.current = held;
     return out;
   }, [lines]);
 
+  // A full buffer drops a line for each new one, so the count alone does not show that lines came.
+  const tail = lines[lines.length - 1]?.seq;
   useLayoutEffect(() => {
     if (f.follow && ll.current) ll.current.scrollTop = ll.current.scrollHeight;
-  }, [f.follow, lines.length, logs.status]);
-  // Scrolling up stops following, as a terminal's tail does.
+  }, [f.follow, tail, lines.length, logs.status]);
+  // Scrolling up stops following, as a terminal's tail does: by wheel, scroll bar or keys.
   useEffect(() => {
     const el = ll.current;
     if (!el) return;
+    const stop = () => onF({ follow: false, pausedAt: logs.last });
     const wheel = (e: WheelEvent) => {
-      if (e.deltaY < 0 && f.follow) onF({ follow: false, pausedAt: logs.last });
+      if (e.deltaY < 0 && f.follow) stop();
+    };
+    const scroll = () => {
+      if (f.follow && el.scrollHeight - el.scrollTop - el.clientHeight > AT_TAIL_PX) stop();
     };
     el.addEventListener('wheel', wheel, { passive: true });
-    return () => el.removeEventListener('wheel', wheel);
+    el.addEventListener('scroll', scroll, { passive: true });
+    return () => {
+      el.removeEventListener('wheel', wheel);
+      el.removeEventListener('scroll', scroll);
+    };
   }, [f.follow, logs.last, onF]);
 
   const toggle = (id: LogSourceId, alt: boolean) => onF({ on: alt ? [id] : on.has(id) ? [...on].filter((x) => x !== id) : [...on, id] });

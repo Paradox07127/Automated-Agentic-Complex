@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AgentdCallError } from '../../bridge/agentd';
 import { keyText } from '../../bridge/platformText';
 import type { ChartStatus } from '../../charts';
 import { formatMs, isoToMs } from '../../domain';
 import type { WireTraceTurn } from '../../domain/wire';
+import { errText } from '../../features/error/errText';
 import { Btn, Empty, Menu, type MenuItem, SearchField, Skel } from '../../ui';
 import { GameSeg, StatusLamp } from '../../ui/game';
 import { clockOf, groupOf, hourOf, inFilter, LAMP, no4, type ResFilter, shapeLabel, shapeOf, SRC_GROUPS, srcGroupLabel, srcLabel, type SrcGroup } from './data';
@@ -18,6 +20,8 @@ export interface TurnListProps {
   noOf: ReadonlyMap<string, number>;
   sel: string | null;
   st: ChartStatus;
+  /** Why the list could not be read, when `st` is error. */
+  error?: unknown;
   q: string;
   group: SrcGroup;
   res: ResFilter;
@@ -30,17 +34,25 @@ export interface TurnListProps {
   onChat: () => void;
 }
 
+/** The background service is not running; the demo's failed list carries no error and shows as that. */
+export const isOffline = (e: unknown) => e == null || (e instanceof AgentdCallError && e.code === 'offline');
+
 /** The turns shown with the list's filters. */
 export function visibleTurns(rows: readonly WireTraceTurn[], noOf: ReadonlyMap<string, number>, q: string, group: SrcGroup, res: ResFilter): WireTraceTurn[] {
   const digits = q.replace(/\D/g, '');
-  return rows.filter((r) => (group === 'all' || groupOf(r.source) === group) && inFilter(res, shapeOf(r)) && (!q || (r.head ?? '').includes(q) || (digits !== '' && String(noOf.get(r.turn_id)) === String(Number(digits)))));
+  const low = q.toLocaleLowerCase();
+  return rows.filter((r) => (group === 'all' || groupOf(r.source) === group) && inFilter(res, shapeOf(r)) && (!q || (r.head ?? '').toLocaleLowerCase().includes(low) || (digits !== '' && String(noOf.get(r.turn_id)) === String(Number(digits)))));
 }
 
-export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, onGroup, onRes, onPick, onRetry, onChat }: TurnListProps) {
+export function TurnList({ rows, noOf, sel, st, error, q, group, res, searchRef, onQ, onGroup, onRes, onPick, onRetry, onChat }: TurnListProps) {
   const { t } = useTranslation(['trace', 'common']);
-  const [shown, setShown] = useState(PAGE);
+  const [more, setMore] = useState(PAGE);
   const scroll = useRef<HTMLDivElement>(null);
   const list = useMemo(() => visibleTurns(rows, noOf, q, group, res), [rows, noOf, q, group, res]);
+  // The picked turn is drawn even past the pages opened so far (picked by ↑↓ or a link).
+  const at = list.findIndex((r) => r.turn_id === sel);
+  const shown = Math.max(more, at + 1);
+  const drawn = st === 'ok' && at >= 0;
   const counts = useMemo(() => {
     const n: Record<ResFilter, number> = { all: 0, fail: 0, cut: 0, live: 0 };
     for (const r of rows) {
@@ -63,9 +75,10 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
     }
     return { of, stats };
   }, [list]);
+  // Also when the picked row first appears, as a link's turn does once the list has loaded; not on every refresh.
   useEffect(() => {
     scroll.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, [sel]);
+  }, [sel, drawn]);
 
   let body: ReactNode;
   if (st === 'loading') body = <Skel rows={8} height={54} />;
@@ -74,7 +87,7 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
       <Empty
         size="compact"
         title={t('list.readFailed')}
-        desc={t('list.agentdDown')}
+        desc={isOffline(error) ? t('list.agentdDown') : errText(error)}
         action={<Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{t('common:actions.retry')}</Btn>}
       />
     );
@@ -116,7 +129,7 @@ export function TurnList({ rows, noOf, sel, st, q, group, res, searchRef, onQ, o
     if (list.length > shown)
       out.push(
         <span key="more" className={s.more}>
-          <Btn variant="text" size="sm" onClick={() => setShown(shown + PAGE)}>
+          <Btn variant="text" size="sm" onClick={() => setMore(shown + PAGE)}>
             {t('list.more', { count: Math.min(PAGE, list.length - shown), total: list.length })}
           </Btn>
         </span>,

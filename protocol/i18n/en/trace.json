@@ -274,7 +274,7 @@
     "reportHead_other": "{{count}} log lines",
     "view": {
       "readFailed": "Can’t read logs",
-      "noApi": "This version of the app host can’t read logs yet.",
+      "noApi": "This version can’t read logs yet. Update the app to the latest version.",
       "hostSilent": "The app host isn’t responding. Try again later or restart the app.",
       "noMatch": "No log lines contain “{{q}}”",
       "noneFiltered": "No logs match the current filters",
