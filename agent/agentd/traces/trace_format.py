@@ -186,6 +186,7 @@ KINDS = {
     # the chooser's move between pose families or stances without a path: a blend over the gap, or skipped (she stays)
     "motion.blend": {"from": _opt_str, "to": _opt_str, "from_clip": _str, "to_clip": _str, "gap_cm": _opt_number,
                      "blend_s": _opt_number, "skipped": _bool},
+    # attrs.repeats, when present: the identical cycle ends of the behavior left out before it (traces/motion_lane.py)
     "motion.state": {"origin": _enum("agent", "local", "user"),
                      "phase": _enum("started", "cycle_end", "ended", "expired", "rejected"), "clip": _str,
                      "behavior_id": _opt_str},

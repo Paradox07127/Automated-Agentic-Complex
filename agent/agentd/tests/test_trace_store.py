@@ -143,6 +143,36 @@ class TraceStoreTest(unittest.TestCase):
         self.assertEqual([(r["trace_id"], json.loads(r["text"])) for r in self.archived()],
                          [(old, {"text": "一个月前的话"})])
 
+    def test_the_motion_lane_s_diagnostic_rows_move_to_the_cold_archive_after_7_days_the_brief_s_after_30(self):
+        def stored(kind):
+            self.trace.emit(kind, new_trace_id(), attrs={"phase": "cycle_end", "clip": "c", "behavior_id": "b"})
+            return self.db.execute("SELECT * FROM trace_events ORDER BY id DESC LIMIT 1").fetchone()
+
+        columns = [c[1] for c in self.db.execute("PRAGMA table_info(trace_events)")][1:]
+        first = [stored(kind) for kind in ("motion.state", "body.state", "motion.started", "behavior.receipt")]
+        self.now += 2 * 3600
+        later = stored("motion.chosen")  # the same day, archived by the next pass
+        self.now += 7 * DAY - 3600
+        self.input()
+        self.assertEqual(sorted(k for (k,) in self.db.execute("SELECT kind FROM trace_events")),
+                         ["behavior.receipt", "input.received", "motion.chosen", "motion.started"])
+        self.now += 2 * 3600
+        self.input()
+        self.assertEqual(sorted(k for (k,) in self.db.execute("SELECT kind FROM trace_events")),
+                         ["behavior.receipt", "input.received", "input.received", "motion.started"])
+        self.assertEqual(self.archived(), [dict(zip(columns, row[1:])) for row in (*first[:2], later)])
+        self.now += 23 * DAY
+        self.input()
+        self.assertEqual([r["kind"] for r in self.archived()],
+                         ["motion.state", "body.state", "motion.started", "behavior.receipt", "motion.chosen"])
+
+    def test_a_retention_limit_keeps_the_motion_lane_s_rows_as_long_as_the_others(self):
+        self.trace.retention = lambda: 30 * DAY
+        self.trace.emit("motion.state", new_trace_id(), attrs={"phase": "cycle_end"})
+        self.now += 8 * DAY
+        self.input()
+        self.assertEqual((self.rows(), self.archived()), (2, []))
+
     def test_forget_blanks_the_words_of_archived_turns(self):
         self.input(text="我养了一只猫")
         self.now += 31 * DAY

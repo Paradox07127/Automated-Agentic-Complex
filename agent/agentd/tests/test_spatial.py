@@ -671,6 +671,23 @@ class MotionLaneServerTest(ServerCase):
         stage = next(e for e in events if e["kind"] == "stage.changed")
         self.assertEqual(stage["attrs"], {"from": "normal", "to": "quiet", "revision": 1})
 
+    def test_a_loop_s_identical_cycle_ends_are_counted_on_its_next_state_instead_of_stored_each(self):
+        self.server.spatial.use_motion(MotionChooser(PACK))
+        self.server.spatial.motion_step()
+        [loop] = [r["behavior"] for r in self.server.spatial.active.values()]
+        body = {"behavior_id": loop["behavior_id"], "origin": "agent", "resting": True, "busy": False,
+                "clip": "base_loop"}
+        for phase, busy, times in (("started", False, 1), ("cycle_end", False, 20), ("cycle_end", True, 6),
+                                   ("ended", True, 1)):
+            for _ in range(times):
+                self.server.spatial.motion_state({**body, "phase": phase, "busy": busy})
+        states = [(e["attrs"]["phase"], e["attrs"]["busy"], e["attrs"].get("repeats"))
+                  for e in self.events("motion.state")]
+        self.assertEqual(states, [("started", False, None), ("cycle_end", False, None), ("cycle_end", True, 19),
+                                  ("ended", True, 5)])
+        # every turn of the loop is still there to count: a stored cycle end, or a repeat on the next state
+        self.assertEqual(sum(phase == "cycle_end" for phase, _, _ in states) + sum(r or 0 for *_, r in states), 26)
+
     def test_an_ended_clip_is_traced_with_its_length_and_tallied_for_the_daily_brief(self):
         from datetime import date
         from infra import plugins

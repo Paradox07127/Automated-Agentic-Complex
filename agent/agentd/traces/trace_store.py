@@ -34,6 +34,9 @@ REPLAY_INPUTS = frozenset({"spatial.began", "situation.observed", "motion.choose
 LOCAL_PRODUCERS = ("agentd", "tts")  # tts: the speech relay's lines, written by agentd
 PURGE_EVERY = 3600
 HOT = 30 * 86400  # seconds an event stays in trace_events before it moves to the cold archive, while history is kept
+# The motion lane's kinds only a diagnosis reads (the daily brief reads none of them), and their shorter HOT.
+DIAG_KINDS = ("body.state", "motion.chosen", "motion.input", "motion.intent", "motion.state")
+DIAG_HOT = 7 * 86400
 FORGET_CHUNK = 500  # turn_ids per query, under SQLite's bound-parameter limit
 ARCHIVE_CHUNK = 500  # ids per query of an archive pass, each its own short hold of the store's lock
 # Stored even past the daily cap, besides ENDS and any status other than ok.
@@ -236,7 +239,7 @@ class TraceStore:
                 self.capped.clear()
                 self.archive_due = "drop"  # every retention option is at most HOT, so the archive holds nothing it keeps
             else:
-                self.archive_due = now - HOT
+                self.archive_due = now
             self.purged_at = now
         capped = not _kept(event)
         if capped:
@@ -267,7 +270,7 @@ class TraceStore:
         return True
 
     def _tidy_archive(self, due):
-        """The archive work _write found due: "drop", a time to archive the rows stored before, or None."""
+        """The archive work _write found due: "drop", the time of an archive pass, or None."""
         if due is None:
             return
         try:
@@ -280,24 +283,33 @@ class TraceStore:
             # the rows stay in trace_events; purged_at is left as set, so the pass runs again PURGE_EVERY later
             LOG.warning("trace archive pass failed, retried within %ss: %s", PURGE_EVERY, e)
 
-    def _archive(self, before):
-        """Adds the rows stored before `before` to the cold archive, then deletes them from trace_events.
-        The caller holds _archive_lock; each query holds self.lock for one id range of ARCHIVE_CHUNK rows."""
+    def _archive(self, now):
+        """Adds the rows stored HOT before now, and those of DIAG_KINDS stored DIAG_HOT before, to the cold archive,
+        then deletes them from trace_events. The caller holds _archive_lock; each query holds self.lock for one id
+        range of ARCHIVE_CHUNK rows."""
         folder = archive_dir(self.db)
         if folder is None:
             return
-        with self.lock:
-            first, last = self.db.execute("SELECT MIN(id), MAX(id) FROM trace_events INDEXED BY trace_events_stored"
-                                          " WHERE stored_at < ?", (before,)).fetchone()
-        if first is None:
-            return
-        chunks = [(start, min(start + ARCHIVE_CHUNK - 1, last)) for start in range(first, last + 1, ARCHIVE_CHUNK)]
+        # (index, where, args) of two sets of rows that share none; each its own id ranges, so the newer rows between
+        # stay unread
+        picks = (("trace_events_stored", "stored_at < ?", (now - HOT,)),
+                 ("trace_events_kind",
+                  f"kind IN ({', '.join('?' * len(DIAG_KINDS))}) AND stored_at >= ? AND stored_at < ?",
+                  (*DIAG_KINDS, now - HOT, now - DIAG_HOT)))
+        chunks = []
+        for index, where, args in picks:
+            with self.lock:
+                first, last = self.db.execute(f"SELECT MIN(id), MAX(id) FROM trace_events INDEXED BY {index}"
+                                              f" WHERE {where}", args).fetchone()
+            if first is not None:
+                chunks += [(start, min(start + ARCHIVE_CHUNK - 1, last), where, args)
+                           for start in range(first, last + 1, ARCHIVE_CHUNK)]
         days = {}
-        for low, high in chunks:
+        for low, high, where, args in chunks:
             with self.lock:
                 rows = self.db.execute(f"SELECT {', '.join(COLUMNS)} FROM trace_events"
-                                       " WHERE id BETWEEN ? AND ? AND stored_at < ? ORDER BY id",
-                                       (low, high, before)).fetchall()
+                                       f" WHERE id BETWEEN ? AND ? AND {where} ORDER BY id",
+                                       (low, high, *args)).fetchall()
             for row in rows:
                 row = dict(zip(COLUMNS, row))
                 days.setdefault(row["day"], []).append(row)
@@ -312,6 +324,7 @@ class TraceStore:
                     archived = [json.loads(line) for line in stream]
             seen = {row["event_id"] for row in archived}
             archived += [row for row in kept if row["event_id"] not in seen]
+            archived.sort(key=lambda row: row["stored_at"])  # a day's diagnostic rows come 23 days before its others
             temp = file.with_name(file.name + ".tmp")
             with open(temp, "wb") as raw:
                 with gzip.open(raw, "wt", encoding="utf-8") as stream:
@@ -319,9 +332,9 @@ class TraceStore:
                 raw.flush()
                 os.fsync(raw.fileno())
             os.replace(temp, file)
-        for low, high in chunks:
+        for low, high, where, args in chunks:
             with self.lock:
-                self.db.execute("DELETE FROM trace_events WHERE id BETWEEN ? AND ? AND stored_at < ?", (low, high, before))
+                self.db.execute(f"DELETE FROM trace_events WHERE id BETWEEN ? AND ? AND {where}", (low, high, *args))
                 self.db.commit()
                 self.capped.clear()
 
