@@ -68,16 +68,25 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
   );
 
   // Each open reads her action list and setlist again: a gift action she lacks greys 送礼物 with why, and the two name
-  // 舞蹈's dances. Unread, 送礼物 stays open, 播放歌单 is off and 舞蹈 has no dances.
+  // 舞蹈's dances. Until it reads, 送礼物 stays open, 播放歌单 is off and 舞蹈 has no dances; a failed read greys 送礼物.
   const [actions, setActions] = useState<AvatarAction[] | null>(null);
+  const [unread, setUnread] = useState(false);
   const [setlist, setSetlist] = useState<string[]>([]);
   const who = state?.character?.id ?? null;
   useEffect(() => {
     if (!bridge.capabilities.avatar) return;
     let live = true;
     bridge.avatar.actions().then(
-      (list) => live && setActions(list),
-      () => live && setActions(null),
+      (list) => {
+        if (!live) return;
+        setActions(list);
+        setUnread(false);
+      },
+      () => {
+        if (!live) return;
+        setActions(null);
+        setUnread(true);
+      },
     );
     // The setlist of the character the ring names; another one current by then is refused.
     if (who === null) setSetlist([]);
@@ -144,8 +153,8 @@ export function RingSlot({ state, command, close }: CommandSlotProps) {
             ? danceItems(state, setlist, names)
             : level === 'actions'
               ? actionItems(state, setlist, names)
-              : wheelItems(state, Date.now(), names, choosing, actions ? giftOff(actions) : null);
-  }, [level, state, setlist, actions, choosing]);
+              : wheelItems(state, Date.now(), names, choosing, actions ? giftOff(actions) : unread ? t('ring.actionsUnread') : null);
+  }, [level, state, setlist, actions, unread, choosing, t]);
   // A level's centre names the slot that opened it on the level above: 动作 is 01, 免打扰 02, 展示 03, 位置与大小 05, 玩法 08, 舞蹈 01
   // and 姿态 its place in 动作's level, which drops 舞蹈 and 播放歌单 while 舞蹈 is off.
   const center = useMemo(() =>

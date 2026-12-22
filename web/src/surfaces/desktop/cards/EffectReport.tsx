@@ -18,7 +18,8 @@ interface Report {
   effects: WireEffect[];
 }
 
-export function EffectReport({ game, art }: { game: WireGame | null; art: ShopArt | null }) {
+/** `held`: a choice panel covers the report's place; the queue waits until it closes. */
+export function EffectReport({ game, art, held }: { game: WireGame | null; art: ShopArt | null; held: boolean }) {
   const { t } = useTranslation('play');
   const [queue, setQueue] = useState<Report[]>([]);
   const seen = useRef('');
@@ -32,7 +33,7 @@ export function EffectReport({ game, art }: { game: WireGame | null; art: ShopAr
     const mine = game.events.filter((e) => e.type === 'relic' && e.side === 'user' && e.relic);
     if (mine.length) setQueue((q) => [...q, ...mine.map((e) => ({ key: next.current++, relic: e.relic!, effects: e.effects ?? [] }))]);
   }, [game]);
-  const head = queue[0];
+  const head = held ? undefined : queue[0];
   useEffect(() => {
     if (!head) return;
     const timer = setTimeout(() => setQueue((q) => q.slice(1)), REPORT_MS);

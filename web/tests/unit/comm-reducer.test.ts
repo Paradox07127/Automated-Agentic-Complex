@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { commReducer, ERROR_MS, failOf, FADE_MS, INITIAL, LOST, NO_REPLY, parseAccepted, parseLine, THINKING_MAX_MS, type CommState, type LineEvent } from '../../src/surfaces/desktop/comm/commReducer';
+import { act, renderHook } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { StreamEvent } from '../../src/bridge';
+import { createFakeBridge } from '../../src/bridge/fake';
+import { commReducer, ERROR_MS, failOf, FADE_MS, INITIAL, lingerMs, LOST, NO_REPLY, parseAccepted, parseLine, THINKING_MAX_MS, type CommState, type LineEvent } from '../../src/surfaces/desktop/comm/commReducer';
+import { useComm } from '../../src/surfaces/desktop/comm/useComm';
 
 const ev = (id: string, delta: string, extra: Partial<LineEvent> = {}): LineEvent => ({
   id,
@@ -132,5 +136,30 @@ describe('parseLine', () => {
     expect(parseAccepted(JSON.stringify({ ...data, line_id: '' }))).toBeNull();
     expect(parseAccepted(JSON.stringify({ ...data, side: 'no' }))).toBeNull();
     expect(parseAccepted('not json')).toBeNull();
+  });
+});
+
+describe('useComm', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    delete window.agenticComplex;
+  });
+
+  it('a finished line runs out on time while a side answer streams a word every 100 ms', () => {
+    vi.useFakeTimers();
+    const bridge = createFakeBridge({ surface: 'stack', still: true });
+    const feed = new Set<(e: StreamEvent) => void>();
+    vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feed.add(cb), () => feed.delete(cb)));
+    window.agenticComplex = bridge;
+    const { result } = renderHook(() => useComm(null, false));
+    const send = (id: string, text: string, extra: object = {}) =>
+      act(() => feed.forEach((cb) => cb({ event: 'line', id: 'x', data: JSON.stringify({ line_id: id, text_delta: text, final: false, lane: 'character', ...extra }) })));
+    send('a', '说完了', { final: true });
+    for (let ms = 0; ms < lingerMs('说完了') + FADE_MS + 100; ms += 100) {
+      send('s', '字', { lane: 'side' });
+      act(() => vi.advanceTimersByTime(100));
+    }
+    expect(result.current[0].bars.map((b) => b.id)).toEqual(['s']);
   });
 });

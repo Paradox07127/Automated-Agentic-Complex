@@ -24,15 +24,16 @@ export function useComm(demo: CommDemo | null, still: boolean) {
     return getBridge().feed.subscribe(onEvent, lost);
   }, [demo, still]);
 
-  const nextMs = state.bars
-    .filter((b) => b.phase !== 'streaming' && (b.phase === 'fading' || !b.held))
-    .reduce((min, b) => Math.min(min, Math.max(1, b.left)), Number.POSITIVE_INFINITY);
+  const timed = state.bars.filter((b) => b.phase !== 'streaming' && (b.phase === 'fading' || !b.held));
+  const nextMs = timed.reduce((min, b) => Math.min(min, Math.max(1, b.left)), Number.POSITIVE_INFINITY);
+  // Re-arm when a timed bar changes, not on another bar's delta: each re-arm starts nextMs over.
+  const clock = timed.map((b) => `${b.id} ${b.phase} ${b.left}`).join();
 
   useEffect(() => {
     if (still || !Number.isFinite(nextMs)) return;
     const t = setTimeout(() => dispatch({ type: 'tick', dt: nextMs }), nextMs);
     return () => clearTimeout(t);
-  }, [still, nextMs, state.bars]);
+  }, [still, nextMs, clock]);
 
   return [state, dispatch] as const;
 }

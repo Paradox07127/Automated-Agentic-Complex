@@ -36,7 +36,7 @@ export function Thought({ thought: shown }: { thought: PresenceThought }) {
     } catch (e) {
       r = { ok: false, reason: 'rejected', detail: why(e) };
     }
-    setOffer({ id: at, state: r.ok ? 'sent' : { failed: sayFailure(r) } });
+    setOffer({ id: at, state: r.ok ? 'sent' : { failed: r.reason === 'agentd' || r.reason === 'kernel' ? t(`bubble.offerFailed.${r.reason}`) : t('shared.sendFailed', { reason: sayFailure(r) }) } });
   };
 
   const offered = shown.offer && shown.reply ? { id: shown.id, offer: shown.offer, reply: shown.reply } : null;
@@ -56,7 +56,7 @@ export function Thought({ thought: shown }: { thought: PresenceThought }) {
           )}
         </div>
       )}
-      {typeof sent === 'object' && <p className={styles.err}>{t('shared.sendFailed', { reason: sent.failed })}</p>}
+      {typeof sent === 'object' && <p className={styles.err}>{sent.failed}</p>}
     </div>
   );
 }

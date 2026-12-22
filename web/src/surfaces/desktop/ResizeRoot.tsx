@@ -98,7 +98,7 @@ export function ResizeRoot() {
       <section ref={box} className={panel.panel} data-region data-side={at.side} aria-label={t('resize.title')} style={{ left: at.x, top: at.y }}>
         <DeskRow
           label={sizeLabel}
-          value={<ValueBox label={sizeLabel} value={percent} min={PERCENT_MIN} max={maxPercent} unit="%" onCommit={scaleTo} />}
+          value={<ValueBox label={sizeLabel} value={percent} min={PERCENT_MIN} max={maxPercent} unit="%" onCommit={scaleTo} onNote={setNote} />}
           below={
             <div className={styles.scale} onKeyDownCapture={() => (keyed.current = true)} onWheelCapture={() => (keyed.current = true)} onPointerDownCapture={() => (keyed.current = false)}>
               <span className={styles.marks} data-marks aria-hidden="true">
@@ -114,7 +114,7 @@ export function ResizeRoot() {
         />
         <DeskRow
           label={groundLabel}
-          value={<ValueBox label={groundLabel} value={ground} min={low} max={top} unit="px" onCommit={groundTo} />}
+          value={<ValueBox label={groundLabel} value={ground} min={low} max={top} unit="px" onCommit={groundTo} onNote={setNote} />}
           role="group"
           aria-label={groundLabel}
           aria-description={t('resize.groundHint')}

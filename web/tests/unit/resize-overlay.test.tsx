@@ -70,6 +70,18 @@ describe('the resize overlay page', () => {
     expect(calls.act).not.toHaveBeenCalled();
   });
 
+  it('the 大小 box says when it took the limit in place of a typed value out of range, and when a typed value is no number', () => {
+    const { calls, show } = mount();
+    show(STATE);
+    type(box('大小'), '250');
+    fireEvent.keyDown(box('大小'), { key: 'Enter' });
+    expect(screen.getByRole('status').textContent).toBe('大小最大为 200%，已按上限取值');
+    type(box('大小'), 'abc');
+    fireEvent.blur(box('大小'));
+    expect(screen.getByRole('alert').textContent).toBe('大小没有更改：输入的不是数字。请输入 50–200 之间的数字');
+    expect(calls.set.mock.calls).toEqual([[2]]);
+  });
+
   it('Esc and 取消 leave without saving, back to the size before this session', () => {
     const { calls, show } = mount();
     show(STATE);

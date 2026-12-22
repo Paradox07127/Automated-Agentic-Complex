@@ -74,8 +74,8 @@ export function Subtitle({ bar, side, prev, name, onOpen, go, acts, close, timer
             />
           )
         )}
+        {close && <div className={styles.close}>{close}</div>}
       </div>
-      {close && <div className={styles.close}>{close}</div>}
       {acts && <div className={styles.acts} data-region={open ? '' : undefined}>{acts}</div>}
     </div>
   );

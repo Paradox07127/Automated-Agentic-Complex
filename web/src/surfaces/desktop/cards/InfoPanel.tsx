@@ -2,9 +2,10 @@
 // carrots, gold, points in their ring over the cap and extra points with the settle's rule; at the right three tabs, the
 // blessings (regular over the slots, extra ones counted apart), the hand, and the deck by suit with what this round drew and
 // threw away. Both seats' are public, as in the game.
-import { useState, type CSSProperties } from 'react';
+import { useRef, useState, type CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
+import { useOverlayFocus } from '../../../ui/Dialog';
 import type { Suit } from './api';
 import type { SideView } from './model';
 import type { Seat } from './Settle';
@@ -12,7 +13,6 @@ import { roundMarks } from './shop';
 import { Avatar } from './Avatar';
 import { Coin, entryOf, isExtra, ItemIcon, SuitFigure, TableCard } from './art';
 import { hud } from './gameUi';
-import { useDialogFocus } from './Pending';
 import styles from './Info.module.css';
 
 export type Tab = 'relics' | 'hand' | 'deck';
@@ -26,7 +26,8 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
 }) {
   const { t } = useTranslation('play');
   const [tab, setTab] = useState<Tab>(initialTab);
-  const ref = useDialogFocus<HTMLElement>();
+  const ref = useRef<HTMLElement>(null);
+  const trap = useOverlayFocus(ref, onClose);
   const art = faces?.shop ?? null;
   const regular = side.relics.filter((id) => !isExtra(art, id));
   const extra = side.relics.length - regular.length;
@@ -34,7 +35,7 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
   return (
     // The panel covers the scrim: a click on neither its controls nor its content closes it.
     <div className={styles.scrim} data-region onClick={(e) => (e.target === e.currentTarget || e.target === ref.current) && onClose()}>
-      <section ref={ref} className={styles.info} role="dialog" aria-modal="true" aria-label={t('info.label', { name: seat.name })}>
+      <section ref={ref} onKeyDown={trap} className={styles.info} role="dialog" aria-modal="true" aria-label={t('info.label', { name: seat.name })}>
         <p className={styles.heading}>{t('info.title')}</p>
         <span className={styles.close}>
           <button type="button" aria-label={t('info.close')} onClick={onClose}>

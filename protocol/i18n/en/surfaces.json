@@ -58,7 +58,11 @@
         "readPage": "Read this page and summarize its contents: {{url}}"
       }
     },
-    "new": "New"
+    "new": "New",
+    "offerFailed": {
+      "agentd": "Couldn't send: the background service isn't running. Restart the background service, then click again",
+      "kernel": "Couldn't send: the AI engine isn't ready. Check again in Settings › AI Engine, then click again"
+    }
   },
   "confirm": {
     "label": "Awaiting approval: {{title}}",
@@ -175,6 +179,11 @@
     "groundHint": "How high above the bottom of the screen the Operator stands",
     "restored": "Restored to default",
     "actionFailed": "Adjustment failed: {{reason}}"
+  },
+  "valueBox": {
+    "notNumber": "{{label}} not changed: that isn't a number. Enter a number from {{min}} to {{max}}",
+    "atMax": "{{label}} goes up to {{value}}{{unit}}, so it was set to the maximum",
+    "atMin": "{{label}} goes down to {{value}}{{unit}}, so it was set to the minimum"
   },
   "console": {
     "label": "Agentic Complex Menu",
@@ -300,7 +309,8 @@
     "stopShare": "Stop collaborating",
     "shareHint": "Uses saved scope │ Billed separately",
     "sharePaused": "End Do Not Disturb, meeting, or pause first",
-    "shareHidden": "Show the desktop Operator first"
+    "shareHidden": "Show the desktop Operator first",
+    "actionsUnread": "Couldn't read the Operator's motion list, so gifts are off for now. Close the wheel and open it again to read it again"
   },
   "comm": {
     "lost": "The background service restarted; this reply didn't finish",

@@ -582,3 +582,13 @@ describe('快速输入 under the bubble', () => {
     expect(say).toHaveBeenCalledWith(expect.objectContaining({ text: '派发任务：整理周报' }));
   });
 });
+
+it('greys 送礼物 with why when her action list did not read', async () => {
+  const { bridge, command } = await wheelOn(STATE);
+  vi.spyOn(bridge.avatar, 'actions').mockRejectedValue(new Error('renderer gone'));
+  await command({ kind: 'open', mode: 'ring', at: { x: 260, y: 260 } });
+  const wheel = await screen.findByRole('menu', { name: '角色的轮盘' });
+  await flush(async () => {});
+  fireEvent.keyDown(wheel, { key: '7' });
+  await waitFor(() => expect(wheel.textContent).toContain('没有读到角色的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取'));
+});

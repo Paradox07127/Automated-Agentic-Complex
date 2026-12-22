@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { clamp } from '../../../../protocol/ui-bridge/values.mts';
 import styles from './DeskPanel.module.css';
 
@@ -33,19 +34,28 @@ interface ValueBoxProps {
   digits?: number;
   /** A typed value, kept in `min`–`max`, on Enter or blur. */
   onCommit: (value: number) => void;
+  /** For the panel's note line: a typed text that is no number, or a typed value the box took the limit for. */
+  onNote: (note: { kind: 'ok' | 'err'; text: string }) => void;
 }
 
 /** The row's reading as a box to type in; Enter or leaving it takes the value, kept in range; Esc puts the reading back. */
-export function ValueBox({ label, value, min, max, unit, digits = 0, onCommit }: ValueBoxProps) {
+export function ValueBox({ label, value, min, max, unit, digits = 0, onCommit, onNote }: ValueBoxProps) {
+  const { t } = useTranslation('surfaces');
   const [draft, setDraft] = useState<string | null>(null);
   const shown = value.toFixed(digits);
   const commit = () => {
     const text = draft;
     setDraft(null);
+    if (text === null) return;
     const n = Number(text);
-    if (text === null || text.trim() === '' || !Number.isFinite(n)) return;
-    const next = clamp(Number(n.toFixed(digits)), min, max);
+    if (text.trim() === '' || !Number.isFinite(n)) {
+      onNote({ kind: 'err', text: t('valueBox.notNumber', { label, min: min.toFixed(digits), max: max.toFixed(digits) }) });
+      return;
+    }
+    const typed = Number(n.toFixed(digits));
+    const next = clamp(typed, min, max);
     if (next !== value) onCommit(next);
+    if (next !== typed) onNote({ kind: 'ok', text: t(next > typed ? 'valueBox.atMin' : 'valueBox.atMax', { label, value: next.toFixed(digits), unit: unit ?? '' }) });
   };
   // Enter and Esc stay in the box: the page's own Enter and Esc finish or leave the overlay. The shell takes Esc before the page.
   const key = (e: KeyboardEvent<HTMLInputElement>) => {

@@ -117,7 +117,10 @@ class Rainbow {
           bitmap.close();
           return t;
         });
-      tex.catch(() => fail(`${url} did not load`));
+      tex.catch(() => {
+        fail(`${url} did not load`);
+        this.textures.delete(url);
+      });
       this.textures.set(url, tex);
     }
     return tex;
@@ -171,7 +174,10 @@ class Rainbow {
 let shared: Rainbow | null | undefined;
 function renderer(): Rainbow | null {
   if (shared === undefined) {
-    const gl = typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1).getContext('webgl2', { antialias: false });
+    const canvas = typeof OffscreenCanvas === 'undefined' ? null : new OffscreenCanvas(1, 1);
+    const gl = canvas?.getContext('webgl2', { antialias: false }) ?? null;
+    // Its textures and program die with it: the next card makes a new context.
+    canvas?.addEventListener('webglcontextlost', () => (shared = undefined), { once: true });
     try {
       shared = gl ? new Rainbow(gl) : null;
     } catch (e) {

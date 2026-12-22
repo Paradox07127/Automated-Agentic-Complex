@@ -58,7 +58,11 @@
         "readPage": "请读取该网页并概括主要内容：{{url}}"
       }
     },
-    "new": "新"
+    "new": "新",
+    "offerFailed": {
+      "agentd": "发送失败：后台服务未运行。请重启后台服务，再点一次",
+      "kernel": "发送失败：AI 引擎未就绪。请在设置的「AI 引擎」页重新检测，再点一次"
+    }
   },
   "confirm": {
     "label": "待批准：{{title}}",
@@ -170,6 +174,11 @@
     "groundHint": "{{ta}}站立水平线距屏幕底边的高度",
     "restored": "已恢复默认",
     "actionFailed": "调整失败：{{reason}}"
+  },
+  "valueBox": {
+    "notNumber": "{{label}}没有更改：输入的不是数字。请输入 {{min}}–{{max}} 之间的数字",
+    "atMax": "{{label}}最大为 {{value}}{{unit}}，已按上限取值",
+    "atMin": "{{label}}最小为 {{value}}{{unit}}，已按下限取值"
   },
   "console": {
     "label": "Agentic Complex 菜单",
@@ -293,7 +302,8 @@
     "stopShare": "结束协作",
     "shareHint": "按已设范围开始 │ 单独按量计费",
     "sharePaused": "请先结束免打扰、开会或暂停",
-    "shareHidden": "请先显示桌面角色"
+    "shareHidden": "请先显示桌面角色",
+    "actionsUnread": "没有读到{{ta}}的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取"
   },
   "comm": {
     "lost": "后台服务已重启，本轮回复未完成",

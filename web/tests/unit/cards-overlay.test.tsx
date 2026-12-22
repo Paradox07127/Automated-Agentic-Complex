@@ -403,11 +403,39 @@ it('opens the requested player tab, keeps focus inside and returns it on dismiss
   expect(document.activeElement).toBe(blessings);
 });
 
+it('closes the player info on Esc and keeps Tab inside it', async () => {
+  mount(shopGame(), undefined, SEAT, FACES);
+  await settle();
+  const plate = screen.getByRole('button', { name: '你的玩家信息' });
+  plate.focus();
+  fireEvent.click(plate);
+  const info = screen.getByRole('dialog', { name: '你的玩家信息' });
+  const stops = [...info.querySelectorAll<HTMLElement>('button:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+  stops.at(-1)!.focus();
+  fireEvent.keyDown(stops.at(-1)!, { key: 'Tab' });
+  expect(document.activeElement).toBe(stops[0]);
+  fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+  expect(screen.queryByRole('dialog', { name: '你的玩家信息' })).toBeNull();
+  expect(document.activeElement).toBe(plate);
+});
+
 describe('CardsRoot reads what agentd sends', () => {
   it('names the enhance a relic gave a card in its report', async () => {
     mount(game({ events: [{ type: 'relic', side: 'user', relic: 'R1', effects: [{ type: 'enh', value: { ...card(7), enh: 'gold' } }] }] }), undefined, SEAT, FACES);
     await settle();
     expect(screen.getByRole('status', { name: '巫术祝福效果触发' }).textContent).toContain('卡牌已附加「Gilded」');
+  });
+
+  it('holds a relic\'s report while a choice panel is up and shows it once the choice is made', async () => {
+    const events: WireGame['events'] = [{ type: 'relic', side: 'user', relic: 'R1', effects: [{ type: 'gold', value: 2 }] }];
+    const { answer, feed } = mount(shopGame({ events, pending: { kind: 'pack', offer: [card(2), card(7, 'hearts')] } }), undefined, SEAT, FACES);
+    await settle();
+    expect(screen.getByRole('dialog', { name: '卡包' })).toBeTruthy();
+    expect(screen.queryByRole('status', { name: '巫术祝福效果触发' })).toBeNull();
+    answer.table = shopGame({ events });
+    feed('blackjack');
+    await settle();
+    expect(screen.getByRole('status', { name: '巫术祝福效果触发' })).toBeTruthy();
   });
 
   it('shows the settlement\'s own gold in the summary, not the relic gold of the same step', async () => {

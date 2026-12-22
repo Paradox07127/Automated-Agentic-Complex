@@ -292,7 +292,7 @@ export function CardsRoot() {
       {shopping && (
         <ShopPanel game={game} view={v} faces={faces} seats={seats} left={shopLeft} busy={busy} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
       )}
-      <EffectReport game={game} art={faces?.shop ?? null} />
+      {!final && <EffectReport game={game} art={faces?.shop ?? null} held={v.pending != null && user != null} />}
       {v.pending && user && (
         <Pending
           pending={v.pending}

@@ -1,13 +1,14 @@
 // The game's end as the game's final settle (终局结算): the game's name, the user's rank, the blessings and the deck they
 // ended with, their player card, and 前往大厅 (leave the table) and 再来一局 (a new game) at the lower right.
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
+import { useOverlayFocus } from '../../../ui/Dialog';
 import type { TableView } from './model';
 import type { Seat } from './Settle';
 import { Avatar } from './Avatar';
 import { entryOf, isExtra, ItemIcon, TableCard } from './art';
 import { hud } from './gameUi';
-import { useDialogFocus } from './Pending';
 import styles from './FinalSettle.module.css';
 
 export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain }: {
@@ -21,14 +22,15 @@ export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain 
   onAgain: () => void;
 }) {
   const { t } = useTranslation('play');
-  const ref = useDialogFocus<HTMLDivElement>();
+  const ref = useRef<HTMLDivElement>(null);
+  const trap = useOverlayFocus(ref, undefined);
   const me = view.sides?.user;
   if (!me) return null;
   const art = faces?.shop ?? null;
   const place = winner === null ? 'tie' : winner === 'character' ? 'second' : 'first';
   return (
     // The whole screen is the dialog: its keys sit at the screen's lower right, outside the card column.
-    <div ref={ref} className={styles.scrim} role="dialog" aria-modal="true" aria-label={t('final.title')} data-region>
+    <div ref={ref} onKeyDown={trap} className={styles.scrim} role="dialog" aria-modal="true" aria-label={t('final.title')} data-region>
       <section className={styles.final}>
         <header className={styles.title}>
           <img src={hud('deco_card_game_hud_115')} alt="" draggable={false} />

@@ -3,7 +3,7 @@
 // (请选择1张牌放入牌库), a card change (卡牌变化（N选1）: its options down the left, the picked one's figure and words in the middle,
 // the deck cards it may change at the right over the deck's count by suit), a relic's suit, a look at 3 cards to draw 1 during
 // play (选择卡牌), and keep or discard a drawn rewind card (附术卡牌·回溯). Each answers with one `pick`.
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardFaces } from '../../../bridge';
 import { useOverlayFocus } from '../../../ui/Dialog';
@@ -61,20 +61,6 @@ function Key({ k, busy }: { k: KeySpec; busy: boolean }) {
       </button>
     </span>
   );
-}
-
-/** A dialog's element: its first enabled control takes focus as it opens, and the control that had focus before gets it back
- *  as it closes. */
-export function useDialogFocus<T extends HTMLElement>() {
-  const ref = useRef<T>(null);
-  useEffect(() => {
-    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    ref.current?.querySelector<HTMLElement>('button:not(:disabled)')?.focus();
-    return () => {
-      if (back?.isConnected) back.focus();
-    };
-  }, []);
-  return ref;
 }
 
 /** The frame every panel shares: the title card and its line, the seconds left, the body and the keys. */

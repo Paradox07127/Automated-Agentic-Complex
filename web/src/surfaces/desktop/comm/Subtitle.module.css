@@ -145,6 +145,7 @@
   height: 2px;
   background: currentcolor;
   opacity: 0.3;
+  transform-origin: left;
   animation: sub-timer var(--timer-ms) linear forwards;
 }
 

@@ -6,7 +6,9 @@ import { navRoute } from '../../src/shell/nav';
 import { DEFAULT_PLUGINS, setRunningPlugins } from '../../src/shell/plugins';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { bubbleCards } from '../../src/surfaces/desktop/bubble/demo';
-import { lingerMs } from '../../src/surfaces/desktop/comm/commReducer';
+import { lingerMs, type Bar } from '../../src/surfaces/desktop/comm/commReducer';
+import { Subtitle } from '../../src/surfaces/desktop/comm/Subtitle';
+import { Thought } from '../../src/surfaces/desktop/bubble/Thought';
 import { unreadCalls } from './bubbleHarness';
 import { stubMatchMedia } from './mediaStub';
 
@@ -719,4 +721,24 @@ describe('her lines one after another come together in the talk float', () => {
     screen.getByText(LATER);
     expect(past()).toEqual([REPLY, LOOK]);
   });
+});
+
+it('puts the subtitle\'s ✕ at the right end of her line, not of the grey line before it', () => {
+  const bar: Bar = { id: 'a', kind: 'main', text: '现在这句', phase: 'linger', reason: null, error: null, held: false, left: 4000, total: 4000 };
+  render(<Subtitle bar={bar} side={null} prev="上一句" name="示例甲" onOpen={() => {}} go={() => {}} acts={null} close={<button type="button">关闭</button>} timer={null} speaking={false} hovered />);
+  const band = document.querySelector('[data-subtitle]')!.parentElement!;
+  expect(band.contains(screen.getByRole('button', { name: '关闭' }))).toBe(true);
+  expect(band.textContent).not.toContain('上一句');
+});
+
+it('says what to do when her offer could not be sent because agentd or the AI engine is not up', async () => {
+  const bridge = createFakeBridge({ surface: 'stack', still: true });
+  window.agenticComplex = bridge;
+  const say = vi.spyOn(bridge.desktop, 'say').mockResolvedValueOnce({ ok: false, reason: 'agentd' }).mockResolvedValueOnce({ ok: false, reason: 'kernel' });
+  render(<Thought thought={{ id: 't1', text: '要不要歇一下？', offer: '好', reply: '好，歇一下' }} />);
+  await flush(async () => fireEvent.click(screen.getByRole('button', { name: '好' })));
+  screen.getByText('发送失败：后台服务未运行。请重启后台服务，再点一次');
+  await flush(async () => fireEvent.click(screen.getByRole('button', { name: '好' })));
+  screen.getByText('发送失败：AI 引擎未就绪。请在设置的「AI 引擎」页重新检测，再点一次');
+  expect(say).toHaveBeenCalledTimes(2);
 });

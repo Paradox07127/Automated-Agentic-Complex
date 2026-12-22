@@ -107,7 +107,7 @@ export function CameraRoot() {
   const share = (field: 'head' | 'size' | 'rise', label: string, min: number, max: number, step: number, initial: number) => {
     const now = Math.round((value[field] ?? initial) * 100);
     return (
-      <DeskRow label={label} value={<ValueBox label={label} value={now} min={min} max={max} unit="%" onCommit={(p) => set({ [field]: p / 100 })} />}>
+      <DeskRow label={label} value={<ValueBox label={label} value={now} min={min} max={max} unit="%" onCommit={(p) => set({ [field]: p / 100 })} onNote={setNote} />}>
         <Slider label={label} min={min} max={max} step={step} value={now} defaultValue={initial * 100} unit="%" onChange={(p) => set({ [field]: p / 100 })} />
       </DeskRow>
     );
@@ -144,15 +144,15 @@ export function CameraRoot() {
             </Btn>
           </div>
         </div>
-        <DeskRow label={yawLabel} value={<ValueBox label={yawLabel} value={value.yaw} min={-180} max={180} unit="°" digits={1} onCommit={(yaw) => set({ yaw })} />}>
+        <DeskRow label={yawLabel} value={<ValueBox label={yawLabel} value={value.yaw} min={-180} max={180} unit="°" digits={1} onCommit={(yaw) => set({ yaw })} onNote={setNote} />}>
           <Slider label={yawLabel} min={-180} max={180} step={0.5} value={value.yaw} defaultValue={0} unit="°" onChange={(yaw) => set({ yaw })} />
         </DeskRow>
-        <DeskRow label={pitchLabel} value={<ValueBox label={pitchLabel} value={value.pitch} min={-pitchMax} max={pitchMax} unit="°" digits={1} onCommit={(pitch) => set({ pitch })} />}>
+        <DeskRow label={pitchLabel} value={<ValueBox label={pitchLabel} value={value.pitch} min={-pitchMax} max={pitchMax} unit="°" digits={1} onCommit={(pitch) => set({ pitch })} onNote={setNote} />}>
           <Slider label={pitchLabel} min={-pitchMax} max={pitchMax} step={0.5} value={value.pitch} defaultValue={0} unit="°" onChange={(pitch) => set({ pitch })} />
         </DeskRow>
         {bust ? (
           <>
-            <DeskRow label={fovLabel} value={<ValueBox label={fovLabel} value={value.fov ?? 35} min={20} max={60} unit="°" onCommit={(fov) => set({ fov })} />}>
+            <DeskRow label={fovLabel} value={<ValueBox label={fovLabel} value={value.fov ?? 35} min={20} max={60} unit="°" onCommit={(fov) => set({ fov })} onNote={setNote} />}>
               <Slider label={fovLabel} min={20} max={60} step={1} value={value.fov ?? 35} defaultValue={35} unit="°" onChange={(fov) => set({ fov })} />
             </DeskRow>
             {share('head', t('camera.head'), 40, 75, 1, 0.62)}
@@ -163,7 +163,7 @@ export function CameraRoot() {
             </div>
           </>
         ) : (
-          <DeskRow label={zoomLabel} value={<ValueBox label={zoomLabel} value={zoom} min={100} max={400} unit="%" onCommit={(p) => set({ zoom: p / 100 })} />}>
+          <DeskRow label={zoomLabel} value={<ValueBox label={zoomLabel} value={zoom} min={100} max={400} unit="%" onCommit={(p) => set({ zoom: p / 100 })} onNote={setNote} />}>
             <Slider label={zoomLabel} min={100} max={400} step={5} value={zoom} defaultValue={100} unit="%" onChange={(p) => set({ zoom: p / 100 })} />
           </DeskRow>
         )}
