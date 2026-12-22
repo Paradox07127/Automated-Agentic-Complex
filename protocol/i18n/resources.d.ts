@@ -3573,6 +3573,10 @@ export interface Resources {
       "reason": "本机的模型服务没有运行",
       "next": "先启动它（如 Ollama、LM Studio），再到设置的「AI 引擎」页重新测试连接"
     },
+    "context_window_too_small": {
+      "reason": "这个模型一次能读的内容太少，角色设定和工具说明没有送全",
+      "next": "在 Ollama 的设置里把上下文长度（Context length）调到 16384 或更大，再到设置的「AI 引擎」页重新测试连接"
+    },
     "no_llm": {
       "reason": "还没有可用的对话模型",
       "next": "在设置的「AI 引擎」页登录账号或配置模型后再试"

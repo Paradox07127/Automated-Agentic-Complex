@@ -194,6 +194,32 @@ class HarnessTurnTest(test_character_agent_integration.IntegrationFixture):
         self.assertNotIn("PRIVATE", json.dumps(events))
         self.assertEqual(validate_stream(events), [])
 
+    def test_a_prompt_the_server_cut_is_traced_each_turn_and_recorded_once_per_session(self):
+        def cut(session, prompt, options):
+            yield {"type": "text_delta", "text": "Hello"}
+            yield {"type": "result", "success": True, "final_text": "Hello", "context_tokens": 2050,
+                   "usage": {"input_tokens": 2050, "output_tokens": 1}}
+        self.script = cut
+        lines = []
+        self.server.errors.write = lines.append
+        self.controller._served_window = lambda config: 4096
+        finished, settled = [], []
+        for text in ("你好", "在吗"):
+            status, body = self.server.say(text)
+            self.assertEqual(status, 202, body)
+            until(self, lambda: not self.server._live_lines, timeout=HANG)
+            events = self.server.trace.turn(body["trace_id"])["events"]
+            self.assertEqual(validate_stream(events), [])
+            finished += [e for e in events if e["kind"] == "model.finished"]
+            settled += [e["attrs"]["state"] for e in events if e["kind"] == "turn.settled"]
+        self.assertEqual([e["status"] for e in finished], ["ok", "ok"])
+        self.assertEqual([e["attrs"]["prompt_truncated"] for e in finished],
+                         [{"served_window": 4096, "context_tokens": 2050}] * 2)
+        self.assertEqual(settled, ["completed", "completed"])
+        [line] = [json.loads(line) for line in lines]
+        self.assertEqual({key: line[key] for key in ("component", "code", "turn_id")},
+                         {"component": "provider", "code": "context_window_too_small", "turn_id": finished[0]["turn_id"]})
+
     def test_avatar_tool_and_real_c1_receipt_handler_share_the_turn_trace(self):
         generation = self.server.turn_generation
         trace = self.server._open_trace("turn-face", generation, "text", "测试右转")

@@ -71,6 +71,7 @@ class SettingsMixin:
         from character_agent.services.semantic import failure_code
         from infra.secrets import ModelError
         from character_agent.services.settings import RuntimeSettings
+        from models.model_backends import served_window
         agent = self.server.character_agent
         prompt = '<ping>\nThis is a connection test. Reply with only {"ok":true}.\n</ping>'
         started = time.monotonic()
@@ -79,7 +80,8 @@ class SettingsMixin:
         if error:
             raise ValueError(error)
         kernel = config["backend"]
-        provider = agent._pi_connection(config)["provider"] if kernel == "pi" else None
+        connection = agent._pi_connection(config) if kernel == "pi" else {}
+        provider = connection.get("provider")
         # A chat offers tools, so the test offers one too: a model or API without tool calls fails here, not in chat.
         tool = {"name": "connection_check", "description": "Returns {\"ok\": true}. Reads, writes and fetches nothing. No arguments.",
                 "input_schema": {"type": "object", "properties": {}, "additionalProperties": False}}
@@ -110,9 +112,11 @@ class SettingsMixin:
         if not result.get("success"):
             raise ModelError(failure_code(result, result.get("error") or "semantic_incomplete"),
                              (result.get("failure") or {}).get("detail"))
-        return {"ok": True, "kernel": kernel, "provider": provider, "model": model,
-                "elapsed_ms": round((time.monotonic() - started) * 1000),
-                "tokens": result.get("usage"), "cost_usd": result.get("cost_usd")}
+        elapsed_ms = round((time.monotonic() - started) * 1000)
+        # The test request has just made the server load the model with the window its chats get.
+        window = served_window(connection["base_url"], model) if provider == "compatible" else None
+        return {"ok": True, "kernel": kernel, "provider": provider, "model": model, "elapsed_ms": elapsed_ms,
+                "tokens": result.get("usage"), "cost_usd": result.get("cost_usd"), "served_context_window": window}
 
     def _capabilities_put(self):
         body = self.body()

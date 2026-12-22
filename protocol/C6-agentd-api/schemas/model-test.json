@@ -33,6 +33,13 @@
         "number",
         "null"
       ]
+    },
+    "served_context_window": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
     }
   },
   "required": [
@@ -42,7 +49,8 @@
     "model",
     "elapsed_ms",
     "tokens",
-    "cost_usd"
+    "cost_usd",
+    "served_context_window"
   ],
   "additionalProperties": false,
   "examples": [
@@ -56,7 +64,8 @@
         "input_tokens": 120,
         "output_tokens": 8
       },
-      "cost_usd": null
+      "cost_usd": null,
+      "served_context_window": null
     }
   ]
 }

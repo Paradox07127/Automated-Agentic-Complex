@@ -760,6 +760,43 @@ class RuntimeTests(unittest.TestCase):
         self.assertFalse(reply.result['ok'])
         self.assertEqual(self.tasks.get(reply.task_id)['state'], 'failed')
 
+    def served(self, window, *tokens, run='run'):
+        """(replies, windows read) of turns whose last model call each reports the next of tokens as its prompt size, on
+        a server that loaded the model with window (None: unread); the harness reports the setting's 128000."""
+        reads, sizes = [], list(tokens)
+        self.runtime.served_window = lambda: reads.append(window) or window
+        def script(session, prompt, options):
+            yield {'type': 'ready', 'model': 'local-model', 'context_window': 128000}
+            yield {'type': 'text_delta', 'text': 'Hello'}
+            yield {'type': 'result', 'success': True, 'final_text': 'Hello', 'context_tokens': sizes.pop(0),
+                   'usage': {'input_tokens': 2, 'output_tokens': 1}}
+        self.script = script
+        return [self.run_agent(f'{run}-{n}', scope_id=None) for n in range(len(tokens))], reads
+
+    def test_a_turn_the_server_cut_to_its_window_is_flagged_and_still_answered(self):
+        for window, tokens, cut in ((4096, 2050, True), (8192, 8156, True), (8192, 7600, False), (32768, 9330, False),
+                                    (None, 2050, False), (None, 8156, False), (None, 128000, False)):
+            with self.subTest(window=window, tokens=tokens):
+                self.runtime.invalidate()
+                [reply], _ = self.served(window, tokens, run=f'{window}-{tokens}')
+                self.assertEqual((reply.error, reply.text, self.runtime.store.get(f'{window}-{tokens}-0')['state']),
+                                 (None, 'Hello', 'completed'))
+                self.assertEqual(reply.prompt_truncated,
+                                 {'served_window': window, 'context_tokens': tokens, 'new': True} if cut else None)
+
+    def test_a_session_reads_its_window_once_and_reports_its_cut_prompts_once(self):
+        replies, reads = self.served(4096, 2050, 2050)
+        self.assertEqual([reply.prompt_truncated['new'] for reply in replies], [True, False])
+        self.assertEqual((reads, len(self.sessions)), ([4096], 1))
+
+    def test_the_session_restarts_at_three_quarters_of_the_smaller_window(self):
+        _, reads = self.served(8192, 6200, 10)
+        self.assertEqual((len(self.sessions), reads), (2, [8192, 8192]))
+
+    def test_an_unread_window_restarts_the_session_at_the_setting_s_as_before(self):
+        self.served(None, 6200, 10)
+        self.assertEqual(len(self.sessions), 1)
+
 
 class PreparedReplyTests(unittest.TestCase):
     def mouth(self):

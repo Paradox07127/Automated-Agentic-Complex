@@ -49,6 +49,9 @@ class AgentReply:
     # Prompt tokens of the run's last model call; None when the harness did not report them.
     context_tokens: int | None = None
     guide_actions: list = field(default_factory=list)
+    # {served_window, context_tokens, new} when the model's server kept only part of the prompt (prompt_truncated);
+    # new: the session's first such run.
+    prompt_truncated: dict | None = None
 
 
 TASK_TOOL = {"name": "task_plan", "description":
@@ -71,8 +74,16 @@ PREVIOUS_ARTIFACT_TOOL = {"name": "artifact_read_previous", "description":
                      "required": ["path"], "additionalProperties": False}}
 
 # Prompt tokens of a turn's last model call before rebuilding the SDK session when the harness does not report
-# its context window; when reported, rebuild at three quarters of context_window.
+# its context window; when reported, rebuild at three quarters of context_window. A smaller served_window wins.
 SESSION_CONTEXT_TOKENS = 96000
+_UNREAD = object()
+
+
+def prompt_truncated(window, tokens):
+    """Whether an Ollama-style server holding the model with window dropped part of a prompt it counted as tokens: it
+    keeps only the last window // 2 tokens of a system prompt and turn too long for it, else drops the oldest messages
+    until the rest nearly fills the window. It answers either way without an error."""
+    return window is not None and isinstance(tokens, int) and (tokens >= window - 64 or tokens == window // 2 + 2)
 
 
 UNCHANGED_LEFT_OUT = "Lines left out here are unchanged since your earlier turns in this conversation."
@@ -171,11 +182,14 @@ class PersonalAgentRuntime:
     """
     def __init__(self, state_dir, session_factory, knowledge_factory, workspace, *, run_store, tools, tasks=None,
                  backend="", model="", event_sink=None, native_tools=(), native_handler=None, effort=None, egress=None,
-                 fresh_turns=False):
+                 fresh_turns=False, served_window=None):
         """fresh_turns: close the session as each run ends, so the next run starts a new one with only its history; for
-        harnesses that cannot drop an earlier turn's material from a session they keep."""
+        harnesses that cannot drop an earlier turn's material from a session they keep.
+        served_window(): the context window the model's server holds the model with, None when unread; called once a
+        session. None: the server's window is never read."""
         self.state_dir = Path(state_dir)
         self.fresh_turns = fresh_turns
+        self.served_window = served_window
         self.session_factory, self.knowledge_factory = session_factory, knowledge_factory
         self.workspace, self.tasks = workspace, tasks
         self.backend, self.model, self.event_sink = backend, model, event_sink
@@ -194,6 +208,8 @@ class PersonalAgentRuntime:
         self._session_runs = set()  # the runs whose words the current session holds
         self._sent_lines = set()  # the "- " material lines the current session has been sent
         self._last_blocks = {}  # _blocks of the current session's last turn's material
+        self._served = _UNREAD  # the current session's served_window()
+        self._truncation_told = False  # whether a run of the current session reported a truncated prompt
         # The harness_tools warm_session built the current session for, until a run takes it over; else None.
         self._warm = None
         self._closed = False
@@ -528,6 +544,7 @@ class PersonalAgentRuntime:
                     self._session = self.session_factory(definitions)
                 self._session_key, self._warm = session_key, None
                 self._previous_dependencies, self._session_runs, self._sent_lines, self._last_blocks = [], set(), set(), {}
+                self._served, self._truncation_told = _UNREAD, False
             self._session_runs.add(run_id)
 
             def begin_task(title=None):
@@ -907,6 +924,14 @@ class PersonalAgentRuntime:
                 logging.getLogger(__name__).info("reply_out_of_voice %s", ",".join(voice))
             guide_actions = list(product_guide_session.guide_actions) if product_guide_session is not None else []
             stored_result = {**(result or {}), "guide_actions": guide_actions} if guide_actions else result
+            context_tokens = sdk_result.get("context_tokens")
+            if self._served is _UNREAD:
+                # After the session's first answer: a server loads the model, with its window, on the first request.
+                self._served = self.served_window() if self.served_window is not None else None
+            truncated = None
+            if prompt_truncated(self._served, context_tokens):
+                truncated = {"served_window": self._served, "context_tokens": context_tokens, "new": not self._truncation_told}
+                self._truncation_told = True
             with self._lock:
                 if not current(): raise ValueError(active["reason"] or "cancelled")
                 self._previous_knowledge = knowledge
@@ -914,7 +939,9 @@ class PersonalAgentRuntime:
                 # Delivery updates the projection; caller supplies it using delivered().
                 self._last_projection = None
                 limit = SESSION_CONTEXT_TOKENS if context_window is None else context_window * 3 // 4
-                if (sdk_result.get("context_tokens") or 0) >= limit:
+                if self._served is not None:
+                    limit = min(limit, self._served * 3 // 4)
+                if (context_tokens or 0) >= limit:
                     self._session_key = None
                 self.store.finish(run_id, "completed", task_id=task_id, sdk_session_id=sdk_result.get("session_id"),
                                   dependencies=dependencies, result=stored_result)
@@ -932,8 +959,8 @@ class PersonalAgentRuntime:
             reply = AgentReply(final_text, sdk_result.get("model") or actual_model,
                                sdk_result.get("usage") or {}, task_id=task_id, result=stored_result, facts=facts,
                                cost_usd=sdk_result.get("cost_usd"), model_usage=sdk_result.get("model_usage") or {},
-                               final_item_id=final_item_id, context_tokens=sdk_result.get("context_tokens"),
-                               guide_actions=guide_actions)
+                               final_item_id=final_item_id, context_tokens=context_tokens,
+                               guide_actions=guide_actions, prompt_truncated=truncated)
             return reply
         except Exception as error:
             code = getattr(error, "code", None) or (str(error) if isinstance(error, ValueError) else type(error).__name__)

@@ -13,6 +13,8 @@ Codes (every `code` a record carries):
   slug such as `select_model`) stays. `message` `<source> turn failed: <exception class or code>`.
 - `restarted_mid_reply`: at startup, for each turn an earlier agentd ended before finishing (History.recover);
   `message` `<source> turn failed: restarted_mid_reply`.
+- `context_window_too_small`: a completed turn whose prompt the model's server cut to its context window, once per
+  session; `message` `<model> served window <n>: prompt <tokens> tokens`.
 - `speech_failed`: the TTS gave a turn's speech no audio, once per turn; `message` `<reason> from <host>`.
 - `tts_token_missing`: agentd starts with a TTS URL but no saved token.
 - `permission_denied`: the shell reports a missing system grant; `message` names the grant.
@@ -37,7 +39,7 @@ RESTARTED = "restarted_mid_reply"
 # Each needs a row in protocol/errors/errors.json; `cli_exit_` stands for every `cli_exit_<n>`. `unknown` has no row:
 # readers show their own fallback for a code the table lacks. The turn codes past `cli_exit_` are the ones
 # classify_failure and HarnessError name.
-CODES = ("http_4xx", "http_5xx", "internal_error", "speech_failed", "tts_token_missing", "permission_denied",
+CODES = ("http_4xx", "http_5xx", "internal_error", "context_window_too_small", "speech_failed", "tts_token_missing", "permission_denied",
          "blacklist_pattern_invalid", "blacklist_unreadable",
          "timeout", "auth_expired", "rate_limited", "network", "cli_exit_",
          "quota_exhausted", "refusal", "tool_failed", "provider_overloaded", "provider_error", "access_denied",

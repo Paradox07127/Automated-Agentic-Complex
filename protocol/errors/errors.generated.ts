@@ -108,6 +108,7 @@ export type FailureCode =
   | 'request_rejected'
   | 'model_tools_unsupported'
   | 'local_model_offline'
+  | 'context_window_too_small'
   | 'no_llm'
   | 'select_model'
   | 'run_timeout'

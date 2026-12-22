@@ -62,6 +62,26 @@ def check_response(response, key, signed_in):
         found, "model_list_unavailable"), detail)
 
 
+def served_window(base_url, model):
+    """The context window an Ollama-style server at the compatible API base_url (its /v1 optional) holds model loaded
+    with, from GET /api/ps; None when that cannot be read: no such route, the model not loaded, no positive count."""
+    root = base_url.rstrip("/")
+    url = (root[:-3] if root.endswith("/v1") else root) + "/api/ps"
+    try:
+        # A request to this machine never goes through the environment's proxy.
+        response = httpx.get(url, timeout=2, trust_env=not is_loopback(url))
+        rows = response.json().get("models") if response.is_success else None
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    tagged = lambda name: name if ":" in name.rsplit("/", 1)[-1] else name + ":latest"  # noqa: E731
+    for row in rows if isinstance(rows, list) else []:
+        names = [row.get(key) for key in ("name", "model")] if isinstance(row, dict) else []
+        if model and tagged(model) in [tagged(name) for name in names if isinstance(name, str)]:
+            window = row.get("context_length")
+            return window if type(window) is int and window > 0 else None
+    return None
+
+
 def _set_aside(path):
     """Copies the file at path to the first free name of <name>.unreadable, -2, -3 …, made as atomic_write_text
     makes path, so the copy is as private as the file (it holds key references, or a key an old build saved)."""

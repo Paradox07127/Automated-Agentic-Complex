@@ -4059,6 +4059,7 @@ export interface ModelTestResponse {
   elapsed_ms: number;
   tokens: Record<string, unknown> | null;
   cost_usd: number | null;
+  served_context_window: number | null;
 }
 
 /** protocol/C6-agentd-api/schemas/chatgpt-auth.json */

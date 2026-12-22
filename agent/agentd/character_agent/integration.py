@@ -69,6 +69,8 @@ def finished_attrs(answer, provider, channel):
                   ("reasoning_tokens", "reasoning_output_tokens")) if isinstance(answer.usage.get(name), int)})
     if isinstance(answer.context_tokens, int):
         attrs["context_tokens"] = answer.context_tokens
+    if answer.prompt_truncated:
+        attrs["prompt_truncated"] = {key: answer.prompt_truncated[key] for key in ("served_window", "context_tokens")}
     return attrs if answer.cost_usd is None else {**attrs, "cost_usd": answer.cost_usd}
 
 
@@ -2235,7 +2237,20 @@ class CharacterAgentController:
             self.knowledge, self.workspace, tasks=self.server.tasks, backend=config['backend'], model=self._model(config),
             event_sink=self._event, run_store=self.store, tools=self.tools, effort=config['_turn_effort'], egress=self._egress(),
             # The main session (no actor of its own) keeps its words; Pi drops an earlier turn's material itself.
-            fresh_turns=actor_id is not None and config['backend'] != 'pi', **native)
+            fresh_turns=actor_id is not None and config['backend'] != 'pi',
+            served_window=lambda: self._served_window(config), **native)
+
+    def _served_window(self, config):
+        """The context window the compatible API's server holds config's model with; None on another connection or
+        when it cannot be read."""
+        from models.model_backends import served_window
+        if config['backend'] != 'pi' or self.server.models is None:
+            return None
+        try:
+            connection = self._pi_connection(config)
+        except ValueError:
+            return None
+        return served_window(connection['base_url'], self._model(config)) if connection['provider'] == 'compatible' else None
 
     def _embodied_runtime(self, config, native, conversation):
         """Under self._lock: the runtime her own lines share, rebuilt when the route, the native tools or the active
@@ -2389,6 +2404,11 @@ class CharacterAgentController:
         duration_ms = int((time.monotonic() - started) * 1000)
         server._step(trace, "model.finished", span, status="failed" if answer.error else "ok",
             duration_ms=duration_ms, attrs=finished_attrs(answer, provider, channel))
+        cut = answer.prompt_truncated
+        if cut and cut["new"]:
+            server.errors.record("context_window_too_small",
+                f"{answer.model or DEFAULT_MODEL} served window {cut['served_window']}: prompt {cut['context_tokens']} tokens",
+                turn_id=trace.get("turn_id"), trace_id=trace.get("trace_id"), component="provider")
         from character_agent.services.semantic import usage_attrs
         status = "completed" if not answer.error else "cancelled" if not current() else "failed"
         server._step(trace, "model.usage", span, attrs=usage_attrs("character_agent", runtime.backend, answer.model, status,

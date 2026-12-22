@@ -21,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.secrets import MemorySecrets, ModelError
 from fsutil import atomic_write_json
 from models.model_auth import ChatGPTAuth, ISSUER, read_json
-from models.model_backends import ModelSettings
+from models.model_backends import ModelSettings, served_window
 from daemon.agentd_server import AgentdServer
 from support import assert_private, link_file, needs_modes, serve_in_thread
 
@@ -430,6 +430,61 @@ class ModelsTest(unittest.TestCase):
         self.fail("a compatible API or ChatGPT lists its own models")
 
 
+def serve_ps(test, status, body):
+    """(root URL, paths asked) of a fake Ollama-style server answering every GET with status and body; never the real one."""
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    seen = []
+
+    class Answer(BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append(self.path)
+            data = body if isinstance(body, bytes) else json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def log_message(self, *args):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+    serve_in_thread(server)
+    test.addCleanup(server.server_close)
+    test.addCleanup(server.shutdown)
+    return f"http://127.0.0.1:{server.server_port}", seen
+
+
+def closed_port():
+    import socket
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
+
+
+class ServedWindowTest(unittest.TestCase):
+    LOADED = {"models": [{"name": "other:latest", "model": "other:latest", "context_length": 4096},
+                         {"name": "qwen3:latest", "model": "qwen3:latest", "context_length": 8192}]}
+
+    def test_the_window_the_server_loaded_the_model_with(self):
+        root, seen = serve_ps(self, 200, self.LOADED)
+        for base in (root, root + "/", root + "/v1", root + "/v1/"):
+            for model in ("qwen3", "qwen3:latest"):
+                with self.subTest(base=base, model=model):
+                    self.assertEqual(served_window(base, model), 8192)
+        self.assertEqual(set(seen), {"/api/ps"})
+
+    def test_a_window_it_cannot_read_is_unknown(self):
+        row = lambda window: {"models": [{"name": "qwen3:latest", "model": "qwen3:latest", "context_length": window}]}  # noqa: E731
+        answers = {"not loaded": (200, self.LOADED, "qwen3:4b"), "no such route": (404, {"error": "not found"}, "qwen3"),
+                   "a string": (200, row("8192"), "qwen3"), "zero": (200, row(0), "qwen3"), "a bool": (200, row(True), "qwen3"),
+                   "no field": (200, {"models": [{"name": "qwen3:latest"}]}, "qwen3"),
+                   "not JSON": (200, b"<html>", "qwen3"), "no list": (200, {"models": "qwen3"}, "qwen3")}
+        for name, (status, body, model) in answers.items():
+            with self.subTest(name):
+                root, _ = serve_ps(self, status, body)
+                self.assertIsNone(served_window(root + "/v1", model))
+        self.assertIsNone(served_window(f"http://127.0.0.1:{closed_port()}/v1", "qwen3"))
+
+
 class AuthTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
@@ -593,7 +648,7 @@ class ModelEndpointsTest(unittest.TestCase):
                 status, data = call("POST", "/model/test", "ui", {})
                 self.assertEqual((status, {k: v for k, v in data.items() if k != "elapsed_ms"}),
                                  (200, {"ok": True, "kernel": "codex", "provider": None, "model": "kernel-model",
-                                        "tokens": None, "cost_usd": None}))
+                                        "tokens": None, "cost_usd": None, "served_context_window": None}))
                 self.assertIsInstance(data["elapsed_ms"], int)
                 [(definitions, config, options)] = used
                 # One tool the chat's tool calls need too; it reads, writes and fetches nothing.
@@ -698,6 +753,29 @@ class ModelEndpointsTest(unittest.TestCase):
             for _ in range(HOUR_CAP):
                 meter.record("gateway-model", "review", None)
             self.assertFalse(meter.admit("review"))
+
+    def test_a_compatible_api_s_test_reports_the_window_its_server_loaded(self):
+        from api.settings import SettingsMixin
+        main = {"backend": "pi", "provider": "", "model": "qwen3", "effort": None, "auth_source": "local_no_auth", "routes": {}}
+
+        class Session:
+            def stream(self, prompt, **options):
+                yield {"type": "result", "success": True, "model": "qwen3", "usage": {"input_tokens": 10, "output_tokens": 2}}
+            def close(self): pass
+        root, seen = serve_ps(self, 200, ServedWindowTest.LOADED)
+        unread = f"http://127.0.0.1:{closed_port()}/v1"
+        for provider, base, window in (("deepseek", root + "/v1", None), ("compatible", root + "/v1", 8192),
+                                       ("compatible", unread, None)):
+            handler = SettingsMixin()
+            handler.server = NS(usage=None, character_agent=NS(
+                settings=NS(snapshot=lambda: main), route_error=lambda config: None,
+                _pi_connection=lambda config, p=provider, b=base: {"provider": p, "auth_source": "none", "base_url": b},
+                _session_factory=lambda definitions, config, actor_id, native_tools: Session()))
+            with self.subTest(provider=provider, base=base):
+                result = handler._model_test()
+                self.assertEqual((result["ok"], result["served_context_window"]), (True, window))
+                # Only a compatible API's server is asked.
+                self.assertEqual(seen, [] if provider == "deepseek" else ["/api/ps"])
 
 
 if __name__ == "__main__":
