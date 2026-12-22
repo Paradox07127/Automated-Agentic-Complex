@@ -128,8 +128,8 @@
     "next": "Unpack it first, then select the whole folder"
   },
   "unsupported_texture": {
-    "reason": "One of the model’s textures can’t be read",
-    "next": "Replace that texture with a PNG, then import again"
+    "reason": "The model’s textures can’t be used: one can’t be read, one is outside the model file, or together they are too large",
+    "next": "Convert the textures to PNG and embed them in the model file; if they are too large, shrink or merge them first, then import again"
   },
   "preview_adapter_mismatch": {
     "reason": "The live preview isn’t on the same graphics card as this window, so the image can’t be shared",
@@ -192,7 +192,7 @@
     "next": "Reopen the app; if it still fails, check the log"
   },
   "crash_loop": {
-    "reason": "This process crashed 5 times within 300 seconds; it now tries again about once a minute",
+    "reason": "This process keeps crashing; it now tries again by itself every so often",
     "next": "Wait a moment for it to recover; if the issue persists, check the log or reopen the app"
   },
   "op_failed": {
@@ -245,11 +245,11 @@
   },
   "agentd_exit": {
     "reason": "The background service quit unexpectedly",
-    "next": "Check the log; the app restarts it automatically, and if it keeps failing, copy the diagnostics"
+    "next": "Check the log; the app usually restarts it by itself, and if it never comes back, copy the diagnostics"
   },
   "local_data_newer_version": {
     "reason": "Local data comes from a newer version of the app, which this version can’t read",
-    "next": "Reset local data, or reinstall the newer version of the app"
+    "next": "Use Delete All Local Data in Settings › Privacy & Data, or reinstall the newer version of the app"
   },
   "task_already_accepted": {
     "reason": "This task has already been accepted and can’t continue",
@@ -269,15 +269,15 @@
   },
   "speech_failed": {
     "reason": "This reply couldn’t be turned into speech",
-    "next": "Test the voice service again; if it still fails, check Speech Synthesis in Settings"
+    "next": "Test the voice service again; if it still fails, check Voice Synthesis in Settings › Features"
   },
   "tts_token_missing": {
     "reason": "The voice service has an address but no token yet",
     "next": "Enter the voice service token in Features"
   },
   "blacklist_pattern_invalid": {
-    "reason": "A window-title rule in the exclude list is invalid; until it is fixed, the Operator cannot see any titled window",
-    "next": "Fix this rule in Features › Screen Awareness; the error details name the rule"
+    "reason": "A window-title rule in the exclude list is invalid or written in a form the app can’t read; until it is fixed, the Operator cannot see any titled window",
+    "next": "Fix this rule in Features › Screen Awareness (remove a leading flag such as (?i)); the error details name the rule"
   },
   "blacklist_unreadable": {
     "reason": "The exclude list can’t be read; until it’s fixed, the Operator sees no windows",

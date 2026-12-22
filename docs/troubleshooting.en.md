@@ -150,7 +150,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `unsupported_base` | import | 这个角色不能给模型提供动作和光照 | 在「动作和光照取自」里换一个角色 | `open_import` |
 | `missing_base` | import | 给模型提供动作和光照的角色不在角色库里 | 先导入那个角色包，或换一个角色 | `open_import` |
 | `unsupported_archive` | import | 只支持 ZIP 压缩包，或这个 ZIP 已损坏 | 请先解压，再选整个文件夹 | `open_import` |
-| `unsupported_texture` | import | 模型有一张贴图读不出来 | 把这张贴图换成 PNG 后再导入 | `open_import` |
+| `unsupported_texture` | import | 模型的贴图用不了：有一张读不出来、放在模型文件之外，或者贴图加起来太大 | 把贴图转成 PNG 并嵌进模型文件；太大时先缩小或合并贴图，再导入 | `open_import` |
 | `preview_adapter_mismatch` | preview | 实时预览与本窗口不在同一块显卡上，画面无法共享 | 查看日志；在系统图形设置里给 app 指定同一块显卡后重试 | `reveal_logs` |
 | `preview_first_frame_timeout` | preview | 实时预览没有按时送来第一帧画面 | 点击重试 | — |
 | `preview_pack_load_failed` | preview | 实时预览没能载入这个角色包 | 重新导入这个角色包 | `open_import` |
@@ -166,7 +166,7 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `wrong_character` | shell | 桌面上载入的是另一个角色 | 查看日志里所请求角色的失败原因 | `reveal_logs` |
 | `pipe_in_use` | shell | 角色连接通道被另一个进程占用 | 退出其他正在运行的 app 后重新打开 | — |
 | `link_start_failed` | shell | app 没能建立与角色画面的连接通道 | 重新打开 app；仍失败时查看日志 | `reveal_logs` |
-| `crash_loop` | shell | 这个进程在 300 秒内崩溃了 5 次，现在每分钟自动再试一次 | 稍等它自己恢复；一直不好时查看日志或重新打开 app | `reveal_logs`, `copy_diagnostics` |
+| `crash_loop` | shell | 这个进程短时间内反复崩溃，现在隔一会儿自动再试一次 | 稍等它自己恢复；一直不好时查看日志或重新打开 app | `reveal_logs`, `copy_diagnostics` |
 | `op_failed` | shell | 界面要求的一项操作没有完成 | 再试一次；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `host_message_rejected` | shell | 角色画面送来的一项内容 app 认不出，已跳过 | 无需处理；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `page_exception` | shell | 页面出错了，部分内容可能没有显示 | 切到别的页面再回来；反复出现时复制诊断信息 | `copy_diagnostics` |
@@ -179,15 +179,15 @@ The Fix column lists the action ids the interface offers for the code (their lab
 | `unknown_switch` | agentd | 后台服务找不到这次切换的记录 | 重新发起切换 | — |
 | `commit_failed` | agentd | 后台服务没能完成角色切换 | 查看日志后重试 | `reveal_logs` |
 | `internal_error` | agentd | 后台服务处理这项请求时出错 | 查看日志 | `restart_backend`, `copy_diagnostics` |
-| `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；app 会自动重启它，一直不好时复制诊断信息 | `reveal_logs`, `copy_diagnostics` |
-| `local_data_newer_version` | agentd | 本地数据来自更新版本的 app，当前版本无法读取 | 重置本地数据，或装回更新版本的 app | `open_data_settings` |
+| `agentd_exit` | agentd | 后台服务意外退出 | 查看日志；app 通常会自动重启它，一直起不来时复制诊断信息 | `reveal_logs`, `copy_diagnostics` |
+| `local_data_newer_version` | agentd | 本地数据来自更新版本的 app，当前版本无法读取 | 在「设置 › 隐私与数据」里「删除所有本地数据」，或装回更新版本的 app | `open_data_settings` |
 | `task_already_accepted` | agentd | 这项任务已被接受，不能再继续 | 在对话里把要做的事再说一次 | `open_tasks` |
 | `delete_incomplete` | agentd | 模型文件没能全部删掉，可能有别的程序正打开着它 | 稍后再删一次；仍删不掉时重启 app 后再删 | — |
 | `http_4xx` | agentd | 后台服务没有接受这项请求 | 检查填写的内容后重试；反复出现时复制诊断信息 | `copy_diagnostics` |
 | `http_5xx` | agentd | 后台服务处理这项请求时出错 | 稍后重试；反复出现时重启后台服务 | `restart_backend`, `copy_diagnostics` |
-| `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到设置里检查语音合成 | `retest_voice`, `open_voice_settings` |
+| `speech_failed` | agentd | 这句回复没有合成出声音 | 重新测试语音服务；仍不行时到「设置 › 功能」里检查「语音合成」 | `retest_voice`, `open_voice_settings` |
 | `tts_token_missing` | agentd | 语音服务填了地址，但还没有填令牌 | 在「功能」页填好语音服务的令牌 | `open_voice_settings` |
-| `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，修好之前角色看不到任何带标题的窗口 | 在「功能 › 屏幕感知」里改正这条规则，出错的是哪一条写在错误详情里 | `open_exclude_list` |
+| `blacklist_pattern_invalid` | agentd | 排除名单里有一条窗口标题规则写法不对，或用了应用读不了的写法；修好之前角色看不到任何带标题的窗口 | 在「功能 › 屏幕感知」里改正这条规则（去掉开头的 (?i) 这类标志），出错的是哪一条写在错误详情里 | `open_exclude_list` |
 | `blacklist_unreadable` | agentd | 排除名单读不出来，修好之前角色看不到任何窗口 | 在「功能 › 屏幕感知」里重新保存排除名单 | `open_exclude_list` |
 | `timeout` | agentd | 这次请求等了太久仍无响应，已经超时 | 再试一次；反复出现时测试一下模型连接 | `retest_model` |
 | `auth_expired` | provider | 对话用的模型账号登录已过期 | 在设置的「AI 引擎」页重新登录后再试 | `open_kernel`, `retest_model` |
