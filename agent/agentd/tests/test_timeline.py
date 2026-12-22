@@ -103,6 +103,28 @@ class TimelineTest(unittest.TestCase):
         self.assertEqual(self.timeline.search_summaries("codeMarker"), [{"segment": plain, "text": "codeMarker"}])
         self.assertEqual(self.timeline.summaries_in(plain, bank + 600), [{"segment": plain, "text": "codeMarker"}])
 
+    def test_a_summary_whose_records_expire_during_the_call_still_goes_with_them(self):
+        """A title rule or a revoked consent reaches a summary whether or not its records expired while it was made."""
+        bank = int(T0)
+        actions = {"title rule": lambda t: (t.blacklist.add("title_patterns", "网银"),
+                                            t.delete_hidden(lambda w: entry_hides("title_patterns", "网银", w))),
+                   "typed text": lambda t: t.clear_typed_text(), "window text": lambda t: t.clear_trees()}
+        for expired in (False, True):
+            for name, act in actions.items():
+                with self.subTest(expired=expired, action=name):
+                    tag = f"{name}-{expired}"
+                    timeline = Timeline(self.root / f"{tag}.sqlite",
+                                        Blacklist(deny_blacklist(self.root / f"{tag}.json")), clock=lambda: self.now)
+                    self.addCleanup(timeline.close)
+                    timeline.ingest([row(bank + 1, window_title="网银登录")])
+                    revision = timeline.revision  # the records are read and the model is called
+                    if expired:
+                        timeline.expire(self.now + KEEP_S)
+                    timeline.add_summary(bank, "bankMarker", revision)
+                    act(timeline)
+                    self.assertEqual(timeline.search_summaries("bankMarker"), [])
+                    self.assertEqual(timeline.summarized(), set())
+
     def test_clear_typed_text_and_a_stale_generation_drop_the_text(self):
         generation = self.timeline.typed_generation
         self.timeline.ingest([row(T0 + 1, text="你好")])

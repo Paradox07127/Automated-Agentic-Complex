@@ -136,6 +136,10 @@ class Timeline:
 
     def expire(self, now):
         with self.lock:
+            # A summary being made from these rows would be stored without their windows, screen and typed.
+            if self.db.execute("SELECT 1 FROM timeline WHERE ts < ? AND segment NOT IN (SELECT rowid FROM summaries)"
+                               " LIMIT 1", (now - KEEP_S,)).fetchone():
+                self.revision += 1
             self.db.execute("DELETE FROM timeline WHERE ts < ?", (now - KEEP_S,))
             self._prune(lambda _, ts: ts < now - KEEP_S)
             self.db.commit()
