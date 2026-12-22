@@ -872,6 +872,26 @@ test('selection: secure input, incognito and the blacklist refuse before reading
   }
 });
 
+test('selection: a window of an app that is no browser, packaged or not, is read; a browser of unknown or incognito state is refused', async () => {
+  const NOTEPAD = { ...TEXTEDIT, title: 'a.txt', app_name: '记事本', app_id: 'Microsoft.WindowsNotepad_8wekyb3d8bbwe!App' };
+  const FIREFOX = { ...TEXTEDIT, title: 'Docs', app_name: 'Firefox', app_id: 'Mozilla.Firefox_n80bbvh6b1yt2!App' };
+  const unknown = '无法确认该浏览器窗口是否为无痕模式，未读取内容';
+  for (const [w, incognito, decision] of [
+    [NOTEPAD, null, { kind: 'read', read: { source: 'selection', text: 'hello', truncated: false } }],
+    [TEXTEDIT, false, { kind: 'read', read: { source: 'selection', text: 'hello', truncated: false } }],
+    [FIREFOX, null, { kind: 'refused', message: unknown }],
+    [CHROME, null, { kind: 'refused', message: unknown }],
+    [CHROME, true, { kind: 'refused', message: '当前为无痕浏览器窗口，未读取内容' }],
+  ] as const) {
+    const s = setup({ helper: { 'windows.list': list(w), 'ax.selected_text': ok({ text: 'hello' }),
+      'attention.sample': ok({ ts: 0, locked: false, secure_input: false, front: { pid: w.pid, name: w.app_name, app_id: w.app_id, window: w } }) } });
+    const beat = sample({ front: win({ app: w.app_name, bundleId: w.app_id, pid: w.pid, windowId: w.window_id, title: w.title }), frontIncognito: incognito });
+    const read = s.c.readSelection();
+    for (let i = 0; i < 3; i++) await s.beat(beat);
+    assert.deepEqual((await read).decision, decision, w.app_id);
+  }
+});
+
 test('selection: a password field that takes the focus while a browser is asked for its page refuses the read', async () => {
   const s = setup({ policy: ALL_ON, helper: { ...CHROME_FRONT, 'ax.selected_text': ok({ text: 'balance' }) } });
   const read = s.c.readSelection();

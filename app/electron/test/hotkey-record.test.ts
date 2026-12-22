@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import type { WebContents } from 'electron';
 import { handle } from '../src/common/bridge.ts';
-import { type KeyInput } from '../src/common/desktop-hotkey.ts';
+import { GlobalHotkeys, HOTKEY_IDS, type KeyInput } from '../src/common/desktop-hotkey.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
@@ -129,6 +129,48 @@ test('hot key name: on Windows right Ctrl pressed and released alone is right_co
     assert.deepEqual(no.asked, [], platform);
     no.recorder.cancel();
     assert.equal(await none, null);
+  }
+});
+
+test('recording: our own global hot keys reach the recording, not their command, until it ends, times out or its page goes', { timeout: 10_000 }, async () => {
+  // The system's table of global shortcuts: a held combination goes to its command and never to the focused window.
+  const system = new Map<string, () => void>();
+  const fired: string[] = [];
+  const keys = new GlobalHotkeys({ register: (accel, fn) => !system.has(accel) && !!system.set(accel, fn),
+    unregister: (accel) => { system.delete(accel); }, log: () => {}, platform: 'windows' });
+  keys.register('control+option+s', HOTKEY_IDS.selection, () => fired.push('selection'));
+  try {
+    const s = setup({ platform: 'windows' });
+    const pressS = () => {
+      const held = system.get('Control+Alt+S');
+      if (held) held();
+      else s.press(key('KeyS', 'ca'));
+    };
+    const recorded = s.record(false);
+    pressS();
+    s.recorder.cancel();
+    assert.equal(await recorded, 'control+option+s');
+    assert.deepEqual(fired, []);
+    pressS();
+    assert.deepEqual(fired, ['selection']);
+
+    for (const end of [() => s.timers.at(-1)!.fn(), () => s.contents.emit('render-process-gone'), () => s.recorder.cancel()]) {
+      const ended = s.record(false);
+      assert.equal(system.has('Control+Alt+S'), false);
+      end();
+      assert.equal(await ended, null);
+      pressS();
+    }
+    assert.deepEqual(fired, ['selection', 'selection', 'selection', 'selection']);
+
+    const closed = s.record(false);
+    s.contents.destroyed = true;
+    s.contents.emit('destroyed');
+    assert.equal(await closed, null);
+    pressS();
+    assert.deepEqual(fired.length, 5);
+  } finally {
+    keys.stop();
   }
 });
 

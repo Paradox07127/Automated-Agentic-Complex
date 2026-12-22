@@ -1,7 +1,7 @@
 // The screen context capture's rules over the platform helper's answers, and the bodies of agentd's `/context/text`, `/context/image`, and 屏幕识读's own ask.
 // The privacy rules are attention.ts's and capture-rules.ts's; this file only applies them.
 import { MAX_SAY } from '../../../../protocol/ui-bridge/desktop.mts';
-import { type AttentionSample, type BlacklistRules, decodeRect, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
+import { type AttentionSample, type BlacklistRules, decodeRect, isBrowser, mayBePrivate, type RawWindow, type Rect, redactText } from './attention.ts';
 import { type CaptureWindow, captureBlockReason, isSecureNode, readGate } from './capture-rules.ts';
 import { i18n } from './i18n.ts';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
@@ -484,10 +484,12 @@ export function firstClipItem(result: Obj): ClipItem | null {
   return { types: Array.isArray(o.types) ? o.types.filter((t): t is string => typeof t === 'string') : [], text: str(o.text) };
 }
 
-/** captureBlockReason for the front window, except that an incognito window refuses whatever the blacklist says. */
+/** captureBlockReason for the front window, except that an incognito window refuses whatever the blacklist says. The
+ *  selection is read from the controls, as lookRefusal reads them: only a browser's window can be of unknown private state. */
 export function selectionBlockReason(front: CaptureWindow | null, rules: BlacklistRules, ownPids: readonly number[]): string | null {
   if (!front) return 'no_window';
-  return captureBlockReason(front, rules, ownPids) ?? (front.incognito === true ? 'incognito' : null);
+  const w = isBrowser(front.window.bundleId) ? front : { ...front, incognito: front.incognito ?? false };
+  return captureBlockReason(w, rules, ownPids) ?? (w.incognito === true ? 'incognito' : null);
 }
 
 function selectionMessage(reason: string): string {

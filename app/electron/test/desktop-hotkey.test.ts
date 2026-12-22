@@ -2,7 +2,7 @@
 // accelerator, an empty name registers nothing, a bad or refused one logs, notifies through `notify` and is remembered.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GlobalHotkeys, HOTKEY_IDS } from '../src/common/desktop-hotkey.ts';
+import { GlobalHotkeys, HOTKEY_IDS, pauseHotkeys } from '../src/common/desktop-hotkey.ts';
 import type { ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 
 const ID = HOTKEY_IDS.quickInput;
@@ -38,6 +38,21 @@ test('a bad name and one another program holds log and notify; both are remember
   ({ calls, hotkey } = setup(new Set(['Control+Alt+Space']), 'windows'));
   hotkey.register('control+option+space', ID, () => calls.push(['show']));
   assert.deepEqual(calls.at(-1), ['notify', '快速输入快捷键注册失败', 'Ctrl+Alt+Space 可能已被其他应用占用，请前往「设置 › 快捷键」更换']);
+});
+
+test('a pause for a recording releases the held keys; a key saved meanwhile registers at the resume, and fails then if another program took it', () => {
+  const refuse = new Set<string>();
+  const { calls, hotkey } = setup(refuse);
+  hotkey.register('control+option+space', ID, () => calls.push(['show']));
+  pauseHotkeys(true);
+  hotkey.update('control+option+f9', ID);
+  refuse.add('Control+Alt+F9');
+  pauseHotkeys(false);
+  hotkey.stop();
+  assert.deepEqual(calls, [['register', 'Control+Alt+Space'], ['show'], ['unregister', 'Control+Alt+Space'],
+    ['log', `HOTKEY updated ${ID} control+option+f9`], ['register', 'Control+Alt+F9'], ['log', `HOTKEY hotkey_failed id=${ID} key=control+option+f9`],
+    ['notify', '快速输入快捷键注册失败', '⌃⌥F9 可能已被其他应用占用，请前往「设置 › 快捷键」更换']]);
+  assert.equal(hotkey.failed.get(ID), 'control+option+f9');
 });
 
 test('update unregisters the held key first, and stop leaves none registered', () => {

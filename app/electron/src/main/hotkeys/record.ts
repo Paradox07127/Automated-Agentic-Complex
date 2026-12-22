@@ -2,7 +2,7 @@
 // contents' `before-input-event`, one recording at a time. Right Option alone (and on Windows right Ctrl alone) counts once
 // it is released with no modifier down, as the platform helper's `input.modifiers` reads them.
 import type { Input, WebContents } from 'electron';
-import { type KeyInput, recordedHotkey } from '../../common/desktop-hotkey.ts';
+import { type KeyInput, pauseHotkeys, recordedHotkey } from '../../common/desktop-hotkey.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 import { loneRightControl } from '../platform/index.ts';
 import type { ShellPlatform } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -48,6 +48,7 @@ export class HotkeyRecorder {
       const finish = (name: string | null) => {
         if (this.session?.id !== id) return;
         this.session = null;
+        pauseHotkeys(false);
         stopTimer();
         if (!contents.isDestroyed()) {
           contents.off('before-input-event', onInput);
@@ -96,6 +97,7 @@ export class HotkeyRecorder {
       };
       const gone = () => finish(null);
       this.session = { id, finish };
+      pauseHotkeys(true);
       contents.on('before-input-event', onInput);
       contents.on('did-start-navigation', onNavigation);
       contents.on('render-process-gone', gone);
