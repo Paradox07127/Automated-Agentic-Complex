@@ -179,9 +179,13 @@ class _Process:
         self._turned = False  # a turn was sent: stderr from before it belongs to an earlier turn, not to starting up
         self.exit_reported = False  # set under the manager lock once exited() reports this process's end
         # Its own process group, so stop() also reaches what the CLI starts.
-        self.proc = subprocess.Popen(cli_command(argv), cwd=session.cwd, env=child_env(), stdin=subprocess.PIPE,
-                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
-                                     encoding="utf-8", errors="replace", **new_group_options())
+        try:
+            self.proc = subprocess.Popen(cli_command(argv), cwd=session.cwd, env=child_env(), stdin=subprocess.PIPE,
+                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
+                                         encoding="utf-8", errors="replace", **new_group_options())
+        except FileNotFoundError as error:  # the CLI itself, or on POSIX its cwd, is not there
+            error.spawning = True
+            raise
         self.write_lock = threading.Lock()
         self.stop_lock = threading.Lock()
         self.released = False  # the group was stopped and its handle released; stop() has nothing left to do
@@ -764,7 +768,7 @@ class SessionManager:
                     return "interrupted"
                 session.backend = None
                 # On POSIX a cwd that is gone gives this error too.
-                missing = isinstance(e, FileNotFoundError) and Path(session.cwd).is_dir()
+                missing = getattr(e, "spawning", False) and Path(session.cwd).is_dir()
                 line = self.text("missing" if missing else "start_failed", target=session.target, error=type(e).__name__)
                 self.error_line(session, line)
                 self.turn_ended(session, "failed", tail or line, run=run)
@@ -914,9 +918,12 @@ class SessionManager:
             if session.run is not None:
                 session.run.phase = "idle"
             session.idle_since = time.monotonic()
-            if not self.progress(session, {"completed": "done", "interrupted": "idle"}.get(status, "error"), text,
-                                 final=True):
-                self.save(session)  # same state, newer last_line and updated_at
+            try:
+                if not self.progress(session, {"completed": "done", "interrupted": "idle"}.get(status, "error"), text,
+                                     final=True):
+                    self.save(session)  # same state, newer last_line and updated_at
+            except sqlite3.Error:  # the turn still ends below: desktop released, task settled, failure announced
+                log.exception("own session %s: end of turn not stored", session.session_id)
         self.cancel_computer(session, "own_turn_end")
         if dispatched and status == "interrupted":
             self.move_task(session.origin, "cancelled", result={"reason": "interrupted"})

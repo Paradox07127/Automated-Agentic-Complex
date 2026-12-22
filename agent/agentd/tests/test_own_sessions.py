@@ -202,6 +202,18 @@ class ProgramTest(OwnSessionTestCase):
             self.assertIn(line, session.last_line)
             self.assertIn(line, self.announced[-1]["detail"])
 
+    def test_a_file_missing_while_preparing_the_start_is_not_a_missing_program(self):
+        config = str(Path(self.folder) / "runtime.json")
+
+        def argv(*_, **__):
+            raise FileNotFoundError(2, "No such file or directory", config)
+        manager = self.manager(argv)
+        session = OwnSession("claude", self.folder, "hi")
+        manager.sessions[session.session_id] = session
+        self.assertEqual(manager.message(session.session_id, "hi"), "failed")
+        self.assertIn("claude 启动失败（FileNotFoundError）", session.last_line)
+        self.assertNotIn("没有找到", self.announced[-1]["detail"])
+
 
 class UnwritableTranscriptTest(OwnSessionTestCase):
     def unwritable(self, manager, roles):
@@ -260,6 +272,29 @@ class UnwritableTranscriptTest(OwnSessionTestCase):
         with self.assertLogs("sessions.own", "ERROR"):
             backend._start_turn("x", session.run)
         self.assert_released(manager, session)
+
+    def test_a_turn_end_the_session_row_cannot_record_still_releases_and_settles(self):
+        tasks = self.ledger("failed", "interrupted")
+        for status, task_state in (("failed", "failed"), ("interrupted", "cancelled")):
+            with self.subTest(status):
+                manager = self.manager()
+                manager.tasks = tasks
+                session = OwnSession("claude", self.folder, "x")
+                session.origin, session.dispatch_turn = status, True
+                manager.sessions[session.session_id] = session
+                tasks.transition(status, "running", session_id=session.session_id)
+                session.busy, session.run = True, SessionRun()
+                manager.cancel_computer = unittest.mock.Mock()
+                manager.store = unittest.mock.Mock(_idle_lock=threading.Lock(),
+                                                   execute=unittest.mock.Mock(
+                                                       side_effect=sqlite3.OperationalError("database or disk is full")))
+                with self.assertLogs("sessions.own", "ERROR"):
+                    manager.turn_ended(session, status, "boom")
+                self.assertFalse(session.busy)
+                manager.cancel_computer.assert_called_once_with(session, "own_turn_end")
+                self.assertEqual(tasks.get(status)["state"], task_state)
+                if status == "failed":
+                    self.assertEqual(self.announced[-1]["kind"], "dispatch_failed")
 
 
 class AdmissionTest(OwnSessionTestCase):
