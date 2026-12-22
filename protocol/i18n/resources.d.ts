@@ -3776,6 +3776,7 @@ export interface Resources {
       "receiptText": {
         "approved": "已批准",
         "approvedSession": "已批准（本会话同类操作）",
+        "allowedChat": "已允许（本对话）",
         "denied": "已拒绝",
         "cancelledRequest": "已取消这个请求",
         "expired": "已过期",
@@ -10727,7 +10728,7 @@ export interface Resources {
       }
     },
     "stack": {
-      "crashed": "浮窗发生错误，已写入日志",
+      "crashed": "浮窗出错，没能显示，原因未知。点重试；反复出现时在「诊断」复制诊断信息",
       "avatar": {
         "title": "角色加载失败",
         "label": "角色：{{title}}",

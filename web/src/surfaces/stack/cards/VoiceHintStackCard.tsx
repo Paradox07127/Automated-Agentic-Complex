@@ -43,10 +43,13 @@ export function VoiceHintStackCard({ card, act }: VoiceHintStackCardProps) {
     );
   };
   const onRetry = () => (base ? run(ask ? 'download' : 'retry', retryVoiceBase) : act({ type: 'download', id: card.id }));
-  const onImport = async () => {
-    const folder = await getBridge().files.pickFolder({ purpose: 'voice_base' });
-    if (folder) run('import', () => importVoiceBase(folder));
-  };
+  const onImport = () =>
+    getBridge().files.pickFolder({ purpose: 'voice_base' }).then(
+      (folder) => {
+        if (folder) run('import', () => importVoiceBase(folder));
+      },
+      (e: unknown) => setRetry({ state: 'failed', what: 'import', text: errorText(e) }),
+    );
   const onCancel = () => run('cancel', cancelVoiceBase);
   const importBtn = base && (
     <Btn variant="secondary" size="sm" disabled={retry.state === 'busy'} onClick={() => void onImport()}>

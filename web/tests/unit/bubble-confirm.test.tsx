@@ -93,6 +93,18 @@ describe('the bubble approval card', () => {
     expect(within(card).getAllByRole('button').map((x) => x.textContent || x.getAttribute('aria-label'))).toEqual(['收起', '拒绝', '批准']);
   });
 
+  it('a step another card could not send shows under that card, not on the approval that comes next', async () => {
+    const b = mountBubble();
+    vi.spyOn(b.bridge.stack, 'decide').mockRejectedValue(new Error('外壳没有响应'));
+    const hint = { id: 'voice-hint', kind: 'notice', variant: 'voice', at: Date.now(), phase: 'download_failed', title: '语音识别模型下载失败', text: '网络断开' } as Card;
+    await b.cards([hint]);
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '重试' })));
+    expect(screen.getByRole('alert').textContent).toBe(i18next.t('surfaces:stack.toast.notSent', { reason: '外壳没有响应' }));
+    await b.cards([hint, approvalCard()]);
+    const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
+    expect(within(card).queryByRole('alert')).toBeNull();
+  });
+
   it('says which agent asks in which folder for a card as agentd\'s stack sends it', async () => {
     const plain = approvalCard() as Extract<Card, { kind: 'approval' }>;
     const b = mountBubble();

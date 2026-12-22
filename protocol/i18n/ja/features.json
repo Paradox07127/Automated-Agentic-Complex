@@ -120,6 +120,7 @@
     "receiptText": {
       "approved": "承認済み",
       "approvedSession": "承認済み（このセッションの同種の操作）",
+      "allowedChat": "許可済み（この会話）",
       "denied": "拒否済み",
       "cancelledRequest": "このリクエストを取り消しました",
       "expired": "期限切れ",

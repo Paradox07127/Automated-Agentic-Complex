@@ -414,7 +414,7 @@
     }
   },
   "stack": {
-    "crashed": "The overlay hit an error; it was logged",
+    "crashed": "The overlay hit an error and could not show; the cause is unknown. Press Retry; if it keeps happening, copy the diagnostics from Diagnostics",
     "avatar": {
       "title": "The Operator didn't load",
       "label": "Operator: {{title}}",

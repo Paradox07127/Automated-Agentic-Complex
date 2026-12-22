@@ -120,6 +120,7 @@
     "receiptText": {
       "approved": "已批准",
       "approvedSession": "已批准（本会话同类操作）",
+      "allowedChat": "已允许（本对话）",
       "denied": "已拒绝",
       "cancelledRequest": "已取消这个请求",
       "expired": "已过期",

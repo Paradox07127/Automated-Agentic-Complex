@@ -120,6 +120,7 @@
     "receiptText": {
       "approved": "Approved",
       "approvedSession": "Approved (same kind in this session)",
+      "allowedChat": "Allowed (this chat)",
       "denied": "Denied",
       "cancelledRequest": "Request cancelled",
       "expired": "Expired",

@@ -1,5 +1,5 @@
-// Screenshot-able card and session states of the desktop panels: open `stack.html#/hud?demo=<name>` (or `#/ring`, plus
-// `still=1`, `theme=light|dark`).
+// Screenshot-able card and session states of the desktop panels: open `stack.html#/bubble?demo=<name>` (or another panel
+// of stack.tsx, such as `#/chip` or `#/cards`, plus `still=1`, `theme=light|dark`).
 
 interface StackUiPreset {
   /** Mock scenario from `stackScenario()` that the fake bridge pushes to the page. */
@@ -22,6 +22,7 @@ const STACK_PRESETS: Record<string, StackUiPreset> = {
   history: { scenario: 'history' },
   collapsed: { scenario: 'collapsed' },
   empty: { scenario: 'empty' },
+  // Its approvals and reminder are the status column's own (bridge/fake/desktop.ts), not stack cards.
   many: { scenario: 'empty' },
   'session-one': { scenario: 'empty', sessions: 'one' },
   'session-between': { scenario: 'empty', sessions: 'between' },

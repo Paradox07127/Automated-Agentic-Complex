@@ -3,6 +3,7 @@
   "receipts": {
     "已批准": "approved",
     "已批准（本会话同类操作）": "approved",
+    "已允许（本对话）": "approved",
     "已拒绝": "denied",
     "已取消这个请求": "denied",
     "已过期": "expired",
@@ -11,6 +12,7 @@
   "receiptText": {
     "已批准": "approved",
     "已批准（本会话同类操作）": "approvedSession",
+    "已允许（本对话）": "allowedChat",
     "已拒绝": "denied",
     "已取消这个请求": "cancelledRequest",
     "已过期": "expired",

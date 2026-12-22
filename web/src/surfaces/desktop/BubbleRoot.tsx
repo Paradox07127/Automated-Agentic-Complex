@@ -174,6 +174,12 @@ export function BubbleRoot() {
   }, [unfold]);
   const confirm = cards.approvals[0] ?? (unfolded > 0 ? (cards.folded[0] ?? null) : null);
   const waiting = cards.approvals.length + cards.folded.length - (confirm ? 1 : 0);
+  // A note belongs to the card it was said on: an approval card coming or going drops it.
+  const [noteOn, setNoteOn] = useState(confirm?.id ?? null);
+  if ((confirm?.id ?? null) !== noteOn) {
+    setNoteOn(confirm?.id ?? null);
+    setDecideNote(null);
+  }
 
   const rootRef = useRef<HTMLDivElement>(null);
   useRegions(rootRef);

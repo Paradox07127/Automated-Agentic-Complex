@@ -51,6 +51,15 @@ describe('voice base ask', () => {
     await waitFor(() => expect(request).toHaveBeenCalledWith('POST', '/voice/base/retry', undefined, undefined));
   });
 
+  it('says why when the folder picker fails', async () => {
+    const bridge = createFakeBridge({ surface: 'stack', still: true });
+    vi.spyOn(bridge.files, 'pickFolder').mockRejectedValue(new Error('外壳没有响应'));
+    window.agenticComplex = bridge;
+    render(<VoiceHintStackCard card={gsv} act={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '从文件夹导入' }));
+    expect(await screen.findByText('导入失败：外壳没有响应')).toBeTruthy();
+  });
+
   it('under Breeze opens the voice card on 功能, and 以后再说 puts it away', () => {
     const act = vi.fn();
     render(<VoiceHintStackCard card={breeze} act={act} />);
