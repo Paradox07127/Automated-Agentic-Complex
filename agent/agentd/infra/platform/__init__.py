@@ -190,11 +190,16 @@ def windows_shell_quote(arg):
 
 def windows_batch_line(argv):
     """The command line that hands argv whole to a .cmd or .bat: cmd.exe reads & ^ < > | as text inside quotes, and
-    %%cd:~,% is an empty expansion that leaves the % before the next letter alone."""
+    %%cd:~,% is an empty expansion that leaves the % before the next letter alone. ValueError for a line break, which ends
+    the line there."""
+    if any(c in arg for arg in argv for c in "\r\n"):
+        raise ValueError("a line break in an argument of a command script")
+
     def quote(arg):
         doubled = re.sub(r'(\\*)("|\Z)', lambda m: m[1] * 2 + m[2] * 2, arg)
         return '"' + doubled.replace("%", "%%cd:~,%") + '"'
-    return f'cmd.exe /e:ON /v:OFF /d /c "{" ".join(map(quote, argv))}"'
+    shell = ntpath.join(os.environ["SystemRoot"], "System32", "cmd.exe")
+    return f'"{shell}" /e:ON /v:OFF /d /c "{" ".join(map(quote, argv))}"'
 
 
 if sys.platform == "win32":

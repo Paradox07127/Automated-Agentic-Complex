@@ -96,6 +96,8 @@ class CliCommandTests(unittest.TestCase):
             args = [table, "D:\\a&b", "D:\\a^b", "%PATH%", "a|b>c<d", "!PATH!", "中文 目录", "end\\", ""]
             with unittest.mock.patch.dict(os.environ, {"PATH": f"{Path(tmp) / 'bin'}{os.pathsep}{os.environ['PATH']}"}):
                 out = subprocess.run(cli_command(["shown", *args]), capture_output=True, check=True, timeout=30).stdout
+                if sys.platform == "win32":
+                    self.assertRaises(ValueError, cli_command, ["shown", "a\nb"])
         self.assertEqual(json.loads(out), args)
 
 
