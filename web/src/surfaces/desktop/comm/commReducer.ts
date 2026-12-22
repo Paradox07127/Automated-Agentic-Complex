@@ -95,6 +95,8 @@ export const INITIAL: CommState = { bars: [], run: null, closed: [], before: [] 
 
 /** How many replaced lines `before` keeps. */
 const BEFORE_KEEP = 12;
+/** How many lines `closed` keeps: a feed lost or reset never brings their final. */
+const CLOSED_KEEP = 64;
 
 /** What an error bar says, and the one next step its code offers. */
 export function failOf(bar: Bar): { reason: string; next: { label: string; to: NavTarget } | null } {
@@ -227,7 +229,7 @@ export function commReducer(s: CommState, a: CommAction): CommState {
     case 'close': {
       const bar = s.bars.find((b) => b.id === a.id);
       if (!bar) return s;
-      return { ...s, bars: s.bars.filter((b) => b.id !== a.id), closed: isLive(bar) ? [...s.closed, a.id] : s.closed };
+      return { ...s, bars: s.bars.filter((b) => b.id !== a.id), closed: isLive(bar) ? [...s.closed, a.id].slice(-CLOSED_KEEP) : s.closed };
     }
     case 'lost':
       return onLost(s);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { getBridge } from '../../../bridge';
+import { subscribeFeed } from '../../../bridge/pageFeed';
 
 export interface Ritual {
   /** Highest priority kind a tap would say now (rituals.py `KINDS`). */
@@ -16,7 +16,7 @@ export function useRitual(presence: Ritual | null): Ritual | null {
   const [ritual, setRitual] = useState<Ritual | null | undefined>(undefined);
   useEffect(
     () =>
-      getBridge().feed.subscribe(
+      subscribeFeed(
         (e) => {
           if (e.event !== 'pending') return;
           const d = JSON.parse(e.data) as { kinds?: unknown; since?: unknown };

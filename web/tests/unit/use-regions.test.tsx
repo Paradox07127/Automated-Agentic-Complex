@@ -61,6 +61,39 @@ describe('useRegions', () => {
     expect(sent.mock.calls.at(-1)?.[0]).toHaveLength(1);
   });
 
+  // Her line comes in word by word, and an annotation stroke writes its style every frame.
+  it('watches the regions again only when one comes or goes, and reads nothing for a shape drawn inside an SVG', async () => {
+    const observe = vi.spyOn(ResizeObserver.prototype, 'observe');
+    const sent = mount();
+    const { container } = render(
+      <Panel>
+        <div data-glass="" data-region="">
+          <span>她的话</span>
+          <svg>
+            <path d="M0 0h1" />
+          </svg>
+        </div>
+      </Panel>,
+    );
+    await act(async () => {});
+    const card = container.querySelector<HTMLElement>('[data-glass]')!;
+    const rect = vi.spyOn(card, 'getBoundingClientRect');
+    const watched = observe.mock.calls.length;
+    await act(async () => {
+      card.querySelector('span')!.append('，接着说');
+      card.className = 'speaking';
+    });
+    expect(observe.mock.calls.length).toBe(watched);
+    expect(rect).toHaveBeenCalled();
+    rect.mockClear();
+    await act(async () => void card.querySelector('path')!.style.setProperty('stroke-dashoffset', '0.4'));
+    expect(rect).not.toHaveBeenCalled();
+    await act(async () => void card.append(Object.assign(document.createElement('button'), { textContent: '关闭' }), document.createElement('i')));
+    await act(async () => void card.lastElementChild!.previousElementSibling!.setAttribute('data-region', ''));
+    expect(observe.mock.calls.length).toBeGreaterThan(watched);
+    expect(sent.mock.calls.at(-1)?.[0]).toHaveLength(2);
+  });
+
   // An entry animation moves a card with a transform, which neither ResizeObserver nor MutationObserver sees.
   it('reports the glass rects again when an animation or transition ends', async () => {
     const sent = mount();

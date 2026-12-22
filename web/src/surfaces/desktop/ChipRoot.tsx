@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
-import { getBridge } from '../../bridge';
+import { getBridge, type DesktopAnchor } from '../../bridge';
 import { watchStack } from '../../bridge/stackCards';
 import type { AvatarStats } from '../../bridge/avatar';
 import { bridgeFailure, failureText } from '../../domain/errorText';
@@ -12,6 +12,7 @@ import { StatusMark, type MarkShape } from '../../ui/game/StatusMark';
 import { isStackApproval } from '../stack/model';
 import { bubbleAlpha } from './bubble/alpha';
 import { doingOf } from './bubble/doing';
+import { keepRecent } from './bubble/recent';
 import { liveLabel, quietHeld } from './cmd/actions';
 import { runCmdAction } from './cmd/ring/run';
 import type { Bar } from './comm/commReducer';
@@ -37,6 +38,10 @@ const isRitual = (k: string | undefined): k is (typeof RITUALS)[number] => RITUA
 function firstSentence(text: string): string {
   return /^.*?(?:[。！？!?]+|$)/m.exec(text.trim())![0];
 }
+
+/** What the column takes from its anchor: whether she is docked, and where its tips go. The tips go away from her; the
+ *  column keeps to her side. */
+const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSide: (a?.toHead?.dx ?? 0) > 0 ? ('left' as const) : ('right' as const) });
 
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen. */
 function useLine(still: boolean): Bar | null {
@@ -72,7 +77,7 @@ export function ChipRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const still = useDeskPage();
 
-  const anchor = useAnchor();
+  const anchor = useAnchor(placeOf);
   const state = useDesktopState();
   const presence = usePresence();
   const view = readPresence(presence);
@@ -87,7 +92,7 @@ export function ChipRoot() {
   const [asking, setAsking] = useState(0);
   const [listening, setListening] = useState(false);
   const [looked, setLooked] = useState<{ id: string; title: string } | null>(null);
-  const lookIds = useRef(new Set<string>());
+  const lookIds = useRef<ReadonlySet<string>>(new Set());
   useEffect(
     () =>
       watchStack((p) => {
@@ -95,7 +100,7 @@ export function ChipRoot() {
         setListening(p.cards.some((c) => c.kind === 'notice' && c.variant === 'voice' && c.phase === 'listening'));
         const look = p.cards.flatMap((c) => (c.kind === 'notice' && c.variant === 'look' && !lookIds.current.has(c.id) ? [{ id: c.id, title: c.title }] : []))[0];
         if (look) {
-          lookIds.current.add(look.id);
+          lookIds.current = keepRecent(lookIds.current, look.id);
           setLooked(look);
         }
       }),
@@ -179,7 +184,7 @@ export function ChipRoot() {
         return {
           key: m.kind, shape: 'error', label: t('common:status.error'), tip: t('common:status.error'), cap: t('common:status.error'),
           onClick: () => {
-            setSeen((s) => new Set([...s, ...m.errors]));
+            setSeen((s) => keepRecent(s, ...m.errors));
             openStack();
           },
         };
@@ -238,9 +243,8 @@ export function ChipRoot() {
     }
   };
 
-  const shown = !anchor?.docked && !state?.dock.open;
-  // The tips go away from her; the column keeps to her side.
-  const tipSide = (anchor?.toHead?.dx ?? 0) > 0 ? 'left' : 'right';
+  const shown = !anchor.docked && !state?.dock.open;
+  const tipSide = anchor.tipSide;
   const mirror = tipSide === 'left';
   const primaries = column.primary.map(primary);
   const ambients = column.ambient.map(ambient);

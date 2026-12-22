@@ -26,6 +26,7 @@ import { bubbleCards, bubbleLine, bubblePresence, bubbleTalk, commLog } from './
 import { HeadBubble, type BubbleKind } from './bubble/HeadBubble';
 import { NoticeStrip, StripOut, type NoticeTone } from './bubble/NoticeStrip';
 import { pickShown, type Shown } from './bubble/rank';
+import { keepRecent } from './bubble/recent';
 import { Reminder } from './bubble/Reminder';
 import { keepShownThought, shownThoughts } from './bubble/shownThoughts';
 import { Speech } from './bubble/Speech';
@@ -108,6 +109,9 @@ function tailOf(a: DesktopAnchor | null): 'left' | 'right' | 'top' | 'bottom' | 
   return to.dy > 0 ? 'bottom' : 'top';
 }
 
+/** What the bubble takes from its anchor. */
+const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, side: a?.side, tail: tailOf(a) });
+
 /**
  * `stack.html#/bubble`, the bubble beside her head, only while there is something to say: an approval on the white paper
  * card, else her line or a new thought in the bubble, or a system event (a due reminder, a failure, a result, usage, a
@@ -121,7 +125,7 @@ export function BubbleRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   const still = useDeskPage();
 
-  const anchor = useAnchor();
+  const anchor = useAnchor(placeOf);
   const state = useDesktopState();
   const plugins = usePlugins();
   const [demo] = useState(fakeDemo);
@@ -137,8 +141,8 @@ export function BubbleRoot() {
   // Feedback stays attached to the originating line as the bubble content changes.
   const [voted, setVoted] = useState<{ id: string; value: Vote } | null>(null);
   // Her own lines and thoughts the user hovered or voted on while they showed, and those already gone unread: not again.
-  const seen = useRef(new Set<string>());
-  const reported = useRef(new Set<string>());
+  const seen = useRef<ReadonlySet<string>>(new Set());
+  const reported = useRef<ReadonlySet<string>>(new Set());
   const [feedbackError, setFeedbackError] = useState<{ id: string; reason: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   useEffect(() => {
@@ -214,7 +218,7 @@ export function BubbleRoot() {
   const voteOn = (id: string): ActsProps['vote'] => ({
     sent: voted?.id === id ? voted.value : null,
     send: (value) => {
-      seen.current.add(id);
+      seen.current = keepRecent(seen.current, id);
       setFeedbackError(null);
       // Pressed at once, so a second vote cannot go out before agentd answers the first.
       setVoted({ id, value });
@@ -227,7 +231,7 @@ export function BubbleRoot() {
       }, (e: unknown) => failed(why(e)));
     },
   });
-  const docked = anchor?.docked && SUBTITLE.includes(anchor.docked) ? anchor.docked : null;
+  const docked = anchor.docked && SUBTITLE.includes(anchor.docked) ? anchor.docked : null;
   const due = cards.reminder;
   // A `reminder_due` announce card may merge several commitments.
   const dueIds = Object.keys(due?.commitment_revisions ?? {});
@@ -248,7 +252,7 @@ export function BubbleRoot() {
   // Stack cards put away here: their stack drops them from the next push, a demo never.
   const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
   const putCard = (id: string) => {
-    setPutAway((s) => new Set(s).add(`card:${id}`));
+    setPutAway((s) => keepRecent(s, `card:${id}`));
     if (!demoCards) void collapseCard(id).catch(collapseFailed);
   };
 
@@ -466,7 +470,7 @@ export function BubbleRoot() {
     vote = voteOn(thought.id);
     onClose = () => {
       void feedback(thought.id, 'dismissed').catch(dismissFailed);
-      setGoneThoughts((s) => new Set(s).add(thought.id));
+      setGoneThoughts((s) => keepRecent(s, thought.id));
     };
     away = { key: `thought:${thought.id}`, text: thought.text, ms: lingerMs(thought.text) };
     own = { kind: 'thought', id: thought.id, text: thought.text };
@@ -504,7 +508,7 @@ export function BubbleRoot() {
   const keepUnread = () => {
     const pending = docked ? [] : owns.filter((o) => !seen.current.has(o.id) && !reported.current.has(o.id));
     if (pending.length === 0) return undefined;
-    return Promise.all(pending.map((o) => post('/desktop/inbox/unread', o).then(() => reported.current.add(o.id))));
+    return Promise.all(pending.map((o) => post('/desktop/inbox/unread', o).then(() => void (reported.current = keepRecent(reported.current, o.id)))));
   };
   const { collapsed, timer } = useCollapse(cards.drop || confirm || (docked && !line) ? null : away, still, hovered || subHover.hovered || input.open != null, voicing, keepUnread);
   // What went away stays away: a thought by its id, her line out of the reducer, a stack card in native's history.
@@ -514,7 +518,7 @@ export function BubbleRoot() {
     if (!awayKey.startsWith('card:')) talk.hide();
     if (awayKey.startsWith('line:')) dispatch({ type: 'close', id: awayKey.slice('line:'.length) });
     if (awayKey.startsWith('again:')) setAgain(null);
-    if (card) setPutAway((s) => new Set(s).add(awayKey));
+    if (card) setPutAway((s) => keepRecent(s, awayKey));
     if (card && !demoCards) void collapseCard(card).catch(collapseFailed);
   }, [collapsed, awayKey, card, demoCards, dispatch, setAgain]);
 
@@ -530,7 +534,7 @@ export function BubbleRoot() {
     if (!quietThought) return;
     putUnread({ kind: 'thought', id: quietThought.id, text: quietThought.text });
     keepShownThought(quietThought.id);
-    setGoneThoughts((g) => new Set(g).add(quietThought.id));
+    setGoneThoughts((g) => keepRecent(g, quietThought.id));
   }, [quietThought?.id]);
 
   const said = main != null && !collapsed;
@@ -538,7 +542,7 @@ export function BubbleRoot() {
   // Hovering a drop card or an approval in its place is not seeing her line.
   const covered = Boolean(cards.drop || confirm || docked);
   useEffect(() => {
-    if (said && ownIds && hovered && !commOpen && !covered) for (const id of ownIds.split('\n')) seen.current.add(id);
+    if (said && ownIds && hovered && !commOpen && !covered) seen.current = keepRecent(seen.current, ...ownIds.split('\n'));
   }, [said, ownIds, hovered, commOpen, covered]);
   // A thought shown once, then replaced or put away, does not come back.
   const showingThought = said && !docked && !cards.drop && !confirm && awayKey?.startsWith('thought:') ? awayKey.slice('thought:'.length) : null;
@@ -547,10 +551,10 @@ export function BubbleRoot() {
     const was = lastThought.current;
     lastThought.current = showingThought;
     if (showingThought != null) keepShownThought(showingThought);
-    if (was != null && was !== showingThought) setGoneThoughts((g) => new Set(g).add(was));
+    if (was != null && was !== showingThought) setGoneThoughts((g) => keepRecent(g, was));
   }, [showingThought]);
   const extra = notice != null || input.error != null || actionError != null || decideNote != null || (replyTo?.id != null && feedbackError?.id === replyTo.id);
-  const tail = docked ? null : tailOf(anchor);
+  const tail = docked ? null : anchor.tail;
   const acts = replyTo || onClose ? (
     <Acts key={replyTo?.id ?? 'idle'} replyLabel={t('bubble.reply')} onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
   ) : stop ? <StopAct onStop={stop} /> : null;
@@ -569,7 +573,7 @@ export function BubbleRoot() {
       // What she said in it does not pop up again over her head.
       for (const e of input.log) {
         if (e.kind !== 'her') continue;
-        if (e.of === 'thought') setGoneThoughts((s) => new Set(s).add(e.bar.id));
+        if (e.of === 'thought') setGoneThoughts((s) => keepRecent(s, e.bar.id));
         // A line still coming would lose the rest of its words: it goes on over her head.
         else if (!isLive(e.bar)) dispatch({ type: 'close', id: e.bar.id });
         if (again?.id === e.bar.id) setAgain(null);
@@ -703,7 +707,7 @@ export function BubbleRoot() {
   const sizing = sized ? panelSize(sized) : undefined;
 
   return (
-    <div ref={rootRef} className={styles.root} style={{ ...sizing, ...bubbleAlpha(state) }} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor?.side} data-docked={anchor?.docked ?? undefined}>
+    <div ref={rootRef} className={styles.root} style={{ ...sizing, ...bubbleAlpha(state) }} data-mode={sized ?? undefined} data-surface-root="bubble" data-side={anchor.side} data-docked={anchor.docked ?? undefined}>
       {subtitled && (
         <div ref={subHover.ref} {...subHover.handlers} className={styles.sub}>
           <Subtitle

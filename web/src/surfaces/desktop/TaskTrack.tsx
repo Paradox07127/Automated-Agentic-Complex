@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
+import { subscribeFeed } from '../../bridge/pageFeed';
 import type { StepStatus } from '../../domain';
 import { navRoute } from '../../shell/nav';
 import { TrackNote } from '../../ui/game';
@@ -20,7 +21,7 @@ export function usePlans(on: boolean): Record<string, Steps> {
   const [plans, setPlans] = useState<Record<string, Steps>>({});
   useEffect(() => {
     if (!on) return;
-    return getBridge().feed.subscribe(
+    return subscribeFeed(
       (e) => {
         if (e.event !== 'plan') return;
         const o = JSON.parse(e.data) as { run_id?: unknown; title?: unknown; steps?: unknown };

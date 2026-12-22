@@ -36,6 +36,15 @@ describe('comm reducer', () => {
     expect(s.closed).toEqual([]);
   });
 
+  // A feed lost or reset while a closed line was still coming never brings its final.
+  it('remembers the newest 64 lines closed before their final', () => {
+    let s = INITIAL;
+    for (let i = 0; i < 70; i += 1) s = commReducer(run(s, ev(`l${i}`, 'x')), { type: 'close', id: `l${i}` });
+    expect(s.closed).toHaveLength(64);
+    expect(s.closed.at(-1)).toBe('l69');
+    expect(run(s, ev('l69', 'y')).bars).toEqual([]);
+  });
+
   it('an error with no text still shows; a cancelled or empty line shows nothing', () => {
     expect(run(INITIAL, ev('e', '', { final: true, error: 'x' })).bars[0]?.phase).toBe('error');
     expect(run(INITIAL, ev('c', '', { final: true, cancelled: true })).bars).toEqual([]);

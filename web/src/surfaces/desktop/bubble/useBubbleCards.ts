@@ -9,6 +9,7 @@ import type { ApprovalStackItem } from '../../../features/approval';
 import { isStackApproval, type StackCard } from '../../stack/model';
 import { stageDrop } from '../cmd/input/selection';
 import { dropChoices, dropSayOf, type DropAct, type DropKind, type DropScope } from './drop';
+import { keepRecent } from './recent';
 import { sayFailure } from './Thought';
 import { why } from './why';
 
@@ -95,7 +96,7 @@ function waitingOffer(card: DropCard, agent: boolean): DropOffer | null {
 export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
   const [cards, setCards] = useState<StackCard[]>([]);
   const [offer, setOffer] = useState<DropOffer | null>(null);
-  const asked = useRef(new Set<string>());
+  const asked = useRef<ReadonlySet<string>>(new Set());
   const latestDrop = useRef<string | null>(null);
   const agentOn = useRef(agent);
   agentOn.current = agent;
@@ -128,7 +129,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
 
   /** The card goes from here and from native's stack. */
   const putDrop = (id: string) => {
-    asked.current.add(id);
+    asked.current = keepRecent(asked.current, id);
     setOffer((o) => (o?.card.id === id ? null : o));
     void getBridge().stack.collapse(id).catch((e: unknown) => console.error('bubble: stack.collapse failed', e));
   };

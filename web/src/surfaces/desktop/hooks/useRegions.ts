@@ -3,6 +3,17 @@ import { getBridge, type GlassRect, type Region } from '../../../bridge';
 
 const SELECTOR = '[data-region], [data-drag]';
 const GLASS = '[data-glass]';
+const WATCHED = `${SELECTOR}, ${GLASS}`;
+const MARKS = ['data-region', 'data-drag', 'data-glass'];
+
+/** A region or glass card came, went, or was marked or unmarked: the ResizeObserver watches the new set. */
+function regionsChanged(r: MutationRecord): boolean {
+  if (r.type === 'attributes') return MARKS.includes(r.attributeName ?? '');
+  return [...r.addedNodes, ...r.removedNodes].some((n) => n instanceof Element && (n.matches(WATCHED) || n.querySelector(WATCHED) != null));
+}
+
+/** An attribute of a shape inside an SVG (a stroke drawn frame by frame): it moves no box. */
+const inSvg = (r: MutationRecord) => r.type === 'attributes' && r.target instanceof SVGElement && !(r.target instanceof SVGSVGElement);
 /** A transform moves a card without a resize or a mutation: report again once it settles. */
 const SETTLED = ['animationend', 'animationcancel', 'transitionend', 'transitioncancel'];
 
@@ -56,11 +67,12 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
     const watch = () => {
       ro.disconnect();
       ro.observe(root);
-      root.querySelectorAll(`${SELECTOR}, ${GLASS}`).forEach((el) => ro.observe(el));
+      root.querySelectorAll(WATCHED).forEach((el) => ro.observe(el));
     };
-    const mo = new MutationObserver(() => {
-      watch();
-      later();
+    const mo = new MutationObserver((records) => {
+      const moves = records.filter((r) => !inSvg(r));
+      if (moves.some(regionsChanged)) watch();
+      if (moves.length > 0) later();
     });
     // The panels' CSS places a card, or shows the bubble's hover row, by these too, without a resize.
     const moves = ['data-side', 'data-tip', 'data-mirror', 'data-tail', 'data-mode', 'data-open'];

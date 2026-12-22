@@ -1,4 +1,5 @@
 import { act as flush, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { Profiler } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { getBridge } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
@@ -35,11 +36,21 @@ function mountBubble() {
   const commands = new Set<(c: DesktopCommand) => void>();
   vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => ((presence = cb), () => {}));
   vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => ((cards = cb), () => {}));
-  vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feed.add(cb), () => feed.delete(cb)));
+  const subscribe = vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feed.add(cb), () => feed.delete(cb)));
   vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => (commands.add(cb), () => commands.delete(cb)));
-  render(<BubbleRoot />);
+  let onAnchor: ((a: DesktopAnchor) => void) | null = null;
+  vi.spyOn(bridge.window, 'onAnchor').mockImplementation((cb) => ((onAnchor = cb), () => {}));
+  let renders = 0;
+  render(
+    <Profiler id="bubble" onRender={() => void (renders += 1)}>
+      <BubbleRoot />
+    </Profiler>,
+  );
   const send = (event: string, data: object) => flush(async () => feed.forEach((cb) => cb({ event, id: 'x', data: JSON.stringify(data) })));
   return {
+    subscribe,
+    renders: () => renders,
+    anchor: (a: DesktopAnchor) => flush(async () => onAnchor?.(a)),
     presence: (raw: unknown) => flush(async () => presence?.(raw)),
     cards: (list: StackPayload['cards']) => flush(async () => cards?.({ now: NOW, cards: list, history: [] })),
     command: (c: DesktopCommand) => flush(async () => commands.forEach((cb) => cb(c))),
@@ -82,14 +93,22 @@ function mountChip() {
   let onPointer: ((p: PointerState) => void) | null = null;
   vi.spyOn(bridge.window, 'onPointer').mockImplementation((cb) => ((onPointer = cb), () => {}));
   let cards: ((p: StackPayload) => void) | null = null;
-  vi.spyOn(bridge.feed, 'subscribe').mockImplementation(() => () => {});
+  const feed = vi.spyOn(bridge.feed, 'subscribe').mockImplementation(() => () => {});
   vi.spyOn(bridge.stack, 'onCards').mockImplementation((cb) => ((cards = cb), () => {}));
   const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue(undefined);
   const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
-  render(<ChipRoot />);
+  let renders = 0;
+  render(
+    <Profiler id="chip" onRender={() => void (renders += 1)}>
+      <ChipRoot />
+    </Profiler>,
+  );
   return {
     action,
     openMain,
+    feed,
+    renders: () => renders,
+    anchor: (a: DesktopAnchor) => flush(async () => onAnchor?.(a)),
     cards: (list: StackPayload['cards']) => flush(async () => cards?.({ now: NOW, cards: list, history: [] })),
     pointer: (p: PointerState) => flush(async () => onPointer?.(p)),
     push: (raw: unknown, s: Partial<DesktopState> = {}, a: DesktopAnchor = ANCHOR) =>
@@ -173,5 +192,58 @@ describe('the status column page', () => {
     await flush(async () => vi.advanceTimersByTime(2000));
     expect(item('watching')?.querySelector('[data-flash]')).toBeNull();
     expect(tip('watching')).toBe('观察桌面');
+  });
+});
+
+// The shell sends each `/feed` event once per subscription into the page.
+describe('one /feed subscription per page', () => {
+  it('the status column, with its ritual, line and stack, opens one', async () => {
+    const c = mountChip();
+    await c.push(presenceOf());
+    expect(c.feed).toHaveBeenCalledTimes(1);
+  });
+
+  it('the bubble, with its line and stack, opens one and hears her line on it', async () => {
+    const b = mountBubble();
+    await b.presence(presenceOf());
+    await b.accepted('u1');
+    expect(b.subscribe).toHaveBeenCalledTimes(1);
+    screen.getByText('思考中');
+  });
+});
+
+// Chromium runs a transform animation on the compositor for an HTML box, not for a shape inside an SVG.
+it('turns the working mark\'s whole glyph, not a shape inside it', async () => {
+  const c = mountChip();
+  await c.push(presenceOf({ role: role('running_tool') }));
+  const spin = item('working')?.querySelector('[data-spin]');
+  expect(spin?.tagName.toLowerCase()).toBe('svg');
+  expect(spin?.getAttribute('data-shape')).toBe('working');
+});
+
+// Native pushes the anchor as her head moves; the pages draw only its dock, side and the direction to her head.
+describe('an anchor push that moves nothing the page draws', () => {
+  it('does not render the status column again', async () => {
+    const c = mountChip();
+    await c.push(presenceOf());
+    const before = c.renders();
+    await c.anchor({ ...ANCHOR, toHead: { dx: -52, dy: 14 } });
+    expect(c.renders()).toBe(before);
+    await c.anchor({ ...ANCHOR, toHead: { dx: 60, dy: 14 } });
+    expect(c.renders()).toBe(before + 1);
+    expect(document.querySelector('[data-surface-root="chip"]')?.getAttribute('data-tip')).toBe('left');
+  });
+
+  it('does not render the bubble again', async () => {
+    const b = mountBubble();
+    const settled: DesktopAnchor = { ...ANCHOR, panel: 'bubble', toHead: { dx: -120, dy: 30 } };
+    await b.anchor(settled);
+    await b.presence(presenceOf());
+    await b.accepted('u1');
+    const before = b.renders();
+    await b.anchor({ ...settled, toHead: { dx: -132, dy: 22 } });
+    expect(b.renders()).toBe(before);
+    await b.anchor({ ...settled, docked: 'hidden' });
+    expect(document.querySelector('[data-surface-root="bubble"]')?.getAttribute('data-docked')).toBe('hidden');
   });
 });

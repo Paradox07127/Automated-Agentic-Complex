@@ -8,13 +8,17 @@ const CARD_MIN_W = 120;
 const CARD_MIN_W_TIMED = 160;
 const BODY_FONT = '15px "HarmonyOS Sans SC", "PingFang SC", system-ui, sans-serif';
 
+/** The one canvas context every text is measured on; undefined until the first. */
+let measurer: CanvasRenderingContext2D | null | undefined;
+const measuring = () => (measurer === undefined ? (measurer = document.createElement('canvas').getContext('2d')) : measurer);
+
 /** The width is taken once per text: a final text on one row of 288 px gets its own, anything else 320; what joins it later
  *  (a side answer under her line) widens it. `wide` keeps the standard width whatever the text. */
 export function useCardWidth(said: boolean, textKey: string, text: string, wide: boolean, timed: boolean): number {
   const tier = useRef({ key: '', width: CARD_W });
   if (said && (tier.current.key !== textKey || (wide && tier.current.width < CARD_W))) {
     let width = CARD_W;
-    const ctx = wide || text.includes('\n') ? null : document.createElement('canvas').getContext('2d');
+    const ctx = wide || text.includes('\n') ? null : measuring();
     if (ctx) {
       ctx.font = BODY_FONT;
       // 2 px over: the page draws a run a fraction wider than canvas measures it, and a 1 px short box wraps the last word.
