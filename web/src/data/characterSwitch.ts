@@ -14,9 +14,14 @@ export const PER_CHARACTER = [ROSTER_KEY, ['character', 'motions'], ['character'
 export function rereadOnCharacterSwitch(client: QueryClient, onRuntime: (cb: (s: RuntimeSnapshot) => void) => Unsubscribe): Unsubscribe {
   // The character of the last push outside a switch (null: an empty library); a switch's first pushes still carry the one it leaves.
   let last: string | null | undefined;
+  let wasSwitching = false;
   return onRuntime((s) => {
     const { current, switching } = s.character;
     if (last === undefined) last = current;
+    const ended = wasSwitching && !switching;
+    wasSwitching = switching;
+    // A switch that fell back to the one it left: the roster now marks the one the renderer did not load.
+    if (ended && current === last) void client.invalidateQueries({ queryKey: ROSTER_KEY });
     if (switching || current === last) return;
     last = current;
     if (current === null) return;

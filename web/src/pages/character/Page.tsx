@@ -440,6 +440,7 @@ export function CharacterPage() {
           offline={offline}
           backoff={backoff}
           onRestart={restart}
+          avatarFailure={demo === 'offline' || !host.avatar?.code ? null : { code: host.avatar.code, ...(host.avatar.detail ? { detail: host.avatar.detail } : {}) }}
           actions={canAvatar ? (motions.data ?? null) : []}
           motionsError={motionsError}
           onRetryMotions={() => void motions.refetch()}

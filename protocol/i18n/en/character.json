@@ -373,7 +373,8 @@
     "tag": {
       "current": "Current",
       "desk": "On Desktop",
-      "damaged": "Pack Damaged"
+      "damaged": "Pack Damaged",
+      "unloadable": "View Can’t Load This Pack"
     },
     "reimportOf": "Re-import {{name}}",
     "reimport": "Re-import",
@@ -515,6 +516,10 @@
     "records": "Dossier",
     "retryIn": "Retrying in {{seconds}} s",
     "restart": "Restart Operator View",
+    "unloadable": "This Operator pack won’t load",
+    "unloadableOf": "{{name}}’s Operator pack won’t load",
+    "switchAway": "Switch to Another Operator",
+    "reimportHint": "Pick a new Operator pack file: the same file counts as already installed and is skipped, so it still won’t load",
     "switching": "Switching to {{name}}",
     "inputPaused": "Input paused",
     "still": "Still {{name}}",

@@ -1,6 +1,9 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { CharacterEntry } from '../../bridge';
+import type { Failure } from '../../domain/errorText';
 import { ErrorNotice } from '../../features/error';
+import { toast } from '../../shell/toast';
 import { Btn, type MenuItem } from '../../ui';
 import { FactCells, FactName, FactPairs, FactTags, MoreMenu, PanelHead } from '../../ui/game';
 import { sizeText, voiceLanguage } from './labels';
@@ -158,6 +161,53 @@ export function OfflineRow({ backoff, hidden, onRestart }: { backoff: number | n
           {t(hidden ? 'name.show' : 'name.restart')}
         </Btn>
       </div>
+    </div>
+  );
+}
+
+/** The renderer's codes for a package it does not load (protocol/errors/errors.json): a restart loads it no better. */
+const PACKAGE_CODES: ReadonlySet<string> = new Set(['load_failed', 'pack_rejected', 'pack_frame_missing', 'pack_clip_missing', 'expression_mapping_unadaptable']);
+
+/** Why her package does not load: the avatar process's cause when it is one of those, else the shell's mark on her; null for neither. */
+export const unloadable = (cause: Failure | null, her: CharacterEntry | undefined): Failure | null =>
+  cause && PACKAGE_CODES.has(cause.code) ? cause : (her?.loadFailure ?? null);
+
+/** What the row of a package that does not load offers; an absent action draws no key. */
+export interface UnloadableActions {
+  failure: Failure;
+  onReimport?: (() => void) | undefined;
+  onSwitchAway?: (() => void) | undefined;
+  /** Why both wait (a switch, an import); null while they can run. */
+  busy: string | null;
+}
+
+/** 角色包载不进：原因（原文在详情里）、「重新导入」（先说要换一个文件）、「换回别的角色」。 */
+export function UnloadableRow({ title, failure, onReimport, onSwitchAway, busy }: UnloadableActions & { title: string }) {
+  const { t } = useTranslation('character');
+  // The same file is judged the same package and skipped.
+  const reimport = onReimport && (() => {
+    toast(t('name.reimportHint'), { severity: 'warning' });
+    onReimport();
+  });
+  return (
+    <div className={rows.state} role="alert">
+      <StateRow title={title}>
+        <ErrorNotice inline failure={failure} component="renderer" />
+      </StateRow>
+      {(reimport || onSwitchAway) && (
+        <div className={rows.acts}>
+          {reimport && (
+            <Btn variant="primary" size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={reimport}>
+              {t('manage.reimport')}
+            </Btn>
+          )}
+          {onSwitchAway && (
+            <Btn size="sm" disabled={busy != null} disabledReason={busy ?? undefined} onClick={onSwitchAway}>
+              {t('name.switchAway')}
+            </Btn>
+          )}
+        </div>
+      )}
     </div>
   );
 }

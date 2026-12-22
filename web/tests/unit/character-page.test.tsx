@@ -99,6 +99,49 @@ describe('角色 page layout', () => {
     expect(isDisabled(damaged)).toBe(true);
   });
 
+  it('marks a package the renderer cannot load in 角色管理, says why, and offers 重新导入 and 换回别的角色', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    const imported = vi.spyOn(bridge.character, 'import');
+    vi.mocked(pushToast).mockClear();
+    await mount('&pane=manage&pkg=unloadable');
+    const list = await screen.findByRole('region', { name: '角色管理' });
+    const row = (await within(list).findByText('祀')).closest('li') as HTMLElement;
+    expect(within(row).getByText('画面载不进这个角色包')).toBeTruthy();
+    const notice = within(list).getByRole('alert');
+    expect(notice.textContent).toContain('「祀」的角色包载不进去');
+    expect(notice.textContent).toContain('角色包缺少渲染数据文件');
+    // The renderer's own words stay in 详情.
+    expect(notice.textContent).not.toContain('frame.bin');
+    await act(async () => void fireEvent.click(within(notice).getByRole('button', { name: /详情/ })));
+    expect(within(notice).getByText(/frame\.bin/).closest('[data-part="raw"]')).not.toBeNull();
+    await act(async () => void fireEvent.click(within(notice).getByRole('button', { name: '重新导入' })));
+    expect(pushToast).toHaveBeenCalledWith(expect.stringContaining('原来那个文件'), expect.anything());
+    expect(imported).toHaveBeenCalledWith({ step: 'inspect', folder: false }, undefined);
+    await act(async () => void fireEvent.click(within(notice).getByRole('button', { name: '换回别的角色' })));
+    expect(await screen.findByRole('dialog', { name: '切换至 佩丽卡？' })).toBeTruthy();
+    // Without the shell's mark the rows are as before.
+    cleanup();
+    await mount('&pane=manage');
+    const plain = await screen.findByRole('region', { name: '角色管理' });
+    await within(plain).findByText('祀');
+    expect(within(plain).queryByText('画面载不进这个角色包')).toBeNull();
+    expect(within(plain).queryByRole('button', { name: '换回别的角色' })).toBeNull();
+  });
+
+  it('offers no 换回别的角色 when no other package in 角色管理 loads', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    const list = bridge.character.list;
+    vi.spyOn(bridge.character, 'list').mockImplementation(async () => (await list()).filter((c) => c.id === 'si'));
+    await mount('&pane=manage&pkg=unloadable');
+    const region = await screen.findByRole('region', { name: '角色管理' });
+    const notice = await within(region).findByRole('alert');
+    expect(notice.textContent).toContain('「祀」的角色包载不进去');
+    expect(within(notice).getByRole('button', { name: '重新导入' })).toBeTruthy();
+    expect(within(notice).queryByRole('button', { name: '换回别的角色' })).toBeNull();
+  });
+
   it('opens 这个角色包’s ··· on 总览: 导出 exports her package, 卸载… asks first, 角色管理 opens the list', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = bridge;
@@ -205,6 +248,40 @@ describe('character · availability and refetches', () => {
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '重启角色画面' })));
     await waitFor(() => expect(pushToast).toHaveBeenLastCalledWith('未能重启角色：操作未能完成，原因未知', { severity: 'danger' }));
     expect(log).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ detail: 'supervisor target' }));
+  });
+
+  it('offers 重新导入, not a restart that fails again, when the renderer cannot load her package', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    const push = pushes(bridge);
+    await mount();
+    await screen.findByText('祀');
+    await push({ state: 'failed', code: 'pack_clip_missing', detail: 'missing clips/idle.bin' });
+    const row = (await screen.findByText('这个角色包载不进去')).closest('[role="alert"]') as HTMLElement;
+    expect(row.textContent).toContain('角色包缺少它要用的动作文件');
+    expect(within(row).getByRole('button', { name: '重新导入' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '重启角色画面' })).toBeNull();
+    // The shell cannot switch while no renderer runs.
+    expect(within(row).queryByRole('button', { name: '换回别的角色' })).toBeNull();
+    // Any other cause keeps the restart.
+    await push({ state: 'failed', code: 'host_exit', detail: null });
+    expect(await screen.findByRole('button', { name: '重启角色画面' })).toBeTruthy();
+    expect(screen.queryByText('这个角色包载不进去')).toBeNull();
+    expect(screen.queryByRole('button', { name: '换回别的角色' })).toBeNull();
+  });
+
+  it('offers no 换回别的角色 in 角色管理 while the renderer that cannot load her package is down', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    const push = pushes(bridge);
+    await mount('&pane=manage&pkg=unloadable');
+    const list = await screen.findByRole('region', { name: '角色管理' });
+    await within(list).findByText('祀');
+    await push({ state: 'failed', code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in characters\\si' });
+    const notice = await within(list).findByRole('alert');
+    expect(notice.textContent).toContain('「祀」的角色包载不进去');
+    expect(within(notice).getByRole('button', { name: '重新导入' })).toBeTruthy();
+    expect(within(notice).queryByRole('button', { name: '换回别的角色' })).toBeNull();
   });
 
   it('drops 未连接 once the shell is connected to agentd again, though her state was last read while it was not', async () => {

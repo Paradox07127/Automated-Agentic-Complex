@@ -26,6 +26,8 @@ export interface CharacterEntry {
   version?: string;
   /** The installed package is unreadable and can be removed or repaired by reimport. */
   damaged?: boolean;
+  /** Readable, yet the renderer did not load it: why, as a protocol/errors code; gone once she is shown or her package file changes. */
+  loadFailure?: { code: string; detail?: string };
   appearances: CharacterAppearance[];
   active: boolean;
   /** The package has a voice profile; without one she only shows text and never speaks (agentd `voice_enabled`). */

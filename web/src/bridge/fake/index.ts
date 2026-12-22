@@ -207,6 +207,8 @@ const FAKE_VERSIONS: Readonly<Record<string, string>> = { si: '1.2.105', voice_a
 const FAKE_BYTES: Readonly<Record<string, number>> = { si: 431030272, voice_a: 289406976, cedar: 153092096, argentflow: 268435456 };
 /** `pkg=damaged` in the page address: the library also holds a package that cannot be read. */
 const DAMAGED = { id: 'unnamed', name: '未命名角色包', en: 'UNKNOWN', damaged: true, appearances: [], active: false, voice: false };
+/** `pkg=unloadable` in the page address: the renderer did not load 祀's package. */
+const UNLOADABLE = { si: { loadFailure: { code: 'pack_frame_missing', detail: 'no vulkan\\frame.bin in characters\\si' } } } as const;
 /** A preview built with `VITE_AC_ART=1` serves the demo roster's art under `characters/<id>/`; without it there is none to ask for. */
 const DEMO_ART = import.meta.env.VITE_AC_ART === '1';
 const art = (id: string, file: string) => (DEMO_ART ? { [file]: `characters/${id}/${file}.png` } : {});
@@ -482,6 +484,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         ...art(c.id, 'head'), ...art(c.id, 'portrait'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
         ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !(hiddenLayers[c.id] ?? []).includes(l.id) })) } : {}),
+        ...(hashQuery().get('pkg') === 'unloadable' ? UNLOADABLE[c.id as keyof typeof UNLOADABLE] : {}),
       })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : []), ...importing.roster(character).filter((c) => !removed.has(c.id))],
       // The fake roster's pictures are already listed.
       onLooks: () => none,

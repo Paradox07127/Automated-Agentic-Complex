@@ -1135,7 +1135,8 @@ export interface Resources {
       "tag": {
         "current": "当前",
         "desk": "在桌面",
-        "damaged": "角色包损坏"
+        "damaged": "角色包损坏",
+        "unloadable": "画面载不进这个角色包"
       },
       "reimportOf": "重新导入 {{name}}",
       "reimport": "重新导入",
@@ -1269,6 +1270,10 @@ export interface Resources {
       "records": "人事档案",
       "retryIn": "将在 {{seconds}} 秒后重试",
       "restart": "重启角色画面",
+      "unloadable": "这个角色包载不进去",
+      "unloadableOf": "「{{name}}」的角色包载不进去",
+      "switchAway": "换回别的角色",
+      "reimportHint": "请选一个新的角色包文件：选原来那个文件会被当作已装好而跳过，角色仍然载不进去",
       "switching": "正在切换至 {{name}}",
       "inputPaused": "输入暂停",
       "still": "当前仍为 {{name}}",

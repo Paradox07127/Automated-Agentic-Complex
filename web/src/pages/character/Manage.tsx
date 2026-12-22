@@ -9,8 +9,9 @@ import { FormationMark, headState, PickBar, PkgHead, PkgRow, RoundKey } from '..
 import { packBusy } from './HeadStrip';
 import { sizeText } from './labels';
 import styles from './Manage.module.css';
-import { OfflineRow } from './NameBlock';
+import { OfflineRow, UnloadableRow } from './NameBlock';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
+import type { Failure } from '../../domain/errorText';
 
 export interface ManageProps {
   roster: CharacterEntry[];
@@ -41,6 +42,8 @@ export interface ManageProps {
   onExport?: ((c: CharacterProfile) => void) | undefined;
   /** A character package import running now. */
   run?: ImportState | null;
+  /** Why the current one's package does not load while she is not running; null when that is not why. */
+  unloadable?: Failure | null;
 }
 
 /** A day as `MM.DD` (样机「10.02 装上」). */
@@ -48,6 +51,9 @@ export const monthDay = (ms: number) => {
   const d = new Date(ms);
   return `${pad2(d.getMonth() + 1)}.${pad2(d.getDate())}`;
 };
+
+/** The first one besides `id` whose package is readable and was not refused by the renderer. */
+export const otherThan = (roster: readonly CharacterEntry[], id: string) => roster.find((c) => c.id !== id && !c.damaged && !c.loadFailure);
 
 /** What the packages take on disk, a damaged one counting nothing; null when no size is known. */
 export function bytesOf(cs: readonly CharacterProfile[]): number | null {
@@ -86,6 +92,12 @@ export function Manage(p: ManageProps) {
   }, [multi, p.onBack]);
 
   const busy = packBusy(p, t);
+  const failureOf = (c: CharacterEntry) => (c.damaged ? null : ((c.id === p.current ? p.unloadable : null) ?? c.loadFailure ?? null));
+  const cantLoad = p.roster.flatMap((c) => {
+    const failure = failureOf(c);
+    return failure ? [{ c, failure }] : [];
+  });
+  const away = otherThan(p.roster, p.current);
   const total = bytesOf(p.roster);
   const freed = bytesOf(chosen);
   const toggle = (id: string) =>
@@ -125,11 +137,23 @@ export function Manage(p: ManageProps) {
         )}
       </PkgHead>
       {/* The list covers the stage's left column, so the offline row stands here. */}
-      {p.offline && p.current !== '' && (
+      {p.offline && p.current !== '' && !cantLoad.some(({ c }) => c.id === p.current) && (
         <div className={styles.off}>
           <OfflineRow backoff={p.backoff} hidden={p.hidden === true} onRestart={p.onRestart} />
         </div>
       )}
+      {cantLoad.map(({ c, failure }) => (
+        <div key={c.id} className={styles.off}>
+          <UnloadableRow
+            title={t('name.unloadableOf', { name: c.name })}
+            failure={failure}
+            busy={busy}
+            onReimport={p.onImport && (() => p.onImport?.())}
+            // Another one already stands in for one who is not the current; the shell switches only while a renderer runs.
+            onSwitchAway={c.id === p.current && !p.offline && away ? () => p.onPick(away) : undefined}
+          />
+        </div>
+      ))}
       {multi && (
         <div className={styles.pick}>
           <PickBar
@@ -198,6 +222,7 @@ export function Manage(p: ManageProps) {
                 <>
                   {c.active && <Pill tone="neutral">{t('manage.tag.desk')}</Pill>}
                   {c.damaged && <Pill tone="warn">{t('manage.tag.damaged')}</Pill>}
+                  {failureOf(c) && <Pill tone="warn">{t('manage.tag.unloadable')}</Pill>}
                   {c.damaged && p.onImport && (
                     <Btn size="sm" label={t('manage.reimportOf', { name: c.name })} disabled={busy != null} disabledReason={busy ?? undefined} onClick={() => p.onImport?.()}>
                       {t('manage.reimport')}

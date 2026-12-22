@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest';
 import type { RuntimeSnapshot } from '../../src/bridge/runtimeSnapshot';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { rereadOnCharacterSwitch } from '../../src/data/characterSwitch';
+import { ROSTER_KEY } from '../../src/data/roster';
 import { createQueryClient } from '../../src/data/queryClient';
 
 it('reads the overview\'s role again after a switch that ends while its first read is still out', async () => {
@@ -59,6 +60,23 @@ it("reads her actions again after a switch that ends while their first read, tak
   first({ read: 'before' });
   await vi.waitFor(() => expect(client.getQueryData(['character', 'motions'])).toEqual({ read: 'after' }));
   expect(motions).toHaveBeenCalledTimes(2);
+});
+
+it('reads the roster again after a switch that falls back to the one it left: the shell marks the one it could not load', async () => {
+  const before = await createFakeBridge({ surface: 'main', still: true }).app.runtime();
+  const client = createQueryClient();
+  const roster = vi.fn(() => Promise.resolve([]));
+  new QueryObserver(client, { queryKey: ROSTER_KEY, queryFn: roster }).subscribe(() => {});
+  let push: (s: RuntimeSnapshot) => void = () => {};
+  rereadOnCharacterSwitch(client, (cb) => {
+    push = cb;
+    return () => {};
+  });
+  await vi.waitFor(() => expect(client.getQueryState(ROSTER_KEY)?.status).toBe('success'));
+  push({ ...before, character: { ...before.character, current: 'a', switching: false } });
+  push({ ...before, character: { ...before.character, current: 'a', switching: true } });
+  push({ ...before, character: { ...before.character, current: 'a', switching: false } });
+  await vi.waitFor(() => expect(roster).toHaveBeenCalledTimes(2));
 });
 
 it('reads her data again when the first character arrives in a library that was empty when the page loaded', async () => {

@@ -7,7 +7,7 @@ import { ErrorNotice } from '../../features/error';
 import { Btn, IconBtn } from '../../ui';
 import { useExitFade } from '../../ui/overlay';
 import { Diamond, LoadBar, PowerState } from '../../ui/game';
-import { NameBlock, OfflineRow, SwitchRow, type NameFacts, type PackActions, type VoiceBinding } from './NameBlock';
+import { NameBlock, OfflineRow, SwitchRow, UnloadableRow, type NameFacts, type PackActions, type UnloadableActions, type VoiceBinding } from './NameBlock';
 import { useInspect } from './useInspect';
 import { useLivePreview } from '../../features/character/usePreview';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
@@ -46,6 +46,8 @@ export interface StageProps {
   /** She is hidden: onRestart shows her. */
   hidden?: boolean;
   onRestart: () => void;
+  /** 总览: her package does not load, so its row offers these in place of a restart that would fail again. */
+  unloadable?: UnloadableActions | null | undefined;
   /** 角色管理 is open over the left column: its list shows the offline row. */
   manage?: boolean;
   sw: SwitchState;
@@ -176,7 +178,8 @@ export function Stage(p: StageProps) {
           {overview && p.characterId === '' && p.sw.phase === 'idle' && (
             <span className={styles.tag} role="status">{t('stage.none')}</span>
           )}
-          {overview && p.offline && p.characterId !== '' && !p.manage && <OfflineRow backoff={p.backoff} hidden={p.hidden === true} onRestart={p.onRestart} />}
+          {overview && p.offline && p.characterId !== '' && !p.manage && (p.unloadable ? <UnloadableRow title={t('name.unloadable')} {...p.unloadable} />
+            : <OfflineRow backoff={p.backoff} hidden={p.hidden === true} onRestart={p.onRestart} />)}
           {overview && p.sw.phase !== 'idle' && <SwitchRow sw={p.sw} currentName={p.currentName} onRetry={p.onRetry} onDismiss={p.onDismiss} />}
           {!overview && previewNote}
         </div>

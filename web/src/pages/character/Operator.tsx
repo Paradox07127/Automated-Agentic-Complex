@@ -3,8 +3,8 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { getBridge, type ActionSpeed, type AvatarAction, type CharacterEntry } from '../../bridge';
 import { get, readVoiceBinding, seg } from '../../bridge/agentd';
-import type { PackageProfile } from './NameBlock';
-import { bridgeFailure } from '../../domain/errorText';
+import { unloadable, type PackageProfile } from './NameBlock';
+import { bridgeFailure, type Failure } from '../../domain/errorText';
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
 import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
@@ -57,6 +57,8 @@ export interface OperatorProps {
   offline: boolean;
   backoff: number | null;
   onRestart: () => void;
+  /** The avatar process's cause while she is not running; null when none was named. */
+  avatarFailure?: Failure | null;
   /** `avatar.actions()`; null while loading or when it failed (`motionsError`). */
   actions: AvatarAction[] | null;
   motionsError: string | null;
@@ -540,6 +542,7 @@ export function Operator(p: OperatorProps) {
     rereading: p.rereading === true,
     onPick: p.sw.request,
   };
+  const cantLoad = p.offline && !hidden ? unloadable(p.avatarFailure ?? null, ch) : null;
 
   return (
     <div
@@ -563,7 +566,7 @@ export function Operator(p: OperatorProps) {
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
       )}
       {view.parts && s.mode === 'overview' && manage && (
-        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} />
+        <Manage {...who} onBack={() => go({})} backoff={p.backoff} hidden={hidden} onRestart={wake.onClick} onImport={p.onImportPackage} onRebuild={p.onRebuild} onRemove={p.onRemovePackage} onExport={p.onExportPackage} run={packageRun} unloadable={cantLoad} />
       )}
       <div ref={midRef} className={styles.mid} data-character-preview="">
         <Stage
@@ -588,6 +591,7 @@ export function Operator(p: OperatorProps) {
           backoff={p.backoff}
           hidden={hidden}
           onRestart={wake.onClick}
+          unloadable={cantLoad && { failure: cantLoad, busy: packBusy(who, t), onReimport: () => p.onImportPackage() }}
           manage={manage}
           sw={p.sw.state}
           switching={switching}
