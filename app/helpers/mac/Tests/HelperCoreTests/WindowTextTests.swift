@@ -78,10 +78,39 @@ final class WindowTextTests: XCTestCase {
     /// A focused read whose reads timed out (the window's frame, the focus, the focused control) answers no line.
     func testAFocusedReadThatTimedOutGivesNoLine() {
         let fresh = AXReader(pid: 999_999, limit: AX.text), window = AXUIElementCreateApplication(999_999)
-        XCTAssertEqual(WindowText.focusedLine(nil, in: window, frame: frame, reader: fresh, maxScalars: 2000)?.lines.count, 0)
+        XCTAssertEqual(WindowText.focusedLine(nil, in: window, frame: frame, reader: fresh, maxScalars: 2000)?.walk.lines.count, 0)
         let timedOut = AXReader(pid: 999_999, limit: AX.text)
         timedOut.note(.cannotComplete)
         XCTAssertNil(WindowText.focusedLine(nil, in: window, frame: frame, reader: timedOut, maxScalars: 2000))
+    }
+
+    /// A focused read with no line is truncated, not a complete empty read, when an AX error may have hidden the focus.
+    func testAFocusedReadAfterAnAXErrorIsNotComplete() {
+        let window = AXUIElementCreateApplication(999_999)
+        let fresh = AXReader(pid: 999_999, limit: AX.text)
+        XCTAssertEqual(WindowText.focusedLine(nil, in: window, frame: frame, reader: fresh, maxScalars: 2000)?.uncertain, false)
+        let failed = AXReader(pid: 999_999, limit: AX.text)
+        failed.note(.failure)
+        let line = WindowText.focusedLine(nil, in: window, frame: frame, reader: failed, maxScalars: 2000)
+        XCTAssertEqual(line?.walk.lines.count, 0)
+        XCTAssertEqual(line?.uncertain, true, "a focused read after an AX error was not uncertain")
+        XCTAssertEqual(WindowText.reasons([], kept: [], selectionCut: false, selectionTimedOut: false, unreadable: true),
+                       ["ax_unreadable_nodes_or_text"])
+        XCTAssertEqual(WindowText.reasons([], kept: [], selectionCut: false, selectionTimedOut: false, unreadable: false), [])
+    }
+
+    /// The selection is read only while the focused control is readable and no password control, checked before and after.
+    func testTheSelectionIsWithheldWhenTheFocusIsOrTurnsIntoAPasswordControl() {
+        func selection(_ checks: [Bool]) -> (text: String?, read: Bool) {
+            var left = checks, read = false
+            let text = WindowText.selection(readable: { left.removeFirst() }, read: { read = true; return "milk" })
+            return (text, read)
+        }
+        XCTAssertEqual(selection([true, true]).text, "milk")
+        XCTAssertNil(selection([true, false]).text, "a focus that became a password control during the read gave its selection")
+        let before = selection([false])
+        XCTAssertNil(before.text)
+        XCTAssertFalse(before.read, "a password control's selection was read")
     }
 
     /// A focused input inside a password control, or one whose parents do not answer, is not one the walk reaches.

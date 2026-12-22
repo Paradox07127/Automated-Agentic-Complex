@@ -55,14 +55,22 @@ enum WindowText {
 
     /// The reasons a read is truncated: `walk`'s, then `ax_time_slice` for a selection read that timed out, `char_budget`
     /// for a kept value longer than its line shows or a selection cut to the scalars left, and `ax_unreadable_nodes_or_text`
-    /// for a text area of which only the visible text was read.
-    static func reasons(_ walk: [String], kept: [TreeNode], selectionCut: Bool, selectionTimedOut: Bool) -> [String] {
+    /// for a text area of which only the visible text was read or a read an AX error may have left short (`unreadable`).
+    static func reasons(_ walk: [String], kept: [TreeNode], selectionCut: Bool, selectionTimedOut: Bool, unreadable: Bool) -> [String] {
         var reasons = walk
         func add(_ reason: String) { if !reasons.contains(reason) { reasons.append(reason) } }
         if selectionTimedOut { add("ax_time_slice") }
         if selectionCut || WindowTree.cuts(kept, lineText) { add("char_budget") }
-        if kept.contains(where: \.partial) { add("ax_unreadable_nodes_or_text") }
+        if unreadable || kept.contains(where: \.partial) { add("ax_unreadable_nodes_or_text") }
         return reasons
+    }
+
+    /// The focused control's selection, none unless `readable` (it is no password control, read without an AX error)
+    /// holds both before and after `read`.
+    static func selection(readable: () -> Bool, read: () -> String?) -> String? {
+        guard readable() else { return nil }
+        let selection = read()
+        return readable() ? selection : nil
     }
 
     /// Whether the walk from `window` would reach `focus`: every element from `focus`'s parent up to `window` is one it
@@ -78,8 +86,10 @@ enum WindowText {
     }
 
     /// The focused control's line alone, without its value, none when it is in a password control or not reached from
-    /// `window`; nil when a read of `reader` timed out.
-    static func focusedLine(_ focus: AXUIElement?, in window: AXUIElement, frame: CGRect?, reader: AXReader, maxScalars: Int) -> TreeWalk<Int>? {
+    /// `window`, `uncertain` after any AX error of `reader`, which may have hidden the focus or left it out; nil when a
+    /// read of `reader` timed out.
+    static func focusedLine(_ focus: AXUIElement?, in window: AXUIElement, frame: CGRect?, reader: AXReader,
+                            maxScalars: Int) -> (walk: TreeWalk<Int>, uncertain: Bool)? {
         func kept(_ element: AXUIElement) -> TreeNode? {
             let failures = reader.failures
             let got = WindowTree.node(element, reader, values: .unread)
@@ -89,8 +99,9 @@ enum WindowText {
             reached(focus, from: window, parent: { reader.element($0, kAXParentAttribute) }, kept: { kept($0) != nil }) ? kept(focus) : nil
         }
         if reader.timedOut { return nil }
-        return WindowTree.outline(0, read: { _ in node.map { ($0, []) } }, focus: { _ in true }, pointer: { _ in false },
-                                  maxLines: 1, maxScalars: maxScalars, text: lineText, stop: { false })
+        let walk = WindowTree.outline(0, read: { _ in node.map { ($0, []) } }, focus: { _ in true }, pointer: { _ in false },
+                                      maxLines: 1, maxScalars: maxScalars, text: lineText, stop: { false })
+        return (walk, reader.failures > 0)
     }
 
     /// The node `focusedLine` keeps of one `WindowTree.node` read, as the walk keeps it: none after an AX error during the
@@ -141,11 +152,12 @@ enum WindowText {
         }
         let maxScalars = focusedLevel ? C12Ops.Limits.axWindowTextFocusedMaxScalars : C12Ops.Limits.axWindowTextMaxScalars
         let lines: [TreeLine], kept: [TreeNode], focused: Int?
-        var truncated = false, reasons: [String] = []
+        var truncated = false, uncertain = false, reasons: [String] = []
         if focusedLevel {
-            guard let walked = focusedLine(focus, in: window, frame: frame, reader: reader, maxScalars: maxScalars) else { return AX.timeout(AX.text) }
+            guard let line = focusedLine(focus, in: window, frame: frame, reader: reader, maxScalars: maxScalars) else { return AX.timeout(AX.text) }
+            let walked = line.walk
             (lines, kept, focused) = (walked.lines, walked.nodes.map(\.node), walked.lines.isEmpty ? nil : 0)
-            truncated = walked.truncated
+            (truncated, uncertain) = (walked.truncated, line.uncertain)
             if truncated { reasons.append("char_budget") }
         } else {
             let walked = Control.walk(window, pid: pid, bounds: frame, focus: focus, pointer: nil, values: .whole, limit: AX.text,
@@ -156,9 +168,17 @@ enum WindowText {
             (truncated, reasons) = coverage(walked)
         }
         let after = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(Control.afterSeconds))
-        let selection = focused == nil ? nil : focus.flatMap { after.string($0, kAXSelectedTextAttribute) }
+        let selection = focused == nil ? nil : focus.flatMap { focus in
+            self.selection(readable: {
+                let failures = after.failures
+                let v = after.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
+                return Control.readsSelection(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
+                                              description: v[3] as? String, timedOut: after.timedOut, failed: after.failures > failures)
+            }, read: { after.string(focus, kAXSelectedTextAttribute) })
+        }
         let (text, cut, shown) = self.text(lines, selection: selection, maxScalars: maxScalars)
-        reasons = self.reasons(reasons, kept: kept, selectionCut: cut, selectionTimedOut: after.timedOut)
+        reasons = self.reasons(reasons, kept: kept, selectionCut: cut, selectionTimedOut: after.timedOut,
+                               unreadable: uncertain || after.failures > 0)
         return .success(answer(matched: true, text: text, nodes: nodes(lines, kept, focused: focused, selection: shown),
                                truncated: truncated || !reasons.isEmpty, reasons: reasons, scope: scope))
     }

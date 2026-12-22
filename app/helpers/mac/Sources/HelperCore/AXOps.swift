@@ -36,14 +36,15 @@ enum AXOps {
             element = found
         }
         guard let element else { return reader.timedOut ? AX.timeout(AX.probe) : .success(focusedAnswer(NSNull(), appPid: appPid)) }
-        let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXPositionAttribute, kAXSizeAttribute,
-                                            kAXTitleAttribute, kAXDescriptionAttribute])
+        let failures = reader.failures
+        let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+                                            kAXPositionAttribute, kAXSizeAttribute])
         let role = v[0] as? String, subrole = v[1] as? String
-        guard let frame = AXReader.rect(v[2], v[3]) else {
+        guard let frame = AXReader.rect(v[4], v[5]) else {
             return reader.timedOut ? AX.timeout(AX.probe) : .success(focusedAnswer(NSNull(), appPid: appPid))
         }
         let editable = AXRules.isEditable(role: role, subrole: subrole)
-        let secure = AXRules.isSecure(role: role, subrole: subrole, title: v[4] as? String, description: v[5] as? String)
+        let secure = AXOps.secure(v, reader: reader, since: failures)
         let check = flag(params, "check_selection")
         let range = (editable || check) && !secure ? selectionRange(element, reader: reader) : nil
         let caret = editable ? range.flatMap { caretBounds(element, field: frame, selection: $0, reader: reader) } : nil
@@ -213,12 +214,18 @@ enum AXOps {
         }
         let failures = reader.failures
         let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
-        let secure = AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String)
-            || !Control.vouched(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
-                                failed: reader.failures > failures)
-        let text = secure ? nil : reader.string(element, kAXSelectedTextAttribute)
+        let text = secure(v, reader: reader, since: failures) ? nil : reader.string(element, kAXSelectedTextAttribute)
         if reader.timedOut { return AX.timeout(AX.text) }
         return .success(["text": JSON.optional(text)])
+    }
+
+    /// Whether the element whose role, subrole, title and description `v` begins with may be a password control: it is
+    /// one, or an AX error or a timeout of `reader` after `failures` may have hidden that it is.
+    static func secure(_ v: [CFTypeRef?], reader: AXReader, since failures: Int) -> Bool {
+        let role = v[0] as? String, subrole = v[1] as? String, title = v[2] as? String, description = v[3] as? String
+        return AXRules.isSecure(role: role, subrole: subrole, title: title, description: description)
+            || !Control.vouched(role: role, subrole: subrole, title: title, description: description,
+                                failed: reader.failures > failures || reader.timedOut)
     }
 
     /// `ax.video_rect`: the first AXVideo of the focused window, breadth first, at most 12 levels below it and 400 nodes.
