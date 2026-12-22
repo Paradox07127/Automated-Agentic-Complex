@@ -3,6 +3,7 @@ five random streams."""
 import json
 import math
 from pathlib import Path
+import random
 import shutil
 import sys
 import tempfile
@@ -10,7 +11,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from motion.chooser import MotionChooser, f32  # noqa: E402
+from motion.chooser import EPS, MotionChooser, f32  # noqa: E402
 
 PACK = Path(__file__).resolve().parent / "fixtures" / "motion-chooser" / "demo"  # a package's motion entries
 FRAME = 1 / 60
@@ -26,22 +27,9 @@ def replay(chooser, seconds, inputs=()):
     return made
 
 
-def named(choices):
-    """Each choice as {t_s, clip, why}."""
-    return [{k: c[k] for k in ("t_s", "clip", "why")} for c in choices]
-
-
 class ChooserTest(unittest.TestCase):
     def test_a_clip_the_manifest_lacks_is_never_drawn(self):
         self.assertNotIn("ghost", {c["clip"] for c in replay(MotionChooser(PACK), 240)})
-
-    def test_an_event_waits_for_a_playing_one_shot_and_then_plays(self):
-        """wave is 2 s from t 2: session.done at 2.3 plays cheer once wave has played out, not over it."""
-        choices = replay(MotionChooser(PACK), 7, [{"kind": "event", "key": "user.greet", "t_s": 2},
-                                                  {"kind": "event", "key": "session.done", "t_s": 2.3}])
-        self.assertEqual(named(choices)[0], {"t_s": 2.0, "clip": "wave", "why": "user.greet"})
-        cheer = next(c for c in choices if c["clip"] == "cheer")
-        self.assertGreaterEqual(cheer["t_s"], 2.0 + 2.0 - 0.25 - FRAME, choices)
 
 
 ROWS = {"animation": [{"id": "idle_nod", "section": "idle", "clips": ["nod"]},
@@ -181,6 +169,7 @@ class PoseFamilyTest(unittest.TestCase):
                 self.assertGreaterEqual(after["t_s"] - start, 1.0 - FRAME)  # muse_end plays out first
 
 
+
 TRANSITIONS = {  # name -> (length, loop, pose family row): a third base family and clips that move between families
     "far_loop": (2.0, True, ("far", "far", 0, 0)),
     "lean_in": (1.0, False, ("dialog", "relax", 0, 0)),
@@ -284,6 +273,153 @@ class TransitionTest(unittest.TestCase):
                     chooser.refused(c["plan"], "busy", "base_loop", 0.0)  # she stands: the renderer refuses it
         self.assertNotIn("sit_enter", [clip for clip, _ in later])
         self.assertNotIn("unclassified", [why for _, why in later])
+
+
+SEEDS = range(40)
+STEPS = 60  # inputs of each sequence
+EVENTS = ("user.greet", "click.single", "session.done", "pat.head", "look.left", "session.thinking")
+
+
+def acting_pack(root):
+    """transitions_pack where the session's thinking and the relax activity draw the muse chain (a start, a loop and an
+    end clip) and the intent `uncertain` maps to sit_sp, a seated clip that no leg from standing reaches."""
+    pack = transitions_pack(root)
+    path = pack / "animation" / "intent-motion-map.json"
+    m = json.loads(path.read_text(encoding="utf-8"))
+    m["events"]["session.thinking"] = {"pool": [{"clip": "muse_start"}], "interrupt": "mid"}
+    m["activities"] = {"relax": {"*": ["muse_start"]}}
+    m["clips"]["sit_sp"]["intents"] = ["uncertain"]
+    path.write_text(json.dumps(m), encoding="utf-8")
+    return pack
+
+
+class Sequence:
+    """One seed's random inputs to a chooser, held back as Spatial holds them: an intent, the Director's activity or a
+    sit goes in once no path's move blends and what plays is a loop or played out, a stand after a sit on the base the
+    renderer stood her up on. Each clip the playhead starts is kept with what played then."""
+
+    def __init__(self, pack, seed):
+        self.rng, self.chooser = random.Random(seed), MotionChooser(pack)
+        self.ops, self.starts, self.queued, self.seated = [], [], [], False
+        self.fresh, self.handing = set(), set()
+        play = self.chooser._play
+        transition = play.transition
+
+        def started(clip, duration, start_time=None):
+            if play.target != clip and (play.active != clip or play.target is not None):
+                cur = play.target or play.active
+                self.starts.append({"op": self.ops[-1], "active": play.active, "time": play.time, "target": play.target,
+                                    "fresh": cur in self.fresh, "handing": cur in self.handing, "clip": clip})
+                self.fresh.add(clip)
+            return transition(clip, duration, start_time)
+        play.transition = started
+
+    def frame(self):
+        """A new frame: what started before it played; a path's bridge and the seat's enter hand over within their
+        last crossfade."""
+        c = self.chooser
+        self.fresh.clear()
+        self.handing = {x for x in (c.bridging and c.bridging[0], c._seat and c._seat.enter) if x}
+
+    def free(self):
+        c, p = self.chooser, self.chooser.pack
+        clip, time, blend = c.playhead()
+        return not c.moving and blend is None and (p.loop(clip) or time >= f32((p.goes_on_at(clip) or p.lengths[clip])
+                                                                               - EPS))
+
+    def send(self, item):
+        if item["kind"] in ("intent", "activity", "sit"):
+            self.queued.append(item)
+        else:
+            self.chooser.send(item)
+        while self.queued and self.free():
+            self.chooser.send(self.queued.pop(0))
+
+    def play(self):
+        c, r, p = self.chooser, self.rng, self.chooser.pack
+        for _ in range(STEPS):
+            x = r.random()
+            if x < 0.45:
+                n, gate, attending = r.randint(1, 180), r.choice((None, None, None, "speech", "stage")), \
+                    r.choice((False, False, True, None))
+                self.ops.append(("tick", n, gate, attending))
+                for _ in range(n):
+                    self.frame()
+                    c.tick(FRAME, gate, attending=attending)
+                    while self.queued and self.free():
+                        c.send(self.queued.pop(0))
+                continue
+            self.frame()
+            if x < 0.65:
+                item = {"kind": "event", "key": r.choice(EVENTS)}
+            elif x < 0.73:
+                item = {"kind": "intent", "intent": r.choice(("think", "explain", "idle", "listen", "uncertain")),
+                        "state": r.choice((None, "thinking", "idle"))}
+            elif x < 0.8:
+                item = {"kind": "activity", "activity": r.choice(("relax", "idle")), "mood": None}
+            elif x < 0.87:
+                item, self.seated = {"kind": "stand" if self.seated else "sit"}, not self.seated
+            elif x < 0.94:
+                item = {"kind": "voice", "on": r.random() < 0.5}
+            else:  # the renderer's base layer left what the chooser chose for one of her bases
+                item = {"kind": "interrupt", "clip": r.choice(sorted(p.idle_bases | p.families.base_clips))}
+            self.ops.append(item)
+            if item["kind"] == "interrupt":
+                c.interrupt(item["clip"], 0.0)
+                continue
+            if item["kind"] == "stand":
+                c.interrupt(p.normal, 0.0)
+            self.send(item)
+        return self
+
+
+class MotionRuleTest(unittest.TestCase):
+    """The motion rules of AGENTS.md (Character behaviour) on random but repeatable input sequences: a motion plays its
+    start clip before its loop, a missing transition is never replaced by sliding, a clip that cannot be split finishes
+    before the next starts. A failure names its seed; Sequence(acting_pack(root), seed).play() replays it."""
+
+    def test_each_clip_starts_where_the_motion_rules_let_it_start(self):
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        pack = acting_pack(root)
+        seen = {"loops": 0, "skipped": 0, "user": 0}
+        for seed in SEEDS:
+            s = Sequence(pack, seed).play()
+            p = s.chooser.pack
+            bases = p.idle_bases | p.families.base_clips | {p.relax, p.normal}
+            broken = []
+            for st in s.starts:
+                clip, cur = st["clip"], st["target"] or st["active"]
+                leaving = [x for x in (st["active"], st["target"]) if x]
+                op = st["op"]
+                user = isinstance(op, dict) and op["kind"] == "event" and s.chooser._urgent(op["key"])
+                # a chain's loop that is no base starts after a clip before it in its chain
+                before = [x for x in p.rules if p.next_clip(x) == clip]
+                if p.loop(clip) and clip not in bases and before:
+                    seen["loops"] += 1
+                    if not set(leaving) & set(before):
+                        broken.append(("loop without its start", leaving, clip))
+                # a clip starts in the stance she is in, or an authored clip or edge from what she plays carries her
+                if not any(p.posture(x) == p.start_posture(clip) or self.authored(p, x, clip) for x in leaving):
+                    broken.append(("slid into another stance", leaving, clip))
+                # a one-shot plays out (a path's bridge or her seat's enter to its last crossfade) but for the user
+                end = p.goes_on_at(cur) or p.lengths[cur]
+                played = st["target"] is None and st["time"] >= f32(end - (p.crossfade if st["handing"] else 0) - EPS)
+                if not p.loop(cur) and not played and not st["fresh"]:
+                    seen["user"] += user
+                    if not user:
+                        broken.append(("one-shot cut", cur, round(st["time"], 3), clip))
+            seen["skipped"] += sum(1 for b in s.chooser.blends if b["skipped"])
+            self.assertEqual(broken, [], f"seed {seed}: {s.ops}")
+        self.assertTrue(all(seen.values()), seen)  # each rule's case came up
+
+    @staticmethod
+    def authored(p, frm, clip):
+        """A chain step, a motion-graph edge from frm or from the base of its family, or a move with a landing."""
+        e, base = p.entries.get(frm), p.families.bases.get(p.families.family(frm))
+        return p.next_clip(frm) == clip or e is not None and (e.exit == clip or clip in (e.idle_variants or [])) \
+            or clip in p.edges.get(frm, {}) or clip in p.edges.get(base, {}) or (frm, clip) in p.moves \
+            or p.landings.get(frm) == clip
 
 
 STANCE_CLIPS = {  # name -> (length, loop, stance start, stance end, intent-motion-map row, pose family row)

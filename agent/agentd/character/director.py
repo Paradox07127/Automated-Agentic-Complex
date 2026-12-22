@@ -1542,7 +1542,8 @@ class Director:
                 if not record.get("exiting"):
                     self.port.cancel(record, "expired", "on_loop")
         plan, active = self._plan, self.port.active
-        if self.level in ("routine", "idle") and (plan is None or all(
+        # a hold on her body since that poll keeps her next activity off it, as the next poll's held level does
+        if self.level in ("routine", "idle") and not self.port.body_taken() and (plan is None or all(
                 i not in active or active[i].get("exiting") for i in plan["ids"])):
             self._follow_routine(s, now, False, self._facts, self.port.posture() in SEATED_POSTURES)
 

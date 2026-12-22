@@ -33,6 +33,7 @@ TALK_GAP = 10.0  # seconds without a pointed place that end the talk of the plac
 # what made it hold (a hold on her body nothing of the renderer's backs, LOCAL_BUSY_MAX), and two polls
 SETTLE = max(spatial.LOCAL_BUSY_MAX, spatial.GIVE_WAY_CLEAR, spatial.RETURN_WAIT) + 2 * spatial.POLL
 OWN = ("routine", "hard", "idle")  # the levels of her own schedule
+BACKED = ("drag", "play", "local")  # the holds on her body the renderer backs: the user's drag and play, her reaction
 SPOKEN = ("speech", "attend")  # the levels at which she turns to the user to talk or to have a session seen to
 NOON = datetime.datetime(2026, 12, 15, 12, 0)  # the gate's clock: outside quiet hours
 EDGE = {"kind": "edge", "side": "nearest"}  # the quiet stage's walk to the edge, a task behavior on her body
@@ -87,10 +88,20 @@ class World(SpatialCase):
         self.pointing = False  # a place she points the user to holds
         self.place = None  # the place she points the user to
         # (clock time, how, her level, whether the pointing held, whether the user held her body, whether it is a walk
-        # that went out for another place than the one pointed now) of each guide behavior cut short
+        # that went out for another place than the one pointed now, whether no renderer had it) of each guide behavior
+        # cut short
         self.cuts = []
         self.rises = []  # clock time of each end of her seat the guide level sent
         self.rev = 0
+        self.connected, self.reconnecting = True, False  # a renderer is connected; a new one reports
+        self.dropping = False  # the fake renderer loses the terminal receipt of what runs out
+        self.dropped = set()  # the ids of the behaviors whose terminal receipt got lost
+        self.losses = 0
+        self.backed_at = self.now  # the last clock time something outside held her body or asked for it
+        self.taken_late = []  # clock times body_taken() held past LOCAL_BUSY_MAX after the last such hold
+        # (clock time, behavior type) of each record agentd counted as running past its expiry and EXIT_WAIT
+        self.stuck = []
+        self.contending = []  # (clock time, both types) of each pair the fake renderer ran on one channel at once
         self.body(None)
         self.polls = []  # one entry per poll of the sequence
         self.switches = []  # (clock time, from, to) of each level change
@@ -119,10 +130,21 @@ class World(SpatialCase):
             return
         self.flushing = True
         try:
-            SpatialCase.flush(self)
+            if self.connected:
+                SpatialCase.flush(self)
+            else:
+                for message in self.registry.intents_since(self.seen):
+                    self.seen = message["seq"]
+                    if "event" in message:
+                        self.log.append(message)
+                        if message["event"] == "behavior":
+                            self.sent.append(message)
         finally:
             self.flushing = False
         level, held = self.spatial.director.level, self.spatial.body_taken()
+        running = list(self.unity.values())
+        self.contending += [(self.now, a["type"], b["type"]) for i, a in enumerate(running) for b in running[i + 1:]
+                            if set(a["channels"]) & set(b["channels"]) and c1.contends(a, b)]
         units = self.units()
         if max(map(len, units)) > 1:
             self.crowded.append((self.now, units))
@@ -135,11 +157,13 @@ class World(SpatialCase):
                 if message["event"] == "behavior_cancel" and message["reason"] == "replaced" else None
             cut = self.notes.get(message.get("behavior_id" if message["event"] == "behavior_cancel" else "replaces"))
             elsewhere = cut is not None and cut["message"]["type"] == "short_walk" and cut["place"] != self.place
+            gone = self.reconnecting or not self.connected
             if message["event"] == "behavior_cancel" and guided and not (by is not None and _guide(by)):
-                self.cuts.append((self.now, message["reason"], level, self.pointing, held, elsewhere))
+                self.cuts.append((self.now, message["reason"], level, self.pointing, held, elsewhere, gone))
             elif message["event"] == "behavior" and not _guide(message) \
                     and (self.notes.get(message["replaces"]) or {}).get("guide"):
-                self.cuts.append((self.now, "replaced by " + message["type"], level, self.pointing, held, elsewhere))
+                self.cuts.append((self.now, "replaced by " + message["type"], level, self.pointing, held, elsewhere,
+                                  gone))
             if message["event"] == "behavior_cancel" and message["reason"] == "expired" and level == "guide" \
                     and message["behavior_id"] in self.notes \
                     and self.notes[message["behavior_id"]]["message"]["type"] in director.SEATED:
@@ -152,7 +176,7 @@ class World(SpatialCase):
                 old = self.notes.get(message["replaces"])
                 self.notes[message["behavior_id"]] = {
                     "message": message, "at": self.now, "level": self.spatial.director.level, "stage": self.stage,
-                    "holder": self.spatial.body_state.holder, "chosen": bool(spec.get("chosen")),
+                    "holder": self.spatial.body_state.holder, "taken": held, "chosen": bool(spec.get("chosen")),
                     "rest": bool(spec.get("rest")), "consumed": bool(self.dones) and not self.dones[-1][1],
                     "guide": _guide(message), "place": self.place,
                     "renewal": old is not None and all(old["message"].get(k) == message.get(k)
@@ -170,9 +194,31 @@ class World(SpatialCase):
             self.now = round(self.now + spatial.MOTION_WAKE, 3)
             for behavior_id, message in list(self.unity.items()):
                 if message["expires_at_ms"] <= self.now * 1000:
-                    self.receipt(behavior_id, "expired")
+                    self.end(behavior_id, "expired")
             self.spatial.motion_step()
             self.flush()
+
+    def end(self, behavior_id, phase, reason=None):
+        """The fake renderer ends a behavior of its own accord; its terminal receipt gets lost while dropping."""
+        if self.dropping:
+            del self.unity[behavior_id]
+            self.dropped.add(behavior_id)
+        else:
+            self.receipt(behavior_id, phase, reason)
+
+    def lose_renderer(self):
+        """The renderer's connection drops: what ran ends connection_lost, and what agentd sends reaches no one."""
+        for behavior_id in list(self.unity):
+            self.receipt(behavior_id, "cancelled", "connection_lost")
+        self.connected = False
+        self.losses += 1
+
+    def reconnect(self):
+        """A new renderer connects and reports its capabilities: what went to none ends."""
+        self.connected, self.reconnecting = True, True
+        self.spatial.set_capabilities("demo", {"dispatch_unit": None})
+        self.flush()
+        self.reconnecting = False
 
     # the outside conditions
 
@@ -200,7 +246,7 @@ class World(SpatialCase):
         if on:
             for behavior_id, message in list(self.unity.items()):
                 if "full_body" in message["channels"]:
-                    self.receipt(behavior_id, "cancelled", "user_drag")
+                    self.end(behavior_id, "cancelled", "user_drag")
         self.body("drag" if on else None, ["dragging"] if on else ())
 
     def point(self, place):
@@ -221,10 +267,12 @@ class World(SpatialCase):
         rng = random.Random(seed)
         self.use(random.Random(seed))
         self.spatial.director.routine = Routine(rng=random.Random(seed))
-        world = Conditions(rng)
+        world = Conditions(rng, random.Random(f"lost {seed}"))
         neutral_since = self.now
         for second in range(LENGTH + int(SETTLE) + 5):
             world.advance(self, second, last=second >= LENGTH)
+            if world.asked or world.on["hold"] and world.hold in BACKED:
+                self.backed_at = self.now
             self.run_clock(1)
             if not world.neutral():
                 neutral_since = self.now
@@ -242,12 +290,18 @@ class World(SpatialCase):
                            "settled": self.now - neutral_since, "one_shot": self.spatial.director._one_shot is not None,
                            "user_turn": world.user_turn,
                            "line_before": world.line_stage, "pointing": self.pointing, "typing": self.s["typing"],
-                           "talk": world.on["talk"], "units": self.units()})
+                           "talk": world.on["talk"], "units": self.units(), "holder": self.spatial.body_state.holder})
         running = {i for i, r in self.spatial.active.items() if not r.get("exiting")}
-        for behavior_id in running - set(self.unity):
+        # unheard until the next report while no renderer is connected; on until it expires when its end got lost
+        for behavior_id in running - set(self.unity) - self.dropped if self.connected else ():
             self.dangling.append((self.now, behavior_id, "agentd"))
         for behavior_id in set(self.unity) - set(self.spatial.active) - self.cancelled:
             self.dangling.append((self.now, behavior_id, "renderer"))
+        if self.spatial.body_taken() and self.now - self.backed_at > spatial.LOCAL_BUSY_MAX + 2 * spatial.POLL:
+            self.taken_late.append(self.now)
+        late = (spatial.EXIT_WAIT + 2 * spatial.POLL) * 1000
+        self.stuck += [(self.now, r["behavior"]["type"]) for r in self.spatial.active.values()
+                       if self.now * 1000 > r["behavior"]["expires_at_ms"] + late]
 
 
 def _identity(message):
@@ -263,11 +317,13 @@ def _guide(message):
 class Conditions:
     """The outside conditions of one sequence: each runs on and off for random spells of its own."""
 
-    def __init__(self, rng):
+    def __init__(self, rng, losses):
         self.rng = rng
+        self.losses = losses  # the renderer's losses, of its connection and of terminal receipts, apart from rng
+        self.back_at = None  # while the renderer is lost: the second a new one connects
         self.until = {}  # condition -> clock second its current spell ends
         self.on = {name: False for name in ("cover", "fullscreen", "typing", "quiet", "offstage", "hold", "talk",
-                                            "focus", "guide")}
+                                            "focus", "guide", "dropping")}
         self.hold = self.away = None  # the kind of hold; the second the absence began
         self.move_at = 0  # the second a pointing moves to its next place
         self.session, self.session_until = "idle", 0
@@ -282,19 +338,23 @@ class Conditions:
         asked, self.asked = self.asked, False
         return not (asked or self.on["cover"] or self.on["fullscreen"] or self.on["quiet"] or self.on["offstage"]
                     or self.on["talk"] or self.on["guide"] or self.session in ("awaiting_approval",)
-                    or self.on["hold"] and self.hold in ("drag", "play"))
+                    or self.on["hold"] and self.hold in BACKED)
 
-    def spell(self, name, second, on, off):
+    def spell(self, name, second, on, off, rng=None):
         """Whether condition name turns now: its spells last a draw of on or off seconds, the first one off."""
+        rng = rng or self.rng
         if name not in self.until:
-            self.until[name] = second + self.rng.randint(*off)
+            self.until[name] = second + rng.randint(*off)
         if second < self.until[name]:
             return False
-        self.until[name] = second + self.rng.randint(*(off if self.on[name] else on))
+        self.until[name] = second + rng.randint(*(off if self.on[name] else on))
         return True
 
     def advance(self, w, second, last):
         r = self.rng
+        if self.back_at is not None and (last or second >= self.back_at):
+            self.back_at = None
+            w.reconnect()
         if last:  # every outside condition clears
             for name in ("cover", "fullscreen", "typing", "quiet", "offstage", "hold", "talk", "guide"):
                 if self.on[name]:
@@ -303,12 +363,23 @@ class Conditions:
                 self.session = "idle"
                 w.set_session("idle")
             return
+        # the renderer loses the terminal receipts of what runs out for a spell, and now and then its connection, with
+        # the end of a hold on her body that its user or reaction had
+        if self.spell("dropping", second, (10, 60), (30, 150), self.losses):
+            w.dropping = self.on["dropping"] = not self.on["dropping"]
+        if self.back_at is None and self.losses.random() < 1 / 120:
+            if self.on["hold"]:
+                self.on["hold"], self.until["hold"] = False, second + self.losses.randint(20, 120)
+            self.back_at = second + self.losses.randint(0, 8)
+            w.lose_renderer()
         # a cover comes back within seconds of going, then stays away for a while
         if self.spell("cover", second, (1, 4), (1, 10) if r.random() < 0.5 else (30, 180)):
             self.toggle(w, "cover", second)
         for name, on, off in (("fullscreen", (10, 60), (60, 300)), ("typing", (5, 30), (7, 60)),
                               ("quiet", (10, 90), (30, 150)), ("focus", (20, 120), (20, 120)),
                               ("hold", (1, 12), (20, 120)), ("talk", (5, 18), (7, 60))):
+            if name == "hold" and self.back_at is not None:  # no renderer to hold her body or report it
+                continue
             if self.spell(name, second, on, off):
                 self.toggle(w, name, second)
         # a pointing moves from place to place within seconds while it holds
@@ -366,8 +437,15 @@ class Conditions:
         elif name == "hold":
             if on:
                 self.hold = r.choice(("drag", "play", "unbacked"))
+                if self.losses.random() < 0.25:
+                    self.hold = "local"
                 if self.hold == "drag":
                     w.drag(True)
+                elif self.hold == "local":  # her local reaction, which takes the base layer from the chooser
+                    for behavior_id, message in list(w.unity.items()):
+                        if message["type"] == "perform" and message.get("layer") == "base":
+                            w.end(behavior_id, "cancelled", "user_click")
+                    w.body("local", ["body_locked:local"])
                 else:
                     w.spatial.user_play(True)
                     self.asked = True
@@ -376,6 +454,8 @@ class Conditions:
                     w.flush()
             elif self.hold == "drag":
                 w.drag(False)
+            elif self.hold == "local":
+                w.body(None)
             elif self.hold == "play":
                 w.body(None)
                 w.spatial.user_play(False)
@@ -502,20 +582,28 @@ class BehaviorPropertyTest(unittest.TestCase):
                 unanswered = [i for i in w.notes if i in w.unity and i not in w.spatial.active and i not in w.cancelled]
                 self.assertEqual(unanswered, [])
 
-    def test_while_the_user_drags_her_no_walk_goes_out(self):
+    def test_one_source_at_a_time_holds_each_channel_of_her_body(self):
+        """No two behaviors the renderer runs contend on a channel, and while the user's drag, play (also one only
+        asked for) or pose or her local reaction holds her body nothing of agentd's that holds it starts."""
+        taken = 0
         for seed, w in worlds():
             with self.subTest(seed=seed):
-                self.assertEqual([(n["at"], n["message"]["type"]) for n in w.notes.values()
-                                  if n["holder"] == "drag" and n["message"]["type"] in c1.MOVING], [])
+                self.assertEqual(w.contending, [])
+                self.assertEqual([(n["at"], n["holder"], n["message"]["type"]) for n in w.notes.values()
+                                  if n["taken"] and set(n["message"]["channels"]) & set(spatial.BODY)
+                                  and n["message"]["type"] not in spatial.IN_PLACE and not n["renewal"]], [])
+                taken += sum(1 for p in w.polls if p["holder"] in spatial.TAKEN)
+        self.assertGreater(taken, 0, "the renderer never held her body")
 
-    def test_a_hold_on_her_body_nothing_backs_ends_after_local_busy_max(self):
-        w = World()
-        w.setUp()
-        w.spatial.user_play(True)  # the shell asked for the user's play; the renderer never played it
-        for _ in range(int(spatial.LOCAL_BUSY_MAX) + 2):
-            w.run_clock(1)
-            w.step(0)
-        self.assertIn(w.spatial.director.level, OWN)
+    def test_what_held_her_body_lets_go_in_bounded_time_once_its_source_ended_or_got_lost(self):
+        """A hold on her body nothing outside backs any more, the user's play asked for that never played, one whose
+        renderer is gone or whose end never came, ends within LOCAL_BUSY_MAX; agentd counts no behavior as running
+        past its expiry and EXIT_WAIT, also one whose terminal receipt got lost."""
+        for seed, w in worlds():
+            with self.subTest(seed=seed):
+                self.assertEqual((w.taken_late, w.stuck), ([], []))
+        self.assertGreater(sum(w.losses for _, w in worlds()), 0, "the renderer never got lost")
+        self.assertGreater(sum(len(w.dropped) for _, w in worlds()), 0, "no terminal receipt got lost")
 
     def test_a_confirmed_local_hold_waits_for_the_renderer_to_release_it(self):
         w = World()
@@ -536,14 +624,15 @@ class BehaviorPropertyTest(unittest.TestCase):
                 self.assertEqual([(at, m["type"]) for at, m in w.repeated], [])
 
     def test_a_guide_walk_and_point_go_on_while_the_pointed_place_stays_the_same(self):
-        """While the pointed place does not change and her level is guide, nothing but the user taking her body cuts a
+        """While the pointed place does not change and her level is guide, nothing but the user taking her body or the
+        loss of the renderer that had it cuts a
         look, walk or point of the guide level, whether the user types or she speaks; a new place ends her walk to the
         last one; no exit condition of agentd's cuts one ever; once the pointing and all else from outside cleared, she
         is on her own schedule within SETTLE."""
         busy = cleared = 0
         for seed, w in worlds():
             with self.subTest(seed=seed):
-                self.assertEqual([cut for cut in w.cuts if cut[3] and cut[2] == "guide" and not cut[4]
+                self.assertEqual([cut for cut in w.cuts if cut[3] and cut[2] == "guide" and not cut[4] and not cut[6]
                                   and not (cut[1] == "expired" and cut[5]) or cut[1] == "exit"], [])
                 after = [p for p, before in zip(w.polls[1:], w.polls) if before["pointing"] and not p["pointing"]]
                 self.assertEqual([(p["at"], p["level"]) for p in w.polls
