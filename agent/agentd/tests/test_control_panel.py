@@ -1,4 +1,5 @@
 """Product HTTP + persistence regressions for the native agent control panel."""
+import json
 import sqlite3
 import sys
 import tempfile
@@ -244,6 +245,31 @@ class ControlPanelTest(test_server.FeedServerCase):
             forget.assert_not_called()
         self.assertEqual(self.request('DELETE', path, {'expected_version': body['expected_version'] + 1}),
                          (409, {'error': 'version_conflict'}))
+
+    def test_deleting_a_topic_keeps_open_streams_and_tells_them_which_topic_went(self):
+        gone = self.conversations()[0]['id']
+        self.server.feed.publish('turn_accepted', {'line_id': 'turn-gone', 'conversation_id': gone, 'user_text': 'deleted ask'})
+        self.server.feed.publish('line', {'line_id': 'turn-gone', 'conversation_id': gone, 'text_delta': 'deleted words', 'final': False})
+        self.server.feed.publish('line', {'line_id': 'turn-gone', 'conversation_id': gone, 'text_delta': 'deleted end', 'final': True})
+        code, kept = self.request('POST', '/conversations', {})
+        self.assertEqual(code, 201)
+        epoch = self.server.feed.stream_epoch
+        conn, response = self.open_feed()
+        self.addCleanup(conn.close)
+        self.next_item(response)  # the stream frame
+        item = [c for c in self.conversations() if c['id'] == gone][0]
+        self.assertEqual(self.request('DELETE', '/conversations/' + gone, {'expected_version': item['revision']}), (200, {'deleted': True}))
+        self.server.feed.publish('line', {'line_id': 'turn-kept', 'conversation_id': kept['id'], 'text_delta': 'kept words', 'final': True})
+        deleted = self.next_event(response)
+        self.assertEqual((deleted['event'], json.loads(deleted['data'])['action'], json.loads(deleted['data'])['conversation_id']),
+                         ('conversation', 'deleted', gone))
+        self.assertEqual(json.loads(self.next_event(response)['data'])['text_delta'], 'kept words')
+        # a reconnecting client is replayed the deleted topic's line end alone, without its words
+        self.assertEqual(self.server.feed.stream_epoch, epoch)
+        replay = self.server.feed.since(0)
+        self.assertNotIn('deleted', json.dumps([i['data'] for i in replay if i['event'] != 'conversation']))
+        self.assertEqual([(i['data']['final'], i['data']['text_delta']) for i in replay
+                          if i['event'] == 'line' and i['data']['line_id'] == 'turn-gone'], [(True, '')])
 
     def test_failed_intent_write_keeps_the_conversation_and_fts_visible(self):
         self.record()

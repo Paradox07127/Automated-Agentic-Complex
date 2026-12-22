@@ -178,27 +178,19 @@ class TurnsMixin:
                     # intake is off. Capture's request of it stays refused then, as nothing of it may be kept.
                     trace['look_window'] = {k: look_window[k] for k in ("window_id", "pid") if k in look_window}
                 controls = None  # desktop_observe's target of the window this line looks at
+                image_later = None  # (look_window,) of a picture asked for only if the window's controls read too few lines
                 if look or look_window:
                     body["command"] = "look"
                     if self.capture is not None:
                         controls = self._controls_target(look_window) if look_window or not self.screen_paused() else None
-                        code, looked = self.look(window=look_window, image=look)
-                        if code == 202:
-                            wait = looked["request_id"]
-                            asked = self.capture.observation(wait)
-                            self._step(trace, "observation.requested", trace["observation"],
-                                       attrs={"request_id": wait, "mode": asked["mode"], "purpose": "current",
-                                              "window_id": asked["window_id"]})
+                        if look and controls is not None and plugins.on("screen_reading"):
+                            image_later = (look_window,)
                         else:
-                            refused = looked.get("reason") or looked["error"]
-                            # Capture gives a refused look no request_id; this one names it in the trace only.
-                            self._step(trace, "observation.settled", trace["observation"],
-                                       status=OBSERVED.get(looked["status"], "failed"), duration_ms=0,
-                                       attrs={"request_id": secrets.token_hex(6), "state": looked["status"]})
+                            wait, refused = self._ask_look(trace, look_window, look)
                 self._look = wait
                 options = {"remember": remember, "scope_id": scope_id,
                            "expected_outputs": expected_outputs, "resume_run_id": resume_run_id, "side": side,
-                           "read_url": read_url, "controls": controls}
+                           "read_url": read_url, "controls": controls, "image_later": image_later}
                 body.update(run_id=line_id, runtime=status["backend"])
                 if not remember:
                     body["runtime_reason"] = "temporary_read_only"
@@ -271,6 +263,22 @@ class TurnsMixin:
             self._refused = {"request_id": None, "state": looked["status"],
                              "detail": looked.get("reason") or looked["error"], "at": time.time()}
         return status, looked
+
+    def _ask_look(self, trace, window, image):
+        """look() for a line, traced: (its request_id, None), or (None, why capture refused it)."""
+        code, looked = self.look(window=window, image=image)
+        if code == 202:
+            wait = looked["request_id"]
+            asked = self.capture.observation(wait)
+            self._step(trace, "observation.requested", trace["observation"],
+                       attrs={"request_id": wait, "mode": asked["mode"], "purpose": "current",
+                              "window_id": asked["window_id"]})
+            return wait, None
+        # Capture gives a refused look no request_id; this one names it in the trace only.
+        self._step(trace, "observation.settled", trace["observation"],
+                   status=OBSERVED.get(looked["status"], "failed"), duration_ms=0,
+                   attrs={"request_id": secrets.token_hex(6), "state": looked["status"]})
+        return None, looked.get("reason") or looked["error"]
 
     def _controls_target(self, window):
         """desktop_observe's target of look_window, else of the focus window, else of the window of the latest
@@ -388,11 +396,13 @@ class TurnsMixin:
 
     def _run_character_line(self, line_id, text, cancel, generation, wait=None, refused=None, source="text", trace=None,
                             remember=True, scope_id=None, expected_outputs=None, resume_run_id=None,
-                            recheck=None, reason=None, side=False, on_voiced=None, read_url=None, controls=None):
+                            recheck=None, reason=None, side=False, on_voiced=None, read_url=None, controls=None,
+                            image_later=None):
         """The harness runs outside the delivery lock; only its completed reply enters the speech pipeline.
         side: a side line (see say), whose cancel is in _side_lines until this returns.
         controls: the desktop_observe target of the window the line looks at; a snapshot of it with enough lines
-        stands in for the look, and its lines can be pointed at."""
+        stands in for the look, and its lines can be pointed at. image_later: (look_window,) of the look's picture,
+        asked for only when that snapshot is missing."""
         started = time.monotonic()
         traced = TURN_TRACE.set(trace["trace_id"])
         trace["agent_line"] = True
@@ -428,6 +438,10 @@ class TurnsMixin:
                             self.capture.cancel(wait, "controls_read")
                             self._step(trace, "observation.settled", trace["observation"], status="cancelled",
                                        attrs={"request_id": wait, "state": "cancelled"}, duration_ms=ms_since(looked))
+            if image_later is not None and "controls" not in trace and not self._stale(cancel, generation):
+                wait, refused = self._ask_look(trace, image_later[0], True)
+                if wait is not None and self._look is None:  # a stop now withdraws it (cancel_turn)
+                    self._look = wait
             if wait is not None and "controls" not in trace:
                 wait = self._await_look(wait, cancel, generation, cancel.wait)
                 seen = self.capture.result(wait)

@@ -72,6 +72,13 @@ class LeaseTests(unittest.TestCase):
             error = self.leases.call(SessionKey('character', 'run-a', None), name, {'target': {'bundle_id': 'pages.exe'}})['error']
             self.assertEqual((error['code'], error['message']), ('target_ambiguous', 'synthetic'))
 
+    def test_without_accessibility_she_is_told_it_is_that_permission_and_where_to_allow_it(self):
+        fake_bridge(self, refuse={'desktop_observe': 'ax_permission_required', 'desktop_act': 'ax_permission_required'})
+        for name, args in (('desktop_observe', {'target': {'pid': 1}}),
+                           ('desktop_act', {'snapshot_id': 's1', 'action': 'press', 'element_id': 'e0'})):
+            error = self.leases.call(SessionKey('character', 'run-a', None), name, args)['error']
+            self.assertEqual((error['code'], error['message']), ('permission_denied', 'synthetic'), name)
+
 
 class FakeTimers:
     """Stands in for threading.Timer; fire() runs every timer not cancelled."""

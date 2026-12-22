@@ -244,6 +244,33 @@ class DesktopTaskTests(unittest.TestCase):
         self.assertEqual(len(bridge.calls), 1)
         self.assertNotIn(bridge.image, json.dumps(result))
 
+    def test_without_accessibility_the_task_ends_at_once_saying_which_permission_and_where(self):
+        from tool_gateway.computer_use import ComputerUseError
+        from tool_gateway.desktop import DesktopLeases
+        shell = json.loads(Path(__file__).resolve().parents[3].joinpath('protocol/i18n/zh-Hans/appMain.json')
+                           .read_text(encoding='utf-8'))['controlError']['axPermission']
+        lease = DesktopLeases(lambda: object(), lambda: None, lambda *args: None)
+        key = SessionKey('character', 'run', None)
+        with patch('tool_gateway.desktop.ComputerControlClient') as client:
+            client.return_value.timeout = 195
+            client.return_value.call.side_effect = ComputerUseError('ax_permission_required', shell)
+            result = self.run_task(('screenshot', {}), loop=True, bridge=lambda name, args, **options:
+                                   lease.computer_call(key, name, args, **options))
+        self.assertEqual((result['code'], result['actions'], result['effect']), ('permission_denied', 0, 'not_executed'))
+        self.assertIn('辅助功能', result['result'])
+        self.assertEqual(client.return_value.call.call_count, 1, 'no retry once the grant is missing')
+        self.assertEqual(self.factory_calls, [])
+        lease.release_all('shutdown')
+        class Revoked(Bridge):
+            def __call__(self, name, args, **kwargs):
+                if self.calls:
+                    self.calls.append((name, args, kwargs))
+                    return {'error': {'code': 'permission_denied', 'retryable': False, 'message': shell}}
+                return super().__call__(name, args, **kwargs)
+        result = self.run_task(('screenshot', {}), loop=True, bridge=Revoked())
+        self.assertEqual((result['code'], result['actions'], result['result']), ('permission_denied', 1, shell))
+        self.assertEqual(len(self.bridge.calls), 2, 'a grant lost mid-task ends it at once too')
+
     def test_success_without_a_result_is_incomplete(self):
         result = self.run_task(('screenshot', {}), ('done', {}))
         self.assertEqual(self.session.results[1][1]['error']['code'], 'invalid_action')

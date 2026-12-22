@@ -150,8 +150,16 @@ def route(h, method, path):
                     if started:
                         deleted = set(intent['run_ids'])
                         server.diag.discard(lambda item: item['data'].get('turn_id') in deleted)
-                        server.feed.discard(lambda item: item['data'].get('conversation_id') == ident
-                            or item['data'].get('run_id') in deleted or item['data'].get('line_id') in deleted)
+                        # As clear_history: open streams read on, and a line's end stays with its words blanked.
+                        def scrub(item):
+                            data = item['data']
+                            if data.get('conversation_id') != ident and data.get('run_id') not in deleted \
+                                    and data.get('line_id') not in deleted:
+                                return item
+                            return {**item, 'data': {**data, 'text_delta': ''}} \
+                                if item.get('event') == 'line' and data.get('final') else None
+                        server.feed.redact(scrub)
+                        server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})
                     if reload:
                         server.fence_conversation()
                 if reload:

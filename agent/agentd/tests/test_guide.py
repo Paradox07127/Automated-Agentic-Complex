@@ -301,6 +301,16 @@ class GuideTurnTest(test_server.FeedServerCase):
         FakeTimer.made[-1].fn()  # six seconds after
         self.assertEqual(self.annotations()[-1], [])
 
+    def test_a_look_with_screenshots_on_asks_for_no_picture_when_the_windows_controls_read(self):
+        # A picture asked for at once often reached the model and the daily cap before the controls came back.
+        seq = self.server.feed.seq
+        for body in ({"look": True}, {"look": True, "look_window": {"window_id": 2, "pid": 7, "app": "Code"}}):
+            self.client = self.server.guide.client = FakeClient(observed(window_id=2))
+            self.look(**body)
+            self.assertEqual(self.server.character_agent.seen[0]["snapshot_id"], "snap-1")
+        self.assertEqual([i["data"] for i in self.server.feed.since(seq) if i["event"] == "request"], [])
+        self.assertEqual(list(self.server.capture.budget.times), [])
+
     def test_a_cancelled_turn_frames_nothing_when_its_clauses_fail_or_start_after(self):
         self.look()
         self.server.cancel_turn("client_cancel")

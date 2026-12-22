@@ -223,7 +223,9 @@ class StackViewTest(unittest.TestCase):
         rows[2]["delivery"]["summary"] = "另一份"
         view.refresh()
         view.collapse("d-in-history")
+        epoch = feed.stream_epoch
         view.forget_runs({"run-a", "run-b"}, feed)
+        self.assertEqual(feed.stream_epoch, epoch, "an open /feed stream must read on past the clear")
         self.sources.rows["tasks"] = [rows[2]]  # the cleared runs' rows are gone
         view.refresh()
         self.assertNotIn("写好了", json.dumps([view.view(), feed.since(0)], ensure_ascii=False))

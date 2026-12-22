@@ -958,6 +958,24 @@ class IntegrationTests(IntegrationFixture):
         self.gates['TASK'].set()
         until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
 
+    def test_stopping_her_long_task_cuts_its_own_speech_and_not_a_side_reply_speaking_in_the_same_conversation(self):
+        conversation = self.server.history.conversations.active
+        for speaking in ('side', 'own'):
+            with self.subTest(speaking=speaking):
+                task = self.busy_foreground()
+                status, side = self.request('POST', '/say', {'text': '顺便问一句'})
+                self.assertEqual(status, 202, side)
+                until(self, lambda: not self.server._side_lines, timeout=3)
+                voiced = side['line_id'] if speaking == 'side' else task['run_id']
+                self.server._voiced = (voiced, 'u-' + speaking, 'immediate')
+                with patch.object(self.server, 'cancel_run_speech') as cut:
+                    status, answer = self.request('POST', f'/conversations/{conversation}/cancel',
+                                                  {'run_id': task['run_id'], 'generation': task['generation']})
+                self.server._voiced = None
+                self.assertEqual(status, 202, answer)
+                self.assertEqual([c.args[0] for c in cut.call_args_list], [] if speaking == 'side' else [task['run_id']])
+                until(self, lambda: not self.controller.busy() and not self.server._live_lines, timeout=HANG)
+
     def lock_probe(self, thread_name):
         """Swap the controller lock for one that signals when thread_name has to wait for it."""
         controller, lock, waiting = self.controller, self.controller._lock, threading.Event()

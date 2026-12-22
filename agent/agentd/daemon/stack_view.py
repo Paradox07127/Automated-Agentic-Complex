@@ -508,8 +508,8 @@ class StackView:
             self._notes = [x for x in self._notes if x not in {f"d-{d}" for d in delivery_ids}]
             self._changed()
         if feed is not None:
-            feed.discard(lambda item: item.get("event") == "stack" and any(
-                map(carries, (*item["data"]["cards"], *(h["card"] for h in item["data"]["history"])))))
+            feed.redact(lambda item: None if item.get("event") == "stack" and any(
+                map(carries, (*item["data"]["cards"], *(h["card"] for h in item["data"]["history"])))) else item)
 
     def _revision(self, e):
         r = e["record"]

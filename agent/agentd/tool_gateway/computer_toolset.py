@@ -161,9 +161,10 @@ def available(config, bridge, acp_capabilities=None):
 
 
 class _Stop(Exception):
-    def __init__(self, code):
+    def __init__(self, code, reason=''):
         super().__init__(code)
         self.code = code
+        self.reason = reason  # the task's result: why it stopped, in words the user can act on
 
 
 class _ActionError(Exception):
@@ -206,6 +207,8 @@ class _Window:
                 raise _ActionError(*self.again)
             if code == 'action_refused':
                 raise _ActionError(code, result['error'].get('message') or 'The control refused that action.')
+            if code == 'permission_denied':  # a missing system grant: no retry helps until the user allows it
+                raise _Stop(code, result['error'].get('message') or '')
             raise _Stop(code if code in USER_CODES else 'bridge_failed')
         return result
 
@@ -451,6 +454,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
                 stop = error.code
                 if stop == 'user_acted':
                     answer = USER_ACTED_RESULT
+                answer = error.reason or answer
                 report({'member': name, 'count': steps, 'code': stop})
                 return {'error': {'code': stop}}
 
@@ -489,7 +493,7 @@ def run_desktop_task(bridge, args, *, config, session_factory, is_current, repor
             else:
                 code = 'kernel_incomplete'
     except _Stop as error:
-        code = error.code
+        code, answer = error.code, error.reason or answer
     except Exception as error:
         code = 'timeout' if getattr(error, 'code', None) == 'run_timeout' else 'kernel_failed'
         if code == 'kernel_failed':

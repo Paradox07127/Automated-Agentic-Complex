@@ -1765,9 +1765,8 @@ class CharacterAgentController:
                 self._cancel_waiting_run(run)
         if cancelled: self.tools.desktop.release(cancelled, 'turn_cancelled')
         voiced = self.server._voiced
-        speech_run = self.store.get(voiced[0]) if voiced else None
-        if speech_run and speech_run['conversation_id'] == conversation_id:
-            self.server.cancel_run_speech(speech_run['run_id'])
+        if voiced and voiced[0] == run_id:  # a side reply of the same conversation still speaking goes on
+            self.server.cancel_run_speech(run_id)
         return 202, {'run_id': run_id, 'cancellation_requested': True}
 
     def _cancel_waiting_run(self, run, error='client_cancel'):
