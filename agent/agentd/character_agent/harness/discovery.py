@@ -12,7 +12,7 @@ import tempfile
 import time
 
 from fsutil import atomic_write_json, read_json
-from infra.platform import agent_cli_dirs, store_app_folders
+from infra.platform import agent_cli_dirs, run_tree, store_app_folders
 
 LOG = logging.getLogger(__name__)
 
@@ -27,7 +27,7 @@ def _probe(argv, backend, timeout, env=None):
         if backend == 'codex':
             argv = [argv[0], '-c', 'sqlite_home='+json.dumps(str(root/'sqlite')),
                     '-c', 'log_dir='+json.dumps(str(root/'logs')), *argv[1:]]
-        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, env=protected_env, cwd=root/'workspace', encoding="utf-8")
+        return run_tree(argv, timeout, text=True, env=protected_env, cwd=root/'workspace', encoding="utf-8")
 
 
 def native_status(path, backend):

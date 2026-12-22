@@ -22,7 +22,7 @@ class DiscoveryTests(unittest.TestCase):
     def test_login_status_never_exports_account_or_token(self):
         completed = type("Result", (), {"returncode": 0, "stdout": "Logged in using ChatGPT as private@example.com",
                                         "stderr": "token not-for-output"})()
-        with patch("character_agent.harness.discovery.subprocess.run", return_value=completed):
+        with patch("character_agent.harness.discovery.run_tree", return_value=completed):
             result = native_status("/fixture/codex", "codex")
         self.assertTrue(result["authenticated"])
         self.assertEqual(result["auth_mode"], "existing_login")
@@ -88,7 +88,10 @@ class DiscoveryTests(unittest.TestCase):
             candidates = DiscoveryService()._local_candidates()
         for backend, path in (("claude", home / ".local/bin/claude.exe"), ("claude", Path(appdata) / "npm/claude.cmd"),
                               ("codex", Path(appdata) / "npm/codex.cmd"),
-                              ("codex", Path(local) / "Programs/OpenAI/Codex/bin/codex.exe")):
+                              ("codex", Path(local) / "Programs/OpenAI/Codex/bin/codex.exe"),
+                              ("claude", Path(local) / "Microsoft/WinGet/Links/claude.exe"),
+                              ("codex", home / "scoop/shims/codex.exe"), ("codex", Path(local) / "pnpm/codex.cmd"),
+                              ("claude", Path(local) / "Volta/bin/claude.cmd")):
             self.assertIn((backend, "local_cli", path), candidates)
 
     @unittest.skipUnless(sys.platform == "win32", "an npm .cmd shim")
@@ -102,6 +105,23 @@ class DiscoveryTests(unittest.TestCase):
             self.assertEqual(runtime_version(codex, "codex"), "0.77.0")
             args = (Path(tmp) / "args.txt").read_text(encoding="utf-8").strip()
             self.assertTrue(args.startswith("-c sqlite_home=") and args.endswith(" --version"), args)
+
+    @unittest.skipUnless(sys.platform == "win32", "an npm .cmd shim")
+    def test_a_probe_past_its_limit_ends_the_shim_s_child_too(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            # npm's shim runs node as a child of cmd.exe; that child holds the output pipes.
+            claude = Path(tmp) / "claude.cmd"
+            claude.write_text("@ping -n 6 127.0.0.1 >nul\r\n@echo 2.1.3 (Claude Code)\r\n", encoding="utf-8")
+            started = time.monotonic()
+            self.assertIsNone(runtime_version(claude, "claude", timeout=1))
+            self.assertLess(time.monotonic() - started, 3)
+
+    def test_a_probe_that_fails_to_start_tracking_ends_its_child(self):
+        from infra.platform import run_tree
+        started = time.monotonic()
+        with patch("infra.platform.track_group", side_effect=OSError("no job")), self.assertRaises(OSError):
+            run_tree([sys.executable, "-c", "import time; time.sleep(5)"], 1)
+        self.assertLess(time.monotonic() - started, 3)
 
 
 if __name__ == "__main__":

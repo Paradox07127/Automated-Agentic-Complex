@@ -112,6 +112,7 @@ on_ac_power()                      read_ac_power's answer, read again at most ev
 own_memory()                       the bytes of memory this process holds, also what the system compressed or moved to disk:
                                    its physical footprint on macOS, its private bytes on Windows, its resident set on Linux.
 machine_memory()                   the bytes of physical memory of this machine.
+run_tree(argv, timeout, **options) subprocess.run with captured output, whose timeout ends the child's whole tree.
 """
 import ntpath
 import os
@@ -181,11 +182,15 @@ def posix_cli_dirs(home):
 
 def windows_cli_dirs(home, environ):
     r"""Claude Code's native installer: %USERPROFILE%\.local\bin\claude.exe; Codex's: a junction
-    %LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe; npm's global shims: %APPDATA%\npm\<name>.cmd."""
+    %LOCALAPPDATA%\Programs\OpenAI\Codex\bin\codex.exe; npm's global shims: %APPDATA%\npm\<name>.cmd. Also the
+    shim folders of winget, Scoop, pnpm and Volta, which a user who installs one while agentd runs has on PATH only
+    after agentd restarts."""
     appdata = Path(environ["APPDATA"])
     local = Path(environ["LOCALAPPDATA"])
-    return ([(home / ".local/bin", ".exe"), (local / "Programs/OpenAI/Codex/bin", ".exe")],
-            [(appdata / "npm", ".cmd")])
+    scoop = Path(environ["SCOOP"]) if environ.get("SCOOP") else home / "scoop"
+    return ([(home / ".local/bin", ".exe"), (local / "Programs/OpenAI/Codex/bin", ".exe"),
+             (local / "Microsoft/WinGet/Links", ".exe"), (scoop / "shims", ".exe")],
+            [(appdata / "npm", ".cmd"), (local / "pnpm", ".cmd"), (local / "Volta/bin", ".cmd")])
 
 
 def windows_shell_quote(arg):
@@ -245,6 +250,34 @@ else:
                                       private_ipc_endpoint, private_mode, read_ac_power, release_group, secret_store,
                                       serve_ipc, set_private_mode, signal_group, start_menu_programs, stop_own_group,
                                       store_app_folders, sync_directory, track_group, unlock_file, user_app_dir, watch_parent)
+
+
+def run_tree(argv, timeout, **options):
+    """subprocess.run(argv, capture_output=True, timeout=timeout, **options), except that a timeout ends the child's
+    whole tree: an npm .cmd shim's node, which keeps the pipes open after cmd.exe ends, too."""
+    with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options, **new_group_options()) as proc:
+        try:
+            track_group(proc)
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            try:
+                signal_group(proc, force=True)
+            except (ProcessLookupError, PermissionError):
+                proc.kill()
+            out, err = proc.communicate()
+            raise subprocess.TimeoutExpired(argv, timeout, out, err) from None
+        except BaseException:
+            # Leaving the with block waits for the child, so it ends first.
+            try:
+                signal_group(proc, force=True)
+            except OSError:
+                pass
+            proc.kill()
+            raise
+        finally:
+            release_group(proc)
+    return subprocess.CompletedProcess(argv, proc.returncode, out, err)
+
 
 _ac_power = [None, None]  # [read_ac_power's last answer, clock time it was read or None]
 

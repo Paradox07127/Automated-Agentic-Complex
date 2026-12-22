@@ -1,4 +1,5 @@
 """Pi's Node SDK behind Agentic Complex's existing private stream/tool IPC contract."""
+import ipaddress
 import json
 from pathlib import Path
 import queue
@@ -7,8 +8,9 @@ import secrets
 import subprocess
 import threading
 import time
+from urllib.parse import urlsplit
 
-from infra.platform import new_group_options, release_group, signal_group, track_group
+from infra.platform import connect_tcp, new_group_options, release_group, signal_group, track_group
 
 from .pi_config import PiConfig, pi_runner_environment
 from .transport import MAX_FRAME, HarnessError, ManagedRunnerSession, cancelled_now, classify_failure, failure_detail
@@ -133,7 +135,32 @@ class ManagedPiSession(ManagedRunnerSession):
                 timeout -= time.monotonic() - started
             if not ready:
                 raise HarnessError("run_timeout" if timeout is not None and timeout <= 0 else "llm_ensure_failed")
+        refused = self._refused()
+        if refused:
+            events = queue.Queue()
+            self._queue({"type": "result", "run_id": run_id, "success": False, "subtype": "model_error",
+                         "stop_reason": "error", "error_message": refused}, events, None)
+            yield events.get_nowait()
+            return
         yield from super().stream(prompt, cancelled=cancelled, run_id=run_id, timeout=timeout, **options)
+
+    def _refused(self):
+        """The error text of a refused connection when base_url is on this machine and nothing listens there, which Pi
+        would retry for seconds; else None."""
+        try:
+            url = urlsplit(self.config.base_url or "")
+            host, port = url.hostname, url.port or (443 if url.scheme == "https" else 80)
+            if host != "localhost" and not ipaddress.ip_address(host or "").is_loopback:
+                return None
+        except ValueError:
+            return None
+        try:
+            connect_tcp((host, port), 2).close()
+        except ConnectionRefusedError:
+            return f"connect ECONNREFUSED {host}:{port}"
+        except OSError:
+            pass
+        return None
 
     def _write(self, message, proc=None):
         if message["type"] == "query" and self.credential is not None:

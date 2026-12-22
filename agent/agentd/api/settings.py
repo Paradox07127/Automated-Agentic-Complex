@@ -106,7 +106,7 @@ class SettingsMixin:
                          status="completed" if result.get("success") else "failed",
                          provider=provider or {"codex": "openai", "claude": "anthropic"}.get(kernel, config["acp_agent"]),
                          channel=kernel + "_" + config["auth_source"], cost_usd=result.get("cost_usd"),
-                         cost_source="sdk_estimate" if result.get("cost_usd") is not None else None)
+                         cost_source="sdk_estimate" if result.get("cost_usd") is not None else None, counted=False)
         if not result.get("success"):
             raise ModelError(failure_code(result, result.get("error") or "semantic_incomplete"),
                              (result.get("failure") or {}).get("detail"))

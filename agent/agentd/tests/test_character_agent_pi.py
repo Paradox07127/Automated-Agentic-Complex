@@ -83,6 +83,18 @@ class PiTransportFailureTests(unittest.TestCase):
         self.assertIn('[redacted]', detail)
         self.assertNotIn('refreshed-opaque-credential', detail)
 
+    def test_a_model_address_on_this_machine_that_refuses_fails_without_pi_s_retries(self):
+        with socket.socket() as closed:
+            closed.bind(('127.0.0.1', 0))
+            port = closed.getsockname()[1]
+        session = ManagedPiSession(PiConfig('/tmp/pi-test', 'compatible', 'fixture', base_url=f'http://127.0.0.1:{port}/v1',
+                                            **ABSOLUTE_RUNTIME))
+        with patch('character_agent.harness.transport.ManagedRunnerSession.stream',
+                   side_effect=AssertionError('the runner started')):
+            events = list(session.stream('hello', timeout=5))
+        self.assertEqual([(e['type'], e['success'], e['failure']['code']) for e in events], [('result', False, 'network')])
+        self.assertIn(f'127.0.0.1:{port}', events[0]['failure']['detail'])
+
 
 class FixtureModel:
     def __init__(self, steps=None, status=200, error_message='fixture failure', error_type='invalid_request_error'):
