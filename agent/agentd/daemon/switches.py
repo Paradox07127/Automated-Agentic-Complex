@@ -1,6 +1,7 @@
 """Privacy, pause, quiet and meeting switches, the observation state, and the saved settings POST /settings/changed applies."""
 import contextlib
 import math
+import threading
 
 from character.interactions import preset
 from infra import plugins
@@ -16,6 +17,7 @@ SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitiv
 
 class SwitchesMixin:
     _user_paused_until = None  # PUT /observation/paused's end; paused_until also covers quiet
+    _pause_lock = threading.RLock()  # the pause, quiet and meeting changes, one at a time; agentd runs one server
     def page_text_allowed(self):
         return self.consent.snapshot()[0]["page_text"]
 
@@ -93,6 +95,12 @@ class SwitchesMixin:
                 if set(revoked).intersection(('page_text','typed_text','window_text','screenshots','background_screenshots','agent_sessions')) and self.episodes is not None:
                     self._forget_derived(self.episodes.delete_permissions(set(revoked)), wait=False)
                     checkpoint(self.episodes)
+                # The memories extracted from a revoked kind of observation, as _forget_derived takes the episodes'.
+                if self.memory is not None and (facts := self.memory.delete_derived((), set(revoked))):
+                    for fact_id in facts:
+                        self.feed.publish("memory", {"action": "deleted", "fact_id": fact_id})
+                    checkpoint(self.memory)
+                    threading.Thread(target=self._memories_changed, args=(facts, True), daemon=True).start()
                 self._assembled = None
                 for line in tuple(self._live_lines):
                     self._context_cut.add(line)
@@ -158,10 +166,16 @@ class SwitchesMixin:
             counts["typed_values"] = self.attention.clear_typed_text(dry=True)
         if "typed_text" in revoked and self.timeline is not None:
             counts["typed_values"] += self.timeline.clear_typed_text(dry=True)
+        gone, facts, more = (), (), ()
         if revoked.intersection(("page_text", "typed_text", "window_text", "screenshots", "background_screenshots", "agent_sessions")) and self.episodes is not None:
             gone = self.episodes.delete_permissions(revoked, dry=True)
-            facts, more = self.memory.derived_preview(gone, gone) if self.memory is not None else ((), ())
-            counts["episodes"], counts["facts"] = len({str(ident) for ident in gone} | set(more)), len(facts)
+        if self.memory is not None:
+            facts, more = self.memory.derived_preview(gone, gone, revoked)
+            # Every stored observation goes: forget_rescoped_observations takes them, or her observation service's clear.
+            if not plugins.on("screen_awareness") or getattr(self.character_agent, "observations", None):
+                with self.memory.lock:
+                    counts["task_understanding"] = self.memory.db.execute("SELECT COUNT(*) FROM observation_frames").fetchone()[0]
+        counts["episodes"], counts["facts"] = len({str(ident) for ident in gone} | set(more)), len(facts)
         return counts
 
     def observation_paused(self):
@@ -170,14 +184,12 @@ class SwitchesMixin:
         return self.observation_paused_now()
 
     def observation_paused_now(self):
-        """observation_paused() without settling an ended quiet, which writes a setting: safe under memory.lock."""
-        now, quiet = self.clock(), self.quiet_until
-        if quiet is not None and now >= quiet:
-            return self._quiet_meeting
-        if self.gate.meeting_manual:
+        """observation_paused() without settling an ended quiet, which writes a setting: safe under memory.lock. Paused
+        while any reason holds; a quiet that has run out counts as what _end_quiet leaves: the meeting and pause before it."""
+        now, quiet, until = self.clock(), self.quiet_until, self.paused_until
+        if quiet is not None and now < quiet:
             return True
-        until = self.paused_until
-        return until is not None and now < until
+        return (self.gate.meeting_manual if quiet is None else self._quiet_meeting) or until is not None and now < until
 
     def screen_paused(self):
         """The screen intake (PAUSED_INPUTS, the browser policy and a look's image) is off: observation is paused, or she
@@ -190,8 +202,10 @@ class SwitchesMixin:
 
     def set_meeting(self, on):
         """PUT /observation/meeting: pauses observation like PUT /observation/paused until it is turned off."""
-        self._set_meeting(on)
-        self._observation_changed()
+        with self._pause_lock:
+            self._quiet_due()  # a quiet that has run out ends first, so its end does not undo this switch
+            self._set_meeting(on)
+            self._observation_changed()
 
     def _set_meeting(self, on):
         until = self.quiet_until if self.quiet_until is not None and not self._quiet_meeting else math.inf
@@ -211,8 +225,9 @@ class SwitchesMixin:
 
     def set_paused_until(self, until):
         """PUT /observation/paused: the end, and quiet's end, are saved too, so a restart keeps both (see load_pause)."""
-        self._set_paused_until(until)
-        self._observation_changed()
+        with self._pause_lock:
+            self._set_paused_until(until)
+            self._observation_changed()
 
     def _set_paused_until(self, user):
         """user is the user's own pause; observation stays paused until the later of it and quiet's end."""
@@ -235,21 +250,29 @@ class SwitchesMixin:
         self.sync_session_logs()
 
     def set_quiet_until(self, until):
-        self._quiet_due()
-        if until is not None:
-            if self.quiet_until is None:
-                self._quiet_meeting = self.gate.meeting_manual
-            self.quiet_until = until
-            self._set_meeting(True)
-            self._set_paused_until(self._user_paused_until)
-            self.refresh_quiet()
-            self._observation_changed()
-        elif self.quiet_until is not None:
-            self._end_quiet()
+        with self._pause_lock:
+            self._quiet_due()
+            if until is not None:
+                if self.quiet_until is None:
+                    self._quiet_meeting = self.gate.meeting_manual
+                self.quiet_until = until
+                self._set_meeting(True)
+                self._set_paused_until(self._user_paused_until)
+                self.refresh_quiet()
+                self._observation_changed()
+            elif self.quiet_until is not None:
+                self._end_quiet()
 
     def _quiet_due(self):
-        if self.quiet_until is not None and self.clock() >= self.quiet_until:
-            self._end_quiet()
+        # Waits on no other thread: one holding the lock is changing the pause and may need a lock this caller holds
+        # (the live session's around screen_paused); observation_paused_now answers for the quiet that ran out meanwhile.
+        if not self._pause_lock.acquire(blocking=False):
+            return
+        try:
+            if self.quiet_until is not None and self.clock() >= self.quiet_until:
+                self._end_quiet()
+        finally:
+            self._pause_lock.release()
 
     def _end_quiet(self):
         self.quiet_until = None
@@ -306,10 +329,11 @@ class SwitchesMixin:
         if self.memory is None:
             return
         saved, quiet = self.memory.setting("observation_paused_until"), self.memory.setting("quiet_until")
+        # The user's pause first: quiet's start saves the user's pause it finds back.
+        if saved is not None and self.clock() < float(saved):
+            self.set_paused_until(float(saved))
         if quiet is not None and self.clock() < float(quiet):
             self.set_quiet_until(float(quiet))
-        if saved is not None and self.clock() < float(saved) and float(saved) != self.paused_until:
-            self.set_paused_until(float(saved))
 
     def observation_state(self):
         """GET /state, /diag/state and the /feed `observation` event: {"paused_until", "quiet_until": ISO or None, "meeting": the manual switch,

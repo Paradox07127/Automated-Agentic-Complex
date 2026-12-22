@@ -3,6 +3,7 @@ import datetime as dt
 from pathlib import Path
 import sys
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -146,6 +147,24 @@ class MemoryAuthorityTests(unittest.TestCase):
             self.pipeline.run_day()
         self.assertIn('用户说过报告要先给证据', self.sent_existing())
         self.assertNotIn('屏幕上看到用户在改报告', self.sent_existing())
+
+    def test_a_memory_from_an_observation_goes_when_the_kind_that_observation_needed_is_revoked(self):
+        seen = {'work-0':('分页导出改用游标', ['screenshots']), 'work-1':('测试窗口里写着三项通过', ['window_text'])}
+        events = [{'id':'work-'+str(i), 'at':time.time()-300+i, 'character_id':'aster', 'title':'修改导出接口',
+                   'summary':seen.get('work-'+str(i), ('其他工作'+str(i),))[0],
+                   'dependencies':[{'requires':seen.get('work-'+str(i), ('', ['window_text']))[1]}]} for i in range(6)]
+        self.c.observations = SimpleNamespace(task_understanding_context=lambda *_:{'available':False,'segments':[],'hypotheses':[]},
+            events=lambda *a, **k:events, close=lambda:None, clear=lambda:None, allowed=lambda:False)
+        self.reply = {'title':'导出', 'summary':'导出改为分页', 'no_new_knowledge':False, 'projects':[],  # no project: no episode
+            'memories':[{'scope':'shared', 'kind':'fact', 'text':quote, 'evidence':[{'source_id':'observation:'+ident, 'quote':quote}]}
+                        for ident, (quote, _) in seen.items()]}
+        self.pipeline.run_once()
+        facts = {f['text']:f['evidence'] for f in self.server.memory.candidates()}
+        self.assertEqual(facts['分页导出改用游标'][-2:], ['requires:screenshots', facts['分页导出改用游标'][-1]])
+        self.assertTrue(facts['分页导出改用游标'][-1].startswith('agent_run:'))
+        self.assertNotIn('requires:screenshots', facts['测试窗口里写着三项通过'])
+        self.server.sync_privacy(['screenshots'])
+        self.assertEqual([f['text'] for f in self.server.memory.candidates()], ['测试窗口里写着三项通过'])
 
     def test_not_to_remember_or_to_forget_is_heard_in_every_reply_language(self):
         withheld = ('这个不用记', '刚才那句别记下来', '帮我把这件事忘掉', '无需保存这段',

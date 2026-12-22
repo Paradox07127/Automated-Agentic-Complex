@@ -691,8 +691,10 @@ class MemoryPipeline:
                     supported = {ref['source_id'] for ref in item['evidence']}
                     # A daily memory cites the episodes it quotes, so forgetting one of them forgets it too.
                     cited = [f'episode:{src["id"]}@{dt.date.fromtimestamp(src["at"]).isoformat()}' for src in sources if day and src['kind'] == 'episode' and src['source_id'] in supported]
-                    evidence = cited + ([f'episode:{episode}@{time.strftime("%Y-%m-%d",time.localtime(self.clock()))}'] if episode else []) + ['agent_run:'+run['run_id']]
                     sightings = [src for src in sources if src['source_id'] in supported]
+                    # What its sources needed, for a revocation to find it (Memory.delete_derived); the run stays last.
+                    needed = [f'requires:{kind}' for kind in sorted({kind for src in sightings for kind in src.get('requires', [])})]
+                    evidence = cited + ([f'episode:{episode}@{time.strftime("%Y-%m-%d",time.localtime(self.clock()))}'] if episode else []) + needed + ['agent_run:'+run['run_id']]
                     if renamed:
                         ident, version = renamed[0], renamed[1]+1
                         # Days the old words were seen do not count toward promoting the new ones.

@@ -380,24 +380,27 @@ class Memory:
             self.revision += 1
         return fact_ids
 
-    def delete_derived(self, episode_ids=None):
+    def delete_derived(self, episode_ids=None, revoked=()):
         """Deletes the active and candidate observed facts with evidence from any of episode_ids (None: from any
-        episode), every version as delete() does; returns their fact_ids."""
+        episode) or extracted from a kind of observation in revoked, every version as delete() does; returns their
+        fact_ids."""
         with self.lock:
-            return self._retire_all(self._derived(episode_ids))
+            return self._retire_all(self._derived(episode_ids, revoked))
 
-    def _derived(self, episode_ids):
-        """Under the lock: the active and candidate observed facts with evidence from any of episode_ids (None: any)."""
+    def _derived(self, episode_ids, revoked=()):
+        """Under the lock: the active and candidate observed facts with evidence from any of episode_ids (None: any), or
+        whose evidence has "requires:<kind>" for a kind in revoked (the extraction marks what its sources needed)."""
         prefixes = None if episode_ids is None else tuple(f"episode:{row_id}@" for row_id in episode_ids)
+        marks = tuple(f"requires:{kind}" for kind in revoked)
         rows = self.db.execute(f"SELECT fact_id, evidence FROM facts WHERE {CONSOLIDATED}").fetchall()
         return [fact_id for fact_id, evidence in rows
-                if any(_episode(item) and (prefixes is None or item.startswith(prefixes)) for item in json.loads(evidence))]
+                if any(_episode(item) and (prefixes is None or item.startswith(prefixes)) or item in marks for item in json.loads(evidence))]
 
-    def derived_preview(self, episode_ids, gone=()):
-        """(fact_ids, episode ids) that delete_derived(episode_ids) would retire once the episodes in gone are
+    def derived_preview(self, episode_ids, gone=(), revoked=()):
+        """(fact_ids, episode ids) that delete_derived(episode_ids, revoked) would retire once the episodes in gone are
         deleted, following v3 episodes as _tombstone does; deletes nothing."""
         with self.lock:
-            return self._walk(self._derived(episode_ids), self._by_episode(), {str(ident) for ident in gone})
+            return self._walk(self._derived(episode_ids, revoked), self._by_episode(), {str(ident) for ident in gone})
 
     def active(self, sources=None, *, owner=None):
         return self._records('active', sources, owner=owner)
