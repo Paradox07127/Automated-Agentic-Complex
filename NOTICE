@@ -29,29 +29,108 @@ The web interface uses HarmonyOS Sans SC. Copyright 2021 Huawei Device Co., Ltd.
   Desktop builds carry it at components/web-ui/payload/ui/licenses/HarmonyOS-Sans-LICENSE.txt
   relative to the app's resources directory.
 
+Third-party software in the native renderer
+-------------------------------------------
+The character renderer is built from sources outside the public repository (private/renderer); a built app carries:
+  meshoptimizer (c) 2016-2025 Arseny Kapoulkine. MIT.
+  LZFSE, its decoder. Copyright (c) 2015-2016, Apple Inc. BSD 3-Clause.
+  volk (c) 2018-2026 Arseny Kapoulkine. MIT. Windows only.
+  Vulkan-Headers (c) 2015-2026 The Khronos Group Inc. Apache-2.0 or MIT. Windows only.
+
 Third-party software the build downloads
 ----------------------------------------
-Web interface (web/package.json)
-  react, react-dom, zustand, @tanstack/react-query, @tanstack/react-router, i18next, react-i18next. MIT.
+Web interface (web/package.json and the runtime dependencies web/package-lock.json resolves for it)
+  react, react-dom, scheduler, use-sync-external-store, zustand, @tanstack/react-query, @tanstack/query-core,
+    @tanstack/react-router, @tanstack/router-core, @tanstack/history, @tanstack/react-store, @tanstack/store,
+    cookie-es, seroval, seroval-plugins, i18next, react-i18next, html-parse-stringify. MIT.
+  isbot. Unlicense.
 Desktop shell (app/electron/package.json, app/packaging/electron-runtime.lock.json)
   Electron. MIT. It includes Chromium and other components under their own licences, listed in the
   LICENSES.chromium.html file of the Electron distribution.
-  velopack, i18next. MIT.
-Agent runtime (app/packaging/node-runtime.lock.json, agent/agentd/character_agent/pi-runtime/package.json)
+  velopack, @neon-rs/load, i18next. MIT.
+Agent runtime (app/packaging/node-runtime.lock.json, agent/agentd/character_agent/pi-runtime/package-lock.json)
   Node.js. MIT, with bundled components under their own licences (the LICENSE file of the Node.js distribution).
-  @earendil-works/pi-coding-agent. MIT.
-Python (agent/agentd/requirements.txt, app/packaging/requirements-content.lock)
+  Pi and the npm packages its lock resolves, bundled into one file; the build leaves out the @aws-sdk, @smithy and
+  @google packages. Each one's licence text is in pi-runtime/THIRD-PARTY-LICENSES.txt of the harness.pi component.
+  @anthropic-ai/sdk, @babel/runtime, @earendil-works/pi-agent-core, @earendil-works/pi-ai,
+    @earendil-works/pi-codemode, @earendil-works/pi-coding-agent, @earendil-works/pi-mcp, @earendil-works/pi-schema,
+    @earendil-works/pi-telemetry, @earendil-works/pi-tui, @types/node, @types/retry, agent-base, balanced-match,
+    base64-js, bignumber.js, bowser, brace-expansion, chalk, cross-spawn, data-uri-to-buffer, debug, extend,
+    fetch-blob, formdata-polyfill, get-east-asian-width, http-proxy-agent, https-proxy-agent, ignore, jiti,
+    json-bigint, json-schema-to-ts, jwa, jws, marked, marked-cjk-friendly, ms, node-domexception, node-fetch, p-retry,
+    partial-json, path-key, proper-lockfile, proxy-agent-negotiate, quickjs-wasi, retry, safe-buffer, shebang-command,
+    shebang-regex, standardwebhooks, ts-algebra, typebox, undici, undici-types, web-streams-polyfill, ws. MIT.
+  @protobufjs/aspromise, @protobufjs/base64, @protobufjs/codegen, @protobufjs/eventemitter, @protobufjs/fetch,
+    @protobufjs/float, @protobufjs/path, @protobufjs/pool, @protobufjs/utf8, buffer-equal-constant-time, diff,
+    highlight.js, protobufjs. BSD 3-Clause.
+  @aws/lambda-invoke-store, @silvia-odwyer/photon-node, ecdsa-sig-formatter, gaxios, gcp-metadata,
+    google-auth-library, google-logging-utils, long, lovely-mermaid, openai. Apache-2.0.
+  graceful-fs, hosted-git-info, isexe, semver, signal-exit, which, yaml. ISC.
+  @isaacs/nonrecursive-glob-match, lru-cache, minimatch. BlueOak-1.0.0.
+  tslib. 0BSD.
+Python (agent/agentd/requirements-character-agent.lock, app/packaging/requirements-content.lock,
+app/packaging/requirements-voice-frontend.lock: the runtime.python component)
   CPython. Python Software Foundation License 2.0.
-  PyJWT, mcp, openpyxl, python-docx, urllib3. MIT.
-  httpcore, httpx, idna, lxml, websockets. BSD 3-Clause.
+  annotated-types, anyio, attrs, charset-normalizer, cn2an, colorlog, et_xmlfile, fast-langdetect, fasttext-predict,
+    h11, inflect, jaraco.functools, jieba, jsonschema, jsonschema-specifications, mcp, mcp-types, more-itertools,
+    onnxruntime, openpyxl, proces, pydantic, pydantic_core, PyJWT, pyopenjtalk, pypinyin, python-docx, pytz,
+    referencing, rpds-py, split-lang, truststore, typeguard, typing-inspection, tzlocal, urllib3. MIT.
+  cffi. MIT-0.
+  click, cloudpickle, dateparser, httpcore, httpcore2, httpx, httpx2, idna, joblib, lxml, protobuf, pycparser,
+    python-dateutil, sse-starlette, starlette, uvicorn, websockets. BSD 3-Clause.
+  ToJyutping. BSD 2-Clause.
+  colorama (Windows only). BSD.
+  budoux, courlan, flatbuffers, g2p-en, htmldate, nltk, OpenCC, opentelemetry-api, python-multipart, requests,
+    robust-downloader, trafilatura, tzdata, wordsegment. Apache-2.0.
+  regex. Apache-2.0 and CNRI-Python.
   cryptography. Apache-2.0 or BSD 3-Clause.
+  packaging. Apache-2.0 or BSD 2-Clause.
+  sniffio. MIT or Apache-2.0.
+  defusedxml, typing_extensions, pywin32 (Windows only). Python Software Foundation License.
+  certifi. MPL-2.0. tqdm. MPL-2.0 and MIT.
+    Their MPL-2.0 files ship unmodified; their source is at https://github.com/certifi/python-certifi and
+    https://github.com/tqdm/tqdm, and in the source distribution of each version on PyPI.
   numpy. BSD 3-Clause, with bundled components under their own licences.
   pypdfium2. BSD 3-Clause and Apache-2.0, with PDFium and its components under their own licences.
-  trafilatura. Apache-2.0.
+  The wheels of flatbuffers, jieba and wordsegment carry no licence text; it is at each package's source.
 Local voice engines (voice/gsv/lock.json, voice/breeze/lock.json)
-  gsv.cpp, llama.cpp and ggml. MIT.
+  gsv.cpp, llama.cpp and ggml (their texts gsv.cpp-MIT.txt, ggml-llama.cpp-MIT.txt and ggml-MIT.txt). MIT.
   Breeze-TTS-2.cpp. Apache-2.0.
+  cpp-httplib, nlohmann-json (JSON for Modern C++). MIT.
+  pocketfft. BSD 3-Clause. xxHash. BSD 2-Clause.
+  Microsoft-VC-Runtime: the Visual C++ runtime DLLs beside the Windows servers, under Microsoft's redistribution
+    terms in voice/gsv/LICENSES/windows/ and voice/breeze/LICENSES/windows/.
   Their texts, and those of the libraries they include, are in voice/gsv/LICENSES/ and voice/breeze/LICENSES/.
+GSV text frontend (voice/gsv/frontend.lock.json), in the voice.gsv component
+  GPT-SoVITS, its text frontend as gsv.cpp vendors it. MIT.
+  G2PW, its code. Apache-2.0.
+  nltk_data averaged_perceptron_tagger. MIT. nltk_data cmudict: use unrestricted; its authors ask that
+    redistributions acknowledge its origin, the CMU Pronouncing Dictionary of Carnegie Mellon University.
+  Their texts are in the component's LICENSES/ (from gsv.cpp's licenses/ and THIRD_PARTY_NOTICES.md).
+Motion capture component (tools/release/build_mocap_component.py; service.mocap, which the app installs on request)
+  CPython 3.12 from python-build-standalone. Python Software Foundation License 2.0, with bundled libraries under
+    their own licences.
+  InstantHMR (https://github.com/Naturalpad-studio/InstantHMR), its code. Apache-2.0.
+  instanthmr-medium-fit1.onnx (https://huggingface.co/momolesang/InstantHMR). SAM License.
+    For non-commercial use only, as its publisher marks this model.
+  mhr-body.onnx (https://huggingface.co/momolesang/InstantHMR). SAM License.
+  yolox_tiny.onnx (YOLOX, https://github.com/Megvii-BaseDetection/YOLOX). Apache-2.0.
+  face_landmarker.task (MediaPipe, https://storage.googleapis.com/mediapipe-models/face_landmarker/). Apache-2.0.
+  Its Python packages (mocap/requirements-instant-mac.lock, mocap/requirements-instant-windows.lock):
+  fonttools, onnxruntime, onnxruntime-gpu (Windows only), pyparsing, sounddevice. MIT.
+  cffi. MIT-0.
+  pillow. MIT-CMU.
+  contourpy, protobuf, pycparser, python-dateutil, websockets. BSD 3-Clause.
+  cycler, kiwisolver. BSD.
+  matplotlib. The Matplotlib License, based on the Python Software Foundation License.
+  absl-py, flatbuffers, mediapipe, opencv-python, opencv-contrib-python, tzdata. Apache-2.0.
+  packaging. Apache-2.0 or BSD 2-Clause.
+  certifi. MPL-2.0; unmodified, source at https://github.com/certifi/python-certifi.
+  numpy. BSD 3-Clause, with bundled components under their own licences.
+  CUDA (Windows only): cuBLAS, cuBLASLt and cuDNN DLLs taken from PyTorch's CUDA wheel. The NVIDIA CUDA Toolkit
+    End User License Agreement (https://docs.nvidia.com/cuda/eula/) and the NVIDIA cuDNN Software License Agreement
+    (https://docs.nvidia.com/deeplearning/cudnn/latest/reference/eula.html).
+  The component's licenses/NOTICE.txt and each package's *.dist-info carry the texts.
 Documentation website (docs-site/package.json)
   astro, @astrojs/starlight. MIT.
 Windows helper speech runtime (app/helpers/windows/third_party.ps1, which pins the release and its sha256)
@@ -70,3 +149,20 @@ Not in this repository or in a built app: the Windows helper fetches them on the
   FunASR model licence (https://github.com/modelscope/FunASR, MODEL_LICENSE).
   Silero VAD (silero_vad.onnx from sherpa-onnx's asr-models release), which splits speech into segments.
   MIT licence (https://github.com/snakers4/silero-vad, LICENSE).
+
+Voice models the app downloads on request
+-----------------------------------------
+Not in this repository or in a built app: agentd fetches them when the user sets up a voice engine.
+GSV base model (agent/agentd/voice/gsv_base_manifest.json)
+  The GSV.CPP gguf weights and frontend files of https://huggingface.co/KakaruHayate/GSV.CPP. MIT, as its model card
+    says; the weights are conversions of GPT-SoVITS checkpoints, under GPT-SoVITS's MIT licence.
+  g2pW.onnx in it: G2PW's model. Apache-2.0.
+  lid.176.bin in it: fastText's language identification model (https://fasttext.cc/docs/en/language-identification.html).
+    Creative Commons Attribution-Share-Alike 3.0.
+  Its bert_tokenizer files, nltk_data.tar.gz and resampy_kaiser_best.bin: licence see the source page.
+  open_jtalk_dic_utf_8-1.11 (https://github.com/r9y9/open_jtalk/releases/tag/v1.11.1), the Open JTalk dictionary.
+    Modified BSD (the COPYING files of Open JTalk and of its NAIST-jdic dictionary).
+Breeze models (agent/agentd/voice/breeze_models.json)
+  The Breeze-TTS-2 gguf weights of https://huggingface.co/HoppouAI/Breeze-TTS-2.cpp, conversions of
+    https://huggingface.co/BreezeBlue/Breeze-TTS-2. BreezeBlue Research and Non-Commercial License.
+    For research and non-commercial use only: the weights and the speech generated with them on the user's machine.
