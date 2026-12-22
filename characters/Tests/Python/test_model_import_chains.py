@@ -109,6 +109,13 @@ class ModelImportChains(unittest.TestCase):
             joints = mesh.joints.copy(); self.assertEqual(len(self.grown()), count)
             if of_hair:np.testing.assert_array_equal(mesh.joints, joints)
 
+    def test_a_lock_that_a_spring_moves_leaves_the_others_their_chains(self):
+        def lock(a):s = np.radians([a-8, a, a+8]); return sheet(np.array([[((.1+.25*d)*np.sin(x), 1.27-d, (.1+.25*d)*np.cos(x)) for x in s] for d in np.linspace(0, .35, 12)]), False)
+        model = self.model; head, first = model.humanoid['head'], len(model.bones); self.add(tube(BALL), 'Face', 'head'); mesh = self.add(together(tube(CAP), lock(120), lock(240), linked=True), 'Hair', 'head')
+        model.bones += [Bone('ring', head, np.array([.09, 1.2, 0])), Bone('ring_end', first, np.array([.09, 1.15, 0]))]; model.springs.append(Spring('ring', [first, first+1], np.ones(2), np.zeros((2, 3)), np.ones(2), np.zeros(2), []))
+        mesh.joints[-3:, 1], mesh.weights[-3:, :2] = first, (.6, .4); joints = mesh.joints.copy(); self.assertEqual(len(self.grown()), 1)
+        np.testing.assert_array_equal(mesh.joints[-36:], joints[-36:]); self.assertTrue((mesh.joints[-40:-36, 0] != head).any())
+
     def test_more_locks_than_a_character_may_have_share_chains(self):
         # Thin ones, and ones as wide as several chains.
         for count, wide in ((90, .02), (20, 2.)):

@@ -175,7 +175,7 @@ def hair(shape, sprung):
     model = shape.model; triangles = shape.triangles[shape.of('hair')]; head = shape.region == 'head'
     if sprung and shape.carried(shape.swings)[np.unique(triangles)].max(initial=0) > .5:return
     # Locks that bones of their own move, or that hang from the body, are as the file means them.
-    stiff = (shape.share(shape.carried(head & ~shape.own) > .9) > .98) & (shape.share(shape.carried(shape.swings) > 0) == 0); mine = triangles[stiff[shape.piece[triangles[:, 0]]]]
+    stiff = shape.share(shape.carried(head & ~shape.own) > .9) > .98; mine = triangles[stiff[shape.piece[triangles[:, 0]]]]
     if not len(triangles):return
     def left():
         """Report hair that nothing swings."""
@@ -187,9 +187,9 @@ def hair(shape, sprung):
     away = np.linalg.norm(points-middle, axis=1); free = away > 1.15*cap; piece = joined(len(points), edges); held = np.bincount(piece, ~free) > 0; loose = ~held[piece]
     # A lock that begins off the head hangs from its nearest end.
     first = np.full(piece.max()+1, np.inf); np.minimum.at(first, piece, away); start = ~free | loose & (away < first[piece]+.05*cap)
-    down = far(points, edges, start); lock = joined(len(points), edges[(~start[edges]).all(1)]); lock[start] = -1; lines, floats = [], []
+    down = far(points, edges, start); lock = joined(len(points), edges[(~start[edges]).all(1)]); lock[start] = -1; lines, floats = [], []; swung = np.bincount(at, shape.carried(shape.swings)[used]) > 0
     for k, mine in alike(lock):
-        if k < 0:continue
+        if k < 0 or swung[mine].any():continue
         d = down[mine]; length = float(d.max())
         # Shorter ones, and the rim of a cap of hair, are stiff in themselves.
         if length < .75*cap or away[mine].max() < 1.4*cap:

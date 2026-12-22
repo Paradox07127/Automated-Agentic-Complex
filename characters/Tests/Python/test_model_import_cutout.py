@@ -210,6 +210,8 @@ class ModelCutout(unittest.TestCase):
         for m in model.materials[:2]:m.color = picture(np.full((4, 4), 255), (255, 240, 235))
         made = {p.kind: np.frombuffer(p.textures['_BaseMap'].data, np.uint8)[:3].astype(int) for p in kit.parts(model, parts.decide(model))}
         np.testing.assert_allclose(made['face'], made['skin']*kit.SKIN/kit.BODY, atol=4)
+        # So is one named for the face that is not on it, wherever it lies in the file.
+        model.materials[1].name = 'Face_Skin'; model.meshes.reverse(); self.assertEqual({parts.KINDS[k] for k in parts.decide(model)[0].kinds}, {'skin'}); model.meshes.reverse()
         self.assertEqual(self.named(model, 'Body_Skin', 'opaque', picture(np.full((4, 4), 255), (252, 252, 250))), {'cloth'})
 
     def test_a_pale_layer_on_her_face_is_not_her_skins_paleness(self):

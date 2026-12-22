@@ -172,7 +172,7 @@ def decide(model):
         faces = [(sampled(base_color(materials[m.material]), m)[on], areas(m)[on]) for d in out if (on := d.kinds == KINDS.index('face')).any() for m in [model.meshes[d.mesh]]]
         return paleness(*map(np.concatenate, zip(*faces))) if faces else 1.
     # What is split by her face's paleness comes after her face.
-    def split(at):name = lowered(materials[model.meshes[at].material]); return 'skin' in name and not re.search(FACE, name)
+    def split(at):name = lowered(materials[model.meshes[at].material]); return 'skin' in name and not (re.search(FACE, name) and carried(model.meshes[at]))
     for i in sorted(range(len(model.meshes)), key=split):
         mesh = model.meshes[i]
         # An expression's prop that waits shrunk to a point.
