@@ -276,7 +276,7 @@ class Spatial:
         # to end, first chosen first
         self._waiting = None
         self._refused_local = []  # _choose's arguments but s and now of the base choices her local reaction refused
-        self.acting = lambda: False  # Performer.acting: an act the user asked for is being made
+        self.asked_acting = lambda: False  # Performer.acting: an act the user asked for is being made
         self._deferred = []  # offers that wait, in the order they go out: (spec, since, the seat she leaves first, until ms)
         # whether the current chooser's entrance waits for a stage she shows on and for her to stand; a return
         # performance that plays meanwhile has greeted the user in its place
@@ -812,7 +812,7 @@ class Spatial:
         (a chosen perform while the renderer's local reaction holds her body),
         give_way (one that needs her body while the body_state's blocks say her give-way locks it, and a chosen base perform
         but the rest loop while she gives way, gives_way), stage, typing,
-        speech (also a chosen one-shot while acting() or an asked offer waits), posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
+        speech (also a chosen one-shot while asked_acting() or an asked offer waits), posture, busy (a higher priority owns one of its channels; a lapsed record owns none; a
         chosen perform takes no channel another owner holds; an expired sit owns its channels and its within until the
         renderer has stood her up; or the renderer rejected its key busy and her body has not come free since).
         Changes nothing."""
@@ -849,7 +849,7 @@ class Spatial:
                 return False, "speech"
             # an asked act on its way would wait for it to play out
             if spec.get("chosen") and spec["layer"] == "base" and not spec.get("loop") \
-                    and (self.acting() or any(d[0].get("asked") for d in self._deferred)):
+                    and (self.asked_acting() or any(d[0].get("asked") for d in self._deferred)):
                 return False, "speech"
             if speaking and source in SPOKEN and body and self.holds_posture():
                 return False, "posture"

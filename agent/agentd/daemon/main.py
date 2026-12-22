@@ -658,7 +658,7 @@ def main(secret_store=None):
                               else HandedOff(HttpMotionProvider(), server.vram_handoff),
                               service_url=args.motion_url if generation else None,
                               ensurer=ensurer("motion", args.motion_ensure_host, args.motion_ensure_script) if generation else None)
-    server.spatial.acting = server.motion.acting
+    server.spatial.asked_acting = server.motion.acting
     if generation:
         from motion.ambient import Ambient
         server.spatial.director.ambient = Ambient(server.motion, lambda: effective(server)["motion"]["driver"],

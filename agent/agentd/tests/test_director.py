@@ -511,6 +511,29 @@ class ActivityLevelTest(DirectedCase):
         self.assertEqual(shown, ["relax"])
 
 
+class OneShotTest(DirectedCase):
+    """Her one-shot shows over her activity for as long as the chooser has it waiting or playing."""
+
+    def test_a_yawn_stays_up_while_the_chooser_plays_it(self):
+        """Fails when the poll that asks whether the yawn still plays raises, or ends it while it plays."""
+        root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, root)
+        pack = root / "yawns"
+        shutil.copytree(PACK, pack)
+        path = pack / "animation" / "intent-motion-map.json"
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc["activities"] = {"yawn": {"*": ["stretch"]}}
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        self.directed()
+        self.spatial.use_motion(MotionChooser(pack))
+        self.spatial._enter = False  # no entrance
+        self.flush()
+        self.spatial.director.routine.needs["drowsy"] = 1.0
+        for _ in range(2):
+            self.step(0.5)
+            self.assertEqual((self.registry.activity, self.spatial.chooser.current), ("yawn", "stretch"))
+
+
 class SleepTest(DirectedCase):
     """Her sleep and her rest sit are one decision."""
 
@@ -1051,7 +1074,7 @@ class AskedRiseTest(DirectedCase):
                     "priority": 0}
         s = {**self.s, "speaking": False}
         self.assertNotEqual(self.spatial.admit(one_shot, s, self.now)[1], "speech")
-        self.spatial.acting = lambda: True
+        self.spatial.asked_acting = lambda: True
         self.assertEqual(self.spatial.admit(one_shot, s, self.now), (False, "speech"))
         self.assertNotEqual(self.spatial.admit({**one_shot, "loop": True}, s, self.now)[1], "speech")
 
