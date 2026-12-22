@@ -334,8 +334,11 @@ export class HostLink {
   /** linked() calls waiting for a hello. */
   private readonly helloWaits = new Set<(e: Error) => void>();
   private playWaiters = new Map<string, { resolve(): void; reject(e: Error): void }>();
-  /** The `play_id` playAction sent last, until a final `action_played` of it, and its action. */
+  /** The `play_id` playAction or playListed sent last, until a final `action_played` of it, and its action. */
   private playing: string | null = null;
+  /** The play playListed sent last, sent again on `busy` until `until`; `busy` is the answer held back while it waits. */
+  private listedPlay: { message: C2a['play_action']; until: number; busy: A2c['action_played'] | null;
+    retry: ReturnType<typeof setTimeout> | null } | null = null;
   private _playingAction: string | null = null;
   /** Her last `action_progress` of `playing`. */
   private progress: ActionProgress | null = null;
@@ -1433,11 +1436,18 @@ export class HostLink {
   private handlePlayed(m: A2c['action_played'], c: Connection): boolean {
     // `chain` only from a renderer that lists `play_chain`.
     if (m.chain !== undefined && !c.capabilities.includes('play_chain')) return this.accepted(m, 'capability');
-    if (m.play_id === this.playing && m.phase !== 'started') {
-      this.playing = null;
-      this.setProgress(null);
-      if (this.asked === 0) this.options.onUserPlay?.(false);
+    const listed = this.listedPlay;
+    if (listed?.message.play_id === m.play_id && m.play_id === this.playing && m.phase === 'rejected' && m.reason === 'busy'
+      && Date.now() < listed.until) {
+      listed.busy = m;
+      listed.retry = this.after(LINK_TIMING.playRetry, () => {
+        listed.busy = null;
+        listed.retry = null;
+        if (this.playing === m.play_id) this.send(listed.message);
+      });
+      return false;
     }
+    if (m.play_id === this.playing && m.phase !== 'started') this.ended();
     const waiter = this.playWaiters.get(m.play_id);
     if (!waiter) return true;
     this.playWaiters.delete(m.play_id);
@@ -1528,8 +1538,49 @@ export class HostLink {
     }
   }
 
+  /** playAction for the setlist, which follows the `action_played` messages itself: sends at once and returns the play id,
+   *  null when nothing was sent. agentd gives her body up before it, and a `busy` answer is sent again with the same id until
+   *  LINK_TIMING.playBusy is over; only the answer after that comes as a message. */
+  playListed(character: string, id: string, speed: ActionSpeed, loop: boolean): string | null {
+    if (!this.capabilities.includes('actions') || (loop && !this.capabilities.includes('action_loop'))) return null;
+    this.dropRetry();
+    const message: C2a['play_action'] = { v: 1, type: 'play_action', play_id: this.nextPlayId(), character, id, speed };
+    if (loop) message.loop = true;
+    this.options.onUserPlay?.(true);
+    if (!this.send(message)) {
+      if (this.asked === 0 && this.playing === null) this.options.onUserPlay?.(false);
+      return null;
+    }
+    this.playing = message.play_id;
+    this._playingAction = id;
+    this.setProgress(null);
+    this.listedPlay = { message, until: Date.now() + LINK_TIMING.playBusy * 1000 * (this.options.timeScale ?? 1), busy: null, retry: null };
+    return message.play_id;
+  }
+
+  /** A setlist play waiting to be sent again after `busy` is given up: it ends, and its `busy` answer comes as a message. */
+  private dropRetry(): void {
+    const listed = this.listedPlay;
+    if (listed?.busy == null) return;
+    clearTimeout(listed.retry!);
+    this.listedPlay = null;
+    if (this.playing === listed.busy.play_id) this.ended();
+    this.emit({ kind: 'message', message: listed.busy });
+  }
+
+  private ended(): void {
+    this.playing = null;
+    this.setProgress(null);
+    if (this.asked === 0) this.options.onUserPlay?.(false);
+  }
+
+  private nextPlayId(): string {
+    return `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`;
+  }
+
   private sendPlay(character: string, id: string, speed: ActionSpeed, loop: boolean): Promise<void> {
-    const playId = `e-${process.pid}-${Date.now().toString(36)}-${++this.playCounter}`;
+    this.dropRetry();
+    const playId = this.nextPlayId();
     const m: C2a['play_action'] = { v: 1, type: 'play_action', play_id: playId, character, id, speed };
     if (loop) m.loop = true;
     if (!this.send(m)) throw unsupported();
@@ -1647,9 +1698,11 @@ export class HostLink {
     });
   }
 
-  /** `stop_action` for the play playAction sent last; does nothing when none is playing. */
-  stopAction(): void {
-    if (this.playing === null) return;
+  /** `stop_action` for the play playAction or playListed sent last, given `playId` only when it is that one; does nothing when
+   *  none is playing. A setlist play waiting out `busy` is given up instead. */
+  stopAction(playId?: string): void {
+    if (this.playing === null || (playId !== undefined && playId !== this.playing)) return;
+    if (this.listedPlay?.busy?.play_id === this.playing) return this.dropRetry();
     if (!this.capabilities.includes('action_loop') || !this.send({ v: 1, type: 'stop_action', play_id: this.playing })) throw unsupported();
   }
 

@@ -99,6 +99,7 @@ const avatar: AvatarHost = {
     return true;
   },
   send: () => true,
+  playListed: () => 'p1', linkKey: linkListeners,
   on: (listener) => { linkListeners.add(listener); return () => linkListeners.delete(listener); },
   clickThroughAll: false,
 };

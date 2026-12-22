@@ -4,7 +4,7 @@ import type { AvatarHost } from '../ops/avatar.ts';
 import type { OfferedCapability } from './link.ts';
 
 /** What of HostLink the ops reach; `setVisible` goes through the shell's own. */
-export type AvatarLink = Omit<Required<AvatarHost>, 'setVisible' | 'clickThroughAll' | 'playingAction'> & { clickThroughAll: boolean }
+export type AvatarLink = Omit<Required<AvatarHost>, 'setVisible' | 'clickThroughAll' | 'playingAction' | 'linkKey'> & { clickThroughAll: boolean }
   & Pick<AvatarHost, 'playingAction'>;
 
 /** The link's hello lists these; the ops send their messages. */
@@ -30,7 +30,9 @@ export function linkAvatarHost(link: AvatarLink, setHidden: (hidden: boolean) =>
     get layers() { return link.layers; }, get hiddenLayers() { return link.hiddenLayers; }, get lastStats() { return link.lastStats; },
     get lastPipeline() { return link.lastPipeline; }, get lastPlacement() { return link.lastPlacement; },
     setVisible: (visible) => setHidden(!visible), stopSpeech: () => link.stopSpeech(), actions: (character) => link.actions(character),
-    playAction: (character, id, speed, loop) => link.playAction(character, id, speed, loop), stopAction: () => link.stopAction(),
+    playAction: (character, id, speed, loop) => link.playAction(character, id, speed, loop),
+    playListed: (character, id, speed, loop) => link.playListed(character, id, speed, loop),
+    stopAction: (playId) => link.stopAction(playId), linkKey: link,
     controlAction: (op, at) => link.controlAction(op, at), get actionProgress() { return link.actionProgress; },
     get playingAction() { return link.playingAction; },
     setMotionOverrides: (character, overrides) => link.setMotionOverrides(character, overrides),

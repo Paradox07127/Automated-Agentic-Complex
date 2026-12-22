@@ -9,7 +9,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import {
   type ActionPlayed, type ActionRow, type Actions, type AvatarHello, type MotionOverridesReceipt, type Stats,
 } from '../../common/c3.ts';
-import type { A2c, C2a, C2aMessage } from '../../common/c3.generated.ts';
+import type { A2c, C2aMessage } from '../../common/c3.generated.ts';
 import { decodePlaylist, motionID, type Playlist, SPEEDS } from '../../common/character.ts';
 import { isObject } from '../../common/json.ts';
 import {
@@ -50,7 +50,12 @@ export interface AvatarHost {
   stopSpeech(): boolean;
   actions(character: string): Promise<Actions>;
   playAction(character: string, id: string, speed: ActionSpeed, loop: boolean): Promise<void>;
-  stopAction(): void;
+  /** HostLink.stopAction: with `playId`, only when that play is the one playing. */
+  stopAction(playId?: string): void;
+  /** HostLink.playListed: the setlist's play, its id or null when nothing was sent. */
+  playListed?(character: string, id: string, speed: ActionSpeed, loop: boolean): string | null;
+  /** The renderer link behind this host, the same for each window's host of it. */
+  readonly linkKey?: object;
   /** HostLink's own, for the motion settings, `play_chain` and the playlist; without them those ops are `not_implemented`. */
   setMotionOverrides?(character: string, overrides: MotionOverrides): Promise<MotionOverridesReceipt>;
   playChain?(playId: string, character: string, start: string, speed?: ActionSpeed, onResult?: (r: CommandResult) => void): boolean;
@@ -238,30 +243,26 @@ export function resendOverrides(link: Pick<AvatarHost, 'setMotionOverrides'>, co
     (err: unknown) => log(`motion_overrides ${character} failed: ${errorText(err)}`));
 }
 
-/** One per ops context so the menus play the list its pages see: made on first
+/** One per renderer link so every window's pages see and stop the one list: made on first
  *  use, when it starts taking the link's `action_played`. `character` is the avatar's when the list was started. */
 interface PlaylistHost { player: PlaylistPlayer; character: string | null }
-const playlistHosts = new WeakMap<OpsContext, PlaylistHost>();
+const playlistHosts = new WeakMap<object, PlaylistHost>();
 
-/** Null without a link that sends and listens. */
+/** Null without a link that plays the setlist and listens. */
 function playlistOf(ctx: OpsContext): PlaylistHost | null {
   const link = ctx.avatar;
-  if (!link?.send || !link.on) return null;
-  const known = playlistHosts.get(ctx);
+  if (!link?.playListed || !link.on || !link.linkKey) return null;
+  const known = playlistHosts.get(link.linkKey);
   if (known) return followCharacter(ctx, known);
-  const send = link.send.bind(link);
+  const playListed = link.playListed.bind(link);
   const supportsLoop = () => listed(link).includes('action_loop');
   const made: PlaylistHost = { character: null, player: new PlaylistPlayer({
     send: (id, speed, loop) => {
       const character = link.currentCharacter;
-      if (character === null || !listed(link).includes('actions')) return null;
-      const playId = randomUUID();
       // decodePlaylist keeps only SPEEDS.
-      const m: C2a['play_action'] = { v: 1, type: 'play_action', play_id: playId, character, id, speed: speed as ActionSpeed };
-      if (loop && supportsLoop()) m.loop = true;
-      return send(m) ? playId : null;
+      return character === null ? null : playListed(character, id, speed as ActionSpeed, loop);
     },
-    stop: (playId) => { if (supportsLoop()) send({ v: 1, type: 'stop_action', play_id: playId }); },
+    stop: (playId) => link.stopAction(playId),
     supportsLoop,
   }) };
   link.on((e) => {
@@ -269,7 +270,7 @@ function playlistOf(ctx: OpsContext): PlaylistHost | null {
     const m = e.message as ActionPlayed;
     followCharacter(ctx, made).player.received(m.play_id, m.phase, m.reason ?? null);
   });
-  playlistHosts.set(ctx, made);
+  playlistHosts.set(link.linkKey, made);
   return followCharacter(ctx, made);
 }
 
@@ -285,11 +286,14 @@ function followCharacter(ctx: OpsContext, h: PlaylistHost): PlaylistHost {
 
 /** 舞蹈 turned off: stops the setlist and a dance (an `mmd_` action) the user played; other motions keep playing. */
 export function stopDances(ctx: OpsContext): void {
-  playlistHosts.get(ctx)?.player.stop();
   const link = ctx.avatar;
-  if (!link?.playingAction?.startsWith('mmd_')) return;
+  const player = link?.linkKey && playlistHosts.get(link.linkKey)?.player;
+  // The setlist's stop stops the play it sent.
+  const listing = player?.state.kind === 'playing';
+  if (!listing && !link?.playingAction?.startsWith('mmd_')) return;
   try {
-    link.stopAction();
+    if (listing) player.stop();
+    else link!.stopAction();
   } catch (e) {
     ctx.log(`dance off: stop_action not sent: ${errorText(e)}`);
   }

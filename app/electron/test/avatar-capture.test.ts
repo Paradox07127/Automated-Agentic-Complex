@@ -41,6 +41,7 @@ class FakeLink implements AvatarLink {
   stopSpeech() { return true; }
   async actions(): Promise<Actions> { return { v: 1, type: 'actions', character: 'si', switches: {}, actions: [] }; }
   async playAction() {}
+  playListed() { return null; }
   stopAction() {}
   actionProgress = null;
   async controlAction() {}

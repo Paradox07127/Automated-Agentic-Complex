@@ -53,7 +53,10 @@ class FakeLink implements AvatarHost {
   rows: ActionRow[] = [row('mmd_a'), row('mmd_b')];
   async actions(): Promise<Actions> { return { v: 1, type: 'actions', character: 'si', switches: {}, actions: this.rows }; }
   async playAction() {}
-  stopAction() {}
+  /** Sends `stop_action` for the setlist's `playId`. */
+  stopAction(playId?: string) {
+    if (playId !== undefined) this.send({ v: 1, type: 'stop_action', play_id: playId });
+  }
   async controlAction() {}
   setMotionOverrides(character: string, overrides: MotionOverrides): Promise<MotionOverridesReceipt> {
     this.overrides.push({ character, overrides });
@@ -73,6 +76,13 @@ class FakeLink implements AvatarHost {
     this.sent.push(m);
     return true;
   }
+  private plays = 0;
+  playListed(character: string, id: string, speed: number, loop: boolean): string | null {
+    const m: C3Message = { v: 1, type: 'play_action', play_id: `p${++this.plays}`, character, id, speed };
+    if (loop) m.loop = true;
+    return this.send(m) ? m.play_id as string : null;
+  }
+  get linkKey() { return this; }
   on(listener: (e: LinkEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
