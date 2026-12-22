@@ -695,8 +695,8 @@ class CaptureManager:
             self.latest.clear()
 
     def forget_since(self, cutoff):
-        """DELETE /observation: requests made, and the view and window texts received, at or after cutoff are
-        dropped. Returns the number of requests dropped."""
+        """DELETE /observation: requests made or answered, and the view and window texts received, at or after cutoff
+        are dropped. Returns the number of requests dropped."""
         with self._lock:
             self.log.forget_since(cutoff)
             self.judge.forget_since(cutoff)
@@ -705,7 +705,8 @@ class CaptureManager:
             for state in self.windows.values():
                 if "text_ts" in state and state["text_ts"] >= cutoff:
                     _drop_text(state)
-            return self._drop([r for r, record in self.observations.items() if record["requested_at"] >= cutoff])
+            return self._drop([r for r, record in self.observations.items()
+                               if max(record["requested_at"], record["observed_at"] or 0) >= cutoff])
 
     def forget_hidden(self, hides, field=None, delete_existing=True):
         """POST /blacklist: the requests of windows whose metadata, the window's or a request's, hides(meta) matches are

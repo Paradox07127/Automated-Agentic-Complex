@@ -437,6 +437,18 @@ class CaptureTest(unittest.TestCase):
         self.assertEqual((m.observation(late["request_id"]), m.view(), m.window_text()), (None, None, None))
         self.assertIsNotNone(m.observation(early))
 
+    def test_forget_since_drops_requests_made_before_and_answered_after_cutoff(self):
+        m = self.manager(FakeVision(), share_text=True)
+        _, window = m.look(window_id=77)
+        _, image = m.look()
+        self.now += 2
+        m.text(text(self.NOTES, LONG, request_id=window["request_id"]))
+        m.image(image["request_id"], 2, b"png")
+        settle(lambda: m.observation(image["request_id"])["text"] is not None)
+        self.assertEqual(m.observation(window["request_id"])["text"], LONG)
+        self.assertEqual(m.forget_since(T0 + 1), 2)
+        self.assertEqual((m.observation(window["request_id"]), m.observation(image["request_id"])), (None, None))
+
     def test_window_turning_secure_blocks_a_pending_image(self):
         m = self.manager(FakeVision())
         _, body = m.look()
