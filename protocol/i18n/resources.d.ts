@@ -2429,6 +2429,7 @@ export interface Resources {
     },
     "now": {
       "voiceReconnected": "语音服务已重新连接",
+      "voiceReconnectedSilent": "语音服务已重新连接，但她暂时还不会出声：{{why}}",
       "voiceReconnectFailed": "重新连接语音失败：{{why}}",
       "avatarDown": "角色进程未运行",
       "hourFails_other": "近 1 小时失败 {{count}} 轮",
@@ -2573,6 +2574,8 @@ export interface Resources {
       "head": "近 1 小时 │ <num>{{turns}}</num> 轮 │ 失败 <bad>{{fails}}</bad>",
       "liveAt": "正在「{{node}}」",
       "turnsUnreadable": "无法读取轮次：{{why}}",
+      "failsUnplaced_other": "{{count}} 轮失败的事件未能读取，没有标到出错的节点上：{{why}}",
+      "decisionsUnreadable": "审批与会话记录读取失败，「会话」和「审批」节点的次数与待审批数没有计入：{{why}}",
       "goChat": "前往对话",
       "nodeTitle": "{{node}}节点",
       "p50": "p50 耗时",

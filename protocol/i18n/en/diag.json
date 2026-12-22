@@ -242,6 +242,7 @@
   },
   "now": {
     "voiceReconnected": "Voice service reconnected",
+    "voiceReconnectedSilent": "Voice service reconnected, but she won’t speak yet: {{why}}",
     "voiceReconnectFailed": "Failed to reconnect voice service: {{why}}",
     "avatarDown": "Operator process not running",
     "hourFails_one": "{{count}} failed turn in the last hour",
@@ -394,6 +395,9 @@
     "head": "Last hour │ <num>{{turns}}</num> turns │ Failed <bad>{{fails}}</bad>",
     "liveAt": "At “{{node}}”",
     "turnsUnreadable": "Can’t read turns: {{why}}",
+    "failsUnplaced_one": "The events of {{count}} failed turn couldn’t be read, so it isn’t marked on the step that failed: {{why}}",
+    "failsUnplaced_other": "The events of {{count}} failed turns couldn’t be read, so they aren’t marked on the steps that failed: {{why}}",
+    "decisionsUnreadable": "Couldn’t read approvals and sessions, so the Session and Approval steps leave out their counts and waiting approvals: {{why}}",
     "goChat": "Go to Chat",
     "nodeTitle": "{{node}} Node",
     "p50": "p50 Time",

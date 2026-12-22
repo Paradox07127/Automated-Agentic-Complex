@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
@@ -89,6 +89,8 @@ export function useTurns(range: '24h' | '7d', enabled: boolean) {
       const r = await get<{ turns: WireTraceTurn[] }>(`/trace/turns?since=${encodeURIComponent(isoWithOffset(start))}&limit=${TURN_LIMIT}`);
       return turnsView(r.turns, start, end);
     },
+    // The other range's rows hold the last hour too, so the flow keeps them while this range is read.
+    placeholderData: keepPreviousData,
     enabled,
     ...opts,
   });

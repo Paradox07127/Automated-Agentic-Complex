@@ -11,7 +11,7 @@ import { DIAG_STATE_KEY } from '../../data/diag';
 import { formatAgo } from '../../domain/time';
 import { formatDuration, type WireDiagState, type WireVoice } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
-import { ttsText } from '../../domain/voiceState';
+import { ttsText, voiceLamp, voiceState } from '../../domain/voiceState';
 import { HOUR, isoToMsOrNull } from '../../domain/units';
 import i18next from '../../i18n';
 import { Btn, Dialog, Empty, ErrBar, Kbd, Menu, pageKeysOff, Skel, type IconName } from '../../ui';
@@ -150,10 +150,18 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     resetVoice().then(
       (r) => {
         setTts(r.tts);
-        if (r.tts.state === 'ready' || r.tts.state === 'cold') {
+        const [tone, text] = voiceLamp(voiceState(r.tts), null);
+        if (tone === 'ok') {
           toast(t('now.voiceReconnected'), { severity: 'success' });
         } else if (r.tts.state === 'unreachable') {
           toast(t('now.voiceReconnectFailed', { why: r.tts.reason ? ttsText(r.tts.reason) : t('common:status.cantConnect') }), { severity: 'danger', persistent: true });
+        } else if (tone === 'broken') {
+          toast(t('now.voiceReconnectFailed', { why: text }), { severity: 'danger', persistent: true });
+        } else if (r.tts.state !== 'probing' && r.tts.state !== 'unknown') {
+          toast(t('now.voiceReconnectedSilent', { why: text }), {
+            severity: 'warning',
+            action: { label: t('common:actions.goToSettings'), onClick: () => go({ page: 'settings', group: 'perm', item: 'tts' }) },
+          });
         }
       },
       (e: unknown) => {
@@ -161,7 +169,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
         toast(t('now.voiceReconnectFailed', { why: reasonOf(e) }), { severity: 'danger', persistent: true });
       },
     );
-  }, [qc, toast, t]);
+  }, [qc, toast, t, go]);
 
   useEffect(() => {
     if (item && ROW_ITEMS.has(item)) setHighlight(item);
@@ -177,7 +185,8 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     onTab(id);
   }, [onTab]);
   const togglePause = useCallback(() => {
-    if (paused) void qc.invalidateQueries({ queryKey: DIAG_STATE_KEY });
+    // The stream sent nothing while paused, and resubscribing brings only a fresh state: turns and approvals are read again here.
+    if (paused) void qc.invalidateQueries({ queryKey: ['diag'] });
     setPaused((v) => !v);
   }, [paused, qc]);
 
@@ -199,20 +208,23 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const failReads = useFailEvents(recentFailed.map((t) => t.id));
   // useQueries hands back a new array each render; the reads' update times say when one changed.
   const failReadsAt = failReads.map((q) => q.dataUpdatedAt).join();
-  const { failAt, failRows } = useMemo(() => {
+  const { failAt, failRows, unplaced } = useMemo(() => {
     const failAt: Record<string, NodeId> = {};
     const failRows: Array<FailRow & { node: NodeId }> = [];
+    const unplaced = new Set<string>();
     failReads.forEach((q, i) => {
       const t = recentFailed[i];
       if (!t) return;
+      if (!q.data) return void unplaced.add(t.id);
       const bad = q.data?.events.find((e) => e.status === 'failed');
       const at = bad ? nodeOfKind(bad.kind) : null;
       if (at) failAt[t.id] = at;
       const code = bad?.attrs.code ?? bad?.attrs.error ?? bad?.kind ?? i18next.t('common:status.failed');
       failRows.push({ id: t.id, turn_id: t.turn_id, at: t.started_at, src: sourceLabel(USER.has(t.source) ? 'text' : 'proactive'), code: String(code), node: at ?? 'model' });
     });
-    return { failAt, failRows };
+    return { failAt, failRows, unplaced };
   }, [recentFailed, failReadsAt]);
+  const failsUnread = failReads.filter((q) => q.isError && !q.data);
   const hooks = d?.hooks;
   const hookLast = isoToMsOrNull(hooks?.claude.last_at) ?? 0;
   const hookSub = !hooks ? t('flow.hook.readFailed') : hooks.claude.installed ? (hookLast ? formatAgo(now - hookLast) : t('flow.hook.installed')) : t('flow.hook.notInstalled');
@@ -226,13 +238,14 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
         decisions: decisions.data ?? [],
         since,
         failAt,
+        unplaced,
         voiceDown,
         approvals,
         hookSub,
         hourly: full ? (slot.full?.hourly ?? null) : null,
         p50: Object.fromEntries(Object.entries(stages?.nodes ?? {}).map(([id, s]) => [id, s.p50_ms])),
       }),
-    [allTurns, decisions.data, since, failAt, voiceDown, approvals, hookSub, full, stages],
+    [allTurns, decisions.data, since, failAt, unplaced, voiceDown, approvals, hookSub, full, stages],
   );
   const live = paused || offline ? null : liveEdgeOf(d?.turn.phase);
   const liveAt = live ? (nodes.find((n) => n.id === live[1])?.label ?? null) : null;
@@ -242,7 +255,8 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   const turnsUnread = turns.isError && !turns.data ? reasonOf(turns.error) : null;
 
   const caps = side.caps.data ?? null;
-  const screenOff = side.perms.data != null && side.perms.data.screenRecording !== 'granted';
+  // A shell without this permission (Windows) leaves it out.
+  const screenOff = side.perms.data?.screenRecording === 'denied' || side.perms.data?.screenRecording === 'notDetermined';
   const why = renderWhy(renderAvailable, health?.avatar ?? null, side.avatar.data ?? null);
   const loading = !enabled || (!ds.data && !ds.isError);
   const calm = still || fxCalm();
@@ -400,9 +414,13 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
           <FlowSection
             nodes={nodes}
             edges={edges}
-            loading={loading}
+            loading={loading || turns.isPending}
             error={turnsUnread}
+            decisionsUnread={decisions.isError && !decisions.data ? reasonOf(decisions.error) : null}
+            onRetryDecisions={() => void decisions.refetch()}
             onRetry={() => void turns.refetch()}
+            failsUnread={failsUnread.length ? { count: failsUnread.length, why: reasonOf(failsUnread[0]!.error) } : null}
+            onRetryFails={() => failsUnread.forEach((q) => void q.refetch())}
             turns={hourTotal}
             fails={hourFails}
             liveAt={liveAt}
@@ -420,7 +438,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
             onChat={() => go({ page: 'chat' })}
             onVoice={() => go({ page: 'settings', group: 'perm', item: 'tts' })}
           >
-            <HourBars buckets={bucketsOf(allTurns, range, turns.data?.end ?? now)} range={range} onRange={setRange} onPick={(at) => go({ page: 'diag', tab: 'turns', at })} truncated={turns.data?.truncated ?? false} />
+            <HourBars buckets={bucketsOf(allTurns, range, turns.data?.end ?? now)} range={range} onRange={setRange} onPick={(turn) => go({ page: 'diag', tab: 'turns', turn })} truncated={turns.data?.truncated ?? false} />
             <UsageCard budget={d?.budget ?? null} loading={loading} unread={ds.isError && !d ? reasonOf(ds.error) : null} />
           </FlowSection>
         </div>

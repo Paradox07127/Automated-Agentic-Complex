@@ -10,9 +10,13 @@ import styles from './Flow.module.css';
 interface HourBucket {
   at: number;
   n: number;
+  /** Turns that succeeded; interrupted, blocked and running ones are in `n` only. */
+  ok: number;
   fail: number;
-  /** Median duration of the bucket's turns; null when it had none. */
+  /** Median duration of the bucket's successful turns; null when it had none. */
   p50: number | null;
+  /** turn_id of the bucket's earliest turn; null when it had none. */
+  first: string | null;
 }
 
 /** 24 hourly or 7 daily buckets ending at `end`. */
@@ -23,7 +27,9 @@ export function bucketsOf(turns: readonly Turn[], range: '24h' | '7d', end: numb
   return Array.from({ length: len }, (_, i) => {
     const at = last - (len - 1 - i) * step;
     const own = turns.filter((t) => t.started_at >= at && t.started_at < at + step);
-    return { at, n: own.length, fail: own.filter((t) => t.result === 'failed').length, p50: median(own.map((t) => t.duration_ms).filter((d) => d > 0)) };
+    const first = own.reduce<Turn | null>((a, t) => (a && a.started_at <= t.started_at ? a : t), null);
+    const ok = own.filter((t) => t.result === 'ok');
+    return { at, n: own.length, ok: ok.length, fail: own.filter((t) => t.result === 'failed').length, p50: median(ok.map((t) => t.duration_ms).filter((d) => d > 0)), first: first?.turn_id ?? null };
   });
 }
 
@@ -31,8 +37,8 @@ interface HourBarsProps {
   buckets: HourBucket[];
   range: '24h' | '7d';
   onRange: (r: '24h' | '7d') => void;
-  /** A bar was clicked: 对话轮次 from that bucket's start. */
-  onPick: (at: number) => void;
+  /** A bar with turns was clicked: its earliest turn's turn_id, to open in 对话轮次. */
+  onPick: (turn: string) => void;
   /** The read hit its row limit, so older buckets are short. */
   truncated: boolean;
 }
@@ -84,9 +90,10 @@ export function HourBars({ buckets, range, onRange, onPick, truncated }: HourBar
               style={{ left: `calc(${i * w}% + 1px)`, width: `calc(${w}% - 3px)` }}
               title={`${t('hours.barTitle', { name: name(b), count: b.n, fails: b.fail })}${b.p50 != null ? ` │ p50 ${formatMs(b.p50)}` : ''}`}
               aria-label={t('hours.barAria', { name: name(b), count: b.n, fails: b.fail })}
-              onClick={() => onPick(b.at)}
+              disabled={b.first == null}
+              onClick={() => b.first != null && onPick(b.first)}
             >
-              <i style={{ height: `${((b.n - b.fail) / mx) * 100}%` }} />
+              <i style={{ height: `${(b.ok / mx) * 100}%` }} />
               {b.fail > 0 && <i data-f="" style={{ height: `${(b.fail / mx) * 100}%` }} />}
             </button>
           ))}

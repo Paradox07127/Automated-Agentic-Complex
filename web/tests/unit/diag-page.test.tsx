@@ -55,6 +55,60 @@ describe('diag page', () => {
   });
 });
 
+describe('diag screen recording', () => {
+  const answer = (perms: Record<string, string>) => {
+    const fake = window.agenticComplex!;
+    const status = vi.fn(async () => perms);
+    window.agenticComplex = { ...fake, permissions: { ...fake.permissions, status: status as unknown as typeof fake.permissions.status } };
+    return status;
+  };
+
+  it('a shell that has no screen recording permission (Windows) shows no 屏幕录制未授权', async () => {
+    const status = answer({ microphone: 'granted', notifications: 'granted' });
+    mount('tab=overview');
+    await waitFor(() => expect(status).toHaveBeenCalled());
+    await waitFor(() => expect(document.querySelector('[data-nav-target="proc-agentd"]')).not.toBeNull());
+    await act(async () => {});
+    expect(screen.queryByText(/屏幕录制未授权/)).toBeNull();
+  });
+
+  it('screen recording refused shows 屏幕录制未授权', async () => {
+    answer({ microphone: 'granted', notifications: 'granted', screenRecording: 'denied' });
+    mount('tab=overview');
+    expect(await screen.findByText(/屏幕录制未授权/)).toBeTruthy();
+  });
+});
+
+describe('diag voice reconnect', () => {
+  const reconnect = async (tts: Record<string, unknown>) => {
+    const fake = window.agenticComplex!;
+    const down = { ...DIAG_STATE, connections: { ...DIAG_STATE.connections, tts: { ...DIAG_STATE.connections.tts, state: 'unreachable', reason: 'connect_failed', retry_after_s: null } } };
+    window.agenticComplex = {
+      ...fake,
+      agentd: {
+        ...fake.agentd,
+        request: (m, p, b) =>
+          p === '/diag/state' ? (Promise.resolve({ status: 200, body: down }) as never) : p === '/voice/reset' ? (Promise.resolve({ status: 200, body: { tts: { provider: 'local-gsv', retry_after_s: null, ...tts } } }) as never) : fake.agentd.request(m, p, b),
+      },
+    };
+    mount('tab=overview');
+    render(<ToastHost />);
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '重新连接' })));
+    // The toast queue outlives a test: the newest toast is this one.
+    return waitFor(() => document.querySelector('[data-kind="normal"]')?.lastElementChild ?? Promise.reject(new Error('no toast')));
+  };
+
+  it('a voice that answers but waits for its base model is not called reconnected: the toast says why she stays silent', async () => {
+    const toast = await reconnect({ state: 'cold', reason: 'base_absent' });
+    expect(toast.textContent).not.toBe('语音服务已重新连接');
+    expect(toast.textContent).toContain('底模未下载');
+  });
+
+  it('a voice that comes back off says so', async () => {
+    expect((await reconnect({ state: 'off', reason: 'plugin_off' })).textContent).toContain('语音已关闭');
+  });
+});
+
 describe('diag restart', () => {
   let sup: Record<'agentd' | 'avatar', ProcessState>;
   let restarts: string[];

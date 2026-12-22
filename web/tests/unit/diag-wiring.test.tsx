@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, HttpMethod, ProcessState, StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
+import { isoToMs } from '../../src/domain';
+import { TRACE_TURNS } from '../../src/mock/diag';
 import { NOW } from '../../src/mock/fixtures';
 import { DiagPage } from '../../src/pages/diag/Page';
 
@@ -73,6 +75,89 @@ describe('diag page', () => {
     fireEvent.click(screen.getByRole('button', { name: '暂停' }));
     expect(stream).toBeNull();
     expect(screen.getByText(/已暂停/)).toBeTruthy();
+  });
+
+  it('继续 after a pause reads the turns and the approvals again: what happened meanwhile came on no stream', async () => {
+    await mount('&tab=flow');
+    const reads = (p: string) => calls.filter(([, path]) => path.startsWith(p)).length;
+    await waitFor(() => expect(reads('/trace/turns?') > 0 && reads('/trace/decisions?') > 0).toBe(true));
+    const before = [reads('/trace/turns?'), reads('/trace/decisions?')];
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    await waitFor(() => expect([reads('/trace/turns?'), reads('/trace/decisions?')]).toEqual(before.map((n) => n + 1)));
+  });
+
+  it('a failed turn whose events could not be read is not put on 模型, and the flow says it could not place it', async () => {
+    const bridge = window.agenticComplex!;
+    const request = bridge.agentd.request;
+    window.agenticComplex = { ...bridge, agentd: { ...bridge.agentd, request: (m, p, b) => (/^\/trace\/turns\/[^?]+$/.test(p) ? (Promise.resolve({ status: 503, body: { error: 'trace_unavailable' } }) as never) : request(m, p, b)) } };
+    await mount('&tab=flow');
+    const model = await screen.findByRole('button', { name: /^模型 │/ });
+    await waitFor(() => expect(screen.getByText(/轮失败的事件未能读取/)).toBeTruthy());
+    expect(model.getAttribute('aria-label') ?? model.textContent).not.toMatch(/失败 1/);
+  });
+
+  it('switching to 近 7 天 keeps the last hour\'s flow while the week is read; approvals that cannot be read say so', async () => {
+    const bridge = window.agenticComplex!;
+    const request = bridge.agentd.request;
+    let hold = false;
+    window.agenticComplex = {
+      ...bridge,
+      agentd: {
+        ...bridge.agentd,
+        request: (m, p, b) =>
+          p.startsWith('/trace/decisions?') ? (Promise.resolve({ status: 503, body: { error: 'trace_unavailable' } }) as never) : hold && p.startsWith('/trace/turns?') ? new Promise(() => {}) : request(m, p, b),
+      },
+    };
+    await mount('&tab=flow');
+    // Settled once the last hour's failed turn is placed on 模型.
+    const label = (await screen.findByRole('button', { name: /^模型 │ .*近 1 小时 \d+ 次.*失败 1/ })).getAttribute('aria-label');
+    hold = true;
+    fireEvent.click(screen.getByRole('radio', { name: '7 天' }));
+    await act(async () => {});
+    expect(screen.queryByText('近 1 小时无对话轮次')).toBeNull();
+    expect(screen.getByRole('button', { name: /^模型 │/ }).getAttribute('aria-label')).toBe(label);
+    expect(screen.getByText(/审批与会话记录读取失败/)).toBeTruthy();
+  });
+
+  it('a re-read that fails after a good one keeps the shown counts and claims no unread approvals or failed-turn events', async () => {
+    const bridge = window.agenticComplex!;
+    const request = bridge.agentd.request;
+    let broken = false;
+    window.agenticComplex = {
+      ...bridge,
+      agentd: {
+        ...bridge.agentd,
+        request: (m, p, b) =>
+          broken && (p.startsWith('/trace/decisions?') || /^\/trace\/turns\/[^?]+$/.test(p)) ? (calls.push([m, p, b]), Promise.resolve({ status: 503, body: { error: 'trace_unavailable' } }) as never) : request(m, p, b),
+      },
+    };
+    await mount('&tab=flow');
+    await screen.findByRole('button', { name: /^模型 │ .*失败 1/ });
+    const reads = (re: RegExp) => calls.filter(([, path]) => re.test(path)).length;
+    await waitFor(() => expect(reads(/^\/trace\/decisions\?/)).toBeGreaterThan(0));
+    const before = [reads(/^\/trace\/decisions\?/), reads(/^\/trace\/turns\/[^?]+$/)];
+    broken = true;
+    fireEvent.click(screen.getByRole('button', { name: '暂停' }));
+    fireEvent.click(screen.getByRole('button', { name: '继续' }));
+    await waitFor(() => expect(reads(/^\/trace\/decisions\?/) > before[0]! && reads(/^\/trace\/turns\/[^?]+$/) > before[1]!).toBe(true));
+    await act(async () => {});
+    expect(screen.queryByText(/审批与会话记录读取失败/)).toBeNull();
+    expect(screen.queryByText(/轮失败的事件未能读取/)).toBeNull();
+  });
+
+  it('a 近 7 天 bar two days back opens a turn of that day, not the oldest of the last 24 h', async () => {
+    await mount('&tab=flow');
+    fireEvent.click(await screen.findByRole('radio', { name: '7 天' }));
+    const day = new Date(NOW);
+    day.setHours(0, 0, 0, 0);
+    day.setDate(day.getDate() - 2);
+    const next = new Date(day);
+    next.setDate(next.getDate() + 1);
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(`^${day.getMonth() + 1}/${day.getDate()}，[1-9]`) }));
+    await waitFor(() => expect(window.location.hash).toMatch(/^#\/diag\?tab=turns&turn=/));
+    const picked = TRACE_TURNS.find((r) => r.turn_id === new URLSearchParams(window.location.hash.split('?')[1]).get('turn'));
+    expect(picked && isoToMs(picked.started_at) >= day.getTime() && isoToMs(picked.started_at) < next.getTime()).toBe(true);
   });
 
   it('copies diagnostics through app.action, not the clipboard, and restarts through supervisor.restart', async () => {

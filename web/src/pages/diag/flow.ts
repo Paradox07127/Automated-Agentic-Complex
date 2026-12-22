@@ -140,6 +140,8 @@ interface FlowInput {
   since: number;
   /** Failed turns whose events were read: where each one failed. */
   failAt: Readonly<Record<string, NodeId>>;
+  /** Failed turns whose events are not read (yet): counted on their entry node only, their failure on none. */
+  unplaced?: ReadonlySet<string>;
   /** The voice is unreachable, so the speech node needs attention even without a failed turn. */
   voiceDown: boolean;
   /** Approvals still waiting (waitingApprovals over the same decisions and `since`). */
@@ -167,12 +169,13 @@ export function flowOf(f: FlowInput): { nodes: FlowNode[]; edges: FlowEdge[] } {
   const add = <K>(m: Map<K, number>, k: K, n = 1) => m.set(k, (m.get(k) ?? 0) + n);
   for (const t of f.turns) {
     if (t.started_at < f.since) continue;
-    const p = pathOf(t, f.failAt[t.id] ?? null);
+    const unplaced = f.unplaced?.has(t.id) ?? false;
+    const p = unplaced ? pathOf(t).slice(0, 1) : pathOf(t, f.failAt[t.id] ?? null);
     p.forEach((id, i) => {
       add(count, id);
       if (i > 0) add(edgeN, `${p[i - 1]}>${id}`);
     });
-    if (t.result === 'failed') add(fail, p[p.length - 1]!);
+    if (t.result === 'failed' && !unplaced) add(fail, p[p.length - 1]!);
   }
   const recent = f.decisions.filter((e) => isoToMs(e.t_wall) >= f.since);
   const requests = new Set(recent.filter((e) => e.kind.startsWith('dispatch.')).map((e) => String(e.attrs.request_id ?? e.event_id)));

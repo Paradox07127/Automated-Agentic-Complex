@@ -34,8 +34,8 @@ export interface StateDecisionChartProps {
 const LANES: BeatSource[] = ['rules', 'hard'];
 const [L0, R, CT, LG, LH, AX] = [62, 8, 24, 10, 22, 22];
 const [V_MIN, V_MAX] = [-0.4, 1];
-/** Energy under this reads 困 (character_state.py's sleepy line). */
-const SLEEPY = 0.35;
+/** Energy under this makes the behavior tick sleepy (character_state.py SLEEPY). */
+const SLEEPY = 0.3;
 /** At most this many cause tags on top of the curve. */
 const TAGS = 4;
 
@@ -46,13 +46,13 @@ const textW = (s: string) => [...s].reduce((w, ch) => w + (ch.codePointAt(0)! >=
 export const attrName = (c: StateCause) => (c.attr === 'energy' ? i18next.t('diag:behavior.energy') : i18next.t('diag:behavior.mood'));
 export const signed = (v: number) => `${v < 0 ? '−' : '+'}${Math.abs(v).toFixed(2)}`;
 
-/** The curve's value at `t`, straight between logged points. */
+/** The curve's value at `t`, straight between logged points; null before the first, whose value came only with it. */
 function valueAt(log: StatePoint[], t: number, k: 'energy' | 'valence'): number | null {
   const i = log.findIndex((p) => p.at >= t);
   if (i < 0) return log.at(-1)?.[k] ?? null;
   const b = log[i]!;
   const a = log[i - 1];
-  if (!a) return b[k];
+  if (!a) return b.at === t ? b[k] : null;
   return a[k] + ((b[k] - a[k]) * (t - a.at)) / (b.at - a.at || 1);
 }
 
@@ -253,8 +253,9 @@ function PickLine({ at, pts, causes, beats, t0, t1 }: StateDecisionChartProps & 
   const { t } = useTranslation('diag');
   if (at == null || at < t0) return <div className={styles.pick} />;
   const near = (t1 - t0) / 500;
-  const beat = [...beats].reverse().find((b) => b.at <= at + near);
-  const cause = causes.find((c) => Math.abs(c.at - at) <= near);
+  // A picked mark is read exactly; a hover takes the decision in force and the nearest cause within reach.
+  const beat = beats.find((b) => b.at === at) ?? [...beats].reverse().find((b) => b.at <= at);
+  const cause = causes.find((c) => c.at === at) ?? causes.filter((c) => Math.abs(c.at - at) <= near).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))[0];
   const e = valueAt(pts, at, 'energy');
   const v = valueAt(pts, at, 'valence');
   const parts: ReactNode[] = [];

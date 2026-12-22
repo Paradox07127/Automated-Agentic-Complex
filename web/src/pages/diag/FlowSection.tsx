@@ -29,6 +29,12 @@ interface FlowSectionProps {
   /** Why /trace/turns could not be read. */
   error: string | null;
   onRetry: () => void;
+  /** Failed turns of the last hour whose events could not be read, so no node shows where they failed. */
+  failsUnread: { count: number; why: string } | null;
+  onRetryFails: () => void;
+  /** Why /trace/decisions could not be read: 会话 and 审批 have no counts then. */
+  decisionsUnread: string | null;
+  onRetryDecisions: () => void;
   turns: number;
   fails: number;
   /** Label of the node the turn in progress is on; null while none runs. */
@@ -80,6 +86,22 @@ export function FlowSection(p: FlowSectionProps) {
         <p className={styles.note} role="status">
           {t('flow.turnsUnreadable', { why: p.error })}{' '}
           <Btn size="sm" icon="refresh" onClick={p.onRetry}>
+            {t('common:actions.retry')}
+          </Btn>
+        </p>
+      )}
+      {p.failsUnread && (
+        <p className={styles.note} role="status">
+          {t('flow.failsUnplaced', { count: p.failsUnread.count, why: p.failsUnread.why })}{' '}
+          <Btn size="sm" icon="refresh" onClick={p.onRetryFails}>
+            {t('common:actions.retry')}
+          </Btn>
+        </p>
+      )}
+      {p.decisionsUnread && (
+        <p className={styles.note} role="status">
+          {t('flow.decisionsUnreadable', { why: p.decisionsUnread })}{' '}
+          <Btn size="sm" icon="refresh" onClick={p.onRetryDecisions}>
             {t('common:actions.retry')}
           </Btn>
         </p>

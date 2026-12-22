@@ -241,6 +241,7 @@
   },
   "now": {
     "voiceReconnected": "音声サービスに再接続しました",
+    "voiceReconnectedSilent": "音声サービスに再接続しましたが、まだ声は出ません：{{why}}",
     "voiceReconnectFailed": "音声サービスへの再接続に失敗しました：{{why}}",
     "avatarDown": "オペレータープロセス停止中",
     "hourFails_other": "直近1時間で {{count}} ターン失敗",
@@ -385,6 +386,8 @@
     "head": "直近1時間 │ <num>{{turns}}</num> ターン │ 失敗 <bad>{{fails}}</bad>",
     "liveAt": "「{{node}}」を処理中",
     "turnsUnreadable": "ターンを読み込めません：{{why}}",
+    "failsUnplaced_other": "失敗した {{count}} ターンのイベントを読み込めないため、失敗した段階に表示していません：{{why}}",
+    "decisionsUnreadable": "承認とセッションの記録を読み込めないため、「セッション」と「承認」の回数と承認待ちは含まれていません：{{why}}",
     "goChat": "会話へ",
     "nodeTitle": "{{node}}ノード",
     "p50": "p50 所要時間",
