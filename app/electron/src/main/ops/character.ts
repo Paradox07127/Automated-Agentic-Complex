@@ -72,8 +72,8 @@ export interface ImportPicker {
   folder(o: { title: string; message: string }): Promise<string | null>;
   /** Files, folders or both where one panel takes both, else files or a folder as `folder` says; empty when cancelled. */
   filesOrFolder(o: { title: string; message: string; extensions: string[]; folder: boolean }): Promise<string[]>;
-  /** The file to write, `name` suggested; null when cancelled. */
-  saveAs(o: { title: string; name: string }): Promise<string | null>;
+  /** The file to write, `name` suggested and ending in one of `extensions`; null when cancelled. */
+  saveAs(o: { title: string; name: string; extensions: string[] }): Promise<string | null>;
 }
 
 /** Electron's open panel, on the focused window when there is one. */
@@ -92,7 +92,8 @@ const electronPicker: ImportPicker = {
   filesOrFolder: (o) => openPanel(o.title, o.message, filesOrFolderProperties(o.folder), o.extensions),
   saveAs: async (o) => {
     const { BrowserWindow, dialog } = await import('electron');
-    const options = { title: o.title, defaultPath: o.name };
+    // With a filter the panel appends the extension before it asks about overwriting, on macOS and Windows alike.
+    const options = { title: o.title, defaultPath: o.name, filters: [fileFilter(o.title, o.extensions)] };
     const window = BrowserWindow.getFocusedWindow();
     const result = window ? await dialog.showSaveDialog(window, options) : await dialog.showSaveDialog(options);
     return result.canceled || !result.filePath ? null : result.filePath;
@@ -1293,7 +1294,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const found = loadCatalogCharacter(catalog, id);
       if (found === null) return { ok: false, reason: 'unknown_character', detail: id };
       const version = typeof found.json.version === 'string' ? found.json.version : '';
-      const chosen = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${version}.acchar` });
+      const chosen = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${version}.acchar`, extensions: ['acchar'] });
       if (chosen === null) return { ok: false, reason: 'cancelled' };
       const file = chosen.endsWith('.acchar') ? chosen : `${chosen}.acchar`;
       const sw = ctx.switcher;

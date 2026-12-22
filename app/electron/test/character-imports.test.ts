@@ -842,6 +842,8 @@ test('character.exportPackage: cancelled runs nothing; a failed export keeps the
     f.picks = [null];
     assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: false, reason: 'cancelled' });
     assert.deepEqual(f.tools, []);
+    // The panel itself must add the extension, so its overwrite question names the file the export replaces.
+    assert.deepEqual(f.asked.map((a) => [a.name, a.extensions]), [['aster-1.0.0.acchar', ['acchar']]]);
     const out = join(f.dir, 'kept.acchar');
     writeFileSync(out, 'old');
     f.tool = (_script, args) => (writeFileSync(args[args.indexOf('--output') + 1]!, 'half'), { last: '', status: 2, stderr: 'missing_or_escaping_file: character.json\n' });
