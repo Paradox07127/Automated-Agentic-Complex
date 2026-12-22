@@ -94,7 +94,7 @@ You can only change motions you imported and motions she made.
 
 ## Common problems
 
-**It says "The Operator process isn’t running"**: click "Restart Operator Process". When she is hidden, click "Show Operator".
+**It says "The Operator view isn’t running"**: click "Restart Operator View". When she is hidden, click "Show Operator".
 
 **Import failed**: read the reason.
 

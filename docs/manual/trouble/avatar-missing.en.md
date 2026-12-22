@@ -22,16 +22,16 @@ Open the [Operator](app:character) page. The view in the middle says why:
 | --- | --- |
 | No Operator: pick one or re-import | [Import an Operator Pack](../character/import-pack.md) |
 | The Operator is hidden; live preview is paused | Click “Show Operator” |
-| The Operator process isn’t running; retrying in N s | Wait for it to try again by itself, or click “Restart Operator Process” |
-| The Operator process isn’t running; live preview is paused | Click “Restart Operator Process” |
+| The Operator view isn’t running; retrying in N s | Wait for it to try again by itself, or click “Restart Operator View” |
+| The Operator view isn’t running; live preview is paused | Click “Restart Operator View” |
 | The Operator pack is damaged; re-import it to fix it | In “Manage Operators”, click “Re-import” |
 
 ## The desktop says “The Operator didn't load”
 
 | Reason | What to do |
 | --- | --- |
-| This computer’s graphics card can’t run the Operator renderer right now | Update the graphics driver, then open the app again |
-| The Operator renderer didn’t finish starting in time | Click “Restart” |
+| This computer’s graphics card can’t run the Operator view right now | Update the graphics driver, then open the app again |
+| The Operator view didn’t finish starting in time | Click “Restart” |
 | This process crashed 5 times within 300 seconds | The app tries again by itself every minute. If it never recovers, open the app again |
 | The Operator connection channel is in use by another process | Two copies of the app are open on this computer. Quit the other one |
 
