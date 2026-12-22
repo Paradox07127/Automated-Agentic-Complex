@@ -12,6 +12,7 @@ MIN_RECORDS = 3  # a segment with fewer records gets no summary
 PREVIOUS = 2  # earlier summaries the model reads for continuity
 SETTLE_S = 60  # how long after a segment ends its late records may still come in
 FAILURES = 2  # failed calls after which a segment is left without a summary
+DEFERRED = frozenset(("semantic_busy", "usage_cap", "semantic_cancelled"))  # semantic.run's codes that are no failure
 CHECK_EVERY = 30.0  # seconds between looks for a due segment
 INSTRUCTIONS = """You write the ten-minute summary of one user's desktop activity from a compact record of it. Its readers are search when the user asks what they did, the context API the desktop character reads recent activity through, and the daily and weekly observation brief; write what such a reader can use as it is and so saves the user time later.
 <input>
@@ -91,8 +92,9 @@ class Summarizer:
         try:
             if summarize(self.server.timeline, segment, run) is None:  # False: made again from what is left
                 self.failures[segment] = FAILURES
-        except ValueError:  # semantic.run's failure codes, usage_cap and semantic_cancelled among them
-            if not self.server.screen_paused():  # one cancelled by hiding or a pause waits for the next turn
+        except ValueError as exc:  # semantic.run's failure codes
+            # a busy model, a cap or a cancel by hiding or a pause waits for a later turn
+            if str(exc) not in DEFERRED and not self.server.screen_paused():
                 self.failures[segment] = self.failures.get(segment, 0) + 1
 
 

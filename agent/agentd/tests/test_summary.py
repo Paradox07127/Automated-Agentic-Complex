@@ -191,6 +191,27 @@ class SummarizerTest(unittest.TestCase):
         self.assertEqual(self.drained(), 2)  # a cancel by hiding is not one of the segment's failures
         self.assertEqual(self.timeline.summarized(), {T0})
 
+    def test_a_busy_model_a_cap_or_a_cancel_is_not_a_failure_of_the_segment(self):
+        self.segments(T0)
+        codes = ["semantic_busy", "semantic_busy", "usage_cap", "semantic_cancelled"]
+
+        def deferred():
+            raise ValueError(codes.pop(0))
+        self.server.during = lambda: deferred() if codes else None
+        self.assertEqual(self.drained(), 5)
+        self.assertEqual(self.summarizer.failures, {})
+        self.assertEqual(self.timeline.summarized(), {T0})
+
+    def test_an_invalid_answer_counts_and_the_segment_is_left_after_failures(self):
+        self.segments(T0)
+
+        def invalid():
+            raise ValueError("invalid_observation_summary")
+        self.server.during = invalid
+        self.assertEqual(self.drained(), summary.FAILURES)
+        self.assertEqual(self.summarizer.failures, {T0: summary.FAILURES})
+        self.assertEqual(self.timeline.summarized(), set())
+
     def test_a_summary_made_from_records_revoked_during_the_call_is_not_stored(self):
         self.segments(T0)
 
