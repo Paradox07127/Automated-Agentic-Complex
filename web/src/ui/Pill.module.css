@@ -9,7 +9,8 @@
   align-items: center;
   gap: var(--ef-sp-4);
   height: 17px;
-  padding: 0 var(--ef-sp-10);
+  /* 2 px on top only: lowers the label 1 px so the CJK ink, not the line box with its descent, sits centred. */
+  padding: var(--ef-sp-2) var(--ef-sp-10) 0;
   border: var(--ef-lw-hair) solid var(--pill-line);
   border-radius: var(--ef-r-tag);
   background: var(--pill-bg);

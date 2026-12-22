@@ -110,6 +110,14 @@
   color: var(--ef-toast-text);
 }
 
+.action button:hover:not([aria-disabled='true']) {
+  color: var(--ef-accent-text);
+}
+
+.action button:active:not([aria-disabled='true']) {
+  color: var(--ef-text-2);
+}
+
 .toast[data-kind='system'] {
   gap: 36px;
   min-width: 300px;

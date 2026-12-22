@@ -5,7 +5,8 @@
   place-items: center;
   min-width: 18px;
   height: 15px;
-  padding: 0 var(--ef-sp-5);
+  /* 2 px on top only: lowers the figures 1 px so their ink, not the line box with its descent, sits centred. */
+  padding: var(--ef-sp-2) var(--ef-sp-6) 0;
   background: var(--ef-danger-kit-cap);
   color: var(--ef-danger-kit-cap-ink);
   font: var(--ef-fw-bold) var(--ef-fs-micro) / 1 var(--ef-font-num);

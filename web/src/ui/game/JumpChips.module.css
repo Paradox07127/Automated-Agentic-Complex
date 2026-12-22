@@ -16,10 +16,16 @@
   white-space: nowrap;
   cursor: pointer;
   box-shadow: 0 var(--ef-sp-1) var(--ef-sp-2) var(--ef-k-b18);
+  transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .chips > button:hover:not([aria-pressed='true']) {
   background: var(--ef-k-w85);
+}
+
+.chips > button:active:not([aria-pressed='true']) {
+  translate: 0 1px;
+  box-shadow: none;
 }
 
 .chips > button[aria-pressed='true'] {

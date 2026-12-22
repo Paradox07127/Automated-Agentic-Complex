@@ -24,9 +24,14 @@
   font-variant-numeric: tabular-nums;
   cursor: pointer;
   white-space: nowrap;
+  transition: box-shadow var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
-.chip:hover,
+/* Hover only shades the chip; yellow stays the mark of the chosen one. */
+.chip:hover:not([aria-pressed='true']) {
+  box-shadow: inset 0 0 0 999px var(--ef-slab-hover);
+}
+
 .chip[aria-pressed='true'] {
   --chip-fill: var(--ef-accent);
   color: var(--ef-on-accent);
@@ -34,6 +39,8 @@
 
 .chip:active {
   --chip-fill: var(--ef-accent-press);
+  color: var(--ef-on-accent);
+  box-shadow: none;
 }
 
 .chip:focus-visible {
@@ -48,7 +55,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.chip:hover .count,
+.chip:active .count,
 .chip[aria-pressed='true'] .count {
   color: var(--ef-on-accent);
 }

@@ -17,6 +17,15 @@
   box-shadow: var(--ef-shadow-g-drop);
   cursor: pointer;
   box-sizing: border-box;
+  transition: translate var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+}
+
+.plate > button:hover {
+  background-image: linear-gradient(var(--ef-btn-hover), var(--ef-btn-hover));
+}
+
+.plate > button:active {
+  translate: 0 1px;
 }
 
 .plate > button::after {
