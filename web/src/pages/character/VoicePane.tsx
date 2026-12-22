@@ -46,7 +46,7 @@ const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id:
 const KEYS = Object.keys(UNSET) as Array<keyof WireVoiceTuning>;
 
 /** The TTS server's registry names the variant, so agentd types it as any string. */
-const variant = (v: WireVoiceProfile['variant']) => tKey(`character:voice.variant.${v}`);
+const variant = (v: WireVoiceProfile['variant']) => tKey(`settingsGroups:services.variant.${v}`);
 
 type Param = 'temperature' | 'top_k' | 'sample_steps' | 'cfg_rate';
 const PARAMS: Array<{ key: Param; min: number; max: number; step: number }> = [

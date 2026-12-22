@@ -220,11 +220,11 @@
       "breeze_api": "Breeze サーバー",
       "gsv_api": "GPT-SoVITS API",
       "openai_speech": "OpenAI互換API",
-      "gsv_remote": "リップシンクAPI"
+      "gsv_remote": "リップシンクインターフェース"
     },
     "gsv_variant": {
       "v5turbo": "高速 turbo",
-      "v5dev": "高精細 dev"
+      "v5dev": "精細 dev"
     },
     "voice_model_source": {
       "auto": "自動",

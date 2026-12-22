@@ -259,7 +259,7 @@
   },
   "page": {
     "nativeRo": "Couldn’t read the settings, so this group can’t be changed for now",
-    "configUnreadable": "Can’t read config.json",
+    "configUnreadable": "The settings file can’t be read",
     "attention": {
       "voice": "Voice synthesis not connected",
       "group": "Settings need attention ({{list}})"
@@ -323,7 +323,7 @@
       "token_not_cleared": "Couldn’t clear the old voice token, so the service URL wasn’t changed",
       "unknown_service": "The app doesn’t recognize this service"
     },
-    "tokenCleared": "The Lip Sync API URL changed and its old token was cleared. Save the token again in Features › Voice.",
+    "tokenCleared": "The Lip Sync Interface URL changed and its old token was cleared. Save the token again in Features › Voice.",
     "notSaved": "Couldn’t save {{name}}: {{why}}",
     "noReply": "The app isn’t responding"
   },

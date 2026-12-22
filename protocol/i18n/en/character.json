@@ -262,7 +262,7 @@
       "ambient": "Generated while idle",
       "try": "Generated in preview"
     },
-    "kept": "Kept",
+    "kept": "Favorites",
     "recent": "Recent",
     "keep": "Favorite",
     "unkeep": "Remove from favorites",
@@ -281,12 +281,12 @@
       "offline": "The background service is not running",
       "plugin_off": "Motion generation is off",
       "unknown_motion": "This motion no longer exists",
-      "library_full": "Favorites are full (200 maximum)",
+      "library_full": "Favorites are full; remove some favorites and try again",
       "no_room": "The Operator has no room to walk here; drag them to the middle of the screen first",
       "busy": "The Operator is busy; try again shortly",
       "other": "{{reason}}"
     },
-    "group": "Kept or recent",
+    "group": "Favorites or recent",
     "adding": "Adding to the Library"
   },
   "commit": {
@@ -339,12 +339,9 @@
       "join": " and ",
       "text": "The {{parts}} you imported will carry over to the new version"
     },
-    "title_one": "Import {{count}} Operator Pack?",
-    "title_other": "Import {{count}} Operator Packs?",
     "nothing": "No Operator packs to import",
     "install_one": "Import {{count}}",
     "install_other": "Import {{count}}",
-    "intro": "All selected packs have been verified. For each installed Operator, choose whether to replace it.",
     "list": "Operator packs",
     "own": "This replaces your own model and also deletes the original file kept to rebuild it",
     "chainsLost": "Your rebuilt motion chain changes will be lost",
@@ -457,7 +454,7 @@
       "all": "All",
       "own": "Built-in",
       "imported": "Imported",
-      "generated": "Made"
+      "generated": "Generated"
     },
     "when": "Trigger timing",
     "lasting": "Loop",
@@ -503,7 +500,7 @@
     "importMod": "Import Appearance Mod",
     "removeTitle": "Delete “{{name}}”",
     "removeNote": "Permanently deletes this appearance and its mod settings, restoring the Operator pack to its state before import. The Operator will reload afterward.",
-    "wardrobe": "Character's Wardrobe",
+    "wardrobe": "Operator’s Wardrobe",
     "worn": "Wearing: {{name}}",
     "switchCount_one": "{{count}} switch",
     "switchCount_other": "{{count}} switches",
@@ -576,7 +573,7 @@
       "switches": "On / Off"
     },
     "noAvatar": {
-      "dev": "The Operator renderer isn’t connected here, so Motions, Chains and Import are unavailable for now",
+      "dev": "The Operator renderer isn’t connected here, so Motions, Motion editor and Import are unavailable for now",
       "user": "The Operator renderer isn’t connected here, so Motions and Import are unavailable for now"
     },
     "readFailed": "Couldn’t read the motions: {{error}}",
@@ -690,10 +687,6 @@
     "reconnecting": "Reconnecting to the background service…"
   },
   "voice": {
-    "variant": {
-      "v5turbo": "Fast turbo",
-      "v5dev": "Detailed dev"
-    },
     "param": {
       "temperature": "Randomness",
       "top_k": "Candidates",
@@ -719,9 +712,9 @@
     "pack": {
       "failure": {
         "invalid_pack": "The voice pack is invalid; try another voice pack or export it again",
-        "base_mismatch": "The Lip Sync API service is missing the base model required by this voice; try another voice pack or add that base model to the service",
+        "base_mismatch": "The Lip Sync Interface service is missing the base model required by this voice; try another voice pack or add that base model to the service",
         "voice_id_mismatch": "The voice pack does not match the upload target; use the voice pack exported for this voice",
-        "disk_full": "The Lip Sync API service is out of disk space; free up space on that disk and try again",
+        "disk_full": "The Lip Sync Interface service is out of disk space; free up space on that disk and try again",
         "offline": "The background service is not running; try again shortly, and restart the app if it keeps happening",
         "internal_error": "The background service returned an unexpected reply; try again, and if it keeps happening, copy the diagnostics from Diagnostics"
       },
@@ -733,14 +726,13 @@
     },
     "readFailed": "Could not read voice settings: {{error}}",
     "settingsFailed": "Could not read settings: {{error}}",
-    "notOnService": "This voice was not found on the Lip Sync API",
+    "notOnService": "This voice was not found on the Lip Sync Interface",
     "previewFailed": "Preview failed: {{reason}}",
     "refFailed": "Could not play reference audio: {{error}}",
     "saved": "Voice saved",
     "saveFailed": "Could not save voice: {{error}}",
     "line": "Preview Line",
     "linePlaceholder": "Type a line to preview",
-    "lineFirst": "Type a line first",
     "preview": "Preview",
     "cached": "Cached",
     "against": "Preview With",
@@ -793,7 +785,7 @@
     "desc": {
       "interface": "Switch the speech service in Features › Voice; here you only tune this Operator’s voice.",
       "model": "The voice model included with the Operator package.",
-      "pack": "The voice used by the Lip Sync API; importing a voice pack switches to it.",
+      "pack": "The voice used by the Lip Sync Interface; importing a voice pack switches to it.",
       "reference": "The voice sample imitated during synthesis; press Play to audition it.",
       "referenceText": "The exact words spoken in the reference audio, used for pronunciation alignment.",
       "referenceLang": "The language spoken in the reference audio.",
@@ -837,7 +829,6 @@
     "saved": "Persona saved",
     "saveFailed": "Could not save persona: {{reason}}",
     "readFailed": "Could not read persona: {{reason}}",
-    "changed": "Edited",
     "restore": "Restore package text",
     "asPackage": "Already matches the package default",
     "more": "More for “{{label}}”",
@@ -883,9 +874,8 @@
     "deleteCurrent": "This reference clip is currently in use. After deletion, another available clip will be selected automatically.",
     "upload": "Upload Reference Audio",
     "uploadDesc": "Choose a WAV file and enter its exact transcript",
-    "uploadTip": "Best results come from 3–15 s (2–30 s supported) of clear speech in the Operator's normal voice, with no background music or noise.",
+    "uploadTip": "Best results come from 3–15 s (2–30 s supported) of clear speech in the Operator’s normal voice, with no background music or noise.",
     "pickFile": "Choose File",
-    "pickFirst": "Choose an audio file first",
     "words": "Reference Transcript",
     "wordsDesc": "{{file}}: enter the exact words spoken in this clip",
     "wordsPlaceholder": "Enter the exact words spoken",

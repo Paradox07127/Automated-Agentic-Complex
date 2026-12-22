@@ -1047,7 +1047,7 @@ export interface Resources {
         "offline": "后台服务未运行",
         "plugin_off": "动作生成已关闭",
         "unknown_motion": "该动作已不存在",
-        "library_full": "收藏已满，最多 200 个",
+        "library_full": "收藏已满，请先取消一些收藏再试",
         "no_room": "这里走不开，先把{{ta}}拖到屏幕中间",
         "busy": "{{ta}}正忙，请稍后重试",
         "other": "{{reason}}"
@@ -1102,10 +1102,8 @@ export interface Resources {
         "join": "、",
         "text": "你导入的 {{parts}}将自动迁移至新版本"
       },
-      "title_other": "导入 {{count}} 个角色包？",
       "nothing": "没有要导入的角色包",
       "install_other": "导入 {{count}} 个",
-      "intro": "已完成所选角色包校验，请逐项确认是否覆盖已安装的角色。",
       "list": "角色包",
       "own": "会换掉你自己的模型，留着用来重做的原文件也会删除",
       "chainsLost": "动作编排里重建过的改动会丢失",
@@ -1433,10 +1431,6 @@ export interface Resources {
       "reconnecting": "正在重新连接后台服务…"
     },
     "voice": {
-      "variant": {
-        "v5turbo": "快速 turbo",
-        "v5dev": "细腻 dev"
-      },
       "param": {
         "temperature": "随机性",
         "top_k": "候选数",
@@ -1483,7 +1477,6 @@ export interface Resources {
       "saveFailed": "保存声线失败：{{error}}",
       "line": "试听台词",
       "linePlaceholder": "输入一句台词试听",
-      "lineFirst": "请先输入台词",
       "preview": "试听",
       "cached": "已缓存",
       "against": "试听使用",
@@ -1579,7 +1572,6 @@ export interface Resources {
       "saved": "设定已保存",
       "saveFailed": "保存设定失败：{{reason}}",
       "readFailed": "读取设定失败：{{reason}}",
-      "changed": "已修改",
       "restore": "恢复角色包原文",
       "asPackage": "此项与角色包原文一致",
       "more": "「{{label}}」的更多操作",
@@ -1627,7 +1619,6 @@ export interface Resources {
       "uploadDesc": "选择 WAV 音频文件并填写对应台词",
       "uploadTip": "建议选择 3–15 秒（支持 2–30 秒）无背景音乐和杂音的清晰人声，使用{{ta}}日常语气效果最佳。",
       "pickFile": "选择文件",
-      "pickFirst": "请先选择音频文件",
       "words": "参考音频台词",
       "wordsDesc": "{{file}}：请一字不差地填写音频中的台词",
       "wordsPlaceholder": "请一字不差地输入音频中的台词",
@@ -7689,7 +7680,7 @@ export interface Resources {
     },
     "page": {
       "nativeRo": "读取设置失败，这一组暂不能修改",
-      "configUnreadable": "无法读取 config.json",
+      "configUnreadable": "设置文件无法读取",
       "attention": {
         "voice": "语音合成未连接",
         "group": "有需要注意的设置（{{list}}）"
