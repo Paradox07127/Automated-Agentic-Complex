@@ -29,7 +29,10 @@ class FixTest(unittest.TestCase):
             pcm=np.round(voiced(n,n)*32768).astype(np.int16)
             for last in (False,True):
                 out=postprocess.segment(pcm,SR,last)
-                if last:self.assertLessEqual(len(out),n)
+                if last:
+                    self.assertEqual(len(out),n)
+                    self.assertGreater(np.abs(out[:n//2]).max(),1000)  # faded, not silenced
+                    self.assertEqual(out[-1],0)
                 else:np.testing.assert_array_equal(out,pcm)
 class NoPhoneTest(unittest.TestCase):
     def test_a_segment_without_phones_has_no_cues(self):

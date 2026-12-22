@@ -29,6 +29,10 @@ REFERENCE_TEXT = '嗯，可你沉睡的这十年，除了几个来公干的家�
 DEVICE_LINE = re.compile(r'^(CPU|GPU|iGPU|ACCEL|META)\s+\S+\s+.*\([\d.]+/[\d.]+ GiB free\)$')
 BUILDS = {'darwin': build_components.breeze_server_macos, 'win32': build_components.breeze_server_windows}
 NOT_BUILT = 'Breeze server builds are available on macOS and Windows only'
+# The server's log: "backend: MTL0, sample rate: 24000" once loaded, "N frames in M flushes, ..." after each generation.
+BACKEND = re.compile(r'^backend: ([^,]+),', re.M)
+FLUSHES = re.compile(r'^\s*\d+ frames in (\d+) flushes', re.M)
+GPU_BACKENDS = {'darwin': 'MTL', 'win32': 'Vulkan'}
 
 
 def server_binary():
@@ -163,7 +167,7 @@ class ServerTest(unittest.TestCase):
 @unittest.skipUnless(REFERENCE.is_file(), f'Speech test requires a reference clip at {REFERENCE}')
 class StreamTest(unittest.TestCase):
     def speak(self, *args):
-        """The PCM of one line from a server started with args, which is stopped after it."""
+        """(PCM, vocoder flushes, ggml backend) of one line from a server started with args, which is stopped after it."""
         server = Server(self, *args)
         server.wait_loaded()
         body, content_type = form({'text': '管理员，今天的工作都做完了吗？要不要休息一下。', 'instruction': '',
@@ -172,12 +176,19 @@ class StreamTest(unittest.TestCase):
         status, _, pcm = server.request('POST', '/v1/audio/speech', server.token, body, content_type)
         server.stop()
         self.assertEqual(status, 200, pcm[:300])
-        return array('h', pcm)
+        out = server.output()
+        # The warm-up's summary comes first; the request's is the last.
+        return array('h', pcm), int(FLUSHES.findall(out)[-1]), BACKEND.search(out)[1]
 
     def test_streamed_speech_is_the_line_decoded_whole(self):
         # The vocoder carries its state across a stream's growing chunks; an op the GPU sums wrong shows at the chunk
         # seams as clicks, tens of dB above the speech in the 10 ms after a seam.
-        whole, streamed = self.speak('--chunk-first', '2000'), self.speak()
+        # --chunk-max caps --chunk-first, so the whole line needs both.
+        whole, whole_flushes, backend = self.speak('--chunk-first', '2000', '--chunk-max', '2000')
+        streamed, flushes, _ = self.speak()
+        self.assertTrue(backend.startswith(GPU_BACKENDS[sys.platform]), backend)
+        self.assertEqual(whole_flushes, 1)
+        self.assertGreater(flushes, 1)
         self.assertEqual(len(streamed), len(whole))
         error = [(a - b) ** 2 for a, b in zip(streamed, whole)]
         speech = [b * b for b in whole]

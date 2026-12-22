@@ -11,6 +11,7 @@ is started with.
 import argparse
 import os
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -19,6 +20,15 @@ ADAPTER = ('ubaada/kimodo-qwen3-0.6b-adapter', '96a6b9eb31a396d2c3600e874cada0a8
 KIMODO_CODE = 'https://github.com/nv-tlabs/kimodo/archive/e1c219c99b4b94ba48be1fb6a1cbc64ecee4c954.tar.gz'
 KIMODO_MODEL = ('nvidia/Kimodo-SOMA-RP-v1.2', '0e3c89024d896064b6851201373f7834784a386b')
 TRANSLATOR = ('Qwen/Qwen3.5-2B', '15852e8c16360a2fea060d615a32b45270f8a8fc')
+# Marks a translator folder this setup made for its download; only such a folder is deleted after the conversion.
+DOWNLOADED = '.downloaded-by-setup'
+
+
+def pip_works(python):
+    try:
+        return subprocess.run([str(python), '-m', 'pip', '--version'], capture_output=True).returncode == 0
+    except OSError:
+        return False
 
 
 def main():
@@ -38,7 +48,8 @@ def main():
     venv = root / 'venv'
     python = venv / 'bin' / 'python3'
 
-    if not python.exists():
+    # venv over an interrupted venv runs ensurepip again.
+    if not python.exists() or not pip_works(python):
         run('venv', [sys.executable, '-m', 'venv', str(venv)])
     run('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes',
                      '-r', str(here / 'requirements-mac.lock')])
@@ -59,6 +70,9 @@ def main():
     mlx = models / 'Qwen3.5-2B-8bit'
     if not mlx.exists():
         source = models / TRANSLATOR[0].split('/')[1]
+        if not source.exists():
+            source.mkdir(parents=True)
+            (source / DOWNLOADED).touch()
         fetch_hf_repo(*TRANSLATOR, source)
         part = mlx.with_name(mlx.name + '.part')
         if part.exists():
@@ -66,7 +80,10 @@ def main():
         run('translator', [str(python), '-I', '-c', 'import sys; from mlx_lm import convert; convert(sys.argv[1], sys.argv[2], '
                            'quantize=True, q_group_size=64, q_bits=8)', str(source), str(part)])
         part.rename(mlx)
-        shutil.rmtree(source)
+        if not source.is_symlink() and (source / DOWNLOADED).is_file():
+            shutil.rmtree(source)
+        else:
+            print(f'kept {source}: this setup did not download it and no longer needs it')
 
     print('\nready. Local command for the motion service (TOKEN_FILE holds the token entered in the settings):')
     print(f'"{here / "run_mac.sh"}" "{python}" "{models}" "TOKEN_FILE" 48830' + (' --backend both' if args.kimodo else ''))

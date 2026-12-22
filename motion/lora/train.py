@@ -271,6 +271,10 @@ def encode(args):
 
 def selfsample(args):
     bodies = json.loads(Path(args.prompts).read_text(encoding='utf-8'))
+    # A row's caption and frames describe one prompt; several segments would be recorded as their first.
+    several = [i for i, body in enumerate(bodies) if len(body.get('segments', ())) > 1]
+    if several:
+        raise SystemExit(f'{args.prompts}: bodies {several} have several segments; selfsample takes one prompt per body')
     out = Path(args.out)
     (out/'clips').mkdir(parents=True, exist_ok=True)
     backend = bk.KimodoBackend(DEV)
@@ -292,6 +296,7 @@ def service(model, vecs):
     b = object.__new__(bk.KimodoBackend)
     b.model, b.device, b.sk = model, DEV, model.skeleton
     b.cache = {p: v[None] for p, v in vecs.items()}
+    b._encode = lambda prompt: b.cache[prompt]
     b._reference()
     return b
 
