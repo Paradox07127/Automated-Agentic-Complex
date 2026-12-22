@@ -159,7 +159,7 @@ def _basic_credential(value):
         return False
 
 
-def _redact_text(text, contacts=True):
+def _first_pass(text, contacts=True):
     counts = dict.fromkeys(KINDS, 0)
 
     def private_key(match):
@@ -236,6 +236,161 @@ def _redact_text(text, contacts=True):
     text = _SSN.sub(checked("ssn", "社会安全号", lambda value: True), text)
     diff = _HUNK.search(text) is not None
     return cards_and_phones(text), counts
+
+
+# The second pass masks only what the first left in view: each rule names spans of the first pass's output, and only
+# the text between markers inside them becomes a key marker, so every character the first pass hid stays hidden.
+_LABELS = dict(zip(KINDS, ("密钥", "邮箱", "电话", "私钥", "银行卡", "身份证", "社会安全号")))
+_MARK = re.compile(r"\[已遮蔽:(?:密钥|邮箱|电话|私钥|银行卡|身份证|社会安全号)\]")
+# The value after a secret name in _KEY, word for word.
+_NAMED_VALUE = (r"(?:(?P<quote>[\"'])(?P<quoted>(?:\\[\s\S]|(?!(?P=quote))[^\\])*)(?:(?P<close>(?P=quote))|\\?\Z)|"
+                rf"(?P<scheme>(?i:bearer|basic){_GAP})(?P<credential>[^\s,;\"'<>]+)|{_NO_SCHEME}{_VALUE})")
+# `=` or `:`, a full-width one too, and a value right after a key marker: the first pass took the name into the value
+# before it, as in `password=abcTOKEN = 'x'`. After a bare value masked so, the next `= value` follows a marker too.
+_MARK_VALUE = rf"(?P<sep>{_SPACE}*[:=：＝]{_SPACE}*){_NAMED_VALUE}"
+_AFTER_KEY = re.compile(rf"\[已遮蔽:密钥\]{_MARK_VALUE}")
+_NEXT_VALUE = re.compile(_MARK_VALUE)
+# A secret name before a full-width `=` or `:`, which the first pass's separator lacks: `TOKEN：value`.
+_FULL_WIDTH = re.compile(rf"(?P<named>{_NAMED}{_SECRET_NAME}[\"']?{_SPACE}*[：＝]{_SPACE}*){_NAMED_VALUE}")
+# A prefixed key the first pass did not see because a letter, digit or `_` stands right before it, each in its own full
+# shape: a run of its characters long enough and holding a capital, a small letter and a digit (an AWS id a digit, a
+# Slack token a digit and a letter), so `risk-assessment2024` and `sk-folding-cube` stay. A run is taken whole, so one
+# holding the prefix again is read once.
+_PREFIXED = tuple((re.compile(pattern), length, needs) for pattern, length, needs in (
+    (r"sk-ant-([A-Za-z0-9_-]*)", 8, "[A-Z] [a-z] [0-9]"), (r"sk-([A-Za-z0-9_-]*)", 20, "[A-Z] [a-z] [0-9]"),
+    (r"gh[pousr]_([A-Za-z0-9_]*)", 36, "[A-Z] [a-z] [0-9]"), (r"github_pat_([A-Za-z0-9_]*)", 22, "[A-Z] [a-z] [0-9]"),
+    (r"AKIA([A-Z0-9]{16})(?![A-Z0-9])", 16, "[0-9]"), (r"xox[abprs]-([A-Za-z0-9-]*)", 10, "[0-9] [A-Za-z]"),
+    (r"AGE-SECRET-KEY-1([0-9A-Z]+)", 1, "")))
+# A JWT's payload is a JSON object too.
+_JWT_HEAD = re.compile(r"eyJ[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*")
+_JWT_REST = re.compile(r"\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}")
+
+
+def _cover(text, spans):
+    """`text` with the text between markers in each span a key marker, and how many it wrote."""
+    parts, pos, count = [], 0, 0
+    for start, end in sorted(spans):
+        start = max(start, pos)
+        if start >= end:
+            continue
+        parts.append(text[pos:start])
+        at = start
+        for mark in _MARK.finditer(text, start, end):
+            if mark.start() > at:
+                parts.append("[已遮蔽:密钥]")
+                count += 1
+            parts.append(mark.group())
+            at = mark.end()
+        if end > at:
+            parts.append("[已遮蔽:密钥]")
+            count += 1
+        pos = end
+    return "".join(parts) + text[pos:], count
+
+
+def _value_span(match, prefixes):
+    """What the first pass's key rule masks of `match`: the quoted text, a scheme's credential, or what follows the
+    first of `prefixes` that took part."""
+    if match.group("quote"):
+        return match.span("quoted")
+    if match.group("credential") is not None:
+        return match.span("credential")
+    return next((match.end(p) for p in prefixes if match.group(p) is not None), match.start()), match.end()
+
+
+def _key_spans(text, start=0, end=None):
+    # The first pass's key rule again: a marker it wrote can open a name it could not see, as in `[已遮蔽:邮箱]_TOKEN=x`.
+    spans = []
+    for match in _KEY.finditer(text, start, len(text) if end is None else end):
+        if match.group("b64") is not None and not _basic_credential(match.group("b64")):
+            spans += _key_spans(text, *match.span("b64"))
+        else:
+            spans.append(_value_span(match, ("authz", "named", "basic", "bearer")))
+    return spans
+
+
+def _after_key_spans(text):
+    spans, pos = [], 0
+    while (match := _AFTER_KEY.search(text, pos)) is not None:
+        while match is not None:
+            spans.append(_value_span(match, ("sep",)))
+            pos = match.end()
+            # A quoted value keeps its closing quote, so nothing after it follows a marker.
+            match = None if match.group("quote") else _NEXT_VALUE.match(text, pos)
+    return spans
+
+
+def _full_width_spans(text):
+    return [_value_span(match, ("named",)) for match in _FULL_WIDTH.finditer(text)]
+
+
+def _prefixed_spans(text):
+    spans = [m.span() for pattern, length, needs in _PREFIXED for m in pattern.finditer(text)
+             if len(m.group(1)) >= length and all(re.search(c, m.group(1)) for c in needs.split())]
+    for head in _JWT_HEAD.finditer(text):
+        if (rest := _JWT_REST.match(text, head.end())) is not None:
+            spans.append((head.start(), rest.end()))
+    return spans
+
+
+def _replaced(old, new):
+    """Whether `new` is `old` with stretches of one or more characters each replaced by a marker."""
+    chunks = _MARK.split(new)
+    if len(chunks) == 1:
+        return new == old
+    if not old.startswith(chunks[0]):
+        return False
+    pos = len(chunks[0])
+    for chunk in chunks[1:-1]:
+        pos = old.find(chunk, pos + 1)
+        if pos < 0:
+            return False
+        pos += len(chunk)
+    return len(old) - len(chunks[-1]) > pos and old.endswith(chunks[-1])
+
+
+def _between(text, contacts, counts):
+    # The first pass again on each stretch between markers, read with the markers around it: a number or name right
+    # after a letter the second pass masked stands alone now. A stretch is taken only if markers replaced parts of it.
+    marks = list(_MARK.finditer(text))
+    if not marks:
+        return text
+    parts, pos = [], 0
+    for i in range(len(marks) + 1):
+        before, after = marks[i - 1].group() if i else "", marks[i].group() if i < len(marks) else ""
+        stretch = text[pos:marks[i].start() if after else len(text)]
+        masked = _first_pass(before + stretch + after, contacts)[0] if stretch else ""
+        inner = masked[len(before):len(masked) - len(after)]
+        if stretch and masked.startswith(before) and masked.endswith(after) and _replaced(stretch, inner):
+            for kind, label in _LABELS.items():
+                counts[kind] += inner.count(f"[已遮蔽:{label}]")
+            stretch = inner
+        parts.append(stretch + after)
+        pos = marks[i].end() if after else len(text)
+    return "".join(parts)
+
+
+def _second_pass(text, contacts=True):
+    counts = dict.fromkeys(KINDS, 0)
+    while True:
+        before = text
+        text = _between(text, contacts, counts)
+        for spans in (_key_spans, _after_key_spans, _full_width_spans, _prefixed_spans):
+            text, n = _cover(text, spans(text))
+            counts["key"] += n
+        if text == before:
+            return text, counts
+
+
+def _redact_text(text, contacts=True):
+    first, counts = _first_pass(text, contacts)
+    # A key value the first pass masks, and counts, may hold a private key it masked before; count only those it left,
+    # but never down to nothing counted, which would send a JSON text out as it came.
+    left = max(0, first.count("[已遮蔽:私钥]") - text.count("[已遮蔽:私钥]"))
+    if left < counts["private_key"] and sum(counts.values()) - counts["private_key"] + left > 0:
+        counts["private_key"] = left
+    masked, added = _second_pass(first, contacts)
+    return masked, {kind: counts[kind] + added[kind] for kind in KINDS}
 
 
 # The plain-text rule's name boundary: `csrf_token` and `x-api-key` count, `token_count` and `mytoken` do not.

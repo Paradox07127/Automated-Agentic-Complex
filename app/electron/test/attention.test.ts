@@ -7,7 +7,7 @@ import type { ErrorInput } from '../src/common/error-record.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { type AttentionSample, attentionPayload, type BlacklistRules, browserAsks, browserState, CallMic, CaptureTracker,
   coarseBeat, composeSample, decodeAttention, EMPTY_BLACKLIST, isBrowser, hides, InputActivity, parseBlacklist,
-  redactText, Reflex, appKitY, helperY } from '../src/common/attention.ts';
+  redactFirstPass, redactSecondPass, redactText, Reflex, appKitY, helperY } from '../src/common/attention.ts';
 
 const OWN = [4000];
 
@@ -312,6 +312,66 @@ test('redactText: every shared case, named or generated around secrets of each k
   for (const [text, redacted] of shared.generated.cases) {
     assert.equal(redactText(text), redacted, JSON.stringify(text));
     assert.equal(redactText(redacted), redacted, `second pass: ${JSON.stringify(text)}`);
+  }
+});
+
+const MARKER = /\[已遮蔽:(?:密钥|邮箱|电话|私钥|银行卡|身份证|社会安全号)\]/gu;
+const LABELS = ['密钥', '邮箱', '电话', '私钥', '银行卡', '身份证', '社会安全号'];
+const firstPassCases = () => (JSON.parse(readFileSync(REDACTION_CASES, 'utf8')) as { first_pass: { cases: [string, string][] } }).first_pass.cases;
+
+/** Whether `masked` is `first` with runs of characters outside markers each replaced by a marker, every marker of `first`
+ *  kept where it stood. */
+function masksMore(first: string, masked: string): boolean {
+  const tokens = (text: string) => text.split(new RegExp(`(${MARKER.source})`, 'u')).flatMap((part, i) => (i % 2 ? [part] : [...part]));
+  const a = tokens(first), b = tokens(masked);
+  const seen = new Set<string>(), todo: [number, number, boolean][] = [[0, 0, false]];
+  while (todo.length > 0) {
+    const [i, j, eating] = todo.pop()!;
+    if (seen.has(`${i},${j},${eating}`)) continue;
+    seen.add(`${i},${j},${eating}`);
+    if (i === a.length && j === b.length) return true;
+    // A marker is the only token longer than one code point.
+    const plain = i < a.length && a[i]!.length <= 2;
+    if (eating && plain) todo.push([i + 1, j, true]);
+    if (i < a.length && j < b.length && a[i] === b[j]) todo.push([i + 1, j + 1, false]);
+    if (plain && j < b.length && b[j]!.length > 2) todo.push([i + 1, j + 1, true]);
+  }
+  return false;
+}
+
+/** `text` with one to three characters JavaScript and agentd's Python read apart put in, at places `random` picks. */
+function readApart(random: () => number, text: string): string {
+  const pool = ['\ufeff', '\x1c', '\x1d', '\x1e', '\x1f', '\x85', '\u2028', 'İ', 'ı', 'ſ', 'K', '\u3000', '\u00a0', '\u200b', '：', '＝', '😀'];
+  for (let n = 1 + Math.floor(random() * 3); n > 0; n--) {
+    const at = Math.floor(random() * (text.length + 1));
+    text = text.slice(0, at) + pool[Math.floor(random() * pool.length)] + text.slice(at);
+  }
+  return text;
+}
+
+test('redactFirstPass: each text comes out as the shared first-pass cases have it', () => {
+  for (const [text, first] of firstPassCases()) assert.equal(redactFirstPass(text), first, JSON.stringify(text));
+});
+
+test('redactText: the second pass only replaces text the first left in view with markers, and where JavaScript and agentd read a text apart the shell hides what agentd\'s reading hides too', () => {
+  let seed = 20261222;
+  const random = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+  const texts = firstPassCases().map(([text]) => text);
+  for (const text of [...texts, ...texts.map((t) => readApart(random, t))]) {
+    const first = redactFirstPass(text), masked = redactText(text);
+    assert.ok(masksMore(first, masked), `${JSON.stringify(text)}: ${JSON.stringify(first)} -> ${JSON.stringify(masked)}`);
+    if (!/[\ufeff\x1c-\x1f\x85İıſ]/u.test(text)) assert.equal(masked, redactSecondPass(first), JSON.stringify(text));
+  }
+  // agentd's value runs on past a byte order mark, which JavaScript's \s holds.
+  assert.equal(redactText('password=abc\ufeffdef'), 'password=[已遮蔽:密钥][已遮蔽:密钥]');
+  assert.equal(redactText('token: Bearer abc123_TOKEN = \'x\''), 'token: Bearer [已遮蔽:密钥] = \'[已遮蔽:密钥]\'');
+});
+
+test('redactSecondPass: a marker alone passes unchanged', () => {
+  for (const label of LABELS) {
+    const marker = `[已遮蔽:${label}]`;
+    assert.equal(redactSecondPass(marker), marker);
+    assert.equal(redactSecondPass(`${marker}${marker} ${marker}`), `${marker}${marker} ${marker}`);
   }
 });
 

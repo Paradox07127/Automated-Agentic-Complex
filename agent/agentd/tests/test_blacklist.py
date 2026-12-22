@@ -177,6 +177,22 @@ class BlacklistTest(unittest.TestCase):
         self.assertIn("[unclosed", record["detail"])
         self.assertIn(str(self.path), record["detail"])
 
+    def test_a_title_rule_python_cannot_hold_hides_every_window_with_a_title_and_is_recorded(self):
+        # A repeat count past what re can hold, and groups nested past the recursion limit; a long rule compiles.
+        for rule in ("a{4294967296}", "a{1,4294967295}", "(" * 1000 + "a" + ")" * 1000, "(?:" * 600 + "a" + ")" * 600):
+            with self.subTest(rule=rule[:20]):
+                self.records = []
+                self.path.write_text(json.dumps({**self.deny, "title_patterns": [rule]}), encoding="utf-8")
+                bl = self.recording()
+                self.assertTrue(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
+                self.assertFalse(bl.hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": ""}))
+                [record] = self.errors()
+                self.assertEqual(record["code"], "blacklist_pattern_invalid")
+        self.records = []
+        self.path.write_text(json.dumps({**self.deny, "title_patterns": ["a" * 100000]}), encoding="utf-8")
+        self.assertFalse(self.recording().hides({"app": "Notes", "bundle_id": "com.apple.Notes", "title": "notes"}))
+        self.assertEqual(self.errors(), [])
+
     def test_an_unreadable_file_hides_every_window_and_is_recorded(self):
         # A list written as one string would otherwise be read as its characters.
         malformed = [{**self.deny, field: "bank.com"} for field in ("bundle_ids", "app_names", "domains", "title_patterns")]

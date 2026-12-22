@@ -35,9 +35,10 @@ const titleRules = (rules: unknown): string[] =>
 const UNTRANSLATED = new Set(['\\N{LATIN SMALL LETTER A}', '\\N{DIGIT ONE}', '(?i)bank', '(?i:bank)', '(?<=my )bank', '(\\d)\\1',
   '(?P<y>\\d)(?P=y)', '(?:(?P<a>x)|y)+(?P=a)$', '(?:(?P<a>x)|y)(?P=a)', '(?>ba)nk', '(b)?(?(1)ank|x)', 'ab(?#c)?c', 'a*+b',
   'x*+', '(?=b)*bank', '(?=x)*']);
-// The rules there Python cannot compile: agentd hides every window with a title for them.
+// The rules there Python cannot compile: agentd hides every window with a title for them. Its re cannot hold a repeat
+// count from 4294967295 on, nor groups nested hundreds deep.
 const PYTHON_REJECTS = new Set(['(unclosed', '[unclosed', '(?<w>bank)', '\\p{L}', 'x{2,1}', '(?<=x+)bank', '(?P<a>b(?P=a))', '(?P<a>b)|(?P<a>x)',
-  'x{2}(?#c)?']);
+  'x{2}(?#c)?', 'a{4294967296}', 'a{1,4294967295}', `${'('.repeat(1000)}a${')'.repeat(1000)}`, `${'(?:'.repeat(600)}a${')'.repeat(600)}`]);
 
 type Judged = [rules: unknown, window: Window, hidden: boolean, at: string];
 

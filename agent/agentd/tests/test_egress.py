@@ -198,6 +198,50 @@ def _joined(rng, pieces, plain=False):
     return text if text[:1] not in "{[" else "> " + text
 
 
+MARKER = re.compile(r"\[已遮蔽:(?:密钥|邮箱|电话|私钥|银行卡|身份证|社会安全号)\]")
+LABELS = ("密钥", "邮箱", "电话", "私钥", "银行卡", "身份证", "社会安全号")
+# Characters Python's re and the shell's JavaScript read apart, and look-alikes of name letters.
+READ_APART = ["\ufeff", "\x1c", "\x1d", "\x1e", "\x1f", "\x85", "\u2028", "\u0130", "\u0131", "\u017f", "\u212a", "\u3000",
+              "\u00a0", "\u200b", "\uff1a", "\uff1d", "\U0001F600"]
+
+
+def read_apart(rng, text):
+    """`text` with one to three of READ_APART put in at random places."""
+    for _ in range(rng.randint(1, 3)):
+        at = rng.randrange(len(text) + 1)
+        text = text[:at] + rng.choice(READ_APART) + text[at:]
+    return text
+
+
+def masks_more(first, masked):
+    """Whether `masked` is `first` with runs of characters outside markers each replaced by a marker, every marker of
+    `first` kept where it stood."""
+    def tokens(text):
+        out, pos = [], 0
+        for mark in MARKER.finditer(text):
+            out += list(text[pos:mark.start()]) + [mark.group()]
+            pos = mark.end()
+        return out + list(text[pos:])
+    a, b = tokens(first), tokens(masked)
+    seen, todo = set(), [(0, 0, False)]
+    while todo:
+        state = todo.pop()
+        if state in seen:
+            continue
+        seen.add(state)
+        i, j, eating = state
+        if i == len(a) and j == len(b):
+            return True
+        plain = i < len(a) and len(a[i]) == 1
+        if eating and plain:
+            todo.append((i + 1, j, True))
+        if i < len(a) and j < len(b) and a[i] == b[j]:
+            todo.append((i + 1, j + 1, False))
+        if plain and j < len(b) and len(b[j]) > 1:
+            todo.append((i + 1, j + 1, True))
+    return False
+
+
 def leaks(masked, planted):
     """The planted parts still in the masked text, and any six original digits of a number in a row."""
     found = [part for _, _, parts in planted for part in parts if part in masked]
@@ -254,6 +298,55 @@ class RedactTest(unittest.TestCase):
             for n in range(PLAIN_PER_SEED):
                 text = plain_text(rng)
                 self.assertEqual(redact(text)[0], text, f"seed {seed} plain text {n}")
+
+    def test_the_first_pass_leaves_each_text_as_the_shared_first_pass_cases_have_it(self):
+        from brain.egress import _first_pass
+        for text, first in json.loads(SHARED_CASES.read_text(encoding="utf-8"))["first_pass"]["cases"]:
+            self.assertEqual(_first_pass(text)[0], first, text)
+
+    def test_the_second_pass_only_replaces_text_the_first_left_in_view_with_markers(self):
+        from brain.egress import _first_pass, _redact_text, _second_pass
+        rng = random.Random(20261222)
+        texts = [text for text, _ in json.loads(SHARED_CASES.read_text(encoding="utf-8"))["first_pass"]["cases"]]
+        texts += [read_apart(rng, text) for text in texts] + [planted_text(rng)[0] for _ in range(300)]
+        for text in texts:
+            for contacts in (True, False):
+                first = _first_pass(text, contacts)[0]
+                masked = _redact_text(text, contacts)[0]
+                self.assertEqual(masked, _second_pass(first, contacts)[0], text)
+                self.assertTrue(masks_more(first, masked), f"{text!r}: {first!r} -> {masked!r}")
+
+    def test_a_marker_alone_passes_the_second_pass_unchanged(self):
+        from brain.egress import KINDS, _second_pass
+        for label in LABELS:
+            marker = f"[已遮蔽:{label}]"
+            self.assertEqual(_second_pass(marker), (marker, dict.fromkeys(KINDS, 0)))
+            self.assertEqual(_second_pass(marker * 2 + " " + marker), (marker * 2 + " " + marker, dict.fromkeys(KINDS, 0)))
+
+    def test_a_value_glued_to_a_bearer_credential_is_masked_once_and_counted_as_written(self):
+        from brain.egress import redact
+        zero = {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}
+        masked, counts = redact("token: Bearer abc123_TOKEN = 'x'")
+        self.assertEqual(masked, "token: Bearer [已遮蔽:密钥] = '[已遮蔽:密钥]'")
+        self.assertEqual(counts, {**zero, "key": 2})
+        self.assertEqual(redact(masked), (masked, zero))
+        # A key value the first pass masks may take a private key it masked before; only the markers left count.
+        masked, counts = redact("token = 7o20iOY{-----BEGIN PRIVATE KEY-----\nyJC1vCYf\n-----END PRIVATE KEY----- ")
+        self.assertEqual(masked, "token = [已遮蔽:密钥] ")
+        self.assertEqual(counts, {**zero, "key": 1})
+        # A block holding a marker leaves as many markers as it came with, and still counts, so JSON goes out masked.
+        masked, counts = redact(json.dumps({"data": "-----BEGIN PRIVATE KEY-----\nab[已遮蔽:私钥]cd\n-----END PRIVATE KEY-----"}))
+        self.assertEqual(json.loads(masked), {"data": "[已遮蔽:私钥]"})
+        self.assertEqual(counts, {**zero, "private_key": 1})
+
+    def test_counts_are_the_markers_written_over_generated_text(self):
+        from brain.egress import KINDS, _redact_text
+        rng = random.Random(7)
+        texts = [text for text, _ in json.loads(SHARED_CASES.read_text(encoding="utf-8"))["first_pass"]["cases"]]
+        for text in texts + [read_apart(rng, text) for text in texts]:
+            masked, counts = _redact_text(text)
+            for kind, label in zip(KINDS, LABELS):
+                self.assertEqual(masked.count(f"[已遮蔽:{label}]"), counts[kind], f"{text!r} -> {masked!r}")
 
     def test_json_redaction_preserves_escapes_and_is_idempotent(self):
         from brain.egress import redact

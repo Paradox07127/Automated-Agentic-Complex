@@ -160,6 +160,9 @@ const PY_ANCHORS: Record<string, string> = {
 
 /** A title rule the shell does not read as Python does. */
 class Unread extends Error {}
+/** Python's re cannot hold a repeat count from this on. Its parser recurses twice a group, so under its recursion limit of
+ *  1000, less the frames below it, a group nested a few hundred deep fails to compile; past this the shell reads none. */
+const PY_MAXREPEAT = 4294967295, PY_NESTING = 100;
 
 /** One character of a `v` pattern, in a class or out of one. */
 const char = (code: number) => {
@@ -215,6 +218,7 @@ export function fromPython(p: string): string {
   const open: (string | null)[] = [], named = new Set<string>();
   let out = '';
   while (i < cs.length) {
+    if (open.length > PY_NESTING) throw new Unread('groups nested deeper than Python may read');
     const c = cs[i++];
     if (c === '\\') {
       const e = escape(false);
@@ -257,6 +261,7 @@ export function fromPython(p: string): string {
       // Python's repeat: `{m}`, `{m,}`, `{,n}`, `{m,n}`, `{,}`; any other `{` is the character.
       const m = /^(\d*)(,(\d*))?\}/.exec(cs.slice(i, i + 64).join(''));
       if (m === null || m[0] === '}') out += char(0x7b);
+      else if (Number(m[1] || 0) >= PY_MAXREPEAT || Number(m[3] || 0) >= PY_MAXREPEAT) throw new Unread('a repeat count Python cannot hold');
       else {
         out += `{${m[1] || '0'}${m[2] !== undefined ? `,${m[3]}` : ''}}`;
         i += m[0].length;
@@ -556,13 +561,231 @@ const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string |
 
 /** A rule runs only when its literal marker is in the text. Only `+` numbers and Chinese mobiles are phones; a UUID or
  *  32-digit hex keeps its digits. */
-export function redactText(text: string): string {
+export function redactFirstPass(text: string): string {
   const lower = text.toLowerCase();
   const masked = REDACTIONS.reduce((value, { markers, expression, replacement }) => {
     if (!markers.some((m) => lower.includes(m))) return value;
     return value.replace(expression, replacement as never);
   }, text);
   return DIGITS.some((d) => masked.includes(d)) ? cardsAndPhones(masked) : masked;
+}
+
+// The second pass, rule for rule agentd's (brain/egress.py _second_pass), masks only what the first left in view: each
+// rule names spans of the first pass's output, and only the text between markers inside them becomes a key marker, so
+// every character the first pass hid stays hidden.
+const MARK = /\[已遮蔽:(?:密钥|邮箱|电话|私钥|银行卡|身份证|社会安全号)\]/gu;
+// The value after a secret name in KEY, word for word.
+const NAMED_VALUE = String.raw`(?:(?<quote>["'])(?<quoted>(?:\\[\s\S]|(?!\k<quote>)[^\\])*)(?:(?<close>\k<quote>)|\\?$)|`
+  + String.raw`(?<scheme>(?i:bearer|basic)${GAP})(?<credential>[^\s,;"'<>]+)|${NO_SCHEME}${VALUE})`;
+// `=` or `:`, a full-width one too, and a value right after a key marker: the first pass took the name into the value
+// before it, as in `password=abcTOKEN = 'x'`. After a bare value masked so, the next `= value` follows a marker too.
+const MARK_VALUE = String.raw`(?<sep>${SPACE}*[:=：＝]${SPACE}*)${NAMED_VALUE}`;
+// A secret name before a full-width `=` or `:`, which the first pass's separator lacks: `TOKEN：value`.
+const FULL_WIDTH = String.raw`(?<named>${NAMED}${SECRET_NAME}["']?${SPACE}*[：＝]${SPACE}*)${NAMED_VALUE}`;
+// A pattern as agentd's Python re reads it: its \s lacks \ufeff and holds \x1c-\x1f and \x85, and under (?i:) it takes
+// İ and ı for i, which JavaScript does not. The first pass's words with an i are spelled out.
+const asPython = (source: string) => source.replaceAll(String.raw`\s`, PY_SPACE)
+  .replace(/(?<![<\w])(?:client|private|api|authorization|basic)(?![>\w])/g, (word) => word.replaceAll('i', '[iİı]'));
+/** The characters JavaScript and agentd's Python read apart in the rules above; ſ, which JavaScript's (?i:) takes for s,
+ *  is missing from a lower-cased text's words. */
+const READ_APART = /[\ufeff\x1c-\x1f\x85İıſ]/u;
+const pyLower = (text: string) => text.replace(/[İı]/gu, 'i').replaceAll('ſ', 's').toLowerCase();
+const KEY_PY = new RegExp(asPython(KEY.source), 'gud');
+
+/** agentd's first pass as its Python re reads the text. */
+function pythonFirstPass(text: string): string {
+  const folded = pyLower(text);
+  const masked = REDACTIONS.reduce((value, { markers, expression, replacement }) => {
+    if (!markers.some((m) => folded.includes(m))) return value;
+    return value.replace(expression === KEY ? KEY_PY : expression, replacement as never);
+  }, text);
+  return DIGITS.some((d) => masked.includes(d)) ? cardsAndPhones(masked) : masked;
+}
+
+// A prefixed key the first pass did not see because a letter, digit or `_` stands right before it, each in its own full
+// shape: a run of its characters long enough and holding a capital, a small letter and a digit (an AWS id a digit, a
+// Slack token a digit and a letter), so `risk-assessment2024` and `sk-folding-cube` stay. A run is taken whole, so one
+// holding the prefix again is read once.
+const PREFIXED: [RegExp, number, RegExp[]][] = ([
+  [String.raw`sk-ant-([A-Za-z0-9_-]*)`, 8, '[A-Z] [a-z] [0-9]'], [String.raw`sk-([A-Za-z0-9_-]*)`, 20, '[A-Z] [a-z] [0-9]'],
+  [String.raw`gh[pousr]_([A-Za-z0-9_]*)`, 36, '[A-Z] [a-z] [0-9]'], [String.raw`github_pat_([A-Za-z0-9_]*)`, 22, '[A-Z] [a-z] [0-9]'],
+  [String.raw`AKIA([A-Z0-9]{16})(?![A-Z0-9])`, 16, '[0-9]'], [String.raw`xox[abprs]-([A-Za-z0-9-]*)`, 10, '[0-9] [A-Za-z]'],
+  [String.raw`AGE-SECRET-KEY-1([0-9A-Z]+)`, 1, ''],
+] as const).map(([p, length, needs]) => [new RegExp(p, 'gu'), length, needs.split(' ').filter((c) => c).map((c) => new RegExp(c, 'u'))]);
+// A JWT's payload is a JSON object too.
+const JWT_HEAD = /eyJ[A-Za-z0-9_-]{8}[A-Za-z0-9_-]*/gu;
+const JWT_REST = /\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{16,}/yu;
+
+/** `text` with the text between markers in each span a key marker. */
+function cover(text: string, spans: [number, number][]): string {
+  let out = '', pos = 0;
+  for (let [start, end] of spans.sort((a, b) => a[0] - b[0] || a[1] - b[1])) {
+    start = Math.max(start, pos);
+    if (start >= end) continue;
+    out += text.slice(pos, start);
+    let at = start;
+    for (const mark of text.slice(start, end).matchAll(MARK)) {
+      if (start + mark.index > at) out += '[已遮蔽:密钥]';
+      out += mark[0];
+      at = start + mark.index + mark[0].length;
+    }
+    if (end > at) out += '[已遮蔽:密钥]';
+    pos = end;
+  }
+  return out + text.slice(pos);
+}
+
+/** What the first pass's key rule masks of `m`: the quoted text, a scheme's credential, or what follows the first of
+ *  `prefixes` that took part. */
+function valueSpan(m: RegExpExecArray, prefixes: string[]): [number, number] {
+  const g = m.groups!, at = m.indices!.groups!;
+  if (g.quote !== undefined) return at.quoted!;
+  if (g.credential !== undefined) return at.credential!;
+  const prefix = prefixes.find((p) => g[p] !== undefined);
+  return [prefix === undefined ? m.index : at[prefix]![1], m.index + m[0].length];
+}
+
+/** The first pass's key rule again: a marker it wrote can open a name it could not see, as in `[已遮蔽:邮箱]_TOKEN=x`. */
+function keySpans(text: string, pattern: RegExp, offset = 0): [number, number][] {
+  const spans: [number, number][] = [];
+  for (const m of text.matchAll(pattern)) {
+    const b64 = m.groups!.b64;
+    if (b64 !== undefined && !basicCredential(b64)) spans.push(...keySpans(b64, pattern, offset + m.indices!.groups!.b64![0]));
+    else spans.push(valueSpan(m, ['authz', 'named', 'basic', 'bearer']).map((i) => offset + i) as [number, number]);
+  }
+  return spans;
+}
+
+function afterKeySpans(text: string, after: RegExp, next: RegExp): [number, number][] {
+  const spans: [number, number][] = [];
+  after.lastIndex = 0;
+  for (let m = after.exec(text); m !== null; m = after.exec(text)) {
+    for (let v: RegExpExecArray | null = m; v !== null;) {
+      spans.push(valueSpan(v, ['sep']));
+      after.lastIndex = next.lastIndex = v.index + v[0].length;
+      // A quoted value keeps its closing quote, so nothing after it follows a marker.
+      v = v.groups!.quote !== undefined ? null : next.exec(text);
+    }
+  }
+  return spans;
+}
+
+function prefixedSpans(text: string): [number, number][] {
+  const spans: [number, number][] = [];
+  for (const [pattern, length, needs] of PREFIXED) {
+    for (const m of text.matchAll(pattern)) {
+      if (m[1]!.length >= length && needs.every((c) => c.test(m[1]!))) spans.push([m.index, m.index + m[0].length]);
+    }
+  }
+  for (const head of text.matchAll(JWT_HEAD)) {
+    JWT_REST.lastIndex = head.index + head[0].length;
+    const rest = JWT_REST.exec(text);
+    if (rest !== null) spans.push([head.index, rest.index + rest[0].length]);
+  }
+  return spans;
+}
+
+/** Whether `next` is `old` with stretches of one or more characters each replaced by a marker. */
+function replaced(old: string, next: string): boolean {
+  const chunks = next.split(MARK);
+  if (chunks.length === 1) return next === old;
+  if (!old.startsWith(chunks[0]!)) return false;
+  let pos = chunks[0]!.length;
+  for (const chunk of chunks.slice(1, -1)) {
+    pos = old.indexOf(chunk, pos + 1);
+    if (pos < 0) return false;
+    pos += chunk.length;
+  }
+  return old.length - chunks[chunks.length - 1]!.length > pos && old.endsWith(chunks[chunks.length - 1]!);
+}
+
+/** The first pass again on each stretch between markers, read with the markers around it: a number or name right after
+ *  a letter the second pass masked stands alone now. A stretch is taken only if markers replaced parts of it. */
+function between(text: string, first: (text: string) => string): string {
+  const marks = [...text.matchAll(MARK)];
+  if (marks.length === 0) return text;
+  let out = '', pos = 0;
+  for (let i = 0; i <= marks.length; i++) {
+    const before = i > 0 ? marks[i - 1]![0] : '', after = i < marks.length ? marks[i]![0] : '';
+    let stretch = text.slice(pos, after ? marks[i]!.index : text.length);
+    const masked = stretch ? first(before + stretch + after) : '';
+    const inner = masked.slice(before.length, masked.length - after.length);
+    if (stretch && masked.startsWith(before) && masked.endsWith(after) && replaced(stretch, inner)) stretch = inner;
+    out += stretch + after;
+    pos = after ? marks[i]!.index + after.length : text.length;
+  }
+  return out;
+}
+
+/** The first pass and the patterns the second pass runs, as JavaScript or as agentd's Python reads the text. */
+interface Reading { first: (text: string) => string; key: RegExp; after: RegExp; next: RegExp; fullWidth: RegExp }
+const reading = (first: (text: string) => string, source: (pattern: string) => string): Reading => ({
+  first, key: new RegExp(source(KEY.source), 'gud'), after: new RegExp(String.raw`\[已遮蔽:密钥\]${source(MARK_VALUE)}`, 'gud'),
+  next: new RegExp(source(MARK_VALUE), 'yud'), fullWidth: new RegExp(source(FULL_WIDTH), 'gud') });
+const JAVASCRIPT = reading(redactFirstPass, (pattern) => pattern);
+const PYTHON = reading(pythonFirstPass, asPython);
+
+export function redactSecondPass(text: string, read: Reading = JAVASCRIPT): string {
+  // A text holding no marker and none of the key rules' words has nothing for it.
+  if (!text.includes('[已遮蔽:') && !KEY_MARKERS.some((m) => pyLower(text).includes(m))) return text;
+  for (;;) {
+    const before = text;
+    text = between(text, read.first);
+    text = cover(text, keySpans(text, read.key));
+    text = cover(text, afterKeySpans(text, read.after, read.next));
+    text = cover(text, [...text.matchAll(read.fullWidth)].map((m) => valueSpan(m, ['named'])));
+    text = cover(text, prefixedSpans(text));
+    if (text === before) return text;
+  }
+}
+
+/** Where each stretch between the markers of `out` stands in `out` and may stand in `text`, earliest and latest, `out`
+ *  being `text` with stretches replaced by markers; null where it is not. */
+function lineUp(text: string, out: string): { chunks: string[]; at: number[]; early: number[]; late: number[] } | null {
+  const chunks = out.split(MARK), marks = [...out.matchAll(MARK)], last = chunks.length - 1;
+  const at = [0, ...marks.map((m) => m.index + m[0].length)], early = [0], late = new Array<number>(chunks.length);
+  if (last === 0) return out === text ? { chunks, at, early, late: [0] } : null;
+  if (!text.startsWith(chunks[0]!) || !text.endsWith(chunks[last]!)) return null;
+  for (let i = 1; i <= last; i++) {
+    const from = early[i - 1]! + chunks[i - 1]!.length;
+    const found = i < last ? text.indexOf(chunks[i]!, from) : text.length - chunks[i]!.length;
+    if (found < from) return null;
+    early.push(found);
+  }
+  late[last] = early[last]!;
+  for (let i = last - 1; i > 0; i--) late[i] = text.lastIndexOf(chunks[i]!, late[i + 1]! - chunks[i]!.length);
+  late[0] = 0;
+  return { chunks, at, early, late };
+}
+
+/** `out` with every character of `text` agentd's reading `python` may hide hidden too. A character of `out` is hidden
+ *  where any place it may stand in `text` is one `python` may hide; all of `out` where it does not line up. */
+function hideAlso(text: string, out: string, python: string): string {
+  const o = lineUp(text, out), p = lineUp(text, python);
+  if (o === null) return cover(out, [[0, out.length]]);
+  const shown = new Uint8Array(text.length);
+  p?.chunks.forEach((chunk, i) => shown.fill(1, p.late[i], p.early[i]! + chunk.length));
+  const hidden = new Int32Array(text.length + 1);
+  for (let i = 0; i < text.length; i++) hidden[i + 1] = hidden[i]! + 1 - shown[i]!;
+  const spans: [number, number][] = [];
+  o.chunks.forEach((chunk, i) => {
+    for (let d = 0; d < chunk.length; d++) {
+      if (hidden[o.late[i]! + d + 1]! - hidden[o.early[i]! + d]! === 0) continue;
+      // Whole characters: a run takes both halves of a surrogate pair.
+      const start = o.at[i]! + d - (d > 0 && /[\udc00-\udfff]/.test(chunk[d]!) ? 1 : 0);
+      const end = o.at[i]! + d + (/[\ud800-\udbff]/.test(chunk[d]!) ? 2 : 1);
+      const top = spans[spans.length - 1];
+      if (top !== undefined && start <= top[1]) top[1] = Math.max(top[1], end);
+      else spans.push([start, end]);
+    }
+  });
+  return cover(out, spans);
+}
+
+export function redactText(text: string): string {
+  const out = redactSecondPass(redactFirstPass(text));
+  // Where JavaScript and agentd read the text apart, what agentd's reading hides is hidden too.
+  return READ_APART.test(text) ? hideAlso(text, out, redactSecondPass(pythonFirstPass(text), PYTHON)) : out;
 }
 
 // ---- Scene readings

@@ -121,7 +121,8 @@ class Blacklist:
                 for p in data.get("title_patterns", []):
                     try:
                         titles.append(re.compile(p))
-                    except re.error as error:
+                    # re raises OverflowError for a repeat count it cannot hold, RecursionError for groups nested too deep.
+                    except (re.error, OverflowError, RecursionError) as error:
                         # Fail closed as the shell does: a rule that cannot be read hides every window with a title.
                         titles.append(ANY_TITLE)
                         if self.errors is not None:
