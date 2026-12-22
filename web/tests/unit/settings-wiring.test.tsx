@@ -298,12 +298,11 @@ describe('hot keys', () => {
     ['', i18n.t('settingsItems:messages.unregisteredHotkey', { keys: '右⌥' }), 'denied'],
     ['', i18n.t('settingsItems:messages.unregisteredHotkey', { keys: '右⌥' }), 'notDetermined'],
     ['⌃⌥V', i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: '右⌥', kept: '⌃⌥V' }), 'denied'],
-  ] as const)('says right ⌥ for 按住说话 (saved "%s", status %s, Input Monitoring %s) did not register for want of that grant and leads to it',async (saved, status, listen) => {
-    const { row, goRow } = refused(saved, status, listen);
-    expect(row.textContent).toContain('右⌥ 未生效：系统没有允许本应用使用「输入监控」');
-    expect(row.textContent).not.toContain('其他应用');
-    await click(within(row as HTMLElement).getAllByRole('button', { name: /输入监控/ })[0]!);
-    expect(goRow).toHaveBeenCalledWith('inputMonitoring');
+  ] as const)('shows the status of right ⌥ for 按住说话 (saved "%s", status %s, Input Monitoring %s) as the shell words it, with no lead to a grant it does not mark', (saved, status, listen) => {
+    const { row } = refused(saved, status, listen);
+    expect(row.textContent).toContain(status);
+    expect(row.textContent).not.toContain('右⌥ 未生效：系统没有允许本应用使用「输入监控」');
+    expect(within(row as HTMLElement).queryAllByRole('button', { name: /输入监控/ })).toEqual([]);
   });
 
   it('leads to Input Monitoring for a status the shell marks with open_permissions, whatever its words', async () => {

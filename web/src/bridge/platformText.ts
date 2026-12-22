@@ -60,11 +60,6 @@ export function defaultWorkspaceText(platform: ShellPlatform = shellPlatform()):
   return platform === 'windows' ? '%USERPROFILE%\\AgenticComplex' : '~/AgenticComplex';
 }
 
-/** Only the Windows shell keeps a desktop shortcut, so only there does 通用 offer the row. */
-export function hasDesktopShortcut(platform: ShellPlatform = shellPlatform()): boolean {
-  return platform === 'windows';
-}
-
 /** Windows shows no prompt for notifications: the setting is read, and changed in the system's settings only. */
 export function asksForNotifications(platform: ShellPlatform = shellPlatform()): boolean {
   return platform !== 'windows';

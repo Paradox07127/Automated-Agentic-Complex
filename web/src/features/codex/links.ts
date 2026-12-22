@@ -1,6 +1,5 @@
 // Where a link in a docs text leads: a place in the app (`app:…`), or a page of the website.
 import ids from '../../../../protocol/ids.json' with { type: 'json' };
-import { hasDesktopShortcut } from '../../bridge/platformText';
 import { cardOf, groupOf, isGroup } from '../../pages/settings/registry';
 import type { NavTarget } from '../../shell/nav';
 import { pageRoutes } from '../../shell/registry';
@@ -32,7 +31,7 @@ const PLACES = new Set([...PANES, ...VIEWS, ...TASK_TABS].map((x) => JSON.string
 export function leads(target: NavTarget): boolean {
   if (!pageRoutes.some((r) => r.id === target.page)) return false;
   if (target.page === 'settings') {
-    if (target.item === 'desktopShortcut' && !(window.agenticComplex?.capabilities.desktopShortcut ?? hasDesktopShortcut())) return false;
+    if (target.item === 'desktopShortcut' && window.agenticComplex?.capabilities.desktopShortcut !== true) return false;
     return (target.group == null || isGroup(target.group)) && (target.item == null || groupOf(target.item) === target.group);
   }
   if (target.page === 'features') return target.item == null || cardOf(target.item) != null;

@@ -104,7 +104,7 @@ describe("the settings page's diag stream", () => {
       </SettingsHost>,
     );
     const reason = '后台服务处理出错（500）';
-    expect(document.querySelector('[data-row="hooks"]')!.textContent).toContain(`没读到审批 hook 状态：${reason}。稍后重新打开本页再试。`);
+    expect(document.querySelector('[data-row="hooks"]')!.textContent).toContain(`没读到审批接入状态：${reason}。稍后重新打开本页再试。`);
     expect(within(screen.getByRole('list', { name: 'AI 引擎设置步骤' })).getByText(`没读到今日用量：${reason}。稍后重新打开本页再试。`)).toBeTruthy();
     for (const id of ['capUsd', 'capTokens']) expect(document.querySelector(`[data-row="${id}"]`)!.textContent).toContain(`没读到今日用量：${reason}`);
     expect(screen.getByRole('region', { name: '外发总览' }).textContent).toContain(`没读到今日截图数：${reason}`);

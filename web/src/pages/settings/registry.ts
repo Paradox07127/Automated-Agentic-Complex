@@ -4,7 +4,7 @@ import { SettingsCtx } from './ctx';
 import { ROUTES, routeIds } from './fields';
 import { getBridge, type Capabilities } from '../../bridge';
 import { SETTING_GROUPS, type GroupId } from '../../domain/pageTabs';
-import { hasDesktopShortcut, windowsOnly } from '../../bridge/platformText';
+import { windowsOnly } from '../../bridge/platformText';
 import i18next, { tKey } from '../../i18n';
 import type { Resources } from '../../../../protocol/i18n/resources';
 import { type PluginId, PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
@@ -452,7 +452,7 @@ const CARD_OWNER: ReadonlyMap<string, PluginId> = (() => {
 
 /** Rows their group draws only under a condition the other gates do not cover; search lists them only while it holds. */
 export const DRAWN_WHEN: Readonly<Record<string, (value: (id: string) => unknown) => boolean>> = {
-  desktopShortcut: () => hasDesktopShortcut(),
+  desktopShortcut: () => getBridge().capabilities.desktopShortcut,
   'look-scale': () => getBridge().capabilities.avatar,
   'render-load': () => getBridge().capabilities.avatar,
   acpAgent: (value) => value('kernel') === 'acp',

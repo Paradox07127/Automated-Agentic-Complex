@@ -10,6 +10,7 @@ import { labelOf } from '../registry';
 import { Masked } from '../kit';
 import { SetRow } from '../SetRow';
 import { ApiKeyControl, keyNote } from './ApiKey';
+import { ServedWindow } from './Model';
 import styles from './Services.module.css';
 import { testFailure, testFailureNote } from './SpeakService';
 import { useModelTest } from './useModelTest';
@@ -495,6 +496,7 @@ export function LlmSecretRows({ pending, record }: { pending: boolean; record: S
         }
       >
         {!testing && test?.note && <p className={styles.stateNote}>{test.note}</p>}
+        {!testing && test?.served != null && <ServedWindow n={test.served} />}
       </SetRow>
     </>
   );

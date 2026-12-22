@@ -82,10 +82,11 @@ export interface FakeBridgeOptions {
   capabilities?: Partial<Capabilities>;
 }
 
-/** The shell's capability bits for a surface; the fake host always has an avatar, and it loops actions. */
+/** The shell's capability bits for a surface; the fake host always has an avatar, and it loops actions; like a macOS or
+ *  `--config` launch it keeps no desktop shortcut. */
 function nativeCapabilities(surface: Surface): Capabilities {
   const bits = SURFACE_CAPABILITIES[surface];
-  return Object.fromEntries(Object.entries(bits).map(([key, bit]) => [key, typeof bit === 'string' || bit === true])) as unknown as Capabilities;
+  return { ...Object.fromEntries(Object.entries(bits).map(([key, bit]) => [key, typeof bit === 'string' || bit === true])), desktopShortcut: false } as unknown as Capabilities;
 }
 
 /** The shell's hook install steps with placeholder launch paths. */

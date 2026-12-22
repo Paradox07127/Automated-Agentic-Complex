@@ -8,8 +8,9 @@ import i18n from '../../src/i18n';
 import { groupOf } from '../../src/pages/settings/registry';
 import { pageRoutes } from '../../src/shell/registry';
 
+/** An installed launch on Windows keeps the desktop shortcut; a macOS one does not. */
 const shellOn = (platform: 'mac' | 'windows') => {
-  window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true }), platform };
+  window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true, capabilities: { desktopShortcut: platform === 'windows' } }), platform };
 };
 afterEach(async () => {
   delete window.agenticComplex;

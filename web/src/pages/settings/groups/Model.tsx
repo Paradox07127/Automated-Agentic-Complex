@@ -15,6 +15,7 @@ import type { ModelProvider, WireCatalog } from '../wire';
 import { ApiKeyControl, keyNote } from './ApiKey';
 import { StepFold } from './KernelSteps';
 import steps from './KernelSteps.module.css';
+import groups from '../groups.module.css';
 import services from './Services.module.css';
 import { ChatgptRow } from './ModelChatgpt';
 import { useModelTest } from './useModelTest';
@@ -26,6 +27,20 @@ const MORE = ['ctxWindow', 'maxOut', 'images', 'reasoning'];
 
 /** A Pi catalog provider among the 模型提供方 cards. */
 const PI = 'pi:';
+
+/** Tokens below which the character notes and tool descriptions no longer fit, so a local server cuts them off unasked. */
+const ENOUGH_WINDOW = 16_384;
+
+/** The 测试连接 result's line on the window the local model's server holds the model with now, in the attention colour while it is too small. */
+export function ServedWindow({ n }: { n: number }) {
+  const { t } = useTranslation('settingsGroups');
+  return (
+    <p className={groups.note}>
+      {t('model.servedWindow', { n })}
+      {n < ENOUGH_WINDOW && <span className={groups.att}> {t('model.servedWindowSmall')}</span>}
+    </p>
+  );
+}
 
 /**
  * 内核 with Pi as the kernel: 账号, a card per provider (Pi's catalog providers folded) with the 兼容 API's service card `llm` under
@@ -259,6 +274,7 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
           }
         >
           {!testing && test?.note && <p className={services.stateNote}>{test.note}</p>}
+          {!testing && test?.served != null && <ServedWindow n={test.served} />}
         </SetRow>
         {svc === 'compatible' && (
           <Fold label={t('engineSteps.more')} autoOpen={MORE.some((id) => id in model.draft || item === id)}>

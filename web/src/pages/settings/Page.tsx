@@ -294,10 +294,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const pi = model.value('kernel') === 'pi';
   // useRowShown's answer inside the groups; that hook reads SettingsCtx, which this component provides below, so it would see none here.
   const shownRow = (id: string) => rowShown(id, pluginsOn, devMode || id === item, pi);
-  // The shell's word on the desktop shortcut, once it gives one, overrides DRAWN_WHEN's platform guess.
-  const drawn = (id: string) => id === 'desktopShortcut' && bridge.capabilities.desktopShortcut != null
-    ? bridge.capabilities.desktopShortcut
-    : DRAWN_WHEN[id]?.((v) => model.value(v)) !== false;
+  const drawn = (id: string) => DRAWN_WHEN[id]?.((v) => model.value(v)) !== false;
   const results = !features && q.trim()
     ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false && drawn(r.id) &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
       && (r.section !== t('sections.permissions') || r.id === 'perms' || perms.some((p) => p.kind === r.id && p.state !== 'loading')))

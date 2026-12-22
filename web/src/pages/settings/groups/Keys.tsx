@@ -122,7 +122,7 @@ export type HotkeyRecorder = ReturnType<typeof useHotkeyRecorder>;
 /** One global key's row: its combo as caps, 更改, 清除, and the input-method fix for ⌃Space. */
 export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   const { t } = useTranslation(['settingsGroups', 'common']);
-  const { model, ro, caps, native, perms, goRow } = useSettings();
+  const { model, ro, caps, native, goRow } = useSettings();
   const { recording, use, record } = rec;
   const noHotkeys = !caps.hotkeys;
   const h = HOTKEYS.find((k) => k.id === id)!;
@@ -134,13 +134,8 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   const clash = combo === INPUT_SWITCH;
   // "" is no hot key: the shell registers nothing for it.
   const unset = combo === '';
-  // Only the shell's status names the refused key (a refused key reads as none); right ⌥ alone is refused only without Input Monitoring.
-  // A shell that marks the status with open_permissions says so itself; an older one is known by its words.
-  const listen = perms.find((p) => p.kind === 'inputMonitoring')?.state;
-  const noListen = native?.statusActions?.[h.id]?.includes('open_permissions') === true
-    || ((listen === 'denied' || listen === 'notDetermined')
-      && (status === i18next.t('settingsItems:messages.unregisteredHotkey', { keys: '右⌥' })
-        || status === i18next.t('settingsItems:messages.unregisteredHotkeyKept', { keys: '右⌥', kept: combo })));
+  // Only the shell's status names the refused key (a refused key reads as none); it marks one refused for want of Input Monitoring.
+  const noListen = native?.statusActions?.[h.id]?.includes('open_permissions') === true;
   const why = noListen ? t('keys.noInputMonitoring', { combo: hotkeyText('右⌥') }) : null;
   return (
     <SetRow

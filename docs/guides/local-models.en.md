@@ -7,7 +7,7 @@ Prefer local inference without cloud API billing, or want to reuse your existing
 - **Everyday chat (7B–9B quantized)**: 16 GB unified memory (Apple Silicon) or 8 GB VRAM GPU.
 - **Screen reading & tool calling (14B–32B)**: 32 GB unified memory or 16–24 GB VRAM GPU.
 
-These figures cover the model alone, not local Breeze voice (the Standard model takes about 3.8 GB memory / 4.7 GB VRAM) or a long context (64000 tokens needs several GB more). With 8 GB VRAM or 16 GB memory, switch the voice model to Compact or use a remote voice, and lower the context length.
+These figures cover the model alone, not local Breeze voice (the Standard model takes about 3.8 GB memory / 4.7 GB VRAM) or a long context (64000 tokens needs several GB more). With 8 GB VRAM or 16 GB memory, switch the voice model to Compact or use a remote voice, and lower the context length (but not below 16384).
 
 > [!TIP]
 > Pick a model with solid function/tool-calling support (e.g. `qwen2.5:14b`, `qwen3`, `llama3.3`) so the character can use memory, self-guided docs search, and screen guidance tools reliably.
@@ -24,6 +24,9 @@ ollama serve
 
 3. Open **Settings › AI Engine**, choose **Compatible API** in Step ②, and click **Use Ollama** under Local Model Presets (`http://127.0.0.1:11434/v1`, local keyless mode).
 4. Click **Apply** at the bottom (the backend restarts by itself), click **Refresh List** to pick your model, click **Apply** again, and run **Test Connection**. The test does not check tool calling, so also say something to the character.
+
+> [!WARNING]
+> A local model needs a context length of at least 16384, or the character notes and tool descriptions do not fit. Ollama picks its default from your VRAM: 4K below 24 GB, 32K from 24 to 48 GB, and 256K from 48 GB up, so a machine with 8 GB VRAM gets only 4K and you must raise it yourself: in the Ollama app’s settings, set Context length to 16384 or more, or start it with `OLLAMA_CONTEXT_LENGTH=16384 ollama serve`. When the notes do not fit, Ollama shows no error and simply drops the beginning, and she talks as if she had no character at all. **Test Connection** shows under its result how many tokens the model can read at once right now.
 
 ## Option 2: LM Studio
 

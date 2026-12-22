@@ -467,6 +467,23 @@ describe('⌘K with a query: what it found, then 直接做', () => {
     expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/agent/jobs')).toHaveLength(1);
   });
 
+  it('派一个任务 that agentd answered with a failure offers 重试, which sends it again', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    let failed = false;
+    const spy = vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body, headers) => {
+      if (method !== 'POST' || path !== '/agent/jobs' || failed) return dispatch(method, path, body, headers);
+      failed = true;
+      return { status: 500, body: { error: 'internal' }, error: { code: 'internal', detail: 'internal' } };
+    });
+    mount();
+    search('周报');
+    await act(async () => fireEvent.click(await option(/^派一个任务：周报/)));
+    await waitFor(() => expect(vi.mocked(pushToast).mock.calls.at(-1)?.[1]?.action?.label).toBe('重试'));
+    await act(async () => vi.mocked(pushToast).mock.calls.at(-1)![1]!.action!.onClick!());
+    await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/agent/jobs')).toHaveLength(2));
+    await waitFor(() => expect(vi.mocked(pushToast).mock.calls.at(-1)?.[0]).toBe('已派出任务「周报」'));
+  });
+
   it('a timed-out 问角色 or 派一个任务 offers no 重试: it may have been sent, and the notice opens the page to look', async () => {
     const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
     // agentd took the request but did not answer in time.

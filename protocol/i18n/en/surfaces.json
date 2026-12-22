@@ -314,7 +314,8 @@
   "comm": {
     "lost": "The connection to the background service dropped, so this reply may be incomplete. See the full reply in Chat in the main window, or send again",
     "failed": "This reply failed for an unknown reason and is incomplete. Send again; if it keeps happening, copy the diagnostics from Diagnostics",
-    "noReply": "The background service never answered this turn. Send again; if it keeps happening, quit and reopen Agentic Complex"
+    "noReply": "The background service never answered this turn. Send again; if it keeps happening, quit and reopen Agentic Complex",
+    "stalled": "This reply stopped coming in for a long time, so it may be incomplete. See the full reply in Chat in the main window, or send again"
   },
   "presence": {
     "state": {

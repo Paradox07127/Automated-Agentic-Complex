@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { bridgeFailure, codeText } from '../../../domain/errorText';
-import { capHideText, hasDesktopShortcut, loginOnText, reduceMotionInfoText, systemSettingsText, winBgInfoText } from '../../../bridge/platformText';
+import { capHideText, loginOnText, reduceMotionInfoText, systemSettingsText, winBgInfoText } from '../../../bridge/platformText';
 import { RadioDot, RadioDotGroup, Switch } from '../../../ui';
 import { useControls } from '../controls';
 import { useSettings } from '../ctx';
@@ -38,7 +38,7 @@ export function GeneralGroup() {
   const shown = useRowShown();
   const { plugins } = usePluginsOn();
   const bridge = getBridge();
-  const shortcutRow = caps.desktopShortcut ?? hasDesktopShortcut();
+  const shortcutRow = caps.desktopShortcut;
   const [desktopShortcut, setDesktopShortcut] = useState<boolean | null>(null);
   const [changingShortcut, setChangingShortcut] = useState(false);
   const [shortcutUnread, setShortcutUnread] = useState<string | null>(null);

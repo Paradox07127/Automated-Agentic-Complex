@@ -7311,7 +7311,7 @@ export interface Resources {
       },
       "unread": "没读到{{block}}：{{reason}}。稍后重新打开本页再试。",
       "block": {
-        "hooks": "审批 hook 状态",
+        "hooks": "审批接入状态",
         "usage": "今日用量",
         "screenshots": "今日截图数"
       }
@@ -8026,7 +8026,7 @@ export interface Resources {
       },
       "coding_sessions": {
         "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。",
-        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次 hook 后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该 hook 会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能并重启后台服务，即从该文件中移除。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
+        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次审批接入后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该审批接入会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能并重启后台服务，即从该文件中移除。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
       },
       "daily_brief": {
         "desc": "按设定时间写日报和周报，并统计{{ta}}这一天的活动，在「每日简报」页查看。",
@@ -8856,16 +8856,16 @@ export interface Resources {
       "ranInTerminal": "已在终端运行：{{step}}",
       "copied": "已复制命令，请粘贴至终端运行",
       "cantRun": "当前环境无法直接打开终端或写入剪贴板",
-      "uninstallTitle": "卸载 Claude Code 审批 hook？",
-      "uninstallNote": "只移除 Agentic Complex 的审批 hook；会话记录保留。",
+      "uninstallTitle": "卸载 Claude Code 审批接入？",
+      "uninstallNote": "只移除 Agentic Complex 的审批接入；会话记录保留。",
       "uninstall": "卸载",
-      "uninstalled": "已卸载 Claude Code 审批 hook",
-      "rechecked": "已重新检测。Claude Code 审批 hook：{{state}}",
-      "recheckFailed": "没能重新检测 Claude Code 审批 hook：{{error}}。请稍后再点「重新检测」",
-      "uninstallFailed": "未能卸载 Claude Code 审批 hook：{{error}}",
+      "uninstalled": "已卸载 Claude Code 审批接入",
+      "rechecked": "已重新检测。Claude Code 审批接入：{{state}}",
+      "recheckFailed": "没能重新检测 Claude Code 审批接入：{{error}}。请稍后再点「重新检测」",
+      "uninstallFailed": "未能卸载 Claude Code 审批接入：{{error}}",
       "title": "Claude Code 桌面审批",
       "desc": "仅用于在桌面审批 Claude Code 的权限请求",
-      "stepsLabel": "Claude Code 审批 hook 安装步骤",
+      "stepsLabel": "Claude Code 审批接入安装步骤",
       "runInTerminal": "在终端运行",
       "noInstaller": "当前版本未提供自动安装命令"
     },
@@ -9102,7 +9102,9 @@ export interface Resources {
       "applyProviderFirst": "请先应用模型提供方的更改",
       "thinkInfo": "等级越高，模型推理越充分，复杂问题回答更准确，但响应耗时与 Token 用量也会相应增加。",
       "applyAboveToTest": "请先应用上方更改再进行测试",
-      "applyAbove": "请先应用上方更改"
+      "applyAbove": "请先应用上方更改",
+      "servedWindow": "这个模型现在一次能读 {{n}} 个 token",
+      "servedWindowSmall": "太少，角色设定会送不全：在 Ollama 的设置里把上下文长度调到 16384 或更大"
     },
     "chatgpt": {
       "inUse": "使用中",
@@ -10287,7 +10289,8 @@ export interface Resources {
     "comm": {
       "lost": "与后台服务的连接中断过，本轮回复可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送",
       "failed": "本轮回复出错，原因未知，未能完整输出。可重新发送；反复出现时在「诊断」复制诊断信息",
-      "noReply": "后台服务一直没有回复这一轮。可重新发送；反复出现时退出并重新打开 Agentic Complex"
+      "noReply": "后台服务一直没有回复这一轮。可重新发送；反复出现时退出并重新打开 Agentic Complex",
+      "stalled": "这句回复等了很久没有等到后续，可能没有显示完整。可在主窗口「对话」里看完整回复，或重新发送"
     },
     "presence": {
       "state": {

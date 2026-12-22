@@ -20,9 +20,9 @@ afterEach(() => {
 
 const MAC_ONLY = ['screenRecording', 'accessibility', 'inputMonitoring', 'automation', 'browserAutomation'];
 
-/** The bridge the Windows shell hands the main window: its capability bits, platform and `permissions.status` answer. */
+/** The bridge the Windows shell of an installed launch hands the main window: its capability bits, platform and `permissions.status` answer. */
 function installWindows() {
-  const fake = createFakeBridge({ surface: 'main', still: true, capabilities: { runInTerminal: false } });
+  const fake = createFakeBridge({ surface: 'main', still: true, capabilities: { runInTerminal: false, desktopShortcut: true } });
   window.agenticComplex = {
     ...fake,
     platform: 'windows',
@@ -151,6 +151,19 @@ describe('a shell that says it keeps the desktop shortcut', () => {
   it('finds 桌面快捷方式 in search whatever the platform', async () => {
     await mount('&q=桌面快捷方式');
     expect((await screen.findByRole('list', { name: /^搜索结果/ })).textContent).toContain('桌面快捷方式');
+  });
+});
+
+describe('a Windows shell that says this launch keeps no desktop shortcut', () => {
+  beforeEach(() => {
+    window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true }), platform: 'windows' };
+  });
+
+  it('takes the fake bridge\'s word, which keeps none, over the platform', async () => {
+    expect(window.agenticComplex!.capabilities.desktopShortcut).toBe(false);
+    expect(leads({ page: 'settings', group: 'general', item: 'desktopShortcut' })).toBe(false);
+    await mount('&q=桌面快捷方式');
+    expect(await screen.findByText(/^未找到「桌面快捷方式」/)).toBeTruthy();
   });
 });
 

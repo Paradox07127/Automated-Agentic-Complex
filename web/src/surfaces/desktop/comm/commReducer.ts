@@ -92,17 +92,19 @@ export const ERROR_MS = 8000;
 export const FADE_MS = 200;
 /** A thinking bar whose line never came turns into a `NO_REPLY` error after this long. */
 export const THINKING_MAX_MS = 120_000;
-/** A streaming bar that gets no event of its line for this long turns into a `LOST` error and its line is closed. Longer
+/** A streaming bar that gets no event of its line for this long turns into a `STALLED` error and its line is closed. Longer
  * than agentd's own ends of a stalled reply (120 s without output, 210 s for a tool call), so only a line it lost ends here. */
 export const STREAM_IDLE_MS = 240_000;
 
 /** Error codes of lines the panel ended itself. */
 export const LOST = 'feed_lost';
 export const NO_REPLY = 'no_reply';
+export const STALLED = 'stream_stalled';
 export const EMPTY = 'empty_reply';
 const ENDED = {
   [LOST]: 'surfaces:comm.lost',
   [NO_REPLY]: 'surfaces:comm.noReply',
+  [STALLED]: 'surfaces:comm.stalled',
   [EMPTY]: 'domain:reply.empty',
 } as const;
 
@@ -116,7 +118,7 @@ const CLOSED_KEEP = 64;
 /** What an error bar says, and the one next step its code offers. */
 export function failOf(bar: Bar): { reason: string; next: { label: string; to: NavTarget } | null } {
   const code = bar.error ?? '';
-  const ended = code === LOST || code === NO_REPLY || code === EMPTY ? i18next.t(ENDED[code]) : null;
+  const ended = code === LOST || code === NO_REPLY || code === STALLED || code === EMPTY ? i18next.t(ENDED[code]) : null;
   return { reason: ended ?? codeText(code) ?? i18next.t('surfaces:comm.failed'), next: NEXT[code] ?? null };
 }
 
@@ -261,7 +263,7 @@ function onTick(s: CommState, dt: number): CommState {
     if (left > 0) bars.push({ ...b, left });
     else if (b.phase === 'thinking') bars.push({ ...b, phase: 'error', error: NO_REPLY, left: ERROR_MS, total: ERROR_MS });
     else if (b.phase === 'streaming') {
-      bars.push({ ...b, phase: 'error', error: LOST, left: ERROR_MS, total: ERROR_MS });
+      bars.push({ ...b, phase: 'error', error: STALLED, left: ERROR_MS, total: ERROR_MS });
       lost.push(b.id);
     } else if (b.phase !== 'fading') bars.push({ ...b, phase: 'fading', left: FADE_MS });
   }

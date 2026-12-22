@@ -37,7 +37,7 @@ afterEach(() => {
   delete window.agenticComplex;
 });
 
-const steps = () => screen.getByRole('list', { name: 'Claude Code 审批 hook 安装步骤' });
+const steps = () => screen.getByRole('list', { name: 'Claude Code 审批接入安装步骤' });
 
 describe('approval hook install steps', () => {
   it('runs the dry run supplied by the app', async () => {
@@ -88,6 +88,6 @@ describe('approval hook 重新检测', () => {
     await act(async () => void fireEvent.click(again));
     expect(again.getAttribute('aria-busy')).toBe('true');
     await act(async () => answer());
-    await waitFor(() => expect(screen.getByTestId('toast').textContent).toBe('已重新检测。Claude Code 审批 hook：未安装'));
+    await waitFor(() => expect(screen.getByTestId('toast').textContent).toBe('已重新检测。Claude Code 审批接入：未安装'));
   });
 });

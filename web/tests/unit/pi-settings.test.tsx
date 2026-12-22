@@ -279,6 +279,24 @@ describe('测试连接 result', () => {
     await act(async () => reply());
     expect(row('mtest')?.textContent).not.toContain('已连通');
   });
+
+  it("says how many tokens a local model's server holds it with now, and asks for 16384 or more below that", async () => {
+    render(<Harness d={pi()}><PiSections /></Harness>);
+    const shows = async (served_context_window: number | null) => {
+      request.mockImplementationOnce(async () => ({ status: 200, body: { ok: true, kernel: 'pi', provider: 'compatible', model: 'qwen3:8b', elapsed_ms: 300, tokens: null, cost_usd: null, served_context_window } }) as never);
+      await click(screen.getByRole('button', { name: '测试' }));
+      return row('mtest')!.textContent;
+    };
+    const small = await shows(4096);
+    expect(small).toContain('这个模型现在一次能读 4096 个 token');
+    expect(small).toContain('在 Ollama 的设置里把上下文长度调到 16384 或更大');
+    const enough = await shows(32768);
+    expect(enough).toContain('这个模型现在一次能读 32768 个 token');
+    expect(enough).not.toContain('16384');
+    const unknown = await shows(null);
+    expect(unknown).toContain('已连通');
+    expect(unknown).not.toContain('一次能读');
+  });
 });
 
 describe('模型提供方 before the model settings are read', () => {
