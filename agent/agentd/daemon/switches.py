@@ -15,6 +15,7 @@ SAVED_LIVE = ("mute", "proactive_speech", "interaction_preset", "redact_sensitiv
 
 
 class SwitchesMixin:
+    _user_paused_until = None  # PUT /observation/paused's end; paused_until also covers quiet
     def page_text_allowed(self):
         return self.consent.snapshot()[0]["page_text"]
 
@@ -210,7 +211,10 @@ class SwitchesMixin:
         self._set_paused_until(until)
         self._observation_changed()
 
-    def _set_paused_until(self, until):
+    def _set_paused_until(self, user):
+        """user is the user's own pause; observation stays paused until the later of it and quiet's end."""
+        self._user_paused_until = user
+        until = max((end for end in (user, self.quiet_until) if end is not None), default=None)
         if until != self.paused_until:
             self._trace("pause.changed", new_trace_id(), attrs={"until": None if until is None else wall(until)})
         self._pauses = self._spans(self._pauses, until)
@@ -220,10 +224,10 @@ class SwitchesMixin:
             self.guide.clear("paused")
             if self.capture is not None:
                 self.capture.withdraw("paused")
-        # Quiet pauses observation through here too; only the user's own pause freezes user_now.
-        self.user_now.pause(None if until is not None and until == self.quiet_until else until)
+        # Only the user's own pause freezes user_now, and only it is saved as the pause.
+        self.user_now.pause(user)
         if self.memory is not None:
-            self.memory.set_setting("observation_paused_until", None if until is None else repr(until))
+            self.memory.set_setting("observation_paused_until", None if user is None else repr(user))
             self.memory.set_setting("quiet_until", None if self.quiet_until is None else repr(self.quiet_until))
         self.sync_session_logs()
 
@@ -234,7 +238,7 @@ class SwitchesMixin:
                 self._quiet_meeting = self.gate.meeting_manual
             self.quiet_until = until
             self._set_meeting(True)
-            self._set_paused_until(until)
+            self._set_paused_until(self._user_paused_until)
             self.refresh_quiet()
             self._observation_changed()
         elif self.quiet_until is not None:
@@ -247,7 +251,8 @@ class SwitchesMixin:
     def _end_quiet(self):
         self.quiet_until = None
         self._set_meeting(self._quiet_meeting)
-        self._set_paused_until(None)
+        user = self._user_paused_until
+        self._set_paused_until(user if user is not None and self.clock() < user else None)
         self.refresh_quiet()
         self._observation_changed()
 

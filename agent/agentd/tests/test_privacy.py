@@ -394,6 +394,46 @@ class StoredObservationScopeTest(unittest.TestCase):
         self.assertEqual(self.frames(),0)
 
 
+class QuietAndUserPauseTest(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.db=Path(self.temp.name)/'agentd.sqlite';self.now=T0
+        self.server=self.started()
+
+    def started(self):
+        server=AgentdServer(('127.0.0.1',0),'hook','ui')
+        self.addCleanup(server.server_close)
+        server.clock=lambda:self.now
+        server.memory=Memory(open_store(self.db));self.addCleanup(server.memory.db.close)
+        server.load_pause()
+        return server
+
+    def test_quiet_neither_shortens_nor_ends_the_users_own_pause(self):
+        self.server.set_paused_until(self.now+3600);self.server.set_quiet_until(self.now+1800)
+        self.assertEqual(self.server.paused_until,self.now+3600)
+        self.now+=1800
+        self.assertTrue(self.server.observation_paused())
+        self.assertIsNone(self.server.quiet_until)
+        self.assertEqual(self.server.paused_until,T0+3600)
+
+    def test_a_pause_set_during_quiet_outlives_quiets_early_end_and_a_restart(self):
+        self.server.set_quiet_until(self.now+1800);self.server.set_paused_until(self.now+7200)
+        self.server=self.started()
+        self.assertEqual((self.server.quiet_until,self.server.paused_until),(T0+1800,T0+7200))
+        self.now+=60;self.server.set_quiet_until(None)
+        self.assertTrue(self.server.observation_paused())
+        self.assertEqual(self.server.paused_until,T0+7200)
+
+    def test_a_shorter_pause_holds_after_quiet_ends_early_and_has_ended_after_its_own_end(self):
+        self.server.set_paused_until(self.now+600);self.server.set_quiet_until(self.now+1800)
+        self.assertEqual(self.server.paused_until,T0+1800)
+        self.server=self.started()
+        self.now+=60;self.server.set_quiet_until(None)
+        self.assertEqual(self.server.paused_until,T0+600)
+        self.server.set_quiet_until(self.now+1800);self.now+=1800
+        self.assertFalse(self.server.observation_paused())
+
+
 class ConsentPolicyTest(unittest.TestCase):
     def test_saved_config_cannot_expand_startup_capabilities(self):
         with tempfile.TemporaryDirectory() as folder:
