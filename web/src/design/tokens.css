@@ -1016,7 +1016,6 @@
   :root {
     --ef-hud-row: var(--ef-hud-solid);
     --ef-hud-row-head: var(--ef-hud-solid);
-    --ef-dlg-backing: var(--ef-hud-solid);
   }
 }
 
