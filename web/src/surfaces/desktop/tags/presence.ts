@@ -218,7 +218,7 @@ export interface ColumnInput {
   seen?: ReadonlySet<string>;
   /** Her lines and thoughts the bubble put away unseen. */
   unread?: number;
-  /** Approval cards the bubble shows open: no waiting mark then. */
+  /** Approval cards the bubble shows open: the waiting mark counts only the rest. */
   asking?: number;
   /** A voice card is listening. */
   listening?: boolean;
@@ -254,7 +254,8 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
   const waiting = asks + own > 0 || role === 'awaiting_approval' || role === 'awaiting_input';
   const errors = [
     bar?.phase === 'error' ? `line:${bar.id}` : null,
-    ...p.sessions.filter((s) => s.status === 'error').map((s) => `session:${s.id}`),
+    // A session's next failure moves its updated_at: a new error to see.
+    ...presenceSessions(raw).rows.filter((s) => s.status === 'error').map((s) => `session:${s.id}:${s.updatedAt}`),
     p.agent.state === 'failed' ? `agent:${p.agent.since ?? ''}` : null,
     role === 'error' ? `role:${p.role?.runId ?? p.role?.since ?? ''}` : null,
   ].filter((k): k is string => k != null && !seen.has(k));
@@ -263,7 +264,7 @@ export function columnOf(raw: unknown, bar: Bar | null, now: number, input: Colu
   const reminders = p.reminders.filter((x) => x.state === 'triggered' || (x.dueAt != null ? x.dueAt * 1000 <= now : x.state == null)).length;
   const primary = [
     input.collaboration === 'review' ? mark('review', { count: 1 }) : null,
-    waiting && asking === 0 ? mark('waiting', { count: Math.max(1, asks + own) }) : null,
+    waiting && (asking === 0 || asks + own > asking) ? mark('waiting', { count: Math.max(1, asks + own - asking) }) : null,
     errors.length > 0 ? mark('error', { errors }) : null,
     reminders > 0 ? mark('reminder', { count: reminders }) : null,
     unread > 0 ? mark('unread', { count: unread }) : null,

@@ -1,7 +1,7 @@
 import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, DesktopCommand, StackPayload, StreamEvent } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge, DesktopCommand, PointerState, StackPayload, StreamEvent } from '../../src/bridge/protocol';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { stubMatchMedia } from './mediaStub';
 
@@ -120,6 +120,33 @@ describe('the 通讯窗', () => {
     expect(comm()).not.toBeNull();
     fireEvent.mouseLeave(comm()!);
     fireEvent.change(within(comm()!).getByRole('textbox'), { target: { value: '等一下' } });
+    await run(31_000);
+    expect(comm()).not.toBeNull();
+  });
+
+  it('stays open while the user records, with the pointer away', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    const action = vi.spyOn(b.bridge.desktop, 'action').mockResolvedValue(undefined);
+    await b.open();
+    // The draft an earlier test typed outlives its window.
+    fireEvent.change(within(comm()!).getByRole('textbox'), { target: { value: '' } });
+    await flush(async () => void fireEvent.click(within(comm()!).getByRole('button', { name: '语音输入' })));
+    fireEvent.mouseLeave(comm()!);
+    await run(31_000);
+    expect(comm()).not.toBeNull();
+    expect(action.mock.calls.filter((c) => c[0] === 'talk')).toEqual([['talk', 'start']]);
+  });
+
+  it('stays open while the native pointer rests on it, the panel not key', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    const pointer = new Set<(p: PointerState) => void>();
+    vi.spyOn(b.bridge.window, 'onPointer').mockImplementation((cb) => (pointer.add(cb), () => void pointer.delete(cb)));
+    await b.open();
+    await b.line('l1', '好的。', true);
+    fireEvent.change(within(comm()!).getByRole('textbox'), { target: { value: '' } });
+    await flush(async () => pointer.forEach((cb) => cb({ inside: true, x: 0, y: 0 })));
     await run(31_000);
     expect(comm()).not.toBeNull();
   });

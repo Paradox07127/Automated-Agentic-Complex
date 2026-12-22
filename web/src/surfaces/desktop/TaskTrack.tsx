@@ -7,13 +7,13 @@ import { TrackNote } from '../../ui/game';
 import { ACTIVE, type PresenceView } from './tags/presence';
 import styles from './ChipRoot.module.css';
 
-interface Steps {
+export interface Steps {
   title: string | null;
   steps: { text: string; status: StepStatus }[];
 }
 
-/** The newest plan per run from `/feed` (runtime.py plan sink); agentd pushes it, nothing is polled. */
-function usePlans(on: boolean): Record<string, Steps> {
+/** The newest plan per run from `/feed` (runtime.py plan sink); agentd pushes it on change only, so the caller stays mounted. */
+export function usePlans(on: boolean): Record<string, Steps> {
   const [plans, setPlans] = useState<Record<string, Steps>>({});
   useEffect(() => {
     if (!on) return;
@@ -35,9 +35,8 @@ function usePlans(on: boolean): Record<string, Steps> {
  * 任务追踪 beside her status column while she works on a task: 角色在做, the task, the step she is on with how far she is,
  * and a pale line when a question waits on the user. A click opens 任务. Nothing shows while she is idle.
  */
-export function TaskTrack({ view, on }: { view: PresenceView; on: boolean }) {
+export function TaskTrack({ view, on, plans }: { view: PresenceView; on: boolean; plans: Record<string, Steps> }) {
   const { t } = useTranslation(['surfaces']);
-  const plans = usePlans(on);
   const role = view.role;
   const run = role && ACTIVE.has(role.state) ? { runId: role.runId, title: role.intention } : role?.background[0] ?? null;
   if (!on || !run?.runId) return null;

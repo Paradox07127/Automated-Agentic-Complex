@@ -21,6 +21,19 @@ describe('columnOf: primary marks', () => {
     const fired = { id: 'r2', text: '喝水', due_at: at(-1), state: 'triggered' };
     expect(col(presenceOf({ pending: { reminders: [later, fired], reminders_more: 2 } })).primary).toMatchObject([{ kind: 'reminder', count: 1 }]);
   });
+
+  it('marks a session that failed again after its error was opened', () => {
+    const failed = (at: number) => presenceOf({ sessions: [{ id: 's1', status: 'error', state: 'error', updated_at: at }] });
+    const opened = new Set(col(failed(SAMPLED - 60)).primary.find((m) => m.kind === 'error')!.errors);
+    expect(primary(failed(SAMPLED - 60), { seen: opened })).toEqual([]);
+    expect(primary(failed(SAMPLED), { seen: opened })).toEqual(['error']);
+  });
+
+  it('counts the waits the open approval card does not stand for', () => {
+    const raw = presenceOf({ pending: { approvals: [{ id: 'a1' }], observed_waiting: 1 } });
+    expect(col(raw, { asking: 1 }).primary).toMatchObject([{ kind: 'waiting', count: 1 }]);
+    expect(primary(presenceOf({ pending: { approvals: [{ id: 'a1' }] } }), { asking: 1 })).toEqual([]);
+  });
 });
 
 describe('columnOf: state row', () => {

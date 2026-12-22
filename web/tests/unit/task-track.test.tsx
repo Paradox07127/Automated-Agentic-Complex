@@ -1,7 +1,7 @@
 import { act as flush, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { AgenticComplexBridge, StreamEvent } from '../../src/bridge/protocol';
+import type { AgenticComplexBridge, DesktopState, StreamEvent } from '../../src/bridge/protocol';
 import { ChipRoot } from '../../src/surfaces/desktop/ChipRoot';
 import { stubMatchMedia } from './mediaStub';
 import { pluginsReset } from './plugins';
@@ -34,11 +34,16 @@ function mountChip(plugins = '') {
   const feed = new Set<(e: StreamEvent) => void>();
   vi.spyOn(bridge.desktop, 'onPresence').mockImplementation((cb) => ((presence = cb), () => {}));
   vi.spyOn(bridge.feed, 'subscribe').mockImplementation((cb) => (feed.add(cb), () => void feed.delete(cb)));
+  const onState = bridge.desktop.onState.bind(bridge.desktop);
+  let state: ((s: DesktopState) => void) | null = null;
+  let last: DesktopState | null = null;
+  vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((state = cb), onState((s) => cb((last = s)))));
   render(<ChipRoot />);
   return {
     bridge,
     presence: (raw: unknown) => flush(async () => presence?.(raw)),
     feed: (e: StreamEvent) => flush(async () => feed.forEach((f) => f(e))),
+    dock: (open: boolean) => flush(async () => state?.({ ...last!, dock: { ...last!.dock, open } })),
   };
 }
 
@@ -53,6 +58,17 @@ describe('任务追踪', () => {
     const open = vi.spyOn(c.bridge.window, 'openMain').mockImplementation(() => {});
     fireEvent.click(track);
     expect(open).toHaveBeenCalledWith(expect.stringMatching(/^\/tasks/));
+  });
+
+  it('keeps the step she is on after her hover buttons open and close', async () => {
+    const c = mountChip('light_ai,personal_agent');
+    await c.presence(presenceOf('running_tool'));
+    const steps = ['读', '写'].map((text, i) => ({ text, status: i === 0 ? 'completed' : 'in_progress' }));
+    await c.feed(plan({ run_id: 'r1', title: '整理本周提交周报', steps }));
+    await c.dock(true);
+    expect(screen.queryByRole('button', { name: /^在任务页打开/ })).toBeNull();
+    await c.dock(false);
+    expect(screen.getByRole('button', { name: '在任务页打开：整理本周提交周报' }).textContent).toBe('角色在做整理本周提交周报写 2/2');
   });
 
   it('shows nothing with 派发任务与定时任务 off', async () => {

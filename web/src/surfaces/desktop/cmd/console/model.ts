@@ -1,7 +1,7 @@
 // What the menu bar popover reads: agentd's `/desktop/presence` (her line, the first thing waiting), its `/desktop/inbox`
 // (最近消息) and the shell's runtime snapshot (the component status row).
 import { useEffect, useState } from 'react';
-import { getBridge, type DesktopState, type ProcessState } from '../../../../bridge';
+import { getBridge, type DesktopState, type ProcessState, type ProcessStateText } from '../../../../bridge';
 import { get } from '../../../../bridge/agentd';
 import type { DesktopInboxResponse } from '../../../../bridge/agentd-routes.generated';
 import type { RuntimeChildState, RuntimeSnapshot } from '../../../../bridge/runtimeSnapshot';
@@ -90,8 +90,12 @@ const PROCESS: Record<RuntimeChildState, CellState> = {
 
 const TTS_TONE: Record<RuntimeSnapshot['tts']['state'], Tone> = { ready: 'ok', probing: 'idle', unknown: 'idle', cold: 'paused', unreachable: 'failed', off: 'idle' };
 
-/** The helper's states that are trouble; the others leave it off the row. */
-const HELPER: Readonly<Record<string, CellState>> = { failed: ['failed', 'common:status.failed'], port_in_use: ['failed', 'surfaces:console.process.portInUse'] };
+/** The helper's states (ProcessStateText) that are trouble; the others leave it off the row. */
+function helperCell(state: ProcessStateText): CellState | null {
+  if (state.startsWith('failed')) return ['failed', 'common:status.failed'];
+  if (state === 'portInUse') return ['failed', 'surfaces:console.process.portInUse'];
+  return state.startsWith('backoff') ? ['paused', 'surfaces:console.process.reconnecting'] : null;
+}
 
 interface StatusCell {
   name: string;
@@ -107,7 +111,7 @@ export function statusCells(rt: RuntimeSnapshot | null, helper: ProcessState | n
   if (!rt) return [];
   const t = i18next.t;
   const cell = (name: string, [tone, label]: CellState, to: NavTarget): StatusCell => ({ name, tone, label: t(label), ...(dev ? { to } : {}) });
-  const helperState = helper && (HELPER[helper.state] ?? (helper.state.startsWith('backoff') ? (['paused', 'surfaces:console.process.reconnecting'] as const) : null));
+  const helperState = helper && helperCell(helper.state);
   return [
     cell(t('surfaces:console.cell.agentd'), agentdDown ? PROCESS.failed : PROCESS[rt.processes.agentd.state], { page: 'diag', item: 'agentd' }),
     cell(t('common:nav.operator'), PROCESS[rt.processes.avatar.state], { page: 'diag', item: 'avatar' }),

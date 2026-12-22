@@ -74,6 +74,15 @@ describe('the bubble approval card', () => {
     const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
     expect(within(card).getAllByRole('button').map((x) => x.textContent || x.getAttribute('aria-label'))).toEqual(['收起', '拒绝', '批准']);
   });
+
+  it('says which agent asks in which folder for a card as agentd\'s stack sends it', async () => {
+    const plain = approvalCard() as Extract<Card, { kind: 'approval' }>;
+    const b = mountBubble();
+    await b.cards([{ ...plain, item: { ...plain.item, source: 'Codex · codex:s1', display_session: 'codex:s1', cwd: '/Users/me/endfield' } }]);
+    const card = screen.getByRole('alertdialog', { name: /^待批准：/ });
+    expect(card.textContent).toContain('Codex 想在「endfield」里运行');
+    expect(card.textContent).not.toContain('codex:s1');
+  });
 });
 
 describe('the bubble approval card: a dangerous 批准', () => {

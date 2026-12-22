@@ -24,7 +24,7 @@ import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
 import { columnOf, readPresence, type AmbientMark, type PrimaryMark } from './tags/presence';
 import { useRitual, type Ritual } from './tags/useRitual';
-import { TaskTrack } from './TaskTrack';
+import { TaskTrack, usePlans } from './TaskTrack';
 import styles from './ChipRoot.module.css';
 
 /** A screen read lights the eye this long. */
@@ -77,6 +77,7 @@ export function ChipRoot() {
   const presence = usePresence();
   const view = readPresence(presence);
   const plugins = usePlugins();
+  const plans = usePlans(plugins.personal_agent);
   const bar = useLine(still);
   const [seen, setSeen] = useState<ReadonlySet<string>>(() => new Set());
   const ritual = useRitual(view.ritual);
@@ -164,7 +165,11 @@ export function ChipRoot() {
       case 'offline':
         return {
           key: m.kind, shape: 'plug', label: t('common:status.notConnected'), cap: t('chip.offlineCap'), tip: t('chip.offlineTip'),
-          onClick: () => void bridge.supervisor.restart('agentd').catch((e: unknown) => bridge.desktop.notice(t('chip.restartFailed', { reason: failReason(e) }))),
+          onClick: () =>
+            void bridge.supervisor.restart('agentd').then(
+              () => bridge.desktop.notice(t('chip.restarting')),
+              (e: unknown) => bridge.desktop.notice(t('chip.restartFailed', { reason: failReason(e) })),
+            ),
         };
       case 'review':
         return { key: m.kind, shape: 'waiting', label: liveTip, tip: liveTip, cap: t(live?.phase === 'manual' ? 'live.manual' : 'live.review'), onClick: openPanel };
@@ -274,7 +279,7 @@ export function ChipRoot() {
           ))}
         </div>
       )}
-      {shown && <TaskTrack view={view} on={plugins.personal_agent} />}
+      {shown && <TaskTrack view={view} on={plugins.personal_agent} plans={plans} />}
     </div>
   );
 }

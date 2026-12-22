@@ -40,7 +40,7 @@ export function ResizeRoot() {
   const own = useOwnSize(box), size = { width: own.w, height: own.h };
   const [guide, setGuide] = useState({ hover: false, focus: false });
   const [note, setNote] = useNote<'ok' | 'err'>('ok', NOTE_MS);
-  // The last input on the 大小 slider was a key: keys step by 1 % and do not snap.
+  // The last input on the 大小 slider was a key or the wheel: they step by 1 % and do not snap.
   const keyed = useRef(false);
   // Where the panel went once it had its size: her frame changes under a drag of 大小, and a panel that followed it would move
   // the slider away from the pointer.
@@ -100,7 +100,7 @@ export function ResizeRoot() {
           label={sizeLabel}
           value={<ValueBox label={sizeLabel} value={percent} min={PERCENT_MIN} max={maxPercent} unit="%" onCommit={scaleTo} />}
           below={
-            <div className={styles.scale} onKeyDownCapture={() => (keyed.current = true)} onPointerDownCapture={() => (keyed.current = false)}>
+            <div className={styles.scale} onKeyDownCapture={() => (keyed.current = true)} onWheelCapture={() => (keyed.current = true)} onPointerDownCapture={() => (keyed.current = false)}>
               <span className={styles.marks} data-marks aria-hidden="true">
                 {stops.map((p) => (
                   <i key={p} data-on={p === percent || undefined} style={{ '--at': (p - PERCENT_MIN) / (maxPercent - PERCENT_MIN) } as CSSProperties}>

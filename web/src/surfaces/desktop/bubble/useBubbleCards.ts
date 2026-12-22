@@ -92,7 +92,6 @@ function waitingOffer(card: DropCard, agent: boolean): DropOffer | null {
  */
 export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
   const [cards, setCards] = useState<StackCard[]>([]);
-  const [dropError, setDropError] = useState<string | null>(null);
   const [offer, setOffer] = useState<DropOffer | null>(null);
   const asked = useRef(new Set<string>());
   const latestDrop = useRef<string | null>(null);
@@ -109,7 +108,6 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
     // A drop a newer one displaced is offered again once that one leaves; `asked` holds the ones collapsed.
     if (!drop || latestDrop.current === drop.id || asked.current.has(drop.id)) return;
     latestDrop.current = drop.id;
-    setDropError(null);
     setOffer(waitingOffer(drop, agentOn.current));
     void offerOf(drop, agentOn.current)
       .then(({ scope, choices }) => {
@@ -120,8 +118,9 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
       })
       .catch((e: unknown) => {
         if (latestDrop.current !== drop.id || asked.current.has(drop.id)) return;
-        setOffer(null);
-        setDropError(i18next.t('surfaces:bubble.dropFailed', { reason: why(e) }));
+        // Unscoped, the card keeps 问角色… (the paths go with the message) and ✕.
+        const kind = dropChoices(drop.items, null, false, false)?.kind ?? 'files';
+        setOffer({ card: drop, scope: null, kind, acts: [], busy: null, note: i18next.t('surfaces:bubble.dropFailed', { reason: why(e) }) });
       });
   }, [drop]);
 
@@ -163,7 +162,7 @@ export function useBubbleCards(demo: StackPayload | null, agent: boolean) {
     reminder, voice, loading, look, done, failed, usage,
     approvals: approvals.filter((c) => !c.collapsed),
     folded: approvals.filter((c) => c.collapsed),
-    all: cards, dropError,
+    all: cards,
     drop: offer && { offer, act: (a: DropAct | 'ask') => void dropAct(a), close: () => putDrop(offer.card.id) },
   };
 }

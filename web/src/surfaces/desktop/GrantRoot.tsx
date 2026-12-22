@@ -49,11 +49,14 @@ export function GrantRoot() {
   const size = useOwnSize(card);
   const [lifted, setLifted] = useState(false);
   const [dragError, setDragError] = useState(false);
+  // `leave` comes after a grant and after ✕ alike; only `granted` tells them apart.
+  const [granted, setGranted] = useState(false);
   const flown = useRef<'none' | 'in' | 'back'>('none');
 
   useEffect(() => getBridge().grant.onState((s) => {
     setState(s);
     if (s.phase !== 'wait') setDragError(false);
+    if (s.phase !== 'leave') setGranted(s.phase === 'granted');
   }), []);
   useRegions(root);
   const place = state && size.w > 0 ? cardPlace(state.anchor, size.w, size.h) : null;
@@ -83,7 +86,7 @@ export function GrantRoot() {
   }, [lifted]);
 
   if (!state) return <div ref={root} className={styles.root} />;
-  const granted = state.phase !== 'wait', drop = state.drop;
+  const waiting = state.phase === 'wait', drop = state.drop;
   const name = t(`settings:perms.${state.kind}.label`);
   return (
     <div ref={root} className={styles.root} data-theme="dark">
@@ -112,7 +115,7 @@ export function GrantRoot() {
             className={styles.icon}
             src={state.icon}
             alt={drop ? t('grant.dragLabel', { app: state.app }) : state.app}
-            draggable={drop && !granted}
+            draggable={drop && waiting}
             onDragStart={(e) => {
               e.preventDefault();
               setDragError(false);
@@ -133,7 +136,7 @@ export function GrantRoot() {
           {!granted && drop && <span>{t('grant.listed')}</span>}
           {!granted && dragError && <span className={panel.err} role="alert">{t('grant.dragFailed')}</span>}
         </div>
-        {!granted && (
+        {waiting && (
           <div className={styles.close}>
             <CloseAct onClose={() => void getBridge().grant.close().catch((e: unknown) => console.error('grant: close failed', e))} />
           </div>

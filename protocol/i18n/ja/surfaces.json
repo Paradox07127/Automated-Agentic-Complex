@@ -95,7 +95,8 @@
     "loadSettings": "画質がGPUの負荷を超えています。「設定 › グラフィック」で下げられます",
     "moodDoing": "{{mood}}：{{doing}}",
     "actionFailed": "操作に失敗しました：{{reason}}",
-    "restartFailed": "バックグラウンドサービスの再起動に失敗：{{reason}}"
+    "restartFailed": "バックグラウンドサービスの再起動に失敗：{{reason}}",
+    "restarting": "バックグラウンドサービスを再起動しています…"
   },
   "dock": {
     "talkHold": "録音中…離すと送信",

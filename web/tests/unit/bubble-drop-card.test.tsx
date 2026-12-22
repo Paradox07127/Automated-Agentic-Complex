@@ -165,6 +165,17 @@ describe('the drop card', () => {
     expect(screen.queryByRole('dialog', { name: '快速输入' })).toBeNull();
   });
 
+  it('a drop agentd could not scope keeps its card, says why, and ✕ puts it away', async () => {
+    const b = mount();
+    b.request.mockResolvedValue({ status: 503, body: null });
+    await b.drop(REPORT);
+    expect(within(card()).getByRole('alert').textContent).toMatch(/^无法打开快速输入：/);
+    await press('关闭');
+    expect(screen.queryByRole('dialog', { name: '拖给角色' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(b.collapse).toHaveBeenCalledWith('drop-1');
+  });
+
   it('a send that did not go out keeps the card and says why', async () => {
     const b = mount();
     b.say.mockResolvedValue({ ok: false, reason: 'agentd' });

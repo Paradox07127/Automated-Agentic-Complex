@@ -88,4 +88,14 @@ describe('the resize overlay page', () => {
     fireEvent.change(screen.getByRole('slider', { name: '大小' }), { target: { value: '120' } });
     expect((await screen.findByRole('alert')).textContent).toBe('调整失败：画面未连接');
   });
+
+  it('the wheel on the clicked 大小 slider steps by 1 %, off a mark too', () => {
+    const { calls, show } = mount();
+    show(STATE);
+    const slider = screen.getByRole('slider', { name: '大小' });
+    fireEvent.pointerDown(slider);
+    act(() => slider.focus());
+    fireEvent.wheel(slider, { deltaY: -100 });
+    expect(calls.set.mock.calls).toEqual([[1.01]]);
+  });
 });

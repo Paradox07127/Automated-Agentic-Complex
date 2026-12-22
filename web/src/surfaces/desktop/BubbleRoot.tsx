@@ -530,7 +530,7 @@ export function BubbleRoot() {
     if (showingThought != null) keepShownThought(showingThought);
     if (was != null && was !== showingThought) setGoneThoughts((g) => new Set(g).add(was));
   }, [showingThought]);
-  const extra = notice != null || cards.dropError != null || input.error != null || actionError != null || decideNote != null || (replyTo?.id != null && feedbackError?.id === replyTo.id);
+  const extra = notice != null || input.error != null || actionError != null || decideNote != null || (replyTo?.id != null && feedbackError?.id === replyTo.id);
   const tail = docked ? null : tailOf(anchor);
   const acts = replyTo || onClose ? (
     <Acts key={replyTo?.id ?? 'idle'} replyLabel={t('bubble.reply')} onReply={() => input.reply(text, replyTo)} vote={vote} onStop={stop} />
@@ -590,7 +590,6 @@ export function BubbleRoot() {
           </p>
         )}
         {replyTo?.id != null && feedbackError?.id === replyTo.id && <p className={bubble.err} role="status">{t('bubble.feedbackFailed', { reason: feedbackError.reason })}</p>}
-        {cards.dropError && <p className={bubble.err} role="alert">{cards.dropError}</p>}
         {actionError && <p className={bubble.err} role="alert">{actionError}</p>}
         {decideNote && <p className={decideNote.danger ? bubble.err : bubble.note} role={decideNote.danger ? 'alert' : 'status'}>{decideNote.text}</p>}
         {input.error && <p className={bubble.err} role="alert">{input.error}</p>}

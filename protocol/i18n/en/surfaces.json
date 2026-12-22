@@ -100,7 +100,8 @@
     "loadSettings": "Picture quality exceeds GPU capacity; lower it in Settings › Graphics",
     "moodDoing": "{{mood}}: {{doing}}",
     "actionFailed": "Action failed: {{reason}}",
-    "restartFailed": "Couldn't restart background service: {{reason}}"
+    "restartFailed": "Couldn't restart background service: {{reason}}",
+    "restarting": "Restarting the background service…"
   },
   "dock": {
     "talkHold": "Recording… release to send",

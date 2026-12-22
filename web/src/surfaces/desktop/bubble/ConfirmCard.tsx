@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import type { CardAction } from '../../../domain';
 import { approvalView, dangerRuleText, useApprove, type ApprovalStackItem } from '../../../features/approval';
-import { isUrgent } from '../../../domain';
+import { agentName } from '../../../features/approval/approvalView';
+import { isUrgent, sessionName } from '../../../domain';
 import { Btn } from '../../../ui/Btn';
 import { CloseKey, PopWin } from '../../../ui/game';
 import { useCountdown } from '../../../ui/useCountdown';
@@ -32,8 +33,8 @@ export function ConfirmCard({ card, more, tail = null, act, note = null }: Confi
   const secondsLeft = useCountdown(v.secondsLeft);
   const approve = useApprove(v.dangerous, () => allow && act(v.dangerous ? ({ ...allow, confirmed: true } as CardAction) : allow));
   const shown = v.cmd ?? v.previewText;
-  // A coding tool's call names its agent and session as "Codex │ <session>".
-  const [who, where] = v.source === 'broker' && v.cmd ? v.origin.split(' │ ') : [];
+  // A coding tool's call names its agent and its session's folder; `source` is a display line whose form differs by producer.
+  const [who, where] = card.kind === 'approval' && v.cmd && card.item.cwd ? [agentName(card.item.agent), sessionName(card.item.cwd)] : [];
   return (
     <div
       className={styles.confirm}

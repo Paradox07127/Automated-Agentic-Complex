@@ -1,10 +1,11 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { gameClips } from '../../../design/gameClips.generated';
 import type { NavTarget } from '../../../shell/nav';
 import { actionHint, usePluginTableOnce } from '../../../shell/pluginTable';
 import { useGameClip } from '../../../ui/fx/useGameClip';
 import { CloseKey, CommFloat } from '../../../ui/game';
+import { useHover } from '../../stack/useHover';
 import { isLive, type Bar } from '../comm/commReducer';
 import { LineEnd, LineText } from './Speech';
 import { firstOf, TalkLine, useHead, usePinned } from './TalkFloat';
@@ -13,7 +14,7 @@ import bubble from './Bubble.module.css';
 import talk from './TalkFloat.module.css';
 import styles from './CommWindow.module.css';
 
-/** With her last line ended, nothing typed and no pointer on it, the window closes after this long. */
+/** With her last line ended, nothing typed or recording and no pointer on it, the window closes after this long. */
 const IDLE_MS = 30_000;
 
 export interface CommWindowProps {
@@ -45,9 +46,8 @@ export function CommWindow({ name, log, error, go, onClose, children }: CommWind
   const head = useHead();
   const msgs = usePinned<HTMLDivElement>(log);
 
-  const ref = useRef<HTMLElement>(null);
+  const { ref, hovered, handlers } = useHover<HTMLElement>();
   useGameClip(gameClips.snsDialogChange, ref, { autoplay: true });
-  const [hovered, setHovered] = useState(false);
   // Typing restarts the idle timer without a render.
   const idle = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const restart = useRef(() => {});
@@ -60,7 +60,8 @@ export function CommWindow({ name, log, error, go, onClose, children }: CommWind
     const start = () => {
       clearTimeout(idle.current);
       idle.current = setTimeout(() => {
-        if (!ref.current?.querySelector('textarea')?.value) closeRef.current();
+        const busy = ref.current?.querySelector('textarea')?.value || ref.current?.querySelector('[data-icon="mic"][aria-pressed="true"]');
+        if (!busy) closeRef.current();
       }, IDLE_MS);
     };
     restart.current = start;
@@ -72,7 +73,7 @@ export function CommWindow({ name, log, error, go, onClose, children }: CommWind
   }, [talking, hovered, log]);
 
   const who = (i: number) => log[i]?.kind ?? null;
-  const own = { role: 'dialog', 'aria-label': name, onMouseEnter: () => setHovered(true), onMouseLeave: () => setHovered(false), onChange: () => restart.current() } as const;
+  const own = { role: 'dialog', 'aria-label': name, ...handlers, onChange: () => restart.current() } as const;
   // Nothing said yet: the input capsule alone, without the window.
   if (log.length === 0 && !error) {
     return (

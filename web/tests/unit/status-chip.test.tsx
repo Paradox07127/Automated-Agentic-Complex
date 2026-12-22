@@ -140,8 +140,10 @@ describe('the status column page', () => {
     const mark = () => item('offline')?.querySelector('[data-stub="StatusMark"]');
     expect(mark()?.querySelector('svg')?.getAttribute('data-shape')).toBe('plug');
     expect(mark()?.hasAttribute('data-mirror')).toBe(false);
-    press('offline');
+    const notice = vi.spyOn(getBridge().desktop, 'notice');
+    await flush(async () => press('offline'));
     expect(restart).toHaveBeenCalledWith('agentd');
+    expect(notice.mock.calls).toEqual([['正在重启后台服务…']]);
     await c.push({ offline: true }, {}, { ...ANCHOR, toHead: { dx: 220, dy: -36 } });
     expect(mark()?.hasAttribute('data-mirror')).toBe(true);
     expect(document.querySelector('[data-surface-root="chip"]')?.getAttribute('data-tip')).toBe('left');

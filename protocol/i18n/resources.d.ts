@@ -10264,7 +10264,8 @@ export interface Resources {
       "loadSettings": "当前画质超出显卡负载，可在「设置 › 画面」调低",
       "moodDoing": "{{mood}}：{{doing}}",
       "actionFailed": "操作失败：{{reason}}",
-      "restartFailed": "重启后台服务失败：{{reason}}"
+      "restartFailed": "重启后台服务失败：{{reason}}",
+      "restarting": "正在重启后台服务…"
     },
     "dock": {
       "talkHold": "录音中…松开发送",
