@@ -12,6 +12,7 @@ from infra import paths
 from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows, path_of
 from infra.localtime import wall
 from motion.performer import TRIED_DIR
+from observation.blacklist import Blacklist
 from personal import conversation_deletion
 from personal.history import History
 from personal.worklog import WorkLog
@@ -197,6 +198,15 @@ class LifecycleMixin:
         if self.worklog is not None or self.memory is None:
             return self.worklog
         return WorkLog(self.memory.db, lambda: self.character, lock=self.memory.lock)
+
+    def stored_blacklist(self):
+        """The lists the stored episodes and work memory are read through: observation's; without observation, the
+        state directory's file, which still names what the user hides, read and never written."""
+        if self.attention is not None:
+            return self.attention.blacklist
+        if getattr(self, "_read_blacklist", None) is None:
+            self._read_blacklist = Blacklist(paths.blacklist(self.state_dir), self.errors, read_only=True)
+        return self._read_blacklist
 
     def stored_proactive_log(self):
         """The thought log to delete from: the open one; with light AI off, one over the store for this caller alone;

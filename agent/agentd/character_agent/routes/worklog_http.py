@@ -38,7 +38,8 @@ def _task(row):
 def _stored(server):
     """With the daily brief off, the work memory over the store for this request alone; None without a store."""
     memory = getattr(server, 'memory', None)
-    return None if memory is None else WorkLog(memory.db, lambda: server.character, lock=memory.lock)
+    return None if memory is None else WorkLog(memory.db, lambda: server.character, lock=memory.lock,
+                                               blacklist=server.stored_blacklist())
 
 
 def route(handler, method, path):

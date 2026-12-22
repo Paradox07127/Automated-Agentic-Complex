@@ -7,8 +7,8 @@ import unittest
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from personal.episodes import Episodes
 from infra.store import checkpoint,open_store
-from observation.blacklist import entry_hides
-from support import add_episode
+from observation.blacklist import Blacklist, entry_hides
+from support import add_episode, deny_blacklist
 T0 = datetime.datetime(2026, 10, 24, 10, 0).timestamp()  # a local ten-minute boundary
 
 
@@ -48,6 +48,52 @@ class EpisodesTest(unittest.TestCase):
         self.assertEqual(self.episodes.delete_matching(hides), [secret, named])
         self.assertEqual([r["id"] for r in self.episodes.between(0, T0 + 9999)], [kept])
         self.assertEqual(self.fts(), 1)
+
+    def test_reads_leave_out_what_the_lists_hide_now_and_show_it_again_once_the_entry_goes(self):
+        lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        episodes = Episodes(self.db, clock=lambda: T0 + 9999, blacklist=lists)
+        news = add(episodes, T0, T0 + 600, apps=["Safari"], hosts=["news.test"], titles=["头条"])
+        code = add(episodes, T0 + 600, T0 + 1200, apps=["Code"], titles=["server.py"])
+
+        def shown():
+            return ([r["id"] for r in episodes.between(0, T0 + 9999)],
+                    [r["id"] for r in episodes.day(datetime.date.fromtimestamp(T0))],
+                    sorted(r["id"] for r in episodes.search("端口占用")), episodes.get(news) is not None)
+        for entry in (("app_names", "safari"), ("domains", "news.test"), ("title_patterns", "头")):
+            with self.subTest(entry=entry):
+                self.assertEqual(shown(), ([news, code], [news, code], [news, code], True))
+                lists.add(*entry)
+                self.assertEqual(shown(), ([code], [code], [code], False))
+                self.assertEqual([r["id"] for r in episodes.search("端口占用", k=1)], [code])
+                lists.remove(*entry)
+        self.assertEqual(shown(), ([news, code], [news, code], [news, code], True))
+        # One whose apps cannot be read is not shown, nor deleted.
+        self.db.execute("UPDATE episodes SET apps = 'x' WHERE id = ?", (news,))
+        self.db.commit()
+        self.assertEqual(shown(), ([code], [code], [code], False))
+        self.assertEqual(episodes.delete_matching(lambda window: True), [code])
+        self.assertEqual(self.db.execute("SELECT id FROM episodes").fetchall(), [(news,)])
+
+    def test_an_episode_from_no_app_is_read_in_either_mode_unless_a_title_rule_or_unreadable_lists_hide_it(self):
+        path = deny_blacklist(Path(self.tmp.name) / "blacklist.json")
+        lists = Blacklist(path)
+        episodes = Episodes(self.db, clock=lambda: T0 + 9999, blacklist=lists)
+        chat = add(episodes, T0, T0 + 600, "聊了周末安排", projects=())
+        code = add(episodes, T0 + 600, T0 + 1200, apps=["Code"], titles=["server.py"])
+
+        def shown():
+            return [r["id"] for r in episodes.between(0, T0 + 9999)]
+        self.assertEqual(shown(), [chat, code])
+        lists.set_mode("allow")
+        self.assertEqual(shown(), [chat])
+        lists.add("app_names", "Code", allow=True)  # the coding one is still judged by its app
+        self.assertEqual(shown(), [chat, code])
+        lists.set_mode("deny")
+        lists.add("title_patterns", "周末")
+        self.assertEqual(shown(), [code])
+        lists.remove("title_patterns", "周末")
+        path.write_text("{", encoding="utf-8")
+        self.assertEqual(shown(), [])
 
     def test_a_revoked_permission_takes_the_episodes_whose_threads_require_it(self):
         typed = add(self.episodes, T0, T0 + 600, requires=["page_text", "typed_text"])

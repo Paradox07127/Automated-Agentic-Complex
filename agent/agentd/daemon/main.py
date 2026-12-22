@@ -663,10 +663,11 @@ def main(secret_store=None):
     if light:
         server.proactive_log = ProactiveLog(store_db, lock=store_lock)
         server.proactive_log.prune()
+    lists = server.stored_blacklist()
     if light or plugins.on("daily_brief"):
-        server.episodes = Episodes(store_db, lock=store_lock)
+        server.episodes = Episodes(store_db, lock=store_lock, blacklist=lists)
     if plugins.on("daily_brief"):
-        server.worklog = WorkLog(store_db, lambda: server.character, lock=store_lock)
+        server.worklog = WorkLog(store_db, lambda: server.character, lock=store_lock, blacklist=lists)
     if plugins.on("personal_agent"):
         server.tasks = TaskLedger(store_db, lock=store_lock)
         server.tasks.on_change = lambda t: server.feed.publish("task", {"task_id": t["task_id"], "state": t["state"]})

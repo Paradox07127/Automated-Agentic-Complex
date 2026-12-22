@@ -60,19 +60,21 @@ HIDE_ALL = {"mode": "allow", "all": True, "bundles": set(), "names": set(), "dom
 
 
 class Blacklist:
-    def __init__(self, path, errors=None):
+    def __init__(self, path, errors=None, read_only=False):
         """errors: agentd's ErrorLog, where an unreadable file or an invalid title pattern is recorded; None records
-        nothing."""
+        nothing. read_only: the file is never written, and read as DEFAULTS while it does not exist."""
         self.path = path
         self.errors = errors
-        if not path.exists():
+        self.read_only = read_only
+        if not read_only and not path.exists():
             with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as stream:
                 stream.write(json.dumps(DEFAULTS, ensure_ascii=False, indent=2) + "\n")
         self._stamp = None
         # One add() reads and rewrites the file at a time; a reload publishes its lists under it.
         self._lock = threading.RLock()
         self._load()
-        self._offer_new_defaults()
+        if not read_only:
+            self._offer_new_defaults()
 
     def _offer_new_defaults(self):
         """Adds the DEFAULTS entries not yet in the file's defaults_offered, so one the user removed stays removed;
@@ -93,15 +95,20 @@ class Blacklist:
     def _load(self):
         """The current lists, read again when the file changed; a caller judges a window by one result."""
         with self._lock:
-            stat = self.path.stat()
+            try:
+                stat = self.path.stat()
+            except FileNotFoundError:
+                if not self.read_only:
+                    raise
+                stat = None
             # Size and inode too: a write within one Windows clock tick keeps the mtime.
-            stamp = (stat.st_ino, stat.st_size, stat.st_mtime_ns)
+            stamp = "missing" if stat is None else (stat.st_ino, stat.st_size, stat.st_mtime_ns)
             if stamp == self._stamp:
                 return self._rules
-            if stat.st_mode & 0o077:  # it lists what the user hides: private like the other state files
+            if not self.read_only and stat.st_mode & 0o077:  # it lists what the user hides: private like the other state files
                 self.path.chmod(0o600)
             try:
-                data = json.loads(self.path.read_text(encoding="utf-8"))
+                data = DEFAULTS if stat is None else json.loads(self.path.read_text(encoding="utf-8"))
                 if not isinstance(data, dict):
                     raise TypeError(f"top level is {type(data).__name__}, not an object")
                 allow = data.get("allow", {})
@@ -191,8 +198,12 @@ class Blacklist:
         self._stamp = None  # reload even when the new file's stamp equals the old one's
         self._load()
 
-    def hides(self, window):
-        rules = self._load()
+    def rules(self):
+        """The current lists, for hides() and hides_text() to judge many windows or texts by one reading."""
+        return self._load()
+
+    def hides(self, window, rules=None):
+        rules = self._load() if rules is None else rules
         app = window.get("app")
         # The deny entries win in both modes.
         if rules.get("all") or window.get("bundle_id") in CONTROL_PANEL_BUNDLES or window.get("bundle_id") in rules["bundles"] \
@@ -206,6 +217,12 @@ class Blacklist:
             return True
         return rules["mode"] == "allow" and not host and window.get("bundle_id") not in rules["allow_bundles"] \
             and not (isinstance(app, str) and app and app.casefold() in rules["allow_names"])
+
+    def hides_text(self, text, rules=None):
+        """Whether the lists hide a text of no window: every text while the file cannot be read, else one a title
+        rule matches; the allow lists name windows, so they leave it read."""
+        rules = self._load() if rules is None else rules
+        return bool(rules.get("all")) or any(p.search(text or "") for p in rules["titles"])
 
     def hides_domain(self, host):
         return _hides_host(self._load(), host)

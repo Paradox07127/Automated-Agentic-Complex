@@ -568,21 +568,23 @@ class WorkLogService:
             rows = [s for s in self.log.sessions_on(date) if s["state"] == "completed"]
             return None if any(s["task_id"] is None for s in rows) else rows
         yesterday = (today - datetime.timedelta(days=1)).isoformat()
+        # A summary the lists hide now is neither redone nor refreshed: it comes back as it was once they let it.
         if local.hour >= BACKFILL_HOUR and completed(yesterday) is not None:
             row = self.log.day(yesterday)
-            if row is None or row["partial"]:
+            if row["partial"] if row is not None else not self.log.day_exists(yesterday):
                 due.append(("day", yesterday, False))
         row = self.log.day(today.isoformat())
         seen = set(row["sources"]) if row is not None else set()
         fresh = [s for s in completed(today.isoformat()) or [] if s["id"] not in seen]
         made = self.refreshed[1] if self.refreshed[0] == today.isoformat() else 0
-        if not self.away and len(fresh) >= REFRESH[0] and (row is None or now - row["generated_at"] >= REFRESH[1]) and made < REFRESH[2]:
+        if not self.away and len(fresh) >= REFRESH[0] and (row is None or now - row["generated_at"] >= REFRESH[1]) and made < REFRESH[2] \
+                and (row is not None or not self.log.day_exists(today.isoformat())):
             due.append(("day", today.isoformat(), True))
         hour, minute = REPORT_TIME
         monday = today - datetime.timedelta(days=today.weekday())
         if local < datetime.datetime.combine(monday + datetime.timedelta(days=WEEK_DAY), datetime.time(hour, minute)):
             monday -= datetime.timedelta(days=7)
-        if self.log.day(monday.isoformat(), "week") is None:
+        if not self.log.day_exists(monday.isoformat(), "week"):
             due.append(("week", monday.isoformat(), False))
         return due
 
@@ -640,8 +642,11 @@ class WorkLogService:
 
     def _summarize(self, period, date, partial, instructions, material, sources, rows, generation):
         """The call of summarize_day and summarize_week, and the summary it stores; rows: the inputs, whose
-        consents it takes; generation: the log's, read before them."""
-        outcome, model, value, reply = self._call(DAY_PURPOSE, instructions, material, DAY_SCHEMA, generation)
+        consents it takes; generation: the log's, read before them. "skipped" while the lists hide the stored one,
+        which a new one would replace."""
+        if self.log.day(date, period) is None and self.log.day_exists(date, period):
+            return "skipped"
+        outcome, model, value, reply =self._call(DAY_PURPOSE, instructions, material, DAY_SCHEMA, generation)
         if outcome in ("usage_cap", "unavailable"):
             return outcome
         if value is None:

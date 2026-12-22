@@ -15,7 +15,9 @@ from api.handler import Handler
 from character_agent.services.worklog import WorkLogService
 from infra.store import open_store
 from models.usage import UsageMeter
+from observation.blacklist import Blacklist
 from personal.worklog import WorkLog
+from support import deny_blacklist
 from test_worklog_l2 import Client, Observations, card, summary, unavailable
 
 MIN = 60
@@ -108,6 +110,39 @@ class WorkLogL3Test(unittest.TestCase):
                                                "inject": "", "partial": False, "sources": [], "requires": []})
         self.assertEqual(len(self.tick(reply(headline="上周修 HostLink")).calls), 1)  # missed, so Monday makes it up
         self.assertEqual(self.log.day("2026-11-02", "week")["headline"], "上周修 HostLink")
+
+    def test_a_summary_the_lists_hide_is_neither_redone_nor_refreshed_and_comes_back_as_it_was(self):
+        lists = Blacklist(deny_blacklist(Path(self.tmp.name) / "blacklist.json"))
+        self.log.blacklist = lists
+        yesterday, monday = "2026-11-03", "2026-10-26"
+        other = self.log.upsert_task(card("看 Secret 的文档"))
+        days = {}
+        for date, at in ((yesterday, T0 - 24 * HOUR), (DAY, T0)):
+            shown = [self.l1(f"{date}-{i}", at - (5 - i) * HOUR, "修 HostLink 断线") for i in range(3)]
+            secret = self.log.add_segment("agent_session", f"{date}-secret", at - HOUR, at - 50 * MIN, input_sha256="h",
+                                          requires=["agent_sessions"], sources=["obs-1"], agent="Secret")
+            self.log.complete_segment(secret, summary("看文档"))
+            self.log.assign(secret, other)
+            self.log.put_day("day", date, {"timezone": "UTC", "headline": f"{date} 原来的总结", "body": reply(),
+                                           "inject": "", "partial": True, "sources": [shown[0], secret],
+                                           "requires": []})
+            days[date] = self.log.day(date)
+        self.log.put_day("week", monday, {"timezone": "UTC", "headline": "上周原来的总结", "body": reply(),
+                                          "inject": "", "partial": False, "sources": [f"aster-day-{yesterday}"],
+                                          "requires": []})
+        lists.add("app_names", "secret")
+        self.assertEqual([self.log.day(date) for date in (yesterday, DAY)], [None, None])
+        self.now += 3 * HOUR
+        self.assertEqual(self.service._days_due(self.now), [])
+        self.service.deep = Client([reply(headline="新的总结")] * 2)
+        self.assertEqual([self.service.summarize_day(DAY, True), self.service.summarize_day(yesterday)],
+                         ["skipped"] * 2)
+        self.assertEqual(self.service.deep.calls, [])
+        self.assertEqual(self.tick(reply(headline="新的总结")).calls, [])
+        self.assertEqual(self.db.execute("SELECT headline FROM day_summaries ORDER BY id").fetchall(),
+                         [(f"{yesterday} 原来的总结",), (f"{DAY} 原来的总结",), ("上周原来的总结",)])
+        lists.remove("app_names", "secret")
+        self.assertEqual([self.log.day(date) for date in (yesterday, DAY)], [days[yesterday], days[DAY]])
 
 
 class ServerFixture(unittest.TestCase):

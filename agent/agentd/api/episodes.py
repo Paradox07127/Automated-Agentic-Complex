@@ -41,17 +41,18 @@ def _thread_json(thread):
 
 
 class EpisodesMixin:
-    def _stored_episodes(self):
-        """The open episodes; with chat and the daily brief off, the store's for this request alone; None without one."""
+    def _stored_episodes(self, read=False):
+        """The open episodes; with chat and the daily brief off, the store's for this request alone, read through the
+        lists with read; None without one."""
         server = self.server
         if server.episodes is not None or server.memory is None:
             return server.episodes
-        return Episodes(server.memory.db, lock=server.memory.lock)
+        return Episodes(server.memory.db, lock=server.memory.lock, blacklist=server.stored_blacklist() if read else None)
 
     def _episodes_day(self, day):
         """GET /episodes?date=:the episodes that start on day, only with page text consent, and the threads of
         the day's permitted session summaries."""
-        episodes = self._stored_episodes()
+        episodes = self._stored_episodes(read=True)
         if episodes is None:
             return self.json(503, {"error": "no_episodes"})
         date = datetime.date.fromisoformat(day)

@@ -3,11 +3,13 @@ import os
 from pathlib import Path
 import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.error_record import ErrorLog  # noqa: E402
+from daemon.lifecycle import LifecycleMixin  # noqa: E402
 from infra.platform import make_private_dir  # noqa: E402
 from observation.blacklist import DEFAULTS, HIDDEN, Blacklist, entry_hides  # noqa: E402
 from support import assert_private, needs_modes  # noqa: E402
@@ -238,6 +240,17 @@ class BlacklistTest(unittest.TestCase):
         self.path.write_text("{not json", encoding="utf-8")
         self.recording()
         self.assertEqual(self.path.read_text(encoding="utf-8"), "{not json")
+
+    def test_the_lists_stored_records_are_read_by_without_observation_are_one_and_write_nothing(self):
+        server = SimpleNamespace(attention=None, state_dir=Path(self.tmp.name), errors=None)
+        lists = LifecycleMixin.stored_blacklist(server)
+        self.assertIs(LifecycleMixin.stored_blacklist(server), lists)
+        self.assertFalse(self.path.exists())
+        self.assertTrue(lists.hides({"app": "1Password", "bundle_id": "com.1password.1password", "title": "vault"}))
+        self.assertFalse(lists.hides({"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "server.py"}))
+        self.path.write_text(json.dumps({**self.deny, "app_names": ["Code"]}), encoding="utf-8")
+        self.assertTrue(lists.hides({"app": "Code", "bundle_id": "com.microsoft.VSCode", "title": "server.py"}))
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), {**self.deny, "app_names": ["Code"]})
 
 
 if __name__ == "__main__":
