@@ -50,6 +50,8 @@ export interface WireModelTest {
   elapsed_ms: number;
   tokens: { input_tokens: number; output_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number } | null;
   cost_usd: number | null;
+  /** The context window the local model's server holds the model with now; null when it is not such a server or cannot be read. */
+  served_context_window: number | null;
 }
 
 /** One `/model/catalog` model; the capabilities are null in a compatible API's or ChatGPT's own list. */

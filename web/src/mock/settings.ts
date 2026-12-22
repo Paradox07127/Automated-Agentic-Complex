@@ -208,6 +208,7 @@ function modelTest(kernel: string): WireModelTest {
     elapsed_ms: 812,
     tokens: pi ? { input_tokens: 1180, output_tokens: 12, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } : null,
     cost_usd: pi ? 0.0012 : null,
+    served_context_window: null,
   };
 }
 
