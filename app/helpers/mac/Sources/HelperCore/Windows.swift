@@ -94,11 +94,11 @@ enum Windows {
     }
 
     static func json(_ w: Window, titles: Bool, ids: BundleIds) -> [String: Any] {
-        var v: [String: Any] = ["window_id": w.id, "pid": Int(w.pid), "bounds": rectJSON(w.bounds), "layer": w.layer, "alpha": w.alpha]
+        var v: [String: Any] = ["window_id": w.id, "pid": Int(w.pid), "bounds": rectJSON(w.bounds), "layer": w.layer, "alpha": w.alpha,
+                                "app_id": JSON.optional(ids.of(w.pid))]
         if titles {
             v["title"] = JSON.optional(w.title)
             v["app_name"] = JSON.optional(w.owner)
-            v["app_id"] = JSON.optional(ids.of(w.pid))
         }
         return v
     }

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { BrowserWindow, NativeImage, Rectangle } from 'electron';
 import { PageSession } from '../src/common/page.ts';
-import { GrantGuide } from '../src/main/grant/guide.ts';
+import { GrantGuide, settingsWindowFrom } from '../src/main/grant/guide.ts';
 
 const AREA = { x: 0, y: 25, width: 1440, height: 850 };
 
@@ -65,6 +65,21 @@ test('the card stands under System Settings, follows it, and leaves with granted
   assert.equal(await result, 'granted');
   assert.deepEqual(g.pushed.slice(-2).map((s) => s.phase), ['granted', 'leave']);
   assert.equal(g.calls.at(-1), 'destroy');
+});
+
+test("the window poll reads no titles and finds System Settings' front window by its app id", async () => {
+  const asked: Array<Record<string, unknown>> = [];
+  // The helper's answer without titles: app ids, no title or app name.
+  const windows = [
+    { window_id: 3, pid: 50, bounds: { x: 0, y: 25, width: 900, height: 700 }, layer: 0, alpha: 1, app_id: 'com.apple.Safari' },
+    { window_id: 4, pid: 60, bounds: { x: 400, y: 100, width: 300, height: 120 }, layer: 0, alpha: 1, app_id: 'com.apple.systempreferences' },
+    { window_id: 5, pid: 60, bounds: { x: 400, y: 100, width: 700, height: 520 }, layer: 0, alpha: 1, app_id: 'com.apple.systempreferences' },
+  ];
+  const found = await settingsWindowFrom(async (params) => { asked.push(params); return windows; });
+  assert.deepEqual(asked, [{ layer0_only: true, include_titles: false }]);
+  assert.deepEqual(found, { bounds: { x: 400, y: 100, width: 700, height: 520 }, front: false });
+  assert.deepEqual(await settingsWindowFrom(async () => [windows[2]!]), { bounds: windows[2]!.bounds, front: true });
+  assert.equal(await settingsWindowFrom(async () => windows.slice(0, 2)), null);
 });
 
 test('where the list takes no drop, the card says so and starts no drag', async () => {

@@ -51,6 +51,18 @@ const DRAG_ICON = 64;
 
 const inPage = (r: Rectangle, page: Rectangle): Region => ({ x: r.x - page.x, y: r.y - page.y, width: r.width, height: r.height });
 
+type ListedWindow = { bounds: Rectangle; app_id?: string | null };
+
+/** `settingsWindow` from the helper's `windows.list`, which gives each window's app id without reading titles. */
+export async function settingsWindowFrom(
+  list: (params: { layer0_only: boolean; include_titles: boolean }) => Promise<readonly ListedWindow[] | null | undefined>,
+): Promise<{ bounds: Rectangle; front: boolean } | null> {
+  const windows = await list({ layer0_only: true, include_titles: false });
+  // Front to back; the front one is the window the user works in. Its sheets and the panel list are smaller windows.
+  const at = windows?.findIndex((w) => w.app_id === 'com.apple.systempreferences' && w.bounds.width >= 320 && w.bounds.height >= 240) ?? -1;
+  return at < 0 ? null : { bounds: windows![at]!.bounds, front: at === 0 };
+}
+
 export class GrantGuide {
   /** `grant.onState`: the last one replayed to a new page. */
   readonly states = new PushSource('state');

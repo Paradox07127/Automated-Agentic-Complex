@@ -56,7 +56,7 @@ import { shellAttention } from './attention/shell.ts';
 import { shellRecorders, shellWatchers, surfaceLinkOptions } from './attention/watchers.ts';
 import { CameraOverlayWindow } from './camera/overlay.ts';
 import { PhotoOverlayWindow } from './camera/photo-overlay.ts';
-import { GrantGuide } from './grant/guide.ts';
+import { GrantGuide, settingsWindowFrom } from './grant/guide.ts';
 import { desktopPoses, wheelPose } from './camera/pose.ts';
 import { CAMERA_OFFERS, shellCamera } from './camera/shell.ts';
 import { looksCommands } from './commands/looks.ts';
@@ -2292,12 +2292,7 @@ void app.whenReady().then(async () => {
       get baseOps() { return overlayOps('grant'); },
       cursor: () => screen.getCursorScreenPoint(),
       workArea: (r) => screen.getDisplayMatching(r).workArea,
-      settingsWindow: async () => {
-        const list = (await ask('windows.list', { layer0_only: true, include_titles: true }))?.windows;
-        // Front to back; the front one is the window the user works in. Its sheets and the panel list are smaller windows.
-        const at = list?.findIndex((w) => w.app_id === 'com.apple.systempreferences' && w.bounds.width >= 320 && w.bounds.height >= 240) ?? -1;
-        return at < 0 ? null : { bounds: list![at]!.bounds, front: at === 0 };
-      },
+      settingsWindow: () => settingsWindowFrom(async (params) => (await ask('windows.list', params))?.windows),
       state: (kind) => readGrant({ helper, log }, kind),
       owner: async () => {
         const path = (await ask('permissions.owner'))?.app;

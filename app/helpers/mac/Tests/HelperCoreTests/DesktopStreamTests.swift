@@ -229,14 +229,15 @@ final class DesktopStreamTests: XCTestCase {
     func testFramesHeldBeforeTheAnswerKeepOnlyTheNewestOfADisplay() throws {
         let stream = stream()
         guard case .success = stream.start(["displays": [1], "max_fps": 60], request) else { return XCTFail("not started") }
-        for grey in [40, 120, 200] as [UInt8] {
-            try XCTUnwrap(captures[1]).show(try sample(grey: grey))
+        // FakeKeyFrames names each picture by its width.
+        for (width, grey) in [(60, 40), (62, 120), (64, 200)] as [(Int, UInt8)] {
+            try XCTUnwrap(captures[1]).show(try sample(width, grey: grey))
             Thread.sleep(forTimeInterval: 0.05)
         }
         stream.state.answered()
         XCTAssertTrue(events.wait(for: 1, 1))
         XCTAssertFalse(events.wait(for: 2, 0.3), "frames older than the newest went out")
-        XCTAssertEqual(videos.count, 1)
+        XCTAssertEqual(videos.map { $0["avc"] as? String }, [Data("w64".utf8).base64EncodedString()])
     }
 
     func testAPictureTheEncoderFailsEndsTheStream() throws {

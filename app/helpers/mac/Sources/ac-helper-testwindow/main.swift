@@ -8,8 +8,9 @@ import AppKit
 // field has the focus, and "secret off" or "secret on" takes the password field out of the panel or puts it back, each
 // printing "done"; "click <x> <y>" posts a move, press and release at that CG point without
 // control.act's marker, as a person's from the HID state, puts the pointer back and prints "done"; stdin closing ends it.
-// With the argument "cover" it shows, in place of the panel, a transparent window that lets clicks through over where the
-// panel shows, a level above it, and prints that window's number.
+// With the argument "raised" the panel shows at the pop-up menu level. With the argument "cover" it shows, in place of the
+// panel, a transparent window that lets clicks through over where the panel shows, a level above that, and prints that
+// window's number.
 final class Presser: NSObject {
     let field: NSTextField
 
@@ -29,6 +30,8 @@ panel.hidesOnDeactivate = false
 panel.isReleasedWhenClosed = false
 // A click off its fields leaves the keyboard with the app that has it.
 panel.becomesKeyOnlyIfNeeded = true
+// Above resident desktop overlays, so the replay's clicks land only on its own windows; control ops act on layer 0 only.
+if CommandLine.arguments.dropFirst().first == "raised" { panel.level = .popUpMenu }
 let field = NSTextField(frame: NSRect(x: 10, y: 50, width: 200, height: 24))
 field.stringValue = "c12 replay"
 let secret = NSSecureTextField(frame: NSRect(x: 120, y: 13, width: 90, height: 24))
@@ -44,7 +47,7 @@ cover.isOpaque = false
 cover.backgroundColor = .clear
 cover.hasShadow = false
 cover.ignoresMouseEvents = true
-cover.level = .statusBar
+cover.level = NSWindow.Level(rawValue: NSWindow.Level.popUpMenu.rawValue + 1)
 let shown = CommandLine.arguments.dropFirst().first == "cover" ? cover : panel
 shown.orderFrontRegardless()
 app.setAccessibilityApplicationFocusedUIElement(field.cell)

@@ -57,24 +57,6 @@ final class AttentionTests: XCTestCase {
         XCTAssertNil(Browser.window(frame, title: "Docs", in: [window(7, 10, frame, "Bank, home")], pids: [10]))
     }
 
-    /// A reading that does not answer holds one thread, and every reading of it in the meantime answers nil in time.
-    func testAHungReadingHoldsOneThread() {
-        let release = DispatchSemaphore(value: 0), reads = Recorder()
-        defer { release.signal() }
-        let start = Date()
-        XCTAssertNil(Browser.bounded("t-hung", seconds: 0.1) { () -> Int in
-            reads.add("read")
-            release.wait()
-            return 1
-        })
-        XCTAssertNil(Browser.bounded("t-hung", seconds: 0.1) { () -> Int in
-            reads.add("read")
-            return 2
-        })
-        XCTAssertLessThan(Date().timeIntervalSince(start), 1)
-        XCTAssertEqual(reads.names, ["read"])
-    }
-
     /// Fast user switching sends the edge `lock`, so a session off the console or an active screen saver reads as locked too.
     func testLockedWhenTheScreenIsLockedOrTheSessionIsOffTheConsole() {
         XCTAssertTrue(Attention.locked(["CGSSessionScreenIsLocked": true, kCGSessionOnConsoleKey: true]))

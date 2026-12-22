@@ -296,6 +296,8 @@ def check_answer(checks, name, request, got, hello, helper, trusted):
         windows = result.get('windows', [])
         checks.expect(all(w.get('layer') == 0 and 'title' not in w and 'app_name' not in w for w in windows),
                       f'{name} keeps layer 0 and reads no titles', f'{len(windows)} windows')
+        checks.expect(all('app_id' in w for w in windows) and any(isinstance(w['app_id'], str) for w in windows),
+                      f'{name} gives each window its app id', f'app ids {[w.get("app_id", "absent") for w in windows]!r:.200}')
     elif op == 'windows.at_point' and params.get('include_titles'):
         checks.expect(result.get('window') is None, f'{name} finds no window off every screen', 'a window')
     elif op == 'process.usage':
@@ -1455,7 +1457,8 @@ def own_input_checks(exe, checks, trusted):
     """input.watch's `own` of a person's click: the replay window (ac-helper-testwindow) posts a press without control.act's
     marker on its own empty area, under no window of own_pids, and again under a transparent window that lets clicks
     through, a level above it (ac-helper-testwindow cover), whose process is own_pids: neither is own; with the window's
-    process in own_pids the covered click is. Needs the Accessibility grant; prints a note and checks nothing without."""
+    process in own_pids the covered click is. Both windows sit above resident desktop overlays (ac-helper-testwindow
+    raised). Needs the Accessibility grant; prints a note and checks nothing without."""
     if not trusted:
         print('note: no Accessibility grant; input.watch own on the replay window is not checked', flush=True)
         return
@@ -1505,7 +1508,7 @@ def own_input_checks(exe, checks, trusted):
                       f'posted {posted}, mouse_down own {downs}')
 
     try:
-        window, pid = start()
+        window, pid = start('raised')
         frame = bounds(pid) if pid else None
         if not checks.expect(frame is not None, 'the replay window starts and is listed', f'pid {pid}'):
             return
@@ -1587,24 +1590,30 @@ def main(argv=None):
     print(f'note: Accessibility {"granted" if trusted else "not granted"}; the AX ops are checked '
           f'{"for their answers" if trusted else "for permission_denied"}; Screen Recording '
           f'{GRANTS.get("screenRecording")}, Input Monitoring {GRANTS.get("inputMonitoring")}', flush=True)
-    replay_ok(args.exe, checks, trusted)
-    win.replay_bad(args.exe, checks)
-    win.edge_cases(args.exe, checks)
-    session_checks(args.exe, checks, trusted)
-    protocol_error_checks(args.exe, checks)
-    media_checks(args.exe, checks)
-    silence_checks(args.exe, checks)
-    first_capture_checks(args.exe, checks)
-    stream_checks(args.exe, checks)
-    denied_checks(args.exe, checks)
-    watch_order_checks(args.exe, checks, trusted)
-    own_input_checks(args.exe, checks, trusted)
-    voice_probe_checks(args.exe, checks)
-    control_checks(args.exe, checks)
-    window_checks(args.exe, checks, trusted)
-    ax_watch_checks(args.exe, checks, trusted)
-    window_text_checks(args.exe, checks, trusted)
-    shutil.rmtree(CONTROL_DIR[0], ignore_errors=True)
+    try:
+        replay_ok(args.exe, checks, trusted)
+        win.replay_bad(args.exe, checks)
+        win.edge_cases(args.exe, checks)
+        session_checks(args.exe, checks, trusted)
+        protocol_error_checks(args.exe, checks)
+        media_checks(args.exe, checks)
+        silence_checks(args.exe, checks)
+        first_capture_checks(args.exe, checks)
+        stream_checks(args.exe, checks)
+        denied_checks(args.exe, checks)
+        watch_order_checks(args.exe, checks, trusted)
+        own_input_checks(args.exe, checks, trusted)
+        voice_probe_checks(args.exe, checks)
+        control_checks(args.exe, checks)
+        window_checks(args.exe, checks, trusted)
+        ax_watch_checks(args.exe, checks, trusted)
+        window_text_checks(args.exe, checks, trusted)
+    except Exception as e:
+        # The exception's text may hold what a helper read: its type only.
+        print(f'HELPER-MAC: FAIL {type(e).__name__} after {checks.total} checks')
+        raise
+    finally:
+        shutil.rmtree(CONTROL_DIR[0], ignore_errors=True)
     print(f'HELPER-MAC: {checks.total} checks, {checks.failed} failed')
     return 1 if checks.failed else 0
 

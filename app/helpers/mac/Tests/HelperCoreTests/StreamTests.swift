@@ -6,50 +6,46 @@ import CoreVideo
 import ImageIO
 import XCTest
 
-/// A capture that hands on the frames a test shows it, and can hang or fail as it starts. Like ScreenCaptureKit's, a
-/// capture that ends after a stop starts a recording again, and the frame callback moves when the capture ends.
+/// A capture that hands on the frames a test shows it, and can hang as it starts. Like ScreenCaptureKit's, a capture
+/// that ends after a stop starts a recording again, and the frame callback moves when the capture ends.
 final class FakeCapture: StreamCapture, @unchecked Sendable {
     private let lock = NSLock()
     private var queue: DispatchQueue?
     private var frame: ((WindowSample) -> Void)?
-    private var stopped: ((Error?) -> Void)?
+    private var lastFrame: ((WindowSample) -> Void)?
     private(set) var targets: [Int] = []
     private(set) var stops = 0
     private var recording = false
     private var ended = 0
-    var hang = false
-    var failure: Error?
-    var delay: TimeInterval = 0  // how long a capture takes, whether its task is cancelled or not
-    var updateFailure: Error?    // thrown by a capture that moves a recording one
+    private var hangs = false
+    private var takes: TimeInterval = 0
+    var hang: Bool { get { lock.withLock { hangs } } set { lock.withLock { hangs = newValue } } }
+    /// How long a capture takes, whether its task is cancelled or not.
+    var delay: TimeInterval { get { lock.withLock { takes } } set { lock.withLock { takes = newValue } } }
 
     func capture(_ target: StreamTarget, queue: DispatchQueue, frame: @escaping (WindowSample) -> Void,
                  stopped: @escaping (Error?) -> Void) async throws {
-        let (hang, failure, delay) = lock.withLock { () -> (Bool, Error?, TimeInterval) in
+        let (hang, delay) = lock.withLock { () -> (Bool, TimeInterval) in
             targets.append(target.windowId)
             self.queue = queue
-            return (self.hang, self.failure, self.delay)
+            return (hangs, takes)
         }
         if hang { try await Task.sleep(for: .seconds(60)) }
         if delay > 0 {
             await withCheckedContinuation { done in DispatchQueue.global().asyncAfter(deadline: .now() + delay) { done.resume() } }
         }
-        if let failure { throw failure }
-        let refused = lock.withLock { () -> Error? in
-            defer { ended += 1 }
-            if recording, let updateFailure { return updateFailure }
+        lock.withLock {
+            ended += 1
             self.frame = frame
-            self.stopped = stopped
+            lastFrame = frame
             recording = true
-            return nil
         }
-        if let refused { throw refused }
     }
 
     func stop() async {
         lock.withLock {
             stops += 1
             frame = nil
-            stopped = nil
             recording = false
         }
     }
@@ -67,9 +63,10 @@ final class FakeCapture: StreamCapture, @unchecked Sendable {
         queue?.sync { frame?(sample) }
     }
 
-    func stopByItself() {
-        let (queue, stopped) = lock.withLock { (self.queue, self.stopped) }
-        queue?.sync { stopped?(nil) }
+    /// Hands `image` to the last capture's frame callback even after its stop, as a frame already under way would.
+    func showLate(_ image: CGImage) {
+        let (queue, frame) = lock.withLock { (self.queue, self.lastFrame) }
+        queue?.sync { frame?(WindowSample(image: image, pixels: nil)) }
     }
 }
 
@@ -145,14 +142,16 @@ final class StreamTests: XCTestCase {
     private let request = Request(cancelled: { false }, commit: { true })
     private var events = SentEvents()
     private var windows = KnownWindows()
-    private var made = 0
+    private let lock = NSLock()
+    private var makes = 0
+    private var made: Int { lock.withLock { makes } }
 
     override func setUp() {
         events = SentEvents()
         windows = KnownWindows()
         windows[11] = WindowStream.Window(pid: 501, bounds: CGRect(x: 10, y: 20, width: 640, height: 400))
         windows[12] = WindowStream.Window(pid: 502, bounds: CGRect(x: 0, y: 0, width: 300, height: 600))
-        made = 0
+        makes = 0
         let sent = events
         Events.connect { name, data, live in if live() { sent.add(name, data) } }
     }
@@ -162,7 +161,7 @@ final class StreamTests: XCTestCase {
     private func stream(_ capture: FakeCapture, startLimit: TimeInterval = 2, tick: TimeInterval = 1,
                         encoder: KeyFrameEncoder = FakeKeyFrames()) -> WindowStream {
         let windows = windows
-        return WindowStream(make: { [unowned self] in made += 1; return capture }, encoder: { encoder },
+        return WindowStream(make: { [unowned self] in lock.withLock { makes += 1 }; return capture }, encoder: { encoder },
                             lookup: { windows[$0] }, granted: { true }, startLimit: startLimit, tick: tick)
     }
 
@@ -243,7 +242,7 @@ final class StreamTests: XCTestCase {
         XCTAssertNotNil(started(stream, ["pid": 501, "window_id": 11]))
         XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, true)
         XCTAssertEqual(capture.stopCount, 1)
-        capture.show(try image { _, _ in 128 })
+        capture.showLate(try image { _, _ in 128 })
         XCTAssertFalse(events.wait(for: 1, 0.3))
         XCTAssertEqual(stream.stop([:]).successResult?["stopped"] as? Bool, false)
         XCTAssertEqual(capture.stopCount, 1)
