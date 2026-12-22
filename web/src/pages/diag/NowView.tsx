@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { UsagePanel, useLoad } from '../../features/usage/ComponentsLoad';
 import { getBridge } from '../../bridge';
-import { resetVoice } from '../../bridge/agentd';
+import { AgentdCallError, resetVoice } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
 import { keyText } from '../../bridge/platformText';
 import { DIAG_STATE_KEY } from '../../data/diag';
@@ -198,11 +198,14 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
   }, [paused, qc]);
 
   const d = ds.data ?? null;
-  const connection = ds.isError ? 'offline' : (side.connection.data ?? 'connected');
+  // An error agentd answered means it is up; only no answer, or 503 while it starts or stops, means it is gone.
+  const unanswered = ds.isError && !(ds.error instanceof AgentdCallError && ds.error.status !== 0 && ds.error.status !== 503);
+  const connection = unanswered ? 'offline' : (side.connection.data ?? 'connected');
   const last = samples.at(-1) ?? null;
   const health = d || ds.isError ? healthOf(connection, side.runtime.data ?? null, sup, d, last?.fps ?? null) : null;
-  const offline = ds.isError || connection === 'offline';
+  const offline = connection === 'offline';
   const staleAt = offline ? (ds.data ? ds.at : 0) : null;
+  const unreadAt = ds.isError && !offline && d ? ds.at : null;
   const procs = sup ? processesOf(sup, side.connection.data ?? null, load?.cores) : null;
 
   const since = now - HOUR;
@@ -272,6 +275,7 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
     loading,
     health,
     staleAt,
+    unreadAt,
     now,
     procs,
     runtime: side.runtime.data ?? null,
@@ -345,8 +349,13 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
               />
             )}
             <span className={styles.lamp} role="status">
-              <StatusLamp size="sm" state={offline ? 'broken' : paused ? 'paused' : 'ok'} label={offline ? t('common:status.disconnected') : paused ? t('common:status.paused') : t('now.live')} onDark />
-              {staleAt ? <Trans t={t} i18nKey="now.asOf" values={{ time: formatClock(staleAt) }} components={{ num: <span className="num" /> }} /> : null}
+              <StatusLamp
+                size="sm"
+                state={offline ? 'broken' : unreadAt != null ? 'warning' : paused ? 'paused' : 'ok'}
+                label={offline ? t('common:status.disconnected') : unreadAt != null ? t('now.readFailed') : paused ? t('common:status.paused') : t('now.live')}
+                onDark
+              />
+              {staleAt || unreadAt ? <Trans t={t} i18nKey="now.asOf" values={{ time: formatClock(staleAt || unreadAt || 0) }} components={{ num: <span className="num" /> }} /> : null}
             </span>
           </span>
         }

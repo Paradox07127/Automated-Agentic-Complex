@@ -246,6 +246,7 @@
     "hourFails_other": "直近1時間で {{count}} ターン失敗",
     "linkReads": "<long>サービス</long><num>{{ok}}</num>件正常<sl></sl>エラー<bad>{{bad}}</bad>",
     "live": "リアルタイム",
+    "readFailed": "読み込み失敗",
     "asOf": " │ <num>{{time}}</num> 時点",
     "keys": {
       "switchTab": "タブ切り替え",
@@ -325,6 +326,7 @@
     "agentd": {
       "goneSince": "{{time}} から応答なし",
       "unreadable": "バックグラウンドサービスの状態を読み込めません",
+      "unreadableSince": "バックグラウンドサービスの状態を読み込めません（サービス側で読み込みエラー）。{{time}} 時点の値を表示中です。続く場合はバックグラウンドサービスを再起動してください",
       "upFor": "稼働 {{time}} │ 接続正常",
       "linkOk": "接続正常"
     },

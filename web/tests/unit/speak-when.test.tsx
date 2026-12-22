@@ -178,6 +178,52 @@ describe('a level and the rows under it', () => {
     expect(request).toHaveBeenLastCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[22 * 60, 8 * 60], [12 * 60, 13 * 60], [13 * 60, 14 * 60]] }, undefined);
   });
 
+  it('keeps an edited range when another is deleted before its save answers', async () => {
+    quiet = { enabled: true, ranges: [[22 * 60, 8 * 60], [12 * 60, 13 * 60]] };
+    await start(false, true, true);
+    const answer = request.getMockImplementation()!;
+    let release = () => {};
+    let holding = true;
+    request.mockImplementation((method, path, body) => {
+      if (!(holding && method === 'PUT' && path === '/proactive/settings')) return answer(method, path, body);
+      holding = false;
+      return new Promise((done) => (release = () => done(answer(method, path, body))));
+    });
+    const puts = () => request.mock.calls.filter(([m, p]) => m === 'PUT' && p === '/proactive/settings').map(([, , b]) => b);
+    await click(screen.getByRole('button', { name: '选择时段 1 结束' }));
+    await click(within(screen.getByRole('listbox', { name: '时段 1 结束 时' })).getByRole('option', { name: '07' }));
+    await click(within(screen.getByRole('listbox', { name: '时段 1 结束 分' })).getByRole('option', { name: '00' }));
+    await click(screen.getByRole('button', { name: '删除时段 2' }));
+    expect(puts()).toEqual([{ quiet_ranges: [[22 * 60, 7 * 60], [12 * 60, 13 * 60]] }]);
+    await act(async () => release());
+    await act(async () => {});
+    await click(screen.getByRole('button', { name: '删除时段 2' }));
+    expect(puts()).toEqual([{ quiet_ranges: [[22 * 60, 7 * 60], [12 * 60, 13 * 60]] }, { quiet_ranges: [[22 * 60, 7 * 60]] }]);
+    expect(quiet.ranges).toEqual([[22 * 60, 7 * 60]]);
+  });
+
+  it.each([
+    ['a double click on 删除时段 1', ['删除时段 1', '删除时段 1'], [[12 * 60, 13 * 60], [15 * 60, 16 * 60]]],
+    ['删除时段 1 then 删除时段 2', ['删除时段 1', '删除时段 2'], [[12 * 60, 13 * 60], [15 * 60, 16 * 60]]],
+    ['a double click on 添加时段', ['添加时段', '添加时段'], [[22 * 60, 8 * 60], [12 * 60, 13 * 60], [15 * 60, 16 * 60], [13 * 60, 14 * 60]]],
+  ] as [string, string[], QuietRange[]][])('%s while the first save is out sends only the first', async (_, buttons, after) => {
+    quiet = { enabled: true, ranges: [[22 * 60, 8 * 60], [12 * 60, 13 * 60], [15 * 60, 16 * 60]] };
+    await start(false, true, true);
+    const answer = request.getMockImplementation()!;
+    const held: Array<() => void> = [];
+    request.mockImplementation((method, path, body) =>
+      method === 'PUT' && path === '/proactive/settings' ? new Promise((done) => held.push(() => done(answer(method, path, body)))) : answer(method, path, body),
+    );
+    for (const name of buttons) await click(screen.getByRole('button', { name }));
+    for (let n = buttons.length; n > 0; n--) {
+      await act(async () => held.splice(0).forEach((go) => go()));
+      await act(async () => {});
+    }
+    const puts = request.mock.calls.filter(([m, p]) => m === 'PUT' && p === '/proactive/settings').map(([, , b]) => b);
+    expect(puts).toEqual([{ quiet_ranges: after }]);
+    expect(quiet.ranges).toEqual(after);
+  });
+
   it('a range never takes its other end as its own end', async () => {
     quiet.enabled = true;
     await start(false, true, true);

@@ -16,7 +16,7 @@ const health = (voice: Health['voice']): Health => ({
 
 function props(p: Partial<OverviewProps>): OverviewProps {
   return {
-    loading: false, health: null, staleAt: null, now: 0, procs: null, runtime: null, d: null, issues: [], capsUnread: false, screenOff: false,
+    loading: false, health: null, staleAt: null, unreadAt: null, now: 0, procs: null, runtime: null, d: null, issues: [], capsUnread: false, screenOff: false,
     textOnly: false, fps: null, p95: null, over: 0, renderWhy: '', flow: { turns: 0, fails: 0, worst: null, approvals: 0, unread: null },
     source: null, highlight: null, go: () => {}, onTab: () => {}, onRestart: () => {}, onVoiceReset: () => {}, ...p,
   };

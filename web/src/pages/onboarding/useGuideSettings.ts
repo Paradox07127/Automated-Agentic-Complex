@@ -77,6 +77,8 @@ export interface GuideSettings {
   kernel: string;
   /** Saves the kernel, then turns harness_bridge on for a local one and off for Pi. */
   pickKernel: (id: string) => void;
+  /** A pick is saving, its bridge switch too: the next waits, as each decides the bridge from the switch it read. */
+  picking: boolean;
   /** Why the local kernel on screen cannot run yet; null for Pi and for one that can. */
   kernelError: string | null;
   /** A sign-in is what the local kernel on screen lacks, or one is running. */
@@ -113,6 +115,7 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const [tested, setTested] = useState<{ change: number; kernel: string; test: ModelTest } | null>(null);
   const [kernels, setKernels] = useState<LocalKernel[] | null>(null);
   const [runtime, setRuntime] = useState<WireRuntimePublic | null>(null);
+  const [picking, setPicking] = useState(false);
 
   const mockOffline = preview && demoAgentdOff(demo);
   const loadModels = useCallback(() => {
@@ -284,22 +287,25 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
           }
         : pi;
       const failed = (e: unknown) => notify({ message: i18next.t('onboarding:save.kernelFailed', { reason: failure(e).text }), severity: 'danger', persistent: true });
-      saveRuntime(body).then(
-        async (r) => {
-          setRuntime(r);
-          if ((model.value(BRIDGE) === true) !== !!k && !(await set(BRIDGE, !!k))) {
-            // The bridge stays off, so the guide shows Pi: agentd goes back to Pi too.
-            if (k) saveRuntime(pi).then(setRuntime, failed);
-            return;
-          }
-          touched();
-          notify({
-            message: i18next.t('onboarding:kernel.switched', { name: k ? k.name : i18next.t('onboarding:kernel.pi') }),
-            action: { label: i18next.t('common:actions.undo'), onClick: () => pickAgain.current(was) },
-          });
-        },
-        failed,
-      );
+      setPicking(true);
+      void saveRuntime(body)
+        .then(
+          async (r) => {
+            setRuntime(r);
+            if ((model.value(BRIDGE) === true) !== !!k && !(await set(BRIDGE, !!k))) {
+              // The bridge stays off, so the guide shows Pi: agentd goes back to Pi too.
+              if (k) await saveRuntime(pi).then(setRuntime, failed);
+              return;
+            }
+            touched();
+            notify({
+              message: i18next.t('onboarding:kernel.switched', { name: k ? k.name : i18next.t('onboarding:kernel.pi') }),
+              action: { label: i18next.t('common:actions.undo'), onClick: () => pickAgain.current(was) },
+            });
+          },
+          failed,
+        )
+        .finally(() => setPicking(false));
     },
     [kernel, kernels, model, set, touched, notify],
   );
@@ -412,5 +418,5 @@ export function useGuideSettings(goRow: SettingsCtxValue['goRow']): GuideSetting
   const service = local
     ? (kernels?.find((k) => kernelId(k) === kernel)?.name ?? KERNEL_LABEL[kernel] ?? kernel.replace(/^acp:/, ''))
     : (SVC.find((o) => o.value === svc)?.label ?? (svc || null));
-  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, runTest, touched, kernels, kernel, pickKernel, kernelError, signsIn, useAppLogin, service, retryAgentd };
+  return { ctx, backendStatus, accountError, talks, connected, piConnected, configured, blocker, test, runTest, touched, kernels, kernel, pickKernel, picking, kernelError, signsIn, useAppLogin, service, retryAgentd };
 }

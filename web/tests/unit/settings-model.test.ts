@@ -1,8 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createFakeBridge } from '../../src/bridge/fake';
 import { kernelBreak } from '../../src/features/kernel';
 import { fromRuntimePublic } from '../../src/domain';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { demoNative } from '../../src/mock/settings';
 import { runtimeBody } from '../../src/pages/settings/fields';
+import { useSettingsModel } from '../../src/pages/settings/model';
+
+afterEach(() => {
+  cleanup();
+  delete window.agenticComplex;
+  vi.restoreAllMocks();
+});
 
 describe('KernelChain', () => {
   it('does not ask for native CLI login when the saved runtime uses an API key', () => {
@@ -52,4 +62,20 @@ it('changes scope, limits, tools and retention without returning a saved executa
     .toEqual({ scope_id:'scope-new',max_budget_usd:2,history_retention:'7d' });
   const handle = { handle:'fresh-picker-handle', displayName:'codex' };
   expect(runtimeBody(current,{ exe:'codex' },{ exe:handle })).toEqual({ executable:handle });
+});
+
+it('saves a move back to the saved value made while the move before it is still saving', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  const held: Array<() => void> = [];
+  const save = vi.spyOn(bridge.settings, 'save').mockImplementation(() => new Promise((done) => held.push(() => done({ restart: 'none', notApplied: [] }))));
+  const native = await demoNative(null);
+  const { result } = renderHook(() => useSettingsModel({}, { native, runtime: null, models: null }));
+  await waitFor(() => expect(result.current.value('glassAlpha')).toBe(55));
+  act(() => void result.current.set('glassAlpha', 70));
+  act(() => void result.current.set('glassAlpha', 55));
+  await act(async () => held.splice(0).forEach((go) => go()));
+  await act(async () => held.splice(0).forEach((go) => go()));
+  expect(save.mock.calls.map(([c]) => c)).toEqual([{ glassAlpha: 70 }, { glassAlpha: 55 }]);
+  expect(result.current.value('glassAlpha')).toBe(55);
 });

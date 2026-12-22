@@ -34,5 +34,5 @@ export function KernelRow({ g }: { g: GuideSettings }) {
     }),
   ];
   if (!options.some((o) => o.value === kernel)) options.push({ value: kernel, label: g.service ?? kernel });
-  return <Choices label={labelOf('kernel')} value={kernel} options={options} disabled={!backendReachable(g.backendStatus)} onChange={pickKernel} />;
+  return <Choices label={labelOf('kernel')} value={kernel} options={options} disabled={!backendReachable(g.backendStatus) || g.picking} onChange={pickKernel} />;
 }

@@ -15,6 +15,7 @@ export function useProactiveSettings() {
   const [on, setOn] = useState<boolean | null>(null);
   const [quiet, setQuiet] = useState<Quiet | null>(null);
   const [failed, setFailed] = useState(false);
+  const [quietSaving, setQuietSaving] = useState(false);
   // Read again when agentd comes back.
   useEffect(() => {
     if (agentdOff) return;
@@ -33,9 +34,14 @@ export function useProactiveSettings() {
     };
   }, [agentdOff]);
   const saveCompanion = (next: boolean) => saveProactiveSettings({ companion_mode: next }).then((r) => setOn(r.companion_mode));
-  const saveQuiet = (body: { quiet_enabled?: boolean; quiet_ranges?: QuietRange[] }) =>
-    saveProactiveSettings(body).then((r) => setQuiet({ enabled: r.quiet_enabled, ranges: r.quiet_ranges }));
-  return { on, quiet, failed, saveCompanion, saveQuiet };
+  // A PUT replaces the ranges whole and each control names its range by row: the controls are locked while one is out.
+  const saveQuiet = (body: { quiet_enabled?: boolean; quiet_ranges?: QuietRange[] }) => {
+    setQuietSaving(true);
+    return saveProactiveSettings(body)
+      .then((r) => setQuiet({ enabled: r.quiet_enabled, ranges: r.quiet_ranges }))
+      .finally(() => setQuietSaving(false));
+  };
+  return { on, quiet, quietSaving, failed, saveCompanion, saveQuiet };
 }
 
 type Quiet = { enabled: boolean; ranges: QuietRange[] };
@@ -50,7 +56,8 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const { quiet } = ps;
-  const save = (body: { quiet_enabled?: boolean; quiet_ranges?: QuietRange[] }) =>
+  const off = disabled || ps.quietSaving;
+  const save =(body: { quiet_enabled?: boolean; quiet_ranges?: QuietRange[] }) =>
     void ps.saveQuiet(body).catch((e) => model.notify({ message: t('quiet.saveFailed', { error: failure(e).text }), severity: 'danger', persistent: true }));
   if (quiet == null) {
     return (
@@ -72,7 +79,7 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
   let from = 12 * 60;
   while (ranges.some(([s, e]) => s === from && e === (from + 60) % (24 * 60))) from = (from + 60) % (24 * 60);
   const timeMenu = (label: string, value: number, other: number, pick: (m: number) => void) => (
-    <TimeField label={label} value={value} exclude={other} disabled={disabled} onChange={pick} />
+    <TimeField label={label} value={value} exclude={other} disabled={off} onChange={pick} />
   );
   return (
     <>
@@ -83,10 +90,10 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
         indent
         control={
           <>
-            <Btn disabled={disabled || !quiet.enabled || ranges.length >= MAX_RANGES} onClick={() => save({ quiet_ranges: [...ranges, [from, (from + 60) % (24 * 60)]] })}>
+            <Btn disabled={off || !quiet.enabled || ranges.length >= MAX_RANGES} onClick={() => save({ quiet_ranges: [...ranges, [from, (from + 60) % (24 * 60)]] })}>
               {t('quiet.add')}
             </Btn>
-            <Switch checked={quiet.enabled} label={labelOf('quiet_hours')} disabled={disabled} onChange={(on) => save({ quiet_enabled: on })} />
+            <Switch checked={quiet.enabled} label={labelOf('quiet_hours')} disabled={off} onChange={(on) => save({ quiet_enabled: on })} />
           </>
         }
       />
@@ -103,7 +110,7 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
                 {timeMenu(t('quiet.rangeStart', { n: i + 1 }), start, end, (m) => setRange(i, [m, end]))}
                 <span className={styles.t3}>–</span>
                 {timeMenu(t('quiet.rangeEnd', { n: i + 1 }), end, start, (m) => setRange(i, [start, m]))}
-                <IconBtn icon="close" label={t('quiet.rangeDelete', { n: i + 1 })} disabled={disabled || ranges.length === 1} onClick={() => save({ quiet_ranges: ranges.filter((_, j) => j !== i) })} />
+                <IconBtn icon="close" label={t('quiet.rangeDelete', { n: i + 1 })} disabled={off || ranges.length === 1} onClick={() => save({ quiet_ranges: ranges.filter((_, j) => j !== i) })} />
               </>
             }
           />

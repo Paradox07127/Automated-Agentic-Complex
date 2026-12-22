@@ -2438,6 +2438,7 @@ export interface Resources {
       "hourFails_other": "近 1 小时失败 {{count}} 轮",
       "linkReads": "<long>服务</long><num>{{ok}}</num>项正常<sl></sl>出错<bad>{{bad}}</bad>",
       "live": "实时",
+      "readFailed": "读取失败",
       "asOf": " │ 截至 <num>{{time}}</num>",
       "keys": {
         "switchTab": "切换页签",
@@ -2517,6 +2518,7 @@ export interface Resources {
       "agentd": {
         "goneSince": "自 {{time}} 起无响应",
         "unreadable": "无法读取后台状态",
+        "unreadableSince": "无法读取后台状态，后台服务读取时出错；显示的是 {{time}} 的读数，持续出错可重启后台服务",
         "upFor": "运行 {{time}} │ 连接正常",
         "linkOk": "连接正常"
       },

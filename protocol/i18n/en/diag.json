@@ -248,6 +248,7 @@
     "hourFails_other": "{{count}} failed turns in the last hour",
     "linkReads": "<long>Services</long><num>{{ok}}</num>OK<sl></sl>Errors<bad>{{bad}}</bad>",
     "live": "Live",
+    "readFailed": "Read failed",
     "asOf": " │ as of <num>{{time}}</num>",
     "keys": {
       "switchTab": "Switch Tab",
@@ -331,6 +332,7 @@
     "agentd": {
       "goneSince": "Not responding since {{time}}",
       "unreadable": "Can’t read the background service’s state",
+      "unreadableSince": "Can’t read the background service’s state: it hit an error reading it. Showing the reading from {{time}}; if this persists, restart the background service",
       "upFor": "Up {{time}} │ Connected",
       "linkOk": "Connected"
     },

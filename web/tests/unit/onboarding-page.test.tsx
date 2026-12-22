@@ -486,6 +486,28 @@ describe('onboarding page', () => {
     await waitFor(() => expect(document.querySelector('[data-row="svc"]')).toBeTruthy());
   });
 
+  it('takes no second kernel while the first pick is still saving, so the bridge cannot stay on under Pi', async () => {
+    install({}, { local: true });
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const agentd = window.agenticComplex!.agentd;
+    const request = agentd.request;
+    agentd.request = ((method, path, body) =>
+      method === 'PUT' && path === '/character/runtime' && runtimePuts.length === 0 ? held.then(() => request(method, path, body)) : request(method, path, body)) as typeof request;
+    mount();
+    await roster();
+    await toStep(2);
+    const kernels = await screen.findByRole('radiogroup', { name: '内核' });
+    const cell = (name: RegExp) => within(kernels).getByRole('radio', { name });
+    await waitFor(() => expect(cell(/^DeepSeek Harness/).hasAttribute('disabled')).toBe(false));
+    fireEvent.click(cell(/^DeepSeek Harness/));
+    await waitFor(() => expect(cell(/^Pi/).hasAttribute('disabled')).toBe(true));
+    fireEvent.click(cell(/^Pi/));
+    release();
+    await waitFor(() => expect(saves).toContainEqual({ 'plugins.harness_bridge': true }));
+    expect(runtimePuts).toEqual([expect.objectContaining({ backend: 'acp' })]);
+  });
+
   it('a kernel signed out on this machine is signed in by the app', async () => {
     install({}, { local: true });
     mount();

@@ -241,11 +241,16 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
 
   // 撤销 goes through `set`, which asks before a destructive switch goes off.
   const setLatest = useRef<(id: string, v: SettingValue, extra?: Vals) => void>(() => {});
+  // Values `write` sent and not yet answered: `vals` still holds the one before them.
+  const writing = useRef<Vals>({});
   const write = useCallback(
     async (id: string, v: SettingValue, old: SettingValue | undefined, extra?: Vals): Promise<boolean> => {
       // What 撤销 puts back for the values saved with it.
       const extraOld = extra && Object.fromEntries(Object.keys(extra).map((k) => [k, now.current[k] ?? null]));
-      const r = await commit({ ...extra, [id]: v }, labelOf(id));
+      writing.current[id] = v;
+      const r = await commit({ ...extra, [id]: v }, labelOf(id)).finally(() => {
+        if (writing.current[id] === v) delete writing.current[id];
+      });
       if (!r.saved) return false;
       flash(id);
       // The warning that it did not take stays on screen.
@@ -283,7 +288,7 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
         });
         return;
       }
-      const old = vals[id];
+      const old = id in writing.current ? writing.current[id] : vals[id];
       // Picking the option already chosen still fires onChange.
       if (v === old) return;
       const all: Vals = { ...extra, [id]: v };

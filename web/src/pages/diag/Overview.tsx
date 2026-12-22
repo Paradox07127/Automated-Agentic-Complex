@@ -38,6 +38,8 @@ export interface OverviewProps {
   health: Health | null;
   /** agentd is gone: the time of the last data (0 when nothing was read). */
   staleAt: number | null;
+  /** agentd answered the re-read of `/diag/state` with an error: when `d` was read. */
+  unreadAt: number | null;
   now: number;
   procs: DiagProcess[] | null;
   runtime: WireRuntimePublic | null;
@@ -178,9 +180,13 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
       ? at
         ? t('diag:overview.agentd.goneSince', { time: at })
         : t('diag:overview.agentd.unreadable')
-      : h?.agentd.up && h.agentd.started_at
-        ? t('diag:overview.agentd.upFor', { time: formatDuration(p.now - h.agentd.started_at) })
-        : t('diag:overview.agentd.linkOk'),
+      : !p.d
+        ? t('diag:overview.agentd.unreadable')
+        : p.unreadAt != null
+          ? t('diag:overview.agentd.unreadableSince', { time: formatClock(p.unreadAt) })
+          : h?.agentd.up && h.agentd.started_at
+            ? t('diag:overview.agentd.upFor', { time: formatDuration(p.now - h.agentd.started_at) })
+            : t('diag:overview.agentd.linkOk'),
     reads: [
       tick(cpuV, cpuU, 'CPU', levelOf(gone || agentd?.cpu_percent == null ? null : agentd.cpu_percent * (agentd.cores ?? 1), LIMITS.agentd.cpu) ?? 'main'),
       tick(memV, memU, t('diag:shared.memory'), levelOf(gone ? null : (agentd?.memory_mb ?? null), LIMITS.agentd.mem) ?? 'ink', true),

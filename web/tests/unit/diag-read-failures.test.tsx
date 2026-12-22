@@ -83,6 +83,32 @@ describe('diag read failures', () => {
     expect(plate()).toBe(before);
   });
 
+  it('a /diag/state that agentd answers with an error says it could not read its state, not that agentd is gone', async () => {
+    install('/diag/state');
+    mount(DiagPage, '');
+    const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row="agentd"]') ?? Promise.reject(new Error('no agentd row')));
+    await waitFor(() => expect(row.textContent).toContain('无法读取后台状态'));
+    expect(row.textContent).not.toContain('无响应');
+    expect(screen.queryByRole('tab', { name: /后台服务没有响应/ })).toBeNull();
+  });
+
+  it('a /diag/state re-read that agentd answers with an error says the state shown is from the last read, and the lamp is not live', async () => {
+    let fail = false;
+    const fake = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = { ...fake, agentd: { ...fake.agentd, request: async (m, p, b) => (fail && m === 'GET' && p === '/diag/state' ? { status: 500, body: null } : fake.agentd.request(m, p, b)) } };
+    const client = createQueryClient();
+    mount(DiagPage, '', client);
+    const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row="agentd"]') ?? Promise.reject(new Error('no agentd row')));
+    const lamp = () => screen.getAllByRole('status').find((s) => /实时|截至|已断开/.test(s.textContent ?? ''))?.textContent ?? '';
+    await waitFor(() => expect(lamp()).toContain('实时'));
+    fail = true;
+    await client.invalidateQueries({ queryKey: ['diag', 'state'] });
+    await waitFor(() => expect(row.textContent).toMatch(/无法读取后台状态.*\d{2}:\d{2}/));
+    expect(row.textContent).not.toContain('无响应');
+    expect(lamp()).not.toContain('实时');
+    expect(lamp()).toMatch(/截至 \d{2}:\d{2}/);
+  });
+
   it('a failed /capabilities does not call the kernel ready', async () => {
     install('/capabilities');
     mount(DiagPage, '');
