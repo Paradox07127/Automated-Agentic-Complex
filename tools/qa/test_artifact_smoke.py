@@ -74,7 +74,8 @@ def stub_app(root, fingerprint=F, hello=True, reap=True, sockets=True, library=L
         'os.execv(sys.executable, [sys.executable, "-I", "-B", str(Path(__file__).parent / "agentd/server.py"), *sys.argv[1:]])\n')
     for name in ('character_tool.py', 'character_library.py', 'resource_store.py', 'fsutil.py',
                  'character/__init__.py', 'character/pack_rows.py', 'brain/__init__.py', 'brain/persona.py', 'brain/language.py', 'brain/lorebook.py', 'brain/markers.py',
-                 'infra/__init__.py', 'infra/errors_generated.py', 'infra/platform/__init__.py', 'infra/platform/_common.py', 'infra/platform/posix.py', 'infra/platform/windows.py'):
+                 'motion/__init__.py', 'motion/catalog.py', 'motion/acts.json', 'motion/phrases.json', 'c1.py',
+                 'infra/__init__.py', 'infra/schema.py', 'infra/c1_messages_generated.py', 'infra/errors_generated.py', 'infra/platform/__init__.py', 'infra/platform/_common.py', 'infra/platform/posix.py', 'infra/platform/windows.py'):
         write(service / 'agentd' / name, (ROOT / 'agent/agentd' / name).read_text(encoding='utf-8'))
     # Synthetic numpy and importer; content_import_error only proves they resolve from the bundle's import roots.
     write(service / 'agentd/numpy.py', '')
