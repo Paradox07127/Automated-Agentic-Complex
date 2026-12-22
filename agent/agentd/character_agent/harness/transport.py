@@ -16,11 +16,13 @@ import sqlite3
 import subprocess
 import threading
 import time
+from urllib.parse import urlsplit
 
 from brain.egress import redact
 from infra.localtime import wall
 from infra.platform import (child_environment, make_private_dir, new_group_options, open_private_file, release_group,
                             signal_group, track_group)
+from infra.urls import is_loopback
 
 from .profile_cleanup import lock_runner_actor, release_runner_actor, remove_runner_actor
 
@@ -229,8 +231,9 @@ FAILURE_MESSAGES = {
     'timeout': '请求超时，请重试。', 'refusal': '模型拒绝了这次请求，请调整请求内容。',
     'tool_failed': '工具执行失败，请检查操作后重试。', 'unknown': '本次请求失败，请稍后再试。'}
 RETRYABLE = frozenset({'rate_limited', 'provider_overloaded', 'provider_error', 'network', 'timeout'})
-# A refused connect to this machine (Node's "connect ECONNREFUSED <address>:<port>"): its model service is not running.
-LOCAL_REFUSED = re.compile(r"(?:econnrefused|connection refused)\W+(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?|localhost)(?![\w.])")
+# A refused connect to this machine (Node's "connect ECONNREFUSED <address>:<port>"), with its port: the model service
+# is not running when that port is the configured endpoint's (local_refused_port).
+LOCAL_REFUSED = re.compile(r"(?:econnrefused|connection refused)\W+(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?|localhost):(\d{1,5})(?!\d)")
 # Node fetch's whole message for a body the connection cut; "terminated" inside other text is no network word.
 STREAM_TERMINATED = re.compile(r"(?:\w*error: )?terminated")
 
@@ -255,9 +258,18 @@ def failure_detail(text, secrets=()):
     return text[:DETAIL_MAX] or None
 
 
-def classify_failure(reason=None, errors=None, status=None, codex_info=None, auth_source=None):
+def local_refused_port(endpoint):
+    """The port of `endpoint`, a model API URL, as text when it is on this machine; None otherwise."""
+    if not endpoint or not is_loopback(endpoint):
+        return None
+    parts = urlsplit(endpoint)
+    return str(parts.port or {'http': 80, 'https': 443}[parts.scheme])
+
+
+def classify_failure(reason=None, errors=None, status=None, codex_info=None, auth_source=None, endpoint=None):
     """{code, retryable, public_message, detail?}: detail is `errors` as failure_detail gives it. A rejected
-    credential is auth_expired on a sign-in and credentials_rejected on an API key (auth_source "api_key")."""
+    credential is auth_expired on a sign-in and credentials_rejected on an API key (auth_source "api_key").
+    endpoint: the model API URL the run called; local_model_offline needs a refused connect to it on this machine."""
     info = codex_info
     if isinstance(info, dict):
         info, details = next(iter(info.items()), (None, {}))
@@ -266,7 +278,9 @@ def classify_failure(reason=None, errors=None, status=None, codex_info=None, aut
     code = CODEX_INFO.get(info) if isinstance(info, str) else None
     if code == 'network' and status is not None:
         code = None
-    code = code or ('local_model_offline' if LOCAL_REFUSED.search(text) else None) or \
+    port = local_refused_port(endpoint)
+    refused = port is not None and any(match[1] == port for match in LOCAL_REFUSED.finditer(text))
+    code = code or ('local_model_offline' if refused else None) or \
         next((name for name, parts in FAILURE_TEXT if any(part in text for part in parts)), None) or \
         ('network' if any(STREAM_TERMINATED.fullmatch(str(value).strip().lower()) for value in errors or []) else None) or \
         FAILURE_STATUS.get(status) or ('provider_error' if status is not None and status >= 500 else 'unknown')

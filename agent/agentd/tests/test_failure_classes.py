@@ -57,9 +57,6 @@ CASES = [
     (('model_error', ['400 registry.ollama.ai/library/gemma3:1b does not support tools'], 400, None), 'model_tools_unsupported'),
     (('model_error', ['400: {"error":{"message":"registry.ollama.ai/library/gemma3:1b does not support tools","type":"api_error"}}'], 400, None), 'model_tools_unsupported'),
     (('model_error', ['400: {"object":"error","message":"\\"auto\\" tool choice requires --enable-auto-tool-choice and --tool-call-parser to be set","type":"BadRequestError"}'], 400, None), 'model_tools_unsupported'),
-    # Pi's fetch adds the refused socket's address: this machine's service is not running; another host is the network.
-    (('model_error', ['Connection error.: connect ECONNREFUSED 127.0.0.1:11434'], None, None), 'local_model_offline'),
-    (('model_error', ['Connection error.: connect ECONNREFUSED ::1:1234'], None, None), 'local_model_offline'),
     (('model_error', ['fetch failed: connect ECONNREFUSED 203.0.113.7:443'], None, None), 'network'),
     (('model_error', ['Connection error.'], None, None), 'network'),
 ]
@@ -79,7 +76,6 @@ class FailureClassTests(unittest.TestCase):
         for errors, status, retryable in ((['request timed out'], None, True), (['429: Too Many Requests'], 429, True),
                                           (['500: upstream failure'], 500, True),
                                           (['400 registry.ollama.ai/library/gemma3:1b does not support tools'], 400, False),
-                                          (['Connection error.: connect ECONNREFUSED 127.0.0.1:11434'], None, False),
                                           (['fetch failed: connect ECONNREFUSED 203.0.113.7:443'], None, True)):
             with self.subTest(errors=errors):
                 self.assertEqual(classify_failure('model_error', errors, status)['retryable'], retryable)
@@ -99,8 +95,28 @@ class FailureClassTests(unittest.TestCase):
 
     def test_a_model_without_tools_and_a_local_service_that_is_off_say_what_to_change(self):
         self.assertIn('不支持工具调用', classify_failure('model_error', ['400 x does not support tools'], 400)['public_message'])
-        self.assertIn('本机的模型服务没有运行',
-                      classify_failure('model_error', ['connect ECONNREFUSED 127.0.0.1:1234'])['public_message'])
+        self.assertIn('本机的模型服务没有运行', classify_failure('model_error', ['connect ECONNREFUSED 127.0.0.1:1234'],
+                                                        endpoint='http://127.0.0.1:1234/v1')['public_message'])
+
+    def test_only_a_refused_connect_to_the_service_on_this_machine_is_a_local_service_that_is_off(self):
+        # Pi's fetch adds the refused socket's address; it is the configured service only at the configured port.
+        for endpoint, text in (('http://127.0.0.1:11434/v1', 'Connection error.: connect ECONNREFUSED 127.0.0.1:11434'),
+                               ('http://localhost:1234/v1', 'Connection error.: connect ECONNREFUSED ::1:1234'),
+                               ('http://[::1]:8080', 'connect ECONNREFUSED [::1]:8080')):
+            with self.subTest(endpoint=endpoint):
+                failure = classify_failure('model_error', [text], endpoint=endpoint)
+                self.assertEqual((failure['code'], failure['retryable']), ('local_model_offline', False))
+        # Text a service that answered sends, or a refused address that is not the configured service, keeps its class.
+        for endpoint, text, status, code in (
+                ('https://gateway.example.com/v1', 'Bad gateway, upstream connection refused 127.0.0.1', 502, 'provider_error'),
+                ('https://gateway.example.com/v1', 'Bad gateway, upstream connection refused 127.0.0.1', None, 'provider_error'),
+                ('https://gateway.example.com/v1', 'connect ECONNREFUSED 127.0.0.1:11434', None, 'network'),
+                ('http://127.0.0.1:4000/v1', '502: Bad gateway, upstream connect ECONNREFUSED 127.0.0.1:8000', 502, 'provider_error'),
+                ('http://127.0.0.1:4000/v1', 'connect ECONNREFUSED 127.0.0.1:40001', None, 'network'),
+                (None, 'connect ECONNREFUSED 127.0.0.1:11434', None, 'network')):
+            with self.subTest(endpoint=endpoint, text=text):
+                failure = classify_failure('model_error', [text], status, endpoint=endpoint)
+                self.assertEqual((failure['code'], failure['retryable']), (code, True))
 
     def test_the_detail_is_the_provider_text_without_credentials(self):
         failure = classify_failure('model_error', ['401: {"error":"Incorrect API key provided: sk-abcdefgh12345678"}'], 401)

@@ -653,6 +653,18 @@ class PiSDKTests(unittest.TestCase):
         self.assertTrue(events[-1]['success'], events)
         streamed = ''.join(e['text'] for e in events if e['type'] == 'text_delta')
         self.assertEqual((streamed, events[-1]['final_text']), ('The first half, then the rest.',) * 2)
+        self.assertEqual(len({e['item_id'] for e in events if e['type'] == 'text_delta'}), 1, events)
+
+    def test_a_retried_reply_that_says_something_else_is_the_answer(self):
+        for failed, answer in (('It is safe', 'No.'), ('The answer is yes', 'The answer is no, it is not safe.')):
+            with self.subTest(answer=answer):
+                model = self.model([(failed, 'error'), answer])
+                events = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))
+                self.assertEqual(len(model.requests), 2)
+                self.assertTrue(events[-1]['success'], events)
+                self.assertEqual((events[-1]['text'], events[-1]['final_text']), (answer, answer))
+                # The words already sent stay as sent; no part of the retry is spliced onto them.
+                self.assertEqual(''.join(e['text'] for e in events if e['type'] == 'text_delta'), failed)
 
     # Pi's own retry waits 2 s before its first retry, so an answer within 1 s had none.
     def test_a_model_without_tool_calls_fails_after_one_call(self):
@@ -677,12 +689,14 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual((result['success'], result['failure']['code']), (False, 'local_model_offline'))
 
     def test_a_failure_a_retry_can_fix_is_still_retried(self):
-        for status, message in ((429, 'Rate limit reached for requests'), (500, 'Internal server error'),
-                                (504, 'Gateway timeout')):
+        # A service on this machine that answers is running, whatever refused address its gateway text names.
+        for status, message, code in ((429, 'Rate limit reached for requests', 'rate_limited'),
+                                      (500, 'Internal server error', 'provider_error'), (504, 'Gateway timeout', 'timeout'),
+                                      (502, 'Bad gateway, upstream connect ECONNREFUSED 127.0.0.1:8000', 'provider_error')):
             with self.subTest(status=status):
                 model = self.model(status=status, error_message=message)
                 result = self.run_session(self.session(model, runner_path=self.quick_retry_runner()))[-1]
-                self.assertFalse(result['success'])
+                self.assertEqual((result['success'], result['failure']['code']), (False, code))
                 self.assertEqual(len(model.requests), 4)
 
     def test_a_stop_while_pi_waits_to_retry_ends_the_run(self):

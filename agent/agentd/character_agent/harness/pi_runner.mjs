@@ -42,12 +42,13 @@ function emit(type, fields = {}) {
   process.stdout.write(frame + "\n");
 }
 function fail(code, runId) { emit("error", { code, ...(runId ? { run_id: runId } : {}) }); }
-// Whether agentd's classify_failure gives Pi's error text one of the codes no retry fixes: a refused connect to this
-// machine first, else the first class one of whose fragments the text holds.
+// Whether agentd's classify_failure gives Pi's error text one of the codes no retry fixes: a refused connect to the
+// configured service on this machine first, else the first class one of whose fragments the text holds.
 function retryCannotHelp(errorMessage) {
   if (!noRetry) return false;
   const text = `model_error ${errorMessage}`.toLowerCase();
-  const code = noRetry.local.test(text) ? noRetry.localCode
+  const refused = noRetry.localPort !== null && [...text.matchAll(noRetry.local)].some(match => match[1] === noRetry.localPort);
+  const code = refused ? noRetry.localCode
     : noRetry.classes.find(([, parts]) => parts.some(part => text.includes(part)))?.[0];
   return noRetry.codes.includes(code);
 }
@@ -367,7 +368,8 @@ async function init(message) {
   if (initialized || session) throw new Error("already_initialized");
   config = message.config;
   const rules = message.no_retry;
-  noRetry = rules ? { local: new RegExp(rules.local[1]), localCode: rules.local[0], classes: rules.classes, codes: rules.codes } : null;
+  noRetry = rules ? { local: new RegExp(rules.local[1], "g"), localCode: rules.local[0], localPort: rules.local_port ?? null,
+    classes: rules.classes, codes: rules.codes } : null;
   const { sdk, pkg, credentials, runtime, packageDir } =
     await (preload?.dir === config.runtime_dir ? preload.sdk : loadSdk(config.runtime_dir));
   modelRuntime = runtime;
@@ -467,16 +469,20 @@ async function init(message) {
       queueMicrotask(() => session.abortRetry());
     }
     if (event.type === "message_update" && event.assistantMessageEvent?.type === "text_delta") {
-      // Each assistant message is one final-answer item; final_text below is all of them, as streamed.
-      const item = { item_id: `${run.id}:m${run.turns}`, kind: "assistant_text", phase: "final" };
-      // Pi's retry of a failed call streams the answer from its start; the part a failed call already sent stays out.
-      const delta = event.assistantMessageEvent.delta;
-      run.streamed += delta;
-      const fresh = run.streamed.slice(Math.max(run.resent, run.streamed.length - delta.length));
+      // Each assistant message is one final-answer item; final_text below is all of them, as the calls that ended
+      // without an error wrote them.
+      const item = { kind: "assistant_text", phase: "final" };
+      // Pi's retry of a failed call streams the answer from its start into the same item: the part a failed call
+      // already sent is not sent again, and a retry that says something else adds nothing to the stream.
+      const from = run.streamed.length;
+      run.streamed += event.assistantMessageEvent.delta;
+      const overlap = Math.min(run.streamed.length, run.shown.length);
+      if (run.shown.slice(from, overlap) !== run.streamed.slice(from, overlap)) run.diverged = true;
+      const fresh = run.diverged ? "" : run.streamed.slice(Math.max(from, run.shown.length));
       if (fresh) {
-        if (run.textItem !== item.item_id) { run.textItem = item.item_id; emit("item", { run_id: run.id, ...item, status: "started" }); }
-        run.text.push(fresh);
-        emit("text_delta", { run_id: run.id, ...item, status: "delta", text: fresh });
+        if (!run.textItem) { run.textItem = `${run.id}:m${run.turns}`; emit("item", { run_id: run.id, item_id: run.textItem, ...item, status: "started" }); }
+        run.shown = run.streamed;
+        emit("text_delta", { run_id: run.id, item_id: run.textItem, ...item, status: "delta", text: fresh });
       }
     }
     if (event.type === "turn_start") {
@@ -485,12 +491,14 @@ async function init(message) {
     }
     if (event.type === "message_end" && event.message?.role === "assistant") {
       const msg = event.message;
-      if (run.textItem) {
-        emit("item", { run_id: run.id, item_id: run.textItem, kind: "assistant_text", phase: "final", status: "completed" });
-        run.textItem = null;
+      // A failed call's item stays open for Pi's retry.
+      if (msg.stopReason !== "error") {
+        endText(run);
+        run.text.push(run.streamed);
+        run.shown = "";
       }
-      run.resent = msg.stopReason === "error" ? Math.max(run.resent, run.streamed.length) : 0;
       run.streamed = "";
+      run.diverged = false;
       run.last = msg;
       for (const key of ["input", "output", "cacheRead", "cacheWrite", "totalTokens"]) run.usage[key] += Number(msg.usage?.[key] || 0);
       run.cost += spent(msg.usage);
@@ -531,6 +539,11 @@ function historyMessages(history) {
     .map(item => item.role === "user" ? { role: "user", content: [{ type: "text", text: item.content }], timestamp }
       : assistantMessage([{ type: "text", text: item.content }], "stop", timestamp));
 }
+function endText(run) {
+  if (!run.textItem) return;
+  emit("item", { run_id: run.id, item_id: run.textItem, kind: "assistant_text", phase: "final", status: "completed" });
+  run.textItem = null;
+}
 function usage(run) {
   return { input_tokens: run.usage.input, output_tokens: run.usage.output,
     cache_read_input_tokens: run.usage.cacheRead, cache_creation_input_tokens: run.usage.cacheWrite };
@@ -539,7 +552,7 @@ async function query(message) {
   if (!initialized) return fail("pi_not_initialized", message.run_id);
   if (active) return fail("run_busy", message.run_id);
   const run = { id: message.run_id, started: Date.now(), cancelled: false, turns: 0, cost: 0, text: [], textItem: null,
-    streamed: "", resent: 0, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [] };
+    streamed: "", shown: "", diverged: false, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0 }, steers: [] };
   active = run;
   try {
     // The connection's current key; a subscription token may have been refreshed since init.
@@ -578,6 +591,7 @@ async function query(message) {
       runStart = manager.getLeafId();
       await session.prompt(message.prompt, { expandPromptTemplates: false, source: "rpc" });
     }
+    endText(run);
     const stop = run.last?.stopReason;
     const success = !run.cancelled && !run.limit && !!run.last && !["error", "aborted", "length"].includes(stop);
     const text = run.text.join("");
@@ -591,6 +605,7 @@ async function query(message) {
       cost_tracking: priced ? "provider_catalog_estimate" : "unpriced_custom_endpoint", num_turns: run.turns,
       ...(success ? {} : { stop_reason: stop, error_message: String(run.last?.errorMessage || "").slice(0, 2000) }) });
   } catch (error) {
+    endText(run);
     emit("result", { run_id: run.id, session_id: session?.sessionId, success: false, ...unread(run),
       subtype: run.cancelled ? "cancelled" : run.limit || "model_error", final_text: "", usage: usage(run),
       model: config.model, provider: config.provider, cost_usd: priced ? run.cost : null,
