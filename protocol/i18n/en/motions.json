@@ -302,7 +302,6 @@
     "wrongPose": "“{{name}}” does not start in the pose required by “{{pool}}”",
     "draws": "Candidate chains",
     "remove": "Remove “{{name}}”",
-    "removeFrom": "Remove from “{{name}}”",
     "origin": {
       "game": "Game clip",
       "imported": "Imported",
@@ -348,8 +347,6 @@
     },
     "backTo": "Back to {{name}}",
     "hardSlot": "{{gap}} │ hard cut",
-    "segs_other": "{{count}} parts",
-    "segs_one": "{{count}} part",
     "legend": {
       "joined": "Smooth join",
       "hard": "Hard cut"

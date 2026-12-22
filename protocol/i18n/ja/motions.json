@@ -296,7 +296,6 @@
     "wrongPose": "「{{name}}」は「{{pool}}」が再生を始める姿勢から始まりません",
     "draws": "抽選するチェーン",
     "remove": "「{{name}}」を外す",
-    "removeFrom": "「{{name}}」から外す",
     "origin": {
       "game": "ゲームのクリップ",
       "imported": "インポート",
@@ -342,7 +341,6 @@
     },
     "backTo": "{{name}}に戻る",
     "hardSlot": "{{gap}} │ 急な切替",
-    "segs_other": "{{count}} 段",
     "legend": {
       "joined": "つながる",
       "hard": "急な切替"

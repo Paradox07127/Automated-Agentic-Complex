@@ -5566,7 +5566,6 @@ export interface Resources {
       "wrongPose": "「{{name}}」的起始姿态与「{{pool}}」不匹配",
       "draws": "触发候选链",
       "remove": "移除「{{name}}」",
-      "removeFrom": "从「{{name}}」移除",
       "origin": {
         "game": "游戏片段",
         "imported": "导入片段",
@@ -5612,7 +5611,6 @@ export interface Resources {
       },
       "backTo": "回到 {{name}}",
       "hardSlot": "{{gap}} │ 存在跳切",
-      "segs_other": "{{count}} 段",
       "legend": {
         "joined": "平滑衔接",
         "hard": "存在跳切"
