@@ -17,7 +17,7 @@ import codex_hook_forward  # noqa: E402
 from sessions.events import normalize_claude  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.tokens import write_secret  # noqa: E402
-from support import enable_plugins, serve_in_thread, wait_for  # noqa: E402
+from support import enable_plugins, environment_proxy, serve_in_thread, wait_for  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 
@@ -248,6 +248,13 @@ class FailOpenTest(unittest.TestCase):
         for token in (Path(self.tmp.name) / "missing.token", unreadable, Path(self.tmp.name)):
             with self.subTest(token=token.name):
                 self.assertEqual(self.run_forwarder(url, token=token)[0], (0, b"", b""))
+
+    def test_agentd_is_never_reached_through_a_proxy_of_the_environment(self):
+        proxied = environment_proxy(self)  # the hook's payload holds what the user asked the agent
+        _, url = self.listener(listen=False)
+        with self.assertRaises(OSError):
+            codex_hook_forward.forward(self.PAYLOAD, url, HOOK, 0.5)
+        self.assertFalse(proxied())
 
     def test_slow_ps_is_cut_short(self):
         bin_dir = Path(self.tmp.name) / "bin"

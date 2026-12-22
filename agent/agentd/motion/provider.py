@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 import urllib.request
 import zipfile
 
+from infra.urls import is_loopback
+
 WIRE_FORMAT = "endfield-soma30-npz/v1"
 MAX_MOTION_BYTES = 8 * 1024 * 1024
 MAX_DECODED_BYTES = 24 * 1024 * 1024
@@ -185,7 +187,8 @@ class HttpMotionProvider:
         request = urllib.request.Request(url.rstrip("/") + path, data=data, method="GET" if data is None else "POST",
                                          headers=headers)
         try:
-            with urllib.request.build_opener(_MotionRedirect).open(request, timeout=timeout) as response:
+            direct = (urllib.request.ProxyHandler({}),) if is_loopback(url) else ()  # never a proxy of the environment
+            with urllib.request.build_opener(*direct, _MotionRedirect).open(request, timeout=timeout) as response:
                 raw = response.read(limit + 1)
                 if len(raw) > limit:
                     raise ServiceError("motion_response_too_large")

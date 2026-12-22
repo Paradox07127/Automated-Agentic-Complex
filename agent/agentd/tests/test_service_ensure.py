@@ -8,6 +8,7 @@ import unittest.mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.service_ensure import ServiceEnsurer  # noqa: E402
+from support import wait_for  # noqa: E402
 
 SCRIPT = "/srv/tts/ondemand/tts_ondemand.sh"
 
@@ -111,6 +112,52 @@ class ServiceEnsurerTest(unittest.TestCase):
         self.assertTrue(ensurer.wait_ready(5))
         verbs = [c[-1] for c, _ in run.calls]
         self.assertEqual((sorted(verbs), verbs[-1]), (["ensure", "ensure", "stop"], "ensure"))
+
+    def test_a_start_both_callers_withdrew_one_after_the_other_ends_stopped(self):
+        held = threading.Event()
+
+        class FirstStopHeld(StoppableService):
+            def __call__(self, command, **kwargs):
+                if command[-1] == "stop" and not any(c[-1] == "stop" for c, _ in self.calls):
+                    self.calls.append((command, kwargs))
+                    held.wait(5)
+                    return subprocess.CompletedProcess(command, 0, "stopped\n", "")
+                return super().__call__(command, **kwargs)
+        run = FirstStopHeld(gate=threading.Event())
+        ensurer = ServiceEnsurer("motion", "ws", SCRIPT, run=run)
+        verbs = lambda: [c[-1] for c, _ in run.calls]  # noqa: E731
+        ensurer.request(owner="a")
+        self.assertTrue(wait_for(lambda: verbs() == ["ensure"]))
+        ensurer.cancel("a")
+        self.assertTrue(wait_for(lambda: verbs() == ["ensure", "stop"]))
+        ensurer.request(owner="b")
+        run.gate.set()
+        self.assertTrue(wait_for(lambda: not ensurer._withdrawn))  # its next start waits for the first stop
+        ensurer.cancel("b")
+        self.assertTrue(ensurer._stopped.wait(5))  # the second stop ended before the first
+        held.set()
+        self.assertFalse(ensurer.wait_ready(5))
+        self.assertEqual(verbs(), ["ensure", "stop", "stop", "ensure", "stop"])
+
+    def test_a_cancel_after_the_start_answered_ready_stops_nothing(self):
+        run = FakeRun()
+        ensurer = ServiceEnsurer("motion", "ws", SCRIPT, run=run)
+        answered = threading.Event()
+        release = threading.Event()
+
+        def on_change(event, why, retry_after):
+            if event == "ensure_ready":  # answered, its waiters not woken yet
+                answered.set()
+                release.wait(5)
+        ensurer.on_change = on_change
+        ensurer.request(owner="a")
+        self.assertTrue(answered.wait(5))
+        ensurer.request(owner="b")
+        ensurer.cancel("a")
+        release.set()
+        self.assertTrue(ensurer.wait_ready(5))
+        self.assertTrue(ensurer._stopped.wait(5))
+        self.assertEqual([c[-1] for c, _ in run.calls], ["ensure"])
 
     def test_concurrent_requests_run_once(self):
         gate = threading.Event()

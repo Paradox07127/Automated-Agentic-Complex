@@ -9,6 +9,7 @@ import re
 import shlex
 import shutil
 import signal
+import socket
 import stat
 import sys
 import tempfile
@@ -125,6 +126,28 @@ def until(case, predicate, timeout=5.0, message="condition not met"):
     if not value:
         case.fail(message)
     return value
+
+
+def environment_proxy(case):
+    """Until case ends, HTTP_PROXY names a socket that only listens and no other proxy variable is set; the function
+    returned says whether a request went to that proxy."""
+    from unittest import mock
+    proxy = socket.create_server(("127.0.0.1", 0))
+    proxy.setblocking(False)
+    case.addCleanup(proxy.close)
+    address = f"http://127.0.0.1:{proxy.getsockname()[1]}"
+    environ = {k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")}
+    patcher = mock.patch.dict(os.environ, {**environ, "HTTP_PROXY": address, "http_proxy": address}, clear=True)
+    patcher.start()
+    case.addCleanup(patcher.stop)
+
+    def used():
+        try:
+            proxy.accept()[0].close()
+        except BlockingIOError:
+            return False
+        return True
+    return used
 
 
 def program(directory, name, script, **env):

@@ -14,6 +14,7 @@ from urllib.parse import urlencode, urlsplit
 import urllib.request
 
 from infra import service_ensure
+from infra.urls import is_loopback
 
 KEPT = 8
 HEALTH_TIMEOUT = 3.0
@@ -105,6 +106,20 @@ def _json_object(raw):
     return doc
 
 
+def _live_answer(raw):
+    """A /v1/stream answer of the service: its error, or what _send_poses reads of a picture; ServiceError invalid_response
+    for one without it, which a service set up by the user can send."""
+    frame = _json_object(raw)
+    if "error" in frame:
+        return frame
+    region = frame.get("region")
+    if not (isinstance(region, list) and len(region) == 4 and all(map(_is_finite_number, region))) \
+            or type(frame.get("detected_person")) is not bool or type(frame.get("detected_face")) is not bool \
+            or frame["detected_person"] and type(frame.get("new_person")) is not bool:
+        raise ServiceError("invalid_response")
+    return frame
+
+
 def _options_query(engine, include_hands, include_face, **more):
     return urlencode({"engine": engine, "hands": "1" if include_hands else "0", "face": "1" if include_face else "0", **more})
 
@@ -142,6 +157,8 @@ class MocapClient:
 
     def __init__(self):
         self._opener = urllib.request.build_opener(_MocapRedirect())
+        # A service on this machine (the installed one, an ssh tunnel's end) never goes through a proxy of the environment.
+        self._direct = urllib.request.build_opener(urllib.request.ProxyHandler({}), _MocapRedirect())
 
     def _open(self, req, token, limit, timeout):
         """(body of at most limit bytes, lower-cased headers) of req sent with the Bearer token."""
@@ -150,7 +167,7 @@ class MocapClient:
         if token:
             req.add_header("Authorization", f"Bearer {token}")
         try:
-            with self._opener.open(req, timeout=timeout) as resp:
+            with (self._direct if is_loopback(req.full_url) else self._opener).open(req, timeout=timeout) as resp:
                 raw = resp.read(limit + 1)
                 if len(raw) > limit:
                     raise ServiceError("mocap_response_too_large")
@@ -297,6 +314,7 @@ class MocapService:
 
     def capture_video(self, video_path, *, engine=None, include_hands=None, include_face=None,
                       anime_style=None, max_seconds=15.0):
+        generation = self.store.generation
         path = Path(video_path).expanduser()
         if not path.is_file():
             raise ServiceError("video_not_found")
@@ -311,7 +329,6 @@ class MocapService:
         video_bytes = path.read_bytes()
 
         t0 = time.perf_counter()
-        generation = self.store.generation
         eff_engine, eff_hands, eff_face, eff_anime, package = self._start(engine, include_hands, include_face, anime_style)
         with self._service() as url:
             t_analyze0 = time.perf_counter()
@@ -375,6 +392,7 @@ class MocapService:
 
     def _follow(self, ws, upstream):
         from websockets.exceptions import ConnectionClosed
+        from websockets.protocol import State
         s = self.settings
         live = {"include_hands": s.include_hands, "include_face": s.include_face, "anime_style": s.anime_style}
         reason = []
@@ -389,6 +407,8 @@ class MocapService:
             try:
                 options()
                 for message in ws:
+                    if ws.state is not State.OPEN:  # read from its buffer after the shell stopped following
+                        break
                     if isinstance(message, str):
                         live.update(json.loads(message))
                         options()
@@ -409,10 +429,12 @@ class MocapService:
         timeout = ANALYZE_TIMEOUT  # of the first answer: the service may have its models to load
         try:
             while True:
-                frame = _json_object(upstream.recv(timeout=timeout))
+                frame = _live_answer(upstream.recv(timeout=timeout))
                 timeout = LIVE_TIMEOUT
                 if "error" in frame:
                     raise ServiceError(f"http_{frame.get('status')}")
+                if not sent:  # an answer to no picture
+                    raise ServiceError("invalid_response")
                 (t0, live), t_retarget0 = sent.popleft(), time.perf_counter()
                 ws.send(json.dumps({"next": frame["region"]}))
                 pose = None
@@ -423,6 +445,8 @@ class MocapService:
                         if package.key != key or frame["new_person"]:
                             key, state = package.key, importlib.import_module(type(rt).__module__).LiveRetargetState()
                         pose = rt.step_live(frame, state, **live)
+                        if self.package().key != key:  # switched while it was fitted: a pose of the old skeleton
+                            pose = None
                 except Exception as err:
                     raise ServiceError("retarget_failed") from err
                 ws.send(json.dumps({

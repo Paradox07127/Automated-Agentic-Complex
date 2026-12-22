@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import socket
 import struct
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
+from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect
 
 AGENTD = Path(__file__).resolve().parents[1]
@@ -30,7 +32,7 @@ from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra import plugins  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
-from mocap.service import MocapService, MocapStore, ServiceError  # noqa: E402
+from mocap.service import MocapClient, MocapService, MocapStore, ServiceError  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
 
 CHARACTERS_PY = REPO / "characters/Tests/Python"
@@ -284,6 +286,97 @@ class MocapRoutesTests(unittest.TestCase):
         self.assertIs(states[0], states[1])
         self.assertIsNot(states[1], states[2])
 
+    def test_a_switch_while_a_pose_is_fitted_sends_no_pose_of_the_old_skeleton(self):
+        answers, states, waiting = [], [], queue.Queue()
+        other = copy.copy(self.pkg)
+        other.__class__ = type("Other", (type(self.pkg),), {"key": "other"})
+        seed_secondary(other, Path(self.tmp.name) / "cache")
+        mocap = self.server.mocap
+
+        class Upstream(contextlib.nullcontext):
+            def send(self, message):
+                if isinstance(message, bytes):
+                    waiting.put(json.dumps({"region": [0, 0, 1, 1], "detected_person": True, "new_person": False,
+                                            "detected_face": False}))
+
+            def recv(self, timeout):
+                return waiting.get(timeout=timeout)
+
+        def fitted(rt, frame, state, **kwargs):
+            states.append(state)
+            if len(states) == 1:
+                mocap.package = lambda: other  # the user switches her while this pose is fitted
+            return {"active": True}
+        self.addCleanup(waiting.put, '{"error": "over"}')
+        with patch.dict(plugins.resolved, motion_capture=True), patch.object(MocapRetarget, "step_live", fitted), \
+                patch.object(mocap.client, "stream", lambda *args: Upstream()):
+            ws = self._live()
+            for _ in range(2):
+                ws.send(FRAME)
+                self._take(ws)
+                answers.append(self._take(ws)["pose"])
+        self.assertEqual(answers, [None, {"active": True}])
+        self.assertIsNot(states[0], states[1])
+
+    def test_an_answer_the_live_stream_cannot_read_ends_it_with_a_reason(self):
+        nobody = {"region": [0, 0, 1, 1], "detected_person": False, "detected_face": False}
+        for answers in ([{}], [{**nobody, "region": "all"}], [{**nobody, "detected_person": None}], [nobody, nobody]):
+            with self.subTest(answers=answers):
+                waiting = queue.Queue()
+
+                class Upstream(contextlib.nullcontext):
+                    def send(self, message):
+                        if isinstance(message, bytes):
+                            for answer in answers:
+                                waiting.put(json.dumps(answer))
+
+                    def recv(self, timeout):
+                        return waiting.get(timeout=timeout)
+                self.addCleanup(waiting.put, '{"error": "over"}')
+                with patch.dict(plugins.resolved, motion_capture=True), \
+                        patch.object(self.server.mocap.client, "stream", lambda *args: Upstream()):
+                    ws = self._live()
+                    ws.send(FRAME)
+                    took = [self._take(ws) for _ in range(len(answers) * 2 - 1)]
+                self.assertEqual(took[-1], {"error": "invalid_response"})
+
+    def test_a_picture_taken_before_the_stream_stopped_is_not_sent_once_the_service_is_up(self):
+        up, ended, sent = threading.Event(), threading.Event(), []
+        mocap = self.server.mocap
+        mocap.ensurer = SimpleNamespace(request=lambda owner=None: None, wait_ready=up.wait)  # a cold start
+        live = mocap.live_stream
+
+        def watched(ws):
+            try:
+                return live(ws)
+            finally:
+                ended.set()
+
+        class Upstream(contextlib.nullcontext):
+            def send(self, message):
+                sent.append(message)
+
+            def recv(self, timeout):
+                raise ConnectionClosed(None, None)
+        with patch.dict(plugins.resolved, motion_capture=True), patch.object(mocap, "live_stream", watched), \
+                patch.object(mocap.client, "stream", lambda *args: Upstream()):
+            ws = self._live()
+            ws.send(FRAME)
+            ws.close()  # the user stops following while the service still starts
+            up.set()
+            self.assertTrue(ended.wait(10))
+        self.assertEqual([m for m in sent if isinstance(m, bytes)], [])
+
+
+class LoopbackTests(unittest.TestCase):
+    def test_a_service_on_this_machine_is_never_reached_through_a_proxy_of_the_environment(self):
+        proxied = support.environment_proxy(self)
+        with socket.create_server(("127.0.0.1", 0)) as gone:
+            port = gone.getsockname()[1]  # nothing listens there any more
+        with self.assertRaises(ServiceError):
+            MocapClient().analyze(f"http://127.0.0.1:{port}", None, b"video", timeout=1)
+        self.assertFalse(proxied())
+
 
 class CaptureCharacterTests(unittest.TestCase):
     def test_a_capture_is_retargeted_for_the_character_it_started_on(self):
@@ -325,6 +418,17 @@ class CaptureCharacterTests(unittest.TestCase):
             with patch.object(service.client, "analyze", analyze), self.assertRaises(ServiceError):
                 service.capture_video(root / "sample.mp4")
             self.assertEqual(list((root / "cache" / "clips").iterdir()), [])
+
+            read = Path.read_bytes
+
+            def reset_while_read(path):
+                service.store.clear()  # the user resets everything while the video file is read
+                return read(path)
+            with patch.object(service.client, "analyze", lambda *a, **k: (b"npz", {})):
+                with patch.object(Path, "read_bytes", reset_while_read), self.assertRaises(ServiceError) as caught:
+                    service.capture_video(root / "sample.mp4")
+                self.assertEqual((caught.exception.reason, list((root / "cache" / "clips").iterdir())), ("reset", []))
+                self.assertIsNotNone(service.store.get(service.capture_video(root / "sample.mp4")["id"]))
 
 
 class MocapStoreTests(unittest.TestCase):

@@ -289,6 +289,30 @@ class PerformerTest(MotionCase):
         self.assertEqual(self.behaviors(), [])
         self.assertEqual(len(self.server.motion.store._motions), 0)
 
+    def test_a_background_motion_turned_off_while_it_generates_asks_for_no_more(self):
+        from unittest.mock import patch
+        from infra import plugins
+        kept, ended = [True], []
+
+        def turn_off():
+            plugins.resolved["motion_generation"] = False  # the user turns background generation off
+            kept[0] = False  # or hides her, which ends an ambient generation
+        starts = {"chat": lambda performer: performer._vary([("waves her hand", 3.0)]),
+                  "ambient": lambda performer: performer.generate_variant(
+                      "A person waves.", 3.0, "ambient", lambda *done: ended.append(done[1]), lambda: kept[0])}
+        for source, start in starts.items():
+            with self.subTest(source=source), patch.dict(plugins.resolved):
+                kept[0] = True
+                performer = self.performer()
+                performer._retarget = type("Retarget", (FakeRetarget,), {"quality": {**FakeRetarget.quality,
+                                                                                     "skin_step_deg": 90.0}})
+                generate = self.client.generate
+                self.client.generate = lambda *args, **kwargs: (turn_off(), generate(*args, **kwargs))[1]
+                start(performer)
+                self.assertTrue(wait_for(lambda: self.client.calls and not performer.generating()))
+                self.assertEqual(len(self.client.calls), 1)
+        self.assertEqual(ended, ["dropped"])
+
     def test_a_motion_with_a_one_frame_flip_publishes_nothing(self):
         self.assertEqual(self.quality_case(skin_step_deg=170.0)[0][2]["checks"], ["skin"])
         self.assertEqual(self.behaviors(), [])

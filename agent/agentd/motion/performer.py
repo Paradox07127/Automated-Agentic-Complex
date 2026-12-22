@@ -291,22 +291,22 @@ class Performer:
 
     def _variant(self, parts):
         try:
-            self._library_variant(parts, "chat")
+            self._library_variant(parts, "chat", lambda: plugins.on("motion_generation"))
         except Exception as error:  # the key's next reuse asks again
             LOG.info("motion variant failed: %s", error.reason if isinstance(error, ServiceError) else repr(error))
         finally:
             with self._lock:
                 self._varying = False
 
-    def _library_variant(self, parts, source):
+    def _library_variant(self, parts, source, wanted):
         """One motion of parts with a new seed, checked as a perform is and put in her library with source, never
         played; its id. ServiceError quality for one that fails the checks, reset for one a reset cleared the library
-        under."""
+        under, dropped once wanted(), asked before each generate, answers False."""
         cleared, url, token = self._cleared, self.service_url, self.settings.token()
         package = self.package()
         retarget, model = self._retarget_for(package, url, token)
         motion_id, meta, keys, tracks, length, checks, _ = self._made(
-            parts, retarget, model, lambda sent, seed, constraints: self._background_generate(lambda: self.client.generate(
+            parts, retarget, model, lambda sent, seed, constraints: self._background_generate(wanted, lambda: self.client.generate(
                 url, token, sent, seed=seed, constraints=constraints, timeout=TRY_BUDGET, **self.settings.parameters)),
             lambda: TRY_BUDGET)
         if checks:
@@ -354,15 +354,17 @@ class Performer:
                 seed = secrets.randbelow(2**31 - 1)
         return made
 
-    def _background_generate(self, call):
+    def _background_generate(self, wanted, call):
         """call() once no perform, host request or other generate is under way, waiting at most TRY_BUDGET (ServiceError
-        busy): the service runs one generate at a time and admits one more, so a variant sent first would delay them or
-        take the slot one of them needs."""
+        busy), and while wanted() (ServiceError dropped): the service runs one generate at a time and admits one more, so
+        a variant sent first would delay them or take the slot one of them needs."""
         with self._service:
             if not self._service.wait_for(lambda: not (self._busy or self._requesting or self._sending), TRY_BUDGET):
                 raise ServiceError("busy")
             self._background = True
         try:
+            if not wanted():
+                raise ServiceError("dropped")
             return call()
         finally:
             with self._service:
@@ -422,7 +424,7 @@ class Performer:
             if not still():
                 reason = "dropped"
             else:
-                motion_id = self._library_variant([(prompt, seconds)], source)
+                motion_id = self._library_variant([(prompt, seconds)], source, still)
         except Exception as error:
             reason = error.reason if isinstance(error, ServiceError) else "failed"
         finally:

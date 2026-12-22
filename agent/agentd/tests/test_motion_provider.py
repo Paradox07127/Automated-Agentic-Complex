@@ -11,6 +11,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from motion.provider import HttpMotionProvider, ServiceError, SOMA_NAMES, WIRE_FORMAT
+import support
 
 
 class ProviderTest(unittest.TestCase):
@@ -125,6 +126,11 @@ class ProviderTest(unittest.TestCase):
         with mock.patch('urllib.request.HTTPHandler.http_open', transport):
             HttpMotionProvider._call('http://first.example', '/v1/skeleton', 'sentinel', 1.0)
         self.assertEqual(sent, list(zip(urls, ['Bearer sentinel', 'Bearer sentinel', None])))
+
+    def test_a_service_on_this_machine_is_never_reached_through_a_proxy_of_the_environment(self):
+        proxied = support.environment_proxy(self)
+        self.client.generate(self.url, self.token, [("A person waves", 2)], timeout=1.0)
+        self.assertEqual((self.requests, proxied()), ([{"prompt": "A person waves", "seconds": 2}], False))
 
     def test_no_token_sends_no_authorization_header(self):
         sent = []

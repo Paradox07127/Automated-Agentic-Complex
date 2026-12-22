@@ -184,7 +184,8 @@ def with_origin(raw, started):
 def forward(raw, url, token, timeout, endpoint="/hook/claude"):
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {token}"}
     request = urllib.request.Request(url.rstrip("/") + endpoint, data=raw, method="POST", headers=headers)
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    # agentd is on this machine: a proxy of the environment must never see the hook's payload.
+    with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout) as response:
         return response.read()
 
 

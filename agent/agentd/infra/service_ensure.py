@@ -56,7 +56,7 @@ class ServiceEnsurer:
         """owner no longer waits for the running ensure; once none does, the remote script stops the service it
         starts, and its failure is not cached."""
         with self._lock:
-            if self._done.is_set() or owner not in self._owners:
+            if self._done.is_set() or self._answered or owner not in self._owners:
                 return
             self._owners.discard(owner)
             if self._owners:
@@ -109,7 +109,10 @@ class ServiceEnsurer:
                     if self._withdrawn and self._owners:  # asked for again after its stop
                         self._withdrawn, stopped = False, self._stopped
                         continue
-                    # Its stop ran: an answer of ready describes a service that is gone.
+                    # Its stops ran; one may have ended before this start landed, so an answer of ready stops it again.
+                    again = None
+                    if ready and self._withdrawn:
+                        self._stopped = again = threading.Event()
                     ready = ready and not self._withdrawn
                     self._ready = ready
                     if not self._withdrawn:
@@ -121,6 +124,8 @@ class ServiceEnsurer:
                     retry_after = None if ready or self._withdrawn else self._failed_at + NEGATIVE
                     self._answered = True
                 break
+            if again is not None:
+                self._stop(again)
             LOG.log(logging.INFO if ready else logging.WARNING, "%s ensure %s (%s) in %.1fs", self.service,
                     "ready" if ready else "fail", why, self.clock() - start)
             self.on_change("ensure_ready" if ready else "ensure_failed", why, retry_after)  # before waiters wake
