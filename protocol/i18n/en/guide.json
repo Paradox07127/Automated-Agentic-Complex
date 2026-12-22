@@ -69,7 +69,7 @@
     "teach-live": {
       "title": "Live Desktop Collaboration",
       "1": "This is the 「Live Desktop Collaboration」 toggle for continuous screen viewing and real-time voice help.",
-      "2": "After enabling it (and, on macOS, granting Screen Recording permission), start or stop a live session from the Quick Wheel."
+      "2": "Once it is on and the collaboration key is filled in (and, on macOS, Screen Recording is allowed), start it from the desktop Quick Wheel under 「Play › Collaborate」; while it runs, the same slot becomes 「Stop collaborating」."
     }
   },
   "run": {

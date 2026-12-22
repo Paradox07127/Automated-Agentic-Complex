@@ -21,7 +21,7 @@
   "attachment": "Attachment",
   "releasePage": "Release",
   "goGithub": "Open on GitHub",
-  "download": "Download",
+  "download": "Download Update",
   "check": "Check for Updates",
   "noUnread": "No unread mail",
   "openFailed": "Could not open it in the browser: your system didn’t open a browser for this link. Copy the link and paste it into your browser.",
@@ -34,7 +34,7 @@
   },
   "stale": {
     "offline": "Cannot reach GitHub. Showing what was saved at {{time}}",
-    "down": "The Background Service is not answering. Showing what was saved at {{time}}"
+    "down": "The Background Service is not answering. Showing what was saved at {{time}}. Click “Check for Updates” to try again; if that doesn’t help, choose “Restart Background Service and Operator” from the tray menu"
   },
   "none": {
     "offline": "GitHub cannot be reached, so there are no release notes yet",

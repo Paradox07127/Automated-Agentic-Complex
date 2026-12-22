@@ -43,8 +43,8 @@
     "characterPage": "Open Operator Page…"
   },
   "shell": {
-    "rendererNotConnected": "The Operator renderer is not connected yet",
-    "rendererTimeout": "The Operator renderer is not responding",
+    "rendererNotConnected": "the Operator isn't ready yet. Wait a few seconds and try again, or choose \"Restart Background Service and Operator\" from the tray menu",
+    "rendererTimeout": "the Operator did not respond in time. Try again, or choose \"Restart Background Service and Operator\" from the tray menu",
     "configError": "Configuration file has errors; open Settings or Diagnostics to troubleshoot",
     "switchFailed": "Could not switch to {{name}}",
     "switchFailedWhy": "Could not switch to {{name}}: {{why}}"

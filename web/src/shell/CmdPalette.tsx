@@ -135,7 +135,7 @@ export async function stopTask(task: Task) {
     else return;
     toast(i18next.t('shell:palette.stopTask.done', { title: task.title }));
   } catch (e) {
-    toast(i18next.t('shell:palette.stopTask.fail', { reason: errText(e) }), { severity: 'danger' });
+    toast(i18next.t('shell:palette.stopTask.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void stopTask(task) } });
   }
 }
 
@@ -145,7 +145,7 @@ async function ask(text: string) {
     await post('/say', { text });
     navigate({ page: 'chat' });
   } catch (e) {
-    toast(i18next.t('shell:palette.ask.fail', { reason: errText(e) }), { severity: 'danger' });
+    toast(i18next.t('shell:palette.ask.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void ask(text) } });
   }
 }
 
@@ -157,7 +157,7 @@ async function dispatch(qc: QueryClient, text: string) {
     void qc.invalidateQueries({ queryKey: ['cmd-palette'] });
     toast(i18next.t('shell:palette.dispatch.done', { title }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: `job:${job_id}` }) } });
   } catch (e) {
-    toast(i18next.t('shell:palette.dispatch.fail', { reason: errText(e) }), { severity: 'danger' });
+    toast(i18next.t('shell:palette.dispatch.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void dispatch(qc, text) } });
   }
 }
 

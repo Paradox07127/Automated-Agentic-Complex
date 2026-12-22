@@ -8,7 +8,7 @@
   },
   "state": {
     "dataAt": "<num>{{time}}</num> 的数据",
-    "failed": "数据读取失败"
+    "failed": "数据读取失败，请稍后再试"
   },
   "table": {
     "viewChart": "以图查看",

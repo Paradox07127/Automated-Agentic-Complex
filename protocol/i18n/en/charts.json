@@ -8,7 +8,7 @@
   },
   "state": {
     "dataAt": "data from <num>{{time}}</num>",
-    "failed": "Couldn’t load data"
+    "failed": "Couldn’t load data. Try again in a moment"
   },
   "table": {
     "viewChart": "View as Chart",

@@ -102,6 +102,16 @@ describe('⌘K stop', () => {
     await stopTask(character);
     expect(toast.mock.calls.map((c) => c[0])).toEqual(['停止失败：后台服务未运行', '停止失败：该记录已不存在，请刷新后查看']);
   });
+
+  it('a failed stop offers 重试, which asks to stop the same task again', async () => {
+    const spy = serve();
+    spy.mockResolvedValueOnce({ status: 0, body: null, error: { code: 'offline', detail: 'connection refused by host' } });
+    await stopTask(character);
+    const [, opts] = vi.mocked(pushToast).mock.calls.at(-1)!;
+    expect(opts?.action?.label).toBe('重试');
+    await act(async () => opts!.action!.onClick!());
+    await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p.endsWith('/cancel'))).toHaveLength(2));
+  });
 });
 
 describe('⌘K plug-in switches save what the feature card saves', () => {
@@ -396,6 +406,26 @@ describe('⌘K with a query: what it found, then 直接做', () => {
     const [text, opts] = vi.mocked(pushToast).mock.calls.at(-1)!;
     expect(text).toBe('已派出任务「周报」');
     expect(opts?.action?.label).toBe('查看');
+  });
+
+  it('a failed 问角色 or 派一个任务 offers 重试, which sends the same query again', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    const failed = new Set<string>();
+    // Each query's first send finds agentd down.
+    const spy = vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) => {
+      if (method !== 'POST' || failed.has(path) || !['/say', '/agent/jobs'].includes(path)) return dispatch(method, path, body);
+      failed.add(path);
+      return { status: 0, body: null, error: { code: 'offline', detail: 'connection refused by host' } };
+    });
+    for (const [name, path] of [[/^问.+：周报/, '/say'], [/^派一个任务：周报/, '/agent/jobs']] as const) {
+      cleanup();
+      mount();
+      search('周报');
+      await act(async () => fireEvent.click(await option(name)));
+      await waitFor(() => expect(vi.mocked(pushToast).mock.calls.at(-1)?.[1]?.action?.label).toBe('重试'));
+      await act(async () => vi.mocked(pushToast).mock.calls.at(-1)![1]!.action!.onClick!());
+      await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === path)).toHaveLength(2));
+    }
   });
 
   it('派一个任务 with a long query sends a short title and the whole text', async () => {

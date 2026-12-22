@@ -96,8 +96,8 @@ function useSources(): Source[] {
     // No finer switch holds the activity summary back.
     { kind: 'activity', label: i18next.t('settings:feature.outbound.activity'), row: 'plugins.screen_awareness', on: sending('activity', plugins) },
     { kind: 'actions', label: i18next.t('settings:feature.outbound.actions'), row: 'actions', on: read('actions', 'actions') },
-    // At `status` saved_consent turns window text off whatever its own switch says; computer use sends the window text it reads whatever both say, so the level limits nothing then.
-    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(typeof grain === 'string' && !plugins.computer_use && { detail: GRAIN_DETAIL[grain] }), on: plugins.computer_use || read('wintext', 'wintext', windowText) },
+    // At `status` saved_consent turns window text off whatever its own switch says; computer use and 屏幕识读 send the window text they read whatever both say, so the level limits nothing then.
+    { kind: 'wintext', label: label('wintext'), row: 'wintext', ...(typeof grain === 'string' && !plugins.computer_use && !plugins.screen_reading && { detail: GRAIN_DETAIL[grain] }), on: plugins.computer_use || plugins.screen_reading || read('wintext', 'wintext', windowText) },
     { kind: 'web', label: label('web'), row: 'web', on: read('web', 'web') },
     { kind: 'typing', label: label('typing'), row: 'typing', on: read('typing', 'typing') },
     { kind: 'shot', label: label('shot'), row: 'shot', ...(used && { detail: i18next.t('settings:outbound.shotsToday', { used: used.used, limit: used.limit }) }), on: read('shot', 'shot', shot) },

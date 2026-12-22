@@ -139,7 +139,7 @@
       "tasks": "Assigned tasks: pending, running, and scheduled",
       "features": "Turn each ability on or off",
       "inbox": "What changed in each version, and a check for new ones",
-      "settings": "Window, voice, privacy and data",
+      "settings": "General, Character & Desktop, Graphics, AI Engine, Privacy & Data and Shortcuts",
       "diag": "Check that every part is running"
     }
   },

@@ -67,9 +67,16 @@ describe('隐私与数据 › 外部数据流向', () => {
     only('screen_reading', 'screen_awareness');
     set({ shot: true, web: true });
     const { plate } = flow();
-    expect(sent(plate).sort()).toEqual(['截图：送到模型服务，前往设置', '活动类别、今日使用时长和常用应用名：送到模型服务，前往设置', '网页正文：送到模型服务，前往设置']);
+    expect(sent(plate).sort()).toEqual(['截图：送到模型服务，前往设置', '活动类别、今日使用时长和常用应用名：送到模型服务，前往设置', '窗口标题和文字：送到模型服务，前往设置', '网页正文：送到模型服务，前往设置']);
     expect(node(plate, /^发送前脱敏/).getAttribute('aria-label')).toBe('发送前脱敏敏感信息：开启，前往设置');
-    expect(node(plate, /^窗口标题和文字/).dataset.on).toBe('false');
+  });
+
+  it('屏幕识读 sends the window text it reads whatever the window text switch says, and screenshots with 附带截图', () => {
+    only('screen_reading');
+    expect(sent(flow().plate)).toEqual(['窗口标题和文字：送到模型服务，前往设置']);
+    cleanup();
+    set({ shot: true });
+    expect(sent(flow().plate)).toEqual(['窗口标题和文字：送到模型服务，前往设置', '截图：送到模型服务，前往设置']);
   });
 
   it('with 附带截图 on, 电脑操作 alone sends screenshots and the window text it reads, and 屏幕感知 alone sends screenshots only with 后台截图 on', () => {

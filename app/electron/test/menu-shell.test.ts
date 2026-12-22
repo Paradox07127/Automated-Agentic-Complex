@@ -69,10 +69,11 @@ test('a character pick that fails says why on the stack; one that switched or wa
   assert.deepEqual(await pick({ kind: 'failed', stage: 'prepare', reason: '正在导入动作，请在导入完成后再切换角色' }),
     ['switch birch', 'notice switch-failed 未能切换至 示例乙：正在导入动作，请在导入完成后再切换角色']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'avatar', reason: 'timeout' }),
-    ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色渲染进程无响应']);
+    ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色没有及时响应，请再试一次；仍不行请在托盘菜单选「重启后台服务与角色」']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'avatar', reason: 'not_connected' }),
-    ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色渲染进程尚未连接']);
-  assert.deepEqual(await pick({ kind: 'noAvatar' }), ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色渲染进程尚未连接']);
+    ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」']);
+  assert.deepEqual(await pick({ kind: 'noAvatar' }),
+    ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'prepare', reason: 'unknown_character' }),
     ['switch birch', 'notice switch-failed 未能切换至 示例乙：角色库里没有这个角色']);
   assert.deepEqual(await pick({ kind: 'failed', stage: 'prepare', reason: 'not_in_table' }), ['switch birch', 'notice switch-failed 未能切换至 示例乙']);

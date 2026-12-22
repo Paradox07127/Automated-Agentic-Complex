@@ -1773,7 +1773,7 @@ export interface Resources {
     },
     "state": {
       "dataAt": "<num>{{time}}</num> 的数据",
-      "failed": "数据读取失败"
+      "failed": "数据读取失败，请稍后再试"
     },
     "table": {
       "viewChart": "以图查看",
@@ -4507,7 +4507,7 @@ export interface Resources {
       },
       "teach-live": {
         "1": "这是「实时桌面协作」开关，开启后我将能持续看屏幕并与你实时语音协作。",
-        "2": "开启后（macOS 上还要授予录屏权限），可在桌面右键轮盘里随时开始或结束实时协作。",
+        "2": "开启并填写协作专用密钥后（macOS 上还要授予录屏权限），可在桌面右键轮盘「玩法 › 协作」开始；协作中同一位置变为「结束协作」，可随时结束。",
         "title": "实时桌面协作"
       }
     },
@@ -4619,7 +4619,7 @@ export interface Resources {
     },
     "stale": {
       "offline": "现在连不上 GitHub，显示的是 {{time}} 的内容",
-      "down": "后台没有回应，显示的是 {{time}} 的内容"
+      "down": "后台服务没有回应，显示的是 {{time}} 保存的内容。可点「检查更新」重试，仍不行请到托盘菜单选「重启后台服务与角色」"
     },
     "none": {
       "offline": "现在连不上 GitHub，还没有取到更新日志",
@@ -5059,8 +5059,8 @@ export interface Resources {
       "characterPage": "打开角色页…"
     },
     "shell": {
-      "rendererNotConnected": "角色渲染进程尚未连接",
-      "rendererTimeout": "角色渲染进程无响应",
+      "rendererNotConnected": "角色还没有准备好，请稍等几秒再试；仍不行请在托盘菜单选「重启后台服务与角色」",
+      "rendererTimeout": "角色没有及时响应，请再试一次；仍不行请在托盘菜单选「重启后台服务与角色」",
       "configError": "配置文件存在错误，请前往「设置」或「诊断」排查",
       "switchFailed": "未能切换至 {{name}}",
       "switchFailedWhy": "未能切换至 {{name}}：{{why}}"
@@ -9968,7 +9968,7 @@ export interface Resources {
         "tasks": "管理待处理、进行中与定时任务",
         "features": "开启或关闭各项功能模块",
         "inbox": "查看每个版本的更新内容，检查新版本",
-        "settings": "配置窗口、语音、隐私与数据",
+        "settings": "配置通用偏好、角色与桌面、画面、AI 引擎、隐私与数据、快捷键",
         "diag": "检查各组件运行状态与日志"
       }
     },
@@ -11485,7 +11485,7 @@ export interface Resources {
     "import": {
       "key": "导入插件…",
       "folder": "导入插件文件夹…",
-      "failed": "导入失败：{{reason}}"
+      "failed": "导入失败：{{reason}}。请检查插件文件后重新导入"
     },
     "install": {
       "title": "安装插件「{{name}}」",
@@ -11506,7 +11506,7 @@ export interface Resources {
       "replacesValue": "已装的 {{version}}，它的设置保留",
       "replacesSame": "已装的同一插件，它的设置保留",
       "added": "这一版新增：{{items}}",
-      "failed": "安装失败：{{reason}}"
+      "failed": "安装失败：{{reason}}。插件没有装上，可以稍后再试"
     },
     "outbound": {
       "kernel": "对话内容",
@@ -11522,7 +11522,7 @@ export interface Resources {
       "removeConfirm": "移除",
       "removed": "已移除「{{name}}」",
       "removeFailed": "没能移除：{{reason}}。插件还在，可以稍后再试",
-      "saveFailed": "没存上：{{reason}}",
+      "saveFailed": "没存上：{{reason}}。可以稍后再试",
       "broken": "插件包读不了：{{reason}}",
       "brokenTag": "读不了",
       "quick": "快速输入",

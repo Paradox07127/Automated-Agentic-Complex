@@ -15,7 +15,7 @@
   "import": {
     "key": "导入插件…",
     "folder": "导入插件文件夹…",
-    "failed": "导入失败：{{reason}}"
+    "failed": "导入失败：{{reason}}。请检查插件文件后重新导入"
   },
   "install": {
     "title": "安装插件「{{name}}」",
@@ -36,7 +36,7 @@
     "replacesValue": "已装的 {{version}}，它的设置保留",
     "replacesSame": "已装的同一插件，它的设置保留",
     "added": "这一版新增：{{items}}",
-    "failed": "安装失败：{{reason}}"
+    "failed": "安装失败：{{reason}}。插件没有装上，可以稍后再试"
   },
   "outbound": {
     "kernel": "对话内容",
@@ -52,7 +52,7 @@
     "removeConfirm": "移除",
     "removed": "已移除「{{name}}」",
     "removeFailed": "没能移除：{{reason}}。插件还在，可以稍后再试",
-    "saveFailed": "没存上：{{reason}}",
+    "saveFailed": "没存上：{{reason}}。可以稍后再试",
     "broken": "插件包读不了：{{reason}}",
     "brokenTag": "读不了",
     "quick": "快速输入",

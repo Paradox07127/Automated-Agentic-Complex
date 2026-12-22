@@ -56,11 +56,12 @@ describe(' 观察: 外部数据流向', () => {
   // Each reading sent out now names its service in its button; the names of those readings.
   const out = () => within(plate()).queryAllByRole('button', { name: /：送到.+，前往设置$/ }).map((b) => b.getAttribute('aria-label')!.split('：')[0]!);
   const service = () => within(plate()).getByRole('button', { name: /^模型服务：/ }).getAttribute('aria-label');
-  // Computer use sends the window text it reads whatever Screen Awareness's switches say.
+  // Computer use and Read My Screen send the window text they read whatever Screen Awareness's switches say.
   const noComputerUse = () => PLUGINS.map((p) => p.id).filter((id) => id !== 'computer_use');
+  const noWindowReaders = () => noComputerUse().filter((id) => id !== 'screen_reading');
 
   it('leaves a reading out when its switch or the plug-in owning it is off', () => {
-    pluginsOn(...noComputerUse());
+    pluginsOn(...noWindowReaders());
     const actions = i18n.t('settings:feature.outbound.actions');
     render(
       <Harness init={{ draft: { wintext: false, typing: true, actions: true } }}>
@@ -84,9 +85,18 @@ describe(' 观察: 外部数据流向', () => {
         <SeeGroup />
       </Harness>,
     );
-    expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
+    // Read My Screen still sends the window it reads.
+    expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(true);
     expect(out()).toContain('截图');
     expect(out()).not.toContain(actions);
+    cleanup();
+    pluginsOn(...noWindowReaders().filter((id) => id !== 'screen_awareness'));
+    render(
+      <Harness init={{ draft: { wintext: true, shot: true } }}>
+        <SeeGroup />
+      </Harness>,
+    );
+    expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
   });
 
   it('sends window text while computer use runs, with Screen Awareness and its switch off', () => {
@@ -143,7 +153,7 @@ describe(' 观察: 外部数据流向', () => {
   });
 
   it('leaves window text out at the status level, where agentd sends no window text', () => {
-    pluginsOn(...noComputerUse());
+    pluginsOn(...noWindowReaders());
     render(
       <Harness init={{ draft: { wintext: true, observe: true, grain: 'status' } }}>
         <SeeGroup />
