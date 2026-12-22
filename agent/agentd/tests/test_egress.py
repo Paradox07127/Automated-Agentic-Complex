@@ -2,12 +2,186 @@ from contextlib import contextmanager
 from copy import deepcopy
 import json
 from pathlib import Path
+import random
+import re
 import sys
 import subprocess
 import unittest
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+SHARED_CASES = Path(__file__).resolve().parents[3] / "protocol/C10-shared-files/fixtures/redaction-cases.json"
+SEEDS = range(8)
+PLANTED_PER_SEED = 500
+PLAIN_PER_SEED = 120
+
+# What may stand right before and after a planted value. Two letters or digits that touch leave no boundary to find, so
+# only an address takes them; a hyphen joins an SSN into a longer code, so an SSN takes none.
+BEFORE = ["", " ", "\n", "，", ",", ".", ":", "（", "(", "'", '"', "卡号", "2 ", "12 ", "345 ", "2\n", "12，", "Qty 2 "]
+AFTER = ["", " ", "\n", "，", ".", ")", "）", "'", '"', "元", " 2", " 12", " 345", "\n2", "，345"]
+HYPHENED = (["2-", "345-"], ["-2", "-345"])
+GLUED = ["x", "12"]
+FILLERS = ["the report", "今天的进度", "ok", "会议纪要", "v1.2.3", "2026-12-20", "10:30", "参见 README.md", "1734567890123",
+           "94ecc1f3-7678-4a0b-9736-c15881642072"]
+# Text redaction leaves as it is, the numbers among it most of all.
+PLAIN = ["12345678901234567890", "991380013800099", "1.2.3", "sk-short", "今天一起看看进度。", "+1234567", "+1234567890123456",
+         "(415) 555-2671", "+1.5x", "1.2.3.4", "(2026) 12.22", "+1.25 -0.5 3.75 4.0", "+1.2.3",
+         "+1.2.3.4.5.6.7.8.9.0.1.2.3.4.5.6", "4111 1111 1111 1112", "token_count=5", "secretary: Alice",
+         "the basic idea is arithmetic", "Meeting 10 20 30 40 50", "2026-11-20T10:00 report", "@MainActor", "C++17",
+         "UTC+0800", "x86_64", "21808263-4061-4375-b1eb-fe27eea55af9", "192.168.1.20", "¥1,234,567.89"] + [
+            f"-----BEGIN {label}-----{nl}mQENBGfakeArmorBody{nl}-----END {label}-----"
+            for label in ("PUBLIC KEY", "PGP PUBLIC KEY BLOCK", "CERTIFICATE", "PGP MESSAGE", "PGP SIGNATURE")
+            for nl in ("\n", "\r\n")]
+
+
+def _digits(rng, n):
+    return "".join(rng.choice("0123456789") for _ in range(n))
+
+
+def _word(rng, alphabet, low, high):
+    return "".join(rng.choice(alphabet) for _ in range(rng.randint(low, high)))
+
+
+def _grouped(rng, value, sizes):
+    seps = rng.choice([" ", "-", None])
+    parts, at = [], 0
+    for size in sizes:
+        parts.append(value[at:at + size])
+        at += size
+    return parts[0] + "".join((seps or rng.choice(" -")) + part for part in parts[1:])
+
+
+def _card(rng):
+    length = rng.choice([13, 14, 15, 16, 16, 16, 19])
+    body = rng.choice("23456") + _digits(rng, length - 2)
+    check = next(d for d in "0123456789" if _luhn_ok(body + d))
+    value = rng.choice([body + check] * 4 + ["4111111111111111", "5500000000000004", "340000000000009"])
+    layouts = {13: [[4, 4, 4, 1]], 14: [[4, 6, 4], [4, 4, 4, 2]], 15: [[4, 6, 5], [4, 4, 4, 3]], 16: [[4, 4, 4, 4]],
+               19: [[4, 4, 4, 4, 3]]}[len(value)]
+    return value if rng.random() < 0.3 else _grouped(rng, value, rng.choice(layouts))
+
+
+def _luhn_ok(digits):
+    total = sum(int(d) for d in digits[-1::-2]) + sum(int(c) for d in digits[-2::-2] for c in str(int(d) * 2))
+    return total % 10 == 0
+
+
+def _id_card(rng):
+    body = rng.choice("123456789") + _digits(rng, 16)
+    weights = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
+    value = body + "10X98765432"[sum(int(d) * w for d, w in zip(body, weights)) % 11]
+    value = value.lower() if rng.random() < 0.1 else value
+    sep = rng.choice(["", " ", "-"])
+    return value[:6] + sep + value[6:14] + sep + value[14:]
+
+
+def _ssn(rng):
+    return f"{rng.choice([n for n in range(1, 900) if n != 666]):03d}-{rng.randint(1, 99):02d}-{rng.randint(1, 9999):04d}"
+
+
+def _phone(rng):
+    if rng.random() < 0.5:
+        value = "1" + rng.choice("3456789") + _digits(rng, 9)
+        value = value if rng.random() < 0.4 else _grouped(rng, value, [3, 4, 4])
+        return rng.choice(["", "", "86 ", "86-", "+86 "]) + value
+    code, area, mid, end = rng.choice(["1", "44", "86", "33"]), _digits(rng, 3), _digits(rng, 3), _digits(rng, 4)
+    return rng.choice([f"+{code} {area} {mid} {end}", f"+{code}-{area}-{mid}-{end}", f"+{code} ({area}) {mid}-{end}",
+                       f"+{code}{area}{mid}{end}", f"+{code}.{area}.{mid}.{end}"])
+
+
+def _email(rng):
+    local = _word(rng, "abcdefghijklmnopqrstuvwxyz0123456789", 1, 6) + rng.choice(
+        ["", "." + _word(rng, "abcdefghijklmnopqrstuvwxyz", 1, 5), "_x", "+tag", "-1", "%2"])
+    domain = _word(rng, "abcdefghijklmnopqrstuvwxyz0123456789", 2, 8) + rng.choice(["", "-mail", ".mail"])
+    return f"{local}@{domain}.{_word(rng, 'abcdefghijklmnopqrstuvwxyz', 2, 6)}"
+
+
+def _key(rng):
+    """A key and the parts of it that must not reach a model."""
+    alnum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    value = _word(rng, alnum, 9, 15) + rng.choice("0123456789")
+    kind = rng.randrange(10)
+    if kind == 0:
+        name = rng.choice(["password", "passwd", "token", "api_key", "client_secret", "SECRET_KEY", "authToken",
+                           "access_token", "AWS_SECRET_ACCESS_KEY"])
+        return f"{name}{rng.choice(['=', ': ', ' = ', ':'])}{value}", [value]
+    if kind == 1:
+        label, block = rng.choice([("", ""), ("RSA ", ""), ("EC ", ""), ("OPENSSH ", ""), ("PGP ", " BLOCK")])
+        nl = rng.choice(["\n", "\r\n"])
+        body = [_word(rng, alnum + "+/", 16, 40) for _ in range(rng.randint(1, 3))]
+        head = f"-----BEGIN {label}PRIVATE KEY{block}-----{nl}" + rng.choice(["", f"Comment: fake{nl}{nl}"])
+        return head + nl.join(body) + f"{nl}-----END {label}PRIVATE KEY{block}-----", body
+    token = [f"ghp_{value}{value}", f"gho_{value}", f"github_pat_{value}_{value}", f"sk-{value}{value}",
+             f"sk-ant-api03-{value}", f"AKIA{_word(rng, '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', 16, 16)}",
+             f"xoxb-{_digits(rng, 6)}-{value}", f"eyJ{value}.eyJ{value}.{value}",
+             f"AGE-SECRET-KEY-1{_word(rng, '0123456789ACDEFGHJKLMNPQRSTUVWXYZ', 58, 58)}"][kind - 2]
+    return token, [token]
+
+
+def planted_text(rng):
+    """Text with secrets of every kind in every neighbourhood, and each planted value as the kind, its text and the
+    parts of it that must not stay."""
+    pieces, planted = [], []
+    for _ in range(rng.randint(1, 4)):
+        if rng.random() < 0.5:
+            pieces.append((None, rng.choice(FILLERS)))
+        kind = rng.choice(["card", "card", "id_card", "ssn", "phone", "phone", "email", "key"])
+        if kind == "key":
+            value, parts = _key(rng)
+        else:
+            value = {"card": _card, "id_card": _id_card, "ssn": _ssn, "phone": _phone, "email": _email}[kind](rng)
+            parts = [value]
+        before, after = list(BEFORE), list(AFTER)
+        if kind != "ssn":
+            before, after = before + HYPHENED[0], after + HYPHENED[1]
+        if kind == "email":
+            before, after = before + GLUED, after + GLUED
+        planted.append((kind, value, parts))
+        pieces.append((kind, rng.choice(before) + value + rng.choice(after)))
+    return _joined(rng, pieces), planted
+
+
+def plain_text(rng):
+    pieces = [rng.choice(PLAIN + FILLERS) for _ in range(rng.randint(1, 5))]
+    if rng.random() < 0.3:
+        # Order numbers of the length of a card, not starting as one does.
+        pieces.append(rng.choice(["订单号 ", "order #"]) + rng.choice("789") + _digits(rng, rng.randint(11, 16)))
+    rng.shuffle(pieces)
+    return _joined(rng, [(None, piece) for piece in pieces], plain=True)
+
+
+def _joined(rng, pieces, plain=False):
+    text, last = "", None
+    for kind, piece in pieces:
+        # Two words or numbers that touch would be one, and a word right before `+` is a time zone or an expression;
+        # a number list joined by spaces could pass a card check.
+        if text and re.match(r"[0-9A-Za-z_]", text[-1]) and re.match(r"[0-9A-Za-z_]", piece[0]) \
+                or text and re.match(r"[A-Za-z_]", text[-1]) and piece[0] == "+":
+            text += "，" if plain and text[-1].isdigit() and piece[0].isdigit() else rng.choice([" ", "，", " / "])
+        elif text and plain:
+            text += rng.choice([" / ", "，", "\n"])
+        elif text:
+            # Only values of one kind are written together: a key's value or an address takes the nearest digits of a
+            # number of another kind glued to it by punctuation, which redaction does not undo.
+            text += rng.choice(["", " ", "\n", "，"] if kind == last and kind is not None else [" ", "\n", "，"])
+        text += piece
+        last = kind
+    # A text that opens as JSON is redacted member by member; its markers open with `[` too.
+    return text if text[:1] not in "{[" else "> " + text
+
+
+def leaks(masked, planted):
+    """The planted parts still in the masked text, and any six original digits of a number in a row."""
+    found = [part for _, _, parts in planted for part in parts if part in masked]
+    # The fillers' own numbers are no planted digits.
+    masked = re.sub("|".join(re.escape(filler) for filler in FILLERS if re.search("[0-9]", filler)), "|", masked)
+    runs = ["".join(re.findall(r"[0-9]", run)) for run in re.findall(r"[0-9](?:[ -]?[0-9])*", masked)]
+    for kind, value, _ in planted:
+        digits = re.sub(r"[^0-9]", "", value)
+        if kind in ("card", "id_card", "ssn", "phone"):
+            found += [digits[i:i + 6] for i in range(len(digits) - 5) if any(digits[i:i + 6] in run for run in runs)][:1]
+    return found
 
 
 class RecordingClient:
@@ -34,10 +208,25 @@ class RecordingClient:
 class RedactTest(unittest.TestCase):
     def test_the_shared_redaction_cases_the_shells_redactText_runs_too(self):
         from brain.egress import redact
-        fixture = Path(__file__).resolve().parents[3] / "protocol/C10-shared-files/fixtures/redaction-cases.json"
-        for case in json.loads(fixture.read_text(encoding="utf-8"))["cases"]:
+        shared = json.loads(SHARED_CASES.read_text(encoding="utf-8"))
+        for case in shared["cases"]:
             with self.subTest(case["name"]):
                 self.assertEqual(redact(case["text"])[0], case["redacted"])
+        for text, redacted in shared["generated"]["cases"]:
+            self.assertEqual(redact(text)[0], redacted, text)
+
+    def test_every_planted_secret_is_masked_plain_text_stays_and_a_second_pass_changes_nothing(self):
+        from brain.egress import redact
+        for seed in SEEDS:
+            rng = random.Random(seed)
+            for n in range(PLANTED_PER_SEED):
+                text, planted = planted_text(rng)
+                masked = redact(text)[0]
+                self.assertEqual(leaks(masked, planted), [], f"seed {seed} text {n}: {text!r} -> {masked!r}")
+                self.assertEqual(redact(masked)[0], masked, f"seed {seed} text {n}: {text!r}")
+            for n in range(PLAIN_PER_SEED):
+                text = plain_text(rng)
+                self.assertEqual(redact(text)[0], text, f"seed {seed} plain text {n}")
 
     def test_json_redaction_preserves_escapes_and_is_idempotent(self):
         from brain.egress import redact
@@ -116,23 +305,6 @@ print('complete long body and email redaction verified')
                     self.assertEqual(masked, prefix + f"[已遮蔽:{labels[kind]}]")
                     self.assertEqual(counts, {key: int(key == kind) for key in labels})
 
-    def test_a_pgp_private_key_block_is_masked_to_its_end_line_and_public_armor_is_kept(self):
-        from brain.egress import redact
-        text = ("-----BEGIN PGP PRIVATE KEY BLOCK-----\r\nComment: fake\r\n\r\nlQOYBGfakeKEYbody\r\n=Ab12\r\n"
-                "-----END PGP PRIVATE KEY BLOCK-----\r\ntail")
-        masked, counts = redact(text)
-        self.assertEqual(masked, "[已遮蔽:私钥]\r\ntail")
-        self.assertEqual(counts, {"key": 0, "email": 0, "phone": 0, "private_key": 1, "card": 0, "id_card": 0, "ssn": 0})
-        for label in ("PUBLIC KEY", "PGP PUBLIC KEY BLOCK", "CERTIFICATE", "PGP MESSAGE", "PGP SIGNATURE"):
-            with self.subTest(label=label):
-                value = f"-----BEGIN {label}-----\nmQENBGfakeArmorBody\n-----END {label}-----\ntail"
-                self.assertEqual(redact(value), (value, dict.fromkeys(counts, 0)))
-
-    def test_a_uuid_whose_first_digits_pass_the_card_check_is_kept(self):
-        from brain.egress import redact
-        value = "21808263-4061-4375-b1eb-fe27eea55af9"
-        self.assertEqual(redact(f"run {value} ended")[0], f"run {value} ended")
-
     def test_named_secret_values_and_basic_credentials(self):
         from brain.egress import redact
         cases = {
@@ -203,13 +375,16 @@ print('complete long body and email redaction verified')
                 self.assertEqual(counts, {"key": 1, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
                 self.assertEqual(redact(masked), (masked, dict.fromkeys(counts, 0)))
 
-    def test_secret_name_rules_stay_linear_on_a_long_line(self):
+    def test_every_rule_stays_linear_on_a_long_line(self):
         code = """import time
 from brain.egress import redact
 n = 200000
 for body in ('aB' * (n // 2), 'secret_' + 'aB' * (n // 2), 'Authorization: Token ' + 'a ' * (n // 2),
              'xToken' * (n // 6), 'Authorization: Token x ' * (n // 23),
-             '+1.(2)3 ' * (n // 8), '+1' + '.1(2)' * (n // 5), '+1 ' + '(1) ' * (n // 4)):
+             '+1.(2)3 ' * (n // 8), '+1' + '.1(2)' * (n // 5), '+1 ' + '(1) ' * (n // 4),
+             'SECRET-KEY-' * (n // 11), 'api_key_' * (n // 8), 'secretKey' * (n // 9),
+             ''.join('0123456789 '[i * 7919 % 11] for i in range(n)), '@.' * (n // 2), '4111 ' * (n // 5),
+             '+1 415 555 2671' * (n // 15), 'a@example.com.' * (n // 14)):
     start = time.monotonic()
     redact(body)
     assert time.monotonic() - start < 1, body[:30]
@@ -218,18 +393,6 @@ print('linear')
         result = subprocess.run([sys.executable, '-c', code], cwd=Path(__file__).resolve().parents[1],
                                 text=True, capture_output=True, timeout=10, encoding="utf-8")
         self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_international_phone_followed_by_more_digits_is_masked(self):
-        from brain.egress import redact
-        cases = {
-            "call +1 650 555 0199 94043": "call [已遮蔽:电话] 94043",
-            "+86 138 0013 8000 2026": "[已遮蔽:电话] 2026",
-        }
-        for value, expected in cases.items():
-            with self.subTest(value=value):
-                masked, counts = redact(value)
-                self.assertEqual(masked, expected)
-                self.assertEqual(counts, {"key": 0, "email": 0, "phone": 1, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
 
     def test_quoted_secret_value_cut_before_its_closing_quote_is_masked(self):
         from brain.egress import redact
@@ -260,16 +423,6 @@ print('linear')
         self.assertEqual(counts, {"key": 2, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
         self.assertEqual(redact(masked), (masked, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
 
-    def test_non_sensitive_text_is_unchanged(self):
-        from brain.egress import redact
-        for value in ("12345678901234567890", "991380013800099", "1.2.3", "sk-short",
-                      "今天一起看看进度。", "+1234567", "+1234567890123456",
-                      # Numbers without a `+` country code are not taken as phones.
-                      "(415) 555-2671", "+1.5x", "1.2.3.4", "(2026) 12.22", "+1.25 -0.5 3.75 4.0",
-                      "+1.2.3", "+1.2.3.4.5.6.7.8.9.0.1.2.3.4.5.6"):
-            with self.subTest(value=value):
-                self.assertEqual(redact(value), (value, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
-
     def test_new_rules_mask_inside_text_and_json_and_leave_phones_to_the_phone_rule(self):
         from brain.egress import redact
         text = ("卡 4111 1111 1111 1111，身份证 11010519491231002X，SSN 123-45-6789，手机 13800138000，"
@@ -293,14 +446,6 @@ print('linear')
         self.assertEqual(policy.observed("屏幕上 4111111111111111"), "屏幕上 [已遮蔽:银行卡]")
         self.assertEqual(policy.redactions, {"key": 0, "email": 0, "phone": 0, "private_key": 1, "card": 1,
                                              "id_card": 0, "ssn": 0})
-
-    def test_phone_next_to_uuid_is_redacted(self):
-        from brain.egress import redact
-        uuid = "94ecc1f3-7678-4a0b-9736-c15881642072"
-        masked, counts = redact(f"{uuid} 13800138000")
-        self.assertEqual(masked, f"{uuid} [已遮蔽:电话]")
-        self.assertEqual(counts, {"key": 0, "email": 0, "phone": 1, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
-
 
 class EgressPolicyTest(unittest.TestCase):
     def test_secret_member_masks_every_value_that_can_hold_one(self):

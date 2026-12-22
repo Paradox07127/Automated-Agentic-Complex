@@ -201,9 +201,12 @@ export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readon
 // agentd's patterns (brain/egress.py) are Python's: \w, \b and \d are Unicode-aware there, so they are spelled out here.
 const W = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}‌‍]`;
 // A secret, private, access or API key name may carry more parts: `SECRET_KEY`, `api_key_v2`, `secretKey`.
-// A part is an uppercase run then a lowercase one, so a long name splits only one way.
-const NAME_PART = String.raw`(?:(?:[_-]|(?-i:(?<=[a-z0-9])(?=[A-Z])))(?-i:[A-Z]+[a-z0-9]*|[a-z0-9]+))`;
-const SECRET_KEY = String.raw`(["']?(?:(?:client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key)${NAME_PART}*|access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)["']?\s*[:=]\s*)`;
+// A part is an uppercase run then a lowercase one, so a long name splits only one way. A part that is itself a whole
+// secret word ends the name there: the match starts again at that word, and a run of them is not rescanned from each.
+const SECRET_WORD = 'client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key';
+const NAME_PART = String.raw`(?:(?:[_-]|(?-i:(?<=[a-z0-9])(?=[A-Z])))(?!(?:${SECRET_WORD})(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])))(?-i:[A-Z]+[a-z0-9]*|[a-z0-9]+))`;
+// A name starts at a word boundary or at a camel-case hump, as in agentd: `authToken`, `appSecret`, not `mytoken`.
+const SECRET_KEY = String.raw`((?:(?-i:(?<![A-Za-z0-9])["']?|(?<=[a-z0-9])(?=[A-Z])))(?:(?:${SECRET_WORD})${NAME_PART}*|access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)["']?\s*[:=]\s*)`;
 const UUID = '[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}';
 const ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
 const SECRET_MARKERS = ['key', 'token', 'passwd', 'password', 'secret', 'authorization'];
@@ -244,11 +247,107 @@ function checked(label: string, valid: (value: string) => boolean): (match: stri
   return (match) => (valid(match) ? `[已遮蔽:${label}]` : match);
 }
 
-function phone(match: string, uuid: string | undefined, hex32: string | undefined, offset: number, text: string): string {
-  if (uuid !== undefined || hex32 !== undefined) return match;
+// Digit groups joined by single spaces or hyphens; a card number is a stretch of whole groups in one.
+const DIGIT_RUN = new RegExp(String.raw`(${UUID})|[0-9]+(?:[ -][0-9]+)*`, 'gu');
+
+/** Group sizes as card numbers are written: whole, fours with a shorter last group, or 4-6-4 and 4-6-5. */
+function cardLayout(sizes: number[]): boolean {
+  return sizes.length === 1 || (sizes.slice(0, -1).every((n) => n === 4) && sizes[sizes.length - 1]! <= 4)
+    || ['4,6,4', '4,6,5'].includes(sizes.join(','));
+}
+
+/** Card numbers start with 2-6, so millisecond timestamps (1…) and mobiles with 86 do not reach the Luhn check.
+ *  `phones` marks the characters of the phone numbers masked with the cards. */
+function cardSpans(text: string, phones: Uint8Array): [number, number][] {
+  const spans: [number, number][] = [];
+  for (const run of text.matchAll(DIGIT_RUN)) {
+    if (run[1] !== undefined) continue;
+    const groups = [...run[0].matchAll(/[0-9]+/gu)].map((g) => [run.index + g.index, run.index + g.index + g[0].length] as const);
+    const sizes = groups.map(([start, end]) => end - start);
+    const runEnd = run.index + run[0].length;
+    const last = groups.length - 1;
+    // No card starts right after a letter, digit, `_`, `+` or `-`, or ends right before a letter or `_`.
+    const opens = !/[0-9A-Za-z_+-]/u.test(text.slice(run.index - 1, run.index) || ' ');
+    const closes = !/[A-Za-z_]/u.test(text.slice(runEnd, runEnd + 1) || ' ');
+    const card = (i: number, j: number, starts: boolean, ends: boolean): boolean => {
+      const length = sizes.slice(i, j + 1).reduce((sum, n) => sum + n, 0);
+      if (!(starts && ends && length >= 13 && length <= 19 && '23456'.includes(text[groups[i]![0]]!))) return false;
+      return luhn(text.slice(groups[i]![0], groups[j]![1]).replace(/[ -]/gu, ''));
+    };
+    // Every stretch laid out as a card, so digits written before or after one cannot hide it; and the whole run.
+    const found: [number, number][] = [];
+    for (let i = 0; i <= last; i++) {
+      for (let j = i; j <= Math.min(i + 4, last); j++) {
+        if (cardLayout(sizes.slice(i, j + 1)) && card(i, j, i > 0 || opens, j < last || closes)) found.push([i, j]);
+      }
+    }
+    if (card(0, last, opens, closes)) found.push([0, last]);
+    // What is left between masked numbers is a run of its own once they are masked, so it is taken whole too.
+    const covered = groups.map(([start]) => phones[start] === 1);
+    for (const [i, j] of found) covered.fill(true, i, j + 1);
+    for (let k = 0; k <= last;) {
+      if (covered[k]) {
+        k++;
+        continue;
+      }
+      let end = k;
+      while (end < last && !covered[end + 1]) end++;
+      if ((k !== 0 || end !== last) && card(k, end, k === 0 ? opens : text[groups[k]![0] - 1] === ' ', end === last ? closes : true)) {
+        found.push([k, end]);
+      }
+      k = end + 1;
+    }
+    spans.push(...found.map(([i, j]) => [groups[i]![0], groups[j]![1]] as [number, number]));
+  }
+  return spans;
+}
+
+// International and Chinese mobile numbers are found apart, so neither takes the first digits of the other. A digit
+// may come right before `+`: it ends the number before, as when two phones are written together. Dots count only after
+// the country code and area group and with no space after them, so `+1.25 -0.5` stays. Possessive runs of agentd's
+// pattern are written as a lookahead and its backreference.
+const PHONES = [
+  String.raw`(?<![A-Za-z_+])(?:\+[0-9](?:(?:(?=(?<s1>[ -]*))\k<s1>\(?|\)(?=(?<s2>[ -]*))\k<s2>)[0-9]){7,14}|`
+    + String.raw`(?<dotted>\+[0-9]{1,3}(?:(?=(?<s3>[ -]*))\k<s3>\((?=(?<d1>[0-9]+))\k<d1>\)(?=(?<s4>[ -]*))\k<s4>|(?=(?<s5>[ -]+))\k<s5>|\.)`
+    + String.raw`(?=(?<d2>[0-9]+))\k<d2>(?=(?<d3>(?:\.[0-9]+)+))\k<d3>))`,
+  String.raw`(?<![0-9A-Za-z_+])(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9}`,
+].map((number) => new RegExp(String.raw`(?<uuid>${UUID})|(?<hex32>(?<![0-9A-Za-z_])[0-9A-Fa-f]{32}(?![0-9A-Za-z_]))|`
+  + String.raw`(?:${number})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])`, 'gu'));
+
+function phone(match: RegExpExecArray, diff: boolean): boolean {
+  const g = match.groups!;
+  if (g.uuid !== undefined || g.hex32 !== undefined) return false;
+  if (g.dotted !== undefined) {
+    const digits = g.dotted.replace(/[^0-9]/gu, '').length;
+    if (digits < 8 || digits > 15) return false;
+  }
   // In a unified diff a line of `+digits` is an added line, not a phone number.
-  if (/^\+[0-9]+$/u.test(match) && text[offset - 1] === '\n' && /^@@ -[0-9]/mu.test(text)) return match;
-  return '[已遮蔽:电话]';
+  return !(diff && /^\+[0-9]+$/u.test(match[0]) && match.input[match.index - 1] === '\n');
+}
+
+/** Both are found in the same text and masked together, so a phone cannot take the first digits of a card written
+ *  after it, nor a card stretch the middle of a phone; a masked stretch holding a card is a card. */
+function cardsAndPhones(text: string): string {
+  const diff = /^@@ -[0-9]/mu.test(text);
+  const phones = PHONES.flatMap((pattern) => [...text.matchAll(pattern)]).filter((m) => phone(m, diff)).map((m) => [m.index, m.index + m[0].length] as const);
+  const marked = new Uint8Array(text.length);
+  for (const [start, end] of phones) marked.fill(1, start, end);
+  const marks: [number, number, boolean][] = [...cardSpans(text, marked).map(([s, e]) => [s, e, true] as [number, number, boolean]),
+    ...phones.map(([s, e]) => [s, e, false] as [number, number, boolean])];
+  marks.sort((a, b) => a[0] - b[0] || a[1] - b[1] || Number(a[2]) - Number(b[2]));
+  const merged: [number, number, boolean][] = [];
+  for (const [start, end, card] of marks) {
+    const top = merged[merged.length - 1];
+    if (top !== undefined && start < top[1]) merged[merged.length - 1] = [top[0], Math.max(top[1], end), top[2] || card];
+    else merged.push([start, end, card]);
+  }
+  let out = '';
+  let pos = 0;
+  for (const [start, end, card] of merged) {
+    out += text.slice(pos, start) + (card ? '[已遮蔽:银行卡]' : '[已遮蔽:电话]');
+    pos = end;
+  }
+  return out + text.slice(pos);
 }
 
 const DIGITS = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
@@ -264,35 +363,37 @@ const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string |
   { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}(?:"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?$))`, 'giu'), replacement: '$1[已遮蔽:密钥]' },
   // An Authorization scheme other than Bearer or Basic (`Token`, `Digest`, `Negotiate`) is masked with its credential to the end of the line.
   { markers: ['authorization'],
-    expression: new RegExp(String.raw`((?<!${W})["']?authorization["']?\s*[:=]\s*)(?!(?:bearer|basic)\s|\[已遮蔽:密钥\])[^\s,;"'}]+(?:[ \t]+[^\r\n]*)?`, 'giu'),
+    expression: new RegExp(String.raw`((?<!${W})["']?authorization["']?\s*[:=]\s*)(?!(?:bearer|basic)\s|\[已遮蔽:密钥\])[^\s,;，；。、"'}]+(?:[ \t]+[^\r\n]*)?`, 'giu'),
     replacement: '$1[已遮蔽:密钥]' },
-  { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}[^\s,;"'}]+`, 'giu'), replacement: '$1[已遮蔽:密钥]' },
+  // A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it.
+  { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}[^\s,;，；。、"'}]+`, 'giu'), replacement: '$1[已遮蔽:密钥]' },
+  // A token may follow a CJK label directly, as in agentd: `令牌ghp_…`.
   { markers: ['sk-', 'gh', 'github_pat_', 'akia', 'xox', 'eyj', 'age-secret-key-1'],
-    expression: new RegExp(String.raw`(?<!${W})(?:sk-[A-Za-z0-9_-]{8,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|`
+    expression: new RegExp(String.raw`(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9_-]{8,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|`
       + String.raw`xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)`, 'gu'),
     replacement: '[已遮蔽:密钥]' },
-  { markers: ['@'], expression: /[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}/gu, replacement: '[已遮蔽:邮箱]' },
+  // A local part starts at a boundary, so a long token is not tried from every character; it holds at most 64
+  // characters, and a quote ends it, so a quoted address keeps its quotes. An address written right after another is
+  // taken with it.
+  { markers: ['@'], expression: /(?<![A-Za-z0-9._%+-])(?:(?=[A-Za-z0-9._%+-]{1,64}@)[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63})+/gu,
+    replacement: '[已遮蔽:邮箱]' },
   // Before the phone rule, which would take a run of 11 digits inside a longer number.
-  { markers: DIGITS, expression: /(?<![0-9A-Za-z_])[1-9][0-9]{16}[0-9Xx](?![0-9A-Za-z_])/gu, replacement: checked('身份证', idCheck) },
+  // Written whole or as 6-8-4 with one kind of separator.
+  { markers: DIGITS, expression: /(?<![0-9A-Za-z_])[1-9][0-9]{5}([ -]?)[0-9]{8}\1[0-9]{3}[0-9Xx](?![0-9A-Za-z_])/gu,
+    replacement: checked('身份证', (value) => idCheck(value.replace(/[ -]/gu, ''))) },
   { markers: DIGITS, expression: /(?<![0-9A-Za-z_-])(?!000|666|9)[0-9]{3}-(?!00)[0-9]{2}-(?!0000)[0-9]{4}(?![0-9A-Za-z_-])/gu,
     replacement: '[已遮蔽:社会安全号]' },
-  // Card numbers start with 2-6, so millisecond timestamps (1…) and mobiles with 86 do not reach the Luhn check.
-  { markers: DIGITS, expression: new RegExp(String.raw`(?<![0-9A-Za-z_+-])(?!${UUID})[2-6](?:[ -]?[0-9]){12,18}(?![0-9A-Za-z_])`, 'gu'),
-    replacement: checked('银行卡', (value) => luhn(value.replace(/[ -]/gu, ''))) },
-  // Only `+` numbers and Chinese mobiles are phones; a UUID or 32-digit hex keeps its digits.
-  { markers: DIGITS,
-    expression: new RegExp(String.raw`(${UUID})|((?<![0-9A-Za-z_])[0-9A-Fa-f]{32}(?![0-9A-Za-z_]))|(?<![0-9A-Za-z_+])`
-      + String.raw`(?:\+[0-9](?:[ ()-]*[0-9]){7,14}|(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])`, 'gu'),
-    replacement: phone },
 ];
 
-/** A rule runs only when its literal marker is in the text. */
+/** A rule runs only when its literal marker is in the text. Only `+` numbers and Chinese mobiles are phones; a UUID or
+ *  32-digit hex keeps its digits. */
 export function redactText(text: string): string {
   const lower = text.toLowerCase();
-  return REDACTIONS.reduce((value, { markers, expression, replacement }) => {
+  const masked = REDACTIONS.reduce((value, { markers, expression, replacement }) => {
     if (!markers.some((m) => lower.includes(m))) return value;
     return value.replace(expression, replacement as never);
   }, text);
+  return DIGITS.some((d) => masked.includes(d)) ? cardsAndPhones(masked) : masked;
 }
 
 // ---- Scene readings

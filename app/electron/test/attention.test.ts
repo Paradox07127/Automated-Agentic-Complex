@@ -200,7 +200,8 @@ test('payload: the title is redacted while redact_sensitive is on, and sent as r
   assert.equal((payload(s, rules({}), false).front as Record<string, unknown>).title, 'From a.b@example.com');
 });
 
-test('redactText: credentials, secret values, API keys, emails and phones; the same words in prose and dates stay', () => {
+test('redactText: credentials, secret values, API keys and the key vectors of agentd\'s egress tests; the same words in prose stay', () => {
+  const key = '[已遮蔽:密钥]';
   for (const [given, sent] of [
     ['header Bearer abc.def-123 sent', 'header [已遮蔽:密钥] sent'], ['basic dXNlcjpwYXNz', '[已遮蔽:密钥]'],
     ['Explain basic arithmetic to me', 'Explain basic arithmetic to me'], ['Basic concepts first', 'Basic concepts first'],
@@ -210,19 +211,7 @@ test('redactText: credentials, secret values, API keys, emails and phones; the s
     ['{"api_key": "abc\\"def"}', '{"api_key": [已遮蔽:密钥]}'], ["password='open", 'password=[已遮蔽:密钥]'],
     ['token=abc123, next', 'token=[已遮蔽:密钥], next'], ['SECRET: hunter2', 'SECRET: [已遮蔽:密钥]'],
     ['use sk-abcdefgh1234 now', 'use [已遮蔽:密钥] now'], ['ghp_ABCDEFGH12345678', '[已遮蔽:密钥]'], ['xsk-abcdefgh1234', 'xsk-abcdefgh1234'],
-    ['mail me: x.y@mail.example.org', 'mail me: [已遮蔽:邮箱]'], ['call +1 (415) 555-0100 today', 'call [已遮蔽:电话] today'],
     ['2026-11-20T10:00 report', '2026-11-20T10:00 report'], ['No secrets here', 'No secrets here'],
-  ]) assert.equal(redactText(given!), sent, given);
-  for (const { name, text, redacted } of (JSON.parse(readFileSync(REDACTION_CASES, 'utf8')) as {
-    cases: { name: string; text: string; redacted: string }[] }).cases) assert.equal(redactText(text), redacted, `shared: ${name}`);
-  // An Authorization header value whatever its shape.
-  for (const [given, secret] of [['Authorization: Bearer abcdefgh', 'abcdefgh'], ['Authorization: Basic dXNlcjpwYXNz', 'dXNlcjpwYXNz'],
-    ['Authorization: Basic concepts', 'concepts']]) assert.ok(!redactText(given!).includes(secret!), given);
-});
-
-test('redactText: the kinds agentd masks are masked here too, from the vectors of its egress tests', () => {
-  const key = '[已遮蔽:密钥]';
-  for (const [given, sent] of [
     ['SECRET_KEY=abcd1234efgh', `SECRET_KEY=${key}`], ['PRIVATE_KEY=abc', `PRIVATE_KEY=${key}`],
     ['export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY', `export AWS_SECRET_ACCESS_KEY=${key}`],
     ['api_key_v2=abc123', `api_key_v2=${key}`], ['csrf_token=abc123', `csrf_token=${key}`],
@@ -235,15 +224,24 @@ test('redactText: the kinds agentd masks are masked here too, from the vectors o
     ['-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk\n', '[已遮蔽:私钥]'],
     ['id AKIA1234567890ABCDEF end', `id ${key} end`], ['xoxb-123-abc', key], ['xoxp-123-abc', key],
     ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.signature', key], ['github_pat_abcdef', key], ['ghp_abcdef', key],
-    ['卡 4111 1111 1111 1111，身份证 11010519491231002X，SSN 123-45-6789，手机 13800138000，86-138-0013-8000',
-      '卡 [已遮蔽:银行卡]，身份证 [已遮蔽:身份证]，SSN [已遮蔽:社会安全号]，手机 [已遮蔽:电话]，[已遮蔽:电话]'],
     ['+12345678', '[已遮蔽:电话]'], ['+123456789012345', '[已遮蔽:电话]'],
-    ['94ecc1f3-7678-4a0b-9736-c15881642072 13800138000', '94ecc1f3-7678-4a0b-9736-c15881642072 [已遮蔽:电话]'],
   ]) assert.equal(redactText(given!), sent, given);
+  // An Authorization header value whatever its shape.
+  for (const [given, secret] of [['Authorization: Bearer abcdefgh', 'abcdefgh'], ['Authorization: Basic dXNlcjpwYXNz', 'dXNlcjpwYXNz'],
+    ['Authorization: Basic concepts', 'concepts']]) assert.ok(!redactText(given!).includes(secret!), given);
   // Only `+` numbers and Chinese mobiles are phones; long digit runs, version numbers and failed checks stay.
   for (const kept of ['Meeting 10 20 30 40 50', 'token_count=5', 'secretary: Alice', '12345678901234567890', '991380013800099',
-    '1.2.3', 'sk-short', '+1234567', '+1234567890123456', '4111 1111 1111 1112', 'run 21808263-4061-4375-b1eb-fe27eea55af9 ended',
-    '@@ -1,2 +1,2 @@\n+13800138000']) assert.equal(redactText(kept), kept, kept);
+    '1.2.3', 'sk-short', '+1234567', '+1234567890123456', '@@ -1,2 +1,2 @@\n+13800138000']) assert.equal(redactText(kept), kept, kept);
+});
+
+test('redactText: every shared case, named or generated around secrets of each kind, comes out as agentd\'s and stays on a second pass', () => {
+  const shared = JSON.parse(readFileSync(REDACTION_CASES, 'utf8')) as {
+    cases: { name: string; text: string; redacted: string }[]; generated: { cases: [string, string][] } };
+  for (const { name, text, redacted } of shared.cases) assert.equal(redactText(text), redacted, `shared: ${name}`);
+  for (const [text, redacted] of shared.generated.cases) {
+    assert.equal(redactText(text), redacted, JSON.stringify(text));
+    assert.equal(redactText(redacted), redacted, `second pass: ${JSON.stringify(text)}`);
+  }
 });
 
 // ---- Scene: fullscreen, video, GPU

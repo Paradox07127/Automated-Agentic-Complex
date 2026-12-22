@@ -7,9 +7,13 @@ import threading
 
 
 # A secret, private, access or API key name may carry more name parts after it: `SECRET_KEY`, `api_key_v2`, `secretKey`.
-# The parts are atomic so a long run of them cannot be split in exponentially many ways.
-_SECRET_NAME = (r"(?i:(?:client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key)"
-                r"(?:[_-][A-Za-z0-9]+|(?-i:(?<=[a-z0-9])[A-Z])[A-Za-z0-9]*)*+|"
+# A part is an uppercase run then a lowercase one, so a long name splits only one way. A part that is itself a whole
+# secret word ends the name there: the match starts again at that word, and a run of them is not rescanned from each.
+_SECRET_WORD = r"client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key"
+_SECRET_NAME = (rf"(?i:(?:{_SECRET_WORD})"
+                rf"(?:(?:[_-]|(?-i:(?<=[a-z0-9])(?=[A-Z])))"
+                rf"(?!(?:{_SECRET_WORD})(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])))"
+                r"(?-i:[A-Z]+[a-z0-9]*|[a-z0-9]+))*+|"
                 r"access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)")
 # A name starts at a word boundary or at a camel-case hump: `authToken`, `appSecret`.
 _NAME_START = r"(?:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z]))"
@@ -20,7 +24,8 @@ _KEY = re.compile(
     rf"(?:(?P<authz>(?i:authorization))|{_SECRET_NAME})[\"']?[ \t]*[:=][ \t]*)"
     r"(?:(?P<quote>[\"'])(?P<quoted>(?:\\[\s\S]|(?!(?P=quote))[^\\])*)(?:(?P<close>(?P=quote))|\\?\Z)|"
     # Any other Authorization scheme (`Token`, `Digest`, `Negotiate`) is masked with its credential to the end of the line.
-    r"(?!(?i:bearer|basic)[ \t])(?!\[已遮蔽:密钥\])[^\s,;\"'<>}]+(?(authz)(?:[ \t]+[^\r\n]*)?))|"
+    # A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it.
+    r"(?!(?i:bearer|basic)[ \t])(?!\[已遮蔽:密钥\])[^\s,;，；。、\"'<>}]+(?(authz)(?:[ \t]+[^\r\n]*)?))|"
     # Outside an Authorization header a scheme word counts only before a credential-shaped value, so prose keeps it.
     r"(?P<bearer>(?P<auth>(?<![A-Za-z0-9])[\"']?(?i:authorization)[\"']?[ \t]*[:=][ \t]*)?"
     r"(?:(?P<basic>(?i:Basic))|(?i:Bearer))[ \t]+)"
@@ -31,41 +36,97 @@ _KEY = re.compile(
     r"AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|"
     r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"
 )
-_EMAIL = re.compile(r"(?<![A-Za-z0-9.!#$%&'*+/=?^_`{|}~-])[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?"
-                    r"(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?)+")
+# A local part holds at most 64 characters, and a quote ends it, so a quoted address keeps its quotes. An address
+# written right after another is taken with it.
+_EMAIL = re.compile(r"(?<![A-Za-z0-9._%+-])(?:(?=[A-Za-z0-9._%+-]{1,64}@)[A-Za-z0-9._%+-]+@"
+                    r"[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63})+")
 _UUID = r"[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}"
-_PHONE = re.compile(
+# International and Chinese mobile numbers are found apart, so neither takes the first digits of the other.
+_PHONES = tuple(re.compile(
     rf"(?P<uuid>{_UUID})|"
     r"(?P<hex32>(?<![0-9A-Za-z_])[0-9A-Fa-f]{32}(?![0-9A-Za-z_]))|"
-    r"(?<![0-9A-Za-z_+])(?:\+[0-9](?:(?:[ -]*+\(?|\)[ -]*+)[0-9]){7,14}|"
+    rf"(?:{number})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])"
+) for number in (
+    # A digit may come right before `+`: it ends the number before, as when two phones are written together.
+    r"(?<![A-Za-z_+])(?:\+[0-9](?:(?:[ -]*+\(?|\)[ -]*+)[0-9]){7,14}|"
     # Dots count only after the country code and area group and with no space after them, so `+1.25 -0.5` stays.
-    r"(?P<dotted>\+[0-9]{1,3}(?:[ -]*+\([0-9]++\)[ -]*+|[ -]++|\.)[0-9]++(?:\.[0-9]++)++)|"
-    r"(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9})(?:(?:x|ext)[0-9]+)?(?![0-9A-Za-z_])"
-)
+    r"(?P<dotted>\+[0-9]{1,3}(?:[ -]*+\([0-9]++\)[ -]*+|[ -]++|\.)[0-9]++(?:\.[0-9]++)++))",
+    r"(?<![0-9A-Za-z_+])(?:86[ -]*)?1[3-9](?:[ -]*[0-9]){9}"))
 _HUNK = re.compile(r"^@@ -[0-9]", re.M)
 # A block cut before its END line is masked to the end of the text.
 # PGP armor names its private key `PGP PRIVATE KEY BLOCK`.
 _PRIVATE_KEY = re.compile(r"-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY((?: BLOCK)?)-----[\s\S]*?"
                           r"(?:-----END \1PRIVATE KEY\2-----|\Z)")
-_ID_CARD = re.compile(r"(?<![0-9A-Za-z_])[1-9][0-9]{16}[0-9Xx](?![0-9A-Za-z_])")
+# Written whole or as 6-8-4 with one kind of separator.
+_ID_CARD = re.compile(r"(?<![0-9A-Za-z_])[1-9][0-9]{5}([ -]?)[0-9]{8}\1[0-9]{3}[0-9Xx](?![0-9A-Za-z_])")
 _SSN = re.compile(r"(?<![0-9A-Za-z_-])(?!000|666|9)[0-9]{3}-(?!00)[0-9]{2}-(?!0000)[0-9]{4}(?![0-9A-Za-z_-])")
-# Card numbers start with 2-6, so millisecond timestamps (1…) and mobiles with 86 do not reach the Luhn check.
-_CARD = re.compile(rf"(?<![0-9A-Za-z_+-])(?!{_UUID})[2-6](?:[ -]?[0-9]){{12,18}}(?![0-9A-Za-z_])")
+# Digit groups joined by single spaces or hyphens; a card number is a stretch of whole groups in one.
+_DIGIT_RUN = re.compile(rf"(?P<uuid>{_UUID})|[0-9]+(?:[ -][0-9]+)*")
+_DIGIT_GROUP = re.compile(r"[0-9]+")
 _ID_WEIGHTS = (7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2)
 KINDS = ("key", "email", "phone", "private_key", "card", "id_card", "ssn")
 
 
+_DOUBLED = str.maketrans("0123456789", "0246813579")
+
+
 def _luhn(digits):
-    total = 0
-    for i, digit in enumerate(reversed(digits)):
-        value = int(digit) * (2 if i % 2 else 1)
-        total += value - 9 if value > 9 else value
-    return total % 10 == 0
+    # Every second digit from the right counts doubled, its digits summed.
+    return (sum(map(int, digits[-1::-2])) + sum(map(int, digits[-2::-2].translate(_DOUBLED)))) % 10 == 0
 
 
 def _id_check(value):
     # GB 11643: the 18th character is the weighted sum of the first 17 digits mod 11, mapped through 10X98765432.
     return "10X98765432"[sum(int(d) * w for d, w in zip(value, _ID_WEIGHTS)) % 11] == value[17].upper()
+
+
+def _card_layout(sizes):
+    # Group sizes as card numbers are written: whole, fours with a shorter last group, or 4-6-4 and 4-6-5.
+    return len(sizes) == 1 or (all(n == 4 for n in sizes[:-1]) and sizes[-1] <= 4) or sizes in ([4, 6, 4], [4, 6, 5])
+
+
+def _card_spans(text, phones):
+    # Card numbers start with 2-6, so millisecond timestamps (1…) and mobiles with 86 do not reach the Luhn check.
+    # `phones` marks the characters of the phone numbers masked with the cards.
+    spans = []
+    for run in _DIGIT_RUN.finditer(text):
+        if run.group("uuid") is not None:
+            continue
+        groups = [m.span() for m in _DIGIT_GROUP.finditer(text, run.start(), run.end())]
+        sizes = [end - start for start, end in groups]
+        last = len(groups) - 1
+        # No card starts right after a letter, digit, `_`, `+` or `-`, or ends right before a letter or `_`.
+        opens = re.match(r"[0-9A-Za-z_+-]", text[run.start() - 1:run.start()]) is None
+        closes = re.match(r"[A-Za-z_]", text[run.end():run.end() + 1]) is None
+
+        def card(i, j, starts, ends):
+            if not (starts and ends and 13 <= sum(sizes[i:j + 1]) <= 19 and text[groups[i][0]] in "23456"):
+                return False
+            return _luhn(text[groups[i][0]:groups[j][1]].replace(" ", "").replace("-", ""))
+
+        # Every stretch laid out as a card, so digits written before or after one cannot hide it; and the whole run.
+        found = [(i, j) for i in range(last + 1) for j in range(i, min(i + 5, last + 1))
+                 if _card_layout(sizes[i:j + 1]) and card(i, j, i > 0 or opens, j < last or closes)]
+        if card(0, last, opens, closes):
+            found.append((0, last))
+        # What is left between masked numbers is a run of its own once they are masked, so it is taken whole too.
+        covered = [phones[start] for start, _ in groups]
+        for i, j in found:
+            covered[i:j + 1] = [True] * (j + 1 - i)
+        k = 0
+        while k <= last:
+            if covered[k]:
+                k += 1
+                continue
+            end = k
+            while end < last and not covered[end + 1]:
+                end += 1
+            if (k, end) != (0, last) and card(k, end, opens if k == 0 else text[groups[k][0] - 1] == " ",
+                                              closes if end == last else True):
+                found.append((k, end))
+            k = end + 1
+        spans += [(groups[i][0], groups[j][1]) for i, j in found]
+    return spans
 
 
 def _basic_credential(value):
@@ -113,14 +174,33 @@ def _redact_text(text, contacts=True):
     def phone(match):
         value = match.group()
         if match.group('uuid') or match.group('hex32'):
-            return value
-        if match.group('dotted') and not 8 <= sum(c.isdigit() for c in match.group('dotted')) <= 15:
-            return value
+            return False
+        dotted = match.groupdict().get('dotted')
+        if dotted and not 8 <= sum(c.isdigit() for c in dotted) <= 15:
+            return False
         # In a unified diff a line of `+digits` is an added line, not a phone number.
-        if diff and value[0] == '+' and value[1:].isdigit() and match.string[match.start() - 1:match.start()] == '\n':
-            return value
-        counts["phone"] += 1
-        return "[已遮蔽:电话]"
+        return not (diff and value[0] == '+' and value[1:].isdigit()
+                    and match.string[match.start() - 1:match.start()] == '\n')
+
+    def cards_and_phones(text):
+        # Both are found in the same text and masked together, so a phone cannot take the first digits of a card
+        # written after it, nor a card stretch the middle of a phone; a masked stretch holding a card is a card.
+        phones = [m.span() for pattern in _PHONES for m in pattern.finditer(text) if phone(m)]
+        marked = bytearray(len(text))
+        for start, end in phones:
+            marked[start:end] = b"\1" * (end - start)
+        marks = sorted([(*span, True) for span in _card_spans(text, marked)] + [(*span, False) for span in phones])
+        parts, pos, merged = [], 0, []
+        for start, end, card in marks:
+            if merged and start < merged[-1][1]:
+                merged[-1] = [merged[-1][0], max(merged[-1][1], end), merged[-1][2] or card]
+            else:
+                merged.append([start, end, card])
+        for start, end, card in merged:
+            counts["card" if card else "phone"] += 1
+            parts += [text[pos:start], "[已遮蔽:银行卡]" if card else "[已遮蔽:电话]"]
+            pos = end
+        return "".join(parts) + text[pos:]
 
     if '-----BEGIN ' in text: text = _PRIVATE_KEY.sub(private_key, text)
     text = _KEY.sub(key, text)
@@ -130,11 +210,10 @@ def _redact_text(text, contacts=True):
     # a long code/base64 token was quadratic and held the interpreter/GIL.
     if '@' in text: text = _EMAIL.sub(email, text)
     # Before the phone rule, which would take a run of 11 digits inside a longer number.
-    text = _ID_CARD.sub(checked("id_card", "身份证", _id_check), text)
+    text = _ID_CARD.sub(checked("id_card", "身份证", lambda value: _id_check(re.sub(r"[ -]", "", value))), text)
     text = _SSN.sub(checked("ssn", "社会安全号", lambda value: True), text)
-    text = _CARD.sub(checked("card", "银行卡", lambda value: _luhn(re.sub(r"[ -]", "", value))), text)
     diff = _HUNK.search(text) is not None
-    return _PHONE.sub(phone, text), counts
+    return cards_and_phones(text), counts
 
 
 # The plain-text rule's name boundary: `csrf_token` and `x-api-key` count, `token_count` and `mytoken` do not.
