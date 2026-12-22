@@ -198,24 +198,49 @@ export function hides(rules: BlacklistRules, w: AttentionWindow, ownPids: readon
 
 // ---- Redaction
 
-// agentd's patterns (brain/egress.py) are Python's: \w, \b and \d are Unicode-aware there, so they are spelled out here.
-const W = String.raw`[\p{Alphabetic}\p{M}\p{Nd}\p{Pc}‌‍]`;
+// agentd's key pattern (brain/egress.py _KEY) written for JavaScript: no conditionals, and a possessive run as a lookahead
+// and its backreference.
 // A secret, private, access or API key name may carry more parts: `SECRET_KEY`, `api_key_v2`, `secretKey`.
 // A part is an uppercase run then a lowercase one, so a long name splits only one way. A part that is itself a whole
 // secret word ends the name there: the match starts again at that word, and a run of them is not rescanned from each.
 const SECRET_WORD = 'client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key';
 const NAME_PART = String.raw`(?:(?:[_-]|(?-i:(?<=[a-z0-9])(?=[A-Z])))(?!(?:${SECRET_WORD})(?-i:(?![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z])))(?-i:[A-Z]+[a-z0-9]*|[a-z0-9]+))`;
+const SECRET_NAME = String.raw`(?i:(?:${SECRET_WORD})(?=(?<parts>${NAME_PART}*))\k<parts>|access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)`;
 // A name starts at a word boundary or at a camel-case hump, as in agentd: `authToken`, `appSecret`, not `mytoken`.
-const SECRET_KEY = String.raw`((?:(?-i:(?<![A-Za-z0-9])["']?|(?<=[a-z0-9])(?=[A-Z])))(?:(?:${SECRET_WORD})${NAME_PART}*|access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)["']?\s*[:=]\s*)`;
+const NAMED = String.raw`(?:(?<![A-Za-z0-9])["']?|(?<=[a-z0-9])(?=[A-Z]))`;
+const SEP = String.raw`["']?[ \t]*[:=][ \t]*`;
+// A quote cut before its close, or in its final escape, runs to the end of the text.
+const QUOTED = String.raw`"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?$)`;
+// A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it; it may
+// hold `<` and `>`, but one opening with `<` is a placeholder.
+const VALUE = String.raw`[^\s,;，；。、"'<>}][^\s,;，；。、"'}]*`;
+const NO_SCHEME = String.raw`(?!(?i:bearer|basic)[ \t]+[^\s,;"'<>])(?!\[已遮蔽:密钥\])`;
+const KEY = new RegExp(
+  // Any Authorization scheme but Bearer and Basic (`Token`, `Digest`, `Negotiate`) is masked with its credential to the
+  // end of the line; a quote opened there at a word's start or after `=` or `:` is taken to its close, on a later line too.
+  String.raw`(?<authz>${NAMED}(?i:authorization)${SEP})${NO_SCHEME}${VALUE}`
+  + String.raw`(?:[ \t]+(?:${QUOTED}|[^ \t\r\n"'])(?:(?<=[=:])(?:${QUOTED})|[^ \t\r\n])*)*[ \t]*|`
+  // A named value: `password=…`, `api_key: …`, `"token": "…"`; after a scheme word only the credential is masked.
+  + String.raw`(?<named>${NAMED}${SECRET_NAME}${SEP})`
+  + String.raw`(?:(?<quote>["'])(?<quoted>(?:\\[\s\S]|(?!\k<quote>)[^\\])*)(?:(?<close>\k<quote>)|\\?$)|`
+  + String.raw`(?<scheme>(?i:bearer|basic)[ \t]+)(?<credential>[^\s,;"'<>]+)|${NO_SCHEME}${VALUE})|`
+  // Elsewhere a scheme word counts only before a credential-shaped value, so prose keeps it.
+  // The credential is a whole word; a closing bracket or text in another script may follow it, and a full stop or a
+  // hyphen, which base64 does not hold, a Basic one.
+  + String.raw`(?<![A-Za-z0-9])(?:(?<basic>(?i:basic)[ \t]+)(?<b64>[A-Za-z0-9+/]{4,}={0,2})(?![^\s,;"'<>)\]}.\-\u{80}-\u{10FFFF}])|`
+  + String.raw`(?<bearer>(?i:bearer)[ \t]+)(?=[A-Za-z0-9._~+/_-]*?(?:[0-9]|[._~+/_-][A-Za-z0-9]))[A-Za-z0-9._~+/_-]+=*`
+  + String.raw`(?![^\s,;"'<>)\]}\u{80}-\u{10FFFF}]))|`
+  + String.raw`(?<![A-Za-z0-9_])(?:sk-ant-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{20,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|`
+  + String.raw`AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)`,
+  'gu');
+const KEY_MARKERS = ['key', 'token', 'passwd', 'password', 'secret', 'authorization', 'bearer', 'basic', 'sk-', 'gh', 'github_pat_', 'akia', 'xox',
+  'eyj', 'age-secret-key-1'];
 const UUID = '[0-9A-Fa-f]{8}-(?:[0-9A-Fa-f]{4}-){3}[0-9A-Fa-f]{12}';
 const ID_WEIGHTS = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
-const SECRET_MARKERS = ['key', 'token', 'passwd', 'password', 'secret', 'authorization'];
-const BASIC_VALUE = /^[A-Za-z0-9+/]{4,}={0,2}$/u;
-const BEARER_VALUE = /^(?=[A-Za-z0-9._~+/-]*?(?:[0-9]|[._~+/-][A-Za-z0-9]))[A-Za-z0-9._~+/-]+=*$/u;
 
 /** Basic credentials are base64 of `user:password`; a word like `arithmetic` only looks like base64. */
 function basicCredential(value: string): boolean {
-  if (!BASIC_VALUE.test(value) || value.length % 4 !== 0) return false;
+  if (value.length % 4 !== 0) return false;
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(value), (c) => c.charCodeAt(0))).includes(':');
   } catch {
@@ -223,11 +248,16 @@ function basicCredential(value: string): boolean {
   }
 }
 
-/** Outside an Authorization header a scheme word counts only before a credential-shaped value, so prose keeps it. */
-function credential(match: string, auth: string | undefined, scheme: string, value: string): string {
-  if (auth !== undefined) return `${auth}[已遮蔽:密钥]`;
-  const shaped = scheme.toLowerCase() === 'basic' ? basicCredential(value) : BEARER_VALUE.test(value);
-  return shaped ? '[已遮蔽:密钥]' : match;
+type KeyGroups = Partial<Record<'authz' | 'named' | 'quote' | 'quoted' | 'close' | 'scheme' | 'credential' | 'basic' | 'b64' | 'bearer', string>>;
+
+function key(match: string, ...rest: unknown[]): string {
+  const g = rest[rest.length - 1] as KeyGroups;
+  if (g.quote !== undefined) {
+    return g.quoted === '[已遮蔽:密钥]' ? match : `${g.named}${g.quote}[已遮蔽:密钥]${g.close ?? ''}`;
+  }
+  if (g.credential === '[已遮蔽:密钥]') return match;
+  if (g.b64 !== undefined && !basicCredential(g.b64)) return g.basic + g.b64.replace(KEY, key);
+  return `${g.authz ?? (g.named ?? '') + (g.scheme ?? '')}${g.basic ?? g.bearer ?? ''}[已遮蔽:密钥]`;
 }
 
 function luhn(digits: string): boolean {
@@ -356,22 +386,7 @@ const REDACTIONS: { markers: string[]; expression: RegExp; replacement: string |
   // A block cut before its END line is masked to the end of the text.
   { markers: ['-----begin '], expression: /-----BEGIN ((?:[A-Z0-9]+ )*)PRIVATE KEY((?: BLOCK)?)-----[\s\S]*?(?:-----END \1PRIVATE KEY\2-----|$)/gu,
     replacement: '[已遮蔽:私钥]' },
-  { markers: ['bearer', 'basic'],
-    expression: new RegExp(String.raw`((?<!${W})["']?authorization["']?\s*[:=]\s*)?(?<!${W})(bearer|basic)\s+([^\s,;"'<>]+)`, 'giu'),
-    replacement: credential },
-  // A capture may end inside a quoted value or its final escape: redact through the end of the input then.
-  { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}(?:"(?:\\[\s\S]|[^"\\])*(?:"|\\?$)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?$))`, 'giu'), replacement: '$1[已遮蔽:密钥]' },
-  // An Authorization scheme other than Bearer or Basic (`Token`, `Digest`, `Negotiate`) is masked with its credential to the end of the line.
-  { markers: ['authorization'],
-    expression: new RegExp(String.raw`((?<!${W})["']?authorization["']?\s*[:=]\s*)(?!(?:bearer|basic)\s|\[已遮蔽:密钥\])[^\s,;，；。、"'}]+(?:[ \t]+[^\r\n]*)?`, 'giu'),
-    replacement: '$1[已遮蔽:密钥]' },
-  // A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it.
-  { markers: SECRET_MARKERS, expression: new RegExp(String.raw`${SECRET_KEY}[^\s,;，；。、"'}]+`, 'giu'), replacement: '$1[已遮蔽:密钥]' },
-  // A token may follow a CJK label directly, as in agentd: `令牌ghp_…`.
-  { markers: ['sk-', 'gh', 'github_pat_', 'akia', 'xox', 'eyj', 'age-secret-key-1'],
-    expression: new RegExp(String.raw`(?<![A-Za-z0-9_])(?:sk-[A-Za-z0-9_-]{8,}|(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|`
-      + String.raw`xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)`, 'gu'),
-    replacement: '[已遮蔽:密钥]' },
+  { markers: KEY_MARKERS, expression: KEY, replacement: key },
   // A local part starts at a boundary, so a long token is not tried from every character; it holds at most 64
   // characters, and a quote ends it, so a quoted address keeps its quotes. An address written right after another is
   // taken with it.

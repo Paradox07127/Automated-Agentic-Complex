@@ -80,6 +80,15 @@ class FailureClassTests(unittest.TestCase):
         self.assertEqual(len(failure_detail('x' * 900)), 500)
         self.assertNotIn('detail', classify_failure('model_error', [], 500))
 
+    def test_the_detail_masks_every_credential_agentds_egress_masks(self):
+        for text, shown in (('401: header Authorization: Token abcdef1234567890 rejected', '401: header Authorization: [redacted]'),
+                            ('bad request: client_secret=SuperSecretValue123 invalid', 'bad request: client_secret=[redacted] invalid'),
+                            ('Authorization: Basic dXNlcjpwYXNzd29yZA== denied', 'Authorization: Basic [redacted] denied'),
+                            ('x: Authorization: Token abc password="line1\nLINE2SECRET" end', 'x: Authorization: [redacted]'),
+                            ('quota exceeded for model x', 'quota exceeded for model x')):
+            with self.subTest(text=text):
+                self.assertEqual(classify_failure('model_error', [text], 401)['detail'], shown)
+
 
 if __name__ == '__main__':
     unittest.main()

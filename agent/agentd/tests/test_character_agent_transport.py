@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness.cli_transports import AcpConfig, CodexConfig, ManagedAcpSession
 from character_agent.harness.pi_config import PiConfig
 from character_agent.harness.pi_transport import ManagedPiSession
-from character_agent.harness.transport import HarnessError, ManagedRunnerSession, runner_environment
+from character_agent.harness.transport import FRAME_LOG_CHARS, HarnessError, ManagedRunnerSession, redacted, runner_environment
 from infra.platform import make_private_dir
 from support import assert_private
 
@@ -306,6 +306,16 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual(init["config"]["agent_env"]["DEEPSEEK_API_KEY"], "[redacted]")
         self.assertNotEqual(init["config"]["agent_env"]["PATH"], "[redacted]")
         assert_private(self, log)
+
+    def test_a_recorded_frame_masks_credentials_inside_its_strings(self):
+        frame = {"command": "mysql -u root password=hunter2pass", "args": ["curl -H 'Authorization: Token abc123'", "ls"],
+                 "prompt": "call 13800138000 about the report", "long": "password=hunter2pass " + "x" * FRAME_LOG_CHARS}
+        recorded = redacted(frame)
+        self.assertEqual(recorded["command"], "mysql -u root password=[已遮蔽:密钥]")
+        self.assertEqual(recorded["args"], ["curl -H 'Authorization: [已遮蔽:密钥]", "ls"])
+        self.assertEqual(recorded["prompt"], "call 13800138000 about the report")
+        self.assertTrue(recorded["long"].startswith("password=[已遮蔽:密钥] xxx"))
+        self.assertTrue(recorded["long"].endswith(f"…[{FRAME_LOG_CHARS + 21} chars]"))
 
     def test_runner_inherits_the_user_environment_but_not_endfield_tokens(self):
         config = CodexConfig(self.root, "model", "fixture-API-KEY", cli_path="/fixture/codex", **WORK)

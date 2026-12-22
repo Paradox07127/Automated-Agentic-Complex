@@ -17,22 +17,32 @@ _SECRET_NAME = (rf"(?i:(?:{_SECRET_WORD})"
                 r"access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)")
 # A name starts at a word boundary or at a camel-case hump: `authToken`, `appSecret`.
 _NAME_START = r"(?:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z]))"
+# The shell's attention.ts redactText runs the same pattern, written without conditionals or possessive runs.
+_NAMED = r"(?:(?<![A-Za-z0-9])[\"']?|(?<=[a-z0-9])(?=[A-Z]))"
+_SEP = r"[\"']?[ \t]*[:=][ \t]*"
+# A quote cut before its close, or in its final escape, runs to the end of the text.
+_QUOTED = r"\"(?:\\[\s\S]|[^\"\\])*(?:\"|\\?\Z)|'(?:\\[\s\S]|[^'\\])*(?:'|\\?\Z)"
+# A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it; it may
+# hold `<` and `>`, but one opening with `<` is a placeholder.
+_VALUE = r"[^\s,;，；。、\"'<>}][^\s,;，；。、\"'}]*"
+_NO_SCHEME = r"(?!(?i:bearer|basic)[ \t]+[^\s,;\"'<>])(?!\[已遮蔽:密钥\])"
 _KEY = re.compile(
-    # A named value: `password=…`, `api_key: …`, `"token": "…"`; an Authorization scheme is left to the branch below.
-    # A capture may end inside a quoted value or its final escape: the value then runs to the end of the text.
-    rf"(?P<named>(?:(?<![A-Za-z0-9])[\"']?|(?<=[a-z0-9])(?=[A-Z]))"
-    rf"(?:(?P<authz>(?i:authorization))|{_SECRET_NAME})[\"']?[ \t]*[:=][ \t]*)"
+    # Any Authorization scheme but Bearer and Basic (`Token`, `Digest`, `Negotiate`) is masked with its credential to the
+    # end of the line; a quote opened there at a word's start or after `=` or `:` is taken to its close, on a later line too.
+    rf"(?P<authz>{_NAMED}(?i:authorization){_SEP}){_NO_SCHEME}{_VALUE}"
+    rf"(?:[ \t]+(?:{_QUOTED}|[^ \t\r\n\"'])(?:(?<=[=:])(?:{_QUOTED})|[^ \t\r\n])*)*[ \t]*|"
+    # A named value: `password=…`, `api_key: …`, `"token": "…"`; after a scheme word only the credential is masked.
+    rf"(?P<named>{_NAMED}{_SECRET_NAME}{_SEP})"
     r"(?:(?P<quote>[\"'])(?P<quoted>(?:\\[\s\S]|(?!(?P=quote))[^\\])*)(?:(?P<close>(?P=quote))|\\?\Z)|"
-    # Any other Authorization scheme (`Token`, `Digest`, `Negotiate`) is masked with its credential to the end of the line.
-    # A value ends at a comma or semicolon, a full-width one too, so it does not take the number written after it.
-    r"(?!(?i:bearer|basic)[ \t])(?!\[已遮蔽:密钥\])[^\s,;，；。、\"'<>}]+(?(authz)(?:[ \t]+[^\r\n]*)?))|"
-    # Outside an Authorization header a scheme word counts only before a credential-shaped value, so prose keeps it.
-    r"(?P<bearer>(?P<auth>(?<![A-Za-z0-9])[\"']?(?i:authorization)[\"']?[ \t]*[:=][ \t]*)?"
-    r"(?:(?P<basic>(?i:Basic))|(?i:Bearer))[ \t]+)"
-    r"(?(auth)[^\s,;\"'<>]+|(?(basic)(?P<b64>[A-Za-z0-9+/]{4,}={0,2})|"
-    r"(?=[A-Za-z0-9._~+/-]*?(?:[0-9]|[._~+/-][A-Za-z0-9]))[A-Za-z0-9._~+/-]+=*)(?![^\s,;\"'<>]))|"
+    rf"(?P<scheme>(?i:bearer|basic)[ \t]+)(?P<credential>[^\s,;\"'<>]+)|{_NO_SCHEME}{_VALUE})|"
+    # Elsewhere a scheme word counts only before a credential-shaped value, so prose keeps it.
+    # The credential is a whole word; a closing bracket or text in another script may follow it, and a full stop or a
+    # hyphen, which base64 does not hold, a Basic one.
+    r"(?<![A-Za-z0-9])(?:(?P<basic>(?i:basic)[ \t]+)(?P<b64>[A-Za-z0-9+/]{4,}={0,2})(?![^\s,;\"'<>)\]}.\-\x80-\U0010ffff])|"
+    r"(?P<bearer>(?i:bearer)[ \t]+)(?=[A-Za-z0-9._~+/_-]*?(?:[0-9]|[._~+/_-][A-Za-z0-9]))[A-Za-z0-9._~+/_-]+=*"
+    r"(?![^\s,;\"'<>)\]}\x80-\U0010ffff]))|"
     r"(?<![A-Za-z0-9_])(?:sk-ant-[A-Za-z0-9_-]+|sk-[A-Za-z0-9_-]{20,}|"
-    r"(?:gh[pos]_|github_pat_)[A-Za-z0-9_]+|"
+    r"(?:gh[pousr]_|github_pat_)[A-Za-z0-9_]+|"
     r"AKIA[A-Z0-9]{16}(?![A-Za-z0-9])|xox[abprs]-[A-Za-z0-9-]+|AGE-SECRET-KEY-1[0-9A-Z]+|"
     r"eyJ[A-Za-z0-9_-]*\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)"
 )
@@ -153,19 +163,19 @@ def _redact_text(text, contacts=True):
         return mask
 
     def key(match):
-        if match.group('named') is not None:
-            quote = match.group('quote') or ''
-            if quote and match.group('quoted') == '[已遮蔽:密钥]':
+        quote = match.group('quote') or ''
+        if quote:
+            if match.group('quoted') == '[已遮蔽:密钥]':
                 return match.group()
             counts["key"] += 1
             return match.group('named') + quote + "[已遮蔽:密钥]" + (match.group('close') or '')
-        prefix = match.group('bearer') or ''
-        if prefix and match.group()[len(prefix):] == '[已遮蔽:密钥]':
+        if match.group('credential') == '[已遮蔽:密钥]':
             return match.group()
         if match.group('b64') is not None and not _basic_credential(match.group('b64')):
-            return prefix + _KEY.sub(key, match.group('b64'))
+            return match.group('basic') + _KEY.sub(key, match.group('b64'))
         counts["key"] += 1
-        return prefix + "[已遮蔽:密钥]"
+        prefix = match.group('authz') or (match.group('named') or '') + (match.group('scheme') or '')
+        return prefix + (match.group('basic') or match.group('bearer') or '') + "[已遮蔽:密钥]"
 
     def email(match):
         counts["email"] += 1

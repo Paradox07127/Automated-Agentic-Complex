@@ -17,6 +17,7 @@ import subprocess
 import threading
 import time
 
+from brain.egress import redact
 from infra.localtime import wall
 from infra.platform import (child_environment, make_private_dir, new_group_options, open_private_file, release_group,
                             signal_group, track_group)
@@ -233,10 +234,12 @@ def failure_detail(text, secrets=()):
     """`text` as one line of at most DETAIL_MAX characters, each of `secrets` and every credential SECRET_TEXT finds
     replaced by [redacted]; None for no text."""
     from infra.errors_generated import DETAIL_MAX
-    text = " ".join(str(text or "").split())
+    text = str(text or "")
     for secret in secrets:
         if secret:
             text = text.replace(secret, "[redacted]")
+    # Before the text becomes one line, so a quoted value running over lines is masked whole.
+    text = " ".join(redact(text, contacts=False)[0].replace("[已遮蔽:密钥]", "[redacted]").split())
     text = SECRET_TEXT.sub("[redacted]", text)
     return text[:DETAIL_MAX] or None
 
@@ -282,8 +285,8 @@ def redacted(value):
     if isinstance(value, list):
         return [redacted(v) for v in value]
     if isinstance(value, str) and len(value) > FRAME_LOG_CHARS:
-        return f"{value[:FRAME_LOG_CHARS]}…[{len(value)} chars]"
-    return value
+        return redact(value[:FRAME_LOG_CHARS], contacts=False)[0] + f"…[{len(value)} chars]"
+    return redact(value, contacts=False)[0] if isinstance(value, str) else value
 
 
 def record_frame(direction, session, proc, message):

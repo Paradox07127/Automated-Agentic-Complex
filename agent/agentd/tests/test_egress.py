@@ -1,3 +1,4 @@
+import base64
 from contextlib import contextmanager
 from copy import deepcopy
 import json
@@ -29,7 +30,9 @@ PLAIN = ["12345678901234567890", "991380013800099", "1.2.3", "sk-short", "今天
          "(415) 555-2671", "+1.5x", "1.2.3.4", "(2026) 12.22", "+1.25 -0.5 3.75 4.0", "+1.2.3",
          "+1.2.3.4.5.6.7.8.9.0.1.2.3.4.5.6", "4111 1111 1111 1112", "token_count=5", "secretary: Alice",
          "the basic idea is arithmetic", "Meeting 10 20 30 40 50", "2026-11-20T10:00 report", "@MainActor", "C++17",
-         "UTC+0800", "x86_64", "21808263-4061-4375-b1eb-fe27eea55af9", "192.168.1.20", "¥1,234,567.89"] + [
+         "UTC+0800", "x86_64", "21808263-4061-4375-b1eb-fe27eea55af9", "192.168.1.20", "¥1,234,567.89",
+         "the bearer bonds were sold", "Bearer tokens are sent in a header", "api_key=<YOUR_API_KEY>", "sk-folding-cube",
+         "commit 9f3040970d8b64c9fc83c073fab7eee7909bbe62", "Enter your password:\nThen click OK"] + [
             f"-----BEGIN {label}-----{nl}mQENBGfakeArmorBody{nl}-----END {label}-----"
             for label in ("PUBLIC KEY", "PGP PUBLIC KEY BLOCK", "CERTIFICATE", "PGP MESSAGE", "PGP SIGNATURE")
             for nl in ("\n", "\r\n")]
@@ -100,22 +103,44 @@ def _email(rng):
 def _key(rng):
     """A key and the parts of it that must not reach a model."""
     alnum = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+    letters = alnum[:52]
     value = _word(rng, alnum, 9, 15) + rng.choice("0123456789")
-    kind = rng.randrange(10)
+    other = _word(rng, alnum, 9, 15) + rng.choice("0123456789")
+    name = rng.choice(["password", "passwd", "token", "api_key", "client_secret", "SECRET_KEY", "authToken",
+                       "access_token", "AWS_SECRET_ACCESS_KEY"])
+    kind = rng.randrange(14)
     if kind == 0:
-        name = rng.choice(["password", "passwd", "token", "api_key", "client_secret", "SECRET_KEY", "authToken",
-                           "access_token", "AWS_SECRET_ACCESS_KEY"])
         return f"{name}{rng.choice(['=', ': ', ' = ', ':'])}{value}", [value]
+    if kind == 10:
+        # A quoted value keeps its quotes; it may run over a line.
+        quote = rng.choice("\"'")
+        return f"{name}{rng.choice(['=', ': ', ' = '])}{quote}{value}{rng.choice(['', ' ', chr(10)])}{other}{quote}", \
+            [value, other]
+    if kind == 11:
+        # A scheme word stays and its credential goes, whatever its shape after a secret name.
+        word = _word(rng, letters, 12, 20)
+        basic = base64.b64encode(f"{_word(rng, letters, 3, 8)}:{value}".encode()).decode()
+        return rng.choice([(f"Bearer {value}.{other}", [value, other]), (f"Bearer {word.lower()}_{value}", [value]),
+                           (f"Basic {basic}", [basic]), (f"Authorization: Bearer {word}", [word]),
+                           (f"Authorization: Basic {basic}", [basic]), (f"{name}: Bearer {word}", [word]),
+                           (f"{name}: Basic {word}", [word])])
+    if kind == 12:
+        # Any other Authorization scheme goes to the end of the line, with a quote opened there to its close.
+        return rng.choice([(f"Authorization: Token {value}", [value]),
+                           (f'Authorization: Token {value} password="{other}\n{value[::-1]}"', [value, other, value[::-1]])])
+    if kind == 13:
+        return f"{name}={value}<{other}>", [value, other]
     if kind == 1:
         label, block = rng.choice([("", ""), ("RSA ", ""), ("EC ", ""), ("OPENSSH ", ""), ("PGP ", " BLOCK")])
         nl = rng.choice(["\n", "\r\n"])
         body = [_word(rng, alnum + "+/", 16, 40) for _ in range(rng.randint(1, 3))]
         head = f"-----BEGIN {label}PRIVATE KEY{block}-----{nl}" + rng.choice(["", f"Comment: fake{nl}{nl}"])
         return head + nl.join(body) + f"{nl}-----END {label}PRIVATE KEY{block}-----", body
-    token = [f"ghp_{value}{value}", f"gho_{value}", f"github_pat_{value}_{value}", f"sk-{value}{value}",
-             f"sk-ant-api03-{value}", f"AKIA{_word(rng, '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', 16, 16)}",
-             f"xoxb-{_digits(rng, 6)}-{value}", f"eyJ{value}.eyJ{value}.{value}",
-             f"AGE-SECRET-KEY-1{_word(rng, '0123456789ACDEFGHJKLMNPQRSTUVWXYZ', 58, 58)}"][kind - 2]
+    token = rng.choice([f"ghp_{value}{value}", f"gho_{value}", rng.choice(["ghu_", "ghr_"]) + value,
+                        f"github_pat_{value}_{value}", f"sk-{value}{value}", f"sk-ant-api03-{value}",
+                        f"AKIA{_word(rng, '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ', 16, 16)}", f"xoxb-{_digits(rng, 6)}-{value}",
+                        f"eyJ{value}.eyJ{value}.{value}",
+                        f"AGE-SECRET-KEY-1{_word(rng, '0123456789ACDEFGHJKLMNPQRSTUVWXYZ', 58, 58)}"])
     return token, [token]
 
 
@@ -384,7 +409,10 @@ for body in ('aB' * (n // 2), 'secret_' + 'aB' * (n // 2), 'Authorization: Token
              '+1.(2)3 ' * (n // 8), '+1' + '.1(2)' * (n // 5), '+1 ' + '(1) ' * (n // 4),
              'SECRET-KEY-' * (n // 11), 'api_key_' * (n // 8), 'secretKey' * (n // 9),
              ''.join('0123456789 '[i * 7919 % 11] for i in range(n)), '@.' * (n // 2), '4111 ' * (n // 5),
-             '+1 415 555 2671' * (n // 15), 'a@example.com.' * (n // 14)):
+             '+1 415 555 2671' * (n // 15), 'a@example.com.' * (n // 14),
+             'Bearer ' + 'a' * n, 'Bearer a.' * (n // 9), 'Basic ' + 'A' * n, 'token: Bearer ' * (n // 14),
+             'Authorization: Token a="' * (n // 24), 'Authorization: Token ' + ' a="b"' * (n // 6),
+             'Authorization: Token x ' + "'" + 'a\\\\n' * (n // 4), 'password=' + 'a<' * (n // 2), 'ghu_' * (n // 4)):
     start = time.monotonic()
     redact(body)
     assert time.monotonic() - start < 1, body[:30]
