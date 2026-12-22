@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 
 import test_model_import as vrm_box
-from agentic_complex_build.model_import import cutout, kit, parts
+from agentic_complex_build.model_import import build, cutout, kit, parts, skeleton
 
 
 def picture(alpha, rgb=(40, 60, 160)):
@@ -101,6 +101,15 @@ class ModelCutout(unittest.TestCase):
         # Cloth that clips itself leaves its outline to cut; hair cuts both by its own mask.
         self.assertEqual(cut(self.write('cut', draws(True), (left, None, None))), [('0', 'CharacterOutline')])
         self.assertEqual(cut(self.write('hair', draws(False, ('_HairBrowMask',)), (left, None, None))), [])
+
+    def test_the_back_of_a_sheet_has_no_outline(self):
+        """Both sides are drawn at one depth, so the back's outline would lie over the front."""
+        model = self.model(); model.materials[1].two_sided = True; body = model.meshes[1]; nodes, slots = vrm_box.base_rig(); fit = skeleton.Fit(nodes, slots, model)
+        part = kit.Part('body', 'cloth', 1); part.pieces.append((1, np.ones(len(body.triangles), bool), np.arange(len(body.triangles)) < 2)); bound = {1: (fit.carriers()[body.joints], body.weights)}
+        mesh, _, front = build.part_mesh(part, model, fit, bound, False, build.smooth_normals(model)); indices = np.array(mesh.submeshes[0], '<u2'); self.assertEqual((front, len(indices)), (len(body.triangles), 3*len(body.triangles)+6))
+        work = package([dict(draw('outfit:model/m', 'i', n), index_count=len(indices), index_component_bytes=2) for n in ('ForwardLit', 'CharacterOutline')]); work.stored['i'] = indices.tobytes()
+        build.outline(work, [(part, 'outfit:model/m', 'i')], [front]); lit, line = work.source['draws']
+        self.assertEqual((lit['index_count'], lit['indices']['file'], line['index_count']), (len(indices), 'i', 3*front)); self.assertEqual(work.read_blob(line['indices']), indices[:3*front].tobytes())
 
     def test_see_through_layers_lie_in_order_and_draw_only_their_colour(self):
         model = self.model(); body = model.meshes[1]; start = body.positions.copy(); first = parts.replace(model.materials[1], name='Blush', alpha='blend', order=5); model.materials[1] = first

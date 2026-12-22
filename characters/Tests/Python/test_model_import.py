@@ -295,9 +295,11 @@ class ModelImport(unittest.TestCase):
         base, _ = low(raw, nodes, before); height, pose = low(moved, fit.rest, after); alone, _ = low(raw, fit.rest, after)
         self.assertLess(alone[1]-fit.scale*base[1], -.02)
         np.testing.assert_allclose(height, fit.scale*base, atol=2e-3)
-        # The foot keeps its turn and its place over the ground.
-        still = clips.posed(clips.sampled(raw, times, fit.rest, chain)[0], fit.rest)
-        np.testing.assert_allclose(pose[foot][:, :3, :3], still[foot][:, :3, :3], atol=1e-5); np.testing.assert_allclose(pose[foot][:, [0, 2], 3], still[foot][:, [0, 2], 3], atol=1e-5)
+        # The foot keeps its turn, and the toes on the ground move over it as the base's do.
+        still, old = (clips.posed(clips.sampled(raw, times, rig, chain)[0], rig) for rig in (fit.rest, nodes))
+        np.testing.assert_allclose(pose[foot][:, :3, :3], still[foot][:, :3, :3], atol=1e-5)
+        path, wanted = ((p[foot]@[*points[1][1], 1])[:, [0, 2]] for p, points in ((pose, after), (old, before))); self.assertGreater(np.abs(pose[foot][1, 2, 3]-still[foot][1, 2, 3]), .005)
+        np.testing.assert_allclose(path-path[0], fit.scale*(wanted-wanted[0]), atol=1e-3)
 
 
 if __name__ == '__main__':

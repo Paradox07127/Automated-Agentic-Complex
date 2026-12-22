@@ -1,9 +1,11 @@
 """The base character's clips in the model's proportions: the same turns, each move by the ratio of the legs, and the feet as high
-above the ground as the base's are: a longer foot that turns as the base's does would push its toes into the ground."""
+above the ground and as far along it as the base's are: a longer foot that turns as the base's does would push its toes into the ground,
+and a leg whose thigh and calf share its length otherwise would drag the foot it stands on."""
 import numpy as np
 
 from .. import keys_v2
 from ..motion_import.gltf import _quat_matrix
+from . import skeleton
 from .skeleton import SIDES, quaternions
 
 LEG = 'UpperLeg', 'LowerLeg', 'Foot'
@@ -74,22 +76,27 @@ def reached(hip, knee, ankle, target, hinge):
 
 
 def grounded(raw, moved, fit, base_soles, soles):
-    """node -> (n, 4) local rotations of the leg bones that keep the soles of the clip `moved` as high as those of `raw`, the base's own,
-    times the scale; {} for a clip that does not pose both legs. Soles: four (node, node-local point), left heel and toe tip, then right."""
+    """node -> (n, 4) local rotations of the leg bones that move the soles of the clip `moved` as those of `raw`, the base's own, move times
+    the scale, and keep them as high; {} for a clip that does not pose both legs. Soles: four (node, node-local point), left heel and toe tip, then right."""
     header = curves(raw)[0]; times = np.arange(frames(header))/header[3]; chain = set()
     for i, _ in base_soles+soles:
         while i > 0:chain.add(i); i = fit.nodes[i]['parent']
     before, turned = sampled(raw, times, fit.nodes, chain); local, _ = sampled(moved, times, fit.rest, chain); legs = [[fit.slots[s+b] for b in LEG] for s in SIDES]
     if not all(i in turned for leg in legs for i in leg):return {}
     old, new, out = posed(before, fit.nodes), posed(local, fit.rest), {}
+    rest = [skeleton.world(n) for n in (fit.nodes, fit.rest)]
     def low(pose, points):return np.min([(pose[i]@[*p, 1])[:, 1] for i, p in points], 0)
+    def soled(pose, points):return np.array([(pose[i]@[*p, 1])[..., :3] for i, p in points])
     for side, leg in enumerate(legs):
         wanted = low(old, base_soles[2*side:2*side+2]); lift = fit.scale*wanted-low(new, soles[2*side:2*side+2])
-        share = np.clip((FAR-wanted)/(FAR-NEAR), 0, 1); lift *= share*share*(3-2*share)
+        # How far heel and toes lag behind the base's, each from its place at rest, for hers may stand wider; the lower one is on the ground.
+        a, b = (soled(p, base_soles[2*side:2*side+2]) for p in (old, rest[0])); c, d = (soled(p, soles[2*side:2*side+2]) for p in (new, rest[1]))
+        lag = fit.scale*(a-b[:, None])-(c-d[:, None]); toes = np.clip((a[0, :, 1]-a[1, :, 1])/.04+.5, 0, 1)[:, None]; along = lag[0]*(1-toes)+lag[1]*toes
+        share = np.clip((FAR-wanted)/(FAR-NEAR), 0, 1); share = share*share*(3-2*share)
         hip, knee, ankle = (new[i][:, :3, 3] for i in leg)
         # The hips' own left-right axis, as the clip turns it.
         hinge = new[fit.slots['hips']][:, :3, :3]@fit.old[fit.slots['hips']][:3, :3].T@[1., 0, 0]
-        thigh, calf = reached(hip, knee, ankle, ankle+lift[:, None]*[0, 1, 0], hinge); turns = [m[:, :3, :3]/np.linalg.norm(m[:, :3, :3], axis=1, keepdims=True) for m in (new[i] for i in leg)]
+        thigh, calf = reached(hip, knee, ankle, ankle+share[:, None]*np.stack([along[:, 0], lift, along[:, 2]], 1), hinge); turns = [m[:, :3, :3]/np.linalg.norm(m[:, :3, :3], axis=1, keepdims=True) for m in (new[i] for i in leg)]
         above = new[fit.nodes[leg[0]]['parent']][:, :3, :3]; turns = [above/np.linalg.norm(above, axis=1, keepdims=True), thigh@turns[0], calf@turns[1], turns[2]]
         for i, parent, own in zip(leg, turns, turns[1:]):
             q = quaternions(parent.transpose(0, 2, 1)@own); near = quaternions(local[i][:, :3, :3]/np.linalg.norm(local[i][:, :3, :3], axis=1, keepdims=True))

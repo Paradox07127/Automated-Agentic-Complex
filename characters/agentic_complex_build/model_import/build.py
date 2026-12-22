@@ -79,24 +79,25 @@ def strands(p, normal, tangent, head):
 
 
 def part_mesh(part, model, fit, bound, two_sided, smooth):
-    """(the EffMesh of a kit part in the game's mesh space; textures to change for hair). bound: each mesh's (rig nodes, weights), four a
+    """(the EffMesh of a kit part in the game's mesh space; textures to change for hair; how many of its triangles come before the back
+    sides it adds to sheets). bound: each mesh's (rig nodes, weights), four a
     vertex; smooth: smooth_normals()."""
     nodes = np.unique(np.concatenate([bound[i][0][np.unique(model.meshes[i].triangles[mask])].ravel() for i, mask, _ in part.pieces]))
-    row = {int(n): i for i, n in enumerate(nodes)}; rows = [[], [], [], [], [], []]; faces, count = [], 0
+    row = {int(n): i for i, n in enumerate(nodes)}; rows = [[], [], [], [], [], []]; fronts, backs, count = [], [], 0
     for index, mask, sheet in part.pieces:
         mesh = model.meshes[index]; used, local = np.unique(mesh.triangles[mask], return_inverse=True)
         position = fit.placed(mesh)[used]@MESH.T; normal = mesh.normals[used]@skeleton.RIG@MESH.T; outward = smooth[index][used]@skeleton.RIG@MESH.T
         uv = mesh.uvs[used]*[1, -1]+[0, 1]; joints = np.vectorize(row.get)(bound[index][0][used]); weights = bound[index][1][used]
         # The rig's axes mirror the model's.
         triangles = local.reshape(-1, 3)[:, ::-1]
-        def add(at, columns, t):
+        def add(at, columns, t, faces):
             for into, column in zip(rows, columns):into.append(column)
             faces.append(t+at); return at+len(columns[0])
-        count = add(count, (position, normal, uv, joints, weights, outward), triangles)
+        count = add(count, (position, normal, uv, joints, weights, outward), triangles, fronts)
         if not two_sided and (back := sheet[mask]).any():
             behind, t = np.unique(triangles[back], return_inverse=True)
-            count = add(count, (position[behind], -normal[behind], uv[behind], joints[behind], weights[behind], -outward[behind]), t.reshape(-1, 3)[:, ::-1])
-    position, normal, uv, joints, weights, outward = map(np.concatenate, rows); triangles = np.concatenate(faces); extra = {}
+            count = add(count, (position[behind], -normal[behind], uv[behind], joints[behind], weights[behind], -outward[behind]), t.reshape(-1, 3)[:, ::-1], backs)
+    position, normal, uv, joints, weights, outward = map(np.concatenate, rows); triangles = np.concatenate(fronts+backs); extra = {}
     tangent = tangents(position, normal, uv, triangles)
     if part.kind == 'hair':
         tangent, along = strands(position, normal, tangent, MESH@fit.at['head'])
@@ -108,7 +109,7 @@ def part_mesh(part, model, fit, bound, two_sided, smooth):
                 4: C(0, 2, uv.astype('<f4').tobytes()), 6: C(0, 4, outline.astype('<f4').tobytes()), 12: C(4, 4, weights.tobytes()), 13: C(6, 4, joints.astype('u1').tobytes())}
     paths = [fit.rest[n]['path'] for n in nodes]; paths = ['/'.join(p.split('/')[p.split('/').index('Root'):]) for p in paths]
     return eff_mod.EffMesh(part.name, len(position), channels, [array('I', triangles.astype('<u4').tobytes())], [zlib.crc32(p.encode()) for p in paths],
-                           [bindpose(fit, n) for n in nodes], 0), extra
+                           [bindpose(fit, n) for n in nodes], 0), extra, sum(map(len, fronts))
 
 
 def bindpose(fit, node):
@@ -139,26 +140,34 @@ def split(chosen, model, bound):
 
 def add_meshes(work, model, fit, chosen, faces):
     """Clone the borrowed meshes with the model's geometry and textures; returns (the clones' names, [(part, its clone, the index
-    file of its draws)]). faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
+    file of its draws)], for each of these the triangles before its back sides, in order). faces: mesh index -> (rig nodes, weights) of the meshes the face bones move."""
     borrowed, smooth = kit.borrowed(work.source), smooth_normals(model); missing = {p.kind for p in chosen}-set(borrowed); need(not missing, 'unsupported_base:no_'+'_'.join(sorted(missing)))
     carriers = fit.carriers(); bound = {i: held(*faces.get(i, (carriers[m.joints], m.weights))) for i, m in enumerate(model.meshes)}; ids = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
     for m in work.palette['meshes']:
         if m['mesh'] not in {b[0] for b in borrowed.values()}:continue
         for b in m['bones']:b['bindpose_row_major'] = bindpose(fit, ids[b['source_transform_id']])
-    bones = import_outfit.rig_bones(work.rig); chosen = split(chosen, model, bound); clones, names, drawn = [], [], []
+    bones = import_outfit.rig_bones(work.rig); chosen = split(chosen, model, bound); clones, names, drawn, fronts = [], [], [], []
     look = dict(id=APPEARANCE, name=APPEARANCE, kind='imported', source=dict(format='model', folder=APPEARANCE, imported_at=''))
     for mesh in dict.fromkeys(b[0] for b in borrowed.values()):
         mine = [p for p in chosen if borrowed[p.kind][0] == mesh]
         if not mine:continue
         built = [part_mesh(p, model, fit, bound, borrowed[p.kind][1], smooth) for p in mine]
-        result = import_outfit.eff_geometry(mesh, [(p.name, g) for p, (g, _) in zip(mine, built)], work.source, work.palette, work.read_blob, work.rig_ids, bones)
+        result = import_outfit.eff_geometry(mesh, [(p.name, g) for p, (g, *_) in zip(mine, built)], work.source, work.palette, work.read_blob, work.rig_ids, bones)
         slots = import_outfit.material_variants(work.source, mesh)
-        for group, p, (_, extra) in zip(result.replacement.groups, mine, built):
+        for group, p, (_, extra, _) in zip(result.replacement.groups, mine, built):
             group.textures = {(material, slot): t for slot, t in {**p.textures, **extra}.items() for material in slots.get(slot, {})}
         import_outfit.clone(clones, work.source, work.graph, work.palette, work.pack, work.put, [result.replacement], look,
                             read_blob=work.read_blob, rig_ids=work.rig_ids, mesh=mesh)
-        names.append(clones[-1]['new_mesh']); drawn += [(p, names[-1], block) for p, block in zip(mine, clones[-1]['blocks'][0])]
-    return names, drawn
+        names.append(clones[-1]['new_mesh']); drawn += [(p, names[-1], block) for p, block in zip(mine, clones[-1]['blocks'][0])]; fronts += [n for *_, n in built]
+    return names, drawn, fronts
+
+
+def outline(work, drawn, fronts):
+    """Leave the back sides out of the outlines: one is drawn at the depth of what it goes round, and theirs would cover the front."""
+    for (_, name, block), n in zip(drawn, fronts):
+        for d in work.source['draws']:
+            if d['pass_name'] != 'CharacterOutline' or d['mesh'] != name or d['indices']['file'] != block or d['index_count'] == 3*n:continue
+            d.update(indices=work.put(work.read_blob(d['indices'])[:3*n*d['index_component_bytes']], outfit_compose.entries(name)+'.fronts.idx%d' % (8*d['index_component_bytes'])), index_count=3*n)
 
 
 def soles(model, fit, carriers):
@@ -296,7 +305,7 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
         for b in work.palette['face_base']:
             i = by_id[b['source_transform_id']]; new, old = fit.rest[i]['position'], fit.nodes[i]['position']
             b['position'] = {k: new[c]+float(fit.scale)*(b['position'][k]-old[c]) for c, k in enumerate('xyz')}
-        faces = face.fit(work, model, fit); clones, drawn = add_meshes(work, model, fit, chosen, faces); cutout.write(work, model, drawn)
+        faces = face.fit(work, model, fit); clones, drawn, fronts = add_meshes(work, model, fit, chosen, faces); cutout.write(work, model, drawn); outline(work, drawn, fronts)
         frame = vulkan_outfit.extend((work.root/entry['vulkan_frame']['file']).read_bytes(), work.source, work.graph, work.palette, work.pack, work.rig,
                                      work.read_blob, work.put)
         gone = lambda mesh: not mesh.startswith('outfit:'+APPEARANCE+'/') and not mesh.startswith(KEPT)
@@ -325,6 +334,9 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
                           capabilities=[c for c in base.capabilities if c.startswith(('motion.', 'render.', 'persona.'))],
                           components=dict(persona=dict(card=dict(file='persona/card.json'), lore=dict(file='persona/lore.json')),
                                           render=dict(native_bundle=dict(file=work.native_name))))
+        if (picture := model.info.thumbnail) is not None:
+            shown = 'ui/head'+('.png' if picture.startswith(b'\x89PNG') else '.jpg'); (work.stage/'ui').mkdir(exist_ok=True); (work.stage/shown).write_bytes(picture)
+            definition['components']['ui'] = dict(head=dict(file=shown), portrait=dict(file=shown))
         for path, doc in ((work.source_name, work.source), (work.graph_name, work.graph), (work.palette_name, work.palette), (work.pack_name, work.pack),
                           (work.native_name, work.native), ('character.json', definition), ('persona/card.json', dict(card, name=name)),
                           ('persona/lore.json', dict(budget_tokens=0, entries=[]))):
