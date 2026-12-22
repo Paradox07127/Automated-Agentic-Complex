@@ -15,15 +15,15 @@ from voice.providers.base import ClauseRequest
 from voice.providers.gsv_cpp import package_profile, voice_model
 from voice.providers.gsv_remote import GsvRemoteEngine
 from voice.providers.openai_speech import voices
-from voice.reasons_generated import UNREACHABLE
+from voice.reasons_generated import UNREACHABLE, UNSUPPORTED_NO_OPENAI_VOICE
 from voice.references import USER_ID, References
 from voice.speech import EXPIRES_MS, SpeechRelay, endpoint, port
 from api.views import _incomplete, _is_dir
 from voice import packs
 from voice.tuning import (BREEZE_INSTRUCTIONS, EMOTION_STRENGTH, PROFILE, profiles, reference_audio, request_fields,
                           valid, valid_breeze, wav_reply)
-from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, base_wire, unsupported
-from voice.voice_test import check, engine_preview, preview, synthesized
+from voice.voice_provider import ENGINE_INFO, SERVICES, EngineVoice, NoVoice, base_wire, unsupported
+from voice.voice_test import check, engine_preview, preview, synthesized, unvoiced_openai
 
 ENSURE_S = 60.0  # seconds a voice tab read waits for an on-demand TTS start, as SpeechRelay._run does
 PREVIEW = ("ok", "reason", "first_audio_ms", "total_ms", "audio_ms", "rtf", "sample_rate", "pcm_base64")
@@ -310,7 +310,20 @@ class SpeechMixin:
         self._base_reply(base)
 
     def _voice_test(self, body):
-        relay = self.server.speech
+        relay, voice = self.server.speech, self.server.voice
+        url = self.server.tts_urls.get("tts_openai")
+        if relay is None and "url" not in body and url is not None and isinstance(voice, NoVoice) \
+                and voice.reason == UNSUPPORTED_NO_OPENAI_VOICE:
+            # No voice of hers there, so no relay: the address and token are still tested; the saved token is that
+            # address's.
+            if "token" in body:
+                token = body["token"]
+            else:
+                try:
+                    token = self.server.tts_credentials["tts_openai"].get()
+                except ModelError as error:
+                    return self.json(200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": str(error)})
+            return self.json(200, unvoiced_openai(url, token))
         if relay is None:
             return self.json(503, {"error": "no_tts"})
         if not self.server.character_voice_enabled:

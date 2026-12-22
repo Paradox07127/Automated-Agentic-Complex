@@ -4,11 +4,13 @@ import http.client
 import json
 import secrets
 import time
+from types import SimpleNamespace
 
 from traces.trace_store import new_trace_id
 from voice.providers.base import EngineError
 from voice.providers.c2_writer import c2_items
-from voice.reasons_generated import BAD_STREAM, EMPTY_STREAM, TIMEOUT, UNREACHABLE
+from voice.providers.openai_speech import OpenAiSpeechEngine
+from voice.reasons_generated import BAD_STREAM, EMPTY_STREAM, TIMEOUT, UNREACHABLE, UNSUPPORTED_NO_OPENAI_VOICE
 from voice.speech import (C2_CHANNELS, C2_FORMAT, C2_SCHEMAS, SAMPLE_RATE, connect, endpoint, health, port,
                           request_stream)
 
@@ -113,6 +115,23 @@ def check(url, token, character, language, timeout=30, text=None, fields=None, c
         result["reason"] = BAD_STREAM
     finally:
         conn.close()
+    return result
+
+
+def unvoiced_openai(url, token):
+    """_result() of the OpenAI-compatible service at url while no voice of hers is chosen there, by its GET /v1/models:
+    reason unsupported:no_openai_voice on 200, else the probe's (http_<status>, unreachable, bad_response);
+    invalid_url for an unusable address."""
+    result = _result()
+    try:
+        parts = endpoint(url)
+        at = SimpleNamespace(scheme=parts.scheme, host=parts.hostname, port=port(parts), base=parts.path.rstrip("/"),
+                             token=token)
+    except ValueError:
+        result["reason"] = "invalid_url"
+        return result
+    reached, reason = OpenAiSpeechEngine(at, None).health()
+    result["reason"] = UNSUPPORTED_NO_OPENAI_VOICE if reached else reason
     return result
 
 

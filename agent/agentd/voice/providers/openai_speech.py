@@ -5,7 +5,7 @@ import json
 
 from voice.providers.base import EngineError
 from voice.providers.gsv_api import HttpStream, pcm_chunks
-from voice.reasons_generated import BAD_STREAM
+from voice.reasons_generated import BAD_STREAM, UNSUPPORTED_NO_OPENAI_VOICE
 from voice.speech import auth_headers, connect, endpoint as parse_endpoint, port, probe
 
 HEALTH_S = 3.0
@@ -66,7 +66,7 @@ class _Stream(HttpStream):
         request = self.request
         record = None if request.character is None else self.engine.voice_of(request.character)
         if not usable(record):
-            raise EngineError("no_openai_voice")
+            raise EngineError(UNSUPPORTED_NO_OPENAI_VOICE)
         body = {"model": record["model"], "input": request.text, "voice": record["voice"], "response_format": "pcm",
                 "stream": True}
         response = self._send("POST", "/v1/audio/speech", json.dumps(body).encode())

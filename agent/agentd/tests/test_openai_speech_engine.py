@@ -115,6 +115,13 @@ class SpeechTest(Case):
             "model": "kokoro", "input": "你好。", "voice": "zf_xiaoxiao", "response_format": "pcm", "stream": True},
             "Bearer openai-token")])
 
+    def test_without_her_voice_nothing_is_sent_and_the_reason_is_the_one_health_and_the_page_name(self):
+        self.voices.clear()
+        with self.assertRaises(EngineError) as failed:
+            self.speak()
+        self.assertEqual(failed.exception.code, "unsupported:no_openai_voice")
+        self.assertEqual(self.service.requests, [])
+
     def test_the_pcm_comes_through_at_24_khz_in_whole_samples(self):
         chunks = self.speak()
         self.assertTrue(all(isinstance(c, AudioChunk) and c.sample_rate == 24000 and len(c.pcm) % 2 == 0

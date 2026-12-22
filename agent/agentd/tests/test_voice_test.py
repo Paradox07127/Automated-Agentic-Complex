@@ -13,10 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from support import serve_in_thread  # noqa: E402
 from api.handler import Handler  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
+from infra.secrets import ModelError  # noqa: E402
 from test_gsv_cpp_engine import Case  # noqa: E402
+from test_openai_speech_engine import FakeService, closed_port  # noqa: E402
 from test_voice_gsv_cpp_proc import DGPU_AND_IGPU, FAKE_SERVER, FAKE_SIDECAR, FakeProcesses  # noqa: E402
+from test_voice_provider import OPENAI_VOICE, Repository, args as provider_args  # noqa: E402
 from voice.providers.gsv_cpp import GsvCppEngine  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
+from voice.voice_provider import SERVICES, make_provider  # noqa: E402
 
 
 def stream():
@@ -233,6 +237,101 @@ class TypedTokenRouteTest(unittest.TestCase):
         self.assertEqual(self.server.speech.token, "saved-token")
         self.request({})
         self.assertEqual(self.tts.requests[-1][2], "Bearer saved-token")
+
+
+class Saved:
+    def __init__(self, token):
+        self.token = token
+
+    def get(self):
+        return self.token
+
+
+class OpenAiRouteTest(unittest.TestCase):
+    """POST /voice/test under openai_speech, built as main() builds it: without her voice there is no relay, and the
+    test asks GET /v1/models at the saved address; with it the test line is synthesized."""
+
+    def setUp(self):
+        with patch.object(AgentdServer, "server_bind"), patch.object(AgentdServer, "server_activate"):
+            self.server = AgentdServer(("127.0.0.1", 0), "hook-token", "ui-token", events_token="events-token")
+        self.addCleanup(self.server.server_close)
+        self.service = self.fake()
+        self.url = f"http://127.0.0.1:{self.service.server_port}/kokoro"
+
+    def fake(self):
+        service = FakeService()
+        thread = serve_in_thread(service)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(service.server_close)
+        self.addCleanup(service.shutdown)
+        return service
+
+    def build(self, provider="openai_speech", openai=None, api=None, url=None):
+        bindings = Repository({"aster": ("voice_a", "zh")}, provider, api, openai)
+        url = url or self.url
+        given = provider_args(tts_openai_url=url, tts_api_url=url)
+        service = SERVICES[provider]
+        voice = make_provider(given, bindings, "aster", 1, "saved-token")
+        self.server.bindings, self.server.character, self.server.voice = bindings, "aster", voice
+        self.server.speech = voice.relay()
+        self.server.character_voice_enabled = True
+        self.server.tts_urls = {service: url}
+        self.server.tts_credentials = {service: Saved("saved-token")}
+
+    request = LocalEngineRouteTest.request
+
+    def unvoiced(self, reason):
+        return 200, {"ok": False, "first_audio_ms": None, "total_ms": None, "reason": reason}
+
+    def test_a_service_that_answers_without_her_voice_says_no_voice_is_chosen(self):
+        self.build()
+        self.assertIsNone(self.server.speech)
+        self.assertEqual(self.request({}), self.unvoiced("unsupported:no_openai_voice"))
+        self.assertEqual(self.service.requests, [("GET", "/kokoro/v1/models", None, "Bearer saved-token")])
+
+    def test_a_refused_key_missing_models_and_a_dead_address_are_said_as_the_probe_names_them(self):
+        for status, reason in ((401, "http_401"), (403, "http_403"), (404, "http_404"), (500, "http_500")):
+            with self.subTest(status=status):
+                self.build()
+                self.service.statuses["/kokoro/v1/models"] = status
+                self.assertEqual(self.request({}), self.unvoiced(reason))
+        self.build(url=f"http://127.0.0.1:{closed_port()}")
+        self.assertEqual(self.request({}), self.unvoiced("unreachable"))
+
+    def test_the_key_on_screen_is_the_one_sent(self):
+        self.build()
+        self.request({"token": "typed-token"})
+        self.assertEqual([auth for *_, auth in self.service.requests], ["Bearer typed-token"])
+
+    def test_an_unreadable_saved_key_is_said_and_nothing_is_sent(self):
+        self.build()
+
+        class Locked:
+            def get(self):
+                raise ModelError("secret_store_unavailable")
+
+        self.server.tts_credentials = {"tts_openai": Locked()}
+        self.assertEqual(self.request({}), self.unvoiced("secret_store_unavailable"))
+        self.assertEqual(self.service.requests, [])
+
+    def test_the_saved_key_does_not_go_to_another_address(self):
+        self.build()
+        other = self.fake()
+        self.assertEqual(self.request({"url": f"http://127.0.0.1:{other.server_port}/kokoro"}),
+                         (503, {"error": "no_tts"}))
+        self.assertEqual((other.requests, self.service.requests), ([], []))
+
+    def test_with_her_voice_the_test_line_is_synthesized(self):
+        self.build(openai={"aster": dict(OPENAI_VOICE)})
+        status, reply = self.request({})
+        self.assertEqual((status, reply["ok"], reply["reason"]), (200, True, None), reply)
+        self.assertEqual([(method, path) for method, path, *_ in self.service.requests],
+                         [("GET", "/kokoro/v1/models"), ("POST", "/kokoro/v1/audio/speech")])
+
+    def test_another_interface_without_her_voice_has_no_relay_to_test(self):
+        self.build("gsv_api")
+        self.assertEqual(self.request({}), (503, {"error": "no_tts"}))
+        self.assertEqual(self.service.requests, [])
 
 
 if __name__ == "__main__":
