@@ -106,8 +106,8 @@ def reset_local_data(state_dir):
         deleted.update(lifecycle.counts())
         lifecycle.clear()
     clear_derived(state_dir, deleted, files)
-    for path in set(files.values()) | (lifecycle.paths if lifecycle is not None else set()):
-        compact(path)
+    kept = [path for path in set(files.values()) | (lifecycle.paths if lifecycle is not None else set())
+            if not compact(path)]
     logs = truncate_logs(state_dir, [])
     (state_dir / "inbox.json").unlink(missing_ok=True)
     paths.focus(state_dir).unlink(missing_ok=True)
@@ -119,7 +119,7 @@ def reset_local_data(state_dir):
     if lifecycle is not None:
         rows.update(lifecycle.counts())
     removed = [path.relative_to(state_dir).as_posix() for path in corrupt]
-    if any(rows.values()):
+    if any(rows.values()) or kept:
         return 500, {"error": "reset_incomplete", "rows": rows, "removed_corrupt": removed}
     return 200, {"deleted": deleted, "rows": rows, "logs": logs, "removed_corrupt": removed}
 
@@ -291,8 +291,7 @@ class LifecycleMixin:
             deleted.update(before)
             clear_derived(self.state_dir, deleted, files, self.errors, self.tally, self.timeline)
             self.forget_user_state()
-            for path in set(files.values()) | lifecycle.paths:
-                compact(path)
+            kept = [path for path in set(files.values()) | lifecycle.paths if not compact(path)]
             owners = (self.capture, self.capture and self.capture.judge, self.proactive and self.proactive.judge)
             logs = [Path(owner.log_path).name for owner in owners if owner is not None and owner.truncate_log()]
             if self.state_dir is not None:
@@ -334,7 +333,7 @@ class LifecycleMixin:
             rows.update(lifecycle.counts())
             if self.character_agent is not None:
                 rows.update(self.character_agent.data_counts())
-            if any(rows.values()):
+            if any(rows.values()) or kept:
                 return 500, {"error": "reset_incomplete", "rows": rows}
             return 200, {"deleted": deleted, "rows": rows, "logs": logs}
         finally:

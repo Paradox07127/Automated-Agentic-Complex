@@ -459,11 +459,12 @@ def path_of(db):
 
 
 def compact(path):
-    """VACUUM, then copy the WAL into the file and truncate it: deleted rows stay in neither free pages nor the WAL."""
+    """VACUUM, then copy the WAL into the file and truncate it: deleted rows stay in neither free pages nor the WAL.
+    False when a reader's snapshot kept the WAL from being emptied within the busy timeout."""
     db = sqlite3.connect(path)
     try:
         db.execute("VACUUM")
-        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        return db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0
     finally:
         db.close()
 
@@ -486,9 +487,9 @@ def open_private_db(path, schema, *, row_factory=None):
 
 def checkpoint(owner):
     """After a partial delete: the WAL goes into the file and is truncated, so no copy of the zeroed rows is left.
-    owner: a store with db and lock."""
+    owner: a store with db and lock. False when a reader's snapshot kept the WAL from being emptied."""
     with owner.lock:
-        owner.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        return owner.db.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0
 
 
 def count_rows(path, table):

@@ -36,7 +36,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.inbox import Inbox  # noqa: E402
 from sessions.own import OwnSession, SessionManager  # noqa: E402
 from support import enable_plugins
-from infra.store import FTS, open_store  # noqa: E402
+from infra.store import FTS, checkpoint, open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
 from test_sessions import fake_argv  # noqa: E402
 from test_server import KernelLines  # noqa: E402
@@ -669,6 +669,26 @@ class ResetTest(unittest.TestCase):
         self.assertTrue(not wal.exists() or wal.stat().st_size == 0, wal.stat().st_size)
         self.assertNotIn(marker.encode(), bytes(self.db.read_bytes()))
 
+    def test_a_reset_a_reader_keeps_from_emptying_the_wal_is_incomplete_and_the_next_one_clears_it(self):
+        marker = "reset-marker-" + "7a1d4b" * 8
+        for _ in range(20):
+            self.turn(marker)
+        wal = Path(f"{self.db}-wal")
+        reader = sqlite3.connect(self.db)
+        self.addCleanup(reader.close)
+        reader.execute("BEGIN")
+        reader.execute("SELECT COUNT(*) FROM history_turns").fetchone()  # its snapshot still has the marker rows
+        status, body = self.request("POST", "/reset", CONFIRM)
+        self.assertEqual((status, body.get("error")), (500, "reset_incomplete"), body)
+        self.assertIn(marker.encode(), wal.read_bytes())
+        self.assertFalse(checkpoint(self.server.history))
+        reader.rollback()
+        self.assertTrue(checkpoint(self.server.history))
+        status, body = self.request("POST", "/reset", CONFIRM)
+        self.assertEqual(status, 200, body)
+        self.assertNotIn(marker.encode(), wal.read_bytes() if wal.exists() else b"")
+        self.assertNotIn(marker.encode(), self.db.read_bytes())
+
 
 class ResetLocalDataTest(unittest.TestCase):
     """`--reset-local-data`: POST /reset's deletion with no agentd running, also when a store will not open."""
@@ -732,6 +752,25 @@ class ResetLocalDataTest(unittest.TestCase):
         code, line = reset_local_data(self.state)
         self.assertEqual((code, line), (1, {"error": "reset_schema_unclassified"}))
         self.assertEqual(self.count("agentd.sqlite", "commitments"), 1)
+
+    def test_a_reader_that_keeps_the_wal_makes_it_incomplete_and_the_next_run_clears_it(self):
+        marker = "reset-marker-" + "c4e82f" * 8
+        db = open_store(self.state / "agentd.sqlite")
+        Commitments(db).add(marker, time.time() + 600)
+        wal = self.state / "agentd.sqlite-wal"
+        reader = sqlite3.connect(self.state / "agentd.sqlite")
+        self.addCleanup(reader.close)
+        reader.execute("BEGIN")
+        reader.execute("SELECT COUNT(*) FROM commitments").fetchone()
+        db.close()  # not the last connection, so the -wal stays
+        code, line = reset_local_data(self.state)
+        self.assertEqual((code, line.get("error")), (1, "reset_incomplete"), line)
+        self.assertIn(marker.encode(), wal.read_bytes())
+        reader.rollback()
+        code, line = reset_local_data(self.state)
+        self.assertEqual(code, 0, line)
+        self.assertNotIn(marker.encode(), wal.read_bytes() if wal.exists() else b"")
+        self.assertNotIn(marker.encode(), (self.state / "agentd.sqlite").read_bytes())
 
 
 if __name__ == "__main__":
