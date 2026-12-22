@@ -83,7 +83,7 @@ export function OverviewPage() {
   const date = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked >= shift(today, -reach) && asked <= today ? asked : today;
   const isToday = date === today;
   const navigate = useNavigate();
-  const put = (next: { range?: View; date?: string; sum?: undefined }) =>
+  const put = (next: { range?: View; date?: string; sum?: undefined; ep?: undefined }) =>
     void navigate({ to: path, search: (prev: Record<string, unknown>) => ({ ...prev, ...next }), replace: true });
   const reads = state !== 'loading';
 
@@ -238,7 +238,15 @@ export function OverviewPage() {
           content
         )}
       </PageIssues>
-      {ep && <EpisodeSheet ep={ep} onClose={() => setEp(null)} />}
+      {ep && (
+        <EpisodeSheet
+          ep={ep}
+          onClose={() => {
+            setEp(null);
+            put({ ep: undefined });
+          }}
+        />
+      )}
       {sum && (sumRow || sumQ.isError || sumQ.isSuccess) && (
         <SummarySheet
           row={sumRow}

@@ -52,6 +52,19 @@ function keptSevenDays() {
   return paths;
 }
 
+describe('a linked episode', () => {
+  it('closing it drops ep from the address, so a step to another day does not open it again', async () => {
+    pluginsOn();
+    const router = mount('&ep=ep-1');
+    const sheet = await screen.findByRole('dialog', undefined, { timeout: 3000 });
+    fireEvent.click(within(sheet).getByRole('button', { name: '关闭' }));
+    await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).has('ep')).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: '前一天' }));
+    await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).has('date')).toBe(true));
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+});
+
 describe('a linked session summary', () => {
   const id = memorySessions.sessions[0]!.id;
 
