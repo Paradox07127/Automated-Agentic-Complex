@@ -6,7 +6,9 @@
 #include <windows.h>
 #include <appmodel.h>
 #include <dwmapi.h>
+#include <propsys.h>
 #include <psapi.h>
+#include <shellapi.h>
 #include <windows.foundation.h>
 #include <winver.h>
 #include <wrl/client.h>
@@ -213,6 +215,35 @@ inline std::wstring app_id_of(HANDLE process, const std::wstring& exe) {
     return id.empty() ? lower(exe) : id;
 }
 
+inline DWORD owner_pid(HWND hwnd) {
+    DWORD pid = 0;
+    GetWindowThreadProcessId(hwnd, &pid);
+    return pid;
+}
+
+// GetWindowTextW reads another process's caption without sending it a message, so a hung window cannot block this.
+inline std::string window_title(HWND hwnd) {
+    wchar_t title[1024] = {};
+    int length = hwnd ? GetWindowTextW(hwnd, title, 1024) : 0;
+    return utf8(title, length > 0 ? static_cast<size_t>(length) : 0);
+}
+
+// The AUMID the taskbar groups hwnd by: its own property (Chrome's, Edge's, a Store app's frame); empty without one.
+inline std::wstring window_app_id(HWND hwnd) {
+    // PKEY_AppUserModel_ID, spelled out so that no library has to define it.
+    constexpr PROPERTYKEY key = {{0x9f4c2855, 0x9f79, 0x4b39, {0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}, 5};
+    Com com;
+    IPropertyStore* store = nullptr;
+    std::wstring id;
+    if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store)))) return id;
+    PROPVARIANT value;
+    PropVariantInit(&value);
+    if (SUCCEEDED(store->GetValue(key, &value)) && value.vt == VT_LPWSTR && value.pwszVal) id = value.pwszVal;
+    PropVariantClear(&value);
+    store->Release();
+    return id;
+}
+
 struct App {
     json::Value name, app_id, path, launched_at;
 };
@@ -225,6 +256,20 @@ public:
         auto found = apps_.find(pid);
         if (found != apps_.end()) return found->second;
         return apps_[pid] = look_up(pid, exe);
+    }
+
+    // The app whose window hwnd is, a window of pid. ApplicationFrameHost.exe owns the windows of the Store apps: the
+    // name and app id are then the app's own, from the app's window inside (else, with titles, hwnd's title) and hwnd's
+    // AUMID.
+    App of(HWND hwnd, DWORD pid, bool titles) {
+        App app = get(pid);
+        wchar_t type[32] = {};
+        if (!GetClassNameW(hwnd, type, 32) || std::wcscmp(type, L"ApplicationFrameWindow") != 0) return app;
+        std::wstring id = window_app_id(hwnd);
+        if (!id.empty()) app.app_id = json::str(utf8(id));
+        HWND inside = FindWindowExW(hwnd, nullptr, L"Windows.UI.Core.CoreWindow", nullptr);
+        app.name = inside ? get(owner_pid(inside)).name : titles ? json::str(window_title(hwnd)) : json::null();
+        return app;
     }
 
 private:
@@ -262,6 +307,20 @@ private:
     std::map<std::wstring, std::wstring> descriptions_;
 };
 
+// The key is down now; every key reads up while another desktop (the lock screen, a UAC prompt) has the input.
+inline bool key_down(int vkey) { return (GetAsyncKeyState(vkey) & 0x8000) != 0; }
+
+// The bits of held, a set of modifier keys built from Raw Input, whose keys are still down: Raw Input never sees a
+// release that goes to another desktop. From the lowest bit: left and right Ctrl, Alt, Shift and Windows key.
+inline unsigned still_held(unsigned held) {
+    unsigned bit = 1;
+    for (int vkey : {VK_LCONTROL, VK_RCONTROL, VK_LMENU, VK_RMENU, VK_LSHIFT, VK_RSHIFT, VK_LWIN, VK_RWIN}) {
+        if ((held & bit) && !key_down(vkey)) held &= ~bit;
+        bit <<= 1;
+    }
+    return held;
+}
+
 inline bool is_cloaked(HWND hwnd) {
     DWORD cloaked = 0;
     return SUCCEEDED(DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED, &cloaked, sizeof cloaked)) && cloaked;
@@ -274,24 +333,11 @@ inline bool is_desktop(HWND hwnd) {
     return std::wcscmp(name, L"Progman") == 0 || std::wcscmp(name, L"WorkerW") == 0;
 }
 
-inline DWORD owner_pid(HWND hwnd) {
-    DWORD pid = 0;
-    GetWindowThreadProcessId(hwnd, &pid);
-    return pid;
-}
-
 // The window's frame without its drop shadow, else its window rect.
 inline RECT frame_rect(HWND hwnd) {
     RECT r{};
     if (FAILED(DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS, &r, sizeof r))) GetWindowRect(hwnd, &r);
     return r;
-}
-
-// GetWindowTextW reads another process's caption without sending it a message, so a hung window cannot block this.
-inline std::string window_title(HWND hwnd) {
-    wchar_t title[1024] = {};
-    int length = hwnd ? GetWindowTextW(hwnd, title, 1024) : 0;
-    return utf8(title, length > 0 ? static_cast<size_t>(length) : 0);
 }
 
 struct Window {
@@ -335,7 +381,7 @@ inline json::Value window_json(const Window& w, bool titles, Apps& apps) {
     v.set("alpha", json::number(w.alpha));
     if (titles) {
         v.set("title", json::str(window_title(w.hwnd)));
-        const App& app = apps.get(w.pid);
+        const App app = apps.of(w.hwnd, w.pid, titles);
         v.set("app_name", app.name);
         v.set("app_id", app.app_id);
     }

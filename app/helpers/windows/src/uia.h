@@ -9,6 +9,7 @@
 
 #include <cstdio>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <vector>
@@ -119,13 +120,22 @@ inline ComPtr<IUIAutomationCondition> condition(IUIAutomation* automation, PROPE
     return v.bstrVal ? condition(automation, property, v) : nullptr;
 }
 
+// An element whose properties (class name, Name, HelpText) hold a secure keyword of secure(), as case-blind substrings;
+// null when UIA cannot make the condition.
+ComPtr<IUIAutomationCondition> secure_keyword(IUIAutomation* automation, std::initializer_list<PROPERTYID> properties);
+
 // The focused element when pid (0: any app) owns it, else null; reads says why when it is null.
 ComPtr<IUIAutomationElement> focused(IUIAutomation* automation, DWORD pid, Reads& reads);
 ComPtr<IUIAutomationTextPattern> text_pattern(IUIAutomationElement* element, Reads& reads);
 struct Info;
-// The first selection's text, null when there is none or it is empty. Never of a password control.
+// The selection of element may be read: element is no password control (secure()), nor is one in the page around it, the
+// nearest Document at or above it, whose text holds theirs; false too when the page could not be searched. A text
+// control in a page (Edit, ComboBox) has only its own text.
+bool reads_selection(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads);
+// The first selection's text, null when there is none, it is empty or reads_selection refuses it.
 struct Selection { int start = -1, length = 0; };
-json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads& reads, Selection* range = nullptr);
+json::Value selected_text(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads,
+                          Selection* range = nullptr);
 // A text control's value (ValuePattern, else TextPattern; a Document the other way round), at most max_units UTF-16
 // units, cut set when there was more; null when it has none. Never of a password control.
 // unread, when given, is set when neither pattern gave a text.

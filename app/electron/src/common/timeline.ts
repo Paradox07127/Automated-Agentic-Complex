@@ -62,6 +62,7 @@ export function filterRecord(record: TimelineRecord, window: CaptureWindow, rule
     || isSecureNode(target.role ?? '', target.subrole, target.title, target.description)))) {
     out.text = null;
     out.tree = null;
+    if (out.kind === 'shortcut') out.keys = null;
     if (target) target.value = null;
     if (target?.role === 'AXStaticText') target.title = null;
   }

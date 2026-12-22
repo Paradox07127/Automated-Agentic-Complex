@@ -43,7 +43,8 @@ Usage: python -I app/helpers/windows/tests/replay.py [--exe PATH]   (after build
 - input.watch with AC_HELPER_INPUT_PROBE: the helper feeds its Raw Input path control.act's click, wheel turn and key
   tagged INPUT_MARKER, then the same untagged; only the untagged ones give input.activity and count in input_counters.
   Turned on again with own_pids, each input.activity has own: false for pid 4, true for the focus's and the cursor's
-  window owners when there is a desktop.
+  window owners when there is a desktop. With a desktop also its keyboard steps, a list of presses, releases and session
+  locks, with the test window in front (see desktop_held_keys).
 Requests that would act on or read other programs' windows are aimed at a window this script opens itself. A
 microphone permissions.request is never sent (not_sent): it opens the microphone, which may show a system prompt.
 capture.window is aimed at
@@ -159,8 +160,10 @@ to the front; a scroll under the second window made always on top after the snap
 focus on the edit; a scroll cancelled while the Send button is slow to take the focus either went out (cancel false)
 or left the focus on the edit. control.observe of a window of Chromium's class moved during its first observation's
 wait answers its new bounds; of the combo window with include_image a whole PNG, not image_sensitive; of the document
-window with a password edit inside the RichEdit image_sensitive and no image; ax.window_text at the window level
-with that RichEdit focused and all selected holds none of its text.
+window with a password edit inside the RichEdit image_sensitive and no image; with that RichEdit focused and all
+selected ax.window_text at both levels, ax.selected_text, ax.focused's check_selection, control.observe and ax.watch
+give nothing of the selection, and the first five give it once the password edit is gone. A window of the class Store
+apps' frames have is listed, and is attention.sample's front, under its own AUMID and title, with the replay's pid.
 Events the helper sends between answers go into the session that validate.check reads.
 Prints a line for each failed check and ends with `HELPER-WIN: <n> checks, <m> failed`; exits 1 when one failed.
 """
@@ -181,6 +184,7 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 import wave
 import zlib
 
@@ -256,6 +260,8 @@ DOC_ID = 113
 # A plain window registered under Chromium's window class, which control.observe's first look waits on.
 CHROMIUM_TITLE = 'C12 replay Chromium-class window'
 CHROMIUM_RECT = {'x': 1060, 'y': 580, 'width': 320, 'height': 200}
+# A plain window registered under the class of the frame Store apps' windows have, with an AUMID of its own.
+FRAME_CLASS, FRAME_TITLE, FRAME_APP = 'ApplicationFrameWindow', 'C12 replay frame window', 'C12.Replay_0123456789abc!App'
 # The second window's label and the plain edit after it, which UIA names after the label.
 NAMED_LABEL = '密码'
 NAMED_TEXT = 'c12-replay-named-4Kp'
@@ -2161,6 +2167,8 @@ def desktop(exe, checks, window, target):
     desktop_document(exe, checks, window)
     desktop_observe_image(exe, checks, window)
     desktop_document_selection(exe, checks, window)
+    desktop_held_keys(exe, checks, window)
+    desktop_frame_window(exe, checks)
     desktop_observe_moved(exe, checks)
     desktop_surfaces(exe, checks, window)
     checks.expect(window.close_second(), 'desktop: the second test window closes', '')
@@ -3780,40 +3788,188 @@ def desktop_observe_image(exe, checks, window):
 
 
 def desktop_document_selection(exe, checks, window):
-    """ax.window_text at the window level with the RichEdit, which holds a password edit, focused and all of its text
-    selected."""
+    """The reads of the RichEdit's selection, with it focused and all of its text selected, while it holds a password
+    edit and once it holds none."""
     helper = Helper(exe)
+    ids = iter(range(2, 1000))
     me = os.getpid()
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    def reads():
+        listed = ask('windows.list', pid=me)
+        bounds = next((w['bounds'] for w in (listed.get('result') or {}).get('windows', [])
+                       if w['window_id'] == window.doc_window), None)
+        if not bounds:
+            return {}
+        return {'window': ask('ax.window_text', pid=me, level='window', window_bounds=bounds),
+                'focused': ask('ax.window_text', pid=me, level='focused', window_bounds=bounds),
+                'selected': ask('ax.selected_text', pid=me), 'focus': ask('ax.focused', pid=me, check_selection=True),
+                'observe': ask('control.observe', pid=me, window_id=window.doc_window, lifetime_ms=LIFETIME_MS,
+                               include_text=True)}
+
+    def selections(got):
+        """What each read says of the selection, null when it answers without one; the read's error code when refused."""
+        def of(name, find):
+            answer = got.get(name) or {}
+            return find(answer.get('result') or {}) if answer.get('ok') is True else (answer.get('error') or {}).get('code')
+
+        def node(result):
+            return next((n['selection'] for n in result.get('nodes', []) if n.get('selection') is not None), None)
+        return {'window': of('window', node), 'focused': of('focused', node),
+                'selected': of('selected', lambda r: r.get('text')),
+                'focus': of('focus', lambda r: (r.get('focus') or {'selection_empty': 'no focus'}).get('selection_empty')),
+                'observe': of('observe', lambda r: r.get('selected_text'))}
+
     helper.request(HELLO)
     window.show_document(True)
     window.secret_in_document(True)
     try:
         took = window.focus_document()
         time.sleep(0.3)
-        listed = (helper.request({'v': PROTOCOL, 'id': 2, 'op': 'windows.list', 'params': {'pid': me}}) or {})
-        bounds = next((w['bounds'] for w in (listed.get('result') or {}).get('windows', [])
-                       if w['window_id'] == window.doc_window), None)
-        got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'ax.window_text',
-                              'params': {'pid': me, 'level': 'window', 'window_bounds': bounds}}) or {} if bounds else {}
+        secret = reads()
+        watched = ask('ax.watch', pid=me, notifications=['focus'], read_selected_text=True)
+        ask('ax.watch', pid=None, notifications=[])
+        window.secret_in_document(False)
+        time.sleep(0.3)
+        plain = reads()
     finally:
         window.secret_in_document(False)
         window.focus_first()
         window.show_document(False)
-    nodes = (got.get('result') or {}).get('nodes', [])
-    checks.expect(took and got.get('ok') is True and DOC_HEAD not in json.dumps(got)
-                  and all(n.get('selection') is None for n in nodes),
-                  'desktop ax.window_text at the window level reads no selection of a focused document that holds a '
-                  'password edit', f'took the foreground {took}, answer {got!a:.400}')
+    held, shown = selections(secret), selections(plain)
+    element = (watched.get('result') or {}).get('element') or {}
+    checks.expect(took and secret and set(held.values()) == {None} and element.get('role') == 'AXTextArea'
+                  and element.get('selected_text') is None,
+                  'desktop no read gives the selection of a focused document that holds a password edit',
+                  f'took the foreground {took}, selections {held!a:.600}, ax.watch element {element!a:.300}')
+    checks.expect(took and shown.pop('focus', None) is False
+                  and all(isinstance(text, str) and text.startswith(DOC_HEAD) for text in shown.values()),
+                  'desktop every read gives the selection of a focused document without a password edit',
+                  f'took the foreground {took}, selections {shown!a:.600}, ax.focused {plain.get("focus")!a:.300}')
     checks.expect(helper.exit_code() == 0, 'desktop document selection session exit', '')
     problem = validate.check(helper.transcript, SPEC)
     checks.expect(problem is None, 'desktop document selection session validate.check', problem)
 
 
-class ChromiumClassWindow:
-    """A plain top-level window of this process registered under Chromium's window class (Chrome_WidgetWin_1), shown
-    without activation at CHROMIUM_RECT until close: a helper's first control.observe of it waits for Chromium's tree."""
+def desktop_held_keys(exe, checks, window):
+    """input.actions and the push-to-talk key over keyboard steps (AC_HELPER_INPUT_PROBE) in which a key's release never
+    comes, as when it goes to the lock screen or a UAC prompt; no key is really down. Return alone, a submit, shows
+    that a key pressed there is seen."""
+    took = window.focus_first()
+    window.focus_control(EDIT_ID)
 
-    def __init__(self):
+    def play(steps, count, combo=None):
+        """The input.action events of steps as kind and keys, and the ptt events, once count of them came, and those
+        within a second after."""
+        helper = Helper(exe, env=dict(os.environ, AC_HELPER_INPUT_PROBE=steps))
+        ids = iter(range(2, 100))
+
+        def ask(op, **params):
+            return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+        def seen():
+            return [e['event'] if e['event'].startswith('ptt.') else f"{e['data']['kind']} {e['data'].get('keys')}"
+                    for e in helper.events if e['event'] == 'input.action' or e['event'].startswith('ptt.')]
+
+        helper.request(HELLO)
+        answers = [ask('input.actions', enabled=True)] + ([ask('ptt.register', combo=combo)] if combo else [])
+        answers.append(ask('input.watch', enabled=True))
+        helper.wait_event(lambda e: len(seen()) >= count, 5)
+        helper.wait_event(lambda e: False, 1)
+        got = seen()
+        for op in ('input.watch', 'input.actions'):
+            ask(op, enabled=False)
+        checks.expect(all(a.get('ok') is True for a in answers) and helper.exit_code() == 0,
+                      f'desktop held keys {steps!r} session', f'answers {answers!r:.400}')
+        problem = validate.check(helper.transcript, SPEC)
+        checks.expect(problem is None, f'desktop held keys {steps!r} validate.check', problem)
+        return got
+
+    # Virtual keys: Return 13, Shift 16, Ctrl 17, Alt 18, A 65, left Windows 91, F10 121, right Alt 165.
+    got = play('17 65 -65 13 -13', 1)
+    checks.expect(took and got == ['submit return'], 'desktop input.action: a Ctrl whose release was lost makes no '
+                  'shortcut of the keys typed after it', f'took the foreground {took}, events {got}')
+    got = play('13 91 lock 76 -76 13 -13', 2)
+    checks.expect(took and got == ['submit return'] * 2, 'desktop input.action: a session lock forgets the keys held at '
+                  'it', f'took the foreground {took}, events {got}')
+    got = play('17 18 16 121 -121 13 -13', 1, combo='control+option+shift+f10')
+    checks.expect(took and got == ['submit return'], 'desktop ptt: modifiers whose releases were lost do not complete '
+                  'the combo', f'took the foreground {took}, events {got}')
+    # The second hold ends without a release or a lock, as under a UAC prompt.
+    got = play('165 lock 165', 4, combo='right_option')
+    checks.expect(got == ['ptt.down', 'ptt.up'] * 2, 'desktop ptt: a hold ends at a session lock, and once its key is no '
+                  'longer down', f'events {got}')
+
+
+def desktop_frame_window(exe, checks):
+    """windows.list and attention.sample's front of a window with a Store app's frame class: the AUMID set on the window
+    and its title, with no app window inside it, and the pid of its owner."""
+    shown = ClassWindow(FRAME_CLASS, FRAME_TITLE, FRAME_APP)
+    helper = Helper(exe)
+    try:
+        helper.request(HELLO)
+        user = user32()
+        user.SetForegroundWindow(shown.hwnd)
+        deadline = time.monotonic() + 2
+        while user.GetForegroundWindow() != shown.hwnd and time.monotonic() < deadline:
+            time.sleep(0.05)
+        took = user.GetForegroundWindow() == shown.hwnd
+        listed = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'windows.list',
+                                 'params': {'pid': os.getpid(), 'include_titles': True}}) or {}
+        sample = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'attention.sample',
+                                 'params': {'include_titles': True, 'include_media': False}}) or {}
+    finally:
+        shown.close()
+    entry = next((w for w in (listed.get('result') or {}).get('windows', []) if w['window_id'] == shown.hwnd), {})
+    front = (sample.get('result') or {}).get('front') or {}
+    checks.expect((entry.get('app_id'), entry.get('app_name'), entry.get('pid')) == (FRAME_APP, FRAME_TITLE, os.getpid()),
+                  'desktop windows.list names a Store app\'s frame by the window\'s own AUMID', f'window {entry!a:.400}')
+    checks.expect(took and (front.get('app_id'), front.get('name'), front.get('pid'))
+                  == (FRAME_APP, FRAME_TITLE, os.getpid())
+                  and (front.get('window') or {}).get('app_id') == FRAME_APP,
+                  'desktop attention.sample front names a Store app\'s frame by the window\'s own AUMID',
+                  f'took the foreground {took}, front {front!a:.400}')
+    checks.expect(helper.exit_code() == 0, 'desktop frame window session exit', '')
+    problem = validate.check(helper.transcript, SPEC)
+    checks.expect(problem is None, 'desktop frame window session validate.check', problem)
+
+
+def set_window_app_id(hwnd, app_id):
+    """Sets the AUMID of a window of this process (PKEY_AppUserModel_ID) through SHGetPropertyStoreForWindow; None
+    clears it, which Windows asks for before the window goes. On the window's thread, in a COM apartment."""
+    from ctypes import wintypes
+
+    class PropVariant(ctypes.Structure):
+        _fields_ = [('vt', wintypes.USHORT), ('reserved', wintypes.USHORT * 3), ('text', wintypes.LPCWSTR),
+                    ('rest', ctypes.c_void_p)]
+
+    def guid(text):
+        return (ctypes.c_byte * 16).from_buffer_copy(uuid.UUID(text).bytes_le)
+
+    shell = ctypes.WinDLL('shell32')
+    shell.SHGetPropertyStoreForWindow.argtypes = [wintypes.HWND, ctypes.c_void_p, ctypes.c_void_p]
+    shell.SHGetPropertyStoreForWindow.restype = ctypes.HRESULT
+    store = ctypes.c_void_p()
+    shell.SHGetPropertyStoreForWindow(hwnd, guid('886d8eeb-8cf2-4446-8d02-cdba1dbdcf99'), ctypes.byref(store))
+    table = ctypes.cast(ctypes.cast(store, ctypes.POINTER(ctypes.c_void_p))[0], ctypes.POINTER(ctypes.c_void_p))
+    key = (ctypes.c_byte * 20).from_buffer_copy(uuid.UUID('9f4c2855-9f79-4b39-a8d0-e1d42de1d5f3').bytes_le
+                                                + struct.pack('<I', 5))
+    value = PropVariant(vt=31, text=app_id) if app_id else PropVariant()  # VT_LPWSTR, or VT_EMPTY
+    # IPropertyStore's SetValue and Release.
+    ctypes.WINFUNCTYPE(ctypes.HRESULT, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)(table[6])(
+        store, key, ctypes.byref(value))
+    ctypes.WINFUNCTYPE(ctypes.c_ulong, ctypes.c_void_p)(table[2])(store)
+
+
+class ClassWindow:
+    """A plain top-level window of this process registered under another program's window class, shown without activation
+    at CHROMIUM_RECT until close, with the AUMID app_id when given. Under Chromium's (Chrome_WidgetWin_1) a helper's first
+    control.observe of it waits for Chromium's tree."""
+
+    def __init__(self, class_name='Chrome_WidgetWin_1', title=CHROMIUM_TITLE, app_id=None):
+        self.class_name, self.title, self.app_id = class_name, title, app_id
         self.hwnd = None
         self.ready = threading.Event()
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -3831,6 +3987,8 @@ class ChromiumClassWindow:
 
         def proc(hwnd, msg, wparam, lparam):
             if msg == 0x0002:  # WM_DESTROY
+                if self.app_id:
+                    set_window_app_id(hwnd, None)
                 user.PostQuitMessage(0)
                 return 0
             return user.DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -3847,7 +4005,7 @@ class ChromiumClassWindow:
         instance = kernel.GetModuleHandleW(None)
         user.RegisterClassW(ctypes.byref(WNDCLASSW(lpfnWndProc=self._proc, hInstance=instance,
                                                    hbrBackground=6,  # COLOR_WINDOW + 1
-                                                   lpszClassName='Chrome_WidgetWin_1')))
+                                                   lpszClassName=self.class_name)))
         user.CreateWindowExW.restype = wintypes.HWND
         user.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
                                          ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wintypes.HWND,
@@ -3855,8 +4013,11 @@ class ChromiumClassWindow:
         user.SetWindowPos.argtypes = [wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
                                       ctypes.c_int, wintypes.UINT]
         r = CHROMIUM_RECT
-        self.hwnd = user.CreateWindowExW(0, 'Chrome_WidgetWin_1', CHROMIUM_TITLE, 0x00CF0000, r['x'], r['y'],
+        self.hwnd = user.CreateWindowExW(0, self.class_name, self.title, 0x00CF0000, r['x'], r['y'],
                                          r['width'], r['height'], None, None, instance, None)  # WS_OVERLAPPEDWINDOW
+        if self.app_id:
+            ctypes.windll.ole32.CoInitializeEx(None, 2)  # COINIT_APARTMENTTHREADED
+            set_window_app_id(self.hwnd, self.app_id)
         # SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE | SWP_NOMOVE, as TestWindow shows its window.
         user.SetWindowPos(self.hwnd, None, 0, 0, 0, 0, 0x0040 | 0x0010 | 0x0004 | 0x0001 | 0x0002)
         self.ready.set()
@@ -3877,7 +4038,7 @@ class ChromiumClassWindow:
 def desktop_observe_moved(exe, checks):
     """A fresh helper's control.observe of a window of Chromium's class, moved while the observation waits for
     Chromium's tree: it answers the window at its new bounds."""
-    shown = ChromiumClassWindow()
+    shown = ClassWindow()
     helper = Helper(exe)
     try:
         helper.request(HELLO)

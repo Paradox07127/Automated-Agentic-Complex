@@ -35,7 +35,7 @@ test('filter: our own pid, an incognito window and a browser of unknown state ar
   assert.equal(filterRecord(record(), open({ window: safari, incognito: null }), NO_RULES, [], ALL), null);
 });
 
-test('filter: secure input or a secure target loses the text, the value and the tree', () => {
+test('filter: secure input or a secure target loses the text, the value, the tree and the shortcut keys', () => {
   const secure = filterRecord(record(), open({ secureInput: true }), NO_RULES, [], ALL)!;
   assert.deepEqual([secure.text, secure.target!.value, secure.tree, secure.target!.title], [null, null, null, 'Save']);
   const field = record({ target: { role: 'AXTextField', subrole: 'AXSecureTextField', title: null, description: null, identifier: null,
@@ -44,6 +44,10 @@ test('filter: secure input or a secure target loses the text, the value and the 
   assert.deepEqual([out.text, out.target!.value, out.tree], [null, null, null]);
   const labelled = filterRecord(record({ target: { ...record().target!, role: 'AXTextField', title: '密码' } }), open(), NO_RULES, [], ALL)!;
   assert.deepEqual([labelled.text, labelled.target!.value, labelled.tree], [null, null, null]);
+  const keyed = record({ kind: 'shortcut', keys: 'ctrl+h' });
+  assert.equal(filterRecord(keyed, open({ secureInput: true }), NO_RULES, [], ALL)!.keys, null);
+  assert.equal(filterRecord({ ...keyed, target: field.target }, open(), NO_RULES, [], ALL)!.keys, null);
+  assert.equal(filterRecord(keyed, open(), NO_RULES, [], ALL)!.keys, 'ctrl+h');
   const staticLabel = filterRecord(record({ target: { ...record().target!, title: '密码' } }), open(), NO_RULES, [], ALL)!;
   assert.equal(staticLabel.text, 'hello');
 });

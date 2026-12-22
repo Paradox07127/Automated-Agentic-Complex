@@ -111,8 +111,13 @@ Outcome mic_start(const json::Value& params);
 Outcome mic_stop(const json::Value& params);
 Outcome ptt_register(const json::Value& params);
 Outcome ptt_unregister(const json::Value& params);
-// Every keyboard Raw Input of the watch window (RAWKEYBOARD's VKey, MakeCode and Flags), on its thread.
-void ptt_key(unsigned vkey, unsigned make_code, unsigned flags);
+// Every keyboard Raw Input of the watch window (RAWKEYBOARD's VKey, MakeCode and Flags), on its thread; whether a hold
+// is down after it.
+bool ptt_key(unsigned vkey, unsigned make_code, unsigned flags);
+// Whether a hold is down; one whose key is up, its release gone to another desktop, ends first as that release ends it.
+bool ptt_holding();
+// The session locks: a hold that is down ends, and no modifier counts as held.
+void ptt_lock();
 // The registered push-to-talk combo is the virtual key vk with exactly these modifiers.
 bool ptt_is(unsigned vk, bool ctrl, bool alt, bool shift);
 // ac-helper.exe --transcribe <wav>: the replay's check of the recognizer on a 16 kHz WAV, downloading the model when it

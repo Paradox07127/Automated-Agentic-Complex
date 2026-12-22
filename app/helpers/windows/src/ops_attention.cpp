@@ -8,7 +8,6 @@
 #include <objbase.h>
 #include <pdh.h>
 #include <pdhmsg.h>
-#include <propsys.h>
 #include <roapi.h>
 #include <shellapi.h>
 #include <shobjidl.h>
@@ -23,12 +22,14 @@
 #include <bitset>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <cwchar>
 #include <exception>
 #include <map>
 #include <mutex>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <utility>
@@ -45,11 +46,11 @@ using namespace win32;
 
 // GUID_CONSOLE_DISPLAY_STATE, spelled out so that no library has to define it.
 constexpr GUID kConsoleDisplayState = {0x6fe69556, 0x704a, 0x47a0, {0x8f, 0x24, 0xc2, 0x8d, 0x93, 0x6f, 0xda, 0x47}};
-// PKEY_AppUserModel_ID, spelled out for the same reason.
-constexpr PROPERTYKEY kAppUserModelId = {{0x9f4c2855, 0x9f79, 0x4b39, {0xa8, 0xd0, 0xe1, 0xd4, 0x2d, 0xe1, 0xd5, 0xf3}}, 5};
 constexpr ULONGLONG kMediaMs = 500;  // video_pids' share of attention.sample's 2000 ms timeout_ms
 constexpr uint64_t kActivityMs = 100;  // one key or scroll input.activity per 100 ms
 constexpr UINT kProbeMessage = WM_APP;  // input_probe's input, fed on the watch thread
+constexpr UINT_PTR kHoldTimer = 1;      // runs while a push-to-talk hold is down
+constexpr UINT kHoldMs = 200;
 
 std::atomic<bool> g_workspace{false}, g_presence{false}, g_input{false};  // each watch is on
 std::atomic<bool> g_started{false};   // the watch window exists
@@ -136,10 +137,10 @@ void activity(const char* kind, uint64_t* sent, uint64_t now, const char* motion
 }
 
 // input.actions' view of the keyboard, watch thread only: the keys down, to tell a press from its auto-repeat, and the
-// modifiers held.
+// modifiers held (still_held's bits).
 std::bitset<256> g_down;
 enum : unsigned { kLeftCtrl = 1, kRightCtrl = 2, kLeftAlt = 4, kRightAlt = 8, kLeftShift = 16, kRightShift = 32,
-                  kWin = 64 };
+                  kLeftWin = 64, kRightWin = 128, kWin = kLeftWin | kRightWin };
 unsigned g_modifiers = 0;
 
 // The name of a shortcut's main key: the unmodified character on the foreground window's layout, else
@@ -177,11 +178,13 @@ void key_action(const RAWKEYBOARD& key, bool synthetic) {
     bool up = (key.Flags & RI_KEY_BREAK) != 0, right = (key.Flags & RI_KEY_E0) != 0;
     bool repeat = !up && g_down[vkey];
     g_down[vkey] = !up;
+    if (!up) g_modifiers = still_held(g_modifiers);
     unsigned bit = 0;
     if (vkey == VK_CONTROL) bit = right ? kRightCtrl : kLeftCtrl;
     else if (vkey == VK_MENU) bit = right ? kRightAlt : kLeftAlt;
     else if (vkey == VK_SHIFT) bit = key.MakeCode == 0x36 ? kRightShift : kLeftShift;
-    else if (vkey == VK_LWIN || vkey == VK_RWIN) bit = kWin;
+    else if (vkey == VK_LWIN) bit = kLeftWin;
+    else if (vkey == VK_RWIN) bit = kRightWin;
     if (bit) {
         g_modifiers = up ? g_modifiers & ~bit : g_modifiers | bit;
         return;
@@ -253,7 +256,9 @@ void count_input(const RAWINPUT& raw, uint64_t now, bool dragging) {
         // Read before key_action marks the key down: a held Escape's auto-repeat is no press.
         bool escape = g_escape && raw.data.keyboard.VKey == VK_ESCAPE && !(raw.data.keyboard.Flags & RI_KEY_BREAK) &&
                       !g_down[VK_ESCAPE];
-        ptt_key(raw.data.keyboard.VKey, raw.data.keyboard.MakeCode, raw.data.keyboard.Flags);
+        if (ptt_key(raw.data.keyboard.VKey, raw.data.keyboard.MakeCode, raw.data.keyboard.Flags)) {
+            SetTimer(g_window, kHoldTimer, kHoldMs, nullptr);
+        }
         key_action(raw.data.keyboard, synthetic);
         if (raw.data.keyboard.Flags & RI_KEY_BREAK) return;
         ++g_keys;
@@ -308,11 +313,38 @@ void raw_input(HRAWINPUT handle) {
     count_input(raw, GetTickCount64(), dragging);
 }
 
-// The replay's switch: input.watch then feeds count_input control.act's click, wheel turn and key as Raw Input reports
-// them, tagged kInputMarker, and then the same untagged, as another program's SendInput comes; no input is sent.
-bool input_probe() { return GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", nullptr, 0) > 0; }
+// The replay's switch: with 1 input.watch feeds count_input control.act's click, wheel turn and key as Raw Input reports
+// them, tagged kInputMarker, and then the same untagged, as another program's SendInput comes; with anything else the
+// steps it lists (probe_steps). No input is sent.
+std::wstring input_probe() {
+    wchar_t steps[256] = {};
+    GetEnvironmentVariableW(L"AC_HELPER_INPUT_PROBE", steps, 256);
+    return steps;
+}
+
+// Steps separated by spaces: a virtual-key code is a keyboard's press of that key, a negative one its release, and lock
+// the session's lock.
+void probe_steps(const std::wstring& steps) {
+    std::wistringstream read(steps);
+    for (std::wstring step; read >> step;) {
+        if (step == L"lock") {
+            SendMessageW(g_window, WM_WTSSESSION_CHANGE, WTS_SESSION_LOCK, 0);
+            continue;
+        }
+        int code = static_cast<int>(std::wcstol(step.c_str(), nullptr, 10)), vkey = std::abs(code);
+        RAWINPUT key{};
+        key.header.dwType = RIM_TYPEKEYBOARD;
+        key.header.hDevice = INVALID_HANDLE_VALUE;
+        key.data.keyboard.MakeCode = static_cast<USHORT>(MapVirtualKeyW(vkey, MAPVK_VK_TO_VSC));
+        key.data.keyboard.Flags = static_cast<USHORT>((code < 0 ? RI_KEY_BREAK : 0) | (vkey == VK_RMENU ? RI_KEY_E0 : 0));
+        key.data.keyboard.VKey = static_cast<USHORT>(vkey == VK_RMENU ? VK_MENU : vkey);
+        count_input(key, GetTickCount64(), false);
+    }
+}
 
 void probe_input() {
+    std::wstring steps = input_probe();
+    if (steps != L"1") return probe_steps(steps);
     const uint64_t now = GetTickCount64();
     for (ULONG extra : {kInputMarker, 0UL}) {
         // No system input: feed a burst, a drag and a new absolute gesture directly into the classifier.
@@ -403,8 +435,16 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wparam, LPARAM lpar
         probe_input();
         return 0;
     case WM_WTSSESSION_CHANGE:
-        if (wparam == WTS_SESSION_LOCK) edge("lock");
+        if (wparam == WTS_SESSION_LOCK) {
+            g_down.reset();
+            g_modifiers = 0;
+            ptt_lock();
+            edge("lock");
+        }
         if (wparam == WTS_SESSION_UNLOCK) edge("unlock");
+        return 0;
+    case WM_TIMER:
+        if (wparam == kHoldTimer && !ptt_holding()) KillTimer(hwnd, kHoldTimer);
         return 0;
     case WM_POWERBROADCAST:
         if (wparam == PBT_APMSUSPEND) edge("sleep");
@@ -604,21 +644,6 @@ bool playing_sessions(std::vector<std::wstring>& out) {
     return true;
 }
 
-// The AUMID the taskbar groups hwnd by: its own property (Chrome's, Edge's, a Store app's frame), lower case.
-std::wstring window_app_id(HWND hwnd) {
-    IPropertyStore* store = nullptr;
-    std::wstring id;
-    if (FAILED(SHGetPropertyStoreForWindow(hwnd, IID_PPV_ARGS(&store)))) return id;
-    PROPVARIANT value;
-    PropVariantInit(&value);
-    if (SUCCEEDED(store->GetValue(kAppUserModelId, &value)) && value.vt == VT_LPWSTR && value.pwszVal) {
-        id = lower(value.pwszVal);
-    }
-    PropVariantClear(&value);
-    store->Release();
-    return id;
-}
-
 // video_pids: the processes of the visible top-level windows whose app a playing media session names, by the window's
 // AUMID, its package's or its executable's name with or without .exe. The pid is a window's, as front's is. Windows
 // keeps no per-process record of display-required power requests (powercfg /requests needs an administrator), so
@@ -643,7 +668,7 @@ json::Value video_pids() {
                 if (process) CloseHandle(process);
             }
             const std::wstring& own = f.app_ids[pid];
-            std::wstring names[] = {window_app_id(hwnd), own, stem(own)};
+            std::wstring names[] = {lower(window_app_id(hwnd)), own, stem(own)};
             for (const std::wstring& name : names) {
                 if (!name.empty() && std::find(f.playing->begin(), f.playing->end(), name) != f.playing->end()) {
                     f.pids.push_back(pid);
@@ -734,7 +759,7 @@ json::Value front_json(const std::vector<Window>& windows, DWORD pid, HWND front
         }
         if (!best && w.pid == pid) best = &w;
     }
-    const App& app = apps.get(pid);
+    const App app = apps.of(front, pid, titles);
     json::Value v = json::object();
     v.set("pid", json::integer(pid));
     v.set("name", app.name);
@@ -932,7 +957,7 @@ Outcome input_watch(const json::Value& params) {
     return watch(params, g_input, [] {
         if (!g_input) ++g_input_watch;
         g_input = true;
-        if (input_probe()) PostMessageW(g_window, kProbeMessage, 0, 0);
+        if (!input_probe().empty()) PostMessageW(g_window, kProbeMessage, 0, 0);
     });
 }
 
@@ -946,13 +971,12 @@ Outcome workspace_watch(const json::Value& params) {
     return out;
 }
 
-// The keys' state now; GetAsyncKeyState reads all zeros when this session's desktop does not have the input.
+// The keys' state now, as key_down reads it.
 Outcome input_modifiers(const json::Value&) {
-    auto down = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
     json::Value result = json::object();
-    result.set("alt", json::boolean(down(VK_MENU)));
-    result.set("shift", json::boolean(down(VK_SHIFT)));
-    result.set("control", json::boolean(down(VK_CONTROL)));
-    result.set("meta", json::boolean(down(VK_LWIN) || down(VK_RWIN)));
+    result.set("alt", json::boolean(key_down(VK_MENU)));
+    result.set("shift", json::boolean(key_down(VK_SHIFT)));
+    result.set("control", json::boolean(key_down(VK_CONTROL)));
+    result.set("meta", json::boolean(key_down(VK_LWIN) || key_down(VK_RWIN)));
     return success(std::move(result));
 }

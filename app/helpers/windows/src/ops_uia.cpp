@@ -10,7 +10,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cwchar>
-#include <cwctype>
 #include <deque>
 #include <initializer_list>
 #include <map>
@@ -474,7 +473,7 @@ Outcome text_read(IUIAutomation* automation, const TextParams& p, const Request&
         bool has_text_pattern = true;
         if (!tree::cached_bool(focus.Get(), UIA_IsTextPatternAvailablePropertyId, has_text_pattern) ||
             has_text_pattern) {
-            selection = uia::selected_text(focus.Get(), uia::info(focus.Get()), reads);
+            selection = uia::selected_text(automation, focus.Get(), uia::info(focus.Get()), reads);
         }
     }
     std::vector<std::string> parts;
@@ -626,52 +625,6 @@ HWND browser_window(const wchar_t* exe) {
         return FALSE;
     }, reinterpret_cast<LPARAM>(&search));
     return search.found;
-}
-
-// The lower-case host of a URL the address bar shows, scheme or not (Chromium leaves out http:// and https://);
-// empty when the text is no URL with a host (a search being typed, about:blank).
-std::wstring url_host(const std::wstring& shown) {
-    size_t start = shown.find_first_not_of(L' '), end = shown.find_last_not_of(L' ');
-    if (start == std::wstring::npos) return {};
-    std::wstring text = shown.substr(start, end - start + 1);
-    for (wchar_t c : text) {
-        if (std::iswspace(c)) return {};
-    }
-    size_t colon = text.find(L':'), from = 0;
-    bool scheme = colon != std::wstring::npos && colon > 0 && std::iswalpha(text[0]);
-    for (size_t k = 0; scheme && k < colon; ++k) {
-        wchar_t c = text[k];
-        scheme = c < 0x80 && (std::iswalnum(c) || c == L'+' || c == L'-' || c == L'.');
-    }
-    if (scheme) {
-        if (text.compare(colon, 3, L"://") != 0) return {};
-        from = colon + 3;
-    }
-    std::wstring authority = text.substr(from, text.find_first_of(L"/?#", from) - from);
-    size_t at = authority.rfind(L'@');
-    if (at != std::wstring::npos) authority = authority.substr(at + 1);
-    std::wstring host = authority;
-    if (!authority.empty() && authority[0] == L'[') {
-        size_t close = authority.find(L']');
-        if (close == std::wstring::npos) return {};
-        host = authority.substr(1, close - 1);
-    } else {
-        size_t port = authority.rfind(L':');
-        if (port != std::wstring::npos) {
-            for (size_t k = port + 1; k < authority.size(); ++k) {
-                if (!std::iswdigit(authority[k])) return {};
-            }
-            host = authority.substr(0, port);
-        }
-        if (host.empty()) return {};
-        // Without a scheme only a dotted name or localhost is an address, not one word of a search.
-        bool dotted = host.find(L'.') != std::wstring::npos && host.front() != L'.' && host.back() != L'.';
-        if (!scheme && !dotted && win32::lower(host) != L"localhost") return {};
-        for (wchar_t c : host) {
-            if (c < 0x80 && !std::iswalnum(c) && c != L'.' && c != L'-' && c != L'_') return {};
-        }
-    }
-    return host.empty() ? host : win32::lower(host);
 }
 
 // What UIA reads of a browser window, found by Chromium's view class names, which no language changes: the root
@@ -834,12 +787,11 @@ Outcome browser_front_tab(const json::Value& params) {
         return success(std::move(result));
     }
     std::optional<bool> known = browser_private::decide(edge, title, tab->name);
-    // Every normal window has an address bar: one that cannot be read leaves it unknown, its host unmatched.
-    if (!tab->address && known == false) known.reset();
-    json::Value incognito = known ? json::boolean(*known) : json::null();
-    result.set("incognito", incognito);
-    std::wstring host = incognito.type == json::Type::Bool && !incognito.b && tab->address ? url_host(*tab->address)
-                                                                                         : std::wstring();
-    if (!host.empty()) result.set("url_host", json::str(win32::utf8(host)));
+    // Every normal window has an address bar: one that cannot be read, or whose text is not the page's address, leaves it
+    // unknown, its host unmatched.
+    std::optional<std::wstring> host = tab->address ? browser_private::host(*tab->address) : std::nullopt;
+    if (!host && known == false) known.reset();
+    result.set("incognito", known ? json::boolean(*known) : json::null());
+    if (known == false && !host->empty()) result.set("url_host", json::str(win32::utf8(win32::lower(*host))));
     return success(std::move(result));
 }

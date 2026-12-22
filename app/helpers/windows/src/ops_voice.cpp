@@ -1057,7 +1057,7 @@ std::mutex g_ptt_lock;
 bool g_ptt_registered = false, g_ptt_down = false;
 bool g_ptt_typed = false;  // ptt.typed went out for this hold
 Combo g_combo;
-unsigned g_held = 0;  // one bit per physical modifier key, left and right apart
+unsigned g_held = 0;  // still_held's bits
 // The current registration's: each ptt.register replaces it, so an event chosen before then never goes out after.
 std::shared_ptr<std::atomic<bool>> g_ptt_live = std::make_shared<std::atomic<bool>>(false);
 
@@ -1081,6 +1081,19 @@ bool hotkey_taken(const Combo& combo) {
         return false;
     }
     return GetLastError() == ERROR_HOTKEY_ALREADY_REGISTERED;
+}
+
+// Sends ptt.up for the hold that is down when ended says so; whether a hold is down after it.
+bool end_hold(bool (*ended)()) {
+    std::shared_ptr<std::atomic<bool>> live;
+    {
+        std::lock_guard<std::mutex> hold(g_ptt_lock);
+        if (!g_ptt_down || !ended()) return g_ptt_down;
+        g_ptt_down = false;
+        live = g_ptt_live;
+    }
+    send_event("ptt.up", json::object(), *live);
+    return false;
 }
 
 void ptt_answered() {
@@ -1260,9 +1273,10 @@ Outcome mic_stop(const json::Value& params) {
     return success(std::move(result));
 }
 
-void ptt_key(unsigned vkey, unsigned make_code, unsigned flags) {
+bool ptt_key(unsigned vkey, unsigned make_code, unsigned flags) {
     bool up = (flags & RI_KEY_BREAK) != 0, extended = (flags & RI_KEY_E0) != 0;
     const char* event = nullptr;
+    bool holding = false;
     std::shared_ptr<std::atomic<bool>> live;
     {
         std::lock_guard<std::mutex> hold(g_ptt_lock);
@@ -1273,8 +1287,8 @@ void ptt_key(unsigned vkey, unsigned make_code, unsigned flags) {
         else if (vkey == VK_SHIFT) bit = make_code == 0x36 ? 0x20 : 0x10;
         else if (vkey == VK_LWIN) bit = 0x40;
         else if (vkey == VK_RWIN) bit = 0x80;
-        g_held = up ? g_held & ~bit : g_held | bit;
-        if (!g_ptt_registered) return;
+        g_held = up ? g_held & ~bit : still_held(g_held) | bit;
+        if (!g_ptt_registered) return false;
         // A key typed while right Alt or right Ctrl is held means AltGr typing or a Ctrl shortcut, not speaking.
         if (g_combo.lone && g_ptt_down && !up && !bit && !g_ptt_typed) {
             g_ptt_typed = true;
@@ -1290,8 +1304,24 @@ void ptt_key(unsigned vkey, unsigned make_code, unsigned flags) {
             g_ptt_down = false;
             event = "ptt.up";
         }
+        holding = g_ptt_down;
     }
     if (event) send_event(event, json::object(), *live);
+    return holding;
+}
+
+bool ptt_holding() {
+    return end_hold([] {
+        return !key_down(g_combo.lone == VK_MENU ? VK_RMENU : g_combo.lone ? VK_RCONTROL : static_cast<int>(g_combo.key));
+    });
+}
+
+void ptt_lock() {
+    {
+        std::lock_guard<std::mutex> hold(g_ptt_lock);
+        g_held = 0;
+    }
+    end_hold([] { return true; });
 }
 
 Outcome ptt_register(const json::Value& params) {

@@ -351,36 +351,6 @@ Node build_node(IUIAutomationElement* element, CONTROLTYPEID type, const std::ws
     return node;
 }
 
-// An element whose class name, Name and HelpText hold no secure keyword of uia::secure (case-blind substrings); null
-// when UIA cannot make the condition.
-ComPtr<IUIAutomationCondition> no_secure_keyword(IUIAutomation* automation) {
-    std::vector<ComPtr<IUIAutomationCondition>> made;
-    std::vector<IUIAutomationCondition*> any;
-    auto flags =
-        static_cast<PropertyConditionFlags>(PropertyConditionFlags_IgnoreCase | PropertyConditionFlags_MatchSubstring);
-    for (PROPERTYID property : {UIA_ClassNamePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId}) {
-        for (const wchar_t* keyword : c12_generated::secure_keywords()) {
-            VARIANT value;
-            VariantInit(&value);
-            value.vt = VT_BSTR;
-            value.bstrVal = SysAllocString(keyword);
-            ComPtr<IUIAutomationCondition> holds;
-            HRESULT hr =
-                value.bstrVal ? automation->CreatePropertyConditionEx(property, value, flags, &holds) : E_OUTOFMEMORY;
-            VariantClear(&value);
-            if (FAILED(hr) || !holds) return nullptr;
-            made.push_back(holds);
-            any.push_back(holds.Get());
-        }
-    }
-    ComPtr<IUIAutomationCondition> either, none;
-    if (FAILED(automation->CreateOrConditionFromNativeArray(any.data(), static_cast<int>(any.size()), &either)) ||
-        FAILED(automation->CreateNotCondition(either.Get(), &none))) {
-        return nullptr;
-    }
-    return none;
-}
-
 // The index pairs of a longest common subsequence of a and b.
 std::vector<std::pair<size_t, size_t>> common_lines(const std::vector<std::string>& a,
                                                     const std::vector<std::string>& b) {
@@ -682,9 +652,11 @@ bool read_values(IUIAutomation* automation, IUIAutomationElement* root, uia::Rea
             uia::condition(automation, UIA_ControlTypePropertyId, UIA_DocumentControlTypeId);
         ComPtr<IUIAutomationCondition> combo =
             uia::condition(automation, UIA_ControlTypePropertyId, UIA_ComboBoxControlTypeId);
-        ComPtr<IUIAutomationCondition> unnamed = no_secure_keyword(automation);
-        ComPtr<IUIAutomationCondition> either, all;
-        if (!plain || !unnamed || !valued || !edit || !document || !combo) return false;
+        ComPtr<IUIAutomationCondition> named =
+            uia::secure_keyword(automation, {UIA_ClassNamePropertyId, UIA_NamePropertyId, UIA_HelpTextPropertyId});
+        ComPtr<IUIAutomationCondition> unnamed, either, all;
+        if (!plain || !named || !valued || !edit || !document || !combo) return false;
+        if (FAILED(automation->CreateNotCondition(named.Get(), &unnamed)) || !unnamed) return false;
         IUIAutomationCondition* types[] = {edit.Get(), document.Get(), combo.Get()};
         if (FAILED(automation->CreateOrConditionFromNativeArray(types, 3, &either))) return false;
         IUIAutomationCondition* parts[] = {plain.Get(), unnamed.Get(), valued.Get(), either.Get()};

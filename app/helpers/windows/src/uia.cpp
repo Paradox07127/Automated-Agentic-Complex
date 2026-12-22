@@ -229,8 +229,89 @@ ComPtr<IUIAutomationTextPattern> text_pattern(IUIAutomationElement* element, Rea
     return pattern;
 }
 
-json::Value selected_text(IUIAutomationElement* element, const Info& info, Reads& reads, Selection* range) {
-    if (info.secure) return json::null();
+ComPtr<IUIAutomationCondition> secure_keyword(IUIAutomation* automation, std::initializer_list<PROPERTYID> properties) {
+    std::vector<ComPtr<IUIAutomationCondition>> made;
+    std::vector<IUIAutomationCondition*> any;
+    auto flags =
+        static_cast<PropertyConditionFlags>(PropertyConditionFlags_IgnoreCase | PropertyConditionFlags_MatchSubstring);
+    for (PROPERTYID property : properties) {
+        for (const wchar_t* keyword : c12_generated::secure_keywords()) {
+            VARIANT value;
+            VariantInit(&value);
+            value.vt = VT_BSTR;
+            value.bstrVal = SysAllocString(keyword);
+            ComPtr<IUIAutomationCondition> holds;
+            HRESULT hr =
+                value.bstrVal ? automation->CreatePropertyConditionEx(property, value, flags, &holds) : E_OUTOFMEMORY;
+            VariantClear(&value);
+            if (FAILED(hr) || !holds) return nullptr;
+            made.push_back(holds);
+            any.push_back(holds.Get());
+        }
+    }
+    ComPtr<IUIAutomationCondition> either;
+    if (FAILED(automation->CreateOrConditionFromNativeArray(any.data(), static_cast<int>(any.size()), &either))) {
+        return nullptr;
+    }
+    return either;
+}
+
+namespace {
+
+// UIA thread only: secure() as a condition; null when UIA cannot make it.
+IUIAutomationCondition* secure_control(IUIAutomation* automation) {
+    static IUIAutomationCondition* made = nullptr;
+    if (made) return made;
+    VARIANT yes;
+    VariantInit(&yes);
+    yes.vt = VT_BOOL;
+    yes.boolVal = VARIANT_TRUE;
+    ComPtr<IUIAutomationCondition> password = condition(automation, UIA_IsPasswordPropertyId, yes);
+    ComPtr<IUIAutomationCondition> text = condition(automation, UIA_ControlTypePropertyId, UIA_TextControlTypeId);
+    ComPtr<IUIAutomationCondition> marked =
+        secure_keyword(automation, {UIA_ClassNamePropertyId, UIA_HelpTextPropertyId});
+    ComPtr<IUIAutomationCondition> name = secure_keyword(automation, {UIA_NamePropertyId});
+    ComPtr<IUIAutomationCondition> control, named;
+    if (!password || !text || !marked || !name || FAILED(automation->CreateNotCondition(text.Get(), &control)) ||
+        FAILED(automation->CreateAndCondition(name.Get(), control.Get(), &named))) {
+        return nullptr;
+    }
+    IUIAutomationCondition* any[] = {password.Get(), marked.Get(), named.Get()};
+    if (FAILED(automation->CreateOrConditionFromNativeArray(any, 3, &made))) made = nullptr;
+    return made;
+}
+
+}  // namespace
+
+bool reads_selection(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads) {
+    if (info.secure) return false;
+    if (info.type == UIA_EditControlTypeId || info.type == UIA_ComboBoxControlTypeId) return true;
+    ComPtr<IUIAutomationElement> page(element), held;
+    if (info.type != UIA_DocumentControlTypeId) {
+        // The desktop matches too: with nothing to match UIA fails as it does when it cannot search.
+        ComPtr<IUIAutomationCondition> document =
+            condition(automation, UIA_ControlTypePropertyId, UIA_DocumentControlTypeId);
+        ComPtr<IUIAutomationCondition> desktop =
+            condition(automation, UIA_NativeWindowHandlePropertyId,
+                      static_cast<int>(reinterpret_cast<intptr_t>(GetDesktopWindow())));
+        ComPtr<IUIAutomationCondition> either;
+        ComPtr<IUIAutomationTreeWalker> walker;
+        CONTROLTYPEID type = 0;
+        if (!document || !desktop || FAILED(automation->CreateOrCondition(document.Get(), desktop.Get(), &either)) ||
+            FAILED(automation->CreateTreeWalker(either.Get(), &walker)) ||
+            !reads.ok(walker->NormalizeElementBuildCache(element, cache_request(automation), &page)) || !page ||
+            FAILED(page->get_CachedControlType(&type))) {
+            return false;
+        }
+        if (type != UIA_DocumentControlTypeId) return true;
+    }
+    IUIAutomationCondition* secret = secure_control(automation);
+    return secret && reads.ok(page->FindFirst(TreeScope_Descendants, secret, &held)) && !held;
+}
+
+json::Value selected_text(IUIAutomation* automation, IUIAutomationElement* element, const Info& info, Reads& reads,
+                          Selection* range) {
+    if (!reads_selection(automation, element, info, reads)) return json::null();
     ComPtr<IUIAutomationTextPattern> pattern = text_pattern(element, reads);
     ComPtr<IUIAutomationTextRangeArray> ranges;
     ComPtr<IUIAutomationTextRange> first;
@@ -349,7 +430,8 @@ json::Value caret(IUIAutomationElement* element, const Info& info, Reads& reads)
 // An ax_element of element in the top-level window: roles, label (a Text control's first 200 scalars),
 // the value's length, the window's title and element_key; selected_text and value only when asked. A password control
 // gives its roles, window title and key only, and a null value when asked.
-json::Value element_json(IUIAutomationElement* element, HWND window, bool selected, bool value, Reads& reads) {
+json::Value element_json(IUIAutomation* automation, IUIAutomationElement* element, HWND window, bool selected,
+                         bool value, Reads& reads) {
     Info i = info(element);
     json::Value v = json::object();
     v.set("role", json::str(role(i.type)));
@@ -366,7 +448,7 @@ json::Value element_json(IUIAutomationElement* element, HWND window, bool select
     v.set("window_title", title.empty() ? json::null() : json::str(title));
     json::Value key = element_key(element);
     if (key.type == json::Type::Str) v.set("element_key", std::move(key));
-    if (selected && !i.secure) v.set("selected_text", selected_text(element, i, reads));
+    if (selected && !i.secure) v.set("selected_text", selected_text(automation, element, i, reads));
     if (value) v.set("value", std::move(read));
     return reads.timed_out ? json::null() : v;
 }
@@ -484,7 +566,7 @@ void click_action(POINT p, bool context_menu) {
             if (i.pid) pid = i.pid;
             json::Value key = element_key(hit.Get());
             control = std::to_string(pid) + ":" + (key.type == json::Type::Str ? key.s : std::string());
-            target = element_json(hit.Get(), window, false, false, reads);
+            target = element_json(automation, hit.Get(), window, false, false, reads);
         }
         if (!context_menu) {
             if (control == g_last_click && at - g_last_click_at < kClickRepeatMs) return;
@@ -504,7 +586,7 @@ void key_action(DWORD pid, const char* kind, std::string keys) {
             Reads reads;
             reads.pid = pid;
             ComPtr<IUIAutomationElement> element = focused(automation, pid, reads);
-            if (element) target = element_json(element.Get(), front_window(pid), false, false, reads);
+            if (element) target = element_json(automation, element.Get(), front_window(pid), false, false, reads);
         }
         send_action(kind, pid, std::move(target), &keys, era);
     });
@@ -540,7 +622,7 @@ json::Value watch_element(IUIAutomation* automation, const Watch& watch) {
     reads.pid = watch.pid;
     ComPtr<IUIAutomationElement> element = focused(automation, watch.pid, reads);
     if (!element) return json::null();
-    return element_json(element.Get(), front_window(watch.pid), watch.selected, watch.value, reads);
+    return element_json(automation, element.Get(), front_window(watch.pid), watch.selected, watch.value, reads);
 }
 
 // An ax_window: the app's front window's title; Windows has no document path.
@@ -797,7 +879,9 @@ Outcome focused_read(IUIAutomation* automation, DWORD pid, bool check) {
         focus.set("caret", can_edit ? caret(element.Get(), i, reads) : json::null());
         focus.set("editable", json::boolean(can_edit));
         focus.set("element_key", element_key(element.Get()));
-        if (check && !i.secure && !reads.timed_out) check_selection(element.Get(), reads, focus);
+        if (check && !reads.timed_out && reads_selection(automation, element.Get(), i, reads)) {
+            check_selection(element.Get(), reads, focus);
+        }
     }
     if (reads.timed_out) return timeout();
     return success(result_with("focus", std::move(focus)));
@@ -807,7 +891,7 @@ Outcome selected_read(IUIAutomation* automation, DWORD pid) {
     Reads reads;
     reads.pid = pid;
     ComPtr<IUIAutomationElement> element = focused(automation, pid, reads);
-    json::Value text = element ? selected_text(element.Get(), info(element.Get()), reads) : json::null();
+    json::Value text = element ? selected_text(automation, element.Get(), info(element.Get()), reads) : json::null();
     if (reads.timed_out) return timeout();
     return success(result_with("text", std::move(text)));
 }

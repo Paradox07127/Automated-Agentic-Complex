@@ -294,7 +294,7 @@ Outcome look(IUIAutomation* automation, const Target& target, bool text, const R
     if (text && read.focus && out.focused.type == json::Type::Str) {
         Reads after;
         after.pid = target.pid;
-        json::Value chosen = uia::selected_text(read.focus.Get(), uia::info(read.focus.Get()), after,
+        json::Value chosen = uia::selected_text(automation, read.focus.Get(), uia::info(read.focus.Get()), after,
                                                 selection_range ? &out.selection : nullptr);
         if (chosen.type == json::Type::Str) out.selected = json::str(uia::first_scalars(chosen.s, kSelectedScalars));
     }
@@ -1077,7 +1077,7 @@ Outcome select_on(IUIAutomation* automation, const Snapshot& snapshot, const std
                                : failure("action_refused", "the element did not take the selection");
     }
     uia::Selection read;
-    json::Value chosen = uia::selected_text(element.Get(), uia::info(element.Get()), reads, &read);
+    json::Value chosen = uia::selected_text(automation, element.Get(), uia::info(element.Get()), reads, &read);
     std::string want = win32::utf8(doc.substr(offset, count));
     bool same = !reads.timed_out && read.start == static_cast<int>(offset) && read.length == static_cast<int>(count) &&
                 (want.empty() || (chosen.type == json::Type::Str && chosen.s == want));
