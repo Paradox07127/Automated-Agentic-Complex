@@ -155,6 +155,9 @@ const record = (v: unknown): Record<string, unknown> =>
 export function parseBlacklist(json: unknown): BlacklistRules {
   const o = record(json), allow = record(o.allow);
   const mode = o.mode === 'deny' ? 'deny' : 'allow';
+  // A rule list that is not a list of strings hides every window, as blacklist.py's unreadable file does.
+  const lists = [o.bundle_ids, o.app_names, o.domains, o.title_patterns, allow.bundle_ids, allow.app_names, allow.domains];
+  if (lists.some((v) => v !== undefined && !(Array.isArray(v) && v.every((s) => typeof s === 'string')))) return EMPTY_BLACKLIST;
   return {
     mode,
     incognito: mode === 'allow' || o.incognito === true,

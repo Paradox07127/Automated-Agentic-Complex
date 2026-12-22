@@ -82,6 +82,24 @@ test('blacklist: a title pattern that does not compile hides every window with a
   assert.equal(hides(bl, { ...w, title: null }, OWN), false);
 });
 
+test('blacklist: a rule list that is not a list of strings hides every window, as agentd does', () => {
+  const w = { app: 'Vault', bundleId: 'com.secret', pid: 1, windowId: 1, title: 'Payroll', urlHost: null };
+  assert.equal(hides(rules({ bundle_ids: ['com.secret', 5] }), w, OWN), true);
+  assert.equal(hides(rules({ bundle_ids: ['com.secret', 5] }), { ...w, bundleId: 'com.other', title: null }, OWN), true);
+  assert.equal(hides(rules({ bundle_ids: ['com.secret'] }), { ...w, bundleId: 'com.other', title: null }, OWN), false);
+  assert.equal(hides(rules({ title_patterns: [null, 'Payroll'] }), { ...w, bundleId: 'com.other' }, OWN), true);
+  assert.equal(hides(rules({ mode: 'allow', allow: { bundle_ids: [{}, 'com.other'] } }), { ...w, bundleId: 'com.other', title: null }, OWN), true);
+  assert.equal(hides(rules({ mode: 'allow', allow: { bundle_ids: ['com.other'] } }), { ...w, bundleId: 'com.other', title: null }, OWN), false);
+  for (const field of ['bundle_ids', 'app_names', 'domains', 'title_patterns']) {
+    for (const value of ['com.secret', null, { a: 1 }]) {
+      assert.deepEqual(rules({ [field]: value }), EMPTY_BLACKLIST, `${field} ${JSON.stringify(value)}`);
+    }
+  }
+  for (const field of ['bundle_ids', 'app_names', 'domains']) {
+    assert.deepEqual(rules({ allow: { [field]: 'com.other' } }), EMPTY_BLACKLIST, `allow.${field}`);
+  }
+});
+
 // ---- Privacy: allow list
 
 test('allow list: no file and a file without mode are the empty allow list, which hides every window', () => {
