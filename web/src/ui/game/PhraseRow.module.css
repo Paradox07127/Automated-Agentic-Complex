@@ -6,7 +6,8 @@
   gap: var(--ef-sp-10);
   width: 100%;
   height: var(--ef-sp-34);
-  padding: 0 var(--ef-sp-6) 0 var(--ef-sp-16);
+  /* 10 at the end: the ··· key's room beside the dots stays inside the capsule. */
+  padding: 0 var(--ef-sp-10) 0 var(--ef-sp-16);
   border: 0;
   border-radius: var(--ef-r-17);
   background: var(--ef-btn-light);

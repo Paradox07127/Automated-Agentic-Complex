@@ -223,9 +223,11 @@
   padding-left: var(--ef-sp-2);
 }
 
+/* The words' ink sits 1 px high in the node: 2 px more room above. */
 .trigText {
   display: grid;
   min-width: 0;
+  padding-top: var(--ef-sp-2);
   line-height: 1.3;
 }
 

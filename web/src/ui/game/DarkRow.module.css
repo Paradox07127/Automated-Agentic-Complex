@@ -8,6 +8,7 @@
   --dr-lead: var(--ef-k-lrow-lead);
   --dr-gap: var(--ef-sp-14);
   --dr-h: var(--ef-sp-34);
+  --dr-pad: var(--ef-sp-14);
   --dr-miss: color-mix(in srgb, var(--ef-danger-vivid) 60%, var(--dr-ink));
   --dr-hatch-miss: repeating-linear-gradient(-45deg, transparent 0 4px, color-mix(in srgb, var(--dr-miss) 28%, transparent) 4px 5.5px);
 
@@ -17,7 +18,7 @@
   gap: var(--dr-gap);
   min-width: 0;
   min-height: var(--dr-h);
-  padding-right: var(--ef-sp-14);
+  padding-right: var(--dr-pad);
   background: var(--dr-row);
   color: var(--dr-ink);
   font: var(--ef-fw-regular) var(--ef-fs-title-2) / 1.45 var(--ef-font-sans);
@@ -58,6 +59,12 @@
 
 button.hit {
   cursor: pointer;
+}
+
+/* With nothing after it, the key reaches the plate's right end: the row's padding is the key's own. */
+.row:not([data-end]) > button.hit {
+  margin-right: calc(-1 * var(--dr-pad));
+  padding-right: var(--dr-pad);
 }
 
 button.hit:focus-visible {
@@ -223,10 +230,11 @@ button.hit:focus-visible {
   white-space: nowrap;
 }
 
-/* The character panel's lists (.cr-vrow, .cr-mrow, .cr-dl): 36 high, the name at 14.5 px medium. */
+/* The character panel's lists (.cr-vrow, .cr-mrow, .cr-dl): 36 high, the name at 14.5 px medium; 12 px at the right end, a
+   tall key's room beside its words. */
 .row[data-kind] {
   --dr-h: 36px;
-  padding-right: var(--ef-sp-10);
+  --dr-pad: var(--ef-sp-12);
 }
 
 .row[data-kind] .title {
@@ -292,10 +300,16 @@ button.hit:focus-visible {
   width: 46px;
 }
 
+/* Over the 14.5 px name the line's ink sits 1 px high: the words 1 px lower. */
+.row[data-kind='motion'] .hit > :is(.title, .tag, .meta, .chips, .len) {
+  position: relative;
+  top: 1px;
+}
+
 /* 舞蹈库: name up to 170, filled chips (a missing one in outline), the length 34, no barcode. */
 .row[data-kind='dance'] {
   --dr-gap: var(--ef-sp-10);
-  padding-right: var(--ef-sp-8);
+  --dr-pad: var(--ef-sp-8);
 }
 
 .row[data-kind='dance'] .title {
@@ -333,7 +347,7 @@ button.hit:focus-visible {
   --dr-row: var(--ef-k-trk);
   --dr-lead: var(--ef-k-trk-lead);
   --dr-gap: var(--ef-sp-10);
-  padding-right: var(--ef-sp-6);
+  --dr-pad: var(--ef-sp-6);
   font-size: var(--ef-fs-13h);
 }
 

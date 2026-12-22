@@ -53,6 +53,11 @@
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1.45 var(--ef-font-sans);
 }
 
+/* Words longer than their share of the given width widen every option to keep 10 px beside them; xs stays in its narrow place. */
+.seg:not([data-size='xs']) .track {
+  min-width: max-content;
+}
+
 @keyframes gs-hover {
   from {
     opacity: 0;

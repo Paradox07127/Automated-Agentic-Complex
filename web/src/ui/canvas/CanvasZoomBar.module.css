@@ -1,4 +1,4 @@
-/* tree: one 30 px capsule; its keys are 24 px rounds, the words grow to fit. */
+/* tree: one 30 px capsule; its keys are 24 px high with 10 px beside the glyph or the words. */
 .bar {
   display: flex;
   align-items: center;
@@ -12,9 +12,9 @@
 }
 
 .bar > button {
-  width: 24px;
+  min-width: 24px;
   height: 24px;
-  padding: 0;
+  padding: 0 var(--ef-sp-10);
   border: 0;
   border-radius: var(--ef-r-12);
   background: none;
@@ -23,9 +23,9 @@
   cursor: pointer;
 }
 
+/* The words' ink sits 1 px high in the key: 2 px more room above. */
 .bar > button[data-word] {
-  width: auto;
-  padding: 0 var(--ef-sp-10);
+  padding-top: var(--ef-sp-2);
   font-size: var(--ef-fs-12h);
 }
 
@@ -73,8 +73,10 @@
   font: var(--ef-fw-bold) var(--ef-fs-11h) / 1 var(--ef-font-num);
 }
 
+/* 1 px more room above lowers the Chinese and Japanese words' ink to the middle. */
 .chips > button {
   position: relative;
+  padding-top: 1px;
   cursor: pointer;
 }
 

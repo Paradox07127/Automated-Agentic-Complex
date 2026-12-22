@@ -96,16 +96,25 @@
   transform: none;
 }
 
-/* Pill: a capsule round at both ends (a 回到 tag on a path); lit rings it yellow. */
+/* Pill: a capsule round at both ends (a 回到 tag on a path), as wide as its words need; lit rings it yellow. The words' ink
+   sits high in the line: 1 px more room above. */
 .node[data-shape='pill'] {
+  min-width: max-content;
   gap: var(--ef-sp-4);
-  padding: 0 var(--ef-sp-10) 0 var(--ef-sp-12);
+  padding: 1px var(--ef-sp-10) 0 var(--ef-sp-12);
   border-radius: calc(var(--nh) / 2);
   background: var(--ef-plate);
   box-shadow: inset 0 0 0 var(--ef-lw-hair) color-mix(in srgb, var(--ef-cv-ink) 40%, transparent);
   color: color-mix(in srgb, var(--ef-cv-white) 72%, transparent);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 1 var(--ef-font-sans);
   white-space: nowrap;
+}
+
+/* The pointer finds a 22 px pill anywhere in the 24 px band around it. */
+.node[data-shape='pill']::after {
+  content: '';
+  position: absolute;
+  inset: min(0px, calc(50% - 12px)) 0;
 }
 
 .node[data-shape='pill'] b {

@@ -149,7 +149,7 @@
   top: 6px;
 }
 
-/* The last cell (.cr-fit.add): light, a thin rim, a plus and its words in the middle. */
+/* The last cell (.cr-fit.add): light, a thin rim, a plus and its words in the middle, 12 px in from the sides. */
 .add {
   all: unset;
   box-sizing: border-box;
@@ -159,6 +159,7 @@
   gap: var(--ef-sp-8);
   width: 100%;
   height: 166px;
+  padding: 0 var(--ef-sp-12);
   background: var(--ef-k-w35);
   color: var(--ef-kit-cap-ink);
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1.2 var(--ef-font-sans);
