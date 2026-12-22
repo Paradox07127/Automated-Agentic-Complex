@@ -9,7 +9,7 @@ import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { verifyText } from '../../domain/errorText';
 import { unmarked } from '../../domain/markers';
 import { useDeliveryVisibility } from '../../features/delivery';
-import { RejectBox } from '../../features/task';
+import { canContinue, RejectBox } from '../../features/task';
 import { Btn, Field, Fold, Pill, SecHead, Spinner, type PillProps } from '../../ui';
 import { KitGlyph } from '../../ui/game';
 import { MessageText } from '../../features/message';
@@ -60,6 +60,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
   const lines = useSessionLines(codeLive && session?.own ? session.id : null, desk.retry);
   const [msg, setMsg] = useState('');
   const [sendingMsg, setSendingMsg] = useState(false);
+  const [noteBusy, setNoteBusy] = useState(false);
   const steps = task.steps.length > 0 ? task.steps : (extras?.plan?.steps ?? []);
   const failure = task.failure ?? extras?.failure ?? null;
   const ended = ['done', 'failed', 'stopped'].includes(eff);
@@ -94,7 +95,9 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
       ? { tone: end.err ? 'danger' : 'paper', text: end.text }
       : task.status === 'queued'
         ? { tone: 'paper', text: t('rows.queued') }
-        : { tone: 'mission', text: t('common:status.inProgress') };
+        : eff === 'idle'
+          ? { tone: 'paper', text: t('common:status.idle') }
+          : { tone: 'mission', text: t('common:status.inProgress') };
   const conv = task.conversation_id;
   const from = conv ? t('detail.fromConv', { title: convTitle(conv) ?? t('common:nav.chat') }) : t('detail.standalone');
   // Who and where, each a text of the line itself between rules (.t-det .meta).
@@ -119,13 +122,15 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
   );
   const endAt = stoppedAt ?? task.ended_at ?? (ended ? task.updated_at : null);
   const when =
-    ended && endAt != null
-      ? task.started_at != null
-        ? t('detail.endedUsed', { when: dayText(endAt, desk.now), state: end.done ? t('common:status.completed') : end.text, used: formatDuration(endAt - task.started_at) })
-        : t('detail.endedAt', { when: dayText(endAt, desk.now), state: end.done ? t('common:status.completed') : end.text })
-      : task.started_at != null
-        ? t('detail.startedUsed', { time: formatClock(task.started_at), used: formatDuration((endAt ?? desk.now) - task.started_at) })
-        : t('detail.notStarted');
+    eff === 'idle' && session
+      ? t('detail.endedAt', { when: dayText(session.since, desk.now), state: t('common:status.idle') })
+      : ended && endAt != null
+        ? task.started_at != null
+          ? t('detail.endedUsed', { when: dayText(endAt, desk.now), state: end.done ? t('common:status.completed') : end.text, used: formatDuration(endAt - task.started_at) })
+          : t('detail.endedAt', { when: dayText(endAt, desk.now), state: end.done ? t('common:status.completed') : end.text })
+        : task.started_at != null
+          ? t('detail.startedUsed', { time: formatClock(task.started_at), used: formatDuration((endAt ?? desk.now) - task.started_at) })
+          : t('detail.notStarted');
   const v = task.verify ?? null;
   const ran = v ? (v.exit_code != null ? t('detail.exitCode', { check: verifyText(v), code: v.exit_code }) : verifyText(v)) : '';
   const checkText = codeReview ? (v ? (v.reason === 'no_verify_cmd' ? t('papers.code.pendingReview', { check: verifyText(v) }) : ran) : t('papers.code.noCheck')) : ran;
@@ -168,7 +173,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
         )}
         {stopped && (
           <p className={styles.desc} data-dim="" role="status">
-            <Trans t={t} i18nKey="detail.stopped" values={{ time: endAt != null ? formatClock(endAt) : '—' }} components={{ num: <span className="num" /> }} />
+            <Trans t={t} i18nKey={canContinue(task) ? 'detail.stoppedContinue' : 'detail.stopped'} values={{ time: endAt != null ? formatClock(endAt) : '—' }} components={{ num: <span className="num" /> }} />
           </p>
         )}
         {task.status === 'interrupted' && (
@@ -204,25 +209,28 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
               }
             />
             <pre className={styles.logs}>{lines.isError ? t('detail.linesFailed') : lines.data == null ? <><Spinner label={t('detail.linesLoading')} /> {t('detail.linesLoadingText')}</> : lines.data.length ? lines.data.slice(-6).map((l) => `› ${l}`).join('\n') : t('detail.noOutput')}</pre>
-            <div className={styles.send}>
-              <Field label={t('detail.sendLabel')} placeholder={t('detail.sendPlaceholder')} value={msg} onChange={setMsg} />
-              <Btn size="sm" variant="ghost" loading={sendingMsg} disabled={!msg.trim() || sendingMsg} disabledReason={t('detail.sendEmpty')} onClick={async () => {
-                if (sendingMsg) return;
-                const sent = msg;
-                setSendingMsg(true);
-                try {
-                  if (await actions.onTask(task)({ kind: 'send_session', text: sent.trim() })) setMsg((m) => (m === sent ? '' : m));
-                } finally {
-                  setSendingMsg(false);
-                }
-              }}>
-                {t('detail.send')}
-              </Btn>
-            </div>
+            {!session.archived && (
+              <div className={styles.send}>
+                <Field label={t('detail.sendLabel')} placeholder={t('detail.sendPlaceholder')} value={msg} onChange={setMsg} />
+                <Btn size="sm" variant="ghost" loading={sendingMsg} disabled={!msg.trim() || sendingMsg} disabledReason={t('detail.sendEmpty')} onClick={async () => {
+                  if (sendingMsg) return;
+                  const sent = msg;
+                  setSendingMsg(true);
+                  try {
+                    if (await actions.onTask(task)({ kind: 'send_session', text: sent.trim() })) setMsg((m) => (m === sent ? '' : m));
+                  } finally {
+                    setSendingMsg(false);
+                  }
+                }}>
+                  {t('detail.send')}
+                </Btn>
+              </div>
+            )}
           </>
         )}
         <Steps steps={steps} decision={decision} folded={ended && eff !== 'failed'} />
-        {(codeReview || (v && (v.output_tail || v.exit_code != null))) && (
+        {/* A coding task's result with only a reason is a check that did not run; another task's reason says why it ended. */}
+        {(codeReview || (v != null && (code || v.output_tail || v.exit_code != null))) && (
           v?.output_tail ? (
             <Fold variant="head" id="check" label={checkTitle} right={checkText}>
               <pre className={styles.logs}>{v.output_tail}</pre>
@@ -240,8 +248,15 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
             <RejectBox
               mode="continue"
               kernelName={desk.kernel.data ?? undefined}
+              busy={noteBusy}
               onSubmit={async (text, useCurrentKernel) => {
-                if (await actions.onTask(task)({ kind: 'continue', note: text, useCurrentKernel })) onNote(false);
+                if (noteBusy) return;
+                setNoteBusy(true);
+                try {
+                  if (await actions.onTask(task)({ kind: 'continue', note: text, useCurrentKernel })) onNote(false);
+                } finally {
+                  setNoteBusy(false);
+                }
               }}
             />
           </div>

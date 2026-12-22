@@ -69,7 +69,62 @@ describe('task detail: a decision sits in the step she waits on', () => {
   });
 });
 
+describe('task detail: state and check', () => {
+  const tag = (c: HTMLElement) => c.querySelector('[class*="tag"]')?.textContent;
+
+  it('an own coding session that finished its turn is 空闲, as its row says, not 进行中', () => {
+    const { container } = mount(T2, { sessions: [{ ...OWN, state: 'idle' }], approvals: [], questions: [] });
+    expect(tag(container)).toBe('空闲');
+    const when = container.querySelector('[class*="when"]')?.textContent ?? '';
+    expect(when).toContain('空闲');
+    expect(when).not.toContain('已用');
+  });
+
+  it('an archived own coding session has no field to send it a message', () => {
+    mount(T2, { sessions: [{ ...OWN, archived: true }], approvals: [], questions: [] });
+    expect(screen.queryByLabelText('向智能体会话发送消息')).toBeNull();
+  });
+
+  it('a stopped character task that can go on with a note does not say it cannot continue', () => {
+    const task = { ...pick(TASKS, T3), status: 'cancelled' as const, job_id: null, target: 'character' as const, task_id: 'ledger-9' };
+    const { container } = mountTaskDetail(task, base({ tasks: [task], approvals: [], questions: [] }));
+    const line = container.querySelector('[role="status"][data-dim]')?.textContent ?? '';
+    expect(line).toContain('已停止');
+    expect(line).not.toContain('无法继续执行');
+  });
+
+  it('a check that timed out with no output still shows its reason', () => {
+    const task = { ...pick(TASKS, T2), status: 'failed' as const, verify: { exit_code: null, output_tail: '', reason: 'timeout' } };
+    mountTaskDetail(task, base({ tasks: [task], approvals: [], questions: [] }));
+    expect(screen.getByText('检查命令超时')).toBeTruthy();
+  });
+
+  it('a role task whose result holds only why it ended has no check', () => {
+    const task = { ...pick(TASKS, T3), status: 'failed' as const, verify: { exit_code: null, output_tail: null, reason: 'background_work_cancelled' } };
+    mountTaskDetail(task, base({ tasks: [task], approvals: [], questions: [] }));
+    expect(screen.queryByRole('region', { name: '检查' })).toBeNull();
+    expect(screen.queryByText('检查未完成')).toBeNull();
+  });
+});
+
 describe('task detail: notes and messages', () => {
+  it('two clicks on 继续 before agentd answers send one note', async () => {
+    let land: (r: unknown) => void = () => {};
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    const spy = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) =>
+      (method === 'POST' ? await new Promise<unknown>((r) => (land = r)) : await real(method, path, body)) as never);
+    window.agenticComplex = bridge;
+    const task = { ...pick(TASKS, T3), status: 'failed' as const };
+    mountTaskDetail(task, base({ tasks: [task], approvals: [], questions: [] }), emptyLocal(), { note: true });
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '换一个数据源' } });
+    const go = screen.getByRole('button', { name: '继续' });
+    fireEvent.click(go);
+    fireEvent.click(go);
+    await act(async () => land({ status: 202, body: {} }));
+    expect(spy.mock.calls.filter(([m]) => m === 'POST')).toHaveLength(1);
+  });
+
   it('a message the coding session refused stays in the field', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     const real = bridge.agentd.request.bind(bridge.agentd);

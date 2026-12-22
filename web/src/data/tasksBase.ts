@@ -174,6 +174,14 @@ export interface TasksListPage extends TasksList {
   wire: ListWire;
   /** Cursors of the `/agent/tasks` and `/agent/deliveries` pages not read yet. */
   next: { tasks: string | null; deliveries: string | null };
+  /** Set by loadRestOfList: the first page's wire it joined and the later pages' rows and versions. */
+  later?: LaterPages;
+}
+
+export interface LaterPages {
+  head: ListWire;
+  rows: WireTaskRow[];
+  versions: WireDelivery[];
 }
 
 function buildList(wire: ListWire, roleMissing: boolean, offline: boolean, next: TasksListPage['next']): TasksListPage {
@@ -242,9 +250,20 @@ export async function loadRestOfList(first: TasksListPage, roleFail: boolean, de
     first.next.deliveries ? pages('deliveries', readVersions, true, first.next.deliveries) : off<{ deliveries: WireDelivery[] }>({ deliveries: [] }),
   ]);
   check([role, versions], conn);
+  return joinLater(first, { head: first.wire, rows: role.body?.tasks ?? [], versions: versions.body?.deliveries ?? [] }, conn === 'offline');
+}
+
+/** `later` after `first`, which may be a newer read than the one they were read from: a row or version `first` holds is not repeated. */
+export function joinLater(first: TasksListPage, later: LaterPages, offline = !!first.offline): TasksListPage {
   const w = first.wire;
-  const wire = { ...w, rows: [...w.rows, ...(role.body?.tasks ?? [])], versions: [...w.versions, ...(versions.body?.deliveries ?? [])] };
-  return buildList(wire, first.roleMissing, conn === 'offline', { tasks: null, deliveries: null });
+  const rows = new Set(w.rows.map((r) => r.canonical_task_id));
+  const versions = new Set(w.versions.map((d) => d.delivery_id));
+  const wire = {
+    ...w,
+    rows: [...w.rows, ...later.rows.filter((r) => !rows.has(r.canonical_task_id))],
+    versions: [...w.versions, ...later.versions.filter((d) => !versions.has(d.delivery_id))],
+  };
+  return { ...buildList(wire, first.roleMissing, offline, { tasks: null, deliveries: null }), later: { ...later, head: w } };
 }
 
 /** The task list and the pending items as one TasksBase. */

@@ -10708,6 +10708,7 @@ export interface Resources {
         "list": "未能读取任务列表"
       },
       "pendFailed": "待处理任务未能完整读取",
+      "restFailed": "任务列表未能完整读取，部分任务未显示",
       "noMatch": "未找到匹配「{{q}}」的任务",
       "loadMore_other": "加载更多（{{count}} 项）",
       "pick": {
@@ -11060,6 +11061,7 @@ export interface Resources {
       "exitCode": "{{check}} │ 退出码 {{code}}",
       "notStarted": "尚未开始",
       "stopped": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，无法继续执行此任务",
+      "stoppedContinue": "已停止 │ <num>{{time}}</num> │ 已写入的文件将保留，可补充说明后继续执行此任务",
       "interrupted": "后台服务重启时已中断 │ <num>{{time}}</num>",
       "queued": "排队中：等待当前前台任务结束后自动开始",
       "result": "任务结果",

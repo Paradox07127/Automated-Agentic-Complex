@@ -30,6 +30,7 @@
       "list": "Couldn’t load the task list"
     },
     "pendFailed": "Couldn’t load all pending tasks",
+    "restFailed": "Couldn’t load the whole task list; some tasks aren’t shown",
     "noMatch": "No tasks match “{{q}}”",
     "loadMore_one": "Load {{count}} More",
     "loadMore_other": "Load {{count}} More",
@@ -388,6 +389,7 @@
     "exitCode": "{{check}} │ Exit code {{code}}",
     "notStarted": "Not started yet",
     "stopped": "Stopped │ <num>{{time}}</num> │ Files written so far are kept; this task can’t continue",
+    "stoppedContinue": "Stopped │ <num>{{time}}</num> │ Files written so far are kept; add a note to continue this task",
     "interrupted": "Interrupted when the Background Service restarted │ <num>{{time}}</num>",
     "queued": "Queued: starts on its own when the current foreground task ends",
     "result": "Task result",

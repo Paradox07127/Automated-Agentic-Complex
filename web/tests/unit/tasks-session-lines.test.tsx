@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
@@ -49,11 +49,36 @@ describe('an own coding session’s lines are read on its session line feed even
     client.clear();
   });
 
+  it('a line announced while the first read is in flight and missing from its answer is read next', async () => {
+    let onEvent: ((e: StreamEvent) => void) | null = null;
+    let land: () => void = () => {};
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    const reads: string[] = [];
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (_method, path) => {
+      reads.push(path);
+      if (reads.length === 1) {
+        await new Promise<void>((r) => (land = r));
+        return { status: 200, body: { lines: [{ seq: 1, role: 'agent', text: '读文件', ts: 1 }], next: 1 } } as never;
+      }
+      return { status: 200, body: { lines: [{ seq: 2, role: 'agent', text: '改完了', ts: 2 }], next: 2 } } as never;
+    });
+    window.agenticComplex = { ...bridge, feed: { subscribe: (e: (x: StreamEvent) => void) => ((onEvent = e), () => {}) } } as never;
+    const client = createQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const { result } = renderHook(() => useSessionLines(S_C07A, 0), { wrapper });
+    await waitFor(() => expect(reads).toHaveLength(1));
+    act(() => onEvent?.({ event: 'session', id: null, data: JSON.stringify({ kind: 'line', session_id: S_C07A, seq: 2 }) }));
+    await act(async () => land());
+    await waitFor(() => expect(result.current.data).toEqual(['读文件', '改完了']));
+    expect(reads[1]).toContain('after=1');
+    client.clear();
+  });
+
   it('a transcript line does not reload the task rows; a session state change does', () => {
     const hub: { on?: (e: StreamEvent) => void } = {};
     window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true }), feed: { subscribe: (e: (x: StreamEvent) => void) => ((hub.on = e), () => {}) } } as never;
     const changes: string[] = [];
-    const stop = watchTasksFeed(() => {}, (what) => changes.push(what), () => false, () => {});
+    const stop = watchTasksFeed(() => {}, (what) => changes.push(what), () => false, () => {}, () => {});
     hub.on?.({ event: 'session', id: null, data: JSON.stringify({ session_id: S_C07A, kind: 'line', seq: 3 }) });
     expect(changes).toEqual([]);
     hub.on?.({ event: 'session', id: null, data: JSON.stringify({ session_id: S_C07A, kind: 'state', state: 'done' }) });

@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { replaceEqualDeep, useQuery, useQueryClient } from '@tanstack/react-query';
 import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import { useRuntimePublic } from '../../data/runtime';
 import { toolsAfter } from '../../data/runTools';
-import { loadRestOfList, loadTasksList, type TasksListPage } from '../../data/tasksBase';
+import { joinLater, loadRestOfList, loadTasksList, type TasksListPage } from '../../data/tasksBase';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
 import { chatRuns } from '../../shell/switches';
@@ -29,7 +29,7 @@ import {
   type WireStep,
 } from '../../domain';
 
-/** The first page of tasks and deliveries, then every other page in the background; `data` is the newer of the two reads, `key` the first's query key. */
+/** The first page of tasks and deliveries, then every other page in the background; `data` is the first page with the later pages last read after it, `key` the first's query key. */
 export function useTasksList(roleFail: boolean, enabled: boolean, demo: string | null) {
   const qc = useQueryClient();
   const plugins = usePlugins();
@@ -39,14 +39,23 @@ export function useTasksList(roleFail: boolean, enabled: boolean, demo: string |
   const more = first.data != null && (first.data.next.tasks != null || first.data.next.deliveries != null);
   const rest = useQuery({
     queryKey: [...key, 'rest'],
-    queryFn: () => {
+    queryFn: async () => {
+      // A broad invalidate reads the first page alongside this one: wait for it, so the later pages join the new one; if it fails, they join the one held.
+      const firstRead = qc.getQueryCache().find<TasksListPage>({ queryKey: key, exact: true });
+      if (firstRead?.state.fetchStatus === 'fetching') await firstRead.fetch().catch(() => undefined);
       const head = qc.getQueryData<TasksListPage>(key);
       return head ? loadRestOfList(head, roleFail, demo) : Promise.reject(new Error(i18next.t('tasks:data.noFirstPage')));
     },
     enabled: enabled && more,
     staleTime: Number.POSITIVE_INFINITY,
   });
-  const data = more && rest.data && rest.dataUpdatedAt >= first.dataUpdatedAt ? rest.data : first.data;
+  const joined = more ? rest.data : undefined;
+  // A first page read after the later pages takes them over until they are read again from it.
+  // Structural sharing hands back a copy of `later.head`, so it is compared by content; a rebuild would drop patchDelivery's revisions.
+  const data = useMemo(
+    () => (first.data && joined?.later ? (replaceEqualDeep(first.data.wire, joined.later.head) === first.data.wire ? joined : joinLater(first.data, joined.later)) : first.data),
+    [first.data, joined],
+  );
   return { key, first, rest: more ? rest : null, data };
 }
 
@@ -198,20 +207,25 @@ interface SessionLines {
 export function useSessionLines(sessionId: string | null, retry: number) {
   const qc = useQueryClient();
   const key = ['session-lines', sessionId, retry];
+  // The highest seq announced before the first read landed: invalidating joins that read, whose answer may end before it.
+  const announced = useRef(0);
   useEffect(() => {
     if (sessionId == null) return;
+    announced.current = 0;
     const lineKey = ['session-lines', sessionId, retry];
     return getBridge().feed.subscribe(
       (e) => {
         if (e.event !== 'session') return;
         const o = parseRecord(e.data);
         if (o?.kind !== 'line' || o.session_id !== sessionId || typeof o.seq !== 'number') return;
-        if (o.seq > (qc.getQueryData<SessionLines>(lineKey)?.next ?? 0)) void qc.invalidateQueries({ queryKey: lineKey, exact: true });
+        const had = qc.getQueryData<SessionLines>(lineKey);
+        if (!had) announced.current = Math.max(announced.current, o.seq);
+        if (o.seq > (had?.next ?? 0)) void qc.invalidateQueries({ queryKey: lineKey, exact: true });
       },
       () => {},
     );
   }, [qc, sessionId, retry]);
-  return useQuery({
+  const lines = useQuery({
     queryKey: key,
     queryFn: async (): Promise<SessionLines> => {
       // Only the lines after the last one read; agentd keeps none for an external session.
@@ -225,6 +239,15 @@ export function useSessionLines(sessionId: string | null, retry: number) {
     enabled: sessionId != null,
     staleTime: Number.POSITIVE_INFINITY,
   });
+  useEffect(() => {
+    const lineKey = ['session-lines', sessionId, retry];
+    const next = qc.getQueryData<SessionLines>(lineKey)?.next;
+    if (next == null) return;
+    const behind = next < announced.current;
+    announced.current = 0;
+    if (behind) void qc.invalidateQueries({ queryKey: lineKey, exact: true });
+  }, [qc, sessionId, retry, lines.dataUpdatedAt]);
+  return lines;
 }
 
 /** `/feed` plan event (runtime.py plan sink) as a Plan; null when the data is not one. */
@@ -256,12 +279,13 @@ const IN_RUN_PHASES: ReadonlySet<string> = new Set(['capabilities_checked', 'fir
 type FeedChange = 'base' | 'extras';
 
 /** Subscribes to `/feed`: plans by run id, `base` when a row may change, `extras` when an item of a run of the selected task arrives. */
-/** `onTools` gets each change to the tool per run (toolsAfter); a feed reset or gap empties it. */
+/** `onTools` gets each change to the tool per run (toolsAfter); a feed reset or gap empties it and calls `onPlansGone`, as plan events may have been missed. */
 export function watchTasksFeed(
   onPlan: (runId: string, plan: Plan) => void,
   onChange: (what: FeedChange) => void,
   isSelectedRun: (runId: string) => boolean,
   onTools: (next: (tools: Readonly<Record<string, string>>) => Record<string, string>) => void,
+  onPlansGone: () => void,
 ): () => void {
   const phases = new Map<string, string>();
   return getBridge().feed.subscribe(
@@ -293,6 +317,7 @@ export function watchTasksFeed(
     },
     () => {
       onTools(() => ({}));
+      onPlansGone();
       onChange('base');
     },
   );
@@ -320,6 +345,7 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
     const dirty = new Set<FeedChange>();
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let since = 0;
     const read = (w: FeedChange) => {
       if (reading.has(w)) {
         dirty.add(w);
@@ -333,17 +359,22 @@ export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelected
     };
     const schedule = (what: FeedChange) => {
       due.add(what);
+      const now = Date.now();
+      if (timer === undefined) since = now;
       clearTimeout(timer);
+      // 300 ms of quiet, but at most 1 s after the burst's first event, so a steady stream (a reply's deltas) cannot hold the reads back.
       timer = setTimeout(() => {
+        timer = undefined;
         for (const w of due) read(w);
         due.clear();
-      }, 300);
+      }, Math.min(300, since + 1000 - now));
     };
     const off = watchTasksFeed(
       (runId, plan) => setPlans((p) => ((p[runId]?.revision ?? -1) > plan.revision ? p : { ...p, [runId]: plan })),
       schedule,
       (runId) => selected.current(runId),
       setTools,
+      () => setPlans({}),
     );
     return () => {
       live = false;

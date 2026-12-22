@@ -141,7 +141,10 @@ export function TasksPage() {
   // A failed approvals or questions read lists none of them; 进行中 says so. A part whose plug-in is off has nothing to list.
   const pendFail = tab === 'run' && !listError ? (desk.pend.error ?? desk.pend.data?.failed ?? null) : null;
   const pendText = pendFail && !isPluginOff(pendFail) ? (pendFail instanceof TasksLoadError ? pendFail.reason : pendFail.message) : null;
-  const empty = !loading && !listError && !pendText && ids.length === 0 && (tab !== 'done' || !q.trim());
+  // A later page that failed leaves its rows out of 进行中 and 已完成.
+  const restFail = tab !== 'sched' && !listError ? (desk.list.rest?.error ?? null) : null;
+  const restText = restFail ? (restFail instanceof TasksLoadError ? restFail.reason : restFail.message) : null;
+  const empty = !loading && !listError && !pendText && !restText && ids.length === 0 && (tab !== 'done' || !q.trim());
 
   const canPick = getBridge().capabilities.nativeFilePicker;
   const problem = draft ? problemOf(draft, canPick) : null;
@@ -296,6 +299,18 @@ export function TasksPage() {
           <span>
             <b>{t('page.pendFailed')}</b>
             <small>{pendText}</small>
+          </span>
+          <Btn size="sm" variant="ghost" onClick={() => void desk.reload()}>
+            {t('common:actions.retry')}
+          </Btn>
+        </div>
+      )}
+      {restText && (
+        <div className={styles.tipsR} role="alert">
+          <Warn />
+          <span>
+            <b>{t('page.restFailed')}</b>
+            <small>{restText}</small>
           </span>
           <Btn size="sm" variant="ghost" onClick={() => void desk.reload()}>
             {t('common:actions.retry')}

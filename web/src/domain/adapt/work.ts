@@ -347,6 +347,7 @@ export function fromSession(w: WireSession): Session {
     since: secToMs(w.updated_at),
     cwd: w.cwd ?? '',
     last_line: w.last_line,
+    ...(w.own && w.archived ? { archived: true } : {}),
   };
 }
 

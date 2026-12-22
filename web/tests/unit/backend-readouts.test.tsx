@@ -189,7 +189,7 @@ describe('tasks page hears feed events', () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });
     window.agenticComplex = { ...bridge, feed: { subscribe: (e: (x: StreamEvent) => void) => ((onEvent = e), () => {}) } } as never;
     const onChange = vi.fn();
-    watchTasksFeed(() => {}, onChange, () => false, () => {});
+    watchTasksFeed(() => {}, onChange, () => false, () => {}, () => {});
     onEvent!({ event: 'announce', id: null, data: JSON.stringify({ kind: 'reminder_due', level: 'P2' }) });
     expect(onChange).not.toHaveBeenCalled();
     onEvent!({ event: 'announce', id: null, data: JSON.stringify({ kind: 'dispatch_review', level: 'P2' }) });

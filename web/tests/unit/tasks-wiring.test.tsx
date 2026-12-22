@@ -21,7 +21,7 @@ import { draftProblem, submitDraft } from '../../src/pages/tasks/create';
 import { newDraft, type EditDraft } from '../../src/pages/tasks/draft';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
 import { useTaskDesk } from '../../src/pages/tasks/useTaskDesk';
-import { loadTaskExtras, useTasksFeed } from '../../src/pages/tasks/useTasksData';
+import { loadTaskExtras, useTasksFeed, useTasksList } from '../../src/pages/tasks/useTasksData';
 import { ToastHost } from '../../src/shell/toast';
 import { actionDeps, mountDetailIn } from './taskDetailMount';
 
@@ -356,6 +356,139 @@ describe('tasks: feed reads only what changed', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('a row event is read within a second while the selected run streams its reply', async () => {
+    vi.useFakeTimers();
+    try {
+      let emit: (e: StreamEvent) => void = () => {};
+      const { bridge } = install();
+      vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on) => {
+        emit = on;
+        return () => {};
+      });
+      const onChange = vi.fn(() => Promise.resolve());
+      renderHook(() => useTasksFeed(onChange, () => true));
+      emit({ event: 'approval', id: 'a', data: '{}' });
+      for (let i = 0; i < 10; i += 1) {
+        emit({ event: 'agent_item', id: `i${i}`, data: JSON.stringify({ run_id: 'run-1', kind: 'assistant_text' }) });
+        await vi.advanceTimersByTimeAsync(100);
+      }
+      expect(onChange).toHaveBeenCalledWith('base');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a feed reset forgets the live plans, so the steps come from the read again', async () => {
+    let emit: (e: StreamEvent) => void = () => {};
+    let reset: () => void = () => {};
+    const { bridge } = install();
+    vi.spyOn(bridge.feed, 'subscribe').mockImplementation((on, gone) => {
+      emit = on;
+      reset = gone;
+      return () => {};
+    });
+    const { result } = renderHook(() => useTasksFeed(() => Promise.resolve(), () => false));
+    act(() => emit({ event: 'plan', id: 'p', data: JSON.stringify({ run_id: 'run-1', revision: 2, steps: [{ text: '读资料', status: 'in_progress' }] }) }));
+    expect(Object.keys(result.current.plans)).toEqual(['run-1']);
+    act(() => reset());
+    expect(result.current.plans).toEqual({});
+  });
+});
+
+describe('tasks: the list past its first page', () => {
+  beforeEach(() => pluginsOn('personal_agent'));
+  const OLD = `job:${'f'.repeat(32)}`;
+  /** `/agent/tasks` as two pages: the fixture rows, the first titled `s.title`, then one older task; `s.hold` keeps the second page back while set. */
+  function twoPages() {
+    const t6 = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T6)!;
+    const old = { ...t6, canonical_task_id: OLD, job_id: 'f'.repeat(32), run_id: null, run_count: 0, title: '旧任务 150' };
+    const s = { title: '周报', hold: null as Promise<void> | null };
+    const { calls } = install((m, p) => {
+      if (m !== 'GET' || !p.startsWith('/agent/tasks?')) return null;
+      if (!p.includes('cursor=')) return { status: 200, body: { tasks: WIRE_TASK_ROWS.map((r, i) => (i === 0 ? { ...r, title: s.title } : r)), next_cursor: 'c2' } };
+      const page = { status: 200, body: { tasks: [old], next_cursor: null } };
+      return (s.hold ? s.hold.then(() => page) : page) as never;
+    });
+    const client = createQueryClient();
+    const { result } = renderHook(() => useTasksList(false, true, null), { wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider> });
+    const titles = () => result.current.data?.tasks.map((t) => t.title) ?? [];
+    return { s, calls, client, result, titles };
+  }
+  const gate = () => {
+    let open: () => void = () => {};
+    return { promise: new Promise<void>((r) => (open = r)), open: () => open() };
+  };
+
+  it('reading the first page again keeps the later pages in the list while they are read again', async () => {
+    const { s, client, result, titles } = twoPages();
+    await waitFor(() => expect(titles()).toContain('旧任务 150'));
+    const g = gate();
+    s.hold = g.promise;
+    s.title = '周报（新）';
+    await act(() => client.refetchQueries({ queryKey: result.current.key, exact: true }));
+    void client.refetchQueries({ queryKey: [...result.current.key, 'rest'], exact: true });
+    await waitFor(() => expect(titles()).toContain('周报（新）'));
+    expect(titles()).toContain('旧任务 150');
+    await act(async () => g.open());
+  });
+
+  it('later pages read from the old first page do not bring back what the new first page changed', async () => {
+    const { s, calls, client, titles } = twoPages();
+    await waitFor(() => expect(titles()).toContain('旧任务 150'));
+    const g = gate();
+    s.hold = g.promise;
+    s.title = '周报（新）';
+    act(() => void client.invalidateQueries({ queryKey: ['tasks-page'] }));
+    await waitFor(() => expect(calls.filter((c) => c.path === '/agent/tasks?limit=100')).toHaveLength(2));
+    await act(async () => g.open());
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(titles()).toContain('周报（新）');
+    expect(titles()).toContain('旧任务 150');
+  });
+
+  /** Lists DLV_T1_V2's task in the first page and one older task in the second, reads both again with `readAgain` after renaming the first, then sends a receipt for DLV_T1_V2. */
+  async function receiptAfter(readAgain: (desk: { reload: () => Promise<unknown> }, client: ReturnType<typeof createQueryClient>) => Promise<unknown>) {
+    const wire = WIRE_DELIVERIES.find((x) => x.delivery_id === DLV_T1_V2)!;
+    const t6 = WIRE_TASK_ROWS.find((r) => r.canonical_task_id === T6)!;
+    const old = { ...t6, canonical_task_id: OLD, job_id: 'f'.repeat(32), run_id: null, run_count: 0, title: '旧任务 150' };
+    let title = '周报';
+    const rows = () => WIRE_TASK_ROWS.map((t) => (t.delivery?.delivery_id === DLV_T1_V2 ? { ...t, title, delivery: { ...t.delivery, viewed_at: null } } : t));
+    install((m, p) => {
+      if (m === 'POST' && p.endsWith('/viewed')) return { status: 200, body: { delivery: { ...wire, revision: wire.revision + 1, viewed_at: atS(14, 32) } } };
+      if (m !== 'GET' || !p.startsWith('/agent/tasks?')) return null;
+      return { status: 200, body: p.includes('cursor=') ? { tasks: [old], next_cursor: null } : { tasks: rows(), next_cursor: 'c2' } };
+    });
+    const client = createQueryClient();
+    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const desk = renderHook(() => useTaskDesk(null, null, null, () => {}), { wrapper });
+    const titles = () => desk.result.current.view?.tasks.map((t) => t.title) ?? [];
+    await waitFor(() => expect(titles()).toContain('旧任务 150'));
+    title = '周报（新）';
+    await act(() => readAgain(desk.result.current, client));
+    await waitFor(() => expect(titles()).toContain('周报（新）'));
+    act(() => desk.result.current.receipt(DLV_T1_V2, 'viewed'));
+    await waitFor(() => expect(desk.result.current.view?.deliveries.find((d) => d.id === DLV_T1_V2)?.revision).toBe(wire.revision + 1));
+  }
+
+  it('a receipt after both pages were read again keeps the revision it returned', () => receiptAfter((desk) => desk.reload()));
+
+  // SessionMenu invalidates every ['tasks-page'] entry after a rename, so the first page and the rest are read at once.
+  it('a receipt after all task list reads were invalidated keeps the revision it returned', () =>
+    receiptAfter((_, client) => client.invalidateQueries({ queryKey: ['tasks-page'] })));
+
+  it('a later page that fails says the list is incomplete and offers to read it again', async () => {
+    const { bridge } = install((m, p) =>
+      m === 'GET' && p.startsWith('/agent/tasks?')
+        ? p.includes('cursor=')
+          ? { status: 500, body: { error: 'internal' }, error: { code: 'internal' } }
+          : { status: 200, body: { tasks: WIRE_TASK_ROWS, next_cursor: 'c2' } }
+        : null,
+    );
+    mountPage(bridge, '');
+    const alert = (await screen.findByText('任务列表未能完整读取，部分任务未显示')).closest('[role="alert"]') as HTMLElement;
+    expect(within(alert).getByRole('button', { name: '重试' })).toBeTruthy();
   });
 });
 

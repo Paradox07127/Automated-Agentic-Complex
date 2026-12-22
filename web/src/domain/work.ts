@@ -298,6 +298,8 @@ export interface Session {
   since: number;
   cwd: string;
   last_line?: string | null;
+  /** An own session put away from its ⋯ menu; agentd refuses messages to it. */
+  archived?: boolean;
 }
 
 export interface Goal {
