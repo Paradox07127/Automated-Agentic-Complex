@@ -12,6 +12,7 @@ PEEK_KEEP = 0.5  # seconds a started peek outlasts its contact
 PEEK_SLACK = 0.08  # her widths her middle line may come back past the edge before a started peek ends
 SIDE_REACH = 0.65  # her widths from her middle line within which a window side is in contact
 STEP = 0.1  # her widths her middle line moves before it is a walk: her standing sway heads nowhere
+RESIZE = 0.05  # share of her height it changes by before it is a resize, which scales all of her: no walk
 BRACE = 0.8  # seconds she braces against the window she was dropped on
 FULL_VISIBLE = 0.02  # share of her body visible below which a window covers her fully
 FULL_CLEAR = 0.05  # share visible from which a full cover is over
@@ -136,7 +137,7 @@ class WindowScene:
         self._anchor, self._behind, self._last = None, True, None
         self._contact = self._brace = self._full_since = self._giving = self._giving_why = None
         self._support = None
-        self._was = None  # her middle line's x in the last observation in play
+        self._was = None  # (her middle line's x, her height) where her last walk or resize was seen
 
     def state(self, window_id):
         """What a hold on window_id (None: on no window) is keyed to: the window's revision, None once it left the scene
@@ -288,12 +289,13 @@ class WindowScene:
         the window under her and may push it."""
         windows, body = scene["windows"], scene["body"]
         find = lambda key: next((w for w in windows if _key(w) == key), None)  # noqa: E731
-        middle = body["x"] + body["w"] / 2
-        heading = 0 if self._was is None else middle - self._was
-        if abs(heading) < STEP * body["w"]:
+        middle, was = body["x"] + body["w"] / 2, self._was
+        heading = 0 if was is None else middle - was[0]
+        resized = was is not None and abs(body["h"] - was[1]) > RESIZE * was[1]
+        if abs(heading) < STEP * body["w"] or resized:
             heading = 0
-        if heading or self._was is None:
-            self._was = middle
+        if heading or resized or was is None:
+            self._was = middle, body["h"]
         if scene["her"] == "dropped":
             anchor = next((w for w in windows if _intersection(w["frame"], body)), None)
             self._behind = False
@@ -320,6 +322,8 @@ class WindowScene:
                 braced = brace is not None and brace["key"] == _key(anchor) and now < brace["until"]
                 if (side is None or side["sign"] * heading >= 0) and not braced:
                     anchor = None  # she walked out, or stands beside it
+            if ctx["bust"] and self._behind:
+                anchor = None  # bust framing forbids her walks: she cannot walk out from behind a window either
             side = self._approach(scene, ctx, heading)
             if side is not None and (anchor is None or not self._behind or side["order"] > anchor["order"]):
                 anchor, self._behind = side, True
@@ -331,9 +335,9 @@ class WindowScene:
 
     def _approach(self, scene, ctx, heading):
         """The window whose left or right side she walks toward, within side contact reach and not yet past it: the
-        window she goes behind before any of her crosses it. None while she drops, is quiet or stands; never the front
-        app's window or one held in front."""
-        if scene["her"] != "free" or not heading or ctx["reduce_motion"] or ctx["typing"]:
+        window she goes behind before any of her crosses it. None while she drops, is quiet or stands, and in bust
+        framing; never the front app's window or one held in front."""
+        if scene["her"] != "free" or not heading or ctx["reduce_motion"] or ctx["typing"] or ctx["bust"]:
             return None
         body, front = scene["body"], scene["front"] and scene["front"]["window_id"]
         middle, best = body["x"] + body["w"] / 2, None

@@ -202,6 +202,33 @@ class DepthTest(WindowSceneCase):
         raised = self.post(0.2, scene([window(640, 0, 0, 260, 800), REAR], body=at(180)))
         self.assertEqual([(r["why"], r["mask"]) for r in (stood, raised)], [("rest", []), ("rest", [])])
 
+    def test_a_resize_that_moves_her_middle_line_toward_a_side_is_no_walk(self):
+        scaled = lambda middle, s: {"x": middle - 50 * s, "y": 350, "w": 100 * s, "h": 300 * s}  # noqa: E731
+        self.post(-0.1, scene([REAR], body=at(180)))
+        self.post(0.0, scene([REAR], body=at(180)))
+        grown = self.post(0.1, scene([REAR], body=scaled(195, 1.25)))  # 角色大小 125%: 15 pt toward its left side
+        self.assertEqual((grown["why"], grown["mask"]), ("rest", []), "her size changed, she did not walk")
+        walked = self.post(0.2, scene([REAR], body=scaled(215, 1.25)))
+        self.assertEqual((walked["why"], walked["mask"]), ("behind", [500]), "a walk at her new size still counts")
+        out = [self.post(0.3, scene([REAR], body=scaled(160, 1.25))), self.post(0.4, scene([REAR], body=scaled(100, 1.25)))]
+        self.assertEqual([(r["why"], r["mask"]) for r in out], [("rest", []), ("rest", [])], "walking out clears it")
+
+    def test_in_bust_framing_no_window_keeps_her_behind_it(self):
+        zoomed = lambda middle, s: {"x": middle - 50 * s, "y": 350, "w": 100 * s, "h": 300 * s}  # noqa: E731
+        self.switches(bust_framing=True)
+        self.post(-0.1, scene([REAR], body=at(180)))
+        self.post(0.0, scene([REAR], body=at(180)))
+        # 缩放 to 130% toward its left side, then a shift at that size: she does not walk in bust
+        for n, (middle, s) in enumerate(((190, 1.15), (205, 1.3), (225, 1.3))):
+            reply = self.post(0.1 * (n + 1), scene([REAR], body=zoomed(middle, s)))
+            self.assertEqual((reply["why"], reply["mask"]), ("rest", []), (middle, s))
+        self.setUp()
+        self.walk_in([REAR], 0.0, 240, -1)
+        self.assertEqual(self.post(0.1, scene([REAR]))["mask"], [500], "she walked behind it in full framing")
+        self.switches(bust_framing=True)
+        bust = [self.post(0.2 + n * 0.1, scene([REAR])) for n in range(3)]
+        self.assertEqual([(r["why"], r["mask"]) for r in bust], [("rest", [])] * 3, "she cannot walk out in bust")
+
 
 class PlayTest(WindowSceneCase):
     def test_support_y_down_and_interrupt(self):
