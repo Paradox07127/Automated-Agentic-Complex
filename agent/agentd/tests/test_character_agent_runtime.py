@@ -242,6 +242,8 @@ class RuntimeTests(unittest.TestCase):
     def test_cross_backend_resume_keeps_task_identity_and_reads_checkpoint_bytes(self):
         self.script = self.report_script()
         first = self.run_agent(expected_outputs=self.expected())
+        plan = lambda run: next(item['steps'] for item in self.runtime.store.items(run) if item['kind'] == 'plan')
+        self.assertEqual(plan('run-1'), [{'text': 'report.md', 'status': 'completed'}])
         identity = self.runtime.conversation_id
         self.runtime.close()
         old_store = self.runtime.store
@@ -249,7 +251,10 @@ class RuntimeTests(unittest.TestCase):
             old = yield from session.use(options, 'artifact_read_previous', {'path': 'report.md'})
             self.assertIn('Quiet room.', old['text'])
             self.assertIn('previous_run_id', prompt)
-            yield from self.report_script()(session, prompt, options)
+            yield from session.use(options, 'artifact_write', {'path': 'report.md',
+                'content': '# Conclusion\nQuiet room, revised.\nSource: source.md'})
+            yield from session.use(options, 'artifact_verify', {'path': 'report.md'})
+            yield {'type': 'result', 'success': True, 'final_text': 'Report is revised.', 'usage': {}}
         self.script = continuation
         self.runtime = self.make_runtime(run_store=old_store)
         self.runtime.backend = 'second-harness'
@@ -261,6 +266,12 @@ class RuntimeTests(unittest.TestCase):
         self.assertEqual(self.tasks.get(second.task_id)['state'], 'succeeded')
         self.assertEqual(self.runtime.store.load_checkpoint(task_id=second.task_id)['run_id'], 'run-2')
         self.assertNotEqual(first.result['artifacts'][0]['absolute_path'], second.result['artifacts'][0]['absolute_path'])
+        # The revision is the same deliverable's next version, and the first one can be restored.
+        self.assertEqual(second.result['artifacts'][0]['version'], 2)
+        self.assertEqual(plan('run-2'), [{'text': 'report.md', 'status': 'completed'}])
+        restored = self.workspace.revert_artifact('run-2', 'report.md', scope_id=self.scope, expected_version=2)
+        self.assertEqual(Path(restored['absolute_path']).read_text(encoding='utf-8'),
+                         Path(first.result['artifacts'][0]['absolute_path']).read_text(encoding='utf-8'))
 
     def test_resume_blocks_unknown_side_effect_before_any_model_call(self):
         self.script = self.report_script()

@@ -331,6 +331,8 @@ class PersonalAgentRuntime:
         items = {}
         published = {}
         plan_revision, plan_seq = 0, None
+        # While the plan shown is task_plan's: its title and {output path: step status}, which the writes and checks advance.
+        plan_title, plan_outputs = '', {}
 
         def publish_item(item, status):
             if not self.event_sink:
@@ -364,6 +366,12 @@ class PersonalAgentRuntime:
                 if self.event_sink:
                     self.event_sink({'type': 'plan', 'run_id': run_id, 'conversation_id': active['conversation_id'],
                         'revision': plan_revision, 'title': title, 'steps': steps, 'status': status, 'source': source, 'at': time.time()})
+
+        def advance_plan(statuses):
+            changed = {path: status for path, status in statuses.items() if path in plan_outputs and plan_outputs[path] != status}
+            if changed:
+                plan_outputs.update(changed)
+                publish_plan(plan_title, [{'text': path, 'status': status} for path, status in plan_outputs.items()], 'task_plan')
 
         def current():
             return not suspended and not self._closed and not cancel.is_set() and is_current()
@@ -410,6 +418,7 @@ class PersonalAgentRuntime:
                 original_goal = previous["goal"]
                 expected_outputs = expected_outputs or previous.get("expected_outputs")
                 planned_outputs = previous.get("planned_outputs")
+                plan_outputs = dict.fromkeys(planned_outputs or (), 'pending')
             with self._lock:
                 if self._closed or cancel.is_set() or not is_current():
                     return AgentReply(model=self.model, error="cancelled")
@@ -437,6 +446,7 @@ class PersonalAgentRuntime:
                 if previous and previous.get("task_id") and self.tasks:
                     self.tasks.resume_character(previous["task_id"])
                     task_id = previous["task_id"]
+                    plan_title = self.tasks.get(task_id)['title']
                     active["task_id"] = task_id
                     save_checkpoint()
             if question_session is not None:
@@ -491,7 +501,7 @@ class PersonalAgentRuntime:
             desktop_path = None
 
             def call(name, args, tool_call_id=None, **_context):
-                nonlocal desktop_path, native_verified, native_acted, planned_outputs, pending_tool, suspended
+                nonlocal desktop_path, native_verified, native_acted, planned_outputs, pending_tool, suspended, plan_title, plan_outputs
                 active["answering"] = False
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
@@ -592,7 +602,8 @@ class PersonalAgentRuntime:
                     if name == "artifact_write":
                         begin_task()
                     value = self.workspace.call(name, args, scope_id=scope_id, run_id=run_id, is_current=current,
-                                                effect_id=(run_id + ":" + tool_call_id) if tool_call_id else None)
+                                                effect_id=(run_id + ":" + tool_call_id) if tool_call_id else None,
+                                                previous_run_id=resume_run_id)
                 elif family in ("desktop", "embodied"):
                     if BUILTIN[name].receipt:
                         begin_task()
@@ -629,7 +640,12 @@ class PersonalAgentRuntime:
                     # Check after checkpoint waits too; effects retain their service receipt.
                     return {"error": {"code": "run_cancelled", "effect_may_have_completed": True}}
                 if name == "task_plan":
+                    plan_title, plan_outputs = args['title'], dict.fromkeys(args['outputs'], 'pending')
                     publish_plan(args['title'], [{'text': path, 'status': 'pending'} for path in args['outputs']], 'task_plan')
+                elif name == "artifact_write":
+                    advance_plan({args['path']: 'in_progress'})
+                elif name == "artifact_verify":
+                    advance_plan({args['path']: 'completed' if value.get('ok') else 'in_progress'})
                 return value
 
             if previous:
@@ -730,6 +746,7 @@ class PersonalAgentRuntime:
                 if kind == "waiting_user":
                     raise ValueError("interaction_pending")
                 if kind == "plan":
+                    plan_outputs = {}  # the harness's own plan is shown now, and only the harness updates it
                     publish_plan(event['title'], event['steps'], event['source'])
                 elif kind == "ready":
                     actual_model = event.get('model') or actual_model
@@ -807,6 +824,9 @@ class PersonalAgentRuntime:
                     result = {"ok": effects_ok, "self_checked": checked, "artifacts": [], "checks": [check], "effects": effects} \
                         if result is None else {**result, "ok": result["ok"] and effects_ok, "checks": [*result["checks"], check],
                                                 "self_checked": result.get("self_checked", False) and checked, "effects": effects}
+                checked = {a['path']: (a.get('validation') or {}).get('ok') for a in result.get('artifacts', [])}
+                advance_plan({path: 'completed' if checked.get(path) else 'in_progress' if path in checked else 'pending'
+                              for path in plan_outputs})
                 # A verified run with planned deliverables succeeds even without an external expected_outputs spec.
                 verified = result["ok"] and result.get("self_checked", False)
                 state = "succeeded" if no_deliverable or verified else "needs_review"

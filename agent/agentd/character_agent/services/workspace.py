@@ -155,15 +155,17 @@ def _raw(path):
     return data
 
 
-def _keep_version(path, version, digest):
-    """Copies path, which must still hash to digest, to .versions/<name>.v<version> beside it, durably."""
+def _keep_version(path, version, digest, beside=None):
+    """Copies path, which must still hash to digest, to .versions/<name>.v<version> beside it (or beside the file
+    beside names), durably."""
+    beside = beside or path
     try:
         data = _raw(path)
         if _hash(data) != digest: raise WorkspaceError('artifact_changed')
-        store = path.parent / VERSIONS
+        store = beside.parent / VERSIONS
         store.mkdir(mode=0o700, exist_ok=True)
         if store.is_symlink(): raise WorkspaceError('path_not_allowed', 'The version store is a symlink')
-        target, temp = store / f'{path.name}.v{version}', store / ('.agentic-complex-' + secrets.token_hex(12))
+        target, temp = store / f'{beside.name}.v{version}', store / ('.agentic-complex-' + secrets.token_hex(12))
         _create(temp, data)
         try:
             # link publishes atomically and never replaces a version already kept.
@@ -340,6 +342,19 @@ class WorkspaceService:
             self.db.commit()
         return {**data, 'unsupported': unsupported}
 
+    def create_output_scope(self):
+        """A scope with none of the user's material, only an output directory of the app's own: for work given no
+        folder. It is no grant of the user's, so list_scopes leaves it out."""
+        scope_id = secrets.token_hex(16)
+        output = self.directory / 'job-outputs' / scope_id
+        output.mkdir(parents=True, exist_ok=True, mode=0o700)
+        data = {'scope_id': scope_id, 'revision': 1, 'kind': 'output', 'roots': [], 'files': [],
+                'output': {'path': str(output.resolve())}, 'created_at': self.clock(), 'expires_at': None}
+        with self.lock:
+            self.db.execute('INSERT INTO scopes(id,data) VALUES (?,?)', (scope_id, dump(data)))
+            self.db.commit()
+        return data
+
     def get_scope(self, scope_id):
         with self.lock:
             row = self.db.execute('SELECT data,revoked FROM scopes WHERE id=?', (scope_id,)).fetchone()
@@ -353,6 +368,7 @@ class WorkspaceService:
             scopes = [self.get_scope(r[0]) for r in self.db.execute('SELECT id FROM scopes ORDER BY rowid DESC')]
         now, live, ended = self.clock(), [], []
         for scope in scopes:
+            if scope['kind'] == 'output': continue
             gone = scope['revoked'] or scope['expires_at'] is not None and now >= scope['expires_at']
             (ended if gone else live).append(scope)
         return live + ended[:50]
@@ -397,8 +413,16 @@ class WorkspaceService:
         row = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
         return [a.get('checks', {}) for a in json.loads(row[0])['artifacts'] if a['path'] == path] if row else []
 
+    @staticmethod
+    def _run_folder(run_id):
+        return 'run-' + _hash(run_id.encode())[:24]
+
     def _run_path(self, run_id, relative):
-        return 'run-' + _hash(run_id.encode())[:24] + '/' + _relative(relative)
+        return self._run_folder(run_id) + '/' + _relative(relative)
+
+    def output_folder(self, scope_id, run_id):
+        """The absolute directory run_id's artifacts go to."""
+        return str(Path(self.get_scope(scope_id)['output']['path']) / self._run_folder(run_id))
 
     def _artifact(self, run_id, path):
         return self.db.execute('SELECT * FROM artifacts WHERE run_id=? AND path=?', (run_id, path)).fetchone()
@@ -413,7 +437,9 @@ class WorkspaceService:
                                      self._run_path(row['run_id'], row['path']))}
 
     def write_artifact(self, scope_id, run_id, path, content, *, expected_version=None,
-                       is_current=lambda: True, effect_id=None):
+                       is_current=lambda: True, effect_id=None, previous_run_id=None):
+        """previous_run_id: the run this one continues; a first write of a path that run wrote, still as it wrote it,
+        is that artifact's next version, its previous version kept beside the new file."""
         path = _relative(path)
         if not isinstance(content, str) or len(content.encode()) > MAX_BYTES: raise WorkspaceError('invalid_content')
         if '\x00' in content: raise WorkspaceError('unsupported_encoding')
@@ -438,6 +464,13 @@ class WorkspaceService:
             output = scope['output']
             relative = self._run_path(run_id, path)
             target = _resolve(output['path'], relative)
+            prior = self._artifact(previous_run_id, path) if previous_run_id and not old else None
+            if prior:
+                prior_relative = self._run_path(previous_run_id, path)
+                try: prior_hash = _read(output['path'], prior_relative)[1]
+                except WorkspaceError: prior_hash = None
+                # A previous version the user has since changed or removed is no longer one to restore.
+                if prior['scope_id'] != scope_id or prior_hash != prior['sha256']: prior = None
             if old:
                 _, current_hash, _ = _read(output['path'], relative)
                 if current_hash != old['sha256']: raise WorkspaceError('artifact_changed')
@@ -445,8 +478,8 @@ class WorkspaceService:
                     return {**self._public(old), 'effect_id': effect_id, 'unchanged': True}
                 if type(expected_version) is not int or expected_version != old['version']:
                     raise WorkspaceError('version_conflict', 'Read the artifact and pass its current expected_version')
-            elif expected_version not in (None, 0): raise WorkspaceError('version_conflict')
-            version = old['version'] + 1 if old else 1
+            elif expected_version not in (None, 0, *((prior['version'],) if prior else ())): raise WorkspaceError('version_conflict')
+            version = old['version'] + 1 if old else prior['version'] + 1 if prior else 1
             receipt = {'artifact_id': old['id'] if old else secrets.token_hex(16), 'run_id': run_id,
                        'scope_id': scope_id, 'path': path, 'sha256': digest, 'version': version,
                        'validation': None, 'self_checked': False,
@@ -458,6 +491,8 @@ class WorkspaceService:
             try:
                 if not old:
                     if os.path.lexists(target): raise WorkspaceError('output_exists', 'Refusing to overwrite an unowned file')
+                    if prior:
+                        _keep_version(_resolve(output['path'], prior_relative), prior['version'], prior['sha256'], beside=target)
                 else:
                     # Durable before the effect is prepared, so a crash at any later point keeps the old content.
                     _keep_version(target, old['version'], old['sha256'])
@@ -683,7 +718,7 @@ class WorkspaceService:
                                      'first': {'type': 'integer', 'minimum': 1}, 'last': {'type': 'integer', 'minimum': 1}}, ['path'])},
         ]
 
-    def call(self, name, args, *, scope_id, run_id, is_current=lambda: True, effect_id=None):
+    def call(self, name, args, *, scope_id, run_id, is_current=lambda: True, effect_id=None, previous_run_id=None):
         definitions = {d['name']: d for d in self.tool_definitions()}
         if name not in definitions: raise WorkspaceError('unknown_tool')
         _validate_arguments(args, definitions[name]['input_schema'])
@@ -693,7 +728,8 @@ class WorkspaceService:
             return self.read_document(scope_id, **args)
         with self.lock:
             self._current(run_id, is_current); self.validate_scope(scope_id)
-            if name == 'artifact_write': return self.write_artifact(scope_id, run_id, is_current=is_current, effect_id=effect_id, **args)
+            if name == 'artifact_write': return self.write_artifact(scope_id, run_id, is_current=is_current, effect_id=effect_id,
+                                                                   previous_run_id=previous_run_id, **args)
             if name == 'artifact_read': return self.read_artifact(run_id, scope_id=scope_id, **args)
             return self.verify_artifact(run_id, scope_id=scope_id, **args)
 

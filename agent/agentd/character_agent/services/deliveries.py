@@ -182,9 +182,10 @@ class DeliveryService:
             owned = {run_id for run_id, job_id in job_runs.items() if job_id == value['job_id']} if value['job_id'] else \
                 {run['run_id'] for run in task_runs.get(value['task_id'], ())}
             # A run whose words were taken back may have no delivery row to carry the redaction.
-            value['redacted'] = bool(delivery and delivery['redacted']) or \
-                any(runs[run_id]['delivery_revoked'] for run_id in owned | {value['run_id']} if run_id in runs)
-            if value['redacted']: value['title'] = ''
+            taken_back = any(runs[run_id]['delivery_revoked'] for run_id in owned | {value['run_id']} if run_id in runs)
+            value['redacted'] = bool(delivery and delivery['redacted']) or taken_back
+            # A revoked folder hides what the delivery held, not the task's name (integration._cancel keeps it too).
+            if taken_back: value['title'] = ''
         return values, runs, job_runs
 
     def _sources(self, rows):

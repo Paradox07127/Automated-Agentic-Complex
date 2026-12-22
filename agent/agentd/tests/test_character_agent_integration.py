@@ -469,6 +469,48 @@ class IntegrationTests(IntegrationFixture):
             time.sleep(.01)
         return self.controller.jobs.store.get(job['job_id'])
 
+    def test_a_job_given_no_folder_writes_its_files_to_the_apps_own_folder_without_a_card(self):
+        systems = []
+        def script(session, prompt, options):
+            systems.append(options['system_prompt'])
+            yield from session.use(options, 'task_plan', {'title': '纪要', 'outputs': ['notes.md']})
+            yield from session.use(options, 'artifact_write', {'path': 'notes.md', 'content': '# 纪要\n已整理'})
+            yield from session.use(options, 'artifact_verify', {'path': 'notes.md'})
+            yield {'type': 'result', 'success': True, 'final_text': '纪要已写好', 'usage': {}}
+        self.script = script
+        row = self.settled(self.controller.submit_job('纪要', '整理成一页纪要文件', '整理成一页纪要文件',
+                                                      expected_outputs={'artifacts': [{'path': 'notes.md'}]}))
+        self.assertEqual(row['state'], 'succeeded', row)
+        [artifact] = self.controller.workspace.run_artifacts(row['run_id'])
+        written = Path(artifact['absolute_path'])
+        self.assertTrue(written.is_relative_to(self.controller.workspace.directory.resolve()), written)
+        self.assertEqual(written.read_text(encoding='utf-8'), '# 纪要\n已整理')
+        self.assertIn(str(written.parent), systems[0])
+        self.assertEqual(self.controller.interactions.list(), [])
+        # The app's own folder is no grant of the user's.
+        self.assertEqual(self.request('GET', '/agent/scopes')[1]['scopes'], [])
+
+    def test_a_job_stopped_by_turning_its_feature_off_says_so(self):
+        release = threading.Event(); self.addCleanup(release.set)
+        def work(session, prompt, options):
+            while not release.wait(.01) and not options['cancelled'](): pass
+            yield from chat(session, prompt, options)
+        self.script = work
+        jobs = self.controller.jobs
+        job = jobs.store.get(self.controller.submit_job('核对', '核对资料', '核对资料', self.scope_id())['job_id'])
+        until(self, lambda: jobs.store.get(job['job_id'])['state'] == 'running', timeout=3)
+        jobs.close()  # the restart that applies the switch
+        self.assertEqual(jobs.store.get(job['job_id'])['result']['reason'], 'shutdown')
+        with patch.dict(plugins.resolved, {'personal_agent': False}):
+            CharacterAgentController(self.server, self.root, session_factory=self.factory).close()
+        self.assertEqual(jobs.store.get(job['job_id'])['result']['reason'], 'plugin_off')
+        # One the restart could not settle is still running when the app comes back without the feature.
+        lost = jobs.store.submit('另一件', {'user_request': '核查'}); jobs.store.claim('crashed-owner')
+        with patch.dict(plugins.resolved, {'personal_agent': False}):
+            CharacterAgentController(self.server, self.root, session_factory=self.factory).close()
+        self.assertEqual((jobs.store.get(lost['job_id'])['state'], jobs.store.get(lost['job_id'])['result']['reason']),
+                         ('interrupted', 'plugin_off'))
+
     def test_a_job_whose_run_never_began_settles_failed_with_its_error(self):
         from character_agent.runtime import AgentReply
         with patch('character_agent.integration.PersonalAgentRuntime.run', return_value=AgentReply(error='scope_changed')):
@@ -1062,6 +1104,22 @@ class ScopedCancelTests(unittest.TestCase):
         self.assertEqual(self.c.cancel_run(job['run_id'], job['generation'])[0], 409)
         self.assertEqual(self.c.jobs.store.get(job['job_id'])['state'], 'waiting_user')
         self.assertTrue(any(row['run_id'] == retry['run_id'] for row in self.c.interactions.list()))
+
+    def test_continuing_with_a_note_closes_the_question_the_job_left_open(self):
+        def factory(definitions):
+            def work(session, prompt, options):
+                if '补充' not in prompt:
+                    yield from session.use(options, 'ask_user', {'questions': [{'id': 'q', 'question': '用途？'}]})
+                yield from chat(session, prompt, options)
+            return FakeSession(work)
+        self.c.session_factory_override = factory
+        job = self.c.submit_job('report', 'prepare report', 'prepare report')
+        self.wait(lambda: self.c.jobs.store.get(job['job_id'])['state'] == 'waiting_user')
+        [card] = self.c.interactions.list()
+        self.c.resume_job(job['job_id'], text='补充：给董事会看')
+        self.wait(lambda: self.c.jobs.store.get(job['job_id'])['state'] == 'needs_review')
+        self.assertEqual(self.c.interactions.list(), [])
+        self.assertEqual(self.c.interactions.get(card['request_id'])['state'], 'dismissed')
 
     def test_answer_does_not_resume_another_conversations_question(self):
         active = self.server.history.conversations.active

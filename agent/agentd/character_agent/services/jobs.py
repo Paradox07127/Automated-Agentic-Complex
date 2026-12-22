@@ -221,6 +221,16 @@ class JobStore:
             self._event(ident, 'queued'); self.db.commit()
         return self.get(ident)
 
+    def retag_last_shutdown(self, reason):
+        """Gives reason to the jobs the last shutdown interrupted: those it stopped after every other job event."""
+        with self.lock:
+            last = self.db.execute("SELECT COALESCE(MAX(at),0) FROM personal_job_events WHERE state!='interrupted'").fetchone()[0]
+            for job_id, result in self.db.execute("SELECT job_id,result FROM personal_jobs WHERE state='interrupted' AND updated_at>=?",
+                                                  (last,)).fetchall():
+                if result and json.loads(result).get('reason') == 'shutdown':
+                    self.db.execute('UPDATE personal_jobs SET result=? WHERE job_id=?', (encode({'reason': reason}), job_id))
+            self.db.commit()
+
     def pending_events(self):
         with self.lock:
             rows = self.db.execute('SELECT event_id,job_id,seq,state,at FROM personal_job_events WHERE delivered=0 ORDER BY at,rowid LIMIT 100').fetchall()

@@ -187,6 +187,13 @@ class DeliveryTests(unittest.TestCase):
         with self.assertRaisesRegex(DeliveryError, 'delivery_revoked'):
             self.service.decide(delivery['canonical_task_id'], delivery['delivery_id'], 'accept', **self.version(revoked))
 
+    def test_folder_revocation_hides_the_delivery_but_keeps_the_task_title(self):
+        job, delivery = self.produce_job()
+        self.service.revoke(scope_id='scope')
+        self.assertEqual(self.service.get(delivery['delivery_id'])['artifacts'], [])
+        [task] = self.service.tasks_page()['tasks']
+        self.assertEqual((task['title'], task['redacted']), ('Report', True))
+
     def test_redacted_run_without_delivery_blanks_its_task_and_job_titles(self):
         job, _ = self.produce_job()
         with self.db: forget_index(self.db, [job['run_id']])

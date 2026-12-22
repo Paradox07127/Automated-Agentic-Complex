@@ -214,6 +214,12 @@ class CharacterAgentController:
         if self.jobs:
             self._recover_jobs()
             self._recover_deliveries()
+        elif server.memory is not None:
+            # personal_agent is off: switching it takes a restart, which stopped the jobs then running.
+            store = JobStore(server.memory)
+            store.retag_last_shutdown('plugin_off')
+            for job in store.list(states=('running',), limit=None):
+                self._recover_job(job, store, 'plugin_off')
         self._runner_cleanup_stop = threading.Event()
         def clean_idle():
             try: purge_idle_runner_actors(runner_root, stopped=self._runner_cleanup_stop.is_set)
@@ -255,6 +261,8 @@ class CharacterAgentController:
             self.server.behavior.event(kind)
         if job and self.deliveries:
             self.deliveries.produce(job['run_id'])
+        if job and job['state'] in ('succeeded', 'needs_review', 'failed', 'accepted', 'rejected', 'cancelled'):
+            self.interactions.retire_questions(job['job_id'])
         if self.server.live.active():
             self.server.live.job_updated(event['job_id'], event['state'])
         if job and job['payload'] and job['payload'].get('source_run_id'):
@@ -283,17 +291,19 @@ class CharacterAgentController:
                     'validation_scope': 'child_tasks_only', 'child_states': {j['job_id']: j['state'] for j in jobs}})
         if self.deliveries: self.deliveries.produce(run_id)
 
-    def _recover_job(self, job):
-        """Settles a running job, and its task, that no worker holds and no lease covers: at startup and in the lease heartbeat."""
+    def _recover_job(self, job, store=None, reason='process_restarted'):
+        """Settles a running job of store (else the job store's), and its task, that no worker holds and no lease covers:
+        at startup and in the lease heartbeat."""
+        store = store or self.jobs.store
         run = self.store.get(job['run_id'])
         task = self.server.tasks.get(run['task_id']) if run and run.get('task_id') and self.server.tasks else None
         if run and run['state'] == 'completed' and task:
-            self.jobs.store.settle(job['job_id'], task['state'] if task['state'] in ('succeeded', 'failed', 'needs_review') else 'interrupted',
+            store.settle(job['job_id'], task['state'] if task['state'] in ('succeeded', 'failed', 'needs_review') else 'interrupted',
                 {'task_id': task['task_id'], 'recovered': True, 'validation': task['result']}, expected_run_id=job['run_id'])
         else:
             if task and task['state'] in ('running', 'returned', 'verifying'):
                 self.server.tasks.transition(task['task_id'], 'interrupted')
-            self.jobs.store.settle(job['job_id'], 'interrupted', {'reason': 'process_restarted'}, expected_run_id=job['run_id'])
+            store.settle(job['job_id'], 'interrupted', {'reason': reason}, expected_run_id=job['run_id'])
 
     def _recover_jobs(self):
         leased = False
@@ -323,6 +333,8 @@ class CharacterAgentController:
         if config['backend'] not in HARNESSES: raise ValueError('unsupported_harness')
         _, epoch = self.server.sync_privacy()
         if not valid() or self.server.resetting or self.server.closing: raise ValueError('run_cancelled')
+        # A job given no folder writes its files to the app's own folder; one that continues a run keeps that run's scope.
+        if not scope_id and not resume_run_id: scope_id = self.workspace.create_output_scope()['scope_id']
         payload = {'user_request': user_request, 'instruction': instruction, 'scope_id': scope_id,
                    'config': config, 'character_id': character_id or self.server.character, 'consent_epoch': epoch,
                    'source_run_id': source_run_id, 'expected_outputs': expected_outputs}
@@ -404,9 +416,17 @@ class CharacterAgentController:
                    '</background_job>')
         if p['scope_id']:
             scope = self.workspace.get_scope(p['scope_id'])
-            system += ('\nAuthorized material, to read with your own file tools: '
-                       + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
-            system += '\nYou may read the authorized material as needed. Use task_plan only when the job must produce files: list them in outputs, write them, and check each with artifact_verify. When you answer from material, put the answer in the result.'
+            if scope['kind'] == 'output':
+                system += ('\nThis job has no authorized folder. Files it must produce go to the app\'s own folder through artifact_write, '
+                           'which needs no approval; reading or changing the user\'s other files, or running a command, asks the user first. '
+                           'Use task_plan only when the job must produce files: list them in outputs, write them, and check each with artifact_verify. '
+                           'Otherwise deliver text in the result.')
+            else:
+                system += ('\nAuthorized material, to read with your own file tools: '
+                           + s.egress.observed(', '.join([f['path'] for f in scope.get('files', [])] + [r['path'] + '/' for r in scope['roots']])) + '.')
+                system += '\nYou may read the authorized material as needed. Use task_plan only when the job must produce files: list them in outputs, write them, and check each with artifact_verify. When you answer from material, put the answer in the result.'
+            system +=('\nartifact_write puts files in ' + s.egress.observed(self.workspace.output_folder(p['scope_id'], job['run_id']))
+                       + '; when you write any, the first sentence names that folder and the files.')
         else:
             system += '\nThis job has no authorized folder: deliver text in the result, without task_plan or file tools. If files were asked for, deliver the content as text and say the user must pick folders in settings before it can be written to files.'
         if setting != 'harness':
@@ -493,7 +513,10 @@ class CharacterAgentController:
         config = self.settings.snapshot() if use_current_backend else None
         if config and config['backend'] not in HARNESSES: raise ValueError('unsupported_harness')
         _, epoch = self.server.sync_privacy()
-        value = self.jobs.store.resume(ident, text=text, config=config, consent_epoch=epoch, start_fresh=start_fresh); self.jobs.start(); return value
+        value = self.jobs.store.resume(ident, text=text, config=config, consent_epoch=epoch, start_fresh=start_fresh)
+        # The job goes on without the answers its earlier runs still wait for.
+        self.interactions.retire_questions(ident)
+        self.jobs.start(); return value
 
     def update_goal(self, ident, revision, state):
         if state == 'completed':
