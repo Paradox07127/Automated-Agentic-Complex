@@ -69,6 +69,26 @@ class WorkspaceTests(WorkspaceCase):
         self.assertEqual(len(refused), 1)
         self.assertEqual(Path(first['absolute_path']).read_text(encoding='utf-8'), 'second')
 
+    def effect_states(self):
+        return [row['state'] for row in self.service.db.execute("SELECT state FROM effects WHERE run_id='run'")]
+
+    def test_an_overwrite_refused_after_every_retry_settles_its_effect_as_failed(self):
+        first = self.write('first')
+        with patch('character_agent.services.workspace.os.replace', side_effect=PermissionError('in use')), \
+                patch('character_agent.services.workspace.time.sleep'):
+            self.assertRaises(PermissionError, lambda: self.write('second', expected_version=first['version']))
+        self.assertEqual(self.effect_states(), ['committed', 'failed'])
+        self.assertEqual(Path(first['absolute_path']).read_text(encoding='utf-8'), 'first')
+        reconciled = [c for c in self.service.verify_run('run')['checks'] if c['check'] == 'effects_reconciled']
+        self.assertEqual(reconciled, [{'check': 'effects_reconciled', 'ok': True}])
+
+    def test_a_first_write_beaten_by_an_unowned_file_settles_its_effect_as_failed(self):
+        with patch('character_agent.services.workspace.os.link', side_effect=FileExistsError('appeared')):
+            self.assertCode('output_exists', lambda: self.write('first'))
+        self.assertEqual(self.effect_states(), ['failed'])
+        reconciled = [c for c in self.service.verify_run('run')['checks'] if c['check'] == 'effects_reconciled']
+        self.assertEqual(reconciled, [{'check': 'effects_reconciled', 'ok': True}])
+
     def test_revert_writes_the_previous_version_back_as_a_new_version(self):
         first = self.write('first')
         self.write('second', expected_version=1)

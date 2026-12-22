@@ -454,7 +454,7 @@ class WorkspaceService:
             try: target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
             except OSError as error: raise WorkspaceError('path_not_allowed', 'A path component is unavailable') from error
             temp = target.parent / ('.agentic-complex-' + secrets.token_hex(12))
-            committed = False
+            prepared = committed = False
             try:
                 if not old:
                     if os.path.lexists(target): raise WorkspaceError('output_exists', 'Refusing to overwrite an unowned file')
@@ -466,6 +466,7 @@ class WorkspaceService:
                 self.validate_scope(scope_id)
                 self.db.execute('INSERT INTO effects VALUES (?,?,?,?,?)',
                                 (effect_id, run_id, operation, 'prepared', dump(receipt))); self.db.commit()
+                prepared = True
                 if old:
                     _replace(temp, target); committed = True
                 else:
@@ -480,6 +481,9 @@ class WorkspaceService:
                 return receipt
             except Exception:
                 if not committed:
+                    # os.link and os.replace either publish or raise, so the target was never written.
+                    if prepared:
+                        self.db.execute('UPDATE effects SET state=? WHERE id=?', ('failed', effect_id)); self.db.commit()
                     try: os.unlink(temp)
                     except FileNotFoundError: pass
                 raise
@@ -634,7 +638,7 @@ class WorkspaceService:
         with self.lock:
             artifacts = self.run_artifacts(run_id); results = []; checks = []
             if not artifacts: checks.append({'check': 'artifacts_present', 'ok': False})
-            unknown = self.db.execute('SELECT 1 FROM effects WHERE run_id=? AND state != ?', (run_id, 'committed')).fetchone()
+            unknown = self.db.execute('SELECT 1 FROM effects WHERE run_id=? AND state=?', (run_id, 'prepared')).fetchone()
             checks.append({'check': 'effects_reconciled', 'ok': not bool(unknown)})
             expected = self.db.execute('SELECT data FROM expectations WHERE run_id=?', (run_id,)).fetchone()
             if expected:
