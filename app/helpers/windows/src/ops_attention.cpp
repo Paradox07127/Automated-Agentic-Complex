@@ -861,18 +861,24 @@ json::Value input_idles() {
 
 // A live picture requires a positive UIA result. The ordinary attention counter keeps its
 // original IsPassword semantics. No element value or identifier leaves the helper.
-bool focus_blocked(DWORD front, bool guard) {
-    auto password = std::make_shared<bool>(guard);
+std::optional<bool> focus_blocked(DWORD front, bool guard) {
+    auto password = std::make_shared<std::optional<bool>>();
     auto work = [password, front, guard](IUIAutomation* automation) {
         uia::Reads reads;
         reads.pid = front;
-        uia::ComPtr<IUIAutomationElement> element = uia::focused(automation, 0, reads);
-        if (!element || reads.timed_out) return;
+        uia::ComPtr<IUIAutomationElement> element;
+        if (!reads.ok(automation->GetFocusedElementBuildCache(uia::cache_request(automation), &element))) return;
+        // Nothing has the focus: no password control has it, but a live picture needs a focus that is shown clear.
+        if (!element || uia::is_desktop(automation, element.Get())) {
+            if (!guard) *password = false;
+            return;
+        }
         const auto info = uia::info(element.Get());
         // The focused element of a Store or WebView2 app is of another process than the window in front.
-        *password = guard ? !info.type || !info.pid || info.secure : info.password;
+        if (!info.type || !info.pid) return;
+        *password = guard ? info.secure : info.password;
     };
-    if (!uia::available() || (front && uia::skipped(front)) || !uia::call(uia::kSampleMs, 0, work)) return guard;
+    if (!uia::available() || (front && uia::skipped(front)) || !uia::call(uia::kSampleMs, 0, work)) return std::nullopt;
     return *password;
 }
 
@@ -914,9 +920,9 @@ Outcome attention_sample(const json::Value& params) {
     result.set("idle_s", idle_seconds());
     result.set("locked", json::boolean(session_locked()));
     const bool guard = flag(params, "guard_focus");
-    const bool secure = focus_blocked(pid, guard);
-    result.set("secure_input", json::boolean(secure));
-    if (guard) result.set("focus_clear", json::boolean(!secure));
+    const std::optional<bool> secure = focus_blocked(pid, guard);
+    result.set("secure_input", secure ? json::boolean(*secure) : json::null());
+    if (guard) result.set("focus_clear", json::boolean(secure == false));
     if (signals_only) {
         for (const char* key : {"focus_role", "focus_native_role", "focus_window_role",
                                 "focus_window_native_role", "focus_window_subrole"}) result.set(key, json::null());

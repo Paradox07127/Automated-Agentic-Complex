@@ -756,12 +756,13 @@ Outcome ax_window_tree(const json::Value& params) {
 }
 
 // Chrome and Edge through UI Automation, which needs no permission; what cannot be read in
-// time is null.
+// time is null. window_id is the window read, null when none was.
 Outcome browser_front_tab(const json::Value& params) {
     const std::string& app = params.get("app_id")->s;
     json::Value result = json::object();
     result.set("url_host", json::null());
     result.set("incognito", json::null());
+    result.set("window_id", json::null());
     bool edge = app == "msedge.exe";
     if (!edge && app != "chrome.exe") return success(std::move(result));
     HWND hwnd = browser_window(edge ? L"msedge.exe" : L"chrome.exe");
@@ -775,6 +776,7 @@ Outcome browser_front_tab(const json::Value& params) {
         })) {
         return success(std::move(result));
     }
+    result.set("window_id", win32::handle_id(hwnd));
     std::optional<bool> known = browser_private::decide(edge, title, tab->name);
     // Every normal window has an address bar: one that cannot be read, or whose text is not the page's address, leaves it
     // unknown, its host unmatched.

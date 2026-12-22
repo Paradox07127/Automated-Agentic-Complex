@@ -11,6 +11,7 @@
 #include <functional>
 #include <initializer_list>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -35,10 +36,11 @@ Outcome control_observe(const json::Value& params);
 Outcome control_act(const json::Value& params);
 Outcome control_read(const json::Value& params);
 // ops_attention.cpp: without guard, the focused element is a password control (UIA's IsPassword), as macOS's secure
-// event input is on while one has the focus; false when UIA does not answer in time. With guard, true unless UIA
-// positively shows a focus that is not secure. front: the foreground app. Calls the UIA thread, so never
-// from it.
-bool focus_blocked(DWORD front, bool guard);
+// event input is on while one has the focus (false when nothing has it); with guard, it is secure (Info::secure).
+// Empty when UIA cannot tell: it does not answer in time, the app is backed off, the focus read fails or the focused
+// element's type or process does not come back; with guard also when nothing has the focus. front: the foreground app.
+// Calls the UIA thread, so never from it.
+std::optional<bool> focus_blocked(DWORD front, bool guard);
 
 namespace uia {
 

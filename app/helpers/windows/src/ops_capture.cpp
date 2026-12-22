@@ -434,6 +434,7 @@ std::string grab_item(wgc::IGraphicsCaptureItem* item, ABI::Windows::Graphics::S
 }
 
 constexpr const char* kProtected = "the window's display affinity keeps it out of captures";
+constexpr const char* kNoEncoder = "this machine has no usable hardware H.264 encoder";
 
 }  // namespace
 
@@ -609,6 +610,21 @@ void stream_ended(const std::shared_ptr<Stream>& s, const char* reason) {
     s->live = false;
 }
 
+// The size s sends a frame of width by height at: its long side at most max_side, for video even.
+void stream_side(UINT& width, UINT& height, const Stream& s) {
+    fit_side(width, height, s.max_side);
+    if (s.video) {
+        width = std::max(2u, width & ~1u);
+        height = std::max(2u, height & ~1u);
+    }
+}
+
+// A hardware H.264 encoder for s's pictures of a window width by height; the frames reuse it while their size is that.
+bool prepare_video(capture::WindowEncoder& encoder, UINT width, UINT height, const Stream& s) {
+    stream_side(width, height, s);
+    return encoder.prepare(width, height, s.quality);
+}
+
 // hwnd's DWM bounds, else its window rect, and its owner; false once it is gone or neither rect can be read.
 bool window_seen(HWND hwnd, RECT& bounds, DWORD& pid) {
     if (!IsWindow(hwnd)) return false;
@@ -629,6 +645,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
     ABI::Windows::Graphics::SizeInt32 size{};
     ComPtr<IWICImagingFactory> factory = wic_factory();
     std::string problem;
+    capture::WindowEncoder encoder(s->video_fps);
     if (win32::capture_protected(s->hwnd)) {
         problem = kProtected;
     } else if (!factory) {
@@ -640,6 +657,8 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                FAILED(interop->CreateForWindow(s->hwnd, IID_PPV_ARGS(&item))) || FAILED(item->get_Size(&size)) ||
                size.Width <= 0 || size.Height <= 0) {
         problem = "Windows.Graphics.Capture cannot capture the window";
+    } else if (s->video && !prepare_video(encoder, static_cast<UINT>(size.Width), static_cast<UINT>(size.Height), *s)) {
+        problem = kNoEncoder;
     } else {
         HRESULT hr = S_OK;
         problem = open_capture(*d3d, item.Get(), size, 2, capture.emplace(), hr);
@@ -670,7 +689,6 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
     bool sent_any = false;
     ULONGLONG last_look = 0;
     Grid last_grid;
-    capture::WindowEncoder encoder(s->video_fps);
     while (!s->stop) {
         if (!IsWindow(s->hwnd) || win32::owner_pid(s->hwnd) != s->pid) return stream_ended(s, "window_gone");
         ComPtr<wgc::IDirect3D11CaptureFrame> newest;
@@ -724,11 +742,7 @@ void stream_worker(std::shared_ptr<Stream> s, std::promise<std::string> started)
                 return stream_ended(s, "failed");
             }
             UINT width = frame.width, height = frame.height;
-            fit_side(width, height, s->max_side);
-            if (s->video) {
-                width = std::max(2u, width & ~1u);
-                height = std::max(2u, height & ~1u);
-            }
+            stream_side(width, height, *s);
             ComPtr<IWICBitmap> bitmap;
             Pixels sized;
             if (FAILED(factory->CreateBitmapFromMemory(frame.width, frame.height, GUID_WICPixelFormat32bppPBGRA,
@@ -888,7 +902,7 @@ Outcome stream_start(const json::Value& params) {
     if (!why.empty()) {
         drop();
         finish(s);
-        return failure(IsWindow(hwnd) ? "capture_failed" : "window_gone", why);
+        return failure(why == kNoEncoder ? "no_encoder" : IsWindow(hwnd) ? "capture_failed" : "window_gone", why);
     }
     json::Value result = json::object();
     result.set("window_id", win32::handle_id(hwnd));

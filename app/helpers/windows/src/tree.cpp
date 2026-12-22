@@ -111,6 +111,7 @@ struct TreeCaches {
     ComPtr<IUIAutomationCacheRequest> runtime_id;
     ComPtr<IUIAutomationCacheRequest> values_cache;
     ComPtr<IUIAutomationCondition> values_cond;
+    ComPtr<IUIAutomationCondition> worded_cond;
     ComPtr<IUIAutomationTreeWalker> control_walker;
 };
 
@@ -491,7 +492,9 @@ namespace {
 
 // The values of the text controls of root's subtree that are no password control (uia::secure), by element key, in
 // one more call: a password control's value is never asked for, nor that of a Document whose Name or HelpText holds a
-// keyword, which read_documents reads. False when UIA did not answer.
+// keyword, which read_documents reads. The condition matches secure_words() as substrings, as UIA has no word match:
+// the fields it leaves out for one ("Shipping") are found in one more call and read one by one when secure() lets
+// them. False when UIA did not answer.
 bool read_values(IUIAutomation* automation, IUIAutomationElement* root, uia::Reads& reads,
                  std::map<std::string, std::string>& values) {
     TreeCaches& caches = g_tree_caches;
@@ -526,7 +529,33 @@ bool read_values(IUIAutomation* automation, IUIAutomationElement* root, uia::Rea
         if (FAILED(automation->CreateOrConditionFromNativeArray(types, 3, &either))) return false;
         IUIAutomationCondition* parts[] = {plain.Get(), unnamed.Get(), valued.Get(), either.Get()};
         if (FAILED(automation->CreateAndConditionFromNativeArray(parts, 4, &all)) || !all) return false;
+        std::vector<ComPtr<IUIAutomationCondition>> made;
+        std::vector<IUIAutomationCondition*> any;
+        auto flags = static_cast<PropertyConditionFlags>(PropertyConditionFlags_IgnoreCase |
+                                                         PropertyConditionFlags_MatchSubstring);
+        for (PROPERTYID property : {UIA_NamePropertyId, UIA_HelpTextPropertyId}) {
+            for (const wchar_t* word : c12_generated::secure_words()) {
+                VARIANT text;
+                VariantInit(&text);
+                text.vt = VT_BSTR;
+                text.bstrVal = SysAllocString(word);
+                ComPtr<IUIAutomationCondition> holds;
+                HRESULT hr = text.bstrVal ? automation->CreatePropertyConditionEx(property, text, flags, &holds) : E_OUTOFMEMORY;
+                VariantClear(&text);
+                if (FAILED(hr) || !holds) return false;
+                made.push_back(holds);
+                any.push_back(holds.Get());
+            }
+        }
+        ComPtr<IUIAutomationCondition> worded, fields;
+        if (any.empty() ||
+            FAILED(automation->CreateOrConditionFromNativeArray(any.data(), static_cast<int>(any.size()), &worded))) {
+            return false;
+        }
+        IUIAutomationCondition* named_parts[] = {plain.Get(), worded.Get(), valued.Get(), either.Get()};
+        if (FAILED(automation->CreateAndConditionFromNativeArray(named_parts, 4, &fields)) || !fields) return false;
         caches.values_cond = all;
+        caches.worded_cond = fields;
     }
     ComPtr<IUIAutomationElementArray> found;
     if (!reads.ok(root->FindAllBuildCache(TreeScope_Subtree, caches.values_cond.Get(), caches.values_cache.Get(), &found))) {
@@ -535,6 +564,24 @@ bool read_values(IUIAutomation* automation, IUIAutomationElement* root, uia::Rea
     for (const auto& element : elements(found.Get())) {
         std::string at = key(element.Get());
         if (!at.empty()) values[at] = win32::utf8(cached_wide(element.Get(), UIA_ValueValuePropertyId));
+    }
+    ComPtr<IUIAutomationElementArray> worded;
+    if (!reads.ok(root->FindAllBuildCache(TreeScope_Subtree, caches.worded_cond.Get(), uia::cache_request(automation),
+                                          &worded))) {
+        return false;
+    }
+    for (const auto& element : elements(worded.Get())) {
+        if (uia::info(element.Get()).secure) continue;
+        SAFEARRAY* id = nullptr;
+        if (!reads.ok(element->GetRuntimeId(&id))) continue;
+        std::string at = uia::runtime_key(id);
+        VARIANT value;
+        VariantInit(&value);
+        if (!at.empty() && reads.ok(element->GetCurrentPropertyValue(UIA_ValueValuePropertyId, &value)) &&
+            value.vt == VT_BSTR) {
+            values[at] = win32::utf8(std::wstring(value.bstrVal, SysStringLen(value.bstrVal)));
+        }
+        VariantClear(&value);
     }
     return true;
 }

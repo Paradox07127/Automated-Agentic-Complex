@@ -1345,7 +1345,7 @@ Outcome control_observe(const json::Value& params) {
     if (!uia::available()) return failure("internal", "UI Automation could not start");
     // A front window that answers no message cannot say where its focus is; its read would hold up the UIA thread.
     HWND front = GetForegroundWindow();
-    if (front && uia::answers(front) && focus_blocked(win32::owner_pid(front), false)) {
+    if (front && uia::answers(front) && focus_blocked(win32::owner_pid(front), false).value_or(true)) {
         return failure("secure_input", "secure event input is on");
     }
     bool text = win32::flag(params, "include_text"), image = win32::flag(params, "include_image");

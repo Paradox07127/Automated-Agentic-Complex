@@ -59,7 +59,8 @@ the test window; its images must decode to the size they claim; without a deskto
 stream.start is aimed at the test window too (bad_request out of range, window_gone for a destroyed window or another
 process's pid, stream.stop without a stream stopped false); with a desktop its frames follow the answer, a change
 gives another, a start on the second window moves it there, nothing follows stream.stop and a closing window gives
-stream.ended. The attention ops are checked for shape and for
+stream.ended; with AC_HELPER_NO_ENCODER a video start answers no_encoder and leaves no stream, one without video
+sends frames. The attention ops are checked for shape and for
 the fields Windows always answers the same way: from ssh the helper runs in session 0, with no desktop and no input.
 The ax.* requests are aimed at the replay's pid and the test window; each must succeed or fail with one of its op's
 codes, ax.watch answers watching, pid, watch_id, element and window (no doc) and manual_accessibility false when asked
@@ -86,7 +87,9 @@ true and caret_offset that text's UTF-16 length; ax.watch answers the edit with 
 focus moves to the password edit (no value, label or selection) and back; ax.window_tree holds the window and the
 edit, not the password edit, and is secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
 the test window's thread asleep ax.overlays leaves it out and answers at once, ax.focused answers ax_timeout at
-once and control.observe ax_timeout, and once it wakes ax.focused reads the edit again; no
+once and control.observe ax_timeout, and once it wakes ax.focused reads the edit again; while its focus cannot be
+read attention.sample's secure_input is null and guard_focus's focus_clear false, and control.observe answers
+secure_input while the app is backed off after that read; no
 line of that session holds the password edit's text. control.observe pins the test window and answers its tree of
 numbered lines from the window's: the edit's line with its text and the button's, both with elements (line numbers,
 no title or value) inside the window, the button's and the check box's with AXPress, no line for the password edit
@@ -144,7 +147,9 @@ capture once (GraphicsCaptureAccess, its answer on stderr), which is not denied 
 edit (no ES_PASSWORD), which UIA names
 after the NAMED_LABEL label before it, is a password control by ops.json's secure_keywords: ax.window_tree, which is
 secure, ax.window_text and control.observe leave it out, and no line of that
-session holds its text; a window titled RESET_TITLE and its button RESET_TEXT have their lines. ax.dialog_buttons of a
+session holds its text; a window titled RESET_TITLE and its button RESET_TEXT have their lines. Of the words window's
+plain edits ax.window_text leaves out the one labelled PIN, a whole secure word, and reads those labelled Spin code and
+Shipping with their values. ax.dialog_buttons of a
 Yes/No message box are its Yes and No. While ax.window_tree waits for the hung test window, ax.dialog_buttons of that box
 is ax_timeout and ax.overlays still answers, and right after it the box's buttons are read again. The document window's
 RichEdit (a UIA Document) with a text longer than ax.window_text's
@@ -157,7 +162,8 @@ whichever was raised last and leaves the second one out while it is cloaked (DWM
 (layered with WS_EX_TRANSPARENT). input.actions turns on and off, and the click on the test
 window's edit that AC_HELPER_INPUT_PROBE stands for gives an input.action with the edit's length; no synthetic input is
 sent to the host. Edge and Chrome windows the replay opens in
-profiles of their own (see browser_tab) give browser.front_tab's private state and host, and a fullscreen Edge
+profiles of their own (see browser_tab) give browser.front_tab's private state and host and name the window read
+(window_id; null for an app that is no browser), and a fullscreen Edge
 window on a <video> page ax.video_rect's rect: its display's; the test window, which is not fullscreen, has none.
 attention.sample's screen_mode is windowed with the second test window in front, also maximized, and
 fullscreen under that Edge window once the replay has handed it the foreground;
@@ -285,6 +291,9 @@ FRAME_CLASS, FRAME_TITLE, FRAME_APP = 'ApplicationFrameWindow', 'C12 replay fram
 NAMED_LABEL = '密码'
 NAMED_TEXT = 'c12-replay-named-4Kp'
 NAMED_LABEL_ID, NAMED_ID = 104, 105
+# The words window's labels and the texts of the plain edits after them: a whole secure word, and two that hold one
+# inside another word.
+WORD_FIELDS = [('PIN', 'c12-replay-pin-7Qx'), ('Spin code', 'c12-replay-spin-3Fd'), ('Shipping', 'c12-replay-ship-9Lm')]
 # In the second window too: a button whose name holds a keyword, which leaves out neither it nor a window of such a title.
 RESET_TEXT, RESET_TITLE, RESET_ID = 'Forgot password?', 'Reset password', 115
 WM_FOCUS_CONTROL = 0x8000  # WM_APP; wParam is EDIT_ID or PASSWORD_ID, or 0 for no control
@@ -1455,7 +1464,8 @@ def check_answer(checks, name, request, got, hello, helper, target, window):
         checks.expect(result.get('window') is not None, f'{name} finds a window of the replay\'s console or the replay',
                       f'result {result}')
     elif op == 'browser.front_tab':
-        checks.expect(result == {'url_host': None, 'incognito': None}, f'{name} of an app that is no browser',
+        checks.expect(result == {'url_host': None, 'incognito': None, 'window_id': None},
+                      f'{name} of an app that is no browser names no window',
                       f'result {result}')
     elif op == 'windows.at_point' and params.get('include_titles') and target:
         window = result.get('window') or {}
@@ -2356,6 +2366,7 @@ def desktop(exe, checks, window, target):
                       f'answer {got!a:.600}')
 
     desktop_stream(exe, checks, window, target)
+    stream_no_encoder(exe, checks, window)
     # After the screen readings, which it would cover.
     noise = NoiseWindow()
     try:
@@ -2384,6 +2395,7 @@ def desktop(exe, checks, window, target):
     desktop_input(exe, checks, window, target)
     desktop_act_guards(exe, checks, window, target)
     desktop_named(exe, checks, window)
+    desktop_words(exe, checks)
     desktop_slow_apps(exe, checks, window)
     desktop_document(exe, checks, window)
     desktop_observe_image(exe, checks, window)
@@ -2524,6 +2536,7 @@ def desktop_ax(exe, checks, window, target):
                   f'answer {got!r:.300}')
     desktop_tree(ask, checks, window, me, bounds)
     hung_window(ask, checks, window, me)
+    unread_focus(ask, checks, window, me)
     for enabled in (True, False):
         got = ask('input.actions', enabled=enabled)
         checks.expect(got.get('result') == {'watching': enabled}, f'desktop input.actions turns {enabled}',
@@ -2663,6 +2676,31 @@ def hung_window(ask, checks, window, me):
     focus = (got.get('result') or {}).get('focus') or {}
     checks.expect(focus.get('pid') == me and focus.get('role') == 'AXTextField',
                   'desktop ax.focused reads the edit again once the window answers', f'answer {got!r:.300}')
+
+
+def unread_focus(ask, checks, window, me):
+    """While UI Automation cannot read the focus of the window in front (its thread asleep), attention.sample's
+    secure_input is null, not false, and guard_focus's focus_clear false; once the window answers again but its app is
+    still backed off after that timed-out read, control.observe answers secure_input."""
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    time.sleep(0.3)
+    window.hang(1.5)
+    hung = time.monotonic()
+    time.sleep(0.1)
+    for params in ({'signals_only': True, 'include_media': False},
+                   {'guard_focus': True, 'signals_only': True, 'include_media': False}):
+        got = ask('attention.sample', **params)
+        result = got.get('result') or {}
+        checks.expect(result.get('secure_input', 'absent') is None and result.get('focus_clear', False) is False,
+                      f'desktop attention.sample {params} with the front window hung: secure_input null, no focus_clear',
+                      f'answer {got!r:.300}')
+    time.sleep(max(0, hung + 1.8 - time.monotonic()))  # awake, within the back-off of the first sample's read
+    got = ask('control.observe', pid=me, window_id=window.hwnd, lifetime_ms=LIFETIME_MS)
+    checks.expect(got.get('error', {}).get('code') == 'secure_input',
+                  'desktop control.observe while the front app\'s focus cannot be read answers secure_input',
+                  f'answer {got!a:.300}')
+    time.sleep(2.5)  # the back-off ends
 
 
 def desktop_tree(ask, checks, window, me, bounds):
@@ -3845,6 +3883,54 @@ def desktop_named(exe, checks, window):
     checks.expect(not leaked, 'desktop: no line of the named-edit session holds the edit\'s text', f'{len(leaked)} lines')
 
 
+class WordsWindow(OwnWindow):
+    """A window of plain edits (no ES_PASSWORD), each named by UIA after the label before it: WORD_FIELDS' labels and
+    texts. Shown without activation until close."""
+
+    def make(self, user):
+        def proc(hwnd, msg, wparam, lparam):
+            if msg == 0x0002:  # WM_DESTROY
+                user.PostQuitMessage(0)
+                return 0
+            return user.DefWindowProcW(hwnd, msg, wparam, lparam)
+
+        instance = self.register(user, 'C12ReplayWords', proc, 6)  # COLOR_WINDOW + 1
+        r = CHROMIUM_RECT
+        self.hwnd = user.CreateWindowExW(0, 'C12ReplayWords', 'C12 replay words window', 0x00CF0000, r['x'], r['y'],
+                                         r['width'], r['height'], None, None, instance, None)
+        edit = 0x40000000 | 0x10000000 | 0x00800000 | 0x00010000 | 0x0080  # as TestWindow's edit
+        for k, (label, text) in enumerate(WORD_FIELDS):
+            user.CreateWindowExW(0, 'STATIC', label, 0x40000000 | 0x10000000, 8, 8 + 32 * k, 80, 24, self.hwnd,
+                                 200 + 2 * k, instance, None)
+            user.CreateWindowExW(0, 'EDIT', text, edit, 96, 8 + 32 * k, 180, 24, self.hwnd, 201 + 2 * k, instance, None)
+        user.SetWindowPos(self.hwnd, None, 0, 0, 0, 0, 0x0040 | 0x0010 | 0x0004 | 0x0001 | 0x0002)
+
+
+def desktop_words(exe, checks):
+    """ops.json's whole secure words: an edit labelled PIN is a password control and left out, ones labelled Spin code
+    and Shipping, which hold the word inside another, are read with their values."""
+    shown = WordsWindow()
+    helper = Helper(exe)
+    try:
+        helper.request(HELLO)
+        time.sleep(0.3)  # painted
+        listed = (helper.request({'v': PROTOCOL, 'id': 2, 'op': 'windows.list', 'params': {'pid': os.getpid()}})
+                  or {}).get('result', {}).get('windows', [])
+        bounds = next((w['bounds'] for w in listed if w['window_id'] == shown.hwnd), None)
+        got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'ax.window_text',
+                              'params': {'pid': os.getpid(), 'level': 'window', 'window_bounds': bounds}}) or {}
+        values = [n.get('value') for n in (got.get('result') or {}).get('nodes', []) if n.get('role') == 'AXTextField']
+        print(f'note: desktop ax.window_text of the words window: text fields {values!a}', flush=True)
+        checks.expect(bounds is not None and sorted(values, key=str) == sorted(t for _, t in WORD_FIELDS[1:]),
+                      'desktop ax.window_text reads the edits labelled Spin code and Shipping and leaves out the one '
+                      'labelled PIN', f'answer {got!a:.600}')
+    finally:
+        shown.close()
+    finish(helper, checks, 'desktop words session')
+    leaked = [line for line in helper.transcript if WORD_FIELDS[0][1] in line]
+    checks.expect(not leaked, 'desktop: no line of the words session holds the PIN edit\'s text', f'{len(leaked)} lines')
+
+
 def desktop_document(exe, checks, window):
     """The document window's RichEdit, a Document control, with DOC_TEXT, longer than ax.window_text's value_scalars
     (see the module docstring)."""
@@ -4635,15 +4721,22 @@ def browser_windows(ask, checks, apps, exe, args, profile=None):
 
 
 def own_browser(ask, checks, apps, exe, flag, url, wants):
-    """exe started with flag on url (browser_windows), read with browser.front_tab; its answer must be one of wants."""
+    """exe started with flag on url (browser_windows), read with browser.front_tab; its answer must be one of wants and
+    name that window, or no window when it read nothing."""
     with browser_windows(ask, checks, apps, exe, [flag, url]) as windows:
         if windows is None:
             return
         got = ask('browser.front_tab', app_id=exe)
+        result = dict(got.get('result') or {})
+        named = result.pop('window_id', 'absent')
         print(f'note: {exe} {flag} {url}, window {[w.get("title") for w in windows]!a}: browser.front_tab '
               f'{got.get("result") or got.get("error")}', flush=True)
-        checks.expect(bool(windows) and got.get('result') in wants, f'browser.front_tab of a {exe} {flag} window on {url}',
+        checks.expect(bool(windows) and result in wants, f'browser.front_tab of a {exe} {flag} window on {url}',
                       f'answer {got!a:.300}, wanted one of {wants}')
+        read = result != {'url_host': None, 'incognito': None}
+        checks.expect(named in [w['window_id'] for w in windows] or (not read and named is None),
+                      f'browser.front_tab of a {exe} {flag} window names that window',
+                      f'window_id {named!r}, windows {[w["window_id"] for w in windows]}')
 
 
 def hand_front(window, hwnd):
@@ -4765,7 +4858,7 @@ def browser_tab(exe, checks, target, window):
     apps = ask('apps.running').get('result', {}).get('apps', [])
     mine = next((a.get('app_id') for a in apps if a['pid'] == os.getpid()), None) or ABSENT_APP
     got = ask('browser.front_tab', app_id=mine)
-    checks.expect(got.get('result') == {'url_host': None, 'incognito': None},
+    checks.expect(got.get('result') == {'url_host': None, 'incognito': None, 'window_id': None},
                   f'browser.front_tab of the replay\'s own app id {mine} has null fields', f'answer {got!r:.300}')
     if any(a.get('app_id') == 'chrome.exe' for a in apps):
         checks.skip('chrome.exe runs here; browser.front_tab of an absent chrome.exe is unchecked')
@@ -5077,6 +5170,30 @@ def stream_rules(exe, checks, window):
     got = helper.request({'v': PROTOCOL, 'id': len(asks) + 2, 'op': 'stream.stop', 'params': {}}) or {}
     checks.expect(got.get('result') == {'stopped': False}, 'stream.stop without a stream', f'answer {got!r:.200}')
     finish(helper, checks, 'stream rules session')
+
+
+def stream_no_encoder(exe, checks, window):
+    """With AC_HELPER_NO_ENCODER, the replay's switch for a machine without a hardware H.264 encoder, a video
+    stream.start answers no_encoder and leaves no stream; a start without video still sends its frames."""
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_NO_ENCODER='1'))
+    ids = iter(range(2, 100))
+
+    def ask(op, **params):
+        return helper.request({'v': PROTOCOL, 'id': next(ids), 'op': op, 'params': params}) or {}
+
+    helper.request(HELLO)
+    got = ask('stream.start', pid=os.getpid(), window_id=window.hwnd, video=True)
+    checks.expect(got.get('error', {}).get('code') == 'no_encoder',
+                  'desktop: a video stream.start without an H.264 encoder answers no_encoder', f'answer {got!r:.200}')
+    got = ask('stream.stop')
+    checks.expect(got.get('result') == {'stopped': False}, 'desktop: a no_encoder start leaves no stream',
+                  f'answer {got!r:.200}')
+    got = ask('stream.start', pid=os.getpid(), window_id=window.hwnd, max_side=320)
+    frame = helper.wait_event(lambda e: e['event'] == 'stream.frame' and e['data']['window_id'] == window.hwnd, 3)
+    checks.expect(got.get('ok') is True and frame is not None,
+                  'desktop: without an H.264 encoder a stream.start without video sends frames', f'answer {got!r:.200}')
+    ask('stream.stop')
+    finish(helper, checks, 'no encoder session')
 
 
 def pe_imports(path):
