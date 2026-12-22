@@ -199,6 +199,9 @@ class DesktopLeases:
                                        active=self.user_input)
                 finally:
                     unlisten()
+                if result.get("outcome") == "stopped" and live():  # the shell's stop, not this run's
+                    with self._lock:
+                        self._stopped.add(_lease(key))
             elif computer_task:
                 remaining = task_deadline - time.monotonic()
                 if remaining <= 0:

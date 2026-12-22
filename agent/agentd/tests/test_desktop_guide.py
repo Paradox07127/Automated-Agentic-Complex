@@ -206,6 +206,22 @@ class StopTest(unittest.TestCase):
         self.leases.enter(following)
         self.assertNotIn("error", self.leases.call(following, "desktop_observe", {"target": {"pid": 7}}))
 
+    def test_a_wait_the_shell_stopped_releases_the_lease_when_the_run_ends(self):
+        class ShellStopped(Logged):
+            def call(self, method, params, *, timeout=None, seen=None):
+                if method == "desktop_observe":
+                    Logged.log.append(method)
+                    raise ComputerUseError("stopped", "no")
+                return super().call(method, params, timeout=timeout)
+
+        with patch("tool_gateway.desktop.ComputerControlClient", side_effect=ShellStopped):
+            result = self.leases.call(self.key, "desktop_wait_user",
+                                      {"snapshot_id": "s0", "element_id": "3", "timeout_s": 60}, guide=self.guide)
+            self.assertEqual(result, {"outcome": "stopped"})
+            self.assertTrue(self.leases.release("run-1", "run_end"))
+            # the shell refuses the session until it is released, so the next turn would be refused
+            support.until(self, lambda: "desktop_release" in Logged.log, timeout=3)
+
 
 class Acting(Leased):
     """The lease's client for desktop_act: each call goes in the shared log; refuse: the code the shell answers with."""
