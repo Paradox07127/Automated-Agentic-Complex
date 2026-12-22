@@ -6,15 +6,21 @@ import re
 import threading
 
 
-# A secret, private, access or API key name may carry more name parts after it: `SECRET_KEY`, `api_key_v2`.
-_SECRET_NAME = (r"(?i:(?:client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key)(?:[_-][A-Za-z0-9]+)*|"
+# A secret, private, access or API key name may carry more name parts after it: `SECRET_KEY`, `api_key_v2`, `secretKey`.
+# The parts are atomic so a long run of them cannot be split in exponentially many ways.
+_SECRET_NAME = (r"(?i:(?:client[_-]?secret|secret|private[_-]?key|access[_-]?key|api[_-]?key)"
+                r"(?:[_-][A-Za-z0-9]+|(?-i:(?<=[a-z0-9])[A-Z])[A-Za-z0-9]*)*+|"
                 r"access[_-]?token|refresh[_-]?token|token|passwd|password|authorization)")
+# A name starts at a word boundary or at a camel-case hump: `authToken`, `appSecret`.
+_NAME_START = r"(?:(?<![A-Za-z0-9])|(?<=[a-z0-9])(?=[A-Z]))"
 _KEY = re.compile(
     # A named value: `password=…`, `api_key: …`, `"token": "…"`; an Authorization scheme is left to the branch below.
     # A capture may end inside a quoted value or its final escape: the value then runs to the end of the text.
-    rf"(?P<named>(?<![A-Za-z0-9])[\"']?{_SECRET_NAME}[\"']?[ \t]*[:=][ \t]*)"
+    rf"(?P<named>(?:(?<![A-Za-z0-9])[\"']?|(?<=[a-z0-9])(?=[A-Z]))"
+    rf"(?:(?P<authz>(?i:authorization))|{_SECRET_NAME})[\"']?[ \t]*[:=][ \t]*)"
     r"(?:(?P<quote>[\"'])(?P<quoted>(?:\\[\s\S]|(?!(?P=quote))[^\\])*)(?:(?P<close>(?P=quote))|\\?\Z)|"
-    r"(?!(?i:bearer|basic)[ \t])(?!\[已遮蔽:密钥\])[^\s,;\"'<>}]+)|"
+    # Any other Authorization scheme (`Token`, `Digest`, `Negotiate`) is masked with its credential to the end of the line.
+    r"(?!(?i:bearer|basic)[ \t])(?!\[已遮蔽:密钥\])[^\s,;\"'<>}]+(?(authz)(?:[ \t]+[^\r\n]*)?))|"
     # Outside an Authorization header a scheme word counts only before a credential-shaped value, so prose keeps it.
     r"(?P<bearer>(?P<auth>(?<![A-Za-z0-9])[\"']?(?i:authorization)[\"']?[ \t]*[:=][ \t]*)?"
     r"(?:(?P<basic>(?i:Basic))|(?i:Bearer))[ \t]+)"
@@ -126,7 +132,7 @@ def _redact_text(text, contacts=True):
 
 
 # The plain-text rule's name boundary: `csrf_token` and `x-api-key` count, `token_count` and `mytoken` do not.
-_SECRET_MEMBER = re.compile(rf"(?<![A-Za-z0-9]){_SECRET_NAME}\Z")
+_SECRET_MEMBER = re.compile(rf"{_NAME_START}{_SECRET_NAME}\Z")
 _COUNT_KEY = re.compile(
     r"(?i:(?:^|[_-])(?:prompt|input|output|completion|total|max|min|cached?|thinking|reasoning|context|remaining|used)[_-]?tokens?|"
     r"(?:^|[_-])tokens?[_-]?(?:count|limit|used|left|remaining|budget))\Z"

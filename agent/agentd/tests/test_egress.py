@@ -153,6 +153,55 @@ print('complete long body and email redaction verified')
             with self.subTest(value=value):
                 self.assertEqual(redact(value), (value, {"key": 0, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0}))
 
+    def test_camel_case_secret_names_are_masked(self):
+        from brain.egress import redact
+        cases = {
+            "authToken=abc123xyz": "authToken=[已遮蔽:密钥]",
+            "appSecret=hunter22": "appSecret=[已遮蔽:密钥]",
+            "secretKey=abc": "secretKey=[已遮蔽:密钥]",
+            "apiSecret: s1 next": "apiSecret: [已遮蔽:密钥] next",
+            "awsSecretAccessKey=wJalr": "awsSecretAccessKey=[已遮蔽:密钥]",
+            '{"botToken":"123:ABCdef"} tail': '{"botToken":"[已遮蔽:密钥]"} tail',
+        }
+        for value, expected in cases.items():
+            with self.subTest(value=value):
+                masked, counts = redact(value)
+                self.assertEqual(masked, expected)
+                self.assertEqual(counts, {"key": 1, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
+        masked, counts = redact(json.dumps({"botToken": "123:ABCdef", "sessionToken": "s", "maxTokens": 3}))
+        self.assertEqual(json.loads(masked), {"botToken": "[已遮蔽:密钥]", "sessionToken": "[已遮蔽:密钥]", "maxTokens": 3})
+        self.assertEqual(counts["key"], 2)
+
+    def test_authorization_with_any_scheme_is_masked_to_the_end_of_the_line(self):
+        from brain.egress import redact
+        cases = {
+            "Authorization: Token abcdef1234secret": "Authorization: [已遮蔽:密钥]",
+            "Authorization: Negotiate YIIabc\nnext": "Authorization: [已遮蔽:密钥]\nnext",
+            'Authorization: Digest username="bob", response="6629fae49393a053"\r\nHost: x':
+                "Authorization: [已遮蔽:密钥]\r\nHost: x",
+        }
+        for value, expected in cases.items():
+            with self.subTest(value=value):
+                masked, counts = redact(value)
+                self.assertEqual(masked, expected)
+                self.assertEqual(counts, {"key": 1, "email": 0, "phone": 0, "private_key": 0, "card": 0, "id_card": 0, "ssn": 0})
+                self.assertEqual(redact(masked), (masked, dict.fromkeys(counts, 0)))
+
+    def test_secret_name_rules_stay_linear_on_a_long_line(self):
+        code = """import time
+from brain.egress import redact
+n = 200000
+for body in ('aB' * (n // 2), 'secret_' + 'aB' * (n // 2), 'Authorization: Token ' + 'a ' * (n // 2),
+             'xToken' * (n // 6), 'Authorization: Token x ' * (n // 23)):
+    start = time.monotonic()
+    redact(body)
+    assert time.monotonic() - start < 1, body[:30]
+print('linear')
+"""
+        result = subprocess.run([sys.executable, '-c', code], cwd=Path(__file__).resolve().parents[1],
+                                text=True, capture_output=True, timeout=10, encoding="utf-8")
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_international_phone_followed_by_more_digits_is_masked(self):
         from brain.egress import redact
         cases = {
