@@ -137,6 +137,38 @@
             "free_right"
           ],
           "additionalProperties": false
+        },
+        "stage": {
+          "type": "object",
+          "properties": {
+            "x_m": {
+              "type": "number"
+            },
+            "depth_m": {
+              "type": "number"
+            },
+            "near_m": {
+              "type": "number"
+            },
+            "far_m": {
+              "type": "number"
+            },
+            "width_m": {
+              "type": "number"
+            },
+            "z0_m": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "x_m",
+            "depth_m",
+            "near_m",
+            "far_m",
+            "width_m",
+            "z0_m"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -190,6 +222,14 @@
           "right_pt": 1470.5,
           "free_left": 312,
           "free_right": 96.25
+        },
+        "stage": {
+          "x_m": 0.4,
+          "depth_m": 0,
+          "near_m": -0.6,
+          "far_m": 4.9,
+          "width_m": 3.8,
+          "z0_m": 3.1
         }
       }
     }

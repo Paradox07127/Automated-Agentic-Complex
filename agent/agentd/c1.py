@@ -23,7 +23,7 @@ PHASE_REASONS = {"rejected": ("stale", "busy", "unsupported", "switch_off", "tar
                  "blocked": ("target_gone", "no_room", "path_blocked", "no_unit", "other_screen", "occluded")}
 TYPING_MAX = 0.3  # intensity cap while the user types
 # type -> target kinds it accepts; None in the tuple means no target
-TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step"),
+TARGETS = {"idle": (None,), "observe": ("window", "point", None), "short_walk": ("window", "point", "edge", "step", "stage"),
            "sit": ("window", "object", None), "hold_window_edge": ("window",), "climb_window_top": ("window",),
            "attend_session": ("session",), "accompany": (None,), "listen": ("user", None), "think": (None,), "face": (None,),
            "perform": (None,), "dispatch_unit": ("point", "rect")}
@@ -165,6 +165,8 @@ def _behavior(m):
         problems.append(f"{kind} does not take target {kind_of!r}")
     if kind == "hold_window_edge" and kind_of == "window" and m["target"].get("side") is None:
         problems.append("hold_window_edge needs a side")
+    if kind_of == "stage" and not {"across", "depth"} & m["target"].keys():
+        problems.append("a stage target names across, depth or both")
     if kind == "face":
         if m.get("facing_yaw") is None:
             problems.append("face needs finite facing_yaw in -180...180")

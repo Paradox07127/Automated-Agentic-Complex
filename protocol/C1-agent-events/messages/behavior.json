@@ -253,6 +253,22 @@
         {
           "properties": {
             "kind": {
+              "const": "stage"
+            },
+            "across": {
+              "type": "number",
+              "minimum": -1,
+              "maximum": 1
+            },
+            "depth": {
+              "type": "number"
+            }
+          },
+          "required": []
+        },
+        {
+          "properties": {
+            "kind": {
               "const": "user"
             }
           },

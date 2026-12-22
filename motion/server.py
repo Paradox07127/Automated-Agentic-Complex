@@ -85,14 +85,14 @@ def _list(v, name):
 
 
 def _segment(value, name):
-    """(prompt, frames) of an object with prompt and seconds."""
+    """(prompt, seconds) of an object with both."""
     prompt = value['prompt']
     if not isinstance(prompt, str) or len(prompt) > MAX_PROMPT:
         raise BadRequest(f'{name}prompt must be a string of at most {MAX_PROMPT} characters')
     seconds = _number(value['seconds'], f'{name}seconds')
     if not SECONDS[0] <= seconds <= SECONDS[1]:
         raise BadRequest(f'{name}seconds must be in [{SECONDS[0]}, {SECONDS[1]}]')
-    return prompt, round(seconds*FPS)
+    return prompt, seconds
 
 
 def parse_generate(body, backend, default_steps):
@@ -109,8 +109,10 @@ def parse_generate(body, backend, default_steps):
     else:
         body = _object(body, 'body', ('prompt', 'seconds'), options)
         segments = [_segment(body, '')]
-    frames = sum(n for _, n in segments)
-    seconds = frames/FPS
+    # Each ends on the frame nearest its end, so that the rounding does not add up.
+    ends = [round(sum(s for _, s in segments[:i])*FPS) for i in range(len(segments)+1)]
+    segments = [(prompt, ends[i+1]-ends[i]) for i, (prompt, _) in enumerate(segments)]
+    frames = ends[-1]; seconds = frames/FPS
     if seconds > SECONDS[1]:
         raise BadRequest(f'segments must last at most {SECONDS[1]} seconds together')
     weights = []

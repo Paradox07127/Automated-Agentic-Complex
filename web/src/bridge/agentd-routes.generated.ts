@@ -5318,6 +5318,7 @@ export interface BehaviorBodyStateRequestRequest {
     window_tops: Array<{ window_id: number; generation: number; why: string | null; sit: boolean; climb: boolean }>;
     edges: Array<{ window_id: number; generation: number; why: string | null; side: 'left' | 'right'; reach: boolean }>;
     walk: { left_pt: number; right_pt: number; free_left: number; free_right: number };
+    stage?: { x_m: number; depth_m: number; near_m: number; far_m: number; width_m: number; z0_m: number };
   };
   facing_yaw?: number;
 }
