@@ -315,10 +315,11 @@ class WorkLogService:
         return {"title": body["title"], "status": body.get("status", ""),
                 "next_steps": [step["text"] for step in body.get("next_steps", [])], "requires": row["requires"]}
 
-    def _call(self, purpose, system, material, schema):
+    def _call(self, purpose, system, material, schema, generation):
         """One semantic run with material: (outcome, model, the reply object, the reply language). outcome is
         "usage_cap" or "unavailable" when no answer came to judge, else "failed" or "completed". A purpose the usage
-        cap refused is not asked again before the next local hour, or local midnight over the daily budget."""
+        cap refused is not asked again before the next local hour, or local midnight over the daily budget.
+        generation: the log's generation read before material was, so a delete since cancels the run."""
         now = self.clock()
         if self.capped.get(purpose, 0.0) > now:
             return "usage_cap", None, None, None
@@ -328,7 +329,8 @@ class WorkLogService:
         system = system.format(title=f"{TITLE[0]}-{room(TITLE[1], reply)}", headline=room(HEADLINE, reply))
         instructions = system + "\nThe returned object follows this JSON Schema: " + json.dumps(schema, ensure_ascii=False)
         try:
-            result = self.controller.semantic.run(purpose, instructions, {"material": material})
+            result = self.controller.semantic.run(purpose, instructions, {"material": material},
+                                                  valid=lambda: self.log.generation == generation)
         except ValueError as error:
             code = str(error)
             if code == "usage_cap":
@@ -346,7 +348,7 @@ class WorkLogService:
     def _ask(self, ident, segment, material, generation, git=None):
         """One model call for the segment; "usage_cap" or "unavailable" when none was made, else the state stored.
         git: the snapshot of its cwd, kept in the summary for the rules and never shown to a model."""
-        outcome, model, value, reply = self._call(PURPOSE, INSTRUCTIONS, material, SCHEMA)
+        outcome, model, value, reply = self._call(PURPOSE, INSTRUCTIONS, material, SCHEMA, generation)
         if outcome in ("usage_cap", "unavailable"):
             return outcome
         if outcome == "failed":
@@ -405,6 +407,7 @@ class WorkLogService:
         """One task round: the ROUND_SESSIONS oldest summaries waiting for a card go to cards by one model call,
         then the rules park cards. "completed"; "rejected" when validate_tasks refuses the reply; "failed";
         "skipped" with nothing waiting or after a delete; "usage_cap" / "unavailable" when no call was made."""
+        generation = self.log.generation
         sessions = self.log.pending_sessions(ROUND_SESSIONS)
         if not sessions:
             return "skipped"
@@ -426,8 +429,7 @@ class WorkLogService:
                           "verified": sum(d.get("authority") == "tool_verified" for d in s["body"].get("did", []))}
                          for s in sessions],
             "done_recently": [c["title"] for c in done]}
-        generation = self.log.generation
-        outcome, _, value, reply = self._call(TASKS_PURPOSE, TASK_INSTRUCTIONS, material, TASK_SCHEMA)
+        outcome, _, value, reply = self._call(TASKS_PURPOSE, TASK_INSTRUCTIONS, material, TASK_SCHEMA, generation)
         if outcome in ("usage_cap", "unavailable"):
             return outcome
         self.tasks_at = now
@@ -586,6 +588,7 @@ class WorkLogService:
         summaries, the cards they went to and the day before's headline; partial: today's refresh. "completed";
         "rejected" when validate_day refuses the reply; "failed"; "skipped" without summaries or after a delete;
         "usage_cap" / "unavailable" when no call was made."""
+        generation = self.log.generation
         sessions = [s for s in self.log.sessions_on(date) if s["state"] == "completed"][-DAY_SESSIONS[0]:]
         if not sessions:
             return "skipped"
@@ -603,11 +606,12 @@ class WorkLogService:
                                   "task_id": s["task_id"], "text": text(s)} for s in sessions],
                     "tasks": [self._card(c) for c in cards], "previous": before["headline"] if before else ""}
         return self._summarize("day", date, partial, DAY_INSTRUCTIONS, material, [s["id"] for s in sessions],
-                               sessions + cards + ([before] if before else []))
+                               sessions + cards + ([before] if before else []), generation)
 
     def summarize_week(self, monday):
         """One call for the summary of the week from monday (ISO) from its completed day summaries, the cards whose
         last session ended in it and the week before's headline; the outcomes are summarize_day's."""
+        generation = self.log.generation
         start = datetime.date.fromisoformat(monday)
         days = [day for n in range(7) if (day := self.log.day((start + datetime.timedelta(days=n)).isoformat()))
                 is not None and day["state"] == "completed"]
@@ -624,18 +628,17 @@ class WorkLogService:
                               "open_loops": d["body"].get("open_loops", [])} for d in days],
                     "tasks": [self._card(c) for c in cards], "previous": before["headline"] if before else ""}
         return self._summarize("week", monday, False, WEEK_INSTRUCTIONS, material, [d["id"] for d in days],
-                               days + cards + ([before] if before else []))
+                               days + cards + ([before] if before else []), generation)
 
     @staticmethod
     def _card(card):
         return {"id": card["id"], "title": card["title"], "status": card["status"], "project": card["project"],
                 "progress": _cut(card["progress"]), "next_step": _cut(card["next_step"])}
 
-    def _summarize(self, period, date, partial, instructions, material, sources, rows):
+    def _summarize(self, period, date, partial, instructions, material, sources, rows, generation):
         """The call of summarize_day and summarize_week, and the summary it stores; rows: the inputs, whose
-        consents it takes."""
-        generation = self.log.generation
-        outcome, model, value, reply = self._call(DAY_PURPOSE, instructions, material, DAY_SCHEMA)
+        consents it takes; generation: the log's, read before them."""
+        outcome, model, value, reply = self._call(DAY_PURPOSE, instructions, material, DAY_SCHEMA, generation)
         if outcome in ("usage_cap", "unavailable"):
             return outcome
         if value is None:

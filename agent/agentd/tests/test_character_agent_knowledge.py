@@ -170,7 +170,7 @@ class KnowledgeTests(unittest.TestCase):
                 return {"items": [{"id": r["id"], "revision": r["revision"], "excerpt": r["text"]} for r in frames.values()
                                   if query in r["text"]], "next_cursor": None}
 
-            def context(self):
+            def context(self, sources=None):
                 return {"available": True, "current_sources": [{"id": r["id"], "preview": r["text"]} for r in frames.values()]}
 
             def read(self, ident, *_):

@@ -191,6 +191,61 @@ class ObservationTests(unittest.TestCase):
             self.assertIsNone(self.source())
         self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],0)
         self.assertIsNotNone(self.source())
+    def test_a_frame_whose_store_is_cleared_while_it_is_processed_is_not_stored(self):
+        self.ready();fingerprint=self.o._input_fingerprint
+        def cleared(*args):
+            self.o.clear();return fingerprint(*args)
+        with patch.object(self.o,'_input_fingerprint',cleared):
+            self.assertIsNone(self.source())
+        self.assertEqual(self.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0],0)
+        self.assertIsNotNone(self.o.get(self.source()))
+
+    def test_a_window_read_while_interpreting_goes_with_the_analysis_when_forgotten(self):
+        self.ready();now=time.time();meta={'coverage':{'status':'complete','scope':'window'}}
+        # Too old to be pending or a current source: only the model's own read reaches them.
+        old=self.o.ingest('native_ax','Vault deploy key rotated',source_key='old-editor',at=now-3*3600,metadata={'app':'Xcode',**meta})
+        self.o.ingest('native_ax','Grocery list: milk',source_key='notes',at=now-3*3600,metadata={'app':'Notes',**meta})
+        result=self.finding(self.source('Build succeeded; tests not run',key='terminal',app='Terminal'),'Build succeeded',key='deploy',state='result_observed')
+        def factory(definitions):
+            def script(session,prompt,options):
+                yield from session.use(options,'observation_read',{'observation_id':old})
+                yield {'type':'result','success':True,'final_text':dump(result),'model':'fixture'}
+            return FakeSession(script)
+        self.c.session_factory_override=factory
+        self.assertEqual(self.o.run_once()['state'],'completed')
+        tasks=lambda:[t['task_key'] for t in self.o.understanding()['tasks']]  # noqa: E731
+        self.o.forget_hidden(lambda window:window.get('app')=='Notes',True)
+        self.assertEqual(tasks(),['deploy'])
+        self.o.forget_hidden(lambda window:window.get('app')=='Xcode',True)
+        self.assertEqual(tasks(),[]);self.assertEqual(self.o.events(),[])
+
+    def test_the_status_tool_holds_the_sources_of_the_analysis_it_returns(self):
+        self.ready()
+        self.o.ingest('native_ax','Grocery list: milk',source_key='notes',at=time.time()-3*3600,
+            metadata={'app':'Notes','coverage':{'status':'complete','scope':'window'}})
+        private=self.source('Offer letter: salary 98k',key='mail',app='Mail')
+        for i in range(4): self.source(f'Compile failed {i}',key=f'editor-{i}')
+        self.reply=self.finding(private,'Offer letter');self.assertEqual(self.o.run_once()['state'],'completed')
+        knowledge=self.c.knowledge();status=knowledge.call('observation_status',{})
+        self.assertNotIn(private,[s['id'] for s in status['current_sources']])
+        self.assertEqual([t['task_key'] for t in status['tasks']],['render-fix'])
+        self.assertNotIn('dependencies',status)
+        self.assertTrue(knowledge.valid())
+        self.o.forget_hidden(lambda window:window.get('app')=='Notes',True)
+        self.assertTrue(knowledge.valid())
+        self.o.forget_hidden(lambda window:window.get('app')=='Mail',True)
+        self.assertFalse(knowledge.valid())
+
+    def test_a_recapture_of_the_same_window_keeps_a_read_valid_and_a_changed_tree_does_not(self):
+        self.ready();ident=self.source(snapshot_id='s1',nodes=[{'id':1,'value':'a'}])
+        knowledge=self.c.knowledge();knowledge.call('observation_status',{})
+        self.assertTrue(knowledge.valid())
+        coverage={'status':'complete','scope':'window','capture_duration_ms':12}
+        self.assertEqual(self.source(snapshot_id='s2',request_id='r2',captured_at=time.time(),coverage=coverage,
+            nodes=[{'id':1,'value':'a'}]),ident)
+        self.assertTrue(knowledge.valid())
+        self.assertEqual(self.source(snapshot_id='s3',nodes=[{'id':1,'value':'changed'}]),ident)
+        self.assertFalse(knowledge.valid())
 
     def test_continuous_events_feed_memory_and_daily_weekly_briefs(self):
         self.ready();ident=self.source();self.reply=self.finding(ident);self.o.run_once()

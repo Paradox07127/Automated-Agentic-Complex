@@ -58,6 +58,7 @@ from character.thoughts import Thoughts
 from personal.rituals import Rituals
 from sessions.logs import SessionLogs
 from sessions.own import SessionManager, installed_argv, real_argv
+from sessions.titles import clean as clean_title
 from sessions import approval_hooks
 from infra.platform import (COMPONENT_PLATFORM, MODEL_MEMORY, make_private_tree,
                             watch_parent as watch_parent_process)
@@ -473,18 +474,27 @@ def thought_work(server, allowed, cwds):
     return "\n".join(lines)[:400]
 
 
-def named_sessions(server):
-    """The registry snapshot with only the sessions, and outcomes, the coding-session consent, pause and blacklist let
-    her name: each judged by _signals_allowed with its kept title; one the session logs hid by a prompt stays out."""
+def session_judge(server):
+    """The registry snapshot and shown(row): whether the coding-session consent, pause and blacklist let her name the
+    session of row, a registry session, outcome or approval card. Each is judged by _signals_allowed with the name
+    /rename gave it, else its kept title, and goes with its registry session; one the session logs hid by a prompt
+    stays out."""
     snapshot, titles, logs = server.registry.snapshot(), server.registry.titles(), server.session_logs
 
     def allowed(row):
-        return server._signals_allowed({**row, "title": titles.get(row["display_session"])}) \
+        named = clean_title(logs.title(row["source"], row["session_id"])) if logs is not None else None
+        return server._signals_allowed({**row, "title": named or titles.get(row["display_session"])}) \
             and not (logs is not None and logs.hidden(row["source"], row["session_id"]))
 
     hidden = {s["display_session"] for s in snapshot["sessions"] if not allowed(s)}
-    return {**snapshot, "sessions": [s for s in snapshot["sessions"] if s["display_session"] not in hidden],
-            "outcomes": [o for o in snapshot["outcomes"] if o["display_session"] not in hidden and allowed(o)]}
+    return snapshot, lambda row: row["display_session"] not in hidden and allowed(row)
+
+
+def named_sessions(server, judged=None):
+    """The registry snapshot with only the sessions and outcomes session_judge shows; judged: a session_judge result."""
+    snapshot, shown = judged or session_judge(server)
+    return {**snapshot, "sessions": [s for s in snapshot["sessions"] if shown(s)],
+            "outcomes": [o for o in snapshot["outcomes"] if shown(o)]}
 
 
 def main(secret_store=None):

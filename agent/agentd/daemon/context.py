@@ -102,10 +102,11 @@ class ContextMixin:
         directives: optional list receiving runtime directives so callers can keep them outside material_only blocks."""
         if used is not None:
             used.append(("sessions", None))
-        from daemon.main import named_sessions  # daemon.main imports this module
+        from daemon.main import named_sessions, session_judge  # daemon.main imports this module
         now = now or datetime.datetime.now().astimezone()
         shared = self.external_session_activity_allowed()
-        snapshot = named_sessions(self) if shared else self.registry.snapshot()
+        judged = session_judge(self) if shared else None
+        snapshot = named_sessions(self, judged) if shared else self.registry.snapshot()
         titles = self.registry.titles() if shared and self.consent.snapshot()[0]["typed_text"] else None
         names = session_names(snapshot["sessions"], titles) if shared else {}
         sessions = "; ".join(f"{names[s['display_session']]} {s['effective_state']}"
@@ -119,14 +120,15 @@ class ContextMixin:
             interrupted = ""
         lines = (f"Local time: {local_time(now)}",
                  f"Sessions: {sessions}", f"Focus: {focus}{snapshot['focus']['state']}",
-                 self._approvals_context(snapshot, titles) if shared else f"Pending approvals: {len(self.broker.pending())}",
+                 self._approvals_context(snapshot, titles, judged[1]) if shared else f"Pending approvals: {len(self.broker.pending())}",
                  self._tasks_context(), interrupted,
                  self._attention_context(said, look, refused, used, window, directives=directives))
         return "\n".join(line for line in lines if line)
 
-    def _approvals_context(self, snapshot, titles):
+    def _approvals_context(self, snapshot, titles, shown):
         """Each pending card as it reads, and how the cards of the last APPROVAL_RECENT seconds ended. titles: the
-        session titles session_names may use, or None."""
+        session titles session_names may use, or None; shown(card): session_judge's, a card of a session it hides
+        stays out."""
         def card(r, limit):
             if r["kind"] == "dispatch":
                 d = r["dispatch"] or {}
@@ -134,8 +136,8 @@ class ContextMixin:
                 return f"dispatch for {d.get('target')} to do \"{(d.get('prompt') or '')[:limit]}\" in {where}"
             return f"{names[r['display_session']]} wants {r['tool_name']}: {(r['tool_summary'] or '')[:limit]}"
 
-        pending = self.broker.pending()
-        ended = self.broker.recent(APPROVAL_RECENT)[-APPROVAL_SHOWN:]
+        pending = [r for r in self.broker.pending() if r["kind"] == "dispatch" or shown(r)]
+        ended = [r for r in self.broker.recent(APPROVAL_RECENT) if r["kind"] == "dispatch" or shown(r)][-APPROVAL_SHOWN:]
         names = session_names(snapshot["sessions"] + pending + ended, titles)
         text = "Pending approvals ({}): {}".format(len(pending), "; ".join(
             card(r, 200) + (" (dangerous)" if r["dangerous"] else "") for r in pending)) \

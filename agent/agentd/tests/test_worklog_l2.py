@@ -36,7 +36,9 @@ class Client:
     def __init__(self, replies):
         self.replies, self.calls = list(replies), []
 
-    def run(self, purpose, instructions, evidence, **_):
+    def run(self, purpose, instructions, evidence, valid=lambda: True, **_):
+        if not valid():  # as SemanticService.run: a run no longer valid is never sent
+            raise ValueError("semantic_cancelled")
         material = json.dumps(evidence["material"], ensure_ascii=False)
         self.calls.append({"purpose": purpose, "system": instructions,
                            "messages": [{"content": "<material>\n" + material + "\n</material>"}]})
@@ -179,6 +181,26 @@ class WorkLogL2Test(unittest.TestCase):
         self.assertIsNone(self.log.task(plain))
         self.assertEqual(self.log.task(into)["sessions"], 2)
         self.assertIs(self.log.merge_tasks(edited, into), False)
+
+    def test_a_card_deleted_while_the_round_reads_its_cards_is_never_sent(self):
+        secret = self.log.upsert_task(card("迁移 payroll 数据库"))
+        kept = self.log.upsert_task(card("修 HostLink 断线"))
+        session = self.l1("s1", T0, "修 HostLink 断线")
+        tasks = self.log.tasks
+
+        def read_then_deleted(*args, **kwargs):
+            rows = tasks(*args, **kwargs)
+            self.log.tasks = tasks
+            self.log.delete_matching(lambda window: "payroll" in (window["title"] or ""))
+            return rows
+        self.log.tasks = read_then_deleted
+        self.assertEqual(self.round(reply(assign=[(session, secret)])).calls, [])
+        self.assertIsNone(self.log.task(secret))
+        deep = self.round(reply(assign=[(session, kept)]))
+        self.assertEqual(len(deep.calls), 1)
+        self.assertNotIn("payroll", deep.calls[0]["messages"][0]["content"])
+        self.assertIn("修 HostLink 断线", deep.calls[0]["messages"][0]["content"])
+        self.assertEqual(self.log.task(kept)["sessions"], 1)
 
     def test_a_card_whose_latest_checkout_landed_clean_is_done_by_rule(self):
         asked = []

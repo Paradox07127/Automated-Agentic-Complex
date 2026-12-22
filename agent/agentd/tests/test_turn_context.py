@@ -114,6 +114,21 @@ class TurnContextTests(unittest.TestCase):
             self.assertNotIn(checked, material)
         self.assertNotIn('Your last turn of your body', prompt)
 
+    def test_observed_windows_kept_before_masking_pass_the_current_egress(self):
+        # Stored while sensitive-text masking was off: the frames hold the raw address and phone.
+        observed = {'available': True, 'tasks': [{'id': 'hyp-1', 'title': '回复 alice@example.com', 'state': 'waiting',
+                                                  'current_step': '起草'}],
+                    'observed_facts': [{'text': '邮件来自 alice@example.com'}],
+                    'current_sources': [{'id': 'obs-1', 'origin': 'native_ax', 'metadata': {'app': 'Mail', 'title': '收件箱'},
+                                         'preview': '回电 13812345678，周五交稿', 'preview_complete': True}]}
+        with patch.object(self.c.observations, 'context', lambda: observed):
+            self.prepare('帮我看看')
+        prompt = self.sessions[-1].calls[-1]['prompt']
+        for raw in ('alice@example.com', '13812345678'):
+            self.assertNotIn(raw, prompt)
+        self.assertIn('- 回复 [已遮蔽:邮箱] [waiting] now: 起草', prompt)
+        self.assertIn('- Mail — 收件箱: 回电 [已遮蔽:电话]，周五交稿 (id obs-1)', prompt)
+
     def test_the_users_preferences_and_her_lore_topics_sit_in_the_system_prompt_unchanged_between_turns(self):
         self.server.memory.add('先给结论，再给表格。', 'asserted_by_user', kind='preference')
         topic = self.server.mouth.lore.entries[0]['keys'][0]

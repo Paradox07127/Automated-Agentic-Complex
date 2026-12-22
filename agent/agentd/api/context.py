@@ -188,7 +188,10 @@ class ContextInputMixin:
         if timeline is None:
             return self.json(503, {"error": "no_timeline"})
         config = self.server.privacy_config  # None: no saved settings, the startup flags alone decide
-        if self.server.observation_paused() or (config is not None and not saved_switch(config, "share_actions")):
+
+        def off():
+            return self.server.observation_paused() or (config is not None and not saved_switch(config, "share_actions"))
+        if off():
             return self.json(200, {"paused": True})
         if not body["records"]:
             return self.json(400, {"error": "invalid_records"})
@@ -211,6 +214,8 @@ class ContextInputMixin:
                 row["text"] = None
                 if row["target"] is not None:
                     row["target"]["value"] = None
+        if off():  # turned off or paused while the batch was checked
+            return self.json(200, {"paused": True})
         stored = timeline.ingest(kept, typed_generation=generation, tree_generation=tree_generation)
         self.json(200, {"stored": stored, "dropped": len(body["records"]) - stored})
 

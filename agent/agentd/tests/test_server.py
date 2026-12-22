@@ -2066,6 +2066,40 @@ class AttentionServerTest(FeedServerCase):
                 self.assert_names_no_hidden_session(context)
                 self.assertNotIn("garden", context)
 
+    def test_mouth_context_drops_a_coding_session_renamed_to_a_hidden_name_until_renamed_back(self):
+        self.coding_sessions()
+        names = {}
+        self.server.session_logs.title = lambda source, session_id: names.get(session_id)
+        self.assertTrue(ServerTest.log(self, "UserPromptSubmit", session="D", cwd="/w/atlas", prompt="tidy docs"))
+        sessions = lambda: next(line for line in self.server.context("hi").splitlines() if line.startswith("Sessions:"))  # noqa: E731
+        self.assertIn("tidy docs", sessions())
+        names["D"] = "bank reconciliation"
+        self.assertTrue(ServerTest.log(self, "Stop", session="D", cwd="/w/atlas"))
+        self.assertEqual(sessions(), "Sessions: garden notes done")
+        names["D"] = "docs cleanup"
+        self.assertIn("tidy docs", sessions())
+
+    def test_mouth_context_reads_no_approval_card_of_a_hidden_coding_session(self):
+        self.coding_sessions()
+        shown = {s["session_id"]: s["display_session"] for s in self.server.registry.snapshot()["sessions"]}
+
+        def card(session, cwd, summary, **ended):
+            return {"display_session": shown[session], "source": "claude", "session_id": session, "cwd": cwd,
+                    "kind": "tool", "dispatch": None, "tool_name": "Write", "tool_summary": summary, "dangerous": False,
+                    **({"decision": "allow", "ended_by": "card", "ago_s": 60.0, **ended} if ended else {})}
+        pending = [card("B", "/w/payroll-sync", "/w/payroll-sync/salaries.csv"),
+                   card("C", "/w/garden-notes", "/w/garden-notes/todo.md")]
+        ended = [card("A", "/w/vault-ledger", "/w/vault-ledger/iban.txt", decision="deny"),
+                 card("C", "/w/garden-notes", "/w/garden-notes/plan.md", decision="allow")]
+        with unittest.mock.patch.object(self.server.broker, "pending", lambda: pending), \
+                unittest.mock.patch.object(self.server.broker, "recent", lambda seconds: ended):
+            context = self.server.context("hi")
+        self.assertIn("Pending approvals (1): garden notes wants Write: /w/garden-notes/todo.md", context)
+        self.assertIn("Recent approvals: garden notes wants Write: /w/garden-notes/plan.md: approved", context)
+        self.assert_names_no_hidden_session(context)
+        for summary in ("salaries.csv", "iban.txt"):
+            self.assertNotIn(summary, context)
+
     def test_mouth_context_names_apps_and_durations_but_no_titles(self):
         self.server.mouth = FakeMouth(["好。"])
         now = time.time()

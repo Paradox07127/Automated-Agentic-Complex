@@ -15,6 +15,7 @@ from brain.egress import EgressPolicy
 from personal.history import SOURCES as HISTORY_SOURCES, terms
 from personal.memory import _CJK_FUNCTION_CHARS, _CJK_STOP_BIGRAMS, _LATIN_STOP, TRUSTED
 from tool_gateway.registry import tool_error
+from character_agent.services.observation import TRANSPORT
 from character_agent.services.personal import activity_assessment
 from character_agent.services.workspace import _validate_arguments
 
@@ -400,9 +401,17 @@ class KnowledgeService:
 
     @staticmethod
     def _stable_record(row):
-        # Same immutable revision, seen again: update visible last-seen time
+        # Same immutable revision, seen again: update visible last-seen time and capture bookkeeping
         # without invalidating a model's already-read content dependency.
-        return {key:value for key,value in row.items() if key!='recorded_at'} if row.get('source')=='observations' else row
+        if row.get('source')!='observations': return row
+        row={key:value for key,value in row.items() if key!='recorded_at'}
+        metadata=(row.get('details') or {}).get('metadata')
+        if isinstance(metadata,dict):
+            stable={k:v for k,v in metadata.items() if k not in TRANSPORT}
+            if isinstance(stable.get('coverage'),dict):
+                stable['coverage']={k:v for k,v in stable['coverage'].items() if k!='capture_duration_ms'}
+            row['details']={**row['details'],'metadata':stable}
+        return row
 
     def _remember(self, row, clean):
         with self._lock:
@@ -548,7 +557,7 @@ class KnowledgeService:
                 self._remember(record,self.sanitize(record))
             result=None
             if name=='observation_status':
-                result=self.observations.context();carried=[r['id'] for r in result.get('current_sources',[])]
+                analysed=[];result=self.observations.context(analysed);carried=[r['id'] for r in result.get('current_sources',[])]+analysed
             if name=='observation_search':
                 result=self.observations.search(**args);carried=[r['id'] for r in result['items']]
             if name=='observation_read':

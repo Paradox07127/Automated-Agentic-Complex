@@ -246,6 +246,20 @@ class TimelineServerTest(unittest.TestCase):
                 self.assertEqual(self.post(self.record()), (200, {"paused": True}))
                 self.assertEqual(self.stored(), [])
 
+    def test_records_checked_while_share_actions_turns_off_are_not_stored(self):
+        self.save(share_actions=True)
+        secure = self.server.attention.secure_input
+
+        def turned_off():
+            self.save(share_actions=False)
+            return secure()
+        self.server.attention.secure_input = turned_off
+        self.assertEqual(self.post(self.record()), (200, {"paused": True}))
+        self.assertEqual(self.stored(), [])
+        self.server.attention.secure_input = secure
+        self.save(share_actions=True)
+        self.assertEqual(self.post(self.record()), (200, {"stored": 1, "dropped": 0}))
+
     def test_secure_input_keeps_no_text_value_or_tree(self):
         self.server.share_typed_text = True
         self.secure_input(True)

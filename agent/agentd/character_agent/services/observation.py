@@ -49,6 +49,8 @@ EVENT_KEEP = 30*86400
 TASK_KEEP = 8*3600
 # Metadata keys that make a captured (non-input) frame a different revision; layout (nodes, coverage) only replaces the stored metadata.
 IDENTITY = ('bundle_id','app','window_id','title','url_host','document_id','secure_input','incognito','source')
+# Metadata keys of one capture's bookkeeping, which a recapture of the same content changes (with coverage's capture_duration_ms).
+TRANSPORT = ('request_id','snapshot_id','observed_at','captured_at','ts')
 # The store is vacuumed at most once per process, while the user is away, when free space passes this share of a file
 # this large. Text expiry blanks rows in place, so most free space sits inside used pages, not in free ones.
 RECLAIM_FREE = .5
@@ -587,7 +589,7 @@ class ObservationService:
         sha = hashlib.sha256(text.encode()+b'\0'+(image or b'')).hexdigest()
         if origin in ('input_event','selection'):
             # Each input event is its own action, even with the same text.
-            stable_meta={k:v for k,v in meta.items() if k not in ('request_id','snapshot_id','observed_at','captured_at','ts')}
+            stable_meta={k:v for k,v in meta.items() if k not in TRANSPORT}
             if isinstance(stable_meta.get('coverage'),dict):
                 stable_meta['coverage']={k:v for k,v in stable_meta['coverage'].items() if k not in ('capture_duration_ms',)}
             revision = digest([sha,stable_meta])
@@ -851,20 +853,23 @@ class ObservationService:
                 'unavailable when capture, permission or the window does not allow it; it never clicks, types, scrolls or activates an app.',
                  {'mode':{'type':'string','enum':['text','ocr','image']},'observation_id':ident})]
 
-    def understanding(self):
-        """context() without the queue and current-source reads: the latest analysis only."""
+    def understanding(self, sources=None):
+        """context() without the queue and current-source reads: the latest analysis only. sources: a list that gets the
+        ids of the observations the analysis returned depends on."""
         if not self.allowed(): return {'available':False,'state':'paused','tasks':[]}
         with self.lock:
             raw = self.db.execute('SELECT at,body,dependencies FROM observation_analyses WHERE character_id=? ORDER BY at DESC,rowid DESC LIMIT 1',(self.character,)).fetchone()
         body = json.loads(raw[1]) if raw and self.valid_dependencies(json.loads(raw[2])) else {}
+        if body and sources is not None: sources.extend(d['id'] for d in json.loads(raw[2]))
         return {'available':True,'character_id':self.character,'processing_character_id':getattr(getattr(self,'_owner',self),'_processing_character',None),'state':self.phase,'error':self.error,'interpreted_at':raw[0] if body else None,
             'last_batch':body.get('batch'),
             'tasks':[dict(t,id='hyp-'+digest(t['task_key'])[:32],revision=body.get('task_corrections',{}).get(t['task_key'],{}).get('revision',1)) for t in body.get('task_updates',[]) if body.get('task_corrections',{}).get(t['task_key'],{}).get('action')!='reject'],
             'observed_facts':body.get('observed_facts',[]),'uncertainties':body.get('uncertainties',[]),'task_corrections':body.get('task_corrections',{}),
             'authority':'observed_analysis','not_user_authorization':True}
 
-    def context(self):
-        current = self.understanding()
+    def context(self, sources=None):
+        """sources: see understanding()."""
+        current = self.understanding(sources)
         if not current['available']: return current
         latest = self.latest(4,user=True)
         return {**current,'pending_sources':self.backlog_count(),'queue':self.queue_metrics(),
@@ -1071,7 +1076,10 @@ class ObservationService:
                 checked=self.validate(value,knowledge.observation_images)
             run=self.controller.semantic.run('observation_interpret',INSTRUCTIONS,evidence,valid=valid,knowledge_service=knowledge,
                 validate_output=validate_output,character_id=character)
-            dependencies=list({d['id']:d for d in [*checked,*[self.dependency(r) for r in rows]]}.values())
+            # What the model read through its tools went into the answer too.
+            read=[self.get(d['id']) for d in knowledge.dependencies() if d['source']=='observations']
+            if None in read: raise ValueError('observation_source_changed')
+            dependencies=list({d['id']:d for d in [*checked,*[self.dependency(r) for r in [*rows,*read]]]}.values())
             if not valid() or not self.valid_dependencies(dependencies): raise ValueError('observation_source_changed')
             body=run['value'];ident='analysis-'+uuid.uuid4().hex;now=self.clock()
             prior={t['task_key']:t for t in tasks if now-(t.get('last_observed_at') or t.get('last_interpreted_at',now))<TASK_KEEP}

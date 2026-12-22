@@ -402,7 +402,7 @@ def assemble_turn_context(controller, server, trace, text, wait, refused, turn_s
     if observed is not None:
         seen = render_observations(observed, offered)
         if seen:
-            parts.append(seen)
+            parts.append(egress.observed(seen))
         used += [('observation_task', t['id']) for t in observed.get('tasks', [])]
         used += [('observation_source', s['id']) for s in observed.get('current_sources', [])]
     if local_time_line:
