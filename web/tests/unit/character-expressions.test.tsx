@@ -56,6 +56,17 @@ describe('表情', () => {
     expect(facial).toHaveBeenLastCalledWith(null);
     expect(row('担心').getAttribute('aria-pressed')).toBe('false');
   });
+
+  it('says she is not on the desktop when the preview is not connected, and the shell\'s own words when it refused', async () => {
+    const facial = vi.spyOn(bridge.avatar.preview, 'facial').mockRejectedValueOnce({ code: 'not_connected' }).mockRejectedValueOnce({ code: 'failed', detail: '这套外观没有这个表情' });
+    render(<Expressions />);
+    await screen.findByRole('list', { name: '表情' });
+    await click(row('害羞'));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('角色还没在桌面上运行，请先启动角色再试'), { severity: 'danger' }));
+    await click(row('害羞'));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith(expect.stringContaining('这套外观没有这个表情'), { severity: 'danger' }));
+    expect(facial).toHaveBeenCalledTimes(2);
+  });
 });
 
 const record = (mode: ServiceRecord['mode']): ServiceRecord => ({ mode, url: 'http://127.0.0.1:48830', ssh_host: '', start_script: '', command: [], cwd: '' });

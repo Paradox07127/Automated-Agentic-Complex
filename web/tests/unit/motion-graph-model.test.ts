@@ -1,15 +1,16 @@
 import { cleanup, render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ChainEdit } from '../../src/bridge';
+import type { ChainEdit, MotionOverrides } from '../../src/bridge';
 import i18n from '../../src/i18n';
 import { MOTION_GRAPH } from '../../src/mock/motionGraph';
 import { indexGraph } from '../../src/pages/character/graph/chainPath';
-import { type MotionGraph } from '../../src/pages/character/graph/graph';
+import { type ChainRow, type MotionGraph } from '../../src/pages/character/graph/graph';
 import { canvasOf } from '../../src/pages/character/graph/GraphNodes';
 import { chainsOf, clipName, layoutView, viewsOf, type GraphLayout, type GraphNode } from '../../src/pages/character/graph/layout';
 import { candidates, packEntries, poolsOf, type Pool } from '../../src/pages/character/graph/pools';
 import { checkGraph } from '../../src/pages/character/graph/problems';
+import { chainOn, EMPTY_DRAFT, nextOverrides, setChain } from '../../src/pages/character/graph/draft';
 
 const IDLE = 'idle_a';
 const THINK = 'think_a';
@@ -93,5 +94,20 @@ describe('画布节点', () => {
     cleanup();
     // Standing into a clip that starts seated: it asks for a sit-down.
     expect(at(1)).toContain('拖一段坐下过来');
+  });
+});
+
+describe('chain switches', () => {
+  const rows: ChainRow[] = [
+    { key: 'unwired', label: 'unwired', def: false, required: false },
+    { key: 'wired', label: 'wired', def: true, required: false },
+  ];
+  const stored: MotionOverrides = { chains: {}, pools: {}, blend_in: {} };
+
+  it('saves a chain the pack leaves unwired as off once it is switched off, and shows it on without an override, as she plays it', () => {
+    const off = setChain(EMPTY_DRAFT, 'unwired', false, true);
+    expect(nextOverrides(stored, off, rows).chains).toEqual({ unwired: false });
+    expect(chainOn(stored, EMPTY_DRAFT)('unwired')).toBe(true);
+    expect(chainOn(stored, off)('unwired')).toBe(false);
   });
 });

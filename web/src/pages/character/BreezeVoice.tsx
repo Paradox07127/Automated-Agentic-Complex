@@ -91,18 +91,23 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   const [table, setTable] = useState<Lang>(lang);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pending = useRef<WireBreezeTuning | null>(null);
+  const sent = useRef(0);
 
   const send = useCallback(
     (next: WireBreezeTuning) => {
       pending.current = null;
+      // Each PUT carries the whole tuning, and the newest includes every earlier change: only its answer counts.
+      const n = ++sent.current;
       put<{ tuning: WireBreezeTuning }>(`/characters/${seg(characterId)}/voice/breeze`, { tuning: next }).then(
         (r) => {
+          if (n !== sent.current) return;
           setError(null);
           qc.setQueryData<WireBreezeVoice>(voiceKey(characterId), (old) => old && { ...old, tuning: r.tuning });
           setDraft((d) => (d === next ? null : d));
           void qc.invalidateQueries({ queryKey: refsKey(characterId, lang) });
         },
         (e: unknown) => {
+          if (n !== sent.current) return;
           setDraft((d) => (d === next ? null : d));
           setError(i18next.t('character:breeze.failed', { what: i18next.t('character:breeze.saveWhat'), error: failText(e) }));
           void qc.invalidateQueries({ queryKey: voiceKey(characterId) });
@@ -162,7 +167,8 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
         player.play(clip.id, r.pcm_base64, r.sample_rate);
       },
       (e: unknown) => {
-        if (n === asked.current) setLoadingClip(null);
+        if (n !== asked.current) return;
+        setLoadingClip(null);
         setError(t('breeze.failed', { what: t('breeze.play'), error: failText(e) }));
       },
     );

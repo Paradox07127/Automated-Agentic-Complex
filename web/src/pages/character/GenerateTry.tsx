@@ -33,18 +33,25 @@ type Run =
   | { phase: 'done'; id: string; seconds: number; prompt: string }
   | { phase: 'failed'; reason: string };
 
-// agentd's reasons (motion/performer.py try_motion, motion/provider.py) by what the user can do; any other reads as generate_failed.
-const SETUP = ['no_service', 'ensure_failed', 'unreachable', 'http_401', 'http_403', 'http_404', 'unsupported_motion_format',
-  'invalid_motion_capabilities', 'invalid_motion_skeleton'];
+// agentd's reasons (motion/performer.py try_motion, motion/provider.py) by what the user can do; any other has no known cause.
+const SETUP = ['no_service', 'ensure_failed', 'unreachable'];
+const ACCESS = ['http_401', 'http_403'];
+const FORMAT = ['unsupported_motion_format', 'invalid_motion_capabilities', 'invalid_motion_skeleton'];
 const BUSY = ['timeout', 'provider_not_ready', 'busy', 'http_429', 'http_503'];
+/** The motion service answered but made nothing usable. */
+const SERVICE = ['generate_failed', 'quality', 'invalid_motion_format', 'motion_response_too_large', 'exceeds_max_seconds', 'off_heading'];
 
 /** What the user reads for `motion.tryGenerate`'s reason. */
 function tryReason(reason: string): string {
   const key = reason === 'invalid' || reason === 'offline' || reason === 'retarget_failed' ? reason
     : SETUP.includes(reason) ? 'setup'
+    : ACCESS.includes(reason) ? 'access'
+    : reason === 'http_404' ? 'address'
+    : FORMAT.includes(reason) ? 'format'
     : BUSY.includes(reason) ? 'busy'
-    : 'generate_failed';
-  return i18next.t(`character:generate.reason.${key}`);
+    : SERVICE.includes(reason) || reason.startsWith('unsupported_') || /^http_5\d\d$/.test(reason) ? 'generate_failed'
+    : null;
+  return i18next.t(key ? `character:generate.reason.${key}` : 'character:api.noReason');
 }
 
 export function GenerateTry(p: GenerateTryProps) {

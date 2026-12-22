@@ -214,6 +214,50 @@ describe('角色 › 设定', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
     expect(screen.getByRole('textbox', { name: '身份' })).toHaveProperty('value', '新的身份。');
   });
+
+  it('keeps a field saved while an earlier field\'s save is still on its way', async () => {
+    const [get, put] = binding({});
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    let n = 0;
+    window.agenticComplex = createFakeBridge({
+      surface: 'main',
+      still: true,
+      routes: [get!, { ...put!, handler: async (req) => (n++ === 0 ? (await held, put!.handler(req)) : put!.handler(req)) }],
+    });
+    vi.spyOn(window.agenticComplex.agentd, 'request');
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Operator {...props} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(row('identity')).toBeTruthy());
+    await edit(await opened('身份'), '新的身份。');
+    await edit(await opened('对你的称呼'), '前辈');
+    await act(async () => release());
+    await waitFor(() => expect(puts().at(-1)).toEqual({ persona: { overrides: { identity: '新的身份。', user_title: '前辈' } } }));
+    await waitFor(() => expect(row('identity').querySelector('[data-value]')?.textContent).toBe('新的身份。'));
+  });
+
+  it('reopens a changed 口头禅 with what was typed when its save fails', async () => {
+    const toast = vi.fn();
+    window.agenticComplex = createFakeBridge({
+      surface: 'main',
+      still: true,
+      routes: [binding({})[0]!, { method: 'PUT', path: '/characters/:character_id/binding', handler: () => ({ status: 503, body: { error: 'unavailable' } }) }],
+    });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Operator {...props} toast={toast} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(capsules()).toHaveLength(1));
+    await more(capsules()[0]!);
+    await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '编辑' })));
+    await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
+    await waitFor(() => expect(screen.getByRole('textbox', { name: '口头禅 1' })).toHaveProperty('value', '好！'));
+  });
 });
 
 it('edits the card of a character made from a model, which names no 对你的称呼', async () => {

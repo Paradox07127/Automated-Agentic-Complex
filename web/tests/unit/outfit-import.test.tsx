@@ -61,7 +61,7 @@ const mount = async (toast: Toast = noop) => {
   );
   const ui = render(at('look'));
   await screen.findByRole('group', { name: '外观' });
-  return { ...ui, show: (pane: 'look' | 'motion', current?: string) => ui.rerender(at(pane, current)) };
+  return { ...ui, client, show: (pane: 'look' | 'motion', current?: string) => ui.rerender(at(pane, current)) };
 };
 
 /** 「导入外观模组…」 right of the wardrobe's title. */
@@ -144,6 +144,27 @@ describe('角色页 · 导入外观', () => {
     );
     expect(toast).not.toHaveBeenCalledWith(expect.stringContaining('桌面角色没有给出原因'), expect.anything());
   });
+
+  it('reads her motion graph again after an import and after a remove, whose overlay its package key names', async () => {
+    const bridge = use(true);
+    await bridge.character.importOutfit();
+    const toast = vi.fn();
+    const { client } = await mount(toast);
+    const kept = () => {
+      client.setQueryData(['character', 'motion-graph', 'si'], {});
+      client.setQueryData(['character', 'motion-groups', 'si'], {});
+    };
+    const stale = () => [client.getQueryState(['character', 'motion-graph', 'si'])?.isInvalidated, client.getQueryState(['character', 'motion-groups', 'si'])?.isInvalidated];
+    kept();
+    fireEvent.click(await delOf('示例外观'));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: '删除「示例外观」' })).getByRole('button', { name: '删除' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('已删除「示例外观」'));
+    expect(stale()).toEqual([true, true]);
+    kept();
+    vi.spyOn(bridge.character, 'importOutfit').mockResolvedValue({ ok: true, appearance: { id: 'imported_field', name: '野外装' }, warnings: [] });
+    fireEvent.click(await key());
+    await waitFor(() => expect(stale()).toEqual([true, true]));
+  });
 });
 
 function deferred<T>() {
@@ -163,7 +184,7 @@ describe('角色页 · 导入外观之后', () => {
     const toast = vi.fn();
     await mount(toast);
     fireEvent.click(await key());
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('切换外观未完成：角色渲染进程无响应', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('切换外观未完成：角色没有回应，请确认角色在桌面上运行后重试', { severity: 'danger' }));
     await waitFor(() => expect(read.mock.calls.filter(([, path]) => path === '/characters/si/mod-settings').length).toBeGreaterThan(1));
     await Promise.all(read.mock.results.map((r) => r.value));
     await act(async () => {});

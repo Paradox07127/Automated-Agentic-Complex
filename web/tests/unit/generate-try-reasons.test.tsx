@@ -38,15 +38,35 @@ function Try() {
   );
 }
 
+const UNKNOWN = '原因未知。请再试一次；反复出现时在「诊断」复制诊断信息';
+
+/** Asks for a motion and returns what the failure row says. */
+const said = async () => {
+  render(<Try />);
+  fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '挥手' } });
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: /(^|\s)生成$/ })));
+  return screen.getByRole('alert').textContent ?? '';
+};
+
 describe('生成 failure reasons', () => {
-  it('a call that throws reads as the generic failure, without its message', async () => {
+  it('a call that throws says the cause is unknown and where to copy the diagnostics, without its message', async () => {
     motionOn();
     vi.spyOn(bridge.motion, 'tryGenerate').mockRejectedValue(new Error('ECONNRESET'));
-    render(<Try />);
-    fireEvent.change(await screen.findByRole('textbox', { name: '动作描述' }), { target: { value: '挥手' } });
-    await act(async () => void fireEvent.click(screen.getByRole('button', { name: /(^|\s)生成$/ })));
-    const alert = screen.getByRole('alert').textContent ?? '';
-    expect(alert).toContain(FAILED);
+    const alert = await said();
+    expect(alert).toContain(UNKNOWN);
     expect(alert).not.toContain('ECONNRESET');
+  });
+
+  it.each([
+    ['quality', FAILED],
+    ['http_500', FAILED],
+    ['internal', UNKNOWN],
+    ['http_401', '动作生成服务拒绝了访问，请在「功能 › 动作生成」检查密钥和权限'],
+    ['http_404', '填写的地址上没有动作生成服务，请在「功能 › 动作生成」检查地址'],
+    ['unsupported_motion_format', '这个动作生成服务的输出格式不受支持，请在「功能 › 动作生成」换用其他服务'],
+  ])('%s reads as what the user can do about it', async (reason, words) => {
+    motionOn();
+    vi.spyOn(bridge.motion, 'tryGenerate').mockResolvedValue({ ok: false, reason });
+    expect(await said()).toContain(words);
   });
 });

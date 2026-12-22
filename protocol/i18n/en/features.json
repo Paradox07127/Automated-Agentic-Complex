@@ -304,7 +304,8 @@
     "quoted": "“{{names}}”",
     "quoteJoin": "”, “",
     "notSupported": "Not supported in this version yet",
-    "rendererNoResponse": "The Operator renderer is not responding",
+    "rendererNoResponse": "The Operator did not respond. Make sure the Operator is running on the desktop, then try again",
+    "notOnDesktop": "The Operator is not running on the desktop yet; start the Operator, then try again",
     "cause": {
       "session_done": "A chat just ended",
       "dispatch_done": "An assigned task finished",

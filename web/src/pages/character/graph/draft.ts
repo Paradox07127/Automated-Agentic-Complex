@@ -50,17 +50,17 @@ export const withEdit = (d: GraphDraft, e: ChainEdit): GraphDraft => ({ ...d, ed
 /** Unsaved changes: one per pool, blend and switch, and one per structure edit. */
 export const unsaved = (d: GraphDraft) => Object.values(d.over).reduce((s, x) => s + Object.keys(x).length, 0) + d.edits.length;
 
-/** A chain's switch as shown: the draft over the stored set over the pack's default. */
-export const chainOn = (stored: MotionOverrides, d: GraphDraft, rows: ChainRow[]) => {
-  const def = new Map(rows.map((r) => [r.key, r.def]));
-  return (k: string) => d.over.chains[k] ?? stored.chains[k] ?? def.get(k) ?? true;
-};
+/** Clip → the user's blend into it in seconds, the draft over the stored set; such a blend wins over the pack's. */
+export const blendsOf = (stored: MotionOverrides, d: GraphDraft) => merge(stored.blend_in, d.over.blend);
 
-/** The whole override set to save: chains that differ from their default, the stored rest with the draft over it. */
+/** A chain's switch as shown: the draft over the stored set; without either it is on, as the chooser plays every chain not switched off. */
+export const chainOn = (stored: MotionOverrides, d: GraphDraft) => (k: string) => d.over.chains[k] ?? stored.chains[k] ?? true;
+
+/** The whole override set to save: the chains switched off, the stored rest with the draft over it. */
 export function nextOverrides(stored: MotionOverrides, d: GraphDraft, rows: ChainRow[]): MotionOverrides {
-  const value = chainOn(stored, d, rows);
-  const chains = Object.fromEntries(rows.filter((r) => value(r.key) !== r.def).map((r) => [r.key, value(r.key)]));
-  const out: MotionOverrides = { chains, pools: merge(stored.pools, d.over.pools), blend_in: merge(stored.blend_in, d.over.blend) };
+  const value = chainOn(stored, d);
+  const chains = Object.fromEntries(rows.filter((r) => !value(r.key)).map((r) => [r.key, false]));
+  const out: MotionOverrides = { chains, pools: merge(stored.pools, d.over.pools), blend_in: blendsOf(stored, d) };
   // config.json's notes have no editor on this page; they pass through unchanged.
   if (stored.notes && Object.keys(stored.notes).length > 0) out.notes = stored.notes;
   return out;

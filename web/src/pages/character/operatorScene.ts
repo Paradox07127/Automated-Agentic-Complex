@@ -15,7 +15,13 @@ export interface SceneReport {
 export const firstPick = (actions: AvatarAction[]) => actions.find((a) => !a.requiredReason && a.playable !== false && !a.missing)?.id ?? actions[0]?.id ?? '';
 
 export const failed = (what: string, toast: Toast) => (e: unknown) => {
-  toast(i18next.t('character:scene.failed', { what, reason: i18next.t(bridgeFailure(e).code === 'not_implemented' ? 'features:character.notSupported' : 'features:character.rendererNoResponse') }), { severity: 'danger' });
+  const { code, detail } = bridgeFailure(e);
+  // The shell writes a `failed` detail in the UI's language.
+  const reason =
+    code === 'failed' && detail
+      ? detail
+      : i18next.t(code === 'not_implemented' ? 'features:character.notSupported' : code === 'not_connected' ? 'features:character.notOnDesktop' : 'features:character.rendererNoResponse');
+  toast(i18next.t('character:scene.failed', { what, reason }), { severity: 'danger' });
 };
 
 /** Tells `report` the drawn scene's deck and whether `scene` is compact, before paint so the room moves with the stage. */

@@ -1,5 +1,5 @@
 // 角色 › 设定：角色的五项人设和口头禅在一张档案卡上，读角色包原文，改了离开即存为绑定覆盖（PUT /characters/:id/binding 整份替换）。
-import { useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { get, put, seg } from '../../bridge/agentd';
@@ -58,19 +58,28 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   // The field whose ··· menu is open.
   const [menu, setMenu] = useState<TextKey | null>(() => textKey(linked?.more));
 
-  /** Saves `overrides` whole; none left clears the persona override. */
-  const save = (overrides: Partial<Persona>): Promise<boolean> =>
-    put<{ persona: WirePersona }>(`/characters/${seg(character)}/binding`, { persona: Object.keys(overrides).length ? { overrides } : null }).then(
-      (b) => {
-        qc.setQueryData(key, b.persona);
-        toast(t('persona.saved'));
-        return true;
-      },
-      (e: unknown) => {
-        toast(t('persona.saveFailed', { reason: failure(e).text }), { severity: 'danger' });
-        return false;
-      },
-    );
+  // A PUT replaces the overrides whole, so each waits for the one before and starts from what it saved.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+
+  /** Saves `next` of the saved overrides whole; none left clears the persona override. */
+  const save = (next: (saved: Partial<Persona>) => Partial<Persona>): Promise<boolean> => {
+    const run = queue.current.then(() => {
+      const overrides = next(qc.getQueryData<WirePersona>(key)?.overrides ?? {});
+      return put<{ persona: WirePersona }>(`/characters/${seg(character)}/binding`, { persona: Object.keys(overrides).length ? { overrides } : null }).then(
+        (b) => {
+          qc.setQueryData(key, b.persona);
+          toast(t('persona.saved'));
+          return true;
+        },
+        (e: unknown) => {
+          toast(t('persona.saveFailed', { reason: failure(e).text }), { severity: 'danger' });
+          return false;
+        },
+      );
+    });
+    queue.current = run;
+    return run;
+  };
 
   const panel = (body: ReactNode) => (
     <Panel label={t('persona.title')} pane="persona">
@@ -83,9 +92,11 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
   const defaults = { ...BLANK, ...p.defaults };
   /** `value` for `k`: an override equal to her package's text is dropped. */
   const set = (k: Key, value: Persona[Key]) => {
-    const { [k]: _old, ...rest } = p.overrides;
     if (same(value, p.overrides[k] ?? defaults[k])) return Promise.resolve(true);
-    return save(same(value, defaults[k]) ? rest : { ...rest, [k]: value });
+    return save((saved) => {
+      const { [k]: _old, ...rest } = saved;
+      return same(value, defaults[k]) ? rest : { ...rest, [k]: value };
+    });
   };
   const changed = (k: Key) => Object.hasOwn(p.overrides, k);
   const restore = (k: Key): RowMenuItem => ({
@@ -93,8 +104,10 @@ export function PersonaPane({ character, toast, open: linked }: { character: str
     disabled: !changed(k),
     reason: t('persona.asPackage'),
     onSelect: () => {
-      const { [k]: _gone, ...rest } = p.overrides;
-      void save(rest);
+      void save((saved) => {
+        const { [k]: _gone, ...rest } = saved;
+        return rest;
+      });
     },
   });
 
@@ -189,23 +202,27 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
     if (open == null) setDraft(items);
   }
   const at = (i: number, c: Catchphrase) => draft.map((x, j) => (j === i ? c : x));
-  const done = (list: Catchphrase[], fallback?: Catchphrase[]) =>
-    void onSave(list.filter((c) => c.phrase.trim()).map((c) => ({ phrase: c.phrase.trim(), when: c.when.trim() }))).then((ok) => {
-      if (!ok && fallback) setDraft(fallback);
-    });
+  const done = (list: Catchphrase[]) => onSave(list.filter((c) => c.phrase.trim()).map((c) => ({ phrase: c.phrase.trim(), when: c.when.trim() })));
   const remove = (i: number) => {
     const before = draft;
     const next = draft.filter((_, j) => j !== i);
     setDraft(next);
     setOpen(null);
-    done(next, before);
+    void done(next).then((ok) => {
+      if (!ok) setDraft(before);
+    });
   };
-  // Focus leaving the open phrase's two boxes closes it and saves the list; a phrase left empty goes.
+  // Focus leaving the open phrase's two boxes closes it and saves the list; a phrase left empty goes. One whose save failed opens again as typed.
   const leave = (e: FocusEvent<HTMLDivElement>) => {
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+    const i = open;
     setOpen(null);
     setDraft(draft.filter((c) => c.phrase.trim()));
-    done(draft);
+    void done(draft).then((ok) => {
+      if (ok) return;
+      setDraft(draft);
+      setOpen(i);
+    });
   };
   return (
     <div data-row="persona.catchphrases">

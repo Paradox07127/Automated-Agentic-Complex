@@ -770,7 +770,7 @@ export interface Resources {
       "offline": "后台服务未运行",
       "notSent": "请求未能发送",
       "status": "后台服务返回错误（{{status}}）",
-      "noReason": "未返回原因"
+      "noReason": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
     },
     "scene": {
       "failed": "{{what}}未完成：{{reason}}"
@@ -988,6 +988,9 @@ export interface Resources {
         "invalid": "动作生成服务无法识别这段描述，请换一种表述重试",
         "offline": "后台服务未运行",
         "setup": "动作生成服务未配置或无法连接，请前往「功能 › 动作生成」检查",
+        "access": "动作生成服务拒绝了访问，请在「功能 › 动作生成」检查密钥和权限",
+        "address": "填写的地址上没有动作生成服务，请在「功能 › 动作生成」检查地址",
+        "format": "这个动作生成服务的输出格式不受支持，请在「功能 › 动作生成」换用其他服务",
         "busy": "动作生成服务正在启动或繁忙，请稍后重试",
         "generate_failed": "动作生成服务发生错误，请更换描述或稍后重试",
         "retarget_failed": "生成的动作无法适配当前角色的骨骼"
@@ -1148,7 +1151,7 @@ export interface Resources {
         "defaulted": "当前角色包未包含该配置值，已按默认值渲染",
         "unsupported": "当前角色模型不支持该开关"
       },
-      "refused": "角色渲染进程拒绝了该设置",
+      "refused": "角色不接受这项设置（这套外观可能不支持这个组合）",
       "notSupported": "当前版本暂不支持此功能",
       "group": {
         "clothing": "衣服",
@@ -3938,7 +3941,8 @@ export interface Resources {
       "quoted": "「{{names}}」",
       "quoteJoin": "」「",
       "notSupported": "当前版本暂不支持",
-      "rendererNoResponse": "角色渲染进程无响应",
+      "rendererNoResponse": "角色没有回应，请确认角色在桌面上运行后重试",
+      "notOnDesktop": "角色还没在桌面上运行，请先启动角色再试",
       "cause": {
         "session_done": "对话刚结束",
         "dispatch_done": "委派的任务已完成",

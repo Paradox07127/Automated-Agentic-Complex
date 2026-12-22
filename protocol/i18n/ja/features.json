@@ -301,7 +301,8 @@
     "quoted": "「{{names}}」",
     "quoteJoin": "」「",
     "notSupported": "このバージョンではまだ対応していません",
-    "rendererNoResponse": "オペレーターの描画プロセスが応答しません",
+    "rendererNoResponse": "オペレーターが応答しません。デスクトップで動作していることを確認してから、もう一度お試しください",
+    "notOnDesktop": "オペレーターはまだデスクトップで動作していません。起動してからもう一度お試しください",
     "cause": {
       "session_done": "会話が終わったところ",
       "dispatch_done": "依頼したタスクが完了",

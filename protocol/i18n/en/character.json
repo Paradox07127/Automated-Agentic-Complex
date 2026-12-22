@@ -10,7 +10,7 @@
     "offline": "The background service is not running",
     "notSent": "The request could not be sent",
     "status": "The background service returned error {{status}}",
-    "noReason": "No reason provided"
+    "noReason": "Unknown cause. Try again; if it keeps happening, copy the diagnostics from Diagnostics"
   },
   "scene": {
     "failed": "{{what}} didn’t finish: {{reason}}"
@@ -232,6 +232,9 @@
       "invalid": "The motion generation service could not accept this description; please rephrase and try again",
       "offline": "The background service is not running",
       "setup": "The motion generation service is not set up or unreachable; check Features › Motion Generation",
+      "access": "The motion generation service refused access; check its key and permissions in Features › Motion Generation",
+      "address": "There is no motion generation service at the address given; check the address in Features › Motion Generation",
+      "format": "This motion generation service answers in a format that is not supported; choose another service in Features › Motion Generation",
       "busy": "The motion generation service is starting up or busy; try again shortly",
       "generate_failed": "The motion generation service encountered an error; try another description or retry later",
       "retarget_failed": "The generated motion could not be adapted to this Operator"
@@ -399,7 +402,7 @@
       "defaulted": "The current Operator pack doesn’t include this value, so the default is shown",
       "unsupported": "The current Operator model doesn’t support this switch"
     },
-    "refused": "The Operator renderer refused this setting",
+    "refused": "The Operator did not accept this setting (this appearance may not support this combination)",
     "notSupported": "This feature isn’t supported in this version yet",
     "group": {
       "clothing": "Clothing",

@@ -152,6 +152,31 @@ describe('动作编排 · 检视', () => {
     expect(set).toHaveBeenCalledWith('si', { chains: {}, pools: { 'idle.t1': [{ clip: FIDGET, weight: 2 }] }, blend_in: {} });
     await waitFor(() => expect(unsaved()).toBe(''));
   });
+
+  it('plays a segment on the timeline with her own blend into it, as the inspector shows and she plays it', async () => {
+    vi.spyOn(bridge.avatar.motionOverrides, 'get').mockResolvedValue({ chains: {}, pools: {}, blend_in: { ponder_end: 1.5 } });
+    const sequence = vi.spyOn(bridge.avatar.preview, 'sequence');
+    await mount();
+    await toView('思考');
+    await click(node(/^ponder_end，/));
+    await click(screen.getByRole('button', { name: '播放' }));
+    await waitFor(() => expect(sequence).toHaveBeenCalled());
+    const { clips, blend_s } = sequence.mock.calls[0]![0];
+    expect(blend_s[clips.indexOf('ponder_end') - 1]).toBe(1.5);
+  });
+
+  it('saves a chain the pack leaves unwired as off once its switch is turned off', async () => {
+    const set = vi.spyOn(bridge.avatar.motionOverrides, 'set');
+    await mount();
+    await toView('点击与进场');
+    await click(node(/^挥手，/));
+    const on = within(inspector()).getByRole('switch', { name: '所有动作池触发「挥手」时' });
+    expect(on.getAttribute('aria-checked')).toBe('true');
+    await click(on);
+    expect(unsaved()).toContain('未保存 1 处');
+    await click(screen.getByRole('button', { name: '保存' }));
+    expect(set).toHaveBeenCalledWith('si', { chains: { wave_a: false }, pools: {}, blend_in: {} });
+  });
 });
 
 describe('动作编排 · 检查', () => {

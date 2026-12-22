@@ -418,7 +418,7 @@ function SegPane({ c, chain, index, count, role, seg }: { c: GraphCtx; chain: st
               checked={on}
               disabled={off}
               {...(lockWhy ? { disabledReason: lockWhy } : {})}
-              onChange={(v) => c.change((d) => setChain(d, chain, v, c.stored.chains[chain] ?? row?.def ?? true))}
+              onChange={(v) => c.change((d) => setChain(d, chain, v, c.stored.chains[chain] ?? true))}
             />
           )}
         </div>

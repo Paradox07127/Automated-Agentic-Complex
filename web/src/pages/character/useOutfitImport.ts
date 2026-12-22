@@ -50,6 +50,11 @@ export function useOutfitImport(
     const err = e as Partial<BridgeError> | null;
     return err?.code === 'not_implemented' ? i18next.t('features:character.notSupported') : err?.code ? outfitImportReason(err.code, err.detail) : i18next.t('features:character.rendererNoResponse');
   };
+  // An import or remove publishes a new overlay, which the package key of her motion graph names.
+  const motionChanged = (of: string) => {
+    void qc?.invalidateQueries({ queryKey: ['character', 'motion-graph', of] });
+    void qc?.invalidateQueries({ queryKey: ['character', 'motion-groups', of] });
+  };
   const run = () => {
     const of = character;
     const owns = () => now.current.live && now.current.character === of;
@@ -68,6 +73,7 @@ export function useOutfitImport(
             const words = r.warnings.slice(0, 2).map(outfitImportWarning).join(i18next.t('character:outfitImport.warningJoin'));
             toast(i18next.t('character:outfitImport.doneWarned', { name: r.appearance.name, count: r.warnings.length, words }), { severity: 'warning' });
           }
+          motionChanged(of);
           void Promise.resolve(qc?.invalidateQueries({ queryKey: ROSTER_KEY }))
             .then(() => (owns() ? now.current.onImported(r.appearance, owns) : undefined))
             .finally(() => setState('done'));
@@ -88,6 +94,7 @@ export function useOutfitImport(
           setLanded((l) => (l?.id === id ? null : l));
           toast(i18next.t('character:outfitImport.removed', { name }));
           void qc?.invalidateQueries({ queryKey: ROSTER_KEY });
+          motionChanged(character);
         },
         (e: unknown) => {
           setRemoving(false);

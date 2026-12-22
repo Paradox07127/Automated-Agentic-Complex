@@ -354,7 +354,7 @@ export function ModSettings({ character, appearance, settings, ro, toast }: ModS
               <span className={head.keys}>
                 <Kbd variant="bar" items={[{ keys: ['↑↓'], label: t('mods.keys.row') }, { keys: ['←→'], label: t('mods.keys.value') }, { keys: ['X'], label: t('mods.keys.compare') }]} />
               </span>
-              <span className={head.sync} role="status" data-sync={ro ? 'ro' : run ? 'busy' : mark?.fail ? 'fail' : 'ok'}>
+              <span className={head.sync} role="status" data-sync={ro != null || failedRead ? 'ro' : run ? 'busy' : mark?.fail ? 'fail' : 'ok'}>
                 <i aria-hidden="true" />
                 {sync}
               </span>

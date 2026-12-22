@@ -86,8 +86,10 @@ describe('角色页 · 模组设置', () => {
     render(<Op />, { wrapper: WithQuery });
     fireEvent.click(await screen.findByRole('tab', { name: '模组开关' }));
     const bar = await screen.findByRole('alert');
-    expect(bar.textContent).toContain('读取模组设置失败：角色渲染进程无响应');
+    expect(bar.textContent).toContain('读取模组设置失败：角色没有回应，请确认角色在桌面上运行后重试');
     expect(isDisabled(arrow('裙长', '下一个'))).toBe(true);
+    // The dot reads 只读 like its words, not 一致.
+    expect(document.querySelector('[data-sync]')?.getAttribute('data-sync')).toBe('ro');
     fireEvent.click(arrow('裙长', '下一个'));
     expect(set).not.toHaveBeenCalled();
     await act(async () => void fireEvent.click(within(bar).getByRole('button', { name: '重试' })));
@@ -100,7 +102,7 @@ describe('角色页 · 模组设置', () => {
     vi.spyOn(bridge.avatar.modSettings, 'set').mockRejectedValueOnce({ code: 'failed', detail: 'invalid' });
     await wear('imported_summer');
     fireEvent.click(arrow('配色', '下一个'));
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '「配色」未能更改：角色渲染进程拒绝了该设置，已还原为「原色」');
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', '「配色」未能更改：角色不接受这项设置（这套外观可能不支持这个组合），已还原为「原色」');
     expect(shown('配色')).toBe('原色');
   });
 });

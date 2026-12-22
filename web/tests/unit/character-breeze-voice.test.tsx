@@ -25,7 +25,7 @@ let calls: Array<[string, string, unknown]>;
 /** What POST …/voice/references answers next. */
 let addReply: MockResponse | Promise<MockResponse>;
 /** The clip reads, held until the test lets each go. */
-let held: Array<{ id: string; go: () => void }>;
+let held: Array<{ id: string; go: () => void; fail: () => void }>;
 /** AudioContexts made. */
 let made: number;
 
@@ -51,7 +51,14 @@ function routes(): MockRoute[] {
     {
       method: 'GET',
       path: '/voice/reference',
-      handler: ({ query }) => new Promise<MockResponse>((r) => held.push({ id: query.get('id') ?? '', go: () => r({ status: 200, body: { sample_rate: 24000, pcm_base64: 'AAAAAA==' } }) })),
+      handler: ({ query }) =>
+        new Promise<MockResponse>((r) =>
+          held.push({
+            id: query.get('id') ?? '',
+            go: () => r({ status: 200, body: { sample_rate: 24000, pcm_base64: 'AAAAAA==' } }),
+            fail: () => r({ status: 404, body: { error: 'no_reference' } }),
+          }),
+        ),
     },
     {
       method: 'POST',
@@ -156,6 +163,20 @@ describe('BreezeVoice playing a clip', () => {
     expect((await playBtn('reference-2')).getAttribute('aria-label')).toBe('停止');
     expect((await playBtn('reference-1')).getAttribute('aria-label')).toBe('播放');
   });
+
+  it('says nothing failed when an earlier clip fails after the one asked for last plays', async () => {
+    draw();
+    await click(await playBtn('reference-1'));
+    await click(await playBtn('reference-2'));
+    await waitFor(() => expect(held.map((h) => h.id)).toEqual(['reference-1', 'reference-2']));
+    await act(async () => held[1]!.go());
+    await waitFor(async () => expect((await playBtn('reference-2')).getAttribute('aria-label')).toBe('停止'));
+    await act(async () => {
+      held[0]!.fail();
+      await new Promise((r) => setTimeout(r, 50));
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });
 
 describe('BreezeVoice upload draft', () => {
@@ -183,6 +204,32 @@ describe('BreezeVoice clips', () => {
     await click(within(await row('reference-2')).getByRole('button', { name: '使用' }));
     await waitFor(() => expect(puts()).toEqual([{ ...EMPTY, reference_id: 'reference-2' }]));
     await waitFor(() => expect(within(screen.getByText((_, el) => el?.getAttribute('data-clip') === 'reference-2')).getByText('当前')).toBeTruthy());
+  });
+
+  it('keeps the clip chosen last as current when an earlier 使用 answers after it', async () => {
+    clips = [...PACKAGE, MINE];
+    const answers: Array<() => void> = [];
+    const r = routes().map((x) =>
+      x.method === 'PUT'
+        ? { ...x, handler: (req: Parameters<typeof x.handler>[0]) => new Promise<MockResponse>((go) => void Promise.resolve(x.handler(req)).then((res) => answers.push(() => go(res)))) }
+        : x,
+    );
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes: r });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <BreezeVoice characterId="si" language="zh" />
+      </QueryClientProvider>,
+    );
+    await click(within(await row('reference-2')).getByRole('button', { name: '使用' }));
+    await click(within(await row(MINE.id)).getByRole('button', { name: '使用' }));
+    await waitFor(() => expect(answers).toHaveLength(2));
+    await act(async () => answers[1]!());
+    await act(async () => {
+      answers[0]!();
+      await new Promise((go) => setTimeout(go, 50));
+    });
+    await waitFor(() => expect(within(screen.getByText((_, el) => el?.getAttribute('data-clip') === MINE.id)).getByText('当前')).toBeTruthy());
+    expect(within(screen.getByText((_, el) => el?.getAttribute('data-clip') === 'reference-2')).queryByText('当前')).toBeNull();
   });
 
   it('deletes the user clip only after the confirm', async () => {

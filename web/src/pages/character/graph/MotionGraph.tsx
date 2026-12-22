@@ -19,7 +19,7 @@ import { go } from '../Side';
 import { proposedSegs } from './chainEdit';
 import { indexGraph, type GraphIndex } from './chainPath';
 import { demo as slot } from './demoSlot';
-import { chainOn, setPool, withEdit, type GraphDraft } from './draft';
+import { blendsOf, chainOn, setPool, withEdit, type GraphDraft } from './draft';
 import { chainRows, groupName, readGraph, type MotionGraph as Graph } from './graph';
 import { GraphInspector, MAX_ENTRIES, type GraphCtx } from './GraphInspector';
 import { DRAG_TYPE, GraphLibrary } from './GraphLibrary';
@@ -131,7 +131,8 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
   const groupTitle = (x: string) => groupName(g, x);
   const own = (pool: Pool) => (pool.key in draft.over.pools ? draft.over.pools[pool.key] : stored.pools[pool.key]) ?? null;
   const entriesOf = (pool: Pool): MotionPoolEntry[] => own(pool) ?? packEntries(pool);
-  const on = chainOn(stored, draft, rows);
+  const on = chainOn(stored, draft);
+  const blends = useMemo(() => blendsOf(stored, draft), [stored, draft]);
   const lock = offline ? t('shared.processNotRunning') : switching ? t('shared.switching') : edit.busy ? t('settings.saving') : null;
 
   const layoutFor = (v: string, d: GraphDraft) =>
@@ -392,7 +393,7 @@ function Editor({ character: id, name, switching, offline, toast, ask, g, stored
           look="editor"
         />
       </div>
-      <GraphTimeline character={id} g={g} ix={ix} edits={draft.edits} nodes={laid.nodes} chain={chainOfSel} picked={sel} nameOf={nameOf} labelOf={labelOf} blocked={offline || switching} toast={toast} />
+      <GraphTimeline character={id} g={g} ix={ix} edits={draft.edits} blends={blends} nodes={laid.nodes} chain={chainOfSel} picked={sel} nameOf={nameOf} labelOf={labelOf} blocked={offline || switching} toast={toast} />
       <aside className={styles.ins} aria-label={t('graph.inspector')}>
         {readError}
         {groupsError != null && <ErrBar message={t('settings.readGroupsFailed', { reason: failure(groupsError).text })} onRetry={onRetryGroups} />}

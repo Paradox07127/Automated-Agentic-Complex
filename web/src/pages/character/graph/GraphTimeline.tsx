@@ -20,6 +20,8 @@ export interface GraphTimelineProps {
   g: MotionGraph;
   ix: GraphIndex;
   edits: ChainEdit[];
+  /** Clip → the user's blend into it in seconds, which wins over the pack's. */
+  blends: Record<string, number>;
   /** The view's nodes, as laid out. */
   nodes: GraphNode[];
   /** The chain the selection belongs to; null when none. */
@@ -55,7 +57,7 @@ const at = (t: number, span: number): CSSProperties => ({ '--f': t / span }) as 
 const wide = (t: number, span: number): CSSProperties => ({ '--w': t / span }) as CSSProperties;
 
 /** 时间轴：左边舞台预览，右边选中的链按时间排开，三条轨：片段（混合斜三角、循环圈数）、衔接 cm、能不能打断（整段播完 / 一圈结束可走）。 */
-export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, nameOf, labelOf, blocked, toast }: GraphTimelineProps) {
+export function GraphTimeline({ character, g, ix, edits, blends, nodes, chain, picked, nameOf, labelOf, blocked, toast }: GraphTimelineProps) {
   const { t } = useTranslation(['motions', 'character']);
   const [stage, setStage] = useState<HTMLDivElement | null>(null);
   // A new request shows her idle again: the shell has no pause for a sequence, so this is what stops one.
@@ -102,7 +104,8 @@ export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, n
       const j = i === 0 ? entry : inner[i - 1];
       const unknown = n.ref.seg.length_s == null && !(n.ref.seg.loop && n.ref.seg.hold_range_s);
       const time = unknown ? 1 : segTime(n.ref.seg);
-      blocks.push({ id: n.id, at: clock, time, seg: n.ref.seg, role: n.ref.role, blend: i === 0 ? blendOf(j?.blend) : blendOf(n.ref.seg.blend_in_s ?? j?.blend), gap: j?.gap ?? null, unknown, clip: n.ref.seg.clip });
+      const pack = i === 0 ? j?.blend : (n.ref.seg.blend_in_s ?? j?.blend);
+      blocks.push({ id: n.id, at: clock, time, seg: n.ref.seg, role: n.ref.role, blend: blendOf(blends[n.ref.seg.clip] ?? pack), gap: j?.gap ?? null, unknown, clip: n.ref.seg.clip });
       clock += time;
     });
     if (rest?.via) {
@@ -126,7 +129,7 @@ export function GraphTimeline({ character, g, ix, edits, nodes, chain, picked, n
     const note = t('graph.tl.note', { from: from ?? '', name: labelOf(chain), segs: segs.length <= 9 ? t(`graph.tl.count.${segs.length}` as 'graph.tl.count.1') : String(segs.length), back: rest ? baseLabel(rest.base) : '' });
     const sequence = { clips: blocks.map((b) => b.clip), blend_s: blocks.slice(1).map((b) => Math.min(BLEND_MAX, b.blend)) };
     return { blocks, total, totalText, joints, span, ticks, path, note, sequence, plan: JSON.stringify([sequence, total]) };
-  }, [g, ix, chain, edits, nodes, t, nameOf, labelOf]);
+  }, [g, ix, chain, edits, blends, nodes, t, nameOf, labelOf]);
   // A new chain, or an edit of this one, ends the run: the playhead and the stage play the path as it was.
   const plan = lanes?.plan;
   useEffect(() => {

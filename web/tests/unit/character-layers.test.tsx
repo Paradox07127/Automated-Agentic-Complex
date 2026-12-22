@@ -79,7 +79,7 @@ describe('角色页 · 服装分层', () => {
     render(<Op toast={toast} />, { wrapper: WithQuery });
     fireEvent.click(screen.getByRole('tab', { name: '分层' }));
     hide('外套');
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('服装分层未完成：角色渲染进程无响应', { severity: 'danger' }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('服装分层未完成：角色没有回应，请确认角色在桌面上运行后重试', { severity: 'danger' }));
     hide('披风');
     await waitFor(() => expect(layer('披风').getAttribute('aria-checked')).toBe('false'));
     expect(layer('外套').getAttribute('aria-checked')).toBe('true');
