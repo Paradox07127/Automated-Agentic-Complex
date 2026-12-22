@@ -32,6 +32,8 @@ SEARCH = ("SELECT h.id, h.turn_id, h.character_id, h.source, h.user_text, h.repl
           f" WHERE history_fts MATCH ? AND h.id IN (SELECT id FROM history_turns WHERE {HEARD} AND {SAID})"
           f" AND h.id NOT IN (SELECT id FROM history_turns WHERE {HEARD} AND {SAID} ORDER BY id DESC LIMIT ?)"
           " ORDER BY bm25(history_fts) LIMIT ?")
+# conversation_settings key prefix of a row record(unfinished=True) began and finish() has not ended, by event_id
+RUNNING = "running:"
 TOKEN = re.compile("[\u3040-\u309f\u30a0-\u30ff\u30fc\u3400-\u9fff\uf900-\ufaff]+|[0-9a-z]+")
 
 
@@ -97,6 +99,7 @@ class History:
             self.db.execute("INSERT INTO conversation_turns VALUES(?,?)", (event_id, conversation_id))
             if unfinished:
                 self.unfinished.add(event_id)
+                self.db.execute("INSERT INTO conversation_settings VALUES(?,?)", (RUNNING + event_id, ""))
             else:
                 self._title(conversation_id, source, user_text)
         return event_id
@@ -122,6 +125,7 @@ class History:
             raise ValueError(f"unknown state {state!r}")
         with self.lock, self.db:
             self.unfinished.discard(event_id)
+            self.db.execute("DELETE FROM conversation_settings WHERE key = ?", (RUNNING + event_id,))
             row = self.db.execute("UPDATE history_turns SET persona_revision = ?, reply = ?,"
                                   " state = CASE state WHEN 'failed' THEN ? ELSE state END, started_at = ?, ended_at = ?,"
                                   " raw_reply = ? WHERE event_id = ?"
@@ -137,6 +141,16 @@ class History:
                                      (event_id,)).fetchone()
             if linked is not None:
                 self._title(linked[0], row[2], row[1])
+
+    def recover(self):
+        """(turn_id, source) of each row an earlier process began and ended before finish(), left failed; each is
+        named once. Only at startup, before this process begins a row of its own."""
+        with self.lock, self.db:
+            rows = self.db.execute("SELECT h.turn_id, h.source FROM history_turns h JOIN conversation_settings s"
+                                   " ON s.key = ? || h.event_id WHERE h.state = 'failed' ORDER BY h.id",
+                                   (RUNNING,)).fetchall()
+            self.db.execute("DELETE FROM conversation_settings WHERE key GLOB ?", (RUNNING + "*",))
+        return [tuple(row) for row in rows]
 
     def window(self, character_id, max_turns, names, with_ids=False):
         """The last max_turns completed or interrupted turns (those as heard), oldest first, as Mouth.history;

@@ -30,7 +30,7 @@ from personal import conversation_deletion
 from tool_gateway.computer_use import ComputerControlClient, ComputerControlConfig, endpoint_path
 from character.guide import SESSION as GUIDE_SESSION
 from daemon.agentd_server import AgentdServer
-from daemon.error_record import FILE as ERROR_FILE, WINDOW_S, ErrorLog, appender
+from daemon.error_record import FILE as ERROR_FILE, RESTARTED, WINDOW_S, ErrorLog, appender
 from daemon.lifecycle import reset_local_data
 from daemon.switches import SAVED_LIVE
 from traces.trace_store import TURN_TRACE
@@ -658,7 +658,10 @@ def main(secret_store=None):
     server.voice_volume = args.voice_volume
     server.ui_language = args.ui_language
     if chat or plugins.on("personal_agent"):
-        server.history = History(store_db, lock=store_lock, character_id=server.character)
+        history = History(store_db, lock=store_lock, character_id=server.character)
+        for turn_id, source in history.recover():  # before this process begins a turn of its own
+            errors.record(RESTARTED, f"{source} turn failed: {RESTARTED}", turn_id=turn_id)
+        server.history = history
     step("storage.history")
     if light:
         server.proactive_log = ProactiveLog(store_db, lock=store_lock)

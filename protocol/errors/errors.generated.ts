@@ -113,6 +113,7 @@ export type FailureCode =
   | 'run_timeout'
   | 'run_busy'
   | 'runner_disconnected'
+  | 'restarted_mid_reply'
   | 'runner_not_running'
   | 'sdk_startup_timeout'
   | 'sdk_unavailable'

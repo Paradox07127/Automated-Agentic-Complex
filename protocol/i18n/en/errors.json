@@ -375,6 +375,10 @@
     "reason": "The program that runs the chat disconnected partway",
     "next": "Send again; if it keeps happening, restart the background service"
   },
+  "restarted_mid_reply": {
+    "reason": "The app restarted while this reply was being written, so it didn’t finish",
+    "next": "Select Retry to send it again"
+  },
   "runner_not_running": {
     "reason": "The program that runs the chat isn’t running",
     "next": "Check again in Settings › AI Engine; if it still fails, restart the background service"

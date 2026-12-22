@@ -38,6 +38,9 @@ C2_FORMAT = "pcm_s16le"
 C2_CHANNELS = 1
 PLAYING = ("started", "buffering", "resumed", "degraded")  # renderer receipts that leave the speech playing
 OVER = ("ended", "interrupted", "failed", "unknown")
+# Interrupted receipt reasons by which the renderer is gone, not the user's act: it is lost as by a stale receipt. Any
+# other reason, one not known here too, is the user's cut: the shell forwards a renderer's own stop as client_cancel.
+PLAYER_GONE = (CONNECTION_LOST,)
 # The renderer sends receipts only on a change, so a silent one may still play its rest: wait that plus this slack
 # (a buffering stall, the shell hop) before taking the renderer as lost.
 RECEIPT_STALE = 10.0
@@ -110,6 +113,7 @@ class _Utterance:
         self.queue = deque()  # clauses not requested yet
         self.closed = False  # end_utterance: no more clauses come
         self.stopped = None  # why its clauses are no longer requested
+        self.cut = False  # a cancel or a newer utterance ended it while the user still heard it or had more to hear
         self.finished = threading.Event()  # its worker is gone: the TTS is free for the next utterance
         self.waits_on = None  # the utterance before, when this one was stopped before that one finished
 
@@ -342,6 +346,7 @@ class SpeechRelay:
         with self._lock:
             before = self._utterance
             if before is not None:
+                before.cut = before.cut or self._audible(before)
                 self._end(before, "superseded", stopped)
             self._utterance = utterance
             _remember(self._utterances, utterance.utterance_id, utterance)
@@ -399,10 +404,11 @@ class SpeechRelay:
                          for c in self._utterances[utterance_id].clauses)
 
     def was_cut(self, utterance_id):
-        """True when the utterance was stopped before it ran its course; False also once it left the history."""
+        """True when a cancel or a newer utterance ended the utterance while the renderer still played it or had more
+        of it to play (_audible); False once it left the history."""
         with self._lock:
             utterance = self._utterances.get(utterance_id)
-            return utterance is not None and utterance.stopped is not None
+            return utterance is not None and utterance.cut
 
     def heard_utterance(self, utterance_id):
         """What the user heard: the clauses the avatar host reported ended or played past, the heard part of an
@@ -446,8 +452,21 @@ class SpeechRelay:
         if not live:
             return False
         cut = next((c.speech_id for c in utterance.clauses if self._playing(c)), True)
+        utterance.cut = utterance.cut or self._audible(utterance)
         self._end(utterance, reason, stopped, interrupt=True, immediate=immediate)
         return cut
+
+    def _audible(self, utterance):
+        """Whether ending the utterance now cuts what the user hears: a clause plays by its receipts, or, while no
+        clause's renderer was lost (a gone or stale receipt) with no receipt for a later clause since, one is still
+        requested or estimated to play."""
+        playing = [c for c in utterance.clauses if self._playing(c)]
+        if any(c.played is not None for c in playing):
+            return True
+        lost = [n for n, c in enumerate(utterance.clauses) if c.played == "unknown"]
+        if lost and not any(c.played is not None for c in utterance.clauses[lost[-1] + 1:]):
+            return False
+        return bool(playing) or utterance.stopped is None and not utterance.finished.is_set()
 
     def _end(self, utterance, reason, stopped, interrupt=False, immediate=False):
         """No more of its clauses are requested. Under immediate (its policy, or the flag) the one streaming is
@@ -570,7 +589,7 @@ class SpeechRelay:
             self._expire(speech)
             if speech.played in OVER:
                 return False, "already_ended"
-            if state == "interrupted" and reason == CONNECTION_LOST:
+            if state == "interrupted" and reason in PLAYER_GONE:
                 state = "unknown"
             elif state == "interrupted":
                 speech.interrupted = True

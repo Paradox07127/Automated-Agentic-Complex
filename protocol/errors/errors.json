@@ -115,6 +115,7 @@
     {"code": "run_timeout", "component": "agentd", "user_reason": "这件事做得太久，已被停下", "user_next": "再试一次；事情较大时分成几步让角色做", "severity": "error", "actions": []},
     {"code": "run_busy", "component": "agentd", "user_reason": "角色还在处理上一件事", "user_next": "等当前回复结束，或先停下它再发", "severity": "warning", "actions": []},
     {"code": "runner_disconnected", "component": "agentd", "user_reason": "负责对话的程序中途断开了", "user_next": "再发一次；反复出现时重启后台服务", "severity": "error", "actions": ["restart_backend"]},
+    {"code": "restarted_mid_reply", "component": "agentd", "user_reason": "回复写到一半时程序重新启动了，这条回复没有写完", "user_next": "点「重试」再发一次", "severity": "error", "actions": []},
     {"code": "runner_not_running", "component": "agentd", "user_reason": "负责对话的程序没有在运行", "user_next": "在设置的「AI 引擎」页重新检测；仍不行时重启后台服务", "severity": "error", "actions": ["open_kernel", "restart_backend"]},
     {"code": "sdk_startup_timeout", "component": "agentd", "user_reason": "负责对话的程序没有按时启动", "user_next": "在设置的「AI 引擎」页重新检测后再试", "severity": "error", "actions": ["open_kernel"]},
     {"code": "sdk_unavailable", "component": "agentd", "user_reason": "负责对话的程序缺少需要的部分", "user_next": "在设置的「AI 引擎」页重新检测；仍不行时重新安装", "severity": "error", "actions": ["open_kernel"]},

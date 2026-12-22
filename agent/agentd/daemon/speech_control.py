@@ -5,8 +5,7 @@ import time
 
 from daemon.constants import SPEECH_TRACES, LINE_ENTRIES
 from personal.memory import mentions
-from voice.reasons_generated import CONNECTION_LOST
-from voice.speech import PLAYING
+from voice.speech import PLAYER_GONE, PLAYING
 from traces.trace_store import new_span_id
 from infra.localtime import ms_since, wall
 
@@ -66,7 +65,8 @@ class SpeechControlMixin:
             # A clause_end cut let this clause play to its end; the clauses it dropped send no receipt. One whose end
             # comes after any cut was heard whole, after a line already settled by a later clause's receipt.
             self._dropped((self.speech.turn_of(speech_id), utterance_id, None))
-        if not applied or state != "interrupted" or reason == CONNECTION_LOST:
+        if not applied or state != "interrupted" or reason in PLAYER_GONE \
+                and not (utterance_id is not None and self.speech.was_cut(utterance_id)):
             return applied, why
         self._settle(self.speech.turn_of(speech_id), self.speech.heard(speech_id)[0] if utterance_id is None
                      else self.speech.heard_utterance(utterance_id))
@@ -217,8 +217,9 @@ class SpeechControlMixin:
         if voiced is None:
             return
         turn_id, utterance_id, _ = voiced
-        # Receipts are the record only while a renderer reads the speech stream, and only for a line that was cut:
-        # one that ran its course keeps its words without them too (TTS failed, nothing played it).
+        # Receipts are the record only while a renderer reads the speech stream, and only for a line ended while the
+        # user still heard it (was_cut): one that ran its course keeps its words without them too (TTS failed, nothing
+        # played it, the renderer went away).
         if not self.speech_readers or not self.speech.was_cut(utterance_id):
             return
         played = [clause["played"] for clause in self.speech.utterance(utterance_id)]

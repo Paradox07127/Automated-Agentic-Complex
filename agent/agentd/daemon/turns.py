@@ -31,6 +31,7 @@ LOOK_WAIT = 20.0  # seconds a 「看一下」 line waits for the image descripti
 LOOK_POLL_MIN = 0.005  # initial poll interval while waiting for a look or prior speech to settle
 LOOK_POLL_MAX = 0.05  # maximum poll interval during a longer wait
 SIDE_SPEECH_WAIT = 5.0  # seconds a side line's reply waits for the speech before it to end
+PROGRESS_GAP = 0.5  # seconds after the history row's last write that a reply still short of a clause end is written
 # How long the host keeps her speaking after a completed text-only line: ms per shown character, at most ms.
 TEXT_HOLD_MS, TEXT_HOLD_MAX_MS = 60, 3000
 # observation state -> event status; declined and unavailable are policy outcomes, not faults; failed stays failed
@@ -786,6 +787,7 @@ class TurnsMixin:
                 stream = mouth.stream(text, "")
             else:
                 stream = (scripted,)
+            progressed = self.clock()
             try:
                 if self._stale(cancel, generation):
                     cancel.set()
@@ -814,7 +816,9 @@ class TurnsMixin:
                     clauses = splitter.feed(piece[0], at_felt)
                     voice(clauses)  # first: show's cue reads the clauses it cut
                     show(seen)
-                    if clauses:  # the history row takes the reply once per clause, not per delta
+                    # the history row takes the reply once per clause, or PROGRESS_GAP after its last write; not per delta
+                    if clauses or self.clock() - progressed >= PROGRESS_GAP:
+                        progressed = self.clock()
                         self._record_progress(trace, unsounded("".join(spoken)).strip(), "".join(raw))
             except Exception as e:  # the line ends either way; the error name goes to the client
                 error = str(e) if isinstance(e, ModelError) else getattr(e, "code", None) or type(e).__name__

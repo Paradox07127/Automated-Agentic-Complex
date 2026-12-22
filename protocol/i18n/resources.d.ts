@@ -3613,6 +3613,10 @@ export interface Resources {
       "reason": "负责对话的程序中途断开了",
       "next": "再发一次；反复出现时重启后台服务"
     },
+    "restarted_mid_reply": {
+      "reason": "回复写到一半时程序重新启动了，这条回复没有写完",
+      "next": "点「重试」再发一次"
+    },
     "runner_not_running": {
       "reason": "负责对话的程序没有在运行",
       "next": "在设置的「AI 引擎」页重新检测；仍不行时重启后台服务"

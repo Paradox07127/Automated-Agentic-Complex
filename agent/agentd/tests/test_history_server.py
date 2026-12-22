@@ -23,7 +23,7 @@ from test_server import ScriptedMouth  # noqa: E402
 from test_server import EVENTS, HOOK, UI  # noqa: E402
 import test_speech  # noqa: E402
 from test_history import history_rows  # noqa: E402
-from test_turn import relay_for  # noqa: E402
+from test_turn import GatedMouth, relay_for  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 from support import deny_blacklist, serve_in_thread, wait_for  # noqa: E402
 
@@ -323,6 +323,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.server.character_agent = test_server.KernelLines(self.server)
         self.thread = serve_in_thread(self.server)
         self.server.history = History(self.store(), character_id=self.server.character)
+        self.recovered = self.server.history.recover()  # main() records each as a restarted_mid_reply failure
 
     def turns(self):
         return [(t["turn_id"], t["user_text"], t["reply"], t["raw_reply"], t["state"])
@@ -372,6 +373,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertEqual(status, 202)
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         self.assertEqual(self.turns(), [(said["line_id"], "帮我记一下明天的会", "", None, "failed")])
+        self.assertEqual(History(self.store(), character_id="aster").recover(), [])  # failed by its run, not a restart
 
     def test_a_turn_the_user_stops_mid_reply_is_listed_with_what_was_shown(self):
         line_id = self.hold_reply("你好")
@@ -428,16 +430,41 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertTrue(entered.wait(2))
         self.crash(release)
         self.assertEqual(self.turns(), [(said["line_id"], "帮我记一下明天的会", "", None, "failed")])
+        self.assertEqual(self.recovered, [(said["line_id"], "text")])
 
     def test_the_reply_written_up_to_its_last_clause_outlives_agentd_ending_mid_reply(self):
         line_id = self.hold_reply("你好")
         self.assertTrue(wait_for(lambda: [r["reply"] for r in self.rows()] == ["你来了，管理员。"]))
         self.crash(self.fake.hold)
         self.assertEqual(self.turns(), [(line_id, "你好", "你来了，管理员。", self.LONG[0], "failed")])
+        self.assertEqual(self.recovered, [(line_id, "text")])
+        self.assertEqual(self.server.history.recover(), [])  # named once, not at every start
         active = self.server.history.conversations.active
         self.assertEqual([(t["turn_id"], t["user_text"], t["reply"], t["state"])
                           for t in self.request("GET", f"/conversations/{active}/turns")[1]["turns"]],
                          [(line_id, "你好", "你来了，管理员。", "failed")])
+
+    def test_a_clause_still_being_written_reaches_the_row_half_a_second_after_its_last_write(self):
+        now = [1000.0]
+        self.server.clock = lambda: now[0]
+        mouth = self.server.mouth = GatedMouth(test_server.Script(["她说甲乙丙丁戊", "己庚辛壬癸", "子丑寅卯", "。"]),
+                                               character="aster")
+        self.assertEqual(self.request("POST", "/say", {"text": "你好"})[0], 202)
+
+        def written_after_step(reply):
+            self.assertTrue(wait_for(mouth.idle.is_set))
+            mouth.step()
+            self.assertTrue(wait_for(mouth.idle.is_set))
+            self.assertEqual([r["reply"] for r in self.rows()], [reply])
+        written_after_step("")  # no clause ended yet
+        now[0] += 0.4
+        written_after_step("")
+        now[0] += 0.1
+        written_after_step("她说甲乙丙丁戊己庚辛壬癸子丑寅卯")
+        mouth.step()
+        self.assertTrue(wait_for(mouth.idle.is_set))
+        mouth.step()
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
 
     def test_a_finished_turn_leaves_one_row_as_its_end_wrote_it(self):
         body, _ = self.line("你好")
@@ -458,6 +485,7 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertEqual(self.request("GET", "/history")[1]["turns"], [row])
         self.assertEqual(self.request("GET", f"/conversations/{active}/turns")[1]["turns"],
                          [{k: row[k] for k in row if k != "conversation_id"}])
+        self.assertEqual(History(store, character_id="aster").recover(), [])  # a start after it names no unfinished turn
 
     def test_a_line_whose_fact_is_deleted_mid_reply_keeps_no_words(self):
         line_id = self.hold_reply("你好")

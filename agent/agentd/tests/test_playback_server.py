@@ -3,6 +3,7 @@ from pathlib import Path
 import random
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -12,7 +13,7 @@ from support import deny_blacklist  # noqa: E402
 from personal.memory import Memory  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from test_history_server import REPLY, HistoryServerCase, history_rows  # noqa: E402
-from test_server import Script, ScriptedMouth  # noqa: E402
+from test_server import KernelLines, Script, ScriptedMouth  # noqa: E402
 import test_speech  # noqa: E402
 from test_turn import GatedEngine, GatedMouth, relay_for, wait_for  # noqa: E402
 from voice.reasons_generated import CONNECTION_LOST  # noqa: E402
@@ -184,9 +185,9 @@ class HeardRun:
         if self.utterance is None:
             self.heard = "".join(self.chunks[:self.written])  # nothing voiced yet: what was shown of it
         elif not self.live() and all(c["state"] in ("failed", "cancelled") or self.last.get(c["speech_id"]) == "ended"
-                                     for c in self.clauses()) and kind != "new_input":
-            # It ran its course before the cut, which cuts none of it, a clause the voice failed too. New input
-            # still settles it by its receipts, without that clause.
+                                     for c in self.clauses()):
+            # It ran its course before the cut, which cuts none of it, a clause the voice failed too; so does the
+            # next line new input starts.
             self.heard = "".join(self.chunks)
         interrupted = None if clause is None or self.gone else \
             (clause["speech_id"], "interrupted", self.sample(clause, self.k), "barge_in")
@@ -473,6 +474,179 @@ class CutAfterStreamingTest(PlaybackCase):
         self.assertEqual(row["state"], "cancelled")
         self.line("下一句")
         self.assertEqual(self.past(), ["下一句"])
+
+
+class PlayerGoneTest(PlaybackCase):
+    """A written line whose renderer goes away while it plays its second clause, or whose second clause the voice
+    fails, keeps every word, also once the next line begins and the renderer's late receipts arrive; only the user's
+    own cut keeps just what was heard."""
+    CLAUSES = ["第一句话说完了，", "第二句话也说完了，", "第三句也说完了。"]
+
+    def test_only_the_user_s_cut_keeps_less_than_the_written_line(self):
+        whole = "".join(self.CLAUSES)
+        for case, expected in (("renderer_gone", (whole, "completed")),
+                               ("renderer_gone_late_end", (whole, "completed")),
+                               ("tts_failed", (whole, "completed")),
+                               ("barge_in", (self.CLAUSES[0] + "第二句话也", "interrupted"))):
+            with self.subTest(case=case):
+                self.server.mouth.history.clear()
+                now = [100.0]
+                self.relay.clock = lambda: now[0]
+                self.fake.chunks, before = self.CLAUSES, len(self.tts.bodies)
+                ended = sum(line["event"] in ("complete", "cancelled") for line in self.collect(self.relay, 0))
+                self.tts.fail = {before + 1: 500} if case == "tts_failed" else {}
+                body, _ = self.line("你好")
+                self.assertTrue(wait_for(lambda: not self.server._live_lines))
+                self.collect(self.relay, ended + (2 if case == "tts_failed" else 3))
+                first, second, third = [b["speech_id"] for _, b in self.tts.bodies[before:before + 3]]
+                self.receipt(first, "started")
+                self.receipt(first, "ended", 2 * HALF)
+                if case == "tts_failed":
+                    self.receipt(third, "started")
+                    self.receipt(third, "ended", 2 * HALF)
+                elif case == "barge_in":
+                    self.receipt(second, "started")
+                    self.assertEqual(self.request("POST", "/turn/cancel", {"reason": "barge_in"})[0], 202)
+                    self.receipt(second, "interrupted", HALF, reason="barge_in")
+                else:
+                    self.receipt(second, "started")
+                    self.receipt(second, "interrupted", HALF, reason=CONNECTION_LOST)
+                now[0] += 60  # the next line comes long after the rest would have played
+                self.fake.chunks = REPLY
+                self.line("下一句")
+                if case == "renderer_gone_late_end":  # the renderer back: the third clause's end, late
+                    self.assertEqual(self.receipt(third, "ended", 2 * HALF)[1]["applied"], True)
+                [row] = [r for r in self.rows() if r["turn_id"] == body["line_id"]]
+                self.assertEqual((row["reply"], row["state"]), expected)
+                self.assertEqual(row["raw_reply"], expected[0])
+                self.assertEqual([turn[1]["content"] for turn in self.server.mouth.history
+                                  if turn[0]["content"] == "你好"], [expected[0]])
+
+
+class BusyKernel(KernelLines):
+    """A character agent whose foreground run works while is_busy: a new message then starts a side line."""
+    is_busy = False
+
+    def busy(self):
+        return self.is_busy
+
+    def cancel_sides(self, sides, reason):
+        pass
+
+
+class TakenOverTest(PlaybackCase):
+    """Whatever ends a line while the renderer still has some of it to play keeps only what was heard, also a newer
+    line that takes over without a cut; once the renderer itself went away the line keeps every word, however soon the
+    next one comes. The first clause has ended and the second not started in each."""
+    CLAUSES = PlayerGoneTest.CLAUSES
+    HEARD = (CLAUSES[0], "interrupted", [CLAUSES[0]])
+    WHOLE = ("".join(CLAUSES), "completed", ["".join(CLAUSES)])
+
+    def setUp(self):
+        super().setUp()
+        self.now = [100.0]
+        self.relay.clock = lambda: self.now[0]
+
+    def spoken(self, first_played=True):
+        """The line 你好 in three clauses, synthesized, its first clause played unless not first_played: its line_id and
+        clause speech_ids."""
+        self.server.mouth.history.clear()
+        self.fake.chunks, before = self.CLAUSES, len(self.tts.bodies)
+        ended = sum(line["event"] in ("complete", "cancelled") for line in self.collect(self.relay, 0))
+        body, _ = self.line("你好")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.collect(self.relay, ended + 3)
+        clauses = [b["speech_id"] for _, b in self.tts.bodies[before:before + 3]]
+        if first_played:
+            self.receipt(clauses[0], "started")
+            self.receipt(clauses[0], "ended", 2 * HALF)
+        return body["line_id"], clauses
+
+    def next_line(self, advance=0):
+        self.now[0] += advance
+        self.fake.chunks = REPLY
+        self.line("下一句")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+
+    def kept(self, line_id):
+        """(reply, state) of the line's row and its replies in the mouth's window."""
+        [row] = [r for r in self.rows() if r["turn_id"] == line_id]
+        self.assertEqual(row["raw_reply"], row["reply"])
+        return row["reply"], row["state"], [turn[1]["content"] for turn in self.server.mouth.history
+                                            if turn[0]["content"] == "你好"]
+
+    def test_each_cut_of_the_user_keeps_what_was_heard(self):
+        cuts = {"barge_in": lambda b: self.request("POST", "/turn/cancel", {"reason": "barge_in"}),
+                "client_cancel": lambda b: self.request("POST", "/turn/cancel", {"reason": "client_cancel"}),
+                "stop": lambda b: self.server.stop_turn("stop"),
+                "switch": lambda b: self.server._cut("switch"),
+                "hide": lambda b: self.server._cut("hide"),
+                "mute": lambda b: self.server._cut("mute"),
+                "tap": lambda b: self.request("POST", "/speech/cancel", {}),
+                "tap_clause": lambda b: self.request("POST", "/speech/cancel", {"speech_id": b}),
+                "memory_changed": lambda b: self.server.cancel_turn("memory_changed"),
+                "context_cleared": lambda b: self.server.cancel_turn("context_cleared"),
+                "new_message": None}
+        for kind, cut in cuts.items():
+            with self.subTest(cut=kind):
+                line_id, (_, second, _) = self.spoken()
+                if cut is not None:
+                    cut(second)
+                    self.now[0] += 60
+                self.next_line()
+                self.assertEqual(self.kept(line_id), self.HEARD)
+
+    def test_a_new_message_while_her_run_works_keeps_what_was_heard(self):
+        agent = self.server.character_agent = BusyKernel(self.server)
+        line_id, _ = self.spoken()
+        agent.is_busy = True
+        with patch("daemon.turns.SIDE_SPEECH_WAIT", 0.0):  # the side line's reply takes over at once
+            self.fake.chunks = REPLY
+            status, said = self.request("POST", "/say", {"text": "插一句"})
+            self.assertEqual(status, 202)
+            self.assertTrue(wait_for(lambda: any(e["event"] == "turn_accepted" and e["data"]["side"]
+                                                 and e["data"]["line_id"] == said["line_id"]
+                                                 for e in self.server.feed.since(0))))
+            self.assertTrue(wait_for(lambda: not self.server._live_lines))
+            self.assertTrue(wait_for(lambda: len(self.tts.bodies) >= 4))
+        self.assertEqual(self.kept(line_id), self.HEARD)
+
+    def test_an_announcement_over_her_line_keeps_what_was_heard(self):
+        line_id, _ = self.spoken()
+        self.server._voice_announcement(1, "提醒一下。", "reminder")
+        self.assertEqual(self.kept(line_id), self.HEARD)
+
+    def test_quitting_the_app_ends_her_line_as_heard(self):
+        line_id, _ = self.spoken()
+        self.server._cancel_closing_turns()
+        self.assertEqual(self.kept(line_id), self.HEARD)
+
+    def test_a_renderer_lost_after_the_user_s_cut_keeps_what_was_heard(self):
+        line_id, (_, second, _) = self.spoken()
+        self.receipt(second, "started")
+        self.server._cancel_closing_turns()
+        self.receipt(second, "interrupted", HALF, reason=CONNECTION_LOST)
+        self.assertEqual(self.kept(line_id), (self.CLAUSES[0] + "第二句话也", "interrupted", [self.CLAUSES[0] + "第二句话也"]))
+
+    def test_a_cut_after_the_renderer_came_back_keeps_what_was_heard(self):
+        line_id, (first, second, _) = self.spoken(first_played=False)
+        self.receipt(first, "started")
+        self.receipt(first, "interrupted", HALF, reason=CONNECTION_LOST)
+        self.receipt(second, "started")
+        self.receipt(second, "ended", 2 * HALF)
+        self.server._cancel_closing_turns()  # the third clause has not started
+        self.assertEqual(self.kept(line_id), (self.CLAUSES[1], "interrupted", [self.CLAUSES[1]]))
+
+    def test_the_renderer_s_own_end_keeps_the_written_line_and_the_user_s_keeps_what_was_heard(self):
+        partly = (self.CLAUSES[0] + "第二句话也", "interrupted", [self.CLAUSES[0] + "第二句话也"])
+        for reason, expected in ((CONNECTION_LOST, self.WHOLE), ("client_cancel", partly),
+                                 ("awaiting_character_replacement", partly), ("a_reason_not_known_yet", partly)):
+            with self.subTest(reason=reason):
+                line_id, (_, second, _) = self.spoken()
+                self.receipt(second, "started")
+                self.receipt(second, "interrupted", HALF, reason=reason)
+                self.next_line()  # at once, before the rest of the line would have played
+                self.assertEqual(self.kept(line_id), expected)
 
 
 if __name__ == "__main__":
