@@ -3,10 +3,15 @@
   "expressions": {
     "happy_s": ["happy", 0.4], "happy_m": ["happy", 0.7], "happy_l": ["happy", 1],
     "angry_s": ["angry", 0.4], "angry_m": ["angry", 0.7], "angry_l": ["angry", 1], "serious_a": ["angry", 0.5],
+    "despise_a": ["angry", 0.4], "disdain_a": ["angry", 0.5], "tsundere_a": ["angry", 0.35], "attack_a": ["angry", 0.8], "attack_b": ["angry", 0.8], "fightidle_a": ["angry", 0.4],
     "sad_s": ["sad", 0.4], "sad_m": ["sad", 0.7], "sad_l": ["sad", 1], "worried_a": ["sad", 0.6],
-    "favour_a": ["relaxed", 1],
+    "afraid_s": ["sad", 0.6], "afraid_l": ["sad", 1], "pain_a": ["sad", 0.9], "puzzle_a": ["sad", 0.35],
+    "favour_a": ["relaxed", 1], "shy_a": ["happy", 0.3], "confidence_a": ["happy", 0.35], "happysquint_a": ["happy", 1],
     "surprised_s": ["surprised", 0.7], "surprised_s_a": ["surprised", 0.7], "surprised_s_b": ["surprised", 0.7],
     "surprised_l": ["surprised", 1], "surprised_l_a": ["surprised", 1], "surprised_l_b": ["surprised", 1]
   },
-  "poses": {"data_facialmorph_emotion_sleepy": {"eye_thinkcloseeyes_a_L_ctrl": 0.6, "eye_thinkcloseeyes_a_R_ctrl": 0.6}}
+  "poses": {
+    "data_facialmorph_emotion_sleepy": {"eye_thinkcloseeyes_a_L_ctrl": 0.6, "eye_thinkcloseeyes_a_R_ctrl": 0.6},
+    "data_facialmorph_emotion_thinklooklefta": {"eye_offset_l_L_ctrl": 0.35, "eye_offset_l_R_ctrl": 0.35, "eye_offset_u_L_ctrl": 0.1, "eye_offset_u_R_ctrl": 0.1}
+  }
 }
