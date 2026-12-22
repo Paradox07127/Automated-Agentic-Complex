@@ -79,38 +79,6 @@
   color: var(--ef-paper-text);
 }
 
-.pv {
-  max-height: 220px;
-  margin: 0;
-  padding: 8px 10px;
-  overflow: auto;
-  border-left: 3px solid var(--ef-text-1);
-  font: 13px / 20px var(--ef-font-mono);
-  color: var(--ef-paper-text);
-  white-space: pre-wrap;
-  word-break: break-all;
-  background: var(--ef-step-bg);
-}
-
-.rule {
-  color: var(--ef-danger-text) !important;
-  font-weight: 600;
-}
-
-.cd {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
-  gap: 10px;
-  font-size: 12px;
-  color: var(--ef-paper-text-2);
-}
-
-/* 剩余 N 秒, orange for the last 10 s. */
-.cd [data-urgent] {
-  color: var(--ef-warn-text);
-}
-
 .btns {
   display: flex;
   flex-wrap: wrap;
@@ -120,14 +88,6 @@
 
 .btns .sp {
   flex: 1;
-}
-
-.hint {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  color: var(--ef-paper-text-2);
 }
 
 .paper [data-stub='RejectBox'] textarea {

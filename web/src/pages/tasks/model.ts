@@ -63,7 +63,7 @@ export function deriveView(base: TasksBase, local: TasksLocal): TasksView {
   }));
   const deliveries = base.deliveries.map((d) => {
     const dec = local.decided[d.id];
-    return dec ? { ...d, state: dec.state, decided_at: dec.at } : d;
+    return dec ? { ...d, state: dec.state, decided_at: d.decided_at ?? dec.at } : d;
   });
   const latest = (taskId: string) => deliveries.filter((d) => d.task_id === taskId).sort((a, b) => b.version - a.version)[0];
   const tasks = base.tasks.map((t): Task => {

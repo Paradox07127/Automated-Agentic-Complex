@@ -11,7 +11,7 @@ import { fromSchedule, type WireSchedule } from '../../src/domain/schedules';
 import schedulesSchema from '../../../protocol/C6-agentd-api/schemas/schedules.json';
 import { TasksPage } from '../../src/pages/tasks/Page';
 import { ScheduleDetail } from '../../src/pages/tasks/ScheduleDetail';
-import { useScheduleWrites, type SchedulePayload } from '../../src/pages/tasks/schedules';
+import { toolLabel, triggerText, useContextOptions, useScheduleWrites, type SchedulePayload } from '../../src/pages/tasks/schedules';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -225,6 +225,30 @@ describe('ScheduleDetail last run', () => {
     const noop = () => {};
     render(<ScheduleDetail s={s} now={NOW} scopes={[]} onRetry={noop} convTitle={() => null} onToggle={noop} onEdit={noop} onDecline={noop} onOpenJob={noop} onGoChat={noop} lastStatus="needs_review" />);
     expect(screen.getByText(/^上次/).closest('span')?.textContent).toContain('待复核');
+  });
+});
+
+describe('triggerText', () => {
+  it('names "any coding tool" as the editor and the detail do', () => {
+    expect(triggerText({ kind: 'session_done', target: null, project: null })).toBe(`${toolLabel(null)} 会话结束后`);
+  });
+});
+
+describe('useContextOptions', () => {
+  it('drops a scope from the choices once the page clock passes its expiry, without reading the scopes again', async () => {
+    const spy = install();
+    const scope = { scope_id: 's1', revoked: false, expires_at: NOW / 1000 + 60, roots: [{ path: '~/a' }], files: [], output: { path: '~/out' } };
+    spy.mockImplementation(async (m, p) => (m === 'GET' && p === '/agent/scopes' ? { status: 200, body: { scopes: [scope] } } : { status: 200, body: { conversations: [] } }) as never);
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const client = createQueryClient();
+    const { result, rerender } = renderHook(({ now }) => useContextOptions(true, now), {
+      initialProps: { now: NOW },
+      wrapper: ({ children }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>,
+    });
+    await waitFor(() => expect(result.current.data?.scopes?.map((s) => s.id)).toEqual(['s1']));
+    rerender({ now: NOW + 61_000 });
+    expect(result.current.data?.scopes).toEqual([]);
+    expect(sent(spy, 'GET', '/agent/scopes')).toHaveLength(1);
   });
 });
 

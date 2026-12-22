@@ -131,7 +131,7 @@ describe('coding review in the main window', () => {
     const deps = actionDeps(view);
     const desk = { view, actions: createTasksActions(deps), nativeOff: {}, busy: false } as unknown as TaskDesk;
     const noop = () => {};
-    const p: BottomBarProps = { tab: 'run', empty: false, newLabel: '派发任务', onNew: noop, draft: null, problem: null, busy: false, onCancel: noop, onSubmit: noop, task: view.tasks[0]!, desk, dev: false, schedule: null, onNote: noop, onAgain: noop, onGoChat: noop, onEdit: noop, onRunNow: noop, runOff: null, runBusy: false, onDelete: noop, reject: false, stopping: false, onReject: noop };
+    const p: BottomBarProps = { empty: false, newLabel: '派发任务', onNew: noop, draft: null, problem: null, busy: false, onCancel: noop, onSubmit: noop, task: view.tasks[0]!, desk, dev: false, schedule: null, onNote: noop, onAgain: noop, onGoChat: noop, onEdit: noop, onRunNow: noop, runOff: null, runBusy: false, onDelete: noop, reject: false, stopping: false, onReject: noop };
     render(<BottomBar {...p} />);
     fireEvent.click(screen.getByRole('button', { name: '验收' }));
     fireEvent.click(screen.getByRole('button', { name: '驳回' }));

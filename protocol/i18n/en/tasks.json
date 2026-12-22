@@ -149,9 +149,8 @@
       "everyDay": "Every day {{time}}",
       "days": "Every {{days}} {{time}}",
       "daySep": ", ",
-      "sessionDone": "After a {{tool}} session ends",
-      "sessionDoneIn": "After a {{tool}} │ {{project}} session ends",
-      "agent": "agent"
+      "sessionDone": "After any {{tool}} session ends",
+      "sessionDoneIn": "After any {{tool}} │ {{project}} session ends"
     },
     "day": {
       "today": "Today",
@@ -421,6 +420,7 @@
     "check": {
       "passed": "Check Passed",
       "failed": "Check Failed",
+      "failedWith": "Check Failed: {{problems}}",
       "self": "Self-Checked",
       "none": "Not Checked"
     },
@@ -433,6 +433,7 @@
     "reveal": "Show {{where}}",
     "copyPath": "Copy Path",
     "revertTo": "Restore v{{version}}",
+    "reverting": "Restoring v{{version}}…",
     "title": "Outputs",
     "redacted": "This version was withdrawn: its title, summary and outputs are hidden",
     "unopened": "Not opened yet",

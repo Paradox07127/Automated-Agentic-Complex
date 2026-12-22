@@ -1,6 +1,7 @@
 // Tasks data, local overrides and actions behind the task page's 进行中 and 已完成.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { appNow } from '../../bridge/clock';
 import type { Delivery } from '../../domain';
 import type { DecideFailCode } from '../../features/task';
 import type { DemoState } from '../../shell/demo';
@@ -60,7 +61,10 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
   const receipt = useReceipts(data?.deliveries ?? [], patchDelivery, reload);
   const [local, setLocal] = useState<TasksLocal>(emptyLocal);
   const [stopIds, setStopIds] = useState<string[] | null>(null);
-  const [decideFail, setDecideFail] = useState<DecideFailCode | null>(null);
+  // A failed decision belongs to the task selected when it was sent; another selection does not show it.
+  const [decided, setDecided] = useState<{ sel: string | null; code: DecideFailCode } | null>(null);
+  const decideFail = decided && decided.sel === selected() ? decided.code : null;
+  const setDecideFail = (code: DecideFailCode | null) => setDecided(code ? { sel: selected(), code } : null);
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState(0);
   const [nativeOff, setNativeOff] = useState<NativeOff>({});
@@ -86,7 +90,7 @@ export function useTaskDesk(state: DemoState | null, demo: string | null, select
         askStop: setStopIds,
         retrySteps: () => setRetry((r) => r + 1),
         reload,
-        now: () => now,
+        now: appNow,
         nativeOff: (entry) => setNativeOff((o) => ({ ...o, [entry]: NATIVE_OFF[entry] })),
       })
     : null;

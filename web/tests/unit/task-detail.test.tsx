@@ -6,8 +6,9 @@ import { createQueryClient } from '../../src/data/queryClient';
 import type { TasksBase } from '../../src/data/tasksBase';
 import type { Question, Task } from '../../src/domain';
 import { APPROVALS, DELIVERIES, NOW, pick, QUESTIONS, TASKS, WIRE_GOALS } from '../../src/mock/fixtures';
-import { A3, DLV_T1_V2, Q1, S_C07A, T2, T3 } from '../../src/mock/fixtures/ids';
+import { A3, DLV_T1_V2, Q1, S_C07A, T1, T2, T3 } from '../../src/mock/fixtures/ids';
 import { createTasksActions } from '../../src/pages/tasks/actions';
+import { buildCards } from '../../src/pages/tasks/board';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
 import { AskPaper, StepQuestion } from '../../src/pages/tasks/Papers';
@@ -69,6 +70,22 @@ describe('task detail: a decision sits in the step she waits on', () => {
     fireEvent.keyDown(container.querySelector('[data-stub="ApprovalCard"]') as HTMLElement, { key: 'Enter' });
     expect(onDecide).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('alert').textContent).toContain('只能用鼠标');
+  });
+
+  it('a single question with no options under her step can be answered in words', () => {
+    const q = pick(QUESTIONS, Q1);
+    const open: Question = { ...q, questions: [{ ...q.questions[0]!, options: [] }] };
+    render(<StepQuestion question={open} now={NOW} onAnswer={noop} />);
+    expect(screen.getByRole('textbox')).toBeTruthy();
+  });
+});
+
+describe('task row state', () => {
+  it("a role call approval reads 等你批准 on the row, as in the detail; an answered one does not count", () => {
+    const card = (questions: Question[]) => buildCards(view({ approvals: [], questions }), NOW).find((c) => c.taskId === T3);
+    expect(card([ROLE_ASK])?.stateText).toBe('等你批准');
+    const open: Question = { ...pick(QUESTIONS, Q1), id: 'q-open', task_id: T3 };
+    expect(card([{ ...ROLE_ASK, resolved: true }, open])?.stateText).toBe('等你回答');
   });
 });
 
@@ -141,6 +158,17 @@ describe('task detail: state and check', () => {
     const task = { ...pick(TASKS, T2), status: 'failed' as const, verify: { exit_code: null, output_tail: '', reason: 'timeout' } };
     mountTaskDetail(task, base({ tasks: [task], approvals: [], questions: [] }));
     expect(screen.getByText('检查命令超时')).toBeTruthy();
+  });
+
+  it('rejecting a version of a foreground role task, which goes on without a job, offers no kernel switch', () => {
+    const own = pick(TASKS, T1);
+    mountTaskDetail(own, base({ tasks: [own], approvals: [], questions: [] }), emptyLocal(), { reject: true });
+    expect(screen.getByRole('switch')).toBeTruthy();
+    cleanup();
+    const task = { ...own, job_id: null, target: 'character' as const, task_id: 'ledger-1' };
+    mountTaskDetail(task, base({ tasks: [task], approvals: [], questions: [] }), emptyLocal(), { reject: true });
+    expect(screen.getByRole('textbox')).toBeTruthy();
+    expect(screen.queryByRole('switch')).toBeNull();
   });
 
   it('a role task whose result holds only why it ended has no check', () => {
@@ -218,6 +246,24 @@ describe('task detail: 产物', () => {
     fireEvent.click(within(ask).getByRole('button', { name: '恢复版本' }));
     const v2 = pick(DELIVERIES, DLV_T1_V2);
     expect(onRevert).toHaveBeenCalledWith(v2, v2.artifacts.find((a) => a.name === '2026-W44 周报.md'));
+  });
+
+  it('while a restore is sent, that file says so and cannot be restored again', async () => {
+    let done: () => void = () => {};
+    const onRevert = vi.fn(() => new Promise<void>((r) => (done = r)));
+    render(<Artifacts delivery={pick(DELIVERIES, DLV_T1_V2)} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={onRevert} />);
+    const cell = within(screen.getByRole('group', { name: '产物' })).getByRole('button', { name: /2026-W44 周报/ });
+    fireEvent.contextMenu(cell);
+    fireEvent.click(screen.getByRole('menuitem', { name: '恢复至 v1' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: /恢复至 v1/ })).getByRole('button', { name: '恢复版本' }));
+    fireEvent.focus(cell);
+    expect(screen.getByText(/正在恢复/)).toBeTruthy();
+    fireEvent.contextMenu(cell);
+    fireEvent.click(screen.getByRole('menuitem', { name: /恢复至 v1/ }));
+    expect(screen.queryByRole('dialog', { name: /恢复至 v1/ })).toBeNull();
+    expect(onRevert).toHaveBeenCalledTimes(1);
+    await act(async () => done());
+    expect(screen.queryByText(/正在恢复/)).toBeNull();
   });
 
   it('reverting POSTs /agent/artifacts/revert {run_id, path, expected_version} and names the new version', async () => {

@@ -5,6 +5,7 @@ import { getBridge } from '../../bridge';
 import { AgentdCallError, isConflict, post, seg } from '../../bridge/agentd';
 import { revealText } from '../../bridge/platformText';
 import {
+  AGENT_NAME,
   deliveryDecision,
   interactionDismiss,
   runCancel,
@@ -39,7 +40,7 @@ export interface ActionDeps {
   askStop: (ids: string[]) => void;
   retrySteps: () => void;
   /** Reads the snapshot and the open detail again. */
-  reload: () => void;
+  reload: () => Promise<unknown> | void;
   now: () => number;
   /** The shell refused a native entry; the page disables it from now on. */
   nativeOff: (entry: NativeEntry) => void;
@@ -134,7 +135,9 @@ async function sendNote(t: Task, text: string, useCurrentKernel: boolean): Promi
 }
 
 export function createTasksActions(d: ActionDeps) {
-  const taskOf = (itemId: string) => d.view.tasks.find((t) => pendingOf(d.view, t.id).some((p) => p.id === itemId))?.id ?? itemId;
+  // The row the item is drawn in: its own row, else the listed task's row that holds it.
+  const taskOf = (itemId: string) =>
+    d.order.includes(itemId) ? itemId : (d.view.tasks.find((t) => d.order.includes(t.id) && pendingOf(d.view, t.id).some((p) => p.id === itemId))?.id ?? itemId);
   const leave = (itemId: string) => d.select(nextAfter(d.order, taskOf(itemId)));
   const resolve = (ids: string[]) => d.setLocal((l) => ({ ...l, resolved: { ...l.resolved, ...Object.fromEntries(ids.map((i) => [i, true as const])) } }));
   const copyCode = (code: string | null) =>
@@ -242,6 +245,7 @@ export function createTasksActions(d: ActionDeps) {
       d.setBusy(false);
     }
     resolve([`c-${task.task_id}`]);
+    d.select(nextAfter(d.order, task.id));
     d.push(verdict === 'accept' ? i18next.t('tasks:actions.reviewAccepted', { title: task.title }) : i18next.t('tasks:actions.reviewRejected', { title: task.title }));
     d.reload();
   };
@@ -331,7 +335,9 @@ export function createTasksActions(d: ActionDeps) {
       const task = taskOf(first);
       const others = done.slice(1).map(taskOf);
       d.select(nextAfter(d.order.filter((x) => x === task || !others.includes(x)), task));
-      const sess = cards.find((a) => a.id === first)?.session_id ?? '';
+      const card = cards.find((a) => a.id === first);
+      const own = card && d.view.sessions.find((s) => s.id === card.session_id || s.id === card.display_session);
+      const sess = own?.title || (card ? (AGENT_NAME[card.agent] ?? card.agent) : '');
       const many = done.length > 1;
       if (decision === 'deny') d.push(many ? i18next.t('tasks:actions.deniedMany', { count: done.length, session: sess }) : i18next.t('tasks:actions.denied', { session: sess }));
       else d.push(many ? i18next.t('tasks:actions.approvedMany', { count: done.length, session: sess }) : i18next.t('tasks:actions.approved', { session: sess }));
@@ -390,11 +396,11 @@ export function createTasksActions(d: ActionDeps) {
         d.push(i18next.t('tasks:actions.jumped', { agent: s.agent, title: s.title }));
       }, fail);
 
-  /** POST /agent/artifacts/revert writes the kept previous version back as a new version. */
+  /** POST /agent/artifacts/revert writes the kept previous version back as a new version; settles once the new version is read. */
   const revert = (delivery: Delivery, a: Artifact) =>
-    post('/agent/artifacts/revert', { run_id: delivery.run_id, path: a.path, expected_version: a.version }).then(() => {
+    post('/agent/artifacts/revert', { run_id: delivery.run_id, path: a.path, expected_version: a.version }).then(async () => {
       d.push(i18next.t('tasks:actions.reverted', { name: a.name, next: a.version + 1, prev: a.version - 1 }));
-      d.reload();
+      await d.reload();
     }, fail);
 
   return { onTask, review, approve, answer, decideAsk, cancelQuestion, stopNow, revert, jumpTo };

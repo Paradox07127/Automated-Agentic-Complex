@@ -102,7 +102,7 @@ export function TasksPage() {
   });
   const sched = useSchedules(state, agentOn);
   const writes = useScheduleWrites(push);
-  const opts = useContextOptions(state !== 'loading' && agentOn);
+  const opts = useContextOptions(state !== 'loading' && agentOn, desk.now);
   const convTitle = (id: string) => opts.data?.conversations?.find((c) => c.id === id)?.label ?? null;
   const view = desk.view;
   const now = desk.now;
@@ -451,7 +451,6 @@ export function TasksPage() {
       )}
       {/* The foot bar under the list and the detail; nothing when it would be empty. */}
       <BottomBar
-        tab={tab}
         empty={(empty || off) && !draft}
         newLabel={newLabel}
         onNew={agentOn ? () => openNew(newKind) : undefined}

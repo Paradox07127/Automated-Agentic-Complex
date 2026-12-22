@@ -11,7 +11,6 @@ import { Btn, IconBtn, InfoTip } from '../../ui';
 import { KeyHint } from '../../ui/game';
 import type { EditDraft } from './draft';
 import type { TasksView } from './model';
-import type { TasksTab } from './params';
 import { versionWord, waitsOf } from './Papers';
 import type { TaskDesk } from './useTaskDesk';
 import styles from './Bar.module.css';
@@ -32,7 +31,6 @@ export function NewButton({ label, onClick }: { label: string; onClick: () => vo
 }
 
 export interface BottomBarProps {
-  tab: TasksTab;
   empty: boolean;
   newLabel: string;
   /** Absent while 派发任务与定时任务 is off. */

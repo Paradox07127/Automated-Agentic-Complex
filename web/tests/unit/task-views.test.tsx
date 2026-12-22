@@ -6,6 +6,7 @@ import { RejectBox } from '../../src/features/task';
 import { DELIVERIES, pick } from '../../src/mock/fixtures';
 import { DLV_T1_V2 } from '../../src/mock/fixtures/ids';
 import { WIRE_DELIVERIES, WIRE_TASK_ROWS } from '../../src/mock/fixtures/wire/work';
+import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { deriveView, emptyLocal } from '../../src/pages/tasks/model';
 
 afterEach(cleanup);
@@ -62,13 +63,15 @@ describe('a delivery whose checks failed', () => {
   };
   const delivery = fromDelivery(wire);
 
-  it('shows failed checks, without creating a review or claiming the first delivery is v43', () => {
+  it('shows failed checks on the task page, without creating a review or claiming the first delivery is v43', () => {
     const task = fromTaskRow({ ...WIRE_TASK_ROWS[0]!, canonical_task_id: wire.canonical_task_id, state: 'failed', delivery: wire, run_id: wire.run_id });
     const view = deriveView({ tasks: [task], deliveries: [delivery], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false, offline: false }, emptyLocal());
     expect(view.pending).toEqual([]);
     expect(effectiveState(task, { pending: [{ task_id: task.id }] })).toBe('failed');
     expect(delivery.version).toBe(1);
-    render(<ArtifactList artifacts={delivery.artifacts} />);
-    expect(screen.getByLabelText('产物检查失败').textContent).toContain('计算结果不符（net）');
+    const noop = () => {};
+    render(<Artifacts delivery={delivery} canReveal={false} nativeOff={{}} onOpen={noop} onReveal={noop} onCopy={noop} onRevert={noop} />);
+    const a = delivery.artifacts[0]!;
+    expect(screen.getByRole('button', { name: `${a.name} v${a.version}` }).title).toContain('检查未通过：计算结果不符（net）');
   });
 });

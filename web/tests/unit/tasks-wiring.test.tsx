@@ -20,7 +20,7 @@ import { createTasksActions, NATIVE_OFF } from '../../src/pages/tasks/actions';
 import { Artifacts } from '../../src/pages/tasks/Artifacts';
 import { draftProblem, submitDraft } from '../../src/pages/tasks/create';
 import { newDraft, type EditDraft } from '../../src/pages/tasks/draft';
-import { deriveView, emptyLocal, type TasksView } from '../../src/pages/tasks/model';
+import { deriveView, emptyLocal, pendingOf, type TasksView } from '../../src/pages/tasks/model';
 import { useTaskDesk } from '../../src/pages/tasks/useTaskDesk';
 import { loadTaskExtras, useTasksFeed, useTasksList } from '../../src/pages/tasks/useTasksData';
 import { ToastHost } from '../../src/shell/toast';
@@ -157,6 +157,34 @@ describe('tasks: stop on the page', () => {
   });
 });
 
+describe('tasks: the time a stop and a decision record', () => {
+  const desk = async () => {
+    pluginsOn('personal_agent', 'coding_sessions');
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    install();
+    const client = createQueryClient();
+    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const d = renderHook(() => useTaskDesk(null, null, () => null, () => {}), { wrapper });
+    await waitFor(() => expect(d.result.current.view?.tasks.some((t) => t.id === T2)).toBe(true));
+    // 25 s after the page clock last ticked.
+    clock.mockReturnValue(NOW + 25_000);
+    return d;
+  };
+
+  it('a stop is recorded at the time it was made, not at the last page clock tick', async () => {
+    const d = await desk();
+    await act(() => d.result.current.actions!.stopNow([T2]));
+    expect(d.result.current.view?.stopped[T2]).toBe(NOW + 25_000);
+  });
+
+  it("an accepted delivery shows agentd's decision time once the snapshot carries it", () => {
+    const v2 = delivery(DLV_T1_V2);
+    const base: TasksBase = { tasks: TASKS, deliveries: [{ ...v2, state: 'accepted', decided_at: NOW - 5_000 }], sessions: [], approvals: [], questions: [], goals: [], activeRuns: {}, roleMissing: false };
+    const v = deriveView(base, { ...emptyLocal(), decided: { [DLV_T1_V2]: { state: 'accepted', at: NOW } } });
+    expect(v.deliveries[0]?.decided_at).toBe(NOW - 5_000);
+  });
+});
+
 describe('tasks: stop replies in agentd\'s shapes', () => {
   it('a job waiting for review is not stopped (jobs.py cancel answers cancelled:false), so no 已停止', async () => {
     install();
@@ -197,6 +225,19 @@ describe('tasks: delivery decisions', () => {
     expect(d.setDecideFail).toHaveBeenLastCalledWith('delivery_version_changed');
     expect(d.reload).toHaveBeenCalled();
   });
+
+  it("a failed decision on one task is not shown on the next task picked from the list", async () => {
+    pluginsOn('personal_agent');
+    install((m, p) => (m === 'POST' && p.endsWith('/accept') ? { status: 409, body: { error: 'delivery_superseded' }, error: { code: 'delivery_superseded' } } : null));
+    const client = createQueryClient();
+    const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
+    const desk = renderHook(({ sel }) => useTaskDesk(null, null, () => sel, () => {}), { wrapper, initialProps: { sel: T1 as string } });
+    await waitFor(() => expect(desk.result.current.view?.tasks.some((t) => t.id === T1)).toBe(true));
+    await act(() => desk.result.current.actions!.onTask(pick(desk.result.current.view!.tasks, T1))({ kind: 'accept', deliveryId: DLV_T1_V2 }));
+    expect(desk.result.current.decideFail).toBe('delivery_superseded');
+    desk.rerender({ sel: T2 });
+    expect(desk.result.current.decideFail).toBeNull();
+  });
 });
 
 describe('tasks: opening an artifact', () => {
@@ -228,6 +269,31 @@ describe('tasks: continue, session message, approvals, questions, goals', () => 
     await createTasksActions(d).approve([A2], 'deny');
     expect(d.push).toHaveBeenCalledWith('已在其他位置更新', { severity: 'danger' });
     expect(d.reload).toHaveBeenCalled();
+  });
+
+  it('a decided approval names its session by title, not by id', async () => {
+    install();
+    expect(pick(APPROVALS, A2).session_id).toBe(S_C07A);
+    const d = deps();
+    await createTasksActions(d).approve([A2], 'allow');
+    expect(d.push).toHaveBeenCalledWith('已批准 │ companion');
+  });
+
+  it("an external session's approval row that is decided gives its place to the next row", async () => {
+    install();
+    const v = view();
+    expect(v.tasks.find((t) => pendingOf(v, t.id).some((p) => p.id === A1))?.id).toBe(T5);
+    const d = { ...deps(v), order: [T1, A1, T2] };
+    await createTasksActions(d).approve([A1], 'allow');
+    expect(d.select).toHaveBeenCalledWith(T2);
+  });
+
+  it('a coding review that is settled gives its place to the next row', async () => {
+    install((m, p) => (m === 'POST' && p.endsWith('/accept') ? { status: 200, body: {} } : null));
+    const code = { ...pick(TASKS, T1), task_id: 'code-1' };
+    const d = { ...deps(), order: [T1, T2] };
+    await createTasksActions(d).review(code, 'accept');
+    expect(d.select).toHaveBeenCalledWith(T2);
   });
 
   it('answer sends {expected_version, answers}; dismiss sends {expected_version}', async () => {

@@ -108,7 +108,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
       {task.cwd && (
         <>
           <i className={styles.rule} />
-          <span className="num" title={task.cwd}>
+          <span className={`${styles.num} num`} title={task.cwd}>
             {task.cwd}
           </span>
         </>
@@ -194,7 +194,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
           </section>
         )}
         {review && desk.decideFail && <DecideFail code={desk.decideFail} onAction={actions.onTask(task)} />}
-        {review && reject && <RejectPaper key={review.id} review={review} kernelName={desk.kernel.data ?? undefined} busy={desk.busy} onAction={actions.onTask(task)} onClose={() => onReject(false)} />}
+        {review && reject && <RejectPaper key={review.id} review={review} kernelName={desk.kernel.data ?? undefined} kernelSwitch={!!task.job_id} busy={desk.busy} onAction={actions.onTask(task)} onClose={() => onReject(false)} />}
         {codeLive && session?.own && (
           <>
             <SecHead
@@ -273,7 +273,7 @@ export function TaskDetail({ task, desk, who, convTitle, note, onNote, reject, o
             onOpen={(path) => actions.onTask(task)({ kind: 'open_artifact', path })}
             onReveal={(path) => actions.onTask(task)({ kind: 'reveal_artifact', path })}
             onCopy={(path) => actions.onTask(task)({ kind: 'copy_path', path })}
-            onRevert={(d, a) => void actions.revert(d, a)}
+            onRevert={(d, a) => actions.revert(d, a)}
           />
         </div>
       )}

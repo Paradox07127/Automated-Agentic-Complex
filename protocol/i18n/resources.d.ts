@@ -10923,8 +10923,7 @@ export interface Resources {
         "days": "每周{{days}} {{time}}",
         "daySep": "、",
         "sessionDone": "{{tool}} 会话结束后",
-        "sessionDoneIn": "{{tool}} │ {{project}} 会话结束后",
-        "agent": "智能体"
+        "sessionDoneIn": "{{tool}} │ {{project}} 会话结束后"
       },
       "day": {
         "today": "今天",
@@ -11192,6 +11191,7 @@ export interface Resources {
       "check": {
         "passed": "检查通过",
         "failed": "检查未通过",
+        "failedWith": "检查未通过：{{problems}}",
         "self": "已自检",
         "none": "未检查"
       },
@@ -11204,6 +11204,7 @@ export interface Resources {
       "reveal": "{{where}}显示",
       "copyPath": "复制路径",
       "revertTo": "恢复至 v{{version}}",
+      "reverting": "正在恢复至 v{{version}}…",
       "title": "产物",
       "redacted": "该版本已撤回：标题、摘要及产物已隐藏",
       "unopened": "尚未打开",

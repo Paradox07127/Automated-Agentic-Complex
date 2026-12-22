@@ -9,6 +9,8 @@ export interface RejectBoxProps {
   mode?: 'reject' | 'continue';
   /** 当前选中的内核名，写在开关旁 */
   kernelName?: string;
+  /** false：后续不经后台任务继续，内核开关不起作用，不显示 */
+  kernelSwitch?: boolean;
   /** 提交中 */
   busy?: boolean;
   /** 提交 */
@@ -17,7 +19,7 @@ export interface RejectBoxProps {
   onCancel?: () => void;
 }
 
-export function RejectBox({ mode = 'reject', kernelName, busy, onSubmit, onCancel }: RejectBoxProps) {
+export function RejectBox({ mode = 'reject', kernelName, kernelSwitch = true, busy, onSubmit, onCancel }: RejectBoxProps) {
   const { t } = useTranslation(['features', 'common']);
   const [note, setNote] = useState('');
   const [useCur, setUseCur] = useState(true);
@@ -37,8 +39,12 @@ export function RejectBox({ mode = 'reject', kernelName, busy, onSubmit, onCance
         onChange={(e) => setNote(e.target.value)}
       />
       <div className={styles.foot}>
-        <Switch size="sm" checked={useCur} label={t('task.reject.useKernel')} onChange={setUseCur} />
-        <span className={styles.kernel}>{kernelName ? t('task.reject.useKernelNamed', { name: kernelName }) : t('task.reject.useKernel')}</span>
+        {kernelSwitch && (
+          <>
+            <Switch size="sm" checked={useCur} label={t('task.reject.useKernel')} onChange={setUseCur} />
+            <span className={styles.kernel}>{kernelName ? t('task.reject.useKernelNamed', { name: kernelName }) : t('task.reject.useKernel')}</span>
+          </>
+        )}
         <span className={styles.sp} />
         {mode === 'reject' && onCancel && (
           <Btn variant="text" onClick={onCancel}>

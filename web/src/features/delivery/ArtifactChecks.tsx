@@ -12,18 +12,22 @@ const CHECK: Record<string, string> = labelTable(
   (id) => i18next.t(`features:delivery.check.${id}`),
 );
 
+/** The checks an artifact failed, each with the column or section it failed on. */
+export function failedChecks(a: Artifact): string {
+  const problem = (check: string, field: string | undefined) => {
+    const words = CHECK[check] ?? i18next.t('features:delivery.checkFailed');
+    return field ? i18next.t('features:delivery.checkWithField', { check: words, field }) : words;
+  };
+  return a.validation?.checks.filter((c) => !c.ok).map((c) => problem(c.check, c.column || c.section || undefined)).join(i18next.t('features:shared.clauseSep')) ?? '';
+}
+
 /** Keep attempted self-checks distinct from passing checks, including on a failed delivery. */
 export function ArtifactChecks({ artifacts }: { artifacts: readonly Artifact[] }) {
   const { t } = useTranslation('features');
   const failed = artifacts.filter((a) => a.validation?.ok === false);
   if (failed.length === 0) return null;
-  const problem = (check: string, field: string | undefined) => {
-    const words = CHECK[check] ?? t('delivery.checkFailed');
-    return field ? t('delivery.checkWithField', { check: words, field }) : words;
-  };
   return <div role="status" aria-label={t('delivery.checksFailedLabel')}>
     <p>{t('delivery.checksFailed')}</p>
-    <ul>{failed.map((a) => <li key={a.artifact_id}>{t('delivery.checkLine', { name: a.name, problems: a.validation?.checks.filter((c) => !c.ok).map((c) =>
-      problem(c.check, c.column || c.section || undefined)).join(t('shared.clauseSep')) ?? '' })}</li>)}</ul>
+    <ul>{failed.map((a) => <li key={a.artifact_id}>{t('delivery.checkLine', { name: a.name, problems: failedChecks(a) })}</li>)}</ul>
   </div>;
 }

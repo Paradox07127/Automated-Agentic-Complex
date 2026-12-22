@@ -1,5 +1,5 @@
 // 定时 tab data: GET /schedules and its writes, the scopes and conversations a task can use, and the trigger wording.
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AgentdCallError, del, get, post, put, seg } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
@@ -51,8 +51,12 @@ export interface Choice {
   label: string;
 }
 
-/** Scopes still in force and conversations not archived: what a task or schedule may read and report to; a part whose read failed is null. */
-export function useContextOptions(enabled: boolean) {
+/** Scopes still in force at `now` (the page clock) and conversations not archived: what a task or schedule may read and report to; a part whose read failed is null. */
+export function useContextOptions(enabled: boolean, now: number) {
+  const inForce = useCallback(
+    <T extends { scopes: Array<{ expires: number | null }> | null }>(d: T): T => ({ ...d, scopes: d.scopes && d.scopes.filter((s) => s.expires === null || s.expires > now) }),
+    [now],
+  );
   return useQuery({
     queryKey: ['schedule-context-options'],
     queryFn: async () => {
@@ -65,7 +69,7 @@ export function useContextOptions(enabled: boolean) {
           scopes.status === 'fulfilled'
             ? scopes.value.scopes
                 .filter((s) => scopeLive(s, appNow()))
-                .map((s): Choice & { expires: number | null } => ({ id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join('、') || s.output.path, expires: s.expires_at === null ? null : s.expires_at * 1000 }))
+                .map((s): Choice & { expires: number | null } => ({ id: s.scope_id, label: [...s.roots, ...(s.files ?? [])].map((e) => e.path).join(i18next.t('features:shared.listSep')) || s.output.path, expires: s.expires_at === null ? null : s.expires_at * 1000 }))
             : null,
         conversations:
           conversations.status === 'fulfilled'
@@ -75,6 +79,7 @@ export function useContextOptions(enabled: boolean) {
     },
     enabled,
     staleTime: 30_000,
+    select: inForce,
   });
 }
 
@@ -166,7 +171,7 @@ export function triggerText(t: ScheduleTrigger): string {
     return i18next.t('tasks:schedules.trigger.days', { days: days.map(weekdayLabel).join(i18next.t('tasks:schedules.trigger.daySep')), time: t.at });
   }
   if (t.kind === 'weekly') return i18next.t('tasks:schedules.trigger.days', { days: weekdayLabel(t.weekday), time: t.at });
-  const tool = t.target === 'claude' ? 'Claude Code' : t.target === 'codex' ? 'Codex' : i18next.t('tasks:schedules.trigger.agent');
+  const tool = toolLabel(t.target);
   return t.project ? i18next.t('tasks:schedules.trigger.sessionDoneIn', { tool, project: t.project }) : i18next.t('tasks:schedules.trigger.sessionDone', { tool });
 }
 

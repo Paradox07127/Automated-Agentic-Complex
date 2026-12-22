@@ -146,8 +146,7 @@
       "days": "毎週{{days}} {{time}}",
       "daySep": "・",
       "sessionDone": "{{tool}} のセッション終了後",
-      "sessionDoneIn": "{{tool}} │ {{project}} のセッション終了後",
-      "agent": "エージェント"
+      "sessionDoneIn": "{{tool}} │ {{project}} のセッション終了後"
     },
     "day": {
       "today": "今日",
@@ -415,6 +414,7 @@
     "check": {
       "passed": "チェック通過",
       "failed": "チェック不通過",
+      "failedWith": "チェック不通過：{{problems}}",
       "self": "自己確認済み",
       "none": "未チェック"
     },
@@ -427,6 +427,7 @@
     "reveal": "{{where}}で表示",
     "copyPath": "パスをコピー",
     "revertTo": "v{{version}} に戻す",
+    "reverting": "v{{version}} に戻しています…",
     "title": "成果物",
     "redacted": "この版は取り下げられました：タイトル、概要、成果物は非表示です",
     "unopened": "まだ開いていません",

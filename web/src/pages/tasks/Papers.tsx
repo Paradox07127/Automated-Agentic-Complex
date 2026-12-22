@@ -79,18 +79,20 @@ export function AskPaper({ item, position, onDecide, onOpenSession, sessionReaso
 interface RejectPaperProps {
   review: Delivery;
   kernelName?: string | undefined;
+  /** The note resumes a job, which can take the current kernel; a task with no job continues without that choice. */
+  kernelSwitch: boolean;
   busy: boolean;
   onAction: (a: TaskAction) => void;
   onClose: () => void;
 }
 
 /** 驳回 from the foot bar: the note the version goes back with, which she continues from. */
-export function RejectPaper({ review, kernelName, busy, onAction, onClose }: RejectPaperProps) {
+export function RejectPaper({ review, kernelName, kernelSwitch, busy, onAction, onClose }: RejectPaperProps) {
   const { t } = useTranslation(['tasks', 'common']);
   return (
     <div className={styles.paper} data-depth="" data-theme="light">
       <h4>{t('papers.review.rejectTitle', { version: review.version })}</h4>
-      <RejectBox kernelName={kernelName} busy={busy} onCancel={onClose} onSubmit={(note, useCurrentKernel) => onAction({ kind: 'reject', deliveryId: review.id, note, useCurrentKernel })} />
+      <RejectBox kernelName={kernelName} kernelSwitch={kernelSwitch} busy={busy} onCancel={onClose} onSubmit={(note, useCurrentKernel) => onAction({ kind: 'reject', deliveryId: review.id, note, useCurrentKernel })} />
     </div>
   );
 }
@@ -135,8 +137,8 @@ export function QuestionPaper({ question, now, onAnswer, onCancel }: { question:
 }
 
 /** The question her step waits on, under that step (.t-ask): the question and how long it has waited, one capsule per
- *  option, and a pick answers it. A question of several items, or with no options, is QuestionBox on the paper, without 取消请求.
- *  `shownPick` is drawn picked without being sent; the other options stay open. */
+ *  option, and a pick answers it. A question of several items, or one with no options to pick, is QuestionBox on the
+ *  paper, without 取消请求. `shownPick` is drawn picked without being sent; the other options stay open. */
 export function StepQuestion({ question, now, shownPick, onAnswer }: { question: Question; now: number; shownPick?: string | undefined; onAnswer: (a: Record<string, string[]>) => void | Promise<unknown> }) {
   const { t } = useTranslation('tasks');
   const [picked, setPicked] = useState<string | null>(null);

@@ -1,5 +1,5 @@
 // Task board: one card per role task or coding session of today, from the task view.
-import { formatDuration, localMidnight, type Task } from '../../domain';
+import { formatDuration, localMidnight, type PendingItem, type Task } from '../../domain';
 import i18next from '../../i18n';
 import { pendingOf, type TasksView } from './model';
 
@@ -22,13 +22,16 @@ const WAIT_KEY = { approval: 'tasks:board.wait.approval', question: 'tasks:board
 /** Which wait the card names when several are open. */
 const WAIT_RANK = { approval: 0, review: 1, question: 2 } as const;
 
+/** A role's exact-call approval comes as a question; the card names it an approval, as the detail does. */
+const waitKind = (p: PendingItem): keyof typeof WAIT_RANK => (p.kind === 'question' && p.interaction_kind === 'approval' ? 'approval' : p.kind);
+
 function statusOf(t: Task, view: TasksView): { status: CardStatus; text: string; since: number | null } {
   const eff = view.effective[t.id];
   const ses = view.sessions.find((s) => s.task_id === t.id);
   if (eff === 'waiting') {
-    const p = pendingOf(view, t.id);
-    const first = [...p].sort((a, b) => WAIT_RANK[a.kind] - WAIT_RANK[b.kind])[0];
-    return { status: 'wait', text: i18next.t(first ? WAIT_KEY[first.kind] : 'common:status.pending'), since: p.length > 0 ? Math.min(...p.map((x) => x.since)) : null };
+    const p = pendingOf(view, t.id).filter((x) => !x.resolved);
+    const first = [...p].sort((a, b) => WAIT_RANK[waitKind(a)] - WAIT_RANK[waitKind(b)])[0];
+    return { status: 'wait', text: i18next.t(first ? WAIT_KEY[waitKind(first)] : 'common:status.pending'), since: p.length > 0 ? Math.min(...p.map((x) => x.since)) : null };
   }
   if (eff === 'failed') return { status: 'err', text: i18next.t('tasks:steps.failed'), since: null };
   if (eff === 'done') return { status: 'done', text: i18next.t('common:status.completed'), since: null };
