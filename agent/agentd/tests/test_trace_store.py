@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.store import open_store  # noqa: E402
-from traces.trace_store import TraceStore, new_trace_id  # noqa: E402
+from traces.trace_store import TraceStore, new_trace_id, read_archive  # noqa: E402
 from support import validate_stream  # noqa: E402
 
 SAMPLE = Path(__file__).with_name("trace-sample.ndjson")
@@ -128,9 +128,56 @@ class TraceStoreTest(unittest.TestCase):
         """The rows of the cold archive beside the store, oldest day first."""
         rows = []
         for file in sorted((Path(self.tmp.name) / "trace-archive").glob("*.jsonl.gz")):
-            with gzip.open(file, "rt", encoding="utf-8") as stream:
-                rows += [json.loads(line) for line in stream]
+            rows += read_archive(file)
         return rows
+
+    def stored_row(self):
+        """The newest row of trace_events, as the archive keeps it."""
+        columns = [c[1] for c in self.db.execute("PRAGMA table_info(trace_events)")][1:]
+        return dict(zip(columns, self.db.execute("SELECT * FROM trace_events ORDER BY id DESC LIMIT 1").fetchone()[1:]))
+
+    def test_an_archive_pass_appends_to_the_day_s_file_without_reading_it(self):
+        for _ in range(2):
+            self.trace.emit("motion.state", new_trace_id(), attrs={"phase": "cycle_end"})
+            self.now += 2 * 3600
+        self.now += 7 * DAY - 4 * 3600 + 1
+        self.input()
+        file = Path(self.tmp.name) / "trace-archive" / "2026-10-19.jsonl.gz"
+        before, opened, real = file.read_bytes(), [], gzip.open
+
+        def tapped(name, mode="rb", *args, **kwargs):
+            opened.append(mode)
+            return real(name, mode, *args, **kwargs)
+
+        self.now += 2 * 3600
+        with mock.patch("traces.trace_store.gzip.open", tapped):
+            self.input()
+        self.assertEqual(opened, ["wt"])
+        self.assertEqual(file.read_bytes()[:len(before)], before)
+        self.assertEqual([r["kind"] for r in self.archived()], ["motion.state", "motion.state"])
+
+    def test_a_file_written_whole_reads_alone_and_with_members_appended_after_it(self):
+        brief = self.input(text="我养了一只猫")
+        self.now += 3600
+        self.trace.emit("motion.state", new_trace_id(), attrs={"phase": "cycle_end"})
+        motion = self.stored_row()
+        self.db.execute("DELETE FROM trace_events WHERE event_id = ?", (motion["event_id"],))
+        self.db.commit()
+        file = Path(self.tmp.name) / "trace-archive" / "2026-10-19.jsonl.gz"
+        file.parent.mkdir()
+        with gzip.open(file, "wt", encoding="utf-8") as stream:  # how a pass wrote the file before it appended
+            stream.write(json.dumps(motion, ensure_ascii=False) + "\n")
+        before = file.read_bytes()
+        self.assertEqual(read_archive(file), [motion])
+        self.now += 30 * DAY - 3600 + 1
+        self.input()
+        self.assertEqual(file.read_bytes()[:len(before)], before)
+        self.assertEqual([(r["trace_id"], r["kind"]) for r in read_archive(file)],
+                         [(brief, "input.received"), (motion["trace_id"], "motion.state")])
+        self.trace.forget(["t1"])
+        brief_row, motion_row = read_archive(file)
+        self.assertEqual((brief_row["text"], motion_row), (None, motion))
+        self.assertNotIn("猫", brief_row["event"])
 
     def test_rows_past_30_days_move_to_the_cold_archive(self):
         old = self.input(text="一个月前的话")
@@ -183,8 +230,12 @@ class TraceStoreTest(unittest.TestCase):
         self.assertNotIn("猫", row["event"])
 
     def test_an_archive_killed_mid_write_loses_and_repeats_no_row(self):
+        first = self.input(text="我养了一只猫")
+        self.now += 3600
         old = [self.input(text="我养了一只猫") for _ in range(3)]
-        self.now += 31 * DAY
+        self.now += 30 * DAY - 3600 + 1
+        self.input()
+        self.now += 3600
         rows, dumps = [0], json.dumps
 
         def dying_dumps(value, *args, **kwargs):
@@ -202,10 +253,16 @@ class TraceStoreTest(unittest.TestCase):
             with self.assertRaises(Killed):
                 self.input()
         self.db.rollback()
+        with self.assertLogs("traces.trace_store", "WARNING") as logged:
+            self.assertEqual([r["trace_id"] for r in self.archived()], [first])
+        self.assertIn("unreadable", logged.output[0])
         self.trace = self.make()
         self.input(text="你好")
-        self.trace.forget(["t1"])
-        self.assertEqual(sorted(r["trace_id"] for r in self.archived()), sorted(old))
+        with self.assertLogs("traces.trace_store", "WARNING"):
+            self.trace.forget(["t1"])
+        with self.assertNoLogs("traces.trace_store", "WARNING"):  # the member cut short went with the deleted words
+            self.assertEqual(sorted(r["trace_id"] for r in self.archived()), sorted([first, *old]))
+            self.assertNotIn("猫", json.dumps(self.archived(), ensure_ascii=False))
 
     def test_an_archive_retried_after_its_rows_were_kept_stores_each_row_once(self):
         old = [self.input() for _ in range(2)]
@@ -251,13 +308,16 @@ class TraceStoreTest(unittest.TestCase):
                 file.parent.mkdir()
                 file.write_bytes(content)
                 self.now += 31 * DAY
+                self.assertIsNotNone(self.trace.emit("input.received", new_trace_id(), turn_id="t2"))
+                self.assertEqual((self.rows(), file.read_bytes()[:len(content)]), (1, content))
                 with self.assertLogs("traces.trace_store", "WARNING") as logged:
-                    self.assertIsNotNone(self.trace.emit("input.received", new_trace_id(), turn_id="t2"))
-                self.assertEqual((len(logged.output), self.rows(), file.read_bytes()), (1, 2, content))
-                file.unlink()
-                self.now += 3600
-                self.input()
-                self.assertEqual(([r["trace_id"] for r in self.archived()], self.rows()), ([old], 2))
+                    self.assertEqual([r["trace_id"] for r in self.archived()], [old])
+                self.assertEqual(len(logged.output), 1)
+                with self.assertLogs("traces.trace_store", "WARNING"):
+                    self.trace.forget(["t2"])  # a turn with no archived row: the bytes that may hold its words still go
+                self.assertNotIn(content, file.read_bytes())
+                with self.assertNoLogs("traces.trace_store", "WARNING"):
+                    self.assertEqual([r["trace_id"] for r in self.archived()], [old])
 
     def test_a_failed_archive_drop_leaves_the_write_stored(self):
         self.input()

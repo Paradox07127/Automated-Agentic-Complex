@@ -121,16 +121,46 @@ def forget_archived(db, turn_ids):
     with _archive_lock:
         folder = archive_dir(db)
         for file in sorted(folder.glob("*.jsonl.gz")) if folder else ():
-            with gzip.open(file, "rt", encoding="utf-8") as stream:
-                rows = [json.loads(line) for line in stream]
+            rows, unread = _read_archive(file)
             hit = [row for row in rows if row["turn_id"] in turn_ids]
             for row in hit:
                 row["event"], row["text"] = _forgotten(row["event"]), None
-            if hit:
+            if hit or unread:
+                # Unreadable bytes are left out: they cannot be shown to hold none of these turns' words.
                 temp = file.with_name(file.name + ".tmp")
                 with gzip.open(temp, "wt", encoding="utf-8") as stream:
                     stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
                 os.replace(temp, file)
+
+
+def read_archive(file):
+    """The rows of one <day>.jsonl.gz, each event once, oldest stored first."""
+    return _read_archive(file)[0]
+
+
+def _read_archive(file):
+    """(read_archive's rows, the bytes of each gzip member that could not be read). Each archive pass appends a member;
+    one cut short by a kill is logged and skipped, and the members after it are read."""
+    data, pos, rows, unread = file.read_bytes(), 0, {}, []
+    while pos < len(data):
+        stream = zlib.decompressobj(wbits=31)
+        try:
+            text = stream.decompress(memoryview(data)[pos:]).decode("utf-8")
+            if not stream.eof:
+                raise EOFError("archive member cut short")
+            member = [json.loads(line) for line in text.split("\n") if line]
+        except (EOFError, ValueError, zlib.error) as e:
+            end = data.find(b"\x1f\x8b\x08", pos + 1)  # where the next member may begin
+            end = len(data) if end < 0 else end
+            LOG.warning("trace archive %s: bytes %s-%s unreadable, skipped: %s", file.name, pos, end, e)
+            unread.append(data[pos:end])
+            pos = end
+            continue
+        pos = len(data) - len(stream.unused_data)
+        for row in member:
+            rows.setdefault(row["event_id"], row)  # a pass retried before its deletes appends its rows again
+    # stable: rows stored at the same time keep the order they were archived in
+    return sorted(rows.values(), key=lambda row: row["stored_at"]), unread
 
 
 def archive_dir(db):
@@ -318,22 +348,12 @@ class TraceStore:
         if days:
             folder.mkdir(exist_ok=True)
         for day, kept in days.items():
-            # Replaced whole: a kill mid-write keeps the old file, and a retry before the deletes finds its rows there.
-            file = folder / f"{day}.jsonl.gz"
-            archived = []
-            if file.exists():
-                with gzip.open(file, "rt", encoding="utf-8") as stream:
-                    archived = [json.loads(line) for line in stream]
-            seen = {row["event_id"] for row in archived}
-            archived += [row for row in kept if row["event_id"] not in seen]
-            archived.sort(key=lambda row: row["stored_at"])  # a day's diagnostic rows come 23 days before its others
-            temp = file.with_name(file.name + ".tmp")
-            with open(temp, "wb") as raw:
+            # One gzip member appended, the file unread: read_archive dedupes, orders and skips a member cut short.
+            with open(folder / f"{day}.jsonl.gz", "ab") as raw:
                 with gzip.open(raw, "wt", encoding="utf-8") as stream:
-                    stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in archived)
+                    stream.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in kept)
                 raw.flush()
                 os.fsync(raw.fileno())
-            os.replace(temp, file)
         for low, high, where, args in chunks:
             with self.lock:
                 self.db.execute(f"DELETE FROM trace_events WHERE id BETWEEN ? AND ? AND {where}", (low, high, *args))
