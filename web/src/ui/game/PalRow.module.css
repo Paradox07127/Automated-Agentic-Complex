@@ -48,6 +48,11 @@
   color: var(--ef-kit-wrow-on-ink);
 }
 
+/* Selected but unable to run: the light ink dimmed, so it still differs from a row that runs. */
+.row[aria-selected='true'][aria-disabled='true'] {
+  color: color-mix(in srgb, var(--ef-kit-wrow-on-ink) 55%, transparent);
+}
+
 :global(html[data-kit]) .row[aria-selected='true'] {
   background: url('/game-ui/kit/bg_wiki_equip_btn_select.png') 0 0 / 100% 100% no-repeat;
 }

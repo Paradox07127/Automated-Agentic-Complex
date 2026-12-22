@@ -52,6 +52,7 @@ export * from './MoreKey';
 export * from './TimeMark';
 export * from './Facts';
 export * from './MoreMenu';
+export * from './MoodMark';
 export * from './FilePlate';
 export * from './DocCard';
 export * from './RowMenu';

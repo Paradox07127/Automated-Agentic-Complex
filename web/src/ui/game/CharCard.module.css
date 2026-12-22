@@ -117,6 +117,11 @@
   white-space: nowrap;
 }
 
+/* Holds the last line only to name it for the card's description; it takes no box. */
+.charMetaSlot {
+  display: contents;
+}
+
 .charMeta {
   display: flex;
   gap: var(--ef-sp-8);

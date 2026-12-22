@@ -13,7 +13,7 @@ export interface SnsHeadProps {
 
 export function SnsHead({ title, meta, menu }: SnsHeadProps) {
   return (
-    <div className={styles.hd} data-stub="SnsHead" data-depth="">
+    <div className={styles.hd} data-stub="SnsHead">
       <i className={styles.hatch} aria-hidden="true" />
       <b className={styles.name} title={title}>
         {title}

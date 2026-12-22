@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gameClips, type GameClip } from '../../src/design/gameClips.generated';
 import { Sway } from '../../src/pages/home/watchMotion';
 import { delayClip, useGameClip } from '../../src/ui/fx/useGameClip';
+import { IndexCell } from '../../src/ui/game';
 
 // jsdom has no Web Animations: a small stand-in records every animation the kit starts.
 class FakeAnimation {
@@ -161,5 +162,15 @@ describe('useGameClip', () => {
     await settle();
     expect(live.size).toBeGreaterThan(0);
     expect([...live].every((a) => a.playState === 'finished')).toBe(true);
+  });
+
+  it('an IndexCell that moves up the column keeps its entry instead of playing it again', async () => {
+    const { rerender } = render(<IndexCell label="偏好" i={1} />);
+    await settle();
+    const entry = [...live];
+    expect(entry.length).toBeGreaterThan(0);
+    rerender(<IndexCell label="偏好" i={0} />);
+    await settle();
+    expect([...live]).toEqual(entry);
   });
 });

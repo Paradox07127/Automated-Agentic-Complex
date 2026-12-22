@@ -18,8 +18,9 @@ export interface SideKVProps {
 export function SideKV({ items, look, dim }: SideKVProps) {
   return (
     <dl className={styles.kv} data-stub="SideKV" data-look={look} data-dim={dim || undefined}>
-      {items.map((it) => (
-        <div key={it.key} className={styles.row}>
+      {items.map((it, i) => (
+        // Keys may repeat (two entries on one page).
+        <div key={`${i}-${it.key}`} className={styles.row}>
           <dt className={styles.key}>{it.key}</dt>
           <dd className={styles.value}>{it.value}</dd>
         </div>

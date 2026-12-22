@@ -114,6 +114,7 @@ export function DarkRow({ title, sub, mark = 'play', lead, noLead, state, compac
       {label != null && <span className={styles.label}>{label}</span>}
       {len != null && <span className={`${styles.len} num`}>{len}</span>}
       {say && <span className={styles.vh}>{t('darkRow.markSuffix', { word: say })}</span>}
+      {queue != null && <span className={styles.vh}>{t('darkRow.queued', { n: queue })}</span>}
     </>
   );
   return (

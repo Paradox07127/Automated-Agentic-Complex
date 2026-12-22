@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { gameClips } from '../../design/gameClips.generated';
 import { delayClip, useGameClip } from '../fx/useGameClip';
 import styles from './IndexCell.module.css';
@@ -20,7 +20,8 @@ export interface IndexCellProps {
 
 export function IndexCell({ icon, label, count, pressed = false, i, onClick }: IndexCellProps) {
   const ref = useRef<HTMLButtonElement>(null);
-  const clip = useMemo(() => delayClip(gameClips.wikiCellIn, (i ?? 0) * 40), [i]);
+  // The delay is the place at mount: a cell that moves later in the column must not play its entry again.
+  const [clip] = useState(() => delayClip(gameClips.wikiCellIn, (i ?? 0) * 40));
   useGameClip(clip, ref, { autoplay: true });
   return (
     <button

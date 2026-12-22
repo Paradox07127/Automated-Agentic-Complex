@@ -160,24 +160,12 @@
   color: var(--ef-text-1);
 }
 
-.strip [data-spin] {
-  transform-origin: 6px 6px;
-  animation: ss-spin var(--ef-dur-g-spin) linear infinite;
-}
-
-@keyframes ss-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .chev i,
-  .strip [data-spin] {
+  .chev i {
     animation: none;
   }
 }
 
-:global(.still) :is(.chev i, .strip [data-spin]) {
+:global(.still) .chev i {
   animation: none;
 }

@@ -70,7 +70,7 @@
 :global(html[data-kit]) .diamond[data-tone='orange']::before {
   content: '';
   position: absolute;
-  inset: calc((var(--d) - 3.342 * (var(--d) + 3px)) / 2);
+  inset: calc((var(--d) - 3.342 * var(--d)) / 2);
   background: var(--ef-new-mark);
   -webkit-mask: url('/game-ui/kit/red_dot.png') center / 100% 100% no-repeat;
   mask: url('/game-ui/kit/red_dot.png') center / 100% 100% no-repeat;

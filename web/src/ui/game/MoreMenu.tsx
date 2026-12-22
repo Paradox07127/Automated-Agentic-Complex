@@ -24,7 +24,8 @@ export function MoreMenu({ label, items }: MoreMenuProps) {
         // The menu closes on any press outside it, this key's too, before the key sees the press: that press only closes it.
         onPointerDown={() => (pressClosed.current = performance.now() - shut.current < 50)}
         onClick={(e) => {
-          if (pressClosed.current) return void (pressClosed.current = false);
+          // A key's click (detail 0) follows no press, though a press that closed the menu may have ended off the key.
+          if (pressClosed.current && e.detail !== 0) return void (pressClosed.current = false);
           const r = e.currentTarget.getBoundingClientRect();
           setAt({ x: r.left, y: r.bottom + 2 });
         }}

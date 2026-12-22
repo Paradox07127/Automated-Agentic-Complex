@@ -22,7 +22,7 @@
     var(--ef-shadow-kit-opt);
 }
 
-.pill:hover:not([data-off]) {
+.pill:hover:not([data-off], [data-on]) {
   box-shadow:
     inset 0 0 0 1px var(--ef-paper-text-2),
     var(--ef-shadow-kit-opt);

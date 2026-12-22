@@ -165,11 +165,20 @@
     opacity: 0.4;
     animation: none;
   }
+
+  .bar[data-done] .fill::after {
+    animation: none;
+  }
 }
 
 :global(.still) .fill,
 :global([data-reduce-motion]) .fill {
   transition: none;
+  animation: none;
+}
+
+:global(.still) .bar[data-done] .fill::after,
+:global([data-reduce-motion]) .bar[data-done] .fill::after {
   animation: none;
 }
 

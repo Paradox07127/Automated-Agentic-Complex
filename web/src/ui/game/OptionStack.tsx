@@ -106,7 +106,8 @@ export function OptionStack({ items, side = 'right', compact, note, onPick, onPi
           onPointerDown={(e) => down(it, e)}
           onPointerUp={(e) => {
             const r = pressedRect.current ?? e.currentTarget.getBoundingClientRect();
-            releasedOff.current = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+            // Only a row that took the pointer gets the click after a release off it; any other press ends in no click here.
+            releasedOff.current = pressed.current != null && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom);
             end(releasedOff.current ? 'cancel' : 'up')();
           }}
           onPointerCancel={end('cancel')}

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import { CharacterArt } from '../CharacterArt';
@@ -29,8 +29,11 @@ export function CharCard({ box, name, en, head, doing, meta, compact, onClick }:
   const rect = [[0, 0], [box.width, 0], [box.width, box.height], [0, box.height]] as const;
   const size = compact ? 44 : 56;
   const { t } = useTranslation('game');
+  const id = useId();
+  // The label replaces the card's text, so what she is doing and the outfit line come back as its description.
+  const described = [doing && `${id}-doing`, meta != null && `${id}-meta`].filter(Boolean).join(' ') || undefined;
   return (
-    <button type="button" className={styles.char} {...placeAt(box)} aria-label={t('charCard.label', { name })} onClick={onClick} data-g="home" data-compact={compact || undefined} data-stub="CharCard">
+    <button type="button" className={styles.char} {...placeAt(box)} aria-label={t('charCard.label', { name })} aria-describedby={described} onClick={onClick} data-g="home" data-compact={compact || undefined} data-stub="CharCard">
       <Slab pts={rect} w={box.width} h={box.height} depth={8} tone="dark">
         <span className={styles.charIn}>
           <span className={styles.charHead} aria-hidden="true">
@@ -40,11 +43,15 @@ export function CharCard({ box, name, en, head, doing, meta, compact, onClick }:
             <b className={styles.charName} title={name}>{name}</b>
             {en !== false && <span className={styles.charEn}>{en || 'Operator'}</span>}
             {doing && (
-              <span className={styles.charDoing} title={doing}>
+              <span id={`${id}-doing`} className={styles.charDoing} title={doing}>
                 {doing}
               </span>
             )}
-            {meta}
+            {meta != null && (
+              <span id={`${id}-meta`} className={styles.charMetaSlot}>
+                {meta}
+              </span>
+            )}
           </span>
           <span className={styles.charGo} aria-hidden="true">
             <Icon name="chev" size={14} />

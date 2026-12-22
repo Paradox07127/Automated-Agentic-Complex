@@ -178,6 +178,7 @@ button.mark {
   }
 }
 
-:global(.still) .mark [data-spin] {
+:global(.still) .mark [data-spin],
+:global(.still) .mark[data-flash] .disc {
   animation: none;
 }

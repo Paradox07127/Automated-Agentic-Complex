@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChatLine, FeatureCard, FitCell, GameSeg, GameTabs, LoadBar, MailNote, NewsBanner, PkgRow, RowMenu, Stepper, YellowKey } from '../../src/ui/game';
+import { CharCard, CharMeta, ChatLine, DarkRow, FeatureCard, FitCell, GameSeg, GameTabs, LoadBar, MailNote, MoreMenu, NewsBanner, PkgRow, RowMenu, SideKV, StationCard, Stepper, YellowKey } from '../../src/ui/game';
+import { uiCatalog } from '../fixtures/catalog/catalog';
 import { isDisabled } from './dom';
 
 afterEach(cleanup);
@@ -306,6 +307,55 @@ describe('variants the pages asked for', () => {
     expect(onChange).toHaveBeenLastCalledWith(100000);
     rerender(<Stepper label="权重" value={1} min={1} max={100000} step={1} onChange={onChange} />);
     expect(isDisabled(screen.getByRole('button', { name: '权重：减少' }))).toBe(true);
+  });
+});
+
+describe('what a screen reader hears on a card', () => {
+  it('CharCard: what she is doing and the outfit line describe the card', () => {
+    render(<CharCard box={{ width: 300, height: 100 }} name="陈千语" doing="在看你写代码" meta={<CharMeta outfit="常服" fps="60" />} onClick={() => {}} />);
+    expect(screen.getByRole('button', { name: '角色：陈千语', description: /在看你写代码.*60 FPS/ })).toBeTruthy();
+  });
+
+  it('StationCard: the figure, its note and the sub line describe the card', () => {
+    render(<StationCard no="01" micro="OBSERVE" icon="eye" name="观察" value="12" unit="/40" note="今日截图" sub="最近 6 次" state="running" onSelect={() => {}} />);
+    expect(screen.getByRole('button', { name: /^观察：/, description: /12\/40.*今日截图.*最近 6 次/ })).toBeTruthy();
+  });
+
+  it('DarkRow: a dance already in the setlist says its place there', () => {
+    render(<DarkRow title="极乐净土" queue={2} onPress={() => {}} />);
+    expect(screen.getByRole('button', { name: /极乐净土.*演出列表第 2 首/ })).toBeTruthy();
+  });
+});
+
+describe('MoreMenu', () => {
+  it('a key press opens the menu after a press that closed it ended off the key', () => {
+    render(<MoreMenu label="管理" items={[{ kind: 'item', label: '重命名', onSelect: () => {} }]} />);
+    const more = screen.getByRole('button', { name: '管理' });
+    fireEvent.click(more);
+    expect(screen.queryByRole('menu')).not.toBeNull();
+    // The press closes the menu; the pointer leaves the key before it is released, so no click follows.
+    fireEvent.pointerDown(more, { button: 0 });
+    expect(screen.queryByRole('menu')).toBeNull();
+    fireEvent.click(more, { detail: 0 });
+    expect(screen.queryByRole('menu')).not.toBeNull();
+  });
+});
+
+describe('SideKV', () => {
+  it('two rows with the same key are two rows to React', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    render(<SideKV look="place" items={[{ key: '任务', value: '分组' }, { key: '任务', value: '编辑器' }]} />);
+    expect(error.mock.calls.filter((c) => String(c[0]).includes('same key'))).toEqual([]);
+    error.mockRestore();
+  });
+});
+
+describe('component catalog', () => {
+  it('pairs every ui/game demo file with its component', () => {
+    const mods = import.meta.glob<Record<string, unknown>>('../../src/ui/game/*.demos.tsx', { eager: true });
+    const names = Object.values(mods).flatMap((m) => Object.keys(m).filter((k) => k.endsWith('Demos')).map((k) => k.slice(0, -'Demos'.length)));
+    const listed = new Set(uiCatalog.filter((e) => e.group === 'ui/game').map((e) => e.name));
+    expect(names.filter((n) => !listed.has(n))).toEqual([]);
   });
 });
 

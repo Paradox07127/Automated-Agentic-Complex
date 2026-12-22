@@ -20,4 +20,17 @@ describe('OptionStack presses', () => {
     fireEvent.lostPointerCapture(row, { pointerId: 1 });
     expect(onPressEnd.mock.calls).toEqual([['talk', 'up'], ['talk', 'cancel'], ['talk', 'cancel']]);
   });
+
+  it('a press the row did not take, released over the next row, leaves the next key press alone', () => {
+    const onPick = vi.fn();
+    render(<OptionStack items={[{ id: 'talk', label: '说话', icon: 'mic' }, { id: 'look', label: '外观', icon: 'look' }]} onPick={onPick} />);
+    const talk = screen.getByRole('button', { name: '说话' });
+    const look = screen.getByRole('button', { name: '外观' });
+    talk.getBoundingClientRect = () => new DOMRect(0, 0, 100, 40);
+    // A right press is not captured: the release lands on the row under the pointer and the click on their parent.
+    fireEvent.pointerDown(talk, { button: 2, pointerId: 1 });
+    fireEvent.pointerUp(look, { pointerId: 1, clientX: 50, clientY: 60 });
+    fireEvent.click(look, { detail: 0 });
+    expect(onPick).toHaveBeenCalledWith('look');
+  });
 });

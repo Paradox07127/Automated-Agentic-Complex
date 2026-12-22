@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../../i18n';
 import type { VisualStateKey } from '../../domain/states';
@@ -44,6 +44,7 @@ const clip = (x: ReactNode) => (typeof x === 'string' ? <span className={styles.
 export function StationCard({ no, micro, icon, name, value, unit, note, sub, state, stateLabel, why, selected = false, tab, compact, onSelect }: StationCardProps) {
   const { t } = useTranslation('game');
   const word = stateLabel ?? stateVisual(state).label;
+  const id = useId();
   return (
     <button
       type="button"
@@ -55,6 +56,8 @@ export function StationCard({ no, micro, icon, name, value, unit, note, sub, sta
       aria-selected={tab ? selected : undefined}
       aria-pressed={tab ? undefined : selected}
       aria-label={why != null ? t('stationCard.labelWhy', { name, state: word, why }) : t('stationCard.label', { name, state: word })}
+      // The label replaces the card's text, so the figure and the sub line come back as its description.
+      aria-describedby={`${id}-big ${id}-sub`}
       onClick={onSelect}
     >
       <span className={styles.no}>
@@ -65,14 +68,14 @@ export function StationCard({ no, micro, icon, name, value, unit, note, sub, sta
         <Icon name={icon} size={compact ? 20 : 24} />
       </span>
       <span className={styles.name}>{name}</span>
-      <span className={styles.big}>
+      <span id={`${id}-big`} className={styles.big}>
         <b className="num">
           {value}
           {unit && <em>{unit}</em>}
         </b>
         {note != null && <small>{clip(note)}</small>}
       </span>
-      <span className={styles.sub}>{clip(sub)}</span>
+      <span id={`${id}-sub`} className={styles.sub}>{clip(sub)}</span>
       <span className={styles.strip}>
         <StateStrip state={state} label={stateLabel} why={why} />
       </span>

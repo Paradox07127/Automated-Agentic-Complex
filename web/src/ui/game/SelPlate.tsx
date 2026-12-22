@@ -15,7 +15,7 @@ export interface SelPlateProps {
 
 export function SelPlate({ title, sub, source, actions }: SelPlateProps) {
   return (
-    <div className={styles.plate} data-stub="SelPlate" data-depth="" data-source={source}>
+    <div className={styles.plate} data-stub="SelPlate"data-source={source}>
       <div className={styles.tx}>
         <b title={title}>{title}</b>
         {sub != null && <small title={sub}>{sub}</small>}

@@ -206,6 +206,10 @@
   box-shadow: 0 0 0 3px var(--ef-danger-vivid);
 }
 
+:global(html[data-kit]) .stack:not([data-compact]) .opt[data-live] .ico[data-sprite] {
+  border-radius: 50%;
+}
+
 .opt[data-live] .ico svg,
 :global(html[data-kit]) .opt[data-live] .ico[data-sprite] > span {
   animation: os-pulse var(--ef-dur-g-pulse) var(--ef-ease-g-fade) infinite;

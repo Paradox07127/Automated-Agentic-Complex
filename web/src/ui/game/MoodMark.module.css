@@ -26,7 +26,8 @@
   }
 }
 
-.face [data-tint] {
+/* Lines only: a rule's stroke would beat the dots' stroke="none" and swell them. */
+.face path[data-tint] {
   stroke: currentColor;
 }
 

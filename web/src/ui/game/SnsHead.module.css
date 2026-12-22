@@ -11,6 +11,8 @@
   height: 43px;
   margin-bottom: var(--ef-sp-6);
   padding-left: calc(var(--ef-sp-24) + var(--ef-sp-16));
+  /* Clear of the grey block (.obj: 37 + 160 from the right), so a long name ends in an ellipsis and its line stays in view. */
+  padding-right: calc(197px + var(--ef-sp-12));
   border-radius: calc(var(--ef-r-10) + var(--ef-sp-4)) calc(var(--ef-r-10) + var(--ef-sp-4)) 0 0;
   background: var(--ef-k-bar);
   box-shadow:

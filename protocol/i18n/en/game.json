@@ -9,7 +9,8 @@
   },
   "darkRow": {
     "missing": "Missing asset",
-    "markSuffix": ", {{word}}"
+    "markSuffix": ", {{word}}",
+    "queued": ", #{{n}} in the Setlist"
   },
   "gameTabs": {
     "more_one": "{{count}} more tab",

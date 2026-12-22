@@ -4400,7 +4400,8 @@ export interface Resources {
     },
     "darkRow": {
       "missing": "缺少资源",
-      "markSuffix": "，{{word}}"
+      "markSuffix": "，{{word}}",
+      "queued": "，演出列表第 {{n}} 首"
     },
     "gameTabs": {
       "more_other": "另外 {{count}} 个页签"

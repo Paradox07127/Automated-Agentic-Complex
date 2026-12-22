@@ -9,7 +9,8 @@
   },
   "darkRow": {
     "missing": "リソースなし",
-    "markSuffix": "、{{word}}"
+    "markSuffix": "、{{word}}",
+    "queued": "、セットリストの{{n}}曲目"
   },
   "gameTabs": {
     "more_other": "ほか {{count}} 個のタブ"
