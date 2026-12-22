@@ -147,10 +147,10 @@ describe('chat: kernel not ready', () => {
     );
     await act(() => vi.advanceTimersByTimeAsync(100));
     const thread = screen.getByRole('region', { name: '消息' });
-    expect(within(thread).getByText('内核未就绪')).toBeTruthy();
+    expect(within(thread).getByText('AI 引擎未就绪')).toBeTruthy();
     started = true;
     await act(() => vi.advanceTimersByTimeAsync(3000));
-    expect(within(thread).queryByText('内核未就绪')).toBeNull();
+    expect(within(thread).queryByText('AI 引擎未就绪')).toBeNull();
   });
 
   const piRuntime = (error: string | null) => ({ ...WIRE_RUNTIME, backend: 'pi' as const, ready: false, error, selected_runtime: null });
@@ -161,7 +161,7 @@ describe('chat: kernel not ready', () => {
     const notice = (await within(thread).findByText(/尚无可用模型|无可用模型/)).closest<HTMLElement>('[role="status"]')!;
     expect(notice.textContent).toContain('未接入');
     expect(within(notice).getByRole('button', { name: /前往配置/ })).toBeTruthy();
-    expect(within(thread).queryByText('内核未就绪')).toBeNull();
+    expect(within(thread).queryByText('AI 引擎未就绪')).toBeNull();
   });
 
   it('an unready kernel’s notice says why it is not ready', async () => {

@@ -220,7 +220,7 @@
     "unreachable": "不可达",
     "reason": {
       "notInstalled": "未检测到可执行文件，安装后请点击「重新检测」",
-      "noEntry": "内核入口不可用，请更新 CLI 工具后点击「重新检测」",
+      "noEntry": "AI 引擎入口不可用，请更新 CLI 工具后点击「重新检测」",
       "noLoginCommand": "无自动登录命令，请按工具文档完成登录后点击「重新检测」"
     },
     "runLead": "在终端执行",
@@ -284,8 +284,8 @@
       "noteContinue": "补充要求（只作用于这张卡）",
       "placeholderReject": "例如：统计表按作者再拆一列",
       "placeholderContinue": "例如：金额保留两位小数",
-      "useKernel": "使用当前选中的内核",
-      "useKernelNamed": "使用当前选中的内核（{{name}}）",
+      "useKernel": "使用当前选中的 AI 引擎",
+      "useKernelNamed": "使用当前选中的 AI 引擎（{{name}}）",
       "noteEmpty": "请先填写补充要求",
       "submit": "驳回并继续"
     }
@@ -653,7 +653,7 @@
       "retest_voice": "重新测试语音服务",
       "retest_model": "重新测试模型连接",
       "open_import": "导入角色包",
-      "open_kernel": "打开内核设置",
+      "open_kernel": "打开 AI 引擎设置",
       "open_voice_settings": "打开语音合成设置",
       "open_permissions": "打开系统权限",
       "open_exclude_list": "打开排除名单",

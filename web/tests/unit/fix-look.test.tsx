@@ -139,7 +139,7 @@ describe('让角色看看', () => {
     expect(within(box).getAllByRole('button')).toHaveLength(2);
     expect(restart).not.toHaveBeenCalled();
     expect(window.location.hash).toBe('');
-    fireEvent.click(within(box).getByRole('button', { name: /打开内核设置/ }));
+    fireEvent.click(within(box).getByRole('button', { name: /打开 AI 引擎设置/ }));
     expect(window.location.hash).toBe(`#${navRoute({ page: 'settings', group: 'kernel', item: 'kcur' })}`);
     fireEvent.click(within(box).getByRole('button', { name: '重启后台服务' }));
     expect(restart).toHaveBeenCalledWith('agentd');
@@ -161,7 +161,7 @@ describe('让角色看看', () => {
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
     const failed = await part('failed');
     expect(failed.textContent).toContain('对话用的模型账号登录已过期');
-    expect(within(failed).getByRole('button', { name: /打开内核设置/ })).toBeTruthy();
+    expect(within(failed).getByRole('button', { name: /打开 AI 引擎设置/ })).toBeTruthy();
     fireEvent.click(within(failed).getByRole('button', { name: '重试' }));
     await waitFor(() => expect(bodiesOf(spy, 'POST /say/look')).toHaveLength(2));
   });

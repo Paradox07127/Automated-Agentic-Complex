@@ -138,7 +138,7 @@ describe('settings › 内核 › 选择内核', () => {
         </Harness>,
       );
       openSteps();
-      await click(screen.getByRole('button', { name: '更换内核' }));
+      await click(screen.getByRole('button', { name: '更换 AI 引擎' }));
       await click(screen.getByRole('radio', { name: 'Codex' }).closest('tr')!);
       await click(screen.getByRole('button', { name: '应用' }));
       expect(puts(request).at(-1)).toMatchObject(want);

@@ -115,7 +115,7 @@ describe('motions (avatar.actions shape)', () => {
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     await waitFor(() => expect(toast).toHaveBeenCalledTimes(2));
     const said = toast.mock.calls.map((c) => String(c[0]));
-    expect(said[0]).toContain('角色渲染进程未确认播放');
+    expect(said[0]).toContain('角色没有响应，请确认角色已显示后再试');
     expect(said[1]).toContain('角色渲染程序未能完成该操作（代码 table_locked）');
     expect(said[0]).not.toContain('queue_full');
   });

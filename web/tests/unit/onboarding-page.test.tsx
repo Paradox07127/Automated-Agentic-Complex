@@ -246,7 +246,7 @@ describe('onboarding page', () => {
     await waitFor(() => expect(sw.getAttribute('aria-disabled')).toBeNull());
     fireEvent.click(sw);
     await waitFor(() => expect(saves).toEqual([{ 'plugins.light_ai': false }]));
-    await within(guide()).findByText('开启后可设置：内核、账号、模型、测试连接');
+    await within(guide()).findByText('开启后可设置：AI 引擎、账号、模型、测试连接');
     expect(screen.queryByRole('group', { name: '模型服务' })).toBeNull();
     await toStep(3);
     expect(guide().textContent).toContain('开启对话后可设置：角色语音输出、按住说话');
@@ -467,7 +467,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(2);
-    const kernels = await screen.findByRole('radiogroup', { name: '内核' });
+    const kernels = await screen.findByRole('radiogroup', { name: 'AI 引擎' });
     const pick = async (name: string) => {
       const cell = within(kernels).getByRole('radio', { name: new RegExp(`^${name.replace(/[()（）]/g, '.')}`) });
       await waitFor(() => expect(cell.hasAttribute('disabled')).toBe(false));
@@ -491,7 +491,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(2);
-    const cell = within(await screen.findByRole('radiogroup', { name: '内核' })).getByRole('radio', { name: /^Claude Code/ });
+    const cell = within(await screen.findByRole('radiogroup', { name: 'AI 引擎' })).getByRole('radio', { name: /^Claude Code/ });
     await waitFor(() => expect(cell.hasAttribute('disabled')).toBe(false));
     fireEvent.click(cell);
     await waitFor(() => expect(runtimePuts).toEqual([expect.objectContaining({ backend: 'claude', auth_source: 'product_login' })]));
@@ -553,7 +553,7 @@ describe('onboarding page', () => {
     mount();
     await roster();
     await toStep(2);
-    const cell = within(await screen.findByRole('radiogroup', { name: '内核' })).getByRole('radio', { name: /^Codex/ });
+    const cell = within(await screen.findByRole('radiogroup', { name: 'AI 引擎' })).getByRole('radio', { name: /^Codex/ });
     await waitFor(() => expect(cell.hasAttribute('disabled')).toBe(false));
     fireEvent.click(cell);
     await waitFor(() => expect(saves).toContainEqual({ 'plugins.harness_bridge': true }));
@@ -599,10 +599,10 @@ describe('onboarding page', () => {
     mount(true);
     await roster();
     await toStep(2);
-    const cell = within(await screen.findByRole('radiogroup', { name: '内核' })).getByRole('radio', { name: /^Codex/ });
+    const cell = within(await screen.findByRole('radiogroup', { name: 'AI 引擎' })).getByRole('radio', { name: /^Codex/ });
     await waitFor(() => expect(cell.hasAttribute('disabled')).toBe(false));
     fireEvent.click(cell);
-    const note = (await screen.findByText(/已将内核切换为 Codex/)).closest('[role="status"],[role="alert"]') as HTMLElement;
+    const note = (await screen.findByText(/已将 AI 引擎切换为 Codex/)).closest('[role="status"],[role="alert"]') as HTMLElement;
     fireEvent.click(within(note).getByRole('button', { name: '撤销' }));
     await waitFor(() => expect(runtimePuts.at(-1)).toEqual(expect.objectContaining({ backend: 'pi' })));
   });

@@ -46,7 +46,7 @@
       "fail": "没能进入免打扰：{{reason}}。可以稍后重试"
     },
     "recheck": {
-      "label": "重新检测内核",
+      "label": "重新检测 AI 引擎",
       "words": "kernel runtime recheck 运行时 内核",
       "noEngine": "重新检测失败：未选择 AI 引擎",
       "notSignedIn": "已重新检测：{{name}} 未登录",
@@ -54,7 +54,7 @@
       "notReadyWhy": "已重新检测：{{name}} 尚未就绪 │ {{why}}",
       "ready": "已重新检测：{{name}} 已就绪",
       "fail": "重新检测失败：{{reason}}",
-      "checking": "正在重新检测内核…"
+      "checking": "正在重新检测 AI 引擎…"
     },
     "stopTask": {
       "label": "停止任务 │ {{title}}",

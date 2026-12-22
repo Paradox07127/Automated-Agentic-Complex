@@ -74,7 +74,7 @@
       "archived": "会话已归档",
       "start_failed": "智能体工具启动失败",
       "character_busy": "{{ta}}正在执行，请稍后再试",
-      "personal_runtime_required": "内核尚未就绪",
+      "personal_runtime_required": "AI 引擎尚未就绪",
       "checkpoint_missing": "未找到可继续的断点进度",
       "invalid_payload": "请求参数不完整",
       "invalid_answers": "每个问题均须作答",

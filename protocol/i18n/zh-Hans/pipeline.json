@@ -263,10 +263,10 @@
     },
     "kv": {
       "start": "开始",
-      "engine": "内核",
+      "engine": "AI 引擎",
       "record": "记录"
     },
-    "otherEngine": "其他内核",
+    "otherEngine": "其他 AI 引擎",
     "redacted": "详细内容已清理（{{why}}），仅保留操作回执。",
     "redactedWhy": {
       "expired": "超过 48 小时",

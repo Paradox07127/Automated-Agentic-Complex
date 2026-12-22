@@ -46,7 +46,7 @@ describe('settings search · rows the destination draws', () => {
   it('finds the kernel picker while 外部内核接入 is off, as 内核 draws it', async () => {
     await search('选择内核');
     await screen.findByRole('list', { name: /搜索结果/ });
-    expect(titles()).toContain('内核');
+    expect(titles()).toContain('AI 引擎');
   });
 });
 

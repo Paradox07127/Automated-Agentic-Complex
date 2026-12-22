@@ -67,7 +67,7 @@
       "productLogin": "在应用内登录"
     },
     "defaultAccount": "默认账号",
-    "inherit": "沿用内核配置",
+    "inherit": "沿用 AI 引擎配置",
     "archive": {
       "7d": "7 天",
       "30d": "30 天",
@@ -75,7 +75,7 @@
     },
     "replyLanguage": {
       "auto": "跟随对话",
-      "harness": "按内核设置"
+      "harness": "按 AI 引擎设置"
     },
     "appDefault": "应用默认",
     "level": {
@@ -87,8 +87,8 @@
       "xhigh": "很高",
       "max": "最高"
     },
-    "kernelDefault": "内核默认",
-    "kernelDefaultNamed": "内核默认（{{name}}）",
+    "kernelDefault": "引擎默认",
+    "kernelDefaultNamed": "引擎默认（{{name}}）",
     "svc": {
       "compatible": "兼容 API",
       "piCatalog": "其他（Pi 目录）",
@@ -114,10 +114,10 @@
       "invalid_output_budget": "最大输出长度须在 128–32768 之间",
       "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
       "invalid_payload": "请求内容无效",
-      "credentials_rejected": "凭据被拒绝",
+      "credentials_rejected": "服务端拒绝当前凭据，请重新登录或更新 API Key",
       "model_access_denied": "无权访问所选模型",
       "provider_unreachable": "无法连接模型服务",
-      "provider_request_failed": "模型服务返回错误",
+      "provider_request_failed": "模型服务返回了错误。请稍后再试；一直失败时请检查所选模型和 API Key",
       "sign_in_pending": "已有登录流程进行中",
       "hook_file_unavailable": "后台服务未找到该工具的配置文件",
       "hook_settings_unreadable_or_changed": "配置文件正被其他程序占用或修改",
@@ -261,14 +261,14 @@
     "attention": {
       "voice": "语音合成未连接",
       "perm": "{{perm}}未授予",
-      "engine": "内核未就绪",
+      "engine": "AI 引擎未就绪",
       "group": "有需要注意的设置（{{list}}）"
     },
     "agentdRo": "后台服务未运行，该分组暂为只读",
     "configOpened": "已打开配置文件",
     "configCannotOpen": "当前客户端环境暂不支持直接打开配置文件",
     "agentdTitle": "后台服务",
-    "agentdOff": "后台服务未运行，内核相关配置暂为只读",
+    "agentdOff": "后台服务未运行，AI 引擎相关配置暂为只读",
     "openConfig": "打开配置文件"
   },
   "deleteConfirm": {
@@ -371,8 +371,8 @@
   },
   "fold": {
     "service": "{{name}}：在「{{group}}」开启「{{plugin}}」后可设置",
-    "llm": "{{name}}：内核用 Pi、模型提供方选「兼容 API」时在这里设置",
-    "changeKernel": "更换内核",
+    "llm": "{{name}}：AI 引擎用 Pi、模型提供方选「兼容 API」时在这里设置",
+    "changeKernel": "更换 AI 引擎",
     "notify_other": "另有 {{count}} 类在对应功能开启后可设置"
   },
   "lists": {
@@ -576,8 +576,8 @@
     "brief_weekly": "启用每周简报",
     "briefHour": "简报生成时间",
     "exclude": "排除名单与允许名单",
-    "kcur": "当前内核 │ 重新检测",
-    "kernel": "内核",
+    "kcur": "当前 AI 引擎 │ 重新检测",
+    "kernel": "AI 引擎",
     "acpAgent": "ACP 智能体",
     "svc": "模型提供方",
     "apiBase": "API 地址",
@@ -594,7 +594,7 @@
     "reasoning": "思考",
     "mainModel": "主会话模型",
     "mainEffort": "主会话强度",
-    "routes": "按用途分配内核",
+    "routes": "按用途分配 AI 引擎",
     "piApproval": "写文件或运行命令前请求批准",
     "maxCost": "单次运行费用上限",
     "runsrc": "运行来源",
@@ -845,30 +845,30 @@
     "about-you": "档案"
   },
   "runtimeError": {
-    "native_login_required": "尚未登录该内核",
+    "native_login_required": "尚未登录该 AI 引擎",
     "missing_api_key": "尚未保存该服务的 API Key",
     "credentials_rejected": "服务端拒绝当前凭据，请重新登录或更新 API Key",
     "subscription_sharing_usage_limit_exceeded": "订阅共享额度已用尽",
     "subscription_sharing_usage_unavailable": "订阅共享额度暂不可用",
     "sign_in_required": "请先登录 ChatGPT",
     "plan_usage_not_enabled": "ChatGPT 尚未授权订阅用量",
-    "runtime_protocol_unavailable": "内核通信入口不可用，请前往 设置 › AI 引擎 点击「重新检测」",
-    "codex_model_catalog_unavailable": "无法读取内核模型目录，请前往 设置 › AI 引擎 点击「重新检测」",
+    "runtime_protocol_unavailable": "AI 引擎通信入口不可用，请前往 设置 › AI 引擎 点击「重新检测」",
+    "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录，请前往 设置 › AI 引擎 点击「重新检测」",
     "provider_profile_requires_api_key": "所选模型服务需要配置 API Key",
     "local_runtime_missing": "未找到本机可执行文件",
-    "bundled_runtime_missing": "应用未内置该内核",
+    "bundled_runtime_missing": "应用未内置该 AI 引擎",
     "runtime_missing": "未安装",
     "plugin_off": "需重启后台服务后生效",
-    "runtime_discovery_pending": "正在检测本地内核…",
+    "runtime_discovery_pending": "正在检测本地 AI 引擎…",
     "runtime_probe_pending": "正在检查所选可执行文件…",
     "character_context_unavailable": "角色对话上下文尚未就绪",
-    "product_login_required": "尚未在应用内登录该内核，或登录已过期",
+    "product_login_required": "尚未在应用内登录该 AI 引擎，或登录已过期",
     "product_login_checking": "正在检查登录状态…",
     "product_login_not_selected": "当前账号来源未设置为「在应用内登录」",
     "login_pending": "已有登录流程进行中，请先完成或取消",
     "login_denied": "登录未完成：已在浏览器取消或未授权",
     "login_timeout": "登录超时（5 分钟内未在浏览器完成），请重试",
-    "login_rejected": "内核拒绝发起登录，请更新该工具后重试",
+    "login_rejected": "AI 引擎拒绝发起登录，请更新该工具后重试",
     "login_failed": "登录进程异常退出，请重试；若仍失败，可在终端登录后改用「复用本机 CLI 登录」",
     "browser_unavailable": "无法打开系统浏览器，请先设置默认浏览器",
     "deepseek_desktop_missing": "未检测到 DeepSeek 客户端，请先前往 deepseek.com 下载安装",
@@ -886,7 +886,7 @@
     "unsupported_openai_endpoint": "API 凭据仅支持 OpenAI 官方地址",
     "secret_store_unavailable": "系统凭据存储无法访问",
     "credential_permissions": "无法读取本地凭据文件",
-    "runtime_settings_unreadable": "无法读取内核配置文件",
+    "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",
     "model_no_tools": "这个模型不能用工具：{{ta}}只能聊天，去 AI 引擎换一个模型",
     "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
     "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
@@ -895,10 +895,10 @@
     "credentials_missing": "该连接尚未配置 API Key",
     "pi_model_unavailable": "Pi 未找到所选模型",
     "pi_runtime_unavailable": "Pi 启动失败，请重新检测",
-    "sdk_startup_timeout": "内核启动超时，请重新检测",
+    "sdk_startup_timeout": "AI 引擎启动超时，请重新检测",
     "pi_runner_error": "Pi 运行异常，请重新检测",
     "pi_node_version_mismatch": "Node 版本过低，Pi 需要 22.19 或更高版本",
-    "unknown": "后台服务报告该内核暂不可用"
+    "unknown": "AI 引擎暂不可用，原因未知。请点「重新检测」；仍不行请在「设置 › 关于」复制诊断信息"
   },
   "runtimeFix": {
     "apiKey": "填写 API Key",
@@ -915,7 +915,7 @@
   "band": {
     "light_ai": {
       "desc": "可在对话页、桌面快速输入或语音中与{{ta}}交流，自动记忆重要内容并适时主动互动。",
-      "tip": "日常对话、记忆与主动交互均依赖此开关（不限所选内核）。对话内容将发送至当前所选内核与模型，按模型实际用量计费，需先配置模型账号；关闭后{{ta}}无法对话。修改后须重启后台服务生效。"
+      "tip": "日常对话、记忆与主动交互均依赖此开关（不限所选 AI 引擎）。对话内容将发送至当前所选 AI 引擎与模型，按模型实际用量计费，需先配置模型账号；关闭后{{ta}}无法对话。修改后须重启后台服务生效。"
     },
     "voice": {
       "desc": "让{{ta}}用语音播报回复；按住快捷键或点击桌面悬停「语音输入」即可直接说话。",
@@ -939,7 +939,7 @@
     },
     "computer_use": {
       "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的任何窗口。",
-      "tip": "电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会向对话模型发送目标窗口截图；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。应用设置后生效。"
+      "tip": "电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会向对话模型发送目标窗口截图；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。开启后须重启后台服务生效；关闭后立即停止代为操作。"
     },
     "personal_agent": {
       "desc": "可在对话中委托或在「任务」页新建任务，让{{ta}}在后台执行长任务或按定时计划自动运行。",
@@ -971,7 +971,7 @@
     },
     "harness_bridge": {
       "desc": "在「设置 › AI 引擎」切换为本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",
-      "tip": "开启后可将内核切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 内核。修改后需重启后台服务生效。"
+      "tip": "开启后可将 AI 引擎切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 引擎。修改后需重启后台服务生效。"
     }
   },
   "webSearch": {
@@ -1145,7 +1145,7 @@
     "settings": "设置",
     "settingsOff": "开启后可设置",
     "noSettings": "此功能无独立设置项",
-    "kernelRows": "内核、账号和模型",
+    "kernelRows": "AI 引擎、账号和模型",
     "kernelGo": "在 AI 引擎页设置",
     "where": "出现在",
     "whereOff": "开启后出现在",
@@ -1204,8 +1204,8 @@
         "palette": "「派发任务」{{key}}"
       },
       "harness_bridge": {
-        "kernel": "「设置 › AI 引擎」的内核选择",
-        "palette": "「重新检测内核」"
+        "kernel": "「设置 › AI 引擎」的 AI 引擎选择",
+        "palette": "「重新检测 AI 引擎」"
       },
       "computer_use": {
         "banner": "{{ta}}操作时出现「电脑操作进行中」横幅",

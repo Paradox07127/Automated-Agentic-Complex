@@ -108,6 +108,6 @@ describe('topic actions answer for the topic still on screen', () => {
     const wire = { ...WIRE_RUNTIME, ready: true, routes: { ...WIRE_RUNTIME.routes, chat: { ...WIRE_RUNTIME.routes.chat, follows_main: false, ready: false } } };
     const push = vi.fn();
     await createChatActions(deps({ push, reload: { ...deps({}).reload, runtime: async () => ({ wire, info: fromRuntimePublic(wire) }) } })).recheck();
-    expect(push.mock.calls[0]![0]).toBe('重新检测：对话用的内核仍未就绪，请到 设置 › 内核 › 按用途分配内核 检查对话的内核');
+    expect(push.mock.calls[0]![0]).toBe('重新检测：对话用的 AI 引擎仍未就绪，请到 设置 › AI 引擎 › 按用途分配 AI 引擎 检查对话的 AI 引擎');
   });
 });

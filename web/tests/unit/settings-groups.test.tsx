@@ -286,7 +286,7 @@ describe('settings › 角色内核', () => {
     // 工作区 has its own 选择 under the band too.
     await act(async () => fireEvent.click(within(screen.getByText('可执行文件').closest('[data-row]') as HTMLElement).getByRole('button', { name: '选择' })));
     expect(draft()).toEqual({ exe: '/usr/local/bin/codex' });
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: '更换内核' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: '更换 AI 引擎' })));
     await act(async () => fireEvent.click(row('Claude Code')));
     expect(draft()).toEqual({ kernel: 'claude' });
     expect(exe()).toBe('自动检测');

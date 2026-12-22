@@ -313,14 +313,14 @@ describe('⌘K keys and reads', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('重新检测内核 lands on the kernel row and says it is checking before the rescan answers', async () => {
+  it('重新检测 AI 引擎 lands on the kernel row and says it is checking before the rescan answers', async () => {
     const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
     vi.spyOn(getBridge().agentd, 'request').mockImplementation((method, path, body) => (path.startsWith('/character/runtime?refresh=1') ? new Promise(() => {}) : dispatch(method, path, body)));
     mount();
-    fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: '重新检测内核' } });
-    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^重新检测内核/ })));
+    fireEvent.change(screen.getByRole('combobox', { name: '命令' }), { target: { value: '重新检测 AI 引擎' } });
+    await act(async () => fireEvent.click(await screen.findByRole('option', { name: /^重新检测 AI 引擎/ })));
     expect(window.location.hash).toBe(`#${navRoute({ page: 'settings', group: 'kernel', item: 'kcur' })}`);
-    expect(vi.mocked(pushToast).mock.calls.map((c) => c[0])).toEqual(['正在重新检测内核…']);
+    expect(vi.mocked(pushToast).mock.calls.map((c) => c[0])).toEqual(['正在重新检测 AI 引擎…']);
     window.location.hash = '';
   });
 

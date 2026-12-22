@@ -68,7 +68,7 @@
     "checking": "检测中…",
     "unread": "未能读取",
     "needsAccount": "需要账号",
-    "switched": "已将内核切换为 {{name}}，对话将由它运行"
+    "switched": "已将 AI 引擎切换为 {{name}}，对话将由它运行"
   },
   "char": {
     "roster": "名册",
@@ -100,7 +100,7 @@
     "accountReading": "正在读取账号配置",
     "readOnly": "{{notice}}，账号配置暂为只读",
     "reconnect": "重新连接",
-    "fold": "内核、账号、模型、测试连接",
+    "fold": "AI 引擎、账号、模型、测试连接",
     "testing": "连接测试中…",
     "untested": "尚未测试",
     "notConnected": "未连接",
@@ -120,7 +120,7 @@
     "failed": "未能保存「{{label}}」：{{reason}}",
     "restartApp": "已保存，{{list}}需重启 Agentic Complex 后生效",
     "noResponse": "未能保存「{{label}}」：配置服务无响应",
-    "kernelFailed": "未能切换内核：{{reason}}"
+    "kernelFailed": "未能切换 AI 引擎：{{reason}}"
   },
   "test": {
     "ok": "已连接 │ 耗时 {{seconds}} s",

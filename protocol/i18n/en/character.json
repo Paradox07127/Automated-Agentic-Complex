@@ -5,11 +5,11 @@
       "invalid_character_id": "Could not read the current Operator",
       "invalid_since": "Invalid time range",
       "invalid_limit": "Entry limit out of range",
-      "not_found": "The background service does not support this action"
+      "not_found": "The background service doesn’t support this action. Restart the background service and try again; if it keeps failing, copy diagnostic info in Settings › About"
     },
-    "offline": "The background service is not running",
+    "offline": "The background service isn’t running. Restart the background service, then try again.",
     "notSent": "The request could not be sent",
-    "status": "The background service returned error {{status}}",
+    "status": "The background service returned an error for an unknown reason. Try again; if it keeps failing, copy diagnostic info in Settings › About",
     "noReason": "Unknown cause. Try again; if it keeps happening, copy the diagnostics from Diagnostics"
   },
   "scene": {
@@ -51,14 +51,14 @@
     "cancel": "Not Now",
     "currentName": "The current Operator",
     "first": "{{name}} starts once its files finish loading.",
-    "swap": "{{current}} leaves the desktop first, and {{name}} appears once its files finish loading. Input pauses for about 2 seconds during the switch.",
+    "swap": "{{current}} leaves the desktop first, and {{name}} appears once its files finish loading. Input pauses until {{name}} appears.",
     "tasks_one": "{{swap}} {{count}} task is running ({{titles}}); it won’t be interrupted.",
     "tasks_other": "{{swap}} {{count}} tasks are running ({{titles}}); they won’t be interrupted.",
     "titleJoin": ", ",
     "tasksUnread": "{{swap}} Couldn’t read the task list."
   },
   "settings": {
-    "configUnreadable": "Can’t read config.json",
+    "configUnreadable": "The settings file can’t be read; it may be damaged or being changed by another program. Try the change again later; if it keeps failing, copy diagnostic info in Settings › About",
     "noResponse": "The app’s settings service is not responding",
     "restart": {
       "none": "Takes effect now",
@@ -113,7 +113,7 @@
   "rowDesc": {
     "beh": {
       "sit": "Sits on the top edge of windows",
-      "push": "Drag to a window edge and let go; on Mac this needs Accessibility permission",
+      "push": "Nudges a window a little when you drop the Operator against its side; on Mac this needs Accessibility permission",
       "lean": "Holds onto a window when near its edge",
       "mouse": "Eyes follow the pointer",
       "inertia": "Glides on a little after you let go",
@@ -290,7 +290,7 @@
     "adding": "Adding to the Library"
   },
   "commit": {
-    "offline": "Operator Process Not Running",
+    "offline": "Operator Not Running",
     "readOnly": "Read-Only",
     "changed_one": "<num>{{count}}</num> change",
     "changed_other": "<num>{{count}}</num> changes",
@@ -606,7 +606,7 @@
     "playing": "Playing on Desktop │ {{label}}",
     "bgm": "Has BGM │ 1× only",
     "hidden": "Couldn’t play: the Operator is still hidden. Show it from the Operator menu first.",
-    "unconfirmed": "Couldn’t play: the Operator renderer didn’t confirm playback. Check that the Operator is shown and connected.",
+    "unconfirmed": "Couldn’t play: the Operator didn’t respond. Make sure the Operator is shown, then try again.",
     "stopFailed": "Couldn’t stop: {{reason}}"
   },
   "voiceLines": {
@@ -714,7 +714,7 @@
       "no_voice": "The current Operator has no voice",
       "no_tts": "Voice Synthesis is off",
       "base_not_ready": "Voice base model isn’t ready; download or import it in Features › Voice",
-      "other": "Voice preview failed"
+      "other": "Reason unknown. Click Test under Features › Voice to check the voice service; if it still fails, copy diagnostic info in Settings › About"
     },
     "pack": {
       "failure": {
@@ -849,7 +849,7 @@
     "gpu": "GPU per frame",
     "gpuValue": "{{ms}} / {{budget}} ms",
     "gpuMeter": "GPU time per frame as a share of the frame budget",
-    "gpuNone": "The renderer does not report GPU time",
+    "gpuNone": "GPU time isn’t available right now",
     "ok": "GPU load is normal",
     "hidden": "Operator hidden; no load data available",
     "down": "Operator not running; no load data available",

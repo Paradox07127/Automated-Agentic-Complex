@@ -74,7 +74,7 @@ describe('leaving 设置 with a kernel picked that its plug-in turned away', () 
     );
     // Every step is done, so 谁来回答 is folded until its cell opens it.
     await act(async () => fireEvent.click(within(await screen.findByRole('list', { name: 'AI 引擎设置步骤' })).getByRole('button', { name: /谁来回答/ })));
-    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '更换内核' })));
+    await act(async () => fireEvent.click(await screen.findByRole('button', { name: '更换 AI 引擎' })));
     const codex = await screen.findByRole('radio', { name: 'Codex' });
     await act(async () => fireEvent.click(codex.closest('tr')!));
     await act(async () => void router.navigate({ to: '/chat' }));

@@ -110,7 +110,7 @@ describe(' states and navigation', () => {
     expect(screen.getByRole('switch', { name: '发送前脱敏敏感信息' }).getAttribute('aria-disabled')).toBe('true');
     cleanup();
     await mount('&state=error&group=kernel');
-    expect(await screen.findByRole('region', { name: '当前内核' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: '当前 AI 引擎' })).toBeTruthy();
     expect(screen.queryByText(/读取设置失败/)).toBeNull();
   });
 

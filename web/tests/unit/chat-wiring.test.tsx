@@ -311,6 +311,6 @@ describe('chat actions', () => {
       { method: 'POST', path: '/agent/jobs', handler: () => ({ status: 503, body: { error: 'native_login_required', runtime: 'codex' } }) },
     ]);
     await a.queueSide('顺便查下');
-    await waitFor(() => expect(pushes.some((m) => m.includes('当前内核尚未登录') && m.includes('「设置 › AI 引擎」'))).toBe(true));
+    await waitFor(() => expect(pushes.some((m) => m.includes('当前 AI 引擎尚未登录') && m.includes('「设置 › AI 引擎」'))).toBe(true));
   });
 });

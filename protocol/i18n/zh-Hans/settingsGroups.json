@@ -92,7 +92,7 @@
     "accountOf": "账号 │ {{kernel}}",
     "model": "模型",
     "table": {
-      "kernel": "内核",
+      "kernel": "AI 引擎",
       "version": "版本",
       "source": "来源",
       "status": "状态"
@@ -102,7 +102,7 @@
       "httpStatus": "服务返回状态码 {{status}}",
       "unreachable": "无法连接",
       "timeout": "请求超时",
-      "other": "测试未通过"
+      "other": "测试未通过，原因未知。可在「设置 › 关于」复制诊断信息"
     },
     "testFailNote": {
       "unreachable": "这个地址没有响应。请确认服务已启动、地址填写正确，再测试",
@@ -200,7 +200,7 @@
     "saveFailed": "未能保存 API Key：{{error}}",
     "removeTitle": "确认移除 {{name}} 的 API Key？",
     "removeWarning": "此操作将立即删除密钥且不可撤销",
-    "removeNote": "使用该密钥的内核将停止工作，直至重新配置。",
+    "removeNote": "使用该密钥的 AI 引擎将停止工作，直至重新配置。",
     "removed": "已移除 API Key",
     "removeFailed": "未能移除 API Key：{{error}}",
     "replace": "替换",
@@ -209,12 +209,12 @@
   },
   "character": {
     "scaleUnsupported": "调整角色大小未能完成：当前版本暂不支持此功能",
-    "scaleNoReply": "调整角色大小未能完成：角色渲染进程无响应",
+    "scaleNoReply": "调整角色大小未能完成：角色没有响应，请在托盘菜单点「重启后台服务与角色」后再试",
     "size": "角色大小",
     "readFailed": "未能读取设置：{{error}}",
     "none": "当前无可用设置项",
     "restarting": "正在重启角色进程…",
-    "restartFailed": "未能重启角色进程：角色渲染进程无响应",
+    "restartFailed": "未能重启角色进程：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
     "saveFailed": "未能保存「{{label}}」",
     "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
     "resetFailed": "未能恢复这一页的默认值",
@@ -289,7 +289,7 @@
     },
     "load": {
       "app": "本应用（{{size}} 个进程）",
-      "note": "CPU 按整机计算。每组首行是小计，下方列出进程及父进程编号（PPID）。GPU 为估算值，可能有重叠。— 表示无法读取或仍在采样。",
+      "note": "CPU 按整机计算。每组首行是小计，下方列出各进程及其上级进程编号。GPU 为估算值，可能有重叠。— 表示无法读取或仍在采样。",
       "label": "系统负载",
       "cpu": "处理器",
       "memory": "内存",
@@ -392,7 +392,7 @@
     },
     "shortcutFailed": "无法更改桌面快捷方式。请检查桌面上是否有同名文件。",
     "capHide": {
-      "windows": "启用渲染器屏幕采集保护（本机仍可见，截屏与屏幕共享中隐藏）；修改后需重启角色渲染进程生效",
+      "windows": "在录屏和屏幕共享中隐藏角色（本机仍可见）；修改后需重启角色才生效",
       "mac": "检测到屏幕录制或共享时自动隐藏一次",
       "macKey": "检测到屏幕录制或共享时自动隐藏一次，按 {{key}} 重新显示",
       "subtitle": "{{ta}}与气泡不会出现在录制或共享的画面中",
@@ -427,7 +427,7 @@
     "language": "语言",
     "replyLang": {
       "desc": "控制{{ta}}回复、语音输出与语音识别所用的语言",
-      "info": "跟随对话：{{ta}}启用语音输出时按当前声线语言回复、播报与识别；未启用语音时按最近一条消息的语言，尚无对话时使用界面语言。按内核设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
+      "info": "跟随对话：{{ta}}启用语音输出时按当前声线语言回复、播报与识别；未启用语音时按最近一条消息的语言，尚无对话时使用界面语言。按 AI 引擎设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
       "subtitle": "跟随对话：开着语音时{{ta}}用声线的语言回复，否则使用与您一致的语言"
     },
     "desktop": "桌面显示",
@@ -473,8 +473,8 @@
     "noInstaller": "当前版本未提供自动安装命令"
   },
   "kernel": {
-    "offHint": "开启后可设置内核、账号与模型",
-    "readingState": "正在读取内核状态…",
+    "offHint": "开启后可设置 AI 引擎、账号与模型",
+    "readingState": "正在读取 AI 引擎状态…",
     "ai": {
       "notRead": "尚未读取设置"
     },
@@ -494,11 +494,11 @@
       "dshLogin": "使用 DeepSeek 客户端中的已登录账号",
       "api_key": "使用下方保存的 API Key（按用量计费）",
       "product_login": "在应用内单独登录，与终端 CLI 登录相互独立",
-      "own": "使用内核自身登录状态",
+      "own": "使用 AI 引擎自身登录状态",
       "info": "「复用本机 CLI 登录」将直接使用终端内已登录的账号；「在应用内登录」则在应用内独立登录，不影响终端配置；「使用 API 凭据」使用下方保存的 API Key（按用量计费）。修改后须点击底部「应用」生效。"
     },
     "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体并应用后，可在此完成登录",
-    "mainModelDesc": "留空时使用内核默认模型",
+    "mainModelDesc": "留空时使用引擎默认模型",
     "pickAcpFirst": "请先选择 ACP 智能体",
     "perMillion": "每百万 Token",
     "usedUsd": "今日已用费用",
@@ -576,7 +576,7 @@
     "readFailed": "无法读取 ACP 智能体列表：{{error}}",
     "recheckFailed": "未能重新检测：{{error}}。下面是上次的结果，可稍后重试",
     "reading": "正在读取 ACP 智能体列表…",
-    "none": "本机未检测到 ACP 智能体，且未安装 npx 或 uvx",
+    "none": "本机没有找到可用的 ACP 智能体。请先安装 Node.js 或 uv，之后点「重新检测」",
     "tableLabel": "ACP 智能体",
     "more": "更多（需下载）"
   },
@@ -593,18 +593,18 @@
       "goal_and_job_interaction": "目标与后台任务交互",
       "parallel_background_tasks": "后台任务并行",
       "clarification_and_approval": "澄清与操作审批",
-      "native_shell": "内核原生执行工具",
-      "native_resume": "内核原生会话恢复",
-      "native_computer_use": "内核原生电脑操作"
+      "native_shell": "AI 引擎原生执行工具",
+      "native_resume": "AI 引擎原生会话恢复",
+      "native_computer_use": "AI 引擎原生电脑操作"
     },
-    "current": "当前内核",
+    "current": "当前 AI 引擎",
     "notApplied": "未应用 │ 点击底部「应用」后切换",
     "notReady": "未就绪：{{reason}}",
     "autoSelected": "自动选择",
     "supportsOf": "{{name}} 支持的能力",
     "supports": "支持能力",
-    "noFeatures": "保存并刷新后将显示该内核支持的能力",
-    "busy": "当前正在执行任务；切换内核或更改配置将中断本次运行"
+    "noFeatures": "保存并刷新后将显示该 AI 引擎支持的能力",
+    "busy": "当前正在执行任务；切换 AI 引擎或更改配置将中断本次运行"
   },
   "kernelLogin": {
     "openedDeepseek": "已打开 DeepSeek 客户端，请在其中完成登录",
@@ -655,13 +655,13 @@
       "memory": "记忆与日志",
       "computer": "电脑操作"
     },
-    "followMain": "跟随主内核",
+    "followMain": "跟随主 AI 引擎",
     "label": "按用途指定",
     "purposeHead": "用途",
     "effort": "强度",
-    "sameAsMain": "同主内核",
+    "sameAsMain": "同主 AI 引擎",
     "modelOf": "{{purpose}}的模型",
-    "kernelOf": "{{purpose}}的内核",
+    "kernelOf": "{{purpose}}的 AI 引擎",
     "effortOf": "{{purpose}}的强度",
     "appDefault": "应用默认"
   },
@@ -816,7 +816,7 @@
     "mocapSaveFirst": "测试只用已保存的令牌，请先保存输入的令牌再测试",
     "llmKeyLabel": "自建模型接口 API Key",
     "llmKeyCleared": "地址已更改，原有 API Key 已清除，不会发往新地址；请重新填写并保存",
-    "llmNeedPi": "需将内核设为 Pi 且模型提供方选择「兼容 API」后方可测试",
+    "llmNeedPi": "需将 AI 引擎设为 Pi 且模型提供方选择「兼容 API」后方可测试",
     "llmNotUsed": "Pi 当前未使用该接口"
   },
   "services": {
@@ -849,8 +849,8 @@
     },
     "interface": {
       "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
-      "gsv": "兼容原版 GPT-SoVITS 的 /tts 接口，同时适用于 gsv.cpp、MLX 及各加速版本",
-      "openai": "标准 /v1/audio/speech 接口，使用服务端自带音色",
+      "gsv": "兼容原版 GPT-SoVITS 的语音合成接口（/tts），同时适用于 gsv.cpp、MLX 及各加速版本",
+      "openai": "兼容 OpenAI 的语音合成接口（/v1/audio/speech），使用服务端自带音色",
       "sync": "本应用专用语音服务，支持同步输出口型时间戳，需配备 NVIDIA 显卡"
     },
     "section": "服务",
@@ -923,7 +923,7 @@
   "breeze": {
     "vram": "约 {{gb}} GB 显存",
     "ram": "约 {{gb}} GB 内存",
-    "estimateInfo": "资源占用基于同类设备实测估算，不含桌面与渲染器自身开销。实时占用请查看「设置 › 关于 › 组件」中的系统负载条。",
+    "estimateInfo": "资源占用基于同类设备实测估算，不含桌面与角色画面自身开销。实时占用请查看「设置 › 关于 › 组件」中的系统负载条。",
     "model": "语音模型",
     "noModel": "未下载语音模型",
     "sep": " │ ",
@@ -997,7 +997,7 @@
       "unknown_service": "应用未识别该服务",
       "plugin_off": "所需功能已关闭，请在「功能」中开启"
     },
-    "noReply": "客户端无响应"
+    "noReply": "应用没有响应。请重试；仍失败时在「设置 › 关于」复制诊断信息"
   },
   "speak": {
     "reconnectFailed": "重新连接语音合成失败：{{error}}",
@@ -1050,7 +1050,7 @@
     "withSaveFailed": "未能保存「{{names}}」；{{message}}",
     "descActive": "检测到可辅助的场景或关联思考时主动提示",
     "descAsked": "仅在您发起对话时回复；任务结果与已设提醒仍正常送达",
-    "info": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。两档都需开启「功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
+    "info": "均衡：只说较有价值的话。高频：门槛更低，主动发言更多，走动等主动动作也更频繁。两档下同一件事在你再次开口前都不会重复提起。两档都需开启「功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
     "readOnly": "后台服务当前不可写"
   },
   "webAccess": {
@@ -1060,7 +1060,7 @@
       "search_and_fetch": "搜索并读网页"
     },
     "saveFailed": "搜索服务未保存：{{error}}",
-    "viaKernel": "当前内核自带",
+    "viaKernel": "当前 AI 引擎自带",
     "searchService": "搜索服务",
     "builtIn": "内置",
     "noSearch": "当前 AI 引擎未内置联网搜索，请配置下方搜索服务后使用",

@@ -113,7 +113,7 @@ describe('kernel readiness reasons', () => {
 
   it('an unknown code reads as a plain sentence; the code stays off screen', () => {
     render(<Harness d={{ ...d, runtime: unready('codex', 'brand_new_reason') }}><KernelGroup /></Harness>);
-    expect(screen.getByText('未就绪：后台服务报告该内核暂不可用')).toBeTruthy();
+    expect(screen.getByText('未就绪：AI 引擎暂不可用，原因未知。请点「重新检测」；仍不行请在「设置 › 关于」复制诊断信息')).toBeTruthy();
     expect(document.body.textContent).not.toContain('brand_new_reason');
   });
 });

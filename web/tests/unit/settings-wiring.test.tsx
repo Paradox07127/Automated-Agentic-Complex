@@ -562,9 +562,9 @@ describe('角色回复用的语言', () => {
     expect(within(screen.getByRole('region', { name: '语言' })).getByRole('button', { name: '角色回复用的语言' })).toBeTruthy();
     await click(screen.getByRole('button', { name: '角色回复用的语言' }));
     const reply = screen.getByRole('listbox', { name: '角色回复用的语言' });
-    expect(within(reply).getAllByRole('option').map((o) => o.textContent)).toEqual(['跟随对话', '简体中文', 'English', '日本語', '按内核设置']);
+    expect(within(reply).getAllByRole('option').map((o) => o.textContent)).toEqual(['跟随对话', '简体中文', 'English', '日本語', '按 AI 引擎设置']);
     expect(within(reply).getByRole('option', { name: /^跟随对话/ }).getAttribute('aria-selected')).toBe('true');
-    await click(within(reply).getByRole('option', { name: /^按内核设置/ }));
+    await click(within(reply).getByRole('option', { name: /^按 AI 引擎设置/ }));
     expect(sent('PUT', '/character/runtime')).toEqual({ reply_language: 'harness' });
     expect(save).not.toHaveBeenCalled();
   });
@@ -641,7 +641,7 @@ describe('AI 对话 over the AI 引擎 tab', () => {
     setPlugins({ 'plugins.light_ai': false });
     render(<Harness d={d} init={{ draft: { kernel: 'pi' } }}><KernelGroup /></Harness>);
     openSteps();
-    expect(screen.getAllByText('开启后可设置内核、账号与模型').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('开启后可设置 AI 引擎、账号与模型').length).toBeGreaterThan(0);
     expect(document.querySelector('[data-row="svc"]')?.getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByRole('region', { name: '模型' })).toBeTruthy();
     expect(state().textContent).toContain('AI 对话未开启');

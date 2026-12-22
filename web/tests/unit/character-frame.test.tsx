@@ -56,7 +56,7 @@ describe('总览', () => {
     const restart = vi.fn();
     render(<Operator {...props} offline backoff={8} onRestart={restart} />, { wrapper: WithQuery });
     const status = screen.getByRole('status');
-    expect(status.textContent).toContain('角色进程未运行');
+    expect(status.textContent).toContain('角色未运行');
     expect(status.textContent).toContain('将在 8 秒后重试');
     expect(stageRect().contains(status)).toBe(false);
     expect(within(stageRect()).queryAllByRole('button')).toEqual([]);
@@ -72,7 +72,7 @@ describe('总览', () => {
     render(<Operator {...props} offline onRestart={restart} />, { wrapper: WithQuery });
     const status = await screen.findByText('角色已隐藏');
     const row = status.closest('[role="status"]') as HTMLElement;
-    expect(row.textContent).not.toContain('角色进程未运行');
+    expect(row.textContent).not.toContain('角色未运行');
     fireEvent.click(within(row).getByRole('button', { name: '显示角色' }));
     expect(show).toHaveBeenCalledWith(true);
     expect(restart).not.toHaveBeenCalled();

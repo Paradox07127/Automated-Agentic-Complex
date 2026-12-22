@@ -35,9 +35,9 @@ describe('a runtime notice while the chat page is open', () => {
     );
     const thread = await screen.findByRole('region', { name: '消息' });
     await within(thread).findByText('按项目分组，不要按日期。');
-    expect(within(thread).queryByText('内核未就绪')).toBeNull();
+    expect(within(thread).queryByText('AI 引擎未就绪')).toBeNull();
     wire = runtime('logged-out');
     act(() => subs.forEach((s) => s({ event: 'runtime', id: null, data: JSON.stringify({ revision: 1 }) })));
-    expect(await within(thread).findByText('内核未就绪')).toBeTruthy();
+    expect(await within(thread).findByText('AI 引擎未就绪')).toBeTruthy();
   });
 });

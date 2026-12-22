@@ -125,6 +125,6 @@ describe('设置 · 画面 · 大小', () => {
     fireEvent.change(slider(), { target: { value: '150' } });
     expect(slider().value).toBe('150');
     await waitFor(() => expect(slider().value).toBe('100'));
-    expect(toast).toHaveBeenCalledWith('调整角色大小未能完成：角色渲染进程无响应', { severity: 'danger' });
+    expect(toast).toHaveBeenCalledWith('调整角色大小未能完成：角色没有响应，请在托盘菜单点「重启后台服务与角色」后再试', { severity: 'danger' });
   });
 });

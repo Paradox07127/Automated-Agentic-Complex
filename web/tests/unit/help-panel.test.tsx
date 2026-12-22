@@ -59,7 +59,7 @@ describe('公告 window', () => {
   it('a recent error opens on its own paper; its fix button closes the window and goes to the row', async () => {
     vi.spyOn(bridge.logs, 'errors').mockResolvedValue({ records: [E('auth_expired', Date.now())] });
     show({ tab: 'trouble' });
-    fireEvent.click(await screen.findByRole('button', { name: /打开内核设置/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /打开 AI 引擎设置/ }));
     expect(window.location.hash).toBe(at({ page: 'settings', group: 'kernel', item: 'kcur' }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });

@@ -103,7 +103,7 @@
       "httpStatus": "The service returned status {{status}}",
       "unreachable": "Can’t connect",
       "timeout": "The request timed out",
-      "other": "Test failed"
+      "other": "Test failed for an unknown reason. Copy diagnostic info in Settings › About"
     },
     "testFailNote": {
       "unreachable": "Nothing answered at this address. Make sure the service is running and the address is right, then test again",
@@ -210,12 +210,12 @@
   },
   "character": {
     "scaleUnsupported": "Couldn’t change the Operator’s size: this version doesn’t support it yet",
-    "scaleNoReply": "Couldn’t change the Operator’s size: the Operator’s renderer isn’t responding",
+    "scaleNoReply": "Couldn’t change the Operator’s size: the Operator isn’t responding. In the tray menu, click “Restart Background Service and Operator”, then try again",
     "size": "Operator Size",
     "readFailed": "Couldn’t read the settings: {{error}}",
     "none": "No settings available right now",
     "restarting": "Restarting the Operator process…",
-    "restartFailed": "Couldn’t restart the Operator process: the renderer isn’t responding",
+    "restartFailed": "Couldn’t restart the Operator process: the Operator isn’t responding. Try again later; if it keeps failing, copy diagnostic info in Settings › About",
     "saveFailed": "Couldn’t save “{{label}}”",
     "changedAgain": "“{{label}}” has changed again, so it wasn’t undone",
     "resetFailed": "Couldn’t reset this page to defaults",
@@ -290,7 +290,7 @@
     },
     "load": {
       "app": "App ({{size}} processes)",
-      "note": "CPU uses all cores as the baseline. Each subtotal includes the processes below it. PPID identifies the parent. GPU estimates may overlap. — means no reading.",
+      "note": "CPU uses all cores as the baseline. Each subtotal includes the processes below it, each with its parent process number. GPU estimates may overlap. — means no reading.",
       "label": "System load",
       "cpu": "CPU",
       "memory": "Memory",
@@ -396,7 +396,7 @@
     },
     "shortcutFailed": "Couldn’t change the desktop shortcut. Check whether a file with the same name is on the desktop.",
     "capHide": {
-      "windows": "Turns on the renderer’s screen capture protection (still visible on this computer, hidden in screenshots and screen sharing); restart the Operator’s renderer for changes to take effect",
+      "windows": "Hides the Operator from screen recordings and screen sharing (still visible on this computer); restart the Operator for changes to take effect",
       "mac": "Hides once automatically when screen recording or sharing is detected",
       "macKey": "Hides once automatically when screen recording or sharing is detected; press {{key}} to show again",
       "subtitle": "The Operator and bubbles stay out of recordings and shares",
@@ -580,7 +580,7 @@
     "readFailed": "Couldn’t read the ACP agent list: {{error}}",
     "recheckFailed": "Couldn’t check again: {{error}}. Showing the last results; try again later",
     "reading": "Reading the ACP agent list…",
-    "none": "No ACP agents found on this computer, and neither npx nor uvx is installed",
+    "none": "No ACP agent was found on this computer. Install Node.js or uv, then click Check Again",
     "tableLabel": "ACP Agents",
     "more": "More (Download Needed)"
   },
@@ -853,8 +853,8 @@
     },
     "interface": {
       "breeze": "Expressive Chinese and English speech, on the built-in engine (downloads its model the first time) or on a Breeze server you run",
-      "gsv": "The original GPT-SoVITS /tts API, also used by gsv.cpp, MLX and the accelerated versions",
-      "openai": "/v1/audio/speech, with the service’s own voices",
+      "gsv": "Works with the original GPT-SoVITS speech API (/tts), also used by gsv.cpp, MLX and the accelerated versions",
+      "openai": "Works with OpenAI-compatible speech APIs (/v1/audio/speech), with the service’s own voices",
       "sync": "This app’s voice service, which also gives lip sync timing; needs an NVIDIA graphics card"
     },
     "section": "Services",
@@ -928,7 +928,7 @@
   "breeze": {
     "vram": "about {{gb}} GB VRAM",
     "ram": "about {{gb}} GB memory",
-    "estimateInfo": "Estimates measured on similar machines; they leave out the desktop and the renderer. See live usage in the load bars under About › Components.",
+    "estimateInfo": "Estimates measured on similar machines; they leave out the desktop and the Operator’s own display. See live usage in the load bars under About › Components.",
     "model": "Voice model",
     "noModel": "No voice model yet",
     "sep": " │ ",
@@ -1002,7 +1002,7 @@
       "unknown_service": "the app doesn’t recognize this service",
       "plugin_off": "the feature it needs is off; turn it on in Features"
     },
-    "noReply": "the app didn’t respond"
+    "noReply": "the app didn’t respond. Try again; if it keeps failing, copy diagnostic info in Settings › About"
   },
   "speak": {
     "reconnectFailed": "Couldn’t reconnect voice synthesis: {{error}}",
@@ -1055,7 +1055,7 @@
     "withSaveFailed": "Couldn’t save “{{names}}”; {{message}}",
     "descActive": "Offers hints when it sees something it can help with or a related thought",
     "descAsked": "Replies only when you start a chat; task results and reminders still arrive",
-    "info": "Balanced: checks the context about every 3 minutes and doesn’t repeat a topic within 10 minutes. Frequent: checks about every 2 minutes, a topic can repeat after 5 minutes, and proactive actions happen more often. Both need Features › Screen Awareness on. To stay fully silent, turn off “{{mute}}” above.",
+    "info": "Balanced: speaks up only when it matters more. Frequent: a lower bar, more proactive comments and more proactive actions. In both, the same thing isn’t brought up again until you speak. Both need Features › Screen Awareness on. To stay fully silent, turn off “{{mute}}” above.",
     "readOnly": "The background service can’t be written right now"
   },
   "webAccess": {

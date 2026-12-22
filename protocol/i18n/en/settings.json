@@ -114,10 +114,10 @@
       "invalid_output_budget": "Reply length must be between 128 and 32768",
       "invalid_pattern": "The title rule isn’t a valid regular expression",
       "invalid_payload": "The content is not valid",
-      "credentials_rejected": "Credentials rejected",
+      "credentials_rejected": "The service rejected the current credentials; sign in again or update the API key",
       "model_access_denied": "No access to this model",
       "provider_unreachable": "Can’t reach the model service",
-      "provider_request_failed": "The model service returned an error",
+      "provider_request_failed": "The model service returned an error. Try again later; if it keeps failing, check the chosen model and API key",
       "sign_in_pending": "A sign-in is already in progress",
       "hook_file_unavailable": "The background service hasn’t found this tool’s config file yet",
       "hook_settings_unreadable_or_changed": "Another program is changing the config",
@@ -910,7 +910,7 @@
     "sdk_startup_timeout": "The AI Engine took too long to start; check again",
     "pi_runner_error": "Pi ran into an error; check again",
     "pi_node_version_mismatch": "Node is too old; Pi needs 22.19 or later",
-    "unknown": "The background service reports this AI Engine is unavailable for now"
+    "unknown": "The AI Engine is unavailable for an unknown reason. Click Check Again; if it persists, copy diagnostic info in Settings › About"
   },
   "runtimeFix": {
     "apiKey": "Enter API Key",
@@ -951,7 +951,7 @@
     },
     "computer_use": {
       "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in any window not on the exclude list.",
-      "tip": "Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the chat model; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Apply your settings to activate changes."
+      "tip": "Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the chat model; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once."
     },
     "personal_agent": {
       "desc": "Ask in Chat or create jobs on Tasks to have the Operator run longer work in the background or on a schedule.",

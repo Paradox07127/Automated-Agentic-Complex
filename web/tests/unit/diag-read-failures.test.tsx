@@ -87,7 +87,7 @@ describe('diag read failures', () => {
     install('/capabilities');
     mount(DiagPage, '');
     const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row="runtime"]') ?? Promise.reject(new Error('no runtime row')));
-    await waitFor(() => expect(row.textContent).toContain('无法读取内核状态'));
+    await waitFor(() => expect(row.textContent).toContain('无法读取 AI 引擎状态'));
     expect(row.textContent).not.toContain('就绪');
   });
 });

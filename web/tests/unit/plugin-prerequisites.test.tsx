@@ -21,7 +21,7 @@ const only = (...on: PluginId[]): PluginState =>
 
 const use = (...on: PluginId[]) => setPlugins(Object.fromEntries(Object.keys(DEFAULT_PLUGINS).map((id) => [pluginKey(id as PluginId), on.includes(id as PluginId)])));
 
-const NEEDS_ENGINE = '需要先开启：AI 对话 或 外部内核接入';
+const NEEDS_ENGINE = '需要先开启：AI 对话 或 外部 AI 引擎接入';
 
 beforeEach(() => {
   localStorage.clear();

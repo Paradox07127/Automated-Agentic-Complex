@@ -45,7 +45,7 @@
     "anthropic": "Claude",
     "chatgpt": "ChatGPT",
     "decision_router": "决策路由",
-    "character_agent": "角色内核"
+    "character_agent": "角色 AI 引擎"
   },
   "readReason": {
     "unknown_trace": "该轮次未记录事件",
@@ -142,19 +142,19 @@
       "unreachable": "无法连接语音合成服务",
       "bad_stream": "语音合成服务返回的音频流损坏",
       "empty_stream": "语音合成服务未返回音频",
-      "runtime_missing": "内核未安装",
-      "local_runtime_missing": "未找到本地内核程序",
-      "bundled_runtime_missing": "应用内置内核不完整",
-      "runtime_discovery_pending": "正在检测内核",
-      "runtime_probe_pending": "正在检查内核程序",
+      "runtime_missing": "AI 引擎未安装",
+      "local_runtime_missing": "未找到本地 AI 引擎程序",
+      "bundled_runtime_missing": "应用内置 AI 引擎不完整",
+      "runtime_discovery_pending": "正在检测 AI 引擎",
+      "runtime_probe_pending": "正在检查 AI 引擎程序",
       "local_node_missing": "未找到本地 Node.js",
       "runtime_protocol_unavailable": "角色入口不可用",
-      "codex_model_catalog_unavailable": "无法读取内核模型目录",
-      "native_login_required": "尚未登录内核",
+      "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录",
+      "native_login_required": "尚未登录 AI 引擎",
       "pi_connection_missing": "Pi 无可用模型连接",
       "acp_agent_missing": "未选择 ACP 智能体",
       "acp_auth_required": "ACP 智能体尚未登录",
-      "product_login_required": "尚未在应用内登录内核",
+      "product_login_required": "尚未在应用内登录 AI 引擎",
       "product_login_checking": "正在检查登录状态",
       "pi_provider_model_required": "未填写服务提供方和模型",
       "character_context_unavailable": "角色资料未就绪",
@@ -308,10 +308,10 @@
       "linkOk": "连接正常"
     },
     "runtime": {
-      "name": "内核",
-      "gone": "后台服务未运行，无法读取内核状态",
-      "ok": "内核检测通过",
-      "unreadable": "无法读取内核状态",
+      "name": "AI 引擎",
+      "gone": "后台服务未运行，无法读取 AI 引擎状态",
+      "ok": "AI 引擎检测通过",
+      "unreadable": "无法读取 AI 引擎状态",
       "go": "设置 › AI 引擎"
     },
     "avatar": {

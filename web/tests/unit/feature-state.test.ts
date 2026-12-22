@@ -36,7 +36,7 @@ describe('featureState', () => {
 
   it('d: names the prerequisite none of whose `a|b` parts runs', () => {
     const f = featureState('personal_agent', on({ plugins: runs({ light_ai: false, harness_bridge: false }), agentd: ok({ state: 'missing_prerequisite' }) }));
-    expect(f).toEqual({ state: 'missing_prerequisite', missing: ['light_ai|harness_bridge'], why: '需要先开启：AI 对话 或 外部内核接入' });
+    expect(f).toEqual({ state: 'missing_prerequisite', missing: ['light_ai|harness_bridge'], why: '需要先开启：AI 对话 或 外部 AI 引擎接入' });
   });
 
   it('links control to the collaboration credential only when that is its model source', () => {

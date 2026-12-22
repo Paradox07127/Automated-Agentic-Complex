@@ -160,14 +160,14 @@
     "summary_other": "{{count}} 条依据，出处保留 48 小时",
     "rawLabel": "原始事实单",
     "resultKey": "结果",
-    "engine": "内核",
-    "engineOther": "其他内核",
+    "engine": "AI 引擎",
+    "engineOther": "其他 AI 引擎",
     "model": "模型",
     "duration": "用时",
     "attempt": "尝试",
     "attemptN": "第 {{n}} 次",
     "noRun": "无运行回执",
-    "header": "角色内核生成；用户原话、助手声明和检查证据分别标注。"
+    "header": "角色 AI 引擎生成；用户原话、助手声明和检查证据分别标注。"
   },
   "actions": {
     "failed": {

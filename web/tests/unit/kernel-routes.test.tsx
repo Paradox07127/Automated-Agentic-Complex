@@ -106,12 +106,12 @@ describe('settings › 角色内核 › 按用途指定', () => {
     );
     openSteps();
     await act(async () => {});
-    await pick('主动判断的内核', 'Claude Code');
+    await pick('主动判断的 AI 引擎', 'Claude Code');
     const input = screen.getByRole('textbox', { name: '主动判断的模型' });
     fireEvent.change(input, { target: { value: 'sonnet' } });
     await act(async () => fireEvent.blur(input));
     await pick('主动判断的强度', '高');
-    await pick('记忆与日志的内核', 'Goose');
+    await pick('记忆与日志的 AI 引擎', 'Goose');
     await act(async () => fireEvent.click(screen.getByRole('button', { name: '应用' })));
     expect(request).toHaveBeenCalledWith('PUT', '/character/runtime', {
       routes: {
@@ -177,7 +177,7 @@ const openOptions = async (label: string) => {
 const choose = async (label: string, option: string) =>
   act(async () => fireEvent.click(within(screen.getByRole('listbox', { name: label })).getByRole('option', { name: option })));
 const gets = (request: { mock: { calls: unknown[][] } }) => request.mock.calls.filter((c) => c[0] === 'GET' && String(c[1]).startsWith('/character/models')).map((c) => c[1]);
-const ALL_EFFORTS = ['应用默认', '沿用内核配置', '低', '中', '高', '很高', '最高'];
+const ALL_EFFORTS = ['应用默认', '沿用 AI 引擎配置', '低', '中', '高', '很高', '最高'];
 
 describe('settings › 内核 › 模型列表', () => {
   it('keeps the model id field and every effort when the list fails', async () => {
@@ -202,7 +202,7 @@ describe('settings › 内核 › 模型列表', () => {
     openSteps();
     await act(async () => {});
     expect(screen.getByRole('button', { name: '主会话强度' }).textContent).toBe('最高');
-    expect(await openOptions('主会话强度')).toEqual(['应用默认', '沿用内核配置', '低', '中', '最高']);
+    expect(await openOptions('主会话强度')).toEqual(['应用默认', '沿用 AI 引擎配置', '低', '中', '最高']);
     cleanup();
     render(
       <Harness view={runtimeView({ ...runtime().wire, model: 'gpt-old' })}>
@@ -232,11 +232,11 @@ describe('settings › 内核 › 模型列表', () => {
     await act(async () => {});
     expect([...gets(request)].sort()).toEqual(['/character/models?kernel=acp&acp_agent=goose', '/character/models?kernel=claude', '/character/models?kernel=codex']);
     expect(screen.getByRole('button', { name: '对话的模型' }).textContent).toBe('GPT-6.2-Mini');
-    expect(await openOptions('对话的强度')).toEqual(['应用默认', '沿用内核配置', '低', '中']);
+    expect(await openOptions('对话的强度')).toEqual(['应用默认', '沿用 AI 引擎配置', '低', '中']);
     await choose('对话的强度', '低');
-    expect(await openOptions('主动判断的模型')).toEqual(['内核默认', 'Opus']);
+    expect(await openOptions('主动判断的模型')).toEqual(['引擎默认', 'Opus']);
     await choose('主动判断的模型', 'Opus');
-    expect(await openOptions('主动判断的强度')).toEqual(['应用默认', '沿用内核配置', '低', '高']);
+    expect(await openOptions('主动判断的强度')).toEqual(['应用默认', '沿用 AI 引擎配置', '低', '高']);
     await choose('主动判断的强度', '高');
     // Goose lists no models: its row keeps the id field and every effort.
     expect((screen.getByRole('textbox', { name: '记忆与日志的模型' }) as HTMLInputElement).value).toBe('goose-model');

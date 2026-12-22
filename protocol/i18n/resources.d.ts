@@ -775,11 +775,11 @@ export interface Resources {
         "invalid_character_id": "未能读取当前角色",
         "invalid_since": "时间范围无效",
         "invalid_limit": "条数超出范围",
-        "not_found": "后台服务不支持此操作"
+        "not_found": "后台服务不支持此操作。请重启后台服务后再试；仍不行请在「设置 › 关于」复制诊断信息"
       },
-      "offline": "后台服务未运行",
+      "offline": "后台服务未运行，请重启后台服务后再试",
       "notSent": "请求未能发送",
-      "status": "后台服务返回错误（{{status}}）",
+      "status": "后台服务返回了错误，原因未知。请重试；仍失败请在「设置 › 关于」复制诊断信息",
       "noReason": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
     },
     "scene": {
@@ -819,13 +819,13 @@ export interface Resources {
       "cancel": "暂不切换",
       "currentName": "当前角色",
       "first": "资源加载完成后启用 {{name}}。",
-      "swap": "{{current}} 将先退出桌面显示，资源加载完成后显示 {{name}}。切换期间约 2 秒暂不接收输入。",
+      "swap": "{{current}} 将先退出桌面显示，资源加载完成后显示 {{name}}。{{name}} 显示前暂不接收输入。",
       "tasks_other": "{{swap}}当前有 {{count}} 个任务正在运行（{{titles}}），任务不会中断。",
       "titleJoin": "、",
       "tasksUnread": "{{swap}}未能读取任务列表。"
     },
     "settings": {
-      "configUnreadable": "无法读取 config.json",
+      "configUnreadable": "设置文件无法读取，可能已损坏或正被其他程序改动。请稍后再改一次；仍不行请在「设置 › 关于」复制诊断信息",
       "noResponse": "应用设置服务无响应",
       "restart": {
         "none": "立即生效",
@@ -879,7 +879,7 @@ export interface Resources {
     "rowDesc": {
       "beh": {
         "sit": "坐在窗口顶部边缘",
-        "push": "拖至窗口边缘松手即可吸附，macOS 需开启辅助功能权限",
+        "push": "把{{ta}}拖到窗口侧边松手，{{ta}}会把窗口轻推一小段；macOS 需开启辅助功能权限",
         "lean": "靠近窗口边缘时扶住窗口",
         "mouse": "视线跟随光标",
         "inertia": "松开后惯性滑行一段距离",
@@ -1056,7 +1056,7 @@ export interface Resources {
       "adding": "正在加入动作库"
     },
     "commit": {
-      "offline": "角色进程未运行",
+      "offline": "角色未运行",
       "readOnly": "只读",
       "changed_other": "已修改 <num>{{count}}</num> 项",
       "noLoop": "当前版本角色暂不支持循环播放",
@@ -1355,7 +1355,7 @@ export interface Resources {
       "playing": "桌面播放中 │ {{label}}",
       "bgm": "含背景音乐 │ 仅支持 1× 播放",
       "hidden": "播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色",
-      "unconfirmed": "播放失败：角色渲染进程未确认播放，请检查角色是否已显示且连接正常",
+      "unconfirmed": "播放失败：角色没有响应，请确认角色已显示后再试",
       "stopFailed": "停止失败：{{reason}}"
     },
     "voiceLines": {
@@ -1457,7 +1457,7 @@ export interface Resources {
         "no_voice": "当前角色没有声线",
         "no_tts": "语音合成未启用",
         "base_not_ready": "语音底模未就绪，请在「功能 › 语音」中下载或导入",
-        "other": "语音试听失败"
+        "other": "原因未知。请到「功能 › 语音」点「测试」检查语音服务，仍不行请在「设置 › 关于」复制诊断信息"
       },
       "pack": {
         "failure": {
@@ -1591,7 +1591,7 @@ export interface Resources {
       "gpu": "显卡每帧",
       "gpuValue": "{{ms}} / {{budget}} ms",
       "gpuMeter": "显卡每帧用时占帧预算的比例",
-      "gpuNone": "渲染器未报告显卡用时",
+      "gpuNone": "暂时读不到显卡用时",
       "ok": "显卡负载正常",
       "hidden": "角色已隐藏，无法获取负载数据",
       "down": "角色未运行，无法获取负载数据",
@@ -1866,7 +1866,7 @@ export interface Resources {
       "attachLook": "附带当前屏幕识读",
       "removeFile": "移除 {{name}}",
       "removeLook": "移除屏幕识读",
-      "kernelNotReady": "内核未就绪",
+      "kernelNotReady": "AI 引擎未就绪",
       "kernelNameNotReady": "{{name}} 未就绪",
       "kernelLink": "设置 › AI 引擎",
       "recheck": "重新检测",
@@ -2039,10 +2039,10 @@ export interface Resources {
       "swapping": "正在换「{{name}}」出场…",
       "swapped": "已切换「{{name}}」出场",
       "activateFailed": "未能切换对话",
-      "kernelReady": "内核已就绪",
-      "mainKernelNotReady": "重新检测：主内核仍未就绪",
-      "chatKernelNotReady": "重新检测：对话用的内核仍未就绪，请到 设置 › 内核 › 按用途分配内核 检查对话的内核",
-      "kernelNotReady": "重新检测：内核仍未就绪",
+      "kernelReady": "AI 引擎已就绪",
+      "mainKernelNotReady": "重新检测：主 AI 引擎仍未就绪",
+      "chatKernelNotReady": "重新检测：对话用的 AI 引擎仍未就绪，请到 设置 › AI 引擎 › 按用途分配 AI 引擎 检查对话的 AI 引擎",
+      "kernelNotReady": "重新检测：AI 引擎仍未就绪",
       "rejected": "已驳回 v{{version}}",
       "copiedMessage": "已复制消息",
       "copyMessageFailed": "未能复制消息",
@@ -2057,8 +2057,8 @@ export interface Resources {
       "unknown_conversation": "对话已不存在",
       "invalid_text": "内容为空或超过 8000 字符",
       "invalid_title": "标题长度须为 1–80 个字符",
-      "native_harness_required": "当前内核不支持排入后台任务",
-      "character_runtime_unavailable": "内核未启动",
+      "native_harness_required": "当前 AI 引擎不支持排入后台任务",
+      "character_runtime_unavailable": "AI 引擎未启动",
       "invalid_answers": "每个问题均须作答",
       "invalid_approval": "审批仅支持允许或拒绝",
       "approval_expired": "审批已过期",
@@ -2077,7 +2077,7 @@ export interface Resources {
       "not_stopped": "后台服务未停止该任务：任务状态可能已变更",
       "unfinished": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息",
       "offline": "后台服务未运行",
-      "kernelNotReady": "内核未就绪",
+      "kernelNotReady": "AI 引擎未就绪",
       "refused": "后台服务拒绝了该请求，原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
     }
   };
@@ -2236,7 +2236,7 @@ export interface Resources {
       "anthropic": "Claude",
       "chatgpt": "ChatGPT",
       "decision_router": "决策路由",
-      "character_agent": "角色内核"
+      "character_agent": "角色 AI 引擎"
     },
     "readReason": {
       "unknown_trace": "该轮次未记录事件",
@@ -2354,19 +2354,19 @@ export interface Resources {
         "unreachable": "无法连接语音合成服务",
         "bad_stream": "语音合成服务返回的音频流损坏",
         "empty_stream": "语音合成服务未返回音频",
-        "runtime_missing": "内核未安装",
-        "local_runtime_missing": "未找到本地内核程序",
-        "bundled_runtime_missing": "应用内置内核不完整",
-        "runtime_discovery_pending": "正在检测内核",
-        "runtime_probe_pending": "正在检查内核程序",
+        "runtime_missing": "AI 引擎未安装",
+        "local_runtime_missing": "未找到本地 AI 引擎程序",
+        "bundled_runtime_missing": "应用内置 AI 引擎不完整",
+        "runtime_discovery_pending": "正在检测 AI 引擎",
+        "runtime_probe_pending": "正在检查 AI 引擎程序",
         "local_node_missing": "未找到本地 Node.js",
         "runtime_protocol_unavailable": "角色入口不可用",
-        "codex_model_catalog_unavailable": "无法读取内核模型目录",
-        "native_login_required": "尚未登录内核",
+        "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录",
+        "native_login_required": "尚未登录 AI 引擎",
         "pi_connection_missing": "Pi 无可用模型连接",
         "acp_agent_missing": "未选择 ACP 智能体",
         "acp_auth_required": "ACP 智能体尚未登录",
-        "product_login_required": "尚未在应用内登录内核",
+        "product_login_required": "尚未在应用内登录 AI 引擎",
         "product_login_checking": "正在检查登录状态",
         "pi_provider_model_required": "未填写服务提供方和模型",
         "character_context_unavailable": "角色资料未就绪",
@@ -2520,10 +2520,10 @@ export interface Resources {
         "linkOk": "连接正常"
       },
       "runtime": {
-        "name": "内核",
-        "gone": "后台服务未运行，无法读取内核状态",
-        "ok": "内核检测通过",
-        "unreadable": "无法读取内核状态",
+        "name": "AI 引擎",
+        "gone": "后台服务未运行，无法读取 AI 引擎状态",
+        "ok": "AI 引擎检测通过",
+        "unreadable": "无法读取 AI 引擎状态",
         "go": "设置 › AI 引擎"
       },
       "avatar": {
@@ -2887,13 +2887,13 @@ export interface Resources {
         "refusal": "模型拒绝了本次请求，请调整表述后重试",
         "tool_failed": "工具执行失败，请检查相关文件或操作后重试",
         "usage_cap": "已达到用量上限，请稍后重试或在「设置 › AI 引擎」调整用量限制",
-        "native_login_required": "当前内核尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › AI 引擎」重新检测",
-        "bundled_cli_missing": "内置内核文件不完整，请重新安装应用",
-        "bundled_runtime_missing": "应用未内置该内核，请在「设置 › AI 引擎」切换运行来源",
-        "runtime_protocol_unavailable": "内核入口不可用，请更新工具后在「设置 › AI 引擎」重新检测",
-        "api_error": "内核调用失败，请在「设置 › AI 引擎」重新检测",
+        "native_login_required": "当前 AI 引擎尚未登录，请在终端运行 codex login 或 claude auth login，完成后在「设置 › AI 引擎」重新检测",
+        "bundled_cli_missing": "内置 AI 引擎文件不完整，请重新安装应用",
+        "bundled_runtime_missing": "应用未内置该 AI 引擎，请在「设置 › AI 引擎」切换运行来源",
+        "runtime_protocol_unavailable": "AI 引擎入口不可用，请更新工具后在「设置 › AI 引擎」重新检测",
+        "api_error": "AI 引擎调用失败，请在「设置 › AI 引擎」重新检测",
         "pi_connection_missing": "尚未配置模型连接，请前往「设置 › AI 引擎」填写 API Key",
-        "product_login_required": "内核尚未在应用内登录，请前往「设置 › AI 引擎」登录后重试",
+        "product_login_required": "AI 引擎尚未在应用内登录，请前往「设置 › AI 引擎」登录后重试",
         "acp_auth_required": "ACP 智能体尚未登录，请登录后在「设置 › AI 引擎」重新检测",
         "missing_provider_api_key": "尚未填写模型服务的 API Key，请前往「设置 › AI 引擎」填写",
         "local_node_missing": "未找到本地 Node.js，请安装后在「设置 › AI 引擎」重新检测",
@@ -3873,7 +3873,7 @@ export interface Resources {
       "unreachable": "不可达",
       "reason": {
         "notInstalled": "未检测到可执行文件，安装后请点击「重新检测」",
-        "noEntry": "内核入口不可用，请更新 CLI 工具后点击「重新检测」",
+        "noEntry": "AI 引擎入口不可用，请更新 CLI 工具后点击「重新检测」",
         "noLoginCommand": "无自动登录命令，请按工具文档完成登录后点击「重新检测」"
       },
       "runLead": "在终端执行",
@@ -3937,8 +3937,8 @@ export interface Resources {
         "noteContinue": "补充要求（只作用于这张卡）",
         "placeholderReject": "例如：统计表按作者再拆一列",
         "placeholderContinue": "例如：金额保留两位小数",
-        "useKernel": "使用当前选中的内核",
-        "useKernelNamed": "使用当前选中的内核（{{name}}）",
+        "useKernel": "使用当前选中的 AI 引擎",
+        "useKernelNamed": "使用当前选中的 AI 引擎（{{name}}）",
         "noteEmpty": "请先填写补充要求",
         "submit": "驳回并继续"
       }
@@ -4306,7 +4306,7 @@ export interface Resources {
         "retest_voice": "重新测试语音服务",
         "retest_model": "重新测试模型连接",
         "open_import": "导入角色包",
-        "open_kernel": "打开内核设置",
+        "open_kernel": "打开 AI 引擎设置",
         "open_voice_settings": "打开语音合成设置",
         "open_permissions": "打开系统权限",
         "open_exclude_list": "打开排除名单",
@@ -4511,9 +4511,9 @@ export interface Resources {
         "title": "连接模型"
       },
       "teach-kernel": {
-        "1": "在这里点开「更换内核」，即可切换为你本机已安装并登录的 Claude Code、Codex 或其他兼容智能体。",
-        "2": "保存并重启后台后，我将直接由你选中的外部内核驱动，无需另配 API 密钥。",
-        "title": "接入外部内核"
+        "1": "在这里点开「更换 AI 引擎」，即可切换为你本机已安装并登录的 Claude Code、Codex 或其他兼容智能体。",
+        "2": "保存并重启后台后，我将直接由你选中的外部 AI 引擎驱动，无需另配 API 密钥。",
+        "title": "接入外部 AI 引擎"
       },
       "teach-dance": {
         "1": "确认「舞蹈」开关已开启；之后在「角色 › 舞蹈」或直接把 VMD/音乐文件拖给桌面角色即可开跳。",
@@ -5949,14 +5949,14 @@ export interface Resources {
       "summary_other": "{{count}} 条依据，出处保留 48 小时",
       "rawLabel": "原始事实单",
       "resultKey": "结果",
-      "engine": "内核",
-      "engineOther": "其他内核",
+      "engine": "AI 引擎",
+      "engineOther": "其他 AI 引擎",
       "model": "模型",
       "duration": "用时",
       "attempt": "尝试",
       "attemptN": "第 {{n}} 次",
       "noRun": "无运行回执",
-      "header": "角色内核生成；用户原话、助手声明和检查证据分别标注。"
+      "header": "角色 AI 引擎生成；用户原话、助手声明和检查证据分别标注。"
     },
     "actions": {
       "failed": {
@@ -6056,7 +6056,7 @@ export interface Resources {
       "checking": "检测中…",
       "unread": "未能读取",
       "needsAccount": "需要账号",
-      "switched": "已将内核切换为 {{name}}，对话将由它运行"
+      "switched": "已将 AI 引擎切换为 {{name}}，对话将由它运行"
     },
     "char": {
       "roster": "名册",
@@ -6088,7 +6088,7 @@ export interface Resources {
       "accountReading": "正在读取账号配置",
       "readOnly": "{{notice}}，账号配置暂为只读",
       "reconnect": "重新连接",
-      "fold": "内核、账号、模型、测试连接",
+      "fold": "AI 引擎、账号、模型、测试连接",
       "testing": "连接测试中…",
       "untested": "尚未测试",
       "notConnected": "未连接",
@@ -6108,7 +6108,7 @@ export interface Resources {
       "failed": "未能保存「{{label}}」：{{reason}}",
       "restartApp": "已保存，{{list}}需重启 Agentic Complex 后生效",
       "noResponse": "未能保存「{{label}}」：配置服务无响应",
-      "kernelFailed": "未能切换内核：{{reason}}"
+      "kernelFailed": "未能切换 AI 引擎：{{reason}}"
     },
     "test": {
       "ok": "已连接 │ 耗时 {{seconds}} s",
@@ -6302,7 +6302,7 @@ export interface Resources {
       },
       "cost": {
         "name": "模型用量费用（按记账日）",
-        "src": "对话、内核与记忆整理消耗"
+        "src": "对话、AI 引擎与记忆整理消耗"
       },
       "code": {
         "name": "智能体会话",
@@ -7110,10 +7110,10 @@ export interface Resources {
       },
       "kv": {
         "start": "开始",
-        "engine": "内核",
+        "engine": "AI 引擎",
         "record": "记录"
       },
-      "otherEngine": "其他内核",
+      "otherEngine": "其他 AI 引擎",
       "redacted": "详细内容已清理（{{why}}），仅保留操作回执。",
       "redactedWhy": {
         "expired": "超过 48 小时",
@@ -7436,7 +7436,7 @@ export interface Resources {
     "daily_brief": "每日简报",
     "coding_sessions": "智能体会话",
     "personal_agent": "派发任务与定时任务",
-    "harness_bridge": "外部内核接入",
+    "harness_bridge": "外部 AI 引擎接入",
     "computer_use": "电脑操作",
     "external_access": "外部智能体接入",
     "motion_generation": "动作生成",
@@ -7514,7 +7514,7 @@ export interface Resources {
         "productLogin": "在应用内登录"
       },
       "defaultAccount": "默认账号",
-      "inherit": "沿用内核配置",
+      "inherit": "沿用 AI 引擎配置",
       "archive": {
         "7d": "7 天",
         "30d": "30 天",
@@ -7522,7 +7522,7 @@ export interface Resources {
       },
       "replyLanguage": {
         "auto": "跟随对话",
-        "harness": "按内核设置"
+        "harness": "按 AI 引擎设置"
       },
       "appDefault": "应用默认",
       "level": {
@@ -7534,8 +7534,8 @@ export interface Resources {
         "xhigh": "很高",
         "max": "最高"
       },
-      "kernelDefault": "内核默认",
-      "kernelDefaultNamed": "内核默认（{{name}}）",
+      "kernelDefault": "引擎默认",
+      "kernelDefaultNamed": "引擎默认（{{name}}）",
       "svc": {
         "compatible": "兼容 API",
         "piCatalog": "其他（Pi 目录）",
@@ -7561,10 +7561,10 @@ export interface Resources {
         "invalid_output_budget": "最大输出长度须在 128–32768 之间",
         "invalid_pattern": "窗口标题匹配规则不是有效的正则表达式",
         "invalid_payload": "请求内容无效",
-        "credentials_rejected": "凭据被拒绝",
+        "credentials_rejected": "服务端拒绝当前凭据，请重新登录或更新 API Key",
         "model_access_denied": "无权访问所选模型",
         "provider_unreachable": "无法连接模型服务",
-        "provider_request_failed": "模型服务返回错误",
+        "provider_request_failed": "模型服务返回了错误。请稍后再试；一直失败时请检查所选模型和 API Key",
         "sign_in_pending": "已有登录流程进行中",
         "hook_file_unavailable": "后台服务未找到该工具的配置文件",
         "hook_settings_unreadable_or_changed": "配置文件正被其他程序占用或修改",
@@ -7708,14 +7708,14 @@ export interface Resources {
       "attention": {
         "voice": "语音合成未连接",
         "perm": "{{perm}}未授予",
-        "engine": "内核未就绪",
+        "engine": "AI 引擎未就绪",
         "group": "有需要注意的设置（{{list}}）"
       },
       "agentdRo": "后台服务未运行，该分组暂为只读",
       "configOpened": "已打开配置文件",
       "configCannotOpen": "当前客户端环境暂不支持直接打开配置文件",
       "agentdTitle": "后台服务",
-      "agentdOff": "后台服务未运行，内核相关配置暂为只读",
+      "agentdOff": "后台服务未运行，AI 引擎相关配置暂为只读",
       "openConfig": "打开配置文件"
     },
     "deleteConfirm": {
@@ -7818,8 +7818,8 @@ export interface Resources {
     },
     "fold": {
       "service": "{{name}}：在「{{group}}」开启「{{plugin}}」后可设置",
-      "llm": "{{name}}：内核用 Pi、模型提供方选「兼容 API」时在这里设置",
-      "changeKernel": "更换内核",
+      "llm": "{{name}}：AI 引擎用 Pi、模型提供方选「兼容 API」时在这里设置",
+      "changeKernel": "更换 AI 引擎",
       "notify_other": "另有 {{count}} 类在对应功能开启后可设置"
     },
     "lists": {
@@ -8023,8 +8023,8 @@ export interface Resources {
       "brief_weekly": "启用每周简报",
       "briefHour": "简报生成时间",
       "exclude": "排除名单与允许名单",
-      "kcur": "当前内核 │ 重新检测",
-      "kernel": "内核",
+      "kcur": "当前 AI 引擎 │ 重新检测",
+      "kernel": "AI 引擎",
       "acpAgent": "ACP 智能体",
       "svc": "模型提供方",
       "apiBase": "API 地址",
@@ -8041,7 +8041,7 @@ export interface Resources {
       "reasoning": "思考",
       "mainModel": "主会话模型",
       "mainEffort": "主会话强度",
-      "routes": "按用途分配内核",
+      "routes": "按用途分配 AI 引擎",
       "piApproval": "写文件或运行命令前请求批准",
       "maxCost": "单次运行费用上限",
       "runsrc": "运行来源",
@@ -8292,30 +8292,30 @@ export interface Resources {
       "about-you": "档案"
     },
     "runtimeError": {
-      "native_login_required": "尚未登录该内核",
+      "native_login_required": "尚未登录该 AI 引擎",
       "missing_api_key": "尚未保存该服务的 API Key",
       "credentials_rejected": "服务端拒绝当前凭据，请重新登录或更新 API Key",
       "subscription_sharing_usage_limit_exceeded": "订阅共享额度已用尽",
       "subscription_sharing_usage_unavailable": "订阅共享额度暂不可用",
       "sign_in_required": "请先登录 ChatGPT",
       "plan_usage_not_enabled": "ChatGPT 尚未授权订阅用量",
-      "runtime_protocol_unavailable": "内核通信入口不可用，请前往 设置 › AI 引擎 点击「重新检测」",
-      "codex_model_catalog_unavailable": "无法读取内核模型目录，请前往 设置 › AI 引擎 点击「重新检测」",
+      "runtime_protocol_unavailable": "AI 引擎通信入口不可用，请前往 设置 › AI 引擎 点击「重新检测」",
+      "codex_model_catalog_unavailable": "无法读取 AI 引擎模型目录，请前往 设置 › AI 引擎 点击「重新检测」",
       "provider_profile_requires_api_key": "所选模型服务需要配置 API Key",
       "local_runtime_missing": "未找到本机可执行文件",
-      "bundled_runtime_missing": "应用未内置该内核",
+      "bundled_runtime_missing": "应用未内置该 AI 引擎",
       "runtime_missing": "未安装",
       "plugin_off": "需重启后台服务后生效",
-      "runtime_discovery_pending": "正在检测本地内核…",
+      "runtime_discovery_pending": "正在检测本地 AI 引擎…",
       "runtime_probe_pending": "正在检查所选可执行文件…",
       "character_context_unavailable": "角色对话上下文尚未就绪",
-      "product_login_required": "尚未在应用内登录该内核，或登录已过期",
+      "product_login_required": "尚未在应用内登录该 AI 引擎，或登录已过期",
       "product_login_checking": "正在检查登录状态…",
       "product_login_not_selected": "当前账号来源未设置为「在应用内登录」",
       "login_pending": "已有登录流程进行中，请先完成或取消",
       "login_denied": "登录未完成：已在浏览器取消或未授权",
       "login_timeout": "登录超时（5 分钟内未在浏览器完成），请重试",
-      "login_rejected": "内核拒绝发起登录，请更新该工具后重试",
+      "login_rejected": "AI 引擎拒绝发起登录，请更新该工具后重试",
       "login_failed": "登录进程异常退出，请重试；若仍失败，可在终端登录后改用「复用本机 CLI 登录」",
       "browser_unavailable": "无法打开系统浏览器，请先设置默认浏览器",
       "deepseek_desktop_missing": "未检测到 DeepSeek 客户端，请先前往 deepseek.com 下载安装",
@@ -8333,7 +8333,7 @@ export interface Resources {
       "unsupported_openai_endpoint": "API 凭据仅支持 OpenAI 官方地址",
       "secret_store_unavailable": "系统凭据存储无法访问",
       "credential_permissions": "无法读取本地凭据文件",
-      "runtime_settings_unreadable": "无法读取内核配置文件",
+      "runtime_settings_unreadable": "无法读取 AI 引擎配置文件",
       "model_no_tools": "这个模型不能用工具：{{ta}}只能聊天，去 AI 引擎换一个模型",
       "local_no_auth_requires_compatible": "「本地无需密钥」仅支持兼容 API",
       "unauthenticated_provider_requires_loopback": "无密钥连接仅支持本地回环地址",
@@ -8342,10 +8342,10 @@ export interface Resources {
       "credentials_missing": "该连接尚未配置 API Key",
       "pi_model_unavailable": "Pi 未找到所选模型",
       "pi_runtime_unavailable": "Pi 启动失败，请重新检测",
-      "sdk_startup_timeout": "内核启动超时，请重新检测",
+      "sdk_startup_timeout": "AI 引擎启动超时，请重新检测",
       "pi_runner_error": "Pi 运行异常，请重新检测",
       "pi_node_version_mismatch": "Node 版本过低，Pi 需要 22.19 或更高版本",
-      "unknown": "后台服务报告该内核暂不可用"
+      "unknown": "AI 引擎暂不可用，原因未知。请点「重新检测」；仍不行请在「设置 › 关于」复制诊断信息"
     },
     "runtimeFix": {
       "apiKey": "填写 API Key",
@@ -8362,7 +8362,7 @@ export interface Resources {
     "band": {
       "light_ai": {
         "desc": "可在对话页、桌面快速输入或语音中与{{ta}}交流，自动记忆重要内容并适时主动互动。",
-        "tip": "日常对话、记忆与主动交互均依赖此开关（不限所选内核）。对话内容将发送至当前所选内核与模型，按模型实际用量计费，需先配置模型账号；关闭后{{ta}}无法对话。修改后须重启后台服务生效。"
+        "tip": "日常对话、记忆与主动交互均依赖此开关（不限所选 AI 引擎）。对话内容将发送至当前所选 AI 引擎与模型，按模型实际用量计费，需先配置模型账号；关闭后{{ta}}无法对话。修改后须重启后台服务生效。"
       },
       "voice": {
         "desc": "让{{ta}}用语音播报回复；按住快捷键或点击桌面悬停「语音输入」即可直接说话。",
@@ -8386,7 +8386,7 @@ export interface Resources {
       },
       "computer_use": {
         "desc": "在对话或实时协作中发出指令，让{{ta}}代为点击与输入；开启后可操作排除名单以外的任何窗口。",
-        "tip": "电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会向对话模型发送目标窗口截图；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。应用设置后生效。"
+        "tip": "电脑操作需要辅助功能与屏幕录制权限。开启「附带截图」后，会向对话模型发送目标窗口截图；关闭时仅按文字和按钮操作，没有可读控件的界面无法操作。实时桌面协作使用协作专用密钥，在本机核对控件与选区。开启后须重启后台服务生效；关闭后立即停止代为操作。"
       },
       "personal_agent": {
         "desc": "可在对话中委托或在「任务」页新建任务，让{{ta}}在后台执行长任务或按定时计划自动运行。",
@@ -8418,7 +8418,7 @@ export interface Resources {
       },
       "harness_bridge": {
         "desc": "在「设置 › AI 引擎」切换为本机已安装的 Claude Code、Codex 或 ACP 智能体来执行对话和任务。",
-        "tip": "开启后可将内核切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 内核。修改后需重启后台服务生效。"
+        "tip": "开启后可将 AI 引擎切换为本机 Codex、Claude Code 或 ACP 智能体，需先在本机安装并登录对应 CLI，使用它们自身的账号与额度；关闭时仅使用内置 Pi 引擎。修改后需重启后台服务生效。"
       }
     },
     "webSearch": {
@@ -8592,7 +8592,7 @@ export interface Resources {
       "settings": "设置",
       "settingsOff": "开启后可设置",
       "noSettings": "此功能无独立设置项",
-      "kernelRows": "内核、账号和模型",
+      "kernelRows": "AI 引擎、账号和模型",
       "kernelGo": "在 AI 引擎页设置",
       "where": "出现在",
       "whereOff": "开启后出现在",
@@ -8651,8 +8651,8 @@ export interface Resources {
           "palette": "「派发任务」{{key}}"
         },
         "harness_bridge": {
-          "kernel": "「设置 › AI 引擎」的内核选择",
-          "palette": "「重新检测内核」"
+          "kernel": "「设置 › AI 引擎」的 AI 引擎选择",
+          "palette": "「重新检测 AI 引擎」"
         },
         "computer_use": {
           "banner": "{{ta}}操作时出现「电脑操作进行中」横幅",
@@ -8840,7 +8840,7 @@ export interface Resources {
       "accountOf": "账号 │ {{kernel}}",
       "model": "模型",
       "table": {
-        "kernel": "内核",
+        "kernel": "AI 引擎",
         "version": "版本",
         "source": "来源",
         "status": "状态"
@@ -8850,7 +8850,7 @@ export interface Resources {
         "httpStatus": "服务返回状态码 {{status}}",
         "unreachable": "无法连接",
         "timeout": "请求超时",
-        "other": "测试未通过"
+        "other": "测试未通过，原因未知。可在「设置 › 关于」复制诊断信息"
       },
       "testFailNote": {
         "unreachable": "这个地址没有响应。请确认服务已启动、地址填写正确，再测试",
@@ -8948,7 +8948,7 @@ export interface Resources {
       "saveFailed": "未能保存 API Key：{{error}}",
       "removeTitle": "确认移除 {{name}} 的 API Key？",
       "removeWarning": "此操作将立即删除密钥且不可撤销",
-      "removeNote": "使用该密钥的内核将停止工作，直至重新配置。",
+      "removeNote": "使用该密钥的 AI 引擎将停止工作，直至重新配置。",
       "removed": "已移除 API Key",
       "removeFailed": "未能移除 API Key：{{error}}",
       "replace": "替换",
@@ -8957,12 +8957,12 @@ export interface Resources {
     },
     "character": {
       "scaleUnsupported": "调整角色大小未能完成：当前版本暂不支持此功能",
-      "scaleNoReply": "调整角色大小未能完成：角色渲染进程无响应",
+      "scaleNoReply": "调整角色大小未能完成：角色没有响应，请在托盘菜单点「重启后台服务与角色」后再试",
       "size": "角色大小",
       "readFailed": "未能读取设置：{{error}}",
       "none": "当前无可用设置项",
       "restarting": "正在重启角色进程…",
-      "restartFailed": "未能重启角色进程：角色渲染进程无响应",
+      "restartFailed": "未能重启角色进程：角色没有响应。请稍后再试；仍不行请在「设置 › 关于」复制诊断信息",
       "saveFailed": "未能保存「{{label}}」",
       "changedAgain": "「{{label}}」已被再次修改，未执行撤销",
       "resetFailed": "未能恢复这一页的默认值",
@@ -9037,7 +9037,7 @@ export interface Resources {
       },
       "load": {
         "app": "本应用（{{size}} 个进程）",
-        "note": "CPU 按整机计算。每组首行是小计，下方列出进程及父进程编号（PPID）。GPU 为估算值，可能有重叠。— 表示无法读取或仍在采样。",
+        "note": "CPU 按整机计算。每组首行是小计，下方列出各进程及其上级进程编号。GPU 为估算值，可能有重叠。— 表示无法读取或仍在采样。",
         "label": "系统负载",
         "cpu": "处理器",
         "memory": "内存",
@@ -9140,7 +9140,7 @@ export interface Resources {
       },
       "shortcutFailed": "无法更改桌面快捷方式。请检查桌面上是否有同名文件。",
       "capHide": {
-        "windows": "启用渲染器屏幕采集保护（本机仍可见，截屏与屏幕共享中隐藏）；修改后需重启角色渲染进程生效",
+        "windows": "在录屏和屏幕共享中隐藏角色（本机仍可见）；修改后需重启角色才生效",
         "mac": "检测到屏幕录制或共享时自动隐藏一次",
         "macKey": "检测到屏幕录制或共享时自动隐藏一次，按 {{key}} 重新显示",
         "subtitle": "{{ta}}与气泡不会出现在录制或共享的画面中",
@@ -9175,7 +9175,7 @@ export interface Resources {
       "language": "语言",
       "replyLang": {
         "desc": "控制{{ta}}回复、语音输出与语音识别所用的语言",
-        "info": "跟随对话：{{ta}}启用语音输出时按当前声线语言回复、播报与识别；未启用语音时按最近一条消息的语言，尚无对话时使用界面语言。按内核设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
+        "info": "跟随对话：{{ta}}启用语音输出时按当前声线语言回复、播报与识别；未启用语音时按最近一条消息的语言，尚无对话时使用界面语言。按 AI 引擎设置：回复语言由 AI 引擎自身配置决定，语音识别使用界面语言。",
         "subtitle": "跟随对话：开着语音时{{ta}}用声线的语言回复，否则使用与您一致的语言"
       },
       "desktop": "桌面显示",
@@ -9221,8 +9221,8 @@ export interface Resources {
       "noInstaller": "当前版本未提供自动安装命令"
     },
     "kernel": {
-      "offHint": "开启后可设置内核、账号与模型",
-      "readingState": "正在读取内核状态…",
+      "offHint": "开启后可设置 AI 引擎、账号与模型",
+      "readingState": "正在读取 AI 引擎状态…",
       "ai": {
         "notRead": "尚未读取设置"
       },
@@ -9242,11 +9242,11 @@ export interface Resources {
         "dshLogin": "使用 DeepSeek 客户端中的已登录账号",
         "api_key": "使用下方保存的 API Key（按用量计费）",
         "product_login": "在应用内单独登录，与终端 CLI 登录相互独立",
-        "own": "使用内核自身登录状态",
+        "own": "使用 AI 引擎自身登录状态",
         "info": "「复用本机 CLI 登录」将直接使用终端内已登录的账号；「在应用内登录」则在应用内独立登录，不影响终端配置；「使用 API 凭据」使用下方保存的 API Key（按用量计费）。修改后须点击底部「应用」生效。"
       },
       "acpOwnLogin": "使用 ACP 智能体自身登录方式；选定智能体并应用后，可在此完成登录",
-      "mainModelDesc": "留空时使用内核默认模型",
+      "mainModelDesc": "留空时使用引擎默认模型",
       "pickAcpFirst": "请先选择 ACP 智能体",
       "perMillion": "每百万 Token",
       "usedUsd": "今日已用费用",
@@ -9324,7 +9324,7 @@ export interface Resources {
       "readFailed": "无法读取 ACP 智能体列表：{{error}}",
       "recheckFailed": "未能重新检测：{{error}}。下面是上次的结果，可稍后重试",
       "reading": "正在读取 ACP 智能体列表…",
-      "none": "本机未检测到 ACP 智能体，且未安装 npx 或 uvx",
+      "none": "本机没有找到可用的 ACP 智能体。请先安装 Node.js 或 uv，之后点「重新检测」",
       "tableLabel": "ACP 智能体",
       "more": "更多（需下载）"
     },
@@ -9341,18 +9341,18 @@ export interface Resources {
         "goal_and_job_interaction": "目标与后台任务交互",
         "parallel_background_tasks": "后台任务并行",
         "clarification_and_approval": "澄清与操作审批",
-        "native_shell": "内核原生执行工具",
-        "native_resume": "内核原生会话恢复",
-        "native_computer_use": "内核原生电脑操作"
+        "native_shell": "AI 引擎原生执行工具",
+        "native_resume": "AI 引擎原生会话恢复",
+        "native_computer_use": "AI 引擎原生电脑操作"
       },
-      "current": "当前内核",
+      "current": "当前 AI 引擎",
       "notApplied": "未应用 │ 点击底部「应用」后切换",
       "notReady": "未就绪：{{reason}}",
       "autoSelected": "自动选择",
       "supportsOf": "{{name}} 支持的能力",
       "supports": "支持能力",
-      "noFeatures": "保存并刷新后将显示该内核支持的能力",
-      "busy": "当前正在执行任务；切换内核或更改配置将中断本次运行"
+      "noFeatures": "保存并刷新后将显示该 AI 引擎支持的能力",
+      "busy": "当前正在执行任务；切换 AI 引擎或更改配置将中断本次运行"
     },
     "kernelLogin": {
       "openedDeepseek": "已打开 DeepSeek 客户端，请在其中完成登录",
@@ -9403,13 +9403,13 @@ export interface Resources {
         "memory": "记忆与日志",
         "computer": "电脑操作"
       },
-      "followMain": "跟随主内核",
+      "followMain": "跟随主 AI 引擎",
       "label": "按用途指定",
       "purposeHead": "用途",
       "effort": "强度",
-      "sameAsMain": "同主内核",
+      "sameAsMain": "同主 AI 引擎",
       "modelOf": "{{purpose}}的模型",
-      "kernelOf": "{{purpose}}的内核",
+      "kernelOf": "{{purpose}}的 AI 引擎",
       "effortOf": "{{purpose}}的强度",
       "appDefault": "应用默认"
     },
@@ -9564,7 +9564,7 @@ export interface Resources {
       "mocapSaveFirst": "测试只用已保存的令牌，请先保存输入的令牌再测试",
       "llmKeyLabel": "自建模型接口 API Key",
       "llmKeyCleared": "地址已更改，原有 API Key 已清除，不会发往新地址；请重新填写并保存",
-      "llmNeedPi": "需将内核设为 Pi 且模型提供方选择「兼容 API」后方可测试",
+      "llmNeedPi": "需将 AI 引擎设为 Pi 且模型提供方选择「兼容 API」后方可测试",
       "llmNotUsed": "Pi 当前未使用该接口"
     },
     "services": {
@@ -9597,8 +9597,8 @@ export interface Resources {
       },
       "interface": {
         "breeze": "支持带情绪表现的中文与英文语音；可用应用内置引擎（首次使用需下载模型），也可连接自己部署的 Breeze 服务",
-        "gsv": "兼容原版 GPT-SoVITS 的 /tts 接口，同时适用于 gsv.cpp、MLX 及各加速版本",
-        "openai": "标准 /v1/audio/speech 接口，使用服务端自带音色",
+        "gsv": "兼容原版 GPT-SoVITS 的语音合成接口（/tts），同时适用于 gsv.cpp、MLX 及各加速版本",
+        "openai": "兼容 OpenAI 的语音合成接口（/v1/audio/speech），使用服务端自带音色",
         "sync": "本应用专用语音服务，支持同步输出口型时间戳，需配备 NVIDIA 显卡"
       },
       "section": "服务",
@@ -9671,7 +9671,7 @@ export interface Resources {
     "breeze": {
       "vram": "约 {{gb}} GB 显存",
       "ram": "约 {{gb}} GB 内存",
-      "estimateInfo": "资源占用基于同类设备实测估算，不含桌面与渲染器自身开销。实时占用请查看「设置 › 关于 › 组件」中的系统负载条。",
+      "estimateInfo": "资源占用基于同类设备实测估算，不含桌面与角色画面自身开销。实时占用请查看「设置 › 关于 › 组件」中的系统负载条。",
       "model": "语音模型",
       "noModel": "未下载语音模型",
       "sep": " │ ",
@@ -9745,7 +9745,7 @@ export interface Resources {
         "unknown_service": "应用未识别该服务",
         "plugin_off": "所需功能已关闭，请在「功能」中开启"
       },
-      "noReply": "客户端无响应"
+      "noReply": "应用没有响应。请重试；仍失败时在「设置 › 关于」复制诊断信息"
     },
     "speak": {
       "reconnectFailed": "重新连接语音合成失败：{{error}}",
@@ -9798,7 +9798,7 @@ export interface Resources {
       "withSaveFailed": "未能保存「{{names}}」；{{message}}",
       "descActive": "检测到可辅助的场景或关联思考时主动提示",
       "descAsked": "仅在您发起对话时回复；任务结果与已设提醒仍正常送达",
-      "info": "均衡：约每 3 分钟检查一次上下文，同类话题 10 分钟内不重复触发。高频：约每 2 分钟检查一次，同类话题冷却时间缩短至 5 分钟，主动动作更频繁。两档都需开启「功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
+      "info": "均衡：只说较有价值的话。高频：门槛更低，主动发言更多，走动等主动动作也更频繁。两档下同一件事在你再次开口前都不会重复提起。两档都需开启「功能 › 屏幕感知」。如需完全静音，请关闭上方「{{mute}}」。",
       "readOnly": "后台服务当前不可写"
     },
     "webAccess": {
@@ -9808,7 +9808,7 @@ export interface Resources {
         "search_and_fetch": "搜索并读网页"
       },
       "saveFailed": "搜索服务未保存：{{error}}",
-      "viaKernel": "当前内核自带",
+      "viaKernel": "当前 AI 引擎自带",
       "searchService": "搜索服务",
       "builtIn": "内置",
       "noSearch": "当前 AI 引擎未内置联网搜索，请配置下方搜索服务后使用",
@@ -10180,7 +10180,7 @@ export interface Resources {
         "fail": "没能进入免打扰：{{reason}}。可以稍后重试"
       },
       "recheck": {
-        "label": "重新检测内核",
+        "label": "重新检测 AI 引擎",
         "words": "kernel runtime recheck 运行时 内核",
         "noEngine": "重新检测失败：未选择 AI 引擎",
         "notSignedIn": "已重新检测：{{name}} 未登录",
@@ -10188,7 +10188,7 @@ export interface Resources {
         "notReadyWhy": "已重新检测：{{name}} 尚未就绪 │ {{why}}",
         "ready": "已重新检测：{{name}} 已就绪",
         "fail": "重新检测失败：{{reason}}",
-        "checking": "正在重新检测内核…"
+        "checking": "正在重新检测 AI 引擎…"
       },
       "stopTask": {
         "label": "停止任务 │ {{title}}",
@@ -10854,7 +10854,7 @@ export interface Resources {
         "archived": "会话已归档",
         "start_failed": "智能体工具启动失败",
         "character_busy": "{{ta}}正在执行，请稍后再试",
-        "personal_runtime_required": "内核尚未就绪",
+        "personal_runtime_required": "AI 引擎尚未就绪",
         "checkpoint_missing": "未找到可继续的断点进度",
         "invalid_payload": "请求参数不完整",
         "invalid_answers": "每个问题均须作答",

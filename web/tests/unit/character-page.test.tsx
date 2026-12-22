@@ -134,7 +134,7 @@ describe('character · availability and refetches', () => {
     await screen.findByText('祀');
     expect(screen.queryByText('角色未运行')).toBeNull();
     await push({ state: 'backoff', backoff: 8 });
-    expect((await screen.findByText('角色进程未运行')).closest('[role="status"]')?.textContent).toContain('将在 8 秒后重试');
+    expect((await screen.findByText('角色未运行')).closest('[role="status"]')?.textContent).toContain('将在 8 秒后重试');
     await push({ state: 'running', backoff: null });
     await waitFor(() => expect(screen.queryByText('角色未运行')).toBeNull());
   });

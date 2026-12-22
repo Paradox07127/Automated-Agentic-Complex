@@ -5,11 +5,11 @@
       "invalid_character_id": "未能读取当前角色",
       "invalid_since": "时间范围无效",
       "invalid_limit": "条数超出范围",
-      "not_found": "后台服务不支持此操作"
+      "not_found": "后台服务不支持此操作。请重启后台服务后再试；仍不行请在「设置 › 关于」复制诊断信息"
     },
-    "offline": "后台服务未运行",
+    "offline": "后台服务未运行，请重启后台服务后再试",
     "notSent": "请求未能发送",
-    "status": "后台服务返回错误（{{status}}）",
+    "status": "后台服务返回了错误，原因未知。请重试；仍失败请在「设置 › 关于」复制诊断信息",
     "noReason": "原因未知。请再试一次；反复出现时在「诊断」复制诊断信息"
   },
   "scene": {
@@ -49,13 +49,13 @@
     "cancel": "暂不切换",
     "currentName": "当前角色",
     "first": "资源加载完成后启用 {{name}}。",
-    "swap": "{{current}} 将先退出桌面显示，资源加载完成后显示 {{name}}。切换期间约 2 秒暂不接收输入。",
+    "swap": "{{current}} 将先退出桌面显示，资源加载完成后显示 {{name}}。{{name}} 显示前暂不接收输入。",
     "tasks_other": "{{swap}}当前有 {{count}} 个任务正在运行（{{titles}}），任务不会中断。",
     "titleJoin": "、",
     "tasksUnread": "{{swap}}未能读取任务列表。"
   },
   "settings": {
-    "configUnreadable": "无法读取 config.json",
+    "configUnreadable": "设置文件无法读取，可能已损坏或正被其他程序改动。请稍后再改一次；仍不行请在「设置 › 关于」复制诊断信息",
     "noResponse": "应用设置服务无响应",
     "restart": {
       "none": "立即生效",
@@ -109,7 +109,7 @@
   "rowDesc": {
     "beh": {
       "sit": "坐在窗口顶部边缘",
-      "push": "拖至窗口边缘松手即可吸附，macOS 需开启辅助功能权限",
+      "push": "把{{ta}}拖到窗口侧边松手，{{ta}}会把窗口轻推一小段；macOS 需开启辅助功能权限",
       "lean": "靠近窗口边缘时扶住窗口",
       "mouse": "视线跟随光标",
       "inertia": "松开后惯性滑行一段距离",
@@ -286,7 +286,7 @@
     "adding": "正在加入动作库"
   },
   "commit": {
-    "offline": "角色进程未运行",
+    "offline": "角色未运行",
     "readOnly": "只读",
     "changed_other": "已修改 <num>{{count}}</num> 项",
     "noLoop": "当前版本角色暂不支持循环播放",
@@ -585,7 +585,7 @@
     "playing": "桌面播放中 │ {{label}}",
     "bgm": "含背景音乐 │ 仅支持 1× 播放",
     "hidden": "播放失败：角色仍处于隐藏状态，请先通过角色菜单显示角色",
-    "unconfirmed": "播放失败：角色渲染进程未确认播放，请检查角色是否已显示且连接正常",
+    "unconfirmed": "播放失败：角色没有响应，请确认角色已显示后再试",
     "stopFailed": "停止失败：{{reason}}"
   },
   "voiceLines": {
@@ -687,7 +687,7 @@
       "no_voice": "当前角色没有声线",
       "no_tts": "语音合成未启用",
       "base_not_ready": "语音底模未就绪，请在「功能 › 语音」中下载或导入",
-      "other": "语音试听失败"
+      "other": "原因未知。请到「功能 › 语音」点「测试」检查语音服务，仍不行请在「设置 › 关于」复制诊断信息"
     },
     "pack": {
       "failure": {
@@ -821,7 +821,7 @@
     "gpu": "显卡每帧",
     "gpuValue": "{{ms}} / {{budget}} ms",
     "gpuMeter": "显卡每帧用时占帧预算的比例",
-    "gpuNone": "渲染器未报告显卡用时",
+    "gpuNone": "暂时读不到显卡用时",
     "ok": "显卡负载正常",
     "hidden": "角色已隐藏，无法获取负载数据",
     "down": "角色未运行，无法获取负载数据",
