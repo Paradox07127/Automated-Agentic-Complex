@@ -7,6 +7,7 @@ import { BridgeFailure } from '../../common/bridge.ts';
 import { isServiceId, SERVICE_DEFAULTS, serviceRecord, ServiceRecordError, storedServiceRecord }
   from '../../common/config.ts';
 import { isObject } from '../../common/json.ts';
+import { GUIDE_SERVICE, GUIDE_SERVICE_MODES } from '../../common/onboarding.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { configStore } from '../config-store.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
@@ -17,12 +18,38 @@ const origin = (url: string) => URL.parse(url)?.origin ?? url;
 const endpoint = (r: ServiceRecord) => JSON.stringify([origin(r.url), r.mode === 'ssh' ? r.ssh_host : null, r.mode === 'local']);
 
 export function servicesOps(ctx: OpsContext): Ops {
-  const path = ctx.config.path;
+  const path = ctx.config.path, guide = ctx.surface === 'onboarding';
   /** config.json's `services`, each id it leaves out at its default; one over public http is kept for the user to change. */
   const stored = (raw: Record<string, unknown>): Record<ServiceId, ServiceRecord> => {
     const all = asObject(raw.services) ?? {};
     return Object.fromEntries(SERVICE_IDS.map((id) => [id, Object.hasOwn(all, id) ? storedServiceRecord(id, all[id]) : SERVICE_DEFAULTS[id]])) as
       Record<ServiceId, ServiceRecord>;
+  };
+  /** config.json's model service record alone: the guide's, which another service's bad record does not hide. */
+  const storedGuide = (raw: Record<string, unknown>, warnings?: string[]): ServiceRecord => {
+    const all = asObject(raw.services) ?? {};
+    return Object.hasOwn(all, GUIDE_SERVICE) ? storedServiceRecord(GUIDE_SERVICE, all[GUIDE_SERVICE], warnings) : SERVICE_DEFAULTS[GUIDE_SERVICE];
+  };
+  /** The field by which `r` runs something here or on another host, which the guide neither saves nor replaces. */
+  const guideRuns = (r: ServiceRecord) => !GUIDE_SERVICE_MODES.has(r.mode) ? 'mode' : r.command.length > 0 ? 'command'
+    : (['ssh_host', 'start_script', 'cwd'] as const).find((key) => r[key] !== '');
+  /** Throws when the saved model service record is not the guide's to replace, or cannot be read whole. */
+  const guideMayReplace = () => {
+    let raw: Record<string, unknown>;
+    try {
+      raw = configStore.readStrict(path);
+    } catch {
+      return; // save answers config_unreadable
+    }
+    const warnings: string[] = [];
+    let kept: string | undefined;
+    try {
+      kept = guideRuns(storedGuide(raw, warnings)) ?? (warnings.length > 0 ? 'unread' : undefined);
+    } catch (e) {
+      if (!(e instanceof ServiceRecordError)) throw e;
+      kept = 'unread';
+    }
+    if (kept !== undefined) throw new BridgeFailure('op_not_allowed', `services.save ${GUIDE_SERVICE} kept ${kept}`);
   };
   const supervised = (id: unknown, act: (id: ServiceId) => Promise<unknown>) => {
     if (!isServiceId(id)) return { ok: false, error: 'unknown_service', line: null };
@@ -79,6 +106,10 @@ export function servicesOps(ctx: OpsContext): Ops {
           renameSync(setAside + '.revoked', setAside + '.ref');
         } catch { /* the old service starts without its token */ }
       }
+      if ((e as NodeJS.ErrnoException).code === 'ENOSPC') {
+        ctx.log(`services save ${id}: disk_full ${errorText(e)}`);
+        return { ok: false, error: 'disk_full', message: errorText(e) };
+      }
       return { ok: false, error: 'write_failed', message: errorText(e) };
     }
     ctx.log(`services save ${id} mode=${record.mode}`);
@@ -88,13 +119,16 @@ export function servicesOps(ctx: OpsContext): Ops {
   return {
     'services.read': () => {
       try {
-        return stored(configStore.readStrict(path));
+        if (!guide) return stored(configStore.readStrict(path));
+        const { mode, url } = storedGuide(configStore.readStrict(path));
+        return { [GUIDE_SERVICE]: { mode, url } };
       } catch (e) {
         if (e instanceof ServiceRecordError) throw new BridgeFailure('invalid_record', e.message);
         throw new BridgeFailure('config_unreadable', 'config.json');
       }
     },
     'services.save': ([id, value]) => {
+      if (guide && id !== GUIDE_SERVICE) throw new BridgeFailure('op_not_allowed', `services.save ${String(id)}`);
       if (!isServiceId(id)) return { ok: false, error: 'unknown_service' };
       let record: ServiceRecord;
       try {
@@ -103,8 +137,13 @@ export function servicesOps(ctx: OpsContext): Ops {
         if (!(e instanceof ServiceRecordError)) throw e;
         return { ok: false, error: 'invalid_record', field: e.field, message: e.message };
       }
+      const runs = guide ? guideRuns(record) : undefined;
+      if (runs !== undefined) throw new BridgeFailure('op_not_allowed', `services.save ${id}.${runs}`);
       // Saved whole: an absent field is written at its default.
-      const task = saving.then(() => save(id, record));
+      const task = saving.then(() => {
+        if (guide) guideMayReplace();
+        return save(id, record);
+      });
       saving = task.catch(() => {});
       return task;
     },

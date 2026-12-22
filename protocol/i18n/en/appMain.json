@@ -190,6 +190,10 @@
     "detail": "Shortcuts, switches, and other preferences were reset to defaults. Your Operators and chat history are unaffected. A backup of the damaged file was saved—click “Open Containing Folder” to locate it.",
     "show": "Open Containing Folder"
   },
+  "diskFull": {
+    "title": "Not enough disk space to start",
+    "detail": "Free up some space, then open the app again."
+  },
   "picker": {
     "choose": "Choose",
     "folders": {

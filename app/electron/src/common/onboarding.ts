@@ -13,6 +13,11 @@ type StepResult = 'done' | 'skipped' | 'todo';
 /** The setting ids the guide's rows save through `settings.save`; it refuses the others. */
 export const GUIDE_SETTINGS: ReadonlySet<string> = new Set(['rnd.quality', 'plugins.light_ai', 'plugins.harness_bridge', 'mute', 'hk_ptt']);
 
+/** The one service the guide reads and saves through `services.*`: the model service, by its address alone (mode `url` or
+ *  `off`), never a command, ssh host or start script it would run. */
+export const GUIDE_SERVICE = 'llm';
+export const GUIDE_SERVICE_MODES: ReadonlySet<string> = new Set(['url', 'off']);
+
 const WINDOWS_HOOK = 'agentic-complex-hook.cmd';
 
 /** The hook installer's command, with `flags` before the script; on Windows a cmd.exe line of double-quoted paths, as

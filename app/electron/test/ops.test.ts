@@ -631,6 +631,27 @@ test('a picked handle whose request agentd read before the connection dropped is
   }
 });
 
+test('agentd.request that agentd took but did not answer in time is timeout, not offline; a refused connection stays offline', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'slow-'));
+  const server = fakeAgentd(() => { /* never answers */ });
+  try {
+    const runtime = join(dir, 'ui-runtime.json');
+    const port = await listen(server);
+    writeFileSync(runtime, JSON.stringify({ base_url: `http://127.0.0.1:${port}`, ui_token: 't' }));
+    const ops = registry({ ...context(dir), agentd: new AgentdClient(runtime, 0.2) }), page = new PageSession(() => {});
+    const send = async () => ((await handle('main', page0, { op: 'agentd.request', args: ['POST', '/schedules', { title: 't' }] }, ops, page)) as
+      { ok: true; value: { status: number; error?: { code: string } } }).value;
+    assert.equal((await send()).error?.code, 'timeout', 'agentd runs, its answer is late');
+    server.closeAllConnections();
+    await new Promise((resolve) => server.close(resolve));
+    assert.equal((await send()).error?.code, 'offline', 'agentd is not running');
+  } finally {
+    server.closeAllConnections();
+    server.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('two requests at once with the same picked handle: only the first reaches agentd', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'race-'));
   try {
@@ -1028,6 +1049,33 @@ test('a TTS token set aside goes back when config.json cannot take the new addre
     assert.ok(!existsSync(join(dir, 'tts-token.revoked')));
     assert.equal(JSON.parse(readFileSync(path, 'utf8')).services.tts.url, 'http://127.0.0.1:19888');
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a settings or service save on a full disk answers disk_full and logs it; another write failure keeps its own answer', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'full-'));
+  const fs = (configStore as unknown as { fs: { writeAtomic: (path: string, text: string, mode?: number) => void } }).fs;
+  const real = fs.writeAtomic;
+  try {
+    const path = join(dir, 'config.json');
+    writeFileSync(path, JSON.stringify({ mute: false }));
+    const logged: string[] = [];
+    const ops = registry({ ...context(dir), log: (l: string) => logged.push(l) }), page = new PageSession(() => {});
+    const save = async () => ((await handle('main', page0, { op: 'settings.save', args: [{ mute: true }] }, ops, page)) as
+      { ok: true; value: { error?: string } }).value.error;
+    const service = async () => ((await handle('main', page0, { op: 'services.save', args: ['tts', { mode: 'url', url: 'https://gpu-box:19888' }] },
+      ops, page)) as { ok: true; value: { error?: string } }).value.error;
+    fs.writeAtomic = () => { throw Object.assign(new Error('ENOSPC: no space left on device, write'), { code: 'ENOSPC' }); };
+    assert.deepEqual([await save(), await service()], ['disk_full', 'disk_full']);
+    assert.deepEqual(logged.filter((l) => l.includes('disk_full')),
+      ['settings save: disk_full ENOSPC: no space left on device, write', 'services save tts: disk_full ENOSPC: no space left on device, write']);
+    assert.equal(JSON.parse(readFileSync(path, 'utf8')).mute, false);
+    fs.writeAtomic = () => { throw Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }); };
+    assert.match((await save())!, /EACCES/u);
+    assert.equal(await service(), 'write_failed');
+  } finally {
+    fs.writeAtomic = real;
     rmSync(dir, { recursive: true, force: true });
   }
 });

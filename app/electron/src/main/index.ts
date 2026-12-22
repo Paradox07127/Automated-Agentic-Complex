@@ -122,7 +122,7 @@ import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/st
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays,
   chromiumSwitches, fileFilter, filesOrFolderProperties, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
-  pageWindowOptions, picturesFolder, preparingWindowOptions, privacyListsTakeDrops, qualityGpus, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
+  pageWindowOptions, picturesFolder, preparingWindowOptions, privacyListsTakeDrops, qualityGpus, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, singletonLockHeld, themedTrayIcon, trayImage,
   watchForeground,
 } from './platform/index.ts';
 import { browserHostPlaces } from './platform/browser.ts';
@@ -141,7 +141,7 @@ import { sendLiveRender } from './renderer/saved.ts';
 import { WeatherDriver } from './renderer/weather.ts';
 import { type Loading, lookArguments, RendererSupervisor } from './renderer/supervisor.ts';
 import { activateRoleFromEmpty, blockedStartupRole, verifyStartupRole } from './role-recovery.ts';
-import { singleInstance } from './single-instance.ts';
+import { diskFreeBytes, singleInstance } from './single-instance.ts';
 import { TitleOverlay, titleNames, titleScreen } from './title/overlay.ts';
 import { ServiceSupervisor } from './services/supervisor.ts';
 import { uiServer, type UiServe } from './ui-scheme.ts';
@@ -244,7 +244,9 @@ const shellStarted = new Promise<void>((resolve) => { started = resolve; });
 if (!singleInstance({ requestLock: () => app.requestSingleInstanceLock(),
   on: (event, listener) => app.on(event as 'second-instance', listener),
   ready: shellStarted, showMain: () => mainOpener.open(true), pid: process.pid, appPath: app.getAppPath(),
-  log: (line) => appendLog(supportDir, 'companion', line) })) process.exit(0);
+  log: (line) => appendLog(supportDir, 'companion', line), freeBytes: () => diskFreeBytes(app.getPath('userData')),
+  language: () => uiLanguage(readObject(configPath).ui_language, app.getPreferredSystemLanguages()),
+  lockHeld: () => singletonLockHeld(app.getPath('userData')), alert: (title, detail) => dialog.showErrorBox(title, detail) })) process.exit(0);
 // Sole instance for this support dir: now safe to apply any downloaded update waiting for next launch.
 if (velopackFailure === null && !explicitConfig) {
   velopackFailure = await velopackStartup(undefined, undefined, true);

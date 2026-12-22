@@ -228,6 +228,63 @@ test('each open over a kept registry starts a new guide at step 1, after 完成 
   }
 });
 
+test('the guide reads and saves the model service\'s address only: no other service, no command, ssh or start script', async () => {
+  const dir = tempDir();
+  try {
+    const tts = { mode: 'url', url: 'https://gpu-box:9888', ssh_host: '', start_script: '', command: [], cwd: '' };
+    const g = closing(dir, { services: { tts } });
+    const ollama = { mode: 'url', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' };
+    assert.deepEqual(await call(g.ops, 'services.save', ['llm', ollama]), { ok: true, value: { ok: true } });
+    assert.deepEqual(await call(g.ops, 'services.read'), { ok: true, value: { llm: { mode: 'url', url: ollama.url } } },
+      'the other services stay unread');
+    assert.deepEqual(await call(g.ops, 'services.save', ['llm', { ...ollama, mode: 'off' }]), { ok: true, value: { ok: true } });
+    for (const [id, record, detail] of [['tts', { ...tts, url: 'https://other:9888' }, 'tts'],
+      ['llm', { ...ollama, mode: 'local', command: ['ollama', 'serve'] }, 'llm.mode'],
+      ['llm', { ...ollama, mode: 'ssh', ssh_host: 'box', start_script: 'run.sh' }, 'llm.mode'],
+      ['llm', { ...ollama, command: ['sh', '-c', 'x'] }, 'llm.command'], ['llm', { ...ollama, start_script: 'run.sh' }, 'llm.start_script'],
+      ['llm', { ...ollama, ssh_host: 'box' }, 'llm.ssh_host'], ['llm', { ...ollama, cwd: '/Users/me/models' }, 'llm.cwd']] as const) {
+      assert.deepEqual(await call(g.ops, 'services.save', [id, record]),
+        { ok: false, error: { code: 'op_not_allowed', detail: `services.save ${detail}` } }, JSON.stringify(record));
+    }
+    for (const op of ['services.start', 'services.stop', 'services.restart']) {
+      assert.deepEqual(await call(g.ops, op, ['llm']), { ok: false, error: { code: 'op_not_allowed', detail: op } });
+    }
+    assert.deepEqual(g.config().services, { tts, llm: { ...ollama, mode: 'off' } });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the guide reads the model service as its mode and address only, past another service\'s bad record, and replaces no record that runs something', async () => {
+  const dir = tempDir();
+  try {
+    const local = { mode: 'local', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: ['ollama', 'serve'], cwd: '/Users/me/models' };
+    const ssh = { mode: 'ssh', url: 'http://127.0.0.1:11434/v1', ssh_host: 'gpu-box', start_script: 'serve.sh', command: [], cwd: '' };
+    const address = { mode: 'url', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' };
+    const main = registry(context(dir, { surface: 'main' }));
+    for (const [llm, kept] of [[local, 'mode'], [ssh, 'mode'], ['not a record', 'unread']] as const) {
+      const g = closing(dir, { services: { llm } });
+      if (typeof llm !== 'string') {
+        assert.deepEqual(await call(g.ops, 'services.read'), { ok: true, value: { llm: { mode: llm.mode, url: llm.url } } }, llm.mode);
+        assert.deepEqual(((await call(main, 'services.read', [], undefined, 'main')) as { value: Record<string, unknown> }).value.llm, llm,
+          'the main window reads the whole record');
+      }
+      assert.deepEqual(await call(g.ops, 'services.save', ['llm', address]),
+        { ok: false, error: { code: 'op_not_allowed', detail: `services.save llm kept ${kept}` } }, JSON.stringify(llm));
+      assert.deepEqual(g.config().services, { llm }, 'left as it was');
+    }
+    const bad = closing(dir, { services: { tts: 'not a record', llm: address } });
+    assert.deepEqual(await call(bad.ops, 'services.read'), { ok: true, value: { llm: { mode: 'url', url: address.url } } });
+    assert.equal((await call(main, 'services.read', [], undefined, 'main') as { error?: { code: string } }).error?.code, 'invalid_record');
+    const g = closing(dir, { services: { llm: address } });
+    const moved = { ...address, url: 'http://192.168.1.20:11434/v1' };
+    assert.deepEqual(await call(g.ops, 'services.save', ['llm', moved]), { ok: true, value: { ok: true } }, 'an address record is replaced');
+    assert.deepEqual(g.config().services.llm, moved);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the guide saves only its own rows, at once, restarts agentd for a row the backend takes at start and tells the other windows', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const dir = tempDir();

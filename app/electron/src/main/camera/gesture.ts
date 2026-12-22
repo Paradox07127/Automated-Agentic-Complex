@@ -20,6 +20,7 @@ export interface CameraPorts {
     /** The avatar's hello capabilities. */
     readonly capabilities: string[];
     readonly lastPipeline: C3Message | null;
+    readonly connected: boolean;
     sendCameraLive(yaw: number, pitch: number, zoom?: number, lens?: { distance: number; fov: number; head?: number; size?: number; rise?: number; cover?: boolean }): boolean;
     sendSetRender(payload: Record<string, unknown>, onResult?: (r: CommandResult) => void): boolean;
   } | null;

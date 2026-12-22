@@ -59,6 +59,9 @@ export class FeedStatusError extends Error {
  *  error of `request` leaves open whether agentd took it. */
 export class NotSentError extends Error {}
 
+/** agentd took the connection but sent no byte for the idle timeout: it runs, its answer is late. */
+export class TimedOutError extends Error {}
+
 /** Splits a byte stream at `\n` and gives `onLine` each line without its trailing `\r`; `end` gives the last line that had
  *  no `\n`. A throw of `onLine` leaves `feed` or `end` with it. */
 function lineSplitter(onLine: (line: Buffer) => void): { feed(chunk: Buffer): void; end(): void } {
@@ -124,7 +127,7 @@ function send(url: URL, method: string, headers: Record<string, string>, idleTim
       if (socket.connecting) socket.once('connect', () => { opened = true; });
       else opened = true;
     });
-    req.on('timeout', () => req.destroy(new Error(`agentd ${method} ${url.pathname}: timed out after ${idleTimeout} s without a byte`)));
+    req.on('timeout', () => req.destroy(new TimedOutError(`agentd ${method} ${url.pathname}: timed out after ${idleTimeout} s without a byte`)));
     req.on('error', (e) => reject(opened ? e : new NotSentError(e.message, { cause: e })));
     req.end(body);
   });

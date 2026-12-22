@@ -1,8 +1,8 @@
 // The only module that reads process.platform; the rest of the shell asks it.
 import { execFile } from 'node:child_process';
-import { chmodSync } from 'node:fs';
+import { chmodSync, readlinkSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { dirname, join, posix, win32 } from 'node:path';
 import type {
   App, BaseWindow, BrowserWindow, BrowserWindowConstructorOptions, NativeImage, Rectangle, SystemPreferences, Tray, WebContents,
@@ -234,6 +234,40 @@ export function buildRecord(contents: string, log: (line: string) => void, platf
  *  file modes. */
 export function makeOwnerExecutable(path: string, platform: ShellPlatform = shellPlatform()): void {
   if (platform === 'mac') chmodSync(path, 0o700);
+}
+
+/** Whether Chromium's single-instance lock in `userData` names a running instance; true when that cannot be told. macOS: the
+ *  `SingletonLock` symlink to `<host>-<pid>`; Windows: `lockfile`, which Chromium opens delete-on-close, so it exists only
+ *  while its owner runs. */
+export function singletonLockHeld(userData: string, platform: ShellPlatform = shellPlatform(), host = hostname(),
+  alive: (pid: number) => boolean = processAlive): boolean {
+  const missing = (e: unknown) => (e as NodeJS.ErrnoException).code === 'ENOENT';
+  if (platform === 'windows') {
+    try {
+      statSync(join(userData, 'lockfile'));
+      return true;
+    } catch (e) {
+      return !missing(e);
+    }
+  }
+  let target: string;
+  try {
+    target = readlinkSync(join(userData, 'SingletonLock'));
+  } catch (e) {
+    return !missing(e);
+  }
+  const cut = target.lastIndexOf('-'), pid = Number(target.slice(cut + 1));
+  if (cut < 0 || target.slice(0, cut) !== host || !Number.isInteger(pid) || pid <= 0) return true;
+  return alive(pid);
+}
+
+function processAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code !== 'ESRCH';
+  }
 }
 
 /** Whether the renderer needs a character's native bundle entry to name a `vulkan_frame`: efw reads its frame table there; the

@@ -31,7 +31,7 @@ class Clock {
 
 /** Ports for AvatarCamera over a config object; `file` null makes it unreadable. */
 function cameraSetup(o: { capabilities?: string[]; overlayOpen?: boolean; ack?: CommandResult | null; sent?: boolean; figure?: boolean;
-  closeupZoom?: unknown } = {}) {
+  closeupZoom?: unknown; connected?: boolean } = {}) {
   const calls: string[] = [];
   const state = { file: { render_camera_yaw: 10, render_camera_pitch: 0, render_camera_zoom: 1, render_outline: 'subtle' } as Record<string, unknown> | null,
     overlayOpen: o.overlayOpen ?? false };
@@ -45,6 +45,7 @@ function cameraSetup(o: { capabilities?: string[]; overlayOpen?: boolean; ack?: 
     link: {
       capabilities: o.capabilities ?? ['render_live', 'camera_free'],
       lastPipeline: { v: 1, type: 'pipeline', render: { camera: { closeup_zoom: o.closeupZoom ?? 2.2 } } },
+      connected: o.connected ?? false,
       sendCameraLive: (yaw, pitch, zoom, lens) => {
         calls.push(`live ${yaw} ${pitch}${zoom === undefined ? '' : ` ${zoom}`}${lens === undefined ? '' : ` lens ${lens.distance} ${lens.fov}`}`);
         return true;
@@ -80,6 +81,10 @@ test('AvatarCamera.gesture: ignored while camera mode is open; a failed or unsen
   const failed = cameraSetup({ ack: { ok: false, reason: 'timeout' } });
   failed.camera.gesture({ phase: 'ended', dx: 5, dy: 0, zoom: 1 });
   assert.deepEqual(failed.calls.slice(-3), ['set_render', 'log camera render live fallback keys=render_camera_yaw why=timeout', 'restart']);
+  const busy = cameraSetup({ ack: { ok: false, reason: 'timeout' }, connected: true });
+  busy.camera.gesture({ phase: 'ended', dx: 5, dy: 0, zoom: 1 });
+  assert.deepEqual(busy.calls.slice(-5), ['set_render', 'log camera render live resend keys=render_camera_yaw why=timeout', 'set_render',
+    'log camera render live fallback keys=render_camera_yaw why=timeout', 'restart']);
   const unsent = cameraSetup({ sent: false });
   unsent.camera.gesture({ phase: 'ended', dx: 0, dy: 0, zoom: 1 });
   assert.deepEqual(unsent.calls, ['set_render', 'log camera render live fallback keys= why=not_sent', 'restart']);

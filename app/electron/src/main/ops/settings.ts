@@ -183,6 +183,10 @@ export function settingsOps(ctx: OpsContext): Ops {
         return next;
       });
     } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'ENOSPC') {
+        ctx.log(`settings save: disk_full ${errorText(e)}`);
+        return { restart: 'none', notApplied: [], error: 'disk_full' };
+      }
       return { restart: 'none', notApplied: [], error: i18n.t('appMain:settings.writeFailed', { error: errorText(e) }) };
     }
     // The save does not wait for the system's prompt.

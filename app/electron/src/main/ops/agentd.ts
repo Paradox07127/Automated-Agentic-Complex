@@ -4,7 +4,7 @@ import { checkRequest, HandleRequired, rejected, RouteTable, swapHandles } from 
 import { parseJson } from '../../common/json.ts';
 import type { StreamEvent } from '../../common/page.ts';
 import { markNow } from '../../common/turn-marks.ts';
-import { NotSentError } from '../agentd/client.ts';
+import { NotSentError, TimedOutError } from '../agentd/client.ts';
 import type { Ops, OpsContext } from './context.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 import { agentdError } from '../../../../../protocol/ui-bridge/shell.mts';
@@ -123,7 +123,7 @@ export function agentdOps(ctx: OpsContext): Ops {
           if (e instanceof NotSentError && page.generation === generation) page.picked.set(handle, entry);
           else entry.discard?.();
         }
-        return rejected('offline', 'agentd is unreachable');
+        return e instanceof TimedOutError ? rejected('timeout', 'agentd did not answer in time') : rejected('offline', 'agentd is unreachable');
       }
       if (status < 200 || status >= 300) {
         // Keep handles and pasted files on 4xx/5xx so the user can retry while the document stays open.

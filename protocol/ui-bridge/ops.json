@@ -374,6 +374,8 @@
       "settings.validateHotkey",
       "settings.recordHotkey",
       "settings.onChange",
+      "services.read",
+      "services.save",
       "permissions.status",
       "permissions.request",
       "permissions.openSettings",
