@@ -4,7 +4,7 @@ import numpy as np
 HERE=pathlib.Path(__file__).resolve().parent
 sys.path[:0]=[str(HERE),str(HERE.parents[1]/'protocol/C2-speech-stream')]
 import postprocess,validate
-from cues import CueStream,load_vowel_map
+from cues import CueStream,load_vowel_map,mrte_spans
 from segment_meta import C2Stream
 SR=48000;TAIL=6400
 
@@ -31,6 +31,9 @@ class FixTest(unittest.TestCase):
                 out=postprocess.segment(pcm,SR,last)
                 if last:self.assertLessEqual(len(out),n)
                 else:np.testing.assert_array_equal(out,pcm)
+class NoPhoneTest(unittest.TestCase):
+    def test_a_segment_without_phones_has_no_cues(self):
+        self.assertEqual(mrte_spans('zh',['.'],np.full((4,8,1),1.,'float32'),0),[])
 class SendFragmentTest(unittest.TestCase):
     """serve_tts.send_fragment, taken from the source because serve_tts needs FastAPI and a token file to import."""
     def setUp(self):

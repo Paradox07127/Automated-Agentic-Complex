@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
+import struct
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -236,6 +237,18 @@ class ReferenceTest(RouteCase):
             "character": "voice_a", "language": "zh", "model_profile": "turbo", "id": "ref-turbo"}))
         self.request("GET", "/voice/reference?character=aster&id=ref-base")
         self.assertEqual(self.tts.requests[-1][2], {"character": "voice_a", "language": "zh", "id": "ref-base"})
+
+    def test_a_stereo_reference_is_mixed_to_mono_and_a_broken_one_is_still_bad_audio(self):
+        left = list(range(-300, 300, 2))
+        frames = struct.pack(f"<{2 * len(left)}h", *(s for v in left for s in (v, v + 2)))
+        self.tts.audio = wav(frames, channels=2)
+        mono = struct.pack(f"<{len(left)}h", *(v + 1 for v in left))
+        self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=ref-base"),
+                         (200, {"sample_rate": 24000, "pcm_base64": base64.b64encode(mono).decode()}))
+        for broken in (b"RIFF not a wav", wav(b"\x01\x02\x03", width=1)):
+            self.tts.audio = broken
+            self.assertEqual(self.request("GET", "/voice/reference?character=aster&id=ref-base"),
+                             (502, {"error": "bad_audio"}))
 
 
 class GsvApiRoutesTest(RouteCase):

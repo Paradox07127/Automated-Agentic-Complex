@@ -237,12 +237,18 @@ def reference_audio(relay, character, language, profile, reference_id):
 
 
 def wav_reply(raw):
-    """(error, reply): reply {"sample_rate", "pcm_base64"} of the WAV clip raw as s16le mono, else error bad_audio."""
+    """(error, reply): reply {"sample_rate", "pcm_base64"} of the 16-bit WAV clip raw mixed to s16le mono, else error
+    bad_audio."""
     try:
         with wave.open(io.BytesIO(raw)) as clip:
-            if clip.getsampwidth() != 2 or clip.getnchannels() != 1:
+            if clip.getsampwidth() != 2:
                 return "bad_audio", None
-            rate, pcm = clip.getframerate(), clip.readframes(clip.getnframes())
+            rate, channels, pcm = clip.getframerate(), clip.getnchannels(), clip.readframes(clip.getnframes())
     except (wave.Error, EOFError):
         return "bad_audio", None
+    if channels > 1:
+        # Not at module level: numpy slows agentd's start.
+        import numpy as np
+        mixed = np.frombuffer(pcm, "<i2")[:len(pcm) // (2 * channels) * channels].reshape(-1, channels).mean(axis=1)
+        pcm = np.round(mixed).astype("<i2").tobytes()
     return None, {"sample_rate": rate, "pcm_base64": base64.b64encode(pcm).decode()}
