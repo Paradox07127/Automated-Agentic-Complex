@@ -332,16 +332,21 @@ export function ContextMenu({ label, items, at, onClose }: ContextMenuProps) {
       e.stopPropagation();
       close();
     };
+    // Only a scroll of what holds its point moves what it was opened on: a stream growing beside a header's menu does not.
+    const scrolled = (e: Event) => {
+      const r = e.target instanceof Element && e.target !== document.body ? e.target.getBoundingClientRect() : null;
+      if (!r || (at.x >= r.left && at.x <= r.right && at.y >= r.top && at.y <= r.bottom)) close();
+    };
     document.addEventListener('pointerdown', away, true);
     document.addEventListener('keydown', esc, true);
     window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', scrolled, true);
     window.addEventListener('blur', close);
     return () => {
       document.removeEventListener('pointerdown', away, true);
       document.removeEventListener('keydown', esc, true);
       window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', scrolled, true);
       window.removeEventListener('blur', close);
     };
   }, [at]);

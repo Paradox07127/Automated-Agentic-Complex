@@ -49,6 +49,8 @@ export function importReason({ code, detail = '', as }: ImportFailure): { text: 
     return Object.hasOwn(REASON, known) ? { text: REASON[known]! } : { text: i18next.t('features:character.modelImport.unreadable'), raw: detail ? `${own}: ${detail}` : own };
   }
   if (code === 'busy') return { text: motionImportReason(code, detail) };
+  // Its detail is the archive reader's own words (a zip structure, an entry name): the sentence says all the user can act on.
+  if (code === 'invalid_package') return { text: failureLine({ code }, 'import') };
   return withRaw(failureLine({ code, detail }, 'import'));
 }
 

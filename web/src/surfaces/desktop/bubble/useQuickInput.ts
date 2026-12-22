@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getBridge, type SayReplyTo } from '../../../bridge';
 import type { Bar } from '../comm/commReducer';
 import { useAttachment, type Attachment } from '../cmd/input/selection';
+import { sentAt } from './useTalkLog';
 import { why } from './why';
 
 /** One unfolding of 快速输入; `n` counts them, so each open starts its box afresh. */
@@ -87,7 +88,11 @@ export function useQuickInput(initialLog: CommEntry[] = []) {
       hear(bar);
       unfold({});
     },
-    said: (text: string) => setLog((l) => [...l, { kind: 'you' as const, id: (sent.current += 1), text }].slice(-KEEP)),
+    said: (text: string) =>
+      setLog((l) => {
+        const at = sentAt(l);
+        return [...l.slice(0, at), { kind: 'you' as const, id: (sent.current += 1), text }, ...l.slice(at)].slice(-KEEP);
+      }),
     close: () => {
       getBridge().window.releaseKey();
       opens.current += 1;

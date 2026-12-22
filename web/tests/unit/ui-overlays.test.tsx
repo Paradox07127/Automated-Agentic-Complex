@@ -125,6 +125,24 @@ describe('ContextMenu', () => {
     fireEvent(window, new Event('blur'));
     expect(onClose).toHaveBeenCalledTimes(5);
   });
+
+  it('stays open while a list beside its point scrolls, and closes when the box under its point does', () => {
+    const onClose = vi.fn();
+    const box = (top: number) => {
+      const el = document.body.appendChild(document.createElement('div'));
+      el.getBoundingClientRect = () => ({ left: 0, right: 400, top, bottom: top + 300, width: 400, height: 300, x: 0, y: top, toJSON: () => ({}) });
+      return el;
+    };
+    const stream = box(100);
+    const holder = box(0);
+    render(<ContextMenu label="管理" items={items()} at={{ x: 10, y: 50 }} onClose={onClose} />);
+    fireEvent.scroll(stream);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.scroll(holder);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    stream.remove();
+    holder.remove();
+  });
 });
 
 describe('Dialog, Sheet and InfoTip overlays', () => {

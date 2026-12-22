@@ -266,7 +266,7 @@ it('runs one import in the window: another page\'s waits, and does not take the 
 it('names the cause it knows, and keeps the tool\'s words for one it does not', async () => {
   expect(importReason({ code: 'unsupported_model:missing_bone', detail: 'hips,head' }).text).not.toMatch(/hips|head/);
   expect(importReason({ code: 'unsupported_model:accessor', detail: 'bufferView 3' })).toEqual({ text: '这个文件读不了', raw: 'accessor: bufferView 3' });
-  expect(importReason({ code: 'invalid_package', detail: 'body.bin' }).raw).toBe('body.bin');
+  expect(importReason({ code: 'invalid_package', detail: 'bad-test.acchar: no end of central directory' })).toEqual({ text: '角色包内容损坏或格式不对，重新导入这个角色包' });
   expect(importReason({ code: 'unsupported_base:entry_name', detail: '/walk.keys' })).toEqual({ text: '这个角色包已损坏', raw: '/walk.keys' });
   expect(importReason({ code: 'unsupported_geometry', detail: 'Coat: unsupported_geometry:no_draw:Body', as: 'outfit' })).toEqual({ text: expect.stringContaining('Body') });
   await act(() => i18n.changeLanguage('en'));

@@ -1,8 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TalkFloat } from '../../src/surfaces/desktop/bubble/TalkFloat';
-import { saidBar } from '../../src/surfaces/desktop/bubble/useQuickInput';
-import type { TalkRow } from '../../src/surfaces/desktop/bubble/useTalkLog';
+import { saidBar, useQuickInput } from '../../src/surfaces/desktop/bubble/useQuickInput';
+import { useTalkLog, type TalkRow } from '../../src/surfaces/desktop/bubble/useTalkLog';
 import { stubMatchMedia } from './mediaStub';
 
 // The talk float under a long reply of hers: 在对话页打开 opens that turn in the main window's 对话; a thought has no turn there.
@@ -32,5 +32,23 @@ describe('the talk float under a long reply', () => {
     const onRead = renderFloat('line');
     fireEvent.click(screen.getByRole('button', { name: '在对话页打开' }));
     expect(onRead).toHaveBeenCalledWith('h-1');
+  });
+});
+
+describe('the user line sent while her answer is already accepted', () => {
+  const thinking = { ...saidBar('h-2', ''), phase: 'thinking' as const };
+
+  it('goes above that answer in the 通讯窗 log', () => {
+    const { result } = renderHook(() => useQuickInput([{ kind: 'her', of: 'line', bar: saidBar('h-1', '在！') }]));
+    act(() => result.current.hear(thinking));
+    act(() => result.current.said('用两句话说说你今天的心情。'));
+    expect(result.current.log.map((e) => (e.kind === 'you' ? e.text : e.bar.id))).toEqual(['h-1', '用两句话说说你今天的心情。', 'h-2']);
+  });
+
+  it('goes above that answer in the talk float', () => {
+    const { result } = renderHook(() => useTalkLog());
+    act(() => void result.current.hear([{ of: 'line', bar: saidBar('h-1', '在！') }, { of: 'line', bar: thinking }]));
+    act(() => result.current.said('用两句话说说你今天的心情。'));
+    expect(result.current.hear([]).map((r) => (r.kind === 'you' ? r.text : r.bar.id))).toEqual(['h-1', '用两句话说说你今天的心情。', 'h-2']);
   });
 });

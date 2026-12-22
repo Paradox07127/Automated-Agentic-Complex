@@ -32,7 +32,19 @@ const same = (a: Bar, b: Bar) => a === b || (a.text === b.text && a.phase === b.
 
 function add(log: TalkLog, row: TalkRow, now: number): TalkLog {
   const kept = now > log.until ? [] : log.rows;
-  return { rows: [...kept, row].slice(-TALK_KEEP), until: Infinity };
+  const at = row.kind === 'you' ? sentAt(kept) : kept.length;
+  return { rows: [...kept.slice(0, at), row, ...kept.slice(at)].slice(-TALK_KEEP), until: Infinity };
+}
+
+/** Where a line the user sent goes: her answer can be accepted before the send returns, so above her lines still thinking. */
+export function sentAt(rows: readonly ({ kind: 'you' } | { kind: 'her'; bar: Bar })[]): number {
+  let at = rows.length;
+  while (at > 0) {
+    const r = rows[at - 1]!;
+    if (r.kind !== 'her' || r.bar.phase !== 'thinking') break;
+    at -= 1;
+  }
+  return at;
 }
 
 /** Her lines and thoughts heard now, by id: a known one takes its newer words in place, a new one goes last at `now`. */

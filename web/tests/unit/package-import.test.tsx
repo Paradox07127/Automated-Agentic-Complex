@@ -155,7 +155,7 @@ describe('usePackageImport', () => {
     const dialog = await screen.findByRole('dialog', { name: '导入 6 个文件' });
     expect(requests(calls)).toEqual([{ step: 'inspect', folder: true }]);
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: /^导入 \d+ 个$/ })));
-    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 4、失败 2；新角色：角色包内容损坏或格式不对，重新导入这个角色包（body.bin）；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
+    await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 4、失败 2；新角色：角色包内容损坏或格式不对，重新导入这个角色包；较新：角色包校验未通过', { severity: 'danger', persistent: true }));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
