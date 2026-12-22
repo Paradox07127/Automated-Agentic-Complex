@@ -25,7 +25,7 @@ _EXCLUDE = re.compile(
     r"不要|不许|禁止|别查|不用|不联网|离线|怎么(?!样)|如何(?:查|搜|看|打开)|教学|教我|怎么用|翻译|解释|举例|写一|画一|标注|圈出|页面|屏幕|截图|窗口|按钮|显示|第几步|"
     r"别联网|不要联网|不上网|别上网|别搜|不要搜|\bno (?:internet|web|online|network|search(?:ing)?|browsing)\b|ネット(?:を)?使わ|"
     r"\bhow (?:do|can|should) i\b|\bwhat (?:is|are) an? \b|\b(?:this|the) page\b|\bon (?:my|the) screen\b|このページ|这个页面|屏幕上|"
-    r"しないで|とは|画面|翻訳|オフライン|ウィンドウ|ボタン|\b(?:don't|do not|never|offline|without|how to|explain|translate|"
+    r"しないで|とは|画面|翻訳|オフライン|ウィンドウ|ボタン|\b(?:don['’]t|do not|never|offline|without|how to|explain|translate|"
     r"screen|screenshot|draw|write|highlight|window|button)s?\b", re.I)
 
 

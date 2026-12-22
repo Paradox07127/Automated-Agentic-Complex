@@ -34,7 +34,8 @@ def result_row(row, blacklist):
     except ValueError:
         return None
     title = clean_title(row.get("title"))
-    if parts.scheme != "https" or not host or not title or blacklist and blacklist.hides({"url_host": host, "title": title}):
+    if parts.scheme != "https" or not host or not title or blacklist and any(
+            blacklist.hides({"url_host": host, "title": shown}) for shown in (title, row["title"])):
         return None
     return parts, title
 

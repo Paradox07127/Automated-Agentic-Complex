@@ -863,5 +863,23 @@ class EditorWords(unittest.TestCase):
         self.assertFalse(editor.action_requested("Open settings.json in VS Code"))
 
 
+class LookupWords(unittest.TestCase):
+    def test_a_typographic_apostrophe_still_refuses_the_lookup(self):
+        from live.lookup import requested
+        for text in ("Don’t look it up online, what is the weather in Paris?",
+                     "don’t search, what's the weather in Paris today?"):
+            self.assertFalse(requested(text), text)
+        self.assertTrue(requested("It isn’t sunny here, what is the weather in Paris today?"))
+
+    def test_a_title_rule_matched_before_redaction_or_the_cut_hides_the_result(self):
+        from live.sites import result_row
+        class Denied:
+            def hides(self, entry):
+                return "forbidden" in entry["title"] or "alice@example.com" in entry["title"]
+        for title in ("A" * 120 + " forbidden", "Mail from alice@example.com"):
+            self.assertIsNone(result_row({"title": title, "url": "https://a.example/"}, Denied()), title)
+        self.assertEqual(result_row({"title": "A" * 120 + " allowed", "url": "https://a.example/"}, Denied())[1], "A" * 110)
+
+
 if __name__ == "__main__":
     unittest.main()
