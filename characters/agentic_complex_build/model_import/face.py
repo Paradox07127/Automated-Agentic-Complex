@@ -40,6 +40,8 @@ VOWEL = re.compile('([aiueo])_(?:normal|happy|sad|surprised|angry)')
 NEAR = 8
 # The most vertices the bones are laid out over; the others are bound to them after.
 MANY = 4000
+# The most numbers the moves of a batch of vertices on every bone take at once.
+BATCH = 1 << 21
 
 
 def turns(angles):
@@ -100,6 +102,14 @@ class Pool:
         self.weight = np.ones((2*len(d), len(p)))
         for k in blinks:self.weight[k] += 4*(far[k]/max(far[k].max(), 1e-9))**2
 
+    def only(self, at):
+        """This pool of the vertices `at` alone, counted as this one is now."""
+        part = object.__new__(Pool); part.__dict__.update(vars(self), p=self.p[at], d=self.d[:, at], weight=self.weight[:, at], most=self.most[at], count=self.count[at]); return part
+
+    def batches(self, bones):
+        """Slices of the vertices whose moves on `bones` bones take at most BATCH numbers."""
+        size = max(1, BATCH//(len(self.d)*bones*3)); return [slice(a, a+size) for a in range(0, len(self.p), size)]
+
     def clusters(self, most):
         """Up to `most` groups of vertices, each moved nearly as one: the bones' first places and moves."""
         p, d, w = self.p, self.d, self.weight; label = np.zeros(len(p), int); count = 1; most_seen, least = 0, np.inf
@@ -135,6 +145,7 @@ class Pool:
 
     def cost(self, centres, moves, path=None, part=False):
         """(n, bones): how far each bone alone leaves each vertex, near ones first; part: the vertex takes the best share of its move."""
+        if path is None:return np.concatenate([(pool := self.only(at)).cost(centres, moves, pool.paths(centres, moves), part) for at in self.batches(len(centres))])
         a, goal = self.scaled(self.paths(centres, moves) if path is None else path); on, own = (a@goal[:, :, None])[:, :, 0], np.einsum('nkm,nkm->nk', a, a)
         share = np.clip(on/np.maximum(own, 1e-18), 0, self.most[:, None]) if part else 1
         return (goal*goal).sum(1)[:, None]+share*(share*own-2*on)+(.02*np.linalg.norm(self.p[:, None]-centres, axis=2))**2
@@ -157,10 +168,12 @@ class Pool:
         old, x, new = tried(np.broadcast_to(np.arange(kinds, kinds+3), (n, 1, 3))); better = (new < value)&(self.count >= 3); out[better], w[better] = old[better], x[better]
         return near[rows, out], w
 
-    def move(self, centres, moves, weights, path):
+    def move(self, centres, moves, weights):
         """Take the four bones that matter least to where the vertices are farthest off."""
-        left = self.d-np.einsum('nk,ekni->eni', weights, path); off = (self.weight*(left**2).sum(2)).sum(0)
-        lost = [(self.weight*((left+weights[:, k, None]*path[:, k])**2).sum(2)).sum()-off.sum() for k in range(len(centres))]
+        left = self.d.copy()
+        for at in self.batches(len(centres)):left[:, at] -= np.einsum('nk,ekni->eni', weights[at], self.only(at).paths(centres, moves))
+        off = (self.weight*(left**2).sum(2)).sum(0)
+        lost = [(self.weight*((left+weights[:, k, None]*self.path(self.p, c, [m[:, k] for m in moves]))**2).sum(2)).sum()-off.sum() for k, c in enumerate(centres)]
         for k in np.argsort(lost)[:4]:
             worst = off.argmax(); near = np.argsort(np.linalg.norm(self.p-self.p[worst], axis=1)+.3*np.linalg.norm(self.d-self.d[:, worst, None], axis=2).max(0))[:12]
             if lost[k] > off[near].sum():break
@@ -172,17 +185,19 @@ class Pool:
         step = -(-len(self.p)//MANY)
         if step > 1:centres, moves, _ = Pool(self.p[::step], self.d[:self.names, ::step], self.most[::step], self.count[::step], self.blinks).fit(most); rounds = 5
         else:centres, moves, _ = self.clusters(most)
-        base = self.weight; rows = np.arange(len(self.p))[:, None]; held = np.zeros((len(rows), 3), int)
+        base = self.weight; rows = np.arange(len(self.p))[:, None]; held, x, left = np.zeros((len(rows), 3), int), np.zeros((len(rows), 3)), np.empty_like(self.d)
         for turn in range(rounds):
-            path = self.paths(centres, moves)
-            if 2 <= turn < rounds-6:self.move(centres, moves, weights, path); path = self.paths(centres, moves)
-            near = np.argsort(self.cost(centres, moves, path, True), 1)[:, :NEAR]; held, x = self.bind(path, near, held); weights = np.zeros((len(rows), len(centres))); np.add.at(weights, (rows, held), x)
+            if 2 <= turn < rounds-6:self.move(centres, moves, weights)
+            for at in self.batches(len(centres)):
+                pool = self.only(at); path = pool.paths(centres, moves); near = np.argsort(pool.cost(centres, moves, path, True), 1)[:, :NEAR]; held[at], x[at] = pool.bind(path, near, held[at])
+                left[:, at] = pool.d-np.einsum('nj,enji->eni', x[at], path[:, held[at], rows[:len(pool.p)]])
+            weights = np.zeros((len(rows), len(centres))); np.add.at(weights, (rows, held), x)
             if turn == rounds-1:break
-            left = self.d-np.einsum('nj,enji->eni', x, path[:, held, rows]); self.weight = base*np.clip(np.linalg.norm(left, axis=2)/8e-4, .5, 4)**2
+            self.weight = base*np.clip(np.linalg.norm(left, axis=2)/8e-4, .5, 4)**2
             for k in range(len(centres)):
                 mine = np.flatnonzero(weights[:, k] > .02)
                 if len(mine) < 3:continue
-                share, w = weights[mine, k], self.weight[:, mine]; goal = left[:, mine]+share[:, None]*path[:, k, mine]; new = self.bone(mine, centres[k], goal, share)
+                share, w = weights[mine, k], self.weight[:, mine]; goal = left[:, mine]+share[:, None]*self.path(self.p, centres[k], [m[:, k] for m in moves])[:, mine]; new = self.bone(mine, centres[k], goal, share)
                 after = goal-share[:, None]*self.path(self.p[mine], centres[k], new); was, now = ((w*(v**2).sum(2)).sum(1).reshape(2, -1).sum(0) for v in (left[:, mine], after)); better = now < was; left[np.ix_(np.tile(better, 2), mine)] = after[np.tile(better, 2)]
                 for m, v in zip(moves, new):m[better, k] = v[better]
         self.weight = base; return centres, moves, weights
@@ -215,7 +230,8 @@ class Face:
     def iris(self, k, slot):
         """(the vertices of the iris of eye k, the weight with which each vertex turns with the gaze), None when it has none."""
         if self.turned:
-            at = (self.weights*(self.joints == self.model.humanoid[slot])).sum(1) if slot in self.model.humanoid else np.zeros(len(self.p)); mine = at > max(at.max()/2, .3)
+            # Only the share the head carries can turn with the face's eye bones.
+            at = np.minimum((self.weights*(self.joints == self.model.humanoid[slot])).sum(1), self.most) if slot in self.model.humanoid else np.zeros(len(self.p)); mine = at > max(at.max()/2, .3)
         else:
             at = self.most; far = np.max([np.zeros(len(self.p)), *(np.linalg.norm(d, axis=1) for n in GAZE if (d := self.shown(n)) is not None)], 0)*(self.sides[k] > .5); mine = (far > max(far.max()/2, 5e-4))&(at > 0)
         return (np.flatnonzero(mine), np.where(mine | self.turned, np.minimum(at, self.most), 0)) if mine.any() else None
@@ -306,9 +322,9 @@ def control(name, bones, looks, still):
     return out or rows([(still, np.zeros((3, 3)))])
 
 
-def paired(curves):
-    """Give the lid that curves leave out the other's: a base with one eye covered blinks with the other alone. Returns the lids it adds."""
-    lid = next(c for c in curves if c['control'] in LIDS); added = [n for n in LIDS if n not in {c['control'] for c in curves}]; curves += [dict(lid, control=n) for n in added]; return added
+def paired(curves, names=LIDS):
+    """Give the lids of `names` that curves leave out the other's: a base with one eye covered blinks with the other alone. Returns the lids it adds."""
+    lid = next((c for c in curves if c['control'] in LIDS), None); added = [n for n in LIDS if lid and n in names and n not in {c['control'] for c in curves}]; curves += [dict(lid, control=n) for n in added]; return added
 
 
 def document(work, bones, looks, still, closed):
@@ -321,7 +337,8 @@ def document(work, bones, looks, still, closed):
         for vowel, pose in group['vowels'].items():
             if (own := f"mouth_{vowel}_{group['label']}_ctrl") in names:poses[pose]['weights'] = [dict(control=own, weight=1.)]
     doc['boneless_controls'] = []; work.write(CONTROLS, doc)
-    copies = work.palette['face_blink_controls']; copies += [dict(name=n) for n in paired(work.palette['blink']['curves'])]
+    curves, copies = work.palette['blink']['curves'], work.palette['face_blink_controls']; paired(curves); have = {c['name'] for c in copies}
+    copies += [dict(name=n) for n in LIDS if n not in have and n in {c['control'] for c in curves}]
     for c in copies:c['bones'] = control(c['name'], bones, looks, still)
     for name, pose in poses.items():
         total = 0.
@@ -331,9 +348,12 @@ def document(work, bones, looks, still, closed):
             mood, gain = ('blink', 1) if found[2] == 'thinkcloseeyes_a' else MAP['expressions'].get(found[2], (None, 0)); total += closed.get(mood, 0)*gain*w['weight']/2
         shut[name] = total >= CLOSED
     doc = read_json(work.root/PROFILES)
-    clips = [(a, read_json(work.root/a['animation']['file'])) for a in doc['animations'] if a['role'] == 'blink']; blink, clip = max(clips, key=lambda r: len({*LIDS} & {c['control'] for c in r[1]['curves']}))
-    if paired(clip['curves']):work.write(blink['animation']['file'], clip)
-    for e in doc['emotions']:e['blink_anim'] = None if shut.get(e['name']) else blink['name']
+    clips = {a['name']: (a, read_json(work.root/a['animation']['file'])) for a in doc['animations'] if a['role'] == 'blink'}
+    for a, clip in clips.values():
+        if paired(clip['curves'], names):work.write(a['animation']['file'], clip)
+    # A mood that keeps the eyes open keeps its own blink, or takes the base's fullest.
+    blink = max(clips, key=lambda n: len({*LIDS} & {c['control'] for c in clips[n][1]['curves']}), default=None)
+    for e in doc['emotions']:e['blink_anim'] = None if shut.get(e['name']) else e['blink_anim'] if e.get('blink_anim') in clips else blink
     work.write(PROFILES, doc)
 
 
@@ -347,20 +367,28 @@ def fit(work, model, body):
         out = [i]
         while out[-1] in source:out.append(parent[out[-1]])
         return out
+    if not nodes:raise ValueError('unsupported_base:face')
     top = above(body.slots['leftEye'])[-1]; frame = body.bind[top][:3, :3]; frame = frame/np.linalg.norm(frame, axis=0); face = Face(model, body, frame)
-    eyes = [next(i for i in source if parent[i] == body.slots[slot]) for slot in EYES]; places = {body.slots[s]: p for s, p in zip(EYES, face.eyes) if p is not None}; places.update({i: p for i, p in zip(eyes, face.eyes) if p is not None})
+    # An eye of the base without a node of its own under the eye bone has no gaze.
+    eyes = [next((i for i in source if parent[i] == body.slots[slot]), None) for slot in EYES]; face.irises = [None if i is None else iris for i, iris in zip(eyes, face.irises)]
+    # The renderer faces the gaze from the head to the eyes across: eyes straight above the head stand where the base has them.
+    head, up = body.bind[body.slots['head']][:3, 3], body.bind[0][:3, 1]; shown = [frame@p for p in face.eyes if p is not None]; ahead = np.mean(shown or [head+up], 0)-head; flat = ahead-up*(ahead@up)/(up@up)
+    stand = face.eyes if not shown or flat@flat > 1e-8 else [(head+body.scale*(body.old[body.slots[s]][:3, 3]-body.old[body.slots['head']][:3, 3]))@frame for s in EYES]
+    places = {body.slots[s]: p for s, p in zip(EYES, stand) if p is not None}; places.update({i: p for i, p in zip(eyes, stand) if p is not None and i is not None})
     # A bone others hang from stays at rest, for a move of it moves them.
     held = {eyes[k] for k in range(2) if face.irises[k]}; free = [i for i in source if i not in parent and not held.intersection(chain := above(i)) and chain[-1] == top]
     names = [n for n in NAMES if n in face.moves]; d = left = np.array([face.moves[n] for n in names]).reshape(len(names), len(face.p), 3); room = 3-((face.weights > 0)&~face.on_head).sum(1); most = face.most.copy()
     named = lambda moves: {n: tuple(m[j] for m in moves) for j, n in enumerate(names)}
-    out, on, bones, looks = np.zeros((len(face.p), 4)), np.zeros((len(face.p), 4), int), [], []
+    # Three fitted bones, then each eye's own.
+    out, on, bones, looks = np.zeros((len(face.p), 5)), np.zeros((len(face.p), 5), int), [], []
     for k, iris in enumerate(face.irises):
-        looks.append((source[eyes[k]], face.looks(k) if iris else {}))
+        looks.append((source.get(eyes[k]), face.looks(k) if iris else {}))
         if not iris:continue
         under = [i for i in source if i not in parent and eyes[k] in above(i)]; own, node, left = face.follow(k, left, under, places); mine = iris[1] > .02
-        out[mine, 3], on[mine, 3] = iris[1][mine], node[mine]; most[mine] -= iris[1][mine]; room[mine] -= 1; bones += [(source[i], 'eye_'+'LR'[k], named(m)) for i, m in own.items()]
+        out[mine, 3+k], on[mine, 3+k] = iris[1][mine], node[mine]; most[mine] -= iris[1][mine]; room[mine] -= 1; bones += [(source[i], 'eye_'+'LR'[k], named(m)) for i, m in own.items()]
     at = np.flatnonzero((np.linalg.norm(left, axis=2) > STILL).any(0)&(most > .01)&(room > 0))
     if len(at):
+        if not free:raise ValueError('unsupported_base:face')
         # Vertices at one place that move alike get one set of weights, or the skin tears there.
         key = np.round(np.concatenate([face.p[at], *left[:, at], most[at, None], room[at, None]], 1), 5); _, first, same = np.unique(key, axis=0, return_index=True, return_inverse=True); same = same.reshape(-1); one = at[first]
         centres, moves, weights = Pool(face.p[one], left[:, one], most[one], room[one], [names.index(n) for n in BLINKS if n in names]).fit(len(free)); region = regions(face, one, names, d[:, one], weights)
@@ -374,9 +402,9 @@ def fit(work, model, body):
     if not names:model.left_out.append('expressions')
     if not any(face.irises):model.left_out.append('gaze')
     for j, n in enumerate(names):
-        # What the body carries is no part of the face.
-        far = np.linalg.norm(left[j], axis=1)[(np.linalg.norm(face.moves[n], axis=1) > 1e-4)&(face.most > .5)]
-        if len(far) and (np.percentile(far, 95) > MOST or n not in MOODS and far.max() > FARTHEST):model.left_out.append('approximate_expression:'+n)
+        # What the body carries is no part of the face; one whose vertices the face bones cannot take shows nothing.
+        moving = np.linalg.norm(face.moves[n], axis=1) > 1e-4; far = np.linalg.norm(left[j], axis=1)[moving&(face.most > .5)]
+        if moving.any() and not (moving&(most > .01)&(room > 0)).any() or len(far) and (np.percentile(far, 95) > MOST or n not in MOODS and far.max() > FARTHEST):model.left_out.append('approximate_expression:'+n)
     lay_out(work, body, nodes, places, frame); document(work, bones, looks, next(iter(nodes)), closed)
     weights = np.concatenate([out, (face.most-out.sum(1))[:, None], face.weights*~face.on_head], 1); on = np.concatenate([on, np.full((len(on), 1), face.head), face.nodes], 1)
     order = np.argsort(-weights, 1, kind='stable')[:, :4]; weights, on = np.take_along_axis(weights, order, 1), np.take_along_axis(on, order, 1); weights = np.maximum(weights, 0); weights /= weights.sum(1, keepdims=True)

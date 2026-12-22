@@ -173,7 +173,7 @@ def gazes(model):
         shown = [np.maximum(a, np.linalg.norm(b, axis=1)) for a, b in zip(shown, moved)]
     ways = [(turned, 3e-3), (shown, 5e-4)]
     if model.look is not None and not model.look.bones:ways.reverse()
-    return next((way for way, least in ways if any((g > least).any() for g in way)), ways[1][0])
+    return next((way for way, least in ways if any((g > least).any() for g in way)), [np.zeros(len(m.positions)) for m in model.meshes])
 
 
 def finite(values, *shape):
@@ -185,6 +185,9 @@ def check(model):
     """model, whose numbers the rest of the import relies on: ValueError names the first that breaks it."""
     missing = [slot for slot in REQUIRED if slot not in model.humanoid]
     if missing:raise bad_model('missing_bone', ','.join(missing))
+    # An optional slot on a bone another slot names would drive that bone twice: the model goes without it.
+    taken = list(model.humanoid.values())
+    for slot in [s for s, b in model.humanoid.items() if s not in REQUIRED and taken.count(b) > 1]:del model.humanoid[slot]
     count = len(model.bones); body = [model.humanoid[slot] for slot in REQUIRED]
     if len(set(body)) < len(body) or not all(0 <= b < count for b in model.humanoid.values()):raise bad_model('skeleton', 'humanoid')
     if not model.meshes:raise bad_model('no_mesh')
