@@ -285,6 +285,6 @@ def write(base, model, character, name, card, out):
                           ('persona/lore.json', dict(budget_tokens=0, entries=[]))):
             work.write(path, doc)
         entries = {n: (work.root/n).read_bytes() for n in reached(work.root)}; container.write(out, entries)
-    return dict(scale=round(float(fit.scale), 4), license=model.license,
+    return dict(scale=round(float(fit.scale), 4), license=model.info.license,
                 parts=[dict(name=p.name, kind=p.kind, material=model.materials[p.material].name, triangles=int(sum(m.sum() for _, m, _ in p.pieces))) for p in chosen],
                 pieces=[dict(mesh=model.meshes[d.mesh].name, reason=d.reason) for d in decisions])

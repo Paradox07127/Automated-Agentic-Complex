@@ -81,7 +81,7 @@ def decide(model):
         def share(flag):return (np.bincount(piece, area*flag)/total)[piece]
         on_head = (mesh.weights*under_head[mesh.joints]).sum(1).mean() > .9
         def skin():return share(skin_likeness(sampled(base_color(material), mesh)) > .5)
-        if material.blend or 'glass' in name:kinds, reason = 'glass', 'see-through material'
+        if material.alpha == 'blend' or 'glass' in name:kinds, reason = 'glass', 'see-through material'
         elif re.search('brow|lash|eyeline|eyelid', name):kinds, reason = 'brow', 'material name'
         elif re.search('eye.?white|sclera', name):kinds, reason = 'face', 'material name'
         elif re.search('eye|iris', name):kinds, reason = 'eyes', 'material name'

@@ -105,6 +105,34 @@ class ModelImport(unittest.TestCase):
         self.assertGreater(new.bones[new.humanoid['leftHand']].head[0], 0)
         self.assertEqual(new.materials[0].color.shape, (2, 2, 4)); self.assertEqual(tuple(new.materials[0].color[0, 0]), (*SKIN, 255))
 
+    def test_both_vrm_versions_read_one_spring_and_collider(self):
+        def swing(legacy):
+            def edit(doc):
+                back = 1 if legacy else -1; n = len(doc['nodes']); head = next(i for i, node in enumerate(doc['nodes']) if node['name'] == 'head')
+                doc['nodes'][head].setdefault('children', []).append(n); hair = [dict(name=f'hair{i}', translation=[0, -.07, .07*back if not i else 0]) for i in range(3)]
+                for i in range(2):hair[i]['children'] = [n+i+1]
+                doc['nodes'] += hair[:2] if legacy else hair
+                if legacy:
+                    del doc['nodes'][n+1]['children']
+                    doc['extensions']['VRM']['secondaryAnimation'] = dict(boneGroups=[dict(stiffiness=2, gravityPower=.5, gravityDir=dict(x=0, y=-1, z=0), dragForce=.3, hitRadius=.01, bones=[n], colliderGroups=[0])],
+                                                                          colliderGroups=[dict(node=head, colliders=[dict(offset=dict(x=0, y=.1, z=.02), radius=.09)])])
+                else:
+                    joint = dict(stiffness=2, gravityPower=.5, dragForce=.3, hitRadius=.01)
+                    doc['extensions']['VRMC_springBone'] = dict(colliders=[dict(node=head, shape=dict(sphere=dict(offset=[0, .1, .02], radius=.09)))], colliderGroups=[dict(colliders=[0])],
+                                                                springs=[dict(joints=[dict(joint, node=n+i) for i in range(3)], colliderGroups=[0])])
+            return self.model(legacy, edit=edit)
+        for model in (swing(False), swing(True)):
+            spring, collider = model.springs[0], model.colliders[0]; places = np.array([model.bones[b].head for b in spring.bones]); head = np.array(BODY['head'][1])
+            # VRM 0.x names no tip: it lies 7 cm on.
+            np.testing.assert_allclose(places, head+[(0, -.07*k, -.07) for k in (1, 2, 3)], atol=1e-5)
+            np.testing.assert_allclose(collider.start, head+(0, .1, .02), atol=1e-5); self.assertEqual((collider.bone, spring.colliders), (model.humanoid['head'], [0]))
+            np.testing.assert_allclose(np.c_[spring.stiffness, spring.gravity, spring.drag, spring.radius], np.tile((2, 0, -.5, 0, .3, .01), (3, 1)), atol=1e-6)
+
+    def test_an_expression_names_the_vertices_it_moves(self):
+        for model in (self.model(), self.model(legacy=True)):
+            (mesh, key, weight), = model.expressions['lookLeft'].binds; at, moves = model.meshes[mesh].morphs[key]
+            self.assertEqual((list(at), weight), (list(range(8, 24)), 1)); self.assertAlmostEqual(abs(float(moves[0, 0])), .004, 6)
+
     def test_a_broken_file_names_what_is_wrong(self):
         with self.assertRaisesRegex(ValueError, 'unsupported_model:image:skin'):images.decode(b'\x89PNG\r\n\x1a\nbroken', 'skin')
         model = self.model(); del model.humanoid['leftFoot']
