@@ -9,7 +9,7 @@ import unicodedata
 import numpy as np
 
 from .model import REQUIRED, Expression
-from .pmx import HEIGHT, HEIGHTS, ancestors, blocks
+from .pmx import CLOSES, HEIGHT, HEIGHTS, SHAPES as SHOWS, ancestors
 
 SIDES = ('left', 'right')
 CENTRE = ('hips', 'spine', 'chest', 'upperChest', 'neck', 'head')
@@ -107,7 +107,7 @@ def body(bones, usable, weight):
 
 
 def guessed(bones, parent, usable, weight):
-    """Slot -> bone by where the bones lie, her left at +X or +Z; {} when they make no body."""
+    """Slot -> bone by where the bones lie, her left at +X or +Z, whichever finds more; {} when they make no body."""
     use = [int(i) for i in np.flatnonzero(usable) if not SPREADS.search(bones[i].name)]
     if not use:return {}
     at = np.array([b.head for b in bones]); tall = max(float(np.ptp(at[use, 1])), 1e-6); lines = {b: [b, *ancestors(parent, b)] for b in use}; children = {b: [] for b in use}
@@ -116,9 +116,14 @@ def guessed(bones, parent, usable, weight):
     def uneven(axis):
         """How far the skeleton is from its mirror image."""
         turned = at[use].copy(); turned[:, axis] = 2*np.median(turned[:, axis])-turned[:, axis]; return np.mean([np.linalg.norm(at[use]-p, axis=1).min() for p in turned])
-    side = min((0, 2), key=uneven); x, y = at[:, side]-np.median(at[use, side]), at[:, 1]; low = y[use].min()
+    return max((limbs(axis, at, use, lines, children, weight, tall) for axis in sorted((0, 2), key=uneven) if np.ptp(at[use, axis]) > .04*tall), key=required, default={})
+
+
+def limbs(side, at, use, lines, children, weight, tall):
+    """guessed() with her left along the axis `side`. at: the bones' places; use: the bones that may be the body's; lines: each with those above it; children: those next below it."""
+    x, y = at[:, side]-np.median(at[use, side]), at[:, 1]; low = y[use].min()
     def meet(tips):
-        common = set.intersection(*(set(lines[t]) for t in tips)); return next((b for b in lines[tips[0]] if b in common), None)
+        common = set.intersection(*(set(lines[t]) for t in tips)); return next((b for b in lines[tips[0]] if b in common and b in lines), None)
     def path(top, tip):line = lines[tip]; return [b for b in line[:line.index(top)][::-1] if b in lines]
     feet, hands = [], []
     for s in (1, -1):
@@ -211,4 +216,10 @@ def expressions(meshes):
                 if n in m.morphs:moves[standard][0].append(m.morphs[n][0]+start); moves[standard][1].append(m.morphs[n][1])
         start += len(m.positions)
     moves = {n: tuple(np.concatenate(v) for v in rows) for n, rows in moves.items()}
-    return {standard: Expression([(i, n, 1.) for n in own for i, m in enumerate(meshes) if n in m.morphs], *blocks(moves, standard, start)) for standard, own in made.items() if len(moves[standard][0])}
+    def dense(n):
+        out = np.zeros((start, 3)); at, way = moves.get(n, (np.empty(0, int), np.empty((0, 3)))); out[at] = way; return out
+    lids, vowels = dense('blink'), ('aa', 'ih', 'ou', 'ee', 'oh'); mouth = max((np.linalg.norm(dense(v), axis=1) for v in vowels), key=np.sum); closed, spoken = max((lids*lids).sum(), 1e-12), max(mouth.sum(), 1e-9)
+    def blocks(name):
+        """pmx.blocks() of a shape key."""
+        at, way = moves[name]; return not name.startswith('blink') and bool((way*lids[at]).sum() > CLOSES*closed), name not in vowels and bool(np.linalg.norm(way[mouth[at] > 1e-4], axis=1).sum() > SHOWS*spoken)
+    return {standard: Expression([(i, n, 1.) for n in own for i, m in enumerate(meshes) if n in m.morphs], *blocks(standard)) for standard, own in made.items() if len(moves[standard][0])}

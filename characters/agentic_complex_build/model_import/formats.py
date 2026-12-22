@@ -1,6 +1,5 @@
 """Read a model file of any format the import knows, told by its content."""
 from pathlib import Path
-import tempfile
 import zipfile
 
 from . import fbx, glb, pmx, source, vrm
@@ -27,9 +26,7 @@ def taken(files, member=None):
     if member is None and len(files.models) > 1:raise bad_model('several_models', ', '.join(files.models))
     member = member or files.models[0]; data = files.file(member); start = data[:1024].lstrip(b'\xef\xbb\xbf \t\r\n')
     if data[:4] == b'PMX ':return pmx.read(files, member)
+    if data[:4] == b'glTF' or start.startswith(b'{'):
+        document = glb.document(files, member, data); return vrm.taken(document) if {'VRM', 'VRMC_vrm'} & set(document['json'].get('extensions') or {}) else glb.taken(document, files, member)
     if start.startswith((b'Kaydara FBX Binary', b'; FBX')) or b'FBXHeaderExtension' in start:return fbx.read(files, member)
-    if start.startswith(MOTIONS):raise bad_model('motion')
-    if data[:4] != b'glTF' and not start.startswith(b'{'):raise bad_model('format', member)
-    if not {'VRM', 'VRMC_vrm'} & set(glb.document(files, member)['json'].get('extensions') or {}):return glb.read(files, member)
-    with tempfile.TemporaryDirectory(prefix='model-') as folder:
-        alone = Path(folder)/'model.vrm'; alone.write_bytes(data); return vrm.read(alone)
+    raise bad_model('motion') if start.startswith(MOTIONS) else bad_model('format', member)

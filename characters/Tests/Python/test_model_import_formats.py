@@ -1,4 +1,5 @@
 """glTF and FBX files put together here, without VRM's fields, through the format detection and the readers to a Model."""
+import base64
 import json
 from pathlib import Path
 import struct
@@ -8,7 +9,8 @@ import unittest
 import numpy as np
 
 from test_model_import import BODY, CLOTH, SKIN, write_vrm
-from agentic_complex_build.model_import import fbx, formats, humanoid
+from agentic_complex_build.model_import import fbx, formats, glb, humanoid, source
+from agentic_complex_build.model_import.model import REQUIRED, Bone
 
 LIMBS = ('UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot')
 # System -> (hips, spine and head; the names of LIMBS, * where the side goes; the sides).
@@ -37,6 +39,13 @@ def bare(names, edit=lambda doc: None):
         for i, n in enumerate(doc['nodes'][:len(BODY)]):n['name'] = names.get(n['name'], f'b{i}')
         edit(doc)
     return change
+
+
+def added(doc, values, kind, **extra):
+    """The index of a new accessor of a document, its values in a buffer of their own."""
+    a = np.asarray(values); code = dict(i1=5120, i2=5122, u2=5123, f4=5126)[a.dtype.str[1:]]
+    doc['buffers'].append(dict(uri='data:;base64,'+base64.b64encode(a.tobytes()).decode(), byteLength=a.nbytes)); doc['bufferViews'].append(dict(buffer=len(doc['buffers'])-1, byteLength=a.nbytes))
+    doc['accessors'].append(dict(bufferView=len(doc['bufferViews'])-1, componentType=code, count=len(a), type=kind, **extra)); return len(doc['accessors'])-1
 
 
 def figure(posed=0.):
@@ -69,6 +78,8 @@ class Formats(unittest.TestCase):
     def read(self, data, name='model.fbx'):path = self.folder/name; path.write_bytes(data); return formats.read(path)
 
     def glb(self, names, legacy=False, edit=lambda doc: None):return formats.read(write_vrm(self.folder/'box.glb', legacy, edit=bare(names, edit)))
+
+    def vrm(self, edit, legacy=False):return formats.read(write_vrm(self.folder/'box.vrm', legacy, edit=edit))
 
     def stands(self, model, slots=tuple(s for s in BODY if not s.endswith('Eye'))):
         """She is BODY, facing +Z, her left at +X, right side out."""
@@ -124,7 +135,92 @@ class Formats(unittest.TestCase):
         self.assertEqual(model.materials[0].color[0, 0, :3].tolist(), list(SKIN)); self.assertIsNone(model.materials[1].color); self.assertEqual(model.left_out, ['missing_texture:gone.png'])
 
     def test_a_vrm_file_under_another_name_is_read_as_one(self):
-        self.assertEqual(formats.read(write_vrm(self.folder/'box.glb')).info.name, 'Box')
+        """Whatever its exporter calls itself."""
+        def generator(doc):doc['asset']['generator'] = 'FBXHeaderExtension'
+        self.assertEqual(formats.read(write_vrm(self.folder/'box.glb', edit=generator)).info.name, 'Box')
+
+    def test_a_vrm_file_takes_a_buffer_beside_it(self):
+        """The buffer stands in the document twice, its bytes are held once."""
+        data = write_vrm(self.folder/'box.glb').read_bytes(); size, = struct.unpack_from('<I', data, 12); doc = json.loads(data[20:20+size]); (self.folder/'my data.bin').write_bytes(data[28+size:])
+        doc['buffers'] = [dict(doc['buffers'][0], uri=uri) for uri in ('my%20data.bin', './My data.bin')]; model = self.read(json.dumps(doc).encode(), 'box.gltf'); self.assertEqual((model.info.name, len(model.meshes)), ('Box', 2))
+        first, second = glb.document(source.open(self.folder/'box.gltf'), 'box.gltf')['buffers']; self.assertIs(first.obj, second.obj)
+
+    def test_a_skin_without_inverse_binds_keeps_its_joints(self):
+        def unbound(doc):del doc['skins'][0]['inverseBindMatrices']
+        self.stands(self.glb(named('unreal'), edit=unbound))
+
+    def test_what_a_file_requires(self):
+        """Quantized geometry is read, its lowest number as -1; a file that needs an extension the import does not know is refused."""
+        def small(doc):
+            doc['extensionsRequired'] = ['KHR_mesh_quantization']; a = doc['meshes'][0]['primitives'][0]['attributes']; n = doc['accessors'][a['POSITION']]['count']
+            a['TEXCOORD_0'] = added(doc, np.tile(np.int16([-32768, 32767]), (n, 1)), 'VEC2', normalized=True)
+        def basis(doc):doc['extensionsRequired'] = ['KHR_texture_basisu']
+        for read in (lambda edit: self.glb(named('unreal'), edit=edit), self.vrm):
+            np.testing.assert_array_equal(np.unique(read(small).meshes[0].uvs, axis=0), [[-1, 1]])
+            with self.assertRaisesRegex(ValueError, '^unsupported_model:extension:KHR_texture_basisu$'):read(basis)
+
+    def test_numbers_that_name_nothing_are_refused(self):
+        def first(doc):return doc['meshes'][0]['primitives'][0]
+        def offset(doc):doc['accessors'][first(doc)['attributes']['NORMAL']]['byteOffset'] = -4
+        def material(doc):first(doc)['material'] = -1
+        def picture(doc):doc['textures'][0]['source'] = -1
+        def sparse(doc):
+            rows, moves = added(doc, np.zeros(400, 'u2'), 'SCALAR'), added(doc, np.zeros((400, 3), 'f4'), 'VEC3')
+            doc['accessors'][first(doc)['targets'][0]['POSITION']]['sparse'] = dict(count=400, indices=dict(bufferView=doc['accessors'][rows]['bufferView'], componentType=5123), values=dict(bufferView=doc['accessors'][moves]['bufferView']))
+        def shape(doc):first(doc)['attributes']['TEXCOORD_0'] = added(doc, np.zeros((24, 3), 'f4'), 'VEC3')
+        def joints(doc):first(doc)['attributes']['JOINTS_0'] = added(doc, np.full((24, 4), 2.5, 'f4'), 'VEC4')
+        def corners(doc):first(doc)['indices'] = added(doc, np.float32([0, 1, 2.5]), 'SCALAR')
+        def twist(doc):doc['nodes'][3]['extensions'] = dict(VRMC_node_constraint=dict(constraint=dict(rotation=dict(source=-1))))
+        def spring(doc):doc['extensions']['VRMC_springBone'] = dict(colliderGroups=[dict(colliders=[])], springs=[dict(joints=[dict(node=0), dict(node=1)], colliderGroups=[-1])])
+        def collider(doc):doc['extensions']['VRM']['secondaryAnimation'] = dict(colliderGroups=[dict(node=-1, colliders=[dict(offset={}, radius=.1)])])
+        for edit in (offset, material, picture, sparse, shape, joints, corners, twist, spring, collider):
+            with self.subTest(edit.__name__), self.assertRaisesRegex(ValueError, '^unsupported_model:(accessor|index|joint)'):self.vrm(edit, edit is collider)
+
+    def test_only_the_default_scene_is_read(self):
+        def scenes(doc):
+            face = len(BODY); extra = len(doc['nodes']); doc['nodes'].append(dict(name='spare', translation=[5, 0, 0])); doc['skins'].append(dict(joints=[extra])); doc['nodes'][face]['skin'] = 1
+            doc['scenes'] = [dict(nodes=[face, extra]), dict(nodes=[0, face+1])]; doc['scene'] = 1; doc['extensions'].get('VRMC_vrm', {}).pop('expressions', None) if 'extensions' in doc else None
+        for model in (self.vrm(scenes), self.glb(named('unreal'), edit=scenes)):self.assertEqual([m.name for m in model.meshes], ['body'])
+
+    def test_a_shape_key_that_is_on_by_default_shows_at_rest(self):
+        plain = self.vrm(lambda doc: None).meshes[0]
+        def on(doc):doc['meshes'][0]['weights'] = [1]; doc['nodes'][len(BODY)]['weights'] = [.25]
+        mesh = self.vrm(on).meshes[0]; at, moves = mesh.morphs['0']; np.testing.assert_allclose((mesh.positions-plain.positions)[at], np.tile((.001, 0, 0), (16, 1)), atol=1e-6)
+        np.testing.assert_allclose((mesh.positions[at]+moves)-plain.positions[at], np.tile((.004, 0, 0), (16, 1)), atol=1e-6)
+
+    def test_normals_of_a_stretched_mesh_stand_on_it(self):
+        plain = self.vrm(lambda doc: None).meshes[1].normals*(.5, 1, 1)
+        def stretch(doc):del doc['nodes'][-1]['skin']; doc['nodes'][-1]['scale'] = [2, 1, 1]
+        np.testing.assert_allclose(self.vrm(stretch).meshes[1].normals, plain/np.linalg.norm(plain, axis=1, keepdims=True), atol=1e-6)
+
+    def test_the_colour_map_says_where_the_maps_lie(self):
+        uv = np.random.default_rng(1).random((24, 2), 'f4')
+        def turned(doc):
+            doc['meshes'][0]['primitives'][0]['attributes']['TEXCOORD_1'] = added(doc, uv, 'VEC2')
+            doc['materials'][0]['pbrMetallicRoughness']['baseColorTexture']['extensions'] = dict(KHR_texture_transform=dict(texCoord=1, rotation=np.pi/2, scale=[2, 1], offset=[.1, .2]))
+        np.testing.assert_allclose(self.vrm(turned).meshes[0].uvs, np.c_[.1+uv[:, 1], .2-2*uv[:, 0]], atol=1e-6)
+
+    def test_a_shape_told_from_a_flat_or_helped_skeleton(self):
+        """All bones in one plane, one hand lower and further out than the other; the arms and the head hanging from a helper that spreads the spine's turn."""
+        for helped in (False, True):
+            slots = [s for s in BODY if not s.endswith('Eye')]; bones = [Bone(f'b{i}', slots.index(BODY[s][0]) if BODY[s][0] else -1, np.array(BODY[s][1], float)) for i, s in enumerate(slots)]
+            bones[slots.index('leftHand')].head += (.025, 0, 0)
+            if helped:
+                bones.append(Bone('spine_twist', slots.index('spine'), np.array([0., 1, 0])))
+                for b in bones[:-1]:
+                    if b.parent == slots.index('spine'):b.parent = len(bones)-1
+            _, found, missing = humanoid.body(bones, np.ones(len(bones), bool), np.ones(len(bones))); self.assertEqual((missing, {s: found[s] for s in REQUIRED}), ([], {s: slots.index(s) for s in REQUIRED}), helped)
+
+    def test_odd_things_a_vrm_file_may_say(self):
+        """Only the words of its licence are kept; a twist axis has length 1 on a stretched node; a spring root named twice swings once."""
+        def modern(doc):
+            doc['meshes'][0]['extras'] = ['a']; doc['nodes'][3]['scale'] = [1, 3, 1]; doc['nodes'][3]['extensions'] = dict(VRMC_node_constraint=dict(constraint=dict(roll=dict(source=2, rollAxis='Y'))))
+            doc['extensions']['VRMC_vrm']['meta'].update(licenseUrl='https://a', avatarPermission=' everyone ', modification='', creditNotation=1, extra=dict(file='gone.png'))
+        model = self.vrm(modern); self.assertEqual(model.info.license, dict(licenseUrl='https://a', avatarPermission='everyone')); np.testing.assert_allclose(model.constraints[0].axis, (0, 1, 0), atol=1e-9)
+        def legacy(doc):doc['extensions']['VRM']['secondaryAnimation'] = dict(boneGroups=[dict(bones=[3, 3]), dict(bones=[3])])
+        self.assertEqual(len(self.vrm(legacy, True).springs), 1)
+        def noted(doc):doc['meshes'][0]['extras'] = ['a']
+        self.assertEqual(list(self.glb(named('unreal'), edit=noted).meshes[0].morphs), ['face/0'])
 
 
 if __name__ == '__main__':
