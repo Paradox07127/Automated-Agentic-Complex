@@ -21,8 +21,8 @@ import kimodo
 from kimodo import load_model
 from kimodo import constraints as cs
 from kimodo.model.backbone import TransformerEncoderBlock, pad_x_and_mask_to_fixed_size
-from backend_common import (TEXT_DIM, NoText, cached_encode, effector_pose, keyframe_tensors, load_on, load_qwen, qwen_paths,  # noqa: F401
-                            skeleton_doc, sync, to_numpy)
+from backend_common import (TEXT_DIM, NoText, cached_encode, effector_pose, keyframe_tensors, load_on, load_qwen, make_parts,  # noqa: F401
+                            qwen_paths, skeleton_doc, sync, to_numpy)
 
 MODEL = 'Kimodo-SOMA-RP-v1.2'
 # kimodo is an editable install of its checkout, so the demo assets sit next to the package.
@@ -157,7 +157,7 @@ class KimodoBackend:
     max_steps = 100
     default_steps = 50
     default_weights = (2.0, 2.0)  # text, path
-    max_segments = 1
+    max_segments = 4
 
     @property
     def styles(self):
@@ -219,23 +219,29 @@ class KimodoBackend:
         return [to_device(cs.FullBodyConstraintSet(self.sk, *keyframe_tensors(keyframes, self.device, self.device)), self.device)] if keyframes else []
 
     def generate(self, segments, seed, steps, weights, root, effectors, keyframes=(), style=None):
-        """(native SOMA-30 arrays with B=1, encode ms, generate ms) of the one segment (prompt, frames)."""
-        (prompt, frames), = segments
+        """(native SOMA-30 arrays with B=1, encode ms, generate ms) of the segments (prompt, frames) as one motion.
+        Constraint frames count from the first segment's start."""
         if style is not None and style not in self.styles:
             raise ValueError(f'unknown style: {style}')
-        m, dev = self.model, self.device
+        dev = self.device
         with torch.inference_mode():
-            constraints = self._root(root)+[self._effector(e, root) for e in effectors]+self._keyframes(keyframes)
             sync(dev); t0 = time.perf_counter()
-            text = prompt.strip()
-            feat = self._encode(text)[:, None] if text else torch.zeros(1, 1, TEXT_DIM, device=dev)
+            feats = [self._encode(text)[:, None] if text else None for text in (prompt.strip() for prompt, _ in segments)]
             sync(dev); t1 = time.perf_counter()
-            obs, mask = m.motion_rep.create_conditions_from_constraints_batched(
-                [constraints], torch.tensor([frames], device=dev), to_normalize=True, device=dev) if constraints else (None, None)
             torch.manual_seed(seed)
-            motion = m._generate([''], frames, steps, torch.ones(1, frames, device=dev, dtype=torch.bool), torch.zeros(1, device=dev), mask, obs,
-                                 cfg_weight=list(weights) if text else [0., weights[1]], cfg_type='separated', text_feat=feat,
-                                 text_pad_mask=torch.full((1, 1), bool(text), device=dev), progress_bar=lambda x: x)
-            out = m.motion_rep.inverse(motion, is_normalized=True, return_numpy=False)
+            out = self.model.motion_rep.inverse(make_parts(self, cs, segments, feats, steps, weights, root, effectors, keyframes),
+                                                is_normalized=False, return_numpy=False)
             sync(dev); t2 = time.perf_counter()
         return to_numpy(out), (t1-t0)*1e3, (t2-t1)*1e3
+
+    def _placed(self, constraint):
+        """constraint with its tensors where the model reads them."""
+        return to_device(constraint, self.device)
+
+    def _part(self, feat, frames, steps, weights, heading, obs, mask):
+        """The normalized features [1, frames, D] of one part; feat None: an empty prompt."""
+        dev, text = self.device, feat is not None
+        return self.model._generate([''], frames, steps, torch.ones(1, frames, device=dev, dtype=torch.bool), heading, mask, obs,
+                                    cfg_weight=list(weights) if text else [0., weights[1]], cfg_type='separated',
+                                    text_feat=feat if text else torch.zeros(1, 1, TEXT_DIM, device=dev),
+                                    text_pad_mask=torch.full((1, 1), text, device=dev), progress_bar=lambda x: x)

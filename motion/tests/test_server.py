@@ -485,7 +485,7 @@ class SetupFetchTest(unittest.TestCase):
 class BothBackendTest(unittest.TestCase):
     """Which model makes a motion while the service holds both."""
 
-    def test_only_a_single_act_on_the_spot_goes_to_kimodo(self):
+    def test_acts_on_the_spot_or_in_a_row_go_to_kimodo_and_routes_to_ardy(self):
         made = []
 
         class Ardy:
@@ -523,7 +523,8 @@ class BothBackendTest(unittest.TestCase):
                 (['A person stirs a pot.'], 60, [], (), ('kimodo', 100)),
                 (['A person walks to the left.'], 8, [], (), ('ardy', 8)),
                 (['A person turns around.'], 8, [], (), ('ardy', 8)),
-                (['A person waves.', 'A person bows.'], 8, [], (), ('ardy', 8)),
+                (['A person waves.', 'A person walks forward.'], 8, [start], (), ('kimodo', 25)),
+                (['A person walks forward.', 'A person bows.'], 8, [start, there], (), ('ardy', 8)),
                 (['A person waves.'], 8, [start, there], (), ('ardy', 8)),
                 (['A person waves.'], 8, [], ({},), ('ardy', 8)),
                 ([''], 8, [], (), ('ardy', 8))):

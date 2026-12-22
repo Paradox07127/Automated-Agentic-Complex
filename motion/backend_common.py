@@ -11,11 +11,16 @@ from safetensors import safe_open
 from safetensors.torch import load_file
 from transformers import AutoModel, AutoTokenizer
 
+from acts import GOES
+
 TEXT_DIM = 4096
 # (upper, middle, end) joints the effector IK bends; a Hips effector moves the whole reference pose.
 LIMBS = {'LeftHand': ('LeftArm', 'LeftForeArm', 'LeftHand'), 'RightHand': ('RightArm', 'RightForeArm', 'RightHand'),
          'LeftFoot': ('LeftLeg', 'LeftShin', 'LeftFoot'), 'RightFoot': ('RightLeg', 'RightShin', 'RightFoot')}
 CACHE = 256  # encoded prompts kept; the oldest goes first
+STOPPING_S = 0.4  # how long she would go on at her last speed in the way she needs to stop
+STOPPED = 30  # frames from an act's start by which she stands
+JOINED = 5  # frames a part shares with the one before, Kimodo's own num_transition_frames
 
 
 class NoText:
@@ -187,3 +192,45 @@ def keyframe_tensors(keyframes, device, frame_device=None):
 def to_numpy(out):
     """The tensors of motion_rep.inverse's output as float32 (floating) numpy arrays."""
     return {k: (v.float() if v.is_floating_point() else v).cpu().numpy() for k, v in out.items() if torch.is_tensor(v)}
+
+
+def make_parts(backend, cs, segments, feats, steps, weights, root, effectors, keyframes):
+    """The unnormalized features [1, frames, D] of the segments (prompt, frames) as one motion, joined as Kimodo's own
+    _multiprompt does: each part is made anew, held to the last JOINED frames of the one before, and blended into them. Going
+    on from a longer history instead, ARDY keeps standing as that history does. cs: the model's constraints module;
+    constraint frames count from the first segment's start."""
+    rep, dev, sk = backend.model.motion_rep, backend.device, backend.sk
+    parts, start = [], 0
+    for (text, frames), feat in zip(segments, feats):
+        before, total = (JOINED, JOINED+frames) if parts else (0, frames)
+        own_root, own_effectors, own_keyframes = ([dict(k, frame=k['frame']-start+before) for k in keys if start <= k['frame'] < start+frames]
+                                                  for keys in (root, effectors, keyframes))
+        if parts:
+            last = rep.inverse(parts[-1][:, -JOINED:], is_normalized=False)
+            pos, rot, ground = last['posed_joints'][0], last['global_rot_mats'][0], last['smooth_root_pos'][0][..., [0, 2]]
+            if not own_root and not GOES.search(text):  # an act on the spot after a walk would be done walking on
+                x, z = (ground[-1]+(ground[-1]-ground[0])/(JOINED-1)*30*STOPPING_S).tolist()
+                own_root = [{'frame': before+f, 'x': x, 'z': z, 'yaw': None} for f in range(STOPPED, frames, 30)]
+        held = backend._root(own_root)+[backend._effector(e, own_root) for e in own_effectors]+backend._keyframes(own_keyframes)
+        heading = torch.zeros(1, device=dev)
+        if parts:
+            shared = torch.arange(JOINED)
+            held = [backend._placed(cs.FullBodyConstraintSet(sk, shared, pos, rot, ground)),
+                    backend._placed(cs.EndEffectorConstraintSet(sk, shared, pos, rot, ground,
+                                                                joint_names=['LeftHand', 'RightHand', 'LeftFoot', 'RightFoot']))]+held
+            facing = cs.compute_global_heading(pos[:1], sk)[0]
+            heading = torch.atan2(facing[1], facing[0])[None]
+        obs = mask = None
+        if held:
+            obs, mask = rep.create_conditions_from_constraints_batched([held], torch.tensor([total], device=dev),
+                                                                       to_normalize=not parts, device=dev)
+        if parts:  # a part is made from the origin
+            obs = rep.normalize(rep.translate_2d(obs, -ground[:1])*mask)
+        made = rep.unnormalize(backend._part(feat, total, steps, weights, heading, obs, mask).float())
+        if parts:
+            made = rep.translate_2d(made, ground[:1])
+            old = torch.linspace(1, 0, JOINED, device=dev)[:, None]
+            parts[-1] = torch.cat([parts[-1][:, :-JOINED], parts[-1][:, -JOINED:]*old+made[:, :JOINED]*(1-old)], 1)
+        parts.append(made[:, before:])
+        start += frames
+    return torch.cat(parts, 1)

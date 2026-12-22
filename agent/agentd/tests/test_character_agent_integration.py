@@ -114,7 +114,7 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('</reply_style>\n' + MOTION_ASKED_NOTE, self.sessions[0].calls[0]['prompt'])
         # Seated: only a user's turn may have her stand up for a motion, and only from a seat she can leave.
         for source, can_rise, note in (('text', True, MOTION_RISE_NOTE), ('text', False, MOTION_BUSY_NOTE), ('gift', True, MOTION_BUSY_NOTE)):
-            with self.subTest(source=source, can_rise=can_rise), patch.object(self.server.spatial, 'holds_posture', lambda: True), \
+            with self.subTest(source=source, can_rise=can_rise), patch.object(self.server.spatial, 'holds_posture', lambda asked: True), \
                     patch.object(self.server.spatial, 'can_rise', lambda: can_rise, create=True):
                 asked = f'坐着的一轮 {source} {can_rise}'
                 self.controller.prepare(asked, asked, threading.Event(), self.server.turn_generation, source,

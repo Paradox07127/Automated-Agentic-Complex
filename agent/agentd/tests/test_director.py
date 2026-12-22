@@ -1027,6 +1027,23 @@ class AskedRiseTest(DirectedCase):
         self.step()
         self.assertEqual(len(self.performs()), 1)
 
+    def test_asked_while_she_walks_and_talks_it_waits_for_the_walk(self):
+        """Fails when the act is refused for the walk, a posture her speech does not break."""
+        self.spatial.set_capabilities("aster", {"short_walk": None, "short_walk@stage": None, "perform": None})
+        walk = {**self.asked(), "behavior_id": "b-mv-1", "type": "short_walk", "target": {"kind": "stage", "depth": 3.0},
+                "expires_at_ms": int((self.now + 60) * 1000), "exit": ["user_drag"]}
+        del walk["action"], walk["receipt"]
+        self.assertEqual(self.spatial.offer(walk), (True, None))
+        self.receipt("b-mv-1", "running")
+        self.s.update(speaking=True, line_id="l-1")
+        self.assertEqual((self.spatial.holds_posture(), self.spatial.holds_posture(asked=True)), (True, False))
+        self.assertEqual(self.spatial.offer(self.asked()), (True, None))
+        self.step(0)
+        self.assertEqual((self.performs(), self.heard), ([], []))
+        self.receipt("b-mv-1", "completed")
+        self.step(0)
+        self.assertEqual(len(self.performs()), 1)
+
     def test_no_clip_of_her_own_starts_while_an_asked_act_is_made(self):
         """Fails when the act, made a moment later, then waits for that clip."""
         self.seat()

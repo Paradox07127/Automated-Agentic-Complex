@@ -447,8 +447,9 @@ def build_turn_prompts(controller, server, trace, text, wait, refused, turn_star
     starts = [_OPENING.match(unsounded(MARKER.sub("", reply)).strip()) for reply in events[-OPENING_REPLIES:]]
     openings = list(dict.fromkeys(hit.group() for hit in starts if hit)) if source in ("proactive", "ritual") else []
     reminded = motion and (motion != "game" or phrases)
-    held = reminded and server.spatial.holds_posture()
-    rises = held and source in ("text", "voice") and server.spatial.can_rise()
+    asked = source in ("text", "voice")
+    held = reminded and server.spatial.holds_posture(asked=asked)
+    rises = held and asked and server.spatial.can_rise()
     recent = server.motion.recent_prompts() if motion is True and not held else []
     known = server.motion.library_prompts() if motion is True and not held else []  # in the tail: the system prompt stays cached
     before_input = (CATCHPHRASE_NOTE.format(CATCHPHRASE_REPLIES, ", ".join(f'"{p}"' for p in used)) + "\n" if used else "") + \

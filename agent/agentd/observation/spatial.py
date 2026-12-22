@@ -857,11 +857,13 @@ class Spatial:
                 return False, "busy"
             return True, None
 
-    def holds_posture(self):
+    def holds_posture(self, asked=False):
         """Her body holds a posture her speech does not break (admit's posture): the renderer seats her, or a HELD
-        behavior runs; no [motion:] of her reply plays meanwhile."""
+        behavior runs; no [motion:] of her reply plays meanwhile. asked: a walk does not count, which an act the user asked
+        for waits for (offer)."""
         with self._lock:
-            return self.body_state.holder in SEATS or any(r["behavior"]["type"] in HELD for r in self.active.values())
+            return self.body_state.holder in SEATS or any(
+                r["behavior"]["type"] in HELD and not (asked and r["behavior"]["type"] == "short_walk") for r in self.active.values())
 
     def _contended(self, spec, lapsed=()):
         """Under the lock: whether a running behavior keeps spec off its channels (admit's busy). A higher priority owns
@@ -919,8 +921,9 @@ class Spatial:
                     self._defer(spec, now, seat)
                     return True, None
             self._flush_deferred(s, now)  # an older deferred offer goes out before this one
-            if (spec.get("asked") or spec["type"] == "perform" and not self._deferred) \
-                    and self.admit(spec, s, now)[1] == "busy" and self._held_off(spec):
+            refused = self.admit(spec, s, now)[1]
+            if (refused == "busy" and (spec.get("asked") or spec["type"] == "perform" and not self._deferred)
+                    or refused == "posture" and spec.get("asked")) and self._held_off(spec):
                 self._defer(spec, now)
                 return True, None
             return self._send(spec, s, now)[:2]

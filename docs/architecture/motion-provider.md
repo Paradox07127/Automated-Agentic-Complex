@@ -50,7 +50,7 @@
 }
 ```
 
-`t` 使用秒，从第一段开头算起；`yaw` 使用弧度，正值朝角色的左侧。`steps` 是扩散步数，`text_weight`、`path_weight` 是跟随提示词和跟随约束的强度；参考实现中 ARDY 默认 8 步、最多 4 段，Kimodo 默认 50 步、只接受 1 段（两个模型都加载，即 `--backend both` 时，设置里的步数是 ARDY 的，Kimodo 按约三倍的步数跑），两个强度都是 0–5、默认 2。末端约束支持 `Hips`、`LeftHand`、`RightHand`、`LeftFoot`、`RightFoot`。当服务声明 `capabilities.keyframes: true` 时，`constraints.keyframes` 可附带 `[ { "t": 0, "joints": [[x,y,z]×30], "rotations": [[[3×3]]×30] } ]` 用于起止姿态对齐；`style` 可指定角色风格标识。NPZ 使用一批结果，第一条是供应用播放的动作。
+`t` 使用秒，从第一段开头算起；`yaw` 使用弧度，正值朝角色的左侧。`steps` 是扩散步数，`text_weight`、`path_weight` 是跟随提示词和跟随约束的强度；参考实现中 ARDY 默认 8 步、最多 4 段，Kimodo 默认 50 步、最多 4 段（两个模型都加载，即 `--backend both` 时，单个原地动作和没有路线约束的多段动作由 Kimodo 做，其余由 ARDY 做；设置里的步数是 ARDY 的，Kimodo 按约三倍的步数跑）。多段时每段重新生成，开头 5 帧跟住上一段的结尾再混合；走动之后的原地动作先停步再做。两个强度都是 0–5、默认 2。末端约束支持 `Hips`、`LeftHand`、`RightHand`、`LeftFoot`、`RightFoot`。当服务声明 `capabilities.keyframes: true` 时，`constraints.keyframes` 可附带 `[ { "t": 0, "joints": [[x,y,z]×30], "rotations": [[[3×3]]×30] } ]` 用于起止姿态对齐；`style` 可指定角色风格标识。NPZ 使用一批结果，第一条是供应用播放的动作。
 
 | 数组 | 形状 |
 | --- | --- |
