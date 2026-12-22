@@ -96,7 +96,7 @@ def _environment(root, extra):
 
 class VoiceSpeed:
     """Whether the local engine would speak slowly on this machine (slow_device), from one gsv_server --list-devices run
-    at the first ask that may list, kept for agentd's life."""
+    at the first ask that may list and judges a speed, kept for agentd's life."""
 
     def __init__(self, server_bin, state_dir):
         self.server_bin = Path(server_bin).absolute()
@@ -106,12 +106,12 @@ class VoiceSpeed:
         self._slow = None
 
     def slow(self, list_now=False):
-        """True or False once listed; None before, or when gsv_server cannot be run. list_now: list if not yet."""
+        """True or False once listed; None before, or while _judge cannot tell. list_now: list if not yet."""
         if list_now:
             with self._lock:
                 if not self._listed:
                     self._slow = self._judge()
-                    self._listed = True
+                    self._listed = self._slow is not None
         return self._slow
 
     def _judge(self):

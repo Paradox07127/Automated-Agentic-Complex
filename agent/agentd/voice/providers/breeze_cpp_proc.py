@@ -75,14 +75,18 @@ def run_device(devices):
 
 
 class BreezeSpeed(VoiceSpeed):
-    """VoiceSpeed for breeze-server: slow on the CPU, else as slow_card judges the card it runs on."""
+    """VoiceSpeed for breeze-server: slow on the CPU, else as slow_card judges the card it runs on; unknown (None) while
+    the listing fails or names no device."""
 
     def _judge(self):
         try:
-            card = run_device(list_devices(self.server_bin, self.state_dir))
+            devices = list_devices(self.server_bin, self.state_dir)
         except OSError as error:
             logging.getLogger(__name__).warning("breeze-server --list-devices: %s", type(error).__name__)
             return None
+        if not devices:
+            return None
+        card = run_device(devices)
         return card is None or slow_card(card.type, f"{card.name} {card.description}")
 
 

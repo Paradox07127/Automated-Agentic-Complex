@@ -13,6 +13,7 @@ import os
 from pathlib import Path
 import shutil
 import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -539,6 +540,23 @@ class ListDevicesTest(unittest.TestCase):
             listed = [breeze_cpp_proc.list_devices(Path(tmp.name) / "breeze-server", tmp.name) for _ in range(3)]
         self.assertEqual([[d.type for d in devices] for devices in listed], [[], ["GPU"], ["GPU"]])
         self.assertEqual(run.call_count, 2)  # control: the good listing is not run again
+
+    def speed(self, *results):
+        from voice.providers import breeze_cpp_proc
+        tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
+        self.addCleanup(tmp.cleanup)
+        speed = breeze_cpp_proc.BreezeSpeed(Path(tmp.name) / "breeze-server", tmp.name)
+        with mock.patch.object(breeze_cpp_proc.subprocess, "run", side_effect=results) as run:
+            return [speed.slow(list_now=True) for _ in range(3)], run.call_count
+
+    def test_a_timed_out_listing_judges_no_speed_and_the_next_ask_lists_again(self):
+        good = SimpleNamespace(returncode=0, stdout=b"GPU Metal Apple M2 (20.00/24.00 GiB free)\n")
+        timeout = subprocess.TimeoutExpired("breeze-server", 30)
+        self.assertEqual(self.speed(timeout, good), ([None, False, False], 2))
+
+    def test_a_listing_with_the_cpu_alone_is_slow_and_kept(self):
+        cpu = SimpleNamespace(returncode=0, stdout=b"CPU CPU Apple M2 (20.00/24.00 GiB free)\n")
+        self.assertEqual(self.speed(cpu), ([True, True, True], 1))
 
 
 # breeze-server as voice/breeze/build_mac.sh builds it into the cache voice/breeze/tests/test_server.py keeps, the
