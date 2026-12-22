@@ -1800,12 +1800,6 @@ export interface Resources {
       "unreachable": "不可达",
       "text": "{{label}}：{{state}}",
       "textSub": "{{label}}：{{state}}，{{sub}}"
-    },
-    "seg": {
-      "label": "步骤",
-      "unknown": "逐步状态未知",
-      "current": "{{state}}：{{text}}",
-      "reconnect": "重连后显示步骤"
     }
   };
   "chat": {

@@ -35,11 +35,5 @@
     "unreachable": "到達不可",
     "text": "{{label}}：{{state}}",
     "textSub": "{{label}}：{{state}}、{{sub}}"
-  },
-  "seg": {
-    "label": "ステップ",
-    "unknown": "各ステップの状態は不明",
-    "current": "{{state}}：{{text}}",
-    "reconnect": "再接続後に表示"
   }
 }

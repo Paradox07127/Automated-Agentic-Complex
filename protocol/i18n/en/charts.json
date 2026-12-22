@@ -35,11 +35,5 @@
     "unreachable": "Unreachable",
     "text": "{{label}}: {{state}}",
     "textSub": "{{label}}: {{state}}, {{sub}}"
-  },
-  "seg": {
-    "label": "Steps",
-    "unknown": "Status unknown",
-    "current": "{{state}}: {{text}}",
-    "reconnect": "Steps after reconnect"
   }
 }
