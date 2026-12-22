@@ -16,6 +16,7 @@
     "e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",
     "gen:tokens": "node src/design/gen-tokens.ts",
     "check:boundary": "node scripts/check-boundary.mjs",
+    "check:parts": "node scripts/check-shared-parts.mjs",
     "check:routes": "node scripts/route-contract.ts",
     "i18n:types": "node scripts/i18n.mjs --write"
   },
