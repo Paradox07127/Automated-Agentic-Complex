@@ -229,6 +229,10 @@
   vertical-align: top;
 }
 
+.table :is(th, td):first-child {
+  min-width: calc(6em + 24px);
+}
+
 .table th {
   background: #2a2a2b;
   color: #ededed;
