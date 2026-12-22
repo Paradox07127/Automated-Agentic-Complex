@@ -39,9 +39,9 @@ def tga(pixels, kind=2):
     h, w = pixels.shape[:2]; return struct.pack('<BBBHHBHHHHBB', 0, 0, kind, 0, 0, 0, 0, 0, w, h, 32, 8)+pixels[::-1, :, [2, 1, 0, 3]].tobytes()
 
 
-def bmp(pixels):
-    h, w = pixels.shape[:2]; rows = b''.join(r[:, ::-1].tobytes()+bytes(-3*w % 4) for r in pixels[::-1, :, :3])
-    return b'BM'+struct.pack('<IHHI', 54+len(rows), 0, 0, 54)+struct.pack('<IiiHHIIiiII', 40, w, h, 1, 24, 0, len(rows), 0, 0, 0, 0)+rows
+def bmp(pixels, down=False):
+    h, w = pixels.shape[:2]; rows = b''.join(r[:, ::-1].tobytes()+bytes(-3*w % 4) for r in pixels[::1 if down else -1, :, :3])
+    return b'BM'+struct.pack('<IHHI', 54+len(rows), 0, 0, 54)+struct.pack('<IiiHHIIiiII', 40, w, -h if down else h, 1, 24, 0, len(rows), 0, 0, 0, 0)+rows
 
 
 class ModelImages(unittest.TestCase):
@@ -73,7 +73,7 @@ class ModelImages(unittest.TestCase):
 
     def test_tga_and_bmp(self):
         a = np.random.default_rng(1).integers(0, 256, (5, 7, 4), np.uint8); np.testing.assert_array_equal(images.decode(tga(a), 'a.tga'), a); a[..., 3] = 255
-        np.testing.assert_array_equal(images.decode(bmp(a), 'a.bmp'), a)
+        for down in (False, True):np.testing.assert_array_equal(images.decode(bmp(a, down), 'a.bmp'), a)
         with self.assertRaisesRegex(ValueError, 'unsupported_model:image:a.tga'):images.decode(tga(a)[:-1], 'a.tga')
 
     def test_formats_it_cannot_read_are_named(self):

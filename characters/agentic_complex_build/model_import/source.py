@@ -3,6 +3,7 @@ import contextlib
 import lzma
 import os
 from pathlib import Path
+import posixpath
 import re
 import stat
 import unicodedata
@@ -19,6 +20,8 @@ MAX_FILES = 4096
 CHUNK = 1024**2
 # How each archive that is no ZIP starts: (offset, bytes).
 OTHER_ARCHIVES = (0, b'Rar!\x1a\x07'), (0, b"7z\xbc\xaf'\x1c"), (0, b'\x1f\x8b'), (0, b'\xfd7zXZ\0'), (0, b'BZh'), (0, b'(\xb5/\xfd'), (2, b'-lh'), (257, b'ustar')
+# How a model file starts, after a text file's mark and blanks.
+HEADS = b'PMX ', b'glTF', b'{', b'Kaydara FBX Binary', b'; FBX', b'FBXHeaderExtension'
 # What a ZIP name without the UTF-8 flag may be written in.
 ENCODINGS = 'utf-8', 'cp932', 'gbk'
 
@@ -59,8 +62,9 @@ class Source:
 
     def find(self, name):
         """(the file's own name, a function that opens it), None without such a file."""
-        key = folded(name)
+        key = folded(posixpath.normpath(name.replace('\\', '/')))
         if key in self.files or self.beside is None:return self.files.get(key)
+        if hidden(key):return None
         at = self.beside
         for part in key.split('/'):
             at = next((p for p in sorted(at.iterdir()) if plain(p.name) == part and not linked(p)), None) if at.is_dir() else None
@@ -75,7 +79,9 @@ class Source:
     def file(self, name):
         """The bytes of the file `name`, whatever its case, separators and Unicode form."""
         if (found := self.find(name)) is None:raise bad_model('missing_file', name)
-        own, opened = found; data = self.read(own, opened)
+        own, opened = found
+        if own not in self.used and len(self.used) >= MAX_FILES:raise bad_model('too_many_files', len(self.used)+1)
+        data = self.read(own, opened)
         if own not in self.used:self.used.append(own)
         return data
 
@@ -136,7 +142,8 @@ def matched(source):
         try:textures = pmx.textures(source.read(name, source.find(name)[1]))
         except ValueError:continue
         count += sum(source.holds(pmx.beside(name, t)) for t in textures)
-    return count
+    # The import has taken none of them yet.
+    source.sizes.clear(); return count
 
 
 def open(path):
@@ -147,5 +154,5 @@ def open(path):
         with path.open('rb') as f:start = f.read(512)
     except OSError as e:raise bad_model('unreadable', path.name) from e
     if start[:4] in (b'PK\3\4', b'PK\5\6'):return archive(path)
-    if any(start[at:at+len(magic)] == magic for at, magic in OTHER_ARCHIVES):raise bad_model('archive_format', path.name)
+    if not start.lstrip(b'\xef\xbb\xbf \t\r\n').startswith(HEADS) and any(start[at:at+len(magic)] == magic for at, magic in OTHER_ARCHIVES):raise bad_model('archive_format', path.name)
     return Source([(path.name, lambda: path.open('rb'))], path.parent)

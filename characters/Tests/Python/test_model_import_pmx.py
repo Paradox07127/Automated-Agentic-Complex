@@ -12,7 +12,8 @@ import zipfile
 import numpy as np
 
 from test_model_import import BODY, CLOTH, base_rig, png
-from agentic_complex_build.model_import import pmx, skeleton, source
+from agentic_complex_build.model_import import images, pmx, skeleton, source
+import import_model
 
 NAMES = dict(hips='下半身', spine='上半身', head='頭', leftEye='左目', rightEye='右目',
              **{side+part: mark+name for side, mark in (('left', '左'), ('right', '右')) for part, name in dict(UpperArm='腕', LowerArm='ひじ', Hand='手首', UpperLeg='足', LowerLeg='ひざ', Foot='足首').items()})
@@ -30,6 +31,10 @@ class Figure:
     def __init__(self, widths=(1, 1, 1, 1, 1, 1), version=2., spare=0):
         self.widths, self.version = widths, version; self.names = ['センター']; self.bones = [('センター', (0, 8, 0), -1, None)]; self.vertices, self.triangles = [], []
         self.textures, self.morphs, self.bodies, self.joints = ['tex\\cloth.png'], [], [], []
+        # By a bone's name: (its name, its English one) in the file, the bone it points at, (what its IK brings to it, the bones that turn for it).
+        self.called, self.tails, self.iks = {}, {}, {}
+        # (name, opacity, texture, how many of the triangles); one of all of them when empty.
+        self.materials = []
         for slot, (parent, place) in BODY.items():
             # The torso hangs beside the pelvis in the file.
             self.bone(NAMES[slot], np.array(place)*(1, 1, -1)/.08, NAMES[parent] if parent not in (None, 'hips') or slot.endswith('Leg') else 'センター')
@@ -58,11 +63,15 @@ class Figure:
         out = b'PMX '+struct.pack('<f9B', self.version, 8, 0, 0, *self.widths)+text('箱')+text('')+text('注释\r\n第二行')+text('')+struct.pack('<i', len(self.vertices))
         out += b''.join(struct.pack('<8f', *p, 0, 1, 0, .5, .5)+bytes([kind])+held+struct.pack('<f', 1) for p, (kind, held) in self.vertices)
         out += struct.pack('<i', 3*len(self.triangles))+b''.join(self.vertex(i) for t in self.triangles for i in t)+struct.pack('<i', len(self.textures))+b''.join(map(text, self.textures))
-        out += struct.pack('<i', 1)+text('服')+text('')+struct.pack('<4f3ff3fB4ff', 1, 1, 1, 1, 0, 0, 0, 5, .5, .5, .5, 1, 0, 0, 0, 1, 1)+self.index(0, 1)+self.index(-1, 1)+b'\0\1\0'+text('')+struct.pack('<i', 3*len(self.triangles))
+        materials = self.materials or [('服', 1, 0, len(self.triangles))]; out += struct.pack('<i', len(materials))
+        for name, opacity, texture, count in materials:
+            out += text(name)+text('')+struct.pack('<4f3ff3fB4ff', 1, 1, 1, opacity, 0, 0, 0, 5, .5, .5, .5, 1, 0, 0, 0, 1, 1)+self.index(texture, 1)+self.index(-1, 1)+b'\0\1\0'+text('')+struct.pack('<i', 3*count)
         out += struct.pack('<i', len(self.bones))
         for name, place, parent, append in self.bones:
-            out += text(name)+text('')+struct.pack('<3f', *place)+self.index(parent, 3)+struct.pack('<iH', 0, 0x1a | (0x100 if append else 0))+struct.pack('<3f', 0, -1, 0)
+            tail, ik = self.tails.get(name), self.iks.get(name); out += b''.join(map(text, self.called.get(name, (name, ''))))+struct.pack('<3f', *place)+self.index(parent, 3)
+            out += struct.pack('<iH', 0, 0x1a | (0x100 if append else 0) | (0x20 if ik else 0) | (tail is not None))+(struct.pack('<3f', 0, -1, 0) if tail is None else self.index(tail, 3))
             if append:out += self.index(self.names.index(append[0]), 3)+struct.pack('<f', append[1])
+            if ik:out += self.index(self.names.index(ik[0]), 3)+struct.pack('<ifi', 1, 1, len(ik[1]))+b''.join(self.index(self.names.index(n), 3)+b'\0' for n in ik[1])
         out += struct.pack('<i', len(self.morphs))+b''.join(text(name)+text('')+bytes([1, kind])+struct.pack('<i', len(rows))+b''.join(rows) for name, kind, rows in self.morphs)
         out += struct.pack('<i', 1)+text('Root')+text('')+b'\1'+struct.pack('<i', 1)+b'\0'+self.index(0, 3)+struct.pack('<i', len(self.bodies))
         for bone, group, mask, shape, size, place, damping, mode in self.bodies:
@@ -72,12 +81,12 @@ class Figure:
 
 
 def packed(files):
-    """A ZIP of two (raw name bytes, data) whose names carry no UTF-8 flag."""
+    """A ZIP of up to three (raw name bytes, data) whose names carry no UTF-8 flag."""
     blob = io.BytesIO()
     with zipfile.ZipFile(blob, 'w') as z:
-        for k, (_, data) in enumerate(files):z.writestr(zipfile.ZipInfo('QZ'[k]*len(files[k][0])), data)
+        for k, (_, data) in enumerate(files):z.writestr(zipfile.ZipInfo('QZX'[k]*len(files[k][0])), data)
     out = blob.getvalue()
-    for k, (name, _) in enumerate(files):out = out.replace(b'QZ'[k:k+1]*len(name), name)
+    for k, (name, _) in enumerate(files):out = out.replace(b'QZX'[k:k+1]*len(name), name)
     return out
 
 
@@ -146,8 +155,11 @@ class PmxImport(unittest.TestCase):
 
     def test_a_zip_in_an_old_encoding_finds_its_textures(self):
         for encoding, folder, picture in (('cp932', 'モデル', 'ソ表.png'), ('gbk', '模型', '衣服颜色.png')):
-            figure = Figure(); figure.textures = ['tex\\'+picture]; data = packed([(f'{folder}/a.pmx'.encode(encoding), figure.bytes()), (f'{folder}/Tex/{picture}'.encode(encoding), png(CLOTH))])
-            found = self.opened(encoding+'.zip', data); self.assertEqual(found.models, [folder+'/a.pmx']); model = pmx.read(found, found.models[0])
+            figure = Figure(); figure.textures = ['tex\\'+picture]; held = figure.bytes()
+            data = packed([(f'{folder}/a.pmx'.encode(encoding), held), (f'{folder}/Tex/{picture}'.encode(encoding), png(CLOTH)), (f'{folder}/b.pmx'.encode(encoding), held)])
+            # The files read to tell the encoding are none of the import's.
+            with mock.patch.object(source, 'MAX_BYTES', 2*len(held)):found = self.opened(encoding+'.zip', data); model = pmx.read(found, found.models[0])
+            self.assertEqual(found.models, [folder+'/a.pmx', folder+'/b.pmx'])
             self.assertIsNotNone(model.materials[0].color); self.assertEqual(found.used, [folder+'/a.pmx', f'{folder}/Tex/{picture}'])
 
     def test_what_a_source_refuses(self):
@@ -159,10 +171,15 @@ class PmxImport(unittest.TestCase):
             return blob.getvalue()
         locked = bytearray(archive()); locked[locked.index(b'PK\1\2')+8] |= 1
         for data, code in ((archive('../b.png'), 'path_parent'), (archive('/b.png'), 'path_absolute'), (archive('C:\\b.png'), 'path_drive'), (archive('t/B.png', 'T\\b.png'), 'duplicate_name'),
-                           (archive('b.png', attributes=(stat.S_IFLNK | 0o777) << 16), 'link'), (bytes(locked), 'encrypted'), (b'Rar!\x1a\x07\1\0', 'archive_format'), (b'PK\3\4broken', 'archive')):
+                           (archive('b.png', attributes=(stat.S_IFLNK | 0o777) << 16), 'link'), (bytes(locked), 'encrypted'), (b'Rar!\x1a\x07\1\0', 'archive_format'), (bytes(257)+b'ustar', 'archive_format'), (b'PK\3\4broken', 'archive')):
             with self.subTest(code), self.assertRaisesRegex(ValueError, f'^unsupported_model:{code}(:|$)'):self.opened('x.zip', data)
-        alone = self.opened('box.pmx', model)
-        with self.assertRaisesRegex(ValueError, 'path_parent'):alone.file('../outside.png')
+        self.assertEqual(self.opened('x.gltf', b'{'.ljust(257)+b'ustar').models, ['x.gltf'])
+        for name in ('b.png', 'c.png', '.d.png'):(self.folder/name).write_bytes(b'x')
+        alone = self.opened('box.pmx', model); self.assertFalse(alone.holds('.d.png')); self.assertTrue(alone.holds('tex/../b.png'))
+        with self.assertRaisesRegex(ValueError, 'path_parent'):alone.file('tex/../../outside.png')
+        with mock.patch.object(source, 'MAX_FILES', 2):
+            for name in ('box.pmx', 'b.png', 'b.png'):alone.file(name)
+            with self.assertRaisesRegex(ValueError, 'too_many_files'):alone.file('c.png')
         with mock.patch.object(source, 'MAX_BYTES', len(model)):
             both = self.opened('y.zip', archive('b.png')); both.file('a.pmx')
             with self.assertRaisesRegex(ValueError, 'too_large'):both.file('b.png')
@@ -178,6 +195,84 @@ class PmxImport(unittest.TestCase):
                     self.assertLess(tracemalloc.get_traced_memory()[1], 2**22)
                 finally:tracemalloc.stop()
         with self.assertRaisesRegex(ValueError, 'trailing:1'):pmx.read(self.opened('box.pmx', data+b'\0'), 'box.pmx')
+
+
+    def test_a_texture_beside_the_model_s_folder(self):
+        figure = Figure(); figure.textures = ['..\\tex\\cloth.png', '..\\..\\tex\\cloth.png']; figure.materials = [('服', 1, 0, 1), ('外', 1, 1, len(figure.triangles)-1)]; blob = io.BytesIO()
+        with zipfile.ZipFile(blob, 'w') as z:z.writestr('models/a.pmx', figure.bytes()); z.writestr('tex/cloth.png', png(CLOTH))
+        model = pmx.read(self.opened('a.zip', blob.getvalue()), 'models/a.pmx'); self.assertEqual([m.color is None for m in model.materials], [False, True])
+        self.assertEqual(model.left_out, ['missing_texture:'+figure.textures[1]])
+
+    def test_what_does_not_show_takes_no_texture_and_no_height(self):
+        """Its missing or many textures and its far places would spoil the rest."""
+        figure = Figure(); count = len(figure.triangles); figure.vertices.append(((0, 900, 0), (0, figure.index(0, 3)))); figure.box('頭', centre=(0, 500, 0)); figure.textures += ['a.png', 'tex/cloth.png']
+        figure.materials = [('服', 1, 0, count), ('空', 1, 1, 0), ('効果', 0, 2, len(FACES))]; model = self.read(figure); mesh, = model.meshes
+        self.assertEqual(model.left_out, ['hidden_material:効果']); self.assertEqual([m.name for m in model.materials], ['服', '空', '効果']); self.assertEqual([m.color is None for m in model.materials], [False, True, True])
+        np.testing.assert_allclose(model.bones[model.humanoid['head']].head, BODY['head'][1], atol=1e-6)
+
+    def test_pictures_over_the_limit_stop_the_import(self):
+        with mock.patch.object(images, 'HELD', []), mock.patch.object(images, 'MAX_PIXELS', 1), self.assertRaisesRegex(ValueError, 'images_too_large'):self.read(Figure())
+
+    def test_bones_that_lead_to_each_other_are_refused(self):
+        """Neither IK bone moves anything, and the parent of each is a copy of the other."""
+        figure = Figure()
+        for a, b in ('甲乙', '乙甲'):figure.bone(a+'親', (0, 1, 0), 'センター', (b, 1.)); figure.bone(a, (0, 1, 0), a+'親'); figure.iks[a] = '頭', []
+        with self.assertRaisesRegex(ValueError, 'unsupported_model:skeleton'):self.read(figure)
+
+    def test_groups_of_groups_are_summed_once(self):
+        """Forty groups that each hold the one before twice, the first itself too."""
+        figure = Figure(); part = lambda i, share: figure.index(i, 4)+struct.pack('<f', share)
+        figure.morphs = [('微動', 1, [figure.vertex(0)+struct.pack('<3f', 0, 1, 0)]), ('組1', 0, [part(0, .5), part(0, .5), part(1, 1), part(-1, 1)]), *((f'組{k}', 0, [part(k-1, .5)]*2) for k in range(2, 41))]
+        mesh, = self.read(figure).meshes
+        for k in (1, 40):np.testing.assert_allclose(mesh.morphs[f'組{k}'][1], [(0, .08, 0)], atol=1e-6)
+        with mock.patch.object(pmx, 'MAX_SPREAD', 100), self.assertRaisesRegex(ValueError, 'unsupported_model:morph'):self.read(figure)
+
+    def test_bones_that_follow_take_every_turn(self):
+        """Two quarter turns of one bone in a group reach the bone that follows it and the one that follows that, which comes first in the file."""
+        figure = Figure(); names = ('後', '先', '軸')
+        for k, (name, append) in enumerate(zip(names, (('先', 1.), ('軸', 1.), None))):figure.bone(name, (3*k, 20, 0), 'センター', append)
+        first = [figure.box(n) for n in names]; quarter = figure.index(figure.names.index('軸'), 3)+struct.pack('<7f', 0, 0, 0, 0, 0, .5**.5, .5**.5)
+        figure.morphs = [('回一', 2, [quarter]), ('回二', 2, [quarter]), ('半周', 0, [figure.index(i, 4)+struct.pack('<f', 1) for i in range(2)])]; mesh, = self.read(figure).meshes
+        moved = np.zeros_like(mesh.positions); at, way = mesh.morphs['半周']; moved[at] = way; np.testing.assert_allclose(moved[first], [(.08, .08, 0)]*3, atol=1e-6)
+
+    def test_bones_named_in_english(self):
+        """In the second name with none in the first; and as another program names them."""
+        limbs = {'腕': ('arm', 'Arm'), 'ひじ': ('elbow', 'ForeArm'), '手首': ('wrist', 'Hand'), '足': ('leg', 'UpLeg'), 'ひざ': ('knee', 'Leg'), '足首': ('ankle', 'Foot'), '目': ('eye', 'Eye')}
+        dance = {'センター': 'center', '下半身': 'lower body', '上半身': 'upper body', '頭': 'head'} | {mark+n: f'{own}_{side}' for mark, side in ('左L', '右R') for n, (own, _) in limbs.items()}
+        other = {'センター': 'Hips', '下半身': 'Seat', '上半身': 'Spine', '頭': 'Head'} | {mark+n: side+own for mark, side in (('左', 'Left'), ('右', 'Right')) for n, (_, own) in limbs.items()}
+        for called in ({n: ('', e) for n, e in dance.items()}, {n: ('mixamorig:'+e, '') for n, e in other.items()}):
+            with self.subTest(called['頭']):
+                figure = Figure(); figure.called = called; model = self.read(figure)
+                for slot in set(BODY)-{'hips'}:np.testing.assert_allclose(model.bones[model.humanoid[slot]].head, BODY[slot][1], atol=1e-6)
+                self.assertTrue(model.bones[model.humanoid['head']].name.lower().endswith('head'))
+
+    def test_a_skirt_s_link_joins_the_first_bone_of_the_file(self):
+        figure = Figure(); figure.called = {'センター': ('下半身', ''), '下半身': ('腰', '')}; figure.bone('裾', figure.bones[0][1], 'センター'); figure.bone('裾ＩＫ', (0, 5, 0), 'センター'); figure.iks['裾ＩＫ'] = '裾', ['裾']
+        first = figure.box('裾'); model = self.read(figure); self.assertEqual((model.left_out, model.meshes[0].joints[first, 0]), ([], model.humanoid['hips']))
+
+    def test_numbers_of_nothing_are_refused(self):
+        """-1 stands for none."""
+        def tail(figure, i):figure.tails['頭'] = i
+        def texture(figure, i):figure.materials = [('服', 1, i, len(figure.triangles))]
+        def group(figure, i):figure.morphs = [('組', 0, [figure.index(i, 4)+struct.pack('<f', 1)])]
+        for edit, code in ((tail, 'joint'), (texture, 'index'), (group, 'morph')):
+            for i in (-1, 99, -2):
+                with self.subTest(code, i=i):
+                    figure = Figure(); edit(figure, i)
+                    if i == -1:self.read(figure); continue
+                    with self.assertRaisesRegex(ValueError, f'^unsupported_model:{code}:'):self.read(figure)
+
+    def test_the_command_replaces_nothing_and_leaves_no_part(self):
+        out = self.folder/'made/x.acchar'; out.parent.mkdir(); (self.folder/'card.json').write_text('{}', encoding='utf-8')
+        run = lambda: import_model.main(['m.pmx', *(f'--{k}={v}' for k, v in dict(library='l', base='b', id='box', name='x', persona=self.folder/'card.json', out=out).items())])
+        def write(base, model, id, name, persona, path):path.write_bytes(b'new'); return {}
+        with mock.patch.multiple(import_model, Library=mock.DEFAULT, Package=mock.DEFAULT, formats=mock.DEFAULT, print=mock.DEFAULT, create=True) as held, mock.patch.object(import_model.build, 'write', side_effect=write):
+            held['Package'].side_effect = [None, ValueError('broken')]
+            with self.assertRaisesRegex(ValueError, 'broken'):run()
+            self.assertEqual(list(out.parent.iterdir()), []); held['Package'].side_effect = None; run(); self.assertEqual([(p.name, p.read_bytes()) for p in out.parent.iterdir()], [('x.acchar', b'new')])
+            out.write_bytes(b'old')
+            with self.assertRaisesRegex(ValueError, 'output_already_exists'):run()
+            self.assertEqual([(p.name, p.read_bytes()) for p in out.parent.iterdir()], [('x.acchar', b'old')])
 
 
 if __name__ == '__main__':

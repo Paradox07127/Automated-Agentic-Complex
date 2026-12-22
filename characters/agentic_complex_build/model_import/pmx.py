@@ -11,13 +11,15 @@ import numpy as np
 
 from ..motion_import.gltf import _quat_matrix
 from . import images
-from .model import Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Spring, bad_model, check
+from .model import REQUIRED, Bone, Collider, Constraint, Expression, Info, Material, Mesh, Model, Spring, bad_model, check
 
 # Metres in the file's unit, and the height in metres of a model that comes out no person's size with it.
 UNIT, HEIGHT = .08, 1.6
 HEIGHTS = .3, 3.
 # The file's axes are left-handed, Y up, facing -Z, her left at +X.
 AXES = np.array([1., 1, -1])
+# The most rows of a file's group morphs, those of the morphs in them counted again for each group.
+MAX_SPREAD = 2**26
 # Bone flags.
 TAIL_BONE, IK, APPEND_TURN, APPEND_MOVE, FIXED_AXIS, OWN_AXES, OUTER_PARENT = 1, 0x20, 0x100, 0x200, 0x400, 0x800, 0x2000
 # MikuMikuDance's light on the diffuse colour; it adds the ambient one.
@@ -58,6 +60,7 @@ class Data:
 @dataclass
 class PmxBone:
     name: str
+    english: str
     head: np.ndarray
     parent: int
     flags: int
@@ -135,10 +138,14 @@ class File:
         self.bodies = [self.read_body() for _ in range(d.count(70))]; self.joined = [self.read_joint() for _ in range(d.count(107))]
         self.soft = [self.read_soft() for _ in range(d.count(120))] if self.version > 2 else []
         if d.at != len(d.data):raise bad_model('trailing', len(d.data)-d.at)
-        n = len(self.bones); at = [b.parent for b in self.bones]+[b.append[0] for b in self.bones if b.append]+[i for b in self.bones if b.ik for i in (b.ik[0], *b.ik[1])]+[b.bone for b in self.bodies]
+        n = len(self.bones); parent = [b.parent for b in self.bones]; at = parent+[b.tail for b in self.bones if b.flags & TAIL_BONE]+[b.append[0] for b in self.bones if b.append]+[i for b in self.bones if b.ik for i in (b.ik[0], *b.ik[1])]+[b.bone for b in self.bodies]
         if not n or any(not -1 <= i < n for i in at) or self.joints.size and self.joints.max() >= n:raise bad_model('joint', 'pmx')
-        for i in range(n):ancestors([b.parent for b in self.bones], i)
+        for i in range(n):ancestors(parent, i)
         if any(not -1 <= i < len(self.bodies) for _, a, b, _ in self.joined for i in (a, b)):raise bad_model('body')
+        for name, _, _, _, texture, _ in self.materials:
+            if not -1 <= texture < len(self.textures):raise bad_model('index', name)
+        for name, kind, rows in self.morphs:
+            if kind == 0 and len(rows) and not -1 <= rows['i'].min() <= rows['i'].max() < len(self.morphs):raise bad_model('morph', name)
 
     def read_material(self):
         """(name, diffuse RGBA, ambient RGB, whether two-sided, texture, how many corners it draws)."""
@@ -147,8 +154,8 @@ class File:
         self.index(self.texture); d.one('B'); shared = d.one('B'); d.one('B') if shared else self.index(self.texture); self.text(); return name or english, diffuse, ambient, bool(flags & 1), texture, d.one('i')
 
     def read_bone(self):
-        d = self.d; name = self.text(); self.text(); head = np.array(d.one('3f')); parent = self.index(self.bone); d.one('i'); flags = d.one('H')
-        bone = PmxBone(name, head, parent, flags, self.index(self.bone) if flags & TAIL_BONE else d.one('3f'))
+        d = self.d; name, english = self.text(), self.text(); head = np.array(d.one('3f')); parent = self.index(self.bone); d.one('i'); flags = d.one('H')
+        bone = PmxBone(name or english, english, head, parent, flags, self.index(self.bone) if flags & TAIL_BONE else d.one('3f'))
         if flags & (APPEND_TURN | APPEND_MOVE):bone.append = self.index(self.bone), d.one('f')
         if flags & FIXED_AXIS:d.one('3f')
         if flags & OWN_AXES:d.one('6f')
@@ -209,12 +216,22 @@ def sided(name):
     return '', name
 
 
-def humanoid(bones):
-    """Slot -> bone of the file."""
+def humanoid(bones, weight):
+    """Slot -> bone of the file; weight: how much skin each holds."""
+    # It takes this module's sizes.
+    from . import humanoid as general
     table = names(); found = {}
-    for i, b in enumerate(bones):found.setdefault(sided(b.name), i)
+    for label in ('name', 'english'):
+        for read in (sided, general.known):
+            for i, b in enumerate(bones):found.setdefault(read(getattr(b, label)), i)
     slots = {slot: ('', wanted) for slot, wanted in table['bones'].items()} | {side+slot: (side, wanted) for slot, wanted in table['sided_bones'].items() for side in ('left', 'right')}
     out = {slot: next(found[side, n] for n in wanted if (side, n) in found) for slot, (side, wanted) in slots.items() if any((side, n) in found for n in wanted)}
+    if general.required(out) < len(REQUIRED):
+        # The names of another program, else the places.
+        parent = [b.parent for b in bones]; usable = np.zeros(len(bones), bool)
+        for i in np.flatnonzero(weight > 0):usable[[i, *ancestors(parent, i)]] = True
+        usable &= [not b.flags & IK for b in bones]
+        return max([out]+[general.body([Bone(getattr(b, label) or b.name, b.parent, b.head) for b in bones], usable, weight)[1] for label in ('name', 'english')], key=general.required)
     for side in ('left', 'right'):
         base, tip, wrist, knuckle = (out.get(side+s) for s in ('ThumbProximal', 'ThumbDistal', 'Hand', 'IndexProximal'))
         if side+'ThumbMetacarpal' in out or None in (base, tip, wrist, knuckle):continue
@@ -237,8 +254,8 @@ class Skeleton:
     """The bones a Model keeps of a file's. bones, humanoid: the Model's.  to: file bone -> the Model's bone that carries what it moves."""
 
     def __init__(self, file, place, left_out):
-        raw = file.bones; n = len(raw); parent = [b.parent for b in raw]; self.slots = humanoid(raw); body = set(self.slots.values()); above = {a for b in body for a in ancestors(parent, b)}
-        weight = np.zeros(n); held = file.weights > 0; np.add.at(weight, file.joints[held], file.weights[held]); driven = {b.bone for b in file.bodies if b.mode}; into = list(range(n))
+        raw = file.bones; n = len(raw); parent = [b.parent for b in raw]; weight = np.zeros(n); held = file.weights > 0; np.add.at(weight, file.joints[held], file.weights[held])
+        self.slots = humanoid(raw, weight); body = set(self.slots.values()); driven = {b.bone for b in file.bodies if b.mode}; into = list(range(n))
         def last(b):
             while into[b] != b:b = into[b]
             return b
@@ -252,13 +269,16 @@ class Skeleton:
             # A sleeve's or a cape's bones that IK keeps along the arm, whose bones lie at the same places.
             for link in b.ik[1] if b.ik else ():
                 if link < 0 or link in body:continue
-                if twin := next((a for a in ancestors(parent, i) if a in body and same(a, link)), None):join(link, twin)
+                if (twin := next((a for a in ancestors(parent, i) if a in body and same(a, link)), None)) is not None:join(link, twin)
                 elif weight[link] > 0:left_out.append('ik:'+raw[link].name)
         for i in range(n):
             if last(i) != i:weight[last(i)] += weight[i]; weight[i] = 0
         on = {last(b.bone) for b in file.bodies if b.bone >= 0}; gone = {i for i, b in enumerate(raw) if b.flags & IK and weight[i] <= 0 and i not in body and i not in on}
         def kept(b):
-            while b >= 0 and (last(b) != b or b in gone):b = last(b) if last(b) != b else parent[b]
+            passed = set()
+            while b >= 0 and (last(b) != b or b in gone):
+                if b in passed:raise bad_model('skeleton', raw[b].name)
+                passed.add(b); b = last(b) if last(b) != b else parent[b]
             return b
         up = [kept(p) for p in parent]; hips = self.slots.get('hips')
         for slot in ('spine', 'leftUpperLeg', 'rightUpperLeg') if hips is not None else ():
@@ -289,18 +309,28 @@ def powers(q, share):
     return np.append(q[:3]/max(size, 1e-9)*np.sin(half), np.cos(half))
 
 
+def after(p, q):
+    """The quaternion of the turn q, then p."""
+    return np.append(p[3]*q[:3]+q[3]*p[:3]+np.cross(p[:3], q[:3]), p[3]*q[3]-p[:3]@q[:3])
+
+
 def posed(file, moves):
     """How far each vertex goes when bones move: [(bone, move, turn, share)], in the file's axes."""
-    bones = file.bones; own = {}
+    bones = file.bones; still = np.zeros(3), np.array([0., 0, 0, 1]); own, whole = {}, {}
     for b, move, turn, share in moves:
-        before = own.get(b, (np.zeros(3), np.eye(3))); own[b] = before[0]+np.asarray(move, float)*share, before[1]@_quat_matrix(powers(turn, share)), powers(turn, share)
-    out = [None]*len(bones); parent = [b.parent for b in bones]; still = np.zeros(3), np.eye(3)
+        before = own.get(b, still); own[b] = before[0]+np.asarray(move, float)*share, after(before[1], powers(turn, share))
+    for b in range(len(bones)):
+        line = {}
+        while b >= 0 and b not in whole and b not in line:line[b] = None; b = bones[b].append[0] if bones[b].append else -1
+        for b in reversed(line):
+            # What a bone adds of another's holds what that one adds.
+            move, turn = own.get(b, still); source = whole.get(bones[b].append[0], still) if bones[b].append else still
+            if source is not still and bones[b].flags & APPEND_TURN:turn = after(turn, powers(source[1], bones[b].append[1]))
+            if source is not still and bones[b].flags & APPEND_MOVE:move = move+source[0]*bones[b].append[1]
+            whole[b] = still if move is still[0] and turn is still[1] else (move, turn)
+    out = [None]*len(bones); parent = [b.parent for b in bones]; level = np.eye(3)
     def at(i):
-        b = bones[i]; move, turn = own.get(i, still)[:2]
-        if b.append and b.append[0] in own:
-            source = own[b.append[0]]
-            if b.flags & APPEND_TURN:turn = turn@_quat_matrix(powers(source[2], b.append[1]))
-            if b.flags & APPEND_MOVE:move = move+source[0]*b.append[1]
+        b = bones[i]; move, turn = whole[i]; turn = level if turn is still[1] else _quat_matrix(turn)
         # The turn about the file's origin and the move that take a rest place to its posed one.
         local = turn, b.head+move-turn@b.head
         if b.parent < 0:return local
@@ -314,19 +344,31 @@ def posed(file, moves):
     return total
 
 
+def spread(morphs, i):
+    """{morph: its whole share in the morph i}, i and groups among them, each after the groups it is in; what leads back to a group it is in counts nothing."""
+    waiting, opened, left = [i], set(), {}
+    while waiting:
+        j = waiting[-1]
+        if j in opened:waiting.pop(); left.setdefault(j, len(left)); continue
+        opened.add(j)
+        if morphs[j][1] == 0:waiting += [k for k in morphs[j][2]['i'].tolist() if k >= 0 and k not in opened]
+    shares = dict.fromkeys(reversed(left), 0.); shares[i] = 1.
+    for j in shares:
+        for k, w in morphs[j][2].tolist() if morphs[j][1] == 0 else ():
+            if k >= 0 and left[k] < left[j]:shares[k] += shares[j]*w
+    return shares
+
+
 def displacements(file, left_out):
     """Name -> (vertices, moves) of each morph that moves some, in the file's axes: groups spread out, bone morphs as what they do to the skin."""
-    def leaves(i, share, over):
-        if not 0 <= i < len(file.morphs) or i in over:return
-        name, kind, rows = file.morphs[i]
-        if kind == 0:
-            for r in rows:yield from leaves(int(r['i']), share*float(r['w']), (*over, i))
-        else:yield kind, rows, share
-    out = {}
+    out, rows_left = {}, MAX_SPREAD
     for i, (name, kind, rows) in enumerate(file.morphs):
         if kind > 2:left_out.append(('material_morph:' if kind == 8 else 'uv_morph:' if kind < 8 else 'physics_morph:' if kind == 10 else 'flip_morph:')+name); continue
         total = np.zeros_like(file.positions); bones = []
-        for k, rows, share in leaves(i, 1., ()):
+        shares = spread(file.morphs, i) if kind == 0 else {i: 1.}; rows_left -= sum(len(file.morphs[j][2]) for j in shares) if kind == 0 else 0
+        if rows_left < 0:raise bad_model('morph', name)
+        for j, share in shares.items():
+            _, k, rows = file.morphs[j]
             if k == 1:np.add.at(total, rows['i'], rows['v'].astype(float)*share)
             elif k == 2:bones += [(int(r['i']), r['v'], r['q'], share) for r in rows]
         if bones:total += posed(file, bones)
@@ -431,16 +473,18 @@ def physics(file, skeleton, place, unit):
 
 
 def material(file, i, source, member, decoded, left_out):
-    """The Material of the file's material i; whether it has holes shows on its triangles."""
-    name, diffuse, ambient, both, texture, _ = file.materials[i]; pixels = None
-    if 0 <= texture < len(file.textures):
+    """The Material of the file's material i, without a picture when nothing of it shows; whether it has holes shows on its triangles."""
+    name, diffuse, ambient, both, texture, corners = file.materials[i]; pixels = None
+    if texture >= 0 and corners and diffuse[3] > 0:
         if texture not in decoded:
             path = beside(member, file.textures[texture]); decoded[texture] = None
             if not source.holds(path):left_out.append('missing_texture:'+file.textures[texture])
             else:
                 data = source.file(path)
                 try:decoded[texture] = images.decode(data, file.textures[texture])
-                except ValueError:left_out.append('image_format:'+file.textures[texture])
+                except ValueError as e:
+                    if 'images_too_large' in str(e):raise
+                    left_out.append('image_format:'+file.textures[texture])
         pixels = decoded[texture]
     shown = np.clip(diffuse[:3]*LIGHT+ambient, 0, 1); linear = np.where(shown <= .04045, shown/12.92, ((shown+.055)/1.055)**2.4); alpha = float(np.clip(diffuse[3], 0, 1))
     return Material(name, pixels, np.append(linear, alpha), True, 0., 1., None, None, None, np.zeros(3), 'blend' if alpha < 1 else 'opaque', CUTOFF, i, both)
@@ -458,17 +502,18 @@ def model(source, member):
     file = File(source.file(member)); file.rest(); left_out = ['soft_body:'+n for n in file.soft]; weights = np.maximum(np.where(file.joints >= 0, file.weights, 0), 0)
     # A vertex no bone holds follows its first.
     weights[weights.sum(1) <= 0, 0] = 1; file.weights = weights/weights.sum(1, keepdims=True); file.joints[:, 0] = np.maximum(file.joints[:, 0], 0)
-    unit = UNIT; height = float(np.ptp(file.positions[:, 1])) if len(file.positions) else 0
+    if sum(m[5] for m in file.materials) > 3*len(file.triangles) or any(m[5] < 0 or m[5] % 3 for m in file.materials):raise bad_model('index', 'material')
+    parts = np.split(file.triangles, np.cumsum([m[5]//3 for m in file.materials])); drawn = [t.ravel() for t, m in zip(parts, file.materials) if m[1][3] > 0]
+    unit = UNIT; height = float(np.ptp(file.positions[np.concatenate(drawn), 1])) if sum(map(len, drawn)) else 0
     if height > 0 and not HEIGHTS[0] <= height*UNIT <= HEIGHTS[1]:unit = HEIGHT/height; left_out.append('height:%.3g' % (height*UNIT))
     def place(p):return np.asarray(p, float)*AXES*unit
     skeleton = Skeleton(file, place, left_out); colliders, springs = physics(file, skeleton, place, unit); found = displacements(file, left_out); called = expressions(found)
     moves = {called[n]: (at, place(way)) for n, (at, way) in found.items()}; positions, normals = place(file.positions), file.normals*AXES; joints = skeleton.to[np.maximum(file.joints, 0)]
     # A bone left out moves nothing, and what it holds stays with the root.
-    joints = np.maximum(joints, 0); materials, meshes, decoded, start = [], [], {}, 0
-    if sum(m[5] for m in file.materials) > 3*len(file.triangles) or any(m[5] < 0 or m[5] % 3 for m in file.materials):raise bad_model('index', 'material')
-    for i, (name, *_, corners) in enumerate(file.materials):
+    joints = np.maximum(joints, 0); materials, meshes, decoded = [], [], {}
+    for i, (name, *_) in enumerate(file.materials):
         # The mirror to the Model's axes turns the triangles over.
-        triangles = file.triangles[start:start+corners//3, ::-1]; start += corners//3; m = material(file, i, source, member, decoded, left_out); materials.append(m)
+        triangles = parts[i][:, ::-1]; m = material(file, i, source, member, decoded, left_out); materials.append(m)
         # An effect that only a material morph shows.
         if m.factor[3] <= 0:left_out.append('hidden_material:'+name); continue
         if not len(triangles):continue

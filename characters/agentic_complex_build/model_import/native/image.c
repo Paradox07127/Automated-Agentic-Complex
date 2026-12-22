@@ -14,11 +14,13 @@
 #include "stb_image.h"
 #include "bc7enc.h"
 
-/* The size of a picture, read from its header alone; 0 for one that is no picture or over STBI_MAX_DIMENSIONS. */
+/* The size of a picture, read from its header alone; 0 for one that is no picture or over STBI_MAX_DIMENSIONS. A BMP that
+   starts with its top row has a negative height. */
 EXPORT int image_info(const unsigned char *data, int size, int *width, int *height) {
     int channels;
-    return stbi_info_from_memory(data, size, width, height, &channels) && *width > 0 && *height > 0 && *width <= STBI_MAX_DIMENSIONS &&
-           *height <= STBI_MAX_DIMENSIONS;
+    if (!stbi_info_from_memory(data, size, width, height, &channels)) return 0;
+    if (*height < 0 && *height >= -STBI_MAX_DIMENSIONS) *height = -*height;
+    return *width > 0 && *height > 0 && *width <= STBI_MAX_DIMENSIONS && *height <= STBI_MAX_DIMENSIONS;
 }
 
 /* Whether a plain TGA file ends before its pixels do: stb_image leaves the missing ones uninitialized. */
