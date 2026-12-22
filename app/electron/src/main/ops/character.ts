@@ -18,6 +18,7 @@ import { silentSource } from '../../common/feed.ts';
 import { type ImportProgress, ImportTracker } from '../../common/import-state.ts';
 import { isObject } from '../../common/json.ts';
 import { MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
+import type { PageSession } from '../../common/page.ts';
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
   BGM_EXTENSIONS, convertArgs, convertedModel, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedMotion, importedOutfit,
@@ -603,6 +604,17 @@ async function inScratch<T>(ctx: OpsContext, body: (scratch: string) => Promise<
 const pictureData = (path: string) =>
   `data:image/${extname(path) === '.jpg' ? 'jpeg' : extname(path).slice(1)};base64,${readFileSync(path).toString('base64')}`;
 
+/** The picture bytes one inspection reads for the page, eight of the largest a tool writes. */
+const PICTURE_BUDGET = 64 * 1024 * 1024;
+
+/** A tool's picture `path` while the pictures of the inspection fit in `budget`; null from the one that passes it on, so the page
+ *  shows those files and packages without their pictures and imports them all the same. */
+function withinBudget(budget: { left: number }, path: unknown): unknown {
+  if (typeof path !== 'string') return path;
+  if (budget.left >= 0) budget.left -= statSync(path).size;
+  return budget.left >= 0 ? path : null;
+}
+
 /** What the library keeps of the model the installed character `id` was made from. */
 function keptModel(library: string, id: string): { path: string; member: string; name: string; base: string } {
   const dir = join(library, 'user', id, 'imports', 'model');
@@ -836,12 +848,15 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** What the file or folder `path` holds; a tool that fails says why in `error`. */
-  async function inspectFile(library: string, path: string, member: string | null, base: string | null, signal: AbortSignal): Promise<HeldFile> {
+  async function inspectFile(library: string, path: string, member: string | null, base: string | null, signal: AbortSignal,
+    budget: { left: number }): Promise<HeldFile> {
     try {
       return await inScratch(ctx, async (scratch) => {
         const { last, status, stderr } = await ctx.library!.runTool('model_tool.py', inspectArgs(library, scratch, path, member, base), undefined, signal);
         if (status !== 0) throw new MotionFailureError(toolFailure(stderr, null));
-        return inspectedFile(last, pictureData);
+        const o = resultLine(last, 'model_tool');
+        if (isObject(o.info)) o.info = { ...o.info, thumbnail: withinBudget(budget, o.info.thumbnail) };
+        return inspectedFile(JSON.stringify(o), pictureData);
       });
     } catch (e) {
       const { reason: code, detail } = motionFailure(e);
@@ -850,7 +865,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** character_tool check of the packages at `paths`, each with what the import window shows of it. */
-  async function inspectPackages(library: string, paths: string[], signal: AbortSignal): Promise<PackageCandidate[]> {
+  async function inspectPackages(library: string, paths: string[], signal: AbortSignal, budget: { left: number }): Promise<PackageCandidate[]> {
     return inScratch(ctx, async (scratch) => {
       const { last, status, stderr } = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library, '--scratch', scratch],
         undefined, signal);
@@ -859,7 +874,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         throw new MotionFailureError({ reason: code, detail: detail ?? '' });
       }
       const rows = JSON.parse(last) as Record<string, unknown>[];
-      return checkedPackages(last).map((c) => ('error' in c ? c : { ...c, about: heldPackage(rows[c.index]!, pictureData) }));
+      return checkedPackages(last).map((c) => {
+        if ('error' in c) return c;
+        const row = rows[c.index]!;
+        return { ...c, about: heldPackage({ ...row, head: withinBudget(budget, row.head), portrait: withinBudget(budget, row.portrait) }, pictureData) };
+      });
     });
   }
 
@@ -870,9 +889,9 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   }
 
   /** `character.import`'s first step; `null` for a request that is none of its forms. The last one started wins. */
-  async function inspectImport(library: string, request: Record<string, unknown>, dropped: unknown): Promise<Record<string, unknown> | null> {
+  async function inspectImport(library: string, request: Record<string, unknown>, dropped: unknown, page: PageSession): Promise<Record<string, unknown> | null> {
     const { folder, drop, rebuild, task, index, member } = request;
-    let paths: string[], base: string | null = null, kept: ReturnType<typeof keptModel> | null = null;
+    let paths: string[] = [], pick: boolean | null = null, base: string | null = null, kept: ReturnType<typeof keptModel> | null = null;
     const again = typeof task === 'string' && typeof member === 'string' ? inspected : null;
     if (typeof task === 'string') {
       if (typeof member !== 'string' || !Number.isInteger(index)) return null;
@@ -887,17 +906,22 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       paths = takeDropped(droppedImports, ctx, drop) ?? [];
     } else if (Array.isArray(dropped)) {
       paths = dropped.filter((path): path is string => typeof path === 'string' && path !== '');
-    } else if (typeof folder === 'boolean') {
-      const title = i18n.t('appMain:character.importFiles');
-      paths = await picker.filesOrFolder({ title, message: title, extensions: IMPORT_EXTENSIONS, folder });
-    } else return null;
-    if (paths.length === 0) throw new MotionFailureError(CANCELLED());
+    } else if (typeof folder === 'boolean') pick = folder;
+    else return null;
+    if (pick === null && paths.length === 0) throw new MotionFailureError(CANCELLED());
+    // The request is the last one started from here on, also while its panel is open.
     inspecting?.abort();
     const stop = inspecting = new AbortController(), signal = AbortSignal.any([stop.signal, quitting.signal]);
+    const generation = page.generation;
+    if (pick !== null) {
+      const title = i18n.t('appMain:character.importFiles');
+      paths = await picker.filesOrFolder({ title, message: title, extensions: IMPORT_EXTENSIONS, folder: pick });
+      if (signal.aborted || paths.length === 0) throw new MotionFailureError(CANCELLED());
+    }
     base ??= await currentCharacter(ctx);
-    const files: { path: string; held: HeldFile }[] = [];
+    const files: { path: string; held: HeldFile }[] = [], budget = { left: PICTURE_BUDGET };
     for (const path of paths) {
-      files.push({ path, held: await inspectFile(library, path, kept?.member ?? (again ? member as string : null), base, signal) });
+      files.push({ path, held: await inspectFile(library, path, kept?.member ?? (again ? member as string : null), base, signal, budget) });
       if (signal.aborted) throw new MotionFailureError(CANCELLED());
     }
     if (again) {
@@ -905,11 +929,19 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       return inspectionReply(again);
     }
     const holding = files.filter((f) => f.held.kind === 'package').map((f) => f.path);
-    const packages = holding.length > 0 ? await inspectPackages(library, holding, signal) : [];
-    if (signal.aborted) throw new MotionFailureError(CANCELLED());
-    inspected = { task: randomUUID(), files, packages, rebuild: kept && { id: rebuild as string, name: kept.name } };
-    if (packages.length > 0) checked = { token: inspected.task, candidates: packages };
-    return inspectionReply(inspected);
+    const packages = holding.length > 0 ? await inspectPackages(library, holding, signal, budget) : [];
+    if (signal.aborted || page.generation !== generation) throw new MotionFailureError(CANCELLED());
+    const made = inspected = { task: randomUUID(), files, packages, rebuild: kept && { id: rebuild as string, name: kept.name } };
+    if (packages.length > 0) checked = { token: made.task, candidates: packages };
+    // It ends with the page document that asked for it.
+    page.subscribe(generation, 'character.import', 0, { subscribe: () => () => letGo(made.task) });
+    return inspectionReply(made);
+  }
+
+  /** Drops the inspection `task` and its package check, files and pictures. */
+  function letGo(task: string): void {
+    if (inspected?.task === task) inspected = null;
+    if (checked?.token === task) checked = null;
   }
 
   /** Converts the model outside the switch, which a page may use meanwhile, then installs the package holding it. */
@@ -967,7 +999,11 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     const { task, files, rebuild } = inspected;
     if (request.items !== undefined) {
       const items = packagePlan(request.items);
-      return items === null ? null : installPackages(catalog, task, items);
+      if (items === null) return null;
+      const reply = await installPackages(catalog, task, items);
+      // An inspection of packages alone has nothing left to import once its check is used.
+      if (checked?.token !== task && files.every((f) => f.held.kind === 'package')) letGo(task);
+      return reply;
     }
     const kind = request.as;
     const chosen = (kind !== 'dance' ? [request.index] : Array.isArray(request.indices) ? request.indices : []).map((i) => files[i as number]);
@@ -997,7 +1033,24 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (run === null || run.task !== task || run.installing) return { ok: false };
     run.stop.abort();
     await run.ended;
+    letGo(task);
     return { ok: true };
+  }
+
+  /** Whether the installed packages the candidates `todo` replace are still those their check showed the cost of replacing. */
+  async function sameInstalled(library: string, todo: PackageCandidate[]): Promise<boolean> {
+    const replacing = todo.filter((c) => !('error' in c) && c.relation !== 'new');
+    if (replacing.length === 0) return true;
+    const reply = await ctx.library!.runTool('character_tool.py', ['check', ...replacing.map((c) => c.source), '--library', library],
+      undefined, quitting.signal);
+    if (reply.status !== 0) {
+      ctx.log(`character import check before install failed: ${packageToolFailure(reply.stderr).code}`);
+      return false;
+    }
+    const shown = (c: PackageCandidate | undefined) => (c === undefined || 'error' in c ? null
+      : JSON.stringify([c.id, c.relation, c.installedVersion, c.ownModel, c.chainsLost, c.installedImports.outfits, c.installedImports.motions]));
+    const now = checkedPackages(reply.last);
+    return replacing.every((c) => shown(now.find((n) => n.source === c.source)) === shown(c));
   }
 
   async function installPackages(catalog: string, token: string, items: { index: number; replace: boolean }[]): Promise<unknown> {
@@ -1021,6 +1074,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     if (sw && !hold) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };
     checked = null;
     try {
+      // Another window may have installed over them since; the hold keeps every other install out from here on.
+      if (!(await sameInstalled(library, todo))) return { ok: false, reason: STALE_PACKAGE_CHECK() };
       for (const c of candidates) {
         const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
         const step = plan(c);
@@ -1148,7 +1203,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
      *  file `index` `as` a kind it holds: a model with its `name` and `base`, a motion or an outfit for `character`, else
      *  `character_changed`. Dances start together by their `indices` and answer the `drop` token their page scans.
      *  `{step: 'cancel', task}` stops a model's conversion. */
-    'character.import': async ([request, paths]) => {
+    'character.import': async ([request, paths], page) => {
       const bad = new BridgeFailure('bad_args', 'character.import');
       if (!isObject(request)) throw bad;
       if (request.step === 'cancel' && typeof request.task === 'string') return cancelImport(request.task);
@@ -1158,7 +1213,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         if (!catalog) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY() });
         const missing = missingComponent(ctx);
         if (missing !== null) throw new MotionFailureError({ reason: 'internal', detail: missing });
-        if (request.step === 'inspect') reply = await inspectImport(dirname(catalog), request, paths);
+        if (request.step === 'inspect') reply = await inspectImport(dirname(catalog), request, paths, page);
         else if (request.step === 'start') reply = await startImport(catalog, request);
       } catch (e) {
         return motionReply(motionFailure(e), false);
@@ -1295,7 +1350,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const version = typeof found.json.version === 'string' ? found.json.version : '';
       const chosen = await picker.saveAs({ title: i18n.t('appMain:character.exportPack'), name: `${id}-${version}.acchar`, extensions: ['acchar'] });
       if (chosen === null) return { ok: false, reason: 'cancelled' };
-      const file = chosen.endsWith('.acchar') ? chosen : `${chosen}.acchar`;
+      const file = /\.acchar$/i.test(chosen) ? chosen : `${chosen}.acchar`;
       const sw = ctx.switcher;
       // An install over her package while the export reads it would delete files under it.
       if (sw && (sw.busy || sw.held)) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };

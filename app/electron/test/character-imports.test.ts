@@ -47,8 +47,8 @@ class Link implements AvatarHost {
 interface Fixture {
   dir: string; link: Link; calls: string[]; tools: string[][]; ctx: OpsContext;
   switcher: NonNullable<OpsContext['switcher']> & { busy: boolean; current: string | null };
-  /** What the picker answers, in order; `files` and `folder` take the next one. */
-  picks: (string[] | string | null)[];
+  /** What the picker answers, in order; `files` and `folder` take the next one, `filesOrFolder` also one still pending. */
+  picks: (string[] | string | null | Promise<string[]>)[];
   /** The options the picker was asked with. */
   asked: Record<string, unknown>[];
   /** Runs while a panel is open, before it answers. */
@@ -60,6 +60,8 @@ interface Fixture {
   synced: unknown[];
   /** Calls of `library.rosterChanged`. */
   rosters: number;
+  /** The page document the calls come from. */
+  page: PageSession;
   call(op: string, ...args: unknown[]): Promise<unknown>;
   /** `character.import`, with the paths the preload adds for a drop on the page. */
   import(request: unknown, paths?: string[]): Promise<Record<string, unknown>>;
@@ -105,7 +107,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
       f.asked.push({ ...options });
       f.whilePicking();
       const next = f.picks.shift();
-      return Array.isArray(next) ? next : [];
+      return Array.isArray(next) || next instanceof Promise ? next : [];
     },
     saveAs: async (options) => {
       calls.push(`pick held=${switcher.held}`);
@@ -145,6 +147,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
     if (stream === 'character.onImport' && kind === 'event') f.pushed.push(JSON.parse(payload!.data));
     if (stream === 'mmd.onSync' && kind === 'event') f.synced.push(JSON.parse(payload!.data));
   });
+  f.page = page;
   f.call = async (op, ...args) => {
     const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
     return reply.ok ? reply.value : { error: reply.error };
@@ -503,11 +506,12 @@ test('character.importPackage install: the chosen candidates in turn as 第 i/N 
       { index: 4, source: b.notes, name: 'notes.txt', id: null, outcome: 'failed', reason: 'unsupported_package_file' },
     ] });
     assert.deepEqual(f.tools, [
+      ['character_tool.py', 'check', b.sources[1], '--library', LIBRARY(f)],
       ['character_tool.py', 'install', b.sources[0], '--library', LIBRARY(f), '--expect', 'aster'],
       ['character_tool.py', 'install', b.sources[1], '--library', LIBRARY(f), '--expect', 'si', '--replace']],
-      'each install names the character the check read, so a file changed since names no other');
+      'the package replaced is checked again; each install names the character the check read, so a file changed since names no other');
     assert.equal(f.rosters, 1);
-    assert.deepEqual(f.calls, ['tool held=true', `log character import ${b.sources[0]} failed: pack_rejected: host: FAIL exit 78`,
+    assert.deepEqual(f.calls, ['tool held=true', 'tool held=true', `log character import ${b.sources[0]} failed: pack_rejected: host: FAIL exit 78`,
       'tool held=true', 'restartAvatar held=true'],
       'she shows the replaced package: one restart');
     assert.equal(f.switcher.held, false);
@@ -558,6 +562,34 @@ test('character.importPackage install: a failed last package still refreshes the
     assert.equal(f.rosters, 1);
   } finally {
     await f.done();
+  }
+});
+
+test('character.importPackage install replaces only the installed package the check showed: one changed since is refused for a new check, an unchanged one installs', async () => {
+  for (const since of [{ own_model: true }, { installed_version: '1.2.110' }, null]) {
+    const f = fixture();
+    try {
+      const b = batch(f);
+      let rows = b.listed;
+      f.tool = (_script, args) => (args[0] === 'check' ? { status: 0, stderr: '', last: JSON.stringify(rows) } : { last: '{}', status: 0, stderr: '' });
+      f.picks = [[b.dir, b.x, b.notes]];
+      const { token } = await f.call('character.importPackage', { step: 'check', folder: false }) as { token: string };
+      // Another window replaced the installed `si` after this check showed what its replacement costs.
+      if (since !== null) rows = rows.map((r) => (r.id === 'si' ? { ...r, ...since } : r));
+      const reply = await f.call('character.importPackage', { step: 'install', token, items: [{ index: 1, replace: true }] }) as
+        { ok: boolean; reason?: string; results?: { id: string | null; outcome: string }[] };
+      const installs = f.tools.filter((t) => t[1] === 'install');
+      if (since !== null) {
+        assert.deepEqual(reply, { ok: false, reason: '识别结果已失效，请重新导入' }, JSON.stringify(since));
+        assert.deepEqual(installs, []);
+      } else {
+        assert.equal(reply.results!.find((r) => r.id === 'si')!.outcome, 'installed');
+        assert.equal(installs.length, 1);
+      }
+      assert.equal(f.switcher.held, false);
+    } finally {
+      await f.done();
+    }
   }
 });
 
@@ -890,6 +922,11 @@ test('character.exportPackage keeps the original failure and releases the switch
     assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: true, file: out, stripped: 0 });
     assert.equal(readFileSync(out, 'utf8'), 'new');
     assert.equal(f.switcher.held, false);
+    // The panel's name already ends in the extension, whatever its case: no second one is added.
+    const upper = join(f.dir, 'Upper.ACCHAR');
+    f.picks = [upper];
+    assert.deepEqual(await f.call('character.exportPackage', 'aster'), { ok: true, file: upper, stripped: 0 });
+    assert.deepEqual(readdirSync(f.dir).filter((n) => n.startsWith('Upper')), ['Upper.ACCHAR']);
   } finally {
     await f.done();
   }
@@ -1124,6 +1161,88 @@ test('character.import inspect tells what each dropped file holds by model_tool 
     await assert.rejects(f.import({ step: 'start', task, index: 2, as: 'motion', character: 'si' }), /bad_args/, 'not a kind the file holds');
     await assert.rejects(f.import({ step: 'start', task, indices: [2, 3], as: 'dance' }), /bad_args/, 'not a kind the file holds');
     assert.equal((await f.import({ step: 'start', task: 'other', index: 0, as: 'motion', character: 'si' })).reason, 'scan_gone');
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.import inspect: a panel that answers after a later inspection started gives up and leaves that one alone', async () => {
+  const f = fixture();
+  const read = Promise.withResolvers<void>();
+  try {
+    const picked = Promise.withResolvers<string[]>(), reading = Promise.withResolvers<void>();
+    const late = join(f.dir, 'late.vmd'), dropped = join(f.dir, 'dropped.vmd');
+    f.tool = async (_script, args) => {
+      if (args[1] === dropped) {
+        reading.resolve();
+        await read.promise;
+      }
+      return done({ kind: 'dance' });
+    };
+    f.picks = [picked.promise];
+    const first = f.import({ step: 'inspect', folder: false });
+    const second = f.import({ step: 'inspect' }, [dropped]);
+    await reading.promise;
+    picked.resolve([late]);
+    assert.deepEqual(await first, { ok: false, reason: 'cancelled', detail: '' });
+    read.resolve();
+    const { task } = await second as { task: string };
+    assert.equal((await f.import({ step: 'start', task, indices: [0], as: 'dance' })).ok, true);
+    assert.ok(!f.tools.some((t) => t[2] === late), 'the late panel\'s file is not read');
+  } finally {
+    read.resolve();
+    await f.done();
+  }
+});
+
+test('character.import lets go of an inspection once its page ends, its packages are installed or its conversion is cancelled', async () => {
+  const f = fixture();
+  try {
+    const pack = join(f.dir, 'x.acchar'), vrm = join(f.dir, 'Box.vrm');
+    let builds = 0;
+    f.tool = async (_script, args, _progress, signal) => {
+      if (args[0] === 'inspect') return done(args[1] === pack ? { kind: 'package' } : modelLine('Box.vrm'));
+      if (args[0] === 'check') {
+        return done([{ source: pack, id: 'aster', name: '阿斯特', incoming_version: '1.0.0', installed_version: null, relation: 'new',
+          installed_imports: { outfits: 0, motions: 0 }, chains_lost: false, own_model: false, head: null, portrait: null, profile: [],
+          appearances: [], motions: 0, expressions: 0, voice_languages: [], persona: {}, bytes: 1, origin: null }]);
+      }
+      if (args[0] === 'install') return done({ revision: 1, ids: ['aster'], not_carried_over: [] });
+      // The first conversion runs until it is cancelled.
+      if (builds++ === 0) await new Promise((resolve) => signal!.addEventListener('abort', resolve));
+      return { last: '', status: 1, stderr: '' };
+    };
+    let { task } = await f.import({ step: 'inspect' }, [vrm]) as { task: string };
+    f.page.end();
+    assert.equal((await f.import({ step: 'inspect', task, index: 0, member: 'Box.vrm' })).reason, 'scan_gone', 'its page ended');
+    ({ task } = await f.import({ step: 'inspect' }, [pack]) as { task: string });
+    const items = [{ index: 0, replace: false }];
+    assert.equal((await f.import({ step: 'start', task, items }) as { results: { outcome: string }[] }).results[0]!.outcome, 'installed');
+    assert.equal((await f.import({ step: 'start', task, items })).reason, 'scan_gone', 'its packages are installed');
+    ({ task } = await f.import({ step: 'inspect' }, [vrm]) as { task: string });
+    const start = f.import({ step: 'start', task, index: 0, as: 'model', name: 'Box', base: 'si' });
+    assert.ok(await until(5, () => builds === 1));
+    assert.deepEqual(await f.import({ step: 'cancel', task }), { ok: true });
+    assert.equal((await start).reason, 'cancelled');
+    assert.equal((await f.import({ step: 'start', task, index: 0, as: 'model', name: 'Box', base: 'si' })).reason, 'scan_gone', 'its conversion was cancelled');
+    assert.equal(builds, 1);
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.import inspect reads a bounded total of pictures: those past it are left out, and every file is still told', async () => {
+  const f = fixture();
+  try {
+    const files = ['A.vrm', 'B.vrm', 'C.vrm'].map((name) => join(f.dir, name));
+    f.tool = (_script, args) => {
+      const picture = join(arg(args, '--scratch'), 'thumbnail.png');
+      writeFileSync(picture, Buffer.alloc(args[1] === files[2] ? 3 : 40 * 1024 * 1024));
+      return done(modelLine('Box.vrm', { info: { name: 'Box', may_change: false, thumbnail: picture } }));
+    };
+    const reply = await f.import({ step: 'inspect' }, files) as { files: { kind: string; error: unknown; model: { info: { thumbnail: string | null } } }[] };
+    assert.deepEqual(reply.files.map((x) => [x.kind, x.error, typeof x.model.info.thumbnail]),
+      [['model', null, 'string'], ['model', null, 'object'], ['model', null, 'object']]);
   } finally {
     await f.done();
   }

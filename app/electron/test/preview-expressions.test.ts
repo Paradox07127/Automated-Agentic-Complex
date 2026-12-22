@@ -103,7 +103,8 @@ const call = (ctx: OpsContext, op: string, args: unknown[], page = new PageSessi
 test('avatar.preview.playGenerated writes the clip agentd has into a folder of its id, the last one kept, and plays those files', async () => {
   assert.equal(generatedClipDir(dir), join(dir, 'tmp', 'generated'));
   const played: GeneratedFiles[] = [];
-  const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as PreviewHost;
+  const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; },
+    generatedFiles: () => played.at(-1) ?? null } as unknown as PreviewHost;
   const ctx = context(host);
   for (const [id, meta, keys] of [['gm-0123456789abcdef', '{"length":2}', 'KEYS1'], ['gm-fedcba9876543210', '{"length":3}', 'KEYS22']]) {
     answers.set(`GET /motions/${id}/meta`, { status: 200, body: Buffer.from(meta!) });
@@ -160,7 +161,8 @@ test('of two generated clips clicked in a row the second plays, though the first
 
 test('the files of a generated clip clicked earlier do not remove those of the one clicked after it', async () => {
   const fetches: (() => Promise<GeneratedFiles>)[] = [];
-  const host = { playGenerated: (fetch: () => Promise<GeneratedFiles>) => { fetches.push(fetch); return new Promise<boolean>(() => {}); } } as unknown as PreviewHost;
+  const host = { playGenerated: (fetch: () => Promise<GeneratedFiles>) => { fetches.push(fetch); return new Promise<boolean>(() => {}); },
+    generatedFiles: () => null } as unknown as PreviewHost;
   const ops = new Map(Object.entries(previewOps(context(host)))), page = new PageSession(() => {});
   const [a, b] = ['gm-aaaaaaaaaaaaaaaa', 'gm-bbbbbbbbbbbbbbbb'];
   for (const id of [a, b]) {
@@ -175,9 +177,31 @@ test('the files of a generated clip clicked earlier do not remove those of the o
   assert.ok(existsSync(join(generatedClipDir(dir), a, 'keys.bin')));
 });
 
+test('a generated clip superseded while it downloads keeps the files of the clip still playing', async () => {
+  const view = new FakeView();
+  const c = new PreviewController({ view, avatar: () => ({ character: 'si', appearance: null }), modSettings: () => ({}), renderArgs: () => [], library: async () => library });
+  await c.show(rect, 'wave', false, 1);
+  const ctx = context(c), page = new PageSession(() => {});
+  const [a, b, gone] = ['gm-a0a0a0a0a0a0a0a0', 'gm-b0b0b0b0b0b0b0b0', 'gm-c0c0c0c0c0c0c0c0'];
+  for (const [id, delayMs] of [[a, 0], [b, 100]] as const) {
+    answers.set(`GET /motions/${id}/meta`, { status: 200, body: Buffer.from(`{"id":"${id}"}`), delayMs });
+    answers.set(`GET /motions/${id}/keys`, { status: 200, body: Buffer.from(id), delayMs });
+  }
+  assert.deepEqual(await call(ctx, 'avatar.preview.playGenerated', [a], page), { ok: true, value: true });
+  // B is still downloading when the newest, C, fails: the controller turns B down and plays A on.
+  const second = call(ctx, 'avatar.preview.playGenerated', [b], page);
+  assert.equal((await call(ctx, 'avatar.preview.playGenerated', [gone], page) as { error?: { code: string } }).error?.code, 'failed');
+  assert.deepEqual(await second, { ok: true, value: false });
+  assert.equal(await c.facial('A_facial_smile'), true);
+  const playing = view.loads.at(-1)!.generated!;
+  assert.equal(playing.keys, join(generatedClipDir(dir), a, 'keys.bin'));
+  assert.equal(readFileSync(playing.keys, 'utf8'), a);
+});
+
 test('mocap.captureVideo sends picked video handle to POST /mocap/capture and playGenerated reads mc-* clips', async () => {
   const played: GeneratedFiles[] = [];
-  const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; } } as unknown as PreviewHost;
+  const host = { playGenerated: async (fetch: () => Promise<GeneratedFiles>) => { played.push(await fetch()); return true; },
+    generatedFiles: () => played.at(-1) ?? null } as unknown as PreviewHost;
   const ctx = context(host);
   const clipId = 'mc-0123456789abcdef';
   const clip = {

@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { appKitY, helperY } from '../src/common/attention.ts';
 import { silentSource } from '../src/common/feed.ts';
+import { PageSession } from '../src/common/page.ts';
 import type { DropItem } from '../src/common/stack-cards.ts';
 import { DropHandover, opsDance } from '../src/main/handover/drop.ts';
 import { dragRelease } from '../src/main/handover/window.ts';
@@ -88,7 +89,7 @@ test('drop: a package, a model or an archive opens the character page\'s import 
     assert.match(desktop.calls[0]!, /notes\.md/);
     const token = new URLSearchParams(opened.at(-1)!.split('?')[1]).get('import');
     const inspect = characterOps(h.ctx)['character.import']!;
-    const reply = await inspect([{ step: 'inspect', drop: token }, null], undefined as never) as { files: { file: string }[] };
+    const reply = await inspect([{ step: 'inspect', drop: token }, null], new PageSession(() => {})) as { files: { file: string }[] };
     assert.deepEqual(reply.files.map((x) => x.file), ['her.pmx', 'dance.vmd']);
   } finally {
     h.done();

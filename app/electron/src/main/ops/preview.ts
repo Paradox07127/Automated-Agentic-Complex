@@ -1,7 +1,7 @@
 // `avatar.preview.*`: the character page's live preview. Without a preview host (Windows for now) they are
 // `not_implemented`, after the argument checks.
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { clamp } from '../../../../../protocol/ui-bridge/values.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -35,6 +35,8 @@ export interface PreviewHost {
   /** Plays the generated clip `fetch` writes in place of the last show's action; false without one, or when the character or the
    *  shown action changed while it fetched. */
   playGenerated(fetch: () => Promise<GeneratedFiles>): Promise<boolean>;
+  /** The files of the generated clip it plays in place of the action now; null for none. */
+  generatedFiles(): GeneratedFiles | null;
   /** A package was published: the next show reads its library anew. */
   packagesChanged(): void;
 }
@@ -57,9 +59,8 @@ export function previewOps(ctx: OpsContext): Ops {
     if (!ctx.preview) throw new BridgeFailure('not_implemented', op);
     return ctx.preview;
   };
-  /** The generated clip ids of the `avatar.preview.playGenerated` calls not answered yet, and of the call made last. */
+  /** The generated clip ids of the `avatar.preview.playGenerated` calls not answered yet. */
   const loading: string[] = [];
-  let newest: string | null = null;
   return {
     'avatar.preview.show': ([r]) => {
       const preview = host('avatar.preview.show');
@@ -109,7 +110,6 @@ export function previewOps(ctx: OpsContext): Ops {
       const agentd = ctx.agentd;
       if (!agentd) throw new BridgeFailure('offline', 'agentd is unreachable');
       loading.push(id);
-      newest = id;
       return preview.playGenerated(async () => {
         const prefix = id.startsWith('mc-') ? `/mocap/clips/${id}` : `/motions/${id}`;
         const parts = [];
@@ -123,15 +123,22 @@ export function previewOps(ctx: OpsContext): Ops {
         if (!supportDir) throw new BridgeFailure('failed', 'support dir missing');
         const root = generatedClipDir(supportDir), dir = join(root, id);
         mkdirSync(dir, { recursive: true, mode: 0o700 });
-        // The clip clicked last may be playing, and a call still running may be loading its own.
-        for (const other of readdirSync(root)) {
-          if (other !== newest && !loading.includes(other)) rmSync(join(root, other), { recursive: true, force: true });
-        }
         const files: GeneratedFiles = { meta: join(dir, 'meta.json'), keys: join(dir, 'keys.bin') };
         writeFileSync(files.meta, parts[0]!, { mode: 0o600 });
         writeFileSync(files.keys, parts[1]!, { mode: 0o600 });
         return files;
-      }).finally(() => { loading.splice(loading.indexOf(id), 1); });
+      }).finally(() => {
+        loading.splice(loading.indexOf(id), 1);
+        // The preview has taken or turned down this clip: what it plays now and what a call still running loads stay.
+        const supportDir = ctx.config.supportDir, root = supportDir && generatedClipDir(supportDir);
+        if (!root || !existsSync(root)) return;
+        const playing = preview.generatedFiles();
+        for (const other of readdirSync(root)) {
+          if (!loading.includes(other) && (playing === null || dirname(playing.meta) !== join(root, other))) {
+            rmSync(join(root, other), { recursive: true, force: true });
+          }
+        }
+      });
     },
     'avatar.preview.view': ([v]) => {
       const pan = isObject(v) ? (v.pan ?? [0, 0]) : null;

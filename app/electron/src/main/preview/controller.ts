@@ -178,6 +178,10 @@ export class PreviewController implements PreviewHost {
     return this.again();
   }
 
+  generatedFiles(): GeneratedFiles | null {
+    return this.generated && { meta: this.generated.meta, keys: this.generated.keys };
+  }
+
   private again(): Promise<boolean> {
     const s = this.shown;
     return s === null || this.placed === null ? Promise.resolve(false) : this.show(s.rect, s.action, s.loop, s.revision, s.stage);
