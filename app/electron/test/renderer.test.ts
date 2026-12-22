@@ -74,8 +74,8 @@ test('on Windows the renderer always gets --agentic-complex-hide-on-screen-captu
     assert.equal(value(args('windows', { hide_on_screen_capture: false })), '0');
     assert.equal(value(args('windows', { hide_on_screen_capture: true })), '1');
     assert.equal(value(args('mac', { hide_on_screen_capture: true })), null);
-    assert.deepEqual(args('mac', {}), rendererArguments({ config: s.config, character: 'aster', parentPid: 42, startupPath: '/x',
-      socketPath: '\\\\.\\pipe\\p', captureDir: '/p', settings: {}, state: {}, platform: 'mac' }));
+    const windows = args('windows', {});
+    assert.deepEqual(args('mac', {}), windows.filter((_, i) => i !== windows.indexOf(flag) && i !== windows.indexOf(flag) + 1));
     // The frame package comes through avatar_args; the pipe stays last.
     assert.deepEqual(args('windows', {}).slice(-4), ['--package', 'C:\\p', '--agentic-complex-host-socket', '\\\\.\\pipe\\p']);
   } finally {

@@ -192,7 +192,7 @@ const BODY = { type: 'hit_capsules', space: 'global', capsules: [{ a: [700, 200]
 
 const COVERED = [{ type: 'window_frame', frame: { x: 600, y: 100, w: 300, h: 600 } }, BODY];
 
-test('covered past 1.2 s she is not hidden: agentd\'s `covered` makes her give way', async () => {
+test('covered past 1.2 s the shell does not hide her: giving way is left to agentd\'s `covered`', async () => {
   const t = setup();
   const w = t.watchers!;
   w.helper(true);

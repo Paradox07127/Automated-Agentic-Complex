@@ -1,5 +1,4 @@
-// The settings table (settings.ts ROWS over ITEMS): each web row has its item, and what the notify and avatar_click rows
-// hold.
+// planSave (settings.ts): the agentd revokes a narrowing save brings, and the write that clears a refused hot key.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { current, planSave, type SettingValue } from '../src/common/settings.ts';

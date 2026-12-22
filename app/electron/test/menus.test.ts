@@ -45,7 +45,6 @@ function find(menu: MenuItem[], label: string): MenuItem {
   return found;
 }
 const click = (i: MenuItem) => (i.click as () => void)();
-/** Lets a port's promise settle. */
 
 test('menus: a config error keeps only the error, 打开主页, 诊断, 重启后台服务与角色 (greyed: no child was started) and 退出', () => {
   const h = ports();

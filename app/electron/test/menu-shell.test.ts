@@ -19,7 +19,6 @@ function find(menu: MenuItem[], label: string): MenuItem {
 }
 const sub = (menu: MenuItem[], label: string) => find(menu, label).submenu as MenuItem[];
 const click = (i: MenuItem) => (i.click as () => void)();
-/** Lets a port's promise settle. */
 
 /** Shell menus on fake ports; `calls` records what the ports were asked, `icons` each icon set. */
 function setup(over: Partial<ShellMenusOptions> = {}) {

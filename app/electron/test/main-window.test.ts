@@ -6,6 +6,7 @@ import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import type { BrowserWindow } from 'electron';
 import { closesOnceGone, hideOnClose, mainWindowOpener, reloadOnceGone } from '../src/main/main-window.ts';
+import { settle } from './wait.ts';
 
 /** `close()` asks to close as the window's button does; the window is gone once `closed` was emitted. `crash()` ends its
  *  page's process; a load starts another. */
@@ -94,14 +95,16 @@ function opener(firstActivates = true) {
   return { ...o, made };
 }
 
-test('while the app quits the main window closes', (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
+test('a close hides the main window and keeps it; while the app quits it closes', () => {
   let quitting = false;
   const win = fakeWindow();
   hideOnClose(win as unknown as BrowserWindow, () => quitting);
+  win.close();
+  assert.deepEqual(win.calls, ['hide']);
+  assert.equal(win.isDestroyed(), false);
   quitting = true;
   win.close();
-  assert.deepEqual(win.calls, ['destroy']);
+  assert.deepEqual(win.calls, ['hide', 'destroy']);
   assert.equal(win.isDestroyed(), true);
 });
 
@@ -220,8 +223,6 @@ test('an open while the page made ahead still loads shows it once loaded', () =>
   win.webContents.emit('did-stop-loading');
   assert.deepEqual(win.calls, ['showInactive'], 'shown once');
 });
-
-const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 /** An opener whose window was shown once. */
 function shown(t: { mock: { timers: { enable(o: { apis: ['setTimeout'] }): void } } }) {

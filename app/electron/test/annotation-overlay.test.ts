@@ -9,6 +9,7 @@ import { PageSession } from '../src/common/page.ts';
 import type { ScreenInfo } from '../src/common/placement.ts';
 import { annotationFeed, AnnotationOverlayWindow, type GoneReason } from '../src/main/annotation-overlay.ts';
 import type { FakeAnswer } from './fake-helper.ts';
+import { settle } from './wait.ts';
 
 type Handler = (...args: never[]) => void;
 
@@ -85,8 +86,6 @@ function overlayWith(o: { screens?: ScreenInfo[]; listed?: () => Promise<FakeAns
   return { overlay, calls, call, emit, pushed, requests, gone, pressed, pressAt, listening: () => presses.size, made: () => made,
     setCursor: (p: { x: number; y: number }) => { cursor = p; }, setWindows: (w: unknown[]) => { windows = w; } };
 }
-
-const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test('a label stays private while it may still be on the compositor, even after replacement', () => {
   const { overlay } = overlayWith();

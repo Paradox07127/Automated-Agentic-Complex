@@ -1,19 +1,16 @@
 // The character page's 表情 and 生成试播: the expression and the generated clip the controller loads, `avatar.preview.facial`
 // and `avatar.preview.playGenerated` and `motion.tryGenerate` over agentd.
 import assert from 'node:assert/strict';
-import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, mock, test } from 'node:test';
-import type { BrowserWindow } from 'electron';
 import { handle } from '../src/common/bridge.ts';
 import { PageSession } from '../src/common/page.ts';
 import { PushSource } from '../src/common/push.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
-import { hideOnClose } from '../src/main/main-window.ts';
 import { characterOps, endLiveFollows } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { generatedClipDir, type PreviewHost, previewOps } from '../src/main/ops/preview.ts';
@@ -369,24 +366,13 @@ test('a live follow ends with the reason of agentd, of the capture or of the los
   }
 });
 
-test('a live follow counts from mocap.startLive, before any frame: the main window\'s close then ends the page; mocap.stopLive ends that', async () => {
+test('a live follow counts as active from mocap.startLive, before any frame, until mocap.stopLive', async () => {
   const { run, active } = liveOps();
-  const closing = () => {
-    const calls: string[] = [];
-    const win = Object.assign(new EventEmitter(), { hide: () => calls.push('hide'), destroy: () => calls.push('destroy'), isDestroyed: () => false });
-    // The main window's guard as src/main/index.ts builds it, with the app not quitting and not fullscreen.
-    hideOnClose(win as unknown as BrowserWindow, () => active.at(-1) === true);
-    let prevented = false;
-    win.emit('close', { preventDefault: () => { prevented = true; } });
-    if (!prevented) win.destroy();
-    win.emit('closed');
-    return calls;
-  };
   const started = await run('mocap.startLive', [{ sourceId: 'window:42:0', streamId: 'live-1' }]);
-  assert.deepEqual(closing(), ['destroy'], 'a page asking for the screen capture is not left running hidden');
+  assert.deepEqual(active, [true], 'the main window\'s close then ends the page rather than leave it capturing hidden');
   assert.deepEqual(started, { ok: true, value: { ok: true, streamId: 'live-1' } });
   await run('mocap.stopLive', [{ streamId: 'live-1' }]);
-  assert.deepEqual(closing(), ['hide']);
+  assert.deepEqual(active, [true, false]);
 });
 
 test('a pose agentd sends after mocap.stopLive does not reach her; the next follow\'s poses do, and a late stop of the old one leaves it', async () => {

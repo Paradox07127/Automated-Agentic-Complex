@@ -72,19 +72,22 @@ test('shellWatchers and shellRecorders share one workspace.watch registration an
     agentd: { request: async () => ({ status: 202, body: Buffer.alloc(0) }) },
     attention: () => ({ reading: true }),
   })!;
-  watchers.helper(true);
-  recorders.helper(true);
-  recorders.agentd(true);
-  await settle(20);
-  assert.equal(requests.filter(([op]) => op === 'workspace.watch').length, 1);
+  try {
+    watchers.helper(true);
+    recorders.helper(true);
+    recorders.agentd(true);
+    await settle(20);
+    assert.equal(requests.filter(([op]) => op === 'workspace.watch').length, 1);
 
-  requests.length = 0;
-  answers['attention.sample'] = ok({ front: { pid: 800, name: 'Notes', app_id: 'com.apple.Notes' } });
-  workspace.event('workspace.changed', { reason: 'front_app', front_pid: 800 });
-  workspace.event('workspace.changed', { reason: 'screens' });
-  await settle(20);
-  assert.equal(requests.filter(([op]) => op === 'screens.list').length, 1, 'GiveWay re-reads screens');
-  assert.equal(requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 800).length, 1, 'ActivityRecorder attaches new front app');
-  watchers.stop();
-  recorders.stop();
+    requests.length = 0;
+    answers['attention.sample'] = ok({ front: { pid: 800, name: 'Notes', app_id: 'com.apple.Notes' } });
+    workspace.event('workspace.changed', { reason: 'front_app', front_pid: 800 });
+    workspace.event('workspace.changed', { reason: 'screens' });
+    await settle(20);
+    assert.equal(requests.filter(([op]) => op === 'screens.list').length, 1, 'GiveWay re-reads screens');
+    assert.equal(requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 800).length, 1, 'ActivityRecorder attaches new front app');
+  } finally {
+    watchers.stop();
+    recorders.stop();
+  }
 });

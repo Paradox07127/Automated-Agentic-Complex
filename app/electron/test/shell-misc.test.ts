@@ -1,4 +1,4 @@
-// `supervisor.state`'s CPU and memory, `desktop.onState`'s current screen and the hide that expires.
+// `supervisor.state`'s processes, CPU and memory, and the hide that expires.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AvatarVisibility, HIDE_EXPIRY_MS } from '../src/common/visibility-reason.ts';

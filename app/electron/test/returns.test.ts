@@ -1,5 +1,5 @@
 // protocol/ui-bridge/returns/: every fixture of an implemented op, called on the main process side against a local fake
-// agentd, resolves to a value of the fixture's shape (web/tests/unit/shape.ts); the rest still answer not_implemented.
+// agentd, resolves to a value of the fixture's shape (web/tests/unit/shape.ts); an op of a window it lacks answers not_implemented.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
@@ -59,6 +59,11 @@ const IMPLEMENTED = [
   'character.expressions', 'avatar.preview.facial', 'motion.tryGenerate', 'mocap.captureVideo',
   'mocap.listSources', 'mocap.pushFrame', 'mocap.startLive', 'mocap.stopLive', 'avatar.preview.playGenerated', 'character.addHerMotion',
 ];
+
+/** Ops answered by a window this context does not give (overlays, the desktop, the grant guide). */
+const OVERLAY = ['annotate.dismiss', 'camera.act', 'camera.drag', 'camera.endDrag', 'camera.magnify', 'camera.scroll', 'camera.set',
+  'computerUse.state', 'computerUse.stop', 'desktop.action', 'desktop.say', 'grant.close', 'grant.drag', 'permissions.guide', 'photo.capture',
+  'photo.close', 'photo.copy', 'photo.reveal', 'resize.act', 'resize.set', 'resize.setGround', 'stack.collapse', 'stack.decide'];
 
 /** A platform helper that has every grant and activates what it is asked to. */
 const HELPER: Record<string, Record<string, unknown>> = {
@@ -382,6 +387,11 @@ test('every fixture of an implemented op resolves to the fixture shape', async (
   const failures: string[] = [];
   const implemented = cases.filter((x) => IMPLEMENTED.includes(x.op));
   assert.ok(implemented.length, 'no fixtures for implemented operations');
+  assert.deepEqual(cases.filter((x) => ![...IMPLEMENTED, ...IMPORTS, ...OVERLAY].includes(x.op)).map((x) => x.op), [], 'fixtures of no list');
+  for (const c of cases.filter((x) => OVERLAY.includes(x.op))) {
+    const reply = await call(c);
+    if (reply.ok || reply.error.code !== 'not_implemented') failures.push(`${c.op}: answered without its window ${JSON.stringify(reply)}`);
+  }
   for (const c of implemented) {
     const reply = await call(c);
     const label = `${c.op} ${JSON.stringify(c.args ?? [])}`;

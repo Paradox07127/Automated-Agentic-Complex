@@ -70,8 +70,6 @@ function session(firstFrameTimeout = 5000, releaseAfter = 5000) {
   return { s, transport, presenter, progress, positions };
 }
 
-/** Lets the promise callbacks run. */
-
 test('a load connects, sends the selection and resolves once its first frame is drawn; the frame is acked after the GPU', async () => {
   const { s, transport, presenter } = session();
   let live = false;

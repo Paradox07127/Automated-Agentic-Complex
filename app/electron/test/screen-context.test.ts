@@ -99,20 +99,16 @@ test('ocrObservation: the text and each line redacted when redact_sensitive is o
 
 // ---- Bodies
 
-test('contextTextBodies: nothing of a blocked window is sent (blacklist, incognito, browser unknown, secure input, our own pid)', () => {
-  const send = (w: CaptureWindow, own: number[] = []) => contextTextBodies(w, 't', 'ax', null, observation(), true, rules, own);
-  assert.equal(send(cw({ bundleId: 'com.secret' })), null);
-  assert.equal(send(cw({ app: 'vault' })), null);
-  assert.equal(send(cw({ urlHost: 'www.bank.com' })), null);
-  assert.equal(send(cw({ title: 'Private chat' })), null);
-  assert.equal(send(cw({}, true)), null);
-  assert.equal(send(cw({}, null)), null);
-  assert.equal(send(cw({}, false, true)), null);
-  assert.equal(send(cw(), [702]), null);
-  assert.equal(send(cw({ bundleId: 'local.agenticcomplex.companion' })), null);
-  assert.equal(send(cw({ windowId: null })), null);
-  assert.ok(send(cw()));
-  assert.equal(contextImageBody(cw({ bundleId: 'com.secret' }), 'r1', 'AAAA', rules, []), null);
+test('contextTextBodies and contextImageBody: nothing of a blocked window is sent (blacklist, incognito, browser unknown, secure input, our own pid)', () => {
+  const blocked: [CaptureWindow, number[]][] = [[cw({ bundleId: 'com.secret' }), []], [cw({ app: 'vault' }), []],
+    [cw({ urlHost: 'www.bank.com' }), []], [cw({ title: 'Private chat' }), []], [cw({}, true), []], [cw({}, null), []],
+    [cw({}, false, true), []], [cw(), [702]], [cw({ bundleId: 'local.agenticcomplex.companion' }), []], [cw({ windowId: null }), []]];
+  for (const [w, own] of blocked) {
+    assert.equal(contextTextBodies(w, 't', 'ax', null, observation(), true, rules, own), null, JSON.stringify(w));
+    assert.equal(contextImageBody(w, 'r1', 'AAAA', rules, own), null, JSON.stringify(w));
+  }
+  assert.ok(contextTextBodies(cw(), 't', 'ax', null, observation(), true, rules, []));
+  assert.ok(contextImageBody(cw(), 'r1', 'AAAA', rules, []));
 });
 
 // ---- Selection
