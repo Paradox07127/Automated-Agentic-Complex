@@ -91,7 +91,7 @@ uv pip install --python .local/venvs/pipeline/bin/python3 \
 
 ## 重定向
 
-- 源动作按骨名映射到规范关节（`take.CANONICAL`，含 `HandTip`）。认不出的骨记进 `unmapped`，告警 `unmapped_bones`；缺腿等必需骨报 `unmapped_skeleton: <规范名>`，可用 `--bone-map` 补。
+- 源动作按骨名映射到规范关节（`take.CANONICAL`，含 `HandTip`）。认不出的骨记进 `unmapped`，告警 `unmapped_bones`；缺腿等必需骨报 `unmapped_skeleton: <规范名>`。
 - 中性姿势：BVH 是全部通道为 0 时的 OFFSET 层级（全局旋转为单位阵）；glTF、VRMA 是每个节点的缺省 TRS（VRMA 扩展要求它是 VRM T-pose）。旋转都取相对中性姿势的全局旋转。
 - 不猜单位、不转轴：源文件的长度单位和上方向原样保留。烘焙只用骨骼方向和相对旋转，所以厘米/米、Y 上/Z 上的同一段动作烘出同样的姿势。
 - 缺的关节按中性姿势合成，与单位无关：缺 `Shoulder` 取 `Chest` 与 `Arm` 的中点（`shoulder_synthesized`）；缺 `HandTip` 取 `Hand + 0.4×(Hand − ForeArm)`（`hand_tip_synthesized`）；缺 `ToeBase` 沿面朝方向前伸腿长的 0.12（`toe_synthesized`）。缺 `Neck1`、VRM 缺 `chest`、Hips 直连脖子时，按 `humanoid_map.SPINE_HEIGHTS` 在 Hips→Head 的连线上补出脊柱和脖子，旋转取下方那根真实骨（`synthesized_bones: <规范名,…>`）。缺四肢、Hips 或 Head 仍报 `unmapped_skeleton`。
