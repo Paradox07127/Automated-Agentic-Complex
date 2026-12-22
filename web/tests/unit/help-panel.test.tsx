@@ -90,6 +90,13 @@ describe('公告 window', () => {
     expect(window.location.hash).toBe(at({ page: 'features', item: 'voice_volume' }));
   });
 
+  it('去设置 under AI 对话 goes to 设置 › AI 引擎, where the article connects a model', () => {
+    show({ entryId: 'ai-chat' });
+    fireEvent.click(button(/^去设置$/));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(window.location.hash).toBe(at({ page: 'settings', group: 'kernel' }));
+  });
+
   it('a link to another article of the tab moves the focus to its row; a pick from the search leaves it in the field', () => {
     show({ entryId: 'first-steps' });
     const link = button(/^语音$/);

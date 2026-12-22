@@ -6,7 +6,7 @@ import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 /** Whether a module (path from the web root, `src/…`) is demo code. */
-function inside(rel) {
+export function inside(rel) {
   return (
     /^src\/(mock|bridge\/fake)\//.test(rel) || /\.demos\.tsx?$/.test(rel) || /^src\/pages\/[^/]+\/demos\.ts$/.test(rel)
   );

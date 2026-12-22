@@ -1,12 +1,15 @@
 /// <reference types="vitest/config" />
-import { createReadStream, existsSync, readdirSync } from 'node:fs';
-import { join, normalize } from 'node:path';
+import { createReadStream, existsSync } from 'node:fs';
+import { join, normalize, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import react from '@vitejs/plugin-react';
+import { inside as isDemo } from './scripts/check-boundary.mjs';
+
+const WEB = fileURLToPath(new URL('.', import.meta.url));
 
 // Demo modules: the app build may drop them when nothing uses their exports, though their top-level code calls functions.
-const DEMO = /\/src\/mock\/|\.demos\.tsx?$|\/src\/pages\/[^/]+\/demos\.ts$/;
+const demo = (id: string): boolean => isDemo(relative(WEB, id).split('\\').join('/'));
 
 /** The game's UI art the app carries; the public checkout has none. */
 const GAME_UI = fileURLToPath(new URL('../private/ui-assets/game-ui', import.meta.url));
@@ -30,16 +33,9 @@ export default defineConfig(({ mode }) => ({
       transformIndexHtml: { order: 'pre', handler: (html, ctx) => (ctx.server ? html.replace('<html', '<html data-kit=""') : html) },
     },
     {
-      // A cached import.meta.glob expansion must change when files are added or removed.
+      // An import.meta.glob expansion changes when files are added or removed; vitest skips caching only `import.meta.glob(`, not `glob<T>(`.
       name: 'glob-cache-key',
-      configureVitest: ({ defineCacheKeyGenerator }) =>
-        defineCacheKeyGenerator(({ id }) => {
-          if (id.endsWith('/src/mock/index.ts')) return readdirSync(new URL('./src/mock', import.meta.url)).join();
-          if (id.endsWith('/src/features/codex/data.ts') || id.endsWith('/src/features/codex/images.ts')) {
-            return readdirSync(new URL('../docs', import.meta.url), { recursive: true, encoding: 'utf8' }).sort().join();
-          }
-          return undefined;
-        }),
+      configureVitest: ({ defineCacheKeyGenerator }) => defineCacheKeyGenerator(({ sourceCode }) => (sourceCode.includes('import.meta.glob') ? false : undefined)),
     },
   ],
   server: {
@@ -60,7 +56,7 @@ export default defineConfig(({ mode }) => ({
     rolldownOptions: {
       // The e2e build also carries the component demo mount the specs open; the shipped app does not.
       input: { main: 'main.html', stack: 'stack.html', ...(mode !== 'app' ? { catalog: 'tests/fixtures/catalog/index.html' } : {}) },
-      ...(mode === 'app' ? { treeshake: { moduleSideEffects: (id: string) => !DEMO.test(id) } } : {}),
+      ...(mode === 'app' ? { treeshake: { moduleSideEffects: (id: string) => !demo(id) } } : {}),
     },
   },
   test: {

@@ -272,7 +272,7 @@ class ProductGuideDocsAndValidationTests(unittest.TestCase):
             self.assertEqual(doc["id"], "ai-chat")
             self.assertEqual(doc["plugin"], "light_ai")
             self.assertEqual(doc["tour"], "teach-model")
-            self.assertEqual(doc["target"], {"page": "features", "item": "plugins.light_ai"})
+            self.assertEqual(doc["target"], {"page": "settings", "group": "kernel"})
             # A long article is cut, so the reply names the sections she can read one at a time.
             self.assertTrue(doc["truncated"])
             self.assertIn("常见问题", doc["sections"])
