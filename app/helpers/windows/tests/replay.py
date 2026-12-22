@@ -729,6 +729,7 @@ class TestWindow(OwnWindow):
         self.crowd_buttons = []
         self.clicks = 0
         self.slow_change = 0  # seconds the window's thread sleeps on each change of the edit's text
+        self.asleep = False  # while the window's thread sleeps in a change of the edit's text (slow_change)
         self.bounce = None  # the control send hands the keyboard focus on to as it takes it
         self.slow_focus = 0  # seconds the window's thread sleeps as send takes the keyboard focus
         self.secret = None  # a password edit inside send, while WM_SECRET has made it
@@ -787,7 +788,9 @@ class TestWindow(OwnWindow):
                     self.secret = None
                 return 0
             if msg == 0x0111 and hwnd == self.hwnd and wparam == 0x0300 << 16 | EDIT_ID and self.slow_change:
+                self.asleep = True
                 time.sleep(self.slow_change)  # EN_CHANGE: the edit's WM_SETTEXT returns after this
+                self.asleep = False
             if msg == WM_DOC_SECRET and hwnd == self.doc_window:
                 if wparam:
                     self.doc_secret = user32.CreateWindowExW(0, 'EDIT', PASSWORD_TEXT, style | 0x0020, 8, 8, 120, 24,
@@ -1940,11 +1943,16 @@ def spoken_session(exe, checks, wav, words, env, label):
     helper.request(HELLO)
     started = time.monotonic()
     got = ask('mic.start', session=f'{label}-0', locale='zh-CN', level_events=True)
-    print(f'note: {label} mic.start took {time.monotonic() - started:.1f} s: {got!r:.200}', flush=True)
+    answered = time.monotonic()
+    print(f'note: {label} mic.start took {answered - started:.1f} s: {got!r:.200}', flush=True)
     session = got.get('result', {}).get('session')
     if checks.expect(got.get('result', {}).get('sample_rate') == 16000 and got['result'].get('locale') == 'zh-CN',
                      f'{label} mic.start records the WAV', f'answer {got!r:.300}'):
         helper.wait_event(lambda e: False, 4)
+        # mic.level comes every 50 ms of the clock, each wait up to a timer tick longer, from mic.start to mic.stop: the
+        # WAV, then silence. At most 20 a second and one in flight at each end; at least 10 a second.
+        recorded = time.monotonic() - answered
+        fewest, most = int(10 * recorded), int(20 * recorded) + 2
         stop = ask('mic.stop', session=session)
         text = stop.get('result', {}).get('text')
         mine = [e for e in helper.events if e['data'].get('session') == session]
@@ -1954,8 +1962,9 @@ def spoken_session(exe, checks, wav, words, env, label):
               f'partials {partials!a:.300}', flush=True)
         checks.expect(text is not None and all(w in text for w in words), f'{label} mic.stop answers the words',
                       f'answer {stop!a:.300}')
-        checks.expect(40 <= len(levels) <= 100 and all(0 <= rms <= 1 for rms in levels) and max(levels) > 0.01,
-                      f'{label} mic.level while recording, at most 20 a second, 0..1', f'levels {levels!r:.300}')
+        checks.expect(fewest <= len(levels) <= most and all(0 <= rms <= 1 for rms in levels) and max(levels) > 0.01,
+                      f'{label} mic.level while recording, at most 20 a second, 0..1',
+                      f'{len(levels)} levels in {recorded:.2f} s, wanted {fewest}..{most}: {levels!r:.300}')
         checks.expect(bool(partials) and all(a != b for a, b in zip(partials, partials[1:]))
                       and any(w in partials[-1] for w in words), f'{label} speech.partial when the text changes', f'partials {partials!a:.300}')
     finish(helper, checks, f'{label} session')
@@ -1984,13 +1993,13 @@ def voice_silence(exe, checks, wavs, scratch):
         out.writeframes(b'\0\0' * 16000)
     with wave.open(str(wavs[culture]), 'rb') as spoken:
         said = spoken.getnframes() / spoken.getframerate()
-    for wav, params, heard, earliest, label, stall in (
-            (wavs[culture], {'end_silence_ms': 800, 'no_speech_ms': 8000}, True, said + 0.5, '', {}),
-            (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9, '', {}),
-            (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9, '-stall', {'AC_HELPER_MIC_STALL': '1'})):
+    for wav, params, heard, earliest, stall in (
+            (wavs[culture], {'end_silence_ms': 800, 'no_speech_ms': 8000}, True, said + 0.5, {}),
+            (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9, {}),
+            (quiet, {'end_silence_ms': 800, 'no_speech_ms': 2000}, False, 1.9, {'AC_HELPER_MIC_STALL': '1'})):
         helper = Helper(exe, env=dict(os.environ, AC_HELPER_MIC_WAV=str(wav), **stall))
         helper.request(HELLO)
-        session = f'silence-{heard}{label}'.lower()
+        session = f'silence-{heard}{"-stall" if stall else ""}'.lower()
         started = time.monotonic()
         got = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'mic.start',
                               'params': dict(params, session=session, locale='zh-CN')}) or {}
@@ -3645,11 +3654,15 @@ def select_and_insert(checks, ask, code, window, observe, element):
                   f'answers {inserted!r:.200}, {focused!r:.200}, texts {into!a}, {at_focus!a}')
 
 
-def cancelled_act(helper, ids, params, delay):
-    """control.act with params and a cancel of it delay seconds later: (cancel's cancelled, the act's answer)."""
+def cancelled_act(helper, ids, params, delay, window=None):
+    """control.act with params and a cancel of it delay seconds later, or with window as soon as the test window's
+    thread sleeps in a change of the edit's text (window.asleep), at most delay seconds later: (cancel's cancelled, the
+    act's answer)."""
     act, stop = next(ids), next(ids)
     helper.send_request({'v': PROTOCOL, 'id': act, 'op': 'control.act', 'params': params})
-    time.sleep(delay)
+    deadline = time.monotonic() + delay
+    while (window is None or not window.asleep) and time.monotonic() < deadline:
+        time.sleep(0.01)
     helper.send_request({'v': PROTOCOL, 'id': stop, 'op': 'cancel', 'params': {'target': act}})
     got = helper.answers({act, stop}, 6)
     return (got.get(stop) or {}).get('result', {}).get('cancelled'), got.get(act) or {}
@@ -3694,8 +3707,10 @@ def cancel_act(helper, checks, ids, window, observe, element):
     params = {'snapshot_id': result.get('snapshot_id', 'o-missing'), 'action': 'set_value',
               'element_id': edit.get('element_id', 'e-missing'), 'text': later}
     try:
-        cancelled, got = cancelled_act(helper, ids, params, 0.25)
-        helper.wait_event(lambda e: False, 1)
+        cancelled, got = cancelled_act(helper, ids, params, 0.25, window)
+        deadline = time.monotonic() + 1  # the change's sleep over: the new text is in the edit
+        while (window.asleep or window.edit_text() != later) and time.monotonic() < deadline:
+            time.sleep(0.01)
         text = window.edit_text()
     finally:
         window.slow_change = 0
