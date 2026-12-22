@@ -241,7 +241,7 @@ export const PLUGINS = [
       "mocap"
     ],
     "requires": [],
-    "cost": "local",
+    "cost": "service",
     "outbound": [
       "mocap"
     ],
@@ -300,7 +300,7 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [],
-    "cost": "local",
+    "cost": "model",
     "outbound": [
       "kernel"
     ],
@@ -493,6 +493,7 @@ export const PLUGINS = [
       "ring.ring"
     ],
     "permissions": [
+      "accessibility",
       "screenRecording"
     ],
     "asks_permissions": [
@@ -536,7 +537,7 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [],
-    "cost": "local",
+    "cost": "model",
     "outbound": [
       "activity",
       "wintext",

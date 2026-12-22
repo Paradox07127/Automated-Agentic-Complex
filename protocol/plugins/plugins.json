@@ -240,7 +240,7 @@
       "mocap"
     ],
     "requires": [],
-    "cost": "local",
+    "cost": "service",
     "outbound": [
       "mocap"
     ],
@@ -299,7 +299,7 @@
     "asks_permissions": [],
     "required_services": [],
     "requires": [],
-    "cost": "local",
+    "cost": "model",
     "outbound": [
       "kernel"
     ],
@@ -492,6 +492,7 @@
       "ring.ring"
     ],
     "permissions": [
+      "accessibility",
       "screenRecording"
     ],
     "asks_permissions": ["microphone"],
@@ -533,7 +534,7 @@
     "asks_permissions": [],
     "required_services": [],
     "requires": [],
-    "cost": "local",
+    "cost": "model",
     "outbound": [
       "activity",
       "wintext",

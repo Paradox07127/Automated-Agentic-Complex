@@ -92,7 +92,7 @@ class OrchestrationTurn:
         schedule = {'title': {'type': 'string', 'minLength': 1, 'maxLength': 200, 'description': 'Short name shown on the schedules page.'},
                   'instruction': {**text, 'description': 'What each run should do, complete enough to work without this conversation.'},
                   'trigger': {'type': 'object', 'additionalProperties': False, 'required': ['kind'],
-                      'description': 'System local time. daily requires at (HH:MM) and weekdays (Monday=1, Sunday=7); weekly requires weekday and at. session_done: omit target or project to match any.',
+                      'description': 'System local time. daily requires at (HH:MM) and weekdays (Monday=1, Sunday=7); weekly requires weekday and at. session_done: runs when a Claude Code or Codex session you dispatched ends; a session the user started on their own, such as in their terminal, never triggers it. Omit target or project to match any.',
                       'properties': {
                       'kind': {'type': 'string', 'enum': ['daily', 'weekly', 'session_done']},
                       'at': {'type': 'string', 'description': '24-hour local time HH:MM, e.g. "09:00".'},

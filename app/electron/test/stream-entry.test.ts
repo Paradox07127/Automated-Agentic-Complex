@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
+import { PLUGINS } from '../../../protocol/plugins/plugins.generated.mts';
+import { PERMISSION_KINDS } from '../../../protocol/ui-bridge/shell.mts';
 import { mainDesktopAction } from '../src/common/desktop-action.ts';
 import { checkRequest, RouteTable } from '../src/common/routes.ts';
 import { collaborationEntry } from '../src/main/stream/entry.ts';
@@ -112,4 +114,20 @@ test('a restart from a timed-out panel keeps its quality and cannot revive a clo
   visible = true;
   await entry('start', resume);
   assert.deepEqual(calls, [['/live/start', { scope: 'display', fps: 60, video: true }]]);
+});
+
+test("each grant the start waits for is one plugins.json lists as screen_live's own", async () => {
+  const declared: readonly string[] = PLUGINS.find((p) => p.id === 'screen_live')!.permissions;
+  for (const kind of PERMISSION_KINDS) {
+    const calls: unknown[] = [];
+    const entry = collaborationEntry({
+      client: { json: async (_, path) => (path === '/live/key' ? { status: 200, body: { has_key: true } } : { status: 200, body: {} }) },
+      enabled: () => true, paused: () => false, focus: () => true,
+      permissions: async (): Promise<FakeAnswer> => ({ ok: true, result: Object.fromEntries(PERMISSION_KINDS.map((k) => [k, k === kind ? 'denied' : 'granted'])) }),
+      scope: () => 'display', consented: () => true, notice: async () => true, consent: () => {},
+      inform: (reason) => calls.push(reason),
+    });
+    await entry('start');
+    if (calls.includes('grants')) assert.ok(declared.includes(kind), kind);
+  }
 });

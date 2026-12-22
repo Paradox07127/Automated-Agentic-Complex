@@ -42,6 +42,18 @@ class FocusToolTests(integration.IntegrationFixture):
         self.assertEqual(results[0], {'focus': None, 'stopped': True})
         self.assertEqual(results[1]['error']['code'], 'no_focus')
 
+    def test_ending_early_through_the_tool_shows_the_recap_card(self):
+        self.server.focus_start(25)
+        before = self.server.feed.seq
+        self.using(('focus_stop', {}))
+        self.line('我做完了')
+        [said] = [i['data'] for i in self.server.feed.since(before) if i['event'] == 'announce']
+        self.assertEqual(said['kind'], 'focus_done')
+        self.server.stack_view.announce(said)
+        self.server.stack_view.refresh()
+        [card] = [c for c in self.server.stack_view.view()['cards'] if c.get('variant') == 'done']
+        self.assertEqual(card['title'], said['headline'])
+
     def test_her_own_lines_cannot_start_a_focus_session(self):
         results = self.using(('focus_start', {'minutes': 25}))
         trace = {'remember': True, 'reset': None, 'history': None}

@@ -16,7 +16,7 @@ from .transport import without_own_env
 REGISTRY = Path(__file__).resolve().with_name("acp_registry.json")
 _native, _managers = agent_cli_dirs()
 SEARCH_DIRS = (*(str(directory) for directory, _ in _managers + _native), "~/.npm-global/bin", "~/.bun/bin", "~/.cargo/bin",
-               deepseek.SEARCH_DIR)
+               "~/.opencode/bin", deepseek.SEARCH_DIR)
 
 # Registry id -> (command name after a global install, ACP arguments). Binary entries use the
 # registry's darwin-aarch64 cmd file name and args; npm and uv entries use the package's `bin` or

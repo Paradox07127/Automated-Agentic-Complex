@@ -50,6 +50,11 @@ class AcpAgentsTest(unittest.TestCase):
         # No built-in tool: Claude Code runs its read-only ones without asking, so a refused permission cannot stop them.
         self.assertEqual(acp_agents.launch(claude, False)[2:], ({"claudeCode": {"options": {"settingSources": [], "tools": []}}}, "default"))
 
+    def test_the_search_path_covers_opencodes_own_installer(self):
+        home = Path(self.tmp.name)
+        with mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home), "PATH": ""}):
+            self.assertIn(str(home / ".opencode" / "bin"), [str(Path(p)) for p in acp_agents.search_path().split(os.pathsep)])
+
     def test_probe_sends_initialize_only(self):
         log = os.path.join(self.tmp.name, "agent.jsonl")
         result = acp_agents.probe([sys.executable, "-I", "-B", str(FAKE)], env={"FAKE_ACP_LOG": log})

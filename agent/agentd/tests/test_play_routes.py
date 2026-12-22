@@ -144,6 +144,16 @@ class PlayRoutesTest(unittest.TestCase):
         self.call("POST", "/play/blackjack/leave")
         self.assertFalse(recheck())
 
+    def test_her_relic_line_is_written_by_the_model_so_the_game_says_it_uses_one(self):
+        support.enable_plugins(self, "card_game")
+        start(self.server)
+        claimed = []
+        self.server.claim_line = lambda line_id, text, recheck=None, reason=None, **kw: claimed.append(kw) or True
+        self.server.user_title, self.server.character = lambda: "you", "her"
+        self.server.card_table.bought("R35")
+        self.assertIsNone(claimed[0].get("scripted"))  # no fixed words: the kernel writes it
+        self.assertEqual(next(p for p in plugins.PLUGINS if p["id"] == "card_game")["cost"], "model")
+
     def test_a_late_failed_open_of_a_replaced_game_leaves_the_new_one_in_place(self):
         support.enable_plugins(self, "card_game")
         table = self.server.card_table
