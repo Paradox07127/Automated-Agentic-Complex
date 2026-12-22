@@ -12,9 +12,13 @@ import support
 from api.handler import Handler
 from daemon.agentd_server import AgentdServer
 from infra import plugins
+from infra.secrets import MemorySecrets
 from infra.store import open_store
+from motion.performer import Performer
+from motion.settings import MotionSettings
 from observation.blacklist import Blacklist
 from observation.capture import CaptureManager
+from personal.history import History
 from personal.memory import Memory
 from route_registry import REGISTRY
 
@@ -26,6 +30,8 @@ COMPUTED = "computed on each read from stores the plug-in keeps, not a stored ro
 INVALIDATES = "the read prunes and invalidates stale briefs, work of the brief service"
 SERVICE = "answered by the plug-in's service, which is not built while it is off"
 OUTSIDE = "the outside agents' API, under its own token"
+PLAYBACK = ("the renderer's host-only fetch of a motion it plays, not how the user manages her data: she reads and "
+            "deletes her motions through /motions/library")
 # Every GET and DELETE of a plug-in that stays with its switch, and why.
 FEATURE_READS_AND_DELETES = {
     "GET /context/browser/policy": LIVE, "GET /speech": LIVE, "GET /approvals": LIVE, "GET /attention/browser": LIVE,
@@ -51,8 +57,8 @@ FEATURE_READS_AND_DELETES = {
     "GET /agent/tasks": SERVICE, "GET /agent/tasks/:task_id": SERVICE, "GET /agent/tasks/:task_id/files": SERVICE,
     "GET /agent/deliveries": SERVICE, "GET /conversations": SERVICE, "GET /conversations/:conversation_id/turns": SERVICE,
     "DELETE /conversations/:conversation_id": SERVICE, "DELETE /sessions/:session_id": SERVICE,
-    "GET /motions/library": SERVICE, "DELETE /motions/library/:motion_id": SERVICE, "GET /motions/:motion_id/meta": SERVICE,
-    "GET /motions/:motion_id/tracks": SERVICE, "GET /mocap/clips/:clip_id/meta": SERVICE,
+    "GET /motions/:motion_id/meta": PLAYBACK, "GET /motions/:motion_id/tracks": PLAYBACK,
+    "GET /mocap/clips/:clip_id/meta": SERVICE,
     "GET /integration/motions": OUTSIDE, "GET /integration/reminders/:request_id": OUTSIDE,
     "GET /integration/memory": OUTSIDE, "GET /integration/timeline": OUTSIDE,
 }
@@ -100,7 +106,7 @@ def request(server, method, path, body=None, token=None):
     handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
     handler.handle_one_request()
     headers, response = handler.wfile.getvalue().split(b"\r\n\r\n", 1)
-    return int(headers.split()[1]), json.loads(response)
+    return int(headers.split()[1]), json.loads(response) if response else {}
 
 
 class PluginRoutesTest(unittest.TestCase):
@@ -117,6 +123,9 @@ class PluginRoutesTest(unittest.TestCase):
         db = open_store(Path(tmp) / "agentd.sqlite")
         self.addCleanup(db.close)
         server.memory = Memory(db)  # the store alone: no plug-in's object is built
+        # The daemon builds the performer whatever motion generation is: off, it plays the game's motions.
+        server.motion = Performer(MotionSettings(Path(tmp), MemorySecrets()), server.registry.publish_event,
+                                  lambda: None, Path(tmp) / "motion-cache", offer=lambda spec: (True, None))
         server.events_token, server.integration_token = "events", "integration"
         ids = list(plugins.DEFAULTS)
         owned = [route for route in REGISTRY if route.plugin or route.shared_plugins]
@@ -132,14 +141,37 @@ class PluginRoutesTest(unittest.TestCase):
                                     " with why it stays with its plug-in")
         known = {key(route) for route in REGISTRY}
         self.assertLessEqual(set(FEATURE_READS_AND_DELETES) | set(USER_DATA_WRITES), known)
+        history = History(db, lock=server.memory.lock, character_id=None)
         for route in data:
             path, name = concrete(route)
             for off in cases:
                 with self.subTest(route=name, off=sorted(off)), patch.dict(plugins.resolved, {p: p not in off for p in ids}):
-                    status, body = request(server, route.method, path + QUERIES.get(name, ""), BODIES.get(name))
-                    self.assertTrue(status < 500 and body.get("error") != "plugin_off",
+                    # One stored fact and one chat turn before each request: a clearing route took them.
+                    if not server.memory.active():
+                        server.memory.add("喜欢乌龙茶", "asserted_by_user", manual=True)
+                    if not history.page()[0]:
+                        history.record(turn_id="turn-oolong", source="text", character_id="aster", persona_revision="1",
+                                       user_text="我喜欢乌龙茶", reply="记下了", state="completed", started_at=1)
+                    target = path
+                    if name == "DELETE /memory/facts/:fact_id":
+                        fact_id = server.memory.add("养了一只橘猫", "asserted_by_user", manual=True)
+                        target = f"/memory/facts/{fact_id}"
+                    status, body = request(server, route.method, target + QUERIES.get(name, ""), BODIES.get(name))
+                    # Answered by its own handler: done, or the item it names is not stored.
+                    self.assertTrue(status < 300 or status == 404 and body.get("error") != "not_found",
                                     f"{name} with {sorted(off)} off answered {status} {body}; "
                                     f"{len(data)} user data routes x {len(cases)} cases")
+                    if name in ("GET /memory/export", "GET /memory"):
+                        self.assertIn("喜欢乌龙茶", [fact["text"] for fact in body["facts"]], f"{name} with {sorted(off)} off")
+                    elif name == "GET /history":
+                        self.assertIn("turn-oolong", [turn["turn_id"] for turn in body["turns"]], f"{name} with {sorted(off)} off")
+                    elif name == "DELETE /memory/facts/:fact_id":
+                        self.assertEqual((status, body), (200, {"deleted": True}), f"{name} with {sorted(off)} off")
+                        self.assertNotIn(fact_id, [fact["fact_id"] for fact in server.memory.active()])
+                    elif name == "DELETE /memory":
+                        self.assertGreaterEqual(body["facts_deleted"], 1, f"{name} with {sorted(off)} off")
+                        self.assertGreaterEqual(body["history_deleted"], 1, f"{name} with {sorted(off)} off")
+                        self.assertEqual((server.memory.active(), history.page()[0]), ([], []))
         for route in owned:
             if not route.user_data:
                 path, name = concrete(route)
@@ -184,9 +216,8 @@ class PluginRoutesTest(unittest.TestCase):
         server = self.server
         routes = {"motion_generation": (("GET", "/motion/settings"), ("PUT", "/motion/settings"), ("POST", "/motion/test"),
                                         ("POST", "/motions/try"), ("POST", "/motions/generate"),
-                                        ("GET", "/motions/gm-0123456789abcdef/meta"), ("GET", "/motions/library"),
+                                        ("GET", "/motions/gm-0123456789abcdef/meta"),
                                         ("PUT", "/motions/library/gm-0123456789abcdef"),
-                                        ("DELETE", "/motions/library/gm-0123456789abcdef"),
                                         ("POST", "/motions/library/gm-0123456789abcdef/play")),
                   "motion_capture": (("GET", "/mocap/settings"), ("GET", "/mocap/health"), ("POST", "/mocap/capture"),
                                      ("GET", "/mocap/clips/mc-0123456789abcdef/keys"))}

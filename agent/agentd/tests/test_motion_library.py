@@ -219,6 +219,20 @@ class LibraryRouteTest(base.MotionCase):
         self.assertEqual([row["id"] for row in self.request("GET", "/motions/library")[1]["motions"]], [self.ids[1]])
         self.assertEqual(self.request("DELETE", f"/motions/library/{self.ids[0]}"), (404, {"error": "unknown_motion"}))
 
+    def test_with_generation_off_she_still_reads_and_deletes_her_library(self):
+        with patch.dict(plugins.resolved, motion_generation=False):
+            self.performer(service_url=None, ensurer=None)  # as the daemon builds it with the plug-in off
+            ids = seed(self.server.motion.tried, "a person bows", 2)
+            listed = lambda: sorted(row["id"] for row in self.request("GET", "/motions/library")[1]["motions"])
+            self.assertEqual(listed(), sorted(self.ids + ids))  # setUp's rows, kept while it was on, too
+            self.assertEqual(self.request("DELETE", f"/motions/library/{ids[0]}"), (204, None))
+            self.assertEqual(listed(), sorted(self.ids + ids[1:]))
+            self.assertEqual(self.request("DELETE", f"/motions/library/{ids[0]}"), (404, {"error": "unknown_motion"}))
+            self.assertEqual(self.request("POST", "/motions/try", {"prompt": "a person bows"}),
+                             (409, {"error": "plugin_off", "plugin": "motion_generation"}))
+            # Reading and deleting started no generation and called no model.
+            self.assertEqual((self.client.calls, self.client.warms, self.server.motion.generating()), ([], [], False))
+
     def test_one_that_would_walk_off_the_stage_says_so_and_does_not_play(self):
         rows, self.server.motion.stage = self.server.motion.tried.rows(PACKAGE), lambda: STAGE
         with patch.object(self.server.motion.tried, "rows", lambda package: [{**row, "path": [[0, 0], [-1, 0]]} for row in rows]):
