@@ -661,6 +661,9 @@ class AttentionStore:
         if last is None:
             return None
         _, start, duration, data = last
+        # As in summary(): the lists may have changed since the beat was stored.
+        if data.get("app") != HIDDEN["app"] and self.blacklist.hides(data):
+            return None
         if duration >= GAZE_MIN and self.clock() - (start + duration) <= PULSE:
             return data
         return None
@@ -674,6 +677,8 @@ class AttentionStore:
         if last is None or self.clock() - (last[1] + last[2]) > PULSE:
             return None
         data = last[3]
+        if data.get("app") != HIDDEN["app"] and self.blacklist.hides(data):
+            return None
         names = {v.casefold() for v in (data.get("app"), data.get("bundle_id")) if isinstance(v, str)}
         window_id = data.get("window_id")
         return window_id if app.casefold() in names and type(window_id) is int else None
@@ -687,7 +692,8 @@ class AttentionStore:
             return None
         _, start, duration, data = last
         observed_at = start + duration if seen is None else min(start + duration, seen)
-        if duration < GAZE_MIN or not 0 <= self.clock() - observed_at <= PULSE:
+        if duration < GAZE_MIN or not 0 <= self.clock() - observed_at <= PULSE \
+                or data.get("app") != HIDDEN["app"] and self.blacklist.hides(data):
             return None
         return {"focus": data, "observed_at": observed_at}
 
@@ -697,7 +703,8 @@ class AttentionStore:
         with self.lock:
             last = self._last("focus")
             since = self._gaze_since
-        if last is None or self.clock() - (last[1] + last[2]) > PULSE:
+        if last is None or self.clock() - (last[1] + last[2]) > PULSE \
+                or last[3].get("app") != HIDDEN["app"] and self.blacklist.hides(last[3]):
             return None
         start = last[1] if since is None or since > last[1] else since
         return start, last[1] + last[2] - start, last[3]

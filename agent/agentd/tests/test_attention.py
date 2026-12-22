@@ -122,6 +122,19 @@ class AttentionTest(unittest.TestCase):
         self.assertEqual(set(self.items("app")), {"Notes"})
         self.assertEqual(set(self.items("title")), {"清单"})
 
+    def test_current_window_reads_leave_out_a_window_blacklisted_later(self):
+        self.feed(T0, 6, SAFARI)
+        self.store.blacklist.add("title_patterns", r"server\.py")
+        self.assertEqual(self.store.focus()["app"], "Safari")
+        self.assertEqual(self.store.focus_snapshot()["focus"]["app"], "Safari")
+        self.assertEqual(self.store.dwell()[2]["app"], "Safari")
+        self.assertEqual(self.store.front_window("Safari"), 1)
+        self.store.blacklist.add("title_patterns", "新闻")
+        self.assertIsNone(self.store.focus())
+        self.assertIsNone(self.store.focus_snapshot())
+        self.assertIsNone(self.store.dwell())
+        self.assertIsNone(self.store.front_window("Safari"))
+
     def test_url_host_never_keeps_a_path(self):
         self.feed(T0, 3, {**SAFARI, "url_host": "github.com/me/secret"})
         self.assertIsNone(self.store.events("window")[0]["data"]["url_host"])
