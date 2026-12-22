@@ -141,9 +141,9 @@ describe('设置 without the plug-ins\' own rows', () => {
   });
 
   it('finds a moved row in the search and lands on its feature\'s details', async () => {
-    await mount('&group=general&q=按住语音输入', SettingsPage);
+    await mount('&group=general&q=按住说话', SettingsPage);
     window.location.hash = '';
-    fireEvent.click(await screen.findByRole('button', { name: /按住语音输入/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /按住说话/ }));
     expect(window.location.hash).toMatch(/^#\/features\?item=hk_ptt/);
     cleanup();
     await mount('&item=hk_ptt');

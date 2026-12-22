@@ -25,7 +25,7 @@
     "needKey": "Save a separate OpenAI API key here first.",
     "keyName": "Live desktop collaboration",
     "keyDesc": "Separate from your chat subscription.",
-    "keyTip": "Uses the official OpenAI Realtime API, billed separately. Your system stores the key securely. Replacing or removing it ends the current session.",
+    "keyTip": "Uses the official OpenAI Realtime API, billed separately. The key is stored encrypted on this computer. Replacing or removing it ends the current session.",
     "removeNote": "This ends the current collaboration. Other models and subscriptions stay connected.",
     "reading": "Checking key status.",
     "testDesc": "Checks access without sharing audio or images.",

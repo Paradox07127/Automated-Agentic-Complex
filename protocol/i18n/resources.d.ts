@@ -5962,8 +5962,8 @@ export interface Resources {
       "accountNone": "账号未连接",
       "voiceReady": "{{name}}已就绪",
       "textOnly": "仅文字回复",
-      "pttReady": "按住语音输入权限已就绪",
-      "pttOff": "按住语音输入暂未启用",
+      "pttReady": "按住说话权限已就绪",
+      "pttOff": "按住说话暂未启用",
       "note": "跳过后不会打开主窗口，应用在菜单栏（Windows 是任务栏右下角）里继续运行：左键点它的图标，再点「打开主窗口」。以上配置均可在「设置」中随时调整；也可在「设置 › 关于 › 重新运行首次设置」再次打开本向导。",
       "continue": "继续设置"
     },
@@ -5991,7 +5991,7 @@ export interface Resources {
       "voice": {
         "label": "声音",
         "title": "配置语音与按住说话",
-        "lead": "配置角色语音输出、按住语音输入及所需系统权限。也可先跳过，默认仅以文字回复，稍后可在「功能 › 语音」随时调整。"
+        "lead": "配置角色语音输出、按住说话及所需系统权限。也可先跳过，默认仅以文字回复，稍后可在「功能 › 语音」随时调整。"
       },
       "done": {
         "label": "完成",
@@ -6031,7 +6031,7 @@ export interface Resources {
       "keyTooShort": "API Key 长度过短，未保存",
       "keySaved": "API Key 已保存",
       "keyFailed": "未能保存 API Key：{{reason}}",
-      "keyStoredWin": "仅传至后台服务并加密存入系统凭据存储，不回显",
+      "keyStoredWin": "仅传至后台服务并加密保存在本机，不回显",
       "keyStoredMac": "仅传至后台服务并加密存入系统钥匙串，不回显",
       "keyNotSaved": "尚未保存",
       "replace": "更换",
@@ -6080,9 +6080,6 @@ export interface Resources {
       "aloud": "语音播报",
       "textOnly": "仅显示文字",
       "providerInfo": "所有角色共用同一个语音提供方，可在「功能 › 语音」中切换。",
-      "noKey": "未检测到新的按键输入，「{{label}}」保持不变",
-      "keyTaken": "{{key}} 已被「{{other}}」占用，「{{label}}」保持不变",
-      "recordFailed": "无法录制「{{label}}」的快捷键，请重试",
       "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
       "pttKeyMac": "仅此项支持单独使用右 ⌥",
       "noHotkeys": "当前平台不支持全局快捷键",
@@ -6141,7 +6138,7 @@ export interface Resources {
       "noVoice": "无配套声线（仅文字）",
       "voiceOff": "语音未开启",
       "voiceReady": "{{name}}已就绪",
-      "ptt": "按住语音输入",
+      "ptt": "按住说话",
       "chatDisabled": "对话未启用",
       "missingPerms": "缺少{{list}}权限",
       "permsUnread": "尚未读取到{{list}}权限状态",
@@ -7550,13 +7547,13 @@ export interface Resources {
       },
       "microphone": {
         "label": "麦克风与语音识别",
-        "purpose": "用于按住语音输入",
-        "tip": "按住语音输入时用于录制音频并转写为文字；未授予时仅支持键盘输入。"
+        "purpose": "用于按住说话",
+        "tip": "按住说话时用于录制音频并转写为文字；未授予时仅支持键盘输入。"
       },
       "inputMonitoring": {
         "label": "输入监控",
-        "purpose": "用于按住语音输入全局快捷键",
-        "tip": "当按住语音输入设置为右 Option 键时，需此权限以在后台全局响应按键；改用常规组合快捷键时无需此权限。"
+        "purpose": "用于按住说话的全局快捷键",
+        "tip": "当按住说话设置为右 Option 键时，需此权限以在后台全局响应按键；改用常规组合快捷键时无需此权限。"
       },
       "automation": {
         "label": "自动化（终端）",
@@ -8286,7 +8283,7 @@ export interface Resources {
       },
       "voice": {
         "desc": "让{{ta}}用语音播报回复；按住快捷键或点击桌面悬停「语音输入」即可直接说话。",
-        "tip": "{{ta}}的语音由「功能 › 语音」所选提供方合成，所有角色共用；按住语音输入需要麦克风权限。关闭后仅显示文字。修改后须重启后台服务生效。"
+        "tip": "{{ta}}的语音由「功能 › 语音」所选提供方合成，所有角色共用；按住说话需要麦克风权限。关闭后仅显示文字。修改后须重启后台服务生效。"
       },
       "screen_awareness": {
         "desc": "自动感知当前前台窗口与活动状态，用于适时互动、记忆回顾与每日简报；可随时在右键轮盘暂停。",
@@ -8693,7 +8690,7 @@ export interface Resources {
       "needKey": "请先在这里保存协作专用的 OpenAI API Key。",
       "keyName": "实时桌面协作",
       "keyDesc": "仅用于桌面协作，独立于订阅账号。",
-      "keyTip": "只连接 OpenAI 官方实时接口，API 用量单独计费。密钥保存在系统凭据库中。替换或移除密钥会结束当前协作。",
+      "keyTip": "只连接 OpenAI 官方实时接口，API 用量单独计费。密钥加密保存在本机。替换或移除密钥会结束当前协作。",
       "removeNote": "当前协作将结束，其他模型和订阅账号不受影响。",
       "reading": "正在检查密钥状态。",
       "testDesc": "仅检查连接，不共享画面或声音。",
@@ -9832,7 +9829,7 @@ export interface Resources {
       "desktop_bubble": "对话气泡",
       "desktop_bubble_opacity": "气泡透明度",
       "desktop_hover_hints": "悬浮快捷键提示",
-      "voice_hotkey": "按住语音输入",
+      "voice_hotkey": "按住说话",
       "mute": "静音（仅文字回复）",
       "voice_volume": "语音音量",
       "mic_device": "麦克风",

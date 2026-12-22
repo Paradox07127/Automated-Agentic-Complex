@@ -19,7 +19,7 @@ related: first-steps, wheel, quick-input, voice
 | 显示或隐藏角色 | {key:hk_hide} | [设置 › 快捷键](app:settings/keys/hk_hide) |
 | 打开快捷轮盘 | {key:hk_wheel} | [设置 › 快捷键](app:settings/keys/hk_wheel) |
 | 切换全局鼠标穿透 | {key:hk_pass} | [设置 › 快捷键](app:settings/keys/hk_pass) |
-| 按住语音输入 | {key:hk_ptt} | [功能 › 语音](app:features/hk_ptt) |
+| 按住说话 | {key:hk_ptt} | [功能 › 语音](app:features/hk_ptt) |
 | 点按语音输入 | {key:hk_talk} | [功能 › 语音](app:features/hk_talk) |
 | 触发屏幕识读 | {key:hk_look} | [功能 › 屏幕识读](app:features/hk_look) |
 | 读取当前选中文本 | {key:hk_sel} | [功能 › 屏幕识读](app:features/hk_sel) |
@@ -52,7 +52,7 @@ related: first-steps, wheel, quick-input, voice
 
 看到「已更改」就好了，马上生效；改错了可以点「撤销」。点「清除」则不再占用这个键。
 
-组合里要有 ⌃、⌥ 或 ⌘（Windows 是 Ctrl 或 Alt，Win 键不能用），再加一个字母、数字或空格；也可以单独用 F1 到 F12。只有「按住语音输入」能单独用右侧的 Option 或 Ctrl。
+组合里要有 ⌃、⌥ 或 ⌘（Windows 是 Ctrl 或 Alt，Win 键不能用），再加一个字母、数字或空格；也可以单独用 F1 到 F12。只有「按住说话」能单独用右侧的 Option 或 Ctrl。
 
 > [!NOTE]
 > 在 Mac 上，用单独的右 Option 说话要给「输入监控」权限。换成普通组合键就不需要。

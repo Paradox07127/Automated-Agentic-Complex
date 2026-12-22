@@ -6,7 +6,7 @@
 
 | 写法 | 快捷键 | macOS | Windows |
 | --- | --- | --- | --- |
-| `{key:hk_ptt}` | 按住语音输入 | 按住右侧 Option | 按住右侧 Ctrl |
+| `{key:hk_ptt}` | 按住说话 | 按住右侧 Option | 按住右侧 Ctrl |
 | `{key:hk_talk}` | 点按语音输入 | 未设置 | 未设置 |
 | `{key:hk_quick}` | 打开快速输入 | ⌃⌥Space | Ctrl+Alt+Space |
 | `{key:hk_hide}` | 显示或隐藏角色 | ⌃⌥H | Ctrl+Alt+H |

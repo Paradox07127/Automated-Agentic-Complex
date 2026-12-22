@@ -397,11 +397,11 @@ describe('onboarding page', () => {
     await toStep(3);
     press('跳过引导');
     const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
-    expect(paper.textContent).not.toContain('按住语音输入权限已就绪');
+    expect(paper.textContent).not.toContain('按住说话权限已就绪');
     fireEvent.click(within(paper).getByRole('button', { name: '继续设置' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '跳过首次设置？' })).toBeNull());
     await toStep(4);
-    const row = (await screen.findByText('按住语音输入')).parentElement as HTMLElement;
+    const row = (await screen.findByText('按住说话')).parentElement as HTMLElement;
     expect(row.textContent).not.toContain('已就绪');
     expect(within(row).getByRole('button', { name: '前往授权' })).toBeTruthy();
   });
@@ -545,14 +545,14 @@ describe('onboarding page', () => {
     await roster();
     await toStep(3);
     expect(guide().textContent).toContain('在「功能」中开启「语音」后可设置：角色语音输出、按住说话');
-    expect(screen.queryByRole('group', { name: '按住语音输入' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '按住说话' })).toBeNull();
     press('跳过引导');
     const paper = await screen.findByRole('dialog', { name: '跳过首次设置？' });
-    expect(paper.textContent).toContain('按住语音输入暂未启用');
+    expect(paper.textContent).toContain('按住说话暂未启用');
     fireEvent.click(within(paper).getByRole('button', { name: '继续设置' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '跳过首次设置？' })).toBeNull());
     await toStep(4);
-    const row = (await screen.findByText('按住语音输入')).parentElement as HTMLElement;
+    const row = (await screen.findByText('按住说话')).parentElement as HTMLElement;
     expect(row.textContent).toContain('语音未开启');
   });
 
