@@ -279,7 +279,7 @@ export class PushToTalk {
   private releasedAt: number | null = null;
   /** Bumped when agentd stops or locale is invalidated, so stale in-flight locale reads are ignored. */
   private agentdEpoch = 0;
-  /** The last resolved speech locale; refreshed asynchronously on settings/language changes. */
+  /** The last resolved speech locale; refreshed asynchronously at each press and on settings/language changes. */
   private cachedLocale: string | null = null;
   private localeRefresh: { epoch: number; promise: Promise<string> } | null = null;
   /** `ptt.typed` came while right Option recorded or started to. */
@@ -555,6 +555,9 @@ export class PushToTalk {
     this.pressedOn = this.share ? Promise.resolve(null) : this.ports.frontWindow?.() ?? Promise.resolve(null);
     this.releasedAt = null;
     this.typedWhileHeld = false;
+    // Under auto a chat turn re-pins the reply language without any event here: read it again, unawaited, so the
+    // press window of right Option or right Ctrl usually brings the new one before record() takes the cached one.
+    if (!this.share && this.agentdRunning) void this.resolveLocale();
   }
 
   /** A key typed while right Option or right Ctrl is held means Option typing or a Ctrl shortcut,

@@ -226,6 +226,17 @@ test('replyLocale under 跟随对话 records in the language agentd pinned from 
   assert.equal(locale, 'ja-JP');
 });
 
+test('a hold after the chat turned to English records in English, with no settings change in between', async () => {
+  let pinned = 'zh-CN';
+  const s = setup({ name: 'right_option', locale: async () => pinned });
+  await s.up();
+  await s.hold(500);
+  pinned = 'en-US';
+  await s.hold(500);
+  const locales = s.requests.filter(([op]) => op === 'mic.start').map(([, p]) => p.locale);
+  assert.deepEqual(locales, ['zh-CN', 'en-US']);
+});
+
 test('mic.start names the microphone saved at the press, and none while 跟随系统 is saved', async () => {
   let saved = 'USB-Headset';
   const s = setup({ micDevice: () => saved });
