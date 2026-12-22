@@ -173,3 +173,29 @@ test('no element clips or leaves its box at rest with any zh, en or ja status st
     assert.equal((await frame()).frame.height, REST.height);
   }
 });
+
+test('with nothing to cancel, Esc asks first and only a second press while it asks ends; the reply under it comes back', options, async () => {
+  const esc = (repeat = false) => page(`void document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat: ${repeat} }))`);
+  for (const [lang, hint] of [['en', 'Press Esc again to end'], ['ja', 'もう一度 Esc で終了'], ['zh-Hans', '再按一次 Esc 结束协作']]) {
+    await open(lang);
+    const before = (await phases()).length;
+    const ended = async () => (await phases()).slice(before).includes('end');
+    await type('?');
+    await click('#send');
+    assert.ok(await until(3, async () => (await phases()).slice(before).includes('text')));
+    const id = (await panel.send<{ body?: { phase?: string; request_id?: string } }[]>({ op: 'posts' }))
+      .filter(p => p.body?.phase === 'text').at(-1)!.body!.request_id!;
+    await panel.send({ op: 'notice', code: 'answer', request: { token: id, label: 'OK' } });
+    assert.ok(await until(3, async () => await status() === 'OK'), await status());
+    await esc();
+    await esc(true);
+    assert.equal(await status(), hint);
+    assert.deepEqual(await page(OVERFLOW), []);
+    assert.ok(await until(4, async () => await status() === 'OK'), 'the reply is back');
+    await esc();
+    await sleep(100);
+    assert.equal(await ended(), false);
+    await esc();
+    assert.ok(await until(3, ended), 'the second press ends it');
+  }
+});

@@ -1,6 +1,9 @@
 import { ipcRenderer } from 'electron';
 import { PANEL_ACTION, PANEL_DRAFT, PANEL_STATE, RESPONDING_PHASES, type DraftEvent, type PanelRequest } from '../common/capture.ts';
 
+/** How long the first Esc's hint stays; a second Esc while it shows ends the collaboration. */
+const ESCAPE_AGAIN_MS = 2000;
+
 export function installCollaboration() {
   let notify = (_state: string, _review?: PanelRequest, _press?: string, _tap?: boolean) => {};
   ipcRenderer.on(PANEL_STATE, (_event, code: string, labels?: Record<string, string>, request?: PanelRequest, press?: string,
@@ -414,11 +417,16 @@ export function installCollaboration() {
       action('text', { text: input.value.trim(), request_id: sending, ...(draft && { draft_id: draft }) });
     };
     document.onkeydown = e => {
-      if (e.key !== 'Escape' || e.isComposing) return;
+      if (e.key !== 'Escape' || e.isComposing || e.repeat) return;
       if (!manual.hidden) dismiss.click();
       else if (reviewToken) decide('decline');
       else if (recording || draft) undo();
-      else action('end');
+      else if (state.textContent === labels.escapeAgain) action('end');
+      else {
+        const text = state.textContent, style = state.hasAttribute('data-reply') ? 'reply' : state.hasAttribute('data-progress') ? 'progress' : '';
+        status(labels.escapeAgain);
+        clearing = window.setTimeout(() => status(text, style), ESCAPE_AGAIN_MS);
+      }
     };
     /** `tap`: the recording ends on the silence after speech. */
     const start = (tap = false) => {
