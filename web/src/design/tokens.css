@@ -641,7 +641,7 @@
   --ef-mission-row-text: #161616;
   --ef-mission-row-sel-text: #161616;
   --ef-mission-row-line: rgba(255,255,255,.2);
-  --ef-mission-row-sel: #E4E4E0;
+  --ef-mission-row-sel: var(--ef-k-plate-white);
   --ef-set-row-plate: rgba(92,92,92,.4);
   --ef-set-title: #665F00;
   --ef-set-title-bar: #FDFD18;
@@ -991,6 +991,17 @@
   --ef-k-gp-top: #E9E9E7;
   --ef-k-gp-bottom: #D2D2D0;
   --ef-k-gs: #C9C9C7;
+  --ef-k-gf-mid: #DCDCDB;
+  --ef-k-gf: #CDCDCC;
+  --ef-k-gf-edge: #BEBEBD;
+  --ef-k-plate-deep: #474747;
+  --ef-k-plate-deep-hover: #535353;
+  --ef-k-plate-ico: #383838;
+  --ef-k-plate-ico-hover: #424242;
+  --ef-k-plate-white: #FBFAF8;
+  --ef-k-plate-white-sunk: #ECEBE8;
+  --ef-k-plate-drop: 0 2px 3px rgba(0,0,0,.22);
+  --ef-k-plate-lift: 0 3px 7px rgba(0,0,0,.28);
   --ef-font-sans: "HarmonyOS Sans SC","PingFang SC",system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
   --ef-font-ui: "HarmonyOS Sans SC","PingFang SC",system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;
   --ef-font-num: "HarmonyOS Sans SC","PingFang SC",system-ui,-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;

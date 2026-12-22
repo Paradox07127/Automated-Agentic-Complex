@@ -44,6 +44,13 @@
     var(--ef-k-gp);
 }
 
+/* Frost: a light grey glass, brightest right of centre, a 12 % black shade at the top. */
+.ground[data-tone='frost'] {
+  background:
+    linear-gradient(180deg, var(--ef-k-b12), transparent 70px),
+    radial-gradient(90% 80% at 62% 38%, var(--ef-k-gf-mid), var(--ef-k-gf) 55%, var(--ef-k-gf-edge));
+}
+
 .ground[data-tone='stage'] {
   background: var(--ef-k-gs);
 }

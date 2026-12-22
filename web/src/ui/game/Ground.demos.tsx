@@ -4,5 +4,6 @@ import type { GroundProps } from './Ground';
 export const GroundDemos: Array<{ name: string; props: GroundProps }> = [
   { name: 'dark', props: { tone: 'dark' } },
   { name: 'paper', props: { tone: 'paper' } },
+  { name: 'frost', props: { tone: 'frost' } },
   { name: 'stage', props: { tone: 'stage' } },
 ];

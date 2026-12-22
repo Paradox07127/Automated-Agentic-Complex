@@ -10,7 +10,7 @@ import { useDemo } from '../../shell/demo';
 import { usePageParams } from '../../shell/feedback';
 import { useToast } from '../../shell/toast';
 import { Btn, delayClip, Empty, pageKeysOff, Skel, useGameClip } from '../../ui';
-import { Diamond, VersionMail } from '../../ui/game';
+import { Diamond, Ground, VersionMail } from '../../ui/game';
 import { Mail, type VersionNote } from './Mail';
 import { readNote } from './notes';
 import { dayText, timeText } from './when';
@@ -243,6 +243,9 @@ function Cell({ i, tag, children }: { i: number; tag: string; children: ReactNod
 function Deco() {
   return (
     <>
+      <span className={styles.paper}>
+        <Ground tone="paper" />
+      </span>
       <i className={styles.logo} aria-hidden="true" />
       <i className={styles.contour} data-g="deco" aria-hidden="true" />
     </>

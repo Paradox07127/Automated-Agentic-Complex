@@ -11,6 +11,7 @@
 }
 
 .page {
+  position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
@@ -19,10 +20,22 @@
   /* The number blocks sit 56 down the window (the board's .y-kpi), 4 above the shell's content top. */
   margin-top: calc(-1 * var(--ef-sp-4));
   padding: 0 var(--ef-sp-32) var(--ef-sp-16);
+}
+
+:global([data-theme='dark']) .page {
   background:
     linear-gradient(color-mix(in srgb, var(--ef-text-1) 5%, transparent) 1px, transparent 1px) 0 0 / 24px 24px,
     linear-gradient(90deg, color-mix(in srgb, var(--ef-text-1) 5%, transparent) 1px, transparent 1px) 0 0 / 24px 24px,
     var(--ef-base);
+}
+
+/* The light theme's ground is paper (Ground); the dark one keeps the page's own grid. */
+.paper {
+  display: contents;
+}
+
+:global([data-theme='dark']) .paper {
+  display: none;
 }
 
 /* Header: the range switch and the day pager. */

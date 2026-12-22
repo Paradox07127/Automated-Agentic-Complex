@@ -14,7 +14,7 @@ import { isPluginOff, usePlugins } from '../../shell/plugins';
 import { routeOff, switchRoute } from '../../shell/switches';
 import { useToast } from '../../shell/toast';
 import { Btn, Dialog, Empty, isTyping, overlayOpen, SearchField, Skel, Tabs } from '../../ui';
-import { PowerState } from '../../ui/game';
+import { Ground, PowerState } from '../../ui/game';
 import { TasksLoadError } from '../../data/tasksBase';
 import type { Approval, Question, Task } from '../../domain';
 import { route as chatRoute } from '../chat/route';
@@ -405,6 +405,9 @@ export function TasksPage() {
 
   return (
     <div className={styles.page} data-page="tasks">
+      <span className={styles.paper}>
+        <Ground tone="paper" />
+      </span>
       <EdgeDeco />
       <PageHeaderSlot
         tabs={<Tabs label={t('page.tabs.label')} keys={false} value={tab} onChange={setTab} tabs={tabList.map((x) => (x.id === 'run' && waiting ? { ...x, mark: t('page.tabs.waiting') } : x))} />}

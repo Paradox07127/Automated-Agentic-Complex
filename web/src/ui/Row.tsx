@@ -1,7 +1,7 @@
 import { useId, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref } from 'react';
 import styles from './Row.module.css';
 
-/** 列表行 = 任务行：暗底板右端半圆，左 4 px 类别条常显（none 只在指向时出现）；选中加浅色带与类别色斜纹，带子从右向左展开，左缘一道类别色光条外溢。右端可放追踪标 ◎。 */
+/** 列表行 = 任务行：暗底板右端半圆，左 4 px 类别条常显（none 只在指向时出现）；选中加浅色带与类别色斜纹，带子从右向左展开，左缘一道类别色光条外溢。右端可放追踪标 ◎。浅色主题下是不透明深板（图标格更深），选中是白板；没选中的行自带深色主题的字色。 */
 export interface RowProps {
   /** 标题 */
   title: ReactNode;
@@ -60,6 +60,7 @@ export function Row({ title, sub, icon, category = 'none', attention, height = '
       data-category={category}
       data-attention={attention || undefined}
       data-height={height}
+      data-theme={selected ? undefined : 'dark'}
       aria-pressed={!!selected}
       aria-disabled={disabled || undefined}
       aria-describedby={disabled && disabledReason ? reasonId : undefined}

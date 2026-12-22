@@ -78,8 +78,39 @@
   mask: url('/art/common/mission-twill.png') left center / 94px 100% no-repeat;
 }
 
+/* Light theme: the resting row is an opaque deep plate with a darker icon cell, its own data-theme dark giving the ink; the
+   selected one is the white plate (mission-row-sel). */
 :global([data-theme='light']) .row {
-  --row-line: var(--ef-line);
+  --row-plate: var(--ef-k-plate-deep);
+  --row-plate-hover: var(--ef-k-plate-deep-hover);
+}
+
+/* The icon cell ends at the icon block's rule: 14 px padding, 40 px icon, 10 px gap. */
+:global([data-theme='light']) .row:has(.ico) {
+  --row-plate: linear-gradient(90deg, var(--ef-k-plate-ico) 64px, var(--ef-k-plate-deep) 64px);
+  --row-plate-hover: linear-gradient(90deg, var(--ef-k-plate-ico-hover) 64px, var(--ef-k-plate-deep-hover) 64px);
+}
+
+:global([data-theme='light']) .row:not([aria-pressed='true']) {
+  --row-line: transparent;
+  background: var(--row-plate);
+  box-shadow: var(--ef-k-plate-drop);
+}
+
+:global([data-theme='light']) .row:is(:hover, :active, :focus-visible):not([aria-disabled='true']):not([aria-pressed='true']) {
+  background: var(--row-plate-hover);
+}
+
+:global([data-theme='light']) .row[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--row-line), var(--ef-k-plate-lift);
+}
+
+:global([data-theme='light']) .row:not([aria-pressed='true']) :is(.sub, .reason) {
+  color: var(--ef-k-w72);
+}
+
+:global([data-theme='light']) .row:not([aria-pressed='true']) .side {
+  color: var(--ef-text-1);
 }
 
 .row[data-height='compact'] {
@@ -298,6 +329,11 @@
 .row[aria-disabled='true'] .title,
 .row[aria-disabled='true'] .sub {
   color: var(--ef-text-disabled);
+}
+
+/* The deep plate is lighter than the dark ground, so its disabled ink is a step lighter too. */
+:global([data-theme='light']) .row[aria-disabled='true']:not([aria-pressed='true']) :is(.title, .sub) {
+  color: var(--ef-text-3);
 }
 
 @keyframes fade-in {

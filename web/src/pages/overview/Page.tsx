@@ -11,7 +11,7 @@ import { dayKey, effectiveState, sortPending } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { intlLocale } from '../../i18n';
 import { IconBtn, Btn, PageIssues, Region } from '../../ui';
-import { GameSeg, PowerState, StatusLamp } from '../../ui/game';
+import { GameSeg, Ground, PowerState, StatusLamp } from '../../ui/game';
 import { useDemo } from '../../shell/demo';
 import { useDevMode } from '../../shell/devMode';
 import { EdgeDeco } from '../../shell/EdgeDeco';
@@ -202,6 +202,9 @@ export function OverviewPage() {
 
   return (
     <div className={s.page} data-page="overview">
+      <span className={s.paper}>
+        <Ground tone="paper" />
+      </span>
       <EdgeDeco />
       <PageHeaderSlot
         right={

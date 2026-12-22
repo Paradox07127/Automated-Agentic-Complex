@@ -114,6 +114,20 @@
   color: var(--ef-danger-text);
 }
 
+/* On the light theme's paper ground the card is the white plate, its option capsules sunk a shade below it. */
+:global([data-theme='light']) .paper {
+  background: var(--ef-k-plate-white);
+  box-shadow: 0 3px 8px var(--ef-k-b18);
+}
+
+:global([data-theme='light']) .paper .ask small {
+  color: var(--ef-paper-text-2);
+}
+
+:global([data-theme='light']) .paper [data-stub='RadioPill'] {
+  background: var(--ef-k-plate-white-sunk);
+}
+
 @keyframes popUp {
   from {
     opacity: 0;

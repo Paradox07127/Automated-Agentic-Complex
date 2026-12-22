@@ -20,7 +20,19 @@
   padding: var(--ef-sp-12) calc(var(--ef-sp-20) + var(--ef-sp-10)) 0 var(--ef-sp-20);
   overflow: hidden;
   color: var(--ef-text-1);
+}
+
+:global([data-theme='dark']) .page {
   background: linear-gradient(170deg, var(--ef-base), var(--ef-canvas) 55%);
+}
+
+/* The light theme's ground is paper (Ground); the dark one keeps the page's own gradient. */
+.paper {
+  display: contents;
+}
+
+:global([data-theme='dark']) .paper {
+  display: none;
 }
 
 .list {
