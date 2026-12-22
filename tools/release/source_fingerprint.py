@@ -33,11 +33,16 @@ CONTENT_PACKAGES = ('characters/agentic_complex_build/mmd/', 'characters/agentic
     'characters/agentic_complex_build/model_import/')
 # What agent/browser/native_host.py reads at run time; main/index.ts looks for it in browser/ beside agentd/.
 BROWSER_HOST_FILES = ('agent/browser/native_host.py', 'agent/browser/extension-origin')
+# What build_components' stage_mocap copies: the mocap directory's own .py files but setup_*.
+MOCAP = 'mocap'
+# What build_components' stage_docs copies: these directories' .md and .json files, and DOCS_FILES.
+DOCS_DIRECTORIES = ('docs/manual', 'docs/guides')
+DOCS_FILES = tuple(f'docs/{name}' for name in ('product.md', 'product.en.md', 'troubleshooting.md', 'troubleshooting.en.md'))
 # The directories whose every file ships, but those under UNSHIPPED_PARTS and ELECTRON_TESTS.
 SCOPES = ['app/electron', 'app/helpers/mac', 'app/Resources', 'app/packaging', 'agent/agentd',
     *(package.rstrip('/') for package in CONTENT_PACKAGES), f'{RENDERER}/host/Sources', f'{RENDERER}/runtime/Sources',
     f'{RENDERER}/preview/Sources', f'{RENDERER}/character-assets/Sources', *RENDERER_LIBRARIES, 'web', 'protocol/ui-bridge', 'protocol/i18n', 'voice/gsv',
-    'voice/breeze']
+    'voice/breeze', MOCAP, *DOCS_DIRECTORIES]
 # The Electron shell's own tests stay out.
 ELECTRON_TESTS = ('app', 'electron', 'test')
 # Build outputs and caches.
@@ -64,7 +69,7 @@ PROFILE_KEY = '@release-profile'
 # The single files the release is built from; each must exist but the renderer's.
 EXTRA_FILES = [f'{RENDERER}/host/Package.swift', f'{RENDERER}/runtime/Package.swift', f'{RENDERER}/preview/Package.swift',
                f'{RENDERER}/character-assets/Package.swift', f'{RENDERER}/core/build.sh', f'{RENDERER}/common/build.sh',
-               *CONTENT_SOURCES, *BROWSER_HOST_FILES, *RELEASE_TOOLS]
+               *CONTENT_SOURCES, *BROWSER_HOST_FILES, *DOCS_FILES, *RELEASE_TOOLS]
 # The profile's directories whose every file the app ships; props names a single file.
 PROFILE_DIRECTORIES = {'ui_art': '@ui-art/', 'game_ui': '@game-ui/', 'props': '@props/'}
 
@@ -104,6 +109,8 @@ def shipping_path(path):
     if parts[-1] == '.DS_Store': return False
     if path.startswith(WEB_PUBLIC): return True
     if any(part in UNSHIPPED_PARTS for part in parts) or parts[:3] == ELECTRON_TESTS: return False
+    if parts[0] == MOCAP: return len(parts) == 2 and parts[1].endswith('.py') and not parts[1].startswith('setup_')
+    if path.startswith(tuple(directory + '/' for directory in DOCS_DIRECTORIES)): return PurePosixPath(path).suffix in ('.md', '.json')
     return path.startswith(tuple(scope + '/' for scope in SCOPES))
 
 
