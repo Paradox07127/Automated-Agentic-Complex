@@ -1,5 +1,5 @@
 // The motion source switch and her motion library in agentd's shapes (agent/agentd/motion/settings.py, routes.py); the demo
-// starts on the `game` backend with six motions, none under `demo=motion-empty`.
+// starts on the `game` backend (`generated` under `demo=motion-generated`) with six motions, none under `demo=motion-empty`.
 import type { MotionSource } from '../pages/settings/api';
 import { NOW } from './fixtures';
 import { bad, obj, ok } from './respond';
@@ -8,9 +8,21 @@ import { hashQuery } from '../ui/pageQuery';
 
 const unknown: MockResponse = { status: 404, body: { error: 'unknown_motion' } };
 
-const SAVED: { backend: MotionSource['backend']; token: string; ambient: boolean } = { backend: 'game', token: '', ambient: false };
+const SAVED: { backend: MotionSource['backend'] | null; token: string; ambient: boolean; parameters: MotionSource['parameters'] } = { backend: null, token: '', ambient: false, parameters: {} };
 
-const pub = (): MotionSource => ({ backend: SAVED.backend, token_set: SAVED.token !== '', ambient: SAVED.ambient });
+const RANGES = { steps: { min: 1, max: 10, default: 8 }, text_weight: { min: 0, max: 5, default: 2 }, path_weight: { min: 0, max: 5, default: 2 } };
+
+const generated = () => hashQuery().get('demo') === 'motion-generated';
+
+const pub = (): MotionSource => ({
+  backend: SAVED.backend ?? (generated() ? 'generated' : 'game'), token_set: SAVED.token !== '', ambient: SAVED.ambient, parameters: SAVED.parameters, ranges: RANGES,
+});
+
+const inRange = (parameters: unknown) =>
+  Object.entries(obj(parameters)).every(([k, v]) => {
+    const r = Object.entries(RANGES).find(([name]) => name === k)?.[1];
+    return r !== undefined && typeof v === 'number' && v >= r.min && v <= r.max && (k !== 'steps' || Number.isInteger(v));
+  });
 
 /** agentd's LIBRARY_KEPT. */
 const KEPT_MAX = 200;
@@ -39,11 +51,12 @@ export const routes: MockRoute[] = [
     path: '/motion/settings',
     handler: ({ body }) => {
       const b = obj(body);
-      if (!('backend' in b) || Object.keys(b).some((k) => !['backend', 'token', 'ambient'].includes(k))) return bad('invalid_payload');
+      if (!('backend' in b) || Object.keys(b).some((k) => !['backend', 'token', 'ambient', 'parameters'].includes(k))) return bad('invalid_payload');
       if (b.backend !== 'game' && b.backend !== 'generated') return bad('invalid_backend');
       if ('token' in b && (typeof b.token !== 'string' || b.token.length > 4096)) return bad('invalid_token');
       if ('ambient' in b && typeof b.ambient !== 'boolean') return bad('invalid_payload');
-      Object.assign(SAVED, { backend: b.backend }, typeof b.token === 'string' ? { token: b.token } : {}, typeof b.ambient === 'boolean' ? { ambient: b.ambient } : {});
+      if ('parameters' in b && !inRange(b.parameters)) return bad('invalid_parameters');
+      Object.assign(SAVED, { backend: b.backend }, typeof b.token === 'string' ? { token: b.token } : {}, typeof b.ambient === 'boolean' ? { ambient: b.ambient } : {}, 'parameters' in b ? { parameters: b.parameters } : {});
       return ok(pub());
     },
   },

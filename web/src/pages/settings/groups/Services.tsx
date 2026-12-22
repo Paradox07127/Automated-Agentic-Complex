@@ -70,7 +70,7 @@ const LIVE: ReadonlySet<string> = new Set(['running', 'starting', 'backoff']);
 const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
 
 /** Rows inside a card other than its own `svc_<id>_…` fields. */
-const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', motionAmbient: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
+const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', motionAmbient: 'motion', motionSteps: 'motion', motionTextWeight: 'motion', motionPathWeight: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
 const inCard = (row: string, id: ServiceId) => row === serviceRow(id) || row.startsWith(`${serviceRow(id)}_`) || CARD_OF[row] === id;
 
 type VoiceService = 'tts' | 'tts_api' | 'tts_openai' | 'tts_breeze';

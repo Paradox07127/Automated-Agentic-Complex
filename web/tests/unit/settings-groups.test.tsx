@@ -556,7 +556,7 @@ describe('groups follow live state and the agentd-off lock', () => {
       const realRequest = bridge.agentd.request.bind(bridge.agentd);
       let compatible = false;
       const req = vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
-        if (path === '/motion/settings') return { status: 200, body: { backend: 'generated', token_set: method === 'GET' } } as never;
+        if (path === '/motion/settings') return { status: 200, body: { backend: 'generated', token_set: method === 'GET', ambient: false, parameters: {}, ranges: {} } } as never;
         if (path === '/motion/test') return {
           status: 200, body: compatible ? { ok: true, total_ms: 1480, model: 'SOMA adapter' } : { ok: false, reason: 'http_401' },
         } as never;
@@ -587,6 +587,35 @@ describe('groups follow live state and the agentd-off lock', () => {
       fireEvent.change(screen.getByLabelText('动作生成服务令牌'), { target: { value: ' draft ' } });
       fireEvent.click(testConnection);
       await waitFor(() => expect(req.mock.calls.filter(([, p]) => p === '/motion/test').at(-1)?.[2]).toEqual({ token: 'draft' }));
+    });
+
+    it('MotionTokenRow saves a typed number with the others, sends none out of range, and 恢复默认 sends an empty set', async () => {
+      window.location.hash = '#/features?demo=motion-generated';
+      pluginsOn('motion_generation');
+      const req = vi.spyOn(window.agenticComplex!.agentd, 'request');
+      const saved = () => req.mock.calls.filter(([m, p]) => m === 'PUT' && p === '/motion/settings').map(([, , b]) => b);
+      const type = (name: string, value: string) => {
+        const box = screen.getByRole('spinbutton', { name });
+        fireEvent.change(box, { target: { value } });
+        fireEvent.blur(box);
+      };
+      render(<Harness><MotionTokenRow pending={false} configured /></Harness>);
+      const steps = await screen.findByRole<HTMLInputElement>('spinbutton', { name: '去噪步数' });
+      await waitFor(() => expect(steps.disabled).toBe(false));
+      const reset = screen.getByRole('button', { name: '恢复默认' });
+      expect(steps.value).toBe('8');
+      expect(reset.getAttribute('aria-disabled')).toBe('true');
+      type('去噪步数', '6');
+      await waitFor(() => expect(saved()).toEqual([{ backend: 'generated', parameters: { steps: 6 } }]));
+      type('去噪步数', '12');
+      expect(document.querySelector('[data-row="motionSteps"]')!.textContent).toContain('请输入 1–10 之间的数值');
+      expect(saved()).toHaveLength(1);
+      type('听从描述的程度', '2.5');
+      await waitFor(() => expect(saved().at(-1)).toEqual({ backend: 'generated', parameters: { steps: 6, text_weight: 2.5 } }));
+      await waitFor(() => expect(reset.getAttribute('aria-disabled')).toBeNull());
+      fireEvent.click(reset);
+      await waitFor(() => expect(saved().at(-1)).toEqual({ backend: 'generated', parameters: {} }));
+      await waitFor(() => expect(steps.value).toBe('8'));
     });
   });
 });

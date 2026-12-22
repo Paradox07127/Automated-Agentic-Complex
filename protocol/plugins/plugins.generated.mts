@@ -216,6 +216,9 @@ export const PLUGINS = [
       "settings": [
         "perm.motionBackend",
         "perm.motionAmbient",
+        "perm.motionSteps",
+        "perm.motionTextWeight",
+        "perm.motionPathWeight",
         "perm.motionToken"
       ]
     }

@@ -190,6 +190,9 @@ const RAW: Raw[] = [
   ['svc_motion', 'perm', 'create'],
   ['motionBackend', 'perm', 'create'],
   ['motionAmbient', 'perm', 'create'],
+  ['motionSteps', 'perm', 'create'],
+  ['motionTextWeight', 'perm', 'create'],
+  ['motionPathWeight', 'perm', 'create'],
   ['motionToken', 'perm', 'create'],
   ['svc_mocap', 'perm', 'create'],
   ['mocapToken', 'perm', 'create'],
@@ -402,7 +405,7 @@ const CARD_ROWS: Readonly<Partial<Record<PluginId, readonly string[]>>> = {
   daily_brief: ['brief_weekly', 'briefHour'],
   personal_agent: ['scope'],
   screen_live: ['liveAppearance', 'liveModel', 'liveScope'],
-  motion_generation: ['svc_motion', 'motionBackend', 'motionAmbient', 'motionToken'],
+  motion_generation: ['svc_motion', 'motionBackend', 'motionAmbient', 'motionSteps', 'motionTextWeight', 'motionPathWeight', 'motionToken'],
   motion_capture: ['svc_mocap', 'mocapToken'],
 };
 

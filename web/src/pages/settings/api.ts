@@ -32,18 +32,23 @@ export const readModels = () => get<WireModelSettings>('/model/settings');
 export const saveModels = (body: Record<string, unknown>) => post<WireModelSettings>('/model/settings', body);
 export const testModels = () => post<WireModelTest>('/model/test', {});
 
+export type MotionParameter = 'steps' | 'text_weight' | 'path_weight';
 export interface MotionSource {
   backend: 'game' | 'generated';
   token_set: boolean;
   /** She makes up new motions while idle (generated backend only). */
   ambient: boolean;
+  /** One left out is at the service's default. */
+  parameters: Partial<Record<MotionParameter, number>>;
+  /** Empty until the motion service has answered. */
+  ranges: Partial<Record<MotionParameter, { min: number; max: number; default: number }>>;
 }
 /** POST /motion/test: health, skeleton and one short clip retargeted for the current character; total_ms is its generate and retarget. */
 export const testMotion = (body: { token?: string }) =>
   post<{ ok: boolean; total_ms?: number; model?: string; device?: string; reason?: string }>('/motion/test', body);
 export const readMotion = () => get<MotionSource>('/motion/settings');
-/** A token `''` removes the saved one; no `token` key keeps it. */
-export const saveMotion = (body: { backend: MotionSource['backend']; token?: string; ambient?: boolean }) => put<MotionSource>('/motion/settings', body);
+/** A token `''` removes the saved one; no `token` key keeps it. `parameters` replaces all the saved ones. */
+export const saveMotion = (body: { backend: MotionSource['backend']; token?: string; ambient?: boolean; parameters?: MotionSource['parameters'] }) => put<MotionSource>('/motion/settings', body);
 
 export interface MocapSource {
   engine: 'auto' | 'instant' | 'gemx_fah';
