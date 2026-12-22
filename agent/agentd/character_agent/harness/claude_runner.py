@@ -39,6 +39,7 @@ ISOLATED_ENV = {"ENABLE_TOOL_SEARCH": "false"}
 # Claude Code 2.1.354 started with cli_argv's restricted flags listed only the bridge's tools in a real turn's system/init.
 ISOLATED_CLI_TOOLS = frozenset()
 TOOL_INVENTORY_MISMATCH = "tool_inventory_mismatch"
+TOOL_INVENTORY_UNREPORTED = "tool_inventory_unreported"
 PERMISSION_TOOL = "agentic_complex_permission"
 # --permission-prompt-tool is called with {tool_name, input, tool_use_id} and answers one text block of
 # {"behavior": "allow"} or {"behavior": "deny", "message": ...}.
@@ -225,6 +226,10 @@ class ClaudeRunner(BridgedRunner):
             return {"isError": True, "content": [{"type": "text", "text": "unknown_tool"}]}
         if self.abandoned:
             return {"isError": True, "content": [{"type": "text", "text": "run_cancelled"}]}
+        run = self.active
+        if run and "done" in run and not run["cancelled"] and not run["inventory"]:
+            self.refuse_inventory(TOOL_INVENTORY_UNREPORTED)
+            return {"isError": True, "content": [{"type": "text", "text": TOOL_INVENTORY_UNREPORTED}]}
         key = tool_key(name, args)
         ids = self.tool_ids.get(key)
         tool_id = ids.popleft() if ids else None
@@ -261,13 +266,18 @@ class ClaudeRunner(BridgedRunner):
             # Built-in tools and the user's own MCP servers are expected with native tools.
             if self.native:
                 return
-            tools = message.get("tools") if isinstance(message.get("tools"), list) else []
+            tools = message.get("tools")
+            if not isinstance(tools, list):
+                self.refuse_inventory(TOOL_INVENTORY_UNREPORTED)
+                return
             expected = ISOLATED_CLI_TOOLS | {TOOL_PREFIX + name for name in self.allowed_names}
             # Its built-in agents and plugins are always listed; agents need a tool it has not got.
             if any(name not in expected for name in tools) or message.get("slash_commands") or message.get("skills"):
-                self.refuse_inventory()
+                self.refuse_inventory(TOOL_INVENTORY_MISMATCH)
                 return
             self.inventory_verified = set(tools) == expected
+            if self.active and "done" in self.active:
+                self.active["inventory"] = True
             return
         if self.abandoned and kind in ("stream_event", "assistant", "result"):
             if kind == "result":
@@ -277,6 +287,10 @@ class ClaudeRunner(BridgedRunner):
         # A subagent's messages carry the tool_use id that started it; there is no subagent tool here.
         if not run or "done" not in run or message.get("parent_tool_use_id") is not None:
             return
+        # Each turn of the CLI starts with its init, so a restricted turn's output before that init's check is refused.
+        if not run["inventory"] and kind in ("stream_event", "assistant", "result"):
+            self.refuse_inventory(TOOL_INVENTORY_UNREPORTED)
+            return
         if kind == "stream_event" and isinstance(message.get("event"), dict):
             self.stream_event(run, message["event"])
         elif kind == "assistant" and isinstance(message.get("message"), dict):
@@ -284,15 +298,15 @@ class ClaudeRunner(BridgedRunner):
         elif kind == "result" and not run["done"].done():
             run["done"].set_result(message)
 
-    def refuse_inventory(self):
-        """A restricted CLI listed a tool beyond the bridge's, a slash command or a skill: it ends, and the init or run
-        waiting on it fails."""
+    def refuse_inventory(self, failure):
+        """A restricted CLI listed a tool beyond the bridge's, a slash command or a skill (mismatch), or did not list
+        its tools before the turn's output (unreported): it ends, and the init or run waiting on it fails."""
         self.inventory_refused = True
-        self.client.abort(TOOL_INVENTORY_MISMATCH)
+        self.client.abort(failure)
         run = self.active
         if run and "done" in run and not run["done"].done():
             self.cancel_active(run["id"])
-            run["done"].set_exception(RunnerFailure(TOOL_INVENTORY_MISMATCH))
+            run["done"].set_exception(RunnerFailure(failure))
 
     def stream_event(self, run, event):
         kind = event.get("type")
@@ -368,7 +382,7 @@ class ClaudeRunner(BridgedRunner):
 
     async def run(self, message):
         run = self.active
-        run.update(text=[], text_items=[], completed=set(), errors=[], message=None,
+        run.update(text=[], text_items=[], completed=set(), errors=[], message=None, inventory=self.native,
                    done=asyncio.get_running_loop().create_future())
         prompt = message["prompt"]
         if isinstance(message.get("ask_user_result"), dict):
