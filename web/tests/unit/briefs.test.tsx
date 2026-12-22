@@ -205,7 +205,7 @@ describe('简报 section', () => {
     const row = await within(sec).findByRole('button', { name: /^日报 │ 10月29日/ });
     expect(row.textContent).toContain('生成中');
     state = 'empty';
-    await waitFor(() => expect(document.body.textContent).toContain('前一日没有可用来写日报的记录。今天的记录会在明天 09:00 写成日报'), { timeout: 5000 });
+    await waitFor(() => expect(document.body.textContent).toContain('前一天没有记下可写的内容。请保持 AI 对话开着、不要暂停记录记忆，或开启屏幕感知；今天记下的内容会在明天 09:00 写成日报'), { timeout: 5000 });
     expect(within(sec).queryByRole('button', { name: /^日报 │ 10月29日/ })).toBeNull();
   });
 
@@ -261,7 +261,7 @@ describe('简报 section', () => {
     const row = await within(sec).findByRole('button', { name: /^日报 │ 10月29日/ }, { timeout: 5000 });
     expect(row.textContent).toContain('生成中');
     a = { ...a, state: 'empty' };
-    await waitFor(() => expect(last()).toContain('前一日没有可用来写日报的记录'), { timeout: 5000 });
+    await waitFor(() => expect(last()).toContain('前一天没有记下可写的内容'), { timeout: 5000 });
     expect(within(sec).queryByRole('button', { name: /^日报 │ 10月29日/ })).toBeNull();
   }, 15_000);
 });

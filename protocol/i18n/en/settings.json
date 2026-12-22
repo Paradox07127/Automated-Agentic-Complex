@@ -275,8 +275,8 @@
   "deleteConfirm": {
     "counting": "Counting the {{what}} to delete… All screen observations, daily and weekly reports go with it. Collection stops right away.",
     "unknown": "The collected {{what}} (amount unknown) will be deleted. All screen observations, daily and weekly reports go too. Collection stops right away.",
-    "counted_one": "{{count}} collected record of {{what}} will be deleted. All screen observations, daily and weekly reports go too. Collection stops right away.",
-    "counted_other": "{{count}} collected records of {{what}} will be deleted. All screen observations, daily and weekly reports go too. Collection stops right away.",
+    "counted_one": "{{count}} record in all will be deleted: the collected {{what}}, screen observations and the memories made from them. All daily and weekly reports go too. Collection stops right away.",
+    "counted_other": "{{count}} records in all will be deleted: the collected {{what}}, screen observations and the memories made from them. All daily and weekly reports go too. Collection stops right away.",
     "title": "Turn off “{{label}}” and delete what it collected?",
     "warning": "This can’t be undone",
     "confirm": "Turn Off and Delete"
@@ -923,11 +923,11 @@
     },
     "screen_awareness": {
       "desc": "Quietly tracks your active window and work for proactive chats, Recap, and Daily Report; pause anytime from the right-click wheel.",
-      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. On macOS, needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time. Takes effect after the background service restarts."
+      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. On macOS, needs Accessibility and Screen Recording permissions; without Accessibility, window text can’t be read. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time. Takes effect after the background service restarts."
     },
     "screen_reading": {
       "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",
-      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or hold to talk; nothing is collected continuously. Each read is one call to the chat model. On macOS, reading text and buttons needs Accessibility permission. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
+      "tip": "Reads the front window, selected text or clipboard only when you press the shortcut or a button, or hold to talk; nothing is collected continuously. Each read uses the model at least once, and once more to look at a screenshot when one is attached. On macOS, reading text and buttons needs Accessibility permission; without it, window text can’t be read. With “Attach Screenshots” on, a window without readable text is sent as a screenshot: that needs Screen Recording permission and uses 1 of the daily screenshots. Takes effect after the background service restarts."
     },
     "coding_sessions": {
       "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop.",
@@ -935,11 +935,11 @@
     },
     "daily_brief": {
       "desc": "Writes daily and weekly reports on schedule and tallies the Operator’s day; view them on the Daily Report page.",
-      "tip": "At the set daily or weekly time, your chats, background tasks and Screen Awareness records are summed up into a report; each report calls the model once. Without Screen Awareness on, the report covers only chats and tasks, and computer and app time stay blank. Takes effect after the background service restarts."
+      "tip": "At the set daily or weekly time, what memory kept from your chats and the Screen Awareness records are summed up into a report. Each report uses the model, a few more times when it retries after a failure or looks something up. Without Screen Awareness on, the report covers only what memory kept from chats, and computer and app time stay blank; while memory recording is paused, chats from that time don’t go into the report. Takes effect after the background service restarts."
     },
     "computer_use": {
       "desc": "Ask in Chat or Live Collaboration to have the Operator click and type for you; once on, it can act in any window not on the exclude list.",
-      "tip": "On macOS, Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the chat model; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once."
+      "tip": "On macOS, Computer Control needs Accessibility and Screen Recording. With “Attach Screenshots” on, a screenshot of the window is sent to the model that controls the computer; with it off, only text and buttons are used, so a window without readable controls can’t be operated. Live collaboration uses its own key and checks controls and selections locally. Turning it on takes effect after the background service restarts; turning it off stops actions at once."
     },
     "personal_agent": {
       "desc": "Ask in Chat or create jobs on Tasks to have the Operator run longer work in the background or on a schedule.",

@@ -80,7 +80,7 @@
     "actionFailed": "Didn’t finish: {{reason}}",
     "dismiss": "Don’t Show Again",
     "written": "Yesterday’s daily report is written",
-    "nothingToWrite": "No daily report for yesterday: nothing was recorded yesterday to write it from. Today’s records become a daily report tomorrow at {{hour}}",
+    "nothingToWrite": "No daily report for yesterday: nothing worth writing was kept yesterday. Keep AI Chat on and memory recording unpaused, or turn on Screen Awareness; what is kept today becomes a daily report tomorrow at {{hour}}",
     "started": "Started writing yesterday’s daily report; it appears here when done",
     "generateFailed": "Couldn’t write the report: {{reason}}",
     "generate": "Write Now",

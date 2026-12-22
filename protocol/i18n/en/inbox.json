@@ -7,7 +7,7 @@
   "tag": "Current",
   "kind": {
     "current": "Current version",
-    "newer": "You can update to this version",
+    "newer": "Newer than yours; updating installs the latest version",
     "other": "Version update"
   },
   "changes_one": "{{count}} item",

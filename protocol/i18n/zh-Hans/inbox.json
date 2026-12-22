@@ -6,7 +6,7 @@
   "tag": "当前版本",
   "kind": {
     "current": "当前版本",
-    "newer": "可以更新到这个版本",
+    "newer": "比当前版本新，更新会装上最新版",
     "other": "版本更新"
   },
   "changes_other": "{{count}} 项",
