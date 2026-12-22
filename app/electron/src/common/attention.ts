@@ -300,6 +300,13 @@ export function coversDisplay(window: Rect, displays: readonly Rect[]): boolean 
     && d.y + d.height <= window.y + window.height);
 }
 
+/** `screenModeDecides` (the platform's `screenModeDecidesFullscreen`): Windows's helper tells a maximized window from a
+ *  fullscreen one, which bounds alone cannot where no taskbar is shown. Without a screen_mode the bounds decide. */
+function fullscreen(bounds: Rect | null, mode: ScreenMode | null, displays: readonly Rect[], screenModeDecides: boolean): boolean {
+  if (screenModeDecides && mode !== null) return mode === 'fullscreen' || mode === 'exclusive';
+  return bounds !== null && coversDisplay(bounds, displays);
+}
+
 /** One state per device, null when unread: unknown unless some is known active or all are known idle. */
 function anyActive(states: readonly (boolean | null)[]): boolean | null {
   if (states.includes(true)) return true;
@@ -611,6 +618,7 @@ interface SampleContext {
   userSpeaking: boolean | null;
   sensed: { input: InputSnapshot | null; frontAudioOut: boolean | null };
   screenCaptured: boolean | null;
+  screenModeDecides: boolean;
 }
 
 /** AttentionSampler.sample from the helper's reading. */
@@ -631,7 +639,7 @@ export function composeSample(raw: RawAttention, c: SampleContext): AttentionSam
   return {
     ts: raw.ts, front, frontIncognito: f ? c.browser.incognito : false, mouse, idleSeconds: raw.idleSeconds, locked: raw.locked,
     asleep: c.asleep, focusRole: raw.focusRole, secureInput: raw.secureInput,
-    fullscreen: frontBounds !== null && coversDisplay(frontBounds, c.displays),
+    fullscreen: fullscreen(frontBounds, raw.screenMode, c.displays, c.screenModeDecides),
     cameraActive: raw.cameraActive, micActive: raw.micActive, userSpeaking: c.userSpeaking, focusWindow,
     input: c.sensed.input, frontAudioOut: c.sensed.frontAudioOut,
     frontVideo: f && raw.videoPids ? raw.videoPids.includes(f.pid) : null,
@@ -706,6 +714,7 @@ export interface CoarseContext {
   /** CallMic's reading. */
   callMic: boolean | null;
   input: InputSnapshot | null;
+  screenModeDecides: boolean;
 }
 
 /** Body of `POST /user/coarse`, sent whether or not screen awareness is on: each key named here, so no app, window, title
@@ -715,7 +724,7 @@ export function coarseBeat(raw: RawAttention, c: CoarseContext, sensing: { input
   const bounds = f?.window?.bounds ?? null;
   const body: Record<string, unknown> = {
     ts: raw.ts, idle_s: raw.idleSeconds, locked: raw.locked, asleep: c.asleep, edge: c.edge,
-    fullscreen: bounds !== null && coversDisplay(bounds, c.displays),
+    fullscreen: fullscreen(bounds, raw.screenMode, c.displays, c.screenModeDecides),
     front_video: f && raw.videoPids ? raw.videoPids.includes(f.pid) : null,
     front_audio_out: raw.audioClients && frontAudioOut(raw.audioClients, f?.pid ?? null),
     front_gpu: f ? raw.frontGpuBusy : null,

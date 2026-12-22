@@ -6,6 +6,7 @@ import {
   type ReflexState,
 } from '../../common/attention.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
+import { screenModeDecidesFullscreen } from '../platform/index.ts';
 import type { AxWatchMux } from './ax-watch.ts';
 import type { WorkspaceWatch } from '../helper/workspace.ts';
 
@@ -534,11 +535,12 @@ export class AttentionSampler {
       this.ports.ownCaptureRecent?.() ?? false);
     const userSpeaking = this.ports.userSpeaking?.() ?? null;
     const asleep = this.sleepState.asleep;
+    const screenModeDecides = screenModeDecidesFullscreen();
     const sample = composeSample(raw, {
-      browser: browserState(bundleId, tab), displays, asleep, userSpeaking, sensed, screenCaptured,
+      browser: browserState(bundleId, tab), displays, asleep, userSpeaking, sensed, screenCaptured, screenModeDecides,
     });
     const callMic = this.callMic.update(raw.ts, raw.micActive, raw.audioClients, ownPids);
-    const coarse: CoarseContext = { displays, asleep, edge: null, userSpeaking, screenCaptured, callMic, input: sensed.input };
+    const coarse: CoarseContext = { displays, asleep, edge: null, userSpeaking, screenCaptured, callMic, input: sensed.input, screenModeDecides };
     if (sample.frontVideo !== true) {
       this.videoActive = false;
       this.videoRect = null;

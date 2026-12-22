@@ -261,6 +261,12 @@ export function helperYFor(platform: ShellPlatform = shellPlatform()): HelperY {
   return platform === 'mac' ? appKitY : helperY;
 }
 
+/** Whether the helper's `screen_mode` decides `fullscreen`: Windows's reads the shell's mode and a maximized window apart;
+ *  macOS's is only the bounds rule, which the shell reads from `screens.list`. */
+export function screenModeDecidesFullscreen(platform: ShellPlatform = shellPlatform()): boolean {
+  return platform === 'windows';
+}
+
 /** Whether the helper has the system's privacy grants to ask for and the settings page lists all of them: macOS's, each
  *  prompting once; Windows has only the microphone grant and the app's toast setting, both changed in Settings. */
 export function grantPrompts(platform: ShellPlatform = shellPlatform()): boolean {

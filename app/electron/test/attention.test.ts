@@ -41,7 +41,7 @@ const textEdit = (over: Record<string, unknown> = {}) => reply({
 
 const ctx = (o: Partial<Parameters<typeof composeSample>[1]> = {}): Parameters<typeof composeSample>[1] => ({
   browser: { host: null, incognito: false }, displays: [{ x: 0, y: 0, width: 1440, height: 900 }], asleep: false,
-  userSpeaking: null, sensed: { input: null, frontAudioOut: null }, screenCaptured: null, ...o,
+  userSpeaking: null, sensed: { input: null, frontAudioOut: null }, screenCaptured: null, screenModeDecides: false, ...o,
 });
 
 const sample = (r: Record<string, unknown>, o: Partial<Parameters<typeof composeSample>[1]> = {}) =>
@@ -254,7 +254,7 @@ const SNAPSHOT: ReturnType<InputActivity['record']> = { idles: { key: 1.4, point
 
 const coarse = (r: Record<string, unknown>, o: Partial<Parameters<typeof coarseBeat>[1]> = {}, input = true) => coarseBeat(decodeAttention(r), {
   displays: [{ x: 0, y: 0, width: 1440, height: 900 }], asleep: false, edge: null, userSpeaking: null, screenCaptured: null, callMic: null,
-  input: null, ...o,
+  input: null, screenModeDecides: false, ...o,
 }, { input });
 
 test('coarseBeat: only the coarse keys whatever the reading holds; input only while sense_input_counts is on', () => {
@@ -276,4 +276,19 @@ test('coarseBeat: only the coarse keys whatever the reading holds; input only wh
   const off = coarse(r, { input: SNAPSHOT }, false);
   assert.equal('input' in off, false);
   assert.ok(Object.keys(off).every((k) => COARSE_KEYS.includes(k)));
+});
+
+test('fullscreen: Windows takes it from screen_mode, so a maximized window on a display without a taskbar is not; macOS from the bounds', () => {
+  const covering = (mode: string | null) => textEdit({ screen_mode: mode,
+    front: { pid: 702, name: 'Code', app_id: 'Code.exe', window: { window_id: 640, pid: 702, bounds: { x: 0, y: 0, width: 1440, height: 900 }, title: null } } });
+  const read = (mode: string | null, screenModeDecides: boolean) =>
+    [sample(covering(mode), { screenModeDecides }).fullscreen, coarse(covering(mode), { screenModeDecides }).fullscreen];
+  assert.deepEqual(read('windowed', true), [false, false]);
+  assert.deepEqual(read('fullscreen', true), [true, true]);
+  assert.deepEqual(read('exclusive', true), [true, true]);
+  assert.deepEqual(read(null, true), [true, true]);
+  assert.equal(sample(textEdit({ screen_mode: 'exclusive' }), { screenModeDecides: true }).fullscreen, true);
+  // macOS keeps reading the bounds whatever screen_mode says.
+  assert.deepEqual(read('windowed', false), [true, true]);
+  assert.equal(sample(textEdit({ screen_mode: 'fullscreen' }), { screenModeDecides: false }).fullscreen, false);
 });
