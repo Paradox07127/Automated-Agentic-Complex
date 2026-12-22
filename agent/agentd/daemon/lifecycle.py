@@ -1,5 +1,6 @@
 """Shutdown, chat clear, POST /reset and server close."""
 from contextlib import closing, ExitStack, nullcontext
+import json
 import math
 from pathlib import Path
 import shutil
@@ -8,6 +9,8 @@ import threading
 import time
 
 from character.proactive_log import ProactiveLog
+from daemon.constants import SEEN
+from daemon.inbox import forget_set_aside
 from infra import paths
 from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows, path_of
 from infra.localtime import wall
@@ -16,6 +19,14 @@ from observation.blacklist import Blacklist
 from personal import conversation_deletion
 from personal.history import History
 from personal.worklog import WorkLog
+
+# What the replay keeps of a cleared line's end: that it ended, for a stream still showing it, and none of what it said.
+LINE_END = ("seq", "line_id", "run_id", "conversation_id", "final", "generation", "cancelled", "lane")
+
+
+def line_end(data):
+    """A cleared line's end as the replay keeps it."""
+    return {**{key: data[key] for key in LINE_END if key in data}, "text_delta": "", "intents": [], "points": []}
 
 
 def forget_agent_files(state_dir, ledger=True, workspace=True):
@@ -116,6 +127,7 @@ def reset_local_data(state_dir):
     logs = truncate_logs(state_dir, [])
     (state_dir / "inbox.json").unlink(missing_ok=True)
     paths.focus(state_dir).unlink(missing_ok=True)
+    kept += forget_set_aside(state_dir / "inbox.json") + forget_set_aside(paths.focus(state_dir))
     # captured clips, her motion library, trace rows archived with their text
     for directory in (state_dir / "mocap-cache", state_dir / TRIED_DIR, state_dir / "trace-archive"):
         if directory.exists():
@@ -218,6 +230,34 @@ class LifecycleMixin:
             return self.proactive_log
         return ProactiveLog(self.memory.db, lock=self.memory.lock)
 
+    def forget_observed_runs(self, since, reason):
+        """With no character agent, what its cancel takes when the observation stored from since on goes (0: all of it):
+        the words of the runs since that read it or the line context, their tasks' titles, the memory runs' details."""
+        from character_agent.services.knowledge import DERIVED
+        from character_agent.services.store import RunStore
+        with ExitStack() as dormant:
+            affected = set()
+            if self.state_dir is not None and paths.runs_db(self.state_dir).is_file():
+                runs = dormant.enter_context(closing(RunStore(paths.runs_db(self.state_dir))))  # the ledger it left
+                with runs.lock:
+                    rows = runs.db.execute("SELECT run_id,dependencies,task_id FROM character_runs WHERE ended_at IS NULL"
+                                           " OR ended_at>=?", (since,)).fetchall()
+                seen = {run_id for run_id, kinds in tuple(self._line_context.values()) if set(kinds) & set(SEEN)}
+                affected = {(run_id, task_id) for run_id, raw, task_id in rows
+                            if run_id in seen or any(d.get("source") in DERIVED for d in json.loads(raw))}
+                runs.redact_items({run_id for run_id, _ in affected})
+        if self.memory is None:
+            return
+        db, lock = (self.tasks.db, self.tasks.lock) if self.tasks is not None else (self.memory.db, self.memory.lock)
+        with lock:
+            db.executemany("UPDATE tasks SET title='' WHERE task_id=?", [(task_id,) for _, task_id in affected if task_id])
+            db.commit()
+        with self.memory.lock:  # as MemoryJournal.redact
+            self.memory.content_epoch += 1
+            self.memory.db.execute("UPDATE memory_agent_runs SET detail=NULL,redacted_reason=? WHERE detail IS NOT NULL",
+                                   (reason,))
+            self.memory.db.commit()
+
     def clear_history(self):
         """/memory?scope=history|all, in /reset's order: the live turn ends, then nothing a line
         from before stores lands, then the rows, the mouth's window and the trace go. The rows deleted."""
@@ -253,15 +293,15 @@ class LifecycleMixin:
                                        " WHERE detail IS NOT NULL")
                 self.memory.db.commit()
         unread_gone = self.inbox.forget_unread()
-        # Off the replay a reconnecting client gets: the cleared lines and unread views; a line's end stays, its words
-        # blanked, for a stream still showing that line.
+        # Off the replay a reconnecting client gets: the cleared lines and unread views; a line's end stays, as line_end
+        # gives it, for a stream still showing that line.
         def scrub(item):
             data = item["data"]
             if item.get("event") == "inbox" and data.get("unread") is not None:
                 return None
             if data.get("line_id") not in run_ids and data.get("run_id") not in run_ids:
                 return item
-            return {**item, "data": {**data, "text_delta": ""}} if item.get("event") == "line" and data["final"] else None
+            return {**item, "data": line_end(data)} if item.get("event") == "line" and data["final"] else None
         self.feed.redact(scrub)
         if self.mouth is not None:
             self.mouth.history.clear()
@@ -403,7 +443,7 @@ class LifecycleMixin:
                     buffer.reset()
             seq = self.feed.publish("reset", {"at": wall(time.time())})["seq"]
             self.stack_view.clear(seq)
-            self.inbox.clear(seq)
+            kept += self.inbox.clear(seq) + forget_set_aside(self.focus.path)
             rows = {table: count_rows(path, table) for table, path in files.items()}
             rows.update(lifecycle.counts())
             if self.mocap is not None and self.mocap.store.left:  # clip files another process held through every try

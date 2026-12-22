@@ -704,6 +704,8 @@ class Handler(BaseHTTPRequestHandler, HooksMixin, SessionsMixin, MemoryMixin, Ep
             self._forget_judged()
             for kind in SEEN:
                 self.server._context_changed(kind, since=0)
+            if controller is None:
+                self.server.forget_observed_runs(0, "context_changed")
             with self.server._write_lock:  # what was written before the +1 is cleared, what comes after it is not stored
                 self.server.trace_generation += 1
                 trace_deleted = trace.clear() if trace is not None else 0

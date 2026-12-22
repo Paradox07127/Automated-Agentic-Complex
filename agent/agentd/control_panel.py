@@ -2,6 +2,7 @@
 from urllib.parse import parse_qs, urlparse
 
 from daemon.constants import MAX_MESSAGE, NO_HISTORY, say_text
+from daemon.lifecycle import line_end
 from infra.store import checkpoint
 from personal import conversation_deletion
 from route_registry import CONVERSATION_ACTION_PATH, CONVERSATION_PATH, CONVERSATION_TURNS_PATH, OWN_SESSION_PATH
@@ -150,13 +151,13 @@ def route(h, method, path):
                     if started:
                         deleted = set(intent['run_ids'])
                         server.diag.redact(lambda item: None if item['data'].get('turn_id') in deleted else item)
-                        # As clear_history: open streams read on, and a line's end stays with its words blanked.
+                        # As clear_history: open streams read on, and a line's end stays as line_end gives it.
                         def scrub(item):
                             data = item['data']
                             if data.get('conversation_id') != ident and data.get('run_id') not in deleted \
                                     and data.get('line_id') not in deleted:
                                 return item
-                            return {**item, 'data': {**data, 'text_delta': ''}} \
+                            return {**item, 'data': line_end(data)} \
                                 if item.get('event') == 'line' and data.get('final') else None
                         server.feed.redact(scrub)
                         server.feed.publish('conversation', {'action': 'deleted', 'conversation_id': ident})

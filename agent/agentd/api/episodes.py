@@ -4,6 +4,7 @@ import json
 import re
 from urllib.parse import parse_qs, urlparse
 
+from api.observation import GONE_EPISODE
 from infra.store import checkpoint
 from personal.episodes import Episodes
 from sessions import threads
@@ -120,5 +121,11 @@ class EpisodesMixin:
         if not episodes.delete([episode_id]):
             return self.json(404, {"error": "unknown_episode"})
         facts = server._forget_derived([episode_id])  # publishes memory deleted for each
+        # The reports that read it or an episode of the batch the facts took with it.
+        briefs = getattr(server.character_agent, "observation_briefs", None)
+        if briefs is not None:
+            briefs.forget_gone_episodes()
+        elif server.memory is not None:
+            self._forget_stored_briefs((GONE_EPISODE,))
         checkpoint(episodes)
         self.json(200, {"deleted": 1, "facts": len(facts)})

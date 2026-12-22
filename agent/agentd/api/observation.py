@@ -8,6 +8,7 @@ import idna
 
 from observation.blacklist import ALLOW_FIELDS, FIELDS, bare_host, entry_hides, normal_host
 from observation.privacy import PAUSE_MAX, delete_stored_since
+from observation.timeline import SEGMENT_S
 from daemon.constants import CLEARABLE, SEEN
 from daemon.lifecycle import derived_stores
 from infra import paths
@@ -17,12 +18,15 @@ from infra.platform import start_menu_programs
 
 RANGES = {"15m": 900, "1h": 3600}  # DELETE /observation; "today" is since local midnight
 OBSERVED_SOURCES = ("observed_context", "inferred_hypothesis")  # facts DELETE /observation takes with it
-# The completed reports that read an episode or a work event no longer stored, invalidated as ObservationBriefs does.
+# The completed reports with a source d one of the conditions finds gone, invalidated as ObservationBriefs does.
 GONE_BRIEFS = ("UPDATE observation_briefs SET state='invalidated',body=NULL,dependencies=NULL WHERE state='completed' AND EXISTS ("
-               "SELECT 1 FROM json_each(observation_briefs.dependencies) d WHERE json_extract(d.value,'$.kind')='episode' AND NOT EXISTS ("
-               "SELECT 1 FROM episodes e WHERE CAST(e.id AS TEXT)=CAST(json_extract(d.value,'$.id') AS TEXT)) "
-               "OR json_extract(d.value,'$.kind')='work_event' AND NOT EXISTS ("
-               "SELECT 1 FROM observation_work_events w WHERE w.id=json_extract(d.value,'$.id')))")
+               "SELECT 1 FROM json_each(observation_briefs.dependencies) d WHERE {})")
+GONE_EPISODE = ("json_extract(d.value,'$.kind')='episode' AND NOT EXISTS ("
+                "SELECT 1 FROM episodes e WHERE CAST(e.id AS TEXT)=CAST(json_extract(d.value,'$.id') AS TEXT))")
+GONE_WORK_EVENT = ("json_extract(d.value,'$.kind')='work_event' AND NOT EXISTS ("
+                   "SELECT 1 FROM observation_work_events w WHERE w.id=json_extract(d.value,'$.id'))")
+# The timeline is another file, which a query here cannot read: a summary of a segment that starts after the argument.
+GONE_SUMMARY = "json_extract(d.value,'$.kind')='timeline_summary' AND CAST(json_extract(d.value,'$.id') AS INTEGER) > ?"
 BLACKLIST_VALUE_MAX = 200
 CORRECTION_MAX = 240  # minutes PUT /context/activity may hold for
 
@@ -116,22 +120,25 @@ class ObservationMixin:
             server._memories_changed(facts, deleted=True, reason="observations_deleted")
             derived = server._forget_derived(ids, reason="observations_deleted")
             if getattr(controller, "observation_briefs", None) is None and server.memory is not None:
-                self._forget_stored_briefs(gone=True)
+                # The summaries timeline.clear took: those of the segments that end after the cutoff.
+                self._forget_stored_briefs((GONE_EPISODE, GONE_WORK_EVENT, GONE_SUMMARY), (cutoff - SEGMENT_S,))
             for kind in SEEN:
                 server._context_changed(kind, reason="observations_deleted", since=cutoff)
+            if controller is None:
+                server.forget_observed_runs(cutoff, "observations_deleted")
             body = {"events": events, "context": context, "observations": observations,
                     "facts": len(set(facts) | set(derived))}
             # The trace is one file with the episodes' in main().
             self._deleted(body if server.episodes is None else {**body, "episodes": len(ids)},
                           attention, timeline, server.trace)
 
-    def _forget_stored_briefs(self, gone=False):
-        """With the daily brief off, the reports it stored go; gone: only those that read an episode or work event no
-        longer stored, as its service's forget_changed takes them."""
+    def _forget_stored_briefs(self, gone=(), args=()):
+        """With the daily brief off, the reports it stored go; gone: only the completed ones that read a source one of
+        those conditions (with args) finds gone, as its service's forget_changed takes them."""
         memory = self.server.memory
         with memory.lock, memory.db:
             if gone:
-                memory.db.execute(GONE_BRIEFS)
+                memory.db.execute(GONE_BRIEFS.format(" OR ".join(gone)), args)
             else:
                 memory.db.execute("DELETE FROM observation_briefs")
                 memory.db.execute("DELETE FROM observation_brief_failures")

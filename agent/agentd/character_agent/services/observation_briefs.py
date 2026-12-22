@@ -112,6 +112,7 @@ class ObservationBriefs:
         self.stopped = threading.Event()
         self.epoch = 0
         self.last_tick = 0
+        self.unverified = set()  # the briefs a start that could not read the switches holds back
         with self.lock, self.db:
             self.db.execute("UPDATE observation_briefs SET state='interrupted' WHERE state IN ('queued','running')")
         self._restore_consents()
@@ -131,7 +132,12 @@ class ObservationBriefs:
             stored = written = None  # a damaged record vouches for no scope
         with self.server.consent.lock:
             signature, epoch = self._scope()
-            if not self.server.consent.known(): return  # no switch is known to be off; a start that reads compares
+            known = self.server.consent.known()
+        if not known:
+            # No switch is known to be off, nor on: the briefs stay, unread, for a start that reads to compare.
+            with self.lock:
+                self.unverified = {r[0] for r in self.db.execute("SELECT id FROM observation_briefs WHERE state='completed'")}
+            return
         kept = same_scope(stored, self.server.consent.snapshot()[0], self.server.consent.level)
         with self.lock, self.db:
             self.db.execute("UPDATE observation_briefs SET state='invalidated',body=NULL,dependencies=NULL WHERE state='completed' AND (? OR consent_epoch!=?)",
@@ -347,7 +353,7 @@ class ObservationBriefs:
         return result
 
     def get(self, ident):
-        if not self.allowed(): return None
+        if not self.allowed() or ident in self.unverified: return None
         with self.lock:
             raw = self.db.execute("SELECT body,dependencies,consent_epoch,updated_at FROM observation_briefs WHERE id=? AND character_id=? AND state='completed'", (ident,self.server.character)).fetchone()
         if raw is None: return None
@@ -384,6 +390,15 @@ class ObservationBriefs:
                 "SELECT id FROM observation_briefs b WHERE state='completed' AND EXISTS (SELECT 1 FROM json_each(b.dependencies) d"
                 f" WHERE json_extract(d.value,'$.kind')='episode' AND json_extract(d.value,'$.id') IN ({','.join('?'*len(wanted))}))",
                 wanted)]
+        self._invalidate(ids)
+
+    def forget_gone_episodes(self):
+        """Invalidate the completed briefs that read an episode no longer stored, so a retry regenerates them."""
+        with self.lock:
+            ids = [r[0] for r in self.db.execute(
+                "SELECT id FROM observation_briefs b WHERE state='completed' AND EXISTS (SELECT 1 FROM json_each(b.dependencies) d"
+                " WHERE json_extract(d.value,'$.kind')='episode' AND NOT EXISTS (SELECT 1 FROM episodes e"
+                " WHERE CAST(e.id AS TEXT)=CAST(json_extract(d.value,'$.id') AS TEXT)))")]
         self._invalidate(ids)
 
     def forget_changed(self):
@@ -496,6 +511,7 @@ class ObservationBriefs:
                 (ident,character,period,date,config['timezone'],start,end,now,'running',old[1]+1 if old else 1,None,None,consent))
             self.db.execute('DELETE FROM observation_brief_failures WHERE brief_id=?',(ident,))
             self.db.commit()
+            self.unverified.discard(ident)  # made again under the switches read now; the same day keeps its id
         if not validation_sources:
             self._settle(ident,'empty')
             self.server.feed.publish('observation_brief',{'id':ident,'period':period,'date':date,'state':'empty'})

@@ -61,6 +61,27 @@ class EpisodesServerTest(test_server.FeedServerCase):
                    if i["event"] == "memory" and i["data"]["action"] == "deleted"}
         self.assertEqual(deleted, {drawn, both, other})
 
+    def test_delete_invalidates_the_reports_that_read_the_episode_or_the_batch_with_it_and_keeps_the_rest(self):
+        from types import SimpleNamespace
+        from character_agent.services.observation_briefs import ObservationBriefs
+        for service in ("off", "on"):
+            with self.subTest(daily_brief=service):
+                gone = add(self.episodes, at(DAY2, 9), at(DAY2, 9, 10), "上午", apps=["Code"])
+                kept = add(self.episodes, at(DAY2, 10), at(DAY2, 10, 10), "中午", apps=["Code"])
+                apart = add(self.episodes, at(DAY2, 11), at(DAY2, 11, 10), "下午", apps=["Code"])
+                self.memory.add("喜欢写测试", "observed_context", evidence=[f"episode:{kept}@{DAY2}", f"episode:{gone}@{DAY2}"])
+                with self.db:
+                    for name, ident in (("gone", gone), ("kept", kept), ("apart", apart)):
+                        read = [{"kind": "episode", "id": str(ident), "stored_hash": "h"}]
+                        self.db.execute("INSERT INTO observation_briefs VALUES(?,'aster','daily',?,'UTC',0,1,?,'completed',1,?,?,0)",
+                                        (f"{service}-{name}", DAY2, at(DAY2, 23), "REPORT " + name, json.dumps(read)))
+                self.server.character_agent = None if service == "off" else SimpleNamespace(
+                    observation_briefs=ObservationBriefs(SimpleNamespace(server=self.server)),
+                    cancel=lambda *args, **kwargs: None, close=lambda: None)
+                self.assertEqual(self.request("DELETE", f"/episodes/{gone}")[0], 200)
+                left = dict(self.db.execute("SELECT id, body FROM observation_briefs WHERE id LIKE ?", (service + "-%",)))
+                self.assertEqual(left, {f"{service}-gone": None, f"{service}-kept": None, f"{service}-apart": "REPORT apart"})
+
 
 class EpisodeV2EndpointsTest(test_server.FeedServerCase):
     """An episode's outcome and edited flag, its evidence, the user's edit, a day's runs."""

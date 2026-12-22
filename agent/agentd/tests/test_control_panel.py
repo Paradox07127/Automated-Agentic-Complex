@@ -252,7 +252,9 @@ class ControlPanelTest(test_server.FeedServerCase):
         gone = self.conversations()[0]['id']
         self.server.feed.publish('turn_accepted', {'line_id': 'turn-gone', 'conversation_id': gone, 'user_text': 'deleted ask'})
         self.server.feed.publish('line', {'line_id': 'turn-gone', 'conversation_id': gone, 'text_delta': 'deleted words', 'final': False})
-        self.server.feed.publish('line', {'line_id': 'turn-gone', 'conversation_id': gone, 'text_delta': 'deleted end', 'final': True})
+        self.server.feed.publish('line', {'line_id': 'turn-gone', 'conversation_id': gone, 'text_delta': 'deleted end', 'final': True,
+                                          'error': 'model_error', 'detail': 'deleted detail', 'intents': ['deleted intent'],
+                                          'guide_actions': [{'kind': 'ask_followup', 'question': 'deleted follow-up'}]})
         code, kept = self.request('POST', '/conversations', {})
         self.assertEqual(code, 201)
         epoch = self.server.feed.stream_epoch

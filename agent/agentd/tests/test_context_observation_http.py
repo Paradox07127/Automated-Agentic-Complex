@@ -203,6 +203,37 @@ class ContextObservationHTTPTests(test_server.FeedServerCase):
                 self.assertEqual(self.request('DELETE','/attention')[0],200)
                 self.assertEqual(self.left(),self.NOTHING_OBSERVED)
 
+    def test_with_the_daily_brief_off_deleting_the_last_minutes_takes_the_reports_that_read_their_summaries(self):
+        from observation.timeline import SEGMENT_S, Timeline
+        timeline=self.server.timeline=Timeline(self.root/'timeline.sqlite',self.server.attention.blacklist)
+        self.addCleanup(timeline.close);self.addCleanup(setattr,self.server,'timeline',None)
+        for case in ('services off','no controller'):
+            with self.subTest(case):
+                self.server.character_agent=None if case=='no controller' else self.controller
+                self.controller.observation_briefs=None
+                now=time.time()
+                with self.db:
+                    self.db.execute('DELETE FROM observation_briefs')
+                    for name,at in (('old',now-3600),('recent',now-60)):
+                        segment=int(at//SEGMENT_S*SEGMENT_S)
+                        self.assertTrue(timeline.add_summary(segment,'SUMMARY '+name,timeline.revision))
+                        read=[{'kind':'timeline_summary','id':str(segment),'stored_hash':'h'}]
+                        self.db.execute("INSERT INTO observation_briefs VALUES(?,'birch','daily','2026-12-22','UTC',?,?,?,'completed',1,?,?,0)",
+                                        ('b-'+name,at-60,at,at,'REPORT '+name,json.dumps(read)))
+                self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
+                self.assertEqual(self.left()['reports'],[('b-old','REPORT old'),('b-recent',None)])
+
+    def test_with_no_character_agent_deleting_observations_takes_back_the_runs_that_read_them(self):
+        self.stored_runs()
+        with self.db:
+            self.db.execute("INSERT INTO memory_agent_runs VALUES('memory-run','codex','native','birch',?,NULL,'completed','v1','digest','{\"evidence\":\"SEEN\"}',NULL)",(time.time(),))
+        self.server.character_agent,self.server.state_dir=None,self.root
+        self.assertEqual(self.request('DELETE','/observation?range=15m')[0],200)
+        self.assertEqual(*self.runs('recent-reader'))
+        self.assertEqual(self.db.execute('SELECT detail FROM memory_agent_runs').fetchall(),[(None,)])
+        self.assertEqual(self.request('DELETE','/attention')[0],200)
+        self.assertEqual(*self.runs('old-reader','recent-reader','last-line'))
+
     def test_deleting_observations_takes_the_window_titles_the_judges_logged(self):
         self.server.state_dir=self.root
         logs=(paths.capture_judge_log(self.root),paths.proactive_judge_log(self.root))

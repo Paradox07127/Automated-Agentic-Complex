@@ -1,6 +1,7 @@
 """The desktop's 未读 (her lines and thoughts the bubble put away unseen) and 最近消息 (the last announcements, read or
 not), with the feed `inbox` event that carries both after each change. Kept in a state-dir file under the shell's
 launch id: an agentd restart keeps them, a new app launch starts empty."""
+import glob
 import logging
 import os
 import re
@@ -14,6 +15,19 @@ LOG = logging.getLogger(__name__)
 UNREAD_LIMIT = 5
 RECENT_LIMIT = 20
 FEED_ID = re.compile(r"announce-\d+")  # an id this run's feed seq names; a restored one gets its run's mark
+
+
+def forget_set_aside(path):
+    """The copies of the state file at path that were set aside as unreadable go; returns those that stayed."""
+    if path is None:
+        return []
+    left = []
+    for aside in path.parent.glob(glob.escape(path.name) + ".unreadable*"):
+        try:
+            aside.unlink(missing_ok=True)
+        except OSError:
+            left.append(aside)
+    return left
 
 
 class Inbox:
@@ -118,11 +132,13 @@ class Inbox:
                 self._changed()
 
     def forget_unread(self):
-        """DELETE /memory?scope=history|all: her unread lines and thoughts go with the chat they were part of. False when
-        the file was not written and may still hold them."""
+        """DELETE /memory?scope=history|all: her unread lines and thoughts go with the chat they were part of, and the
+        files set aside as unreadable, which may hold them. False when a file was not written or deleted and may still
+        hold them."""
         with self._lock:
             self._unread = []
-            return self._changed()
+            saved = self._changed()
+            return not forget_set_aside(self._path) and saved
 
     def read(self, ident):
         """Marks 最近消息's entry ident read; the session it names, None without one or when it is gone."""
@@ -141,13 +157,16 @@ class Inbox:
             self._changed()
 
     def clear(self, seq):
-        """POST /reset: both lists and the file go, and no announcement the feed numbered up to seq comes in after."""
+        """POST /reset: both lists and the file go, with those set aside as unreadable, and no announcement the feed
+        numbered up to seq comes in after. Returns the set-aside files that stayed."""
         with self._lock:
             self._cleared = seq
             self._unread, self._recent, self._progress = [], [], {}
             if self._path is not None:
                 self._path.unlink(missing_ok=True)  # not _save, which only logs a file it could not write
+            left = forget_set_aside(self._path)
             self._publish("inbox", self._view())
+            return left
 
     def follow(self, feed, stopped):
         """Takes each `announce` the feed publishes from now until stopped is set; main runs it on its own thread."""

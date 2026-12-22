@@ -313,6 +313,53 @@ class ResetTest(unittest.TestCase):
         inbox, cards, _ = views()
         self.assertEqual(([x["id"] for x in inbox["recent"]], [c["id"] for c in cards]), ([f"announce-{after['seq']}"],) * 2)
 
+    def test_reset_deletes_the_inbox_and_focus_files_set_aside_as_unreadable_and_says_when_one_stays(self):
+        from character.focus import Focus
+        from infra import paths
+        server, inbox, focus = self.server, self.state / "inbox.json", paths.focus(self.state)
+        settings = self.state / "voice-tuning.json.unreadable"  # a setting's, which a reset keeps
+        settings.write_text("kept", encoding="utf-8")
+        for path in (inbox, focus):
+            path.write_text('{"unread": [{"text": "私密想法"', encoding="utf-8")
+        server.inbox.keep(inbox, "launch-1")
+        server.focus = Focus(focus)
+        self.assertFalse(server.focus.running())
+        (self.state / "inbox.json.unreadable-2").write_text("私密想法", encoding="utf-8")
+        aside = [self.state / name for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable")]
+        self.assertTrue(all(path.is_file() for path in aside))
+        status, body = self.request("POST", "/reset", CONFIRM)
+        self.assertEqual(status, 200, body)
+        self.assertEqual([path for path in aside if path.exists()], [])
+        self.assertTrue(settings.is_file())
+        held = self.state / "inbox.json.unreadable-3"  # a name unlink cannot take
+        (held / "copy").mkdir(parents=True)
+        status, body = self.request("POST", "/reset", CONFIRM)
+        self.assertEqual((status, body.get("error")), (500, "reset_incomplete"), body)
+
+    def test_history_clear_leaves_a_cleared_lines_end_on_the_replay_without_anything_it_said(self):
+        self.turn("你好")
+        self.server.feed.publish("line", {"line_id": "t", "text_delta": "回你好", "intents": ["私密意图"], "points": [],
+                                          "final": True, "cancelled": False, "error": "model_error", "detail": "私密详情",
+                                          "generation": 1, "run_id": "t", "lane": "agent", "conversation_id": "c",
+                                          "guide_actions": [{"kind": "ask_followup", "question": "私密追问"}]})
+        status, body = self.request("DELETE", "/memory?scope=history")
+        self.assertEqual(status, 200, body)
+        ends = [i["data"] for i in self.server.feed.since(0) if i["event"] == "line"]
+        self.assertEqual(ends, [{"seq": 1, "line_id": "t", "run_id": "t", "conversation_id": "c", "final": True, "generation": 1,
+                                 "cancelled": False, "lane": "agent", "text_delta": "", "intents": [], "points": []}])
+
+    def test_history_clear_deletes_the_inbox_files_set_aside_as_unreadable_and_fails_when_one_stays(self):
+        path = self.state / "inbox.json"
+        path.write_text('{"unread": [{"text": "私密想法"', encoding="utf-8")
+        self.server.inbox.keep(path, "launch-1")
+        self.assertTrue((self.state / "inbox.json.unreadable").is_file())
+        status, body = self.request("DELETE", "/memory?scope=history")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(sorted(p.name for p in self.state.glob("inbox.json*")), ["inbox.json"])
+        (self.state / "inbox.json.unreadable-2" / "copy").mkdir(parents=True)  # a name unlink cannot take
+        status, body = self.request("DELETE", "/memory?scope=history")
+        self.assertEqual((status, body.get("error")), (500, "internal_error"))
+
     def test_an_announcement_a_follower_places_as_the_reset_is_numbered_leaves_no_headline_in_the_replay(self):
         server = self.server
         server.inbox.keep(self.state / "inbox.json", "launch-1")
@@ -817,6 +864,16 @@ class ResetLocalDataTest(unittest.TestCase):
         self.assertEqual(code, 0, line)
         self.assertFalse((self.state / "trace-archive").exists())
         self.assertFalse(paths.focus(self.state).exists())
+
+    def test_the_inbox_and_focus_files_set_aside_as_unreadable_are_removed_and_one_that_stays_fails_it(self):
+        for name in ("inbox.json.unreadable", "inbox.json.unreadable-2", "focus.json.unreadable"):
+            (self.state / name).write_text("私密想法", encoding="utf-8")
+        code, line = reset_local_data(self.state)
+        self.assertEqual(code, 0, line)
+        self.assertEqual(list(self.state.glob("*.unreadable*")), [])
+        (self.state / "focus.json.unreadable-2" / "copy").mkdir(parents=True)  # a name unlink cannot take
+        code, line = reset_local_data(self.state)
+        self.assertEqual((code, line.get("error")), (1, "reset_incomplete"), line)
 
     def test_a_user_store_from_a_newer_agentd_is_removed_whole(self):
         db = open_store(self.state / "agentd.sqlite")

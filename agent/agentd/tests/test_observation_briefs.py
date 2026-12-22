@@ -199,6 +199,36 @@ class BriefTests(unittest.TestCase):
         self.server.share_page_text = True
         self.assertIsNone(self.service.get(report['id']))
 
+    def test_a_start_that_cannot_read_the_switches_shows_no_brief_from_before_it_and_deletes_none(self):
+        self.ready(); self.segment()
+        consent = self.server.consent
+        report = self.generate(); self.assertEqual(report['state'],'completed')
+        stored = lambda: self.db.execute('SELECT state,body FROM observation_briefs WHERE id=?',(report['id'],)).fetchone()  # noqa: E731
+        before = stored()
+        def restart(unread):
+            consent.epoch, consent.unread_at_start = 1, unread  # the new process's own counter, as the old one's was
+            self.service = self.c.observation_briefs = ObservationBriefs(self.c, clock=lambda: self.now)
+        self.addCleanup(setattr, consent, 'unread_at_start', False)
+        restart(True)
+        items = self.c.knowledge().call('knowledge_search', {'sources': ['briefs'], 'query': '渲染测试'})['items']
+        self.assertEqual((self.service.get(report['id']), self.service.list(), '渲染测试失败线索' in str(items)), (None, [], False))
+        self.assertEqual(stored(), before)
+        restart(False)
+        self.assertEqual([r['id'] for r in self.service.list()], [report['id']])
+
+    def test_a_brief_made_again_after_a_start_that_could_not_read_the_switches_is_shown(self):
+        self.ready(); self.segment()
+        consent = self.server.consent
+        report = self.generate()
+        consent.epoch, consent.unread_at_start = 1, True
+        self.addCleanup(setattr, consent, 'unread_at_start', False)
+        self.service = self.c.observation_briefs = ObservationBriefs(self.c, clock=lambda: self.now)
+        self.service.clear()
+        again = self.generate()
+        self.assertEqual((again['state'], again['id']), ('completed', report['id']))
+        self.assertEqual([r['id'] for r in self.service.list()], [report['id']])
+        self.assertIsNotNone(self.service.get(report['id']))
+
     def test_a_damaged_saved_scope_starts_and_keeps_no_brief_it_cannot_vouch_for(self):
         self.ready(); self.segment(); report = self.generate()
         for raw in ('{damaged', '[1]', '["signature", [1]]'):
