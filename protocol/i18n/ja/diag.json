@@ -4,7 +4,7 @@
     "agentdNotResponding": "バックグラウンドサービスが応答しません",
     "agentdDisconnected": "バックグラウンドサービスが停止しています",
     "agentdGone": "バックグラウンドサービス停止中",
-    "renderHost": "描画ホスト",
+    "renderHost": "オペレーター表示プロセス",
     "restart": "再起動",
     "restartAvatar": "オペレータープロセスを再起動",
     "viewProc": "プロセスを確認",
@@ -54,12 +54,12 @@
   },
   "renderWhy": {
     "unavailable": "現在のウィンドウ環境ではオペレーターのフレームデータを受け取れません",
-    "notRunning": "オペレータープロセス停止中 │ ホストからフレームデータが届いていません",
-    "noFrames": "ホストからフレームデータが届いていません"
+    "notRunning": "オペレータープロセス停止中 │ オペレーター表示からフレームデータが届いていません",
+    "noFrames": "オペレーター表示からフレームデータが届いていません"
   },
   "host": {
-    "title": "ホスト詳細",
-    "raw": "ホスト詳細の原文",
+    "title": "オペレーター表示の詳細",
+    "raw": "オペレーター表示の詳細の原文",
     "suspend": {
       "system_sleep": "システムスリープ",
       "screen_sleep": "画面スリープ",
@@ -150,7 +150,7 @@
     "unavailable": "{{name}}使用不可",
     "limited": "{{name}}制限中",
     "noReason": "バックグラウンドサービスが理由を返しませんでした",
-    "other": "その他の理由",
+    "other": "原因は不明です。このページ上部の「診断情報をコピー」を使ってください",
     "reason": {
       "missing_api_key": "API Key が設定されていません",
       "sign_in_required": "ChatGPT にログインしていません",
@@ -339,14 +339,14 @@
     },
     "avatar": {
       "name": "オペレーター表示",
-      "subPid": "描画ホスト │ pid {{pid}}",
+      "subPid": "オペレーター表示プロセス │ pid {{pid}}",
       "overBudget_other": "直近60秒で P95 が予算を {{count}} 秒超過",
       "steady": "フレームレート安定",
       "hidden": "現在オペレーターは表示されていません",
       "go": "フレームと負荷を確認"
     },
     "voice": {
-      "go": "機能 › ボイス",
+      "go": "機能 › 音声の状態",
       "gone": "バックグラウンドサービスが停止しているため、ボイスの状態を読み込めません",
       "retryIn_other": "{{count}}秒後に自動で再試行します。それまではテキストの返答のみ表示します",
       "textOnly": "現在はテキストの返答のみ表示しています",
@@ -422,7 +422,7 @@
       "tts": "ボイス",
       "play": "再生",
       "motion": "モーション",
-      "hook": "承認 hook",
+      "hook": "承認フック",
       "sess": "セッション",
       "appr": "承認",
       "memx": "記憶抽出"
@@ -432,7 +432,7 @@
       "att": "要注意",
       "fail": "失敗あり"
     },
-    "hookTip": "Claude Code / Codex の hook イベント",
+    "hookTip": "Claude Code / Codex のフックイベント",
     "hook": {
       "readFailed": "読み込み失敗",
       "installed": "インストール済み",
@@ -539,7 +539,7 @@
   "render": {
     "section": "描画",
     "title": "フレーム",
-    "info": "フレームデータはホストが1秒に1回送信します。一時停止中は読み取りません。",
+    "info": "フレームデータはオペレーター表示が1秒に1回送信します。一時停止中は読み取りません。",
     "span": "直近60秒 │ 1秒ごとに読み取り",
     "fpsTarget": "フレームレート │ 目標 {{target}}",
     "p95_other": "P95 │ 予算超過 {{count}} 秒",
@@ -641,7 +641,7 @@
     "stoppedAt": "<b>{{time}}</b> で停止",
     "readAt": "<b>{{time}}</b> に読み込み",
     "stateFailed": "オペレーターの状態を読み込めませんでした：{{why}}",
-    "hostNotResponding": "オペレーターの描画プロセスが応答しません",
+    "hostNotResponding": "オペレーター表示プロセスが応答しません",
     "disconnectedAt": "バックグラウンドサービスが停止しています │ 状態と判断は {{time}} で停止",
     "disconnectedBefore": "バックグラウンドサービスが停止しています │ 状態と判断は切断前で停止"
   },

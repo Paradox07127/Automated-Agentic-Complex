@@ -204,27 +204,6 @@
     },
     "reasonUnknown": "Unrecognized error"
   },
-  "detail": {
-    "item": "Item",
-    "hourly": "Hourly Trend",
-    "today": "Today",
-    "day": "That Day",
-    "avg": "Average",
-    "yesterday": "Yesterday",
-    "dayBefore": "Day Before",
-    "full": "Overview shows at most 6 items; remove one first",
-    "unpin": "Remove from Overview: {{name}}",
-    "pin": "Add to Overview: {{name}}",
-    "trendAria": "{{name}} hourly trend",
-    "off_one": "<num>{{count}}</num> more item isn’t counted because these switches are off: {{list}}",
-    "off_other": "<num>{{count}}</num> more items aren’t counted because these switches are off: {{list}}",
-    "sort": "Sort",
-    "compare": "Compare",
-    "sortDefault": "Default",
-    "sortUp": "Above Average",
-    "sortDown": "Below Average",
-    "avg7": "7-Day Average"
-  },
   "her": {
     "barsAria": "{{label}}: {{rows}}",
     "times_one": "{{count}} time",
@@ -392,7 +371,7 @@
     "notFound": "The background service couldn’t find it",
     "badRequest": "The background service didn’t accept this request",
     "unavailable": "This part of the background service is unavailable for now",
-    "server": "Background service error ({{status}})"
+    "server": "The background service hit an error. Try again; if it keeps happening, restart the app"
   },
   "load": {
     "reviewSource": "Operator Task │ {{title}}",
@@ -498,7 +477,7 @@
       "spoken": "Spoken Aloud",
       "touch": "You touched the character",
       "giveWay": "Auto-Dodged",
-      "giveWayNote": "When a foreground window covered the Operator",
+      "giveWayNote": "When a foreground window covers the Operator, it steps aside automatically",
       "band": "Operator stance by hour",
       "state": "Stance"
     },
@@ -515,8 +494,8 @@
     "apps": {
       "none": "No foreground apps recorded.",
       "sites": "Websites",
-      "noRead": "Turn on “Window Text and Page Text” in Settings › Privacy to record visited websites.",
-      "noSites": "Turn on “Allow Reading Web Page Text” in Settings › Privacy to record visited websites.",
+      "noRead": "Turn on “Read My Screen” and “Allow Reading Web Page Text” in Settings › Features to record visited websites.",
+      "noSites": "Turn on “Allow Reading Web Page Text” in Settings › Features to record visited websites.",
       "off": "Screen Awareness is off, so apps and websites aren’t recorded.",
       "since_one": "App records are kept 7 days: this covers only the {{count}} day from {{date}}.",
       "since_other": "App records are kept 7 days: this covers only the {{count}} days from {{date}}.",

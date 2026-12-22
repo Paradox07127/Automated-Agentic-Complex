@@ -154,7 +154,7 @@ describe('导入 MMD 确认单', () => {
     await act(async () => void fireEvent.click(tick(1)));
     await click(within(sheet()).getByRole('button', { name: '导入' }));
     await waitFor(() => expect(document.querySelector('[data-motion-import]')?.textContent)
-      .toBe('已导入「サンプルダンス · SampleDancerA」，「サンプルダンス · SampleDancerB」未完成：动作时长超过 360 秒上限'));
+      .toBe('已导入「サンプルダンス · SampleDancerA」，「サンプルダンス · SampleDancerB」未完成：动作时长超过 360 秒上限，请换一个更短的动作'));
   });
 
   it('选择其它音频 adds the picked file to 音源 and chooses it; 导入 sends its index; the sheet stays open', async () => {

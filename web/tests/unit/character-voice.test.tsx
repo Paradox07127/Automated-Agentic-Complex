@@ -337,10 +337,10 @@ describe('声线包', () => {
     const importPack = vi.spyOn(window.agenticComplex!.voice, 'importPack');
     const press = () => act(async () => void fireEvent.click(within(packRow()).getByRole('button', { name: '导入' })));
     for (const [reason, text] of [
-      ['invalid_pack', '声线包无效'],
-      ['base_mismatch', '口型同步服务缺少此声线所需的基础模型'],
-      ['voice_id_mismatch', '声线包与上传目标不符'],
-      ['disk_full', '口型同步服务所在磁盘空间不足'],
+      ['invalid_pack', '声线包无效，请换一个声线包或重新导出后再导入'],
+      ['base_mismatch', '口型同步服务缺少此声线所需的基础模型，请换一个声线包，或在该服务上补齐这个基础模型'],
+      ['voice_id_mismatch', '声线包与上传目标不符，请使用为这个声线导出的声线包'],
+      ['disk_full', '口型同步服务所在磁盘空间不足，请清理该磁盘后重试'],
       ['unreachable', '无法连接'],
     ]) {
       importPack.mockResolvedValueOnce({ ok: false, reason: reason! });

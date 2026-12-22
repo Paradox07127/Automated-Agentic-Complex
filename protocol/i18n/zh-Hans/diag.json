@@ -4,7 +4,7 @@
     "agentdNotResponding": "后台服务没有响应",
     "agentdDisconnected": "后台服务未运行",
     "agentdGone": "后台服务未运行",
-    "renderHost": "渲染宿主",
+    "renderHost": "角色画面进程",
     "restart": "重启",
     "restartAvatar": "重启角色进程",
     "viewProc": "查看进程",
@@ -54,12 +54,12 @@
   },
   "renderWhy": {
     "unavailable": "当前窗口环境无法接收角色帧数据",
-    "notRunning": "角色进程未运行 │ 宿主未上报帧数据",
-    "noFrames": "宿主未上报帧数据"
+    "notRunning": "角色进程未运行 │ 角色画面未上报帧数据",
+    "noFrames": "角色画面未上报帧数据"
   },
   "host": {
-    "title": "宿主详情",
-    "raw": "宿主详情原文",
+    "title": "角色画面详情",
+    "raw": "角色画面详情原文",
     "suspend": {
       "system_sleep": "系统睡眠",
       "screen_sleep": "屏幕睡眠",
@@ -129,7 +129,7 @@
     "unavailable": "{{name}}不可用",
     "limited": "{{name}}受限",
     "noReason": "后台服务未返回原因",
-    "other": "其他原因",
+    "other": "原因未知，可点本页上方的「复制诊断信息」",
     "reason": {
       "missing_api_key": "未配置 API 密钥",
       "sign_in_required": "未登录 ChatGPT",
@@ -318,14 +318,14 @@
     },
     "avatar": {
       "name": "桌面角色",
-      "subPid": "渲染宿主 │ pid {{pid}}",
+      "subPid": "角色画面进程 │ pid {{pid}}",
       "overBudget_other": "近 60 秒 P95 超出预算 {{count}} 秒",
       "steady": "帧率稳定",
       "hidden": "当前未显示角色",
       "go": "查看帧与负载"
     },
     "voice": {
-      "go": "功能 › 语音",
+      "go": "功能 › 语音状态",
       "gone": "后台服务未运行，无法读取语音状态",
       "retryIn_other": "{{count}} 秒后自动重试，期间仅展示文字回复",
       "textOnly": "当前仅展示文字回复",
@@ -401,7 +401,7 @@
       "tts": "语音",
       "play": "播放",
       "motion": "动作",
-      "hook": "审批 hook",
+      "hook": "审批钩子",
       "sess": "会话",
       "appr": "审批",
       "memx": "记忆提取"
@@ -411,7 +411,7 @@
       "att": "需要注意",
       "fail": "有失败"
     },
-    "hookTip": "Claude Code / Codex 的 hook 事件",
+    "hookTip": "Claude Code / Codex 的钩子事件",
     "hook": {
       "readFailed": "读取失败",
       "installed": "已安装",
@@ -502,7 +502,7 @@
   "render": {
     "section": "渲染",
     "title": "帧",
-    "info": "帧数据来自宿主每秒一次的上报；暂停时不读。",
+    "info": "帧数据来自角色画面每秒一次的上报；暂停时不读。",
     "span": "近 60 秒 │ 每秒一个读数",
     "fpsTarget": "帧率 │ 目标 {{target}}",
     "p95_other": "P95 帧耗时 │ 超预算 {{count}} 秒",
@@ -604,7 +604,7 @@
     "stoppedAt": "停于 <b>{{time}}</b>",
     "readAt": "读取于 <b>{{time}}</b>",
     "stateFailed": "读取角色状态失败：{{why}}",
-    "hostNotResponding": "角色渲染进程无响应",
+    "hostNotResponding": "角色画面进程无响应",
     "disconnectedAt": "后台服务未运行 │ 状态与决策停于 {{time}}",
     "disconnectedBefore": "后台服务未运行 │ 状态与决策停于断开前"
   },

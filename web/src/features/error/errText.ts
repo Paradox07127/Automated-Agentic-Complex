@@ -16,5 +16,5 @@ export function errText(e: unknown): string {
   if (e.status === 404) return i18next.t('overview:err.notFound');
   if (e.status === 400) return i18next.t('overview:err.badRequest');
   if (e.status === 503) return i18next.t('overview:err.unavailable');
-  return i18next.t('overview:err.server', { status: e.status });
+  return i18next.t('overview:err.server');
 }

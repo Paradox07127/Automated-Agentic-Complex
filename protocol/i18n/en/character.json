@@ -718,12 +718,12 @@
     },
     "pack": {
       "failure": {
-        "invalid_pack": "The voice pack is invalid",
-        "base_mismatch": "The Lip Sync API service is missing the base model required by this voice",
-        "voice_id_mismatch": "The voice pack does not match the upload target",
-        "disk_full": "The Lip Sync API service is out of disk space",
-        "offline": "The background service is not running",
-        "internal_error": "The background service returned an unexpected reply"
+        "invalid_pack": "The voice pack is invalid; try another voice pack or export it again",
+        "base_mismatch": "The Lip Sync API service is missing the base model required by this voice; try another voice pack or add that base model to the service",
+        "voice_id_mismatch": "The voice pack does not match the upload target; use the voice pack exported for this voice",
+        "disk_full": "The Lip Sync API service is out of disk space; free up space on that disk and try again",
+        "offline": "The background service is not running; try again shortly, and restart the app if it keeps happening",
+        "internal_error": "The background service returned an unexpected reply; try again, and if it keeps happening, copy the diagnostics from Diagnostics"
       },
       "failed": "Could not import voice pack: {{reason}}",
       "done": "Imported voice pack {{version}}",

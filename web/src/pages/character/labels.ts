@@ -108,15 +108,17 @@ const OUTFIT_IMPORT_WARNING: Record<string, (n: string) => string> = {
   },
   shader_textures_ignored: (n) => i18next.t('features:character.outfitWarning.shader_textures_ignored', { files: quoted(n.split(':')) }),
   bones_appended: (n) => i18next.t('features:character.outfitWarning.bones_appended', { name: n.split(':')[0] ?? '' }),
+  // `<how>:<name>`: the name may hold colons of its own.
+  custom_shader_approximated: (n) => i18next.t('features:character.outfitWarning.custom_shader_approximated', { name: n.split(':').slice(1).join(':') }),
   setting_ignored: (n) => {
     const [name = '', reason = ''] = n.split(':');
     return i18next.t('features:character.outfitWarning.setting_ignored', { name, reason: SETTING_IGNORED[reason] ?? reason });
   },
 };
 
-/** One import report warning (`<code>` or `<code>:<name>`) in words; a code this page does not know stays as it came. */
+/** One import report warning (`<code>` or `<code>:<name>`) in words; a code this page does not know reads as a general sentence. */
 export const outfitImportWarning = (warning: string): string => {
   const at = warning.indexOf(':');
   const words = OUTFIT_IMPORT_WARNING[at < 0 ? warning : warning.slice(0, at)];
-  return words ? words(at < 0 ? '' : warning.slice(at + 1)) : warning;
+  return words ? words(at < 0 ? '' : warning.slice(at + 1)) : i18next.t('features:character.outfitWarning.other');
 };

@@ -203,7 +203,7 @@
       "entry": "Entry Ready",
       "signedIn": "Signed In"
     },
-    "builtinSdk": "Built-in SDK",
+    "builtinSdk": "Built-in",
     "detected": "Detected",
     "notDetected": "Not found",
     "noLogin": "No sign-in needed",
@@ -212,7 +212,7 @@
     "unreachable": "Not reached",
     "reason": {
       "notInstalled": "No executable found. Install it, then click “Check Again”",
-      "noEntry": "The AI Engine’s entry is unavailable. Update the CLI tool, then click “Check Again”",
+      "noEntry": "The AI Engine’s entry is unavailable. Update this command-line tool in a terminal, then click “Check Again”",
       "noLoginCommand": "No automatic sign-in command. Sign in as the tool’s docs describe, then click “Check Again”"
     },
     "runLead": "Run in a terminal",
@@ -397,17 +397,17 @@
       "hard": "Hard rules"
     },
     "motionImport": {
-      "too_many_actions": "Motion limit reached (192)",
-      "too_many_media": "Motion media limit reached (128)",
-      "bad_vmd": "Can’t read this VMD file",
-      "too_long": "Motion is longer than the 360-second limit",
-      "missing_bones": "The current Operator’s bones don’t fit this MMD motion",
+      "too_many_actions": "The motion table is full (192); delete motions you don’t use, then import again",
+      "too_many_media": "Motion media is full (128); delete motions you don’t use, then import again",
+      "bad_vmd": "Can’t read this VMD file; try another file or export it again",
+      "too_long": "Motion is longer than the 360-second limit; use a shorter motion",
+      "missing_bones": "The current Operator’s bones don’t fit this MMD motion; try a motion that suits this Operator",
       "busy": "Switching Operators or another import is running; try again shortly",
-      "validate_failed": "The Operator renderer’s validation failed",
-      "unsupported_format": "This file format isn’t supported",
-      "bad_source": "Can’t read the source file",
-      "no_animation": "The file has no usable motion data",
-      "unmapped_skeleton": "Can’t recognize a standard humanoid bone mapping",
+      "validate_failed": "The result didn’t pass the Operator’s check, and the reason isn’t known. Try another motion file or try again later; if it keeps failing, copy the diagnostics",
+      "unsupported_format": "This file format isn’t supported; try another motion file",
+      "bad_source": "Can’t read the source file; make sure it’s complete and try again, or use another file",
+      "no_animation": "The file has no usable motion data; try another motion file",
+      "unmapped_skeleton": "Can’t recognize a standard humanoid bone mapping; try a motion file that uses a standard humanoid skeleton",
       "already_imported": "This motion is already imported",
       "travels": "This motion moves around; the motion table only takes motions done in place",
       "unknown_action": "Motion not found",
@@ -458,10 +458,10 @@
       "invalid_lod1_bones": "The built-in bone map is damaged. Reinstall the app or wait for an update",
       "invalid_mod_settings": "The settings made from the mod’s switches failed validation; the Operator was not changed. Try another mod or wait for a later version",
       "busy": "Another appearance import is still running; try again shortly",
-      "validate_failed": "The import failed the Operator renderer’s validation; the Operator was not changed. Try another mod or wait for a later version",
+      "validate_failed": "The import didn’t pass the Operator’s check; the Operator was not changed. Try another mod or wait for a later version",
       "not_imported": "This appearance wasn’t imported by you"
     },
-    "outfitImportUnknown": "The importer returned an error code this version doesn’t know yet. Try another mod or wait for a later version",
+    "outfitImportUnknown": "This mod couldn’t be imported and the reason isn’t known; the Operator was not changed. Try another mod, or copy the diagnostics and report it",
     "outfitImportNamed": {
       "unmapped_component": "“{{name}}” in the mod doesn’t match the current Operator’s model; it may be for another Operator. Check the target Operator or try another mod",
       "texture_mismatch": "Can’t tell which model part the mod texture “{{name}}” belongs to. Try another mod or wait for a later version",
@@ -510,7 +510,10 @@
       "setting_ignored": "Mod setting “{{name}}” not imported: {{reason}}",
       "eff_target_absent": "The current Operator has no “{{name}}” for the mod to replace; not applied",
       "eff_material_other": "“{{name}}” in the mod uses another part’s material; the original texture was kept",
-      "eff_controls_unread": "Couldn’t read the mod’s switches; it shows with all of them off and has none to change"
+      "eff_controls_unread": "Couldn’t read the mod’s switches; it shows with all of them off and has none to change",
+      "layout_invalid": "The model data layout description of “{{name}}” in the mod couldn’t be read; the related model changes may not apply correctly",
+      "custom_shader_approximated": "The custom shader effect of “{{name}}” in the mod was approximated; it may look slightly different from the original mod",
+      "other": "Part of the mod couldn’t be imported as it is; it may look different from the original mod"
     },
     "settingIgnored": {
       "unplaced": "the parts or textures it switches don’t fit the current Operator’s model",
@@ -636,7 +639,7 @@
     "logsOpened": "Log folder opened",
     "logsUnsupported": "Opening the log folder isn’t available here",
     "restarting": "Restarting the background service",
-    "restartFailed": "Couldn’t restart the background service: the desktop app didn’t respond",
+    "restartFailed": "Couldn’t restart the background service because the app didn’t respond. Quit and reopen the app; if that doesn’t help, copy the diagnostics",
     "voicePassed": "Voice service test passed │ first audio in {{ms}} ms",
     "voiceFailed": "Voice service test failed",
     "voiceFailedWhy": "Voice service test failed: {{why}}",

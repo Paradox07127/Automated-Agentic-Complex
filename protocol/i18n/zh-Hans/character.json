@@ -691,12 +691,12 @@
     },
     "pack": {
       "failure": {
-        "invalid_pack": "声线包无效",
-        "base_mismatch": "口型同步服务缺少此声线所需的基础模型",
-        "voice_id_mismatch": "声线包与上传目标不符",
-        "disk_full": "口型同步服务所在磁盘空间不足",
-        "offline": "后台服务未运行",
-        "internal_error": "后台服务回复异常"
+        "invalid_pack": "声线包无效，请换一个声线包或重新导出后再导入",
+        "base_mismatch": "口型同步服务缺少此声线所需的基础模型，请换一个声线包，或在该服务上补齐这个基础模型",
+        "voice_id_mismatch": "声线包与上传目标不符，请使用为这个声线导出的声线包",
+        "disk_full": "口型同步服务所在磁盘空间不足，请清理该磁盘后重试",
+        "offline": "后台服务未运行，请稍后重试；仍不行请重启应用",
+        "internal_error": "后台服务回复异常，请重试；反复出现时在「诊断」复制诊断信息"
       },
       "failed": "导入声线包失败：{{reason}}",
       "done": "已导入声线包 {{version}}",

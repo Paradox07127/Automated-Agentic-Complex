@@ -192,26 +192,6 @@
     },
     "reasonUnknown": "未能识别的错误"
   },
-  "detail": {
-    "item": "项目",
-    "hourly": "每小时走势",
-    "today": "今日",
-    "day": "当日",
-    "avg": "均值",
-    "yesterday": "昨日",
-    "dayBefore": "前一日",
-    "full": "总览最多显示 6 项，请先取消一项",
-    "unpin": "从总览移除：{{name}}",
-    "pin": "添加至总览：{{name}}",
-    "trendAria": "{{name}}每小时走势",
-    "off_other": "另有 <num>{{count}}</num> 项未统计，因以下开关已关闭：{{list}}",
-    "sort": "排序",
-    "compare": "对比",
-    "sortDefault": "默认",
-    "sortUp": "高于均值",
-    "sortDown": "低于均值",
-    "avg7": "近 7 日均值"
-  },
   "her": {
     "barsAria": "{{label}}：{{rows}}",
     "times_other": "{{count}} 次",
@@ -365,7 +345,7 @@
     "notFound": "后台服务未找到该资源",
     "badRequest": "后台服务不接受该请求",
     "unavailable": "后台服务该模块暂不可用",
-    "server": "后台服务异常（{{status}}）"
+    "server": "后台服务出错了。请重试；仍不行请重启应用"
   },
   "load": {
     "reviewSource": "角色任务 │ {{title}}",
@@ -482,8 +462,8 @@
     "apps": {
       "none": "无前台应用使用记录。",
       "sites": "网站",
-      "noRead": "请在「设置 › 隐私」中开启「窗口文字与网页正文」，开启后将记录访问网站。",
-      "noSites": "请在「设置 › 隐私」中开启「允许读取网页正文」，开启后将记录访问网站。",
+      "noRead": "请在「设置 › 功能」中开启「屏幕识读」和「允许读取网页正文」，开启后将记录访问网站。",
+      "noSites": "请在「设置 › 功能」中开启「允许读取网页正文」，开启后将记录访问网站。",
       "off": "屏幕感知已关闭，未记录应用与网站使用情况。",
       "since_other": "应用使用记录仅保留 7 天，当前仅展示 {{date}} 起的 {{count}} 天数据。",
       "expired": "应用使用记录仅保留 7 天，所选时段的数据已过期清理。"

@@ -4,7 +4,7 @@
     "agentdNotResponding": "Background service not responding",
     "agentdDisconnected": "Background service not running",
     "agentdGone": "Background service not running",
-    "renderHost": "Render host",
+    "renderHost": "Operator display process",
     "restart": "Restart",
     "restartAvatar": "Restart Operator Process",
     "viewProc": "View Processes",
@@ -55,12 +55,12 @@
   },
   "renderWhy": {
     "unavailable": "This window can’t receive the Operator’s frame data",
-    "notRunning": "Operator process not running │ the host sent no frame data",
-    "noFrames": "The host sent no frame data"
+    "notRunning": "Operator process not running │ the Operator display sent no frame data",
+    "noFrames": "The Operator display sent no frame data"
   },
   "host": {
-    "title": "Host Details",
-    "raw": "Host details (raw)",
+    "title": "Operator Display Details",
+    "raw": "Operator display details (raw)",
     "suspend": {
       "system_sleep": "System asleep",
       "screen_sleep": "Display asleep",
@@ -151,7 +151,7 @@
     "unavailable": "{{name}} unavailable",
     "limited": "{{name}} limited",
     "noReason": "The background service gave no reason",
-    "other": "Other reason",
+    "other": "Reason unknown. Use Copy Diagnostics at the top of this page",
     "reason": {
       "missing_api_key": "No API key set",
       "sign_in_required": "Not signed in to ChatGPT",
@@ -345,7 +345,7 @@
     },
     "avatar": {
       "name": "Desktop Operator",
-      "subPid": "Render host │ pid {{pid}}",
+      "subPid": "Operator display process │ pid {{pid}}",
       "overBudget_one": "P95 over budget for {{count}} second of the last 60",
       "overBudget_other": "P95 over budget for {{count}} seconds of the last 60",
       "steady": "Frame rate steady",
@@ -353,7 +353,7 @@
       "go": "View Frames & Load"
     },
     "voice": {
-      "go": "Features › Voice",
+      "go": "Features › Voice status",
       "gone": "Background service not running; can’t read the voice state",
       "retryIn_one": "Retrying on its own in {{count}} second; text replies only until then",
       "retryIn_other": "Retrying on its own in {{count}} seconds; text replies only until then",
@@ -555,7 +555,7 @@
   "render": {
     "section": "Rendering",
     "title": "Frames",
-    "info": "Frame data comes from the host once a second; it isn’t read while paused.",
+    "info": "Frame data comes from the Operator display once a second; it isn’t read while paused.",
     "span": "Last 60 s │ one reading per second",
     "fpsTarget": "Frame Rate │ Target {{target}}",
     "p95_one": "P95 │ {{count}} s over budget",
@@ -661,7 +661,7 @@
     "stoppedAt": "Stopped at <b>{{time}}</b>",
     "readAt": "Read at <b>{{time}}</b>",
     "stateFailed": "Couldn’t read the Operator’s state: {{why}}",
-    "hostNotResponding": "the Operator’s render process isn’t responding",
+    "hostNotResponding": "the Operator display process isn’t responding",
     "disconnectedAt": "Background service not running │ state and decisions stopped at {{time}}",
     "disconnectedBefore": "Background service not running │ state and decisions stopped before the disconnect"
   },

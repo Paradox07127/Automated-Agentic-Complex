@@ -1461,12 +1461,12 @@ export interface Resources {
       },
       "pack": {
         "failure": {
-          "invalid_pack": "声线包无效",
-          "base_mismatch": "口型同步服务缺少此声线所需的基础模型",
-          "voice_id_mismatch": "声线包与上传目标不符",
-          "disk_full": "口型同步服务所在磁盘空间不足",
-          "offline": "后台服务未运行",
-          "internal_error": "后台服务回复异常"
+          "invalid_pack": "声线包无效，请换一个声线包或重新导出后再导入",
+          "base_mismatch": "口型同步服务缺少此声线所需的基础模型，请换一个声线包，或在该服务上补齐这个基础模型",
+          "voice_id_mismatch": "声线包与上传目标不符，请使用为这个声线导出的声线包",
+          "disk_full": "口型同步服务所在磁盘空间不足，请清理该磁盘后重试",
+          "offline": "后台服务未运行，请稍后重试；仍不行请重启应用",
+          "internal_error": "后台服务回复异常，请重试；反复出现时在「诊断」复制诊断信息"
         },
         "failed": "导入声线包失败：{{reason}}",
         "done": "已导入声线包 {{version}}",
@@ -2196,7 +2196,7 @@ export interface Resources {
       "agentdNotResponding": "后台服务没有响应",
       "agentdDisconnected": "后台服务未运行",
       "agentdGone": "后台服务未运行",
-      "renderHost": "渲染宿主",
+      "renderHost": "角色画面进程",
       "restart": "重启",
       "restartAvatar": "重启角色进程",
       "viewProc": "查看进程",
@@ -2246,12 +2246,12 @@ export interface Resources {
     },
     "renderWhy": {
       "unavailable": "当前窗口环境无法接收角色帧数据",
-      "notRunning": "角色进程未运行 │ 宿主未上报帧数据",
-      "noFrames": "宿主未上报帧数据"
+      "notRunning": "角色进程未运行 │ 角色画面未上报帧数据",
+      "noFrames": "角色画面未上报帧数据"
     },
     "host": {
-      "title": "宿主详情",
-      "raw": "宿主详情原文",
+      "title": "角色画面详情",
+      "raw": "角色画面详情原文",
       "suspend": {
         "system_sleep": "系统睡眠",
         "screen_sleep": "屏幕睡眠",
@@ -2342,7 +2342,7 @@ export interface Resources {
       "unavailable": "{{name}}不可用",
       "limited": "{{name}}受限",
       "noReason": "后台服务未返回原因",
-      "other": "其他原因",
+      "other": "原因未知，可点本页上方的「复制诊断信息」",
       "reason": {
         "missing_api_key": "未配置 API 密钥",
         "sign_in_required": "未登录 ChatGPT",
@@ -2531,14 +2531,14 @@ export interface Resources {
       },
       "avatar": {
         "name": "桌面角色",
-        "subPid": "渲染宿主 │ pid {{pid}}",
+        "subPid": "角色画面进程 │ pid {{pid}}",
         "overBudget_other": "近 60 秒 P95 超出预算 {{count}} 秒",
         "steady": "帧率稳定",
         "hidden": "当前未显示角色",
         "go": "查看帧与负载"
       },
       "voice": {
-        "go": "功能 › 语音",
+        "go": "功能 › 语音状态",
         "gone": "后台服务未运行，无法读取语音状态",
         "retryIn_other": "{{count}} 秒后自动重试，期间仅展示文字回复",
         "textOnly": "当前仅展示文字回复",
@@ -2614,7 +2614,7 @@ export interface Resources {
         "tts": "语音",
         "play": "播放",
         "motion": "动作",
-        "hook": "审批 hook",
+        "hook": "审批钩子",
         "sess": "会话",
         "appr": "审批",
         "memx": "记忆提取"
@@ -2624,7 +2624,7 @@ export interface Resources {
         "att": "需要注意",
         "fail": "有失败"
       },
-      "hookTip": "Claude Code / Codex 的 hook 事件",
+      "hookTip": "Claude Code / Codex 的钩子事件",
       "hook": {
         "readFailed": "读取失败",
         "installed": "已安装",
@@ -2731,7 +2731,7 @@ export interface Resources {
     "render": {
       "section": "渲染",
       "title": "帧",
-      "info": "帧数据来自宿主每秒一次的上报；暂停时不读。",
+      "info": "帧数据来自角色画面每秒一次的上报；暂停时不读。",
       "span": "近 60 秒 │ 每秒一个读数",
       "fpsTarget": "帧率 │ 目标 {{target}}",
       "p95_other": "P95 帧耗时 │ 超预算 {{count}} 秒",
@@ -2833,7 +2833,7 @@ export interface Resources {
       "stoppedAt": "停于 <b>{{time}}</b>",
       "readAt": "读取于 <b>{{time}}</b>",
       "stateFailed": "读取角色状态失败：{{why}}",
-      "hostNotResponding": "角色渲染进程无响应",
+      "hostNotResponding": "角色画面进程无响应",
       "disconnectedAt": "后台服务未运行 │ 状态与决策停于 {{time}}",
       "disconnectedBefore": "后台服务未运行 │ 状态与决策停于断开前"
     },
@@ -3863,7 +3863,7 @@ export interface Resources {
         "entry": "入口可用",
         "signedIn": "已登录"
       },
-      "builtinSdk": "内置 SDK",
+      "builtinSdk": "内置",
       "detected": "已检测",
       "notDetected": "未检测到",
       "noLogin": "无需登录",
@@ -3872,7 +3872,7 @@ export interface Resources {
       "unreachable": "不可达",
       "reason": {
         "notInstalled": "未检测到可执行文件，安装后请点击「重新检测」",
-        "noEntry": "AI 引擎入口不可用，请更新 CLI 工具后点击「重新检测」",
+        "noEntry": "AI 引擎入口不可用，请在终端里更新该命令行工具后点击「重新检测」",
         "noLoginCommand": "无自动登录命令，请按工具文档完成登录后点击「重新检测」"
       },
       "runLead": "在终端执行",
@@ -4054,17 +4054,17 @@ export interface Resources {
         "hard": "硬规则"
       },
       "motionImport": {
-        "too_many_actions": "动作数量已达上限（192 条）",
-        "too_many_media": "动作配套媒体已达上限（128 条）",
-        "bad_vmd": "无法读取该 VMD 文件",
-        "too_long": "动作时长超过 360 秒上限",
-        "missing_bones": "当前角色骨骼与该 MMD 动作不兼容",
+        "too_many_actions": "动作表已满（192 条），请先删除不用的动作再导入",
+        "too_many_media": "动作配套媒体已满（128 条），请先删除不用的动作再导入",
+        "bad_vmd": "无法读取该 VMD 文件，请换一个文件或重新导出",
+        "too_long": "动作时长超过 360 秒上限，请换一个更短的动作",
+        "missing_bones": "当前角色骨骼与该 MMD 动作不兼容，请换一个适合此角色的动作",
         "busy": "正在切换角色或有其他导入任务进行中，请稍后重试",
-        "validate_failed": "角色渲染进程校验未通过",
-        "unsupported_format": "不支持该文件格式",
-        "bad_source": "无法读取源文件",
-        "no_animation": "文件中未包含有效动作数据",
-        "unmapped_skeleton": "无法识别标准人形骨骼映射",
+        "validate_failed": "结果没有通过角色检查，原因未知。请换一个动作文件或稍后再试；仍失败请复制诊断信息",
+        "unsupported_format": "不支持该文件格式，请换一个动作文件",
+        "bad_source": "无法读取源文件，请确认文件完整后重试，或换一个文件",
+        "no_animation": "文件中未包含有效动作数据，请换一个动作文件",
+        "unmapped_skeleton": "无法识别标准人形骨骼映射，请换一个使用标准人形骨骼的动作文件",
         "already_imported": "该动作已导入",
         "travels": "该动作会走动，动作表只能放原地动作",
         "unknown_action": "未找到该动作",
@@ -4115,10 +4115,10 @@ export interface Resources {
         "invalid_lod1_bones": "内置骨骼映射表已损坏；请重新安装应用或等待版本更新",
         "invalid_mod_settings": "模组开关生成的配置表未通过校验，未对角色做出更改；请更换模组或等待后续版本支持",
         "busy": "另一项外观导入尚未完成，请稍后再试",
-        "validate_failed": "导入结果未通过角色渲染进程校验，未对角色做出更改；请更换模组或等待后续版本支持",
+        "validate_failed": "导入结果没有通过角色检查，未对角色做出更改；请更换模组或等待后续版本支持",
         "not_imported": "该外观并非用户导入项"
       },
-      "outfitImportUnknown": "导入器返回了当前版本尚未适配的错误代码；请更换模组或等待后续版本支持",
+      "outfitImportUnknown": "这个模组导入失败，原因未知，角色没有被改动。请换一个模组，或复制诊断信息反馈",
       "outfitImportNamed": {
         "unmapped_component": "模组中的「{{name}}」无法匹配当前角色模型，可能适用于其他角色；请确认目标角色或更换模组",
         "texture_mismatch": "无法识别模组贴图「{{name}}」对应的模型部件；请更换模组或等待后续版本支持",
@@ -4157,6 +4157,8 @@ export interface Resources {
         "zero_weights_fixed": "模组模型部分顶点缺少骨骼权重，已自动补全",
         "file_missing": "模组引用的文件「{{name}}」不存在，已跳过",
         "layout_invalid": "模组的网格布局「{{name}}」无法读取，用到它的模型修改未应用；可重新下载这个模组后再导入",
+        "custom_shader_approximated": "模组中的「{{name}}」使用的自定义着色器效果已近似还原，显示可能与原模组略有差异",
+        "other": "模组中有一项内容未能按原样导入，显示可能与原模组不同",
         "bones_appended": "模组为「{{name}}」追加了骨骼",
         "normals_recomputed": "模组模型法线已重新计算，光影效果可能与原模组略有差异",
         "outline_normals_recomputed": "模组模型描边法线已重新计算，描边效果可能与原模组略有差异",
@@ -4293,7 +4295,7 @@ export interface Resources {
       "logsOpened": "已打开日志目录",
       "logsUnsupported": "当前环境暂不支持打开日志目录",
       "restarting": "后台服务正在重启",
-      "restartFailed": "未能重启后台服务：桌面端无响应",
+      "restartFailed": "没能重启后台服务，应用没有响应。请退出并重新打开应用；仍不行请复制诊断信息",
       "voicePassed": "语音服务测试通过 │ 首包延迟 {{ms}} ms",
       "voiceFailed": "语音服务测试未通过",
       "voiceFailedWhy": "语音服务测试未通过：{{why}}",
@@ -6409,26 +6411,6 @@ export interface Resources {
       },
       "reasonUnknown": "未能识别的错误"
     },
-    "detail": {
-      "item": "项目",
-      "hourly": "每小时走势",
-      "today": "今日",
-      "day": "当日",
-      "avg": "均值",
-      "yesterday": "昨日",
-      "dayBefore": "前一日",
-      "full": "总览最多显示 6 项，请先取消一项",
-      "unpin": "从总览移除：{{name}}",
-      "pin": "添加至总览：{{name}}",
-      "trendAria": "{{name}}每小时走势",
-      "off_other": "另有 <num>{{count}}</num> 项未统计，因以下开关已关闭：{{list}}",
-      "sort": "排序",
-      "compare": "对比",
-      "sortDefault": "默认",
-      "sortUp": "高于均值",
-      "sortDown": "低于均值",
-      "avg7": "近 7 日均值"
-    },
     "her": {
       "barsAria": "{{label}}：{{rows}}",
       "times_other": "{{count}} 次",
@@ -6582,7 +6564,7 @@ export interface Resources {
       "notFound": "后台服务未找到该资源",
       "badRequest": "后台服务不接受该请求",
       "unavailable": "后台服务该模块暂不可用",
-      "server": "后台服务异常（{{status}}）"
+      "server": "后台服务出错了。请重试；仍不行请重启应用"
     },
     "load": {
       "reviewSource": "角色任务 │ {{title}}",
@@ -6699,8 +6681,8 @@ export interface Resources {
       "apps": {
         "none": "无前台应用使用记录。",
         "sites": "网站",
-        "noRead": "请在「设置 › 隐私」中开启「窗口文字与网页正文」，开启后将记录访问网站。",
-        "noSites": "请在「设置 › 隐私」中开启「允许读取网页正文」，开启后将记录访问网站。",
+        "noRead": "请在「设置 › 功能」中开启「屏幕识读」和「允许读取网页正文」，开启后将记录访问网站。",
+        "noSites": "请在「设置 › 功能」中开启「允许读取网页正文」，开启后将记录访问网站。",
         "off": "屏幕感知已关闭，未记录应用与网站使用情况。",
         "since_other": "应用使用记录仅保留 7 天，当前仅展示 {{date}} 起的 {{count}} 天数据。",
         "expired": "应用使用记录仅保留 7 天，所选时段的数据已过期清理。"

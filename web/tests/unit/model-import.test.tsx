@@ -180,7 +180,7 @@ it('sums up by the files chosen, though only one of them can be imported', async
   await press(key('导入 1 个'));
   expect(calls).toHaveBeenLastCalledWith({ step: 'start', task: 't1', index: 0, as: 'motion', character: 'si' });
   // In the words of the motion import.
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 1、失败 1；wave.vrma：文件中未包含有效动作数据', expect.anything()));
+  await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 1、失败 1；wave.vrma：文件中未包含有效动作数据，请换一个动作文件', expect.anything()));
 });
 
 it('sums up what was not taken of each file, among several', async () => {
