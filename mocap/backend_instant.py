@@ -47,15 +47,18 @@ def _decode_video_frames(video_path, target_fps=DEFAULT_FPS, max_seconds=15.0):
             ok, bgr = cap.read()
             if not ok:
                 break
-            t_s = frame_idx / src_fps
             frame_idx += 1
-            if t_s + 1e-6 >= next_target_t:
-                h, w = bgr.shape[:2]
-                if max(h, w) > 960:
-                    scale = 960.0 / max(h, w)
-                    bgr = cv2.resize(bgr, (max(1, round(w * scale)), max(1, round(h * scale))))
+            shown_until = frame_idx / src_fps
+            if next_target_t + 1e-6 >= shown_until:
+                continue
+            h, w = bgr.shape[:2]
+            if max(h, w) > 960:
+                scale = 960.0 / max(h, w)
+                bgr = cv2.resize(bgr, (max(1, round(w * scale)), max(1, round(h * scale))))
+            # A source slower than the target repeats its frame for each target time it is on screen.
+            while count < max_frames and next_target_t + 1e-6 < shown_until:
                 count += 1
-                next_target_t += step_s
+                next_target_t = count * step_s
                 yield bgr
     finally:
         cap.release()

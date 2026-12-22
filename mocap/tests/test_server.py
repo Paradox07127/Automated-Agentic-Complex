@@ -281,6 +281,33 @@ class DecodeVideoTests(unittest.TestCase):
             frames.close()
         cap.release.assert_called_once_with()
 
+    @staticmethod
+    def _decode(src_fps, count, **kwargs):
+        """The source frame index each decoded frame shows, for a clip of `count` frames at `src_fps`."""
+        from mocap import backend_instant
+        cap = mock.Mock()
+        cap.isOpened.return_value = True
+        cap.get.return_value = src_fps
+        cap.read.side_effect = [(True, np.full((4, 4, 3), i, np.uint8)) for i in range(count)] + [(False, None)]
+        cv2 = types.SimpleNamespace(VideoCapture=mock.Mock(return_value=cap), CAP_PROP_FPS=5)
+        with mock.patch.dict(sys.modules, {'cv2': cv2}):
+            return [int(bgr[0, 0, 0]) for bgr in backend_instant._decode_video_frames('clip.mp4', target_fps=30, **kwargs)]
+
+    def test_a_slower_source_is_resampled_to_the_target_fps(self):
+        shown = self._decode(24.0, 48)
+        self.assertEqual(len(shown) / 30, 2.0)
+        self.assertEqual((shown[0], shown[-1]), (0, 47))
+        self.assertEqual(shown, [i * 24 // 30 for i in range(60)])
+
+    def test_a_faster_source_gives_every_second_frame(self):
+        shown = self._decode(60.0, 120)
+        self.assertEqual(shown, list(range(0, 120, 2)))
+
+    def test_max_seconds_still_caps_a_resampled_source(self):
+        shown = self._decode(24.0, 48, max_seconds=1.0)
+        self.assertEqual(len(shown), 30)
+        self.assertEqual((shown[0], shown[-1]), (0, 23))
+
 
 class FaceTrackerTests(unittest.TestCase):
     def test_a_missing_mediapipe_or_a_bad_task_file_is_reported_on_first_use(self):
