@@ -18,6 +18,7 @@ from observation.capture import CaptureManager  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
 from voice.providers.gsv_cpp_proc import STARTING, STOPPED, GsvCppStatus  # noqa: E402
 from voice.voice_provider import EngineVoice  # noqa: E402
+from infra import plugins  # noqa: E402
 from live import provider  # noqa: E402
 import test_capture  # noqa: E402
 from test_live_session import ScriptedSession  # noqa: E402
@@ -305,6 +306,26 @@ class TurnTest(test_server.FeedServerCase):
         self.assertTrue(wait_for(lambda: not self.server._live_lines))
         accepted = [i["data"] for i in self.server.feed.since(0) if i["event"] == "turn_accepted"]
         self.assertEqual([a.get("plugin") for a in accepted], ["alice.t.translate", None])
+
+    def test_a_refused_say_leaves_the_announcements_and_the_line_it_answers_alone(self):
+        server, said = self.server, []
+        server.proactive = SimpleNamespace(said=lambda reply_to: said.append(reply_to), reset=lambda: None)
+        reply_to = {"kind": "thought", "id": "t1"}
+        mouth, history = server.mouth, server.history
+        refusals = {"plugin_off": (lambda: patch.dict(plugins.resolved, screen_reading=False), {"look": True}),
+                    "no_llm": (lambda: patch.object(server, "mouth", None), {}),
+                    "conversation_not_active": (lambda: patch.object(
+                        server, "history", SimpleNamespace(conversations=SimpleNamespace(active="c-now"))),
+                        {"conversation_id": "c-old"})}
+        for error, (refusing, extra) in refusals.items():
+            with self.subTest(error), refusing():
+                server._announce_slots["s1"] = (0.0, 1, "任务完成", "session_done", "P2")
+                self.assertEqual(server.say("好", reply_to=reply_to, **extra)[1]["error"], error)
+                self.assertEqual((list(server._announce_slots), said), (["s1"], []))
+        self.assertEqual((server.mouth, server.history), (mouth, history))
+        self.assertEqual(server.say("好", reply_to=reply_to)[0], 202)  # control
+        self.assertTrue(wait_for(lambda: not server._live_lines))
+        self.assertEqual((server._announce_slots, said), ({}, [reply_to]))
 
     def test_deny_with_two_pending_approvals_asks_which_one(self):
         self.server.broker.pending = lambda: [{"request_id": "a", "generation": 1}, {"request_id": "b", "generation": 1}]

@@ -161,6 +161,21 @@ class StoreTest(Scratch):
         self.assertEqual(([e["id"] for e in store.entries()], store.values(ID)), ([ID], {"target": "zh-Hans"}))
         self.assertTrue(store.remove(ID))
 
+    def test_a_reimport_whose_move_into_place_fails_keeps_the_installed_version(self):
+        store = self.store()
+        store.confirm(store.stage(package(self.tmp / "v1"))["token"])
+        token = store.stage(package(self.tmp / "v2", changed(version="1.1.0")))["token"]
+        moved = os.replace
+
+        def replace(src, dst):
+            if Path(src).name == token:  # the staged package into place, after the old one moved aside
+                raise PermissionError("in use")
+            moved(src, dst)
+        with patch("plugins.store.os.replace", side_effect=replace):
+            with self.assertRaises(PermissionError):
+                store.confirm(token)
+        self.assertEqual([(e["id"], e["version"]) for e in self.store().entries()], [(ID, "1.0.0")])
+
     def test_a_broken_plug_in_is_listed_and_the_others_load(self):
         root = self.tmp / "state" / "plugins"
         package(root / ID)

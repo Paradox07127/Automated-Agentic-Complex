@@ -1306,7 +1306,8 @@ class RitualTapTest(FeedServerCase):
         self.addCleanup(self.db.close)
         self.now = time.mktime(datetime.datetime.now().replace(hour=8, minute=0, second=0, microsecond=0).timetuple())
         self.server.rituals = Rituals(self.db, clock=lambda: self.now, summary=lambda day: None, memory=Memory(self.db),
-                                      on_change=self.server.ritual_check, greeted=lambda day: False)
+                                      character=lambda: self.server.character, on_change=self.server.ritual_check,
+                                      greeted=lambda day: False)
 
     def tap(self, token=UI, **extra):
         return self.request("POST", "/interaction/tap", {"at": "2026-10-22T08:00:00+08:00", **extra}, token)

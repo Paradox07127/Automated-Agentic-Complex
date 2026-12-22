@@ -84,15 +84,16 @@ def _month_day(text):
 
 
 class Rituals:
-    def __init__(self, db, clock=time.time, *, memory, summary=None, on_change, arc=None, greeted, lock=None):
-        """db: the shared store; memory: Memory, for a confirmed birthday;
+    def __init__(self, db, clock=time.time, *, memory, character, summary=None, on_change, arc=None, greeted, lock=None):
+        """db: the shared store; memory: Memory, for a confirmed birthday; character() -> the current character's id,
+        whose own facts count beside the shared ones;
         summary(day) -> day_summary.summarize's result for local date day, or None; on_change() runs after
         something that may change pending(); arc(day) -> what was worked on local date day, or None;
         greeted(date) -> whether her return performance already welcomed the user on that local date, so the
         morning greeting is not due."""
         self.report_time = REPORT_TIME
         self.db, self.clock, self.memory, self.summary, self.on_change = db, clock, memory, summary, on_change
-        self.arc, self.greeted = arc, greeted
+        self.arc, self.greeted, self.character = arc, greeted, character
         self._lock = threading.RLock() if lock is None else lock
 
     def pending(self, now=None):
@@ -162,7 +163,7 @@ class Rituals:
 
     def _birthday(self, local):
         return any(fact["kind"] == "birthday" and not fact["quiet"] and _month_day(fact["text"]) == (local.month, local.day)
-                   for fact in self.memory.active(["confirmed_by_user"]))
+                   for fact in self.memory.visible(self.character()) if fact["source"] == "confirmed_by_user")
 
     def _done(self, kind, day):
         with self._lock:

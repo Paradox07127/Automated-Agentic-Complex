@@ -99,6 +99,12 @@ class Inbox:
                 self._unread = kept
                 self._changed()
 
+    def forget_unread(self):
+        """DELETE /memory?scope=history|all: her unread lines and thoughts go with the chat they were part of."""
+        with self._lock:
+            self._unread = []
+            self._changed()
+
     def read(self, ident):
         """Marks 最近消息's entry ident read; the session it names, None without one or when it is gone."""
         with self._lock:

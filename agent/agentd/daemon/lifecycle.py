@@ -200,6 +200,7 @@ class LifecycleMixin:
             deleted = self.history.clear()
             if runs is not None:
                 runs.forget_runs(run_ids)
+        self.inbox.forget_unread()
         if self.mouth is not None:
             self.mouth.history.clear()
         if self.trace is not None:

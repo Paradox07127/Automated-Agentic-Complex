@@ -9,6 +9,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from play import blackjack as bj  # noqa: E402
+from play import character_policy  # noqa: E402
 from play.shop import card  # noqa: E402
 
 USER, CHARACTER, HIT, STAND = bj.USER, bj.CHARACTER, bj.HIT, bj.STAND
@@ -170,6 +171,15 @@ class EnhancementTest(unittest.TestCase):
         self.assertEqual(len(snap['sides'][USER]['deck']), 3)  # the discard is still the seat's
         self.assertEqual(snap['sides'][USER]['discards'], [snap['events'][0]['card']])
         self.assertEqual(snap['legal_actions'], [HIT, STAND])
+
+
+class HerPeekTest(unittest.TestCase):
+    def test_her_peek_judges_the_fit_against_her_cap_after_the_draw(self):
+        offer = [card(9, 'hearts'), card(3, 'spades')]
+        for relics, pick in (([], 0), (['R35'], 1)):
+            with self.subTest(relics=relics):
+                side = {'points': 20, 'score_cap': 30, 'relics': relics}
+                self.assertEqual(character_policy.answer({'side': side}, {'kind': 'peek', 'offer': offer}), pick)
 
 
 class GameEndTest(unittest.TestCase):

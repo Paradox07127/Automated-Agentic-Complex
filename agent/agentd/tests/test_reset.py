@@ -113,8 +113,8 @@ class ResetTest(unittest.TestCase):
         server.broker.window = 5.0
         server.history = History(open_store(self.db), character_id=server.character)
         server.memory = Memory(open_store(self.db))
-        server.rituals = Rituals(open_store(self.db), memory=server.memory, on_change=lambda: None,
-                                 greeted=lambda day: False)
+        server.rituals = Rituals(open_store(self.db), memory=server.memory, character=lambda: server.character,
+                                 on_change=lambda: None, greeted=lambda day: False)
         server.trace = TraceStore(open_store(self.db), producer_epoch=server.registry.epoch)
         server.sessions = server.dispatcher.sessions = SessionManager(
             server.broker, server.announce, state, f"http://127.0.0.1:{server.server_port}", HOOK, hook_timeout=10,
@@ -519,6 +519,20 @@ class ResetTest(unittest.TestCase):
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         self.assertFalse((self.state / "mocap-cache").exists())
+
+    def test_history_clear_drops_her_unread_lines_and_keeps_the_announcements(self):
+        server, path = self.server, self.state / "inbox.json"
+        server.inbox.keep(path, "launch-1")
+        server.inbox.announced(server.feed.publish("announce", {"level": "P2", "kind": "session_done",
+                                                                "headline": "任务完成", "speak": False,
+                                                                "state": "progress"})["data"])
+        server.inbox.add_unread({"kind": "thought", "id": "t1", "text": "私密想法"})
+        self.assertEqual(server.inbox.view()["unread"], {"count": 1, "text": "私密想法"})
+        status, body = self.request("DELETE", "/memory?scope=history")
+        self.assertEqual(status, 200, body)
+        view = self.request("GET", "/desktop/inbox")[1]
+        self.assertEqual((view["unread"], [x["text"] for x in view["recent"]]), (None, ["任务完成"]))
+        self.assertNotIn("私密", path.read_text(encoding="utf-8"))
 
     def test_history_clear_forgets_the_cleared_runs_and_keeps_a_queued_jobs(self):
         from character_agent.integration import CharacterAgentController

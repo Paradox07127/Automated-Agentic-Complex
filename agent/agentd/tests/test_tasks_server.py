@@ -201,7 +201,8 @@ class TaskServerTest(unittest.TestCase):
         db = open_store(self.path)
         self.addCleanup(db.close)
         ritual = Rituals(db, clock=lambda: at.replace(hour=20).timestamp(), summary=self.server.day_session_summary,
-                         memory=Memory(db), on_change=lambda: None, greeted=lambda day: False)
+                         memory=Memory(db), character=lambda: self.server.character, on_change=lambda: None,
+                         greeted=lambda day: False)
 
         def save_policy(observe, share):
             policy.write_text(json.dumps({"observe_activity": observe, "share_agent_sessions": share}), encoding="utf-8")

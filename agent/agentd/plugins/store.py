@@ -164,9 +164,15 @@ class UserPlugins:
             folder, found = staged
             plugin_id = found.manifest.id
             target, aside = self.root / plugin_id, self.root / STAGING / (token + "-replaced")
-            if target.exists():
+            replacing = target.exists()
+            if replacing:
                 os.replace(target, aside)
-            os.replace(folder, target)
+            try:
+                os.replace(folder, target)
+            except OSError:
+                if replacing:  # the next scan empties staging, where the installed version now sits
+                    os.replace(aside, target)
+                raise
             shutil.rmtree(self.root / STAGING / token, ignore_errors=True)
             shutil.rmtree(aside, ignore_errors=True)
             self._installed[plugin_id] = found

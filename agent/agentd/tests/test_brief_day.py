@@ -151,11 +151,13 @@ class BriefDayTest(unittest.TestCase):
         for bucket, offset, duration, data in (
                 ('afk', 0, 120, {'status': 'not-afk'}),
                 ('window', 0, 60, {'app': 'Notes', 'bundle_id': 'com.apple.Notes'}),
-                ('window', 60, 60, {'app': 'Diary', 'bundle_id': 'x.diary'})):
+                ('window', 60, 60, {'app': 'Diary', 'bundle_id': 'x.diary'}),
+                ('window', 60, 30, {'app': 'Mail', 'bundle_id': 'com.apple.mail', 'title': 'Bank statement'})):
             self.attention.db.execute('INSERT INTO events(bucket,start,duration,data) VALUES(?,?,?,?)',
                                       (bucket, t + offset, duration, json.dumps(data)))
-        self.assertEqual([app['name'] for app in self.brief()['focus']['apps']], ['Notes', 'Diary'])  # control
+        self.assertEqual([app['name'] for app in self.brief()['focus']['apps']], ['Notes', 'Diary', 'Mail'])  # control
         self.attention.blacklist.add('bundle_ids', 'x.diary')
+        self.attention.blacklist.add('title_patterns', 'Bank')
         self.assertEqual(self.brief()['focus']['apps'], [{'name': 'Notes', 'minutes': 1}])
 
     def test_the_days_reminders_list_delivered_and_armed_ones_but_not_cancelled(self):

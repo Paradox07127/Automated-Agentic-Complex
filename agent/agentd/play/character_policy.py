@@ -150,7 +150,8 @@ def answer(view, pending):
     side, kind = view["side"], pending["kind"]
     if kind == "peek":
         brought = [drawn(card, side) for card in pending["offer"]]
-        fit = [k for k, (gain, raised) in enumerate(brought) if side["points"] + gain <= side["score_cap"] + raised]
+        cap = next_cap(side["score_cap"], side["relics"])
+        fit = [k for k, (gain, raised) in enumerate(brought) if side["points"] + gain <= cap + raised]
         if fit:
             return max(fit, key=lambda k: brought[k][0])
         return min(range(len(brought)), key=lambda k: brought[k][0])

@@ -865,7 +865,7 @@ def main(secret_store=None):
                                  agentic_complex.NAME, agentic_complex.config_path(client))
         # The claude CLI can take seconds.
         threading.Thread(target=remove_mcp_entries, name="mcp-entry-removal", daemon=True).start()
-    server.rituals = Rituals(store_db, memory=memory, lock=store_lock,
+    server.rituals = Rituals(store_db, memory=memory, character=lambda: server.character, lock=store_lock,
                              summary=server.day_session_summary if plugins.on("daily_brief") else None,
                              arc=server.day_arc if plugins.on("daily_brief") else None, on_change=server.ritual_check,
                              greeted=server.returning.welcomed_on)

@@ -45,7 +45,8 @@ class RitualsTest(unittest.TestCase):
         db = open_store(self.path)
         self.addCleanup(db.close)
         return Rituals(db, clock=lambda: self.now, summary=lambda day: self.summary,
-                       **{"memory": Memory(db), "on_change": lambda: None, "greeted": lambda day: False, **kwargs})
+                       **{"memory": Memory(db), "character": lambda: "aster", "on_change": lambda: None,
+                          "greeted": lambda day: False, **kwargs})
 
     def say(self, kind, state="completed", line_id=None):
         """pick() names kind; its line then settles in state."""
@@ -84,6 +85,17 @@ class RitualsTest(unittest.TestCase):
         self.r = self.rituals(memory=memory)
         self.assertEqual(self.r.pending(), ["morning"])
 
+    def test_a_birthday_another_character_keeps_to_itself_is_not_this_ones_ritual(self):
+        db = open_store(self.path)
+        self.addCleanup(db.close)
+        memory = Memory(db)
+        fact_id = memory.add("管理员的生日是 10 月 22 日", "confirmed_by_user", kind="birthday")
+        for owner, pending in (("aster", ["birthday", "morning"]), ("other", ["morning"])):
+            with self.subTest(owner=owner):
+                db.execute("UPDATE facts SET owner = ? WHERE fact_id = ?", (owner, fact_id))
+                db.commit()
+                self.assertEqual(self.rituals(memory=memory, character=lambda: "aster").pending(), pending)
+
 
 class HiddenRitualCheckTest(unittest.TestCase):
     def test_hidden_no_report_is_built_and_shown_the_cue_goes_out_again(self):
@@ -97,7 +109,8 @@ class HiddenRitualCheckTest(unittest.TestCase):
         self.addCleanup(db.close)
         built = []
         server.rituals = Rituals(db, clock=lambda: at(21), summary=lambda day: built.append(day) or REPORT,
-                                 memory=Memory(db), on_change=lambda: None, greeted=lambda day: False)
+                                 memory=Memory(db), character=lambda: server.character, on_change=lambda: None,
+                                 greeted=lambda day: False)
 
         def cues():
             return [item["data"]["kinds"] for item in server.feed.since(0) if item["event"] == "pending"]
@@ -139,7 +152,7 @@ class ReturnWelcomeTapTest(unittest.TestCase):
         self.addCleanup(db.close)
         self.now = time.mktime(datetime.datetime.now().replace(hour=8, minute=0, second=0, microsecond=0).timetuple())
         server.rituals = Rituals(db, clock=lambda: self.now, summary=lambda day: None, memory=Memory(db),
-                                 on_change=server.ritual_check, greeted=server.returning.welcomed_on)
+                                 character=lambda: server.character, on_change=server.ritual_check, greeted=server.returning.welcomed_on)
         server.spatial.observe = lambda: situation()
         server.spatial.use_motion(MotionChooser(greeting_pack(tmp.name)))
         server.spatial.motion_step()

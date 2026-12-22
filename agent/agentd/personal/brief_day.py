@@ -82,7 +82,8 @@ def _focus(server, enabled, sites_allowed, since, start, end, add):
     with attention.lock:
         windows = attention.db.execute(
             "SELECT start,duration,json_extract(data,'$.app'),json_extract(data,'$.bundle_id'),"
-            "json_extract(data,'$.url_host'),json_extract(data,'$.incognito') FROM events WHERE bucket='window'"
+            "json_extract(data,'$.url_host'),json_extract(data,'$.incognito'),json_extract(data,'$.title')"
+            " FROM events WHERE bucket='window'"
             " AND start<? AND start+duration>? ORDER BY start", (end, start)).fetchall()
         sites = attention._range('browser', start, end) if sites_allowed else []
 
@@ -96,9 +97,10 @@ def _focus(server, enabled, sites_allowed, since, start, end, add):
     apps, hosts = Counter(), Counter()
     ends = [b for _, b in active]
     browser_spans = []
-    for a, duration, app, bundle, host, private in windows:
+    for a, duration, app, bundle, host, private, title in windows:
         if not app or app == HIDDEN['app'] or duration <= 0 \
-                or attention.blacklist.hides({'app': app, 'bundle_id': bundle, 'url_host': host}):  # blacklisted since
+                or attention.blacklist.hides({'app': app, 'bundle_id': bundle, 'url_host': host,
+                                              'title': title}):  # blacklisted since
             continue
         for x, y in overlaps(a, a + duration, active, ends):
             apps[app] += y - x

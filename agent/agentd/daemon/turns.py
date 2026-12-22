@@ -93,15 +93,6 @@ class TurnsMixin:
             return 503, {"error": "shutting_down"}
         if self.switch is not None:  # no new input while a character switch is open
             return 409, {"error": "switching"}
-        with self._announce_lock:  # nothing slotted before the user's input is voiced after it
-            self._announce_slots.clear()
-        self.guide.clear("user_spoke")
-        if self.proactive is not None:
-            self.proactive.said(reply_to)
-        if self.proactive_log is not None:
-            self.proactive_log.said(text, reply_to, self.clock())
-        if self.state is not None:
-            self.state.on_event("user_spoke")  # that she was spoken to, never what was said
         command = None if resume_run_id or reply_to and reply_to["kind"] == "turn" else parse_command(text, names=self.characters.names())
         if command is not None:
             if command["action"] == "deny" and not self.broker.pending():
@@ -115,10 +106,24 @@ class TurnsMixin:
         if command is None:
             if self.mouth is None:
                 return (409, {"error": "no_character"}) if self.no_character else (503, {"error": "no_llm"})
+            chat = ready_chat or self.character_agent.public()["routes"]["chat"]
+            if not chat["ready"]:
+                return 503, {"error": chat["error"], "runtime": chat["backend"]}
+        if conversation_id and conversation_id != self.history.conversations.active:
+            return 409, {"error": "conversation_not_active"}
+        with self._announce_lock:  # nothing slotted before the user's input is voiced after it
+            self._announce_slots.clear()
+        self.guide.clear("user_spoke")
+        if self.proactive is not None:
+            self.proactive.said(reply_to)
+        if self.proactive_log is not None:
+            self.proactive_log.said(text, reply_to, self.clock())
+        if self.state is not None:
+            self.state.on_event("user_spoke")  # that she was spoken to, never what was said
+        if command is None:
             scope_warning = None
             explicit_scope = scope_id is not None or resume_run_id is not None
             scope_id = (scope_id or self.character_agent.settings.snapshot().get("scope_id")) if remember and plugins.on("personal_agent") else None
-            chat = ready_chat or self.character_agent.public()["routes"]["chat"]
             with self._switch_lock:
                 if self.closing:
                     return 503, {"error": "shutting_down"}
@@ -128,8 +133,6 @@ class TurnsMixin:
                     return 409, {"error": "conversation_not_active"}
                 side = resume_run_id is None and expected_outputs is None and self.character_agent.busy()
                 status = chat
-                if not status["ready"]:
-                    return 503, {"error": status["error"], "runtime": status["backend"]}
                 if scope_id:
                     try:
                         self.character_agent.workspace.validate_scope(scope_id)
