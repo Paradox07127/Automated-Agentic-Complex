@@ -73,6 +73,17 @@ describe('TimeField', () => {
     expect(onChange).toHaveBeenLastCalledWith(21 * 60);
   });
 
+  it('saves a time still being set when the page goes away with it', () => {
+    const onChange = vi.fn();
+    const { unmount } = render(<TimeField label="简报生成时间" precision="hour" value={9 * 60} onChange={onChange} />);
+    const h = screen.getByRole('spinbutton', { name: '简报生成时间 时' });
+    h.focus();
+    fireEvent.keyDown(h, { key: 'ArrowUp' });
+    expect(onChange).not.toHaveBeenCalled();
+    unmount();
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(10 * 60);
+  });
+
   it('opens hour and minute columns to pick from', () => {
     const onChange = vi.fn();
     render(<TimeField label="时间" value={18 * 60 + 30} onChange={onChange} />);

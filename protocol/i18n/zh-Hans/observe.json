@@ -79,11 +79,12 @@
     "actionFailed": "操作未完成：{{reason}}",
     "dismiss": "不再显示",
     "written": "前一日的日报已写好",
-    "nothingToWrite": "没有写出日报：前一日没有可用来写日报的记录。请保持屏幕感知开启，之后的日报就有记录可用",
+    "nothingToWrite": "没有写出日报：前一日没有可用来写日报的记录。今天的记录会在明天 {{hour}} 写成日报",
     "started": "已开始生成前一日的日报，完成后将在此显示",
     "generateFailed": "生成失败：{{reason}}",
     "generate": "立即生成",
     "empty": "尚无观察日报。每日 {{hour}} 起将自动基于前一日的对话和任务生成，开启「屏幕感知」后还会写入电脑上的活动；也可点击「立即生成」手动创建",
+    "emptyOn": "尚无观察日报。每日 {{hour}} 起将基于前一日的记录自动生成，也可点击「立即生成」手动创建",
     "otherState": "其他状态"
   },
   "health": {
@@ -107,6 +108,7 @@
       "semantic_output_limit": "输出超过长度上限"
     },
     "errorOther": "后台生成未完成",
+    "empty": "这一天没有可用的记录，没有生成简报",
     "label": "简报生成状态",
     "failedField": "失败的输出字段：{{path}}",
     "attempts_other": "已尝试 {{count}} 次",

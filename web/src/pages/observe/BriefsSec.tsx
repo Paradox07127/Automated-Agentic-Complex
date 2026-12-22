@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import i18next from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
+import { usePlugins } from '../../shell/plugins';
 import { toast } from '../../shell/toast';
 import { Btn, ErrBar, Fold, Region, Row, Sheet, Skel, timeText } from '../../ui';
 import { briefError, useBrief, useBriefs, type Brief, type BriefStatus } from './useBriefs';
@@ -173,6 +174,7 @@ function BriefSheet({ id, onClose, onDismiss }: { id: string | null; onClose: ()
 /** 简报（/observation/briefs）：角色根据观察写的日报和周报，新的在前。 */
 export function BriefsSec({ no }: { no: string }) {
   const { t } = useTranslation('observe');
+  const sensing = usePlugins().screen_awareness;
   // The report 立即生成 asked for, until its attempt has ended: `before` is the updated_at of the day's attempt listed before the click.
   const [asked, setAsked] = useState<{ id: string; before: number | undefined; at: number } | null>(null);
   const b = useBriefs(asked != null);
@@ -185,6 +187,7 @@ export function BriefsSec({ no }: { no: string }) {
   const attempt = found && found.updated_at !== asked?.before ? found : undefined;
   const writing = attempt && (attempt.state === 'queued' || attempt.state === 'running') ? attempt : undefined;
   const fetchedAt = b.list.dataUpdatedAt;
+  const hour = timeText(b.list.data?.settings.minute ?? 9 * 60);
   useEffect(() => {
     if (asked == null || writing) return;
     if (!attempt) {
@@ -193,9 +196,9 @@ export function BriefsSec({ no }: { no: string }) {
       return;
     }
     if (attempt.state === 'completed') toast(t('briefs.written'));
-    if (attempt.state === 'empty') toast(t('briefs.nothingToWrite'), { severity: 'warning' });
+    if (attempt.state === 'empty') toast(t('briefs.nothingToWrite', { hour }), { severity: 'warning' });
     setAsked(null);
-  }, [asked, attempt, writing, fetchedAt, t]);
+  }, [asked, attempt, writing, fetchedAt, hour, t]);
   const generate = async () => {
     setBusy(true);
     const before = b.list.data?.attempts;
@@ -226,7 +229,7 @@ export function BriefsSec({ no }: { no: string }) {
         </Btn>
       }
     >
-      <Region q={b.list} what={t('briefs.report')} reserve={{ rows: 2 }} isEmpty={() => b.reports.length === 0 && !writing} {...(b.list.data ? { empty: { text: t('briefs.empty', { hour: timeText(b.list.data.settings.minute) }) } } : {})}>
+      <Region q={b.list} what={t('briefs.report')} reserve={{ rows: 2 }} isEmpty={() => b.reports.length === 0 && !writing} {...(b.list.data ? { empty: { text: t(sensing ? 'briefs.emptyOn' : 'briefs.empty', { hour }) } } : {})}>
         {() => (
           <ul className={s.rows}>
             {writing && (

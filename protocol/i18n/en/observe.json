@@ -80,11 +80,12 @@
     "actionFailed": "Didn’t finish: {{reason}}",
     "dismiss": "Don’t Show Again",
     "written": "Yesterday’s daily report is written",
-    "nothingToWrite": "No daily report for yesterday: nothing was recorded yesterday to write it from. Keep Screen Awareness on, and the next daily report will have records to use",
+    "nothingToWrite": "No daily report for yesterday: nothing was recorded yesterday to write it from. Today’s records become a daily report tomorrow at {{hour}}",
     "started": "Started writing yesterday’s daily report; it appears here when done",
     "generateFailed": "Couldn’t write the report: {{reason}}",
     "generate": "Write Now",
     "empty": "No reports yet. One is generated daily from {{hour}} from the previous day’s chats and tasks, plus your computer activity when Screen Awareness is on, or click “Write Now”.",
+    "emptyOn": "No reports yet. One is generated daily from {{hour}} based on the previous day’s records, or click “Write Now”.",
     "otherState": "Other status"
   },
   "health": {
@@ -108,6 +109,7 @@
       "semantic_output_limit": "The output was too long"
     },
     "errorOther": "Background writing didn’t finish",
+    "empty": "No usable records for this day, so no report was written",
     "label": "Report status",
     "failedField": "Failed output field: {{path}}",
     "attempts_one": "Tried {{count}} time",

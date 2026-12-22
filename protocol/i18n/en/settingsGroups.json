@@ -728,7 +728,8 @@
     "awarenessFold": "Window text, web page text, typed text, action timeline, background screenshots",
     "wintextDesc": "Reads the text visible in the front window",
     "grain": {
-      "info": "App Only: records only the front app, without reading window text. Focused: also reads the visible text around the focus. Summary: on top of that, uses OCR on windows whose text can’t be taken directly, on this computer."
+      "info": "App Only: records only the front app, without reading window text. Focused: also reads the visible text around the focus. Summary: on top of that, uses OCR on windows whose text can’t be taken directly, on this computer.",
+      "infoWindows": "App Only: records only the front app, without reading window text. Focused: also reads the visible text around the focus. Summary: on top of that, uses OCR on windows whose text can’t be taken directly, on this computer. Microsoft Store apps (such as Notepad) can’t be checked for private windows, so only the app name is recorded, without the window title or text."
     },
     "webDesc": "Reads the text of the web page in front and summarizes it",
     "webInfo": "Turning this off also deletes the collected web page summaries and memories made from them",

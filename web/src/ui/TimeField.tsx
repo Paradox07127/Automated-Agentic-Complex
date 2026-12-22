@@ -120,6 +120,13 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
     }
   }, [disabled]);
 
+  // Leaving the page removes the field without a blur: what was set and not yet saved is saved then.
+  const unsaved = useRef(() => {});
+  unsaved.current = () => {
+    if (draft !== null) commit();
+  };
+  useEffect(() => () => unsaved.current(), []);
+
   useEffect(() => {
     if (!openState || forced) return;
     hourList.current?.focus();

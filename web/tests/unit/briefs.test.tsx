@@ -13,6 +13,7 @@ import type { MockRoute } from '../../src/mock/types';
 import { BriefHealth } from '../../src/pages/observe/BriefHealth';
 import { BriefsSec } from '../../src/pages/observe/BriefsSec';
 import { ActGroup } from '../../src/pages/settings/groups/Act';
+import { setRunningPlugins } from '../../src/shell/plugins';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
 import { SettingsHost } from './settingsHarness';
@@ -202,8 +203,31 @@ describe('简报 section', () => {
     const row = await within(sec).findByRole('button', { name: /^日报 │ 10月29日/ });
     expect(row.textContent).toContain('生成中');
     state = 'empty';
-    await waitFor(() => expect(document.body.textContent).toContain('前一日没有可用来写日报的记录'), { timeout: 5000 });
+    await waitFor(() => expect(document.body.textContent).toContain('前一日没有可用来写日报的记录。今天的记录会在明天 09:00 写成日报'), { timeout: 5000 });
     expect(within(sec).queryByRole('button', { name: /^日报 │ 10月29日/ })).toBeNull();
+  });
+
+  it('asks to turn 屏幕感知 on in its empty text only while it is off', async () => {
+    const list = observeRoutes.find((r) => r.method === 'GET' && r.path === '/observation/briefs')!;
+    const none: MockRoute = {
+      method: 'GET',
+      path: '/observation/briefs',
+      handler: (req) => {
+        const r = list.handler(req) as { status: number; body: ObservationBriefsResponse };
+        return { ...r, body: { ...r.body, reports: [], attempts: [] } };
+      },
+    };
+    install([none]);
+    mountObserve();
+    const on = await screen.findByRole('region', { name: '简报' });
+    await waitFor(() => expect(on.textContent).toContain('尚无观察日报'));
+    expect(on.textContent).toContain('每日 09:00 起将基于前一日的记录自动生成');
+    expect(on.textContent).not.toContain('开启「屏幕感知」后');
+    cleanup();
+    setRunningPlugins(['daily_brief']);
+    mountObserve();
+    const off = await screen.findByRole('region', { name: '简报' });
+    await waitFor(() => expect(off.textContent).toContain('开启「屏幕感知」后'));
   });
 
   it.each(['failed', 'empty'])('watches the attempt 立即生成 starts, not the earlier %s one agentd keeps under the same id', async (earlier) => {
@@ -252,5 +276,13 @@ describe('简报生成状态', () => {
     expect(bars).toHaveLength(1);
     expect(bars[0]!.textContent).toContain('周报 2026-10-29 │ 生成失败 │ 已尝试 2 次 │ 生成超时');
     expect(within(bars[0]!).getByRole('button', { name: '重新生成本期' })).toBeTruthy();
+  });
+
+  it('says a daily had no records to write from, with nothing to retry', () => {
+    render(<BriefHealth attempts={[attempt('a1', 'daily', 'empty'), attempt('a2', 'weekly', 'completed')]} onRetry={async () => {}} />);
+    const bars = screen.getAllByRole('alert');
+    expect(bars).toHaveLength(1);
+    expect(bars[0]!.textContent).toContain('日报 2026-10-29 │ 这一天没有可用的记录，没有生成简报');
+    expect(within(bars[0]!).queryByRole('button')).toBeNull();
   });
 });

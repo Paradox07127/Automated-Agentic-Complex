@@ -81,6 +81,19 @@ describe('settings on the Windows shell', () => {
     expect([unlinked('hk_ptt'), unlinked('hk_talk')]).toEqual(['unlinked', 'unlinked']);
   });
 
+  it('says on 读取窗口文本 that Store apps are recorded by name only, which the macOS shell does not say', async () => {
+    const info = () => row('wintext')?.querySelector('[role="tooltip"]')?.textContent ?? '';
+    await mount('&item=web', FeaturesPage);
+    await waitFor(() => expect(row('wintext')).not.toBeNull());
+    expect(info()).toContain('只记录应用名');
+    cleanup();
+    window.agenticComplex = { ...window.agenticComplex!, platform: 'mac' };
+    await mount('&item=web', FeaturesPage);
+    await waitFor(() => expect(row('wintext')).not.toBeNull());
+    expect(info()).toContain('仅应用状态');
+    expect(info()).not.toContain('只记录应用名');
+  });
+
   it('lists no permission row in search before the shell has said which it reads', async () => {
     window.agenticComplex = { ...window.agenticComplex!, permissions: { ...window.agenticComplex!.permissions, status: () => new Promise(() => {}) } };
     await mount('&q=系统权限');

@@ -13,7 +13,8 @@ const STATE = { completed: 'observe:health.state.completed', empty: 'observe:hea
 const ERRORS = ['invalid_brief_shape', 'invalid_brief_evidence', 'unsupported_brief_recurrence', 'usage_cap', 'timeout',
   'brief_sources_changed', 'invalid_semantic_json', 'semantic_repair_budget', 'semantic_output_limit'] as const;
 
-/** Switches express intent; this readout shows only a failed or interrupted production and its bounded retry state. */
+/** Switches express intent; this readout shows only a failed or interrupted production and its bounded retry state, and a daily
+ *  that had no records to write from. */
 export function BriefHealth({ attempts, onRetry }: { attempts: ObservationBriefsResponse['attempts'] | undefined;
   onRetry: (period: string, date: string) => Promise<unknown> }) {
   const { t } = useTranslation(['observe', 'common']);
@@ -28,8 +29,10 @@ export function BriefHealth({ attempts, onRetry }: { attempts: ObservationBriefs
   const stateText = (state: string) => (Object.hasOwn(STATE, state) ? t(STATE[state as keyof typeof STATE]) : state);
   const errorText = (code: string) => ((ERRORS as readonly string[]).includes(code) ? t(`health.error.${code as (typeof ERRORS)[number]}`) : t('health.errorOther'));
   const failed = latest.filter((a) => a.state === 'failed' || a.state === 'interrupted');
-  if (failed.length === 0) return null;
-  return <div aria-label={t('health.label')} role="status">{failed.map((a) => <div key={a.id} title={a.validation_path ? t('health.failedField', { path: a.validation_path }) : undefined}>
+  const empty = latest.find((a) => a.period === 'daily' && a.state === 'empty');
+  if (failed.length === 0 && !empty) return null;
+  return <div aria-label={t('health.label')} role="status">{empty && <ErrBar tone="warning" message={`${t('briefs.period.daily')} ${empty.date} │ ${t('health.empty')}`} />}
+    {failed.map((a) => <div key={a.id} title={a.validation_path ? t('health.failedField', { path: a.validation_path }) : undefined}>
     <ErrBar message={[`${a.period === 'daily' ? t('briefs.period.daily') : t('briefs.period.weekly')} ${a.date}`, stateText(a.state), t('health.attempts', { count: a.attempts }),
       a.error_code && errorText(a.error_code),
       a.automatic_retry && a.retry_at != null ? t('health.retryAt', { time: new Date(secToMs(a.retry_at)).toLocaleString(intlLocale()) }) : a.can_retry ? t('health.retryStopped') : null].filter(Boolean).join(' │ ')}
