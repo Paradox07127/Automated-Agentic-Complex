@@ -231,6 +231,11 @@ def build(args,root=ROOT):
     subprocess.run(['bash',str(native/'build.sh'),str(fbx_tool)],check=True)
     # The LZFSE decoder library keys_v2 loads.
     subprocess.run(['bash',str(native/'build_lzfse.sh'),str(lzfse_lib)],check=True)
+    # The model importer's image library and FBX reader.
+    image_lib=Path(tools.name)/'libimage-decode.dylib';fbx_model_tool=Path(tools.name)/'fbx-model'
+    native=root/'characters/agentic_complex_build/model_import/native'
+    subprocess.run(['bash',str(native/'build.sh'),str(image_lib)],check=True)
+    subprocess.run(['bash',str(native/'build_fbx.sh'),str(fbx_model_tool)],check=True)
     def binary_path(package):return Path(subprocess.check_output(['swift','build','-c','release','--package-path',str(package),'--show-bin-path'],text=True, encoding='utf-8', errors='replace').strip())
     import electron_runtime
     electron_app,electron=electron_runtime.prepare(root/'.local/cache/electron-runtime',root)
@@ -242,7 +247,8 @@ def build(args,root=ROOT):
     command=[str(python),'-I',str(root/'tools/release/package_app.py'),
         '--library',str(library),'--output',str(output),*shell,
         *(['--host',str(binary_path(renderer)/'metal-avatar-host')] if renderer.is_dir() else []),
-        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),'--lzfse-lib',str(lzfse_lib),*(['--ui-art',str(art)] if art else []),
+        '--python',str(runtime),'--harness-runtime',str(harness),'--web-dist',str(ui),'--fbx-tool',str(fbx_tool),'--lzfse-lib',str(lzfse_lib),
+        '--image-lib',str(image_lib),'--fbx-model-tool',str(fbx_model_tool),*(['--ui-art',str(art)] if art else []),
         *(['--game-ui',str(game_ui)] if game_ui else []),*(['--props',str(props)] if props else []),'--build-version',build_version]
     # The packager signs the component payloads with sign_bundle.sh.
     subprocess.run(command,check=True,env=signing)

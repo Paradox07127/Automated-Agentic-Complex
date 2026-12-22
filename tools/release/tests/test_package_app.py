@@ -25,8 +25,8 @@ def synthetic_fbx_tool(directory):
     return tool
 
 
-def synthetic_lzfse_lib(directory):
-    library = Path(directory) / 'liblzfse-decode.dylib'
+def synthetic_library(directory, name):
+    library = Path(directory) / name
     library.write_bytes(b'synthetic library')
     return library
 
@@ -76,7 +76,9 @@ class SingleAppStageTests(unittest.TestCase):
             library=library,
             python=python, harness_runtime=prepared_fixture(self.root / 'harness'),
             host=binaries / 'metal-avatar-host', build_version='20261106.5', web_dist=web, ui_art=art,
-            fbx_tool=synthetic_fbx_tool(binaries), lzfse_lib=synthetic_lzfse_lib(binaries), game_ui=None, props=None,
+            fbx_tool=synthetic_fbx_tool(binaries), lzfse_lib=synthetic_library(binaries, 'liblzfse-decode.dylib'),
+            image_lib=synthetic_library(binaries, 'libimage-decode.dylib'), fbx_model_tool=synthetic_library(binaries, 'fbx-model'),
+            game_ui=None, props=None,
             **electron_fields(self, binaries))
         self.contents = self.args.output / 'Agentic Complex.app/Contents'
         self.resources = self.contents / 'Resources'
@@ -140,20 +142,27 @@ class SingleAppStageTests(unittest.TestCase):
         probe = """
 import importlib
 import importlib.util
+import os
 from pathlib import Path
 import sys
 import types
 root = Path(sys.argv[1]).resolve()
 sys.path[:0] = [str(root), str(root / 'content'), str(root / 'agentd')]
-names = ['native_bundle', 'content.import_vmd', 'character_library']
+names = ['motion_tool', 'native_bundle', 'content.import_vmd', 'character_library']
 if importlib.util.find_spec('numpy'):
-    names += ['content.mmd.retarget', 'content.live_motion', 'content.mocap_retarget', 'content.motion_import.take']
+    names += ['content.mmd.retarget', 'content.live_motion', 'content.mocap_retarget', 'content.motion_import.take',
+              'content.model_import.formats', 'content.model_import.build']
 else:
     sys.modules['numpy'] = types.ModuleType('numpy')
 for name in names:
     module = importlib.import_module(name)
     if not Path(module.__file__).resolve().is_relative_to(root):
         raise RuntimeError(module.__file__)
+sys.modules['motion_tool'].importer()
+for name in ('AAC_FBX_TOOL', 'AAC_LZFSE_LIB', 'AAC_IMAGE_LIB', 'AAC_FBX_MODEL_TOOL'):
+    tool = Path(os.environ[name]).resolve()
+    if not tool.is_file() or not tool.is_relative_to(root):
+        raise RuntimeError(name + '=' + str(tool))
 """
         run = subprocess.run([str(python / 'payload' / python_entry), '-I', '-B', '-c', probe, str(payload)],
                              cwd=self.root, capture_output=True, encoding='utf-8', errors='replace')

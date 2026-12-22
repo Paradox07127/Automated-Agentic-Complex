@@ -19,6 +19,9 @@ from source_fingerprint import BROWSER_HOST_FILES, CONTENT_PACKAGES, CONTENT_SOU
 
 UFBX_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/UFBX-LICENSE'
 LZFSE_LICENSE = ROOT / 'characters/agentic_complex_build/motion_import/native/lzfse/LICENSE'
+# The licenses of what the image library is built from, by their names in licenses/.
+IMAGE_LICENSES = {'stb_image': ROOT / 'characters/agentic_complex_build/model_import/native/STB-LICENSE',
+                  'bc7enc': ROOT / 'characters/agentic_complex_build/model_import/native/BC7ENC-LICENSE'}
 RENDERER_SOURCES = ROOT / 'private/renderer'
 MESHOPTIMIZER_LICENSE = RENDERER_SOURCES / 'common/third_party/meshoptimizer/LICENSE.md'
 # The release's distribution id, agentd port and app version when the packager is given none.
@@ -124,7 +127,7 @@ def stage_docs(docs_target):
 
 
 def stage_content(content):
-    """Copy the motion importers into content; its caller supplies the import roots."""
+    """Copy the importers into content; its caller supplies the import roots."""
     content.mkdir(parents=True)
     (content / '__init__.py').write_text('"""VMD importer shipped in the app; the caller provides its import roots."""\n', encoding='utf-8')
     for relative in CONTENT_SOURCES:
@@ -377,19 +380,23 @@ def stage_breeze(payload, platform, version):
 
 
 # Per C11 platform: the harness runtime's platform, runtime.python's staging, the fbx-motion file name, the music-decode
-# file name (macOS decodes music with its own afconvert) and the LZFSE decoder library's file name.
-PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion', None, 'liblzfse-decode.dylib'),
-             'windows-x64': ('win32-x64', stage_runtime_python_windows, 'fbx-motion.exe', 'music-decode.exe', 'lzfse-decode.dll')}
+# file name (macOS decodes music with its own afconvert) and the file names of the LZFSE decoder library, the model importer's
+# image library and its fbx-model.
+PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion', None, 'liblzfse-decode.dylib',
+                             'libimage-decode.dylib', 'fbx-model'),
+             'windows-x64': ('win32-x64', stage_runtime_python_windows, 'fbx-motion.exe', 'music-decode.exe', 'lzfse-decode.dll',
+                             'image-decode.dll', 'fbx-model.exe')}
 
 
 def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
-                     build_version, fbx_tool, lzfse_lib, music_tool=None, platform='macos-arm64', game_ui=None,
+                     build_version, fbx_tool, lzfse_lib, image_lib, fbx_model_tool, music_tool=None, platform='macos-arm64', game_ui=None,
                      props=None):
     """Fill a new empty stage with payloads and return the arguments for write_component; music_tool is Windows' music-decode,
-    lzfse_lib the LZFSE decoder library build_lzfse.sh or .bat builds, props the card table's props package file."""
+    lzfse_lib the LZFSE decoder library build_lzfse.sh or .bat builds, image_lib and fbx_model_tool what model_import/native's
+    build and build_fbx scripts build, props the card table's props package file."""
     stage, python, prepared = map(Path, (stage, python, harness_runtime))
     prepared = prepared.resolve()
-    harness_platform, stage_python, fbx_name, music_name, lzfse_name = PLATFORMS[platform]
+    harness_platform, stage_python, fbx_name, music_name, lzfse_name, image_name, fbx_model_name = PLATFORMS[platform]
     # The release entry validated the prepared runtime.
     manifest = json.loads((prepared / 'manifest.json').read_text(encoding='utf-8'))
     pins = python_pins()
@@ -418,6 +425,8 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     if music_name: shutil.copy2(music_tool, service / 'tools' / music_name)
     shutil.copy2(lzfse_lib, service / 'tools' / lzfse_name)
     shutil.copy2(LZFSE_LICENSE, service / 'licenses/lzfse')
+    shutil.copy2(image_lib, service / 'tools' / image_name); shutil.copy2(fbx_model_tool, service / 'tools' / fbx_model_name)
+    for name, path in IMAGE_LICENSES.items(): shutil.copy2(path, service / 'licenses' / name)
     # A public checkout has no renderer sources, so no meshoptimizer to license.
     if RENDERER_SOURCES.is_dir(): shutil.copy2(MESHOPTIMIZER_LICENSE, service / 'licenses/meshoptimizer')
     shutil.copy2(ROOT / 'app/Resources/agentd_launcher.py', service / 'agentd_launcher.py')
@@ -426,6 +435,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                      'character_tool': 'agentd/character_tool.py', 'motion_tool': 'agentd/motion_tool.py',
                      'install_hooks': 'agentd/tools/install_hooks.py',
                      'fbx_tool': 'tools/' + fbx_name, 'lzfse_lib': 'tools/' + lzfse_name,
+                     'image_lib': 'tools/' + image_name, 'fbx_model_tool': 'tools/' + fbx_model_name,
                      **({'music_tool': 'tools/' + music_name} if music_name else {})},
         provides={'C6': '1', 'C9': '1'}, requires={'runtime.python': python_version}))
     components.append(stage_gsv(stage / 'voice.gsv/payload', platform, python_version))

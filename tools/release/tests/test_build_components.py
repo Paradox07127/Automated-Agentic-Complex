@@ -119,6 +119,8 @@ class BuildComponentsTests(unittest.TestCase):
             dict(file='brand/AppIcon.icns', sha256=hashlib.sha256(icon.read_bytes()).hexdigest())])), encoding='utf-8')
         self.fbx_tool = self.root / 'fbx-motion'; self.fbx_tool.write_text('#!/bin/sh\n', encoding='utf-8'); self.fbx_tool.chmod(0o755)
         self.lzfse_lib = self.root / 'liblzfse-decode.dylib'; self.lzfse_lib.write_bytes(b'library')
+        self.image_lib = self.root / 'libimage-decode.dylib'; self.image_lib.write_bytes(b'library')
+        self.fbx_model_tool = self.root / 'fbx-model'; self.fbx_model_tool.write_bytes(b'tool')
         self.gsv = fake_gsv(self, self.root)
         self.breeze = fake_breeze(self, self.root)
         fake_meshoptimizer_license(self, self.root)
@@ -142,7 +144,8 @@ class BuildComponentsTests(unittest.TestCase):
     def stage_components(self):
         return build_components.stage_components(self.stage, python=self.python,
             harness_runtime=self.prepared, web_dist=self.web, ui_art=self.art,
-            build_version='20261106.1', fbx_tool=self.fbx_tool, lzfse_lib=self.lzfse_lib)
+            build_version='20261106.1', fbx_tool=self.fbx_tool, lzfse_lib=self.lzfse_lib,
+            image_lib=self.image_lib, fbx_model_tool=self.fbx_model_tool)
 
     def files(self, root):
         return {path.relative_to(root).as_posix(): path.read_bytes()
@@ -152,7 +155,7 @@ class BuildComponentsTests(unittest.TestCase):
         with patch.object(build_components, 'RENDERER_SOURCES', self.root / 'no-private'):
             self.stage_components()
         self.assertFalse((self.stage / 'agentd/payload/licenses/meshoptimizer').exists())
-        self.assertTrue((self.stage / 'agentd/payload/licenses/ufbx').is_file())
+        for name in ('ufbx', 'lzfse', 'stb_image', 'bc7enc'): self.assertTrue((self.stage / 'agentd/payload/licenses' / name).is_file(), name)
 
     def test_windows_voice_gsv_takes_the_source_build_and_the_vc_runtime_beside_the_server(self):
         component = build_components.stage_gsv(self.stage / 'voice.gsv/payload', 'windows-x64', '3.12.10')

@@ -14,7 +14,7 @@ RENDERER = 'private/renderer'
 # The player core's and host-common's static libraries, which core/build.sh and common/build.sh build and the host links.
 RENDERER_LIBRARIES = [f'{RENDERER}/core/src', f'{RENDERER}/core/include', f'{RENDERER}/core/third_party',
     f'{RENDERER}/common/src', f'{RENDERER}/common/include']
-# The motion and outfit importers and the live Kimodo retarget staged in the agentd component's content/.
+# The motion, outfit and model importers and the live Kimodo retarget staged in the agentd component's content/.
 CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters/agentic_complex_build/common.py',
     'characters/agentic_complex_build/stance.py', 'characters/packaging/container.py', 'characters/packaging/native_bundle.py', 'characters/packaging/neutral_package.py',
     'characters/packaging/package_format.py', 'characters/packaging/vulkan_outfit.py',
@@ -29,7 +29,8 @@ CONTENT_SOURCES = ('characters/agentic_complex_build/import_vmd.py', 'characters
     'characters/agentic_complex_build/efmi_geometry.py', 'characters/agentic_complex_build/mod_settings.py',
     'characters/agentic_complex_build/texture_mips.py', 'characters/agentic_complex_build/texture_dhash.py',
     'characters/agentic_complex_build/package_copy.py')
-CONTENT_PACKAGES = ('characters/agentic_complex_build/mmd/', 'characters/agentic_complex_build/motion_import/')
+CONTENT_PACKAGES = ('characters/agentic_complex_build/mmd/', 'characters/agentic_complex_build/motion_import/',
+    'characters/agentic_complex_build/model_import/')
 # What agent/browser/native_host.py reads at run time; main/index.ts looks for it in browser/ beside agentd/.
 BROWSER_HOST_FILES = ('agent/browser/native_host.py', 'agent/browser/extension-origin')
 # The directories whose every file ships, but those under UNSHIPPED_PARTS and ELECTRON_TESTS.
@@ -56,7 +57,9 @@ RELEASE_TOOLS = ['tools/release/' + name for name in (
     'tools/platform/sign_bundle.sh',
     'app/electron/build.mjs', 'app/electron/native/mac/build.mjs', 'web/vite.config.ts',
     'app/build_app.sh', 'characters/agentic_complex_build/motion_import/native/build.sh',
-    'characters/agentic_complex_build/motion_import/native/build_lzfse.sh']
+    'characters/agentic_complex_build/motion_import/native/build_lzfse.sh',
+    'characters/agentic_complex_build/model_import/native/build.sh',
+    'characters/agentic_complex_build/model_import/native/build_fbx.sh']
 PROFILE_KEY = '@release-profile'
 # The single files the release is built from; each must exist but the renderer's.
 EXTRA_FILES = [f'{RENDERER}/host/Package.swift', f'{RENDERER}/runtime/Package.swift', f'{RENDERER}/preview/Package.swift',

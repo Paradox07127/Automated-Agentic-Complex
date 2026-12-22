@@ -37,6 +37,8 @@ SOURCE_REASONS = ("unsupported_format", "bad_source", "bad_vmd", "no_animation",
 # A dev checkout's native tool: its .build directory, executable and sources, hashed in this order. music-decode is Windows'.
 FBX_BUILD = ("fbx-motion", "fbx-motion", ("build.sh", "fbx_motion.c", "ufbx.c", "ufbx.h"))
 MUSIC_BUILD = ("music-decode", "music-decode.exe", ("build_music.bat", "music_decode.cpp"))
+# The model importer's FBX reader and image library, which are named on each platform as the motion importer's are.
+FBX_MODEL_TOOL, IMAGE_LIB = FBX_TOOL.replace("motion", "model"), LZFSE_LIB.replace("lzfse", "image")
 # Each stage's share of the progress bar, in order: roughly its share of a timed dance import.
 VMD_STAGES = (("read", .05), ("sample", .05), ("retarget", .35), ("write", .3), ("publish", .25))
 TAKE_STAGES = (("read", .05), ("retarget", .45), ("write", .3), ("publish", .2))
@@ -82,12 +84,15 @@ def importer():
     """The importer package: the app's runtime/content when it is there, else the dev checkout's agentic_complex_build.
     Also names the fbx-motion tool the FBX importer runs, unless AAC_FBX_TOOL already does, on Windows the music-decode
     tool prepare_music runs, unless AAC_MUSIC_TOOL already does, and in the app the LZFSE decoder library keys_v2 reads
-    codec 1 keys with, unless AAC_LZFSE_LIB already does (a checkout's keys_v2 builds its own)."""
+    codec 1 keys with and the image library and fbx-model tool of the model importer, unless AAC_LZFSE_LIB, AAC_IMAGE_LIB
+    and AAC_FBX_MODEL_TOOL already do (a checkout's importers build their own)."""
     content = AGENTD.parent / "content"
     if (content / "import_vmd.py").is_file():
         os.environ.setdefault("AAC_FBX_TOOL", str(AGENTD.parent / "tools" / FBX_TOOL))
         if MUSIC_TOOL: os.environ.setdefault("AAC_MUSIC_TOOL", str(AGENTD.parent / "tools" / MUSIC_TOOL))
         os.environ.setdefault("AAC_LZFSE_LIB", str(AGENTD.parent / "tools" / LZFSE_LIB))
+        os.environ.setdefault("AAC_IMAGE_LIB", str(AGENTD.parent / "tools" / IMAGE_LIB))
+        os.environ.setdefault("AAC_FBX_MODEL_TOOL", str(AGENTD.parent / "tools" / FBX_MODEL_TOOL))
         sys.path[:0] = [str(AGENTD.parent), str(content)]
         return "content"
     characters = AGENTD.parents[1] / "characters"

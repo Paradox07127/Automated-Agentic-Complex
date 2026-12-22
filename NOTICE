@@ -11,6 +11,10 @@ Third-party software and fonts in this repository
 -------------------------------------------------
 ufbx (c) 2020 Samuli Raivio. MIT or public domain.
   characters/agentic_complex_build/motion_import/native/ufbx.c, ufbx.h; licence in UFBX-LICENSE beside them.
+stb_image (c) 2017 Sean Barrett. MIT or public domain.
+  characters/agentic_complex_build/model_import/native/stb_image.h; licence in STB-LICENSE beside it.
+bc7enc (c) 2020 Richard Geldreich, Jr. MIT or public domain.
+  characters/agentic_complex_build/model_import/native/bc7enc.c, bc7enc.h; licence in BC7ENC-LICENSE beside them.
 The web interface uses HarmonyOS Sans SC. Copyright 2021 Huawei Device Co., Ltd.
   The font at web/src/assets/fonts/harmonyos-sans/HarmonyOS_Sans_SC.ttf is bundled unmodified.
   The HarmonyOS Sans Fonts License Agreement is in web/public/licenses/HarmonyOS-Sans-LICENSE.txt.
