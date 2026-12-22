@@ -1,4 +1,4 @@
-from contextlib import redirect_stderr
+from contextlib import nullcontext, redirect_stderr
 import http.server
 import io
 import json
@@ -22,7 +22,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 import native_host  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from support import deny_blacklist, enable_plugins, serve_in_thread  # noqa: E402
+from support import deny_blacklist, enable_plugins, link_file, needs_modes, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 ORIGIN = "chrome-extension://oahafcajijleoficnkbfaedkmnkhnief/"
@@ -84,7 +84,6 @@ class StandaloneNativeHostTest(unittest.TestCase):
         (state / "hook.token").chmod(0o600)
         (state / "ui-runtime.json").write_text(json.dumps({"base_url": "http://127.0.0.1:48820"}), encoding="utf-8")
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_runs_without_agentd_code_or_process(self):
         script = self.state / "native_host.py"
         script.write_text(Path(native_host.__file__).read_text(encoding="utf-8"), encoding="utf-8")
@@ -166,9 +165,9 @@ class StandaloneNativeHostTest(unittest.TestCase):
                 self.assertEqual(self.requests, [])
                 self.assertFalse(unframe(stdout.getvalue())[0]["enabled"])
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_unsafe_hook_tokens_disable_the_host(self):
-        for problem in ("mode", "symlink", "hardlink", "fifo", "directory", "owner"):
+    def refuses(self, *problems):
+        """A hook.token with each problem leaves the host disabled, with no request sent."""
+        for problem in problems:
             with self.subTest(problem=problem):
                 state = self.state / problem
                 state.mkdir()
@@ -181,22 +180,33 @@ class StandaloneNativeHostTest(unittest.TestCase):
                 elif problem in ("symlink", "fifo", "directory"):
                     path.rename(state / "other.token")
                     if problem == "symlink":
-                        path.symlink_to(state / "other.token")
+                        link_file(self, path, state / "other.token")
                     elif problem == "fifo":
                         os.mkfifo(path)
                     else:
                         path.mkdir()
                 stdout, stderr = io.BytesIO(), io.StringIO()
-                uid = os.getuid() + (1 if problem == "owner" else 0)
-                with redirect_stderr(stderr), mock.patch("os.getuid", return_value=uid):
+                other_user = mock.patch("os.getuid", return_value=os.getuid() + 1) if problem == "owner" else nullcontext()
+                with redirect_stderr(stderr), other_user:
                     native_host.serve(state, io.BytesIO(b"".join(frame(m) for m in self.messages)), stdout)
                 self.assertEqual(unframe(stdout.getvalue()), [self.config])
                 self.assertEqual(stderr.getvalue().splitlines(), ["agentd is not running"])
                 self.assertEqual(self.requests, [])
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
+    def test_a_hardlinked_token_or_a_directory_in_its_place_disables_the_host(self):
+        self.refuses("hardlink", "directory")
+
+    def test_a_symlinked_token_disables_the_host(self):
+        self.refuses("symlink")
+
+    @needs_modes
+    def test_a_readable_foreign_or_fifo_token_disables_the_host(self):
+        self.refuses("mode", "owner", "fifo")
+
     def test_unavailable_blacklist_drops_every_message_and_recovers(self):
-        for problem in ("missing", "unreadable", "invalid_json", "not_object", "bad_pattern"):
+        # A directory cannot be read as a file anywhere; mode 0 stops its owner from reading only on POSIX.
+        unreadable = ("directory",) if os.name == "nt" else ("directory", "unreadable")
+        for problem in ("missing", *unreadable, "invalid_json", "not_object", "bad_pattern"):
             with self.subTest(problem=problem):
                 state = self.state / problem
                 state.mkdir()
@@ -204,6 +214,9 @@ class StandaloneNativeHostTest(unittest.TestCase):
                 path = state / "blacklist.json"
                 if problem == "missing":
                     path.unlink()
+                elif problem == "directory":
+                    path.unlink()
+                    path.mkdir()
                 elif problem == "unreadable":
                     path.chmod(0)
                 elif problem == "bad_pattern":
@@ -218,7 +231,9 @@ class StandaloneNativeHostTest(unittest.TestCase):
                     self.assertEqual([r for r in self.requests if r.get_method() == "POST"], [])
                     if problem == "missing":
                         self.assertFalse(path.exists())
-                    if path.exists():
+                    if path.is_dir():
+                        path.rmdir()
+                    elif path.exists():
                         path.chmod(0o600)
                     path.write_text(json.dumps(self.rules), encoding="utf-8")
                     yield {"type": "policy"}
@@ -277,7 +292,6 @@ class NativeHostTest(unittest.TestCase):
         native_host.serve(self.state, stdin, stdout)
         return unframe(stdout.getvalue())
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_forwards_heartbeat_page_and_selection(self):
         self.server.share_page_text = True
         self.run_host([
@@ -287,7 +301,6 @@ class NativeHostTest(unittest.TestCase):
         self.assertEqual(self.server.attention.events("browser")[0]["data"]["url_host"], "github.com")
         self.assertEqual(self.server.attention.latest_selection()["text"], "一句")
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_blacklisted_host_text_never_leaves_the_host(self):
         self.run_host([
             {"type": "heartbeat", "ts": 1792300000.0, "url_host": "mybank.icbc.com.cn", "title": "账户",
@@ -314,7 +327,6 @@ class NativeHostTest(unittest.TestCase):
                     path.write_text(json.dumps(rules), encoding="utf-8")
                     self.assertIsNone(native_host.scrub(page, native_host.Blacklist(path)))
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_allow_mode_forwards_only_tabs_on_the_allow_list(self):
         self.server.share_page_text = True
         self.server.attention.blacklist.set_mode("allow")
@@ -331,7 +343,6 @@ class NativeHostTest(unittest.TestCase):
                                             blacklist))
         self.assertIsNone(native_host.scrub({"type": "metrics", "url_host": None, "title": None}, blacklist))
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_requests_bypass_proxies(self):
         self.server.share_page_text = True
         with socket.socket() as dead:
@@ -380,14 +391,12 @@ class NativeHostTest(unittest.TestCase):
     def test_host_reads_no_ui_token(self):
         self.assertNotIn("ui_token", Path(native_host.__file__).read_text(encoding="utf-8"))
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_default_policy_does_not_collect_text(self):
         [config] = self.run_host([{"type": "page", "ts": 1792300000.0, "url_host": "github.com", "text": "secret"}])
         self.assertTrue(config["enabled"])
         self.assertFalse(config["text_enabled"])
         self.assertEqual(attention_context(self.server.attention), [])
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_policy_refresh_respects_pause_and_title_blacklist(self):
         self.server.paused_until = self.server.clock() + 60
         configs = self.run_host([{"type": "policy"}])

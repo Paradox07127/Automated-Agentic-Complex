@@ -129,12 +129,11 @@ test('an existing config keeps the user settings, and a gone catalog is reseeded
   assert.equal(tools.calls.length, 1);
 });
 
-test('a config.json that is not JSON and cannot be copied aside stops the launch with its path and is left as it is',
-  { skip: process.platform === 'win32' ? 'symlinks need a privilege on Windows' : false }, async (t) => {
+test('a config.json that is not JSON and cannot be copied aside stops the launch with its path and is left as it is', async (t) => {
   const root = temp(t), app = packagedApp(root), path = join(app.support, 'config.json');
   write(path, '{"mute": tru');
   // A dangling link: no file there, yet nothing can be created at its name.
-  symlinkSync(join(root, 'nowhere'), join(app.support, 'config.json.unreadable'));
+  symlinkSync(join(root, 'nowhere'), join(app.support, 'config.json.unreadable'), 'junction');
   await assert.rejects(() => preparePackaged(app.options, fakeTools().ports),
     (e) => e instanceof ConfigError && e.message === `配置文件不是有效的 JSON 格式，未作修改：${path}`);
   assert.equal(readFileSync(path, 'utf8'), '{"mute": tru');

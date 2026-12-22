@@ -20,7 +20,8 @@ sys.path.insert(0, str(AGENTD / "tools"))
 
 import install_hooks  # noqa: E402
 from sessions import approval_hooks  # noqa: E402
-from support import serve_in_thread  # noqa: E402
+from infra.platform import make_private_dir  # noqa: E402
+from support import access, assert_private, link_file, serve_in_thread  # noqa: E402
 
 URL = "http://127.0.0.1:48810"
 SECRET = "sk-test-not-a-real-secret"
@@ -131,7 +132,6 @@ class InstallerCase(unittest.TestCase):
 
 
 class DisconnectTest(InstallerCase):
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_uninstall_preview_writes_nothing_and_uninstall_removes_ours(self):
         self.run_tool()
         installed = self.settings.read_bytes()
@@ -140,11 +140,10 @@ class DisconnectTest(InstallerCase):
         self.assertEqual(self.run_tool("--uninstall")[0], 0)
         self.assertEqual(install_hooks.owned(self.read_json(self.settings), URL), {})
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_disconnect_preserves_symlink_and_is_idempotent(self):
         real = self.root / "dotfiles-settings.json"
         self.write_json(real, USER_SETTINGS)
-        self.settings.symlink_to(real)
+        link_file(self, self.settings, real)
         self.run_tool()
         self.assertTrue(install_hooks.owned(self.read_json(real), URL))
         self.assertEqual(install_hooks.disconnect(self.settings, URL), {"installed": False})
@@ -157,20 +156,19 @@ class DisconnectTest(InstallerCase):
 
 
 class ClaudeInstallTest(InstallerCase):
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_install_appends_the_one_approval_group_and_keeps_everything_else(self):
         original = self.write_json(self.settings, USER_SETTINGS)
+        before = access(self.settings)
         self.assertEqual(self.run_tool()[0], 0)
         after = self.read_json(self.settings)
         self.assertEqual(after, self.installed(USER_SETTINGS))
         self.assertEqual(list(after), list(USER_SETTINGS))
         self.assertEqual(list(after["hooks"]), [*USER_SETTINGS["hooks"], "PermissionRequest"])
         self.assertTrue(self.settings.read_text(encoding="utf-8").endswith("}\n"))
-        self.assertEqual(self.settings.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(access(self.settings), before)
         self.assertNotEqual(self.settings.read_bytes(), original)
         self.assertEqual(self.copies(self.settings), [])
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_second_install_changes_nothing(self):
         self.write_json(self.settings, USER_SETTINGS)
         self.run_tool()
@@ -180,11 +178,11 @@ class ClaudeInstallTest(InstallerCase):
         self.assertEqual(self.settings.read_bytes(), installed)
         self.assertEqual(self.settings.stat().st_mtime_ns, mtime)
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_missing_settings_file_is_created_private_with_only_the_approval_hook(self):
+        make_private_dir(self.settings.parent)
         self.assertEqual(self.run_tool()[0], 0)
         self.assertEqual(self.read_json(self.settings), {"hooks": {"PermissionRequest": [self.approval_group()]}})
-        self.assertEqual(self.settings.stat().st_mode & 0o777, 0o600)
+        assert_private(self, self.settings)
         self.assertEqual(self.copies(self.settings), [])
 
     def test_unparsable_file_stops_everything(self):
@@ -205,7 +203,7 @@ class ClaudeInstallTest(InstallerCase):
         self.assertTrue(self.settings.is_symlink())
         self.assertIn("PermissionRequest", self.read_json(real)["hooks"])
 
-    @unittest.skipIf(sys.platform == "win32", "runs the command with /bin/sh")
+    @unittest.skipIf(sys.platform == "win32", "the sh form of the command; WindowsHookRunTest runs the PowerShell form")
     def test_hook_command_runs_with_spaces_and_non_ascii_in_its_path_and_prints_the_decision(self):
         """The command line, run by sh, posts to agentd with the token and the start time and prints its reply."""
         seen = []

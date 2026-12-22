@@ -8,11 +8,10 @@ import { join, resolve } from 'node:path';
 import { mock, test } from 'node:test';
 import { agentdForwarding } from '../src/main/agentd/forward.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
-import { FakeAvatar } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep } from './wait.ts';
 
 const FIXTURES = resolve(import.meta.dirname, '../../../protocol/C1-agent-events/fixtures');
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 // performance.now: Date is mocked while the link drops.
 async function until(seconds: number, ok: () => boolean): Promise<boolean> {
   const deadline = performance.now() + seconds * 1000;
@@ -23,7 +22,7 @@ async function until(seconds: number, ok: () => boolean): Promise<boolean> {
   return ok();
 }
 
-test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop makes the closing connection_lost one', { skip: UNIX_LINK }, async () => {
+test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop makes the closing connection_lost one', async () => {
   const files = readdirSync(FIXTURES).filter((f) => f.endsWith('.json')).sort();
   assert.ok(files.length > 0, FIXTURES);
   let total = 0;
@@ -40,9 +39,10 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
       return { status: 200, body: null };
     } });
     const dir = mkdtempSync(join(tmpdir(), 'c1-r-')), log: string[] = [];
-    const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
+    const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => log.push(l), onBehaviorReceipt: forwarding.onBehaviorReceipt });
     await link.start();
+    link.rendererStarted();
     try {
       const a = new FakeAvatar(link);
       a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['behavior_receipt'] });
@@ -52,7 +52,7 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
       if (lost) {
         mock.timers.enable({ apis: ['Date'], now: lost.at_ms as number });
         try {
-          a.socket.destroy();
+          a.close();
           assert.ok(await until(2, () => posted.length === receipts.length), `${name} ${log.join(' | ')}`);
         } finally {
           mock.timers.reset();
@@ -60,7 +60,7 @@ test('every receipt in the C1 fixtures reaches agentd unchanged; the link drop m
       }
       await sleep(100);
       assert.deepEqual(posted, receipts, name);
-      a.socket.destroy();
+      a.close();
     } finally {
       link.stop();
       forwarding.stop();

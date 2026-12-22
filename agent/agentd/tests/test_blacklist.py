@@ -8,7 +8,9 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from daemon.error_record import ErrorLog  # noqa: E402
+from infra.platform import make_private_dir  # noqa: E402
 from observation.blacklist import DEFAULTS, HIDDEN, Blacklist, entry_hides  # noqa: E402
+from support import assert_private, needs_modes  # noqa: E402
 
 
 class BlacklistTest(unittest.TestCase):
@@ -51,16 +53,16 @@ class BlacklistTest(unittest.TestCase):
             with self.subTest(allowed=app_id):
                 self.assertFalse(blacklist.hides({"app": name, "bundle_id": app_id, "title": "x"}))
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_defaults_file_is_private_whatever_the_umask(self):
+        make_private_dir(self.tmp.name)  # as agentd makes its state directory
         old = os.umask(0o022)
         try:
             Blacklist(self.path)
         finally:
             os.umask(old)
-        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        assert_private(self, self.path)
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
+    @needs_modes
     def test_an_open_existing_file_is_tightened_at_load(self):
         self.path.write_text(json.dumps(DEFAULTS), encoding="utf-8")
         self.path.chmod(0o644)

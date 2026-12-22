@@ -18,7 +18,7 @@ from unittest.mock import Mock, patch
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from support import until  # noqa: E402
+from support import link_file, needs_modes, until  # noqa: E402
 from sessions.approvals import ApprovalBroker
 from tool_gateway.computer_use import (ComputerControlConfig, ComputerControlClient, ComputerUseError, SERVER_NAME, TOOLS, control_token_path, mcp_result, wait_user)
 from infra.platform import windows_pipe_name
@@ -590,8 +590,8 @@ class ControlTokenAuthTest(unittest.TestCase):
             finally:
                 native.close()
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX file modes and symlink O_NOFOLLOW checks")
-    def test_client_refuses_world_readable_or_symlinked_token_file(self):
+    @needs_modes
+    def test_client_refuses_a_world_readable_token_file(self):
         with tempfile.TemporaryDirectory(prefix="cc-mode-", dir=SOCKET_DIR) as folder:
             native = Native(folder, token=secrets.token_hex(32))
             try:
@@ -601,12 +601,19 @@ class ControlTokenAuthTest(unittest.TestCase):
                     client.call("desktop_status", {})
                 self.assertEqual(error.exception.code, "bridge_unavailable")
                 self.assertEqual(native.requests, [])
+            finally:
+                native.close()
 
+    def test_client_refuses_a_symlinked_token_file(self):
+        with tempfile.TemporaryDirectory(prefix="cc-link-", dir=SOCKET_DIR) as folder:
+            native = Native(folder, token=secrets.token_hex(32))
+            try:
+                client = ComputerControlClient(native.config, "own:auth")
                 real = Path(folder) / "other"
                 real.write_text(native.token, encoding="utf-8")
                 os.chmod(real, 0o600)
                 native.token_file.unlink()
-                native.token_file.symlink_to(real)
+                link_file(self, native.token_file, real)
                 with self.assertRaises(ComputerUseError) as error:
                     client.call("desktop_status", {})
                 self.assertEqual(error.exception.code, "bridge_unavailable")

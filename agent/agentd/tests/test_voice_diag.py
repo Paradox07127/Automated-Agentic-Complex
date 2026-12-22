@@ -20,7 +20,8 @@ from voice.credential import TtsCredential
 from api.handler import Handler  # noqa: E402
 from voice.providers.base import AudioChunk, ClauseStream, EngineError  # noqa: E402
 from voice.speech import SpeechRelay  # noqa: E402
-from support import saved_config  # noqa: E402
+from infra.platform import make_private_dir  # noqa: E402
+from support import assert_private, saved_config  # noqa: E402
 
 TOKENS = {"hook_token": "hook-token", "ui_token": "ui-token", "events_token": "events-token"}
 
@@ -136,16 +137,16 @@ class VoiceSettingsTest(unittest.TestCase):
         self.assertEqual([call.args[1] for call in check.call_args_list],
                          [None, None, None, None, "old-token", "old-token"])
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_voice_token_is_private_and_replaces_relay_token(self):
         relay = self.server.speech
         with tempfile.TemporaryDirectory() as tmp:
+            make_private_dir(tmp)  # as agentd makes its state directory
             credential = self.server.tts_credentials["tts"] = TtsCredential(Path(tmp) / "tts-token", MemorySecrets())
             credential.put("old-token")
             self.assertEqual(self.request("/voice/token", {"token": "new-token"}),
                              (200, {"ok": True}))
             self.assertEqual(credential.get(), "new-token")
-            self.assertEqual(credential.ref.stat().st_mode & 0o777, 0o600)
+            assert_private(self, credential.ref)
             self.assertEqual(relay.token, "new-token")
             self.server.speech = None
             self.assertEqual(self.request("/voice/token", {"token": " next-token\n"}), (200, {"ok": True}))
@@ -156,7 +157,6 @@ class VoiceSettingsTest(unittest.TestCase):
                 self.assertEqual(self.request("/voice/test", {"url": "http://127.0.0.1/tts"}), (200, {"ok": True}))
             check.assert_called_once_with("http://127.0.0.1/tts", "new-token", "voice_a", "zh")
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_each_interface_keeps_its_own_token_and_the_running_one_takes_its_own(self):
         relay, credentials = self.server.speech, self.server.tts_credentials
         self.assertEqual(self.request("/voice/token", {"token": "api-token", "service": "tts_api"}), (200, {"ok": True}))

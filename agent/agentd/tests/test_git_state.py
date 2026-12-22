@@ -89,15 +89,14 @@ class HardenedGitTest(unittest.TestCase):
         for preset in READ_ONLY_PRESETS.values():
             self.assertTrue(preset[0] not in ("diff", "log") or "--no-ext-diff" in preset, preset)
 
-    @unittest.skipIf(sys.platform == "win32", "the fsmonitor hook is a POSIX shell script")
     def test_a_repository_fsmonitor_is_not_run(self):
         repo = Repo(self)
         marker = repo.base / "ran"
         hook = repo.base / "fsmonitor.sh"
-        hook.write_text(f"#!/bin/sh\ntouch '{marker}'\nexit 1\n", encoding="utf-8")
+        hook.write_text(f"#!/bin/sh\ntouch '{marker.as_posix()}'\nexit 1\n", encoding="utf-8")
         hook.chmod(0o755)
         with open(repo.root / ".git" / "config", "a", encoding="utf-8") as config:
-            config.write(f"[core]\n\tfsmonitor = {hook}\n")
+            config.write(f"[core]\n\tfsmonitor = {hook.as_posix()}\n")
         (repo.root / "a.txt").write_text("changed\n", encoding="utf-8")
         subprocess.run(["git", "-C", str(repo.root), "status", "--short"], check=True, capture_output=True)
         self.assertTrue(marker.exists())  # control: a plain git status runs it

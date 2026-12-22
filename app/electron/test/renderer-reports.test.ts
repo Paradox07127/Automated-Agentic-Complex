@@ -12,10 +12,9 @@ import { CAMERA_OFFERS } from '../src/main/camera/shell.ts';
 import { CAPTURE_OFFERS, MOTION_OFFERS } from '../src/main/renderer/avatar-host.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
 import { type ReportPorts, rendererReports } from '../src/main/renderer/reports.ts';
-import { FakeAvatar } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 
 type Call = [string, string, unknown];
 
@@ -112,13 +111,14 @@ test('hiding and showing go to PUT /avatar/visibility in order while agentd runs
     ['PUT', '/avatar/visibility', { visible: true, reason: 'fullscreen_exit' }]]);
 });
 
-test('through the link: hello lists touch and sends the switches, and each message reaches agentd', { skip: UNIX_LINK }, async () => {
+test('through the link: hello lists touch and sends the switches, and each message reaches agentd', async () => {
   const { reports, calls, state, strokes } = setup({ settings: { head_pat: false } });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, ...reports.options });
   link.on(reports.linkEvent);
   await link.start();
+  link.rendererStarted();
   const a = new FakeAvatar(link);
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['touch', 'actions', 'playback'] });
@@ -139,11 +139,11 @@ test('through the link: hello lists touch and sends the switches, and each messa
     assert.deepEqual(forwarded().map((c) => `${c[0]} ${c[1]}`).sort(), ['POST /speech/cancel', 'POST /speech/playback', 'PUT /behavior/capabilities']);
     assert.deepEqual(calls.find((c) => c[1] === '/speech/cancel')![2], { reason: 'error', speech_id: 's1' });
     // A dropped link ends the open speech as connection_lost.
-    a.socket.destroy();
+    a.close();
     assert.ok(await until(1, () => forwarded().length === 4));
     assert.deepEqual(forwarded()[3]![2], { speech_id: 's1', clause_id: 'c0', state: 'interrupted', reason: 'connection_lost', sample: 0, rate: 48000 });
   } finally {
-    a.socket.destroy();
+    a.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }
@@ -184,13 +184,14 @@ test('a character_changed wait ends with the link; the next agentd run puts noth
   }
 });
 
-test('through the link: each set_action_switches and set_motion_overrides also reaches agentd', { skip: UNIX_LINK }, async () => {
+test('through the link: each set_action_switches and set_motion_overrides also reaches agentd', async () => {
   const { reports, calls, state } = setup({ settings: structuredClone(PREFS) });
   const dir = mkdtempSync(join(tmpdir(), 'rep-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: [...MOTION_OFFERS, ...CAPTURE_OFFERS, ...CAMERA_OFFERS],
     remembered: { hiddenLayers: () => null, modSettings: () => ({}), switches: (c) => storedSwitches(state.settings, c) }, ...reports.options });
   await link.start();
+  link.rendererStarted();
   const a = new FakeAvatar(link);
   const puts = () => calls.filter((c) => c[1] === '/behavior/motion_prefs').map((c) => c[2]);
   try {
@@ -214,7 +215,7 @@ test('through the link: each set_action_switches and set_motion_overrides also r
     await sleep(50);
     assert.equal(puts().length, 3);
   } finally {
-    a.socket.destroy();
+    a.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }

@@ -17,7 +17,7 @@ import threading
 import time
 
 from sessions.events import command_text, tool_summary
-from infra.platform import new_group_options, release_group, signal_group, track_group
+from infra.platform import cli_command, new_group_options, release_group, signal_group, track_group
 from infra.tokens import write_secret
 from tool_gateway.computer_use import ComputerUseError, SERVER_NAME, validate as validate_desktop
 from tool_gateway import desktop
@@ -73,7 +73,7 @@ log = logging.getLogger(__name__)
 def codex_version(executable):
     """The version `codex --version` prints, or None when it cannot be read."""
     try:
-        out = subprocess.run([executable, "--version"], capture_output=True, text=True, timeout=5,
+        out = subprocess.run(cli_command([executable, "--version"]), capture_output=True, text=True, timeout=5,
                              check=True, encoding="utf-8").stdout.split()
     except (OSError, subprocess.SubprocessError):
         return None
@@ -169,7 +169,7 @@ class _Process:
         self._turned = False  # a turn was sent: stderr from before it belongs to an earlier turn, not to starting up
         self.exit_reported = False  # set under the manager lock once exited() reports this process's end
         # Its own process group, so stop() also reaches what the CLI starts.
-        self.proc = subprocess.Popen(argv, cwd=session.cwd, env=child_env(), stdin=subprocess.PIPE,
+        self.proc = subprocess.Popen(cli_command(argv), cwd=session.cwd, env=child_env(), stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1,
                                      encoding="utf-8", errors="replace", **new_group_options())
         self.write_lock = threading.Lock()
@@ -613,7 +613,7 @@ class SessionManager:
             return argv
         config = self.computer_control.server(session.session_id, session.mode)
         if session.target == "codex":
-            # JSON strings/arrays are valid TOML values; no shell is involved.
+            # JSON strings/arrays are valid TOML values.
             table = "{command=" + json.dumps(config["command"]) + ",args=" + json.dumps(config["args"]) + \
                 ',default_tools_approval_mode="writes",startup_timeout_sec=10,tool_timeout_sec=210}'
             return [*argv, "-c", f"mcp_servers.{SERVER_NAME}={table}"]

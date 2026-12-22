@@ -3,7 +3,6 @@ import io
 import json
 from pathlib import Path
 import re
-import stat
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -12,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from support import enable_plugins
+from support import access, assert_private, enable_plugins, link_dir, link_file
 from route_registry import REGISTRY  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 import daemon.main as agentd_main  # noqa: E402
@@ -223,8 +222,18 @@ class StartupModesTest(unittest.TestCase):
                 agentd_main.main()
             umask.assert_called_once_with(0o077)
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_startup_tightens_existing_modes_without_following_symlinks(self):
+    def start(self, state):
+        """agentd's main up to its first token read."""
+        args = SimpleNamespace(state_dir=str(state), interaction_preset="balanced", plugin_on=[], plugin_off=[])
+        with mock.patch.object(agentd_main.os, "umask"), \
+                mock.patch.object(agentd_main.sys, "stderr", io.StringIO()), \
+                mock.patch.object(agentd_main, "parse_args", return_value=args), \
+                mock.patch.object(agentd_main, "write_secret"), \
+                mock.patch.object(agentd_main, "read_token", side_effect=InterruptedError):
+            with self.assertRaises(InterruptedError):
+                agentd_main.main()
+
+    def test_startup_tightens_existing_modes_without_following_a_directory_link(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[3]) as root:
             root = Path(root)
             state = root / "state"
@@ -238,25 +247,26 @@ class StartupModesTest(unittest.TestCase):
             outside.write_text("fixture", encoding="utf-8")
             inside.chmod(0o644)
             outside.chmod(0o644)
-            link = state / "link"
-            link.symlink_to(outside)
             dir_link = state / "directory-link"
-            dir_link.symlink_to(root, target_is_directory=True)
-            links = [path.lstat().st_mode for path in (link, dir_link)]
-            args = SimpleNamespace(state_dir=str(state), interaction_preset="balanced", plugin_on=[], plugin_off=[])
-            with mock.patch.object(agentd_main.os, "umask"), \
-                    mock.patch.object(agentd_main.sys, "stderr", io.StringIO()), \
-                    mock.patch.object(agentd_main, "parse_args", return_value=args), \
-                    mock.patch.object(agentd_main, "write_secret"), \
-                    mock.patch.object(agentd_main, "read_token", side_effect=InterruptedError):
-                with self.assertRaises(InterruptedError):
-                    agentd_main.main()
-            self.assertEqual(stat.S_IMODE(inside.stat().st_mode), 0o600)
-            self.assertEqual(stat.S_IMODE(subdir.stat().st_mode), 0o700)
-            self.assertEqual(stat.S_IMODE(state.stat().st_mode), 0o700)
-            self.assertEqual(stat.S_IMODE(outside.stat().st_mode), 0o644)
-            self.assertEqual(stat.S_IMODE(root.stat().st_mode), 0o700)
-            self.assertEqual([path.lstat().st_mode for path in (link, dir_link)], links)
+            link_dir(dir_link, root)
+            before = access(root), access(outside), dir_link.lstat().st_mode
+            self.start(state)
+            for path in (inside, subdir, state):
+                assert_private(self, path)
+            self.assertEqual((access(root), access(outside), dir_link.lstat().st_mode), before)
+
+    def test_startup_leaves_a_linked_file_as_it_is(self):
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[3]) as root:
+            root = Path(root)
+            state, outside = root / "state", root / "outside"
+            state.mkdir()
+            outside.write_text("fixture", encoding="utf-8")
+            outside.chmod(0o644)
+            link = state / "link"
+            link_file(self, link, outside)
+            before = access(outside), link.lstat().st_mode
+            self.start(state)
+            self.assertEqual((access(outside), link.lstat().st_mode), before)
 
 
 class ReceiptPruneTest(unittest.TestCase):

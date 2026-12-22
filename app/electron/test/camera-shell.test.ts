@@ -9,10 +9,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { CAMERA_OFFERS, type ShellCamera, shellCamera } from '../src/main/camera/shell.ts';
 import { HostLink } from '../src/main/renderer/link.ts';
-import { FakeAvatar } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 
 class FakeWindow extends EventEmitter {
   url = 'agentic://ui/main.html#/home';
@@ -21,18 +20,18 @@ class FakeWindow extends EventEmitter {
   isMinimized() { return false; }
 }
 
-test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on her list, pose_state kept, close-up on the sessions page',
-  { skip: UNIX_LINK }, async () => {
+test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on her list, pose_state kept, close-up on the sessions page', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'cam-')), configPath = join(dir, 'config.json'), logs: string[] = [], restarts: string[] = [];
     writeFileSync(configPath, JSON.stringify({ render_camera_yaw: 0, render_camera_auto_closeup: 'session', pose_lock: { aster: 'pose_sit' } }));
     let camera: ShellCamera | null = null;
-    const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
+    const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
       fps: () => ({ userFps: 60, batteryLow: true }), log: (l) => logs.push(l),
       onPoseState: (s) => camera?.poses.state(s), onCameraGesture: (g) => camera?.camera.gesture(g), offers: ['render_live', ...CAMERA_OFFERS] });
     camera = shellCamera({ link, configPath, avatarPid: () => 99,
       save: (values) => writeFileSync(configPath, JSON.stringify({ ...JSON.parse(readFileSync(configPath, 'utf8')), ...values })),
       restartAvatar: () => restarts.push('restart'), figure: () => link.avatarFrame, overlay: null, log: (l) => logs.push(l) });
     await link.start();
+    link.rendererStarted();
     const a = new FakeAvatar(link, { replies: true });
     try {
       a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster',
@@ -67,19 +66,20 @@ test('shellCamera over HostLink: gesture saved and sent, pose lock sent again on
       assert.deepEqual(restarts, []);
     } finally {
       camera.stop();
-      a.socket.destroy();
+      a.close();
       link.stop();
       rmSync(dir, { recursive: true, force: true });
     }
   });
 
-test('shellCamera sends 半身\'s box from config.json at her hello, which no launch argument carries', { skip: UNIX_LINK }, async () => {
+test('shellCamera sends 半身\'s box from config.json at her hello, which no launch argument carries', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'cam-')), configPath = join(dir, 'config.json');
   writeFileSync(configPath, JSON.stringify({ framing: 'bust', bust_head: 0.5, bust_size: 1.4, bust_rise: 0.25, bust_edge: 'fade' }));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, offers: ['render_live', ...CAMERA_OFFERS] });
   const camera = shellCamera({ link, configPath, avatarPid: () => 99, save: () => {}, restartAvatar: () => {}, figure: () => null, overlay: null, log: () => {} });
   await link.start();
+  link.rendererStarted();
   const a = new FakeAvatar(link, { replies: true });
   try {
     a.send({ type: 'hello', role: 'avatar', pid: 99, protocol: 1, character: 'aster', capabilities: ['ack', 'render_live', 'camera_free', 'camera_bust', 'camera_lens'] });
@@ -87,7 +87,7 @@ test('shellCamera sends 半身\'s box from config.json at her hello, which no la
     assert.deepEqual(a.got.find((m) => m.type === 'set_render')!.camera, { head: 0.5, size: 1.4, rise: 0.25, cover: false, edge: 'fade' });
   } finally {
     camera.stop();
-    a.socket.destroy();
+    a.close();
     link.stop();
     rmSync(dir, { recursive: true, force: true });
   }

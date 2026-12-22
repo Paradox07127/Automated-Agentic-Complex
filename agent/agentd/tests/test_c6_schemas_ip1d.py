@@ -158,7 +158,6 @@ class VoiceTestAndTokenRoutesTest(Case):
         typed = borrowed(self, voice_test.TypedTokenRouteTest)
         self.fits("voice-test-result.json", typed.request({}))
 
-    @unittest.skipIf(sys.platform == "win32", "TtsCredential sets POSIX mode bits, as test_voice_diag's token tests skip")
     def test_voice_token(self):
         settings = borrowed(self, voice_diag.VoiceSettingsTest)
         self.fits("ok.json", settings.request("/voice/token", {"token": "api-token", "service": "tts_api"}))

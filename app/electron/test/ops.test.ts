@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
@@ -907,13 +908,23 @@ test('services.save asks before a new local command or cwd, and a no writes noth
   }
 });
 
-test('a saved config is private to its owner', { skip: process.platform === 'win32' }, () => {
+test('a saved config is private to its owner', () => {
+  const windows = process.platform === 'win32';
+  const icacls = (...args: string[]) => execFileSync('icacls', args, { encoding: 'utf8' });
   const dir = mkdtempSync(join(tmpdir(), 'config-'));
   try {
     const path = join(dir, 'config.json');
+    // On Windows the support dir's access list keeps config.json private: the new file takes the dir's, not the old file's.
+    if (windows) icacls(dir, '/inheritance:r', '/grant:r', `${userInfo().username}:(OI)(CI)F`);
     writeFileSync(path, '{}', { mode: 0o644 });
+    if (windows) icacls(path, '/grant', '*S-1-1-0:R');
     configStore.update(path, (doc) => ({ ...doc, mute: true }));
-    assert.equal(statSync(path).mode & 0o777, 0o600);
+    if (windows) {
+      const entries = icacls(path).match(/[^\\\r\n]+:\(.*\)/g);
+      assert.deepEqual(entries, [`${userInfo().username}:(I)(F)`]);
+    } else {
+      assert.equal(statSync(path).mode & 0o777, 0o600);
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

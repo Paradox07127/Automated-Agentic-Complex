@@ -5,6 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character import pack_rows
+from support import link_dir, link_file
 
 
 class PackRowsTest(unittest.TestCase):
@@ -31,12 +32,18 @@ class PackRowsTest(unittest.TestCase):
             with self.subTest(name), self.assertRaisesRegex(ValueError, 'pack_file_escapes:'):
                 pack_rows.resolve(self.character, name)
 
-    @unittest.skipIf(sys.platform == 'win32', 'creating a symlink needs a privilege Windows does not give by default')
     def test_resolve_rejects_a_link_out_of_a_directory_root(self):
         (Path(self.tmp.name)/'outside.json').write_text('{}', encoding='utf-8')
-        (self.character/'animation/link.json').symlink_to(Path(self.tmp.name)/'outside.json')
+        link_file(self, self.character/'animation/link.json', Path(self.tmp.name)/'outside.json')
         with self.assertRaisesRegex(ValueError, 'pack_file_escapes:animation/link.json'):
             pack_rows.resolve(self.character, 'animation/link.json')
+
+    def test_resolve_rejects_a_file_behind_a_linked_directory(self):
+        outside = Path(self.tmp.name)/'outside'; outside.mkdir()
+        (outside/'a.json').write_text('{}', encoding='utf-8')
+        link_dir(self.character/'animation/linked', outside)
+        with self.assertRaisesRegex(ValueError, 'pack_file_escapes:animation/linked/a.json'):
+            pack_rows.resolve(self.character, 'animation/linked/a.json')
 
 
 if __name__ == '__main__':

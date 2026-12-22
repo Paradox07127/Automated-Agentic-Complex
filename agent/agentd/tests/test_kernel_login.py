@@ -1,6 +1,5 @@
 """In-app kernel sign-in against fake codex and claude executables and the scripted fake ACP agent."""
 import json
-import os
 from pathlib import Path
 import sys
 import tempfile
@@ -12,6 +11,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services import kernel_login
 from character_agent.services.kernel_login import KernelLogin
+from support import program
 
 FAKE_ACP = Path(__file__).resolve().parent / "fixtures/fake_acp_agent.py"
 
@@ -63,7 +63,6 @@ if args[:1] == ["app-server"]:
 '''
 
 
-@unittest.skipIf(os.name == "nt", "the fake CLIs are shebang scripts")
 class KernelLoginTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -71,9 +70,9 @@ class KernelLoginTest(unittest.TestCase):
         root = Path(self.tmp.name)
         self.bin = root / "bin"
         self.bin.mkdir()
-        self.cli = self.bin / "cli"
-        self.cli.write_text("#!" + sys.executable + " -I\n" + FAKE_CLI, encoding="utf-8")
-        self.cli.chmod(0o755)
+        source = self.bin / "cli.py"
+        source.write_text(FAKE_CLI, encoding="utf-8")
+        self.cli = program(self.bin, "cli", source)
         self.mode("ok")
         self.opened = []
         self.acp_logins = []
@@ -95,32 +94,32 @@ class KernelLoginTest(unittest.TestCase):
 
     def test_codex_signs_in_to_the_apps_own_keyring_profile_and_shows_the_account(self):
         home = self.login.home("codex")
-        self.assertFalse(self.login.signed_in("codex", str(self.cli), True))
-        self.assertEqual(self.login.start("codex", str(self.cli))["pending"], {"backend": "codex", "acp_agent": None})
+        self.assertFalse(self.login.signed_in("codex", self.cli, True))
+        self.assertEqual(self.login.start("codex", self.cli)["pending"], {"backend": "codex", "acp_agent": None})
         self.assertIsNone(self.finished()["error"])
         self.assertEqual(self.opened, ["https://auth.example/authorize"])
-        self.assertTrue(self.login.signed_in("codex", str(self.cli), True))
+        self.assertTrue(self.login.signed_in("codex", self.cli, True))
         self.assertEqual(self.login.public()["accounts"]["codex"],
                          {"signed_in": True, "email": "x@example.com", "plan": "plus"})
         self.assertEqual((home / "config.toml").read_text(encoding="utf-8"), 'cli_auth_credentials_store = "keyring"\n')
         self.assertEqual({call["home"] for call in self.calls()}, {str(home)})
 
     def test_claude_signs_in_with_its_own_cli_and_reads_the_account_from_its_status(self):
-        self.login.start("claude", str(self.cli))
+        self.login.start("claude", self.cli)
         self.assertIsNone(self.finished()["error"])
         # The CLI opens the browser itself.
         self.assertEqual(self.opened, [])
-        self.assertTrue(self.login.signed_in("claude", str(self.cli), True))
+        self.assertTrue(self.login.signed_in("claude", self.cli, True))
         self.assertEqual(self.login.public()["accounts"]["claude"],
                          {"signed_in": True, "email": "c@example.com", "plan": "max"})
-        self.assertEqual(self.login.logout("claude", str(self.cli))["accounts"], {})
-        self.assertFalse(self.login.signed_in("claude", str(self.cli), True))
+        self.assertEqual(self.login.logout("claude", self.cli)["accounts"], {})
+        self.assertFalse(self.login.signed_in("claude", self.cli, True))
 
     def test_cancel_ends_the_waiting_cli_without_an_error_and_a_second_start_waits_for_the_first(self):
         self.mode("hang")
-        self.login.start("claude", str(self.cli))
+        self.login.start("claude", self.cli)
         with self.assertRaisesRegex(ValueError, "login_pending"):
-            self.login.start("codex", str(self.cli))
+            self.login.start("codex", self.cli)
         started = time.monotonic()
         self.login.cancel()
         self.assertIsNone(self.finished()["error"])
@@ -131,13 +130,13 @@ class KernelLoginTest(unittest.TestCase):
         account.write_text("{}", encoding="utf-8")
         with patch.object(kernel_login.subprocess, "run", return_value=SimpleNamespace(returncode=1)), \
                 self.assertRaisesRegex(ValueError, "logout_failed"):
-            self.login.logout("codex", str(self.cli))
+            self.login.logout("codex", self.cli)
         self.assertTrue(account.exists())
 
     def test_a_sign_in_the_browser_never_finishes_times_out(self):
         self.mode("hang")
         with patch.object(kernel_login, "TIMEOUT", 1):
-            self.login.start("codex", str(self.cli))
+            self.login.start("codex", self.cli)
             self.assertEqual(self.finished()["error"], "login_timeout")
 
     def test_acp_agent_method_authenticates_over_acp(self):

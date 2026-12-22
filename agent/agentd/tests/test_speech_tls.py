@@ -1,5 +1,4 @@
 """Real TLS transport, certificate validation and reconnect regressions."""
-import sys
 import ssl
 import subprocess
 import tempfile
@@ -14,7 +13,6 @@ import test_speech as fixture
 from support import serve_in_thread
 
 
-@unittest.skipIf(sys.platform == "win32", "the test runs a script through its shebang, which Windows cannot execute")
 class SpeechTransportTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

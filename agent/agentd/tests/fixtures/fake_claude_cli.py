@@ -10,7 +10,7 @@ rate    the CLI's rate_limit notice and an is_error result with api_error_status
 permission  asks the --permission-prompt-tool about a Bash call and answers with the behavior it returned;
 hook    sends a PostToolUse hook_callback for the first hook initialize registered (or "hook_0") and answers with the
         reply's additionalContext, or "refused" when the reply is an error.
-FAKE_CLAUDE_LOG names a JSON-lines file that records argv and cwd, the MCP tool replies and each stdin message.
+FAKE_CLAUDE_LOG names a JSON-lines file that records argv, cwd and pid, the MCP tool replies and each stdin message.
 Without mcp_set_servers it starts no MCP server. The initialize reply lists MODELS and an account whose tokenSource is
 FAKE_CLAUDE_TOKEN_SOURCE (unset: none given, as a signed-in CLI answers; "none": signed out).
 """
@@ -150,7 +150,7 @@ def turn(prompt):
 
 def main():
     argv = state["argv"] = sys.argv[1:]
-    log("argv", argv=argv, cwd=os.getcwd())
+    log("argv", argv=argv, cwd=os.getcwd(), pid=os.getpid())
     for line in sys.stdin:
         message = json.loads(line)
         log("stdin", message=message)

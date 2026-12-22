@@ -114,7 +114,6 @@ class ApprovalBrokerTest(unittest.TestCase):
         [card] = b.pending()
         self.assertEqual((card["options"], card["session_scope"]), (["allow", "deny"], None))
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_broad_suggestions_offer_no_session_scope(self):
         safe = self.scope("git status")["updates"][0]
         broad = [{"type": "addRules", "rules": [{"toolName": "Read"}], "behavior": "allow"}]

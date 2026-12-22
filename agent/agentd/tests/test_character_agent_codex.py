@@ -23,7 +23,7 @@ from character_agent.harness.codex_runner import (RunnerFailure, policy_settings
     toml_value)
 from character_agent.harness.cli_transports import CodexConfig, ManagedCodexSession
 from character_agent.harness.discovery import runtime_version
-from support import HANG, serve_in_thread
+from support import HANG, program, serve_in_thread
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": False}
@@ -132,9 +132,8 @@ class ResponsesFixture:
 
 
 class CodexPolicyTests(unittest.TestCase):
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_native_login_does_not_require_or_copy_an_api_key(self):
-        config = CodexConfig("/tmp/test-state", "gpt-6.1-sol", cli_path="/fixture/codex", auth_mode="existing_login", **WORK)
+        config = CodexConfig("/tmp/test-state", "gpt-6.1-sol", cli_path=str(Path("/fixture/codex").absolute()), auth_mode="existing_login", **WORK)
         config.validate()
         policy = policy_settings(Path("/tmp/test-state"), Path("/tmp/catalog"), config.wire())
         self.assertNotIn("model_provider", policy)
@@ -267,15 +266,14 @@ for raw in sys.stdin:
 '''
 
 
-@unittest.skipIf(sys.platform == "win32", "the fake codex CLI is a script run through its #! line")
 class CodexPrewarmTests(unittest.TestCase):
     def test_a_prewarmed_runner_no_query_reaches_retires_after_the_idle_wait(self):
         directory = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, directory, True)
-        cli = directory / "codex"
-        cli.write_text("#!" + sys.executable + " -I\n" + FAKE_CODEX, encoding="utf-8")
-        cli.chmod(0o755)
-        session = ManagedCodexSession(CodexConfig(directory / "state", "gpt-6.1-sol", "synthetic-key", cli_path=str(cli),
+        source = directory / "fake_codex.py"
+        source.write_text(FAKE_CODEX, encoding="utf-8")
+        cli = program(directory, "codex", source)
+        session = ManagedCodexSession(CodexConfig(directory / "state", "gpt-6.1-sol", "synthetic-key", cli_path=cli,
                                                   workspace_dir=str(directory), native_tools=True), [])
         self.addCleanup(session.close)
         session.IDLE_SECONDS = .2

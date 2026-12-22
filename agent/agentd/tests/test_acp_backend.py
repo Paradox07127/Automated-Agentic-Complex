@@ -16,7 +16,7 @@ from brain.egress import EgressPolicy
 from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.transport import classify_failure
 from character_agent.harness.registry import HARNESSES
-from character_agent.harness.transport import HarnessError
+from character_agent.harness.transport import HarnessError, join_reapers
 from character_agent.integration import CharacterAgentController
 from character_agent.routes import http
 from character_agent.services.interactions import InteractionService
@@ -36,6 +36,7 @@ class AcpHarnessCase(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(join_reapers)  # a runner still open holds the directory it works in
         self.root = Path(self.tmp.name)
         self.bin = self.root / "bin"
         self.bin.mkdir()
@@ -46,11 +47,7 @@ class AcpHarnessCase(unittest.TestCase):
             self.addCleanup(patch.stop)
 
     def agent(self, script, **env):
-        exports = "".join(f"export {k}={v}\n" for k, v in {"FAKE_ACP_SCRIPT": script, "FAKE_ACP_LOG": self.log, **env}.items())
-        path = self.bin / "claude-agent-acp"
-        path.write_text(f"#!/bin/sh\n{exports}exec {sys.executable} -I -B {FAKE} \"$@\"\n", encoding="utf-8")
-        path.chmod(0o755)
-        return str(path)
+        return support.program(self.bin, "claude-agent-acp", FAKE, FAKE_ACP_SCRIPT=script, FAKE_ACP_LOG=self.log, **env)
 
     def agent_log(self, event):
         with open(self.log, encoding="utf-8") as f:
@@ -93,7 +90,6 @@ class AcpSessionTest(AcpHarnessCase):
         return list(session.stream("Read my notes", system_prompt="Synthetic assistant.", run_id=run_id,
                                    tool_handler=tool_handler))
 
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_turn_reaches_the_tool_handler_over_mcp(self):
         command = self.agent("normal")
         self.decision = "allow"
@@ -116,12 +112,9 @@ class AcpSessionTest(AcpHarnessCase):
         self.assertEqual(self.agent_log("session_new")[0]["params"]["_meta"],
                          {"claudeCode": {"options": {"disallowedTools": ["WebSearch", "WebFetch"]}}})
 
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_deepseek_harness_runs_on_the_apps_key_or_the_desktop_clients_account(self):
-        dsh = self.bin / "dsh"
-        dsh.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
-        dsh.chmod(0o755)
-        base = [str(dsh), "--profile", "acp", "--patch", str(deepseek.DSH_PATCH)]
+        dsh = support.program(self.bin, "dsh", FAKE)
+        base = [dsh, "--profile", "acp", "--patch", str(deepseek.DSH_PATCH)]
         own = self.root / "kernel-login" / "deepseek" / "patch.json"
         self.controller.logins = SimpleNamespace(deepseek_patch=lambda: own)
         common = dict(state_dir=self.root / "runner" / "acp", api_key="", model="", runtime_source="local",
@@ -141,7 +134,6 @@ class AcpSessionTest(AcpHarnessCase):
             HARNESSES["acp"].session(self.controller, {**DEFAULTS, **ACP, "acp_agent": "deepseek-harness",
                                                        "auth_source": "api_key", "_turn_effort": None}, common, TOOLS)
 
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_edit_goes_on_an_approval_card(self):
         self.agent("edit")
         for decision, option_id, agent_answer in (("allow", "allow-once", "allow-once"), ("deny", None, "reject-once")):
@@ -164,7 +156,6 @@ class AcpSessionTest(AcpHarnessCase):
                 self.assertEqual(self.agent_log("permission")[0]["answer"]["result"]["outcome"]["optionId"], agent_answer)
                 session.close()
 
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_a_prompt_rejected_for_its_login_clears_the_login_state(self):
         self.agent("auth")
         session = self.session()
@@ -210,7 +201,6 @@ class AcpSemanticTest(AcpHarnessCase):
         factory = self.c._session_factory
         self.c._session_factory = lambda *args, **kwargs: self.sessions.append(factory(*args, **kwargs)) or self.sessions[-1]
 
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_observation_image_reaches_the_agent_as_mcp_image_content(self):
         from character_agent.services.semantic import SemanticVision
         self.agent("json")
@@ -237,20 +227,21 @@ class AcpAgentsRouteTest(AcpHarnessCase):
         [reply] = replies
         return reply
 
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_install_runs_npm_for_the_picked_agent_and_lists_it_as_local_afterwards(self):
         log = self.root / "npm-argv"
-        npm = self.bin / "npm"
-        npm.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> {log}\nprintf '#!/bin/sh\\n' > {self.bin}/qwen\n"
-                       f"/bin/chmod 755 {self.bin}/qwen\necho added 1 package\n", encoding="utf-8")
-        npm.chmod(0o755)
+        script = self.root / "npm.py"
+        installed = Path(support.program(self.root, "qwen", script))
+        script.write_text(f"import os, sys\nwith open({str(log)!r}, 'a', encoding='utf-8') as log: print(*sys.argv[1:], file=log)\n"
+                          f"os.replace({str(installed)!r}, {str(self.bin / installed.name)!r})\n"
+                          "sys.stdout.buffer.write(b'added 1 package\\n')\n", encoding="utf-8")
+        npm = support.program(self.bin, "npm", script)
         controller = self.controller()
         status, value = self.post(controller, {"agent_id": "qwen-code"})
         self.assertEqual((status, value), (200, {"ok": True, "agent_id": "qwen-code", "exit": 0, "output_tail": "added 1 package\n",
-                                                 "command": [str(npm), "install", "-g", "@qwen-code/qwen-code@0.28.0"]}))
+                                                 "command": [npm, "install", "-g", "@qwen-code/qwen-code@0.28.0"]}))
         self.assertEqual(log.read_text(encoding="utf-8"), "install -g @qwen-code/qwen-code@0.28.0\n")
         qwen = next(a for a in self.get(controller)["agents"] if a["id"] == "qwen-code")
-        self.assertEqual((qwen["source"], qwen["command"]), ("local", [str(self.bin / "qwen"), "--acp"]))
+        self.assertEqual((qwen["source"], qwen["command"]), ("local", [str(self.bin / installed.name), "--acp"]))
 
     def get(self, controller, query=""):
         replies = []

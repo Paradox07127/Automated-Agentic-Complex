@@ -92,6 +92,9 @@ plain_text(text)                   text with every \\?\ (and \\?\UNC\) prefix ta
 command_line(cmd)                  what Popen starts for a stored command line: on Windows the line whole, which
                                    CreateProcess splits as Windows programs expect, backslashes included; elsewhere
                                    shlex.split(cmd), which raises ValueError when it cannot be split.
+cli_command(argv)                  what Popen starts for argv, whose program may be a bare name: on Windows the program found
+                                   on PATH, and for an npm shim (.cmd) windows_batch_line's command line, since Popen
+                                   finds only an .exe there and cmd.exe would read & ^ % in an argument; elsewhere argv.
 shell_quote(arg)                   arg as one word of a command line the user runs in a terminal: shlex.quote on POSIX;
                                    windows_shell_quote(arg), subprocess.list2cmdline's quoting that cmd.exe reads, on
                                    Windows, where single quotes quote nothing; string work, on every platform.
@@ -113,6 +116,7 @@ from pathlib import Path
 import platform
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -184,6 +188,15 @@ def windows_shell_quote(arg):
     return subprocess.list2cmdline([arg])
 
 
+def windows_batch_line(argv):
+    """The command line that hands argv whole to a .cmd or .bat: cmd.exe reads & ^ < > | as text inside quotes, and
+    %%cd:~,% is an empty expansion that leaves the % before the next letter alone."""
+    def quote(arg):
+        doubled = re.sub(r'(\\*)("|\Z)', lambda m: m[1] * 2 + m[2] * 2, arg)
+        return '"' + doubled.replace("%", "%%cd:~,%") + '"'
+    return f'cmd.exe /e:ON /v:OFF /d /c "{" ".join(map(quote, argv))}"'
+
+
 if sys.platform == "win32":
     def agent_cli_dirs(): return windows_cli_dirs(Path.home(), os.environ)
 else:
@@ -192,6 +205,9 @@ else:
 if sys.platform == "win32":
     long_path, plain_path, plain_text = windows_long_path, windows_plain_path, windows_plain_text
     def command_line(cmd): return cmd
+    def cli_command(argv):
+        argv = [shutil.which(argv[0]) or argv[0], *argv[1:]]
+        return windows_batch_line(argv) if argv[0].lower().endswith((".cmd", ".bat")) else argv
     shell_quote = windows_shell_quote
     def reread_timezone(): pass
     private_ipc_endpoint = windows_pipe_name
@@ -200,6 +216,7 @@ else:
     def plain_path(path): return os.fspath(path)
     def plain_text(text): return text
     def command_line(cmd): return shlex.split(cmd)
+    def cli_command(argv): return argv
     shell_quote = shlex.quote
     def reread_timezone(): time.tzset()
 

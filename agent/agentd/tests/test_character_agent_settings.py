@@ -8,6 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.settings import DEFAULTS, ROUTES, RuntimeSettings
 from fsutil import atomic_write_json
+from support import assert_private
 
 
 class SettingsTests(unittest.TestCase):
@@ -22,12 +23,11 @@ class SettingsTests(unittest.TestCase):
         return SimpleNamespace(snapshot=lambda: {'provider': 'compatible', 'vision': {'provider': 'openai'},
                                                 'backends': {'anthropic': config}})
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_supported_backend_choice_persists_without_persona_or_memory(self):
         for values in ({'backend': 'pi'}, {'backend': 'codex', 'runtime_source': 'local'}):
             saved = self.settings.save({**values, 'model': 'some-model'})
             self.assertEqual(RuntimeSettings(self.root).snapshot(), saved)
-        self.assertEqual(self.settings.path.stat().st_mode & 0o777, 0o600)
+        assert_private(self, self.settings.path)
         self.assertFalse(any(key in self.settings.snapshot() for key in ('persona', 'memory', 'api_key')))
 
     def test_route_applies_its_kernel_model_and_effort_to_the_main_config(self):

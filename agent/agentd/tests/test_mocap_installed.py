@@ -1,6 +1,7 @@
 """The installed mocap service's process, with a small HTTP server in place of mocap/server.py."""
 from pathlib import Path
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -22,16 +23,24 @@ http.server.HTTPServer(('127.0.0.1', args.port), H).serve_forever()
 """
 
 
-@unittest.skipIf(COMPONENT_PLATFORM == "windows-x64", "the payload's python.exe is a link here")
 class ServerTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         root = Path(directory.name)
         self.payload = root / "payload"
-        python = self.payload / "python/bin/python3.12"
-        python.parent.mkdir(parents=True)
-        os.symlink(sys.executable, python)
+        python = self.payload / "python"
+        if COMPONENT_PLATFORM == "windows-x64":
+            # python.exe with its DLLs; the ._pth names this Python's library, so nothing else is copied or linked.
+            python.mkdir(parents=True)
+            base = Path(sys.base_prefix)
+            for file in (base / "python.exe", *base.glob("*.dll")):
+                shutil.copy(file, python)
+            library = f"python{sys.version_info.major}{sys.version_info.minor}._pth"
+            (python / library).write_text(f"{base / 'Lib'}\n{base / 'DLLs'}\n", encoding="utf-8")
+        else:
+            (python / "bin").mkdir(parents=True)
+            os.symlink(sys.executable, python / "bin/python3.12")
         (root / "server.py").write_text(SCRIPT, encoding="utf-8")
         self.installed = True
         self.server = Server(root / "run", lambda: self.payload if self.installed else None, root / "server.py")

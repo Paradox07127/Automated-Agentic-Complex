@@ -209,6 +209,8 @@ def make_private_tree(path):
             attributes = os.lstat(child).st_file_attributes
             if not attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
                 _restrict(child, bool(attributes & stat.FILE_ATTRIBUTE_DIRECTORY))
+            elif name in directories:
+                directories.remove(name)  # os.walk goes into a junction even with followlinks=False
 
 
 def open_private_file(path, flags):

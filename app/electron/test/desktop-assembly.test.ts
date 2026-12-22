@@ -1,8 +1,8 @@
 // DesktopAssembly on fake windows and agentd covers hot keys, subscriptions, approvals, panel gestures and polling.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { registerHooks } from 'node:module';
+import fs, { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { registerHooks, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, test } from 'node:test';
@@ -169,17 +169,23 @@ function approvalsAgentd(pending: Record<string, unknown>[]): { request: AgentdA
   };
 }
 
-test('the 快速输入 hot key at start is the one the shell\'s config cache holds', { skip: process.platform === 'win32' ? 'no file modes on Windows' : false }, () => {
+test('the 快速输入 hot key at start is the one the shell\'s config cache holds', (t) => {
   const h = setup([]);
   const path = join(h.dir, 'config.json');
   configStore.update(path, () => ({ hotkey_quick_input: 'control+option+m' }));
   // Unreadable now, but unchanged since the write: only the cache can answer.
-  chmodSync(path, 0);
+  const read = fs.readFileSync;
+  t.mock.method(fs, 'readFileSync', ((...args: Parameters<typeof read>) => {
+    if (args[0] === path) throw Object.assign(new Error('EACCES'), { code: 'EACCES' });
+    return read(...args);
+  }) as typeof read);
+  syncBuiltinESMExports();
   try {
     h.desktop.start();
     assert.deepEqual(shortcuts, ['register Control+Alt+M']);
   } finally {
-    chmodSync(path, 0o600);
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
     h.done();
   }
 });

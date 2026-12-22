@@ -4,7 +4,6 @@ import json
 import os
 from pathlib import Path
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
@@ -24,7 +23,6 @@ def shape(value):
 
 
 class DiscoveryFilesTest(unittest.TestCase):
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_written_files_match_the_examples(self):
         with tempfile.TemporaryDirectory(prefix="efc9-") as tmp:
             state, ledger = Path(tmp) / "state", Path(tmp) / "ledger"
@@ -32,7 +30,8 @@ class DiscoveryFilesTest(unittest.TestCase):
             proc = subprocess.Popen([sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(state),
                                      "--ledger-root", str(ledger), "--character", "aster",
                                      *support.saved_config(tmp, proactive_speech=False)],
-                                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(AGENTD))
+                                    # Windows agentd stops at its stdin's EOF.
+                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=str(AGENTD))
             try:
                 files = [state / "ui-runtime.json", state / "events-runtime.json"]
                 deadline = time.monotonic() + 15
@@ -47,10 +46,11 @@ class DiscoveryFilesTest(unittest.TestCase):
                         self.assertEqual(shape(value), shape(json.loads((EXAMPLES / written.name).read_text(encoding="utf-8"))))
                         self.assertEqual(value["schema"], json.loads((EXAMPLES / written.name).read_text(encoding="utf-8"))["schema"])
                         self.assertEqual(value["base_url"].rsplit(":", 1)[0], "http://127.0.0.1")
-                        self.assertEqual(stat.S_IMODE(os.stat(written).st_mode), 0o600)
+                        support.assert_private(self, written)
             finally:
                 proc.terminate()
                 proc.wait(10)
+                proc.stdin.close()
                 proc.stdout.close()
 
 

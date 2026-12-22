@@ -1,7 +1,5 @@
 import json
-import os
 from pathlib import Path
-import signal
 import sqlite3
 import sys
 import tempfile
@@ -17,6 +15,7 @@ from sessions.own import SessionRun  # noqa: E402
 from sessions.own import MODES, ClaudeProcess, CodexProcess, OwnSession, SessionManager  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger  # noqa: E402
+from support import exists, kill  # noqa: E402
 from tool_gateway.computer_use import SERVER_NAME  # noqa: E402
 
 HOOK = "hook-token"
@@ -24,14 +23,6 @@ HOOK = "hook-token"
 
 def script_argv(script):
     return lambda *_, **__: [sys.executable, "-c", script]
-
-
-def exists(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
 
 
 class OwnSessionTestCase(unittest.TestCase):
@@ -135,24 +126,15 @@ class ProcessGroupTest(OwnSessionTestCase):
         session = manager.create("claude", self.folder, "x")
         self.wait(pid_file.exists)
         pid = int(pid_file.read_text(encoding="utf-8"))
-        self.addCleanup(self.kill, pid)
+        self.addCleanup(kill, pid)
         self.wait(lambda: session.backend is not None and not session.backend.alive())
         return manager, session, pid
 
-    @staticmethod
-    def kill(pid):
-        try:
-            os.kill(pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
-
-    @unittest.skipIf(sys.platform == "win32", "POSIX process groups")
     def test_close_stops_what_the_cli_left_running(self):
         manager, _, pid = self.child_of("inherits_stdout")
         manager.close(2)
         self.wait(lambda: not exists(pid))
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX process groups")
     def test_a_cli_that_exits_takes_what_it_left_running(self):
         _, session, pid = self.child_of("detached")
         self.wait(lambda: not session.busy)

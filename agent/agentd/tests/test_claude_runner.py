@@ -6,12 +6,13 @@ import os
 from pathlib import Path
 import queue
 import subprocess
-import signal
 import sys
 import tempfile
 import threading
 import time
 import unittest
+
+import support
 
 AGENTD = Path(__file__).resolve().parents[1]
 RUNNER = AGENTD / "character_agent/harness/claude_runner.py"
@@ -31,12 +32,7 @@ SYSTEM_PROMPT = "-Synthetic personal assistant."
 def fake_cli(directory, script="normal", **env):
     """An executable `claude` in `directory` that runs the fake with its script; the runner passes no test env on."""
     log = os.path.join(directory, "cli.jsonl")
-    exports = "".join(f"export {k}='{v}'\n" for k, v in
-                      {"FAKE_CLAUDE_SCRIPT": script, "FAKE_CLAUDE_LOG": log, **env}.items())
-    path = Path(directory) / "claude"
-    path.write_text(f"#!/bin/sh\n{exports}exec {sys.executable} -I -B {FAKE} \"$@\"\n", encoding="utf-8")
-    path.chmod(0o755)
-    return str(path), log
+    return support.program(directory, "claude", FAKE, FAKE_CLAUDE_SCRIPT=script, FAKE_CLAUDE_LOG=log, **env), log
 
 
 def cli_log(log, event):
@@ -132,7 +128,6 @@ class ClaudeRunnerTest(unittest.TestCase):
             self.assertEqual(set(argv[argv.index("--disallowedTools") + 1].split(",")), expected, web)
         self.assertNotIn("--disallowedTools", cli_argv("/fixture/claude", {"native_tools": False}))
 
-    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
     def test_turn_streams_text_calls_an_endfield_tool_and_validates_as_c8(self):
         runner = RunnerProcess(self)
         ready, _ = runner.next("ready")
@@ -191,7 +186,6 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertEqual(runner.close(), 0)
         self.assertIsNone(c8.check(runner.lines))
 
-    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
     def test_a_native_permission_prompt_goes_to_the_approval_card(self):
         for option_id, behavior in (("allow_once", "allow"), ("reject_once", "deny")):
             with self.subTest(option_id=option_id):
@@ -218,7 +212,6 @@ class ClaudeRunnerTest(unittest.TestCase):
     def user_messages(self, runner):
         return [r["message"] for r in cli_log(runner.log, "stdin") if r["message"]["type"] == "user"]
 
-    @unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
     def test_a_steer_after_result_is_refused_and_never_reaches_the_cli(self):
         workspace = tempfile.TemporaryDirectory()
         self.addCleanup(workspace.cleanup)
@@ -237,13 +230,14 @@ class ClaudeRunnerTest(unittest.TestCase):
         self.assertIsNone(c8.check(runner.lines))
 
 
-@unittest.skipIf(sys.platform == "win32", "the fake Claude CLI is a /bin/sh script")
 class ClaudePrewarmTest(unittest.TestCase):
     def test_a_prewarmed_cli_that_exits_before_the_first_init_is_started_again(self):
         sys.path.insert(0, str(AGENTD))
         from character_agent.harness.cli_transports import ClaudeConfig, ManagedClaudeCodeSession
+        from character_agent.harness.transport import join_reapers
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
+        self.addCleanup(join_reapers)  # a runner still open holds the directory it works in
         cli, log = fake_cli(directory.name)
         session = ManagedClaudeCodeSession(ClaudeConfig(Path(directory.name) / "state", "", cli_path=cli,
                                                         workspace_dir=directory.name, native_tools=False), TOOLS)
@@ -252,9 +246,8 @@ class ClaudePrewarmTest(unittest.TestCase):
         deadline = time.monotonic() + 10
         while not (os.path.exists(log) and cli_log(log, "argv")) and time.monotonic() < deadline:
             time.sleep(.02)
-        children = subprocess.run(["pgrep", "-P", str(session._proc.pid)], capture_output=True, encoding="utf-8").stdout.split()
-        self.assertEqual(len(children), 1)
-        os.kill(int(children[0]), signal.SIGKILL)
+        [cli_start] = cli_log(log, "argv")
+        support.kill(cli_start["pid"])
         deadline = time.monotonic() + 10
         while session._proc.poll() is None and time.monotonic() < deadline:
             time.sleep(.02)

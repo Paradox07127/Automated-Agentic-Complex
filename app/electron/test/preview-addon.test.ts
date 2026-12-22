@@ -80,7 +80,7 @@ const message = (bytes: number) => {
 let host: Host;
 let got: Got[] = [];
 
-test('a start before the hello sends connected after it; the hello reaches nothing, the event and the frame reach JS', { skip: !mac }, async () => {
+test('a start before the hello sends connected after it; the hello reaches nothing, the event and the frame reach JS', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
   addon.start(addon.rendezvous(), listen(got));
   // The page sends at once while the renderer is still starting: up to 16 are kept and follow `connected`.
   for (let i = 0; i < 16; i++) assert.equal(addon.send(`{"op":"view","i":${i}}`), true);
@@ -93,7 +93,7 @@ test('a start before the hello sends connected after it; the hello reaches nothi
   await connectedTo(got);
 });
 
-test('send reaches the host up to 8192 bytes; over that it returns false and sends nothing', { skip: !mac }, async () => {
+test('send reaches the host up to 8192 bytes; over that it returns false and sends nothing', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
   got.length = 0;
   assert.equal(addon.send('{"op":"pause"}'), true);
   assert.equal(addon.send(message(8192)), true);
@@ -103,7 +103,7 @@ test('send reaches the host up to 8192 bytes; over that it returns false and sen
   assert.deepEqual(got.map((g) => g.json), ['{"event":"echo","length":14,"of":{"op":"pause"}}', '{"event":"echo","length":8192}']);
 });
 
-test('stop sends the host disconnected; nothing after it reaches JS and send is false', { skip: !mac }, async () => {
+test('stop sends the host disconnected; nothing after it reaches JS and send is false', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
   got.length = 0;
   addon.stop();
   await spin(3000, () => host.exit !== null);
@@ -113,7 +113,7 @@ test('stop sends the host disconnected; nothing after it reaches JS and send is 
   assert.deepEqual(got, []);
 });
 
-test('a host that dies while started gives exactly one disconnected; a host spawned after it on the same name works', { skip: !mac }, async () => {
+test('a host that dies while started gives exactly one disconnected; a host spawned after it on the same name works', { skip: !mac && 'the macOS preview addon runs on macOS only' }, async () => {
   got = [];
   const first = await spawnHost();
   // The host's hello has gone out; a start that finds it sends connected right away.

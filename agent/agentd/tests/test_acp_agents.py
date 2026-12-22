@@ -11,6 +11,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.harness import acp_agents, deepseek
 from character_agent.harness.acp_runner import CLIENT_CAPABILITIES, RunnerFailure
+from support import program
 
 FAKE = Path(__file__).resolve().parent / "fixtures/fake_acp_agent.py"
 
@@ -88,7 +89,7 @@ class AcpAgentsTest(unittest.TestCase):
 
 
 class AcpInstallTest(unittest.TestCase):
-    """npm and uv are fake executables that record their argv and may drop the agent's binary on the path."""
+    """npm and uv are fake executables that record their argv."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -97,14 +98,12 @@ class AcpInstallTest(unittest.TestCase):
         self.bin.mkdir()
         self.log = Path(self.tmp.name) / "argv.log"
 
-    def fake(self, name, drops=None, exit_code=0):
-        drop = f"printf '#!/bin/sh\\n' > {self.bin / drops}\n/bin/chmod 755 {self.bin / drops}\n" if drops else ""
-        path = self.bin / name
-        path.write_text(f"#!/bin/sh\nprintf '%s\\n' \"{name} $*\" >> {self.log}\necho installing\n{drop}exit {exit_code}\n", encoding="utf-8")
-        path.chmod(0o755)
-        return str(path)
+    def fake(self, name):
+        script = Path(self.tmp.name) / f"{name}.py"
+        script.write_text(f"import sys\nwith open({str(self.log)!r}, 'a', encoding='utf-8') as log: print({name!r}, *sys.argv[1:], file=log)\n",
+                          encoding="utf-8")
+        return program(self.bin, name, script)
 
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_install_runs_without_agentds_own_variables(self):
         self.fake("npm")
         with mock.patch.dict(os.environ, {"AGENTD_HOOK_TOKEN": "t", "PATH": "/usr/bin"}, clear=True), \
@@ -115,13 +114,13 @@ class AcpInstallTest(unittest.TestCase):
         self.assertEqual(env["PATH"], str(self.bin))
 
     def test_refuses_binary_only_local_only_and_unknown_agents_and_a_missing_installer(self):
-        self.fake("npm")
+        npm = self.fake("npm")
         self.fake("uv")
         for agent_id, code in (("goose", "acp_install_unsupported"), ("deepseek-harness", "acp_install_unsupported"),
                                ("no-such-agent", "invalid_acp_agent")):
             with self.subTest(agent_id), self.assertRaisesRegex(ValueError, code):
                 acp_agents.install(agent_id, [str(self.bin)])
-        (self.bin / "npm").unlink()
+        os.unlink(npm)
         with self.assertRaisesRegex(ValueError, "acp_installer_missing"):
             acp_agents.install("qoder", [str(self.bin)])
         self.assertFalse(self.log.exists())

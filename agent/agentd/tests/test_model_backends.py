@@ -22,22 +22,30 @@ from fsutil import atomic_write_json
 from models.model_auth import ChatGPTAuth, ISSUER, read_json
 from models.model_backends import ModelSettings
 from daemon.agentd_server import AgentdServer
-from support import serve_in_thread
+from support import assert_private, link_file, needs_modes, serve_in_thread
 
 
 class CredentialFileTests(unittest.TestCase):
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
-    def test_json_credentials_refuse_symlinks_and_foreign_owners(self):
+    def test_json_credentials_refuse_symlinks(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "target.json"
             atomic_write_json(target, {"access_token": "private"})
             link = Path(directory) / "linked.json"
-            link.symlink_to(target)
+            link_file(self, link, target)
             with self.assertRaisesRegex(ModelError, "credential_permissions"):
                 read_json(link, {})
+
+    @needs_modes
+    def test_json_credentials_refuse_foreign_owners(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "target.json"
+            atomic_write_json(target, {"access_token": "private"})
             with patch("infra.tokens.os.getuid", return_value=os.getuid() + 1):
                 with self.assertRaisesRegex(ModelError, "credential_permissions"):
                     read_json(target, {})
+
+    def test_missing_json_credentials_are_the_default(self):
+        with tempfile.TemporaryDirectory() as directory:
             self.assertEqual(read_json(Path(directory) / "missing.json", {}), {})
 
     def test_refresh_lock_refuses_symlink(self):
@@ -52,7 +60,7 @@ class CredentialFileTests(unittest.TestCase):
                 auth.select("missing")
             self.assertEqual(target.read_text(encoding="utf-8"), "keep me")
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
+    @needs_modes
     def test_unreadable_chatgpt_auth_file_leaves_model_settings_usable(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "chatgpt-auth.json"
@@ -102,10 +110,9 @@ class ModelsTest(unittest.TestCase):
                     self.assertEqual(logs.output, ["WARNING:daemon.main:llm endpoint changed; credential cleared"])
                 self.assertEqual(json.loads(endpoints.read_text(encoding="utf-8"))["llm"], now)
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_credentials_private_atomic_and_not_returned(self):
         self.config()
-        self.assertEqual(self.settings.path.stat().st_mode & 0o777, 0o600)
+        assert_private(self, self.settings.path)
         public = json.dumps(self.settings.public())
         self.assertNotIn("secret-key", public)
         self.assertNotIn("access_token", public)
@@ -298,7 +305,6 @@ class AuthTest(unittest.TestCase):
         host = self.auth.data["host_id"]
         self.assertEqual(ChatGPTAuth(self.tmp.name, MemorySecrets()).data["host_id"], host)
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_registration_saved_before_exchange_then_valid_identity(self):
         self.auth.start(); state = self.auth.pending["state"]
         def exchange(form):
@@ -309,7 +315,7 @@ class AuthTest(unittest.TestCase):
         with patch.object(self.auth, "_token", side_effect=exchange), patch.object(self.auth, "_identity", return_value=self.identity()):
             self.assertTrue(self.auth.finish({"state": [state], "code": ["code"], "client_id": ["issued-client"]}))
         self.assertEqual(self.auth.access_token(), "access")
-        self.assertEqual(self.auth.path.stat().st_mode & 0o777, 0o600)
+        assert_private(self, self.auth.path)
         self.assertNotIn('"access_token"', json.dumps(self.auth.state()))
 
     def test_denied_missing_client_and_wrong_returning_client(self):

@@ -10,6 +10,7 @@ import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from motion import zip_import
+from support import link_file
 
 
 def patched(path, old, new):
@@ -74,10 +75,9 @@ class WalkTests(unittest.TestCase):
         with self.assertRaises(zip_import.Failure) as caught: zip_import.walk(self.root / "song")
         self.assertEqual(caught.exception.reason, "bad_source")
 
-    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
     def test_a_link_to_a_file_outside_the_folder_is_a_bad_source(self):
         self.put("song/a.vmd", "outside/secret.txt")
-        (self.root / "song/c.wav").symlink_to(self.root / "outside/secret.txt")
+        link_file(self, self.root / "song/c.wav", self.root / "outside/secret.txt")
         self.refused()
 
     def test_a_windows_junction_is_a_bad_source(self):

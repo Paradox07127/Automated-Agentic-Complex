@@ -1,6 +1,5 @@
 """document_read: the PDF, Word, Excel and PowerPoint files the user selected for a conversation, read through the
 scope's own path checks."""
-import os
 from pathlib import Path
 import shutil
 import sys
@@ -11,6 +10,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy
 from character_agent.services.workspace import WorkspaceError, WorkspaceService
+from support import link_dir, link_file
 
 FIXTURES = Path(__file__).resolve().parent / 'fixtures' / 'documents'
 
@@ -66,11 +66,15 @@ class DocumentReadTests(unittest.TestCase):
         self.assertRefused('path_not_allowed', self.folder_scope, path=str(self.outside / 'secret.pptx'))
         self.assertRefused('path_not_allowed', self.drop_scope, path=str(self.drops / '..' / 'outside' / 'secret.pptx'))
 
-    @unittest.skipIf(sys.platform == 'win32', 'creating a symlink needs a privilege on Windows')
     def test_a_link_inside_the_folder_to_a_file_outside_is_refused(self):
-        os.symlink(self.outside / 'secret.pptx', self.folder / 'link.pptx')
+        link_file(self, self.folder / 'link.pptx', self.outside / 'secret.pptx')
         self.assertRefused('path_not_allowed', self.folder_scope, path='link.pptx')
         self.assertRefused('path_not_allowed', self.folder_scope, path=str(self.folder / 'link.pptx'))
+
+    def test_a_file_behind_a_linked_directory_that_leads_outside_is_refused(self):
+        link_dir(self.folder / 'linked', self.outside)
+        self.assertRefused('path_not_allowed', self.folder_scope, path='linked/secret.pptx')
+        self.assertRefused('path_not_allowed', self.folder_scope, path=str(self.folder / 'linked' / 'secret.pptx'))
 
     def test_a_revoked_scope_reads_nothing(self):
         self.workspace.revoke_scope(self.folder_scope)

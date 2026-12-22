@@ -1,6 +1,5 @@
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import tempfile
@@ -12,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from infra.store import open_store  # noqa: E402
 from sessions.tasks import TaskLedger, check_verify, run_verify  # noqa: E402
+from support import exists, kill, until  # noqa: E402
 
 
 class TaskLedgerTest(unittest.TestCase):
@@ -68,7 +68,6 @@ class TaskLedgerTest(unittest.TestCase):
         self.assertEqual(calls, [("status", "--short")])
         self.assertEqual((row["state"], row["result"]["output_tail"]), ("succeeded", "ok"))
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX process groups")
     def test_a_verifier_past_its_timeout_takes_what_it_started(self):
         pid_file = Path(self.tmp.name) / "child.pid"
         script = ("import subprocess, sys, time\n"
@@ -82,16 +81,8 @@ class TaskLedgerTest(unittest.TestCase):
         self.assertLess(time.monotonic() - start, 5)
         self.assertIn(b"started", raised.exception.stdout)
         pid = int(pid_file.read_text(encoding="utf-8"))
-        deadline = time.monotonic() + 2
-        while time.monotonic() < deadline:
-            try:
-                os.kill(pid, 0)
-            except ProcessLookupError:
-                break
-            time.sleep(0.02)
-        else:
-            os.kill(pid, signal.SIGKILL)
-            self.fail("the verifier's child outlived its timeout")
+        self.addCleanup(kill, pid)
+        until(self, lambda: not exists(pid), 2, "the verifier's child outlived its timeout")
 
     def test_a_resumed_character_task_is_never_stored_approved(self):
         db = self.db

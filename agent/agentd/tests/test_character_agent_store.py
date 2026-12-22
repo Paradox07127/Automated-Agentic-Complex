@@ -8,12 +8,14 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401  (builds the dev library's package files)
 from character_agent.services.store import RunStore
+from infra.platform import make_private_dir
 from tool_gateway.ledger import EffectLedger
 
 
 class RunStoreTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(); self.addCleanup(self.tmp.cleanup)
+        make_private_dir(self.tmp.name)  # as agentd makes its state directory
         self.path = Path(self.tmp.name) / 'runs.sqlite'
         self.store = RunStore(self.path)
 
@@ -23,7 +25,6 @@ class RunStoreTests(unittest.TestCase):
     def begin(self, ident='run'):
         self.store.begin(ident, 'conversation', 'character', 7, 'scope')
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_roundtrip_preserves_product_identity_without_prompt_text(self):
         self.begin(); self.store.finish('run', 'completed', task_id='task', sdk_session_id='sdk',
                                        dependencies=[{'source': 'memory', 'id': 'fact', 'version': 2}], result={'ok': True})
@@ -32,7 +33,7 @@ class RunStoreTests(unittest.TestCase):
         self.assertEqual(row['generation'], 7); self.assertEqual(row['result'], {'ok': True})
         self.assertEqual(row['dependencies'][0]['version'], 2)
         self.assertNotIn('prompt', row); self.assertIsNotNone(row['ended_at'])
-        self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
+        support.assert_private(self, self.path)
 
     def test_restart_marks_only_live_runs_interrupted(self):
         self.begin('active'); self.begin('done'); self.store.finish('done', 'completed')

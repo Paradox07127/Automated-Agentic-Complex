@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.secrets import MemorySecrets
 from models.capabilities import collect
 from models.model_backends import ModelSettings
+from support import needs_modes
 
 
 def no_network(*_, **__):
@@ -73,7 +74,7 @@ class CollectTest(unittest.TestCase):
         self.assertEqual(item(snapshot, "share_window_text"), ("unavailable", "off"))
         self.assertEqual(item(snapshot, "share_page_text"), ("configured", None))
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
+    @needs_modes
     def test_real_settings_credential_permissions(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "model-settings.json"

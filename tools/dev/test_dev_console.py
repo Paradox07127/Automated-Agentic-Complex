@@ -137,7 +137,7 @@ class CleanupTest(unittest.TestCase):
         killpg.assert_any_call(42, signal.SIGKILL)
         web.stop.assert_called_once()
 
-    @unittest.skipIf(sys.platform == 'win32', 'process groups and SIGTERM are POSIX')
+    @unittest.skipIf(sys.platform == 'win32', "Windows ends the shell's whole tree with taskkill, without an ordered quit")
     def test_shell_stop_quits_the_launcher_through_its_yielding_lock_process_and_nothing_restarts(self):
         """The launcher quits its renderer, agentd and helper in order; fifo_lock.py passes it SIGTERM and exits."""
         with tempfile.TemporaryDirectory() as tmp:

@@ -16,6 +16,8 @@ from character_agent.harness.cli_transports import AcpConfig, CodexConfig, Manag
 from character_agent.harness.pi_config import PiConfig
 from character_agent.harness.pi_transport import ManagedPiSession
 from character_agent.harness.transport import HarnessError, ManagedRunnerSession, runner_environment
+from infra.platform import make_private_dir
+from support import assert_private
 
 # Every bridged harness config names the directory its own tools work in.
 WORK = {"workspace_dir": tempfile.gettempdir(), "native_tools": True}
@@ -105,6 +107,7 @@ class ManagedTransportTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.root = Path(self.tmp.name)
+        make_private_dir(self.root)  # as agentd makes its state directory
         self.runner = self.root / "fake_runner.py"
         self.runner.write_text(FAKE_RUNNER, encoding="utf-8")
         self.sessions = []
@@ -123,7 +126,6 @@ class ManagedTransportTests(unittest.TestCase):
         self.sessions.append(session)
         return session
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_per_run_tool_handler_replaces_stale_scope_closure(self):
         session = self.session()
         first = list(session.stream("tool", system_prompt="persona", tool_handler=lambda n,a,**_: {"scope": "one"}))
@@ -161,13 +163,11 @@ class ManagedTransportTests(unittest.TestCase):
     def permission_reply(self, events):
         return json.loads(next(e["text"] for e in events if e["type"] == "text_delta"))
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_permission_without_handler_is_answered_null(self):
         events = list(self.session().stream("permission", system_prompt="persona", run_id="run-p"))
         self.assertIn({"type": "permission_requested", **self.PERMISSION}, events)
         self.assertIsNone(self.permission_reply(events)["option_id"])
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_permission_request_after_cancel_is_answered_null(self):
         calls, cancel = [], threading.Event()
         session = self.session()
@@ -185,20 +185,17 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertNotIn("permission_requested", [e["type"] for e in events])
         self.assertEqual((events[-1]["subtype"], json.loads(events[-1]["text"])["option_id"]), ("cancelled", None))
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_malformed_runner_fails_without_exposing_raw_content(self):
         session = self.session()
         with self.assertRaisesRegex(HarnessError, "Invalid harness response"):
             list(session.stream("bad-frame", system_prompt="persona"))
         self.assertIsNone(session._proc)
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_stale_run_events_do_not_reach_current_user(self):
         events = list(self.session().stream("old-event", system_prompt="persona"))
         self.assertFalse(any(e["type"] == "text_delta" for e in events))
         self.assertTrue(events[-1]["success"])
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_silent_stream_watchdog_fails_with_retryable_timeout_and_reaps_runner(self):
         session = self.session()
         session.STREAM_IDLE_TIMEOUT = 0.15
@@ -209,7 +206,6 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertTrue(caught.exception.failure["retryable"])
         self.assertIsNone(session._proc)
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_silent_stream_watchdog_waits_while_tool_or_permission_is_blocked(self):
         session = self.session(permission_handler=lambda req: (time.sleep(0.25), "allow-once")[1])
         session.STREAM_IDLE_TIMEOUT = 0.12
@@ -219,7 +215,6 @@ class ManagedTransportTests(unittest.TestCase):
         events = list(session.stream("permission", system_prompt="persona", run_id="run-perm-watch"))
         self.assertTrue(events[-1]["success"])
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_a_runner_its_process_tree_cannot_track_is_ended(self):
         config = PiConfig(str(self.root / "pi"), "anthropic", "fixture-model", api_key="fixture-key",
                           node=sys.executable, runtime_dir=str(self.root))
@@ -239,7 +234,6 @@ class ManagedTransportTests(unittest.TestCase):
                 self.assertTrue(spawned[0].stdin.closed and spawned[0].stdout.closed)
                 self.assertIsNone(session._proc)
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_a_cancel_during_startup_ends_the_wait_for_ready(self):
         cancel = threading.Event()
         session = self.session()
@@ -281,8 +275,6 @@ class ManagedTransportTests(unittest.TestCase):
                     with self.assertRaisesRegex(HarnessError, "runner_disconnected"):
                         query.result(timeout=2)
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_frame_log_records_both_directions_with_credentials_redacted(self):
         log = self.root / "frames.jsonl"
         with patch("character_agent.harness.transport.FRAME_LOG", str(log)):
@@ -298,7 +290,6 @@ class ManagedTransportTests(unittest.TestCase):
         self.assertEqual([f["type"] for f in received], [e["type"] for e in events])
         self.assertEqual({(r["backend"], r["pid"]) for r in records}, {("Runner", self.sessions[0]._proc.pid)})
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_frame_log_keeps_agent_env_and_model_errors_out_and_survives_a_lone_surrogate(self):
         log = self.root / "frames.jsonl"
         acp = AcpConfig(str(self.root / "acp"), "", "deepseek-harness", [sys.executable],
@@ -314,7 +305,7 @@ class ManagedTransportTests(unittest.TestCase):
         init = json.loads(text.splitlines()[0])["frame"]
         self.assertEqual(init["config"]["agent_env"]["DEEPSEEK_API_KEY"], "[redacted]")
         self.assertNotEqual(init["config"]["agent_env"]["PATH"], "[redacted]")
-        self.assertEqual(log.stat().st_mode & 0o777, 0o600)
+        assert_private(self, log)
 
     def test_runner_inherits_the_user_environment_but_not_endfield_tokens(self):
         config = CodexConfig(self.root, "model", "fixture-API-KEY", cli_path="/fixture/codex", **WORK)
@@ -333,7 +324,6 @@ class ManagedTransportTests(unittest.TestCase):
             for child in ("tmp", "workspace"):
                 self.assertEqual((self.root / "isolated" / child).stat().st_mode & 0o777, 0o700)
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_a_closed_runners_end_never_reaches_the_next_runners_events(self):
         class Racing(ManagedRunnerSession):
             # The old runner's reader is held after its generation check while the next runner starts.

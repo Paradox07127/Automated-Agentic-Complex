@@ -38,6 +38,7 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from daemon.main import parse_args  # noqa: E402
 from infra.tokens import read_token, write_secret  # noqa: E402
 from observation import spatial  # noqa: E402
+from infra.platform import make_private_dir  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 
@@ -147,12 +148,8 @@ class ServerTest(unittest.TestCase):
         return went
 
     def wait_for_approval(self):
-        for _ in range(100):
-            _, data = self.request("GET", "/approvals")
-            if data["approvals"]:
-                return data["approvals"][0]
-            time.sleep(0.01)
-        self.fail("approval never appeared")
+        return support.until(self, lambda: self.request("GET", "/approvals")[1]["approvals"], support.HANG,
+                             "approval never appeared")[0]
 
     def test_a_refused_request_body_is_read_before_the_connection_closes(self):
         # A close with the body unread resets the connection; Windows then drops the reply the client has not read.
@@ -487,13 +484,13 @@ class ServerTest(unittest.TestCase):
         # Claude closes the hook when the user denies natively, then waits for input.
         self.assertEqual(self.request("GET", "/state")[1]["sessions"][0]["state"], "awaiting_input")
 
-    @unittest.skipIf(sys.platform == "win32", "timing: flaky on Windows under the gate's parallel load (passes alone)")
     def test_forwarder_prints_the_card_decision(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32") as tmp:
             token_file = os.path.join(tmp, "hook.token")
             write_secret(token_file, HOOK + "\n")
             self.assertEqual(read_token(token_file), HOOK)
-            argv = ["--url", f"http://127.0.0.1:{self.port}", "--token-file", token_file, "--endpoint", "/hook/claude"]
+            argv = ["--url", f"http://127.0.0.1:{self.port}", "--token-file", token_file, "--endpoint", "/hook/claude",
+                    "--timeout", str(support.HANG)]
 
             def run(payload):
                 out = io.BytesIO()
@@ -508,7 +505,7 @@ class ServerTest(unittest.TestCase):
             card = self.wait_for_approval()
             self.assertEqual(self.request("POST", f"/approvals/{card['request_id']}/decision",
                                           {"decision": "allow", "generation": card["generation"]})[0], 200)
-            waiting.join(5)
+            waiting.join(support.HANG)
             code, out = answer["reply"]
             self.assertEqual((code, json.loads(out)), (0, {"hookSpecificOutput": {
                 "hookEventName": "PermissionRequest", "decision": {"behavior": "allow"}}}))
@@ -2521,8 +2518,8 @@ class ObservationControlTest(FeedServerCase):
         self.request("POST", "/blacklist", {"field": "bundle_ids", "value": "com.example.Editor", "delete_existing": False})
         self.assertTrue(blacklist.hides({"app": "Editor", "bundle_id": "com.example.Editor"}))
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_allow_list_entries_and_the_mode_over_http(self):
+        make_private_dir(self.tmp.name)  # as agentd makes its state directory
         file = Path(self.tmp.name) / "blacklist.json"
         allow = lambda method, field, value, **extra: self.request(  # noqa: E731
             method, "/blacklist", {"list": "allow", "field": field, "value": value, **extra})
@@ -2532,7 +2529,7 @@ class ObservationControlTest(FeedServerCase):
         file.chmod(0o644)
         self.assertEqual(self.request("POST", "/blacklist/mode", {"mode": "allow"}), (200, {"mode": "allow"}))
         self.assertEqual(json.loads(file.read_text(encoding="utf-8"))["mode"], "allow")
-        self.assertEqual(os.stat(file).st_mode & 0o777, 0o600)
+        support.assert_private(self, file)
         self.beat(self.now + 10, "Code", "标题")
         self.assertEqual(last(), "<hidden>")
 
@@ -2558,7 +2555,7 @@ class ObservationControlTest(FeedServerCase):
         file.chmod(0o644)
         self.assertEqual(allow("DELETE", "bundle_ids", "x.Code"), (200, {"removed": True}))
         self.assertEqual(allow("DELETE", "bundle_ids", "x.Code"), (200, {"removed": False}))
-        self.assertEqual(os.stat(file).st_mode & 0o777, 0o600)
+        support.assert_private(self, file)
         self.beat(self.now + 30, "Code", "标题")
         self.assertEqual(last(), "<hidden>")
         self.assertEqual(self.request("POST", "/blacklist/mode", {"mode": "deny"}), (200, {"mode": "deny"}))

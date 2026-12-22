@@ -12,6 +12,7 @@ import threading
 import time
 import unittest
 
+import support
 
 AGENTD = Path(__file__).resolve().parents[1]
 RUNNER = AGENTD / "character_agent/harness/acp_runner.py"
@@ -393,29 +394,32 @@ class AcpRunnerTest(unittest.TestCase):
         self.assertEqual(runner.proc.wait(10), 0)
 
 
-@unittest.skipIf(sys.platform == "win32", "sh and POSIX process groups")
+# Ignores SIGTERM, as the child it starts does, and writes the child's pid to argv[1].
+STUBBORN_AGENT = """
+import signal, subprocess, sys
+signal.signal(signal.SIGTERM, signal.SIG_IGN)
+child = subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(30)"])
+with open(sys.argv[1], "w", encoding="utf-8") as f: f.write(str(child.pid))
+child.wait()
+"""
+
+
 class AcpAgentDisconnectTest(unittest.IsolatedAsyncioTestCase):
     async def test_disconnect_ends_a_descendant_that_holds_stdout(self):
         from character_agent.harness.acp_runner import AcpAgent
         with tempfile.TemporaryDirectory() as directory:
             pid_file = Path(directory) / "sleep.pid"
             # Only SIGKILL ends the agent, after wait() is already pending; its child keeps stdout open.
-            agent = AcpAgent(["/bin/sh", "-c", f"trap '' TERM; sleep 30 & echo $! > '{pid_file}'; wait"],
+            agent = AcpAgent([sys.executable, "-I", "-c", STUBBORN_AGENT, str(pid_file)],
                              dict(os.environ), directory, None, None, lambda code: None)
             await agent.start()
             while not pid_file.exists() or not pid_file.read_text(encoding="utf-8").strip():
                 await asyncio.sleep(.05)
             pid = int(pid_file.read_text(encoding="utf-8"))
+            self.addCleanup(support.kill, pid)
+            self.assertTrue(support.exists(pid))
             await asyncio.wait_for(agent.disconnect(), 5)
-            deadline = time.monotonic() + 2
-            while time.monotonic() < deadline:
-                try:
-                    os.kill(pid, 0)
-                except ProcessLookupError:
-                    break
-                await asyncio.sleep(.05)
-            with self.assertRaises(ProcessLookupError):
-                os.kill(pid, 0)
+            support.until(self, lambda: not support.exists(pid), 2, "the agent's child outlived it")
 
 
 if __name__ == "__main__":

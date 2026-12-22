@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.secrets import MemorySecrets, ModelError
 from fsutil import atomic_write_json
 from models.model_backends import DEFAULTS, ModelSettings
+from support import needs_modes
 
 
 class SettingsReloadTests(unittest.TestCase):
@@ -18,7 +19,7 @@ class SettingsReloadTests(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.directory = self.tmp.name
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
+    @needs_modes
     def test_model_settings_recover_after_permissions_are_fixed(self):
         path = Path(self.directory, "model-settings.json")
         backends = copy.deepcopy(DEFAULTS)

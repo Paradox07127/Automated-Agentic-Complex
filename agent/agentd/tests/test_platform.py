@@ -1,4 +1,5 @@
 """infra.platform on the platform the tests run on: POSIX on the Mac, Windows on the Windows host."""
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -10,8 +11,8 @@ import unittest.mock
 
 AGENTD = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTD))
-from support import wait_for  # noqa: E402
-from infra.platform import (child_environment, lock_file, make_private_dir, new_group_options, release_group,
+from support import link_dir, program, wait_for  # noqa: E402
+from infra.platform import (child_environment, cli_command, lock_file, make_private_dir, new_group_options, release_group,
                             signal_group, track_group, unlock_file)
 
 # Holds an exclusive lock on argv[1] until killed; writes argv[2] once it holds it.
@@ -76,13 +77,26 @@ class EnvironmentTests(unittest.TestCase):
 
 
 class PathTests(unittest.TestCase):
-    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege on Windows")
     def test_private_dir_refuses_a_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "real").mkdir()
-            (Path(tmp) / "link").symlink_to(Path(tmp) / "real")
+            link_dir(Path(tmp) / "link", Path(tmp) / "real")
             with self.assertRaises(OSError):
                 make_private_dir(Path(tmp) / "link")
+
+
+class CliCommandTests(unittest.TestCase):
+    def test_a_program_on_path_gets_every_argument_whole(self):
+        with tempfile.TemporaryDirectory(prefix="Tom & Jerry ") as tmp:
+            script = Path(tmp) / "show.py"
+            script.write_text("import json, sys; print(json.dumps(sys.argv[1:]))", encoding="utf-8")
+            (Path(tmp) / "bin").mkdir()
+            program(Path(tmp) / "bin", "shown", script)
+            table = json.dumps({"command": "D:\\Tom & Jerry\\p^y.exe", "args": ["D:\\100%PATH%\\", 'say "hi"']})
+            args = [table, "D:\\a&b", "D:\\a^b", "%PATH%", "a|b>c<d", "!PATH!", "中文 目录", "end\\", ""]
+            with unittest.mock.patch.dict(os.environ, {"PATH": f"{Path(tmp) / 'bin'}{os.pathsep}{os.environ['PATH']}"}):
+                out = subprocess.run(cli_command(["shown", *args]), capture_output=True, check=True, timeout=30).stdout
+        self.assertEqual(json.loads(out), args)
 
 
 class ConnectTests(unittest.TestCase):

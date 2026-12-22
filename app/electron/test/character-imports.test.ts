@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { flushLogs } from '../src/main/log.ts';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -859,8 +859,7 @@ test('character.exportPackage: cancelled runs nothing; a failed export keeps the
   }
 });
 
-test('character.exportPackage keeps the original failure and releases the switch when temporary cleanup fails',
-  { skip: process.platform === 'win32' ? 'Windows renames a directory over a file, so the rename does not fail' : false }, async () => {
+test('character.exportPackage keeps the original failure and releases the switch when temporary cleanup fails', async () => {
   const f = fixture();
   try {
     catalog(f, ['aster', 'si'], 'si');
@@ -868,7 +867,9 @@ test('character.exportPackage keeps the original failure and releases the switch
     const out = join(f.dir, 'kept.acchar');
     writeFileSync(out, 'old');
     f.picks = [out, out];
-    // A directory at the temporary path makes both rename over the chosen file and nonrecursive cleanup fail.
+    // A directory at the temporary path makes both rename over the chosen file and nonrecursive cleanup fail; Windows
+    // refuses that rename only over a read-only file.
+    chmodSync(out, 0o444);
     f.tool = (_script, args) => {
       mkdirSync(args[args.indexOf('--output') + 1]!);
       return { last: '{}', status: 0, stderr: '' };
@@ -880,6 +881,7 @@ test('character.exportPackage keeps the original failure and releases the switch
     assert.equal(readFileSync(out, 'utf8'), 'old');
     assert.ok(f.calls.some((line) => line.startsWith('log character export temporary package cleanup failed')));
 
+    chmodSync(out, 0o644);
     f.tool = (_script, args) => {
       writeFileSync(args[args.indexOf('--output') + 1]!, 'new');
       return { last: '{}', status: 0, stderr: '' };

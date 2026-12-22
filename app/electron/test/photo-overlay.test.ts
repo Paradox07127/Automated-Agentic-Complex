@@ -13,10 +13,9 @@ import type { ScreenInfo } from '../src/common/placement.ts';
 import { PhotoOverlayWindow, type PhotoTarget } from '../src/main/camera/photo-overlay.ts';
 import { CAPTURE_OFFERS, linkAvatarHost } from '../src/main/renderer/avatar-host.ts';
 import { HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
-import { FakeAvatar } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd } from './fake-avatar.ts';
 import { until } from './wait.ts';
 
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 
 type Handler = (...args: never[]) => void;
 
@@ -168,11 +167,12 @@ test('Esc, a press outside the bar, a page that is gone or hung and a lost rende
   assert.equal(o.call('photo.close'), null, 'closing twice is fine');
 });
 
-test('over C3: photo.capture sends `capture` and answers her `captured`; the overlay sends no photo state', { skip: UNIX_LINK }, async () => {
+test('over C3: photo.capture sends `capture` and answers her `captured`; the overlay sends no photo state', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'photo-l-'));
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log: () => {}, cursor: () => ({ x: 1150, y: 1200 }), offers: CAPTURE_OFFERS });
   await link.start();
+  link.rendererStarted();
   const saved: string[] = [];
   const captureDir = join(dir, 'Pictures', 'Agentic Complex');
   const o = overlayWith(undefined, linkAvatarHost(link, () => true, { captureDir, captureSaved: (file) => saved.push(file) }));
@@ -194,7 +194,7 @@ test('over C3: photo.capture sends `capture` and answers her `captured`; the ove
 
     o.call('photo.close');
     assert.equal(a.last('set_render'), undefined);
-    a.socket.destroy();
+    a.close();
   } finally {
     o.overlay.stop();
     link.stop();

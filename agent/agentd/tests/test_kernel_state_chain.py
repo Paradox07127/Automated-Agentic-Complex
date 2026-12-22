@@ -10,6 +10,7 @@ from brain.egress import EgressPolicy
 from character_agent.harness.pi_config import PiConfig
 from character_agent.harness.pi_transport import ManagedPiSession
 from character_agent.harness.registry import HARNESSES
+from character_agent.harness.transport import join_reapers
 from character_agent.runtime import PersonalAgentRuntime
 from character_agent.services.knowledge import KnowledgeService
 from character_agent.services.settings import DEFAULTS
@@ -70,7 +71,6 @@ class AcpChainTest(Chain, AcpHarnessCase):
         self.addCleanup(session.close)
         return session
 
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_text_tools_and_answer_reach_the_run(self):
         self.agent("normal")
         self.start_runtime()
@@ -97,6 +97,7 @@ class ClaudeChainTest(Chain, unittest.TestCase):
         import tempfile
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
+        self.addCleanup(join_reapers)  # a runner still open holds the directory it works in
         self.root = Path(tmp.name)
         self.cli, self.log = fake_cli(self.root)
 
@@ -112,7 +113,6 @@ class ClaudeChainTest(Chain, unittest.TestCase):
         self.addCleanup(session.close)
         return session
 
-    @unittest.skipIf(sys.platform == "win32", "Claude runs under native profile isolation, which has no Windows implementation")
     def test_endfield_tool_and_streamed_answer_reach_the_run(self):
         self.start_runtime()
         reply = self.run_turn()

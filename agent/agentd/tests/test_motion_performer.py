@@ -386,7 +386,6 @@ class SettingsRouteTest(MotionCase):
         super().setUp()
         self.performer()
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_put_never_echoes_the_token_rejects_a_service_url_and_persists(self):
         rest = {"parameters": {}, "ranges": {"steps": {"min": 1, "max": 10, "default": 8}}}
         self.assertEqual(self.request("GET", "/motion/settings"),

@@ -18,7 +18,7 @@ from character_agent.harness.profile_cleanup import purge_idle_runner_actors, pu
 from character_agent.harness.transport import join_reapers
 from character_agent.integration import CharacterAgentController
 from infra.platform import lock_file, open_private_file
-from support import enable_plugins
+from support import enable_plugins, link_dir
 from test_character_agent_transport import FAKE_RUNNER
 
 # Every bridged harness config names the directory its own tools work in.
@@ -173,7 +173,6 @@ class RunnerCleanupTests(unittest.TestCase):
                 self.assertFalse(stale.exists())
                 active.close()
 
-    @unittest.skipIf(sys.platform == "win32", "the test writes POSIX absolute paths or POSIX path spellings")
     def test_symlinks_never_delete_outside_targets_or_runner_root(self):
         outside = self.root / 'outside'
         outside.mkdir()
@@ -183,7 +182,7 @@ class RunnerCleanupTests(unittest.TestCase):
             for operation in ('close', 'sweep'):
                 with self.subTest(backend=backend, operation=operation):
                     session, actor = self.session(backend, operation)
-                    (actor / 'outside').symlink_to(outside, target_is_directory=True)
+                    link_dir(actor / 'outside', outside)
                     if operation == 'close':
                         session.close()
                         join_reapers()
@@ -192,7 +191,7 @@ class RunnerCleanupTests(unittest.TestCase):
                         join_reapers()
                         actor.mkdir(parents=True, exist_ok=True)
                         (actor / 'outside').unlink(missing_ok=True)
-                        (actor / 'outside').symlink_to(outside, target_is_directory=True)
+                        link_dir(actor / 'outside', outside)
                         self.stale(actor)
                         purge_idle_runner_actors(self.runner)
                         purge_runner_indexes(self.runner)
@@ -206,8 +205,13 @@ class RunnerCleanupTests(unittest.TestCase):
                 link = {'runner': runner, 'backend': runner / 'codex',
                         'jobs': actor.parent, 'actor': actor}[component]
                 link.parent.mkdir(parents=True, exist_ok=True)
-                link.symlink_to(outside, target_is_directory=True)
+                target = self.root / component / 'outside'
+                job = target / actor.relative_to(link)  # what an old job left behind the link looks like
+                job.mkdir(parents=True)
+                (job / 'keep.txt').write_text('keep', encoding='utf-8')
+                self.stale(job)
+                link_dir(link, target)
                 purge_idle_runner_actors(runner)
                 purge_runner_indexes(runner)
-                self.assertTrue(link.is_symlink())
-                self.assertEqual(canary.read_text(encoding='utf-8'), 'keep')
+                self.assertTrue(os.path.samefile(link, target))
+                self.assertEqual((job / 'keep.txt').read_text(encoding='utf-8'), 'keep')

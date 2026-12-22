@@ -5,11 +5,20 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
+import shlex
+import shutil
+import signal
+import stat
 import sys
 import tempfile
 import threading
 import time
 from types import SimpleNamespace
+import unittest
+
+if os.name == "nt":
+    import _winapi
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -106,6 +115,118 @@ def until(case, predicate, timeout=5.0, message="condition not met"):
     if not value:
         case.fail(message)
     return value
+
+
+def program(directory, name, script, **env):
+    """The path of a program `name` in directory that runs the Python file script with its own arguments and env set;
+    PATH finds it by its bare name. A sh script, on Windows a .cmd like npm's shims."""
+    if os.name == "nt":
+        path = Path(directory) / f"{name}.cmd"
+        path.write_text("".join(f'@set "{key}={value}"\n' for key, value in env.items())
+                        + f'@"{sys.executable}" -I -B "{script}" %*\n', encoding="utf-8")
+    else:
+        path = Path(directory) / name
+        exports = "".join(f"export {key}={shlex.quote(str(value))}\n" for key, value in env.items())
+        path.write_text(f'#!/bin/sh\n{exports}exec {shlex.quote(sys.executable)} -I -B {shlex.quote(str(script))} "$@"\n',
+                        encoding="utf-8")
+        path.chmod(0o755)
+    return shutil.which(name, path=str(directory))
+
+
+def exists(pid):
+    """Whether process pid runs. On Windows os.kill(pid, 0) sends Ctrl-C instead of asking."""
+    if os.name != "nt":
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        return True
+    try:
+        process = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, pid)
+    except OSError:
+        return False
+    try:
+        return _winapi.WaitForSingleObject(process, 0) == _winapi.WAIT_TIMEOUT
+    finally:
+        _winapi.CloseHandle(process)
+
+
+def kill(pid):
+    """Ends process pid at once, if it still runs."""
+    try:
+        os.kill(pid, signal.SIGTERM if os.name == "nt" else signal.SIGKILL)  # SIGTERM is TerminateProcess on Windows
+    except OSError:
+        if exists(pid):
+            raise
+
+
+def link_dir(link, target):
+    """Makes link a link to the directory target: a symlink, on Windows a junction, which needs no privilege."""
+    if os.name == "nt":
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        os.symlink(target, link, target_is_directory=True)
+
+
+def link_file(case, link, target):
+    """Makes link a symlink to the file target; skips the test where this Windows account may not make one."""
+    try:
+        os.symlink(target, link)
+    except OSError as error:
+        if getattr(error, "winerror", None) != 1314:  # ERROR_PRIVILEGE_NOT_HELD
+            raise
+        case.skipTest("this Windows account may not create symlinks")
+
+
+# For a test of what one file's mode, owner or type (a FIFO) does.
+needs_modes = unittest.skipIf(os.name == "nt", "Windows has no file modes, uids or FIFOs: the state directory's access list covers its files")
+
+
+def _windows_dacl(path):
+    """(the SDDL trustee of the current user, the ACEs of path's DACL as SDDL fields)."""
+    import ctypes
+    from ctypes import wintypes
+    from infra.platform.windows import _user_sid
+    advapi, kernel = ctypes.WinDLL("advapi32", use_last_error=True), ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.LocalFree.argtypes = (ctypes.c_void_p,)
+
+    def aces(descriptor):
+        text = ctypes.c_void_p()
+        if not advapi.ConvertSecurityDescriptorToStringSecurityDescriptorW(
+                descriptor, 1, 4, ctypes.byref(text), None):  # SDDL_REVISION_1, DACL_SECURITY_INFORMATION
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            return [ace.split(";") for ace in re.findall(r"\(([^)]*)\)", ctypes.wstring_at(text))]
+        finally:
+            kernel.LocalFree(text)
+    size = wintypes.DWORD()
+    advapi.GetFileSecurityW(str(path), 4, None, 0, ctypes.byref(size))
+    descriptor = ctypes.create_string_buffer(size.value)
+    if not advapi.GetFileSecurityW(str(path), 4, descriptor, size, ctypes.byref(size)):
+        raise ctypes.WinError(ctypes.get_last_error())
+    # SDDL writes a well-known account by its short name, so the user's SID takes the same way.
+    mine = ctypes.c_void_p()
+    if not advapi.ConvertStringSecurityDescriptorToSecurityDescriptorW(f"D:(A;;FA;;;{_user_sid()})", 1, ctypes.byref(mine), None):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return aces(mine)[0][5], aces(descriptor)
+    finally:
+        kernel.LocalFree(mine)
+
+
+def access(path):
+    """Who may open path, to compare: its mode, on Windows its access list."""
+    return _windows_dacl(path) if os.name == "nt" else stat.S_IMODE(os.stat(path).st_mode)
+
+
+def assert_private(case, path):
+    """Only the current user may open path: mode 0600 (a directory 0700); on Windows, where a file takes the access list
+    of its directory, a list with one entry, the current user's."""
+    if os.name == "nt":
+        user, aces = _windows_dacl(path)
+        case.assertEqual([(ace[0], ace[2], ace[5]) for ace in aces], [("A", "FA", user)], path)
+    else:
+        case.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o700 if os.path.isdir(path) else 0o600, path)
 
 
 def deny_blacklist(path):

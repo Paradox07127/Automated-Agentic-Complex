@@ -2,7 +2,6 @@ import contextlib
 import io
 import os
 from pathlib import Path
-import stat
 import sys
 import tempfile
 import unittest
@@ -11,7 +10,9 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice.credential import TtsCredential
+from infra.platform import make_private_dir
 from infra.secrets import MemorySecrets, ModelError
+from support import assert_private
 from tools import tts_token  # noqa: E402
 
 
@@ -32,11 +33,11 @@ class TtsTokenTest(unittest.TestCase):
         self.store = MemorySecrets()
         self.credential = TtsCredential(self.path, self.store)
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_ensure_creates_a_private_token_once(self):
+        make_private_dir(self.path.parent)  # as agentd makes its state directory
         tts_token.ensure(self.credential)
         first = self.credential.get()
-        self.assertEqual(stat.S_IMODE(os.stat(self.credential.ref).st_mode), 0o600)
+        assert_private(self, self.credential.ref)
         self.assertGreaterEqual(len(first.strip()), 40)
         tts_token.ensure(self.credential)
         self.assertEqual(self.credential.get(), first)
@@ -74,8 +75,8 @@ class TtsTokenTest(unittest.TestCase):
         self.assertEqual(self.credential.get(), "old")
         self.assertEqual(list(self.store._values.values()), [b"old"])
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_rotation_replaces_both_sides_with_one_new_token(self):
+        make_private_dir(self.path.parent)  # as agentd makes its state directory
         tts_token.ensure(self.credential)
         old = self.credential.get()
         run = FakeRun()
@@ -83,7 +84,7 @@ class TtsTokenTest(unittest.TestCase):
         new = self.credential.get()
         self.assertNotEqual(new, old)
         self.assertEqual(run.calls[0][1], new.strip() + "\n")
-        self.assertEqual(stat.S_IMODE(os.stat(self.credential.ref).st_mode), 0o600)
+        assert_private(self, self.credential.ref)
 
     def test_rotation_stops_before_ssh_if_the_store_cannot_save(self):
         old = tts_token.ensure(self.credential)

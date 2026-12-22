@@ -1,6 +1,7 @@
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
+import os
 from pathlib import Path
 import sys
 import tarfile
@@ -16,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from voice import base_model  # noqa: E402
 from voice.base_model import BaseModel, load_manifest  # noqa: E402
-from support import serve_in_thread, until, wait_for  # noqa: E402
+from support import link_dir, link_file, serve_in_thread, until, wait_for  # noqa: E402
 
 SHA_A = hashlib.sha256(b"a").hexdigest()
 
@@ -330,13 +331,12 @@ class BaseModelTest(unittest.TestCase):
         self.assert_files(second)
         self.assertEqual([n for n, _ in self.server.requests], ["model.bin", "config.json"])
 
-    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
     def test_symlink_at_the_partial_name_is_replaced_not_written_through(self):
         outside = self.support.parent / "outside.bin"
         outside.write_bytes(b"keep")
         model = self.model()
         model.root.mkdir(parents=True)
-        (model.root / "model.bin.partial").symlink_to(outside)
+        link_file(self, model.root / "model.bin.partial", outside)
 
         model.start()
 
@@ -344,8 +344,8 @@ class BaseModelTest(unittest.TestCase):
         self.assert_files(model)
         self.assertEqual(outside.read_bytes(), b"keep")
 
-    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
-    def test_symlinked_final_file_or_unpack_directory_is_not_trusted(self):
+    def linked_after_download(self, name, link):
+        """(the model whose file or directory name was moved outside and linked back, made ready again, the moved one)"""
         self.serve("frontend/data.tar.gz", tar_gz(({"name": "top/README"}, b"r"),))
         manifest = self.manifest(unpack={"frontend/data.tar.gz": "nltk_data"})
         model = self.model(manifest)
@@ -353,10 +353,8 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual(self.finish(model).name, "ready")
         outside = self.support.parent / "outside"
         outside.mkdir()
-        (model.root / "model.bin").rename(outside / "model.bin")
-        (model.root / "model.bin").symlink_to(outside / "model.bin")
-        (model.root / "nltk_data").rename(outside / "nltk_data")
-        (model.root / "nltk_data").symlink_to(outside / "nltk_data")
+        (model.root / name).rename(outside / name)
+        link(model.root / name, outside / name)
 
         again = self.model(manifest)
         self.assertEqual(again.state().name, "absent")
@@ -364,20 +362,25 @@ class BaseModelTest(unittest.TestCase):
 
         self.assertEqual(self.finish(again).name, "ready")
         self.assert_files(again)
-        self.assertFalse((again.root / "model.bin").is_symlink())
-        self.assertFalse((again.root / "nltk_data").is_symlink())
+        self.assertFalse(os.path.samefile(again.root / name, outside / name))
         self.assertEqual((again.root / "nltk_data/README").read_bytes(), b"r")
-        self.assertEqual((outside / "model.bin").read_bytes(), self.blobs["model.bin"])
-        self.assertEqual([p.name for p in (outside / "nltk_data").iterdir()], ["README"])
+        return outside / name
 
-    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
+    def test_a_linked_final_file_is_not_trusted(self):
+        moved = self.linked_after_download("model.bin", lambda link, target: link_file(self, link, target))
+        self.assertEqual(moved.read_bytes(), self.blobs["model.bin"])
+
+    def test_a_linked_unpack_directory_is_not_trusted(self):
+        moved = self.linked_after_download("nltk_data", link_dir)
+        self.assertEqual([p.name for p in moved.iterdir()], ["README"])
+
     def test_symlinked_parent_directory_fails_without_writing_outside(self):
         self.serve("frontend/g2pw/config.py", b"x = 1\n")
         outside = self.support.parent / "outside"
         outside.mkdir()
         model = self.model()
         model.root.mkdir(parents=True)
-        (model.root / "frontend").symlink_to(outside)
+        link_dir(model.root / "frontend", outside)
 
         model.start()
 
@@ -385,7 +388,6 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual((state.name, state.reason), ("failed", "error:OSError"))
         self.assertEqual(list(outside.iterdir()), [])
 
-    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
     def test_recovery_renames_nothing_through_a_symlinked_parent_directory(self):
         self.serve("frontend/g2pw/config.py", b"x = 1\n")
         outside = self.support.parent / "outside"
@@ -393,7 +395,7 @@ class BaseModelTest(unittest.TestCase):
         (outside / "g2pw/config.py").write_bytes(b"x = 1\n")
         model = self.model()
         model.root.mkdir(parents=True)
-        (model.root / "frontend").symlink_to(outside)
+        link_dir(model.root / "frontend", outside)
 
         model.start()
 
@@ -419,19 +421,24 @@ class BaseModelTest(unittest.TestCase):
         self.assertEqual((opener.requests, self.server.requests), ([], []))
         self.assertEqual(self.model(manifest).state().name, "ready")
 
-    @unittest.skipIf(sys.platform == "win32", "creating a symlink needs a privilege Windows does not give by default")
-    def test_import_follows_no_link(self):
+    def import_with(self, link):
+        """Imports from a folder in which link(folder, outside) linked to the model's files outside it."""
         outside = self.folder("outside", dict(self.blobs))
         folder = self.folder("linked", {})
         folder.mkdir()
-        (folder / "model.bin").symlink_to(outside / "model.bin")
-        (folder / "dir").symlink_to(outside)
+        link(folder, outside)
         model = self.model(opener=NoRequests())
 
         model.start(source=folder)
 
         state = self.finish(model)
         self.assertEqual((state.name, state.reason), ("failed", "import_missing:2"))
+
+    def test_import_follows_no_linked_file(self):
+        self.import_with(lambda folder, outside: link_file(self, folder / "model.bin", outside / "model.bin"))
+
+    def test_import_follows_no_linked_directory(self):
+        self.import_with(lambda folder, outside: link_dir(folder / "dir", outside))
 
     def test_delete_is_refused_while_a_download_runs(self):
         self.server.gate = threading.Event()

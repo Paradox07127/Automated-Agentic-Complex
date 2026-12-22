@@ -1,4 +1,5 @@
 """The observation queue reads and the activity's understanding read."""
+import contextlib
 from pathlib import Path
 import sqlite3
 import sys
@@ -61,12 +62,11 @@ class ObservationQueueTests(unittest.TestCase):
         self.same()
         return ids
 
-    @unittest.skipIf(sys.platform == "win32", "the test keeps an SQLite file open while deleting or replacing it, which Windows refuses (WinError 32)")
     def test_commit_from_another_connection_refreshes_the_queue(self):
         ids=self.frames()
-        other=sqlite3.connect(str(self.root/'domain.sqlite'));self.addCleanup(other.close)
-        other.execute("INSERT INTO observation_processed VALUES(?,'analysis-other',?)",(ids[0],time.time()));other.commit()
-        self.same()
+        with contextlib.closing(sqlite3.connect(str(self.root/'domain.sqlite'))) as other:
+            other.execute("INSERT INTO observation_processed VALUES(?,'analysis-other',?)",(ids[0],time.time()));other.commit()
+            self.same()
 
     def test_service_writes_and_a_run_keep_the_queue_exact(self):
         ids=self.frames()

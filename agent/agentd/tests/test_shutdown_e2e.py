@@ -3,7 +3,6 @@ import http.client
 import json
 import os
 from pathlib import Path
-import signal
 import subprocess
 import sys
 import tempfile
@@ -11,14 +10,15 @@ import time
 import unittest
 
 import support
+from support import exists, kill
 
 AGENTD = Path(__file__).resolve().parents[1] / "server.py"
 # Stands in for `claude` on PATH: starts a grandchild, records both pids in $G12_PIDS, then waits on stdin.
-FAKE_CLAUDE = f"""#!{sys.executable}
+FAKE_CLAUDE = """
 import os, subprocess, sys
 if "-p" not in sys.argv:  # agentd's runtime probes (auth status, --version) also find this claude
     sys.exit(0)
-pids = [os.getpid(), subprocess.Popen(["sleep", "60"]).pid]
+pids = [os.getpid(), subprocess.Popen([sys.executable, "-I", "-c", "import time; time.sleep(60)"]).pid]
 path = os.environ["G12_PIDS"]
 with open(path + ".tmp", "w") as f:
     f.write(" ".join(map(str, pids)))
@@ -29,14 +29,6 @@ sys.stdin.read()
 PARENT = "import subprocess, sys; p = subprocess.Popen(sys.argv[1:], stdout=sys.stderr); print(p.pid, flush=True); p.wait()"
 
 
-def exists(pid):
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 class ShutdownEndToEndTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32", prefix="efg12-")
@@ -44,12 +36,14 @@ class ShutdownEndToEndTest(unittest.TestCase):
         self.root = Path(tmp.name)
         (self.root / "bin").mkdir()
         (self.root / "ledger").mkdir()
-        claude = self.root / "bin" / "claude"
-        claude.write_text(FAKE_CLAUDE, encoding="utf-8")
-        claude.chmod(0o755)
+        script = self.root / "fake_claude.py"
+        script.write_text(FAKE_CLAUDE, encoding="utf-8")
+        support.program(self.root / "bin", "claude", script)
         self.pids_file = self.root / "pids"
-        self.env = {**os.environ, "PATH": f"{self.root / 'bin'}:{os.environ.get('PATH', '')}",
-                    "G12_PIDS": str(self.pids_file)}
+        # On Windows without the user's own directories, where a real Claude Code can be.
+        rest = os.path.join(os.environ["SystemRoot"], "System32") if os.name == "nt" else os.environ.get("PATH", "")
+        self.env = {**os.environ, "PATH": f"{self.root / 'bin'}{os.pathsep}{rest}", "G12_PIDS": str(self.pids_file),
+                    **{name: str(self.root / "home") for name in ("USERPROFILE", "APPDATA", "LOCALAPPDATA")}}
         self.argv = [sys.executable, str(AGENTD), "--port", "0", "--state-dir", str(self.root / "state"),
                      "--ledger-root", str(self.root / "ledger"), *support.saved_config(self.root, proactive_speech=False), "--plugin-on", "coding_sessions"]
         self.log = open(self.root / "agentd.log", "wb")
@@ -58,10 +52,7 @@ class ShutdownEndToEndTest(unittest.TestCase):
 
     def tearDown(self):
         for pid in self.started:
-            try:
-                os.kill(pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
+            kill(pid)
         deadline = time.monotonic() + 5
         while any(map(exists, self.started)) and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -102,25 +93,28 @@ class ShutdownEndToEndTest(unittest.TestCase):
             time.sleep(0.02)
         self.assertEqual(alive, [], self.output())
 
-    @unittest.skipIf(sys.platform == "win32", "the test needs POSIX signals, pty or time.tzset")
-    def test_sigterm_leaves_no_child_behind(self):
-        agentd = subprocess.Popen(self.argv, stdout=self.log, stderr=subprocess.STDOUT, env=self.env,
+    def test_a_stop_request_leaves_no_child_behind(self):
+        agentd = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=self.log, stderr=subprocess.STDOUT, env=self.env,
                                   cwd=str(AGENTD.parent))
         self.started.append(agentd.pid)
         self.addCleanup(agentd.wait, 5)
+        self.addCleanup(agentd.stdin.close)
         pids = self.open_session()
         start = time.monotonic()
-        agentd.send_signal(signal.SIGTERM)
+        if os.name == "nt":
+            agentd.stdin.close()  # as the shell asks it to stop
+        else:
+            agentd.terminate()
         agentd.wait(8)
         self.assertLess(time.monotonic() - start, 8)
         self.assertGone(pids)
 
-    @unittest.skipIf(sys.platform == "win32", "the test needs POSIX signals, pty or time.tzset")
     def test_parent_exit_leaves_no_child_behind(self):
-        parent = subprocess.Popen([sys.executable, "-c", PARENT, *self.argv], stdout=subprocess.PIPE,
+        parent = subprocess.Popen([sys.executable, "-c", PARENT, *self.argv], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=self.log, env=self.env, cwd=str(AGENTD.parent))
         self.started.append(parent.pid)
         self.addCleanup(parent.stdout.close)
+        self.addCleanup(parent.stdin.close)  # open until the end, so only the parent's death can stop agentd
         agentd = int(parent.stdout.readline())
         self.started.append(agentd)
         pids = self.open_session()

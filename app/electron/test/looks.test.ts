@@ -1,14 +1,13 @@
 // Switching the character (over C3 and agentd's switch routes), her appearance, outfit layers, action switches and mod
-// settings against an in-test avatar on a temp socket, and the files they remember, read and written.
+// settings against an in-test avatar on the host link, and the files they remember, read and written.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { connect, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
-import { type C3Message, decodeLine } from '../src/common/c3.ts';
+import type { C3Message } from '../src/common/c3.ts';
 import { storedModSettings } from '../src/common/looks.ts';
 import { PageSession } from '../src/common/page.ts';
 import { CharacterSwitch, type SwitchPorts } from '../src/common/switch.ts';
@@ -19,23 +18,18 @@ import type { OpsContext } from '../src/main/ops/index.ts';
 import { readState } from '../src/main/placement/store.ts';
 import { HostLink, type LinkEvent } from '../src/main/renderer/link.ts';
 import { AvatarLooks, linkSwitchPorts, type LooksOptions, rememberedLooks } from '../src/main/renderer/looks.ts';
-import { checkDeadlines, WAIT_OUT_SCALE } from './fake-avatar.ts';
+import { FakeAvatar, linkEnd, WAIT_OUT_SCALE } from './fake-avatar.ts';
 import { sleep, until } from './wait.ts';
 
 const APPEARANCES = [{ id: 'default', name: '默认' }, { id: 'summer', name: '夏装', kind: 'imported' }];
 const LAYERS = [{ id: 'coat', name: '外套' }, { id: 'hat', name: '帽子' }];
-/** The link listens on a Unix socket here, the macOS transport; on Windows it connects to the renderer's named pipe. */
-const UNIX_LINK = process.platform === 'win32' ? "the fake avatar connects to the link's Unix socket, macOS's C3 transport" : false;
 
 /** The mod switches of each appearance the fake draws, with their defaults. */
 const MOD_TABLES: Record<string, Record<string, number>> = { default: { coat: 0 }, summer: { coat: 0, color: 0 } };
 
-/** An avatar on the link's socket. `mac` answers as the Metal renderer does; `windows` as efw: no appearances, no
- *  layers, and no reply to `set_character` or `set_appearance`. Types in `ignore` get no reply. */
-class FakeAvatar {
-  readonly socket: Socket;
-  readonly got: C3Message[] = [];
-  private buffer = '';
+/** `mac` answers as the Metal renderer does; `windows` as efw: no appearances, no layers, and no reply to
+ *  `set_character` or `set_appearance`. Types in `ignore` get no reply. */
+class LooksAvatar extends FakeAvatar {
   character: string;
   appearance = 'default';
   hidden: string[] = [];
@@ -43,33 +37,23 @@ class FakeAvatar {
   readonly ignore = new Set<string>();
   readonly mode: 'mac' | 'windows';
 
-  constructor(path: string, mode: 'mac' | 'windows', character = 'aster', hello: Record<string, unknown> = {}) {
+  constructor(link: HostLink, mode: 'mac' | 'windows', character = 'aster', o: { hello?: Record<string, unknown>; waitsOut?: string } = {}) {
+    super(link, o);
     this.mode = mode;
     this.character = character;
-    this.socket = connect(path);
-    this.socket.on('error', () => {});
-    this.socket.on('data', (d) => {
-      this.buffer += d.toString();
-      let nl: number;
-      while ((nl = this.buffer.indexOf('\n')) !== -1) {
-        const m = decodeLine(this.buffer.slice(0, nl));
-        this.buffer = this.buffer.slice(nl + 1);
-        if (m) this.onMessage(m);
-      }
-    });
+    this.onReceive = (m) => this.answer(m);
     this.send(mode === 'mac'
       ? { type: 'hello', role: 'avatar', pid: 99, protocol: 1, character, capabilities: ['ack', 'actions', 'layers', 'mod_settings'],
-        ...this.looks(), ...hello }
+        ...this.looks(), ...o.hello }
       : { type: 'hello', role: 'avatar', pid: 99, protocol: 1, character, capabilities: ['heartbeat', 'render_progress', 'ack', 'actions', 'action_loop', 'pipeline'],
-        build: { git: 'unknown', renderer: 'd3d11' }, ...hello });
+        build: { git: 'unknown', renderer: 'd3d11' }, ...o.hello });
   }
 
   private looks(): Record<string, unknown> {
     return { appearance: this.appearance, appearances: APPEARANCES, layers: LAYERS, hidden_layers: this.hidden };
   }
 
-  private onMessage(m: C3Message): void {
-    this.got.push(m);
+  private answer(m: C3Message): void {
     if (this.ignore.has(m.type)) return;
     const windows = this.mode === 'windows';
     if (m.type === 'set_character' && !windows) {
@@ -113,10 +97,6 @@ class FakeAvatar {
         { id: 'idle', name: '站', section: 'idle', duration: null, trigger: '自动', required_reason: null, missing: null }] });
   }
 
-  send(m: Record<string, unknown>): void {
-    this.socket.write(`${JSON.stringify({ v: 1, ...m })}\n`);
-  }
-
   sent(type: string): C3Message[] { return this.got.filter((m) => m.type === type); }
 }
 
@@ -145,7 +125,7 @@ function fakeAgentd() {
 }
 
 /** A support dir and config.json, the host link, her looks, the switch and the bridge ops. The link keeps C3's deadlines
- *  unless `waitsOut` names the one the test means the renderer to miss (checkDeadlines). */
+ *  unless `waitsOut` names the one the test means the renderer to miss. */
 async function stack(o: { state?: Record<string, unknown>; config?: Record<string, unknown>; waitsOut?: string } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'l-')), support = join(dir, 's');
   mkdirSync(support);
@@ -155,9 +135,8 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
   const lines: string[] = [];
   const log = (l: string) => lines.push(l);
   const remembered = rememberedLooks(support, configPath);
-  const link = new HostLink({ path: join(dir, 'run/avatar.sock'), transport: 'unix', pid: 4242, build: { git: 't', version: 't' },
+  const link = new HostLink({ ...linkEnd(dir), pid: 4242, build: { git: 't', version: 't' },
     fps: () => ({ userFps: 60, batteryLow: true }), log, remembered, timeScale: o.waitsOut === undefined ? 1 : WAIT_OUT_SCALE });
-  checkDeadlines(link, o.waitsOut);
   const looks = new AvatarLooks({ link, supportDir: support, configPath, log });
   looks.start();
   const agentd = fakeAgentd();
@@ -166,20 +145,21 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
     restartAvatar: (id) => restarts.push(id), renderable: () => true, known: (id) => id !== 'cedar', log }));
   link.on((e) => { if (e.kind === 'character') switcher.avatar(e.event); });
   await link.start();
+  link.rendererStarted();
   const ctx = { surface: 'main', routes, config: { path: configPath, supportDir: support, devResources: null }, agentd: null,
     supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }) },
     avatar: link, looks, switcher, library: { launched: 'aster', catalog: null }, log } as unknown as OpsContext;
   const ops = new Map([...Object.entries(avatarOps(ctx)), ...Object.entries(characterOps(ctx))]), page = new PageSession(() => {});
   const call = (op: string, ...args: unknown[]) => handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
-  const avatars: FakeAvatar[] = [];
+  const avatars: LooksAvatar[] = [];
   const avatar = async (mode: 'mac' | 'windows', character = 'aster') => {
-    const a = new FakeAvatar(link.path, mode, character);
+    const a = new LooksAvatar(link, mode, character, { waitsOut: o.waitsOut });
     avatars.push(a);
     assert.ok(await until(2, () => switcher.current === character && a.got.length > 0), lines.join('\n'));
     return a;
   };
   const done = () => {
-    for (const a of avatars) a.socket.destroy();
+    for (const a of avatars) a.close();
     link.stop();
     looks.stop();
     rmSync(dir, { recursive: true, force: true });
@@ -188,7 +168,7 @@ async function stack(o: { state?: Record<string, unknown>; config?: Record<strin
     config: () => JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown> };
 }
 
-test("a switch the renderer refuses aborts agentd's prepared switch and keeps the character; before a hello there is no avatar", { skip: UNIX_LINK }, async () => {
+test("a switch the renderer refuses aborts agentd's prepared switch and keeps the character; before a hello there is no avatar", async () => {
   const s = await stack({ state: { last_character: 'aster' } });
   try {
     assert.deepEqual(await s.call('character.switchTo', 'birch'), { ok: false, error: { code: 'unavailable', detail: '角色渲染进程尚未连接' } });
@@ -205,7 +185,7 @@ test("a switch the renderer refuses aborts agentd's prepared switch and keeps th
   }
 });
 
-test('the Windows renderer answers no set_character: after 11 s it fails as switch_timeout and agentd\'s switch is aborted; a late character_changed is switched back', { skip: UNIX_LINK }, async () => {
+test('the Windows renderer answers no set_character: after 11 s it fails as switch_timeout and agentd\'s switch is aborted; a late character_changed is switched back', async () => {
   const s = await stack({ state: { last_character: 'aster' }, waitsOut: 'set_character' });
   try {
     const a = await s.avatar('windows');
@@ -233,7 +213,7 @@ test('the Windows renderer answers no set_character: after 11 s it fails as swit
   }
 });
 
-test('avatar.setAppearance and avatar.setLayers fail when the renderer does not answer within 10 s, and what was remembered stays', { skip: UNIX_LINK }, async () => {
+test('avatar.setAppearance and avatar.setLayers fail when the renderer does not answer within 10 s, and what was remembered stays', async () => {
   const s = await stack({ state: { last_appearance: { aster: 'summer' }, hidden_layers: { aster: ['coat'] } }, waitsOut: 'set_appearance and set_layers' });
   try {
     const a = await s.avatar('mac');
@@ -248,33 +228,33 @@ test('avatar.setAppearance and avatar.setLayers fail when the renderer does not 
   }
 });
 
-test('at hello a remembered appearance\'s mod settings she refuses as invalid stay in config.json and go out at the next hello', { skip: UNIX_LINK }, async () => {
+test('at hello a remembered appearance\'s mod settings she refuses as invalid stay in config.json and go out at the next hello', async () => {
   const s = await stack({ config: { mod_settings: { aster: { default: { coat: 2 }, plain: { coat: 1 } } } } });
   const listing = { appearances: [...APPEARANCES, { id: 'plain', name: '素' }] };
-  const a = new FakeAvatar(s.link.path, 'mac', 'aster', listing);
+  const a = new LooksAvatar(s.link, 'mac', 'aster', { hello: listing });
   try {
     assert.ok(await until(2, () => a.sent('set_mod_settings').length === 2), `${a.got.map((m) => m.type)}`);
     assert.ok(await until(2, () => s.lines.some((l) => l.startsWith('set_mod_settings appearance=plain at hello failed'))), s.lines.join('\n'));
     await sleep(50);
     assert.deepEqual(storedModSettings(s.config(), 'aster'), { default: { coat: 2 }, plain: { coat: 1 } });
-    a.socket.destroy();
+    a.close();
     assert.ok(await until(2, () => s.link.hello === null));
-    const b = new FakeAvatar(s.link.path, 'mac', 'aster', listing);
+    const b = new LooksAvatar(s.link, 'mac', 'aster', { hello: listing });
     try {
       assert.ok(await until(2, () => b.sent('set_mod_settings').length === 2));
       await sleep(50);
       assert.deepEqual(b.sent('set_mod_settings').map((m) => m.appearance), ['default', 'plain']);
       assert.deepEqual(storedModSettings(s.config(), 'aster'), { default: { coat: 2 }, plain: { coat: 1 } });
     } finally {
-      b.socket.destroy();
+      b.close();
     }
   } finally {
-    a.socket.destroy();
+    a.close();
     s.done();
   }
 });
 
-test('avatar.modSettings.set sends one appearance\'s set and stores what she drew; get reads config.json; a refused set stores nothing', { skip: UNIX_LINK }, async () => {
+test('avatar.modSettings.set sends one appearance\'s set and stores what she drew; get reads config.json; a refused set stores nothing', async () => {
   const s = await stack();
   try {
     const a = await s.avatar('mac');
@@ -377,7 +357,7 @@ test('a switch to or from a text-only character restarts the renderer as the new
   assert.deepEqual(sent, [], 'no set_character');
 });
 
-test('what a switch writes keeps the other state.json and config.json keys', { skip: UNIX_LINK }, async () => {
+test('what a switch writes keeps the other state.json and config.json keys', async () => {
   const before: Record<string, unknown> = { last_display: { aster: 69733248 }, hidden_layers: { birch: ['hat'], aster: [] }, trace_epoch: 1763600000000,
     last_appearance: { birch: 'mod_1a2b3c4d', aster: 'default' }, window_scale: { birch: 1.25 }, last_character: 'aster' };
   const s = await stack({ state: before, config: { onboarding_done: true, mod_settings: { birch: { mod_1a2b3c4d: { coat: 1, color: 2 } } } } });

@@ -1,4 +1,5 @@
 """Offline admission, replay, scheduling and private generation regressions."""
+import contextlib
 import json
 from pathlib import Path
 import sys
@@ -87,16 +88,15 @@ class SemanticAdmissionTests(unittest.TestCase):
             self.assertIsNone(self.db.execute("SELECT detail FROM memory_agent_runs WHERE run_id='old'").fetchone()[0])
             self.assertIsNotNone(journal)
 
-    @unittest.skipIf(sys.platform == "win32", "the test keeps an SQLite file open while deleting or replacing it, which Windows refuses (WinError 32)")
     def test_saturated_hour_survives_restart_and_resets_at_boundary(self):
         meter = self.meter()
         for _ in range(HOUR_CAP): meter.record('fixture','review',None)
         self.assertFalse(meter.admit('review'))
-        db = open_store(self.root/'domain.sqlite'); self.addCleanup(db.close)
-        restarted = UsageMeter(db,clock=lambda:self.now)
-        self.assertFalse(restarted.admit('review'))
-        self.now += 3600
-        self.assertTrue(restarted.admit('review'))
+        with contextlib.closing(open_store(self.root/'domain.sqlite')) as db:
+            restarted = UsageMeter(db,clock=lambda:self.now)
+            self.assertFalse(restarted.admit('review'))
+            self.now += 3600
+            self.assertTrue(restarted.admit('review'))
 
     def test_only_a_users_look_passes_the_spent_background_caps(self):
         from character_agent.services.semantic import SemanticVision

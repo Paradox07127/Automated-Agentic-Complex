@@ -24,7 +24,7 @@ import model_tool
 from brain.persona import OWN_MODEL_RULE, render_persona
 from character_library import Library, Package, read_json, write_json
 from infra.platform import lock_file
-from support import pack
+from support import link_dir, pack
 
 KINDS = ("face", "body", "iris", "brow", "hair", "cloth")
 
@@ -264,11 +264,10 @@ class ModelToolTests(unittest.TestCase):
         with mock.patch.object(Library, "load_or_damage", lambda library, entry, snapshot: (None, "broken")):
             self.assertEqual([(row["relation"], row["own_model"]) for row in map(self.library.check, (source, other))], [("damaged", True), ("damaged", False)])
 
-    @unittest.skipIf(sys.platform == "win32", "a symlink needs a privilege on Windows")
     def test_a_linked_imports_directory_is_neither_read_nor_changed(self):
         index = self.installed(); imports = index.parents[1]; outside = self.root / "outside"
         again = self.built("rebuild", "box", out="again.acchar")
-        os.rename(imports, outside); imports.symlink_to(outside, target_is_directory=True); before, there = tree(self.library.root), tree(outside)
+        os.rename(imports, outside); link_dir(imports, outside); before, there = tree(self.library.root), tree(outside)
         code, failed = self.run_tool("rebuild", "box", "--library", self.library.root, "--scratch", self.scratch, "--out", self.scratch / "b.acchar")
         self.assertEqual((code, failed["reason"]), (2, "unsupported_model:no_source"))
         with self.assertRaisesRegex(ValueError, "^runtime_symlink"): self.library.install(again["package"], replace=True, model=again["model"])

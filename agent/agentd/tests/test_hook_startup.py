@@ -17,7 +17,6 @@ import support  # noqa: E402,F401  (builds the dev library's package files)
 import install_hooks  # noqa: E402
 
 
-@unittest.skipIf(sys.platform == "win32", "agentd main resets the connection of the first /model/settings request")
 class HookStartupTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -33,7 +32,8 @@ class HookStartupTest(unittest.TestCase):
             [sys.executable, str(AGENTD / "server.py"), "--port", "0", "--state-dir", str(self.state),
              *support.saved_config(self.home, proactive_speech=False, mute=True), "--plugin-on", "coding_sessions", "--ledger-root", str(self.home / "no-ledger")],
             env={**os.environ, "HOME": str(self.home), "CLAUDE_CONFIG_DIR": str(self.claude.parent)},
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            # Windows agentd stops at its stdin's EOF: the shell gives it a pipe it closes to stop it.
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.addCleanup(self.stop, process)
         runtime = self.state / "ui-runtime.json"
         deadline = time.monotonic() + 10

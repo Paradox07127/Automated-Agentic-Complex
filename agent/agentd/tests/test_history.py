@@ -1,5 +1,4 @@
 from pathlib import Path
-import stat
 import sys
 import tempfile
 import unittest
@@ -8,6 +7,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import support  # noqa: E402,F401  (builds the dev library's package files)
 
 from personal.history import PAGE_MAX, History  # noqa: E402
+from infra.platform import make_private_dir  # noqa: E402
 from infra.store import open_store  # noqa: E402
 
 NAMES = {"aster": "示例甲", "voice_a_alt": "别人"}
@@ -21,6 +21,7 @@ def history_rows(history):
 class HistoryTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        make_private_dir(self.tmp.name)  # as agentd makes its state directory
         self.path = Path(self.tmp.name) / "agentd.db"
         self.db = open_store(self.path)
         self.now = 1000.0
@@ -36,9 +37,8 @@ class HistoryTest(unittest.TestCase):
                                    persona_revision="abc", user_text=user_text, reply=reply, state=state,
                                    started_at=self.now - 0.5)
 
-    @unittest.skipIf(sys.platform == "win32", "POSIX mode bits, uid or FIFO; on Windows the state directory's DACL protects these files")
     def test_store_file_is_private_and_wal(self):
-        self.assertEqual(stat.S_IMODE(self.path.stat().st_mode), 0o600)
+        support.assert_private(self, self.path)
         self.assertEqual(self.db.execute("PRAGMA journal_mode").fetchone()[0], "wal")
 
     def test_window_excludes_other_characters_topics(self):

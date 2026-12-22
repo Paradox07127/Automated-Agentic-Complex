@@ -14,8 +14,8 @@ from character_agent.integration import CharacterAgentController
 from character_agent.routes import http
 from character_agent.services.settings import RuntimeSettings
 from infra import paths
+import support
 
-POSIX_FAKES = sys.platform == "win32"
 # A Codex CLI: `debug models --bundled` lists gpt-a and gpt-b; the app-server answers initialize, account/read (signed
 # in unless FAKE_CODEX_SIGNED_IN=0) and model/list in two pages, the second with gpt-c, which is not bundled.
 FAKE_CODEX = r'''
@@ -59,11 +59,7 @@ class KernelCase(unittest.TestCase):
         self.log = self.root / "cli.jsonl"
 
     def script(self, name, source, **env):
-        exports = "".join(f"export {k}={v}\n" for k, v in env.items())
-        path = self.bin / name
-        path.write_text(f"#!/bin/sh\n{exports}exec {sys.executable} -I -B {source} \"$@\"\n", encoding="utf-8")
-        path.chmod(0o755)
-        return str(path)
+        return support.program(self.bin, name, source, **env)
 
     def codex(self, name="codex", **env):
         source = self.root / "fake_codex.py"
@@ -91,7 +87,6 @@ GPT_A = {"id": "gpt-a", "name": "GPT A", "efforts": ["low", "medium", "high", "x
          "default": True}
 
 
-@unittest.skipIf(POSIX_FAKES, "the fake CLIs are /bin/sh scripts")
 class CodexListingTest(KernelCase):
     def test_a_product_login_and_an_api_key_list_in_the_profile_their_session_uses(self):
         cli = self.codex()

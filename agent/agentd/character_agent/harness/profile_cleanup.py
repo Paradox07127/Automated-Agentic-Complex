@@ -23,7 +23,7 @@ def _inside(path, root):
     if not path.is_relative_to(root): return False
     current = path
     while current != root.parent:
-        if current.is_symlink(): return False
+        if current.is_symlink() or os.path.isjunction(current): return False
         if current == root: break
         current = current.parent
     return path.resolve().is_relative_to(root.resolve())
@@ -78,7 +78,7 @@ def _job_actor(path, runner):
 def runner_indexes(runner):
     """The paths of the Codex thread indexes under runner."""
     runner = Path(runner).absolute()
-    if runner.is_symlink() or not runner.is_dir(): return []
+    if runner.is_symlink() or os.path.isjunction(runner) or not runner.is_dir(): return []
     # isolated-state-v1/sqlite is the runner's Codex sqlite_home (codex_runner.policy_settings).
     directories = [runner / 'codex' / 'isolated-state-v1' / 'sqlite', *runner.glob('codex/jobs/*/isolated-state-v1/sqlite')]
     result = []

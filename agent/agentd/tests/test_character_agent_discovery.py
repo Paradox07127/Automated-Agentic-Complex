@@ -19,7 +19,6 @@ def codex_cli(tmp):
 
 
 class DiscoveryTests(unittest.TestCase):
-    @unittest.skipIf(sys.platform == "win32", "harness discovery and install look only in POSIX locations")
     def test_login_status_never_exports_account_or_token(self):
         completed = type("Result", (), {"returncode": 0, "stdout": "Logged in using ChatGPT as private@example.com",
                                         "stderr": "token not-for-output"})()

@@ -3,7 +3,7 @@
 // directories: no window opens, no microphone or hot key is touched.
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -18,7 +18,6 @@ import { coalescedRestart, ProcessHistory } from '../src/main/ops/supervisor.ts'
 import type { WebGuardPorts } from '../src/main/web-guard.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 
-const POSIX_MODES = process.platform === 'win32' ? 'a read-only config.json needs POSIX file modes' : false;
 const sender = { mainFrame: true, origin: ORIGIN };
 
 function tempDir(): string {
@@ -195,18 +194,17 @@ test('跳过引导 stores only onboarding_done from any step and closes the guid
   }
 });
 
-test('完成 that cannot write config.json keeps the guide open with the error', { skip: POSIX_MODES }, async () => {
+test('完成 that cannot write config.json keeps the guide open with the error', async () => {
   const dir = tempDir();
   try {
     const g = closing(dir, { mute: false });
-    chmodSync(dir, 0o500);
+    // The temporary file config.json is written through cannot be made.
+    mkdirSync(join(dir, `config.json.${process.pid}.tmp`));
     const reply = await g.complete();
-    chmodSync(dir, 0o700);
     assert.ok(reply.ok);
     assert.equal((reply.value as { completionError: string | null }).completionError, '配置未能保存，请检查配置文件写入权限后重试');
     assert.deepEqual([g.ends, g.restarts(), g.greets()], [[], 0, []]);
   } finally {
-    chmodSync(dir, 0o700);
     rmSync(dir, { recursive: true, force: true });
   }
 });
