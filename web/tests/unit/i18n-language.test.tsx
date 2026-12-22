@@ -124,4 +124,22 @@ describe('display language', () => {
       vi.doUnmock('i18next');
     }
   });
+
+  it('follows a shell change the preload applied after the bridge gave the starting language', async () => {
+    vi.resetModules();
+    vi.doMock('i18next', async (importOriginal) => {
+      const real = await importOriginal<typeof import('i18next')>();
+      return { ...real, default: real.default.createInstance() };
+    });
+    document.documentElement.lang = 'ja';
+    window.agenticComplex = { language: 'en' } as unknown as typeof window.agenticComplex;
+    try {
+      const mod = await import('../../src/i18n');
+      await vi.waitFor(() => expect(mod.language()).toBe('ja'));
+      expect(document.documentElement.lang).toBe('ja');
+    } finally {
+      delete window.agenticComplex;
+      vi.doUnmock('i18next');
+    }
+  });
 });

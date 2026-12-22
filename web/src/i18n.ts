@@ -58,6 +58,7 @@ const PRONOUN_CHANGED = 'pronounChanged';
 
 const start = startLanguage();
 // The page's own `<html lang>`, or the shell's if the preload already set it; a change while the first tables load is the shell's.
+// A change to zh-Hans that the preload applied before this line looks like the page's own and is not seen.
 const bootLang = typeof document === 'undefined' ? '' : document.documentElement.lang;
 const first = await tables(start);
 await i18next.use(backend).use(initReactI18next).init({
@@ -125,7 +126,9 @@ export function followCharacterGender(roster: () => Promise<Pick<CharacterEntry,
 
 if (typeof document !== 'undefined') {
   const root = document.documentElement;
-  const late = root.lang === bootLang || urlLanguage() ? undefined : UI_LANGUAGES.find((l) => l !== start && HTML_LANG[l] === root.lang);
+  // main.html and stack.html say zh-CN, so another `<html lang>` at boot is a change the preload applied after the bridge's `start`.
+  const late = urlLanguage() ? undefined : UI_LANGUAGES.find((l) => l !== start && HTML_LANG[l] === root.lang
+    && (root.lang !== bootLang || l !== 'zh-Hans'));
   if (!late) root.lang = HTML_LANG[language()];
   // The language asked for last: a switch commits only once its tables loaded and nothing newer was asked for.
   let wanted = language();

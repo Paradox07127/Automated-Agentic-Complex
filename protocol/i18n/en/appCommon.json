@@ -271,6 +271,7 @@
     "idCard": "[hidden: ID number]",
     "ssn": "[hidden: SSN]",
     "card": "[hidden: card number]",
+    "address": "[hidden: address]",
     "shellCredential": "[hidden: credential]",
     "shellValue": "[hidden]",
     "shellSecret": "[hidden: key]",

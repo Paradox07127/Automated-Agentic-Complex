@@ -270,6 +270,7 @@ export interface Resources {
       "idCard": "[已遮蔽:身份证]",
       "ssn": "[已遮蔽:社会安全号]",
       "card": "[已遮蔽:银行卡]",
+      "address": "[已遮蔽:地址]",
       "shellCredential": "[凭据已遮蔽]",
       "shellValue": "[已遮蔽]",
       "shellSecret": "[密钥已遮蔽]",
