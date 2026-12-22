@@ -203,6 +203,32 @@ class ManualFactTest(MemoryServerCase):
         self.assertEqual(self.request('POST','/memory/facts',profile)[0], 201)
         self.assertEqual(self.request('POST','/memory/facts',{**profile,'text':'B'})[0], 409)
 
+    def test_a_fact_added_in_a_character_view_belongs_to_that_character(self):
+        def view(owner):
+            return {f["text"] for f in self.request("GET", "/memory?owner=" + owner)[1]["facts"]}
+        self.assertEqual(self.request("POST", "/memory/facts", {"text": "只给她", "owner": "character:birch"})[0], 201)
+        self.assertEqual(self.request("POST", "/memory/facts", {"text": "大家都知道"})[0], 201)
+        self.assertEqual(view("character%3Abirch"), {"只给她"})
+        self.assertEqual(view("character%3Aaster"), set())
+        self.assertEqual(view("shared"), {"大家都知道"})
+        for owner in ("character:nobody", "character:", "birch", "shared", "character:Birch", 7):
+            self.assertEqual(self.request("POST", "/memory/facts", {"text": "x", "owner": owner})[0], 400, owner)
+        self.assertNotIn("x", {f["text"] for f in self.facts()})
+
+    def test_reinforcing_from_a_character_view_keeps_the_fact_where_it_was(self):
+        _, shared = self.request("POST", "/memory/facts", {"text": "喜欢咖啡"})
+        self.assertEqual(self.request("POST", "/memory/facts", {"text": "喜欢咖啡", "owner": "character:birch"}),
+                         (200, {"fact_id": shared["fact_id"], "reinforced": True}))
+        _, mine = self.request("POST", "/memory/facts", {"text": "喜欢茶", "owner": "character:birch"})
+        self.assertEqual(self.request("POST", "/memory/facts", {"text": "喜欢茶", "owner": "character:birch"}),
+                         (200, {"fact_id": mine["fact_id"], "reinforced": True}))
+        self.assertEqual(self.request("POST", "/memory/facts", {"text": "喜欢茶", "owner": "character:aster"})[0], 201)
+        self.assertEqual(self.request("POST", "/memory/facts", {"text": "喜欢茶"})[0], 201)
+        self.assertEqual(self.request("POST", "/memory/facts", {"text": "喜欢猫", "owner": "character:birch",
+                                                                 "kind": "name"})[0], 400)
+        owners = sorted((f["text"], f["owner"] or "") for f in self.facts())
+        self.assertEqual(owners, [("喜欢咖啡", ""), ("喜欢茶", ""), ("喜欢茶", "aster"), ("喜欢茶", "birch")])
+
     def test_edit_confirm_and_export(self):
         fact_id = self.memory.add("可能喜欢猫", "inferred_hypothesis")
         self.assertEqual(self.request("PATCH", f"/memory/facts/{fact_id}", {"expected_version": 1, "text": "喜欢狗", "cascade": []}), (200, {"version": 2}))

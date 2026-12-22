@@ -267,7 +267,7 @@ class Memory:
             return (visited & refs.keys()) - live
 
     def add(self, text, source, kind="fact", evidence=(), occurred_at=None, manual=False, state="active", expected_absent=False,
-            by="user"):
+            by="user", owner=None):
         if not text or not text.strip():
             raise ValueError("blank text")
         if source not in SOURCES:
@@ -289,19 +289,22 @@ class Memory:
             if expected_absent:
                 old = self.db.execute("SELECT version FROM facts WHERE kind=? AND state IN ('active','candidate')", (kind,)).fetchone()
                 if old: raise VersionConflict(old[0])
-            self._insert(fact_id, 1, kind, text, source, json.dumps(list(evidence)), occurred_at, state=state, by=by)
+            self._insert(fact_id, 1, kind, text, source, json.dumps(list(evidence)), occurred_at, state=state, owner=owner,
+                         by=by)
             self.db.commit()
             self.revision += 1
         return fact_id
 
-    def reinforce(self, text, kind="fact", source="asserted_by_user", manual=False):
+    def reinforce(self, text, kind="fact", source="asserted_by_user", manual=False, owner=None):
         """The user said an active fact again: +1 to its score; returns its fact_id, or None (no such fact, or paused).
+        owner, a character id, also matches that character's own facts. The fact keeps its owner.
         Not a write the revision counts: the score is not in the facts a reply is made from."""
         with self.lock:
             if self._paused() and not manual:
                 return None
             row = self.db.execute("SELECT id, fact_id FROM facts WHERE state = 'active' AND kind = ? AND text = ?"
-                                  " AND source = ? AND owner IS NULL ORDER BY id DESC", (kind, text, source)).fetchone()
+                                  " AND source = ? AND (owner IS NULL OR owner = ?) ORDER BY id DESC",
+                                  (kind, text, source, owner)).fetchone()
             if row is None:
                 return None
             self.db.execute("UPDATE facts SET reinforcement = reinforcement + 1, reinforced_at = ? WHERE id = ?",

@@ -1606,6 +1606,16 @@ class JobReportTests(IntegrationFixture):
         self.assertEqual((job['conversation_id'], job['payload']['source_run_id']), (conversation, body['run_id']))
         return conversation, job
 
+    def test_a_job_from_the_tasks_page_belongs_to_no_conversation(self):
+        conversation, handed = self.handed_off()
+        code, page = self.request('POST', '/agent/jobs', {'title': '整理', 'text': '整理本周提交'})
+        self.assertEqual(code, 202, page)
+        self.assertIsNone(self.controller.jobs.store.get(page['job_id'])['conversation_id'])
+        self.assertEqual(self.controller.jobs.store.get(handed['job_id'])['conversation_id'], conversation)
+        code, here = self.request('GET', '/agent/tasks?conversation_id=' + conversation)
+        self.assertEqual(code, 200, here)
+        self.assertEqual([t['canonical_task_id'] for t in here['tasks']], ['job:' + handed['job_id']])
+
     def told(self, job):
         delivery = self.controller.deliveries.produce(job['run_id'])
         return self.controller.deliveries.was_told(delivery['delivery_id'])

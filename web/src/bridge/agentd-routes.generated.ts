@@ -5267,7 +5267,11 @@ export interface ContextImageRequestRequest {
 export interface TraceEventsRequestRequest { events: unknown[] }
 
 /** protocol/C6-agentd-api/schemas/memory-facts-request.json */
-export interface MemoryFactsRequestRequest { text: string; kind?: 'fact' | 'preference' | 'experience' | 'agreement' | 'name' | 'birthday' }
+export interface MemoryFactsRequestRequest {
+  text: string;
+  kind?: 'fact' | 'preference' | 'experience' | 'agreement' | 'name' | 'birthday';
+  owner?: string;
+}
 
 /** protocol/C6-agentd-api/schemas/feedback-request.json */
 export interface FeedbackRequestRequest { line_id: string; value: 'useful' | 'dont_disturb' | 'dismissed' | 'less' }
