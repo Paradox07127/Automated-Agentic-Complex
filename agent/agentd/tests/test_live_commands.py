@@ -57,7 +57,12 @@ class StreamParsing(unittest.TestCase):
                                  ("まだ完了していない", "完了", False), ("完了しました", "完了", True),
                                  ("完了です", "完了", True), ("完了", "完了", True),
                                  ("完成不了", "完成", False), ("完成失败", "完成", False), ("完成了", "完成", True),
-                                 ("安装完成，没有错误", "完成", True)):
+                                 ("安装完成，没有错误", "完成", True),
+                                 # A dash ends the clause a negation reaches, as a comma does.
+                                 ("No errors — setup complete", "complete", True), ("No issues – Complete", "complete", True),
+                                 ("No errors - setup complete", "complete", True), ("没报错—完成", "完成", True),
+                                 ("Setup — not complete", "complete", False), ("No errors — not yet complete", "complete", False),
+                                 ("Set-up not complete", "complete", False), ("报错—未完成", "完成", False)):
             view = dict(elements=[dict(control("1", "AXStaticText", 0), actions=[])], tree=f"1 static text {line}")
             self.assertIs(shows(view, text), seen, line)
 
@@ -74,6 +79,17 @@ class StreamParsing(unittest.TestCase):
             ("Type keep going, then click Save until it says ok", ("save",), "ok"),
             ("输入「直到显示完成」，然后点击保存", ("保存",), None),
             ("输入你好，然后点击保存直到显示完成", ("保存",), "完成"),
+            # A quoted button before the until, and a stop after the awaited text.
+            ('Click "Next" until it says Finished', ("next",), "Finished"),
+            ('Click "Next" until it says Finished, then click Close', ("next", "close"), "Finished"),
+            ("点击「下一步」直到显示完成，然后点击关闭", ("下一步", "关闭"), "完成"),
+            ("Click Next until it says Done and then stop", ("next",), "Done"),
+            ("Click Next until it says Done and stop", ("next",), "Done"),
+            ('Click Next until it says "Done" and then stop', ("next",), "Done"),
+            ("一直点下一步直到显示完成就停", ("下一步",), "完成"),
+            ("点下一步直到出现完成再停下", ("下一步",), "完成"),
+            ('Click Stop until it says Done', ("stop",), "Done"),
+            ('Click Next until it says "Done and stop"', ("next",), "Done and stop"),
         ):
             steps = ClickSteps(goal)
             self.assertEqual((steps.requested, steps.until), (requested, until), goal)
@@ -160,6 +176,20 @@ class StreamParsing(unittest.TestCase):
         self.assertEqual(quoted_values('Type "Bob", then click "Save" and "Close"'), ("Bob",))
         self.assertEqual(quoted_values('Type "Bob". And "Smith" is the title'), ("Bob",))
         self.assertFalse(literal("Last", 'Type "Bob" into "First" and "Last"'))
+        # A joined quote the request then expects on screen is a result: the one value written is all the save needs.
+        for goal in ('Type "X" in the field and "Save" should appear, then save', 'Type "X" and "Saved" is shown, then save',
+                     '在框里输入"X"，"Save"应该出现，然后保存', '输入「X」，「已保存」会显示，然后保存', '输入「X」、「已保存」应该显示，然后保存'):
+            with self.subTest(goal=goal):
+                self.assertEqual(quoted_values(goal), ("X",))
+                effects = Effects(goal)
+                effects.applied(Command("fill", ("X",), 1, 1), dict(sent=True, verified=True))
+                self.assertIsNotNone(effects.final_save(1, 1))
+        for goal in ('Type "X" and "Y", then save', '输入「X」和「Y」，然后保存', 'Type "X" and "Y" into Notes, then save'):
+            with self.subTest(goal=goal):
+                self.assertEqual(quoted_values(goal), ("X", "Y"))
+                effects = Effects(goal)
+                effects.applied(Command("fill", ("X",), 1, 1), dict(sent=True, verified=True))
+                self.assertIsNone(effects.final_save(1, 1))
 
     def test_each_switch_takes_on_or_off_from_its_own_clause(self):
         def press(goal, name, wifi="1", bluetooth="1", dark="1"):
@@ -185,6 +215,22 @@ class StreamParsing(unittest.TestCase):
         self.assertEqual(press("点 Dark mode", "Dark mode"), (False, False))
         self.assertEqual(press("Turn on Dark mode", "Dark mode"), (True, True))
         self.assertEqual(press("Click Dark mode on", "Dark mode"), (True, True))
+        self.assertEqual(press('Click "Wi-Fi"', "Wi-Fi"), (False, False))
+        self.assertEqual(press("点「Wi-Fi」", "Wi-Fi"), (False, False))
+        self.assertEqual(press('Type "turn off" in Notes and turn on Wi-Fi', "Wi-Fi"), (True, True))
+        # Disabled is off; the state a condition tests is not the state asked for.
+        for goal in ("Set Wi-Fi to disabled", "Make Wi-Fi disabled", "把 Wi-Fi 设为禁用", "把 Wi-Fi 设成关",
+                     "Turn off Wi-Fi if it is on", "Disable Wi-Fi when it's enabled", "如果 Wi-Fi 开着就关掉",
+                     "如果方便的话关闭 Wi-Fi", "If you can, turn Wi-Fi off"):
+            with self.subTest(goal=goal):
+                self.assertEqual(press(goal, "Wi-Fi"), (False, False))
+                self.assertEqual(press(goal, "Wi-Fi", wifi="0"), (False, True))
+        for goal in ("Enable Wi-Fi if it is off", "Turn on Wi-Fi if it isn't on", "If Wi-Fi is off, turn it on",
+                     "If Wi-Fi is off turn it on and turn off Bluetooth", "如果 Wi-Fi 是关闭的，就打开它", "Wi-Fi 关闭的话就打开"):
+            with self.subTest(goal=goal):
+                self.assertEqual(press(goal, "Wi-Fi"), (True, True))
+                self.assertEqual(press(goal, "Wi-Fi", wifi="0"), (True, False))
+        self.assertEqual(press("If Wi-Fi is off turn it on and turn off Bluetooth", "Bluetooth"), (False, False))
 
     def test_rebuilt_editor_selection_needs_both_unchanged_context_and_new_text(self):
         def view(i, value, selection):

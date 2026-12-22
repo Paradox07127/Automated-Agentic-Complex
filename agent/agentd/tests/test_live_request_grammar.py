@@ -6,11 +6,11 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.platform import SHORTCUT_MODIFIER
 from live.commands import Command
-from live.desktop import Refused
+from live.desktop import Action, Refused
 from live.effects import Effects
 from live.intent import needs_view, no_view
 from live.language import forbids_save, forbids_send, needs_save
-from live.steps import form_route, page_advanced
+from live.steps import ClickSteps, form_route, page_advanced
 from test_live_review import view
 
 
@@ -144,6 +144,38 @@ class Saves(unittest.TestCase):
 class ClickGrammar(unittest.TestCase):
     def test_a_value_with_an_escaped_quote_gets_no_form_route(self):
         self.assertEqual(form_route(r'Fill Name with "Ada \"Q\"", then click Apply. Check the page shows "Ready".'), ())
+
+    def test_an_until_repeats_only_its_own_press_and_only_once_the_page_moved_on(self):
+        page = view((0, "AXWindow", "Setup", ""), (1, "AXButton", "Next", ""), (1, "AXButton", "下一步", ""),
+                    (1, "AXButton", "Close", ""), (1, "AXButton", "关闭", ""))
+
+        def press(title):
+            return Action({"action": "press", "element_id": title}, dict(x=20, y=60, width=120, height=24), title)
+
+        def run(goal, titles, advanced=True):
+            steps, prior = ClickSteps(goal), None
+            for title in titles:
+                steps.check(press(title), page, prior)
+                steps.applied(press(title), True, advanced, page)
+                prior = dict(verified=True)
+            return steps
+
+        for goal, ahead, last in (("Click Next until it says Finished, then click Close", "Next", "Close"),
+                                  ("Click Next until it shows Finished, then click Close", "Next", "Close"),
+                                  ("一直点下一步直到显示完成，然后点关闭", "下一步", "关闭"),
+                                  ("一直点下一步，直到显示完成，然后点关闭", "下一步", "关闭")):
+            with self.subTest(goal=goal):
+                self.assertFalse(run(goal, (ahead, ahead, ahead, last)).missing())
+                with self.assertRaises(Refused):
+                    run(goal, (ahead, ahead), advanced=False)
+                with self.assertRaises(Refused):
+                    run(goal, (last,))
+        for goal, titles in (("Click Next, then click Close", ("Next", "Next")),
+                             ("点下一步，然后点关闭", ("下一步", "下一步")),
+                             ("Click Next 2 times until it shows Finished, then click Close", ("Next", "Next", "Next")),
+                             ("Click Close, then click Next until it says Finished", ("Close", "Close"))):
+            with self.subTest(goal=goal), self.assertRaises(Refused):
+                run(goal, titles)
 
 
 class Advance(unittest.TestCase):

@@ -192,6 +192,11 @@ def heavy(pattern, text):
     return any(pattern.search(t) for t in {t for s in (text, unicodedata.normalize("NFKC", text)) for t in readings(s)})
 
 
+_SHOWN = re.compile(r"\s*(?:(?:button|text|label|message)\s+)?(?:(?:should|will|must|would|shall|may|can)\s+)?(?:(?:be|is|are)\s+)?"
+                    r"(?:appears?|shows?|shown|displayed|displays?|visible|pops?\s+up|comes?\s+up)\b|"
+                    r"\s*(?:按钮|字样|提示)?(?:应该|应当|会|就|要|将|也)*(?:出现|显示|弹出)", re.I)
+
+
 def quoted_values(goal):
     """Each quote right after an edit verb, and each quote joined to such a value by a conjunction in the same sentence.
     A quoted field a value goes into keeps the chain; a quote joined to that field is another field, unless it goes into
@@ -202,9 +207,10 @@ def quoted_values(goal):
         if bound and re.search(r"\b(?:into|in)\s+(?:the\s+)?$", gap, re.I):
             field = True
             continue
+        # A joined quote the request expects to see ("Save" should appear) is a result, not a value.
         bound = bool(re.search(r"(?:改成|改为|替换(?:为|成)|输入|填入|填写|写入|插入|置換|入力|\b(?:type|enter|write|insert|with))\s*$",
                                gap, re.I) or bound and re.fullmatch(r"[^。.!?！？;；\n]*?(?:,|、|\band|和|以及|及|と)\s*", gap, re.I)
-                     and (not field or re.match(r"\s*(?:into|in)\b", goal[at:], re.I)))
+                     and (not field or re.match(r"\s*(?:into|in)\b", goal[at:], re.I)) and not _SHOWN.match(goal[at:]))
         field = False
         if bound and len(match[0]) > 2:
             values.append(match[0][1:-1])
@@ -454,7 +460,7 @@ def shows(view, text):
     found = re.compile(words if re.search(r"[\u3040-\u9fff]", text) else r"(?<!\w)" + words + r"(?!\w)", re.I)
     negated = re.compile(r"(?:(?<!\w)(?:not|no|never)|n['’]t)(?:\W+\w+){0,2}\W*$|[未不没].{0,3}$", re.I)
     negated_after = re.compile(r"[\u3041-\u309f]{0,4}?(?:ない|ません|なかった|ず(?!み))|不了|失败")
-    clause = r"[.,;:!?。，、；：！？]"
+    clause = r"[.,;:!?。，、；：！？—]|\s[–-]\s"
     return any(c.role in ("AXStaticText", "AXHeading") and
                any(not negated.search(re.split(clause, line[:m.start()])[-1]) and
                    not negated_after.match(re.split(clause, line[m.end():])[0])
@@ -516,7 +522,8 @@ def switch_verified(action, after):
     return len(matches) == 1 and matches[0].rect == action.rect and toggled(matches[0]) == action.switch
 
 
-_OFF = re.compile(r"取消|关闭|关掉|去掉|停用|解除|移除|去除|オフ|\b(?:remove|unbold|turn off|uncheck|disable|switch off)\b", re.I)
+_OFF = re.compile(r"取消|关闭|关掉|去掉|停用|禁用|解除|移除|去除|[设调切改](?:成|为|到)关|オフ|"
+                  r"\b(?:remove|unbold|turn off|uncheck|disabled?|switch off)\b", re.I)
 
 
 def desired_state(kind, goal):
@@ -526,13 +533,22 @@ def desired_state(kind, goal):
     return not any(_OFF.search(s) for s in named or clauses)
 
 
-_ON = re.compile(r"打开|开启|启用|勾选|オン|\b(?:turn on|switch on|enable|check|on)\b", re.I)
+_ON = re.compile(r"打开|开启|启用|勾选|オン|\b(?:turn on|switch on|enabled?|check|on)\b", re.I)
 _CLICK_WORDS = re.compile(r"点|按|クリック|押|\b(?:click|press|tap)\b", re.I)
+# The state a condition tests (if it is off, 如果开着, 关闭的话); its subject stays.
+_CONDITION = re.compile(
+    r"\b(?:if|when|whenever)\b(?P<who>[^,，;；.。]{0,40}?)(?:\s+(?:is|are|was)(?:\s+not|n['’]t)?|['’]s)\s+"
+    r"(?:(?:not|already|currently|still|now)\s+)*(?:off|on|disabled|enabled)\b|"
+    r"(?:如果|要是|假如|若是?)(?P<zh>[^，,；;。]{0,20}?)(?:是|处于|已经|已|还|现在)*(?:关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)"
+    r"(?:(?:的|着|状态)+(?:的话)?|的话|(?=\s*[就，,]))|(?:关闭|关着|关掉|关上|禁用|开着|打开|开启|启用)(?:的|着|状态)*的话", re.I)
 
 
 def switch_wanted(label, state, goal):
-    """The state the clause naming the switch asks for; a bare click or toggle there flips it."""
-    clauses = re.split(r",|，|;|；|、|\band\b|并|然后", outside(goal), flags=re.I)
+    """The state the clause naming the switch asks for; a bare click or toggle there flips it. A quoted name counts
+    only as the switch's own."""
+    words = _LITERAL.sub(lambda m: f" {m[0][1:-1]} " if canonical(m[0][1:-1]) == canonical(label) else " … ", goal or "")
+    words = _CONDITION.sub(lambda m: m["who"] or m["zh"] or " ", words)
+    clauses = re.split(r",|，|;|；|、|\band\b|并|然后", words, flags=re.I)
     named = [re.sub(r"\b(?:click|press|tap) on\b", "click", s, flags=re.I) for s in clauses
              if format_at(label, s) is not None]
     own = named or clauses

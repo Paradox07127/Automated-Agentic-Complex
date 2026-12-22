@@ -11,7 +11,7 @@ _PAGE = re.compile(r"(?:\b(?:step|page)|步骤|ステップ|第(?=\s*\d{1,5}\s*[
 _COUNT = (r"(?:(?:[一二两三四五六七八九]?十[一二三四五六七八九]?|[二两三四五六七八九]|[2-9]|[1-9]\d)\s*[下次回]|一次|一回|"
           r"\b(?:once|twice|three times|(?:[2-9]|[1-9]\d) times)\b)")
 _CLAUSE = re.compile(r"[，。；,;!\n]|(?<!\d)\.(?:\s+|$)|然后|接着|再(?=点|按)|\b(?:and then|then|and)\s+(?=click|press)|"
-                     r"\b(?:and )?then\s+(?=stop\b)", re.I)
+                     r"\b(?:and(?: then)?|then)\s+(?=stop\b)|(?:并|就|再)(?=停)", re.I)
 _CLICK = re.compile(r"(?:点(?!击?到)(?:击)?|按(?!顺序|钮|照)(?:下(?!一[步页頁]|一个))?|(?<![\w-])(?:click|press)\s+(?:the\s+)?)(?:一下)?\s*"
                     rf"(?P<before>{_COUNT})?\s*(?P<label>.+?)\s*(?P<after>{_COUNT})?$", re.I)
 _JA = re.compile(rf"(.+?)を\s*({_COUNT})?\s*(?:クリック|押し)(?:して|してください|て|てください)?$")
@@ -36,9 +36,8 @@ _UNTIL_TEXT = re.compile(
 _UNTIL_SHOWN = re.compile(r"[「『“\"']?(?P<text>[^「」『』“”\"'，,。、；;\n]+?)[」』”\"']?(?:と|が)(?:表示|出)(?:され)?るまで")
 
 
-def _clauses(text):
-    """click_words(text) cut into clauses, never inside a quoted button name."""
-    words = click_words(text)
+def _split(words):
+    """words cut into clauses, never inside a quoted name."""
     quoted = [m.span() for m in _LITERAL.finditer(words)]
     phrases, start = [], 0
     for cut in _CLAUSE.finditer(words):
@@ -48,36 +47,47 @@ def _clauses(text):
     return phrases + [words[start:]]
 
 
+def _clauses(text):
+    """click_words(text) cut into clauses, never inside a quoted button name."""
+    return _split(click_words(text))
+
+
 def _before_until(phrase):
     """The phrase without its "until" words (click Next until X, X と表示されるまで), never cut inside a quoted name."""
     masked = _LITERAL.sub(lambda m: " " * len(m[0]), phrase)
-    head = re.search(r"\s*(?:直到|\buntil\b|到(?=显示|出现|看到|变成)).*", masked, re.I)
+    head = re.search(r"(?:直到|\buntil\b|到(?=显示|出现|看到|变成)).*", masked, re.I)
     tail = re.match(r".*まで", masked[:head.start()] if head else masked)
     return phrase[tail.end() if tail else 0:head.start() if head else len(phrase)]
 
 
 def _until(goal):
-    """The text an "until" waits for, never one inside a quoted text to type."""
-    quoted = [m.span() for m in _LITERAL.finditer(goal)]
-    for pattern in (_UNTIL_TEXT, _UNTIL_SHOWN):
-        start = 0
-        while match := pattern.search(goal, start):
-            if not any(a < match.start() < b for a, b in quoted):
-                return match["text"].strip()
-            start = match.start() + 1
+    """The text an "until" waits for, read within its own clause, never one inside a quoted text to type."""
+    for clause in _split(goal):
+        quoted = [m.span() for m in _LITERAL.finditer(clause)]
+        for pattern in (_UNTIL_TEXT, _UNTIL_SHOWN):
+            start = 0
+            while match := pattern.search(clause, start):
+                if not any(a < match.start() < b for a, b in quoted):
+                    return match["text"].strip()
+                start = match.start() + 1
     return None
 
 
-def _steps(text):
-    previous = None
+def _marked(text):
+    """Each requested press, and whether an "until" in its clause (or in a clause of its own right after) repeats it."""
+    steps, previous, follows = [], None, False
     for phrase in _clauses(text):
+        repeats = bool(_UNTIL.search(phrase))
         phrase = _before_until(phrase).strip(" 。！")
+        pressed, follows = follows, False
         match = _CLICK.search(phrase)
         if match:
             target, count = match["label"], match["before"] or match["after"]
         elif match := _JA.fullmatch(phrase):
             target, count = match.groups()
         else:
+            if repeats and pressed and not phrase:
+                steps[-1] = (steps[-1][0], True)
             continue
         key = canonical(target.strip(' 「」“”"『』‘’'))
         if key in ("一次", "一下", "again") and previous:
@@ -85,8 +95,13 @@ def _steps(text):
         # A count left in the label was not read as one: the phrase names no button.
         elif not key or "…" in target or re.search(rf"(?:{_COUNT}|\d+\s*(?:times|[次回]))$", target.strip(), re.I):
             continue
-        previous = key
-        yield from (key,) * (_count(count) if count else 1)
+        previous, follows = key, True
+        steps += [(key, repeats)] * (_count(count) if count else 1)
+    return steps
+
+
+def _steps(text):
+    return (key for key, _ in _marked(text))
 
 
 _POINT_FIRST = re.compile(
@@ -184,7 +199,11 @@ class ClickSteps:
     """No model-supplied counter. Only a new command for an explicit, verified step may repeat a press."""
 
     def __init__(self, goal):
-        self.requested = tuple(_steps(goal))
+        marked = _marked(goal)
+        self.requested = tuple(key for key, _ in marked)
+        # The one press an "until" repeats, by its place in requested; None unless exactly one press is marked.
+        repeated = [i for i, (_, repeats) in enumerate(marked) if repeats]
+        self.repeated = repeated[0] if len(repeated) == 1 else None
         self.point_first = pointing_route(goal)
         self.form = form_route(goal)
         self.open_ended = bool(_UNTIL.search(click_words(goal or "")))
@@ -226,6 +245,10 @@ class ClickSteps:
         label = canonical(action.title)
         expected = self.requested[self.completed] if self.completed < len(self.requested) else None
         again = self._again(action, view, prior)
+        # The press an "until" repeats stays the step to take until the press after it starts.
+        if again and self.repeated is not None and self.completed == self.repeated + 1 and \
+                label == self.requested[self.repeated]:
+            expected = label
         if self.requested and label in self.requested and label != expected and not again:
             raise Refused("duplicate" if label in self.previous else "missing_steps")
         if label in self.previous:
