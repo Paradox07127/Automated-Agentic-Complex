@@ -180,6 +180,47 @@ class DangerTest(unittest.TestCase):
             with self.subTest(path):
                 self.assertFalse(classify("fileChange", path)["dangerous"])
 
+    def test_powershell_rm_alias_with_recurse_is_a_recursive_delete(self):
+        for command in ("rm -Recurse -Force C:\\work\\proj", "rm -r -Force C:\\work", "rm -Rec C:\\work",
+                        "rm C:\\work -recurse", "rm -r build"):
+            with self.subTest(command):
+                self.assertEqual(classify("Bash", command), {"dangerous": True, "rule": "rm_recursive"})
+        for command in ("rm -Force C:\\work\\a.txt", "rm C:\\work\\a.txt", "rm -v a.txt"):
+            with self.subTest(command):
+                self.assertEqual(classify("Bash", command), {"dangerous": False, "rule": None})
+
+    def test_cmd_and_powershell_command_strings_are_judged(self):
+        commands = {'cmd /c "rd /s /q C:\\work"': "rm_recursive", "cmd.exe /C rd /s /q C:\\work": "rm_recursive",
+                    'cmd /d /k "dir & del /s /q C:\\work\\*"': "rm_recursive",
+                    'powershell -Command "Remove-Item -Recurse C:\\work"': "rm_recursive",
+                    'pwsh -c "Remove-Item -Recurse -Force C:\\work"': "rm_recursive",
+                    'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Remove-Item -Recurse C:\\work"':
+                        "rm_recursive",
+                    'powershell -ExecutionPolicy Bypass "Remove-Item -Recurse C:\\work"': "rm_recursive",
+                    'pwsh -NoLogo -c "Get-Date; git push --force"': "git_force_push",
+                    "powershell -EncodedCommand UgBlAG0AbwB2AGUA": "unparsable",
+                    "pwsh -enc UgBlAG0AbwB2AGUA": "unparsable", "powershell -e UgBlAG0AbwB2AGUA": "unparsable",
+                    "powershell -Command \"Remove-Item 'C:\\x\"": "unparsable"}
+        for command, rule in commands.items():
+            with self.subTest(command):
+                self.assertEqual(classify("commandExecution", command), {"dangerous": True, "rule": rule})
+        # controls: harmless command strings and a script file with its own arguments
+        for command in ('cmd /c "dir /s C:\\work"', 'cmd /c "rd C:\\work\\empty"', "cmd /c echo hi",
+                        'powershell -Command "Get-ChildItem -Recurse C:\\work"', 'pwsh -c "Remove-Item a.txt"',
+                        "powershell -ExecutionPolicy Bypass -File build.ps1 -Recurse", "pwsh build.ps1", "cmd"):
+            with self.subTest(command):
+                self.assertEqual(classify("commandExecution", command), {"dangerous": False, "rule": None})
+
+    def test_windows_system_dirs_match_root_relative_paths_and_the_dir_itself(self):
+        for path, cwd in (("\\Windows\\System32\\drivers\\etc\\hosts", "C:\\work"), ("C:\\Windows", "C:\\work"),
+                          ("\\Program Files\\x\\a.dll", None), ("C:\\ProgramData", None), ("/etc", None)):
+            with self.subTest(path):
+                self.assertEqual(classify("Edit", path, cwd), {"dangerous": True, "rule": "sensitive_path"})
+        for path, cwd in (("\\work\\windows\\x.txt", "C:\\work"), ("C:\\WindowsApps", None),
+                          ("\\Windows.old.txt", "C:\\work"), ("/etcetera", None)):
+            with self.subTest(path):
+                self.assertEqual(classify("Edit", path, cwd), {"dangerous": False, "rule": None})
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -26,9 +26,11 @@ FETCHERS = {"curl", "wget"}
 # git options before the subcommand that take the next word as their value
 GIT_VALUED = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix"}
 SYSTEM_DIRS = ("/etc/", "/system/", "/usr/", "/bin/", "/sbin/", "/library/", "/private/etc/")  # casefolded
-_WIN_SYSTEM_DIRS_RE = re.compile(r"^[a-z]:/(?:windows|program files|program files \(x86\)|programdata)/")
+# a path without a drive is on the drive of the cwd, which may be the system one
+_WIN_SYSTEM_DIRS_RE = re.compile(r"^(?:[a-z]:)?/(?:windows|program files|program files \(x86\)|programdata)/")
 # cmd's del/erase/rd/rmdir and PowerShell's Remove-Item with its aliases, which delete a tree with /s or -Recurse
-WIN_DELETERS = {"del", "erase", "rd", "rmdir", "remove-item", "ri"}
+WIN_DELETERS = {"del", "erase", "rd", "rmdir", "remove-item", "ri", "rm"}
+OPAQUE = "opaque"  # a command string that cannot be read, such as PowerShell's -EncodedCommand
 WIN_DISK = {"format-volume", "clear-disk"}
 RC_FILES = {".zshrc", ".zprofile", ".zshenv", ".bashrc", ".bash_profile", ".profile"}
 HEREDOC = "\x00"  # stands for a heredoc in the stripped command; its body is kept apart
@@ -252,8 +254,9 @@ def _command(command):
         program = os.path.basename(words[0])
         inner = _inner(program, words[1:])
         if inner is None and program in SHELLS and stdin:
-            inner = "\n".join(stdin)  # a shell without -c runs what it reads
-        rule = "sudo" if program in ("sudo", "doas") else _command(inner) if inner is not None \
+            inner = ["\n".join(stdin)]  # a shell without -c runs what it reads
+        rule = "sudo" if program in ("sudo", "doas") else "unparsable" if inner is OPAQUE \
+            else next(filter(None, map(_command, inner)), None) if inner is not None \
             else _program(program, words[1:])
         if rule is None and piped and program in SHELLS and fetched:
             rule = "pipe_to_shell"
@@ -275,9 +278,10 @@ def _unwrap(words):
 
 
 def _inner(program, args):
-    """The command string a shell runs with -c, or eval runs; None when there is none."""
+    """The command strings a shell runs with -c, eval, cmd with /c, /k or /r, or PowerShell runs; any of them
+    dangerous makes the command dangerous. OPAQUE when it cannot be read, None when there is none."""
     if program == "eval":
-        return " ".join(args)
+        return [" ".join(args)]
     if program in SHELLS:
         options, flags = 0, []
         while options < len(args) and (args[options].startswith("-") or args[options] in SHELL_VALUED):
@@ -287,7 +291,29 @@ def _inner(program, args):
             flags.append(args[options])
             options += 1
         if "c" in _short_flags(flags) and options < len(args):
-            return args[options]
+            return [args[options]]
+    name = posixpath.basename(program.replace("\\", "/")).casefold().removesuffix(".exe")
+    if name == "cmd":
+        for i, arg in enumerate(args):
+            if arg.casefold() in ("/c", "/k", "/r"):
+                return [" ".join(args[i + 1:])]
+            if not arg.startswith("/"):
+                break
+    elif name in ("powershell", "pwsh"):
+        # without -Command the script is a positional word, which is hard to tell from an option's value,
+        # so each word on is judged as the start of the script
+        candidates = []
+        for i, arg in enumerate(args):
+            option = re.sub(r"^(?:--?|/)", "", arg.casefold()) if arg[:1] in "-/" else None
+            if not option:
+                candidates.append(" ".join(args[i:]))
+            elif option in ("c", "cwa") or option.startswith("com"):
+                return candidates + [" ".join(args[i + 1:])]
+            elif option in ("e", "ec") or option.startswith("enc"):
+                return OPAQUE
+            elif "file".startswith(option):
+                return None
+        return candidates or None
     return None
 
 
@@ -357,7 +383,7 @@ def _path(path, cwd):
         path = cwd.replace("\\", "/") + "/" + path
     # both separators, no repeated slashes or dot segments, casefolded as on the default macOS and Windows volumes
     path = posixpath.normpath(re.sub(r"/+", "/", path)).casefold()
-    if path.startswith(SYSTEM_DIRS) or _WIN_SYSTEM_DIRS_RE.match(path) or secret_path(path) \
+    if (path + "/").startswith(SYSTEM_DIRS) or _WIN_SYSTEM_DIRS_RE.match(path + "/") or secret_path(path) \
             or posixpath.basename(path) in RC_FILES or "/.git/hooks/" in path or path.endswith("/.git/config"):
         return "sensitive_path"
     return None
