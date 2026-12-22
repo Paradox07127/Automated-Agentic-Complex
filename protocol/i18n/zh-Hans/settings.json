@@ -1056,6 +1056,8 @@
       "own_account": "使用对应工具自有账号与额度",
       "service": "使用自建服务",
       "local": "仅限本机运行",
+      "model_partial": "在本机运行，部分功能按模型用量计费",
+      "local_or_service": "默认在本机运行，也可以接你自己的服务或 API",
       "ownLogin": "用你自己的账号和额度"
     },
     "outbound": {
@@ -1065,6 +1067,8 @@
       "motion": "动作描述",
       "mocap": "视频画面",
       "activity": "活动类别、今日使用时长和常用应用名",
+      "actions": "最近的操作时间、操作类型和快捷键",
+      "memory": "记忆",
       "voice_audio": "你说话的声音"
     },
     "action": {

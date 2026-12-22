@@ -273,7 +273,7 @@ export function setupTierOf(pluginId: PluginId): SetupTier {
   const p = PLUGINS.find((x) => x.id === pluginId);
   if (!p) return 'ready';
   if (p.cost === 'service') return 'self_host';
-  if (p.cost === 'local' || p.cost === 'none') return 'ready';
+  if (p.cost === 'local' || p.cost === 'none' || p.cost === 'model_partial' || p.cost === 'local_or_service') return 'ready';
   return 'account';
 }
 

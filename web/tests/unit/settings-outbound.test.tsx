@@ -60,22 +60,32 @@ describe(' 观察: 外部数据流向', () => {
 
   it('leaves a reading out when its switch or the plug-in owning it is off', () => {
     pluginsOn(...noComputerUse());
+    const actions = i18n.t('settings:feature.outbound.actions');
     render(
-      <Harness init={{ draft: { wintext: false, typing: true } }}>
+      <Harness init={{ draft: { wintext: false, typing: true, actions: true } }}>
         <SeeGroup />
       </Harness>,
     );
     expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
     expect(out()).toContain('输入中的文字');
+    expect(out()).toContain(actions);
+    cleanup();
+    render(
+      <Harness init={{ draft: { actions: false } }}>
+        <SeeGroup />
+      </Harness>,
+    );
+    expect(out()).not.toContain(actions);
     cleanup();
     pluginsOn(...noComputerUse().filter((id) => id !== 'screen_awareness'));
     render(
-      <Harness init={{ draft: { wintext: true, shot: true } }}>
+      <Harness init={{ draft: { wintext: true, shot: true, actions: true } }}>
         <SeeGroup />
       </Harness>,
     );
     expect(out().some((t) => t.startsWith('窗口标题和文字'))).toBe(false);
     expect(out()).toContain('截图');
+    expect(out()).not.toContain(actions);
   });
 
   it('sends window text while computer use runs, with Screen Awareness and its switch off', () => {

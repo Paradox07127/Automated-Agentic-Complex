@@ -64,21 +64,22 @@ function setup(helper: FakeHelper, platform: 'mac' | 'windows' = 'mac') {
   return { ctx, call, done: () => rmSync(dir, { recursive: true, force: true }) };
 }
 
-test('turning 屏幕识读 on without the grant asks the helper for screen recording once; the grant then reads denied', async () => {
+test('turning 屏幕识读 on without the grant asks the helper for accessibility once; the grant then reads denied', async () => {
   const helper = new FakeHelper(NONE);
   const { call, done } = setup(helper);
   try {
     await call('settings.save', [{ 'plugins.screen_reading': true }]);
-    assert.deepEqual(helper.requests, [['permissions.status', {}], ['permissions.request', { kind: 'screenRecording' }]]);
+    // Screen recording is only for the screenshot it may attach: turning it on does not ask for that.
+    assert.deepEqual(helper.requests, [['permissions.status', {}], ['permissions.request', { kind: 'accessibility' }]]);
     // Asked and still missing: a refusal, which only System Settings can undo.
-    assert.equal((await call('permissions.status') as Record<string, string>).screenRecording, 'denied');
+    assert.equal((await call('permissions.status') as Record<string, string>).accessibility, 'denied');
   } finally {
     done();
   }
 });
 
 test('a grant already given, turning a plug-in off, or another key asks for nothing', async () => {
-  const granted = new FakeHelper({ ...NONE, screenRecording: 'granted' });
+  const granted = new FakeHelper({ ...NONE, accessibility: 'granted' });
   const a = setup(granted);
   try {
     await a.call('settings.save', [{ 'plugins.screen_reading': true }]);

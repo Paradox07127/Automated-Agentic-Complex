@@ -27,6 +27,11 @@ describe('featureState', () => {
     expect(f.state).toBe('missing_permission');
     expect(f.missing.sort()).toEqual(['accessibility', 'screenRecording']);
     expect(featureState('screen_awareness', on({ perms: [...granted().filter((p) => p.kind !== 'browserAutomation'), { kind: 'browserAutomation', state: 'unsupported' }] })).state).toBe('usable');
+    // Without browser automation it only misses the page address; Read My Screen reads text by accessibility and needs screen
+    // recording only for the screenshot it may attach.
+    expect(featureState('screen_awareness', on({ perms: granted('browserAutomation') })).state).toBe('usable');
+    expect(featureState('screen_reading', on({ perms: granted('screenRecording') })).state).toBe('usable');
+    expect(featureState('screen_reading', on({ perms: granted('accessibility') })).missing).toEqual(['accessibility']);
   });
 
   it('d: names the prerequisite none of whose `a|b` parts runs', () => {

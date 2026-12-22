@@ -60,6 +60,21 @@ class PluginStateTest(unittest.TestCase):
         with running("external_access"):
             access = collect(server())["plugins"]["external_access"]
         self.assertEqual((access["state"], access["requires_unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
+        # Its hot key asks through /say, which only these two serve.
+        with running("screen_reading"):
+            reading = collect(server())["plugins"]["screen_reading"]
+        self.assertEqual((reading["state"], reading["requires_unmet"]), ("missing_prerequisite", ["light_ai|harness_bridge"]))
+        for caller in ("light_ai", "harness_bridge"):
+            with self.subTest(caller=caller), running("screen_reading", caller):
+                self.assertEqual(collect(server())["plugins"]["screen_reading"]["state"], "usable")
+
+    def test_only_a_plug_in_run_by_the_model_waits_for_the_account(self):
+        without = server(character_agent=kernel("missing", "missing_api_key"))
+        with running("card_game", "screen_awareness", "daily_brief"):
+            state = collect(without)["plugins"]
+        for local in ("card_game", "screen_awareness"):
+            self.assertEqual((state[local]["state"], state[local]["account"]), ("usable", None), local)
+        self.assertEqual((state["daily_brief"]["state"], state["daily_brief"]["account"]["error"]), ("missing_account", "missing_api_key"))
 
     def test_live_uses_its_own_key_instead_of_the_chat_account(self):
         with running("screen_live"):

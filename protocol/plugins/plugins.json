@@ -68,7 +68,7 @@
       "tts_breeze"
     ],
     "requires": [],
-    "cost": "local",
+    "cost": "local_or_service",
     "outbound": [
       "tts"
     ],
@@ -299,7 +299,7 @@
     "asks_permissions": [],
     "required_services": [],
     "requires": [],
-    "cost": "model",
+    "cost": "model_partial",
     "outbound": [
       "kernel"
     ],
@@ -420,6 +420,7 @@
     "cost": "model",
     "outbound": [
       "kernel",
+      "memory",
       "activity",
       "wintext",
       "web"
@@ -453,13 +454,15 @@
       "hotkey.hotkey"
     ],
     "permissions": [
-      "screenRecording"
-    ],
-    "asks_permissions": [
       "accessibility"
     ],
+    "asks_permissions": [
+      "screenRecording"
+    ],
     "required_services": [],
-    "requires": [],
+    "requires": [
+      "light_ai|harness_bridge"
+    ],
     "cost": "model",
     "outbound": [
       "shot",
@@ -531,15 +534,17 @@
     ],
     "permissions": [
       "accessibility",
-      "screenRecording",
+      "screenRecording"
+    ],
+    "asks_permissions": [
       "browserAutomation"
     ],
-    "asks_permissions": [],
     "required_services": [],
     "requires": [],
-    "cost": "model",
+    "cost": "model_partial",
     "outbound": [
       "activity",
+      "actions",
       "wintext",
       "web",
       "typing",

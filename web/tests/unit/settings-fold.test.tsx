@@ -118,10 +118,18 @@ describe('系统权限 a feature that is off needs', () => {
   const tabMark = () => within(screen.getByRole('tab', { name: /隐私与数据/ })).queryByRole('img', { name: /有需要注意的设置/ })?.getAttribute('aria-label') ?? null;
 
   it('mark the tab once a feature that is on needs one, naming the permission and the feature', async () => {
-    pluginsOn('screen_awareness');
-    await page();
-    await waitFor(() => expect(tabMark()).toBe('有需要注意的设置（自动化（浏览器）未授予，屏幕感知需要此权限）'));
-    expect(document.querySelector('[data-row="browserAutomation"] [data-k="attn"]')).not.toBeNull();
+    window.location.hash = '#/?perms=denied:screenRecording';
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    try {
+      pluginsOn('screen_awareness');
+      await page();
+      await waitFor(() => expect(tabMark()).toBe('有需要注意的设置（屏幕录制未授予，屏幕感知需要此权限）'));
+      expect(document.querySelector('[data-row="screenRecording"] [data-k="attn"]')).not.toBeNull();
+      // Browser automation, still undetermined, only reads the page address: not a permission it needs.
+      expect(document.querySelector('[data-row="browserAutomation"] [data-k="attn"]')).toBeNull();
+    } finally {
+      window.location.hash = '';
+    }
   });
 
   it('do not call one a feature that is on only asks for missing', async () => {

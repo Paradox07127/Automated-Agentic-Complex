@@ -63,7 +63,7 @@ describe('a plug-in\'s details', () => {
     pluginsOn('screen_awareness');
     await mount('&item=plugins.screen_awareness');
     await waitFor(() => within(side()).getByRole('heading', { name: /缺 \d+ 项权限/ }));
-    expect(side().textContent).toContain(i18n.t('settings:featureBoard.permWhy', { perms: ['屏幕录制', '自动化（浏览器）'].join(i18n.t('settings:listSep')) }));
+    expect(side().textContent).toContain(i18n.t('settings:featureBoard.permWhy', { perms: '屏幕录制' }));
     fireEvent.click(within(side()).getByRole('button', { name: /屏幕录制.*未授权/ }));
     expect(window.location.hash).toMatch(/^#\/settings\?.*item=screenRecording/);
   });
@@ -208,9 +208,11 @@ describe('Screen Awareness\'s records while it is off', () => {
 
 describe('what a feature sends out', () => {
   it('counts the front window Read My Screen hands the model, whatever Screen Awareness\'s own window-text switch says', () => {
-    const off = (k: string) => (['wintext', 'shot', 'web', 'typing', 'bgshot'].includes(k) ? false : k === 'grain' ? 'status' : undefined);
+    const off = (k: string) => (['wintext', 'shot', 'web', 'typing', 'actions', 'bgshot'].includes(k) ? false : k === 'grain' ? 'status' : undefined);
     expect(sendsOf('screen_reading', off)).toEqual([i18n.t('settings:outbound.wintext')]);
     // The activity summary goes with every turn while Screen Awareness is on; no finer switch holds it back.
     expect(sendsOf('screen_awareness', off)).toEqual([i18n.t('settings:feature.outbound.activity')]);
+    expect(sendsOf('screen_awareness', (k) => (k === 'actions' ? true : off(k))))
+      .toEqual([i18n.t('settings:feature.outbound.activity'), i18n.t('settings:feature.outbound.actions')]);
   });
 });

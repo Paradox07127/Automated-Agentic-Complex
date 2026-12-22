@@ -35,3 +35,6 @@ class PluginManifestTest(unittest.TestCase):
 
     def test_screen_awareness_declares_what_goes_with_each_turn(self):
         self.assertIn("activity", entry(MANIFEST, "screen_awareness")["outbound"])
+        # With the action timeline on, each turn carries the latest actions' time, kind and keys.
+        self.assertIn("actions", entry(MANIFEST, "screen_awareness")["outbound"])
+        self.assertIn("memory", entry(MANIFEST, "external_access")["outbound"])

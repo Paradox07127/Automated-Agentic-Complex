@@ -15,16 +15,18 @@ SCHEMA = {"id": str, "default": bool, "icon": str, "section": str, "entries": li
           "agentd": {"routes": list}, "shell": {"subsystems": list}, "web": {"pages": list, "settings": list}}
 # What only one plug-in may own; routes, shell subsystems and pages may be shared, on while any of their owners is.
 OWNED = ("web.settings", "required_services")
-COSTS = ("none", "model", "model_high", "own_account", "local", "service")
+# "model_partial": runs here, some of its parts use the model; "local_or_service": runs here unless the user picks a service of their own.
+COSTS = ("none", "model", "model_high", "own_account", "local", "service", "model_partial", "local_or_service")
 # The 功能 page's sections; user plug-ins go into a "custom" one no built-in takes.
 SECTIONS = ("chat", "tasks", "create", "external", "screen")
 # `entries`: "<place>.<key>", what the plug-in adds there while on; its words are the web's
 # settings:featureBoard.entry.<id>.<key>.
 PLACES = ("chat", "memory", "home", "tasks", "dailyReport", "operator", "settings", "dance", "palette", "ring", "dock",
           "quick", "hotkey", "topbar", "elsewhere")
-# "activity": the scene, today's active time and most used apps that go to the model with each turn.
-OUTBOUND = ("collaboration", "kernel", "activity", "wintext", "web", "typing", "shot", "bgshot", "agent_sessions", "tts", "motion",
-            "mocap")
+# "activity": the scene, today's active time and most used apps that go to the model with each turn; "actions": the latest
+# actions' time, kind and keys that go with it while the action timeline is on.
+OUTBOUND = ("collaboration", "kernel", "activity", "actions", "memory", "wintext", "web", "typing", "shot", "bgshot", "agent_sessions",
+            "tts", "motion", "mocap")
 
 
 def shape(entry, schema, prefix, name, out):

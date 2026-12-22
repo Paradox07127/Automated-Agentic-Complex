@@ -69,7 +69,7 @@ export const PLUGINS = [
       "tts_breeze"
     ],
     "requires": [],
-    "cost": "local",
+    "cost": "local_or_service",
     "outbound": [
       "tts"
     ],
@@ -300,7 +300,7 @@ export const PLUGINS = [
     "asks_permissions": [],
     "required_services": [],
     "requires": [],
-    "cost": "model",
+    "cost": "model_partial",
     "outbound": [
       "kernel"
     ],
@@ -421,6 +421,7 @@ export const PLUGINS = [
     "cost": "model",
     "outbound": [
       "kernel",
+      "memory",
       "activity",
       "wintext",
       "web"
@@ -454,13 +455,15 @@ export const PLUGINS = [
       "hotkey.hotkey"
     ],
     "permissions": [
-      "screenRecording"
-    ],
-    "asks_permissions": [
       "accessibility"
     ],
+    "asks_permissions": [
+      "screenRecording"
+    ],
     "required_services": [],
-    "requires": [],
+    "requires": [
+      "light_ai|harness_bridge"
+    ],
     "cost": "model",
     "outbound": [
       "shot",
@@ -534,15 +537,17 @@ export const PLUGINS = [
     ],
     "permissions": [
       "accessibility",
-      "screenRecording",
+      "screenRecording"
+    ],
+    "asks_permissions": [
       "browserAutomation"
     ],
-    "asks_permissions": [],
     "required_services": [],
     "requires": [],
-    "cost": "model",
+    "cost": "model_partial",
     "outbound": [
       "activity",
+      "actions",
       "wintext",
       "web",
       "typing",

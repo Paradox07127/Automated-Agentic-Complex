@@ -84,8 +84,8 @@ describe('功能 card facts', () => {
     await waitFor(() => expect(row('plugins.screen_awareness')).not.toBeNull());
     const sense = row('plugins.screen_awareness')!;
     expect(within(sense).getByText(/^送出：/).textContent).not.toContain('网页正文');
-    await waitFor(() => expect(within(row('plugins.card_game')!).getByText('用你自己的账号和额度')).toBeTruthy());
-    expect(within(row('plugins.voice')!).getByText('仅限本机运行')).toBeTruthy();
+    await waitFor(() => expect(within(row('plugins.card_game')!).getByText('在本机运行，部分功能按模型用量计费')).toBeTruthy());
+    expect(within(row('plugins.voice')!).getByText('默认在本机运行，也可以接你自己的服务或 API')).toBeTruthy();
     // The fake bridge's AI engine signs in by itself (Codex on its own login).
     await waitFor(() => expect(within(row('plugins.screen_reading')!).getByText('用你自己的账号和额度')).toBeTruthy());
     const keys = [...row('plugins.screen_reading')!.querySelectorAll<HTMLElement>('button[title]')].filter((k) => k.title.length > 0);
