@@ -45,8 +45,8 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
   const chosen = pick?.state === 'open' ? pick : null;
   // A poor or full good can be picked: the key says why it cannot be bought.
   const cannot = pick?.state === 'poor' ? t('shop.poor') : pick?.state === 'full' ? t('shop.full') : null;
-  const takesSlot = chosen?.slot.kind === 'relic' && !isExtra(art, chosen.slot.id);
-  const regular = me.relics.filter((r) => !isExtra(art, r));
+  const takesSlot = chosen?.slot.kind === 'relic' && !isExtra(me.slotless, chosen.slot.id);
+  const regular = me.relics.filter((r) => !isExtra(me.slotless, r));
   const waiting = busy != null;
   const refreshPoor = shelf.refreshCost > shelf.gold;
   return (
@@ -108,6 +108,7 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
             key={`${s.index}-${s.slot.id}`}
             s={s}
             art={art}
+            slotless={me.slotless}
             picked={isPicked(s)}
             busy={waiting}
             onPick={() => setPicked(isPicked(s) ? null : { index: s.index, id: s.slot.id })}
@@ -165,7 +166,7 @@ export function ShopPanel({ game, view, faces, seats, left, busy, onShop, onLeav
                 );
               })}
               {me.relics
-                .filter((r) => isExtra(art, r))
+                .filter((r) => isExtra(me.slotless, r))
                 .map((id) => (
                   <i key={id} data-extra>
                     <ItemIcon entry={entryOf(art, 'relic', id)} kind="relic" />
@@ -242,15 +243,15 @@ function Player({ who, side, seat, onInfo }: { who: Who; side: SideView; seat: S
 
 /** One good on the shelf: its lock, discount, icon, name, description and price, greyed once sold; an empty slot when the
  *  relic pool had nothing left for it. */
-function Good({ s, art, picked, busy, onPick, onLock }: {
-  s: SlotView; art: CardFaces['shop'] | null; picked: boolean; busy: boolean; onPick: () => void; onLock: () => void;
+function Good({ s, art, slotless, picked, busy, onPick, onLock }: {
+  s: SlotView; art: CardFaces['shop'] | null; slotless: readonly string[]; picked: boolean; busy: boolean; onPick: () => void; onLock: () => void;
 }) {
   const { t } = useTranslation('play');
   const id = useId();
   if (s.slot.id === null) return <li className={styles.good} data-state="sold" data-kind={s.slot.kind} />;
   const entry = entryOf(art, s.slot.kind, s.slot.id);
   const name = entry?.name ?? t(`shop.kind.${s.slot.kind}`);
-  const extra = s.slot.kind === 'relic' && isExtra(art, s.slot.id);
+  const extra = s.slot.kind === 'relic' && isExtra(slotless, s.slot.id);
   const why = s.state === 'full' || s.state === 'poor';
   return (
     <li className={styles.good} data-state={s.state} data-picked={picked || undefined} data-kind={s.slot.kind}>

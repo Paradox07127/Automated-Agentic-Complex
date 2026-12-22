@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { kernelBreak } from '../../src/features/kernel';
+import { kernelBreak, kernelFix, kernelNodes } from '../../src/features/kernel';
 import { fromRuntimePublic } from '../../src/domain';
 import { WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { demoNative } from '../../src/mock/settings';
@@ -22,6 +22,13 @@ describe('KernelChain', () => {
       ready: true, error: null, selected_runtime: installed }).runtimes.find((r) => r.id === 'codex')!;
     expect(runtime.authenticated).toBeNull();
     expect(kernelBreak(runtime)).toBe(-1);
+  });
+
+  it('says the engine is still being looked for while the first discovery scan runs, and offers no install fix yet', () => {
+    const runtime = fromRuntimePublic({ ...WIRE_RUNTIME, installed_runtimes: [], installed_runtimes_pending: true, selected_runtime: null,
+      available_backends: [{ id: 'codex', title: 'Codex', available: false, reason: 'runtime_missing' }] }).runtimes.find((r) => r.id === 'codex')!;
+    expect(kernelNodes(runtime)[0]!.sub).toBe('正在检测本地 AI 引擎…');
+    expect(kernelFix(runtime)).toBeNull();
   });
 });
 

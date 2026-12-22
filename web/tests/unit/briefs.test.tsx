@@ -301,4 +301,15 @@ describe('简报生成状态', () => {
     expect(bar.textContent).toContain('原因未知');
     expect(bar.textContent).not.toContain('后台');
   });
+
+  it('offers to copy the diagnostics beside an unknown cause only', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    const action = vi.spyOn(bridge.app, 'action').mockResolvedValue(undefined as never);
+    render(<BriefHealth attempts={[attempt('a1', 'daily', 'failed', { error_code: 'brand_new_code' }), attempt('a2', 'weekly', 'failed')]} onRetry={async () => {}} />);
+    const [unknown, known] = screen.getAllByRole('alert');
+    expect(within(known!).queryByRole('button', { name: '复制诊断信息' })).toBeNull();
+    fireEvent.click(within(unknown!).getByRole('button', { name: '复制诊断信息' }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith('copy_diagnostics'));
+  });
 });

@@ -680,6 +680,7 @@
     },
     "invalidWindows": "{{combo}} can’t be a shortcut: it must include Ctrl or Alt, or use F1–F12",
     "invalidMac": "{{combo}} can’t be a shortcut: it must include ⌃, ⌥ or ⌘, or use F1–F12",
+    "invalidWinKey": "{{combo}} can’t be a shortcut: Windows keeps the Win key for itself. Use a combination with Ctrl or Alt instead",
     "cantCheck": "Couldn’t check the shortcut. Make sure the config can be read and try again",
     "taken": "{{combo}} is already used by “{{other}}”; “{{label}}” stays the same",
     "noKey": "No valid keys detected; “{{label}}” stays the same",

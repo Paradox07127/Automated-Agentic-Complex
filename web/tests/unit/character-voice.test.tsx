@@ -317,6 +317,23 @@ describe('声线 failures', () => {
     expect(text.startsWith('试听失败：')).toBe(true);
     expect(text).not.toContain('socket hang up');
   });
+
+  it('a service down for a cause nobody knows offers to copy the diagnostics beside it, a known one does not', async () => {
+    let reason = 'brand_new_reason';
+    const read: MockRoute = { method: 'GET', path: '/characters/:character_id/voice', handler: () => ({ status: 200, body: { tuning: UNSET_TUNING, gsv_api: null, openai_speech: null, language: 'zh', service: { profiles: [], reason }, openai_voices: [] } }) };
+    let action!: ReturnType<typeof vi.fn>;
+    await open({ voiceTab: 'cfg' }, [read], (b) => void (action = vi.spyOn(b.app, 'action').mockResolvedValue(undefined as never) as never));
+    const strip = await screen.findByRole('status', { name: '语音合成' });
+    expect(strip.textContent).toContain('原因未知');
+    await act(async () => void fireEvent.click(within(strip).getByRole('button', { name: '复制诊断信息' })));
+    await waitFor(() => expect(action).toHaveBeenCalledWith('copy_diagnostics'));
+    cleanup();
+    reason = 'unreachable';
+    await open({ voiceTab: 'cfg' }, [read]);
+    const known = await screen.findByRole('status', { name: '语音合成' });
+    expect(known.textContent).not.toContain('原因未知');
+    expect(within(known).queryByRole('button', { name: '复制诊断信息' })).toBeNull();
+  });
 });
 
 describe('声线 without a service', () => {

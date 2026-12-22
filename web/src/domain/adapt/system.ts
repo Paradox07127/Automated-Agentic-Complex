@@ -85,6 +85,7 @@ export function fromRuntimePublic(w: WireRuntimePublic): {
       login_command: found?.login_command ?? null,
       available: b.available,
       reason: b.reason,
+      ...(w.installed_runtimes_pending && !found && !b.available && b.reason !== 'plugin_off' ? { pending: true } : {}),
     };
   });
   return {

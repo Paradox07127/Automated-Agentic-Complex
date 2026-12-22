@@ -52,7 +52,7 @@ export function KernelCard({ cur, altOf, onSwitch }: { cur: RuntimeInfo; altOf: 
   // agentd's own code wins over the discovery row, which knows nothing of keys, Pi or the runtime settings file.
   const code = !ready && saved ? runtime!.error : null;
   const reason: RuntimeError | null = ready ? null
-    : code ? runtimeProblem(code, cur.id, model.vals) : { label: breakLabel(kernelBreak(cur)) || t('shared.unknownReason') };
+    : code ? runtimeProblem(code, cur.id, model.vals) : cur.pending ? RUNTIME_ERROR.runtime_discovery_pending! : { label: breakLabel(kernelBreak(cur)) || t('shared.unknownReason') };
   const chain = !readyOf(cur) && (!code || DISCOVERY_CODES.has(code));
   const computerUse = model.value('plugins.computer_use') === true;
   const shown = FEATURE.filter((key) => features[key]?.implemented);

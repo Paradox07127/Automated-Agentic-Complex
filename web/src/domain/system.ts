@@ -125,6 +125,8 @@ export interface RuntimeInfo {
   auth_method?: string | null;
   available?: boolean;
   reason?: string | null;
+  /** agentd's first discovery scan has not ended and found no program for it yet: not looked for, not missing. */
+  pending?: boolean;
 }
 
 /** Permission row with the features it unlocks. */

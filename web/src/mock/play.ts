@@ -191,7 +191,7 @@ class Game {
       const points = pointsOf(s.hand);
       return {
         hand: s.hand.map((c) => ({ ...c })), points, score_cap: CAP, base_cap: CAP, extra_points: 0, base_extra: 0, busted: points > CAP, stood: s.stood,
-        timed_out: false, hp: s.hp, hp_lost: s.lost, deck_count: s.deck.length, deck: [...s.hand, ...s.deck], gold: 0, relics: [], relics_used: 0, relic_slots: 4, ready: false,
+        timed_out: false, hp: s.hp, hp_lost: s.lost, deck_count: s.deck.length, deck: [...s.hand, ...s.deck], gold: 0, relics: [], relics_used: 0, relic_slots: 4, slotless_relics: ['R95', 'R96', 'R98', 'R99'], ready: false,
         // blackjack.py `bust_pct`: the share of the cards left that would take the points over the cap, an ace as 1.
         bust_pct: s.deck.length ? Math.floor((s.deck.filter((c) => points + Math.min(c.rank, 10) > CAP).length * 100) / s.deck.length + 0.5) : 0,
         pick_tip: !s.deck.length ? 'no_cards' : s.hand.length >= HAND_CAP ? 'full' : 'bust',

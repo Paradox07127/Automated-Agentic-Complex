@@ -323,10 +323,10 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
     app: {
       // `source=dev`: the app runs a dirty dev deployment.
       info: async () => ({
-        version: FAKE_RUNNING.version, buildGit: 'fake', os: 'macOS 26.1.0', loadAverage: 1.42, cores: 10,
+        version: FAKE_RUNNING.version, buildGit: 'fake', os: 'macOS 26.1.0', cores: 10,
         ...(hashQuery().get('source') === 'dev'
-          ? { source: 'dev', build: '', devCommit: '09c8967d0a1b2c3d4e5f60718293a4b5c6d7e8f9', devDirty: true, devUiHash: 'f'.repeat(64), devAgentdHash: 'a'.repeat(64) }
-          : { source: 'bundle', build: FAKE_RUNNING.build, devCommit: '', devDirty: false, devUiHash: '', devAgentdHash: '' }),
+          ? { source: 'dev', build: '', devCommit: '09c8967d0a1b2c3d4e5f60718293a4b5c6d7e8f9', devDirty: true }
+          : { source: 'bundle', build: FAKE_RUNNING.build, devCommit: '', devDirty: false }),
         hookInstallSteps: FAKE_HOOK_INSTALL_STEPS.map((s) => ({ ...s })),
       }),
       action: done,

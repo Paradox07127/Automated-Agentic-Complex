@@ -275,6 +275,15 @@ describe('hot keys', () => {
     expect(screen.getByTestId('toast').textContent).toBe('Ctrl+Alt+P 不能用作快捷键：须包含 Ctrl 或 Alt，或使用 F1–F12');
   });
 
+  it('on Windows says a combo with the Win key is refused for that key, not for a missing Ctrl or Alt', async () => {
+    window.agenticComplex = { ...window.agenticComplex!, platform: 'windows' };
+    vi.spyOn(window.agenticComplex.settings, 'recordHotkey').mockResolvedValue('⌃⌘K');
+    vi.spyOn(window.agenticComplex.settings, 'validateHotkey').mockRejectedValue({ code: 'invalid_hotkey' });
+    const { container } = render(<Harness d={d}><KeysGroup /><ActGroup /></Harness>);
+    await click(within(container.querySelector('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
+    expect(screen.getByTestId('toast').textContent).toBe('Ctrl+Win+K 不能用作快捷键：Windows 上不能用 Win 键做快捷键，换成 Ctrl 或 Alt 的组合');
+  });
+
   // As the shell sends a refused key: none saved and its status, or the key still held and the kept status.
   const refused = (hk_ptt: string, status: string, listen: 'denied' | 'notDetermined' | 'granted') => {
     const goRow = vi.fn();

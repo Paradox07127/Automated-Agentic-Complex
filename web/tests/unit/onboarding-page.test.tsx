@@ -336,6 +336,25 @@ describe('onboarding page', () => {
     expect(within(voice).getByRole('button', { name: '前往配置' })).toBeTruthy();
   });
 
+  it('a voice down for a cause nobody knows offers to copy the diagnostics on its row, a known cause does not', async () => {
+    install({}, { tts: { ...WIRE_TTS.unreachable, reason: 'brand_new_reason' } });
+    const action = vi.spyOn(window.agenticComplex!.app, 'action').mockResolvedValue(undefined as never);
+    mount();
+    await roster();
+    await toStep(3);
+    const row = () => document.querySelector('[data-row="tts"]') as HTMLElement;
+    await waitFor(() => expect(row().textContent).toContain('原因未知'));
+    fireEvent.click(within(row()).getByRole('button', { name: '复制诊断信息' }));
+    await waitFor(() => expect(action).toHaveBeenCalledWith('copy_diagnostics'));
+    cleanup();
+    install({}, { tts: WIRE_TTS.unreachable });
+    mount();
+    await roster();
+    await toStep(3);
+    await waitFor(() => expect(row().querySelector('[data-stub="StatusLamp"]')?.getAttribute('data-tone')).toBe(stateVisual('broken').tone));
+    expect(within(row()).queryByRole('button', { name: '复制诊断信息' })).toBeNull();
+  });
+
   it('a voice test result belongs to the character it ran for', async () => {
     window.location.hash = '#/?male=1';
     install();

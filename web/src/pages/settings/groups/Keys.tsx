@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { getBridge, type BridgeError, type HotkeyCheck } from '../../../bridge';
-import { hotkeyInvalidText, hotkeyText, inputSwitchClashText, keyText, pttDescText } from '../../../bridge/platformText';
+import { hotkeyInvalidText, hotkeyText, inputSwitchClashText, keyText, pttDescText, shellPlatform } from '../../../bridge/platformText';
 import { pluginKey } from '../../../shell/plugins';
 import { useSettings } from '../ctx';
 import { Btn, Kbd } from '../../../ui';
@@ -85,9 +85,10 @@ export function useHotkeyRecorder() {
       return await bridge.settings.validateHotkey(id, combo);
     } catch (error) {
       const code = (error as BridgeError | null)?.code;
-      const message = code === 'invalid_hotkey'
-        ? hotkeyInvalidText(combo)
-        : t('keys.cantCheck');
+      // The shell refuses ⌘, the Win key on Windows, with the same code as a combo missing a modifier.
+      const message = code !== 'invalid_hotkey' ? t('keys.cantCheck')
+        : shellPlatform() === 'windows' && combo.includes('⌘') ? t('keys.invalidWinKey', { combo: hotkeyText(combo) })
+        : hotkeyInvalidText(combo);
       model.notify({ message, severity: 'warning', persistent: true });
       return null;
     }

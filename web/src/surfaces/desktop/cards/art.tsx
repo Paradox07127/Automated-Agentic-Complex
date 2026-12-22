@@ -16,8 +16,8 @@ export function entryOf(art: ShopArt | null | undefined, kind: 'relic' | 'pack' 
   return (kind === 'relic' ? art.relics[id] : art.goods[id]) ?? null;
 }
 
-/** A relic that takes no slot, as the catalogue says. */
-export const isExtra = (art: ShopArt | null | undefined, id: string | null) => id !== null && art?.relics[id]?.extra === true;
+/** A relic that takes no slot, as agentd lists them for the side. */
+export const isExtra = (slotless: readonly string[], id: string | null) => id !== null && slotless.includes(id);
 
 /** The package's icon, or a drawn frame with the kind's mark. */
 export function ItemIcon({ entry, kind }: { entry: ShopEntry | null; kind: 'relic' | 'pack' | 'change' | 'effect' }) {

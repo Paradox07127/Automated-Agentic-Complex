@@ -35,6 +35,7 @@ export function kernelNodes(r: RuntimeInfo): ChainNode[] {
   const subs = [
     r.path
       ? pathParts(r.path).slice(-2).join('/')
+      : r.pending ? i18next.t('settings:runtimeError.runtime_discovery_pending')
       : i18next.t(r.id === 'pi' && r.available ? 'features:kernel.builtinSdk' : r.id === 'acp' && r.available ? 'features:kernel.detected' : 'features:kernel.notDetected'),
     r.version ?? '—',
     i18next.t(r.authenticated == null ? 'features:kernel.noLogin' : r.authenticated ? 'features:kernel.signedIn' : 'features:kernel.notSignedIn'),
@@ -46,10 +47,10 @@ export function kernelNodes(r: RuntimeInfo): ChainNode[] {
   });
 }
 
-/** The fix for a broken chain: the login command when it stops at sign-in and agentd has one, else the reason key; null when ready. */
+/** The fix for a broken chain: the login command when it stops at sign-in and agentd has one, else the reason key; null when ready or not looked for yet. */
 export function kernelFix(r: RuntimeInfo): { cmd: string | null; reason: 'notInstalled' | 'noEntry' | 'noLoginCommand' } | null {
   const bi = kernelBreak(r);
-  if (bi < 0) return null;
+  if (bi < 0 || r.pending) return null;
   return { cmd: bi === 2 ? (r.login_command ?? null) : null, reason: bi === 2 ? 'noLoginCommand' : bi === 0 ? 'notInstalled' : 'noEntry' };
 }
 

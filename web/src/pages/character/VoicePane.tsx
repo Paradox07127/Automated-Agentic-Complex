@@ -13,6 +13,7 @@ import type { WireCharacterVoice, WireCharacterVoiceSave, WireGsvApiVoice, WireO
 import type { Toast } from '../../shell/feedback';
 import i18next, { tKey } from '../../i18n';
 import { useImportState } from '../../features/character/useImportState';
+import { FixActions } from '../../features/fix';
 import { useDevMode } from '../../shell/devMode';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
@@ -802,10 +803,16 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   );
 
   const reason = voice.service.reason;
-  return reason == null ? (
-    content
-  ) : (
-    <PowerState state="unlinked" mode="block" title={t('voice.synthesis')} reason={voiceFailure(reason)} action={{ label: t('voice.toSetup'), onClick: () => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' }) }}>
+  if (reason == null) return content;
+  const why = voiceFailure(reason);
+  return (
+    <PowerState
+      state="unlinked"
+      mode="block"
+      title={t('voice.synthesis')}
+      reason={why}
+      more={why === i18next.t('domain:voice.result.other') && <FixActions code={reason} ids={['copy_diagnostics']} />}
+      action={{ label: t('voice.toSetup'), onClick: () => navigate({ page: 'settings', group: 'perm', item: 'svc_tts' }) }}>
       {content}
     </PowerState>
   );

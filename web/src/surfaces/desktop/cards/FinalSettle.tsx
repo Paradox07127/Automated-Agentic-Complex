@@ -48,7 +48,7 @@ export function FinalSettle({ view, faces, user, winner, busy, onLobby, onAgain 
           <h3>{t('final.relics')}</h3>
           <ul className={styles.relics}>
             {me.relics.map((id) => (
-              <li key={id} data-extra={isExtra(art, id) || undefined} title={entryOf(art, 'relic', id)?.name}>
+              <li key={id} data-extra={isExtra(me.slotless, id) || undefined} title={entryOf(art, 'relic', id)?.name}>
                 <ItemIcon entry={entryOf(art, 'relic', id)} kind="relic" />
               </li>
             ))}

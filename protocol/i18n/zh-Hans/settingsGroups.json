@@ -676,6 +676,7 @@
     },
     "invalidWindows": "{{combo}} 不能用作快捷键：须包含 Ctrl 或 Alt，或使用 F1–F12",
     "invalidMac": "{{combo}} 不能用作快捷键：须包含 ⌃、⌥ 或 ⌘，或使用 F1–F12",
+    "invalidWinKey": "{{combo}} 不能用作快捷键：Windows 上不能用 Win 键做快捷键，换成 Ctrl 或 Alt 的组合",
     "cantCheck": "无法校验快捷键，请确认配置可读后重试",
     "taken": "{{combo}} 已被「{{other}}」占用，「{{label}}」保持不变",
     "noKey": "未检测到有效按键，「{{label}}」保持不变",

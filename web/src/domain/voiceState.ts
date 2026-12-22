@@ -183,6 +183,13 @@ export function voiceLamp(v: Voice, retryLeft: number | null): [VisualStateKey, 
   return [tone, voiceText(v.state === 'unknown' ? 'probing' : v.state, retryLeft, v.reason)];
 }
 
+/** Whether voiceLamp says of `v` only that the cause is unknown. */
+export function voiceCauseUnknown(v: Voice): boolean {
+  if (!v.reason || reasonOf(v.state, v.reason)) return false;
+  const told = v.state === 'unreachable' || (v.state === 'off' && v.reason !== 'not_configured' && !voiceUnsupported(v.reason));
+  return told && ttsText(v.reason) === i18next.t('domain:voice.result.other');
+}
+
 /** Whether a reply is read out: 会出声 │ <provider> when it is, else the synthesis' own lamp. */
 export function voiceVerdict(v: Voice, provider: WireVoice['provider'] | null, retryLeft: number | null): [VisualStateKey, string] {
   const [tone, text] = voiceLamp(v, retryLeft);

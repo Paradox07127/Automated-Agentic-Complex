@@ -29,7 +29,7 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
   const ref = useRef<HTMLElement>(null);
   const trap = useOverlayFocus(ref, onClose);
   const art = faces?.shop ?? null;
-  const regular = side.relics.filter((id) => !isExtra(art, id));
+  const regular = side.relics.filter((id) => !isExtra(side.slotless, id));
   const extra = side.relics.length - regular.length;
   const ring = Math.max(0, Math.min(1, side.cap > 0 ? side.points / side.cap : 0));
   return (
@@ -129,7 +129,7 @@ export function InfoPanel({ side, seat, maxHp, faces, initialTab = 'relics', onC
                           </span>
                           <span>
                             <b>
-                              {isExtra(art, id) && <img src={hud('icon_shopmain_16')} alt={t('shop.extraRelic')} draggable={false} />}
+                              {isExtra(side.slotless, id) &&<img src={hud('icon_shopmain_16')} alt={t('shop.extraRelic')} draggable={false} />}
                               {e?.name ?? t('shop.kind.relic')}
                             </b>
                             {e?.desc && <span>{e.desc}</span>}

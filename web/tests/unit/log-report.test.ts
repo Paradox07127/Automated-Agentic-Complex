@@ -9,13 +9,10 @@ const INFO: AppInfo = {
   build: '20261120.100',
   buildGit: 'abc1234',
   os: 'macOS 26.1.0',
-  loadAverage: 1,
   cores: 8,
   source: 'bundle',
   devCommit: '',
   devDirty: false,
-  devUiHash: '',
-  devAgentdHash: '',
   hookInstallSteps: [],
 };
 

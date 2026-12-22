@@ -39,6 +39,8 @@ export interface SideView {
   goldDelta: number;
   relics: string[];
   relicSlots: number;
+  /** Relic ids that take no slot. */
+  slotless: string[];
   /** The whole deck. */
   deck: WireCard[];
   deckCount: number;
@@ -104,6 +106,7 @@ function side(game: WireGame, who: Who, phase: Phase): SideView {
     goldDelta: game.events.reduce((sum, e) => (e.type === 'gold' && e.side === who && e.reason === 'settle' ? sum + (e.delta ?? 0) : sum), 0),
     relics: s.relics,
     relicSlots: s.relic_slots,
+    slotless: s.slotless_relics,
     deck: s.deck,
     deckCount: s.deck.length,
     pile: s.remaining,

@@ -3,8 +3,9 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type CharacterEntry } from '../../bridge';
 import { hotkeyText, micOnlyText, pttKeyText, systemSettingsText } from '../../bridge/platformText';
 import type { VisualStateKey } from '../../domain/states';
-import { downloadSize, ttsText, voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
+import { downloadSize, ttsText, voiceCauseUnknown, voiceLamp, voiceSource, voiceVerdict } from '../../domain/voiceState';
 import type { WireVoiceBase } from '../../domain/wire';
+import { FixActions } from '../../features/fix';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
 import { loadPendingRestart } from '../settings/pendingRestart';
@@ -140,7 +141,12 @@ function HerVoice({ v, her }: { v: GuideVoice; her: CharacterEntry | null }) {
           }
           descTone={lamp?.[0] === 'broken' ? 'bad' : undefined}
           info={t('voice.providerInfo')}
-          control={provider !== 'none' && !waiting && <TestControl v={v} />}
+          control={
+            <>
+              {!failed && voice && voiceCauseUnknown(voice) && <FixActions code={voice.reason!} ids={['copy_diagnostics']} />}
+              {provider !== 'none' && !waiting && <TestControl v={v} />}
+            </>
+          }
         />
       )}
     </>

@@ -13,7 +13,7 @@ const card = (rank: number, suit: WireCard['suit'] = 'spades'): WireCard => ({ r
 function game(o: Partial<WireGame> & { user?: Partial<WireGame['sides']['user']>; character?: Partial<WireGame['sides']['character']> } = {}): WireGame {
   const side: WireSide = {
     hand: [card(9), card(4, 'hearts')], points: 13, score_cap: 21, base_cap: 21, extra_points: 0, base_extra: 0, busted: false, stood: false, timed_out: false, hp: 10,
-    hp_lost: 0, deck_count: 8, deck: [card(9), card(4, 'hearts')], gold: 0, relics: [], relics_used: 0, relic_slots: 4, ready: false, bust_pct: 0, pick_tip: 'bust', remaining: [],
+    hp_lost: 0, deck_count: 8, deck: [card(9), card(4, 'hearts')], gold: 0, relics: [], relics_used: 0, relic_slots: 4, slotless_relics: ['R95', 'R96', 'R98', 'R99'], ready: false, bust_pct: 0, pick_tip: 'bust', remaining: [],
   };
   const { user, character, ...rest } = o;
   return {
@@ -469,6 +469,17 @@ describe('CardsRoot reads what agentd sends', () => {
     expect(relic.closest('li')?.textContent).not.toContain('祝福已满');
     fireEvent.click(relic);
     expect(screen.getByRole('button', { name: '购买' }).getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('counts a relic agentd lists as slotless outside the regular slots, without the art catalogue', async () => {
+    const g = shopGame();
+    g.sides.user = { ...g.sides.user, relics: ['R1', 'R98'], relics_used: 1, relic_slots: 4 };
+    mount(g);
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: /巫术祝福 .*打开玩家信息/ }));
+    const info = screen.getByRole('dialog', { name: '你的玩家信息' });
+    expect(info.textContent).toContain('常规祝福 1/4');
+    expect(info.textContent).toContain('附加祝福 1');
   });
 
   it('shows the lasting cap and extra points in the shop, not the last round\'s', async () => {

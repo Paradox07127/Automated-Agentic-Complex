@@ -84,7 +84,7 @@ export function useFacts(facts: Fact[], owner: string | null): FactsModel {
     add: async (text, kind) => {
       let reinforced = false;
       const r = await run(async () => {
-        reinforced = (await post<{ fact_id: string; reinforced?: boolean }>('/memory/facts', { text, kind })).reinforced === true;
+        reinforced = (await post<{ fact_id: string; reinforced?: boolean }>('/memory/facts', { text, kind, ...(owner ? { owner: `character:${owner}` } : {}) })).reinforced === true;
       });
       return r.ok ? { ...r, reinforced } : r;
     },

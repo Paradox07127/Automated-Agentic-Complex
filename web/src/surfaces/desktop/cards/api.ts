@@ -43,6 +43,8 @@ export interface WireSide {
   /** Relics that take a slot. */
   relics_used: number;
   relic_slots: number;
+  /** Relic ids that take no slot. */
+  slotless_relics: string[];
   /** Every card of the side's deck (public). */
   deck: WireCard[];
   /** Done shopping. */

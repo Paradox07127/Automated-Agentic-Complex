@@ -59,6 +59,35 @@ describe('memory owner › page', () => {
     expect(new Set(paths)).toEqual(new Set([`/memory${scope}`]));
   });
 
+  it.each([
+    ['&owner=si', { owner: 'character:si' }],
+    ['', {}],
+  ])('新增 in the view %s saves the fact for that view', async (query, owner) => {
+    const bridge = getBridge();
+    const spy = vi.spyOn(bridge.agentd, 'request');
+    mount(`${query}&q=小林`);
+    fireEvent.click(await screen.findByRole('button', { name: /^新增/ }));
+    const pop = await screen.findByRole('dialog', { name: '新增一条记忆' });
+    fireEvent.change(within(pop).getByRole('textbox', { name: '内容' }), { target: { value: '只喝热水' } });
+    fireEvent.click(within(pop).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === '/memory/facts').map(([, , b]) => b)).toEqual([{ text: '只喝热水', kind: 'preference', ...owner }]));
+  });
+
+  it('says in words why a fact for a character that is gone was not saved', async () => {
+    const bridge = getBridge();
+    const get = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>
+      method === 'POST' && path === '/memory/facts' ? Promise.resolve({ status: 400, body: { error: 'unknown_character' }, error: { code: 'unknown_character' } }) : get(method as 'GET', path, body)) as typeof bridge.agentd.request);
+    mount('&owner=si&q=小林', true);
+    fireEvent.click(await screen.findByRole('button', { name: /^新增/ }));
+    const pop = await screen.findByRole('dialog', { name: '新增一条记忆' });
+    fireEvent.change(within(pop).getByRole('textbox', { name: '内容' }), { target: { value: '只喝热水' } });
+    fireEvent.click(within(pop).getByRole('button', { name: '保存' }));
+    const line = await screen.findByText(/^未能保存：/);
+    expect(line.textContent).toContain('已不在角色列表中');
+    expect(line.textContent).not.toContain('unknown_character');
+  });
+
   it('clears only the selected character’s facts after confirmation', async () => {
     const bridge = getBridge();
     const get = bridge.agentd.request.bind(bridge.agentd);

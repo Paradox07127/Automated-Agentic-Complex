@@ -108,6 +108,27 @@ describe('AI 引擎 › steps bar', () => {
   });
 });
 
+describe('AI 引擎 › kernel table', () => {
+  it('says the local engines are still being looked for, not that they are missing, while the first scan runs', async () => {
+    const scanning = pi({
+      available_backends: [
+        { id: 'codex', title: 'Codex', available: false, reason: 'runtime_missing' },
+        { id: 'pi', title: 'Pi', available: true, reason: null },
+      ],
+      installed_runtimes: [],
+      installed_runtimes_pending: true,
+      selected_runtime: null,
+    });
+    render(<Harness runtime={scanning}><KernelGroup /></Harness>);
+    openSteps();
+    await click(screen.getByRole('button', { name: /更换 AI 引擎/ }));
+    const codex = screen.getByRole('row', { name: /Codex/ });
+    expect(codex.textContent).toContain('正在检测本地 AI 引擎…');
+    expect(codex.textContent).not.toContain('未检测到');
+    expect(codex.textContent).not.toContain('不可用');
+  });
+});
+
 describe('AI 引擎 with the backend down', () => {
   it('keeps the compatible API\'s card usable in a section of its own while the agentd rows are read-only', async () => {
     models = { ...models, provider: 'compatible' };

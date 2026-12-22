@@ -206,6 +206,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
   // The current kernel's chain is already on its card; a picked one that is not ready shows its own under the table.
   const picked = list.find((r) => r.id === selected && r.id !== cur?.id && !readyOf(r)) ?? null;
   const switchTo = (id: string) => void k.onSwitch(id, list.find((x) => x.id === id)?.name ?? id);
+  const scanning = i18next.t('settings:runtimeError.runtime_discovery_pending');
   // As the card judges it: agentd's word for the saved kernel, its discovery row for one just picked.
   const curReady = cur ? (cur.id === runtime!.selected ? runtime!.ready : readyOf(cur)) : false;
   const othersOn = model.value(OTHERS) === true;
@@ -251,7 +252,7 @@ function KernelPick({ acp }: { acp: AcpState }) {
               {list.map((r) => {
                 const on = selected === r.id;
                 const why = notReady(r);
-                const status = gated(r) ? (othersOn ? t('kernel.status.restartToUse') : t('kernel.status.offWillEnable')) : !usable(r) ? t('kernel.status.unavailable') : (why ?? t('kernel.status.ready'));
+                const status = gated(r) ? (othersOn ? t('kernel.status.restartToUse') : t('kernel.status.offWillEnable')) : r.pending ? scanning : !usable(r) ? t('kernel.status.unavailable') : (why ?? t('kernel.status.ready'));
                 return (
                   <TableRow key={r.id} id={r.id}>
                     <TableCell>
@@ -260,11 +261,11 @@ function KernelPick({ acp }: { acp: AcpState }) {
                     <TableCell>{r.name}</TableCell>
                     <TableCell mono>{r.version ?? <Missing why={r.path ? 'unsupported' : 'na'} />}</TableCell>
                     <TableCell>
-                      {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? t('shared.builtIn') : t('kernel.notDetected')}
+                      {r.path ? (RUNSRC.find((o) => o.value === r.runtime_source)?.label ?? <Missing why="unsupported" />) : r.id === 'acp' ? <Missing why="na" /> : r.id === 'pi' && usable(r) ? t('shared.builtIn') : r.pending ? scanning : t('kernel.notDetected')}
                     </TableCell>
                     <TableCell>{r.id === 'acp' ? <Missing why="na" /> : r.id === runtime!.selected && runtime!.error === 'pi_connection_missing' ? t('kernel.piNoConnection') : r.authenticated == null ? t('kernel.noLogin') : r.path ? (r.authenticated ? t('shared.signedIn') : t('shared.notSignedIn')) : <Missing why="na" />}</TableCell>
                     <TableCell>
-                      <StatusTag state={usable(r) && why == null ? 'ok' : gated(r) ? 'idle' : 'broken'} label={status} />
+                      <StatusTag state={usable(r) && why == null ? 'ok' : gated(r) || r.pending ? 'idle' : 'broken'} label={status} />
                       {model.draft.kernel === r.id && <span className={styles.att}> {t('shared.notApplied')}</span>}
                     </TableCell>
                   </TableRow>
