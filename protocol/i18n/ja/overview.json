@@ -353,14 +353,8 @@
     "failed": "{{what}}に失敗しました：{{reason}}",
     "what": {
       "decide": "決定の送信",
-      "answer": "回答の送信",
-      "seen": "セッションの既読化",
-      "jump": "ターミナルへの切り替え",
-      "resume": "再開"
-    },
-    "jumped": "ターミナルに切り替えました：{{agent}} │ {{title}}",
-    "observeResumed": "観察を再開しました",
-    "quietOff": "サイレントを解除しました"
+      "answer": "回答の送信"
+    }
   },
   "err": {
     "client": "アプリがこの操作を完了しませんでした",
@@ -375,10 +369,6 @@
   },
   "load": {
     "reviewSource": "オペレータータスク │ {{title}}",
-    "unreadable": "返答を読み取れません",
-    "runsFailed": "実行記録を読み込めませんでした：{{reason}}",
-    "codeFailed": "エージェントの記録を読み込めませんでした：{{reason}}",
-    "otherApp": "その他",
     "tomorrow": "明日 {{time}}"
   },
   "summary": {
@@ -388,26 +378,6 @@
     "line": "{{text}}。",
     "projectSession": "{{name}} のセッション",
     "agentSession": "エージェントセッション"
-  },
-  "role": {
-    "doing": {
-      "idle": "のんびり中",
-      "observe": "ウィンドウを見ている",
-      "short_walk": "歩く",
-      "sit": "座っている",
-      "sitting": "座っている",
-      "hold_window_edge": "窓の縁につかまっている",
-      "climb_window_top": "窓の上にいる",
-      "relax": "くつろいでいる",
-      "think": "考えごと中",
-      "wait": "待っている",
-      "sleep": "眠っている"
-    },
-    "source": {
-      "window_text": "ウィンドウの文字",
-      "screenshots": "スクリーンショット",
-      "page_text": "ブラウザー"
-    }
   },
   "timeline": {
     "unlisted": "未登録のセッションのため、ターミナルが見つかりません",

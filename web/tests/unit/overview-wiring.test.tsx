@@ -9,10 +9,10 @@ import { exampleRoutes } from '../../src/bridge/fake/endpoints';
 import { createQueryClient } from '../../src/data/queryClient';
 import { dayKey, fromInteraction, sortPending, type Approval, type Question } from '../../src/domain';
 import { mockRoutes, type MockRoute } from '../../src/mock';
-import { MINUTE, NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
+import { NOW, WIRE_CHARACTER_STATE, WIRE_DIAG_BUDGET, WIRE_DIAG_CONNECTIONS, WIRE_DIAG_GATE, WIRE_INTERACTION_APPROVAL, WIRE_INTERACTIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
 import { A1, A2, A3, DLV_T1_V2, Q1, Q_APPROVAL, T1 } from '../../src/mock/fixtures/ids';
-import { runtimeOf, withRuntime } from '../../src/pages/overview/kernel';
 import { clock, readSnapshot, type OverviewSnapshot } from '../../src/pages/overview/load';
+import { roleOf } from '../../src/pages/overview/role';
 import { useOverview, type OverviewScope } from '../../src/pages/overview/useOverview';
 import { useOverviewActions } from '../../src/pages/overview/useOverviewActions';
 import { loadOverview } from './overviewReads';
@@ -63,13 +63,27 @@ describe('overview reads', () => {
 
   it('a side read that fails or cannot be read blanks only its region', async () => {
     serve([{ method: 'GET', path: '/diag/state', handler: () => ({ status: 200, body: {} }) }]);
-    const s = withRuntime(await loadOverview('ov2-lane-error', false), runtimeOf(WIRE_RUNTIME));
-    expect(s.quota).toBeNull();
-    expect(s.health).toBeNull();
-    expect(s.diag_error).toBe('回复无法读取');
-    expect(s.kernel?.runtime.id).toBe('codex');
-    expect(s.day.lane_errors).toEqual({ code: '读取智能体记录失败：后台服务处理出错（500）' });
+    const s = await loadOverview('ov2-lane-error', false);
+    expect(s.role).toBeNull();
+    expect(s.character.mood).not.toBeNull();
     expect(s.pending).toHaveLength(5);
+  });
+});
+
+describe('overview role line', () => {
+  it.each([
+    ['fly', '空中施术'],
+    ['guard', '戒备'],
+    ['yawn', '打哈欠'],
+    ['sit', '坐着待机'],
+  ])('says what her body does for the activity %s', (activity, said) => {
+    const d = { context: { window: null, sources: {} }, behavior: { running: [] }, observation: { recent: [] }, body: { activity } } as unknown as Parameters<typeof roleOf>[0];
+    expect(roleOf(d).doing).toBe(said);
+  });
+
+  it.each(['listen', 'accompany', 'attend_session'])('says nothing for the running behavior %s that has no words', (type) => {
+    const d = { context: { window: null, sources: {} }, behavior: { running: [{ type }] }, observation: { recent: [] }, body: { activity: 'sit' } } as unknown as Parameters<typeof roleOf>[0];
+    expect(roleOf(d).doing).toBeNull();
   });
 });
 
@@ -80,20 +94,20 @@ async function snap(): Promise<OverviewSnapshot> {
   return s;
 }
 
-function actions(s: OverviewSnapshot, extra: MockRoute[] = []) {
+function actions(extra: MockRoute[] = []) {
   const spy = serve(extra);
   const toast = vi.fn();
   const refetch = vi.fn();
   const client = createQueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>;
-  const hook = renderHook(() => useOverviewActions(s, NOW, toast, refetch), { wrapper });
+  const hook = renderHook(() => useOverviewActions(NOW, toast, refetch), { wrapper });
   return { spy, toast, refetch, client, hook };
 }
 
 describe('overview writes', () => {
   it('decides a hook approval with its generation and a character approval through its interaction', async () => {
     const s = await snap();
-    const { spy, hook } = actions(s);
+    const { spy, hook } = actions();
     const a2 = s.pending.find((p) => p.id === A2) as Approval;
     // The decisions settle with agentd's reply; the request goes out at once.
     act(() => void hook.result.current.onApprove(a2, 'allow'));
@@ -105,7 +119,7 @@ describe('overview writes', () => {
 
   it('a 409 on a decision says it was settled elsewhere and reads again', async () => {
     const s = await snap();
-    const { toast, refetch, hook } = actions(s, [{ method: 'POST', path: '/approvals/:id/decision', handler: () => ({ status: 409, body: { ok: false, error: 'generation_mismatch' } }) }]);
+    const { toast, refetch, hook } = actions([{ method: 'POST', path: '/approvals/:id/decision', handler: () => ({ status: 409, body: { ok: false, error: 'generation_mismatch' } }) }]);
     act(() => void hook.result.current.onApprove(s.pending.find((p) => p.id === A2) as Approval, 'deny'));
     await waitFor(() => expect(refetch).toHaveBeenCalled());
     expect(toast).toHaveBeenCalledWith('提交决定：已在其他位置更新，已重新读取', { severity: 'warning' });
@@ -113,7 +127,7 @@ describe('overview writes', () => {
 
   it('an answer saved with resume_required offers 继续, which posts the continue with the revision agentd lists now', async () => {
     const s = await snap();
-    const { spy, toast, hook } = actions(s, [
+    const { spy, toast, hook } = actions([
       { method: 'POST', path: '/agent/interactions/:id/answer', handler: () => ({ status: 200, body: { ...WIRE_INTERACTIONS[0]!, revision: 3, resume_required: true } }) },
       { method: 'GET', path: '/agent/interactions', handler: () => ({ status: 200, body: { requests: [{ ...WIRE_INTERACTIONS[0]!, state: 'answered', revision: 5 }] } }) },
       { method: 'POST', path: '/agent/interactions/:id/continue', handler: () => ({ status: 202, body: {} }) },
@@ -124,20 +138,6 @@ describe('overview writes', () => {
     act(() => offered[0]!.onClick());
     await waitFor(() => expect(spy).toHaveBeenCalledWith('POST', `/agent/interactions/${Q1}/continue`, { expected_version: 5 }, undefined));
     await waitFor(() => expect(toast).toHaveBeenCalledWith('已继续执行'));
-  });
-
-  it('resumes through the three PUT /observation routes and shows what agentd answered', async () => {
-    const s = await snap();
-    const { spy, hook } = actions({ ...s, pause: { paused_until: NOW + 60 * MINUTE, quiet_until: NOW + 30 * MINUTE, meeting: true } });
-    await waitFor(() => expect(hook.result.current.pause.meeting).toBe(true));
-    act(() => hook.result.current.onResume('observe'));
-    act(() => hook.result.current.onResume('quiet'));
-    act(() => hook.result.current.onResume('meeting'));
-    expect(spy).toHaveBeenCalledWith('PUT', '/observation/paused', { minutes: 0 }, undefined);
-    expect(spy).toHaveBeenCalledWith('PUT', '/observation/quiet', { until: null }, undefined);
-    expect(spy).toHaveBeenCalledWith('PUT', '/observation/meeting', { on: false }, undefined);
-    await waitFor(() => expect(hook.result.current.pause).toEqual({ paused_until: null, quiet_until: null, meeting: false }));
-    expect('onPause' in hook.result.current).toBe(false);
   });
 });
 

@@ -223,7 +223,7 @@
   },
   "actions": {
     "notSupported": "This version’s window doesn’t support it",
-    "failed": "Action failed",
+    "failed": "Unknown cause; check Logs or copy diagnostics",
     "restarted": "✓ Restarted │ {{time}}",
     "restartFailedMark": "■ Restart failed",
     "restartUnseen": "■ Restart not detected",
@@ -241,6 +241,8 @@
     "voiceReconnected": "Voice service reconnected",
     "voiceReconnectedSilent": "Voice service reconnected, but she won’t speak yet: {{why}}",
     "voiceReconnectFailed": "Failed to reconnect voice service: {{why}}",
+    "voiceReconnectOff": "Voice wasn’t reconnected: voice is off. Turn it on in Settings to use it",
+    "voiceReconnectProbing": "Still checking the voice service; this row updates on its own when it’s done",
     "avatarDown": "Operator process not running",
     "hourFails_one": "{{count}} failed turn in the last hour",
     "hourFails_other": "{{count}} failed turns in the last hour",

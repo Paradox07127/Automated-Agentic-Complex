@@ -222,7 +222,7 @@
   },
   "actions": {
     "notSupported": "現在のバージョンのウィンドウは対応していません",
-    "failed": "操作に失敗しました",
+    "failed": "原因不明です。ログを確認するか診断情報をコピーしてください",
     "restarted": "✓ 再起動済み │ {{time}}",
     "restartFailedMark": "■ 再起動失敗",
     "restartUnseen": "■ 再起動を検出できません",
@@ -240,6 +240,8 @@
     "voiceReconnected": "音声サービスに再接続しました",
     "voiceReconnectedSilent": "音声サービスに再接続しましたが、まだ声は出ません：{{why}}",
     "voiceReconnectFailed": "音声サービスへの再接続に失敗しました：{{why}}",
+    "voiceReconnectOff": "音声は再接続されていません：音声がオフです。使うには設定でオンにしてください",
+    "voiceReconnectProbing": "音声サービスを確認中です。終わるとこの行は自動で更新されます",
     "avatarDown": "オペレータープロセス停止中",
     "hourFails_other": "直近1時間で {{count}} ターン失敗",
     "linkReads": "<long>サービス</long><num>{{ok}}</num>件正常<sl></sl>エラー<bad>{{bad}}</bad>",

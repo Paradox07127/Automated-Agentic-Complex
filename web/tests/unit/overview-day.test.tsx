@@ -144,6 +144,25 @@ describe('the conversations of a day', () => {
   });
 });
 
+describe('观察日报 of a past day', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('shows the failed brief of the day on screen, not the newest failed one', async () => {
+    const day = await read(today());
+    const D = shift(today(), -5);
+    const latest = shift(today(), -1);
+    const attempt = (id: string, date: string) => ({ id, state: 'failed', period: 'daily', date, timezone: 'Asia/Shanghai', start: 0, end: 0, updated_at: 0, attempts: 2, error_code: 'timeout', validation_path: null, retry_at: null, automatic_retry: false, can_retry: true });
+    const real = getBridge().agentd.request.bind(getBridge().agentd);
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (m, path, ...rest) =>
+      m === 'GET' && path === '/observation/briefs' ? ({ status: 200, body: { reports: [], attempts: [attempt('a-new', latest), attempt('a-d', D)] } } as never) : real(m, path, ...rest),
+    );
+    draw({ ...day, date: D });
+    const health = await screen.findByRole('status', { name: i18n.t('observe:health.label') });
+    expect(health.textContent).toContain(D);
+    expect(health.textContent).not.toContain(latest);
+  });
+});
+
 it('counts a single quiet spell or mask in the singular in English', async () => {
   await i18n.changeLanguage('en');
   try {

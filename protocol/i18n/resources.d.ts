@@ -2413,7 +2413,7 @@ export interface Resources {
     },
     "actions": {
       "notSupported": "当前版本窗口不支持",
-      "failed": "操作失败",
+      "failed": "原因未知，可在「日志」查看或复制诊断信息",
       "restarted": "✓ 已重启 │ {{time}}",
       "restartFailedMark": "■ 重启失败",
       "restartUnseen": "■ 未检测到重启",
@@ -2431,6 +2431,8 @@ export interface Resources {
       "voiceReconnected": "语音服务已重新连接",
       "voiceReconnectedSilent": "语音服务已重新连接，但她暂时还不会出声：{{why}}",
       "voiceReconnectFailed": "重新连接语音失败：{{why}}",
+      "voiceReconnectOff": "语音没有重新连接：语音已关闭。要用语音，请在设置里打开",
+      "voiceReconnectProbing": "仍在检测语音服务，结果出来后这一行会自动更新",
       "avatarDown": "角色进程未运行",
       "hourFails_other": "近 1 小时失败 {{count}} 轮",
       "linkReads": "<long>服务</long><num>{{ok}}</num>项正常<sl></sl>出错<bad>{{bad}}</bad>",
@@ -6565,14 +6567,8 @@ export interface Resources {
       "failed": "{{what}}失败：{{reason}}",
       "what": {
         "decide": "提交决定",
-        "answer": "提交回答",
-        "seen": "标记会话已读",
-        "jump": "切换终端",
-        "resume": "恢复"
-      },
-      "jumped": "已切换至终端：{{agent}} │ {{title}}",
-      "observeResumed": "已恢复观察",
-      "quietOff": "已退出免打扰"
+        "answer": "提交回答"
+      }
     },
     "err": {
       "client": "客户端未完成该操作",
@@ -6587,10 +6583,6 @@ export interface Resources {
     },
     "load": {
       "reviewSource": "角色任务 │ {{title}}",
-      "unreadable": "回复无法读取",
-      "runsFailed": "读取运行记录失败：{{reason}}",
-      "codeFailed": "读取智能体记录失败：{{reason}}",
-      "otherApp": "其他",
       "tomorrow": "明天 {{time}}"
     },
     "summary": {
@@ -6600,26 +6592,6 @@ export interface Resources {
       "line": "{{text}}。",
       "projectSession": "{{name}} 会话",
       "agentSession": "智能体会话"
-    },
-    "role": {
-      "doing": {
-        "idle": "待机",
-        "observe": "观察窗口",
-        "short_walk": "漫步",
-        "sit": "静坐",
-        "sitting": "静坐",
-        "hold_window_edge": "倚靠窗边",
-        "climb_window_top": "停驻窗顶",
-        "relax": "休憩",
-        "think": "思考中",
-        "wait": "等待中",
-        "sleep": "休眠"
-      },
-      "source": {
-        "window_text": "窗口文字",
-        "screenshots": "截图",
-        "page_text": "浏览器"
-      }
     },
     "timeline": {
       "unlisted": "该会话未登记，无法定位对应终端",

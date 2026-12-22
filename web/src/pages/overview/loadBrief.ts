@@ -1,17 +1,6 @@
 import { get, seg } from '../../bridge/agentd';
 import { readConversations } from '../../data/conversations';
-import { readEpisodes } from '../../data/episodes';
-import i18next from '../../i18n';
-import { dayKey, isoToMs, secToMs, type WireEpisode, type WireTurn } from '../../domain';
-
-/** One activity segment of today (`/episodes`): its main app and title. */
-export interface DayEpisode {
-  id: string;
-  t0: number;
-  t1: number;
-  app: string;
-  title: string;
-}
+import { dayKey, secToMs, type WireTurn } from '../../domain';
 
 /** A conversation touched today, with today's turn times and its last reply. */
 export interface DayConv {
@@ -28,7 +17,6 @@ export interface DayConv {
 
 /** The brief's reads; a null region could not be read and the rest still shows. */
 export interface OverviewBrief {
-  episodes: DayEpisode[] | null;
   convs: DayConv[] | null;
 }
 
@@ -39,8 +27,6 @@ const settle = async <T>(p: Promise<T>): Promise<T | null> => {
     return null;
   }
 };
-
-const episodeOf = (e: WireEpisode): DayEpisode => ({ id: String(e.id), t0: isoToMs(e.start), t1: isoToMs(e.end), app: e.apps?.[0] ?? i18next.t('overview:load.otherApp'), title: e.title });
 
 type TurnPage = { turns: WireTurn[]; before: number | null };
 
@@ -83,8 +69,7 @@ export async function readConvs(now: number): Promise<DayConv[] | null> {
   );
 }
 
-/** `/episodes`, and today's conversations and their turns. */
+/** Today's conversations and their turns. */
 export async function loadBrief(now: number): Promise<OverviewBrief> {
-  const [episodes, convs] = await Promise.all([settle(readEpisodes(dayKey(now))), readConvs(now)]);
-  return { episodes: episodes && episodes.episodes.map(episodeOf).sort((a, b) => a.t0 - b.t0), convs };
+  return { convs: await readConvs(now) };
 }

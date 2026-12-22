@@ -6,17 +6,15 @@ import { dayKey, type ActiveRun, type Plan, type StepStatus } from '../../domain
 import type { DemoState } from '../../shell/demo';
 import { usePlugins } from '../../shell/plugins';
 import { errText } from '../../features/error';
-import { runtimeOf, useKernelRead, withRuntime } from './kernel';
-import { clock, emptyWork, overviewOf, readDay, readRole, readRunning, readSnapshot, sparseWork, type RoleRead, type RunningRead, type SnapshotRead } from './load';
+import { clock, emptyWork, overviewOf, readRole, readRunning, readSnapshot, sparseWork, type RoleRead, type RunningRead, type SnapshotRead } from './load';
 import { loadBrief, type OverviewBrief } from './loadBrief';
-import type { WireDaySegments } from './wire';
 
 
 /** `demo=sparse` reads the full mocks and keeps a quiet day's share; only the fake bridge honours it. */
 const sparseDemo = (demo: string | null) => demo === 'sparse' && !window.agenticComplex;
 
 function sparseBrief(b: OverviewBrief): OverviewBrief {
-  return { episodes: b.episodes && b.episodes.slice(-2), convs: b.convs && b.convs.slice(0, 1).map((c) => ({ ...c, busy: false, turns: c.turns.slice(-1) })) };
+  return { convs: b.convs && b.convs.slice(0, 1).map((c) => ({ ...c, busy: false, turns: c.turns.slice(-1) })) };
 }
 
 /** Feed events after which the snapshot is read again. */
@@ -99,9 +97,6 @@ const said = <T>(read: () => Promise<T>) => () =>
     throw new Error(errText(e), { cause: e });
   });
 
-/** `demo=kernel-off` reads the settings mock's signed-out kernel; only the fake bridge honours it. */
-const runtimeDemo = (demo: string | null) => (demo === 'kernel-off' ? 'logged-out' : null);
-
 export interface OverviewScope {
   snapshot: boolean;
   running: boolean;
@@ -136,9 +131,7 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
     enabled: core.enabled && runningOn && (runOn.sessions || runOn.runs),
   });
   const role = useQuery<RoleRead, Error>({ queryKey: ['overview', demo, 'role'], queryFn: said(() => readRole(demo)), ...core });
-  const day = useQuery<WireDaySegments, Error>({ queryKey: ['overview', demo, 'day'], queryFn: said(() => readDay(demo, clock())), ...once, refetchInterval: () => (document.hidden ? false : REFRESH_MS) });
   const bq = useQuery<OverviewBrief, Error>({ queryKey: ['overview', demo, 'brief'], queryFn: said(() => loadBrief(clock())), ...once, refetchInterval: () => (document.hidden ? false : REFRESH_MS) });
-  const kernel = useKernelRead(runtimeDemo(demo), runtimeOf);
   const { refetch } = q;
   useEffect(() => {
     if (state !== 'error' || !q.isSuccess || failRefresh.current) return;
@@ -181,20 +174,17 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
     const parts = {
       snapshot: snapshotOn ? q.data : undefined,
       running: runningOn ? running.data : undefined,
-      runningError: running.error?.message,
       role: role.data,
-      day: briefOn ? day.data : undefined,
-      dayError: day.error?.message,
     };
-    const s = withRuntime(overviewOf(parts), kernel.data);
+    const s = overviewOf(parts);
     return state === 'empty' ? emptyWork(s) : sparseDemo(demo) ? sparseWork(s) : s;
-  }, [snapshotOn, runningOn, briefOn, q.data, running.data, running.error, role.data, day.data, day.error, kernel.data, state, demo]);
+  }, [snapshotOn, runningOn, q.data, running.data, role.data, state, demo]);
   const runIds = Object.values(data.active_runs).map((r) => r.run_id).join('\n');
   const live = useLive(snapshotOn && q.data ? data.seq : null, reload, demo === 'plan-lost', runIds);
   const brief = useMemo(() => {
     const b = briefOn ? bq.data : undefined;
     if (!b) return b;
-    if (state === 'empty') return { episodes: [], convs: [] };
+    if (state === 'empty') return { convs: [] };
     return sparseDemo(demo) ? sparseBrief(b) : b;
   }, [briefOn, bq.data, state, demo]);
   const activeRuns = useMemo(() => {
@@ -205,5 +195,5 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
     }
     return out;
   }, [data, live.plans, live.tools]);
-  return { q, reads: { running, role, day, brief: bq }, data, brief, activeRuns, lost: live.lost };
+  return { q, reads: { running, role, brief: bq }, data, brief, activeRuns, lost: live.lost };
 }

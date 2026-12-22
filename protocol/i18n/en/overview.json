@@ -380,14 +380,8 @@
     "failed": "Couldn’t {{what}}: {{reason}}",
     "what": {
       "decide": "send the decision",
-      "answer": "send the answer",
-      "seen": "mark the session as read",
-      "jump": "switch to the terminal",
-      "resume": "resume"
-    },
-    "jumped": "Switched to the terminal: {{agent}} │ {{title}}",
-    "observeResumed": "Observing resumed",
-    "quietOff": "Do Not Disturb is off"
+      "answer": "send the answer"
+    }
   },
   "err": {
     "client": "The app didn’t finish this action",
@@ -402,10 +396,6 @@
   },
   "load": {
     "reviewSource": "Operator Task │ {{title}}",
-    "unreadable": "the reply couldn’t be read",
-    "runsFailed": "Couldn’t read the run records: {{reason}}",
-    "codeFailed": "Couldn’t read the agent records: {{reason}}",
-    "otherApp": "Other",
     "tomorrow": "Tomorrow {{time}}"
   },
   "summary": {
@@ -417,26 +407,6 @@
     "line": "{{text}}.",
     "projectSession": "{{name}} session",
     "agentSession": "Agent Session"
-  },
-  "role": {
-    "doing": {
-      "idle": "Idle",
-      "observe": "Watching a window",
-      "short_walk": "Walk",
-      "sit": "Sitting",
-      "sitting": "Sitting",
-      "hold_window_edge": "Holding a window edge",
-      "climb_window_top": "On top of a window",
-      "relax": "Relaxing",
-      "think": "Thinking things over",
-      "wait": "Waiting",
-      "sleep": "Sleeping"
-    },
-    "source": {
-      "window_text": "Window Text",
-      "screenshots": "Screenshots",
-      "page_text": "Browser"
-    }
   },
   "timeline": {
     "unlisted": "Unregistered session; its terminal can’t be found",

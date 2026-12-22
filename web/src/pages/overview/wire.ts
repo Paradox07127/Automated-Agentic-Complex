@@ -1,7 +1,7 @@
 // agentd shapes the overview reads that domain/wire does not declare yet. Times are epoch seconds unless typed ISO.
 import type { WireApproval, WireDelivery, WireInteraction, WireLedgerTask, WireObservation, WireTaskRow } from '../../domain';
 
-/** commitments.py:10 COLUMNS; GET /commitments → {commitments}. */
+/** personal/commitments.py COLUMNS; GET /commitments → {commitments}. */
 export interface WireCommitment {
   id: string;
   text: string;
@@ -12,6 +12,7 @@ export interface WireCommitment {
   created_line: string | null;
   delivered_line: string | null;
   updated_at: number;
+  revision: number;
   /** null: once; daily or weekdays: re-armed at its next time after it is due. */
   repeat: 'daily' | 'weekdays' | null;
   /** null: timed; otherwise armed with due_at null until it fires, missed after 24 h unfired. */
@@ -25,7 +26,7 @@ export interface WireCommitment {
   handled_at: number | null;
 }
 
-/** server.py:3178-3194 GET /agent/snapshot: each part is that route's body, null when it answered 503. */
+/** api/handler.py `_agent_snapshot`, GET /agent/snapshot: each part is that route's body, null when it answered 503. */
 export interface WireAgentSnapshot {
   stream_epoch: string;
   /** Feed watermark: subscribe after it so nothing changed during the read is missed. */
@@ -38,7 +39,7 @@ export interface WireAgentSnapshot {
   approvals: { approvals: WireApproval[] } | null;
 }
 
-/** server.py:3257-3263 GET /state, the keys the overview reads. */
+/** api/handler.py `_state`, GET /state: the keys the overview reads. */
 export interface WireState {
   character: string | null;
   observation: WireObservation;

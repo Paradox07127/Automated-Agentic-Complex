@@ -155,9 +155,16 @@ export function NowView({ tab, item, onTab, tabs }: NowViewProps) {
           toast(t('now.voiceReconnected'), { severity: 'success' });
         } else if (r.tts.state === 'unreachable') {
           toast(t('now.voiceReconnectFailed', { why: r.tts.reason ? ttsText(r.tts.reason) : t('common:status.cantConnect') }), { severity: 'danger', persistent: true });
+        } else if (r.tts.state === 'off') {
+          toast(t('now.voiceReconnectOff'), {
+            severity: 'warning',
+            action: { label: t('common:actions.goToSettings'), onClick: () => go({ page: 'settings', group: 'perm', item: 'tts' }) },
+          });
         } else if (tone === 'broken') {
           toast(t('now.voiceReconnectFailed', { why: text }), { severity: 'danger', persistent: true });
-        } else if (r.tts.state !== 'probing' && r.tts.state !== 'unknown') {
+        } else if (r.tts.state === 'probing' || r.tts.state === 'unknown') {
+          toast(t('now.voiceReconnectProbing'));
+        } else {
           toast(t('now.voiceReconnectedSilent', { why: text }), {
             severity: 'warning',
             action: { label: t('common:actions.goToSettings'), onClick: () => go({ page: 'settings', group: 'perm', item: 'tts' }) },

@@ -109,6 +109,31 @@ describe('diag voice reconnect', () => {
   });
 });
 
+describe('diag voice reconnect', () => {
+  it.each([
+    ['off', '语音没有重新连接：语音已关闭。要用语音，请在设置里打开'],
+    ['probing', '仍在检测语音服务，结果出来后这一行会自动更新'],
+    ['unreachable', '重新连接语音失败：无法连接'],
+  ])('says what came of a reconnect that answered %s', async (state, said) => {
+    const agentd = window.agenticComplex!.agentd;
+    const real = agentd.request.bind(agentd);
+    vi.spyOn(agentd, 'request').mockImplementation(async (m, path, ...rest) => {
+      if (m === 'POST' && path === '/voice/reset') return { status: 200, body: { tts: { provider: 'remote-ws', state, reason: null, retry_after_s: null } } } as never;
+      const r = await real(m, path, ...rest);
+      if (m !== 'GET' || path !== '/diag/state') return r;
+      const s = r.body as typeof DIAG_STATE;
+      return { ...r, body: { ...s, connections: { ...s.connections, tts: { ...s.connections.tts, state: 'unreachable', reason: null } } } };
+    });
+    mount('tab=overview');
+    render(<ToastHost />);
+    const reconnect = await screen.findByRole('button', { name: '重新连接' });
+    // The toast queue outlives a test, and an earlier one may have said the same.
+    const before = screen.queryAllByText(said).length;
+    await act(async () => fireEvent.click(reconnect));
+    await waitFor(() => expect(screen.queryAllByText(said)).toHaveLength(before + 1));
+  });
+});
+
 describe('diag restart', () => {
   let sup: Record<'agentd' | 'avatar', ProcessState>;
   let restarts: string[];
@@ -168,5 +193,16 @@ describe('diag restart', () => {
     await waitFor(() => expect(screen.getByText('■ 重启失败')).toBeTruthy());
     expect(document.body.textContent).not.toContain('已重启');
     expect(screen.getByText('后台服务未能重新启动')).toBeTruthy();
+  });
+
+  it('a restart the shell failed with a raw error says the cause is unknown and where to look, not the error', async () => {
+    const restart = vi.spyOn(window.agenticComplex!.supervisor, 'restart').mockRejectedValueOnce({ code: 'failed', detail: 'EPIPE' });
+    mount('tab=proc');
+    render(<ToastHost />);
+    await waitFor(() => expect(document.querySelector('[data-nav-target="proc-agentd"]')?.textContent).toContain('pid 100'));
+    await menu('重启后台服务', '重启后台服务');
+    await waitFor(() => expect(screen.getByText('重启失败：原因未知，可在「日志」查看或复制诊断信息')).toBeTruthy());
+    expect(restart).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toContain('EPIPE');
   });
 });

@@ -1,19 +1,14 @@
 import { getBridge, type AgentdConnection } from '../../bridge';
 import { get } from '../../bridge/agentd';
 import { appNow } from '../../bridge/clock';
-import i18next from '../../i18n';
 import { readDiagState } from '../../data/diag';
 import {
-  activityLabel,
-  composeHealth,
   fromApproval,
   fromCodingReview,
   fromDelivery,
   fromDeliveryReview,
-  fromDiagBudget,
   fromInteraction,
   fromLedgerTask,
-  fromRun,
   fromSession,
   fromTaskRow,
   indexActiveRuns,
@@ -22,16 +17,11 @@ import {
   isReviewableDelivery,
   mergeTasks,
   secToMs,
-  secToMsOrNull,
   type ActiveRun,
-  type Budget,
   type CharacterState,
   type Delivery,
-  type Health,
   type PendingItem,
-  type Run,
   type RunState,
-  type RuntimeInfo,
   type Session,
   type Task,
   type WireCharacterState,
@@ -39,10 +29,10 @@ import {
   type WireSession,
 } from '../../domain';
 import { dayKey } from '../../domain/time';
-import { errText } from '../../features/error';
+import { nextReminder } from './briefModel';
 import { orNone } from './errors';
 import { roleOf, type RoleNow } from './role';
-import type { WireAgentSnapshot, WireCommitment, WireDaySegments, WireState } from './wire';
+import type { WireAgentSnapshot, WireCommitment, WireState } from './wire';
 
 export interface Reminder {
   id: string;
@@ -52,14 +42,6 @@ export interface Reminder {
   triggered: boolean;
   /** When its card was first on screen since it last came due. */
   seen_at: number | null;
-}
-
-interface DaySession {
-  id: string;
-  started_at: number;
-  ended_at: number | null;
-  agents_failed: number;
-  last_gate: 'pass' | 'fail' | null;
 }
 
 type CharacterMood = Pick<CharacterState, 'energy' | 'valence' | 'engagement' | 'labels'>;
@@ -84,23 +66,8 @@ export interface OverviewSnapshot {
   deliveries: Delivery[];
   reminders: Reminder[];
   character: { id?: string | null; name: string | null; en?: string | null; head?: string | null; mood: CharacterMood | null };
-  /** What she thinks you are doing now (/diag/state context.activity), in Chinese; null when unknown. */
-  activity: string | null;
   /** The role band's live line (/diag/state). */
   role: RoleNow | null;
-  /** Its runtime half and `kernel` come from the separate kernel read (`withRuntime`). */
-  health: Health | null;
-  kernel: { runtime: RuntimeInfo; alternative: RuntimeInfo | null } | null;
-  quota: Pick<Budget, 'screenshots' | 'gate'> | null;
-  /** Why `/diag/state` (role line, health, quota) could not be read; null when it was. */
-  diag_error: string | null;
-  day: {
-    /** Today's runs; `task_id` is the canonical id of the task row the run belongs to, so a bar opens that task. */
-    runs: Run[];
-    segments: Array<{ project: string; agent: string; sessions: DaySession[] }>;
-    /** Lane id → why that lane could not be read; the other lanes still draw. */
-    lane_errors: Record<string, string>;
-  };
   pause: Pause | null;
 }
 
@@ -143,31 +110,6 @@ function sessionRuns(sessions: readonly Session[], tasks: readonly Task[]): Reco
     out[t.id] = { run_id: s.id, task_id: t.task_id, generation: 0, conversation_id: null, state, phase: null, started_at: t.started_at ?? t.created_at, since: s.since, plan: null };
   }
   return out;
-}
-
-/** Ledger rows carry the agent's bare session id; the registry names it `<source>:<id>`. A session still live there has not ended. */
-function daySegments(w: WireDaySegments, sessions: readonly Session[]): OverviewSnapshot['day']['segments'] {
-  const ledgerRow = (s: WireDaySegments['projects'][number]['sessions'][number]): DaySession[] => {
-    if (s.started_at == null) return [];
-    const live = sessions.find((x) => !x.own && x.id.endsWith(`:${s.session_id}`));
-    return [
-      {
-        id: live?.id ?? s.session_id,
-        started_at: secToMs(s.started_at),
-        ended_at: live && live.state !== 'idle' ? null : secToMsOrNull(s.ended_at),
-        agents_failed: s.agents_failed,
-        last_gate: s.last_gate ? (s.last_gate.passed ? 'pass' : 'fail') : null,
-      },
-    ];
-  };
-  return w.projects.map((p) => ({
-    project: p.project,
-    agent: p.name,
-    sessions: [
-      ...p.sessions.flatMap(ledgerRow),
-      ...p.own.map((o): DaySession => ({ id: o.session_id, started_at: secToMs(o.started_at), ended_at: LIVE_SESSION[o.state] ? null : secToMs(o.updated_at), agents_failed: 0, last_gate: null })),
-    ],
-  }));
 }
 
 type TimedCommitment = WireCommitment & { due_at: number };
@@ -215,25 +157,21 @@ export async function readRunning(on: { sessions: boolean; runs: boolean }): Pro
 }
 
 /** The role band's reads; each blanks only its own part. */
-export type RoleRead = Pick<OverviewSnapshot, 'character' | 'activity' | 'role' | 'health' | 'quota' | 'pause' | 'diag_error'> & { connection: AgentdConnection };
+export type RoleRead = Pick<OverviewSnapshot, 'character' | 'role' | 'pause'> & { connection: AgentdConnection };
 
-/** `/state`, `/character/state`, `/diag/state` and the bridge's character list and supervisor. */
+/** `/state`, `/character/state`, `/diag/state` and the bridge's character list. */
 export async function readRole(demo: string | null): Promise<RoleRead> {
   const bridge = getBridge();
   const fake = !window.agenticComplex;
-  const [connection, [state, character, diag, profiles, supervisor]] = await Promise.all([
+  const [connection, [state, character, diag, profiles]] = await Promise.all([
     bridge.agentd.connection(),
     Promise.allSettled([
       get<WireState>(`/state${fake && demo ? `?demo=${demo}` : ''}`),
       get<WireCharacterState>('/character/state'),
       readDiagState(),
       bridge.character.list(),
-      bridge.supervisor.state(),
     ]),
   ]);
-  const sup = supervisor.status === 'fulfilled' ? supervisor.value : null;
-  // The diag read's health has no runtime half; withRuntime fills it.
-  const diagView = part(diag, (d) => ({ health: composeHealth(connection, null, sup, d), quota: fromDiagBudget(d.budget, d.gate) }));
   return {
     connection,
     character: {
@@ -241,11 +179,7 @@ export async function readRole(demo: string | null): Promise<RoleRead> {
       ...part(profiles, (list) => ({ id: list.find((c) => c.active)?.id ?? null, en: list.find((c) => c.active)?.en ?? null, head: list.find((c) => c.active)?.head ?? null })),
       mood: part(character, (c) => ({ energy: c.energy, valence: c.valence, engagement: c.engagement, labels: c.labels ?? { energy: '', mood: '', engagement: '' } })),
     },
-    activity: part(diag, (d) => (d.context.activity ? activityLabel(d.context.activity.activity) : null)),
     role: part(diag, roleOf),
-    health: diagView?.health ?? null,
-    quota: diagView ? { screenshots: diagView.quota.screenshots, gate: diagView.quota.gate } : null,
-    diag_error: diag.status === 'rejected' ? errText(diag.reason) : diagView ? null : i18next.t('overview:load.unreadable'),
     pause: part(state, (st) => ({
       paused_until: isoToMsOrNull(st.observation.paused_until),
       quiet_until: isoToMsOrNull(st.observation.quiet_until),
@@ -254,24 +188,14 @@ export async function readRole(demo: string | null): Promise<RoleRead> {
   };
 }
 
-/** Today's coding sessions per project, for 进行中 start times and the brief. */
-export function readDay(demo: string | null, now: number): Promise<WireDaySegments> {
-  const fake = !window.agenticComplex;
-  return get<WireDaySegments>(`/day/segments?date=${dayKey(now)}${fake && demo ? `&demo=${demo}` : ''}`);
-}
-
 /** The section reads that have answered so far; a missing one leaves its part empty. */
 interface OverviewParts {
   snapshot?: SnapshotRead | undefined;
   running?: RunningRead | undefined;
-  /** Why `/sessions` or `/agent/runs` could not be read. */
-  runningError?: string | undefined;
   role?: RoleRead | undefined;
-  day?: WireDaySegments | undefined;
-  dayError?: string | undefined;
 }
 
-const NO_ROLE: RoleRead = { connection: 'connected', character: { name: null, mood: null }, activity: null, role: null, health: null, quota: null, pause: null, diag_error: null };
+const NO_ROLE: RoleRead = { connection: 'connected', character: { name: null, mood: null }, role: null, pause: null };
 
 /** The page's view of the section reads; each section shows only once its own read has answered. */
 export function overviewOf(p: OverviewParts): OverviewSnapshot {
@@ -296,16 +220,6 @@ export function overviewOf(p: OverviewParts): OverviewSnapshot {
   const { connection: roleConnection, ...role } = p.role ?? NO_ROLE;
   const connection = p.snapshot?.connection ?? roleConnection;
 
-  const laneErrors: Record<string, string> = {};
-  if (p.runningError) laneErrors.runs = i18next.t('overview:load.runsFailed', { reason: p.runningError });
-  let segments: OverviewSnapshot['day']['segments'] | null = null;
-  if (p.day) {
-    try {
-      segments = daySegments(p.day, sessions);
-    } catch {
-      laneErrors.code = i18next.t('overview:load.codeFailed', { reason: i18next.t('overview:load.unreadable') });
-    }
-  } else if (p.dayError) laneErrors.code = i18next.t('overview:load.codeFailed', { reason: p.dayError });
 
   return {
     now,
@@ -318,26 +232,16 @@ export function overviewOf(p: OverviewParts): OverviewSnapshot {
     deliveries,
     reminders: (s?.commitments?.commitments ?? []).filter((c) => shownReminder(c, now)).map(reminderOf),
     ...role,
-    health: role.health && { ...role.health, agentd: { ...role.health.agentd, up: connection === 'connected' } },
-    kernel: null,
-    day: {
-      runs: wireRuns
-        .map(fromRun)
-        .filter((r) => r.ended_at == null || dayKey(r.started_at) === dayKey(now))
-        .map((r) => ({ ...r, task_id: r.task_id && (tasks.find((t) => t.run_id === r.run_id)?.id ?? null) })),
-      segments: segments ?? [],
-      lane_errors: laneErrors,
-    },
   };
 }
 
 /** `state=empty`: the same role band with no work anywhere. */
 export function emptyWork(s: OverviewSnapshot): OverviewSnapshot {
-  return { ...s, pending: [], tasks: [], active_runs: {}, sessions: [], deliveries: [], reminders: [], day: { runs: [], segments: [], lane_errors: {} } };
+  return { ...s, pending: [], tasks: [], active_runs: {}, sessions: [], deliveries: [], reminders: [] };
 }
 
 /** `demo=sparse` on the fake bridge: a quiet day, nothing waiting or running, one reminder ahead. */
 export function sparseWork(s: OverviewSnapshot): OverviewSnapshot {
-  const next = s.reminders.filter((r) => !r.triggered && r.due_at > s.now).sort((a, b) => a.due_at - b.due_at).slice(0, 1);
-  return { ...emptyWork(s), reminders: next };
+  const next = nextReminder(s.reminders, s.now);
+  return { ...emptyWork(s), reminders: next ? [next] : [] };
 }

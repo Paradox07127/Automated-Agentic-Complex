@@ -9,7 +9,11 @@ const DOING: Record<string, string> = labelTable(
   (id) => i18next.t(`features:character.doing.${id}`),
 );
 
-export const doing = (key: string | null): string | null => (key == null ? null : (DOING[key] ?? key));
+/** A body activity (character_state.py DOING, else behavior.py ACTIVITIES) in words; null for an unknown key. */
+export const doingWord = (key: string | null | undefined): string | null => (key == null ? null : (DOING[key] ?? BEHAVIOR[key] ?? null));
+
+/** doingWord, with an unknown key as is. */
+export const doing = (key: string | null | undefined): string | null => (key == null ? null : (doingWord(key) ?? key));
 
 /** character_state.py `_labels()` codes in words, per attribute. */
 const STATE_WORDS: Record<'energy' | 'mood' | 'engagement', Record<string, string>> = {

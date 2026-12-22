@@ -1,14 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { getBridge } from '../../bridge';
-import { isConflict, post, put, setMeeting, setQuiet } from '../../bridge/agentd';
-import { paused } from '../../domain/bodies';
-import type { Approval, PendingItem, Question, Session } from '../../domain';
+import { useCallback, useRef, useState } from 'react';
+import { isConflict } from '../../bridge/agentd';
+import type { Approval, PendingItem, Question } from '../../domain';
 import { answer, decide } from '../../features/approval/decide';
 import PROTOCOL from '../../features/approval/protocolWords.json';
 import i18next from '../../i18n';
 import type { PushToast } from '../../shell/toast';
 import { errText } from '../../features/error';
-import type { OverviewSnapshot, Pause } from './load';
 
 /** Receipt of the last decision taken here; the focus item has already moved on. */
 export interface DecidedReceipt {
@@ -18,30 +15,19 @@ export interface DecidedReceipt {
   at: number;
 }
 
-export type PauseKind = 'observe' | 'quiet' | 'meeting';
-
 /** agentd's option label of a character approval (interactions.py APPROVAL_OPTIONS), sent as it is. */
 export type AnswerWord = (typeof PROTOCOL.answers)[keyof typeof PROTOCOL.answers];
 
-type Failing = 'decide' | 'answer' | 'seen' | 'jump' | 'resume';
+type Failing = 'decide' | 'answer';
 
 const decisionText = (d: 'allow' | 'deny' | 'allow_session') =>
   i18next.t(d === 'allow' ? 'overview:act.approved' : d === 'allow_session' ? 'overview:act.approvedSession' : 'overview:act.denied');
 const answerText = (label: AnswerWord) =>
   i18next.t(label === PROTOCOL.answers.allow ? 'overview:act.allowed' : label === PROTOCOL.answers.allow_session ? 'overview:act.allowedChat' : 'overview:act.denied');
-const NO_PAUSE: Pause = { paused_until: null, quiet_until: null, meeting: false };
 
 /** Local state and agentd calls behind every overview button; each one lands somewhere visible. */
-export function useOverviewActions(snap: OverviewSnapshot | undefined, now: number, toast: PushToast, refetch: () => void) {
+export function useOverviewActions(now: number, toast: PushToast, refetch: () => void) {
   const [decided, setDecided] = useState<Record<string, DecidedReceipt>>({});
-  const [last, setLast] = useState<DecidedReceipt | null>(null);
-  const [pause, setPause] = useState<Pause>(NO_PAUSE);
-
-  // Only a new `/state` read resets the local pause; the page's other reads leave it alone.
-  const read = snap?.pause;
-  useEffect(() => {
-    if (read !== undefined) setPause(read ?? NO_PAUSE);
-  }, [read]);
 
   const fail = useCallback(
     (id: Failing) => (e: unknown) => {
@@ -75,7 +61,6 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
     (item: PendingItem, text: string, resume?: () => Promise<void>) => {
       const r = { id: item.id, title: item.title, text, at: now };
       setDecided((d) => ({ ...d, [item.id]: r }));
-      setLast(r);
       const action = resume ? { action: { label: i18next.t('common:actions.continue'), onClick: () => void carryOn(resume) } } : {};
       toast(i18next.t('overview:act.line', { text, title: item.title }), { severity: 'success', ...action });
     },
@@ -127,29 +112,5 @@ export function useOverviewActions(snap: OverviewSnapshot | undefined, now: numb
     [once, settle, fail],
   );
 
-  const onJumpSession = useCallback(
-    (s: Session) => {
-      getBridge()
-        .open.jumpToSession(s.id)
-        .then(() => {
-          void post('/desktop/sessions/seen', { session_id: s.id }).catch(fail('seen'));
-          toast(i18next.t('overview:act.jumped', { agent: s.agent, title: s.title }));
-        })
-        .catch(fail('jump'));
-    },
-    [toast, fail],
-  );
-
-  const onResume = useCallback(
-    (kind: PauseKind) => {
-      let req: Promise<unknown>;
-      if (kind === 'observe') req = put('/observation/paused', paused(0)).then(() => setPause((p) => ({ ...p, paused_until: null })));
-      else if (kind === 'quiet') req = setQuiet(null).then(() => setPause((p) => ({ ...p, quiet_until: null })));
-      else req = setMeeting(false).then(() => setPause((p) => ({ ...p, meeting: false })));
-      req.then(() => toast(i18next.t(kind === 'observe' ? 'overview:act.observeResumed' : 'overview:act.quietOff'))).catch(fail('resume'));
-    },
-    [toast, fail],
-  );
-
-  return { decided, setDecided, last, setLast, pause, onApprove, onAnswer, onReply, onJumpSession, onResume };
+  return { decided, onApprove, onAnswer, onReply };
 }
