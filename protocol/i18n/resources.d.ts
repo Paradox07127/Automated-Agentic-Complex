@@ -8508,7 +8508,9 @@ export interface Resources {
         "hotkeyUnset": "快捷键 未设置 ›",
         "voiceBase": "要先下载声音模型 {{size}}",
         "voiceBaseRuns": "声音模型下载中",
-        "voiceBaseRunsPct": "声音模型下载中 {{pct}}%"
+        "voiceBaseRunsPct": "声音模型下载中 {{pct}}%",
+        "voiceBaseFailed": "声音模型没下载成功，语音用不了 · 重试 ›",
+        "voiceBaseUnread": "读不到声音模型的状态 · 再读一次 ›"
       },
       "cost": {
         "model": "按模型用量计费",
@@ -8561,6 +8563,19 @@ export interface Resources {
         "lock": "缺前提"
       },
       "any": "任一",
+      "goal": {
+        "label": "按目标高亮",
+        "all": "全部",
+        "companion": "陪聊与语音",
+        "screen": "看屏幕一起做事",
+        "coding": "接编码工具",
+        "creative": "跳舞与打牌"
+      },
+      "tier": {
+        "ready": "开箱即用",
+        "self_host": "需自建服务",
+        "account": "需模型账号"
+      },
       "legend": {
         "lit": "前置已开启",
         "off": "前置未开启",
@@ -8709,19 +8724,6 @@ export interface Resources {
         "lock": "缺前提"
       },
       "hint": "拖节点换位置 · 拖空白处或滚轮平移 · 捏合或 Ctrl + 滚轮缩放",
-      "goal": {
-        "label": "按目标高亮",
-        "all": "全部",
-        "companion": "陪聊与语音",
-        "screen": "看屏幕一起做事",
-        "coding": "接编码工具",
-        "creative": "跳舞与打牌"
-      },
-      "tier": {
-        "ready": "开箱即用",
-        "self_host": "需自建服务",
-        "account": "需模型账号"
-      },
       "guide": "部署指南",
       "permMissing": "{{perm}} · 未授权",
       "permNotConfirmed": "{{perm}} · 尚未确认",
@@ -11797,7 +11799,7 @@ export interface Resources {
       "removeBody": "会删掉它的设置和存的密钥，不能撤销。",
       "removeConfirm": "移除",
       "removed": "已移除「{{name}}」",
-      "removeFailed": "移除失败：{{reason}}",
+      "removeFailed": "没能移除：{{reason}}。插件还在，可以稍后再试",
       "saveFailed": "没存上：{{reason}}",
       "broken": "插件包读不了：{{reason}}",
       "brokenTag": "读不了",

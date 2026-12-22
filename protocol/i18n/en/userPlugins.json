@@ -51,7 +51,7 @@
     "removeBody": "Its settings and saved keys are deleted. This cannot be undone.",
     "removeConfirm": "Remove",
     "removed": "Removed “{{name}}”",
-    "removeFailed": "Remove failed: {{reason}}",
+    "removeFailed": "Not removed: {{reason}}. The plug-in is still installed; try again later",
     "saveFailed": "Not saved: {{reason}}",
     "broken": "The plug-in package cannot be read: {{reason}}",
     "brokenTag": "Unreadable",

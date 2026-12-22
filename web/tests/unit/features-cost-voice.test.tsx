@@ -113,4 +113,28 @@ describe('the voice card under the built-in engine', () => {
     await waitFor(() => expect(within(card('voice')!).getByRole('button', { name: /细项/ })).toBeTruthy());
     expect(card('voice')!.textContent).not.toMatch(/声音模型/);
   });
+
+  it('marks the card as needing a fix when agentd finds the engine down, though no service of its own is missing', async () => {
+    base = READY;
+    const request = window.agenticComplex!.agentd.request;
+    const before = vi.mocked(request).getMockImplementation()!;
+    vi.mocked(request).mockImplementation(((method: string, path: string, body?: unknown) =>
+      before(method as 'GET', path, body).then((r) => {
+        if (path !== '/plugins') return r;
+        const table = r.body as { plugins: Array<{ id: string; state: string; services: Record<string, { state: string; reason: string | null }> }> };
+        return { ...r, body: { ...table, plugins: table.plugins.map((p) => (p.id === 'voice' ? { ...p, state: 'missing_service', services: Object.fromEntries(Object.keys(p.services).map((s) => [s, { state: 'unused', reason: null }])) } : p)) } };
+      })) as AgenticComplexBridge['agentd']['request']);
+    await mount('');
+    const fact = await waitFor(() => within(card('voice')!).getByRole('button', { name: '服务未连接' }));
+    expect(fact.getAttribute('data-tone')).toBe('need');
+  });
+
+  it('says the base model download failed and retries it from the card', async () => {
+    base = { ...ABSENT, state: 'failed' };
+    await mount('');
+    const fact = await waitFor(() => within(card('voice')!).getByRole('button', { name: /声音模型没下载成功/ }));
+    expect(fact.getAttribute('data-tone')).toBe('need');
+    await act(async () => void fireEvent.click(fact));
+    expect(retries).toBe(1);
+  });
 });

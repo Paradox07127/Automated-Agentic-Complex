@@ -1046,7 +1046,9 @@
       "hotkeyUnset": "ショートカット 未設定 ›",
       "voiceBase": "先に音声モデルのダウンロードが必要（{{size}}）",
       "voiceBaseRuns": "音声モデルをダウンロード中",
-      "voiceBaseRunsPct": "音声モデルをダウンロード中 {{pct}}%"
+      "voiceBaseRunsPct": "音声モデルをダウンロード中 {{pct}}%",
+      "voiceBaseFailed": "音声モデルをダウンロードできず、音声が使えません · 再試行 ›",
+      "voiceBaseUnread": "音声モデルの状態を読み取れません · 再読み込み ›"
     },
     "cost": {
       "model": "モデル使用量に応じて課金",
@@ -1099,6 +1101,19 @@
       "lock": "前提なし"
     },
     "any": "いずれか",
+    "goal": {
+      "label": "目的で強調",
+      "all": "すべて",
+      "companion": "会話と音声",
+      "screen": "画面を見て一緒に作業",
+      "coding": "コーディングツール連携",
+      "creative": "ダンスとカード"
+    },
+    "tier": {
+      "ready": "すぐ使える",
+      "self_host": "自前のサービスが必要",
+      "account": "モデルのアカウントが必要"
+    },
     "legend": {
       "lit": "前提がオン",
       "off": "前提がオフ",

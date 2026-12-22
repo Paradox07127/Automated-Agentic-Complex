@@ -50,7 +50,9 @@ function useFacts(id: PluginId): FeatureFact[] {
   const service = f.missing[0];
   if (f.state === 'restart') facts.push({ label: word, tone: 'need', ...(agentdOff ? {} : { title: i18next.t('common:actions.restartBackgroundService'), onClick: () => void model.restartBackend() }) });
   if (f.state === 'missing_account') facts.push({ label: word, tone: 'need', title: f.why ?? undefined, onClick: () => goRow(service === 'screen_live' ? 'plugins.screen_live' : 'kcur') });
-  if (f.state === 'missing_service' && service) facts.push({ label: word, tone: 'need', title: f.why ?? undefined, onClick: () => goRow(service.startsWith('tts') ? 'svc_tts' : `svc_${service}`) });
+  // Voice with none of its services missing: the built-in engine is down, set up on the same row.
+  if (f.state === 'missing_service')
+    facts.push({ label: word, tone: 'need', title: f.why ?? undefined, ...(service || id === 'voice' ? { onClick: () => goRow(!service || service.startsWith('tts') ? 'svc_tts' : `svc_${service}`) } : {}) });
   if (f.state === 'unknown') facts.push({ label: word, tone: 'need', title: f.why ?? undefined });
   for (const kind of p.permissions as readonly string[]) {
     const row = perms.find((r) => r.kind === kind);
@@ -91,12 +93,16 @@ function Card({ id, on }: { id: PluginId; on: boolean }) {
   const base = builtin ? voiceBase.base : null;
   const absent = base?.state === 'absent';
   const baseFacts: FeatureFact[] = !base
-    ? []
+    ? builtin && voiceBase.failed
+      ? [{ label: t('feature.pill.voiceBaseUnread'), tone: 'need', onClick: () => void voiceBase.read() }]
+      : []
     : absent
       ? [{ label: t('feature.pill.voiceBase', { size: downloadSize(base.bytes_total) }), tone: 'need' }]
       : base.state === 'downloading' || base.state === 'verifying'
         ? [{ label: base.fraction == null ? t('feature.pill.voiceBaseRuns') : t('feature.pill.voiceBaseRunsPct', { pct: Math.round(base.fraction * 100) }) }]
-        : [];
+        : base.state === 'failed'
+          ? [{ label: t('feature.pill.voiceBaseFailed'), tone: 'need', onClick: voiceBase.retry }]
+          : [];
   const key = pluginKey(id);
   const kernel = id === 'harness_bridge';
   const disabled = !native || (id === 'light_ai' && !kernelKnown(model, runtime));

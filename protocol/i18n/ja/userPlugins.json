@@ -51,7 +51,7 @@
     "removeBody": "設定と保存した鍵も削除されます。元に戻せません。",
     "removeConfirm": "削除",
     "removed": "「{{name}}」を削除しました",
-    "removeFailed": "削除できませんでした：{{reason}}",
+    "removeFailed": "削除できませんでした：{{reason}}。プラグインは残っています。後でもう一度お試しください",
     "saveFailed": "保存できませんでした：{{reason}}",
     "broken": "プラグインパッケージを読み込めません：{{reason}}",
     "brokenTag": "読込不可",

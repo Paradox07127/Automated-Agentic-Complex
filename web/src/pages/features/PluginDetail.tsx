@@ -4,26 +4,41 @@ import { useTranslation } from 'react-i18next';
 import { del, put, seg } from '../../bridge/agentd';
 import { codeText } from '../../domain/errorText';
 import { errText } from '../../features/error/errText';
-import { localized, PLUGIN_TABLE_KEY, type UserPlugin, type UserPluginSetting } from '../../shell/pluginTable';
+import { localized, offWhy, PLUGIN_TABLE_KEY, type UserPlugin, type UserPluginSetting } from '../../shell/pluginTable';
 import { toast } from '../../shell/toast';
-import { Btn, Dialog, Field, Pill, Select, Slider, SRow, Switch } from '../../ui';
+import { Btn, Dialog, Field, Pill, Select, SRow, StatusTag, Switch } from '../../ui';
 import { FeatureIcon, SideKV } from '../../ui/game';
 import { useSettings } from '../settings/ctx';
 import { permMissingText } from '../settings/perms';
+import { SettleSlider } from '../settings/SettleSlider';
 import { costText, entriesOf, iconOf, nameOf, type FeatureEntry } from './entries';
 import { TAG_TONE, unmet, type FeatureGraph, type FeatureItem } from './graph';
 import styles from './board.module.css';
 
-/** One row of a user plug-in's own settings, saved as it changes. */
-function SettingRow({ row, onSave }: { row: UserPluginSetting; onSave: (value: unknown) => void }) {
+/** A text row: the typed text until it is saved; the saved one again when agentd refuses it or the table brings another. */
+function TextSetting({ title, value, onSave }: { title: string; value: string; onSave: (value: unknown) => Promise<boolean> }) {
+  const [draft, setDraft] = useState(value);
+  const [was, setWas] = useState(value);
+  if (was !== value) {
+    setWas(value);
+    setDraft(value);
+  }
+  const save = async () => {
+    if (draft !== value && !(await onSave(draft))) setDraft(value);
+  };
+  return <Field label={title} size="sm" value={draft} onChange={setDraft} onBlur={() => void save()} />;
+}
+
+/** One row of a user plug-in's own settings, saved as it changes; a slider once it comes to rest. */
+function SettingRow({ row, onSave }: { row: UserPluginSetting; onSave: (value: unknown) => Promise<boolean> }) {
   const title = localized(row.title);
   let control: ReactNode;
   if (row.kind === 'switch') control = <Switch checked={row.value} label={title} onChange={onSave} />;
   else if (row.kind === 'select')
     control = <Select value={row.value} label={title} options={row.options.map((o) => ({ value: o.value, label: localized(o.label) }))} onChange={onSave} />;
   else if (row.kind === 'slider')
-    control = <Slider value={row.value} min={row.min} max={row.max} step={row.step} defaultValue={row.default} label={title} onChange={onSave} />;
-  else control = <Field label={title} size="sm" defaultValue={row.value} onBlur={(e) => e.currentTarget.value !== row.value && onSave(e.currentTarget.value)} />;
+    control = <SettleSlider value={row.value} min={row.min} max={row.max} step={row.step} defaultValue={row.default} label={title} onSettle={onSave} />;
+  else control = <TextSetting title={title} value={row.value} onSave={onSave} />;
   return <SRow id={`plugin-${row.key}`} title={title} control={control} data-row={row.key} />;
 }
 
@@ -44,10 +59,11 @@ interface PluginDetailProps {
  */
 export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: PluginDetailProps) {
   const { t } = useTranslation(['userPlugins', 'settings', 'common']);
-  const { perms, runtime } = useSettings();
+  const { perms, runtime, goRow } = useSettings();
   const qc = useQueryClient();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [removing, setRemoving] = useState(false);
   const p = entry.user;
   const name = nameOf(p.id, p);
   const state = graph.nodes.find((n) => n.id === p.id)!.state;
@@ -59,14 +75,16 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
     try {
       await put(`/plugins/${seg(p.id)}`, body);
       await refresh();
+      return true;
     } catch (e) {
       toast(t('detail.saveFailed', { reason: errText(e) }), { severity: 'danger' });
+      return false;
     } finally {
       setBusy(false);
     }
   };
   const remove = async () => {
-    setAsking(false);
+    setRemoving(true);
     try {
       await del(`/plugins/${seg(p.id)}`);
       toast(t('detail.removed', { name }));
@@ -74,8 +92,13 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
       await refresh();
     } catch (e) {
       toast(t('detail.removeFailed', { reason: errText(e) }), { severity: 'danger' });
+    } finally {
+      setRemoving(false);
+      setAsking(false);
     }
   };
+  // Switched on, but agentd cannot run its actions: why, as 快速输入 and ⌘K say it.
+  const blocked = p.on && (p.state === 'missing_account' || p.state === 'missing_prerequisite') ? offWhy(p) : null;
 
   const lacks = unmet(p.requires, on);
   const need: Array<{ key: string; value: ReactNode }> = [
@@ -122,10 +145,21 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             <h3 className={styles.dname}>
               {name}
               <Pill tone={TAG_TONE[state]}>{broken ? t('detail.brokenTag') : t(`settings:featureBoard.tagState.${state}`)}</Pill>
+              {blocked && <StatusTag state="blocked" label={t(`settings:feature.state.${p.state as 'missing_account' | 'missing_prerequisite'}`, { n: p.requires_unmet.length })} />}
             </h3>
             <p className={styles.what}>{broken ? t('detail.broken', { reason: p.reason ?? '' }) : (p.reason === 'state_unreadable' && codeText(p.reason)) || localized(p.description)}</p>
           </div>
         </header>
+        {blocked && (
+          <div className={styles.why}>
+            <span>{blocked}</span>
+            {p.state === 'missing_account' && (
+              <Btn variant="link" size="sm" onClick={() => goRow('kcur')}>
+                {t('settings:feature.action.account')}
+              </Btn>
+            )}
+          </div>
+        )}
         <SideKV look="need" items={need} />
 
         {!broken && (
@@ -134,7 +168,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
             {p.settings.length ? (
               <div className={styles.rows}>
                 {p.settings.map((row) => (
-                  <SettingRow key={row.key} row={row} onSave={(value) => void change({ settings: { [row.key]: value } })} />
+                  <SettingRow key={row.key} row={row} onSave={(value) => change({ settings: { [row.key]: value } })} />
                 ))}
               </div>
             ) : (
@@ -185,7 +219,7 @@ export function PluginDetail({ entry, graph, items, on, onPick, onRemoved }: Plu
         footer={
           <>
             <Btn variant="secondary" tail="close" onClick={() => setAsking(false)}>{t('common:actions.cancel')}</Btn>
-            <Btn variant="danger" tail="del" onClick={() => void remove()}>
+            <Btn variant="danger" tail="del" loading={removing} onClick={() => void remove()}>
               {t('detail.removeConfirm')}
             </Btn>
           </>

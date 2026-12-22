@@ -178,6 +178,62 @@ describe('功能 canvas from GET /plugins', () => {
     expect(tags).toEqual([...new Set(tags)]);
   });
 
+  describe('a user plug-in\'s own rows and state in its details', () => {
+    const SLIDER = { key: 'speed', kind: 'slider', title: { 'zh-Hans': '语速', en: 'Speed', ja: '速さ' }, description: null, min: 0, max: 10, step: 1, default: 5, value: 5 } as const;
+    const TEXT = { key: 'prefix', kind: 'text', title: { 'zh-Hans': '前缀', en: 'Prefix', ja: '接頭辞' }, description: null, default: '', value: 'old' } as const;
+    const open = async (plugin: typeof USER_PLUGIN, put?: MockRoute['handler'], remove?: MockRoute['handler']) => {
+      const routes: MockRoute[] = [{ method: 'GET', path: '/plugins', handler: () => ({ status: 200, body: pluginsBody({ light_ai: true, screen_reading: true }, null, false, [plugin]) }) }];
+      if (put) routes.push({ method: 'PUT', path: '/plugins/:id', handler: put });
+      if (remove) routes.push({ method: 'DELETE', path: '/plugins/:id', handler: remove });
+      window.agenticComplex = createFakeBridge({ surface: 'main', still: true, routes });
+      pluginsOn('light_ai', 'screen_reading');
+      await mount(`&item=${encodeURIComponent(plugin.id)}`);
+      const panel = await screen.findByRole('complementary');
+      await waitFor(() => expect(panel.textContent).toContain('本地文件'));
+      return panel;
+    };
+
+    it('moves its slider at once for each key and saves only where it came to rest', async () => {
+      const sent: unknown[] = [];
+      const panel = await open({ ...USER_PLUGIN, settings: [SLIDER] }, ({ body }) => {
+        sent.push(body);
+        return new Promise(() => {});
+      });
+      const range = within(panel).getByRole('slider', { name: '语速' });
+      fireEvent.keyDown(range, { key: 'ArrowRight' });
+      fireEvent.keyDown(range, { key: 'ArrowRight' });
+      expect(range.getAttribute('aria-valuenow')).toBe('7');
+      await waitFor(() => expect(sent).toEqual([{ settings: { speed: 7 } }]));
+    });
+
+    it('puts back the saved text when agentd does not take the new one', async () => {
+      const panel = await open({ ...USER_PLUGIN, settings: [TEXT] }, () => ({ status: 400, body: { error: 'invalid_setting' } }));
+      const box = within(panel).getByRole('textbox', { name: '前缀' }) as HTMLInputElement;
+      fireEvent.change(box, { target: { value: 'new' } });
+      await act(async () => void fireEvent.blur(box));
+      await waitFor(() => expect(box.value).toBe('old'));
+    });
+
+    it('says why it cannot run while the AI engine is not ready, though switched on', async () => {
+      const panel = await open({ ...USER_PLUGIN, state: 'missing_account' });
+      expect(panel.textContent).toContain(i18n.t('userPlugins:why.account'));
+      expect(panel.textContent).toContain(i18n.t('settings:feature.state.missing_account'));
+    });
+
+    it('keeps the remove window open and busy until agentd answers, and says the plug-in stays when it fails', async () => {
+      let answer: (() => void) | undefined;
+      await open(USER_PLUGIN, undefined, () => new Promise((r) => void (answer = () => r({ status: 500, body: { error: 'io' } }))));
+      await act(async () => void fireEvent.click(screen.getByRole('button', { name: '移除插件…' })));
+      const ask = await screen.findByRole('dialog', { name: /移除「截图翻译」/ });
+      const ok = within(ask).getByRole('button', { name: '移除' });
+      await act(async () => void fireEvent.click(ok));
+      await waitFor(() => expect(answer).toBeDefined());
+      expect(ok.getAttribute('aria-busy')).toBe('true');
+      await act(async () => void answer!());
+      expect(await screen.findByText(/插件还在/)).toBeTruthy();
+    });
+  });
+
   it('takes a built-in\'s section from the table, not from a list of its own', async () => {
     // agentd moving 打牌 into 屏幕感知 moves its node there.
     const moved: MockRoute = { method: 'GET', path: '/plugins', handler: () => {

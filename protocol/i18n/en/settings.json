@@ -1058,7 +1058,9 @@
       "hotkeyUnset": "Shortcut not set ›",
       "voiceBase": "Download the voice model first ({{size}})",
       "voiceBaseRuns": "Downloading the voice model",
-      "voiceBaseRunsPct": "Downloading the voice model {{pct}}%"
+      "voiceBaseRunsPct": "Downloading the voice model {{pct}}%",
+      "voiceBaseFailed": "Voice model download failed; voice can't speak · Retry ›",
+      "voiceBaseUnread": "Couldn't read the voice model's state · Read again ›"
     },
     "cost": {
       "model": "Billed by model usage",
@@ -1111,6 +1113,19 @@
       "lock": "Needs prereq."
     },
     "any": "Any",
+    "goal": {
+      "label": "Highlight by goal",
+      "all": "All",
+      "companion": "Chat & voice",
+      "screen": "Work on screen together",
+      "coding": "Coding tools",
+      "creative": "Dance & cards"
+    },
+    "tier": {
+      "ready": "Ready to use",
+      "self_host": "Needs your own service",
+      "account": "Needs a model account"
+    },
     "legend": {
       "lit": "Prerequisite on",
       "off": "Prerequisite off",

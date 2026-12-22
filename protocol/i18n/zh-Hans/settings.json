@@ -1046,7 +1046,9 @@
       "hotkeyUnset": "快捷键 未设置 ›",
       "voiceBase": "要先下载声音模型 {{size}}",
       "voiceBaseRuns": "声音模型下载中",
-      "voiceBaseRunsPct": "声音模型下载中 {{pct}}%"
+      "voiceBaseRunsPct": "声音模型下载中 {{pct}}%",
+      "voiceBaseFailed": "声音模型没下载成功，语音用不了 · 重试 ›",
+      "voiceBaseUnread": "读不到声音模型的状态 · 再读一次 ›"
     },
     "cost": {
       "model": "按模型用量计费",
@@ -1099,6 +1101,19 @@
       "lock": "缺前提"
     },
     "any": "任一",
+    "goal": {
+      "label": "按目标高亮",
+      "all": "全部",
+      "companion": "陪聊与语音",
+      "screen": "看屏幕一起做事",
+      "coding": "接编码工具",
+      "creative": "跳舞与打牌"
+    },
+    "tier": {
+      "ready": "开箱即用",
+      "self_host": "需自建服务",
+      "account": "需模型账号"
+    },
     "legend": {
       "lit": "前置已开启",
       "off": "前置未开启",
