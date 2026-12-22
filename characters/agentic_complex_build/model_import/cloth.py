@@ -224,20 +224,21 @@ def the_files(model, fit, points):
     return [s if i in keep else None for i, s in enumerate(shapes)]
 
 
-def reaches(shape, fit, tops, high, length, at):
-    """Whether chains that hang `length` from the places tops can touch the shape however she bends. high: their highest place.  at: the region they hang from."""
+def reaches(shape, fit, tops, high, length, at, named=False):
+    """Whether chains that hang `length` from the places tops can touch the shape however she bends. high: their highest place.  at: the region they hang from.
+    named: a shape the model gives them, which only the reach of the limb it is on rules out."""
     ends = np.array([shape.start, shape.end]); slots = {fit.slots[s]: s for s in fit.at}; node = shape.node; r = max(shape.radii)
     while node not in slots:node = fit.rest[node]['parent']
     slot = slots[node]; limb = region(slot)
     if limb == 'arm':
         # What hangs from the hips is out of the arms' way.
-        if at in ('torso', 'leg', 'foot'):return False
+        if at in ('torso', 'leg', 'foot') and not named:return False
         pivot = fit.at[next(s for s in SIDES if slot.startswith(s))+'UpperArm']; extent = np.linalg.norm(ends-pivot, axis=1).max()
     elif limb in ('leg', 'foot'):
-        pivot = fit.at[next(s for s in SIDES if slot.startswith(s))+'UpperLeg']; extent = np.linalg.norm(ends-pivot, axis=1).max() if at not in ('head', 'arm') else 0
+        pivot = fit.at[next(s for s in SIDES if slot.startswith(s))+'UpperLeg']; extent = np.linalg.norm(ends-pivot, axis=1).max() if named or at not in ('head', 'arm') else 0
     else:
         # Nothing hangs upwards.
-        if ends[:, 1].min()-r > high:return False
+        if ends[:, 1].min()-r > high and not named:return False
         pivot, extent = ends[0], np.linalg.norm(ends[1]-ends[0])
     return bool(np.linalg.norm(tops-pivot, axis=1).min() < length+extent+r)
 
@@ -266,7 +267,7 @@ def touched(group, kind, joined, team, model, fit, moves, files, own, hem):
     """(the Shapes a team keeps out of, how high its bones stay off the ground, None where it is out of reach): the ones its springs name, and her own body where those leave it bare."""
     if kind == 'Bust':return [], None
     at = region(group[0].slot); tops = np.array([fit.bind[t.top][:3, 3] for t in group]); points, sizes, length = surface(group, joined, team['radius'], model, fit); high = max(tops[:, 1].max(), points[:, 1].max())
-    named = [files[c] for c in sorted({c for t in group for b in t.bones for c in moves[b][0].colliders}) if files[c]]; mine = [s for s in named if reaches(s, fit, tops, high, length, at)]
+    named = [files[c] for c in sorted({c for t in group for b in t.bones for c in moves[b][0].colliders}) if files[c]]; mine = [s for s in named if reaches(s, fit, tops, high, length, at, True)]
     # A file's shapes are made for the bones of a cloth, not for what lies between them.
     if joined:mine = [c for s in mine if (c := s.clear_of(points, sizes))]
     for s in own:
@@ -304,7 +305,7 @@ def lifted(fit, group):
     the cloth along and does not come through it."""
     out = []; half = (fit.at['leftUpperLeg'][0]-fit.at['rightUpperLeg'][0])/2
     for top in {t.top for t in group}-set(fit.slots.values()):
-        x, _, z = fit.bind[top][:3, 3]-fit.at['hips']; share = LIFT*np.interp(z/max(np.hypot(x, z), 1e-6), *AHEAD); left = np.clip(.5+.5*x/half, 0, 1)
+        x, _, z = fit.bind[top][:3, 3]-fit.at['hips']; share = LIFT*np.interp(z/max(np.hypot(x, z), 1e-6), *AHEAD); left = np.clip(.5+.5*x/half, 0, 1) if abs(half) > 1e-6 else .5
         out.append((top, ((fit.rest[top]['parent'], 1-share), (fit.slots['leftUpperLeg'], share*left), (fit.slots['rightUpperLeg'], share*(1-left)))))
     return out
 
@@ -324,7 +325,7 @@ def drivers(model, fit, moves, skirts):
     bones, near = {c.bone for c in left}, []
     for b, bone in enumerate(model.bones):near.append(b if b in bones else near[bone.parent] if bone.parent >= 0 else -1)
     while left:
-        waiting = {c.bone for c in left}; ready = [c for c in left if not waiting & {near[c.source], near[model.bones[c.bone].parent]}-{c.bone}] or left[:1]; left = [c for c in left if not any(c is r for r in ready)]
+        waiting = {c.bone for c in left}; ready = [c for c in left if not waiting & {near[c.source], near[p] if (p := model.bones[c.bone].parent) >= 0 else -1}-{c.bone}] or left[:1]; left = [c for c in left if not any(c is r for r in ready)]
         for c in ready:node = fit.own[c.bone]; share = float(np.clip(c.weight, 0, 1)); turned.append((node, ((fit.rest[node]['parent'], 1-share), (int(carrier[c.source]), share))))
     for node, by in turned:
         rows = []

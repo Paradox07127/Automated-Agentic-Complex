@@ -22,8 +22,8 @@ def curves(raw):
 
 
 def frames(header):
-    """The clip's frames; the header counts them only for the curves that have one key a frame."""
-    return header[2] or int(np.ceil(header[4]*header[3]-1e-3))+1
+    """The frames that span the clip; the header counts them only for the curves that have one key a frame, and others may run on to its length."""
+    return max(header[2], int(np.ceil(header[4]*header[3]-1e-3))+1)
 
 
 def sampled(raw, times, nodes, wanted):
@@ -36,8 +36,11 @@ def sampled(raw, times, nodes, wanted):
         k = keys[first:first+row['count']]; t, v = k['t'].astype(float), k['v'].astype(float)
         if len(k) > 1:
             j = np.clip(np.searchsorted(t, times, 'right')-1, 0, len(t)-2); step = t[j+1]-t[j]; x = np.clip((times-t[j])/step, 0, 1); rise = v[j+1]-v[j]
+            out, inn = k['o'][j].astype(float), k['i'][j+1].astype(float); up, down = (out == np.inf)|(inn == np.inf), (out == -np.inf)|(inn == -np.inf)
             # Hermite, its ends' slopes less the straight line's; a clip's curves are straight between most keys.
-            v = v[j]+rise*x+x*(1-x)*((1-x)*(k['o'][j]*step-rise)-x*(k['i'][j+1]*step-rise))
+            smooth = v[j]+rise*x+x*(1-x)*((1-x)*(np.where(up|down, 0, out)*step-rise)-x*(np.where(up|down, 0, inn)*step-rise))
+            # An infinite slope steps, as the player's ActorCurveMath: +inf holds the segment's first key, -inf its last.
+            v = np.where(up|down, np.where(times >= t[-1], v[-1], np.where(times < t[0], v[0], np.where(up, v[j], v[j+1]))), smooth)
         pose[i][row['attribute']][:, row['component']] = v
         if row['attribute'] == 1:turned.add(i)
     out = {}
@@ -54,6 +57,9 @@ def posed(local, nodes):
 
 
 def dot(a, b):return (a*b).sum(-1, keepdims=True)
+
+
+def unit(m):return m[:, :3, :3]/np.linalg.norm(m[:, :3, :3], axis=1, keepdims=True)
 
 
 def square(along, normal):
@@ -104,9 +110,13 @@ def grounded(raw, moved, fit, base_soles, soles):
         # The hips' own left-right axis, as the clip turns it.
         hinge = new[fit.slots['hips']][:, :3, :3]@fit.old[fit.slots['hips']][:3, :3].T@[1., 0, 0]
         thigh, calf = reached(hip, knee, ankle, ankle+share[:, None]*np.stack([along[:, 0], lift, along[:, 2]], 1), hinge); turns = [m[:, :3, :3]/np.linalg.norm(m[:, :3, :3], axis=1, keepdims=True) for m in (new[i] for i in leg)]
-        above = new[fit.nodes[leg[0]]['parent']][:, :3, :3]; turns = [above/np.linalg.norm(above, axis=1, keepdims=True), thigh@turns[0], calf@turns[1], turns[2]]
-        for i, parent, own in zip(leg, turns, turns[1:]):
-            q = quaternions(parent.transpose(0, 2, 1)@own); near = quaternions(local[i][:, :3, :3]/np.linalg.norm(local[i][:, :3, :3], axis=1, keepdims=True))
+        above = new[fit.nodes[leg[0]]['parent']][:, :3, :3]; done = {fit.nodes[leg[0]]['parent']: above/np.linalg.norm(above, axis=1, keepdims=True), leg[0]: thigh@turns[0], leg[1]: calf@turns[1], leg[2]: turns[2]}
+        def turned(i):
+            """Node i's rotation in rig space with the new thigh and calf: a bone between leg bones keeps its own turn under them."""
+            if i not in done:done[i] = turned(fit.nodes[i]['parent'])@unit(local[i])
+            return done[i]
+        for i in leg:
+            q = quaternions(turned(fit.nodes[i]['parent']).transpose(0, 2, 1)@done[i]); near = quaternions(unit(local[i]))
             q *= np.where(dot(q, near) < 0, -1, 1)
             # One sign from frame to frame: the player blends the components.
             out[i] = q*np.cumprod(np.concatenate([[1.], np.where((q[1:]*q[:-1]).sum(1) < 0, -1., 1.)]))[:, None]
@@ -116,7 +126,8 @@ def grounded(raw, moved, fit, base_soles, soles):
 def written(header, rows, pieces):
     payload = b''.join(pieces); rows = rows.copy(); rows['offset'] = np.cumsum([0]+[len(p) for p in pieces])[:-1]
     magic, _, frames, rate, length, _, _, *weights = header; codec = keys_v2.LZFSE if keys_v2.lzfse_available() and payload else keys_v2.RAW
-    stored = keys_v2._lzfse(keys_v2._LIB.compression_encode_buffer, payload, len(payload)+4096) if codec == keys_v2.LZFSE else payload
+    stored = keys_v2._lzfse(keys_v2._LIB.compression_encode_buffer, payload, len(payload)+len(payload)//4+65536) if codec == keys_v2.LZFSE else payload
+    keys_v2._need(stored or not payload, 'LZFSE compression failed')
     return keys_v2.HEADER.pack(magic, codec, frames, rate, length, len(rows), len(payload), *weights)+rows.tobytes()+stored
 
 
@@ -135,8 +146,11 @@ def moved(raw, fit, keep, base_soles, soles):
     result = written(header, rows, pieces); legs = grounded(raw, result, fit, base_soles, soles)
     if not legs:return result, len(rows)
     # All four components of a leg bone, for a clip leaves out one that keeps its rest value.
-    other = [k for k, row in enumerate(rows) if row['attribute'] != 1 or int(row['node']) not in legs]; kind = keys_v2.UNIFORM if frames(header) > 1 else keys_v2.CONST
+    other = [k for k, row in enumerate(rows) if row['attribute'] != 1 or int(row['node']) not in legs]; n = frames(header)
+    keys_v2._need(all(np.isfinite(q).all() for q in legs.values()), 'clip_not_finite')
+    # Past the frames the header counts, which its other curves of a key a frame keep, the keys go by their times.
+    kind = keys_v2.CONST if n == 1 else keys_v2.UNIFORM if header[2] in (0, n) else keys_v2.EXPLICIT; at = (np.arange(n)/header[3]).astype('<f4').tobytes() if kind == keys_v2.EXPLICIT else b''
     added = np.array([(i, 1, c, kind, b'', len(q), 0) for i, q in legs.items() for c in range(4)], keys_v2.ENTRY_DTYPE)
-    rows, pieces = np.concatenate([rows[other], added]), [pieces[k] for k in other]+[q[:, c].astype('<f4').tobytes() for q in legs.values() for c in range(4)]
-    if frames(header) > 1:header = (*header[:2], frames(header), *header[3:])
+    rows, pieces = np.concatenate([rows[other], added]), [pieces[k] for k in other]+[at+q[:, c].astype('<f4').tobytes() for q in legs.values() for c in range(4)]
+    if kind == keys_v2.UNIFORM:header = (*header[:2], n, *header[3:])
     return written(header, rows, pieces), len(rows)

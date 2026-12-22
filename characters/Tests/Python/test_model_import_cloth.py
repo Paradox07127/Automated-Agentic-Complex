@@ -1,12 +1,29 @@
 """A model's springs as the cloth document the solver reads."""
 from collections import Counter
 import unittest
+from unittest import mock
 
 import numpy as np
 
 import test_model_import as box
+from agentic_complex_build import keys_v2
 from agentic_complex_build.model_import import clips, cloth, skeleton
 from agentic_complex_build.model_import.model import Bone, Collider, Constraint, Spring
+
+
+def keys(curves, length):
+    """EFKEY002 keys at 30 frames a second of (node, attribute, component, times, values, slope or None) curves: a slope for every segment, else the straight ones."""
+    rows, body, offset = [], b'EFKEY001', 8
+    for node, attribute, component, times, values, slope in curves:
+        t, v = np.float32(times), np.float32(values); k = np.zeros(len(v), keys_v2.KEY); k['t'], k['v'], k['wi'], k['wo'] = t, v, 1/3, 1/3
+        k['i'][1:] = k['o'][:-1] = np.diff(v)/np.diff(t) if slope is None else slope
+        rows.append(dict(node=node, attribute=attribute, component=component, count=len(v), stride=28, offset=offset)); body += k.tobytes(); offset += k.nbytes
+    return keys_v2.encode(body, dict(frame_rate=30, length=length, curves=rows))
+
+
+def still_legs(slots, but=()):
+    """Rotation curves of three frames that hold every leg bone at rest, but those of the slots `but`."""
+    return [(slots[s+b], 'rotation', c, (0, 1/30, 2/30), (v,)*3, None) for s in skeleton.SIDES for b in clips.LEG if s+b not in but for c, v in enumerate((0., 0, 0, 1))]
 
 
 class Work:
@@ -100,6 +117,68 @@ class ModelImportCloth(unittest.TestCase):
         """Along its own hinge, folded to its hip, and bent a little backwards with its foot where it should be: that one stays."""
         hip = np.zeros((3, 3)); knee = np.array([(.4, 0, 0), (0, -.4, .02), (0, -.4, -.002)]); ankle = np.array([(.8, 0, 0), (0, -.02, 0), (0, -.8, 0)]); target = np.array([(.7, 0, 0), (0., 0, 0), (0, -.8, 0)])
         for turn in clips.reached(hip, knee, ankle, target, np.tile((1., 0, 0), (3, 1))):np.testing.assert_allclose(turn@turn.transpose(0, 2, 1), np.tile(np.eye(3), (3, 1, 1)), atol=1e-6); np.testing.assert_array_equal(turn[2], np.eye(3))
+
+    def soles(self, slots):return [(slots[s+'Foot'], (0, 0, 0)) for s in skeleton.SIDES for _ in range(2)]
+
+    def test_a_curve_past_the_clips_frames_still_turns_the_foot(self):
+        """Three frames of the other curves, and the left foot's turn reaching 60 degrees at .99 s of a clip a second long."""
+        nodes, slots = box.base_rig(); fit = skeleton.Fit(nodes, slots, self.model); foot = slots['leftFoot']; half = np.radians(60)/2; chain = range(1, len(nodes))
+        raw = keys([*still_legs(slots, ['leftFoot']), *[(foot, 'rotation', c, (0, .99), v, None) for c, v in ((0, (0, np.sin(half))), (1, (0, 0)), (2, (0, 0)), (3, (1, np.cos(half))))]], 1.)
+        moved, _ = clips.moved(raw, fit, fit.kept(), self.soles(slots), self.soles(slots)); times = np.array([0, .5, 1])
+        new, old = (clips.posed(clips.sampled(k, times, fit.rest, chain)[0], fit.rest)[foot][:, :3, :3] for k in (moved, raw))
+        np.testing.assert_allclose(new, old, atol=1e-4); self.assertGreater(np.degrees(np.arccos(old[2, 1, 1])), 59)
+        # The clip's own frames stay whole: each curve of a key a frame still has as many as the header counts.
+        self.assertEqual(clips.curves(moved)[0][2], 3)
+
+    def test_a_stepped_curve_holds_its_keys(self):
+        nodes, slots = box.base_rig(); fit = skeleton.Fit(nodes, slots, self.model); foot = slots['leftFoot']; times = np.array([0, 1/30, .1])
+        for slope, mid in ((np.inf, 0), (-np.inf, 2)):
+            raw = keys([*still_legs(slots, ['leftFoot']), (foot, 'rotation', 0, (0, 2/30), (0, .5), [slope]), *[(foot, 'rotation', c, (0,), (v,), None) for c, v in ((1, 0.), (2, 0.), (3, 1.))]], 2/30)
+            turn = clips.sampled(raw, times, nodes, [foot])[0][foot]; self.assertTrue(np.isfinite(turn).all()); np.testing.assert_array_equal(turn[1], turn[mid])
+            self.assertEqual(np.allclose(turn[1, :3, :3], np.eye(3)), slope > 0)
+            moved, _ = clips.moved(raw, fit, fit.kept(), self.soles(slots), self.soles(slots)); self.assertTrue(np.isfinite(np.frombuffer(keys_v2.decode(moved), keys_v2.KEY, offset=8)['v']).all())
+
+    def test_a_leg_with_a_bone_between_thigh_and_calf_still_stands_on_the_ground(self):
+        """The base rig with a bone turned 20 degrees at the left thigh that carries the calf; the clip as in test_a_longer_foot_keeps_the_clips_height_above_the_ground."""
+        nodes, slots = box.base_rig(); at = slots['leftUpperLeg']+1; turn = np.array([np.sin(np.radians(10)), 0, 0, np.cos(np.radians(10))])
+        nodes = [dict(n, index=n['index']+(n['index'] >= at), parent=n['parent']+(n['parent'] >= at)) for n in nodes]; slots = {s: i+(i >= at) for s, i in slots.items()}
+        calf = nodes[at]; calf.update(parent=at, position=(skeleton._quat_matrix(turn).T@calf['position']).tolist())
+        nodes.insert(at, dict(index=at, parent=slots['leftUpperLeg'], path='c/Root/knee', source_id='knee', position=[0., 0, 0], rotation=turn.tolist(), scale=[1., 1, 1]))
+        fit = skeleton.Fit(nodes, slots, self.model); foot = slots['leftFoot']; half = np.radians(30)/2; chain = range(1, len(nodes))
+        def soles(ankle, length):return [(slots[s+'Foot'], p) for s in skeleton.SIDES for p in ((0, -ankle, -.03), (0, -ankle, length))]
+        before, after = soles(.12, .1), soles(.06-fit.origin[1], .1)
+        raw = keys([*still_legs(slots, ['leftFoot']), *[(foot, 'rotation', c, (0, 1/30, 2/30), v, None) for c, v in ((0, (0, np.sin(half), 0)), (1, (0, 0, 0)), (2, (0, 0, 0)), (3, (1, np.cos(half), 1)))]], 2/30)
+        moved, _ = clips.moved(raw, fit, fit.kept(), before, after)
+        def low(k, rig, points):pose = clips.posed(clips.sampled(k, np.arange(3)/30, rig, chain)[0], rig); return np.min([(pose[i]@[*p, 1])[:, 1] for i, p in points[:2]], 0)
+        base, alone = low(raw, nodes, before), low(raw, fit.rest, after); self.assertLess(alone[1]-fit.scale*base[1], -.02); np.testing.assert_allclose(low(moved, fit.rest, after), fit.scale*base, atol=2e-3)
+
+    def test_a_clip_that_does_not_compress_is_not_written(self):
+        nodes, slots = box.base_rig(); fit = skeleton.Fit(nodes, slots, self.model); raw = keys(still_legs(slots), 2/30)
+        with mock.patch.object(keys_v2, '_LIB', mock.Mock()), mock.patch.object(keys_v2, 'lzfse_available', return_value=True), mock.patch.object(keys_v2, '_lzfse', return_value=b''):
+            with self.assertRaisesRegex(ValueError, 'LZFSE compression failed'):clips.moved(raw, fit, fit.kept(), self.soles(slots), self.soles(slots))
+
+    def test_a_skirt_over_thighs_at_one_place_turns_with_both_alike(self):
+        self.skirt(range(0, 360, 45)); fit = skeleton.Fit(*box.base_rig(), self.model)
+        for s in skeleton.SIDES:fit.at[s+'UpperLeg'] = fit.at[s+'UpperLeg']*(0, 1, 1)
+        work = Work(); cloth.write(work, self.model, fit); legs = [cloth.node_name(fit, fit.slots[s+'UpperLeg']) for s in skeleton.SIDES]; setups = work.files[cloth.FILE]['ribbonDrivers'][0]['drivenSetups']
+        for setup in setups:share = {d['driver']: d['weight'] for d in setup['drivers']}; self.assertAlmostEqual(sum(share.values()), 1); self.assertEqual(share[legs[0]], share[legs[1]])
+        self.assertTrue(any(share[legs[0]] > 0 for share in ({d['driver']: d['weight'] for d in s['drivers']} for s in setups)))
+
+    def test_a_constrained_bone_without_a_parent_waits_for_nothing(self):
+        """A root prop turns by the spine and carries the source of a bone on her head, which a later bone copies."""
+        head, spine = (self.model.humanoid[s] for s in ('head', 'spine')); p = self.chain('p', head, [(.1, 1.3, 0)])[0]; r = self.chain('r', -1, [(0, 1, .3)])[0]
+        q = self.chain('q', r, [(0, 1, .4)])[0]; last = self.chain('last', head, [(-.1, 1.3, 0)])[0]; self.model.springs = []
+        self.model.constraints = [Constraint(p, q, 1.), Constraint(r, spine, 1.), Constraint(last, p, 1.)]; doc, fit = self.document()
+        self.assertEqual([s['driven'] for s in doc['ribbonDrivers'][0]['drivenSetups']], [cloth.node_name(fit, fit.own[k]) for k in (r, p, last)])
+
+    def test_a_collider_the_model_names_stays_where_her_arm_can_reach_it(self):
+        """A ribbon at her waist names her forearm, which only the arm's own reach rules on; hair on her head names her hips, which it cannot reach."""
+        arm, hips, hand = (self.model.humanoid[s] for s in ('leftLowerArm', 'hips', 'leftHand')); bones = self.model.bones
+        self.chain('ribbon', self.model.humanoid['spine'], [(.1, .85, .12), (.1, .7, .14)]); self.chain('hair', self.model.humanoid['head'], [(0, 1.25, -.1), (0, 1.15, -.1)])
+        self.model.colliders = [Collider(arm, bones[arm].head, bones[hand].head, .04), Collider(hips, bones[hips].head, bones[hips].head-(0, .1, 0), .04)]
+        for spring, c in zip(self.model.springs, (0, 1)):spring.colliders = [c]
+        doc, _ = self.document(); named = {doc['colliders'][i]['bone'] for t in doc['teams'] for i in t['collider']['colliders'] if doc['colliders'][i]['name'].startswith('file')}
+        self.assertEqual(named, {'Bip001_leftLowerArm'})
 
 
 if __name__ == '__main__':unittest.main()
