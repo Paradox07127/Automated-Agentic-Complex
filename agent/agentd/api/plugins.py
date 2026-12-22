@@ -41,7 +41,10 @@ class PluginsMixin:
         store = self.server.user_plugins
         if not body["confirm"]:
             return self.json(200, {"cancelled": True}) if store.cancel(token) else self.json(404, {"error": "unknown_token"})
-        plugin_id = store.confirm(token)
+        try:
+            plugin_id = store.confirm(token)
+        except PluginError as error:
+            return self.json(400, {"error": str(error)})
         if plugin_id is None:
             return self.json(404, {"error": "unknown_token"})
         return self.json(200, {"plugin": store.entry(plugin_id)})
@@ -59,7 +62,11 @@ class PluginsMixin:
             return self.json(400, {"error": str(error)})
 
     def _plugin_delete(self, plugin_id):
-        if not self.server.user_plugins.remove(plugin_id):
+        try:
+            removed = self.server.user_plugins.remove(plugin_id)
+        except PluginError as error:
+            return self.json(400, {"error": str(error)})
+        if not removed:
             return self.json(404, {"error": "unknown_plugin"})
         return self.json(200, {"removed": plugin_id})
 

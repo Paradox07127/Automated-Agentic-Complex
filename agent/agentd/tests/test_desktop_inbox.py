@@ -110,12 +110,27 @@ class KeptTest(unittest.TestCase):
         self.run_once("launch-2").add_unread({"kind": "thought", "id": "t1", "text": "想到一件事。"})
         self.assertEqual(self.run_once(None).view(), {"unread": None, "recent": []})
 
-    def test_an_unreadable_or_malformed_file_is_taken_as_empty(self):
-        for text in ("{", json.dumps({"launch": "launch-1", "run": "ab", "unread": [{"kind": "line"}], "recent": [],
-                                      "progress": {}})):
+    def test_an_unreadable_or_malformed_file_is_taken_as_empty_and_kept_aside(self):
+        for n, text in enumerate(("{", "[]", json.dumps({"launch": "launch-1", "run": "ab", "unread": [{"kind": "line"}],
+                                                         "recent": [], "progress": {}})), 1):
             with self.subTest(text=text):
                 self.path.write_text(text, encoding="utf-8")
                 self.assertEqual(self.run_once("launch-1").view(), {"unread": None, "recent": []})
+                aside = self.path.with_name("inbox.json.unreadable" + ("" if n == 1 else f"-{n}"))
+                self.assertEqual(aside.read_text(encoding="utf-8"), text)
+
+    def test_a_file_that_cannot_be_opened_is_not_written_over_and_reset_still_deletes_it(self):
+        self.run_once("launch-1").add_unread({"kind": "line", "id": "l1", "text": "第一句。"})
+        saved = self.path.read_bytes()
+        with patch("daemon.inbox.read_json", side_effect=PermissionError(13, "in use")):
+            held = self.run_once("launch-1")
+        self.assertEqual(held.view(), {"unread": None, "recent": []})
+        held.add_unread({"kind": "line", "id": "l2", "text": "第二句。"})
+        self.assertEqual(self.path.read_bytes(), saved)
+        self.assertEqual(list(self.path.parent.iterdir()), [self.path])
+        self.assertEqual(self.run_once("launch-1").view()["unread"], {"count": 1, "text": "第一句。"})
+        held.clear(1)
+        self.assertFalse(self.path.exists())
 
 
 class RoutesTest(unittest.TestCase):

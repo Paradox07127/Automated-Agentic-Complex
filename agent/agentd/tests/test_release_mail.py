@@ -5,12 +5,14 @@ from pathlib import Path
 import sys
 import tempfile
 import threading
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.error import URLError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from api.release_mail import route  # noqa: E402
 from brain.release_mail import COOLDOWN_S, ReleaseMail  # noqa: E402
 from infra.schema import problems  # noqa: E402
 
@@ -98,6 +100,29 @@ class ReleaseMailTests(unittest.TestCase):
                 self.assertEqual(path.read_bytes(), damaged or saved)
                 path.write_bytes(saved)
         self.assertEqual(self.mail().mark_read(["notice:b"])[-2:], ["notice:a", "notice:b"])
+
+    def test_marking_read_while_the_mail_file_does_not_read_answers_why(self):
+        mail = self.mail()
+        mail.mark_read(["notice:a"])
+        path = Path(self.dir) / "release-mail.json"
+        saved = path.read_bytes()
+        replies = []
+        handler = SimpleNamespace(server=SimpleNamespace(release_mail=mail), body=lambda: {"ids": ["notice:b"]},
+                                  json=lambda status, body: replies.append((status, body)))
+        for damaged in (None, saved[:-5]):
+            with self.subTest(locked=damaged is None):
+                if damaged is None:
+                    unreadable = patch("brain.release_mail.read_json", side_effect=PermissionError(13, "in use"))
+                else:
+                    path.write_bytes(damaged)
+                    unreadable = contextlib.nullcontext()
+                with unreadable:
+                    route(handler, "POST", "/release-mail/read")
+                self.assertEqual(replies.pop(), (409, {"error": "settings_unreadable"}))
+                self.assertEqual(path.read_bytes(), damaged or saved)
+                path.write_bytes(saved)
+        route(handler, "POST", "/release-mail/read")
+        self.assertEqual(replies.pop(), (200, {"read": ["notice:a", "notice:b"]}))
 
     def test_a_slower_earlier_sync_does_not_save_its_list_over_a_newer_one(self):
         inside, release = threading.Event(), threading.Event()

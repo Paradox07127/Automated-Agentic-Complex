@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import tempfile
 import threading
 import zipfile
 import zlib
@@ -78,6 +79,23 @@ def _unmet(manifest):
     return [item for item in manifest.requires if not any(plugins.on(part) for part in item.split("|"))]
 
 
+def _set_aside(path):
+    """Copies the file at path to the first free name of <name>.unreadable, -2, -3 …, made as atomic_write_text
+    makes path, so the copy is as private as the file."""
+    aside, n = path.with_name(path.name + ".unreadable"), 1
+    while aside.exists():
+        n += 1
+        aside = path.with_name(f"{path.name}.unreadable-{n}")
+    fd, temporary = tempfile.mkstemp(prefix=f".{aside.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(path.read_bytes())
+        os.replace(temporary, aside)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 class UserPlugins:
     def __init__(self, root: Path, account):
         """account() -> the chat kernel's readiness {"ready", "error"}, as models.plugin_state.account reports it."""
@@ -86,7 +104,9 @@ class UserPlugins:
         self._installed = {}  # id -> Loaded
         self._state = {}  # id -> {"on", "settings", "installed_at"}
         self._staged = {}  # token -> (package folder, Loaded)
-        self._unreadable = False  # state.json is there but did not read: every plug-in off, nothing written
+        # state.json is there but did not read, "refused" (could not be opened) or "damaged" (its content is no state):
+        # every plug-in off and nothing written until the user changes one
+        self._unreadable = None
 
     def scan(self):
         """Loads every installed package; one that fails is listed broken. Empties staging, and puts back a version
@@ -116,22 +136,32 @@ class UserPlugins:
 
     def _load_state(self):
         """Reads state.json into the records; missing, every plug-in takes its defaults."""
+        refused = False
         try:
             saved = read_json(self.root / STATE)
         except FileNotFoundError:
             saved = {}
-        except (OSError, ValueError):
+        except OSError:
+            saved, refused = None, True
+        except ValueError:
             saved = None
-        self._unreadable = not isinstance(saved, dict)
+        self._unreadable = None if isinstance(saved, dict) else "refused" if refused else "damaged"
         self._state = {plugin_id: self._record(found, {"on": False} if self._unreadable else saved.get(plugin_id))
                        for plugin_id, found in self._installed.items()}
 
-    def _writable(self):
-        """PluginError `state_unreadable` while state.json still does not read; a change would write over it."""
+    def _writable(self, change=True):
+        """PluginError `state_unreadable` while state.json still cannot be opened; a change would write over it. A
+        change to a state.json damaged past reading first copies it aside, then writes every plug-in off but this one."""
         if self._unreadable:
             self._load_state()
-            if self._unreadable:
-                raise PluginError("state_unreadable")
+        if self._unreadable == "refused":
+            raise PluginError("state_unreadable")
+        if self._unreadable and change:
+            try:
+                _set_aside(self.root / STATE)
+            except OSError:
+                raise PluginError("state_unreadable") from None
+            self._unreadable = None
 
     @staticmethod
     def _record(found, saved):
@@ -148,7 +178,7 @@ class UserPlugins:
         """Copies or unpacks the folder or .acplugin/.zip file at path into staging and checks it: {token, preview}, the
         preview being its table entry once installed plus `replaces`. PluginError for a package agentd refuses."""
         with self._lock:
-            self._writable()
+            self._writable(change=False)
         path = Path(path)
         token = secrets.token_hex(16)
         stage = self.root / STAGING / token
@@ -181,12 +211,12 @@ class UserPlugins:
 
     def confirm(self, token):
         """Moves the staged package into place, replacing an installed one of its id but keeping its saved settings, and
-        turns it on: its id, None for an unknown token."""
+        turns it on: its id, None for an unknown token. PluginError `state_unreadable` keeps it staged."""
         with self._lock:
-            staged = self._staged.pop(token, None)
-            if staged is None:
+            if token not in self._staged:
                 return None
-            folder, found = staged
+            self._writable()
+            folder, found = self._staged.pop(token)
             plugin_id = found.manifest.id
             # Beside the installed one, not in staging, so the next scan puts it back if agentd ends in between.
             target, aside = self.root / plugin_id, self.root / f".{plugin_id}{REPLACED}"
@@ -235,11 +265,11 @@ class UserPlugins:
         PluginError `invalid_setting: <key>` for a key it has no row of or a value that does not fit the row."""
         with self._lock:
             found = self._installed[plugin_id]
-            self._writable()
             rows = {row["key"]: row for row in (found.manifest.settings if found.manifest else [])}
             for key, value in (settings or {}).items():
                 if key not in rows or not valid(rows[key], value):
                     raise PluginError("invalid_setting: " + key)
+            self._writable()
             record = self._state[plugin_id]
             self._state[plugin_id] = {**record, "on": record["on"] if on is None else on,
                                       "settings": {**record["settings"], **(settings or {})}}

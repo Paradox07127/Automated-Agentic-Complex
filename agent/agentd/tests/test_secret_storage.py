@@ -1,4 +1,6 @@
 """Save through the settings handlers, then inspect every file in a fresh state directory."""
+import contextlib
+import json
 import sys
 import tempfile
 import time
@@ -71,6 +73,25 @@ class CredentialStorageTest(unittest.TestCase):
         status, public = motion.update({"backend": "generated", "token": key})
         self.assertEqual((status, public["token_set"], motion.token()), (200, True, key))
         self.assert_private(key)
+
+    def test_motion_settings_past_reading_are_kept_aside_and_ones_that_cannot_be_opened_are_not_written_over(self):
+        path = self.state / "motion-settings.json"
+        damaged = '{"backend": "generated", "token_ref": "motion-x"'
+        path.write_text(damaged, encoding="utf-8")
+        motion = MotionSettings(self.state, self.store)
+        self.assertEqual((self.state / "motion-settings.json.unreadable").read_text(encoding="utf-8"), damaged)
+        self.assertEqual(motion.update({"backend": "generated", "ambient": False})[0], 200)
+        kept = path.read_text(encoding="utf-8")
+        self.assertEqual(json.loads(kept)["ambient"], False)
+        with patch.object(Path, "read_text", side_effect=PermissionError(13, "in use")):
+            refused = MotionSettings(self.state, self.store)
+        for change in (lambda: refused.update({"backend": "generated", "token": "dummy-private-motion"}),
+                       refused.clear_token):
+            with contextlib.suppress(OSError):
+                change()
+        self.assertEqual(path.read_text(encoding="utf-8"), kept)
+        self.assertEqual(sorted(p.name for p in self.state.iterdir()), ["motion-settings.json", "motion-settings.json.unreadable"])
+        self.assertFalse(self.store._values)
 
     def test_tts_token(self):
         handler = SpeechMixin()

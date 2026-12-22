@@ -2,6 +2,7 @@
 import math
 import os
 from pathlib import Path
+import tempfile
 import threading
 
 from brain import language
@@ -32,6 +33,23 @@ def _acp_registry_ids():
     return {agent["id"] for agent in registry()["agents"]}
 
 
+def _set_aside(path):
+    """Copies the file at path to the first free name of <name>.unreadable, -2, -3 …, made as atomic_write_text
+    makes path, so the copy is as private as the file."""
+    aside, n = path.with_name(path.name + ".unreadable"), 1
+    while aside.exists():
+        n += 1
+        aside = path.with_name(f"{path.name}.unreadable-{n}")
+    fd, temporary = tempfile.mkstemp(prefix=f".{aside.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(path.read_bytes())
+        os.replace(temporary, aside)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 # history_retention -> seconds that trace events, run items and the character state log are kept; None keeps all
 RETENTION = {"keep": None, "7d": 7 * 86400, "30d": 30 * 86400}
 
@@ -45,14 +63,21 @@ class RuntimeSettings:
         self.error = None
         self.saved = self.path.exists()
         if self.saved:
-            try:
-                data = read_json(self.path, DEFAULTS)
-            except (OSError, ValueError, ModelError):
-                data = None
+            data = self._read()
             if isinstance(data, dict):
                 self.data = self.readable(data)
             else:
                 self.error = "runtime_settings_unreadable"
+
+    def _read(self):
+        """The saved dict (DEFAULTS when there is none); None when the file cannot be opened, False past reading."""
+        try:
+            data = read_json(self.path, DEFAULTS)
+        except (OSError, ModelError):
+            return None
+        except ValueError:
+            return False
+        return data if isinstance(data, dict) else False
 
     @classmethod
     def readable(cls, data):
@@ -219,6 +244,19 @@ class RuntimeSettings:
         with self.lock:
             if self.path.is_symlink():
                 raise ValueError("runtime_settings_symlink")
+            if self.error:
+                # Callers merge a change onto the snapshot, here the defaults.
+                data = self._read()
+                if data is None:
+                    raise ValueError(self.error)
+                if data is not False:
+                    # It reads again: refused once, so the next merge is onto what it holds.
+                    self.data, self.error = self.readable(data), None
+                    raise ValueError("runtime_settings_unreadable")
+                try:
+                    _set_aside(self.path)
+                except OSError:
+                    raise ValueError(self.error) from None
             ensure_state_dir(self.path.parent)
             atomic_write_json(self.path, value, ensure_ascii=False)
             self.data, self.error, self.saved = value, None, True

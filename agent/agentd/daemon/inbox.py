@@ -2,6 +2,7 @@
 not), with the feed `inbox` event that carries both after each change. Kept in a state-dir file under the shell's
 launch id: an agentd restart keeps them, a new app launch starts empty."""
 import logging
+import os
 import re
 import secrets
 import threading
@@ -22,6 +23,7 @@ class Inbox:
         self._clock = clock
         self._lock = threading.Lock()
         self._path = None
+        self._held = False  # the file did not read and stayed in place: it is not written over this run
         self._launch = None
         self._run = secrets.token_hex(4)
         self._unread = []  # {kind, id, text}, newest first
@@ -32,21 +34,37 @@ class Inbox:
     def keep(self, path, launch):
         """main gives it its state-dir file and the shell's launch id (None for an agentd the shell did not start): what
         the file holds for that launch comes back, anything else is dropped."""
+        damaged = False
         try:
             saved = read_json(path)
         except FileNotFoundError:
-            saved = None
-        except (OSError, ValueError):
-            LOG.warning("inbox file unreadable; taken as empty")
+            saved = {}
+        except OSError:
+            LOG.warning("inbox file could not be opened; taken as empty and not written this run")
+            saved, self._held = {}, True
+        except ValueError:
             saved = None
         with self._lock:
             self._path, self._launch = path, launch
-            if launch is not None and isinstance(saved, dict) and saved.get("launch") == launch:
+            if not isinstance(saved, dict):
+                damaged = True
+            elif launch is not None and saved.get("launch") == launch:
                 try:
                     self._restore(saved)
                 except (KeyError, TypeError, AttributeError):
-                    LOG.warning("inbox file malformed; taken as empty")
+                    damaged = True
                     self._unread, self._recent, self._progress = [], [], {}
+            if damaged:
+                aside, n = path.with_name(path.name + ".unreadable"), 1
+                while aside.exists():
+                    n += 1
+                    aside = path.with_name(f"{path.name}.unreadable-{n}")
+                try:
+                    os.replace(path, aside)
+                    LOG.warning("inbox file unreadable; moved to %s, taken as empty", aside.name)
+                except OSError:
+                    LOG.warning("inbox file unreadable and not moved aside; taken as empty and not written this run")
+                    self._held = True
             self._save()
 
     def view(self):
@@ -150,7 +168,7 @@ class Inbox:
         self._publish("inbox", self._view())
 
     def _save(self):
-        if self._path is None:
+        if self._path is None or self._held:
             return
         try:
             atomic_write_json(self._path, {"launch": self._launch, "run": self._run, "unread": self._unread,

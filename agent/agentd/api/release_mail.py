@@ -9,5 +9,10 @@ def route(h, method, path):
     elif path == "/release-mail/sync":
         h.json(200, mail.sync(force=h.body().get("force", False)))
     else:
-        h.json(200, {"read": mail.mark_read(h.body()["ids"])})
+        try:
+            read = mail.mark_read(h.body()["ids"])
+        except (OSError, ValueError):  # the saved read marks do not read; nothing was written
+            h.json(409, {"error": "settings_unreadable"})
+        else:
+            h.json(200, {"read": read})
     return True

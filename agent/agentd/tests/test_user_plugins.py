@@ -1,5 +1,4 @@
 """User plug-ins: plugin.json checks, the store under <state>/plugins, the /plugins routes and a plug-in turn's tool mode."""
-import contextlib
 import copy
 import json
 import os
@@ -206,37 +205,61 @@ class StoreTest(Scratch):
                 shutil.rmtree(root / ID)
                 package(root / ID)
 
-    def test_a_state_file_that_does_not_read_keeps_every_plug_in_off_and_is_not_written_over(self):
+    def test_a_state_file_that_cannot_be_opened_keeps_every_plug_in_off_and_is_not_written_over(self):
         root = self.tmp / "state" / "plugins"
         store = self.store()
         store.confirm(store.stage(package(self.tmp / "src"))["token"])
         store.confirm(store.stage(package(self.tmp / "other", changed(id="bob.other")))["token"])
         store.set(ID, on=False, settings={"target": "en"})
         saved = (root / "state.json").read_bytes()
-        for damaged in (None, saved[:-3]):
-            with self.subTest(locked=damaged is None):
-                if damaged is None:
-                    unreadable = patch("plugins.store.read_json", side_effect=PermissionError(13, "in use"))
-                else:
+        with patch("plugins.store.read_json", side_effect=PermissionError(13, "in use")):
+            store = self.store()
+            self.assertEqual([(e["id"], e["on"], e["state"], e["reason"]) for e in store.entries()],
+                             [(ID, False, "off", "state_unreadable"), ("bob.other", False, "off", "state_unreadable")])
+            self.assertFalse(store.on("bob.other"))
+            for change in (lambda: store.set("bob.other", on=True), lambda: store.remove(ID),
+                           lambda: store.stage(package(self.tmp / "v2", changed(version="1.1.0")))):
+                with self.assertRaisesRegex(PluginError, "state_unreadable"):
+                    change()
+        self.assertEqual((root / "state.json").read_bytes(), saved)
+        self.assertEqual(sorted(p.name for p in root.iterdir()), [".staging", ID, "bob.other", "state.json"])
+        # Once the file reads again, a change keeps what it holds.
+        store.set("bob.other", settings={"target": "en"})
+        self.assertEqual([(e["id"], e["on"]) for e in self.store().entries()], [(ID, False), ("bob.other", True)])
+        self.assertEqual(self.store().values(ID), {"target": "en"})
+
+    def test_a_state_file_past_reading_is_kept_aside_and_the_user_s_change_starts_a_new_one_all_off(self):
+        root = self.tmp / "state" / "plugins"
+        store = self.store()
+        store.confirm(store.stage(package(self.tmp / "src"))["token"])
+        store.confirm(store.stage(package(self.tmp / "other", changed(id="bob.other")))["token"])
+        saved = (root / "state.json").read_bytes()
+        changes = (("switch", lambda s: s.set("bob.other", on=True), {ID: False, "bob.other": True}),
+                   ("remove", lambda s: s.remove(ID), {"bob.other": False}),
+                   ("import", lambda s: s.confirm(s.stage(package(self.tmp / "new", changed(id="carol.new")))["token"]),
+                    {ID: False, "bob.other": False, "carol.new": True}))
+        for n, (name, change, on) in enumerate(changes, 1):
+            for damaged in (saved[:-3], b"[]"):
+                with self.subTest(change=name, damaged=damaged):
+                    package(root / ID)
                     (root / "state.json").write_bytes(damaged)
-                    unreadable = contextlib.nullcontext()
-                with unreadable:
                     store = self.store()
-                    self.assertEqual([(e["id"], e["on"], e["state"], e["reason"]) for e in store.entries()],
-                                     [(ID, False, "off", "state_unreadable"), ("bob.other", False, "off", "state_unreadable")])
-                    self.assertFalse(store.on("bob.other"))
-                    for change in (lambda: store.set("bob.other", on=True), lambda: store.remove(ID),
-                                   lambda: store.stage(package(self.tmp / "v2", changed(version="1.1.0")))):
-                        with self.assertRaisesRegex(PluginError, "state_unreadable"):
-                            change()
-                self.assertEqual((root / "state.json").read_bytes(), damaged or saved)
-                self.assertTrue((root / ID / "plugin.json").is_file())
-                (root / "state.json").write_bytes(saved)
-                # Once the file reads again, a change keeps what it holds.
-                store.set("bob.other", settings={"target": "en"})
-                self.assertEqual([(e["id"], e["on"]) for e in self.store().entries()], [(ID, False), ("bob.other", True)])
-                self.assertEqual(self.store().values(ID), {"target": "en"})
-                (root / "state.json").write_bytes(saved)
+                    # Neither a refused setting nor a staged import that is cancelled changes anything on disk.
+                    with self.assertRaisesRegex(PluginError, "invalid_setting"):
+                        store.set(ID, settings={"target": "fr"})
+                    store.cancel(store.stage(package(self.tmp / "v2", changed(version="1.1.0")))["token"])
+                    self.assertEqual((root / "state.json").read_bytes(), damaged)
+                    asides = sorted(root.glob("state.json.unreadable*"))
+                    change(store)
+                    kept = sorted(set(root.glob("state.json.unreadable*")) - set(asides))
+                    self.assertEqual([p.read_bytes() for p in kept], [damaged])
+                    self.assertEqual({key: record["on"] for key, record in
+                                      json.loads((root / "state.json").read_text(encoding="utf-8")).items()}, on)
+                    self.assertEqual([e["reason"] for e in self.store().entries()], [None] * len(on))
+                    shutil.rmtree(root / "carol.new", ignore_errors=True)
+        # A name already taken is never written over: the next one gets -2, -3, …
+        self.assertEqual(sorted(p.name for p in root.glob("state.json.unreadable*")),
+                         ["state.json.unreadable", *(f"state.json.unreadable-{n}" for n in range(2, 7))])
 
     def test_a_broken_plug_in_is_listed_and_the_others_load(self):
         root = self.tmp / "state" / "plugins"
@@ -324,6 +347,26 @@ class RoutesTest(Scratch):
                          (400, {"error": "invalid_setting: target"}))
         self.assertEqual(request(self.server, "PUT", f"/plugins/{ID}", {"on": "no"}),
                          (400, {"error": "invalid_payload", "path": "on"}))
+
+    def test_confirm_and_delete_while_the_state_file_cannot_be_opened_answer_why(self):
+        self.install()
+        root = self.tmp / "state" / "plugins"
+        (root / "state.json").write_bytes(b"{")
+        self.server.user_plugins = self.store()
+        status, body = request(self.server, "POST", "/plugins/install",
+                               {"path": str(package(self.tmp / "other", changed(id="bob.other")))})
+        self.assertEqual(status, 200, body)
+        with patch("plugins.store.read_json", side_effect=PermissionError(13, "in use")):
+            for method, path, payload in (("POST", f"/plugins/install/{body['token']}", {"confirm": True}),
+                                          ("DELETE", f"/plugins/{ID}", None)):
+                with self.subTest(method=method):
+                    self.assertEqual(request(self.server, method, path, payload), (400, {"error": "state_unreadable"}))
+        self.assertEqual((root / "state.json").read_bytes(), b"{")
+        self.assertEqual(sorted(p.name for p in root.iterdir()), [".staging", ID, "state.json"])
+        # The import waits for the file: confirmed once it can be opened, the damaged one is kept aside.
+        status, confirmed = request(self.server, "POST", f"/plugins/install/{body['token']}", {"confirm": True})
+        self.assertEqual((status, confirmed["plugin"]["on"]), (200, True))
+        self.assertEqual((root / "state.json.unreadable").read_bytes(), b"{")
 
     def test_an_action_of_a_plug_in_that_is_off(self):
         self.install()

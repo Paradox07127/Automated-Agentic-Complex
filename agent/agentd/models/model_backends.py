@@ -1,6 +1,8 @@
 """pi's provider credentials and default connection; every model call runs as a character kernel session."""
 import copy
+import os
 from pathlib import Path
+import tempfile
 import threading
 import time
 from urllib.parse import urlparse
@@ -58,6 +60,23 @@ def check_response(response, key, signed_in):
     rejected = "auth_expired" if signed_in else "credentials_rejected"
     raise ModelError({"auth_expired": rejected, "access_denied": "model_access_denied"}.get(
         found, "model_list_unavailable"), detail)
+
+
+def _set_aside(path):
+    """Copies the file at path to the first free name of <name>.unreadable, -2, -3 …, made as atomic_write_text
+    makes path, so the copy is as private as the file (it holds key references, or a key an old build saved)."""
+    aside, n = path.with_name(path.name + ".unreadable"), 1
+    while aside.exists():
+        n += 1
+        aside = path.with_name(f"{path.name}.unreadable-{n}")
+    fd, temporary = tempfile.mkstemp(prefix=f".{aside.name}.", suffix=".tmp", dir=path.parent)
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(path.read_bytes())
+        os.replace(temporary, aside)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
 
 
 class ModelSettings:
@@ -157,12 +176,16 @@ class ModelSettings:
             "model", "base_url", "max_output_tokens", "reasoning_effort", "supports_images", "context_window", "reasoning"))
         self._recover()
         with self.lock:
+            damaged = False
             if self.error:
                 try:
                     read_json(self.path, None)
-                except (ModelError, ValueError):
-                    # The whole file did not read: a save would write defaults over every provider in it.
+                except ModelError:
+                    # It cannot be opened: a save would write defaults over every provider in it.
                     raise ModelError(self.error) from None
+                except ValueError:
+                    # Past reading: kept aside below, and the file then holds this save on the defaults.
+                    damaged = True
             updated = copy.deepcopy(self.data)
             config = updated["backends"][provider]
             host = urlparse(config.get("base_url", "")).hostname
@@ -228,6 +251,11 @@ class ModelSettings:
             if not key_only:
                 updated["provider"] = provider
             ensure_state_dir(self.path.parent)
+            if damaged:
+                try:
+                    _set_aside(self.path)
+                except OSError:
+                    raise ModelError(self.error) from None
             old_ref = config.get("key_refs", {}).get(slot)
             with setting_secret(self.secrets, old_ref, "provider-", None if key_value is None else key_value.encode()) as ref:
                 if ref:

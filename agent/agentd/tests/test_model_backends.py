@@ -189,31 +189,51 @@ class ModelsTest(unittest.TestCase):
                 self.assertTrue(reread.public()["backends"]["openai"]["has_key"])
                 self.assertEqual((reread.error, reread.snapshot()["backends"]["deepseek"]["model"]), (None, "deepseek-pro"))
 
-    def test_a_save_while_the_settings_file_does_not_read_is_refused_and_leaves_it_as_it_is(self):
+    def test_a_save_while_the_settings_file_cannot_be_opened_is_refused_and_leaves_it_as_it_is(self):
         self.config("deepseek")
         self.config("compatible", api_key="compatible-key")
         saved = self.settings.path.read_bytes()
         secrets = dict(self.settings.secrets._values)
-        for damaged, code in ((None, "credential_permissions"), (saved[:-3], "settings_unreadable")):
-            with self.subTest(code=code):
-                if damaged is None:
-                    unreadable = patch("models.model_backends.read_json", side_effect=ModelError(code))
-                else:
-                    self.settings.path.write_bytes(damaged)
-                    unreadable = contextlib.nullcontext()
-                with unreadable:
-                    loaded = ModelSettings(self.tmp.name, self.settings.secrets)
-                    self.addCleanup(loaded.auth.cancel)
-                    for body in ({"provider": "openai", "api_key": "other-key"}, {"provider": "deepseek", "model": "x"}):
-                        with self.assertRaisesRegex(ModelError, code):
-                            loaded.save(body)
-                self.assertEqual(self.settings.path.read_bytes(), damaged or saved)
-                self.assertEqual(self.settings.secrets._values, secrets)
-                self.settings.path.write_bytes(saved)
+        with patch("models.model_backends.read_json", side_effect=ModelError("credential_permissions")):
+            loaded = ModelSettings(self.tmp.name, self.settings.secrets)
+            self.addCleanup(loaded.auth.cancel)
+            for body in ({"provider": "openai", "api_key": "other-key"}, {"provider": "deepseek", "model": "x"}):
+                with self.assertRaisesRegex(ModelError, "credential_permissions"):
+                    loaded.save(body)
+        self.assertEqual(self.settings.path.read_bytes(), saved)
+        self.assertEqual(self.settings.secrets._values, secrets)
+        self.assertEqual([p.name for p in Path(self.tmp.name).glob("model-settings.json.*")], [])
         reread = ModelSettings(self.tmp.name, self.settings.secrets)
         self.addCleanup(reread.auth.cancel)
         backends = reread.public()["backends"]
         self.assertEqual((backends["deepseek"]["has_key"], backends["compatible"]["has_key"]), (True, True))
+
+    def test_a_save_while_the_settings_file_is_past_reading_keeps_it_aside_and_writes_only_this_save(self):
+        self.config("deepseek")
+        damaged = self.settings.path.read_bytes()[:-3]
+        for n, body in enumerate(({"provider": "openai", "model": "gpt-x", "api_key": "other-key"},
+                                  {"provider": "compatible", "model": "m", "api_key": "compatible-key"}), 1):
+            with self.subTest(provider=body["provider"]):
+                self.settings.path.write_bytes(damaged)
+                loaded = ModelSettings(self.tmp.name, self.settings.secrets, llm_url="http://127.0.0.1:8000/v1")
+                self.addCleanup(loaded.auth.cancel)
+                self.assertEqual(loaded.error, "settings_unreadable")
+                loaded.save(body)
+                aside = self.settings.path.with_name("model-settings.json.unreadable" + ("" if n == 1 else f"-{n}"))
+                self.assertEqual(aside.read_bytes(), damaged)
+                assert_private(self, aside)
+                reread = ModelSettings(self.tmp.name, self.settings.secrets, llm_url="http://127.0.0.1:8000/v1")
+                self.addCleanup(reread.auth.cancel)
+                provider, config, key = reread.connection()
+                self.assertEqual((reread.error, provider, key), (None, body["provider"], body["api_key"]))
+                # Every other provider is at its defaults: the damaged file's key references stay in the copy only.
+                backends = reread.public()["backends"]
+                self.assertEqual([name for name, entry in backends.items() if entry["has_key"]], [body["provider"]])
+                self.assertEqual(backends["deepseek"]["model"], "deepseek-flash")
+        # The compatible key still goes only to the address it was saved for.
+        moved = ModelSettings(self.tmp.name, self.settings.secrets, llm_url="http://127.0.0.1:9000/v1")
+        self.addCleanup(moved.auth.cancel)
+        self.assertEqual(moved.connection()[2], "")
 
     def test_a_compatible_key_goes_only_to_the_address_it_was_saved_for(self):
         old, new = "http://127.0.0.1:11434/v1", "http://127.0.0.1:8000/v1"

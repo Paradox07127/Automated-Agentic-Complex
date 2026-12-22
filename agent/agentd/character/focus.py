@@ -1,5 +1,7 @@
 """The focus session the user starts (「陪我专注 25 分钟」): while it runs the gate lets only P0 and P1 through and she
 works; at its end she suggests a break with a recap of counts only. A restart inside its window keeps it."""
+import contextlib
+import os
 import threading
 import time
 
@@ -43,20 +45,45 @@ class Focus:
         self.session = None  # {start, end, minutes, started_by, counts, categories: {category: seconds}}
         self._beat = None  # (ts, category) of the last active heartbeat
         self._saved_at = None
-        try:
-            saved = read_json(path) if path is not None else None
-        except (OSError, ValueError):
-            saved = None
-        if isinstance(saved, dict) and isinstance(saved.get("end"), (int, float)) and self.clock() < saved["end"]:
-            self.session = saved
+        self._unread = path is not None  # the file is yet to be read: it could not be opened so far
+        self._settle()
+
+    def _settle(self):
+        """Reads the file while it is yet to be read: a session still in its window runs on; one past reading moves
+        to the first free name of focus.json.unreadable, -2, -3 …"""
+        if not self._unread:
+            return
+        with self.lock:
+            if not self._unread:
+                return
+            try:
+                saved = read_json(self.path)
+            except FileNotFoundError:
+                saved = {}
+            except OSError:
+                return
+            except ValueError:
+                saved = None
+            self._unread = False
+            if not isinstance(saved, dict):
+                aside, n = self.path.with_name(self.path.name + ".unreadable"), 1
+                while aside.exists():
+                    n += 1
+                    aside = self.path.with_name(f"{self.path.name}.unreadable-{n}")
+                with contextlib.suppress(OSError):  # left in place, the next start writes over it
+                    os.replace(self.path, aside)
+            elif self.session is None and isinstance(saved.get("end"), (int, float)) and self.clock() < saved["end"]:
+                self.session = saved
 
     def running(self):
+        self._settle()
         return self.session is not None
 
     def start(self, minutes, started_by="user"):
         """The new session's public(); ValueError invalid_minutes or focus_running."""
         if type(minutes) is not int or minutes not in MINUTES:
             raise ValueError("invalid_minutes")
+        self._settle()
         with self.lock:
             if self.session is not None:
                 raise ValueError("focus_running")
@@ -79,6 +106,7 @@ class Focus:
 
     def due(self):
         """The ended session once its time is up, else None."""
+        self._settle()
         with self.lock:
             if self.session is None or self.clock() < self.session["end"]:
                 return None
@@ -105,12 +133,14 @@ class Focus:
 
     def public(self):
         """GET /focus: {started_at, until, minutes, started_by}, or None."""
+        self._settle()
         session = self.session
         return None if session is None else {"started_at": session["start"], "until": session["end"],
                                              "minutes": session["minutes"], "started_by": session["started_by"]}
 
     def presence(self):
         """/desktop/presence: {until, minutes}, or None."""
+        self._settle()
         session = self.session
         return None if session is None else {"until": session["end"], "minutes": session["minutes"]}
 
@@ -129,6 +159,10 @@ class Focus:
     def _end(self, end):
         session, self.session, self._beat = self.session, None, None
         if session is None:
+            if self._unread:  # a session the file may hold ends too
+                with contextlib.suppress(OSError):
+                    self.path.unlink(missing_ok=True)
+                    self._unread = False
             return None
         if self.path is not None:
             self.path.unlink(missing_ok=True)
@@ -137,3 +171,4 @@ class Focus:
     def _save(self):
         if self.path is not None:
             atomic_write_json(self.path, self.session)
+            self._unread = False
