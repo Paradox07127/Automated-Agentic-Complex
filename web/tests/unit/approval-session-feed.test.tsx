@@ -24,3 +24,17 @@ it('auto allowance events become tool rows only in their conversation', () => {
   rerender({ conv: 'c2' });
   expect(result.current.allowedTools).toEqual([]);
 });
+
+it('keeps the newest 100 auto allowance rows of a conversation', () => {
+  let listener: (event: StreamEvent) => void = () => {};
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  bridge.feed.subscribe = (onEvent) => { listener = onEvent; return () => {}; };
+  window.agenticComplex = bridge;
+  const { result } = renderHook(() => useChatFeed('c1', { turns: vi.fn(), tasks: vi.fn(), reload: vi.fn() }));
+  act(() => {
+    for (let at = 1; at <= 101; at++) {
+      listener({ event: 'agent_interaction', id: String(at), data: JSON.stringify({ state: 'allowed_session', session_allowed: true, conversation_id: 'c1', run_id: 'run', tool: 'send', at }) });
+    }
+  });
+  expect(result.current.allowedTools.map((m) => m.at)).toEqual(Array.from({ length: 100 }, (_, i) => (i + 2) * 1000));
+});

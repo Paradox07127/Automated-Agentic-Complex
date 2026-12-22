@@ -231,6 +231,8 @@ interface VoiceBodyProps {
 }
 
 type Clip = { pcm: string; rate: number };
+/** The newest clips the pane keeps: every fixed line under two tunings, and a few typed ones. */
+const CLIPS_KEPT = 16;
 
 function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSaved }: VoiceBodyProps) {
   const { t } = useTranslation(['character', 'common']);
@@ -289,8 +291,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     breeze ? (breezeRefs.data?.find((r) => r.current)?.id ?? null) : null, provider === 'breeze_cpp' ? (breezeModels.data?.current ?? null) : null,
   ]);
   const clipKey = (t: string) => `${t}\n${source}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
-  // Synthesized clips by text and tuning, in the query cache for the session so the pane opened again still has them; an import
-  // or a package change invalidates the voice key and so drops them.
+  // Synthesized clips by text and tuning, in the query cache so the pane opened again within a few minutes still has them; an
+  // import or a package change invalidates the voice key and so drops them.
   const clipsKey = ['character', 'voice', character, 'clips'];
   const clips =
     useQuery({
@@ -302,7 +304,6 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         return Object.fromEntries(got.flatMap(([k, r]) => (r.ok && r.pcm_base64 != null && r.sample_rate != null ? [[k, { pcm: r.pcm_base64, rate: r.sample_rate }]] : [])));
       },
       staleTime: Infinity,
-      gcTime: Infinity,
     }).data ?? {};
   // 试听 sounds as she will on the desktop.
   const gain = speechGain(volume, listen.loudness_db);
@@ -334,7 +335,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         setBusy(null);
         if (!r.ok || r.pcm_base64 == null || r.sample_rate == null) return fail(voiceFailure(r.reason));
         const clip = { pcm: r.pcm_base64, rate: r.sample_rate };
-        qc.setQueryData<Record<string, Clip>>(clipsKey, (c) => ({ ...c, [k]: clip }));
+        qc.setQueryData<Record<string, Clip>>(clipsKey, (c) => Object.fromEntries([...Object.entries(c ?? {}).filter(([x]) => x !== k), [k, clip]].slice(-CLIPS_KEPT)));
         setLast({ first: r.first_audio_ms, rtf: r.rtf });
         player.play(id, clip.pcm, clip.rate, gain);
       },

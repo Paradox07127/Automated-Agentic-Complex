@@ -30,11 +30,13 @@ function tabStops(panel: HTMLElement): HTMLElement[] {
 }
 
 // WebKit does not focus a clicked button, so activeElement at open time can be <body>; remember the pressed control instead.
-let lastPressed: HTMLElement | null = null;
+// Weakly: a control whose page has gone would otherwise keep that page's whole tree.
+let lastPressed: WeakRef<HTMLElement> | null = null;
 document.addEventListener(
   'pointerdown',
   (e) => {
-    lastPressed = e.target instanceof Element ? e.target.closest<HTMLElement>(`${FOCUSABLE}, [role="switch"]`) : null;
+    const control = e.target instanceof Element ? e.target.closest<HTMLElement>(`${FOCUSABLE}, [role="switch"]`) : null;
+    lastPressed = control && new WeakRef(control);
   },
   true,
 );
@@ -53,7 +55,7 @@ export function useOverlayFocus(panel: RefObject<HTMLElement | null>, onClose: (
 
   useEffect(() => {
     const active = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
-    const prev = active ?? lastPressed;
+    const prev = active ?? lastPressed?.deref();
     const el = panel.current;
     const first = el && tabStops(el).find((n) => !n.closest('[data-part="head"], [data-stub="InfoTip"]'));
     (first ?? el)?.focus({ preventScroll: true });

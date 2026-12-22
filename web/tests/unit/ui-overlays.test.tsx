@@ -1,8 +1,11 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useState, type ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useRef, useState, type ReactNode } from 'react';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContextMenu, Dialog, Menu, SearchField, Select, type MenuItem } from '../../src/ui';
 import { InfoTip } from '../../src/ui/InfoTip';
+import { useExitFade } from '../../src/ui/overlay';
 import { Sheet } from '../../src/ui/Sheet';
 
 afterEach(() => {
@@ -154,6 +157,38 @@ describe('Dialog, Sheet and InfoTip overlays', () => {
     cleanup();
     render(<Dialog open title="交派任务" onClose={() => {}} />);
     expect(screen.getByRole('dialog', { name: '交派任务' })).toBeTruthy();
+  });
+
+  it('does not keep the control last pressed alive once it has left the page', async () => {
+    setFlagsFromString('--expose-gc');
+    const gc = runInNewContext('gc') as () => void;
+    const pressed = (() => {
+      const b = document.createElement('button');
+      document.body.append(b);
+      fireEvent.pointerDown(b);
+      b.remove();
+      return new WeakRef(b);
+    })();
+    // A WeakRef holds its target until the current job ends.
+    await new Promise((r) => setTimeout(r, 0));
+    gc();
+    expect(pressed.deref()).toBeUndefined();
+  });
+
+  it('drops the closing copy when its exit is cancelled', async () => {
+    function Faded() {
+      const ref = useRef<HTMLDivElement>(null);
+      useExitFade(ref);
+      return <div ref={ref} style={{ animationName: 'fade-out' }} />;
+    }
+    const at = (on: boolean) => <div data-testid="host">{on && <Faded />}</div>;
+    const view = render(at(true));
+    view.rerender(at(false));
+    await act(async () => {});
+    const ghost = screen.getByTestId('host').querySelector('[data-closing]');
+    expect(ghost).not.toBeNull();
+    fireEvent(ghost!, new Event('animationcancel'));
+    expect(screen.getByTestId('host').querySelector('[data-closing]')).toBeNull();
   });
 
   type Overlay = 'dialog' | 'sheet';

@@ -52,13 +52,19 @@ function parseJson<T>(raw: string): T | null {
 }
 
 /** Plans and the current tool per run, from the feed (agentd's run rows carry neither); `lost` after a feed reset or gap.
- *  `seq` is the snapshot's feed cursor; each new snapshot subscribes after its own. */
-function useLive(seq: string | null, reload: (reset?: boolean) => void, lostAtStart: boolean) {
+ *  `seq` is the snapshot's feed cursor; each new snapshot subscribes after its own. `runs`, the live runs' ids one per line, keeps
+ *  only their plans. */
+function useLive(seq: string | null, reload: (reset?: boolean) => void, lostAtStart: boolean, runs: string) {
   const [plans, setPlans] = useState<Record<string, Plan>>({});
   const [tools, setTools] = useState<RunTools>({});
   const [lost, setLost] = useState(lostAtStart);
   const again = useRef(reload);
   again.current = reload;
+
+  useEffect(() => {
+    const keep = new Set(runs.split('\n'));
+    setPlans((p) => (Object.keys(p).every((k) => keep.has(k)) ? p : Object.fromEntries(Object.entries(p).filter(([k]) => keep.has(k)))));
+  }, [runs]);
 
   useEffect(() => {
     if (seq == null) return;
@@ -183,7 +189,8 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
     const s = withRuntime(overviewOf(parts), kernel.data);
     return state === 'empty' ? emptyWork(s) : sparseDemo(demo) ? sparseWork(s) : s;
   }, [snapshotOn, runningOn, briefOn, q.data, running.data, running.error, role.data, day.data, day.error, kernel.data, state, demo]);
-  const live = useLive(snapshotOn && q.data ? data.seq : null, reload, demo === 'plan-lost');
+  const runIds = Object.values(data.active_runs).map((r) => r.run_id).join('\n');
+  const live = useLive(snapshotOn && q.data ? data.seq : null, reload, demo === 'plan-lost', runIds);
   const brief = useMemo(() => {
     const b = briefOn ? bq.data : undefined;
     if (!b) return b;

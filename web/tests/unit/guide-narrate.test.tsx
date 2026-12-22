@@ -54,6 +54,17 @@ describe('narrator', () => {
     await act(async () => {});
     expect(started).toHaveLength(0);
   });
+
+  it('keeps the newest 32 lines read and asks again for an older one', async () => {
+    setUp();
+    const n = (await narrator('kept-a', 1))!;
+    for (let i = 0; i <= 31; i++) n.say(`第${i}句`);
+    n.say('第0句');
+    expect(agentd.previewVoice).toHaveBeenCalledTimes(32);
+    n.say('第32句');
+    n.say('第0句');
+    expect(agentd.previewVoice).toHaveBeenCalledTimes(34);
+  });
 });
 
 describe('GuideRun', () => {

@@ -65,6 +65,8 @@ const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
 
 type LineUpdate = Pick<LiveReply, 'text' | 'final' | 'error' | 'cancelled' | 'provider' | 'account_label' | 'guide_actions'>;
 const EARLY_LINES = 12;
+/** The newest auto allowance rows the conversation shows. */
+const ALLOWED_ROWS = 100;
 /** The error of a line that was open when agentd restarted; the desktop bubble's `LOST`. */
 const LOST = 'feed_lost';
 
@@ -139,8 +141,8 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
         }
         case 'agent_interaction':
           if (mine && d.state === 'allowed_session' && d.session_allowed === true && typeof d.tool === 'string') {
-            setAllowedTools((rows) => [...rows, { kind: 'tool', at: Number(d.at) * 1000,
-              label: [str(d.server), d.tool].filter(Boolean).join('/'), ms: 0, summary: '', sessionAllowed: true }]);
+            setAllowedTools((rows) => [...rows, { kind: 'tool' as const, at: Number(d.at) * 1000,
+              label: [str(d.server), d.tool].filter(Boolean).join('/'), ms: 0, summary: '', sessionAllowed: true }].slice(-ALLOWED_ROWS));
           }
           on.current.tasks();
           return;

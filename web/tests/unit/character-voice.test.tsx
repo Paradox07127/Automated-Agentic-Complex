@@ -130,6 +130,53 @@ describe('试听', () => {
     expect(sent('POST', '/voice/preview')).toHaveLength(1);
   });
 
+  it('drops the clips a few minutes after the pane closes', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    const client = createQueryClient();
+    const at = (pane: OperatorProps['pane']) => (
+      <QueryClientProvider client={client}>
+        <Operator {...props} pane={pane} />
+      </QueryClientProvider>
+    );
+    const view = render(at('voice'));
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(within(line('早安')).getByText('已缓存')).toBeTruthy());
+    const clips = () => client.getQueryCache().find({ queryKey: ['character', 'voice', 'si', 'clips'], exact: true });
+    expect(clips()).toBeDefined();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+    await act(async () => void view.rerender(at('overview')));
+    expect(screen.queryByRole('list', { name: '语音记录' })).toBeNull();
+    act(() => void vi.advanceTimersByTime(10 * 60_000));
+    expect(clips()).toBeUndefined();
+  });
+
+  it('keeps only the newest clips while the pane stays open', async () => {
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    vi.spyOn(window.agenticComplex.agentd, 'request');
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Operator {...props} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('list', { name: '语音记录' });
+    const box = screen.getByRole('textbox', { name: '试听台词' });
+    const ask = async (text: string) => {
+      const n = sent('POST', '/voice/preview').length;
+      await act(async () => void fireEvent.change(box, { target: { value: text } }));
+      await act(async () => void fireEvent.keyDown(box, { key: 'Enter' }));
+      // Stopped at once: a clip playing redraws its progress every frame.
+      const stop = await screen.findByRole('button', { name: '停止' });
+      await act(async () => void fireEvent.click(stop));
+      return sent('POST', '/voice/preview').length - n;
+    };
+    expect(await ask('第0句')).toBe(1);
+    expect(await ask('第0句')).toBe(0);
+    for (let i = 1; i <= 20; i++) expect(await ask(`第${i}句`)).toBe(1);
+    expect(await ask('第0句')).toBe(1);
+  }, 15_000);
+
   it('synthesizes a clicked line with the draft tuning and plays it once, then from the cache', async () => {
     await open();
     await toCfg();

@@ -71,6 +71,17 @@ describe('任务追踪', () => {
     expect(screen.getByRole('button', { name: '在任务页打开：整理本周提交周报' }).textContent).toBe('角色在做整理本周提交周报写 2/2');
   });
 
+  it('keeps the plans of the 20 runs that changed last', async () => {
+    const c = mountChip('light_ai,personal_agent');
+    await c.presence(presenceOf('running_tool'));
+    const steps = [{ text: '读', status: 'in_progress' }];
+    await c.feed(plan({ run_id: 'r1', title: '整理本周提交周报', steps }));
+    for (let i = 2; i <= 20; i++) await c.feed(plan({ run_id: `r${i}`, title: '别的任务', steps }));
+    expect(screen.getByRole('button', { name: /^在任务页打开/ }).textContent).toBe('角色在做整理本周提交周报读 1/1');
+    await c.feed(plan({ run_id: 'r21', title: '别的任务', steps }));
+    expect(screen.getByRole('button', { name: /^在任务页打开/ }).textContent).toBe('角色在做整理周报');
+  });
+
   it('shows nothing with 派发任务与定时任务 off', async () => {
     const c = mountChip();
     await c.presence(presenceOf('running_tool', 1));

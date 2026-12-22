@@ -15,8 +15,10 @@ export interface Narrator {
 
 type Clip = { pcm: string; rate: number };
 
-/** By character and line, for the window's life: a tour seen again reads from here. A failed line is dropped, so it is asked again. */
+/** By character and line, the newest KEPT: a tour seen again reads from here. A failed line is dropped, so it is asked again. */
 const clips = new Map<string, Promise<Clip | null>>();
+/** More lines than any tour has. */
+const KEPT = 32;
 
 function clipOf(character: string, text: string, tuning: WireVoiceTuning): Promise<Clip | null> {
   const key = `${character}\n${text}`;
@@ -27,6 +29,7 @@ function clipOf(character: string, text: string, tuning: WireVoiceTuning): Promi
       () => null,
     );
     clips.set(key, hit);
+    if (clips.size > KEPT) clips.delete(clips.keys().next().value!);
     void hit.then((c) => c ?? clips.delete(key));
   }
   return hit;

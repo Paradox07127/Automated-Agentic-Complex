@@ -7,6 +7,8 @@ export const MODAL_ROOT_ID = 'ef-modal-root';
 
 const FIELD = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 const OVERLAY = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role="menu"], [role="listbox"][data-overlay]';
+/** Longer than any `[data-closing]` exit. */
+const EXIT_MAX_MS = 1000;
 
 /** Whether keys sent to `t` are typed into a field. */
 export function isTyping(t: EventTarget | null): boolean {
@@ -42,8 +44,12 @@ export function useExitFade(ref: RefObject<HTMLElement | null>, out?: GameClip) 
           return;
         }
         const name = getComputedStyle(ghost).animationName;
-        if (!name || name === 'none') ghost.remove();
-        else ghost.addEventListener('animationend', (e) => e.target === ghost && ghost.remove());
+        if (!name || name === 'none') return ghost.remove();
+        const drop = (e: Event) => e.target === ghost && ghost.remove();
+        ghost.addEventListener('animationend', drop);
+        ghost.addEventListener('animationcancel', drop);
+        // A window that does not draw sends neither event until it draws again.
+        setTimeout(() => ghost.remove(), EXIT_MAX_MS);
       });
     };
     // Mount-only: the node is the overlay root for its whole life.

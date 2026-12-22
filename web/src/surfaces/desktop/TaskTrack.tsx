@@ -12,6 +12,9 @@ export interface Steps {
   steps: { text: string; status: StepStatus }[];
 }
 
+/** The runs whose plans the chip keeps, those that changed last. */
+const PLANS_KEPT = 20;
+
 /** The newest plan per run from `/feed` (runtime.py plan sink); agentd pushes it on change only, so the caller stays mounted. */
 export function usePlans(on: boolean): Record<string, Steps> {
   const [plans, setPlans] = useState<Record<string, Steps>>({});
@@ -23,7 +26,8 @@ export function usePlans(on: boolean): Record<string, Steps> {
         const o = JSON.parse(e.data) as { run_id?: unknown; title?: unknown; steps?: unknown };
         if (typeof o.run_id !== 'string' || !Array.isArray(o.steps)) return;
         const run = o.run_id;
-        setPlans((p) => ({ ...p, [run]: { title: typeof o.title === 'string' ? o.title : null, steps: o.steps as Steps['steps'] } }));
+        const next: Steps = { title: typeof o.title === 'string' ? o.title : null, steps: o.steps as Steps['steps'] };
+        setPlans((p) => Object.fromEntries([...Object.entries(p).filter(([k]) => k !== run), [run, next] as const].slice(-PLANS_KEPT)));
       },
       () => setPlans({}),
     );

@@ -194,6 +194,25 @@ describe('overview feed', () => {
     expect(hook.result.current.activeRuns[T1]!.plan?.revision).toBe(3);
   });
 
+  it('drops a run’s plan once the reads no longer list the run', async () => {
+    const { hook, feed, send } = live();
+    await waitFor(() => expect(feed).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), '7c1e0a42-18422'));
+    send('plan', { run_id: 'run-8d03', revision: 3, title: '周报', steps: [{ text: '按项目重写', status: 'in_progress' }] });
+    expect(hook.result.current.activeRuns[T1]!.plan?.revision).toBe(3);
+    const base = createDispatcher([...exampleRoutes, ...mockRoutes, ...WIRE_SIDE]);
+    let gone = true;
+    serve([{ method: 'GET', path: '/agent/runs', handler: async () => {
+      const r = (await base<{ runs: Array<{ run_id: string }> }>('GET', '/agent/runs')).body!;
+      return { status: 200, body: gone ? { runs: r.runs.filter((x) => x.run_id !== 'run-8d03') } : r };
+    } }]);
+    send('agent_run', { run_id: 'run-8d03', kind: 'completed' });
+    await waitFor(() => expect(hook.result.current.activeRuns[T1]).toBeUndefined());
+    gone = false;
+    send('agent_run', { run_id: 'run-8d03', kind: 'running' });
+    await waitFor(() => expect(hook.result.current.activeRuns[T1]).toBeDefined());
+    expect(hook.result.current.activeRuns[T1]!.plan).toBeNull();
+  });
+
   it('keeps showing a tool call of the run that is still open after another one of it completes', async () => {
     const { hook, feed, send } = live();
     await waitFor(() => expect(feed).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), '7c1e0a42-18422'));
