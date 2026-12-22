@@ -570,18 +570,24 @@ bool read_values(IUIAutomation* automation, IUIAutomationElement* root, uia::Rea
                                           &worded))) {
         return false;
     }
-    for (const auto& element : elements(worded.Get())) {
-        if (uia::info(element.Get()).secure) continue;
+    // Each is judged again as it is right before its value is read; the first timeout ends the reads.
+    for (const auto& found_one : elements(worded.Get())) {
+        ComPtr<IUIAutomationElement> element;
+        if (!reads.ok(found_one->BuildUpdatedCache(uia::cache_request(automation), &element)) || !element ||
+            uia::info(element.Get()).secure) {
+            if (reads.timed_out) return false;
+            continue;
+        }
         SAFEARRAY* id = nullptr;
-        if (!reads.ok(element->GetRuntimeId(&id))) continue;
-        std::string at = uia::runtime_key(id);
         VARIANT value;
         VariantInit(&value);
+        std::string at = reads.ok(element->GetRuntimeId(&id)) ? uia::runtime_key(id) : std::string();
         if (!at.empty() && reads.ok(element->GetCurrentPropertyValue(UIA_ValueValuePropertyId, &value)) &&
             value.vt == VT_BSTR) {
             values[at] = win32::utf8(std::wstring(value.bstrVal, SysStringLen(value.bstrVal)));
         }
         VariantClear(&value);
+        if (reads.timed_out) return false;
     }
     return true;
 }

@@ -87,7 +87,7 @@ true and caret_offset that text's UTF-16 length; ax.watch answers the edit with 
 focus moves to the password edit (no value, label or selection) and back; ax.window_tree holds the window and the
 edit, not the password edit, and is secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
 the test window's thread asleep ax.overlays leaves it out and answers at once, ax.focused answers ax_timeout at
-once and control.observe ax_timeout, and once it wakes ax.focused reads the edit again; while its focus cannot be
+once and control.observe secure_input, and once it wakes ax.focused reads the edit again; while its focus cannot be
 read attention.sample's secure_input is null and guard_focus's focus_clear false, and control.observe answers
 secure_input while the app is backed off after that read; no
 line of that session holds the password edit's text. control.observe pins the test window and answers its tree of
@@ -149,7 +149,9 @@ after the NAMED_LABEL label before it, is a password control by ops.json's secur
 secure, ax.window_text and control.observe leave it out, and no line of that
 session holds its text; a window titled RESET_TITLE and its button RESET_TEXT have their lines. Of the words window's
 plain edits ax.window_text leaves out the one labelled PIN, a whole secure word, and reads those labelled Spin code and
-Shipping with their values. ax.dialog_buttons of a
+Shipping with their values. control.observe of a Chromium-class window answers secure_input when the password edit
+takes the focus while it waits for the tree, and with AC_HELPER_UNREAD_PASSWORD (IsPassword of the focus unread)
+attention.sample's secure_input is null and control.observe answers secure_input. ax.dialog_buttons of a
 Yes/No message box are its Yes and No. While ax.window_tree waits for the hung test window, ax.dialog_buttons of that box
 is ax_timeout and ax.overlays still answers, and right after it the box's buttons are read again. The document window's
 RichEdit (a UIA Document) with a text longer than ax.window_text's
@@ -2396,6 +2398,7 @@ def desktop(exe, checks, window, target):
     desktop_act_guards(exe, checks, window, target)
     desktop_named(exe, checks, window)
     desktop_words(exe, checks)
+    desktop_observe_refusals(exe, checks, window)
     desktop_slow_apps(exe, checks, window)
     desktop_document(exe, checks, window)
     desktop_observe_image(exe, checks, window)
@@ -2667,10 +2670,10 @@ def hung_window(ask, checks, window, me):
         checks.expect(code == wanted and took < 0.5,
                       f'desktop {op} with the front window hung answers {wanted or "success"} at once',
                       f'{took * 1000:.0f} ms, answer {got!r:.300}')
-    # As while an app opens a context menu: the shell waits such a read out as a busy window.
+    # A front window that answers no message cannot say where its focus is.
     got = ask('control.observe', pid=me, window_id=window.hwnd, lifetime_ms=LIFETIME_MS)
-    checks.expect(got.get('error', {}).get('code') == 'ax_timeout',
-                  'desktop control.observe of the hung window answers ax_timeout', f'answer {got!r:.300}')
+    checks.expect(got.get('error', {}).get('code') == 'secure_input',
+                  'desktop control.observe with the front window hung answers secure_input', f'answer {got!r:.300}')
     time.sleep(3)
     got = ask('ax.focused')
     focus = (got.get('result') or {}).get('focus') or {}
@@ -3255,8 +3258,10 @@ def desktop_input_kinds(checks, window, ask, code, snapshot, sent, moved, keys, 
     checks.expect([code(g) for g in secret] == ['secure_element', 'secure_element'],
                   'desktop control.act key and insert_text with the password edit focused are secure_element',
                   f'answers {secret!r:.300}')
+    # Observed before: the other app's window answers no message, so with it in front control.observe refuses.
+    before = snapshot()
     with other_app_in_front(LOCKED_APP) as other:
-        behind = ask('control.act', snapshot_id=snapshot(), action='key', key='return')
+        behind = ask('control.act', snapshot_id=before, action='key', key='return')
     took = window.focus_first()
     window.focus_control(EDIT_ID)
     checks.expect(other and took and code(behind) == 'foreground_required',
@@ -4389,6 +4394,46 @@ class ClassWindow(OwnWindow):
             set_window_app_id(self.hwnd, self.app_id)
         # SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE | SWP_NOMOVE, as TestWindow shows its window.
         user.SetWindowPos(self.hwnd, None, 0, 0, 0, 0, 0x0040 | 0x0010 | 0x0004 | 0x0001 | 0x0002)
+
+
+def desktop_observe_refusals(exe, checks, window):
+    """control.observe refuses as secure_input when the focus may be secret later on, as on macOS: the test window's
+    password edit takes the focus while the observation of a Chromium-class window waits for its tree; and with
+    AC_HELPER_UNREAD_PASSWORD, the replay's switch for a focused element whose IsPassword does not come back,
+    attention.sample's secure_input is null and control.observe refuses."""
+    shown = ClassWindow()
+    helper = Helper(exe)
+    try:
+        helper.request(HELLO)
+        window.focus_first()
+        window.focus_control(EDIT_ID)
+        time.sleep(0.3)
+        helper.send_request({'v': PROTOCOL, 'id': 2, 'op': 'control.observe',
+                             'params': {'pid': os.getpid(), 'window_id': shown.hwnd, 'lifetime_ms': LIFETIME_MS}})
+        time.sleep(0.4)  # inside the wait for Chromium's tree, which takes a second
+        window.focus_control(PASSWORD_ID)
+        got = helper.answers({2}, 6).get(2) or {}
+    finally:
+        window.focus_control(EDIT_ID)
+        shown.close()
+    checks.expect(got.get('error', {}).get('code') == 'secure_input',
+                  'desktop control.observe whose wait for a Chromium tree ends with a password edit focused answers '
+                  'secure_input', f'answer {got!a:.300}')
+    finish(helper, checks, 'desktop observe refusals session')
+    helper = Helper(exe, env=dict(os.environ, AC_HELPER_UNREAD_PASSWORD='1'))
+    helper.request(HELLO)
+    window.focus_first()
+    window.focus_control(EDIT_ID)
+    time.sleep(0.3)
+    sample = helper.request({'v': PROTOCOL, 'id': 2, 'op': 'attention.sample',
+                             'params': {'signals_only': True, 'include_media': False}}) or {}
+    got = helper.request({'v': PROTOCOL, 'id': 3, 'op': 'control.observe',
+                          'params': {'pid': os.getpid(), 'window_id': window.hwnd, 'lifetime_ms': LIFETIME_MS}}) or {}
+    checks.expect((sample.get('result') or {}).get('secure_input', 'absent') is None
+                  and got.get('error', {}).get('code') == 'secure_input',
+                  'desktop: with the focused edit\'s IsPassword unread attention.sample\'s secure_input is null and '
+                  'control.observe answers secure_input', f'sample {sample!a:.300}, observe {got!a:.200}')
+    finish(helper, checks, 'desktop unread IsPassword session')
 
 
 def desktop_observe_moved(exe, checks):

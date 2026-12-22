@@ -876,6 +876,13 @@ std::optional<bool> focus_blocked(DWORD front, bool guard) {
         const auto info = uia::info(element.Get());
         // The focused element of a Store or WebView2 app is of another process than the window in front.
         if (!info.type || !info.pid) return;
+        // Info::password stays false when IsPassword did not come back. AC_HELPER_UNREAD_PASSWORD, the replay's switch,
+        // stands for a focused element that does not answer it.
+        BOOL on = FALSE;
+        if (GetEnvironmentVariableW(L"AC_HELPER_UNREAD_PASSWORD", nullptr, 0) ||
+            FAILED(element->get_CachedIsPassword(&on))) {
+            return;
+        }
         *password = guard ? info.secure : info.password;
     };
     if (!uia::available() || (front && uia::skipped(front)) || !uia::call(uia::kSampleMs, 0, work)) return std::nullopt;

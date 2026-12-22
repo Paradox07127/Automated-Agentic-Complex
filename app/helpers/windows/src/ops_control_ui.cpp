@@ -1328,7 +1328,19 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
 
 }  // namespace
 
-// No 2 s back-off after a timeout (uia::skipped) here: an observation is asked for when it is needed.
+// The keyboard focus may be in a password control: it is, or it cannot be read, as with no foreground window or one that
+// answers no message (its read would hold up the UIA thread).
+namespace {
+bool focus_unclear() {
+    HWND front = GetForegroundWindow();
+    return !front || !uia::answers(front) || focus_blocked(win32::owner_pid(front), false).value_or(true);
+}
+
+Outcome secure_input() { return failure("secure_input", "secure event input is on"); }
+}  // namespace
+
+// No 2 s back-off after a timeout (uia::skipped) here: an observation is asked for when it is needed. The focus is
+// checked at the start, after a first look's wait and after the picture, as on macOS.
 Outcome control_observe(const json::Value& params) {
     int64_t lifetime = params.get("lifetime_ms")->i;
     if (lifetime < kMinLifetimeMs || lifetime > kMaxLifetimeMs) {
@@ -1343,11 +1355,7 @@ Outcome control_observe(const json::Value& params) {
         return failure("window_gone", "that process has no such window on screen");
     }
     if (!uia::available()) return failure("internal", "UI Automation could not start");
-    // A front window that answers no message cannot say where its focus is; its read would hold up the UIA thread.
-    HWND front = GetForegroundWindow();
-    if (front && uia::answers(front) && focus_blocked(win32::owner_pid(front), false).value_or(true)) {
-        return failure("secure_input", "secure event input is on");
-    }
+    if (focus_unclear()) return secure_input();
     bool text = win32::flag(params, "include_text"), image = win32::flag(params, "include_image");
     std::shared_ptr<Request> request = this_request();
     const uint64_t actions = g_actions;
@@ -1374,6 +1382,7 @@ Outcome control_observe(const json::Value& params) {
             std::this_thread::sleep_until(std::min(end, std::chrono::steady_clock::now() + std::chrono::milliseconds(50)));
         }
         if (!request->open) return failure("cancelled", "the request was answered before the window was read again");
+        if (focus_unclear()) return secure_input();
         Target current;
         if (!find_target(pid, hwnd, current) || current.pid != target.pid || current.hwnd != target.hwnd ||
             current.app_id != target.app_id || current.launched_at != target.launched_at) {
@@ -1432,10 +1441,11 @@ Outcome control_observe(const json::Value& params) {
             return captured.code == "capture_failed" ? failure("internal", captured.message, captured.retryable)
                                                      : captured;
         }
-        // A secure desktop (UAC, the lock screen) may have come up while the capture ran.
+        // A secure desktop (UAC, the lock screen) or a password control may have taken input while the capture ran.
         if (!input_desktop()) {
             return failure("secure_input", "a secure desktop took input while the window was captured");
         }
+        if (focus_unclear()) return secure_input();
         result.set("image", *captured.result.get("image"));
     }
     auto snapshot = std::make_shared<Snapshot>();
