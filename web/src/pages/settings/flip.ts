@@ -24,8 +24,10 @@ export function dailyOnAfter(saved: void | Promise<boolean>, model: { notify: (t
   });
 }
 
-/** Whether the kernel 「AI 对话」 runs on is read: saved, or the runtime's. */
-export const kernelKnown = (model: Pick<SettingsModel, 'value'>, runtime: RuntimeView | null) => model.value('kernel') != null || runtime?.selected != null;
+/** Whether the kernel 「AI 对话」 runs on is read: saved, or the runtime's. With 「AI 对话」 off agentd answers no runtime, so it turns on
+ *  with selectedKernel's Pi. */
+export const kernelKnown = (model: Pick<SettingsModel, 'value'>, runtime: RuntimeView | null) =>
+  model.value('kernel') != null || runtime?.selected != null || (model.value(pluginKey('light_ai')) === false && model.value(pluginKey('harness_bridge')) === false);
 
 /** The kernel 「AI 对话」 runs on: saved, else the runtime's, else Pi. */
 export const selectedKernel = (model: Pick<SettingsModel, 'value'>, runtime: RuntimeView | null) => String(model.value('kernel') ?? runtime?.selected ?? 'pi');

@@ -9469,6 +9469,7 @@ export interface Resources {
       "mocapTokenLabel": "动捕服务令牌",
       "mocapOff": "视频动捕未开启",
       "llmKeyLabel": "自建模型接口 API Key",
+      "llmKeyCleared": "地址已更改，原有 API Key 已清除，不会发往新地址；请重新填写并保存",
       "llmNeedPi": "需将内核设为 Pi 且模型提供方选择「兼容 API」后方可测试",
       "llmNotUsed": "Pi 当前未使用该接口"
     },

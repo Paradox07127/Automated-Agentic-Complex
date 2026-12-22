@@ -280,7 +280,7 @@ function Service({ id, use, record, runtime, components, ...run }: ServiceProps)
       {draft.mode === 'app' ? components && <MocapServiceLine c={components} /> : fields}
       {id === 'motion' && <MotionTokenRow pending={dirty} configured={record.mode !== 'off'} />}
       {id === 'mocap' && <MocapTokenRow pending={dirty} app={draft.mode === 'app'} />}
-      {id === 'llm' && <LlmSecretRows pending={dirty} />}
+      {id === 'llm' && <LlmSecretRows pending={dirty} record={record} />}
     </>
   );
   if (compact)

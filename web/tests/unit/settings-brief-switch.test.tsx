@@ -132,4 +132,19 @@ describe('「AI 对话」 while the kernel is not read', () => {
     expect(sw.getAttribute('aria-disabled')).toBe('true');
     expect(sw.getAttribute('title')).toBe('尚未读取设置');
   });
+
+  it('turns on with Pi while it is off, when agentd answers no runtime for it', async () => {
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    const done = vi.fn();
+    render(
+      <SettingsHost native={{ ...native, saved: { ...native.saved, [pluginKey('light_ai')]: false, [pluginKey('harness_bridge')]: false } }} runtime={null}>
+        <Flip id="light_ai" on onDone={done} />
+        <ActGroup />
+      </SettingsHost>,
+    );
+    expect(screen.getByRole('switch', { name: 'AI 对话' }).getAttribute('aria-disabled')).not.toBe('true');
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'flip' })));
+    await waitFor(() => expect(done).toHaveBeenCalledWith(true));
+    expect(save).toHaveBeenCalledWith({ [pluginKey('light_ai')]: true });
+  });
 });

@@ -805,6 +805,7 @@
     "mocapTokenLabel": "Motion capture service token",
     "mocapOff": "Video Motion Capture is off",
     "llmKeyLabel": "Self-Hosted Model API key",
+    "llmKeyCleared": "The address changed, so the saved API key was removed and isn’t sent to the new address; enter it again and save",
     "llmNeedPi": "To test, set the AI engine to Pi and the model provider to Compatible API",
     "llmNotUsed": "Pi isn’t using this API right now"
   },

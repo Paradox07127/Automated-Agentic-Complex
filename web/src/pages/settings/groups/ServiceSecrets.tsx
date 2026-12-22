@@ -12,6 +12,7 @@ import { ApiKeyControl, keyNote } from './ApiKey';
 import styles from './Services.module.css';
 import { testFailure, testFailureNote } from './SpeakService';
 import { useModelTest } from './useModelTest';
+import type { ServiceRecord } from '../../../../../protocol/ui-bridge/shell.mts';
 
 const PARAMETERS = [
   { id: 'motionSteps', key: 'steps', text: 'steps', int: true },
@@ -412,18 +413,23 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
   );
 }
 
-/** The compatible API card's key (agentd's `compatible` connection) and a test, which runs Pi's own connection: only while Pi uses it. */
-export function LlmSecretRows({ pending }: { pending: boolean }) {
+/** The compatible API card's key (agentd's `compatible` connection) and a test, which runs Pi's own connection: only while Pi uses it.
+ *  The address it shows goes to the model, which says when agentd dropped the key for a moved one. */
+export function LlmSecretRows({ pending, record }: { pending: boolean; record: ServiceRecord }) {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, models } = useSettings();
   const { test, testing, runTest } = useModelTest([models?.provider, models?.backends.compatible?.has_key].join('\n'));
   const inUse = model.vals.kernel === 'pi' && models?.provider === 'compatible';
+  // What agentd's --llm-url and --llm-ssh-host hold, the address the key belongs to; neither while the service is off.
+  const endpoint = record.mode === 'off' ? '' : `${record.url}\n${record.mode === 'ssh' ? record.ssh_host : ''}`;
+  const { llmEndpoint } = model;
+  useEffect(() => llmEndpoint(endpoint), [llmEndpoint, endpoint]);
   return (
     <>
       <SetRow
         id="svc_llm_key"
         title="API Key"
-        desc={keyNote(models?.backends.compatible?.has_key === true)}
+        desc={model.llmKeyCleared ? t('secrets.llmKeyCleared') : keyNote(models?.backends.compatible?.has_key === true)}
         control={<ApiKeyControl provider="compatible" label={t('secrets.llmKeyLabel')} pending={pending} />}
       />
       <SetRow

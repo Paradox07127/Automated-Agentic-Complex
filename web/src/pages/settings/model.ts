@@ -123,6 +123,23 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     savePendingRestart(pending);
   }, [pending]);
 
+  // The compatible API's address its card last showed and, once it moved while agentd held the key, the agentd start then, or
+  // 'gone' once a read says the key was dropped. Kept here: 未接入 draws the card anew while the save restarts agentd.
+  const [llmKey, setLlmKey] = useState<{ endpoint: string; moved: { at: number | null } | 'gone' | null } | null>(null);
+  const llmEndpoint = useCallback((endpoint: string) => {
+    const held = s.current.models?.backends.compatible?.has_key === true;
+    setLlmKey((k) => (k?.endpoint === endpoint ? k : { endpoint, moved: k && held ? { at: s.current.agentdStartedAt ?? null } : null }));
+  }, []);
+  useEffect(() => {
+    const held = src.models?.backends.compatible?.has_key === true;
+    setLlmKey((k) => (k && (k.moved === 'gone' ? held : k.moved && !held) ? { ...k, moved: held ? null : 'gone' } : k));
+  }, [src.models]);
+  // agentd drops the key at its first start after the move, so the key is read again once a newer agentd runs.
+  const llmMoved = llmKey?.moved;
+  useEffect(() => {
+    if (llmMoved && llmMoved !== 'gone' && src.agentdStartedAt !== llmMoved.at) s.current.reload?.('models');
+  }, [llmMoved, src.agentdStartedAt]);
+
   const value = useCallback((id: string): SettingValue | undefined => (id in draft ? draft[id] : vals[id]), [draft, vals]);
 
   const flash = useCallback((id: string) => {
@@ -409,6 +426,8 @@ export function useSettingsModel(init: ModelInit = {}, src: Sources = {}) {
     revertAll,
     restartBackend,
     resetTo,
+    llmKeyCleared: llmMoved === 'gone',
+    llmEndpoint,
     setVals,
     setDraft,
     ask: setConfirm,

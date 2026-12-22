@@ -70,7 +70,12 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
   // Turned off, these lose their last running prerequisite; 「AI 对话」 takes harness_bridge off with it.
   const off = new Set(Object.keys(pluginSaveChanges(id, false, pi)));
   const without = (x: string) => !off.has(pluginKey(x as PluginId)) && on(x);
-  const stops = isOn ? drives.filter((d) => on(d) && items.find((it) => it.id === d)!.requires.some((r) => r.split('|').includes(id) && !r.split('|').some(without))) : [];
+  const stops = isOn
+    ? [
+        ...(id === 'light_ai' && on('harness_bridge') ? ['harness_bridge'] : []),
+        ...drives.filter((d) => on(d) && items.find((it) => it.id === d)!.requires.some((r) => r.split('|').includes(id) && !r.split('|').some(without))),
+      ]
+    : [];
   const rows = featureRows(id).filter((r) => groupOf(r) === 'perm');
   // harness_bridge's switch is the kernel picked on AI 引擎.
   const kernel = id === 'harness_bridge';
