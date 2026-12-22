@@ -31,7 +31,7 @@ export function ToolRow({ label, ms, summary, code, sessionAllowed, maxMs = ms }
                 <span className={styles.f09} role="img" aria-label={t('tool.duration', { time: formatMs(ms) })}>
                   <i style={{ width: `${(ms / Math.max(1, maxMs)) * 100}%` }} />
                 </span>
-                <span className={styles.f09v}>{formatMs(ms)}</span>
+                <span className={styles.f09Val}>{formatMs(ms)}</span>
               </>
             )}
           </ExpandRow>

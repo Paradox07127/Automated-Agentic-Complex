@@ -108,7 +108,7 @@
   background: var(--ef-text-2);
 }
 
-.f09v {
+.f09Val {
   min-width: 40px;
   font: 500 12px/1 var(--ef-font-ui);
   font-variant-numeric: tabular-nums;
