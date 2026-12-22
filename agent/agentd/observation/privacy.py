@@ -76,19 +76,24 @@ def saved_switch(path, key):
     return saved_value(path, key) is True
 
 
-def saved_consent(path, capabilities):
+def read_consent(path, capabilities):
+    """The saved (permissions, level) within capabilities; OSError, ValueError or TypeError when the file is unreadable."""
     if path is None:
         return dict(capabilities), "focused"
+    body = _saved(path)
+    level = setting(body, "screen_context_level")
+    return {"window_text": bool(capabilities["window_text"] and setting(body, "share_window_text")
+                                and level in ("focused", "window")),
+            "page_text": bool(capabilities["page_text"] and setting(body, "share_page_text")),
+            "screenshots": bool(capabilities["screenshots"] and setting(body, "share_screenshots")),
+            "background_screenshots": bool(capabilities["background_screenshots"] and setting(body, "share_background_screenshots")),
+            "typed_text": bool(capabilities["typed_text"] and setting(body, "share_typed_text")),
+            "agent_sessions": bool(capabilities["agent_sessions"] and setting(body, "share_agent_sessions"))}, level
+
+
+def saved_consent(path, capabilities):
     try:
-        body = _saved(path)
-        level = setting(body, "screen_context_level")
-        return {"window_text": bool(capabilities["window_text"] and setting(body, "share_window_text")
-                                    and level in ("focused", "window")),
-                "page_text": bool(capabilities["page_text"] and setting(body, "share_page_text")),
-                "screenshots": bool(capabilities["screenshots"] and setting(body, "share_screenshots")),
-                "background_screenshots": bool(capabilities["background_screenshots"] and setting(body, "share_background_screenshots")),
-                "typed_text": bool(capabilities["typed_text"] and setting(body, "share_typed_text")),
-                "agent_sessions": bool(capabilities["agent_sessions"] and setting(body, "share_agent_sessions"))}, level
+        return read_consent(path, capabilities)
     except (OSError, ValueError, TypeError):
         return dict.fromkeys(capabilities, False), "status"
 
@@ -131,6 +136,7 @@ class ConsentPolicy:
         self.applying = threading.RLock()  # sync_privacy holds it from pending() to applied()
         self.permissions = None
         self.level = None
+        self.readable = True  # whether the last read of the file succeeded
         self.epoch = 0
         self.revoked = set()
         self.revoked_at = {}  # kind -> how many times it has been revoked; applied() settles only the revocations pending() read
@@ -139,14 +145,24 @@ class ConsentPolicy:
         # Read under the lock: a slower old read cannot overwrite a newer revocation.
         with self.lock:
             capabilities = self.capabilities()
-            permissions, level = saved_consent(self.path(), capabilities)
-            before = capabilities if self.permissions is None else self.permissions
-            if permissions != self.permissions or level != self.level:
+            try:
+                permissions, level = read_consent(self.path(), capabilities)
+            except (OSError, ValueError, TypeError):
+                # Nothing is shared while the file is unreadable, and nothing revoked: the next good read compares
+                # with the last one.
+                if self.readable:
+                    self.epoch += 1
+                    self.readable = False
+                return dict.fromkeys(capabilities, False), self.epoch
+            # The first read revokes nothing: startup_privacy covers what was turned off while agentd was stopped.
+            before = permissions if self.permissions is None else self.permissions
+            if permissions != self.permissions or level != self.level or not self.readable:
                 self.epoch += 1
                 self._revoke({k for k in before if before[k] and not permissions[k]}
                              | ({"window_text"} if self.level == "window" and level != "window" else set()))
                 self.permissions = permissions
                 self.level = level
+                self.readable = True
             return dict(permissions), self.epoch
 
     def _revoke(self, kinds):

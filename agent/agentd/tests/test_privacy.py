@@ -15,8 +15,9 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from support import add_episode, deny_blacklist, enable_plugins
 from observation.capture import CaptureManager
-from observation.privacy import ConsentPolicy, saved_consent, saved_switch
+from observation.privacy import ConsentPolicy, saved_consent, saved_switch, scope_signature
 from daemon.agentd_server import AgentdServer
+from infra.canonical_json import digest
 from infra.store import checkpoint, open_store
 from personal.episodes import Episodes
 from personal.memory import Memory
@@ -150,6 +151,20 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.assertGreater(self.attention.db.execute('SELECT COUNT(*) FROM context').fetchone()[0],0)
         self.save(share_page_text=False);self.server.sync_privacy()
         self.assertEqual(self.attention.db.execute('SELECT COUNT(*) FROM context').fetchone()[0],0)
+
+    def test_browser_text_kept_when_page_text_was_turned_off_while_stopped_goes_at_startup(self):
+        from daemon.main import startup_privacy
+        self.attention.ingest_browser({"type":"page","ts":time.time(),"url_host":"example.com","text":"page secret"})
+        stored=lambda:self.attention.db.execute('SELECT COUNT(*) FROM context').fetchone()[0]
+        for on in (True,False):
+            with self.subTest(page_text=on):
+                self.save(share_page_text=on)
+                server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=self.attention,share_page_text=True,tick_interval=1000)
+                self.addCleanup(server.server_close)
+                server.privacy_config=str(self.config)
+                startup_privacy(server)
+                if on: self.assertGreater(stored(),0)  # control
+                else: self.assertEqual(stored(),0)
 
     def test_revocation_drops_her_kept_thought_and_a_trigger_held_for_the_typing_pause(self):
         gate,semantic,now=Gate(enabled=True),FakeSemantic(),[T0]
@@ -311,6 +326,72 @@ class AgentSessionsRevocationTest(unittest.TestCase):
         self.assertEqual(sorted(self.kinds()),['agent','prompt','value'])
         self.save(False);self.server.sync_privacy()
         self.assertEqual(self.kinds(),['value'])
+
+
+class StoredObservationScopeTest(unittest.TestCase):
+    """Screen Awareness off: the observations kept from an earlier period go only at a revocation or another scope."""
+    def setUp(self):
+        from infra import plugins
+        switches=patch.dict(plugins.resolved,{'screen_awareness':False,'screen_reading':True});switches.start()
+        self.addCleanup(switches.stop)
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name);self.config=self.root/'config.json'
+        self.server=AgentdServer(('127.0.0.1',0),'hook','ui',tick_interval=1000)
+        self.addCleanup(self.server.server_close)
+        self.server.privacy_config=str(self.config)
+        self.server.capture=CaptureManager(self.server.feed,Blacklist(deny_blacklist(self.root/'blacklist.json')),
+                                           lambda:None,self.root/'capture.log',share_text=True)
+        self.server.episodes,self.server.memory=privacy_stores(self,self.root/'domain.sqlite')
+
+    def save(self,**settings):
+        self.config.write_text(json.dumps({'share_window_text':True,'share_background_screenshots':False,**settings}), encoding='utf-8')
+
+    def keep(self,signature):
+        """One stored observation, kept under signature."""
+        memory=self.server.memory
+        memory.db.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',
+                          ('frame','c',1.0,'o','k','r',0,'[]','{}','h',None))
+        memory.set_setting('observation_permission_signature',signature)
+
+    def scope(self):
+        from infra import plugins
+        kinds=('window_text','page_text','screenshots','background_screenshots','typed_text')
+        return saved_consent(self.config,{**dict.fromkeys(kinds,True),'agent_sessions':plugins.on('coding_sessions')})
+
+    def frames(self):
+        return self.server.memory.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0]
+
+    def test_a_restart_whose_saved_level_narrows_a_startup_capability_keeps_them(self):
+        from daemon.main import startup_privacy
+        self.save(screen_context_level='status')  # window text is a startup capability, but not shared at this level
+        self.keep(scope_signature(*self.scope()))
+        startup_privacy(self.server);self.server.sync_privacy()
+        self.assertEqual(self.frames(),1)
+
+    def test_an_unreadable_config_is_no_scope_change_and_no_revocation(self):
+        self.save(screen_context_level='focused')
+        self.server.sync_privacy()
+        self.keep(scope_signature(*self.scope()))
+        self.config.write_text('{', encoding='utf-8')
+        self.server.forget_rescoped_observations()
+        self.assertEqual(self.frames(),1)
+        self.server.sync_privacy()
+        self.assertEqual(self.frames(),1)
+        self.assertFalse(self.server.consent.snapshot()[0]['window_text'])  # shares nothing while unreadable
+        self.save(screen_context_level='focused');self.server.sync_privacy()
+        self.assertEqual(self.frames(),1)
+        self.save(share_window_text=False);self.server.sync_privacy()  # control: a revocation after the failure still applies
+        self.assertEqual(self.frames(),0)
+
+    def test_an_earlier_versions_signature_without_a_later_kind_that_is_off_keeps_them(self):
+        self.save(screen_context_level='status')
+        permissions,level=self.scope()
+        self.assertFalse(permissions['background_screenshots'])
+        self.keep(digest([{kind:on for kind,on in permissions.items() if kind!='background_screenshots'},level]))
+        self.server.forget_rescoped_observations()
+        self.assertEqual(self.frames(),1)
+        self.save(screen_context_level='window');self.server.forget_rescoped_observations()  # control: another level
+        self.assertEqual(self.frames(),0)
 
 
 class ConsentPolicyTest(unittest.TestCase):

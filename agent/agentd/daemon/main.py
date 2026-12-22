@@ -293,6 +293,8 @@ def startup_privacy(server):
             server.timeline.clear_typed_text()
     if not permissions["agent_sessions"] and server.attention is not None:
         server.attention.clear_agent_sessions()
+    if not permissions["page_text"] and server.attention is not None:
+        server.attention.clear_browser_text()
     # window_text may have been turned off, or the level narrowed past "focused", while agentd was stopped.
     if not permissions["window_text"] and server.timeline is not None:
         server.timeline.clear_trees()

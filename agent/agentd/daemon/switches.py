@@ -5,7 +5,7 @@ import math
 from character.interactions import preset
 from infra import plugins
 from infra.store import checkpoint
-from observation.privacy import forget_rescoped, saved_consent, saved_settings
+from observation.privacy import forget_rescoped, read_consent, saved_settings
 from infra.localtime import wall
 from traces.trace_store import TURN_TRACE, new_trace_id
 
@@ -38,7 +38,10 @@ class SwitchesMixin:
         if self.memory is None or plugins.on("screen_awareness"):
             return
         capabilities = {**dict.fromkeys(self.consent.capabilities(), True), "agent_sessions": plugins.on("coding_sessions")}
-        scope = saved_consent(self.privacy_config, capabilities)
+        try:
+            scope = read_consent(self.privacy_config, capabilities)
+        except (OSError, ValueError, TypeError):
+            scope = self._stored_scope  # an unreadable config.json changes no scope
         if revoked or scope != self._stored_scope:
             forget_rescoped(self.memory, None if revoked else scope)
             self._stored_scope = scope
