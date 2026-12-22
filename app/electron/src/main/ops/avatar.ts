@@ -360,6 +360,11 @@ export function avatarOps(ctx: OpsContext): Ops {
       }).subscribe(onEvent);
     },
   };
+  // The status chip's: `gpuLoad` alone, a value of three, pushed when it changes.
+  const gpuLoadSource = new TickSource('gpuLoad', true, () => {
+    const stats = avatarStats(ctx.avatar?.lastStats ?? null);
+    return stats === null ? null : { gpuLoad: stats.gpuLoad };
+  });
   // The play as it stands, then each of the link's changes.
   const progressSource: EventSource = {
     subscribe: (onEvent) => {
@@ -669,5 +674,6 @@ export function avatarOps(ctx: OpsContext): Ops {
     },
     'avatar.onState': watch('avatar.onState', stateSource),
     'avatar.onStats': watch('avatar.onStats', statsSource),
+    'avatar.onGpuLoad': watch('avatar.onGpuLoad', gpuLoadSource),
   };
 }

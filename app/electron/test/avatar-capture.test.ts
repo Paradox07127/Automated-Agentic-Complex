@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 import routes from '../../../protocol/ui-bridge/routes.json' with { type: 'json' };
 import { handle } from '../src/common/bridge.ts';
 import type { Actions, AvatarHello, C3Message, MotionOverridesReceipt, Stats } from '../src/common/c3.ts';
@@ -118,6 +118,40 @@ test('avatar.onStats: cpuPercent is the renderer process\'s share of one core ×
     b.page.end();
     sampled.done();
     unsampled.done();
+  }
+});
+
+test('avatar.onGpuLoad: the stack and the main window get gpuLoad alone, once while it stays through a minute of changing stats and on the tick it changes', async () => {
+  mock.timers.enable({ apis: ['setInterval'] });
+  const link = new FakeLink();
+  link.lastStats = { v: 1, type: 'stats', fps: 60, frame_ms_p95: 17, gpu_ms: 4, gpu_load: 'background' };
+  const f = fixture(linkAvatarHost(link, () => true));
+  const pushed: { surface: string; value: unknown }[] = [];
+  const pages = (['stack', 'main'] as const).map((surface) => {
+    const page = new PageSession((_id, stream, kind, payload) => {
+      if (stream === 'avatar.onGpuLoad' && kind === 'event') pushed.push({ surface, value: JSON.parse(payload!.data) });
+    });
+    return { surface, page, reply: handle(surface, { mainFrame: true, origin: ORIGIN }, { op: 'avatar.onGpuLoad', args: [1] }, f.ops, page) };
+  });
+  try {
+    for (const p of pages) assert.deepEqual(await p.reply, { ok: true, value: null }, p.surface);
+    for (let s = 0; s < 60; s += 1) {
+      link.lastStats = { ...link.lastStats, fps: 50 + (s % 11), frame_ms_p95: 16 + (s % 7), gpu_ms: 3 + (s % 5) / 2 };
+      mock.timers.tick(1000);
+    }
+    const background = { gpuLoad: 'background' };
+    assert.deepEqual(pushed, [{ surface: 'stack', value: background }, { surface: 'main', value: background }], 'once each in 60 s');
+    pushed.length = 0;
+    link.lastStats = { ...link.lastStats, gpu_load: null };
+    mock.timers.tick(1000);
+    assert.deepEqual(pushed.map((p) => p.value), [{ gpuLoad: null }, { gpuLoad: null }], 'on the tick it went');
+    link.lastStats = { ...link.lastStats, gpu_load: 'settings' };
+    mock.timers.tick(1000);
+    assert.deepEqual(pushed.slice(2).map((p) => p.value), [{ gpuLoad: 'settings' }, { gpuLoad: 'settings' }]);
+  } finally {
+    for (const p of pages) p.page.end();
+    mock.timers.reset();
+    f.done();
   }
 });
 

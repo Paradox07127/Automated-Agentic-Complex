@@ -130,6 +130,15 @@ interface PushToTalkPorts {
   platform: ShellPlatform;
 }
 
+/** A page's web contents, as far as `talkFrom` watches its document end. */
+export interface TalkPage {
+  on(event: 'destroyed' | 'render-process-gone', listener: () => void): unknown;
+  on(event: 'did-start-navigation', listener: (d: { isMainFrame: boolean; isSameDocument: boolean }) => void): unknown;
+  off(event: 'destroyed' | 'render-process-gone', listener: () => void): unknown;
+  off(event: 'did-start-navigation', listener: (d: { isMainFrame: boolean; isSameDocument: boolean }) => void): unknown;
+  isDestroyed(): boolean;
+}
+
 /** A window `/say`'s `look_window` names. */
 export interface LookWindow { windowId: number; pid: number }
 
@@ -286,6 +295,8 @@ export class PushToTalk {
    *  again. */
   private unsure = false;
   private registering: Promise<void> = Promise.resolve();
+  /** A hot key is being recorded: the helper holds no key. */
+  private paused = false;
   /** The helper's last `microphone` grant. */
   private mic: unknown = null;
   private phase: Phase = 'idle';
@@ -422,7 +433,42 @@ export class PushToTalk {
     this.sync();
   }
 
-  /** 说话 on her hover buttons and the chat's mic: `start` is a press of the key that records at once (no wait for Option
+  /** While a hot key is recorded (`on`) the helper lets the key go, so that pressing it reaches the recording; `on` false
+   *  registers the name saved by then. */
+  pause(on: boolean): void {
+    if (on === this.paused) return;
+    this.paused = on;
+    this.sync();
+  }
+
+  /** `talk` from a page: a start whose press has not answered yet ends unsent, as cancelled, when that page closes, loads
+   *  another document or crashes. */
+  talkFrom(phase: 'start' | 'stop', page: TalkPage | null): Promise<string | null> {
+    const told = this.talk(phase);
+    if (phase === 'stop' || page === null) return told;
+    const gone = () => {
+      if (!this.dock) return;
+      this.ports.log('VOICE dropped: page gone');
+      this.dropAs = '';
+      this.released();
+    };
+    if (page.isDestroyed()) {
+      gone();
+      return told;
+    }
+    const navigated = (d: { isMainFrame: boolean; isSameDocument: boolean }) => { if (d.isMainFrame && !d.isSameDocument) gone(); };
+    page.on('destroyed', gone);
+    page.on('render-process-gone', gone);
+    page.on('did-start-navigation', navigated);
+    void told.then(() => {
+      page.off('destroyed', gone);
+      page.off('render-process-gone', gone);
+      page.off('did-start-navigation', navigated);
+    });
+    return told;
+  }
+
+  /** 说话 on her hover buttons and the chat's mic:`start` is a press of the key that records at once (no wait for Option
    *  typing), `stop` its release. Nothing while agentd is not running or the helper cannot record. Each press answers its
    *  caller once, on the start while held, else on the release: null when sent or nothing is left to say, else why nothing
    *  was sent. Never rejects. */
@@ -559,7 +605,7 @@ export class PushToTalk {
    *  does not say which key it holds marks the wanted name as not registered until a later sync registers it. Only the
    *  reply to the name still wanted changes it, its status or config.json. */
   private async register(): Promise<void> {
-    const wanted = this.name !== null && this.agentdRunning && this.helperCapable ? this.name : null;
+    const wanted = this.name !== null && !this.paused && this.agentdRunning && this.helperCapable ? this.name : null;
     if (this.registered === wanted && !this.unsure) return;
     if (wanted === null) {
       this.dropRelease();
@@ -725,8 +771,12 @@ export class PushToTalk {
     const told = this.told;
     this.told = null;
     const reply = await this.ports.helper.request('permissions.request', { kind: 'microphone' });
-    if (this.phase === 'idle' && this.told === null) this.told = told;
-    else told?.(null);
+    if (this.phase !== 'idle' || this.told !== null) {
+      // A press began while the prompt was up: it keeps its hint, its recording and its caller.
+      if (reply.ok) this.mic = reply.result.state;
+      return told?.(!reply.ok ? HINT.notStarted : this.mic === 'granted' ? HINT.micAllowed : HINT.micDenied);
+    }
+    this.told = told;
     if (!reply.ok) return this.failed('permissions.request', reply.error.code);
     this.mic = reply.result.state;
     if (this.mic === 'granted') this.retryHint();

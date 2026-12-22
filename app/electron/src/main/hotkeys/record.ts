@@ -18,6 +18,8 @@ export interface HotkeyRecorderOptions {
   clock?: { after(ms: number, fn: () => void): () => void };
   /** macOS's helper knows no right Ctrl alone. */
   platform: ShellPlatform;
+  /** The keys the helper holds (PushToTalk.pause): `on` while a recording runs, `on` false once it ends. */
+  pause?(on: boolean): void;
 }
 
 export class HotkeyRecorder {
@@ -49,6 +51,7 @@ export class HotkeyRecorder {
         if (this.session?.id !== id) return;
         this.session = null;
         pauseHotkeys(false);
+        this.o.pause?.(false);
         stopTimer();
         if (!contents.isDestroyed()) {
           contents.off('before-input-event', onInput);
@@ -98,6 +101,7 @@ export class HotkeyRecorder {
       const gone = () => finish(null);
       this.session = { id, finish };
       pauseHotkeys(true);
+      this.o.pause?.(true);
       contents.on('before-input-event', onInput);
       contents.on('did-start-navigation', onNavigation);
       contents.on('render-process-gone', gone);

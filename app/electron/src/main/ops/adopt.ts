@@ -6,7 +6,7 @@ import type { PageSession } from '../../common/page.ts';
 import { ORIGIN } from '../../common/ui.ts';
 import { IMAGE_FILE_TYPES, MAX_IMAGE_BYTES, MAX_SCOPE_FILES } from '../../../../../protocol/ui-bridge/shell.mts';
 import { imageExtensions, MAX_DOCUMENT_BYTES, pastedImages } from '../../common/adoption.ts';
-import { rmSync } from 'node:fs';
+import { lstatSync, readdirSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { mkdir, stat, writeFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
@@ -25,6 +25,34 @@ let pasteGeneration = 0;
 export function clearPasted(supportDir: string): void {
   pasteGeneration++;
   rmSync(join(supportDir, 'pasted'), { recursive: true, force: true });
+}
+
+/** Twice agentd's expiry of a file scope (`create_scope`'s default `ttl`, 24 h, in
+ *  agent/agentd/character_agent/services/workspace.py): a pasted image is read by its path until its scope expires, and the
+ *  scope starts when the message is sent, up to a day after the paste. */
+export const PASTED_KEEP_MS = 48 * 3600 * 1000;
+/** The names `adoptPasted` writes. */
+const PASTED_NAME = new RegExp(`^pasted-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(${[...imageExtensions.values()].join('|')})$`);
+
+/** Deletes the pasted images in `<supportDir>/pasted` written more than PASTED_KEEP_MS before `now`; nothing else there. */
+export function dropOldPasted(supportDir: string, now = Date.now()): void {
+  const dir = join(supportDir, 'pasted');
+  let names: string[];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (!PASTED_NAME.test(name)) continue;
+    const path = join(dir, name);
+    try {
+      const s = lstatSync(path);
+      if (s.isFile() && now - s.mtimeMs > PASTED_KEEP_MS) rmSync(path, { force: true });
+    } catch {
+      // Gone meanwhile, or open in agentd on Windows: the next run takes it.
+    }
+  }
 }
 
 export interface Adopted { handle: string; displayName: string; size: number }

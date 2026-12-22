@@ -38,7 +38,10 @@ function setup(o: { modifiers?: FakeAnswer; noWindow?: boolean; platform?: 'mac'
   const w = window();
   const timers: { ms: number; fn: () => void; cancelled: boolean }[] = [];
   const asked: string[] = [];
+  /** Each `pause` port call. */
+  const pauses: boolean[] = [];
   const recorder = new HotkeyRecorder({
+    pause: (on) => pauses.push(on),
     helper: { request: async (op) => {
       asked.push(op);
       return o.modifiers ?? { ok: true, result: { alt: false, shift: false, control: false, meta: false } };
@@ -51,7 +54,7 @@ function setup(o: { modifiers?: FakeAnswer; noWindow?: boolean; platform?: 'mac'
     platform: o.platform ?? 'mac',
   });
   const record = (rightOption: boolean) => recorder.record(rightOption, o.noWindow ? null : w.contents as unknown as WebContents);
-  return { ...w, timers, asked, recorder, record };
+  return { ...w, timers, asked, pauses, recorder, record };
 }
 
 test('recording: null on Esc, after 15 s, when another recording starts, when the page goes, and with no main window', { timeout: 10_000 }, async () => {
@@ -172,6 +175,34 @@ test('recording: our own global hot keys reach the recording, not their command,
   } finally {
     keys.stop();
   }
+});
+
+test('recording: the hold-to-talk key pauses for the recording and is taken again however it ends', { timeout: 10_000 }, async () => {
+  const s = setup();
+  const ends: [string, () => void][] = [
+    ['a key', () => s.press(key('KeyQ', 'm'))], ['Esc', () => s.press(key('Escape'))], ['15 s', () => s.timers.at(-1)!.fn()],
+    ['navigation', () => s.contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })],
+    ['crash', () => s.contents.emit('render-process-gone')], ['cancel', () => s.recorder.cancel()],
+  ];
+  for (const [name, end] of ends) {
+    s.pauses.length = 0;
+    const recorded = s.record(false);
+    assert.deepEqual(s.pauses, [true], name);
+    end();
+    await recorded;
+    assert.deepEqual(s.pauses, [true, false], name);
+  }
+  s.pauses.length = 0;
+  const first = s.record(false);
+  void s.record(false);
+  await first;
+  assert.deepEqual(s.pauses, [true, false, true], 'another recording takes over the pause');
+  s.contents.destroyed = true;
+  s.contents.emit('destroyed');
+  assert.deepEqual(s.pauses, [true, false, true, false], 'the page closing ends it');
+  const none = setup({ noWindow: true });
+  await none.record(false);
+  assert.deepEqual(none.pauses, [], 'no window pauses nothing');
 });
 
 /** settingsOps over a config.json in a temporary directory; `refused` stands for the hot keys the system did not take. */

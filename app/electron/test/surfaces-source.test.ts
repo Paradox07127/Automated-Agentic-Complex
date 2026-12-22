@@ -26,6 +26,7 @@ type Decide = (scene: WindowScene) => Partial<WindowDecision> | number;
 
 function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; watch?: FakeAnswer } = {}) {
   let clock = 1000;
+  let own = [77];
   let stay = false;
   let fire: (() => void) | null = null;
   let windowList: W[] = [{ id: 640, x: 200, y: 120, w: 900, h: 600 }];
@@ -83,7 +84,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   const workspace = new WorkspaceWatch(helper);
   const source = new SurfaceSource({
     helper, workspace,
-    link, cursor: () => cursor, ownPids: () => [77],
+    link, cursor: () => cursor, ownPids: () => own,
     windowScene: async (seq, scene) => {
       scenes.push({ seq, scene });
       if (posts) await new Promise<void>((r) => posts!.push(r));
@@ -106,7 +107,7 @@ function setup(o: { capabilities?: string[]; fail?: string; helperY?: HelperY; w
   /** The helper's `workspace.changed`, as index.ts hands it to the shared watch. */
   const changed = (data: Record<string, unknown>) => workspace.event('workspace.changed', data);
   return { source, changed, sent, logs, requests, ops, hello, message, step, emit, exclusions, scenes, get cursorMoves() { return cursorMoves; },
-    setWindows: (l: W[]) => { windowList = l; }, setScreens: (a: FakeAnswer) => { screens = a; },
+    setWindows: (l: W[]) => { windowList = l; }, setScreens: (a: FakeAnswer) => { screens = a; }, setOwnPids: (p: number[]) => { own = p; },
     /** The windows change and the next attention sample shows it, as the front window's AX geometry notification brings. */
     moved: (l: W[]) => {
       windowList = l;
@@ -467,4 +468,48 @@ test('Idle while she sits on a window: each unchanged read at the seat pace rebu
   await ticks(1);
   const moved = s.sent.flatMap((m) => (m.type === 'surface' && m.s.state === 'tracking' ? [m.s.window.frame] : []));
   assert.deepEqual(moved, [{ x: 0, y: 240, w: 1000, h: 400 }], 'the read that sees the move sends it');
+});
+
+test('Idle at 60 Hz while masked, a read with the same windows takes a new set of excluded pids or new displays on the next read', async () => {
+  const s = setup({ capabilities: ['surfaces', 'opacity', 'pass_through', 'window_play'] });
+  s.decide(() => ({ mask: [640] }));
+  s.setCursor({ x: 1400, y: 50 });
+  playing(s);
+  const ticks = async (n: number) => { for (let i = 0; i < n; i += 1) await s.step(1000 / 60); };
+  await ticks(60);
+  assert.deepEqual(s.scenes.at(-1)?.scene?.windows.map((w) => [w.window_id, w.display_id]), [[640, 1]]);
+
+  s.setScreens(ok({ screens: [{ display_id: 2, frame: { x: 0, y: 0, width: 1440, height: 900 }, visible: { x: 0, y: 25, width: 1440, height: 875 }, scale: 2, primary: true }] }));
+  s.changed({ reason: 'screens' });
+  await ticks(30);
+  assert.deepEqual(s.scenes.at(-1)?.scene?.windows.map((w) => [w.window_id, w.display_id]), [[640, 2]], 'the window is on the new display');
+
+  s.setOwnPids([77, 702]);
+  await ticks(30);
+  assert.deepEqual(s.scenes.at(-1)?.scene?.windows, [], 'a window of a newly excluded pid leaves the scene');
+  assert.deepEqual(s.pose()?.rects, [], 'and the mask');
+});
+
+test('Idle at 60 Hz, her stand moving off her visual rebuilds the scene, as does a new set of windows her annotations are on', async () => {
+  const s = setup({ capabilities: ['surfaces', 'opacity', 'window_play'] });
+  s.setWindows([{ id: 640, x: 200, y: 120, w: 900, h: 600 }, { id: 641, x: 1200, y: 600, w: 200, h: 200 }]);
+  s.setCursor({ x: 1400, y: 50 });
+  playing(s);
+  const ticks = async (n: number) => { for (let i = 0; i < n; i += 1) await s.step(1000 / 60); };
+  const visual = [280, 430, 140, 320];
+  for (const stand of [[300, 450, 100, 280], [310, 450, 100, 280], [310, 460, 100, 280], [310, 460, 110, 280], [310, 460, 110, 290]]) {
+    s.message({ type: 'hit_capsules', space: 'global', capsules: [{ a: [350, 500], b: [350, 680], r: 50 }], stand, visual });
+    await ticks(20);
+    const scene = s.scenes.at(-1)?.scene;
+    assert.deepEqual(scene?.body, { x: stand[0], y: stand[1], w: stand[2], h: stand[3] }, `stand ${stand}`);
+    assert.deepEqual(scene?.visual, { x: 280, y: 430, w: 140, h: 320 });
+  }
+
+  assert.deepEqual(s.scenes.at(-1)?.scene?.pointed, []);
+  s.source.point([641]);
+  await ticks(20);
+  assert.deepEqual(s.scenes.at(-1)?.scene?.pointed.map((w) => w.window_id), [641], 'the window she points at');
+  s.source.point([]);
+  await ticks(20);
+  assert.deepEqual(s.scenes.at(-1)?.scene?.pointed, [], 'and none once she points at none');
 });

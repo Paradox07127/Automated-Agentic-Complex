@@ -799,10 +799,10 @@ export class DesktopAssembly {
           this.command.send({ kind: 'reopen', item });
         }, (e) => this.o.log(`desk: unread not opened: ${errorText(e)}`));
       },
-      ...(talk && { talk: (phase: 'start' | 'stop') => {
+      ...(talk && { talk: (phase: 'start' | 'stop', page: unknown) => {
         this.talking = phase === 'start';
         this.pushState();
-        talk(phase);
+        talk(phase, page);
       } }),
     });
     const cardId = (id: unknown): string => {

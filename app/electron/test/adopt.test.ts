@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PageSession } from '../src/common/page.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { test } from 'node:test';
-import { adoptPasted, adoptPaths, filePage } from '../src/main/ops/adopt.ts';
+import { adoptPasted, adoptPaths, dropOldPasted, filePage, PASTED_KEEP_MS } from '../src/main/ops/adopt.ts';
 
 test('dropped paths: a regular file of a scope type becomes a scope_file handle; folders, other types and missing files do not', async (t) => {
   const dir = mkdtempSync(join(tmpdir(), 'adopt-'));
@@ -65,4 +65,28 @@ test('file IPC admits only the registered main surface at its trusted main frame
       }
     }
   }
+});
+
+test('pasted images past agentd\'s file scope expiry go, younger ones stay; other files in the folder are left alone', async (t) => {
+  const support = mkdtempSync(join(tmpdir(), 'adopt-old-'));
+  t.after(() => rmSync(support, { recursive: true, force: true }));
+  const page = new PageSession(() => {});
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]).buffer;
+  const [old] = await adoptPasted([{ type: 'image/png', data: png }], page, join(support, 'pasted'));
+  const [young] = await adoptPasted([{ type: 'image/png', data: png }], page, join(support, 'pasted'));
+  const path = (handle: string) => page.picked.get(handle)!.path;
+  const now = Date.now();
+  const at = (p: string, ageMs: number) => utimesSync(p, (now - ageMs) / 1000, (now - ageMs) / 1000);
+  at(path(old!.handle), PASTED_KEEP_MS + 60_000);
+  at(path(young!.handle), PASTED_KEEP_MS - 60_000);
+  const foreign = join(support, 'pasted', 'notes.png');
+  writeFileSync(foreign, 'x');
+  at(foreign, 2 * PASTED_KEEP_MS);
+  const folder = join(support, 'pasted', 'pasted-00000000-0000-0000-0000-000000000000.png');
+  mkdirSync(folder);
+  at(folder, 2 * PASTED_KEEP_MS);
+  dropOldPasted(support, now);
+  assert.deepEqual(readdirSync(join(support, 'pasted')).sort(),
+    [folder, foreign, path(young!.handle)].map((p) => p.slice(join(support, 'pasted').length + 1)).sort());
+  dropOldPasted(join(support, 'none'), now);
 });

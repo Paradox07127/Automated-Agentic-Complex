@@ -46,8 +46,8 @@ export interface DesktopActionPorts {
   resize?(): void;
   /** Opens 拍照's bar under her; nothing without her figure. */
   photo?(): void;
-  /** 说话: `start` as a press of the push-to-talk key, `stop` as its release, on the same recording. */
-  talk?(phase: 'start' | 'stop'): void;
+  /** 说话: `start` as a press of the push-to-talk key, `stop` as its release, on the same recording; `page` the calling page's. */
+  talk?(phase: 'start' | 'stop', page: unknown): void;
   /** 停止: ends the user's play on her (DesktopPlay.stop); throws why it could not. */
   stopPlay?(): void;
   /** Holds her in the pose row `id`, null for 自动; throws why she did not take it. */
@@ -98,7 +98,7 @@ export function observationState(body: unknown): ObservationState | null {
 }
 
 export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
-  return async ([name, arg]) => {
+  return async ([name, arg], page) => {
     const id = arg ?? null;
     if (typeof name !== 'string' || !(DESKTOP_ACTIONS as readonly string[]).includes(name)
       || !(id === null || (typeof id === 'string' && id !== '' && utf8Bytes(id) <= MAX_ID_BYTES))) {
@@ -149,7 +149,7 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
       case 'talk': {
         const phase = required();
         if (phase !== 'start' && phase !== 'stop') throw new BridgeFailure('invalid_args', i18n.t('appCommon:desktopAction.talkArg'));
-        given(ports.talk)(phase);
+        given(ports.talk)(phase, page);
         break;
       }
       case 'stopPlay': given(ports.stopPlay)(); break;
@@ -162,9 +162,9 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
 /** The main window's `desktop.action`: 说话, the chat's hold-to-talk mic, on the same port as her hover buttons' 说话, whose
  *  answer (PushToTalk.talk) a refusal `declined` carries as why nothing was sent; and 设置's 协作, whose arg is `stop` or
  *  `{"fps", "video"}` as JSON, on the wheel's stop or start with its notice and grant checks. */
-export function mainDesktopAction<P>(talk: ((phase: 'start' | 'stop') => Promise<string | null>) | undefined,
+export function mainDesktopAction<P>(talk: ((phase: 'start' | 'stop', page: P) => Promise<string | null>) | undefined,
   collaborate?: (op: 'start' | 'stop', options?: { fps: 30 | 60; video: boolean }) => Promise<void>): Handler<P> {
-  return async ([name, phase]) => {
+  return async ([name, phase], page) => {
     if (name === 'collaborate') {
       if (phase === 'stop') {
         if (!collaborate) throw new BridgeFailure('not_implemented', 'desktop.action collaborate');
@@ -183,7 +183,7 @@ export function mainDesktopAction<P>(talk: ((phase: 'start' | 'stop') => Promise
     if (name !== 'talk') throw new BridgeFailure('not_implemented', `desktop.action ${String(name)}`);
     if (phase !== 'start' && phase !== 'stop') throw new BridgeFailure('invalid_args', i18n.t('appCommon:desktopAction.talkArg'));
     if (!talk) throw new BridgeFailure('not_implemented', 'desktop.action talk');
-    const why = await talk(phase);
+    const why = await talk(phase, page);
     if (why !== null) throw new BridgeFailure('declined', why);
     return null;
   };

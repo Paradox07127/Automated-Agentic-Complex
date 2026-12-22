@@ -1,6 +1,7 @@
 // 按住说话 (src/common/push-to-talk.ts), on a fake clock, a fake platform helper
 // and a fake agentd. Nothing here reaches a microphone, a hot key or a permission prompt.
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -1324,5 +1325,121 @@ test('any interleaving of 说话 starts and releases, helper answers, timeouts a
     assert.equal(whys + sends, starts, `${at()}: ${whys} answers with why and ${sends} sent for ${starts} starts`);
     const stopped = new Set(s.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p.session));
     assert.deepEqual([...opened].filter((session) => !stopped.has(session)), [], `${at()}: a microphone left open`);
+  }
+});
+
+/** A page's web contents as Electron reports its document ending. */
+function page() {
+  return Object.assign(new EventEmitter(), { destroyed: false, isDestroyed() { return this.destroyed; } });
+}
+const PAGE_ENDS = [
+  ['closed', (p: ReturnType<typeof page>) => { p.destroyed = true; p.emit('destroyed'); }],
+  ['reloaded', (p: ReturnType<typeof page>) => p.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false })],
+  ['crashed', (p: ReturnType<typeof page>) => p.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })],
+] as const;
+
+test('a 说话 press whose page closes, loads again or crashes ends as cancelled: the microphone closes unsent and a later release sends nothing', async () => {
+  for (const [name, end] of PAGE_ENDS) {
+    const s = setup();
+    await s.up();
+    const p = page();
+    const start = s.ptt.talkFrom('start', p);
+    await s.advance(900);
+    const { session } = s.requests.find(([op]) => op === 'mic.start')![1];
+    end(p);
+    await s.settle(20);
+    assert.equal(await answered(start), said('stopped'), name);
+    assert.deepEqual(s.requests.filter(([op]) => op === 'mic.stop').map(([, q]) => q), [{ session, discard: true }], name);
+    assert.equal(s.ptt.held, false, name);
+    assert.equal(await answered(s.ptt.talkFrom('stop', page())), null, name);
+    await s.event('ptt.up');
+    await s.advance(900);
+    assert.ok(!s.posts.some(([q]) => q === 'POST /say'), name);
+    assert.equal(s.requests.filter(([op]) => op === 'mic.stop').length, 1, name);
+    assert.equal(p.listenerCount('render-process-gone') + p.listenerCount('did-start-navigation') + p.listenerCount('destroyed'), 0, name);
+  }
+
+  // Gone while the microphone starts: it closes as soon as it opens.
+  const opening = later<FakeAnswer>();
+  const slow = setup({ helper: { 'mic.start': () => opening.promise } });
+  await slow.up();
+  const p = page();
+  const slowStart = slow.ptt.talkFrom('start', p);
+  await slow.advance(500);
+  p.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 });
+  opening.resolve(ok({ session: 'ptt-1', locale: 'zh-CN', sample_rate: 48000 }));
+  await slow.advance(900);
+  assert.equal(await answered(slowStart), said('stopped'));
+  assert.deepEqual(slow.requests.filter(([op]) => op === 'mic.stop').map(([, q]) => q), [{ session: 'ptt-1', discard: true }]);
+  assert.ok(!slow.posts.some(([q]) => q === 'POST /say'));
+});
+
+test('a 说话 press whose page stays, or loads a frame or an anchor, sends on its release; that page going afterwards ends no later press', async () => {
+  const s = setup();
+  await s.up();
+  const p = page();
+  const start = s.ptt.talkFrom('start', p);
+  await s.advance(900);
+  p.emit('did-start-navigation', { isMainFrame: false, isSameDocument: false });
+  p.emit('did-start-navigation', { isMainFrame: true, isSameDocument: true });
+  const stop = s.ptt.talkFrom('stop', p);
+  assert.deepEqual([await answered(start), await answered(stop)], [null, null]);
+  assert.equal(s.posts.filter(([q]) => q === 'POST /say').length, 1);
+  assert.equal(p.listenerCount('render-process-gone') + p.listenerCount('did-start-navigation') + p.listenerCount('destroyed'), 0);
+
+  // The next press is the hot key's: the earlier page closing leaves it alone.
+  await s.event('ptt.down');
+  await s.advance(900);
+  p.destroyed = true;
+  p.emit('destroyed');
+  await s.event('ptt.up');
+  await s.advance(900);
+  assert.equal(s.posts.filter(([q]) => q === 'POST /say').length, 2);
+});
+
+test('while a hot key is recorded the helper holds no hold-to-talk key; once it ends the saved key registers again, one saved meanwhile in its place', async () => {
+  const s = setup();
+  const keys = () => s.requests.filter(([op]) => op.startsWith('ptt.'));
+  await s.up();
+  assert.deepEqual(keys(), [['ptt.register', { combo: 'control+option+space' }]]);
+  s.ptt.pause(true);
+  await s.settle(20);
+  assert.deepEqual(keys().slice(1), [['ptt.unregister', {}]], 'the key goes while recording');
+  s.ptt.pause(false);
+  await s.settle(20);
+  assert.deepEqual(keys().slice(2), [['ptt.register', { combo: 'control+option+space' }]], 'and comes back after');
+
+  s.ptt.pause(true);
+  await s.settle(20);
+  s.ptt.hotkeySaved('control+option+v');
+  await s.settle(20);
+  assert.deepEqual(keys().slice(3), [['ptt.unregister', {}]], 'a key saved while recording registers nothing yet');
+  s.ptt.pause(false);
+  await s.settle(20);
+  assert.deepEqual(keys().slice(4), [['ptt.register', { combo: 'control+option+v' }]]);
+  assert.equal(s.ptt.voice, 'on');
+});
+
+test('the microphone prompt\'s answer goes to the press that asked: a press begun while it was up records, sends and answers its own caller', async () => {
+  for (const state of ['granted', 'denied'] as const) {
+    const asked = later<FakeAnswer>();
+    let statuses = 0;
+    const s = setup({ helper: { 'permissions.status': () => ok({ microphone: ++statuses <= 2 ? 'notDetermined' : 'granted' }),
+      'permissions.request': () => asked.promise } });
+    await s.up();
+    const first = s.ptt.talk('start');
+    await s.settle(20);
+    assert.equal(await answered(s.ptt.talk('stop')), null, state);
+    const second = s.ptt.talk('start');
+    await s.advance(900);
+    assert.ok(s.ops().includes('mic.start'), `${state}: the second press records`);
+    asked.resolve(ok({ state }));
+    await s.settle(20);
+    assert.equal(await answered(first), said(state === 'granted' ? 'micAllowed' : 'micDenied'), state);
+    assert.equal(await answered(second), 'pending', `${state}: the second press is still held`);
+    assert.equal(s.last()?.phase, 'listening', state);
+    const stop = s.ptt.talk('stop');
+    assert.deepEqual([await answered(second), await answered(stop)], [null, null], state);
+    assert.equal(s.posts.filter(([q]) => q === 'POST /say').length, 1, state);
   }
 });

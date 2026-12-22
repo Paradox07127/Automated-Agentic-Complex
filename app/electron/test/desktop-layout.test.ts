@@ -163,6 +163,39 @@ test('Settled at 30 Hz with nothing changed, no tick lays the panels out or seri
   assert.ok(b.moves.at(-1)!.frame.x + 380 <= 1300 - 8, 'the bubble keeps inside it');
 });
 
+test('Idle at 30 Hz with the bubble waiting to change sides: with nothing else changing it changes once SIDE_DELAY has passed', () => {
+  const b = new Panel({ w: 380, h: 200 });
+  const f = new DesktopFollow({ bubble: b }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+  let now = 0, body = r(600, 100, 200, 400);
+  const tick = () => { now += 1 / 30; f.tick(sample(body, now), { x: 0, y: 0 }); };
+  for (let i = 0; i < 30; i += 1) tick();
+  assert.equal(b.anchors.at(-1)?.side, 'right');
+  // Too little room on her right to keep the bubble there with GAP to spare, enough to hold it while the left waits.
+  body = r(969, 100, 200, 400);
+  const sides: string[] = [];
+  for (let i = 0; i < 20; i += 1) {
+    tick();
+    sides.push(b.anchors.at(-1)!.side);
+  }
+  assert.deepEqual(sides.slice(0, 14), Array(14).fill('right'), 'held for SIDE_DELAY');
+  assert.equal(sides.at(-1), 'left', 'then on the left');
+  assert.ok(b.moves.at(-1)!.frame.x < 969, 'and moved there');
+});
+
+test('Idle at 30 Hz, her head moving with her placement and the layout unchanged sends the anchor again', () => {
+  const b = new Panel({ w: 380, h: 200 });
+  const f = new DesktopFollow({ bubble: b }, () => {}, () => {}, () => {}, memoryStore(), () => 1);
+  let now = 0, placement = r(560, 100, 280, 500);
+  const body = r(600, 100, 200, 400);
+  const tick = () => { now += 1 / 30; f.tick(sample(body, now, { placement }), { x: 0, y: 0 }); };
+  for (let i = 0; i < 30; i += 1) tick();
+  const moves = b.moves.length, toHead = b.anchors.at(-1)!.toHead!;
+  placement = r(530, 100, 280, 500);
+  for (let i = 0; i < 30; i += 1) tick();
+  assert.equal(b.moves.length, moves, 'within the dead zone the bubble stays');
+  assert.deepEqual(b.anchors.at(-1)?.toHead, { dx: toHead.dx - 30, dy: toHead.dy }, 'its tail points 30 pt further left');
+});
+
 // DesktopLayoutTests' command layer cases (rules 5, 6): the wheel and input in the cmd panel.
 
 // DesktopCoordinatorTests' command layer cases: open and close, the page closing it, 快速输入 in the bubble.

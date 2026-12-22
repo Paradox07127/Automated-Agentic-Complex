@@ -94,7 +94,7 @@ import { shellMenus } from './menus/shell.ts';
 import { trayContextMenu } from './menus/tray.ts';
 import { SystemNotifier } from './notify/system.ts';
 import { greetOnDesktop, onboardingWindow, type OnboardingDestination, playToEnd } from './onboarding/window.ts';
-import { adoptPasted, adoptPaths, clearPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
+import { adoptPasted, adoptPaths, dropOldPasted, filePage, SCOPE_FILE_TYPES } from './ops/adopt.ts';
 import { approvalDialogs } from './ops/agentd.ts';
 import { bundleBuild } from './ops/app.ts';
 import { processUsageReader, resendOverrides } from './ops/avatar.ts';
@@ -1195,7 +1195,7 @@ settingsChanges.subscribe(() => {
   protectOverlays(avatarExcluded);
 });
 /** 录热键 for the settings page, from the main window's key events. */
-const hotkeyRecorder = new HotkeyRecorder({ helper, platform: shellPlatform() });
+const hotkeyRecorder = new HotkeyRecorder({ helper, platform: shellPlatform(), pause: (on) => pushToTalk?.pause(on) });
 /** Her visibility reason and the hide that expires after 30 minutes. */
 const visibility = new AvatarVisibility({
   after: (ms, fn) => {
@@ -1875,7 +1875,7 @@ function startDesktop(): void {
     state: desktopState,
     actions: {
       ...interaction?.actions,
-      ...(pushToTalk && { talk: (phase: 'start' | 'stop') => pushToTalk.talk(phase) }),
+      ...(pushToTalk && { talk: (phase: 'start' | 'stop', page: unknown) => pushToTalk.talkFrom(phase, pageContents.get(page as PageSession) ?? null) }),
       ...(collaborate && { collaborate }),
       look: () => { void context?.look(); },
       setHidden: (hidden) => { setAvatarHidden(hidden); },
@@ -2063,7 +2063,9 @@ app.on('will-quit', (e) => {
 });
 
 void app.whenReady().then(async () => {
-  clearPasted(config?.supportDir ?? supportDir);
+  const pastedRoot = config?.supportDir ?? supportDir;
+  dropOldPasted(pastedRoot);
+  setInterval(() => dropOldPasted(pastedRoot), 3600_000);
   // Left by a crash or a quit that could not delete them.
   try {
     if (config) dropMmdScans(mmdScanRoot(config.supportDir));
@@ -2312,7 +2314,7 @@ void app.whenReady().then(async () => {
   syncHotkeys();
   mainCtx = opsContext('main');
   ops = new Map([...registry(mainCtx), ['desktop.onState', watchDesktopState],
-    ['desktop.action', mainDesktopAction<PageSession>(pushToTalk ? (phase) => pushToTalk.talk(phase) : undefined,
+    ['desktop.action', mainDesktopAction<PageSession>(pushToTalk ? (phase, page) => pushToTalk.talkFrom(phase, pageContents.get(page) ?? null) : undefined,
       collaborate ? (op, options) => collaborate(op, options) : undefined)]]);
   devReloader = devReload({
     devResources: config?.devResources ?? null,
