@@ -83,6 +83,8 @@
     "memsCited_other": "Cited <b>{{count}}</b> memories",
     "readApp": "Read {{app}}",
     "readAppTitle": "Read {{app}} — {{title}}",
+    "readScreen": "Read the screen",
+    "screenNotRead": "Screen not read",
     "withShot": "with screenshot",
     "textOnly": "text only",
     "textAndShot": "text + screenshot",
@@ -122,7 +124,8 @@
       "toConfirm": "awaiting confirmation",
       "undecided": "Undecided",
       "viaCard": "The user answered on the desktop confirmation card",
-      "viaDialog": "The user answered in the system dialog"
+      "viaDialog": "The user answered in the system dialog",
+      "viaDrop": "Decided automatically from the files the user dropped; the user was not asked"
     },
     "unasked": {
       "user_declined": "The user declined the confirmation card; not run",
@@ -302,6 +305,7 @@
       "sourcesShown": "Sources {{on}}/{{all}}",
       "levelsShown": "Levels {{on}}/{{all}}",
       "aroundTurn": "Only Around Turn {{no}}",
+      "aroundThisTurn": "Only Around This Turn",
       "follow": "Follow",
       "followLatest": "Follow Latest",
       "lines": "Log Lines",
@@ -310,9 +314,9 @@
     }
   },
   "page": {
-    "copyFailed": "Couldn’t copy",
+    "copyFailed": "Couldn’t copy: {{reason}}. Select the text and copy it by hand.",
     "revealed": "Log files shown in Finder",
-    "revealFailed": "Couldn’t show the logs",
+    "revealFailed": "Couldn’t show the logs in Finder: {{reason}}. Copy the path beside “Folder” in the sidebar and open it yourself.",
     "copiedLines_one": "Copied {{count}} line",
     "copiedLines_other": "Copied {{count}} lines",
     "readFailed": "Read Failed",
@@ -336,6 +340,7 @@
       "multi": "Select Lines"
     },
     "turnLogs": "Turn {{no}} logs",
+    "thisTurnLogs": "This turn's logs",
     "viewLogs": "View Logs",
     "pickLinesFirst": "Select log lines first",
     "copyLines_one": "Copy {{count}} Selected Line",

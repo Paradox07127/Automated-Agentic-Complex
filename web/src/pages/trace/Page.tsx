@@ -18,6 +18,7 @@ import { usePlugins } from '../../shell/plugins';
 import { useToast } from '../../shell/toast';
 import { Btn, isTyping, Kbd, type KbdItem, overlayOpen, pageKeysOff, Sheet } from '../../ui';
 import { StatusLamp } from '../../ui/game';
+import { shellFailure } from '../character/labels';
 import { demoSource, learnedOf, useTraceRows, useTurnFacts } from '../chat/useTurnData';
 import { useDiagStream } from '../diag/useDiag';
 import type { WireDiagItem } from '../diag/wire';
@@ -106,7 +107,8 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const exact = byTurn.isSuccess && byTurn.data == null ? byTrace : byTurn;
   const selRow = recent ?? exact.data ?? null;
   const selTurn = selRow?.turn_id ?? selId;
-  const no = selTurn ? (noOf.get(selTurn) ?? 0) : 0;
+  // A turn outside the recent list has no number.
+  const no = selTurn ? (noOf.get(selTurn) ?? null) : null;
   const ev = useTurnEvents(showsTurnDetail ? selRow : null, src);
   const items = useTurnItems(selRow, live && showsTurnDetail && src == null && plugins.personal_agent);
   const turn = useMemo(
@@ -114,8 +116,12 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     [selRow, ev.data, items.data, facts.data, src],
   );
 
+  // An event that came while the lanes were being read is past that read's window: read once more after it.
+  const laneMissed = useRef(false);
   const onItem = useCallback((kind: 'trace' | 'decision', it: WireDiagItem) => {
     if (kind !== 'trace') return;
+    if (qc.isFetching({ queryKey: ['trace-lane-events'] }) > 0) laneMissed.current = true;
+    else void qc.invalidateQueries({ queryKey: ['trace-lane-events'] });
     if (UPDATES_LIST.has(it.kind)) void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });
     if (it.turn_id === selTurn) {
       void qc.invalidateQueries({ queryKey: ['trace-turn-text', it.trace_id] });
@@ -125,6 +131,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   useDiagStream(live && src == null, onItem, () => {
     void qc.invalidateQueries({ queryKey: ['chat-trace-rows'] });
     void qc.invalidateQueries({ queryKey: ['trace-turn-text'] });
+    void qc.invalidateQueries({ queryKey: ['trace-lane-events'] });
   });
 
   const needsLogs = tab === 'logs' || (showsTurnDetail && selRow !== null);
@@ -139,14 +146,19 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
   const anchor = useRef<string | null>(null);
   const now = appNow();
   const lanes = useQuery({ queryKey: ['trace-lane-events'], queryFn: () => laneStretch(appNow()), enabled: live && tab === 'lanes' });
+  useEffect(() => {
+    if (lanes.isFetching || !laneMissed.current) return;
+    laneMissed.current = false;
+    void qc.invalidateQueries({ queryKey: ['trace-lane-events'] });
+  }, [lanes.isFetching, qc]);
   const laneEvents = state === 'empty' ? [] : (lanes.data ?? []);
   const laneSt: ChartStatus = state === 'loading' || (live && lanes.isPending) ? 'loading' : state === 'error' || lanes.isError ? 'error' : 'ok';
 
   const copy = useCallback((text: string, done: string) => {
-    getBridge().clipboard.writeText(text).then(() => toast(done)).catch(() => toast(tr('page.copyFailed'), { severity: 'danger' }));
+    getBridge().clipboard.writeText(text).then(() => toast(done)).catch((e: unknown) => toast(tr('page.copyFailed', { reason: shellFailure(e) }), { severity: 'danger' }));
   }, [toast, tr]);
   const reveal = () => {
-    getBridge().app.action('reveal_logs').then(() => toast(revealText(tr('page.revealed')))).catch(() => toast(tr('page.revealFailed'), { severity: 'danger' }));
+    getBridge().app.action('reveal_logs').then(() => toast(revealText(tr('page.revealed')))).catch((e: unknown) => toast(revealText(tr('page.revealFailed', { reason: shellFailure(e) })), { severity: 'danger' }));
   };
   const copySel = () => sel.size > 0 && copy(logReport(logs.lines.filter((l) => sel.has(l.key)), app.data ?? null), tr('page.copiedLines', { count: sel.size }));
 
@@ -182,6 +194,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
     setQ('');
     setGroup('all');
     put({ tab: 'turns', turn: r.turn_id });
+    setDrawer(true);
   };
   const onSelect = (ks: readonly string[], range: boolean) => {
     const shown = shownLines(logs, f).map((l) => l.key);
@@ -276,7 +289,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
       emptyText={turnParam ? tr('page.noEvents') : all.length ? tr('page.pickTurn') : tr('page.turnHere')}
       convTitle={conv ? (convs.data?.get(conv) ?? null) : null}
       related={related}
-      onRetry={() => void (selRow ? ev.refetch() : exact.refetch())}
+      onRetry={() => void (listSt === 'error' ? rows.refetch() : selRow ? ev.refetch() : selId != null && exact.refetch())}
       onOpenChat={conv && selTurn ? () => jump({ page: 'chat', conv, turn: selTurn }) : null}
       onLogs={toLogs}
       onCopy={copy}
@@ -326,7 +339,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
           tab === 'lanes' ? undefined : tab === 'turns' ? (
             selRow ? (
               <>
-                <span className={bs.note}>{tr('page.turnLogs', { no })}</span>
+                <span className={bs.note}>{no != null ? tr('page.turnLogs', { no }) : tr('page.thisTurnLogs')}</span>
                 <Btn variant="ghost" icon="file" onClick={toLogs}>{tr('page.viewLogs')}</Btn>
               </>
             ) : undefined
@@ -339,7 +352,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
         }
       />
       {tab === 'lanes' ? (
-        <LaneView events={laneEvents} st={laneSt} now={now} onRetry={() => void lanes.refetch()} />
+        <LaneView events={laneEvents} st={laneSt} error={lanes.error} now={now} onRetry={() => void lanes.refetch()} />
       ) : tab === 'turns' ? (
         <div className={t.turns}>
           <TurnList
@@ -363,7 +376,7 @@ export function TraceView({ tab, tabs }: TraceViewProps) {
             onChat={() => jump({ page: 'chat' })}
           />
           {narrow ? (
-            <Sheet open={drawer && selId != null} title={tr('page.turnTitle', { no })} head="close" width={640} closeLabel={tr('page.closeTurn')} onClose={() => setDrawer(false)}>
+            <Sheet open={drawer && selId != null} title={no != null ? tr('page.turnTitle', { no }) : tr('detail.label')} head="close" width={640} closeLabel={tr('page.closeTurn')} onClose={() => setDrawer(false)}>
               {detail}
             </Sheet>
           ) : (

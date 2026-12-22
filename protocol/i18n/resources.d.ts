@@ -11377,6 +11377,8 @@ export interface Resources {
       "memsCited_other": "引用记忆 <b>{{count}}</b> 条",
       "readApp": "读取 {{app}}",
       "readAppTitle": "读取 {{app}} — {{title}}",
+      "readScreen": "读取了屏幕",
+      "screenNotRead": "没有读到屏幕",
       "withShot": "含截图",
       "textOnly": "仅文本",
       "textAndShot": "文本 + 截图",
@@ -11414,7 +11416,8 @@ export interface Resources {
         "toConfirm": "待确认",
         "undecided": "待确定",
         "viaCard": "用户通过桌面确认卡片操作",
-        "viaDialog": "用户通过系统弹窗操作"
+        "viaDialog": "用户通过系统弹窗操作",
+        "viaDrop": "按用户拖入的文件自动判定，没有询问用户"
       },
       "unasked": {
         "user_declined": "用户拒绝了确认卡片，没有执行",
@@ -11585,6 +11588,7 @@ export interface Resources {
         "sourcesShown": "来源 {{on}}/{{all}}",
         "levelsShown": "级别 {{on}}/{{all}}",
         "aroundTurn": "仅显示第 {{no}} 轮前后",
+        "aroundThisTurn": "仅显示该轮前后",
         "follow": "跟随",
         "followLatest": "跟随最新",
         "lines": "日志行",
@@ -11592,9 +11596,9 @@ export interface Resources {
       }
     },
     "page": {
-      "copyFailed": "复制失败",
+      "copyFailed": "复制失败：{{reason}}。可以手动选中文字后复制。",
       "revealed": "已在 Finder 中显示日志文件",
-      "revealFailed": "显示日志失败",
+      "revealFailed": "没能在 Finder 中显示日志：{{reason}}。可以复制侧栏「目录」的路径，自己打开。",
       "copiedLines_other": "已复制 {{count}} 行",
       "readFailed": "读取失败",
       "live": "实时",
@@ -11615,6 +11619,7 @@ export interface Resources {
         "multi": "选多行"
       },
       "turnLogs": "第 {{no}} 轮日志",
+      "thisTurnLogs": "本轮日志",
       "viewLogs": "查看日志",
       "pickLinesFirst": "请先选择日志行",
       "copyLines_other": "复制所选 {{count}} 行",

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import type { WireTraceTurn } from '../../src/domain/wire';
 import { errText } from '../../src/features/error/errText';
+import { LaneView } from '../../src/pages/trace/LaneView';
 import { DEFAULT_LEVELS, type LogFilters, LogView } from '../../src/pages/trace/LogView';
 import { TurnList, type TurnListProps } from '../../src/pages/trace/TurnList';
 import type { Logs, Seq } from '../../src/pages/trace/useLogs';
@@ -115,5 +116,17 @@ describe('对话轮次 turn list', () => {
   it('calls a turn the user stopped 已取消, as the chat does, and one cut off otherwise 已中断', () => {
     render(turnList([{ ...turnRow(1), result: 'interrupted', turn_state: 'cancelled' }, { ...turnRow(2), result: 'interrupted', turn_state: 'interrupted' }]));
     expect(screen.getAllByRole('option').map((x) => x.querySelector('[data-sign]')?.textContent)).toEqual(['已取消', '已中断']);
+  });
+});
+
+describe('事件线 drawn alone', () => {
+  it('says why the events could not be read; only a stopped service gets the restart hint', () => {
+    const busy = new AgentdCallError(503, 'service_unavailable', undefined, null, 'down');
+    const lanes = (error: unknown) => <LaneView events={[]} st="error" error={error} now={AT} onRetry={() => {}} />;
+    const r = render(lanes(busy));
+    expect(screen.getByText('无法读取该时段的事件')).toBeTruthy();
+    expect(screen.getByText(errText(busy))).toBeTruthy();
+    r.rerender(lanes(new AgentdCallError(0, 'offline', undefined, null, 'offline')));
+    expect(screen.getByText(/请在「诊断 › 总览」重启/)).toBeTruthy();
   });
 });

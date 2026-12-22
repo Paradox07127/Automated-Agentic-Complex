@@ -5,8 +5,10 @@ import { isoToMs } from '../../domain';
 import i18next from '../../i18n';
 import { Btn, Empty, isTyping, Menu, type MenuItem, overlayOpen, Pill, Row, SecHead, Skel } from '../../ui';
 import { GameFrame, GameSeg, StatusLamp } from '../../ui/game';
+import { errText } from '../../features/error/errText';
 import { clockOf, LAMP, type Shape } from './data';
 import { causesOf, effectsOf, inWindow, isIn, labelOf, laneName as nameOfLane, laneOf, lanesOf, type LaneEvent, type LaneId, pack, type Range, RANGES, toneOf, walkOf } from './lanes';
+import { isOffline } from './TurnList';
 import l from './Lanes.module.css';
 import t from './Trace.module.css';
 
@@ -40,11 +42,13 @@ interface Mark {
 export interface LaneViewProps {
   events: LaneEvent[];
   st: ChartStatus;
+  /** Why the events could not be read. */
+  error?: unknown;
   now: number;
   onRetry: () => void;
 }
 
-export function LaneView({ events, st, now, onRetry }: LaneViewProps) {
+export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
   const { t: tr } = useTranslation(['trace', 'common']);
   const [range, setRange] = useState<Range>(5);
   const [hidden, setHidden] = useState<ReadonlySet<LaneId>>(new Set());
@@ -161,6 +165,7 @@ export function LaneView({ events, st, now, onRetry }: LaneViewProps) {
           <Empty
             size="compact"
             title={msg}
+            desc={st === 'error' ? (isOffline(error) ? tr('list.agentdDown') : errText(error)) : undefined}
             action={st === 'error' ? <Btn variant="secondary" size="sm" icon="refresh" onClick={onRetry}>{tr('common:actions.retry')}</Btn> : undefined}
           />
         ) : (

@@ -81,6 +81,8 @@ function span(list: At[]): { t0: number; end: number } | null {
   const started = list.find((x) => /\.(started|requested|opened)$/.test(x.e.kind));
   const timed = list.find((x) => x.e.duration_ms != null);
   const t0 = started && started.at < end ? started.at : timed ? end - (timed.e.duration_ms ?? 0) : Math.min(...list.map((x) => x.at));
+  // All before the turn's start (a proactive judge precedes its input.received): kept whole at 0, the axis has no negative side.
+  if (end < 0) return { t0: 0, end: end - Math.min(t0, end) };
   return { t0: Math.max(0, Math.min(t0, end)), end };
 }
 
@@ -123,20 +125,24 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
   if (ctxSpan || mems.length > 0 || learned.length > 0) {
     const req = first('observation.requested');
     const seen = evs.findLast((x) => x.e.kind === 'observation.settled');
+    const read = nonEmptyString(seen?.e.attrs.state) === 'ready';
     const app = nonEmptyString(seen?.e.attrs.app);
     const title = nonEmptyString(seen?.e.attrs.title);
     const mode = nonEmptyString(req?.e.attrs.mode);
-    const shot = seen?.e.attrs.shot === true || mode === 'image';
+    const shot = read && (seen?.e.attrs.shot === true || mode === 'image');
+    const screen = i18next.t(read ? 'trace:steps.readScreen' : 'trace:steps.screenNotRead');
     const assembled = first('context.assembled');
     const ctxItems = Array.isArray(assembled?.e.attrs.items) ? (assembled.e.attrs.items as Array<Record<string, unknown>>) : [];
     const kinds = [...new Set(ctxItems.map((i) => nonEmptyString(i.type)).filter((t): t is string => t !== null))];
     const sum: Part[] = [];
     if (mems.length > 0) sum.push(...rich(i18next.t('trace:steps.memsCited', { count: mems.length })));
     if (app) sum.push(...(sum.length ? [d(' │ ')] : []), { t: title ? i18next.t('trace:steps.readAppTitle', { app, title }) : i18next.t('trace:steps.readApp', { app }) }, d(` │ ${shot ? i18next.t('trace:steps.withShot') : i18next.t('trace:steps.textOnly')}`));
+    else if (seen) sum.push(...(sum.length ? [d(' │ ')] : []), { t: screen }, ...(read ? [d(` │ ${shot ? i18next.t('trace:steps.withShot') : i18next.t('trace:steps.textOnly')}`)] : []));
     else if (sum.length === 0) sum.push(d(ctxItems.length ? i18next.t('trace:steps.injected', { count: ctxItems.length }) : i18next.t('trace:steps.noObservation')));
     else sum.push(d(` │ ${i18next.t('trace:steps.noObservation')}`));
     const kv: Step['kv'] = [];
-    if (seen) kv.push([i18next.t('trace:steps.kv.observation'), [{ t: app ?? '—' }, ...(title ? [{ t: ` — ${title}` }] : []), d(` │ ${shot ? i18next.t('trace:steps.textAndShot') : i18next.t('trace:steps.textOnly')} │ ${nonEmptyString(seen.e.attrs.state) ?? ''}`)]]);
+    if (seen) kv.push([i18next.t('trace:steps.kv.observation'), [{ t: app ?? screen }, ...(title ? [{ t: ` — ${title}` }] : []),
+      d(`${read ? ` │ ${shot ? i18next.t('trace:steps.textAndShot') : i18next.t('trace:steps.textOnly')}` : ''} │ ${nonEmptyString(seen.e.attrs.state) ?? ''}`)]]);
     if (ctxItems.length) kv.push([i18next.t('trace:steps.kv.ctxItems'), [{ t: i18next.t('trace:steps.items', { count: ctxItems.length }) }, ...(kinds.length ? [d(` │ ${kinds.join(i18next.t('trace:steps.listSep'))}`)] : [])]]);
     steps.push({
       id: 'ctx', icon: 'ctx', name: i18next.t('trace:steps.name.ctx'), sub: false, t0: ctxSpan?.t0 ?? 0, dur: ctxSpan ? ctxSpan.end - ctxSpan.t0 : 0, st: ctx.some((x) => x.e.status === 'failed') ? 'fail' : 'ok',
@@ -230,7 +236,7 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
       id: `ask-${id}`, icon: 'shield', name, sub: true, t0, dur: wait, st,
       sum: [...(tool ? [m(tool)] : [{ t: i18next.t('trace:steps.ask.oneAction') }]), d(` │ ${done ? chose : i18next.t('trace:steps.ask.toConfirm')}`)],
       kv: [[i18next.t('trace:steps.kv.decision'), [{ t: decision ?? i18next.t('trace:steps.ask.undecided') }]],
-        ...(by ? [[i18next.t('trace:steps.kv.actedVia'), [{ t: by === 'card' ? i18next.t('trace:steps.ask.viaCard') : i18next.t('trace:steps.ask.viaDialog') }]] as [string, Part[]]] : []),
+        ...(by ? [[i18next.t('trace:steps.kv.actedVia'), [{ t: i18next.t(by === 'card' ? 'trace:steps.ask.viaCard' : by === 'drop_scope' ? 'trace:steps.ask.viaDrop' : 'trace:steps.ask.viaDialog') }]] as [string, Part[]]] : []),
         [i18next.t('trace:steps.kv.waited'), [{ t: formatMs(wait) }]]],
     });
   }
@@ -279,11 +285,17 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
   const voice = of('speech.', 'playback.');
   if (voice.length) {
     const s = span(voice)!;
-    const req = first('speech.requested');
+    // Each clause is its own speech_id with its own playback.ended.
+    const sid = (x: At) => nonEmptyString(x.e.attrs.speech_id);
+    const reqs = voice.filter((x) => x.e.kind === 'speech.requested');
     const audio = first('speech.first_audio');
+    const req = (audio && reqs.find((r) => sid(r) === sid(audio))) ?? reqs[0];
     const cut = first('playback.interrupted');
     const degraded = first('playback.degraded');
-    const ended = first('playback.ended');
+    const done = new Set(voice.filter((x) => x.e.kind === 'playback.ended' && x.e.status === 'ok').map(sid));
+    // On an open turn more clauses can still be requested until line.parsed.
+    const closed = !open || evs.some((x) => x.e.kind === 'line.parsed' && x.e.status === 'ok');
+    const ended = closed && (reqs.length ? reqs.every((r) => done.has(sid(r))) : first('playback.ended') != null);
     const failed = voice.some((x) => x.e.status === 'failed');
     steps.push({
       id: 'tts', icon: 'voice', name: i18next.t('trace:steps.name.tts'), sub: false, t0: s.t0, dur: s.end - s.t0, st: failed ? 'fail' : cut ? 'cut' : 'ok',
@@ -300,11 +312,18 @@ export function buildTurn({ row, events, skew = {}, items = [], mems = [], learn
   const moved = of('motion.', 'behavior.');
   if (moved.length) {
     const s = span(moved)!;
-    const clip = moved.map((x) => nonEmptyString(x.e.attrs.clip)).find((c) => c !== null) ?? null;
-    const kind = moved.map((x) => nonEmptyString(x.e.attrs.behavior_type)).find((c) => c !== null) ?? null;
-    const receipt = evs.findLast((x) => x.e.kind === 'behavior.receipt');
-    const phase = nonEmptyString(receipt?.e.attrs.phase);
-    const bad = phase === 'rejected' || phase === 'blocked' || moved.some((x) => x.e.status === 'failed');
+    // One turn can dispatch several behaviors: each has its own last receipt, and a refused one is the one shown.
+    const last = new Map<string, At>();
+    for (const x of evs) if (x.e.kind === 'behavior.receipt') last.set(nonEmptyString(x.e.attrs.behavior_id) ?? '', x);
+    const phaseOf = (x: At) => nonEmptyString(x.e.attrs.phase);
+    const finals = [...last.values()];
+    const refused = finals.find((x) => phaseOf(x) === 'rejected' || phaseOf(x) === 'blocked');
+    const receipt = refused ?? finals.find((x) => phaseOf(x) === 'cancelled' || phaseOf(x) === 'interrupted') ?? finals.at(-1);
+    const bid = receipt ? nonEmptyString(receipt.e.attrs.behavior_id) : null;
+    const clip = refused ? null : moved.filter((x) => bid == null || nonEmptyString(x.e.attrs.behavior_id) === bid).map((x) => nonEmptyString(x.e.attrs.clip)).find((c) => c !== null) ?? null;
+    const kind = nonEmptyString(receipt?.e.attrs.behavior_type) ?? moved.map((x) => nonEmptyString(x.e.attrs.behavior_type)).find((c) => c !== null) ?? null;
+    const phase = receipt ? phaseOf(receipt) : null;
+    const bad = refused != null || moved.some((x) => x.e.status === 'failed');
     steps.push({
       id: 'motion', icon: 'motion', name: i18next.t('trace:steps.name.motion'), sub: false, t0: s.t0, dur: s.end - s.t0, st: bad ? 'fail' : phase === 'cancelled' || phase === 'interrupted' ? 'cut' : 'ok',
       sum: [...(clip ? [m(clip)] : kind ? [m(kind)] : [{ t: i18next.t('trace:steps.name.motion') }]), ...(phase ? [d(` │ ${isIn(PHASE, phase) ? i18next.t(`trace:steps.phase.${phase}`) : phase}`)] : []), ...(nonEmptyString(receipt?.e.attrs.reason) ? [d(` │ ${nonEmptyString(receipt!.e.attrs.reason)}`)] : [])],

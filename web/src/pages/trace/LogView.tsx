@@ -19,7 +19,7 @@ export interface LogFilters {
   levels: Record<LogLevel, boolean>;
   q: string;
   /** 只看第 N 轮前后: the turn's time window, ms. */
-  win: { no: number; t0: number; t1: number } | null;
+  win: { no: number | null; t0: number; t1: number } | null;
   follow: boolean;
   /** The last line a paused view shows. */
   pausedAt: number;
@@ -366,7 +366,7 @@ export function LogView({ logs, f, sel, now, searchRef, turnNo, onF, onSelect, o
             <Menu label={tr('logs.view.levelsShown', { on: levels, all: LEVELS.length })} narrowed={LEVELS.some((l) => f.levels[l] !== DEFAULT_LEVELS[l])} items={levelItems} />
             {f.win && (
               <Btn variant="secondary" size="sm" tail="close" onClick={() => onF({ win: null })}>
-                {tr('logs.view.aroundTurn', { no: f.win.no })}
+                {f.win.no != null ? tr('logs.view.aroundTurn', { no: f.win.no }) : tr('logs.view.aroundThisTurn')}
               </Btn>
             )}
             <span className={g.sp} />

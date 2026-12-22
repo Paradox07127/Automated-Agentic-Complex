@@ -17,7 +17,7 @@ import rw from './Raw.module.css';
 import t from './Trace.module.css';
 
 /** The head's barcode band (mailpanel title deco, redrawn); text only for the eye. */
-function Band({ no, trace }: { no: number; trace: string | null }) {
+function Band({ no, trace }: { no: number | null; trace: string | null }) {
   return (
     <svg viewBox="0 0 340 56" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
       <path d="M40 0h300v56H40z" fill="currentColor" />
@@ -30,7 +30,7 @@ function Band({ no, trace }: { no: number; trace: string | null }) {
       </g>
       <path d="M96 14l9-9 9 9h-6v10h-6V14zM96 32h18v3H96zM96 38h18v2H96z" fill="var(--ef-on-accent)" opacity=".85" />
       <text x="126" y="20" fill="var(--ef-on-accent)" fontSize="9" fontWeight="600" letterSpacing="1.4" fontFamily="'HarmonyOS Sans SC', sans-serif">
-        TRACE // {trace ? `${trace.slice(0, 4).toUpperCase()}-${String(no).padStart(4, '0')}` : '----'}
+        TRACE // {trace ? `${trace.slice(0, 4).toUpperCase()}-${no != null ? String(no).padStart(4, '0') : '----'}` : '----'}
       </text>
       <text x="126" y="33" fill="var(--ef-on-accent)" opacity=".6" fontSize="9" letterSpacing="1.2" fontFamily="'HarmonyOS Sans SC', sans-serif">AIC // RUN RECORD // LOCAL ONLY</text>
       <g fill="var(--ef-on-accent)">
@@ -70,7 +70,8 @@ function blankHeads(v: unknown): unknown {
 
 export interface TurnDetailProps {
   row: WireTraceTurn | null;
-  no: number;
+  /** Null for a turn outside the recent list. */
+  no: number | null;
   turn: Turn | null;
   st: ChartStatus;
   /** Why the turn could not be read; none when the list itself failed. */
@@ -86,7 +87,7 @@ export interface TurnDetailProps {
 }
 
 /** The head band: the state's bars, TURN and its number, the title, the barcode band. */
-function Head({ row, no, shape, title, sub }: { row: WireTraceTurn | null; no: number; shape?: string | null; title: string; sub?: ReactNode }) {
+function Head({ row, no, shape, title, sub }: { row: WireTraceTurn | null; no: number | null; shape?: string | null; title: string; sub?: ReactNode }) {
   return (
     <div className={d.hd} data-s={shape ?? undefined}>
       <span className={d.bars} aria-hidden="true">
@@ -95,7 +96,7 @@ function Head({ row, no, shape, title, sub }: { row: WireTraceTurn | null; no: n
       </span>
       <span className={d.no}>
         <small aria-hidden="true">TURN</small>
-        <b>{row ? String(no).padStart(3, '0') : '----'}</b>
+        <b>{row && no != null ? String(no).padStart(3, '0') : '----'}</b>
       </span>
       <span className={d.ttl}>
         <b title={title}>{title}</b>
