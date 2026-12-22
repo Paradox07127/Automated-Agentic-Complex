@@ -14,10 +14,11 @@ import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
 import type { CapabilitiesResponse } from '../bridge/agentd-routes.generated';
 import { dropRecordReads } from '../data/accessReset';
+import { failureText } from '../domain/errorText';
 import { OPEN_HELP } from '../features/help';
 import type { CodexOpenDetail } from '../features/codex/types';
 import { GuideLayer, loadGuideRun } from '../guide/GuideLayer';
-import { getPlugins, setRunningPlugins } from './plugins';
+import { getPlugins, setCapabilitiesFailure, setRunningPlugins } from './plugins';
 import { pageLoads, prefetchable, prefetchIdle, prefetchPage } from './prefetch';
 import { findRoute, useVisibleRoutes } from './registry';
 import { ToastHost } from './toast';
@@ -66,28 +67,40 @@ export function Layout() {
     let live = true;
     // Only the newest read counts: a reply from before a restart can land after the new agentd's.
     let latest = 0;
+    let wasUp = false;
+    let lastPid: number | null = null;
     const refresh = () => {
       const mine = ++latest;
+      // While agentd is still starting a failed read says nothing: it is read again once agentd is up.
+      const failed = (reason: string) => {
+        if (live && mine === latest) setCapabilitiesFailure(wasUp ? { reason, retry: refresh } : null);
+      };
       void bridge.agentd.request<CapabilitiesResponse>('GET', '/capabilities').then(
         (r) => {
-          if (live && mine === latest && r.status >= 200 && r.status < 300 && r.body?.plugins) setRunningPlugins(r.body.plugins);
+          if (!live || mine !== latest) return;
+          if (r.status < 200 || r.status >= 300) return failed(failureText({ status: r.status, code: r.error?.code ?? null, detail: r.error?.detail ?? null, body: r.body }).text);
+          if (r.body?.plugins) setRunningPlugins(r.body.plugins);
+          setCapabilitiesFailure(null);
         },
-        (e) => console.error('capabilities refresh failed', e),
+        (e) => {
+          console.error('capabilities refresh failed', e);
+          failed(failureText({ status: 0 }).text);
+        },
       );
     };
     refresh();
-    let wasUp = false;
-    let lastPid: number | null = null;
     const offRuntime = bridge.app.onRuntime((s) => {
       const up = s.processes.agentd.state === 'running' || s.processes.agentd.state === 'external';
       const pid = s.processes.agentd.pid;
       if (up && (!wasUp || pid !== lastPid)) refresh();
+      if (!up) setCapabilitiesFailure(null);
       wasUp = up;
       lastPid = pid;
     });
     return () => {
       live = false;
       offRuntime();
+      setCapabilitiesFailure(null);
     };
   }, []);
 

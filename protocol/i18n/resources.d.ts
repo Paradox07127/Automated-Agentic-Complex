@@ -8184,6 +8184,7 @@ export interface Resources {
         "join": "任一前置开启即可"
       },
       "plugin": "插件",
+      "capabilitiesFailed": "无法确认功能开关状态：{{reason}}",
       "effect": {
         "light_ai": "与{{ta}}对话并记忆重要内容",
         "voice": "语音回复，按住或点按说话",

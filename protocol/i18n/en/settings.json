@@ -1109,6 +1109,7 @@
       "join": "Any one on is enough"
     },
     "plugin": "Plug-in",
+    "capabilitiesFailed": "Couldn't confirm which features are on: {{reason}}",
     "effect": {
       "light_ai": "Talks with you, remembers what you say",
       "voice": "Speaks replies; hold or click to talk",

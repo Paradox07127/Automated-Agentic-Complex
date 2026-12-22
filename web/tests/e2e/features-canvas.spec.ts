@@ -23,6 +23,15 @@ test('the voice card keeps every element inside the detail column at its narrowe
   }
 });
 
+test('the features page comes to rest: no animation still runs a few seconds after it opens', async ({ page }) => {
+  // A running animation on an SVG part repaints the page every frame, however still it looks.
+  await page.goto('main.html#/features?plugins=all');
+  await expect(page.locator('[data-guide="features-detail"] svg').first()).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').map((a) => (a as CSSAnimation).animationName || a.id)), { timeout: 15_000 })
+    .toEqual([]);
+});
+
 test('a switch the detail column stretches keeps its knob on the chosen half', async ({ page }) => {
   await page.goto('main.html#/features?plugins=all&still=1');
   await page.locator('[data-node="screen_awareness"]').click();

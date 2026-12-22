@@ -219,6 +219,11 @@
   color: #ededed;
 }
 
+/* A few rounds per pick, then at rest: a loop on SVG parts repaints the whole page every frame. */
+.codexVisual svg * {
+  animation-iteration-count: 3;
+}
+
 .codexActs {
   display: flex;
   flex-wrap: wrap;

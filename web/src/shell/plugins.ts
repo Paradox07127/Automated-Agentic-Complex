@@ -55,6 +55,25 @@ export function usePlugins(): PluginState {
   return useSyncExternalStore(subscribe, getPlugins);
 }
 
+/** Why the last `/capabilities` read failed while agentd ran, with a retry; null once it answers or while agentd is not up. */
+export type CapabilitiesFailure = { reason: string; retry: () => void } | null;
+
+let capabilitiesFailure: CapabilitiesFailure = null;
+const failureListeners = new Set<() => void>();
+
+export function setCapabilitiesFailure(next: CapabilitiesFailure): void {
+  if (next === capabilitiesFailure) return;
+  capabilitiesFailure = next;
+  failureListeners.forEach((fn) => fn());
+}
+
+export function useCapabilitiesFailure(): CapabilitiesFailure {
+  return useSyncExternalStore((fn) => {
+    failureListeners.add(fn);
+    return () => void failureListeners.delete(fn);
+  }, () => capabilitiesFailure);
+}
+
 /** agentd's `409 {"error":"plugin_off"}` (an AgentdCallError) for a route whose plug-in it does not run, or an Error wrapping it as its cause. */
 export function isPluginOff(e: unknown): boolean {
   return e instanceof Error && ((e as { code?: unknown }).code === 'plugin_off' || isPluginOff(e.cause));
