@@ -1010,7 +1010,13 @@ class CharacterAgentController:
             old = self.settings.snapshot()
             config = merged(old)
             if config["scope_id"] and self.workspace is not None:
-                self.workspace.validate_scope(config["scope_id"])
+                try:
+                    self.workspace.validate_scope(config["scope_id"])
+                except WorkspaceError as error:
+                    # A saved default that can never validate again does not block saving other settings.
+                    if "scope_id" in data or error.code not in ("scope_expired", "scope_revoked", "unknown_scope"):
+                        raise
+                    config = {**config, "scope_id": None}
             # Unchanged, or retention (read at each cleanup) and reply language (read at each turn) only: the running
             # runtime keeps going. Compared and saved under the lock, so a PUT read before another change cannot write
             # back stale settings.

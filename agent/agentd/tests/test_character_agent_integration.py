@@ -219,6 +219,16 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.request('GET', '/memory/runs?limit=0')[0], 400)
         self.assertEqual(self.request('GET', '/memory/runs/missing')[0], 404)
 
+    def test_memory_runs_of_one_kind_reach_past_newer_runs_of_others(self):
+        journal = self.controller.memory_journal
+        for ident, purpose in [('extract', 'memory_extract'), *((f'chat-{i}', 'conversation') for i in range(11))]:
+            turn = journal.turn(ident, '', 'pi', 'native', 'aster', {}, purpose=purpose)
+            turn.open(lambda: True); turn.finish('completed')
+        self.assertNotIn('extract', [r['run_id'] for r in self.request('GET', '/memory/runs?limit=10')[1]['runs']])
+        status, body = self.request('GET', '/memory/runs?kinds=memory_extract&limit=1')
+        self.assertEqual(status, 200, body)
+        self.assertEqual([r['run_id'] for r in body['runs']], ['extract'])
+
     def test_history_clear_removes_generation_inputs_and_reset_classifies_tables(self):
         self.line('查一下资料，生成记录只在授权范围内保留')
         self.assertEqual(len(self.request('GET', '/memory/runs')[1]['runs']), 1)
@@ -564,14 +574,31 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.request('POST', '/agent/scopes/'+scope['scope_id']+'/revoke', {})[0], 200)
         self.assertEqual(self.request('POST', '/say', {'text': '整理', 'scope_id': scope['scope_id']})[0], 409)
 
+    def test_revoking_the_default_scope_leaves_runtime_settings_savable(self):
+        scope = self.scope_id()
+        self.assertEqual(self.request('PUT', '/character/runtime', {'scope_id': scope})[0], 200)
+        self.assertEqual(self.request('POST', '/agent/scopes/' + scope + '/revoke', {})[0], 200)
+        self.assertIsNone(self.controller.settings.snapshot()['scope_id'])
+        status, body = self.request('PUT', '/character/runtime', {'reply_language': 'ja'})
+        self.assertEqual(status, 200, body)
+        # Settings saved before revoking cleared the default still hold the revoked id.
+        self.controller.settings.save({**self.controller.settings.snapshot(), 'scope_id': scope})
+        status, body = self.request('PUT', '/character/runtime', {'reply_language': 'en'})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.controller.settings.snapshot()['reply_language'], 'en')
+        self.assertIsNone(self.controller.settings.snapshot()['scope_id'])
+        self.assertEqual(self.request('PUT', '/character/runtime', {'scope_id': scope})[1]['error'], 'scope_revoked')
+
     def test_artifact_revert_route_restores_the_previous_version(self):
         workspace = self.controller.workspace; scope = self.scope_id()
         first = workspace.write_artifact(scope, 'run-1', 'report.md', 'first')
         workspace.write_artifact(scope, 'run-1', 'report.md', 'second', expected_version=1)
         status, body = self.request('POST', '/agent/artifacts/revert', {'run_id': 'run-1', 'path': 'report.md', 'expected_version': '2'})
         self.assertEqual((status, body), (400, {'error': 'invalid_payload', 'path': 'expected_version'}))
-        status, body = self.request('POST', '/agent/artifacts/revert', {'run_id': 'run-1', 'path': 'report.md', 'expected_version': 2})
+        with patch.object(self.controller.deliveries, 'artifact_rewritten', create=True) as rewritten:
+            status, body = self.request('POST', '/agent/artifacts/revert', {'run_id': 'run-1', 'path': 'report.md', 'expected_version': 2})
         self.assertEqual(status, 200, body)
+        rewritten.assert_called_once_with('run-1', body)
         self.assertEqual(body, workspace.run_artifacts('run-1')[0])
         self.assertEqual(body['version'], 3)
         self.assertEqual(Path(first['absolute_path']).read_text(encoding='utf-8'), 'first')

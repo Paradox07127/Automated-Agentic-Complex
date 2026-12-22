@@ -496,8 +496,8 @@ class Memory:
         return list(dict.fromkeys(line_id for line_id, in rows))
 
     def uses(self, now=None):
-        """fact_id -> uses_today (lines since local midnight), last_injected_at, last_mentioned_at and its
-        RECENT_USES latest {line_id, at, mode}, for every fact with a use."""
+        """fact_id -> uses_today (lines since local midnight), use_count (lines ever), last_injected_at,
+        last_mentioned_at and its RECENT_USES latest {line_id, at, mode}, for every fact with a use."""
         now = self.clock() if now is None else now
         midnight = localtime.midnight(now)
         with self.lock:
@@ -505,8 +505,9 @@ class Memory:
                                    " ORDER BY used_at DESC, rowid DESC").fetchall()
         found = {}
         for fact_id, line_id, at, mode in rows:
-            entry = found.setdefault(fact_id, {"uses_today": set(), "last_injected_at": None,
+            entry = found.setdefault(fact_id, {"uses_today": set(), "use_count": set(), "last_injected_at": None,
                                                "last_mentioned_at": None, "recent_uses": []})
+            entry["use_count"].add(line_id)
             if at >= midnight:
                 entry["uses_today"].add(line_id)
             if entry[f"last_{mode}_at"] is None:
@@ -514,7 +515,7 @@ class Memory:
             if len(entry["recent_uses"]) < RECENT_USES:
                 entry["recent_uses"].append({"line_id": line_id, "at": at, "mode": mode})
         for entry in found.values():
-            entry["uses_today"] = len(entry["uses_today"])
+            entry["uses_today"], entry["use_count"] = len(entry["uses_today"]), len(entry["use_count"])
         return found
 
     def paused(self):

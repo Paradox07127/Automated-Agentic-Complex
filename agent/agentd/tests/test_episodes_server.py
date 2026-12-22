@@ -114,6 +114,15 @@ class EpisodeV2EndpointsTest(test_server.FeedServerCase):
         self.assertNotIn('原始',json.dumps(body,ensure_ascii=False))
         state=self.request('GET',f'/summary/runs?date={DAY2}&kinds=observation_interpret')[1]['runs']
         self.assertEqual([r['run_id'] for r in state],['native-state'])
+        self.assertIsNone(state[0]['error'])
+        self.now=at(DAY2,12)
+        failed=journal.turn('native-failed','', 'pi','native','aster',{},purpose='observation_interpret')
+        failed.open(lambda:True)
+        failed.record('output_validation',{'outcome':'repairing','code':'output_invalid'})
+        failed.record('failure',{'code':'model_timeout'})
+        failed.finish('failed')
+        state=self.request('GET',f'/summary/runs?date={DAY2}&kinds=observation_interpret')[1]['runs']
+        self.assertEqual([(r['run_id'],r['error']) for r in state],[('native-failed','model_timeout'),('native-state',None)])
 
 
 if __name__ == "__main__":

@@ -169,7 +169,8 @@ def route(handler, method, path):
                 except ValueError:
                     raise ValueError("invalid_limit") from None
                 if not 1 <= limit <= 100: raise ValueError('invalid_limit')
-                return reply(200, {"runs": journal.list(limit), "paused": controller.memory_paused()})
+                kinds = query["kinds"][0].split(",") if "kinds" in query else None
+                return reply(200, {"runs": journal.list(limit, kinds), "paused": controller.memory_paused()})
             if path == "/character/runtime":
                 refresh = parse_qs(urlparse(h.path).query).get("refresh") == ["1"]
                 return reply(200, controller.public(discover=True) if refresh else controller.runtime_snapshot())
@@ -254,10 +255,14 @@ def route(handler, method, path):
             artifact = next((a for a in controller.workspace.run_artifacts(body["run_id"]) if a["path"] == body["path"]), None)
             if artifact is None:
                 return reply(404, {"error": "unknown_artifact"})
-            return reply(200, controller.workspace.revert_artifact(body["run_id"], body["path"], scope_id=artifact["scope_id"],
-                                                                  expected_version=body["expected_version"]))
+            value = controller.workspace.revert_artifact(body["run_id"], body["path"], scope_id=artifact["scope_id"],
+                                                         expected_version=body["expected_version"])
+            if controller.deliveries is not None:
+                controller.deliveries.artifact_rewritten(body["run_id"], value)
+            return reply(200, value)
         if scope and method == "POST":
             controller.workspace.revoke_scope(scope[1])
+            controller.drop_default_scope(scope[1])
             controller.cancel("scope_revoked", scope_id=scope[1])
             if controller.deliveries is not None:
                 controller.deliveries.revoke(scope_id=scope[1])

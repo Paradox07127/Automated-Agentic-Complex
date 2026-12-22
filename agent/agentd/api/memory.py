@@ -54,7 +54,7 @@ class MemoryMixin:
             return self.json(200, {"facts": facts})
         facts += memory.candidates(owner=owner)
         uses = memory.uses()
-        unused = {"uses_today": 0, "last_injected_at": None, "last_mentioned_at": None, "recent_uses": []}
+        unused = {"uses_today": 0, "use_count": 0, "last_injected_at": None, "last_mentioned_at": None, "recent_uses": []}
         facts = [{**fact, "state": fact.get("state", "active"), **uses.get(fact["fact_id"], unused)} for fact in facts]
         self.json(200, {"paused": memory.paused(), "facts": facts,
                          "counts": {source: sum(f["source"] == source for f in facts) for source in SOURCES}})

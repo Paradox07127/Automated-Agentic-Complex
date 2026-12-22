@@ -1187,6 +1187,7 @@ export interface MemoryResponse {
     locked: boolean;
     quiet: boolean;
     uses_today: number;
+    use_count?: number;
     last_injected_at: number | null;
     last_mentioned_at: number | null;
     recent_uses: Array<{ line_id: string; at: number; mode: 'injected' | 'mentioned' }>;
@@ -2541,7 +2542,7 @@ export interface SummaryRunsResponse {
     span_end: string | null;
     episode_id: number | null;
     outcome: string;
-    error: null;
+    error: string | null;
     attempt: number;
     duration_ms: number;
     reasons: unknown[];

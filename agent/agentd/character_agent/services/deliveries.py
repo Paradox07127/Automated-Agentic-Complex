@@ -301,6 +301,21 @@ class DeliveryService:
         self._emit(value)
         return value
 
+    def artifact_rewritten(self, run_id, artifact):
+        """A delivered artifact got a new version after delivery (a revert): its delivery names the current version.
+        Like opening, this decides nothing, so the revision stays."""
+        with self.lock:
+            row = self.db.execute('SELECT delivery_id FROM personal_deliveries WHERE run_id=? AND redacted=0', (run_id,)).fetchone()
+            value = row and self._row(row[0])
+            item = value and next((a for a in value['artifacts'] if a.get('artifact_id') == artifact['artifact_id']), None)
+            if item is None: return
+            item.update({key: artifact[key] for key in ARTIFACT_FIELDS if key in artifact})
+            self.db.execute('UPDATE personal_deliveries SET payload=? WHERE delivery_id=?',
+                            (_json({'summary': value['summary'], 'artifacts': value['artifacts']}), row[0]))
+            self.db.commit()
+            value = self._row(row[0])
+        self._emit(value)
+
     def told(self, ident):
         """She said this delivery's result in its conversation. Revision 0 is outside the row's own revisions,
         so the row, its state and the UI's expected revision stay as they were."""

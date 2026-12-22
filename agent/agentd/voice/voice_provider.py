@@ -622,12 +622,12 @@ def gsv_base(args):
 
 
 def without_character(args):
-    """The provider while the library has no character."""
-    if ENGINE_INFO[args.voice_provider].model == "gsv_base" and _gsv_configured(args):
-        return BaseOnlyVoice(gsv_base(args))
+    """The provider while the library has no character: an engine that is set up has no voice to speak with."""
+    if ENGINE_INFO[args.voice_provider].model == "gsv_base":
+        return BaseOnlyVoice(gsv_base(args)) if _gsv_configured(args) else NoVoice(NOT_CONFIGURED_GSV_CPP)
     if args.voice_provider not in ENGINES:
         return NoVoice(f"not_configured:{args.voice_provider}")
-    return NoVoice()
+    return NoVoice(UNSUPPORTED_NO_VOICE)
 
 
 def _breeze_model(models):

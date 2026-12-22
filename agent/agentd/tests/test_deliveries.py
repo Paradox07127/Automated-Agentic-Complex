@@ -102,6 +102,17 @@ class DeliveryTests(unittest.TestCase):
         self.assertEqual(self.jobs.get(job['job_id'])['state'], 'needs_review')
         self.assertEqual(self.tasks.get(job['task_id'])['state'], 'needs_review')
 
+    def test_a_rewritten_artifact_reads_back_at_its_new_version(self):
+        job, delivery = self.produce_job()
+        delivery = self.service.opened(delivery['delivery_id'], 'artifact')
+        self.service.artifact_rewritten(job['run_id'], {'artifact_id': 'artifact', 'run_id': job['run_id'], 'path': 'report.md',
+            'absolute_path': str(self.root / 'report.md'), 'version': 3, 'sha256': 'reverted', 'self_checked': False})
+        [artifact] = self.service.get(delivery['delivery_id'])['artifacts']
+        self.assertEqual((artifact['version'], artifact['sha256'], artifact['self_checked']), (3, 'reverted', False))
+        self.assertEqual(artifact['opened_at'], delivery['artifacts'][0]['opened_at'])
+        self.assertNotIn('run_id', artifact)
+        self.assertEqual(self.service.get(delivery['delivery_id'])['revision'], delivery['revision'])
+
     def test_accept_is_one_transaction_and_preserves_verification_evidence(self):
         goal = self.jobs.create_goal('Goal', 'Finish the report')
         job, delivery = self.produce_job(goal=goal['goal_id'])

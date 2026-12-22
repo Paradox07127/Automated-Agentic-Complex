@@ -420,7 +420,7 @@ REGISTRY = (
           owner=AGENT_HTTP, summary="Items of one agent run",
           response="agent-run-items.json"),
     Route("GET", "/memory/runs", UI, "read", ("main",),
-          owner=AGENT_HTTP, summary="Memory pipeline runs", response="memory-runs.json"),
+          owner=AGENT_HTTP, summary="Memory pipeline runs, newest first; ?kinds= keeps those purposes", response="memory-runs.json"),
     Route("GET", MEMORY_RUN_PATH, UI, "read", ("main",), templates=("/memory/runs/:run_id",),
           owner=AGENT_HTTP, summary="One memory pipeline run", response="memory-run.json"),
     Route("GET", "/agent/goals", UI, "read", ("main",),

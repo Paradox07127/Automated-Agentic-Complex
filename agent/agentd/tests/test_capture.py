@@ -132,6 +132,20 @@ class BudgetStoreTest(unittest.TestCase):
         self.assertEqual(restarted.today(), before)
         self.assertEqual(before, {"used": 3, "reserved": 0, "released": 1, "limit": 3})
 
+    def test_reported_use_counts_the_same_rolling_day_the_cap_refuses_by(self):
+        midnight = time.mktime(time.localtime(T0 + 86400)[:3] + (0, 0, 0, 0, 0, -1))
+        self.now = midnight - 3600
+        for budget in (self.budget(per_day=2), Budget(clock=lambda: self.now, per_day=2)):
+            with self.subTest(store=budget.db is not None):
+                for request_id in ("a", "b"):
+                    budget.reserve(request_id, True)
+                    budget.sent(request_id)
+                    self.now += 60
+                self.now = midnight + 300
+                self.assertEqual(budget.check(look=True), "daily_cap")
+                self.assertEqual(budget.today()["used"], 2)
+                self.now = midnight - 3600
+
     def test_reservation_left_in_flight_by_an_exited_process_is_released_on_load(self):
         budget = self.budget(per_day=2)
         budget.reserve("old", True)

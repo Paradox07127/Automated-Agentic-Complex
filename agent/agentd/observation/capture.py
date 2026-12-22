@@ -140,15 +140,14 @@ class Budget:
                 self.held.pop(request_id, None)
 
     def today(self):
-        """Since local midnight: {"used": sent, "reserved": in flight, "released": given back, "limit"}."""
-        now = self.clock()
-        midnight = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
+        """Over the rolling day check() caps: {"used": sent, "reserved": in flight, "released": given back, "limit"}."""
+        since = self.clock() - 86400
         if self.db is None:
-            return {"used": sum(1 for t in self.times if t >= midnight), "reserved": 0, "released": 0,
+            return {"used": sum(1 for t in self.times if t > since), "reserved": 0, "released": 0,
                     "limit": self.per_day}
         with self._lock:
-            counts = dict(self.db.execute("SELECT state, COUNT(*) FROM capture_budget WHERE reserved_at >= ?"
-                                          " GROUP BY state", (midnight,)))
+            counts = dict(self.db.execute("SELECT state, COUNT(*) FROM capture_budget WHERE reserved_at > ?"
+                                          " GROUP BY state", (since,)))
         return {"used": counts.get("sent", 0), "reserved": counts.get("reserved", 0),
                 "released": counts.get("released", 0), "limit": self.per_day}
 

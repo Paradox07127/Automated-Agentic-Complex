@@ -76,12 +76,16 @@ class MemoryJournal:
                    (now - RUN_KEEP,))
         db.execute("DELETE FROM memory_agent_runs WHERE started_at<?", (now - RUN_KEEP,))
 
-    def list(self, limit=50):
+    def list(self, limit=50, kinds=None):
+        """Newest first; kinds, when given, keeps the runs of those purposes (prompt_version without its -v2)."""
+        versions = [] if kinds is None else [v for kind in kinds for v in (kind, kind + '-v2')]
+        where = ' WHERE prompt_version IN (' + ','.join('?' * len(versions)) + ')' if kinds is not None else ''
         with self.memory.lock:
             # Until the hourly purge runs, an expired detail reads as purged.
             rows = self.memory.db.execute("SELECT run_id,backend,model,character_id,started_at,finished_at,state,prompt_version,"
                 "CASE WHEN started_at<? AND detail IS NOT NULL THEN 'expired' ELSE redacted_reason END"
-                " FROM memory_agent_runs ORDER BY started_at DESC,rowid DESC LIMIT ?", (self.clock() - DETAIL_KEEP, limit)).fetchall()
+                " FROM memory_agent_runs" + where + " ORDER BY started_at DESC,rowid DESC LIMIT ?",
+                (self.clock() - DETAIL_KEEP, *versions, limit)).fetchall()
         keys = ("run_id", "backend", "model", "character_id", "started_at", "finished_at", "state", "prompt_version", "redacted_reason")
         return [dict(zip(keys, row)) for row in rows]
 
@@ -89,11 +93,15 @@ class MemoryJournal:
         """Content-free daily projection for the timeline's run inspector."""
         with self.memory.lock:
             rows=self.memory.db.execute("SELECT r.run_id,r.backend,r.model,r.started_at,r.finished_at,r.state,r.prompt_version,"
-                "MIN(e.start),MAX(e.end),MIN(e.id) FROM memory_agent_runs r LEFT JOIN episodes e ON e.run_id=r.run_id "
+                "MIN(e.start),MAX(e.end),MIN(e.id),(SELECT json_extract(v.metadata,'$.reason') FROM memory_agent_events v "
+                "WHERE v.run_id=r.run_id AND json_extract(v.metadata,'$.reason') IS NOT NULL ORDER BY v.seq DESC LIMIT 1) "
+                "FROM memory_agent_runs r LEFT JOIN episodes e ON e.run_id=r.run_id "
                 "WHERE r.started_at>=? AND r.started_at<? GROUP BY r.run_id ORDER BY r.started_at DESC,r.rowid DESC",(start,end)).fetchall()
+        # A failed run's error is the last reason its events recorded.
         return [{'run_id':ident,'kind':version.removesuffix('-v2'),'backend':backend,'model':model,'started_at':at,
-            'span_start':first,'span_end':last,'episode_id':episode,'outcome':state,'error':None,'attempt':1,
-            'duration_ms':round(((done or at)-at)*1000),'reasons':[]} for ident,backend,model,at,done,state,version,first,last,episode in rows
+            'span_start':first,'span_end':last,'episode_id':episode,'outcome':state,
+            'error':reason if state in ('failed','cancelled','interrupted','rejected') else None,'attempt':1,
+            'duration_ms':round(((done or at)-at)*1000),'reasons':[]} for ident,backend,model,at,done,state,version,first,last,episode,reason in rows
             if version.removesuffix('-v2') in kinds]
 
     def get(self, run_id):

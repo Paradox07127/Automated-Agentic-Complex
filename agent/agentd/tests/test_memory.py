@@ -91,6 +91,18 @@ class MemoryTest(unittest.TestCase):
         self.memory.clear("all")
         self.assertEqual(self.memory.uses(),{})
 
+    def test_use_count_counts_every_line_past_the_recent_ones(self):
+        often=self.memory.add("常用事实","asserted_by_user")
+        lately=self.memory.add("新事实","asserted_by_user")
+        for i in range(8):
+            self.memory.record_uses([(often,1)],f"old-{i}","injected")
+        self.memory.record_uses([(often,1)],"old-0","mentioned")
+        for i in range(5):
+            self.memory.record_uses([(lately,1)],f"new-{i}","injected")
+        uses=self.memory.uses()
+        self.assertEqual(len(uses[often]["recent_uses"]),len(uses[lately]["recent_uses"]))
+        self.assertEqual((uses[often]["use_count"],uses[lately]["use_count"]),(8,5))
+
 
 class SelectTest(unittest.TestCase):
     def setUp(self):

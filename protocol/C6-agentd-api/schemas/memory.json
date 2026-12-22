@@ -77,6 +77,9 @@
           "uses_today": {
             "type": "number"
           },
+          "use_count": {
+            "type": "number"
+          },
           "last_injected_at": {
             "type": [
               "number",
@@ -194,6 +197,7 @@
           "locked": false,
           "quiet": false,
           "uses_today": 1,
+          "use_count": 1,
           "last_injected_at": 1793503662.4,
           "last_mentioned_at": 1793503600.2,
           "recent_uses": [

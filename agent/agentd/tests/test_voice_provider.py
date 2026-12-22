@@ -113,6 +113,16 @@ class ProbeTest(unittest.TestCase):
 
 
 class MakeProviderTest(unittest.TestCase):
+    def test_an_empty_library_says_there_is_no_voice_not_a_missing_lip_sync_address(self):
+        from voice.voice_provider import without_character
+        cases = (("breeze_cpp", "unsupported:no_voice"), ("breeze_api", "unsupported:no_voice"),
+                 ("gsv_api", "unsupported:no_voice"), ("openai_speech", "unsupported:no_voice"),
+                 ("gsv_remote", "unsupported:no_voice"), ("gsv_cpp", "not_configured:gsv_cpp"))
+        for provider, reason in cases:
+            with self.subTest(provider=provider):
+                given = Namespace(voice_provider=provider, gsv_server=None, gsv_sidecar_python=None, gsv_sidecar_script=None)
+                self.assertEqual(without_character(given).state().reason, reason)
+
     def test_a_voice_language_the_engine_does_not_speak_is_unsupported(self):
         cases = (("breeze_cpp", "ja", "unsupported:language_unsupported"), ("gsv_remote", "en", None))
         for provider, language, reason in cases:
