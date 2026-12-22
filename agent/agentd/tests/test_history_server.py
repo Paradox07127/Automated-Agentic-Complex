@@ -365,6 +365,20 @@ class UnfinishedTurnTest(HistoryServerCase):
         self.assertEqual([(t["turn_id"], t["state"]) for t in self.request("GET", "/history")[1]["turns"]][0],
                          (line_id, "completed"))
 
+    def test_a_finished_turn_keeps_the_time_she_said_it_not_when_its_reply_began(self):
+        said_at, prepare = [], self.server.character_agent.prepare
+
+        def slow(*args, **kwargs):
+            [row] = self.rows()  # the row the turn began as it was said
+            said_at.append(row["started_at"])
+            self.assertTrue(wait_for(lambda: time.time() > said_at[0] + 0.01))
+            return prepare(*args, **kwargs)
+        self.server.character_agent.prepare = slow
+        body, _ = self.line("你好")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        [turn] = self.request("GET", "/history")[1]["turns"]
+        self.assertEqual((turn["turn_id"], turn["state"], turn["started_at"]), (body["line_id"], "completed", said_at[0]))
+
     def test_a_turn_whose_run_fails_is_listed_failed_with_her_words(self):
         def broken(*args, **kwargs):
             raise RuntimeError("harness down")

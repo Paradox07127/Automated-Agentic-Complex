@@ -117,21 +117,21 @@ class History:
             self.db.execute("UPDATE history_turns SET reply = ?, raw_reply = ?, ended_at = ? WHERE event_id = ?"
                             " AND state = 'failed'", (reply, raw_reply, self.clock(), event_id))
 
-    def finish(self, event_id, *, persona_revision, reply, state, started_at, raw_reply=None):
+    def finish(self, event_id, *, persona_revision, reply, state, raw_reply=None):
         """The row record(state="failed") began, ended as record() at the turn's end would have written it; its
-        user_text and conversation stay as they are. The row is listed from here on, failed if this fails; a row
-        retracted meanwhile stays cancelled, and one whose words retract blanked is left as it is."""
+        user_text, started_at and conversation stay as they are. The row is listed from here on, failed if this fails;
+        a row retracted meanwhile stays cancelled, and one whose words retract blanked is left as it is."""
         if state not in STATES:
             raise ValueError(f"unknown state {state!r}")
         with self.lock, self.db:
             self.unfinished.discard(event_id)
             self.db.execute("DELETE FROM conversation_settings WHERE key = ?", (RUNNING + event_id,))
             row = self.db.execute("UPDATE history_turns SET persona_revision = ?, reply = ?,"
-                                  " state = CASE state WHEN 'failed' THEN ? ELSE state END, started_at = ?, ended_at = ?,"
+                                  " state = CASE state WHEN 'failed' THEN ? ELSE state END, ended_at = ?,"
                                   " raw_reply = ? WHERE event_id = ?"
                                   " AND (state = 'failed' OR state = 'cancelled' AND user_text != '')"
                                   " RETURNING id, user_text, source, state",
-                                  (persona_revision, reply, state, started_at, self.clock(), raw_reply,
+                                  (persona_revision, reply, state, self.clock(), raw_reply,
                                    event_id)).fetchone()
             if row is None:
                 return

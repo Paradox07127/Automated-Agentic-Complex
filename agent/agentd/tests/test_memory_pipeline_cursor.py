@@ -42,7 +42,7 @@ class MemoryCursorTests(unittest.TestCase):
         event_id=self.server.history.record(turn_id='live',source='text',character_id='aster',persona_revision='v1',
             user_text='请记住周五需要交付报告',reply='',state='failed',started_at=at,unfinished=True)
         self.assertFalse(self.pipeline.sources())
-        self.server.history.finish(event_id,persona_revision='v1',reply='好的',state='completed',started_at=at)
+        self.server.history.finish(event_id,persona_revision='v1',reply='好的',state='completed')
         self.assertEqual([row['source_id'] for row in self.pipeline.sources()],['history:live'])
 
     def test_a_turn_that_says_not_to_remember_or_to_forget_is_no_source(self):
@@ -119,7 +119,7 @@ class MemoryCursorTests(unittest.TestCase):
             user_text='我住在杭州',reply='',state='failed',started_at=at+1,unfinished=True)
         with patch.object(self.server.characters,'available',lambda cid:cid!='birch'):
             self.assertFalse(self.pipeline.sources())
-        self.server.history.finish(event_id,persona_revision='v1',reply='好的',state='completed',started_at=at+1)
+        self.server.history.finish(event_id,persona_revision='v1',reply='好的',state='completed')
         self.assertEqual([row['source_id'] for row in self.pipeline.candidates()[0]],['history:held','history:live'])
 
     def test_hypotheses_are_not_memory_sources_or_readable_extraction_tools(self):

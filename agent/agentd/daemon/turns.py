@@ -977,7 +977,7 @@ class TurnsMixin:
                 revision = self.characters.revision(character)
                 if "history_event" in trace:
                     self.history.finish(trace.pop("history_event"), persona_revision=revision, reply=reply,
-                                        state=state, started_at=started_at, raw_reply=raw_reply)
+                                        state=state, raw_reply=raw_reply)
                 else:
                     event_id = self.history.record(
                         turn_id=trace["turn_id"], source=source, character_id=character, persona_revision=revision,

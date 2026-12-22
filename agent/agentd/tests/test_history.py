@@ -140,10 +140,10 @@ class HistoryTest(unittest.TestCase):
                 event_id = self.history.record(**turn, persona_revision="old", reply="", state="failed",
                                                started_at=self.now - 2, unfinished=True)
                 self.history.progress(event_id, "九点", "[intent:explain]九点")
-                ended.record(**turn, persona_revision="abc", reply="九点，在三楼。", state=state, started_at=self.now - 1,
+                ended.record(**turn, persona_revision="abc", reply="九点，在三楼。", state=state, started_at=self.now - 2,
                              raw_reply="[intent:explain]九点，在三楼。")
                 self.history.finish(event_id, persona_revision="abc", reply="九点，在三楼。", state=state,
-                                    started_at=self.now - 1, raw_reply="[intent:explain]九点，在三楼。")
+                                    raw_reply="[intent:explain]九点，在三楼。")
                 self.assertEqual(stored(self.history), stored(ended))
 
     def begin(self, user_text="二", reply="贰"):
@@ -168,14 +168,14 @@ class HistoryTest(unittest.TestCase):
         event_id = self.begin()
         self.assertEqual(self.listed(self.history), before)
         self.assertIsNone(self.history.conversations.turn(self.history.conversations.active, "t-live"))
-        self.history.finish(event_id, persona_revision="abc", reply="贰叁", state="completed", started_at=self.now)
+        self.history.finish(event_id, persona_revision="abc", reply="贰叁", state="completed")
         self.assertEqual([(r["user_text"], r["reply"], r["state"]) for r in history_rows(self.history)],
                          [("一", "壹", "completed"), ("二", "贰叁", "completed")])
 
     def test_a_turn_still_running_does_not_title_its_conversation_until_it_ends(self):
         event_id = self.begin("明天几点开会")
         self.assertEqual([(c["title"], c["turn_count"]) for c in self.history.conversations.list()], [("新对话", 0)])
-        self.history.finish(event_id, persona_revision="abc", reply="九点", state="completed", started_at=self.now)
+        self.history.finish(event_id, persona_revision="abc", reply="九点", state="completed")
         self.assertEqual([(c["title"], c["turn_count"]) for c in self.history.conversations.list()],
                          [("明天几点开会", 1)])
 
@@ -189,8 +189,8 @@ class HistoryTest(unittest.TestCase):
                 event_id = self.begin("我的门禁密码", "菠萝")
                 self.history.retract("t-live", blank=blank)
                 self.history.finish(event_id, persona_revision="abc", reply="菠萝 pineapple", state="completed",
-                                    started_at=self.now, raw_reply="菠萝 pineapple")
-                self.history.finish(kept, persona_revision="abc", reply="今天晴", state="completed", started_at=self.now)
+                                    raw_reply="菠萝 pineapple")
+                self.history.finish(kept, persona_revision="abc", reply="今天晴", state="completed")
                 words = ("", "", None) if blank else ("我的门禁密码", "菠萝 pineapple", "菠萝 pineapple")
                 self.assertEqual([(r["turn_id"], r["state"], r["user_text"], r["reply"], r["raw_reply"])
                                   for r in history_rows(self.history)],
@@ -312,7 +312,7 @@ class HistoryTest(unittest.TestCase):
         if kind == "finish":
             event_id = rng.choice(sorted(begun))
             begun.discard(event_id)  # agentd ends a turn's row once, whether or not that is stored
-            args = dict(persona_revision="abc", reply=rng.choice(WORDS), state=rng.choice(STATES), started_at=self.now)
+            args = dict(persona_revision="abc", reply=rng.choice(WORDS), state=rng.choice(STATES))
             return (kind, event_id, args), lambda: history.finish(event_id, **args)
         if kind == "retract":
             args = (f"t-{rng.randrange(5)}", rng.random() < 0.5)
