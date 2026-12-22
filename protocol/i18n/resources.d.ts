@@ -202,7 +202,7 @@ export interface Resources {
         "downloadAsk": "需要下载语音识别模型",
         "appleSource": "由 Apple 提供（大小由系统决定），下载完成后即可使用按住语音输入。",
         "sizeSource": "约 {{size}}（来源：{{source}}），下载完成后即可使用按住语音输入。",
-        "downloading": "首次使用需下载语音识别模型",
+        "downloading": "正在下载语音识别模型",
         "downloaded": "已下载",
         "downloadedText": "语音识别模型已就绪，按住快捷键即可语音输入",
         "downloadFailed": "语音识别模型下载失败",
@@ -216,7 +216,7 @@ export interface Resources {
       "base": {
         "ask": "需要下载语音合成模型",
         "askText": "约 {{size}}（来源：{{sources}}），下载完成前{{ta}}将仅以文字回复。",
-        "downloading": "首次使用需下载语音合成模型",
+        "downloading": "正在下载语音合成模型",
         "downloadingText": "下载完成前以文字回复",
         "failed": "语音合成模型下载失败",
         "importMissing_other": "所选文件夹缺少 {{count}} 个语音底模文件",
