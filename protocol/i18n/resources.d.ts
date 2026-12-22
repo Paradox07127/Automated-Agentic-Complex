@@ -1438,6 +1438,7 @@ export interface Resources {
         "timeout": "请求超时",
         "no_voice": "当前角色没有声线",
         "no_tts": "语音合成未启用",
+        "base_not_ready": "语音底模未就绪，请在「功能 › 语音」中下载或导入",
         "other": "语音试听失败"
       },
       "pack": {
@@ -3027,7 +3028,7 @@ export interface Resources {
         "breezeNoAddress": "Breeze 服务未填写地址",
         "missingBase_other": "目录缺少 {{count}} 个底模文件",
         "httpStatus": "服务返回错误 {{status}}",
-        "other": "其他原因"
+        "other": "原因未知"
       },
       "source": {
         "gsvBuiltIn": "GPT-SoVITS 接口 │ 应用内置",

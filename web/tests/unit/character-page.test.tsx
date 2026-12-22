@@ -197,6 +197,24 @@ describe('character · availability and refetches', () => {
     await waitFor(() => expect(pushToast).toHaveBeenLastCalledWith('未能重启角色：操作未能完成', { severity: 'danger' }));
     expect(log).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ detail: 'supervisor target' }));
   });
+
+  it('drops 未连接 once the shell is connected to agentd again, though her state was last read while it was not', async () => {
+    const bridge = createFakeBridge({ surface: 'main', still: true });
+    window.agenticComplex = bridge;
+    // agentd runs again before the shell's own connection to it is back: a read then still fails as offline.
+    let up = false;
+    vi.spyOn(bridge.agentd, 'connection').mockImplementation(async () => (up ? 'connected' : 'offline'));
+    const request = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation((method, path, ...rest) =>
+      !up && path === '/character/state' ? Promise.resolve({ status: 0, body: null, error: { code: 'offline', detail: 'agentd is unreachable' } }) : request(method, path, ...rest));
+    vi.mocked(pushToast).mockClear();
+    await mount();
+    const bar = await screen.findByRole('status', { name: '后台服务' });
+    await act(async () => void fireEvent.click(within(bar).getByRole('button', { name: /重启后台服务/ })));
+    expect(pushToast).toHaveBeenCalledWith('正在重新连接后台服务…');
+    up = true;
+    await waitFor(() => expect(screen.queryByRole('status', { name: '后台服务' })).toBeNull(), { timeout: 4000 });
+  });
 });
 
 describe('head strip, rename, operator and switch confirm edge cases', () => {

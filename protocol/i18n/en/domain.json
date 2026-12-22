@@ -205,7 +205,7 @@
       "missingBase_one": "{{count}} base model file missing from the folder",
       "missingBase_other": "{{count}} base model files missing from the folder",
       "httpStatus": "Service returned error {{status}}",
-      "other": "Other reason"
+      "other": "Unknown cause"
     },
     "source": {
       "gsvBuiltIn": "GPT-SoVITS Interface │ Built In",

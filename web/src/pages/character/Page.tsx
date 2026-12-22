@@ -161,6 +161,11 @@ export function CharacterPage() {
     });
     return () => { closed = true; };
   }, [canAvatar, conn.data, toast]);
+  // agentd can be running again before the shell is connected to it, so a state read then still failed as offline.
+  useEffect(() => {
+    if (conn.data === 'connected' && cs.error != null && failure(cs.error).kind === 'offline') void cs.refetch();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conn.data]);
   // No catalog when the shell has no avatar or does not implement the op.
   const noCatalog = !canAvatar || bridgeFailure(list.error).code === 'not_implemented';
   const roster = noCatalog ? NO_ROSTER : list.data;

@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Trans, useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
-import { previewVoice, put, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceReference, seg } from '../../bridge/agentd';
+import { previewVoice, put, readBreezeReferences, readBreezeVoice, readCharacterVoice, readVoiceBinding, readVoiceModels, readVoiceReference, seg } from '../../bridge/agentd';
 import { bridgeFailure } from '../../domain/errorText';
 import { speechGain } from '../../domain/pcm';
 import { ttsText, voiceInterface, voiceUnsupported, VOICE_PROVIDERS } from '../../domain/voiceState';
@@ -18,6 +18,7 @@ import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, Empty, ErrBar, Field, Fold, IconBtn, PresetField, SecHead, Select, Skel, Slider, SRow, SRowFoot, SRowFootScope } from '../../ui';
 import { DarkRow, FootBar, GameSeg, LoadBar, PowerState, StatusLamp } from '../../ui/game';
+import { MODELS_KEY } from '../settings/groups/BreezeModels';
 import { BreezeVoice, failText, refsKey, voiceKey } from './BreezeVoice';
 import { SaveNote } from './Commit';
 import { useAppTheme } from './useAppTheme';
@@ -72,7 +73,7 @@ function voiceFailure(reason: string | null): string {
   const status = /^http_(\d+)$/.exec(reason ?? '')?.[1];
   if (reason === 'http_401') return i18next.t('character:voice.failure.badToken');
   if (status) return i18next.t('character:voice.failure.status', { status });
-  const known = ['unreachable', 'bad_stream', 'timeout', 'no_voice', 'no_tts'] as const;
+  const known = ['unreachable', 'bad_stream', 'timeout', 'no_voice', 'no_tts', 'base_not_ready'] as const;
   const code = known.find((k) => k === reason);
   if (code) return i18next.t(`character:voice.failure.${code}`);
   return reason ? (voiceUnsupported(reason) ?? ttsText(reason)) : i18next.t('character:voice.failure.other');
@@ -248,6 +249,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     queryFn: () => readBreezeReferences(character, breezeLang ?? 'zh'),
     enabled: breeze && breezeLang != null,
   });
+  // Built-in Breeze speaks with the model 设置 › 语音 made current.
+  const breezeModels = useQuery({ queryKey: MODELS_KEY, queryFn: readVoiceModels, enabled: provider === 'breeze_cpp' });
   const player = usePcmPlayer();
   const [draft, setDraft] = useState<WireVoiceTuning | null>(null);
   const [apiDraft, setApiDraft] = useState<WireGsvApiVoice | null>(null);
@@ -281,7 +284,10 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
   const changed = tuned + diffs(api, savedApi) + diffs(openai, savedOpenai);
   const listen = tuned > 0 && against === 'draft' ? cur : saved;
   // 响度补偿 is applied on playback, so a clip synthesized under another one is the same clip; another saved voice or pack is not.
-  const source = JSON.stringify([provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version), pack.imported, breezeVoice.data?.tuning ?? null]);
+  const source = JSON.stringify([
+    provider, savedApi, savedOpenai, voice.service.profiles.map((x) => x.version), pack.imported, breezeVoice.data?.tuning ?? null,
+    breeze ? (breezeRefs.data?.find((r) => r.current)?.id ?? null) : null, provider === 'breeze_cpp' ? (breezeModels.data?.current ?? null) : null,
+  ]);
   const clipKey = (t: string) => `${t}\n${source}\n${JSON.stringify({ ...listen, loudness_db: null })}`;
   // Synthesized clips by text and tuning, in the query cache for the session so the pane opened again still has them; an import
   // or a package change invalidates the voice key and so drops them.
@@ -336,7 +342,9 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
         if (!mine()) return;
         setBusy(null);
         const code = bridgeFailure(e).code;
-        fail(code ? voiceFailure(code) : String(e));
+        const said = code ? voiceFailure(code) : null;
+        // For a code it does not know voiceFailure only says 原因未知, where the failed call's own words say more.
+        fail(said && said !== i18next.t('domain:voice.result.other') ? said : failText(e));
       },
     );
   };
@@ -349,15 +357,17 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
     const n = ++asked.current;
     setBusy(null);
     setLoadingRef(true);
+    // A line or a save asked for after it drops the clip, but its key waits only for this answer.
     return readVoiceReference(character, prof?.id ?? '', ref).then(
       (r) => {
-        if (!live.current || n !== asked.current) return;
+        if (!live.current) return;
         setLoadingRef(false);
-        player.play('ref', r.pcm_base64, r.sample_rate);
+        if (n === asked.current) player.play('ref', r.pcm_base64, r.sample_rate);
       },
       (e: unknown) => {
-        if (live.current && n === asked.current) setLoadingRef(false);
-        toast(t('voice.refFailed', { error: failText(e) }), { severity: 'danger' });
+        if (!live.current) return;
+        setLoadingRef(false);
+        if (n === asked.current) toast(t('voice.refFailed', { error: failText(e) }), { severity: 'danger' });
       },
     );
   };
@@ -713,7 +723,8 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
                   <GameSeg
                     label={t('voice.profile')}
                     value={prof?.id ?? ''}
-                    onChange={(v) => set({ profile: v, sample_steps: null, cfg_rate: null })}
+                    // The default profile's id is '', which agentd refuses: it is saved as no profile.
+                    onChange={(v) => set({ profile: v === '' ? null : v, sample_steps: null, cfg_rate: null })}
                     options={profiles.map((x) => ({
                       value: x.id,
                       label: profiles.filter((y) => y.variant === x.variant).length > 1 ? `${variant(x.variant)} ${x.id || t('voice.defaultProfile')}` : variant(x.variant),

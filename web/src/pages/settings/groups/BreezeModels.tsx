@@ -35,7 +35,7 @@ export function breezeEstimate(m: WireVoiceModels | null): number | null {
 const modelName = (m: WireVoiceModel): string =>
   m.precision ? i18next.t(`settingsGroups:breeze.plain.${m.precision}`, { defaultValue: m.name }) : m.name;
 
-const MODELS_KEY = ['voice', 'models'] as const;
+export const MODELS_KEY = ['voice', 'models'] as const;
 
 /** GET /voice/models, one cache entry for the voice card and 说话's row: read while on, and every second while the last answer had
  *  a download or import running. A failed read keeps the last answer and sets failed. */

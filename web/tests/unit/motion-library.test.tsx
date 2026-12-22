@@ -144,6 +144,17 @@ describe('motion library', () => {
     expect(remove).toHaveBeenCalledWith('si', ID);
   });
 
+  it('keeps 多选 and its picks when the delete confirm is cancelled', async () => {
+    bvhLibrary();
+    await importBvh();
+    await click(screen.getByRole('button', { name: '多选' }));
+    await click(within(rowOf()!).getByRole('button', { name: /示例舞蹈/ }));
+    await click(screen.getByRole('button', { name: '删除所选' }));
+    await click(within(screen.getByRole('dialog', { name: '删除 1 个动作？' })).getByRole('button', { name: '取消' }));
+    expect(screen.getByRole('toolbar', { name: '多选' }).textContent).toContain('已选1个');
+    expect(bridge.character.removeMotion).not.toHaveBeenCalled();
+  });
+
   it('drops an open rename and the picks when the character changes, so neither acts on the new one', async () => {
     const onRemove = vi.fn();
     const table = (character: string) => <MotionTable groups={GROUPS} sel="" onSel={() => {}} library={lib(character)} onRemove={onRemove} offline={false} lock={false} />;

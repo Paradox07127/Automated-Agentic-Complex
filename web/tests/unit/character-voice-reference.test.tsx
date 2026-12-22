@@ -7,6 +7,7 @@ import { createQueryClient } from '../../src/data/queryClient';
 import type { WireVoiceProfile, WireVoiceTuning } from '../../src/domain/wire';
 import type { MockResponse, MockRoute } from '../../src/mock/types';
 import { VoicePane } from '../../src/pages/character/VoicePane';
+import { isDisabled } from './dom';
 
 const noop = () => {};
 
@@ -105,5 +106,16 @@ describe('参考音频 answering late', () => {
     expect(answers).toHaveLength(1);
     await act(async () => answers[0]!());
     expect(playing('早安')).toBe(true);
+  });
+
+  it('can be played again once it answered after a later line', async () => {
+    open();
+    await screen.findByRole('list', { name: '语音记录' });
+    await playReference();
+    await click(line('早安'));
+    await waitFor(() => expect(playing('早安')).toBe(true));
+    await act(async () => answers[0]!());
+    await click(tab('声线'));
+    expect(isDisabled(await screen.findByRole('button', { name: '播放参考音频' }))).toBe(false);
   });
 });

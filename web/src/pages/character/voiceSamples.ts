@@ -19,4 +19,13 @@ export const LINES = {
     due: '三時の会議まで、あと五分だよ。',
     approve: 'この手順はあなたのファイルに触れるけど、確認してから進めていい？',
   },
+  en: {
+    morning: 'Good morning. I’ve already gone over today’s schedule.',
+    poke: 'Hm? If you need something, just say so.',
+    sitting: 'You’ve been working for an hour and a half straight. Get up and walk around a bit.',
+    night: 'Still up this late… Then I’ll stay with you until this is done.',
+    done: 'All done. The results are in the folder you just opened.',
+    due: 'The three o’clock meeting starts in five minutes.',
+    approve: 'This step will touch your files. Check it before we go on?',
+  },
 };

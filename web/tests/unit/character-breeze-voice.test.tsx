@@ -224,7 +224,7 @@ describe('BreezeVoice in Japanese', () => {
 
 describe('VoicePane mounting BreezeVoice', () => {
   const UNSET: WireVoiceTuning = { profile: null, postprocess: null, reference_id: null, temperature: null, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null };
-  const open = (provider: string, language: string | null = 'zh') => {
+  const open = (provider: string, language: string | null = 'zh', client = createQueryClient()) => {
     const voice: MockRoute = {
       method: 'GET',
       path: '/characters/:character_id/voice',
@@ -238,11 +238,61 @@ describe('VoicePane mounting BreezeVoice', () => {
       return { ...r, saved: { ...r.saved, voiceProvider: provider } };
     });
     return render(
-      <QueryClientProvider client={createQueryClient()}>
+      <QueryClientProvider client={client}>
         <VoicePane character="si" toast={() => {}} tab="cfg" />
       </QueryClientProvider>,
     );
   };
+  const previews = () => calls.filter(([, p]) => p === '/voice/preview').length;
+  const tab = (name: string) => screen.getByRole('tab', { name: new RegExp(name) });
+  const line = () => within(screen.getByRole('list', { name: '语音记录' })).getByRole('button', { name: /早安/ });
+  /** Plays 早安 once, then stops it. */
+  const playOnce = async () => {
+    await click(tab('语音记录'));
+    await click(line());
+    await waitFor(() => expect(line().closest('[data-line]')!.hasAttribute('data-playing')).toBe(true));
+    await click(line());
+  };
+
+  it('synthesizes a line again once another Breeze model is made current in 设置', async () => {
+    const client = createQueryClient();
+    open('breeze_cpp', 'zh', client);
+    await screen.findByRole('slider', { name: '情绪强度' });
+    await playOnce();
+    expect(previews()).toBe(1);
+    // 设置 › 语音's 设为当前 puts the library it answers in this one cache entry.
+    const models = await window.agenticComplex!.agentd.request('GET', '/voice/models');
+    await act(async () => void client.setQueryData(['voice', 'models'], { ...(models.body as object), current: 'q4_k' }));
+    await waitFor(() => expect(within(line()).queryByText('已缓存')).toBeNull());
+    await click(line());
+    await waitFor(() => expect(previews()).toBe(2));
+  });
+
+  it('lists and synthesizes English lines for her English voice', async () => {
+    open('breeze_cpp', 'en');
+    await screen.findByRole('slider', { name: '情绪强度' });
+    await click(tab('语音记录'));
+    expect(screen.getByRole('list', { name: '语音记录' }).textContent).not.toContain('早上好');
+    await click(line());
+    await waitFor(() => expect(previews()).toBe(1));
+    const [, , body] = calls.find(([, p]) => p === '/voice/preview')!;
+    expect((body as { text: string }).text).toMatch(/^[\x20-\x7e’]+$/);
+  });
+
+  it('synthesizes a line again once the reference clip it used is deleted', async () => {
+    clips = [MINE, ...PACKAGE];
+    open('breeze_cpp');
+    await screen.findByRole('slider', { name: '情绪强度' });
+    await playOnce();
+    expect(previews()).toBe(1);
+    await click(tab('声线'));
+    await click(within(await row(MINE.id)).getByRole('button', { name: '删除' }));
+    await click(within(await screen.findByRole('dialog')).getByRole('button', { name: '删除' }));
+    await waitFor(() => expect(screen.queryByText((_, el) => el?.getAttribute('data-clip') === MINE.id)).toBeNull());
+    await click(tab('语音记录'));
+    await click(line());
+    await waitFor(() => expect(previews()).toBe(2));
+  });
 
   it('synthesizes a line again once her Breeze parameters changed', async () => {
     open('breeze_cpp');

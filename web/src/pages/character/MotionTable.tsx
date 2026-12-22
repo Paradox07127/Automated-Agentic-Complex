@@ -180,10 +180,7 @@ export function MotionTable(p: MotionTableProps) {
                     size="sm"
                     disabled={off != null || chosen.length === 0}
                     disabledReason={off ?? t('motionTable.pickFirst')}
-                    onClick={() => {
-                      p.onRemove?.(chosen);
-                      leave();
-                    }}
+                    onClick={() => p.onRemove?.(chosen)}
                   >
                     {t('motionTable.removePicked')}
                   </Btn>

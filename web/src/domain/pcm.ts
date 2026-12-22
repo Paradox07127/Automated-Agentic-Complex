@@ -1,9 +1,12 @@
 // Her synthesized speech: the voice's language, and /voice/preview played in the page through Web Audio.
 
-export type VoiceLanguage = 'zh' | 'ja';
+export type VoiceLanguage = 'zh' | 'ja' | 'en';
 
-/** The voice's language from GET /characters/:id/voice; anything but Japanese reads the Chinese lines. */
-export const voiceLanguage = (language: string | null): VoiceLanguage => (language?.toLowerCase().startsWith('ja') ? 'ja' : 'zh');
+/** The voice's language from GET /characters/:id/voice; anything but Japanese or English reads the Chinese lines. */
+export const voiceLanguage = (language: string | null): VoiceLanguage => {
+  const l = language?.toLowerCase() ?? '';
+  return l.startsWith('ja') ? 'ja' : l.startsWith('en') ? 'en' : 'zh';
+};
 
 /** Base64 s16le mono as a float AudioBuffer. */
 export function toBuffer(audio: BaseAudioContext, pcm: string, rate: number): AudioBuffer {

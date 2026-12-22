@@ -182,6 +182,20 @@ describe('声线 draft', () => {
       { tuning: { profile: 'dev', postprocess: null, reference_id: null, temperature: 1, top_k: null, sample_steps: null, cfg_rate: null, loudness_db: null } },
     ]);
   });
+
+  it('saves the default profile picked again after a named one as no profile, which agentd takes', async () => {
+    await open();
+    await toCfg();
+    const apply = () => act(async () => void fireEvent.click(within(screen.getByRole('group', { name: '声线改动' })).getByRole('button', { name: '应用' })));
+    await act(async () => void fireEvent.click(screen.getByRole('radio', { name: '细腻 dev' })));
+    await apply();
+    await waitFor(() => expect(sent('PUT', '/characters/si/voice')).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole('radio', { name: '细腻 dev' }).getAttribute('aria-checked')).toBe('true'));
+    await act(async () => void fireEvent.click(screen.getByRole('radio', { name: '快速 turbo' })));
+    await apply();
+    await waitFor(() => expect(sent('PUT', '/characters/si/voice')).toHaveLength(2));
+    expect((sent('PUT', '/characters/si/voice')[1] as { tuning: WireVoiceTuning }).tuning.profile).toBeNull();
+  });
 });
 
 describe('响度补偿', () => {
@@ -229,6 +243,34 @@ describe('声线 failures', () => {
     const [text] = toast.mock.calls[0]! as [string];
     expect(text.startsWith('保存声线失败：')).toBe(true);
     expect(text).not.toContain('invalid_payload');
+  });
+
+  it('a failed 试听 says a base model not ready and where to get it, and no raw error', async () => {
+    const toast = vi.fn();
+    let noTts = false;
+    const notReady: MockRoute = {
+      method: 'POST',
+      path: '/voice/preview',
+      handler: () =>
+        noTts
+          ? { status: 503, body: { error: 'no_tts' } }
+          : { status: 200, body: { ok: false, reason: 'base_not_ready', first_audio_ms: null, total_ms: null, audio_ms: null, rtf: null, sample_rate: null, pcm_base64: null } },
+    };
+    await open({ toast }, [notReady]);
+    await screen.findByRole('list', { name: '语音记录' });
+    await act(async () => void fireEvent.click(line('早安')));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('试听失败：语音底模未就绪，请在「功能 › 语音」中下载或导入', { severity: 'danger' }));
+    // agentd refuses the call itself when no speech relay runs; its code still says why.
+    noTts = true;
+    await act(async () => void fireEvent.click(line('久坐提醒')));
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('试听失败：语音合成未启用', { severity: 'danger' }));
+    const request = window.agenticComplex!.agentd.request;
+    vi.mocked(request).mockRejectedValue(new Error('socket hang up'));
+    await act(async () => void fireEvent.click(line('被点击')));
+    await waitFor(() => expect(toast).toHaveBeenCalledTimes(3));
+    const [text] = toast.mock.calls[2]! as [string];
+    expect(text.startsWith('试听失败：')).toBe(true);
+    expect(text).not.toContain('socket hang up');
   });
 });
 
@@ -285,6 +327,10 @@ describe('声线包', () => {
     await press();
     await waitFor(() => expect(importPack).toHaveBeenCalledTimes(6));
     expect(toast).not.toHaveBeenCalled();
+    // A failure without a code is not shown raw.
+    importPack.mockRejectedValueOnce(new Error('socket hang up'));
+    await press();
+    await waitFor(() => expect(toast).toHaveBeenLastCalledWith('导入声线包失败：原因未知', { severity: 'danger' }));
   });
 });
 

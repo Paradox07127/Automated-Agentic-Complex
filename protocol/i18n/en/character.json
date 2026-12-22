@@ -710,6 +710,7 @@
       "timeout": "The request timed out",
       "no_voice": "The current Operator has no voice",
       "no_tts": "Voice Synthesis is off",
+      "base_not_ready": "Voice base model isn’t ready; download or import it in Features › Voice",
       "other": "Voice preview failed"
     },
     "pack": {

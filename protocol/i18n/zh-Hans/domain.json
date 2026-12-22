@@ -204,7 +204,7 @@
       "breezeNoAddress": "Breeze 服务未填写地址",
       "missingBase_other": "目录缺少 {{count}} 个底模文件",
       "httpStatus": "服务返回错误 {{status}}",
-      "other": "其他原因"
+      "other": "原因未知"
     },
     "source": {
       "gsvBuiltIn": "GPT-SoVITS 接口 │ 应用内置",

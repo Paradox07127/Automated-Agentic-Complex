@@ -204,7 +204,7 @@
       "breezeNoAddress": "Breeze サーバーのアドレスが未入力",
       "missingBase_other": "フォルダーにベースモデルファイルが {{count}} 個足りません",
       "httpStatus": "サービスがエラー {{status}} を返しました",
-      "other": "その他の理由"
+      "other": "原因不明"
     },
     "source": {
       "gsvBuiltIn": "GPT-SoVITS インターフェース │ アプリ内蔵",
