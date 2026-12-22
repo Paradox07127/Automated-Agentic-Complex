@@ -181,6 +181,21 @@ describe('home with the plug-ins at their defaults', () => {
   });
 });
 
+describe('home current app', () => {
+  it('names an excluded foreground app in words, not as agentd’s <hidden> mark', async () => {
+    const bridge = getBridge();
+    const real = bridge.agentd.request.bind(bridge.agentd);
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(async (method, path, body) => {
+      const r = (await real(method, path, body)) as { status: number; body: { context?: { window?: { app: string } } } };
+      if (path.split('?')[0] === '/diag/state' && r.body.context?.window) r.body.context.window.app = '<hidden>';
+      return r as never;
+    });
+    mount();
+    expect((await screen.findByTitle(/当前应用：/, undefined, { timeout: 5000 })).textContent).toMatch(/^当前应用：已排除的应用/);
+    expect(screen.queryByText(/<hidden>/)).toBeNull();
+  });
+});
+
 describe('home update check', () => {
   it('asks the network only once a settings read of this visit says 自动检查更新 is on', async () => {
     const bridge = getBridge();

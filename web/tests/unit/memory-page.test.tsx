@@ -311,6 +311,21 @@ describe('memory › reads that fail or do not apply', () => {
     expect(q.get('ep')).toBe('5@2026-12-20');
   });
 
+  it('a quote cleared before its 48 hours says why, not that it expired', async () => {
+    answer((p) => p.startsWith('/memory/runs/'), (r) => ({ ...r, body: { ...(r.body as object), detail: null, redacted_reason: 'memory_changed' } }));
+    mount(`?still=1&sel=${v31Id('g2')}`);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
+    await within(detail).findByText('原文已清理（关联记忆已更正或删除），这条记忆本身不受影响', {}, { timeout: 3000 });
+    expect(within(detail).queryByText(/48 小时/)).toBeNull();
+  });
+
+  it('a quote cleared for a reason the page does not word says it was cleared, not that none was saved', async () => {
+    answer((p) => p.startsWith('/memory/runs/'), (r) => ({ ...r, body: { ...(r.body as object), detail: null, redacted_reason: 'observations_deleted' } }));
+    mount(`?still=1&sel=${v31Id('g2')}`);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
+    await within(detail).findByText('原文已清理，这条记忆本身不受影响', {}, { timeout: 3000 });
+  });
+
   it('a failed read of the runs does not say the memories were never sorted', async () => {
     answer((p) => p.startsWith('/memory/runs?'), () => failed);
     mount();

@@ -62,7 +62,7 @@ function Source({ fact, now, onJump }: { fact: Fact; now: number; onJump: (ev: E
           </>
         }
       >
-        {ev.quote ? t('source.quote', { quote: ev.quote }) : t('source.expired')}
+        {ev.quote ? t('source.quote', { quote: ev.quote }) : ev.missing}
       </Quote>
     );
   return (

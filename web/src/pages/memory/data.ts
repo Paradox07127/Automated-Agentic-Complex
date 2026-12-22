@@ -15,8 +15,9 @@ interface WireRun {
   prompt_version: string;
 }
 
-/** GET /memory/runs/{id}: `detail` is null once redacted (48 h). */
+/** GET /memory/runs/{id}: `detail` is null once redacted, after 48 h or for `redacted_reason`. */
 interface WireRunDetail extends WireRun {
+  redacted_reason: string | null;
   detail: {
     user_input: string;
     proposals: Array<{
@@ -53,13 +54,25 @@ export function useLastConsolidation(enabled: boolean) {
 }
 
 /** What a fact or candidate was read from: a chat line (agent_run ref) or an activity episode. */
-export type Evidence = Seen & ({ k: 'chat' } | { k: 'obs'; /** The episode's day, `YYYY-MM-DD`. */ date: string; /** `id@YYYY-MM-DD`, the brief's `ep`. */ ep: string });
+export type Evidence = Seen & ({ k: 'chat'; /** What stands in for a null quote. */ missing: string } | { k: 'obs'; /** The episode's day, `YYYY-MM-DD`. */ date: string; /** `id@YYYY-MM-DD`, the brief's `ep`. */ ep: string });
 interface Seen {
   when: string;
   /** The episode's title; null for a chat line or an episode no longer listed. */
   title: string | null;
-  /** The line she read it from, or the episode's apps; null once the run's detail is gone (48 h). */
+  /** The line she read it from, or the episode's apps; null once the run's detail is gone or when it kept no line. */
   quote: string | null;
+}
+
+/** Why a run's detail was dropped before its 48 h (integration.py `redact`); the pipeline sheet words them. */
+const CLEARED = ['context_revoked', 'scope_revoked', 'context_changed', 'memory_changed'] as const;
+type Cleared = (typeof CLEARED)[number];
+
+function missing(d: WireRunDetail | undefined): string {
+  const why = d?.redacted_reason;
+  if (why == null) return i18next.t('memory:source.noQuote');
+  if (why === 'expired') return i18next.t('memory:source.expired');
+  if ((CLEARED as readonly string[]).includes(why)) return i18next.t('memory:source.cleared', { why: i18next.t(`pipeline:sheet.redactedWhy.${why as Cleared}`) });
+  return i18next.t('memory:source.clearedAny');
 }
 
 const RUN_REF = /^(?:agent_run|role_run):(.+)$/;
@@ -78,7 +91,7 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
   if (run != null) {
     const d = runQ.data;
     const said = d?.detail?.proposals.find((p) => p.receipt.fact_id === f.id)?.proposal.evidence_quote || d?.detail?.user_input || null;
-    return { ev: { k: 'chat', when: stamp(d ? d.started_at * 1000 : f.recorded_at, now), title: null, quote: said }, pending: runQ.isPending, error: runQ.isError };
+    return { ev: { k: 'chat', when: stamp(d ? d.started_at * 1000 : f.recorded_at, now), title: null, quote: said, missing: missing(d) }, pending: runQ.isPending, error: runQ.isError };
   }
   if (ep) {
     const w = epQ.data?.episodes.find((e) => String(e.id) === ep[1]);

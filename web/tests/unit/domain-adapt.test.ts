@@ -50,6 +50,11 @@ describe('tasks and pending', () => {
     expect(all.find((t) => t.id === T5)).toMatchObject({ source: 'ext', agent: 'Claude Code', title: 'demo-app' });
   });
 
+  it('fromTaskRow and fromLedgerTask: a title blanked when its words were taken back reads as a withdrawn task', () => {
+    expect(fromTaskRow({ ...row(T1), title: '' }).title).toBe('已撤回的任务');
+    expect(fromLedgerTask({ ...one(WIRE_LEDGER, (l) => `task:${l.task_id}` === T7), title: '' }).title).toBe('已撤回的任务');
+  });
+
   it('mergeTasks: a job row whose task_id is a ledger row (its run) hides that ledger row', () => {
     const job = { ...row(T1), task_id: 'character-run-8d03' };
     const ledger = { ...one(WIRE_LEDGER, (l) => `task:${l.task_id}` === T7), task_id: 'character-run-8d03', target: 'character' };

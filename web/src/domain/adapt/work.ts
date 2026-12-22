@@ -179,7 +179,8 @@ export function fromTaskRow(row: WireTaskRow, ledger?: WireLedgerTask, run?: Wir
     character_id: row.character_id,
     updated_at: updated,
     ...(target === 'claude' || target === 'codex' || target === 'character' ? { target } : {}),
-    title: row.title,
+    // agentd blanks the title when the words that named the task are taken back.
+    title: row.title || i18next.t('overview:running.withdrawn'),
     source,
     ...(source === 'code' && target ? { agent: agentName(target) } : {}),
     status: row.state as TaskStatus,
@@ -214,7 +215,7 @@ export function fromLedgerTask(l: WireLedgerTask): Task {
     character_id: null,
     updated_at: updated,
     ...(l.target === 'claude' || l.target === 'codex' || l.target === 'character' ? { target: l.target } : {}),
-    title: l.title,
+    title: l.title || i18next.t('overview:running.withdrawn'),
     source,
     ...(source === 'code' ? { agent: agentName(l.target) } : {}),
     status: l.state as TaskStatus,

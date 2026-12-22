@@ -9,7 +9,7 @@ import { useMemory } from '../../data/memory';
 import { useCodex, useReleaseMail, useUnreadNotices } from '../../data/releaseMail';
 import { useRoster } from '../../data/roster';
 import { gameClips } from '../../design/gameClips.generated';
-import { localMidnight, sortPending } from '../../domain';
+import { localMidnight, sortPending, unhidden } from '../../domain';
 import { isoToMs } from '../../domain/units';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { doing as doingWord, stateWord } from '../../features/character/labels';
@@ -238,7 +238,7 @@ export function HomePage() {
     void sync(false).catch(() => {});
     void syncNotices().catch(() => {});
   }, [lookForUpdates, sync, syncNotices]);
-  const doing = [snap.role?.app ? t('page.currentApp', { app: snap.role.app }) : null, snap.role?.doing].filter(Boolean).join(' │ ');
+  const doing = [snap.role?.app ? t('page.currentApp', { app: unhidden(snap.role.app) }) : null, snap.role?.doing].filter(Boolean).join(' │ ');
   // Her state on the disc, from /character/state, which no plug-in owns.
   const her = useQuery({ queryKey: ['character', 'state'], queryFn: readState, enabled: state !== 'loading', refetchInterval: 60_000 }).data;
   const herNow = her ? [doingWord(her.activity), her.labels.mood ? t('page.mood', { mood: stateWord('mood', her.labels.mood) }) : null].filter(Boolean).join(' │ ') || null : null;

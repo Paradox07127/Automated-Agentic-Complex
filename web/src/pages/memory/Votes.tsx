@@ -250,7 +250,7 @@ function AskMail({ fact: f, now, text, field, onText }: { fact: Fact; now: numbe
       : ev.k === 'chat'
         ? ev.quote
           ? t('votes.said', { quote: ev.quote })
-          : t('source.expired')
+          : ev.missing
         : t('votes.saw', { title: ev.title ?? t('source.obsFallback'), when: ev.when });
   return (
     <MailNote
