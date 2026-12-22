@@ -807,7 +807,7 @@ store?.subscribe((e) => handleSettingsChanged(e, (keys) => {
   if (keys.includes('plugins.dance') && !danceOn({ config: { path: configPath } })) mmdSync?.sync.cancel();
 }));
 const sharedBlacklist = config && (!process.argv.includes('--no-attention') || process.argv.includes('--control'))
-  ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json')).watch()
+  ? new BlacklistFile(join(config.agentdStateDir, 'blacklist.json'), (e) => recordError(config?.supportDir ?? supportDir, e)).watch()
   : null;
 let axWatch: AxWatchMux | null = null;
 let workspaceWatch: WorkspaceWatch | null = null;

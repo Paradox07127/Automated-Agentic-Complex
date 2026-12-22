@@ -138,21 +138,160 @@ const fold = (s: string) => Array.from(s, (c) => (c === 'ı' ? c : c.toLowerCase
 
 const strings = (v: unknown): string[] => (Array.isArray(v) && v.every((s) => typeof s === 'string') ? v : []);
 
-/** A blacklist title pattern as a RegExp; one JavaScript cannot compile matches every non-empty title, so it hides
- *  every window with a title. */
-function pattern(p: string): RegExp {
-  for (const flags of ['u', '']) {
-    try {
-      return new RegExp(p, flags);
-    } catch { /* next */ }
+// agentd's blacklist.py compiles title rules with Python's re on str patterns; its classes, by Unicode category:
+// \w a letter, a number of any kind or `_`, \d a decimal digit, \s what str.isspace() holds (JavaScript's \s lacks
+// \x1c-\x1f and \x85 and holds \ufeff).
+const PY_WORD = String.raw`\p{L}\p{N}_`;
+const PY_SPACE = String.raw`\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000`;
+const PY_CODES: Record<string, number> = { a: 7, f: 12, n: 10, r: 13, t: 9, v: 11 };
+/** Each class escape inside a class and outside one. */
+const PY_SETS: Record<string, [string, string]> = {
+  d: [String.raw`\p{Nd}`, String.raw`\p{Nd}`], D: [String.raw`\P{Nd}`, String.raw`\P{Nd}`],
+  w: [PY_WORD, `[${PY_WORD}]`], W: [`[^${PY_WORD}]`, `[^${PY_WORD}]`],
+  s: [PY_SPACE, `[${PY_SPACE}]`], S: [`[^${PY_SPACE}]`, `[^${PY_SPACE}]`],
+};
+// Python's anchors, each of which JavaScript cannot repeat either; `^` and `$` without the `m` flag hold only at the
+// text's ends. Python's \B fails on empty text.
+const PY_ANCHORS: Record<string, string> = {
+  A: '^', Z: '$',
+  b: `(?=(?<=[${PY_WORD}])(?![${PY_WORD}])|(?<![${PY_WORD}])(?=[${PY_WORD}]))`,
+  B: `(?!(?<![^])(?![^]))(?=(?<=[${PY_WORD}])(?=[${PY_WORD}])|(?<![${PY_WORD}])(?![${PY_WORD}]))`,
+};
+
+/** A title rule the shell does not read as Python does. */
+class Unread extends Error {}
+
+/** One character of a `v` pattern, in a class or out of one. */
+const char = (code: number) => {
+  const c = String.fromCodePoint(code);
+  return /^[\p{L}\p{N}]$/u.test(c) ? c : `\\u{${code.toString(16)}}`;
+};
+
+/** Python's re pattern `p` as a JavaScript pattern for the `v` flag that matches the same text. Throws Unread for what
+ *  it does not translate: flags (`(?i)`, `(?i:…)`), lookbehinds, conditionals, atomic groups, `\N{…}`, octal escapes,
+ *  backreferences, numbered or named (JavaScript empties a group on each repeat and matches one that took no part as
+ *  empty text; Python does neither), a group name beyond ASCII letters, digits and `_`, and what Python cannot compile. */
+export function fromPython(p: string): string {
+  const cs = Array.from(p);
+  let i = 0;
+  const escape = (inClass: boolean): { code: number } | { set: string } | { anchor: string } => {
+    const c = cs[i++];
+    if (c === undefined) throw new Unread('a trailing backslash');
+    if (c in PY_CODES) return { code: PY_CODES[c] };
+    if (inClass && c === 'b') return { code: 8 };
+    if (c in PY_SETS) return { set: PY_SETS[c][inClass ? 0 : 1] };
+    if (!inClass && c in PY_ANCHORS) return { anchor: PY_ANCHORS[c] };
+    const digits = ({ x: 2, u: 4, U: 8 } as Record<string, number>)[c];
+    if (digits !== undefined) {
+      const hex = cs.slice(i, i + digits).join('');
+      if (!new RegExp(`^[0-9A-Fa-f]{${digits}}$`).test(hex) || parseInt(hex, 16) > 0x10ffff) throw new Unread(`a bad \\${c} escape`);
+      i += digits;
+      return { code: parseInt(hex, 16) };
+    }
+    if (/^[A-Za-z0-9]$/.test(c)) throw new Unread(`the escape \\${c}`);
+    return { code: c.codePointAt(0)! };
+  };
+  const klass = (): string => {
+    let out = '[';
+    if (cs[i] === '^') { out += '^'; i++; }
+    for (let first = true; ; first = false) {
+      const c = cs[i++];
+      if (c === undefined) throw new Unread('an unclosed [');
+      if (c === ']' && !first) return `${out}]`;
+      const a = c === '\\' ? escape(true) : { code: c.codePointAt(0)! };
+      if (cs[i] !== '-') {
+        out += 'code' in a ? char(a.code) : (a as { set: string }).set;
+        continue;
+      }
+      i++;
+      const d = cs[i++];
+      if (d === undefined) throw new Unread('an unclosed [');
+      if (d === ']') return `${out}${'code' in a ? char(a.code) : (a as { set: string }).set}\\u{2d}]`;
+      const b = d === '\\' ? escape(true) : { code: d.codePointAt(0)! };
+      if (!('code' in a) || !('code' in b) || b.code < a.code) throw new Unread('a bad character range');
+      out += `${char(a.code)}-${char(b.code)}`;
+    }
+  };
+  const open: (string | null)[] = [], named = new Set<string>();
+  let out = '';
+  while (i < cs.length) {
+    const c = cs[i++];
+    if (c === '\\') {
+      const e = escape(false);
+      out += 'code' in e ? char(e.code) : 'set' in e ? e.set : e.anchor;
+    } else if (c === '[') {
+      out += klass();
+    } else if (c === '(' && cs[i] !== '?') {
+      open.push(null);
+      out += '(';
+    } else if (c === '(') {
+      const kind = cs[i + 1] ?? '';
+      if (':=!'.includes(kind) && kind !== '') {
+        open.push(null);
+        out += `(?${kind}`;
+        i += 2;
+      } else if (kind === '#') {
+        const end = cs.indexOf(')', i);
+        if (end < 0) throw new Unread('an unclosed comment');
+        i = end + 1;
+        // Python applies it to what stands before the comment, where JavaScript would read `x{2}(?#…)?` as lazy.
+        if ('*+?'.includes(cs[i] ?? '-') || (cs[i] === '{' && /^\{\d*(,\d*)?\}/.test(cs.slice(i, i + 64).join('')) && cs[i + 1] !== '}')) {
+          throw new Unread('a repeat right after a comment');
+        }
+      } else if (kind === 'P' && (cs[i + 2] === '<' || cs[i + 2] === '=')) {
+        const end = cs.indexOf(cs[i + 2] === '<' ? '>' : ')', i + 3), name = cs.slice(i + 3, end).join('');
+        if (end < 0 || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) throw new Unread('a group name');
+        if (cs[i + 2] === '=') throw new Unread('a backreference');
+        if (named.has(name)) throw new Unread('a group name given twice');
+        named.add(name);
+        open.push(name);
+        out += `(?<${name}>`;
+        i = end + 1;
+      } else {
+        throw new Unread(`the group (?${kind}`);
+      }
+    } else if (c === ')') {
+      if (open.pop() === undefined) throw new Unread('an unbalanced )');
+      out += ')';
+    } else if (c === '{') {
+      // Python's repeat: `{m}`, `{m,}`, `{,n}`, `{m,n}`, `{,}`; any other `{` is the character.
+      const m = /^(\d*)(,(\d*))?\}/.exec(cs.slice(i, i + 64).join(''));
+      if (m === null || m[0] === '}') out += char(0x7b);
+      else {
+        out += `{${m[1] || '0'}${m[2] !== undefined ? `,${m[3]}` : ''}}`;
+        i += m[0].length;
+      }
+    } else if ('|*+?^'.includes(c)) {
+      out += c;
+    } else if (c === '.') {
+      out += String.raw`[^\n]`;
+    } else if (c === '$') {
+      out += String.raw`(?=\n?$)`;
+    } else {
+      out += char(c.codePointAt(0)!);
+    }
   }
-  return /[^]/;
+  if (open.length > 0) throw new Unread('an unclosed (');
+  // Python starts a search only between characters, V8 also inside a surrogate pair, where a lookbehind sees nothing.
+  return String.raw`(?:^|(?<=[^]))(?:${out})`;
+}
+
+/** A blacklist title rule as a RegExp that reads titles as agentd's Python re does, and why the shell cannot when it
+ *  cannot: then it matches every title, the empty one too, so it hides every window, with a title or without, since
+ *  Python may match the empty text a window without a title is judged by. */
+export function titlePattern(p: string): { regex: RegExp; unread: string | null } {
+  try {
+    return { regex: new RegExp(fromPython(p), 'v'), unread: null };
+  } catch (error) {
+    return { regex: /(?:)/, unread: error instanceof Unread ? error.message : `JavaScript cannot compile it: ${(error as Error).message}` };
+  }
 }
 
 const record = (v: unknown): Record<string, unknown> =>
   (asObject(v) ?? {});
 
-export function parseBlacklist(json: unknown): BlacklistRules {
+/** `unread`: each title rule the shell cannot read, and why; it hides every window. */
+export function parseBlacklist(json: unknown, unread?: (rule: string, why: string) => void): BlacklistRules {
   const o = record(json), allow = record(o.allow);
   const mode = o.mode === 'deny' ? 'deny' : 'allow';
   // A rule list that is not a list of strings, or an allow entry that is not an object, hides every window, as
@@ -166,7 +305,11 @@ export function parseBlacklist(json: unknown): BlacklistRules {
     bundles: new Set(strings(o.bundle_ids)),
     names: new Set(strings(o.app_names).map(fold)),
     domains: strings(o.domains).map(fold),
-    titles: strings(o.title_patterns).map(pattern),
+    titles: strings(o.title_patterns).map((rule) => {
+      const { regex, unread: why } = titlePattern(rule);
+      if (why !== null) unread?.(rule, why);
+      return regex;
+    }),
     allowBundles: new Set(strings(allow.bundle_ids)),
     allowNames: new Set(strings(allow.app_names).map(fold)),
     allowDomains: strings(allow.domains).map(fold),

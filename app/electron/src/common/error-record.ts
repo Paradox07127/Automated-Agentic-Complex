@@ -15,6 +15,7 @@ export const ERROR_CODES = {
   switch_failed: 'a character switch failed: `<from> -> <to> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
   preview_failed: 'the live preview failed: `<character> <code>`, `<code>` from protocol/errors/errors.json, `detail` its detail',
   import_failed: 'a character package was not imported: `<code>` from protocol/errors/errors.json, `detail` its detail',
+  blacklist_pattern_invalid: 'a blacklist.json title rule the shell cannot read as agentd does, so it hides every window, with a title or without: `blacklist.json title pattern not read: <why>`, `detail` the rule and the file',
 } as const;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

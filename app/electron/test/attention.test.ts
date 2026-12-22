@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { test } from 'node:test';
+import type { ErrorInput } from '../src/common/error-record.ts';
+import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { type AttentionSample, attentionPayload, type BlacklistRules, browserAsks, browserState, CallMic, CaptureTracker,
   coarseBeat, composeSample, decodeAttention, EMPTY_BLACKLIST, isBrowser, hides, InputActivity, parseBlacklist,
   redactText, Reflex, appKitY, helperY } from '../src/common/attention.ts';
@@ -86,13 +89,34 @@ test('privacy: the AX title goes through the same rules: incognito, title patter
 
 // ---- Privacy: blacklist
 
-test('blacklist: a title pattern that does not compile hides every window with a title and none without', () => {
+test('blacklist: a title pattern that does not compile hides every window, with a title or without', () => {
   const bl = rules({ title_patterns: ['(unclosed', '工资\\d+'] });
   const w = { app: 'Numbers', bundleId: 'com.apple.iWork.Numbers', pid: 1, windowId: 1, title: '预算', urlHost: null };
   assert.equal(hides(bl, w, OWN), true);
   assert.equal(hides(rules({ title_patterns: ['工资\\d+'] }), w, OWN), false);
-  assert.equal(hides(bl, { ...w, title: '' }, OWN), false);
-  assert.equal(hides(bl, { ...w, title: null }, OWN), false);
+  assert.equal(hides(bl, { ...w, title: '' }, OWN), true);
+  assert.equal(hides(bl, { ...w, title: null }, OWN), true);
+});
+
+test('blacklist file: a title rule the shell cannot read is recorded once, as agentd records blacklist_pattern_invalid; one it translates is not', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'blacklist-')), path = join(dir, 'blacklist.json'), records: ErrorInput[] = [];
+  try {
+    const file = new BlacklistFile(path, (e) => records.push(e));
+    writeFileSync(path, JSON.stringify({ mode: 'deny', title_patterns: ['(?i)bank', '\\w+银行', '(unclosed'] }));
+    file.rules();
+    writeFileSync(path, JSON.stringify({ mode: 'deny', title_patterns: ['(?i)bank', '\\w+银行', '(unclosed', '(?P<a>x)(?P=a)'] }));
+    const bl = file.rules();
+    assert.deepEqual(records.map((e) => [e.component, e.code, JSON.parse(e.detail!.slice('title rule '.length, e.detail!.indexOf(' in ')))]),
+      [['shell', 'blacklist_pattern_invalid', '(?i)bank'], ['shell', 'blacklist_pattern_invalid', '(unclosed'],
+        ['shell', 'blacklist_pattern_invalid', '(?P<a>x)(?P=a)']]);
+    assert.ok(records.every((e) => e.message.startsWith('blacklist.json title pattern not read: ')));
+    assert.equal(hides(bl, { app: 'Notes', bundleId: 'com.apple.Notes', pid: 1, windowId: 1, title: 'notes', urlHost: null }, OWN), true);
+    assert.equal(hides(bl, { app: 'Notes', bundleId: 'com.apple.Notes', pid: 1, windowId: 1, title: null, urlHost: null }, OWN), true);
+    assert.equal(hides(parseBlacklist({ mode: 'deny', title_patterns: ['\\w+银行'] }),
+      { app: 'Notes', bundleId: 'com.apple.Notes', pid: 1, windowId: 1, title: null, urlHost: null }, OWN), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('blacklist: a rule list that is not a list of strings hides every window, as agentd does', () => {
