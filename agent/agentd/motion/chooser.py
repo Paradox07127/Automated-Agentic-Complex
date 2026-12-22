@@ -1847,7 +1847,8 @@ class MotionChooser:
         if self._body_busy() and not self.exact_acquisition_pending:
             return True
         if self.requested is None:
-            if not (a.target is None and self._safe_exit(a.active) and self.pending is not None):
+            # a path's bridge or a directed move has no entry of its own, yet plays out before what waits
+            if not (a.target is None and not self.moving and self._safe_exit(a.active) and self.pending is not None):
                 return True
             pending, self.pending, self.exit_boundary = self.pending, None, None
             self._perform_request(pending)
