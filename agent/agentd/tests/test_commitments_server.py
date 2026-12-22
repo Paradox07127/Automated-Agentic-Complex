@@ -14,6 +14,8 @@ from daemon.agentd_server import AgentdServer  # noqa: E402
 from infra.store import open_store  # noqa: E402
 from traces.trace_store import TraceStore  # noqa: E402
 import test_server  # noqa: E402
+from test_spatial import BODY  # noqa: E402
+from test_user_play import CAPS, DANCE, STAGE_BOX, end_play, start_play  # noqa: E402
 from support import serve_in_thread, wait_for, HANG, NO_SEMANTIC, local  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 
@@ -319,6 +321,27 @@ class CommitmentServerTest(unittest.TestCase):
         self.server._commitments_due()
         self.assertEqual(len(self.server.speech.calls), 1)
         self.assertFalse(self.server._commitments_waiting())
+
+    def test_a_reminder_due_after_her_dance_moved_to_the_stage_box_shows_its_card_unsaid_and_is_said_once_after_it(self):
+        decided = self.decisions()
+        sp = self.server.spatial
+        item = self.server.commitments.add("喝水", self.now + 60)
+        sp.set_capabilities("aster", CAPS)
+        start_play(sp, DANCE)
+        sp.body_report({**BODY, "rev": 1, "holder": "user", "blocks": ["user_plays"]})
+        sp.set_capabilities("aster", STAGE_BOX)  # its display mode changed just after the dance began
+        sp.body_report({**BODY, "rev": 2, "holder": "user", "blocks": ["user_plays"]})
+        self.now += 60
+        self.server._commitments_due()
+        [due] = self.feed("announce")
+        self.assertEqual((due["kind"], due["speak"], due["gate"], due["origin"]), ("reminder_due", False, "dancing", item["id"]))
+        self.assertEqual(decided, [{"kind": "reminder_due", "level": "P0", "speak": False, "reason": "dancing"}])
+        self.assertEqual(self.server.speech.calls, [])
+        end_play(sp, DANCE)
+        self.server._commitments_due()
+        self.server._commitments_due()
+        self.assertEqual([c[2] for c in self.server.speech.calls], ["日程提醒：喝水"])
+        self.assertEqual(decided[1:], [{"kind": "reminder_due", "level": "P0", "speak": True, "reason": None}])
 
     def test_another_urgent_announcement_during_her_dance_is_recorded_said_only_once_it_is_said(self):
         for dancing in (True, False):

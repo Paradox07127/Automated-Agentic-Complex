@@ -574,7 +574,8 @@ class Spatial:
                                                 and self._steps(r) is not None for r in unheard):
                 self.chooser.interrupt(*self._played())
             self._chains_off = self._local_busy = False
-            self._user_play_over()
+            # the user's play goes on: the renderer that plays it reports again when its display mode changes, and the
+            # shell ends the play of one that is gone (user_play false at the lost link)
             self._unsupported.clear()
             self.director.forget()  # her routine plans again from what this renderer answers
             if same:

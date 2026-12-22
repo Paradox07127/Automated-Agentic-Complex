@@ -13,6 +13,8 @@ from test_spatial import BODY, ServerCase, SpatialCase, local  # noqa: E402
 
 USER_ENDED = {"behavior_id": None, "origin": "user", "phase": "ended", "resting": True, "busy": False, "clip": "wave"}
 DANCE = "imported_vmd_demo"  # an imported MMD dance's clip
+CAPS = {"short_walk": None, "sit": None, "climb_window_top": None}
+STAGE_BOX = {**CAPS, "climb_window_top": "stage_box"}  # the renderer's report once a dance plays centred on its stage
 
 
 def start_play(sp, clip):
@@ -82,6 +84,54 @@ class UserPlayTest(SpatialCase):
         self.now += spatial.LOCAL_BUSY_MAX
         self.assertTrue(self.spatial.release_stale_hold(spatial.LOCAL_BUSY_MAX * 2 + 6.0))
         self.assertFalse(self.spatial._user_play)
+
+    def test_the_renderer_that_plays_it_reporting_its_capabilities_again_ends_no_user_play(self):
+        for clip, again in ((DANCE, STAGE_BOX), (DANCE, CAPS), ("wave", STAGE_BOX)):
+            with self.subTest(clip=clip, again=again):
+                self.setUp()
+                self.spatial.set_capabilities("aster", CAPS)
+                start_play(self.spatial, clip)
+                self.spatial.body_report({**BODY, "rev": 1, "holder": "user", "blocks": ["user_plays"]})
+                self.now += 0.05
+                self.spatial.set_capabilities("aster", again)
+                self.assertEqual((self.spatial._user_play, self.spatial.dancing()), (True, clip == DANCE))
+                self.spatial.body_report({**BODY, "rev": 2, "holder": "user", "blocks": ["user_plays"]})
+                self.assertEqual((self.spatial._user_play, self.spatial.dancing()), (True, clip == DANCE))
+                self.now += spatial.LOCAL_BUSY_MAX - 1.0
+                self.assertFalse(self.spatial.release_stale_hold(spatial.LOCAL_BUSY_MAX - 1.0))
+                end_play(self.spatial, clip)
+                self.assertEqual((self.spatial._user_play, self.spatial.dancing()), (False, False))
+
+    def test_a_capability_report_before_the_renderer_said_the_user_holds_her_ends_no_user_play(self):
+        before = {**BODY, "rev": 1, "holder": None, "blocks": []}  # the body_state the shell holds when the dance starts
+        self.spatial.set_capabilities("aster", CAPS)
+        self.spatial.body_report(before)
+        start_play(self.spatial, DANCE)
+        self.now += 0.05
+        self.spatial.set_capabilities("aster", STAGE_BOX)
+        self.spatial.body_report(before)  # the shell sends what it holds again after the report
+        self.assertTrue(self.spatial.dancing())
+        self.spatial.body_report({**BODY, "rev": 2, "holder": "user", "blocks": ["user_plays"]})
+        self.assertTrue(self.spatial.dancing())
+        end_play(self.spatial, DANCE)
+        self.assertFalse(self.spatial.dancing())
+
+    def test_a_restarted_renderer_s_play_ends_at_the_shell_s_word_and_without_it_once_the_hold_is_stale(self):
+        for told in (True, False):
+            with self.subTest(told=told):
+                self.setUp()
+                self.spatial.set_capabilities("aster", CAPS)
+                start_play(self.spatial, DANCE)
+                self.spatial.body_report({**BODY, "rev": 1, "holder": "user", "blocks": ["user_plays"]})
+                self.now += 0.5
+                if told:  # the shell's lost link
+                    self.spatial.user_play(False)
+                self.spatial.set_capabilities("aster", CAPS)
+                self.spatial.body_report({**BODY, "rev": 1, "at_ms": 2, "holder": None, "blocks": []})
+                self.assertEqual(self.spatial.dancing(), not told)
+                self.now += spatial.LOCAL_BUSY_MAX
+                self.assertEqual(self.spatial.release_stale_hold(spatial.LOCAL_BUSY_MAX * 2), not told)
+                self.assertEqual((self.spatial._user_play, self.spatial.dancing()), (False, False))
 
 
 class UserPlayServerTest(ServerCase):
@@ -155,6 +205,27 @@ class DanceLineTest(FeedServerCase):
         sp.body_report({**BODY, "rev": 4, "holder": "drag", "blocks": ["dragging"]})
         sp.body_report({**BODY, "rev": 5, "holder": None, "blocks": []})  # the dance ended under the drag
         self.assertFalse(sp.dancing())
+
+    def test_a_tap_and_a_drag_after_the_dance_moved_to_the_stage_box_are_still_during_the_dance(self):
+        decided = []
+        self.server.gate.on_decision = lambda kind, attrs, key: decided.append(attrs) if kind == "gate.decided" else None
+        sp = self.server.spatial
+        sp.set_capabilities("aster", CAPS)
+        start_play(sp, DANCE)
+        sp.body_report({**BODY, "rev": 1, "holder": "user", "blocks": ["user_plays"]})
+        sp.set_capabilities("aster", STAGE_BOX)
+        self.assertEqual(self.server.tap(region="head"), (200, {"kind": None}))
+        self.assertEqual(self.server._live_lines, set())
+        self.assertEqual(decided, [{"kind": "tap", "level": "P1", "speak": False, "reason": "dancing"}])
+        sp.body_report({**BODY, "rev": 2, "holder": "drag", "blocks": ["dragging", "user_plays"]})
+        self.assertTrue(sp.dancing())
+        sp.body_report({**BODY, "rev": 3, "holder": "user", "blocks": ["user_plays"]})
+        self.assertTrue(sp.dancing())
+        self.assertIs(self.server.start_line("p-1", "（主动搭话）"), False)
+        end_play(sp, DANCE)
+        status, body = self.server.tap(region="head")
+        self.assertEqual((status, body["kind"]), (202, "tap"))
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
 
 
 if __name__ == "__main__":

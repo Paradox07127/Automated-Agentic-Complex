@@ -242,6 +242,8 @@ class World(SpatialCase):
     def lose_renderer(self):
         """The renderer's connection drops: what ran ends connection_lost, and what agentd sends reaches no one."""
         ran = bool(self.unity)
+        if self.play_since is not None:  # the shell ends the user's play of a lost link
+            self.spatial.user_play(False)
         for behavior_id in list(self.unity):
             self.receipt(behavior_id, "cancelled", "connection_lost")
         if ran and self.spatial.body_taken() and not self.table_open:
@@ -705,7 +707,8 @@ class BehaviorPropertyTest(unittest.TestCase):
     def test_what_held_her_body_lets_go_in_bounded_time_once_its_source_ended_or_got_lost(self):
         """A hold on her body nothing outside backs any more, the user's play asked for that never played, one whose
         renderer is gone or whose end never came, ends within LOCAL_BUSY_MAX; the renderer's loss, as soon as a
-        connection_lost receipt or the next renderer's capabilities tell it, ends every hold but the card table's; agentd
+        connection_lost receipt, the shell's end of the user's play or the next renderer's capabilities tell it, ends
+        every hold but the card table's; agentd
         counts no behavior as running past its expiry and EXIT_WAIT, also one whose terminal receipt got lost."""
         for seed, w in worlds():
             with self.subTest(seed=seed):
