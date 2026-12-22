@@ -1,0 +1,61 @@
+---
+id: move
+group: her
+title: Move her and change her size
+order: 1
+target: {"page":"settings","group":"behavior","item":"beh.stay"}
+related: wheel, window-play, hide
+---
+
+The Operator stands on the bottom edge of the screen and usually walks around by herself. You can put her on any screen, or have her stay still.
+
+## Put her somewhere else
+
+Hold her body with the left mouse button, drag, and let go.
+
+- While you carry her, she hangs in the air. When you let go, she drops to the bottom edge of the screen and lands with her knees bent. If you let go over the top edge of a window, she sits there.
+- With several screens, just drag her across.
+- Her place is saved for each Operator on each screen, and she is still there after a restart.
+- When you unplug a display, change the resolution, or the Dock (on Windows, the taskbar) hides, she moves to stand on the new bottom edge.
+
+Pressing on the top of her head counts as a [head pat](touch.md). To drag her by the head, hold for half a second before you move.
+
+## Make her stay still
+
+Open [Settings › Character & Desktop › Movement Mode](app:settings/behavior/beh.stay):
+
+| Option | What she does |
+| --- | --- |
+| Free Roam (default) | Walks around by herself, keeping away from where you are typing and from pop-ups |
+| Stay in Place | Stays only where you put her, and does not move out of the way |
+
+When you right-click her, **Free Roam** under **Spot & Size** is the same switch. While you type, she does not walk anyway.
+
+## Walking sounds
+
+When she walks and turns, her shoes, clothes and accessories make sounds. In [Settings › Character & Desktop › Walking Sounds](app:settings/behavior/beh.steps) you can turn them off, change the volume, or switch from a wooden floor to concrete.
+
+## Make her bigger or smaller
+
+1. Right-click her, choose **Spot & Size**, then **Resize**.
+2. Drag the slider, from 50% to 200%. Here you can also set **Ground**: raise it and she stands a bit further above the bottom edge of the screen; lower it and her legs go below the edge. Even at the lowest setting her upper body stays visible.
+3. Click **Finish**, or press Return.
+
+## Show only her upper body
+
+Right-click her and turn on **Upper Body** under **Display**, or choose it in [Framing](app:settings/behavior/beh.framing). She is fixed to the bottom edge of the screen, as if on a video call with you:
+
+- You can only drag her left and right. She does not walk and does not sit on windows.
+- Set her size, height and angle in **Display › Adjust Upper Body**. Turn on **Cover the Dock** (on Windows, **Cover the Taskbar**) so she can reach the very bottom edge of the screen. For what each slider does, see [Full body, upper body and photos](../look/camera.md).
+
+## Look at her from another angle
+
+Hold ⌘ (Alt on Windows) and drag on her to turn the camera; hold it and scroll to zoom in and out. To go back to how it was, right-click her and choose **Reset Camera** in **Display › Adjust Camera**.
+
+## Common questions
+
+**She went off the screen**: Right-click the app icon in the menu bar (on Windows, at the bottom right of the taskbar) and choose **Reset Operator Position**.
+
+**I cannot drag her**: You cannot drag her while she dances, or while [click-through](click-through.md) is on. With cheek pinching on, pressing on her cheek pinches it; drag from another spot.
+
+**I turned off Drag Inertia, but she still drops when I let go**: [Drag Inertia](app:settings/behavior/beh.inertia) only controls how her body swings while you drag her.

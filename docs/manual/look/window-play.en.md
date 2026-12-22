@@ -1,0 +1,78 @@
+---
+id: window-play
+group: look
+title: Playing with windows
+order: 2
+target: {"page":"settings","group":"behavior","item":"beh.sit"}
+related: move, behavior, camera, click-through
+---
+
+She treats your windows as furniture on the desktop: she sits on them, holds on to them and peeks out from behind them. When she is in your way, she moves aside by herself. Everything except pushing windows is on by default.
+
+## What she does
+
+The switches are under **Window Interaction** in [Settings › Character & Desktop](app:settings/behavior/beh.sit). They apply to all Operators.
+
+| What she does | Set by | Default |
+| --- | --- | --- |
+| Sits on top of a window by herself, and moves with it when the window moves | [Allow Sitting on Window Tops](app:settings/behavior/beh.sit) | On |
+| Stands next to a window and holds on to it | [Allow Leaning on Window Edges](app:settings/behavior/beh.lean) | On |
+| When you put her at the side of a window, she pushes the window a little | [Allow Operator to Nudge Windows](app:settings/behavior/beh.push) | Off |
+| Her body swings while you drag her | [Drag Inertia](app:settings/behavior/beh.inertia) | On |
+| Walks a little way behind a window, then leans out from the side | No switch of its own | On |
+
+She also sits on the Dock (on Windows, the taskbar) if it is at the bottom of the screen and does not hide automatically.
+
+## Let her sit on a window
+
+Drag her and let go on the top edge of a window. She sits there until you drag her away, or until she wants to change her pose. Turning off **Allow Sitting on Window Tops** only stops her from sitting on windows by herself; if you put her there, she still sits.
+
+When she sits on a window by herself, she fades out where she is, then fades in on top of the window. When she gets down, or when that window is closed or minimized, she drops back to the bottom edge of the screen.
+
+## Let her push windows
+
+1. Turn on [Allow Operator to Nudge Windows](app:settings/behavior/beh.push).
+2. On a Mac, allow **Accessibility** in [System Permissions](app:settings/privacy/perms). Windows does not need this.
+3. Drag her to the left or right side of a window and let go.
+
+The window moves a small step to the other side. Maximized and full-screen windows, and windows already against the edge of the screen, cannot be pushed.
+
+## When she is in your way
+
+When [Movement Mode](app:settings/behavior/beh.stay) is **Free Roam**, she gets out of the way by herself:
+
+| She covers | What she does |
+| --- | --- |
+| The window you are using | Walks to the side of the window. If the window is too wide and there is no room, she walks to the edge of the screen |
+| Buttons in a dialog, system notifications | Moves away after a second or two, even while you type |
+| Input fields, the cursor, input method candidates | Waits until you stop typing for a moment, then moves away |
+| Videos, game screens | Moves away; if there is no room, she stands at the edge of the screen |
+| Places you often click | Moves away; if there is no room nearby, she stays where she is and you can drag her away |
+
+On a Mac, she only knows where input fields and buttons are if you allow **Accessibility**.
+
+With **Stay in Place** or [Upper Body](camera.md), she does not get out of the way. To click something behind her for a moment, press {key:hk_pass} to turn on [Click-through](../her/click-through.md), or just drag her away.
+
+## Full screen, videos and meetings
+
+| When | What she does |
+| --- | --- |
+| The app in front is full screen | Does not sit or wander around, and does not start conversations |
+| You watch a video, or play a game in full screen | Goes to the edge of the screen and stays there, and does not start talking to you |
+| The camera or microphone is on, for example in a meeting | The same; back to normal once both the camera and the microphone are off |
+| You record or share the screen | See [Show or hide her](../her/hide.md) |
+
+All of this is automatic; there is no switch. Reminders during full screen use system notifications instead. This needs [Use System Notifications](app:settings/general/sysnotify) turned on.
+
+## More than one screen
+
+- To send her to another screen, just drag her there. See [Move her and change her size](../her/move.md).
+- When the app in front goes full screen on any screen, she goes quiet, even if she stands on another screen.
+
+## Common questions
+
+**She never sits on windows or peeks out**: Check whether [Movement Mode](app:settings/behavior/beh.stay) is **Stay in Place**, and whether Framing is **Upper Body**. Then check [Reduce Motion](app:settings/general/reduceMotion): when it is on in the app or in your system, she no longer sits on windows, hides behind windows or pushes windows by herself.
+
+**She cannot push windows**: First check the switch and, on a Mac, **Accessibility**. Then check whether the window is maximized. When you let go, she must stand at the side of the window, not in the middle.
+
+**She gets up right after sitting down**: When another window covers her, she gets down.

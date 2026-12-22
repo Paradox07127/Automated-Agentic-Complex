@@ -1,0 +1,102 @@
+---
+id: camera
+group: look
+title: Full body, upper body and photos
+order: 3
+target: {"page":"settings","group":"behavior","item":"beh.framing"}
+related: move, wheel, picture, window-play
+---
+
+Choose whether she shows her full body or only her upper body, turn the camera to change the angle, and take a photo with a transparent background. The default is full body, from the front.
+
+## Full body or upper body
+
+Choose in [Framing](app:settings/behavior/beh.framing), or right-click her and turn **Upper Body** on or off under **Display**.
+
+| Option | What she does |
+| --- | --- |
+| Full Body (default) | Stands on the desktop, walks around and sits on windows |
+| Upper Body | Fixed to the bottom edge of the screen, as if on a video call with you. She does not walk around or get out of the way, and can only be dragged left and right |
+
+Full body and upper body each keep their own camera, so switching back and forth loses nothing.
+
+## Adjust the camera right on the desktop
+
+The most direct way, where you see the result as you go:
+
+1. Right-click her, choose **Display**, then **Adjust Camera**. With upper body, it is called **Adjust Upper Body**.
+2. Drag on her to turn, and scroll to zoom in and out. You can also drag the small square and the sliders in the panel, or type numbers.
+3. Click **Finish**, or press Return. Press Esc or click **Cancel** to go back to how things were before you opened the panel.
+
+![The Adjust Camera panel: a square you can drag at the top left, Full Body, Close-Up and Reset Camera on the right, Yaw, Pitch and Zoom below, and Cancel and Finish at the bottom](../../images/camera-panel.webp)
+
+| In the panel | What it does |
+| --- | --- |
+| Full Body | Goes back to a distance where you see her whole body |
+| Close-Up | Zooms in to her upper body |
+| Reset Camera | Angle and distance go back to the defaults. With upper body, every item in the panel goes back to its default |
+| Yaw, Pitch | Turn left and right, look up and down |
+| Zoom | 100% to 400%. Only with full body |
+| Field of View, Head Height | Only with upper body. See below |
+| Scale, Raise, Cover the Dock | Only with upper body. On Windows it is **Cover the Taskbar** |
+
+If you do not want to open the panel, hold ⌘ (Alt on Windows) and drag or scroll on her. The camera is saved when you let go.
+
+## Adjust the full-body camera in Settings
+
+Under **Camera** in [Settings › Graphics](app:settings/render/rnd.yaw), full body has these rows:
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| [Camera Angle](app:settings/render/rnd.yaw) | Drag the dot: a full circle left and right, 20° up and down. Double-click to go back to the front | Front |
+| [Camera Zoom](app:settings/render/rnd.zoom) | 100% to 400%. The higher, the closer | 100% |
+| [Breathing Sway](app:settings/render/rnd.sway) | Once you zoom in so far that her feet are out of view, the picture floats slowly and gently | Off |
+| [Auto Close-Up](app:settings/render/rnd.closeup) | With **While a Task Runs**, when you double-click her to open the main window (it opens on the Daily Report) and stay on that page, the camera moves in after about 0.8 seconds. It goes back about 3 seconds after you leave that page, or hide or minimize the main window | Off |
+
+The **Adjust Camera** button to the right of the **Camera** heading opens the panel from the section above.
+
+## Adjust upper body in Settings
+
+With upper body, **Camera** shows these rows instead:
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| [Camera Angle](app:settings/render/rnd.bustYaw) | A full circle left and right, 30° up and down | Front |
+| [Camera Distance](app:settings/render/rnd.bustDistance) | 50% to 300%. The lower, the closer to her face | 100% |
+| [Field of View](app:settings/render/rnd.bustFov) | 20° to 60°. The higher, the wider the view and the smaller she is | 35° |
+| [Head Height](app:settings/render/rnd.bustHead) | How high her head is in the picture, 40% to 75% | 62% |
+| [Scale](app:settings/render/rnd.bustSize) | How big the whole upper body is, 50% to 200% | 100% |
+| [Height Above Bottom Edge](app:settings/render/rnd.bustRise) | Lifts her off the bottom edge of the screen, up to 70% of the screen height | 0% |
+| [Cover the Dock](app:settings/render/rnd.bustCover) | On Windows it is **Cover the Taskbar**. When on, she can reach the very bottom edge of the screen | Off |
+| [Lower Edge](app:settings/render/rnd.bustEdge) | How the lower end of her body ends: **Fade** turns slowly transparent, **Cut** is a clean straight line, **Auto** cuts when she touches the bottom edge and fades when she is raised | Auto |
+
+**Camera Distance** has a slider only in Settings. In the panel, the scroll wheel sets it.
+
+## Which way her body faces
+
+[Facing](app:settings/behavior/beh.watch) turns her body, not the camera:
+
+| Option | What she does |
+| --- | --- |
+| Auto (default) | Usually faces you, turns the way she walks when she moves, and turns sideways when she talks about a window |
+| Facing You | Always faces you straight on, even when she walks |
+| Turned 30° | Always turned slightly to the side |
+| Facing Away (180°) | Always has her back to you |
+
+## Take a photo
+
+1. Right-click her, choose **Display**, then **Take Photo**.
+2. When she is posed, click **Take Photo** at her feet.
+3. When **Saved** appears, you are done. You can click **Copy** and paste it straight into the chat, or open the folder it is in.
+
+The photo is a PNG with a transparent background: only her, no desktop. It is saved in `Agentic Complex` inside your Pictures folder. You can take another one right after. Press Esc to close.
+
+## Common questions
+
+**I cannot click Close-Up**: Zoom in with **Zoom**. The effect is the same.
+
+**Adjust Camera does not open**: Show her first. While she is hidden, there is no camera to adjust.
+
+**The camera is all turned around**: Open **Adjust Camera**, click **Reset Camera**, then click **Finish**.
+
+**I want her to stand higher above the bottom edge, but still in full body**: That is **Ground**. See [Move her and change her size](../her/move.md).

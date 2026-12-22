@@ -1,0 +1,81 @@
+---
+id: behavior
+group: her
+title: What she does on her own
+order: 10
+target: {"page":"settings","group":"behavior","item":"beh.mood"}
+related: move, touch, sleep, window-play, focus
+---
+
+When nobody pays attention to her, the Operator still has things to do: she drinks tea, reads, stretches, walks around and looks at the window you are using. When you are busy, she goes quiet. All of this happens by itself. This page explains how to change it.
+
+## An ordinary day
+
+She picks something to do by the time of day, how tired she is and what you are doing. She does it for one or two minutes up to a few minutes, then changes. Some actions depend on whether the Operator has them.
+
+| When | What she is more likely to do |
+| --- | --- |
+| 7:00 to 12:00 | Walk around, stretch |
+| 14:00 to 17:00 | Drink tea |
+| 19:00 to 23:00 | Read |
+| 23:00 to 7:00 | Sit, and walk very little |
+| She has a task running, or you are in a focus session | Look thoughtful |
+| Something waits for your approval | Stop and wait for you |
+
+When [Screen Awareness](app:features/plugins.screen_awareness) is on, she also matches what you are doing: you read an article, she picks up a book; you write code, she sits quietly or looks at your window.
+
+When you are away for a long time, she falls asleep. See [When she sleeps](sleep.md).
+
+## When you are busy
+
+| What you are doing | What she does |
+| --- | --- |
+| Typing | She does not walk and does not start a conversation. She goes back to normal when you stop |
+| Camera or microphone on, for example in a meeting | She walks to the edge of the screen and stays there, and does not start a conversation. If she is sitting, or you chose **Stay in Place**, she stays where she is |
+| Watching a video, playing a full-screen game | Same as above |
+| Working in the same app for about 10 minutes in a row | Same as above. She goes back to normal about a minute after you switch apps |
+| A [focus session](../talk/focus.md) is running | She does not start small talk |
+| You turned on **DND** | See [Quick Wheel](wheel.md) |
+| Recording or sharing the screen | See [Show or hide her](hide.md) |
+
+For how she gets out of your way when she covers something, see [Playing with windows](../look/window-play.md). To change how often she starts talking, see [AI Chat](../talk/ai-chat.md).
+
+## Stop her from walking around
+
+Set [Movement Mode](app:settings/behavior/beh.stay) to **Stay in Place**. She then stays only where you put her. She still sits down, reads and answers you, but she does not move aside when she covers something. The default is **Free Roam**.
+
+## Expressions, gaze and clothing
+
+All in [Settings › Character & Desktop](app:settings/behavior/beh.mouse). They apply to every Operator.
+
+| Setting | Effect | Default |
+| --- | --- | --- |
+| [Look at the Mouse Pointer](app:settings/behavior/beh.mouse) | She looks at the mouse while it moves, and looks elsewhere about 4 seconds after it stops | On |
+| [Greet on Wake or Unlock](app:settings/behavior/beh.greet) | When you come back after a few minutes away, she glances at you; after more than 10 minutes away, she says hello | On |
+| [Expressions Synced with Voice](app:settings/behavior/beh.face) | While she talks, her face follows the mood of what she says | On |
+| [Operator State Affects Behavior](app:settings/behavior/beh.mood) | See the next section | On |
+| [Hair and Clothing Physics](app:settings/behavior/beh.physics) | Hair and clothes swing with her movements | On |
+| [Enhanced Physics for Dances and Motion Capture](app:settings/behavior/beh.importedPhysics) | When she plays an imported dance, a generated motion or a video motion capture, her clothes and hair are less likely to pass through her body. Her own built-in motions are not affected | On |
+| [Clothing Lightness](app:settings/behavior/beh.clothLightness) | How easily her clothes lift in the motions above. Higher means they float longer | 0% |
+
+The last two rows need the row above them turned on first. When you change **Expressions Synced with Voice** or one of the three clothing rows, the Operator loads again once. It is normal for her to disappear for a few seconds.
+
+## She gets tired too
+
+She has her own energy and mood. She is lively in the day and sleepy at night. Walking tires her; sitting and sleeping restore her. A finished task, or you talking to her, makes her a little happier.
+
+When [Operator State Affects Behavior](app:settings/behavior/beh.mood) is on, she walks less and sits more when she is tired, starts fewer conversations, and her tone changes too. When it is off, she always behaves as usual.
+
+## Where the other settings are
+
+- What happens when you pat her head, pinch her cheek or click her: [Clicking, head pats and other touches](touch.md).
+- Sitting on, holding and pushing windows: [Playing with windows](../look/window-play.md).
+- Which way she faces, full body and upper body: [Full body, upper body and photos](../look/camera.md).
+
+## Common questions
+
+**She always stands still**: First check whether Movement Mode is **Stay in Place** and whether Framing is **Upper Body**. If neither, you are most likely typing, watching a video or in a meeting, and she is staying out of your way.
+
+**Her walking around distracts me**: Switch to **Stay in Place**, or turn on **DND** in the [Quick Wheel](wheel.md).
+
+**She did not greet me when I came back**: Being away for less than two or three minutes does not count. Time with the screen locked or the computer asleep counts as time away.

@@ -1,0 +1,57 @@
+---
+id: quick-input
+group: her
+title: Quick Input
+order: 4
+target: {"page":"settings","group":"keys","item":"hk_quick"}
+related: drop-file, touch, screen-reading, voice
+---
+
+You can type to the Operator without opening the main window.
+
+1. Press {key:hk_quick}. You can also rest the mouse on her and click **Say something to the Operator** when it appears.
+2. When you are done, press Return.
+
+The input box becomes the [chat panel](bubble.md) beside her. What you say and her answers are all in it, and you can keep talking. Click **End** or ✕, or press Esc, to close it. When she has finished answering, you are not typing and the mouse is not over it, it closes by itself after 30 seconds. At most 2,000 characters at a time; send longer text on the Chat page.
+
+## Keys in the input box
+
+| Action | Key |
+| --- | --- |
+| Send | Return |
+| New line | Shift+Return |
+| Close; what you half wrote is kept | Esc |
+| Go to the Chat page | ⌘J (Ctrl+J on Windows) |
+| Use an action from a [plug-in](../tasks/plugins.md) you imported | Type `/` |
+
+When the box has just opened and holds only the input field, there may be two more icons on the right. Click the microphone to start speaking and click it again to send; it is there only when [Hold to Talk](../talk/voice.md) works. **Attach Current Window** sends the window you are looking at along with your message; it needs [Read My Screen](app:features/plugins.screen_reading) turned on first. When the window cannot be read, the message is not sent, and the reason is shown below the input box. Once the box has become the chat panel, only **End** is next to the input field.
+
+## Do something with selected text
+
+Turn on [Read My Screen](app:features/plugins.screen_reading) first. Select some text, press {key:hk_sel}, then click one option:
+
+| Option | What she does |
+| --- | --- |
+| Explain | Tells you what the text means |
+| Translate | English into Chinese, other languages into English |
+| Fix Errors | Fixes typos and grammar mistakes |
+| Ask Operator | You write a question, and the text is added after it |
+| Remember | Saves it to her [Memory](../talk/memory.md) |
+| Remind | Reminds you in 10 minutes, in 1 hour, or tomorrow at 9 AM |
+
+When no text is selected, she reads what is on the clipboard. At most 1,900 characters of selected text are taken. The first four options are not saved to memory.
+
+## Type when you click her
+
+Set [Clicking the Operator](app:settings/behavior/avatar_click) to **Open Quick Input**.
+
+## Common questions
+
+| Message | What to do |
+| --- | --- |
+| No Model Set Up | Connect a model first. See [AI Chat](../talk/ai-chat.md) |
+| The background service isn't responding | Click **Restart Background Service**. What you wrote is kept |
+| Quick Input Shortcut Not Registered | Another app already uses this key, or its format is wrong. Pick another one in [Settings › Shortcuts](app:settings/keys/hk_quick) |
+| Secure input is on, so nothing was read | You are in a password field. Leave it, then press the key again |
+
+**Nothing happens when I press {key:hk_sel}**: The key does nothing while Read My Screen is off.

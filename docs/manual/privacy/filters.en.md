@@ -1,0 +1,72 @@
+---
+id: filters
+group: privacy
+title: Exclude list and redaction
+order: 1
+target: {"page":"features","item":"exclude"}
+related: screen-awareness, screen-reading, local-data, permissions
+---
+
+Decide which apps and sites she may not look at, and what is covered before anything is sent to the model.
+
+## Keep her away from an app or site
+
+Turn on [Screen Awareness](app:features/plugins.screen_awareness) first, or the list cannot be changed. When you turn it off later, the list still applies.
+
+1. Open [Features › Screen Awareness](app:features/exclude) and find **Excluded Apps and Sites**.
+2. Choose a type, fill it in, and click **Add**.
+
+| Type | What to fill in |
+| --- | --- |
+| App Name | Exactly the name the system shows, e.g. "DingTalk" |
+| App ID | On a Mac, e.g. `com.tencent.xinWeChat`; on Windows, the program's file name, e.g. `wechat.exe` |
+| Website | Only the domain, e.g. `mail.qq.com`. `qq.com` also blocks all of its subdomains |
+| Window Title | Blocks any window whose title contains this word, e.g. "salary". Regular expressions work |
+
+Records she already kept are not deleted by themselves. To delete them too, turn on **Also delete what’s kept** before you add.
+
+Common password managers, WeChat, QQ, Telegram, WhatsApp, LINE, Messages, and the sites of several large banks, Alipay and PayPal are excluded for you already. DingTalk, Feishu, Slack and mail are not on the list; add them yourself if you need to. If you removed a preset entry by mistake, click **Restore Default Exclusions** to add it back. Your own entries stay as they are.
+
+## Let her see only a few things
+
+Switch the top right to **Allow List Only**, then add the entries one by one. While the list is empty, she reads nothing.
+
+- Add browsers by site. Adding only "Chrome" does nothing.
+- What was on the exclude list before is still blocked.
+
+## Private windows and passwords
+
+| | Does she look? |
+| --- | --- |
+| Private windows | She does not read the content. In browsers where she cannot tell whether a window is private (e.g. Safari, Firefox), she does not read the content either, but she notes that you used that browser and for how long |
+| Password fields | Not read |
+
+> [!WARNING]
+> Live following in [Video Motion Capture](../character/motion-capture.md) is the exception: it watches whichever window or screen you picked, and ignores the lists, private windows and password fields. Do not open private content while she follows along.
+
+## What is covered before sending
+
+[Redact Sensitive Info Before Sending](app:settings/privacy/mask) is on by default:
+
+| Content | What she sees on screen and on web pages | What you type or say yourself |
+| --- | --- | --- |
+| API Keys, tokens, private keys | Covered | Covered |
+| Email addresses, phone numbers | Covered | Not covered |
+| Bank card numbers, ID card numbers | Covered | Not covered |
+| US Social Security numbers | Covered | Not covered |
+
+It recognizes things by their format, and it cannot recognize everything:
+
+- Passwords written as "password: …" in Chinese, verification codes, names and addresses are **not** covered.
+- Content inside pictures is not covered, including screenshots and the view during collaboration.
+- Tasks handed to Claude Code or Codex, and files she opens directly with her own reading tools, do not go through it. Only text taken out of a PDF, Word, Excel or PowerPoint file you chose for her is covered.
+
+So do not send her passwords.
+
+## See what gets sent out
+
+[Where Data Goes](app:settings/privacy/out) shows it as a diagram: on the left is what she reads, in the middle are redaction and the lists, on the right is the service it goes to. Gray items say **Off**. Clicking any item takes you to the setting that controls it.
+
+![Where Data Goes: the left column is what is read, the middle column is redaction and the lists, the right column is the model service, the speech synthesis service, and, once turned on, the motion generation and motion capture services](../../images/data-flow.webp)
+
+Three things are not in the diagram: the view in Live Desktop Collaboration goes to OpenAI, window screenshots during Computer Control go to the model, and web search terms go to the search service. The first two features are off by default. Web search is allowed by default; you can turn it off in [Allow the Operator Online](app:settings/kernel/webAccess).

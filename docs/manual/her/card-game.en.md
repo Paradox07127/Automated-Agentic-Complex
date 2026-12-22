@@ -1,0 +1,139 @@
+---
+id: card-game
+group: her
+title: Playing cards with her
+order: 9
+plugin: card_game
+target: {"page":"features","item":"plugins.card_game"}
+tour: teach-cardgame
+related: touch, sleep, wheel
+---
+
+Set up a card table on the desktop and play twenty-one with the Operator. Each of you has a small deck of your own, and between rounds you can visit a shop to make your cards stronger and stronger. This feature is off by default. It needs no account and no system permission.
+
+## Start a game
+
+1. In [Features › Cards with the Character](app:features/plugins.card_game), click **Turn On** and wait a few seconds. The background service restarts by itself.
+2. Right-click her and choose **Play › Cards**.
+
+The table is set, she sits down at it, and the first round starts. If a game is already running, choosing **Cards** again does not start a new one.
+
+## How to win
+
+Each of you has 10 Carrot points. Each round, whoever gets closer to the point cap wins; the loser loses Carrot points. The first to run out loses the game.
+
+- At the start, each of you gets 10 cards dealt from a 52-card deck. This is your deck. It is shuffled again every round.
+- The point cap starts at 21. Going over it is a **Bust**, and you lose the round.
+
+| Card | Points |
+| --- | --- |
+| A | 11; counts as 1 when 11 would go over the point cap |
+| 2 to 10 | The number on the card |
+| J, Q, K | 10 |
+
+## How a round goes
+
+1. You each draw one card first.
+2. Click **Draw** to take another card, or **Stand** to take no more. You both decide at the same time.
+3. When both of you have stood or gone bust, the result is shown.
+
+**Draw** shows the chance that the next card makes you bust. Blessing effects are not counted in it.
+
+- You have 20 seconds each time. If you do not choose, you stand automatically.
+- If you hit the point cap exactly, you stand automatically.
+- At most 15 cards in hand, and at most 15 turns per round.
+- When you have stood and she is still drawing, click **Continue** to speed up. It also moves on by itself if you do not.
+
+Click your name plate or hers to see both players' blessings, hands and decks. All of it is public.
+
+## Scoring
+
+Whoever did not bust adds their **Extra points** before comparing. On a tie, neither loses points. When both bust, both lose points.
+
+| Round | Points the loser loses | Gold: win | Gold: lose | Gold: bust |
+| --- | --- | --- | --- | --- |
+| 1 | 1 | 6 | 5 | 3 |
+| 2, 3 | 2 | 6 | 5 | 3 |
+| 4, 5 | 3 | 6 | 5 | 3 |
+| 6 | 3 | 8 | 7 | 5 |
+| 7 | 3 | 9 | 8 | 6 |
+| 8 and later | 3 | 10 | 9 | 7 |
+
+When two players tie for first, both get the gold for a win. The summary shows for about 7 seconds, then you go to the shop. When both players run out of Carrot points in the same round, the game is a draw.
+
+## The shop
+
+Each visit lasts 90 seconds. Click an item to select it, then click **Buy**.
+
+| Item | Price (witch gold) | What you get |
+| --- | --- | --- |
+| Witch blessing | 6; the first one on each visit costs only 3 | Stays in effect |
+| Card pack | 1 | Pick 1 of 3 cards to add to your deck |
+| Card change | 2 | Pick 1 of 7 random cards from your deck to change |
+
+- **Shelf**: The first time there are only 3 blessings. After that there is one more card pack and one more card change. When your blessings are full, they are replaced by 3 card packs and 2 card changes.
+- **Discounts**: Card packs and card changes are sometimes 1 gold cheaper. A discounted card pack is free.
+- **Refresh**: Replaces the whole row of items. The first refresh on each visit is free, the second costs 1 gold, the third 2, and so on.
+- **Lock**: Keeps this item when you refresh. It no longer holds after you leave the shop.
+- **Finish shopping**: Click it when you are done. When both players are ready, the next round starts at once.
+
+Gold you do not spend is kept for next time. She does not tell you what she bought; open her **Player info** to see it.
+
+> [!TIP]
+> If you buy a card pack or a card change and then click **Give up**, you do not get the gold back.
+
+## Blessings
+
+Some blessings raise the point cap, some add extra points, some give more gold. The exact effect is written on the item.
+
+You can carry at most 4. Ones marked **Extra blessing** do not take a slot and can be bought even when you are full. Once bought, a blessing cannot be sold or swapped, so choose your first 4 with care.
+
+Some blessings ask you to choose a suit when you buy them.
+
+## Card changes
+
+| What you can change | Description |
+| --- | --- |
+| Suit | Becomes one of the four suits |
+| Enhancement | Gets one of the four enhancements |
+| Free change | 4 random choices: a suit, an enhancement, becoming an A, becoming a 7, or removing this card |
+
+## Enhanced cards
+
+An enhanced card has a different back from a normal card.
+
+| Enhancement | When you draw it |
+| --- | --- |
+| Any suit | Counts as whichever suit you like |
+| Gold | Gives you 5 gold, then becomes a normal card |
+| Discardable | You can choose **Discard** and it adds no points; if you do not, you keep it |
+| Raise the point cap | Raises this round's point cap by 3, then becomes a normal card |
+
+## How she plays
+
+- When the next card has a 50% or higher chance to bust her, she stands. If she holds a blessing that can save one bust and has not used it, she keeps drawing.
+- In the shop, she first buys blessings that raise the point cap or add extra points, and after that keeps buying the same kind.
+- She raises her hand when she draws or stands. If the Operator has no such motion, she just sits.
+
+When she buys certain blessings that raise the point cap, she makes a passing remark.
+
+> [!NOTE]
+> The game is worked out on your computer and is not sent anywhere. Only that remark is written by the model you chose, which uses a little of your quota; the model only knows she bought that kind of thing. Without a model, or while she is muted or in Do Not Disturb, she says nothing.
+
+## Leave or play again
+
+- To leave in the middle, click **Leave** at the top left and confirm once more.
+- When the game is over, click **Go to lobby** to leave, or **Play again**.
+
+She goes back to her usual place.
+
+> [!WARNING]
+> Once you confirm leaving, the game is gone and counts as neither a win nor a loss. Hiding her, switching Operators, turning off this feature or quitting the app also ends the game, and you cannot go on with it.
+
+## Common questions
+
+**There is no Cards in the wheel**: The feature is not on yet, or was just turned on. Wait a few seconds and try again.
+
+**I chose Cards, but no table appeared**: Wait 10 seconds. When the table cannot open, the game cancels itself. Choose it again.
+
+**My cards show only text**: The app has no card face images. You can still play.
