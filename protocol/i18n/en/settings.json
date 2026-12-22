@@ -936,7 +936,7 @@
     },
     "coding_sessions": {
       "desc": "Reads local Claude Code and Codex sessions so you can track progress on Tasks and approve requests on the desktop.",
-      "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress; after installing a hook once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. Session details are kept on this computer for 48 hours; turning it off clears what was kept once the background service restarts. Takes effect after the background service restarts."
+      "tip": "When on, the Claude Code and Codex session logs on this computer are read to follow their progress; after installing a hook once in a terminal, you can approve Claude Code’s permission requests on the desktop, while Codex still asks in its own window. That hook is written into Claude Code’s own settings file (~/.claude/settings.json); Codex’s settings aren’t changed. Uninstall it from Claude Code Desktop Approvals, or turn this feature off, and the hook is removed from that file once the background service restarts. Session details are kept on this computer for 48 hours; turning it off clears what was kept once the background service restarts. Takes effect after the background service restarts."
     },
     "daily_brief": {
       "desc": "Writes daily and weekly reports on schedule and tallies the Operator’s day; view them on the Daily Report page.",

@@ -79,6 +79,8 @@
     "hidden": "Report hidden",
     "actionFailed": "Didn’t finish: {{reason}}",
     "dismiss": "Don’t Show Again",
+    "written": "Yesterday’s daily report is written",
+    "nothingToWrite": "No daily report for yesterday: nothing was recorded yesterday to write it from. Keep Screen Awareness on, and the next daily report will have records to use",
     "started": "Started writing yesterday’s daily report; it appears here when done",
     "generateFailed": "Couldn’t write the report: {{reason}}",
     "generate": "Write Now",

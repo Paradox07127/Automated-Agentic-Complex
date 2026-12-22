@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
 import { getBridge, type LookWindow } from '../bridge';
+import { browserUnknownText } from '../bridge/platformText';
 import { failureText } from '../domain/errorText';
 import i18next from '../i18n';
 import { toast } from './toast';
@@ -32,6 +33,7 @@ function lookWhy(e: unknown): string {
   const failed = code === 'failed' ? /^(\S+ \S+) status (\d+) (\S*)$/.exec(detailOf(e)) : null;
   if (failed) return failureText({ status: Number(failed[2]), code: failed[3] || null, body: { route: failed[1] } }).text;
   const why = LOOK_WHY.find((k) => k === detailOf(e));
+  if (why === 'browser_unknown') return browserUnknownText();
   return why ? i18next.t(`appCommon:look.why.${why}`) : i18next.t('shell:desktop.notAccepted');
 }
 

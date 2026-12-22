@@ -276,7 +276,7 @@
     "mocap": {
       "title": "{{what}}?",
       "go": "Download and Install",
-      "none": "No version to download yet",
+      "none": "No version of the built-in component is published for this computer yet, so it can’t be installed. Pick Address, SSH or Local to connect a motion capture service you run",
       "size": "Downloads about {{download}} from the internet and takes about {{disk}} once installed",
       "needsMac": "The first use prepares the models, which may take about a minute",
       "needsWindows": "Needs an NVIDIA graphics card with driver 580 or newer",

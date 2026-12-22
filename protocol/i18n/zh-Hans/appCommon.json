@@ -160,6 +160,8 @@
     "ask": "请查看当前窗口",
     "fail": "屏幕识读未完成：{{reason}}",
     "offline": "后台服务未运行",
+    "browserUnknown": "无法确认该浏览器窗口是否为无痕模式。请在系统设置里允许本应用的「自动化（浏览器）」，再在 Chrome 里重试；Safari 窗口无法确认，请改读其他窗口",
+    "browserUnknownWindows": "无法确认该浏览器窗口是否为无痕模式。只能确认 Chrome 和 Edge 的窗口：请稍后重试，或改读其他窗口",
     "why": {
       "secure_input": "当前处于安全输入状态",
       "no_focus": "未检测到有效前台窗口",

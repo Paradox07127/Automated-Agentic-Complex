@@ -175,6 +175,13 @@ describe('chat composer look', () => {
     vi.spyOn(getBridge().app, 'lookTarget').mockRejectedValue({ code: 'blocked', detail: 'blacklisted' });
     expect(await a.send('再看一个', { look: true })).toBe('kept');
     expect(notices.at(-1)).toBe('屏幕识读未完成：前台窗口位于排除名单内');
+    vi.spyOn(getBridge().app, 'lookTarget').mockRejectedValue({ code: 'blocked', detail: 'browser_unknown' });
+    expect(await a.send('再看一个', { look: true })).toBe('kept');
+    expect(notices.at(-1)).toBe('屏幕识读未完成：无法确认该浏览器窗口是否为无痕模式。请在系统设置里允许本应用的「自动化（浏览器）」，再在 Chrome 里重试；Safari 窗口无法确认，请改读其他窗口');
+    // Windows reads Chrome and Edge through UI Automation, which asks for no permission.
+    Object.assign(window.agenticComplex!, { platform: 'windows' });
+    expect(await a.send('再看一个', { look: true })).toBe('kept');
+    expect(notices.at(-1)).toBe('屏幕识读未完成：无法确认该浏览器窗口是否为无痕模式。只能确认 Chrome 和 Edge 的窗口：请稍后重试，或改读其他窗口');
     const posts = calls.filter((c) => c.method === 'POST' && c.path.endsWith('/messages')).map((c) => c.body);
     expect(posts).toEqual([
       { text: '看下这个', look: true, look_window: window_ },

@@ -15,7 +15,7 @@ const ERRORS = ['invalid_brief_shape', 'invalid_brief_evidence', 'unsupported_br
 
 /** Switches express intent; this readout shows only a failed or interrupted production and its bounded retry state. */
 export function BriefHealth({ attempts, onRetry }: { attempts: ObservationBriefsResponse['attempts'] | undefined;
-  onRetry: (period: string, date: string) => Promise<void> }) {
+  onRetry: (period: string, date: string) => Promise<unknown> }) {
   const { t } = useTranslation(['observe', 'common']);
   const [busy, setBusy] = useState<string | null>(null);
   const latest = ['daily','weekly'].flatMap((period) => attempts?.find((a) => a.period === period) ?? []);

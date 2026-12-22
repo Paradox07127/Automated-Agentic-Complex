@@ -145,6 +145,11 @@ export function mocapNeedsText(platform: ShellPlatform = shellPlatform()): strin
   return i18next.t(platform === 'windows' ? 'settingsGroups:components.mocap.needsWindows' : 'settingsGroups:components.mocap.needsMac');
 }
 
+/** 屏幕识读's refusal of a browser window whose private state is unknown: macOS needs Automation, Windows checks only Chrome and Edge. */
+export function browserUnknownText(platform: ShellPlatform = shellPlatform()): string {
+  return i18next.t(platform === 'windows' ? 'appCommon:look.browserUnknownWindows' : 'appCommon:look.browserUnknown');
+}
+
 /** A settings row's Windows wording, on the Windows shell only; undefined elsewhere. */
 export function windowsOnly<T>(text: T | undefined, platform: ShellPlatform = shellPlatform()): T | undefined {
   return platform === 'windows' ? text : undefined;

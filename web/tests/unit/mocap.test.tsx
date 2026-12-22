@@ -70,6 +70,13 @@ describe('视频动捕', () => {
     expect(screen.queryByRole('radiogroup', { name: '视频来源' })).toBeNull();
   });
 
+  it('says why only 前往连接 is shown when no mocap service is connected', async () => {
+    mocapService('off');
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: /前往连接/ });
+    expect(document.querySelector('[data-mocap="off"]')!.textContent).toContain('尚未连接视频动捕服务');
+  });
+
   it('points a refused screen capture to the system settings instead of showing the browser’s error', async () => {
     mocapService('url');
     const { start } = liveStubs();

@@ -18,9 +18,10 @@ const REASONS = ['brief_busy', 'brief_disabled', 'brief_period_incomplete', 'bri
 export const briefError = (e: unknown): string =>
   e instanceof AgentdCallError && (REASONS as readonly string[]).includes(e.code) ? i18next.t(`observe:briefErrors.${e.code as (typeof REASONS)[number]}`) : errorText(e);
 
-export function useBriefs() {
+/** `poll`: a report asked for is being written; agentd announces no report it found nothing to write from. */
+export function useBriefs(poll = false) {
   const qc = useQueryClient();
-  const list = useQuery({ queryKey: LIST, queryFn: () => get<ObservationBriefsResponse>('/observation/briefs'), refetchOnWindowFocus: false });
+  const list = useQuery({ queryKey: LIST, queryFn: () => get<ObservationBriefsResponse>('/observation/briefs'), refetchOnWindowFocus: false, refetchInterval: poll ? 2000 : false });
   // observation_briefs.py publishes when a report is written, dismissed or deleted; 现在生成 answers before the model is done.
   useEffect(
     () =>
@@ -49,8 +50,9 @@ export function useBriefs() {
   };
   /** Yesterday's daily; agentd writes it in the background and answers 202 at once. */
   const generate = async (period = 'daily', date?: string) => {
-    await post<{ id: string; state: string }>('/observation/briefs', { period, ...(date ? { date } : {}), retry: true });
+    const r = await post<{ id: string; state: string }>('/observation/briefs', { period, ...(date ? { date } : {}), retry: true });
     void qc.invalidateQueries({ queryKey: LIST });
+    return r.id;
   };
   return { list, reports, settings: list.data?.settings ?? null, dismiss, generate };
 }

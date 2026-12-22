@@ -102,6 +102,14 @@ describe('a plug-in\'s details', () => {
     expect(node('light_ai')!.getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('does not call Video Motion Capture ready out of the box: its service is a component to install or the user\'s own', async () => {
+    pluginsOn('motion_capture');
+    await mount('&item=plugins.motion_capture');
+    const title = await within(await screen.findByRole('complementary')).findByRole('heading', { level: 3 });
+    expect(title.textContent).not.toContain('开箱即用');
+    expect(title.textContent).toContain('需自建服务');
+  });
+
   it('keeps both privacy links distinguishable and opens the feature each controls', async () => {
     pluginsOn();
     await mount('&group=privacy', SettingsPage);

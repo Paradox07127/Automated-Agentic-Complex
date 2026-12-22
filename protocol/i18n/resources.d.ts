@@ -162,6 +162,8 @@ export interface Resources {
       "ask": "请查看当前窗口",
       "fail": "屏幕识读未完成：{{reason}}",
       "offline": "后台服务未运行",
+      "browserUnknown": "无法确认该浏览器窗口是否为无痕模式。请在系统设置里允许本应用的「自动化（浏览器）」，再在 Chrome 里重试；Safari 窗口无法确认，请改读其他窗口",
+      "browserUnknownWindows": "无法确认该浏览器窗口是否为无痕模式。只能确认 Chrome 和 Edge 的窗口：请稍后重试，或改读其他窗口",
       "why": {
         "secure_input": "当前处于安全输入状态",
         "no_focus": "未检测到有效前台窗口",
@@ -5214,6 +5216,7 @@ export interface Resources {
       "noStage": "舞台预览未显示，无法播放",
       "turnOn": "前往开启",
       "connect": "前往连接",
+      "noService": "尚未连接视频动捕服务，暂时无法从视频提取动作。点「前往连接」，安装内置组件，或接上你自己运行的动捕服务",
       "sourceHead": "视频来源",
       "source": "来源",
       "sourceDesc": "实时跟随屏幕中播放的视频，或从本地视频文件提取动作",
@@ -5813,6 +5816,8 @@ export interface Resources {
       "hidden": "已隐藏此简报",
       "actionFailed": "操作未完成：{{reason}}",
       "dismiss": "不再显示",
+      "written": "前一日的日报已写好",
+      "nothingToWrite": "没有写出日报：前一日没有可用来写日报的记录。请保持屏幕感知开启，之后的日报就有记录可用",
       "started": "已开始生成前一日的日报，完成后将在此显示",
       "generateFailed": "生成失败：{{reason}}",
       "generate": "立即生成",
@@ -8337,7 +8342,7 @@ export interface Resources {
       },
       "coding_sessions": {
         "desc": "让{{ta}}读取本机 Claude Code 与 Codex 的会话记录，在「任务」页跟进进度并在桌面审批请求。",
-        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次 hook 后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
+        "tip": "开启后读取本机 Claude Code 与 Codex 的会话日志以同步运行进度；在终端安装一次 hook 后可在桌面审批 Claude Code 的权限请求，Codex 仍在其自身界面审批。该 hook 会写入 Claude Code 自己的设置文件（~/.claude/settings.json），不改动 Codex 的设置；在「Claude Code 桌面审批」里卸载，或关闭本功能并重启后台服务，即从该文件中移除。会话详情在本机保留 48 小时；关闭并重启后台服务时将清除已存内容。修改后需重启后台服务生效。"
       },
       "daily_brief": {
         "desc": "按设定时间写日报和周报，并统计{{ta}}这一天的活动，在「每日简报」页查看。",
@@ -8954,7 +8959,7 @@ export interface Resources {
       "mocap": {
         "title": "{{what}}？",
         "go": "下载并安装",
-        "none": "暂时没有可下载的版本",
+        "none": "内置组件还没有发布适合这台电脑的版本，暂时装不了。请改选「地址」「SSH」或「本机命令」接上你自己运行的动捕服务",
         "size": "从网上下载约 {{download}}，安装后占用约 {{disk}}",
         "needsMac": "第一次使用要先准备模型，可能要等一分钟左右",
         "needsWindows": "需要 NVIDIA 显卡和 580 或更新的驱动",

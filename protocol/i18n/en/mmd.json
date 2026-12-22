@@ -176,6 +176,7 @@
     "noStage": "The stage preview isn’t shown, so the clip can’t play",
     "turnOn": "Turn On",
     "connect": "Connect",
+    "noService": "No motion capture service is connected, so no motion can be taken from a video. Click Connect, then install the built-in component or connect a motion capture service you run",
     "sourceHead": "Video Source",
     "source": "Source",
     "sourceDesc": "Follow a video playing on screen in real time, or extract motion from a local video file",

@@ -78,6 +78,8 @@
     "hidden": "已隐藏此简报",
     "actionFailed": "操作未完成：{{reason}}",
     "dismiss": "不再显示",
+    "written": "前一日的日报已写好",
+    "nothingToWrite": "没有写出日报：前一日没有可用来写日报的记录。请保持屏幕感知开启，之后的日报就有记录可用",
     "started": "已开始生成前一日的日报，完成后将在此显示",
     "generateFailed": "生成失败：{{reason}}",
     "generate": "立即生成",

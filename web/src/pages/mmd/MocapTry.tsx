@@ -311,6 +311,7 @@ export function MocapTry(p: MocapTryProps) {
     if (off) {
       return (
         <div className={styles.connect} data-mocap="off">
+          <p className={styles.why}>{t('mocap.noService')}</p>
           <Btn variant="primary" size="lg" go onClick={() => navigate({ page: 'settings', group: 'perm', item: 'svc_mocap' })}>
             {t('mocap.connect')}
           </Btn>

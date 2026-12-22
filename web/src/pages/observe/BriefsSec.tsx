@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import i18next from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
@@ -173,15 +173,35 @@ function BriefSheet({ id, onClose, onDismiss }: { id: string | null; onClose: ()
 /** 简报（/observation/briefs）：角色根据观察写的日报和周报，新的在前。 */
 export function BriefsSec({ no }: { no: string }) {
   const { t } = useTranslation('observe');
-  const b = useBriefs();
+  // The report 立即生成 asked for, until its attempt has ended: `before` is the updated_at of the day's attempt listed before the click.
+  const [asked, setAsked] = useState<{ id: string; before: number | undefined; at: number } | null>(null);
+  const b = useBriefs(asked != null);
   const [open, setOpen] = useState<string | null>(null);
   // A report agentd no longer lists closes its sheet.
   const shown = open != null && b.reports.some((r) => r.id === open) ? open : null;
   const [busy, setBusy] = useState(false);
+  // agentd keeps one row per day and report: an earlier attempt of that row is not this one.
+  const found = asked == null ? undefined : b.list.data?.attempts.find((a) => a.id === asked.id);
+  const attempt = found && found.updated_at !== asked?.before ? found : undefined;
+  const writing = attempt && (attempt.state === 'queued' || attempt.state === 'running') ? attempt : undefined;
+  const fetchedAt = b.list.dataUpdatedAt;
+  useEffect(() => {
+    if (asked == null || writing) return;
+    if (!attempt) {
+      // A report already written, or hidden, gets no new attempt.
+      if (Date.now() - asked.at > 20_000) setAsked(null);
+      return;
+    }
+    if (attempt.state === 'completed') toast(t('briefs.written'));
+    if (attempt.state === 'empty') toast(t('briefs.nothingToWrite'), { severity: 'warning' });
+    setAsked(null);
+  }, [asked, attempt, writing, fetchedAt, t]);
   const generate = async () => {
     setBusy(true);
+    const before = b.list.data?.attempts;
     try {
-      await b.generate();
+      const id = await b.generate();
+      setAsked({ id, before: before?.find((a) => a.id === id)?.updated_at, at: Date.now() });
       toast(t('briefs.started'));
     } catch (e) {
       toast(t('briefs.generateFailed', { reason: briefError(e) }));
@@ -206,9 +226,14 @@ export function BriefsSec({ no }: { no: string }) {
         </Btn>
       }
     >
-      <Region q={b.list} what={t('briefs.report')} reserve={{ rows: 2 }} isEmpty={() => b.reports.length === 0} {...(b.list.data ? { empty: { text: t('briefs.empty', { hour: timeText(b.list.data.settings.minute) }) } } : {})}>
+      <Region q={b.list} what={t('briefs.report')} reserve={{ rows: 2 }} isEmpty={() => b.reports.length === 0 && !writing} {...(b.list.data ? { empty: { text: t('briefs.empty', { hour: timeText(b.list.data.settings.minute) }) } } : {})}>
         {() => (
           <ul className={s.rows}>
+            {writing && (
+              <li>
+                <Row height="compact" title={`${periodName(writing.period)} │ ${dateLabel(writing.period, writing.date)}`} right={<span className={s.cap}>{stateName(writing.state, t('briefs.otherState'))}</span>} />
+              </li>
+            )}
             {b.reports.map((r) => (
               <li key={r.id}>
                 <Row height="compact" title={`${periodName(r.period)} │ ${dateLabel(r.period, r.date)}`} right={<span className={s.cap}>{stateName(r.state, t('briefs.otherState'))}</span>} onClick={() => setOpen(r.id)} />

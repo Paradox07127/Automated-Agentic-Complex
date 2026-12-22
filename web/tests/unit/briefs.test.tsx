@@ -177,6 +177,67 @@ describe('简报 section', () => {
     act(() => subs.forEach((on) => on(invalidated)));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '简报' })).toBeNull());
   });
+
+  it('lists 立即生成\'s report as being written, then says when there was nothing to write it from', async () => {
+    const list = observeRoutes.find((r) => r.method === 'GET' && r.path === '/observation/briefs')!;
+    const id = 'brief-9d8c7b6a5f4e3d2c1b0a998877665544';
+    let state: string | null = null;
+    install([
+      {
+        method: 'GET',
+        path: '/observation/briefs',
+        handler: (req) => {
+          const r = list.handler(req) as { status: number; body: ObservationBriefsResponse };
+          if (!state) return r;
+          const a = { id, state, period: 'daily', date: '2026-10-29', timezone: 'Asia/Shanghai', start: 0, end: 0, updated_at: 0, attempts: 1, error_code: null, validation_path: null, retry_at: null, automatic_retry: false, can_retry: false };
+          return { ...r, body: { ...r.body, reports: [], attempts: [a] } };
+        },
+      },
+      { method: 'POST', path: '/observation/briefs', handler: () => ((state = 'running'), { status: 202, body: { id, state: 'scheduled' } }) },
+    ]);
+    mountObserve();
+    const sec = await screen.findByRole('region', { name: '简报' });
+    await within(sec).findAllByRole('button', { name: /^(日报|周报) │ / });
+    await act(async () => fireEvent.click(within(sec).getByRole('button', { name: '立即生成' })));
+    const row = await within(sec).findByRole('button', { name: /^日报 │ 10月29日/ });
+    expect(row.textContent).toContain('生成中');
+    state = 'empty';
+    await waitFor(() => expect(document.body.textContent).toContain('前一日没有可用来写日报的记录'), { timeout: 5000 });
+    expect(within(sec).queryByRole('button', { name: /^日报 │ 10月29日/ })).toBeNull();
+  });
+
+  it.each(['failed', 'empty'])('watches the attempt 立即生成 starts, not the earlier %s one agentd keeps under the same id', async (earlier) => {
+    const list = observeRoutes.find((r) => r.method === 'GET' && r.path === '/observation/briefs')!;
+    const id = 'brief-9d8c7b6a5f4e3d2c1b0a998877665544';
+    // agentd answers 立即生成 before its worker writes the new attempt over the earlier one.
+    let a = { id, state: earlier, period: 'daily', date: '2026-10-29', timezone: 'Asia/Shanghai', start: 0, end: 0, updated_at: 1000, attempts: 1, error_code: null, validation_path: null, retry_at: null, automatic_retry: false, can_retry: false };
+    const spy = install([
+      {
+        method: 'GET',
+        path: '/observation/briefs',
+        handler: (req) => {
+          const r = list.handler(req) as { status: number; body: ObservationBriefsResponse };
+          return { ...r, body: { ...r.body, reports: [], attempts: [a] } };
+        },
+      },
+      { method: 'POST', path: '/observation/briefs', handler: () => ({ status: 202, body: { id, state: 'scheduled' } }) },
+    ]);
+    mountObserve();
+    const sec = await screen.findByRole('region', { name: '简报' });
+    await waitFor(() => expect(sent(spy, 'GET', '/observation/briefs')).toHaveLength(1));
+    await act(async () => fireEvent.click(within(sec).getByRole('button', { name: '立即生成' })));
+    await waitFor(() => expect(sent(spy, 'GET', '/observation/briefs').length).toBeGreaterThanOrEqual(2));
+    await act(async () => {});
+    // Toasts of earlier tests stay queued: the newest one is this click's.
+    const last = () => document.querySelector('[aria-live="polite"]')?.lastElementChild?.textContent;
+    expect(last()).toContain('已开始生成前一日的日报');
+    a = { ...a, state: 'running', updated_at: 1010, attempts: 2 };
+    const row = await within(sec).findByRole('button', { name: /^日报 │ 10月29日/ }, { timeout: 5000 });
+    expect(row.textContent).toContain('生成中');
+    a = { ...a, state: 'empty' };
+    await waitFor(() => expect(last()).toContain('前一日没有可用来写日报的记录'), { timeout: 5000 });
+    expect(within(sec).queryByRole('button', { name: /^日报 │ 10月29日/ })).toBeNull();
+  }, 15_000);
 });
 
 describe('简报生成状态', () => {

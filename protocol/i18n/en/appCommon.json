@@ -161,6 +161,8 @@
     "ask": "Please check this window",
     "fail": "Read My Screen didn’t finish: {{reason}}",
     "offline": "Background service not running",
+    "browserUnknown": "Couldn’t tell whether this browser window is private. Allow Automation (Browser) for this app in System Settings, then try again in Chrome; Safari windows can’t be checked, so read another window instead",
+    "browserUnknownWindows": "Couldn’t tell whether this browser window is private. Only Chrome and Edge windows can be checked: try again in a moment, or read another window instead",
     "why": {
       "secure_input": "Secure input is on",
       "no_focus": "No usable front window found",
