@@ -5,16 +5,19 @@ from collections import namedtuple
 from contextlib import contextmanager
 import os
 from pathlib import Path
+import re
 import threading
 import time
 
 from infra.platform import COMPONENT_PLATFORM, child_environment, plain_path
-from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor, _cause, _Ended, _free_port, _output,
-                                        _Stopped, health)
+from voice.providers.local_proc import (FAILED, HOST, READY, STOPPED, Supervisor, _cause, _Ended, _output, _Stopped,
+                                        health)
 
 AGENTD = Path(__file__).resolve().parents[1]
 COMPONENT = "service.mocap"
 WINDOWS = "windows-x64"
+# What mocap/server.py prints once it listens, with the port the system gave it.
+LISTENING = re.compile(rf"mocap service listening on (http://{re.escape(HOST)}:\d+) ")
 # The fields of the voice engines' status, which Supervisor sets.
 Status = namedtuple("Status", "state reason url token server_pid sidecar_pid")
 
@@ -26,8 +29,8 @@ def server_script():
 
 
 class Server(Supervisor):
-    """The service on a free loopback port, from the first running() until IDLE_S after the last one ended: its models take
-    over 1 GB of memory. payload() is the installed component's payload directory, None without one."""
+    """The service on a loopback port it binds itself, from the first running() until IDLE_S after the last one ended: its
+    models take over 1 GB of memory. payload() is the installed component's payload directory, None without one."""
     NAME = "mocap"
     READY_S = 60.0  # seconds a start gets; the models load later, at the first picture
     IDLE_S = 300.0
@@ -68,10 +71,10 @@ class Server(Supervisor):
     def _held(self):
         return self._closed or self.payload() is None
 
-    def _command(self, payload, port):
-        """(argv, environment) of the service on port."""
+    def _command(self, payload):
+        """(argv, environment) of the service on the free port the system gives it."""
         # -B: the app's folder, which the script is in, is signed and stays as it is.
-        args = ["-I", "-B", "-X", "utf8", plain_path(self.script), "--backend", "instant", "--port", str(port),
+        args = ["-I", "-B", "-X", "utf8", plain_path(self.script), "--backend", "instant", "--port", "0",
                 "--weights-dir", plain_path(payload / "weights"), "--instanthmr-dir", plain_path(payload / "InstantHMR")]
         env = child_environment(self.root / "tmp")
         if self.platform == WINDOWS:
@@ -84,12 +87,13 @@ class Server(Supervisor):
         payload = self.payload()
         if payload is None:
             raise _Ended("not_installed", final=True)
-        port = _free_port()
-        proc = procs["server"] = self._spawn("server", *self._command(payload, port))
+        proc = procs["server"] = self._spawn("server", *self._command(payload))
         self._set(server_pid=proc.pid)
-        url, deadline = f"http://{HOST}:{port}", time.monotonic() + self.READY_S
-        while health(url + "/v1", None, self.HEALTH_S) is None:
+        # The address its own output names: a port taken by another program before the service bound it is never asked.
+        url, deadline = None, time.monotonic() + self.READY_S
+        while url is None or health(url + "/v1", None, self.HEALTH_S) is None:
             self._check_exits(procs)
+            url = url or next((found[1] for line in _output(proc) if (found := LISTENING.match(line))), None)
             if time.monotonic() >= deadline:
                 raise _Ended(f"server_not_ready{_cause(_output(proc))}", final=True)
             if stop.wait(self.READY_POLL_S):

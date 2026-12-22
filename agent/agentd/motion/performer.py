@@ -384,6 +384,14 @@ class Performer:
                 self._sending -= 1
                 self._service.notify_all()
 
+    def _keep(self, cleared, motion_id, meta_bytes, keys_bytes, tracks):
+        """store.put of a motion begun when _cleared was cleared; ServiceError reset, putting nothing, once clear_library
+        ran since."""
+        with self._lock:
+            if self._cleared != cleared:
+                raise ServiceError("reset")
+            self.store.put(motion_id, meta_bytes, keys_bytes, _document(tracks))
+
     def _put_row(self, cleared, package, motion_id, meta_bytes, keys_bytes, tracks, **row):
         """tried.put of a motion begun when _cleared was cleared; False, putting nothing, once clear_library ran since."""
         with self._lock:
@@ -393,11 +401,15 @@ class Performer:
             return True
 
     def clear_library(self):
-        """POST /reset: her library of every character gone; a motion generating now puts no row."""
+        """POST /reset: her library of every character and the motions kept in memory gone; the motion waiting for the
+        worker is dropped, and one generating now is neither kept nor published."""
         with self._lock:
             self._cleared += 1
-            self.tried.clear()
+            self._pending = None
+            self.store.clear()
+            self._ran.clear()
             self._recent.clear()
+            self.tried.clear()
 
     def generating(self):
         """Whether the worker thread or a library variant generates."""
@@ -577,7 +589,9 @@ class Performer:
 
     def acting(self):
         """Whether an act the user asked for waits for the worker or is being made there."""
-        return self._acting or self._pending is not None and self._pending[-1]
+        with self._lock:
+            pending = self._pending
+            return self._acting or pending is not None and pending[-1]
 
     def _work(self):
         while True:
@@ -742,10 +756,11 @@ class Performer:
                 raise ServiceError(f"{stage}_failed") from error
             raise
         meta_bytes = json.dumps(meta).encode()
-        self.store.put(motion_id, meta_bytes, keys, _document(tracks))
         # kept even when it fails the other checks: the user may play it by hand, chat and her ambient motions never do
-        self._put_row(cleared, package, motion_id, meta_bytes, keys, tracks, prompt=prompt, source="try",
-                      length_s=length, checks=checks)
+        if not self._put_row(cleared, package, motion_id, meta_bytes, keys, tracks, prompt=prompt, source="try",
+                             length_s=length, checks=checks):
+            raise ServiceError("reset")
+        self._keep(cleared, motion_id, meta_bytes, keys, tracks)
         return _motion(motion_id, retarget.rig_package, length, tracks is not None)
 
     def _perform(self, parts, generation, trace_id, began, texts, asked):
@@ -785,7 +800,7 @@ class Performer:
                                  asked=asked)
             if "prompt" in texts:
                 spec["receipt"] = self._count((package.id, package.version), motion_id)
-            self.store.put(motion_id, meta_bytes, keys, _document(tracks))
+            self._keep(cleared, motion_id, meta_bytes, keys, tracks)
             # an offer that raises may have published already: its files stay until the store evicts them
             offered = self.clock()
             admitted, refused = self.offer(spec)  # stale when the turn moved while it generated
@@ -878,7 +893,6 @@ class Performer:
 KEPT = 16
 
 
-PATH_STEP = 6  # a row keeps every so manieth point of its motion's path, 5 a second
 LIBRARY_LOOSE = 10  # rows not kept by the user; the oldest made goes first
 LIBRARY_KEPT = 200  # rows the user kept; one more is refused
 VARIANTS = 3  # rows of one key a reuse tops up to in the background
@@ -918,6 +932,24 @@ def library_key(parts):
 
 def _last_played(row):
     return row["played"] if row["played"] is not None else row["created"]
+
+
+def _hull(path):
+    """The corners of path's convex hull, which a row keeps as its path: the stage stage.fits checks is convex, so the
+    corners fit exactly when every point does."""
+    points = sorted(map(tuple, path))
+    if len(points) <= 2:
+        return [list(point) for point in points]
+
+    def chain(points):
+        kept = []
+        for x, z in points:
+            while len(kept) >= 2 and ((kept[-1][0] - kept[-2][0]) * (z - kept[-2][1])
+                                      - (kept[-1][1] - kept[-2][1]) * (x - kept[-2][0])) <= 0:
+                kept.pop()
+            kept.append((x, z))
+        return kept[:-1]
+    return [list(point) for point in chain(points) + chain(reversed(points))]
 
 
 class TriedStore:
@@ -975,16 +1007,20 @@ class TriedStore:
         with self._lock:
             index = self._index(folder)
             clip = folder / motion_id
-            clip.mkdir(parents=True, exist_ok=True)
-            (clip / "meta.json").write_bytes(meta_bytes)
-            (clip / "keys.bin").write_bytes(keys_bytes)
-            if tracks is not None:
-                (clip / "tracks.json").write_bytes(_document(tracks))
-            index += [{
-                "id": motion_id, "prompt": prompt, "key": key or prompt_key(prompt), "source": source, "length_s": length_s,
-                "checks": checks, "created": time.time(), "played": None, "plays": 0, "kept": False,
-                "path": None if tracks is None else tracks["path"][::PATH_STEP] + tracks["path"][-1:]}]
-            self._drop(folder, index, self._excess(index))
+            try:
+                clip.mkdir(parents=True, exist_ok=True)
+                (clip / "meta.json").write_bytes(meta_bytes)
+                (clip / "keys.bin").write_bytes(keys_bytes)
+                if tracks is not None:
+                    (clip / "tracks.json").write_bytes(_document(tracks))
+                index += [{
+                    "id": motion_id, "prompt": prompt, "key": key or prompt_key(prompt), "source": source,
+                    "length_s": length_s, "checks": checks, "created": time.time(), "played": None, "plays": 0,
+                    "kept": False, "path": None if tracks is None else _hull(tracks["path"])}]
+                self._drop(folder, index, self._excess(index))
+            except OSError:  # a folder no index row names would stay for good
+                shutil.rmtree(clip, ignore_errors=True)
+                raise
             for other in folder.parent.iterdir():  # her other package versions' rows nothing plays any more
                 if other != folder and other.is_dir():
                     try:
@@ -1102,6 +1138,10 @@ class MotionStore:
         """Drop a stored motion (e.g. after offer refusal)."""
         with self._lock:
             self._motions.pop(motion_id, None)
+
+    def clear(self):
+        with self._lock:
+            self._motions.clear()
 
 
 # A host's motion request {kind, seconds, geometry} as the Kimodo prompt and constraints of POST /v1/generate.

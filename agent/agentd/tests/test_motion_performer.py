@@ -243,6 +243,19 @@ class PerformerTest(MotionCase):
         self.assertEqual(self.traced[0][:2], ("motion.fallback", "trace-1"))
         self.assertEqual(self.traced[0][2]["reason"], "stale")
 
+    def test_a_reset_while_a_motion_generates_publishes_it_not_and_drops_the_one_waiting(self):
+        gate = threading.Event()
+        performer = self.performer(gate=gate)
+        performer.start([("waves her right hand happily", 3.0)], 4, "trace-1")
+        self.assertTrue(wait_for(lambda: self.client.calls))
+        performer.start([("bows deeply", 3.0)], 4, "trace-2")
+        performer.clear_library()
+        gate.set()
+        self.assertTrue(wait_for(lambda: self.traced and not performer.generating()))
+        self.assertEqual([(kind, trace_id, attrs["reason"]) for kind, trace_id, attrs in self.traced],
+                         [("motion.fallback", "trace-1", "reset")])
+        self.assertEqual((len(self.client.calls), self.behaviors(), len(performer.store._motions)), (1, [], 0))
+
     def test_an_offer_that_fails_after_it_published_keeps_the_files_the_renderer_fetches(self):
         performer = self.performer()
 
@@ -603,6 +616,15 @@ class MadeTest(MotionCase):
             self.server.motion.start([(f"walks {asked}", 3.0)], 4, "trace-1", asked=asked)
             self.assertTrue(wait_for(lambda: self.traced and not self.server.motion.acting()))
         self.assertEqual(seen, [True, False])
+
+    def test_an_asked_act_the_worker_takes_meanwhile_is_still_under_way(self):
+        taken = iter([([("waves", 3.0)], 4, "trace-1", 0.0, {}, True), None])  # the worker takes it between two reads
+
+        class Taking(Performer):
+            _pending = property(lambda performer: next(taken, None), lambda performer, job: None)
+        performer = Taking(self.settings, lambda event, data: None, lambda: None, self.state / "cache",
+                           offer=lambda spec: (False, "test"))
+        self.assertTrue(performer.acting())
 
     def test_one_that_ends_low_is_followed_by_getting_up(self):
         (kind, _, _), asked = self.made({"pelvis_end": 0.5, "pelvis_min_m": 0.4}, {"pelvis_min_m": 0.4})

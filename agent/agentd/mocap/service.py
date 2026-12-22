@@ -29,6 +29,8 @@ MAX_VIDEO_BYTES = 256 * 1024 * 1024
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".webm", ".mkv", ".avi"}
 MIN_SECONDS = 0.5
 MAX_SECONDS = 30.0
+CLEAR_TRIES = 5  # deletions of the clips a reset tries: another process (a scanner on Windows) may hold a file briefly
+CLEAR_WAIT = 0.2  # s between two of them
 
 
 class ServiceError(Exception):
@@ -55,6 +57,7 @@ class MocapStore:
         self._clips = OrderedDict()  # clip_id -> created, oldest first
         self._lock = threading.Lock()
         self.generation = 0  # bumped by clear(), so a capture begun before a reset keeps nothing
+        self.left = 0  # files the last clear() could not delete
         shutil.rmtree(self.root, ignore_errors=True)
         self.root.mkdir(parents=True, exist_ok=True)
 
@@ -74,12 +77,17 @@ class MocapStore:
             return True
 
     def clear(self):
-        """POST /reset: every clip gone from memory and disk."""
+        """POST /reset: every clip gone from memory and disk; a file still held after CLEAR_TRIES tries counts in left
+        until the next start's store removes it."""
         with self._lock:
             self.generation += 1
             self._clips.clear()
-            # A file another process holds (a scanner on Windows) stays until the next start's store removes it.
-            shutil.rmtree(self.root, ignore_errors=True)
+            for _ in range(CLEAR_TRIES):
+                shutil.rmtree(self.root, ignore_errors=True)
+                if not self.root.exists():
+                    break
+                time.sleep(CLEAR_WAIT)
+            self.left = sum(path.is_file() for path in self.root.rglob("*"))
             self.root.mkdir(parents=True, exist_ok=True)
 
     def get(self, clip_id):

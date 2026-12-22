@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import c1  # noqa: E402
 from infra import plugins  # noqa: E402
+from motion import stage as stages  # noqa: E402
 from motion.performer import LIBRARY_LOOSE, TriedStore  # noqa: E402
 import test_motion_performer as base  # noqa: E402
 
@@ -85,6 +86,26 @@ class StoreTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 seed(self.store, "bows")
         self.assertEqual([row["id"] for row in self.store.rows(PACKAGE)], [kept_id])
+
+    def test_a_row_keeps_every_point_of_its_path_that_could_leave_the_stage(self):
+        stage = {**STAGE, "within": 0.3}  # kept in place
+        stray = [[0.0, 0.0]] * 3 + [[0.4, 0.0]] + [[0.0, 0.0]] * 9  # past the bound between two sampled points
+        near = [[0.01 * n, 0.0] for n in range(13)]
+        for name, path in (("stray", stray), ("near", near)):
+            self.store.put(PACKAGE, f"gm-{name:0>16}", b"{}", b"EFKEY001", {"path": path}, prompt=name, source="try",
+                           length_s=0.4, checks=[])
+        rows = {row["prompt"]: row for row in self.store.rows(PACKAGE)}
+        self.assertEqual((stages.fits(stage, stray), stages.fits(stage, near)), (False, True))
+        self.assertEqual((stages.fits(stage, rows["stray"]["path"]), stages.fits(stage, rows["near"]["path"])), (False, True))
+
+    def test_a_row_the_disk_cannot_take_leaves_no_folder_behind(self):
+        [kept] = seed(self.store, "waves")
+        with patch("motion.performer.fsutil.atomic_write_json", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(OSError):
+                seed(self.store, "bows")
+        folder = self.root / "pkg" / "1.0.0"
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted([kept, "index.json"]))
+        self.assertEqual([row["id"] for row in self.store.rows(PACKAGE)], [kept])
 
 
 class ReuseTest(base.MotionCase):

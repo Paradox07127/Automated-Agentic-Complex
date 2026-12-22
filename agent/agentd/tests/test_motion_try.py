@@ -58,6 +58,20 @@ class TryRouteTest(base.MotionCase):
         self.assertEqual(self.server.motion.tried.rows(PACKAGE), [])
         self.assertEqual(len(self.server.motion.store._motions), 0)
 
+    def test_a_reset_leaves_no_try_to_fetch_and_one_it_cuts_short_keeps_nothing(self):
+        performer = self.performer()
+        motion = self.request("POST", "/motions/try", {"prompt": "a person waves"})[1]["motion"]
+        performer.clear_library()
+        self.assertEqual(self.fetch(f"/motions/{motion['id']}/meta")[0], 404)
+        generate = self.client.generate
+
+        def reset_meanwhile(*args, **kwargs):
+            performer.clear_library()
+            return generate(*args, **kwargs)
+        self.client.generate = reset_meanwhile
+        self.assertEqual(self.request("POST", "/motions/try", {"prompt": "a person bows"}), (502, {"error": "reset"}))
+        self.assertEqual((performer.tried.rows(PACKAGE), len(performer.store._motions)), ([], 0))
+
     def test_a_retry_after_a_stretched_try_gets_only_what_is_left_of_the_budget(self):
         status, reply, seeds = self.quality_case({"skin_offset_ratio": 4.0}, {}, delay=12.0)
         self.assertEqual((status, len(seeds)), (200, 2))

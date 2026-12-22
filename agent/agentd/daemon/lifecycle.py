@@ -384,6 +384,8 @@ class LifecycleMixin:
             self.inbox.clear(seq)
             rows = {table: count_rows(path, table) for table, path in files.items()}
             rows.update(lifecycle.counts())
+            if self.mocap is not None and self.mocap.store.left:  # clip files another process held through every try
+                rows["mocap_clips"] = self.mocap.store.left
             if self.character_agent is not None:
                 rows.update(self.character_agent.data_counts())
             if any(rows.values()) or kept:

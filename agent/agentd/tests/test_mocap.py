@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import queue
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -451,6 +452,24 @@ class MocapStoreTests(unittest.TestCase):
             finally:
                 held.chmod(0o700)
             self.assertIsNone(store.get("mc-0000000000000000"))
+
+    def test_clear_tries_a_held_clip_again_and_counts_what_it_could_not_delete(self):
+        rmtree, held, fails = shutil.rmtree, [], 0
+
+        def scanner(path, *args, **kwargs):  # another process holds the clips for the first few tries
+            if len(held) < fails:
+                held.append(path)
+                return
+            rmtree(path, *args, **kwargs)
+        with tempfile.TemporaryDirectory() as directory, patch("mocap.service.CLEAR_WAIT", 0), \
+                patch("mocap.service.shutil.rmtree", scanner):
+            store = MocapStore(Path(directory) / "clips")
+            for fails, left in ((2, 0), (99, 3)):
+                held.clear()
+                store.put("mc-0000000000000000", b"{}", b"keys", b"face", generation=store.generation)
+                store.clear()
+                self.assertEqual((store.left, store.get("mc-0000000000000000")), (left, None))
+                self.assertEqual(len([path for path in store.root.rglob("*") if path.is_file()]), left)
 
 
 if __name__ == "__main__":

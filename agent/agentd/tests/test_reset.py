@@ -3,6 +3,7 @@ from contextlib import closing
 import http.client
 import json
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -45,7 +46,7 @@ from support import serve_in_thread, wait_for  # noqa: E402
 from infra.secrets import MemorySecrets  # noqa: E402
 from mocap.service import MocapService  # noqa: E402
 from mocap.settings import MocapSettings  # noqa: E402
-from motion.performer import TRIED_DIR, Performer  # noqa: E402
+from motion.performer import TRIED_DIR, Performer, ServiceError  # noqa: E402
 from motion.settings import MotionSettings  # noqa: E402
 import test_motion_performer as motion_base  # noqa: E402
 from test_motion_library import seed  # noqa: E402
@@ -508,6 +509,23 @@ class ResetTest(unittest.TestCase):
         self.assertEqual((performer.library(), performer.recent_prompts()), ([], []))
         self.assertEqual([path for path in (self.state / TRIED_DIR).rglob("*") if path.is_file()], [])
 
+    def test_a_reset_that_cannot_delete_a_mocap_clip_says_so_and_clears_the_rest(self):
+        self.server.mocap = MocapService(MocapSettings(self.state, MemorySecrets()), lambda: None,
+                                         self.state / "mocap-cache")
+        store, rmtree = self.server.mocap.store, shutil.rmtree
+        store.put("mc-0000000000000000", b"{}", b"keys", b"face", generation=store.generation)
+        performer, _ = self.motion()
+        seed(performer.tried, "A person waves.")
+
+        def scanner(path, *args, **kwargs):  # another process holds the clips past every try
+            if Path(path) != store.root:
+                rmtree(path, *args, **kwargs)
+        with patch("mocap.service.CLEAR_WAIT", 0), patch("mocap.service.shutil.rmtree", scanner):
+            status, body = self.request("POST", "/reset", CONFIRM)
+        self.assertEqual((status, body["error"], body["rows"]["mocap_clips"]), (500, "reset_incomplete", 3), body)
+        self.assertIsNone(store.get("mc-0000000000000000"))
+        self.assertEqual(performer.library(), [])
+
     def test_reset_deletes_the_mocap_clips_left_while_the_plug_in_is_off(self):
         from character_agent.integration import CharacterAgentController
         controller = self.server.character_agent = CharacterAgentController(self.server, self.state)
@@ -592,10 +610,15 @@ class ResetTest(unittest.TestCase):
     def test_a_motion_generating_at_reset_stores_no_library_row(self):
         performer, client = self.motion(gate=threading.Event())
         ended = []
+
+        def tried():
+            try:
+                ended.append(performer.try_motion("A person waves.", 3.0))
+            except ServiceError as error:  # the try the reset cut short says so
+                ended.append(error.reason)
         runs = {"variant": lambda: performer.generate_variant("A person waves.", 3.0, "ambient",
                                                               lambda *done: ended.append(done), lambda: True),
-                "try": lambda: threading.Thread(target=lambda: ended.append(performer.try_motion("A person waves.", 3.0)),
-                                                daemon=True).start()}
+                "try": lambda: threading.Thread(target=tried, daemon=True).start()}
         for name, run in runs.items():
             with self.subTest(name):
                 client.gate.clear(); client.calls.clear(); ended.clear()
@@ -606,6 +629,8 @@ class ResetTest(unittest.TestCase):
                 client.gate.set()
                 self.assertTrue(wait_for(lambda: ended))
                 self.assertEqual(performer.library(), [])
+                if name == "try":
+                    self.assertEqual((ended, len(performer.store._motions)), (["reset"], 0))
 
     def test_unknown_shared_table_cannot_be_silently_skipped(self):
         self.seed()
