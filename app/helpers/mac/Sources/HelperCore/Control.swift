@@ -582,11 +582,21 @@ enum Control {
         -> (got: (node: TreeNode, children: Children)?, uncertain: Bool) {
         guard failed else { return (got, false) }
         guard let got else { return (nil, true) }
-        // The error may have hidden a subrole, title or description that names one.
         let node = got.node
-        guard node.secure || node.subrole != nil && (!AXRules.isEditable(role: node.role, subrole: node.subrole)
-                                                     || node.title != nil && node.description != nil) else { return (nil, true) }
+        guard vouched(role: node.role, subrole: node.subrole, title: node.title, description: node.description, failed: true) else {
+            return (nil, true)
+        }
         return (got, false)
+    }
+
+    /// Whether an element's role, subrole, title and description, read with an AX error somewhere in the read (`failed`),
+    /// still decide whether it is a password control; without an error they always do.
+    static func vouched(role: String?, subrole: String?, title: String?, description: String?, failed: Bool) -> Bool {
+        guard failed else { return true }
+        guard let role else { return false }
+        // The error may have hidden a subrole, title or description that names one.
+        return AXRules.isSecure(role: role, subrole: subrole, title: title, description: description)
+            || subrole != nil && (!AXRules.isEditable(role: role, subrole: subrole) || title != nil && description != nil)
     }
 
     /// A window as `control.observe`, `ax.window_tree` and `ax.window_text` read it: `WindowTree.outline` over each
@@ -739,8 +749,10 @@ enum Control {
             return .failure(OutcomeError(outcome: .failure(code: "target_changed", message: "the window moved, changed or closed since the snapshot")))
         }
         guard let element = snapshot.elements[id] else { return .failure(OutcomeError(outcome: .failure(code: "element_gone", message: "the snapshot has no such element"))) }
+        let failures = reader.failures
         let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                             kAXWindowAttribute])
+        let failed = reader.failures > failures
         guard let role = v[0] as? String else {
             return .failure(OutcomeError(outcome: reader.timedOut ? timedOut : .failure(code: "element_gone", message: "the element no longer exists")))
         }
@@ -748,7 +760,8 @@ enum Control {
             return .failure(OutcomeError(outcome: reader.timedOut ? timedOut : .failure(code: "target_changed", message: "the window has no AX window now")))
         }
         guard inWindow(element, role: role, owner: v[4], window) else { return .failure(OutcomeError(outcome: .failure(code: "target_changed", message: "the element left the snapshot's window"))) }
-        guard !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String) else {
+        guard !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String),
+              vouched(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String, failed: failed) else {
             return .failure(OutcomeError(outcome: .failure(code: "secure_element", message: "the element is a password field")))
         }
         return .success((element, window))
@@ -931,10 +944,13 @@ enum Control {
             focused: { reader.element(reader.app(), kAXFocusedUIElementAttribute) },
             parent: { reader.element($0, kAXParentAttribute) },
             secure: { element in
+                let failures = reader.failures
                 let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
                 // An element that does not answer counts as one.
                 return v[0] == nil || AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String,
                                                        description: v[3] as? String)
+                    || !vouched(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
+                                failed: reader.failures > failures)
             },
             post: { postKeys(events, to: target.pid, inFront: { Foreground.inFront(target, window) }) }), request)
     }
@@ -1075,8 +1091,11 @@ enum Control {
         guard let focus = reader.element(reader.app(), kAXFocusedUIElementAttribute) else {
             return reader.timedOut ? .failure(OutcomeError(outcome: timedOut)) : .success(nil)
         }
+        let failures = reader.failures
         let v = reader.attributes(focus, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXWindowAttribute])
-        guard !AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String) else {
+        guard !AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String),
+              vouched(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
+                      failed: reader.failures > failures) else {
             return .failure(OutcomeError(outcome: .failure(code: "secure_element", message: "the keyboard focus is on a password field")))
         }
         guard inWindow(focus, role: v[0] as? String, owner: v[4], window) else {
@@ -1106,9 +1125,12 @@ enum Control {
         var owner: pid_t = 0
         guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &hit) == .success, let hit,
               AXUIElementGetPid(hit, &owner) == .success, owner == target.pid else { return false }
+        let failures = reader.failures
         let v = reader.attributes(hit, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute, kAXWindowAttribute])
         let role = v[0] as? String
-        guard !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String) else { return false }
+        guard !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String),
+              vouched(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
+                      failed: reader.failures > failures) else { return false }
         return inWindow(hit, role: role, owner: v[4], window)
     }
 

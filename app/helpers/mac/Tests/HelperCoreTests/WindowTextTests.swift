@@ -94,6 +94,39 @@ final class WindowTextTests: XCTestCase {
         XCTAssertFalse(WindowText.reached("lone", from: "window", parent: { parents[$0] }, kept: kept))
     }
 
+    /// At the focused level, a control whose read had an AX error that may hide a password control gives no line, so its
+    /// selection is not read.
+    func testAFocusWhoseReadFailedWhereItCouldHideAPasswordControlIsNotKept() {
+        let field = TreeNode(role: "AXTextField", title: "Name", frame: CGRect(x: 220, y: 400, width: 100, height: 20))
+        XCTAssertNil(WindowText.kept((node: field, children: [Int]()), failed: true, in: frame),
+                     "a text field whose read failed was kept as the focused line")
+        XCTAssertEqual(WindowText.kept((node: field, children: [Int]()), failed: false, in: frame).map { "\($0)" }, "\(field)")
+        let secure = TreeNode(role: "AXTextField", subrole: "AXSecureTextField", frame: field.frame)
+        XCTAssertNil(WindowText.kept((node: secure, children: [Int]()), failed: false, in: frame))
+        let outside = TreeNode(role: "AXButton", title: "OK", frame: CGRect(x: 2000, y: 2000, width: 50, height: 20))
+        XCTAssertNil(WindowText.kept((node: outside, children: [Int]()), failed: false, in: frame))
+    }
+
+    /// A window-level walk that left out a subtree after an AX error is truncated with what it could not read.
+    func testAWalkThatLeftOutASubtreeAfterAnAXErrorIsTruncated() {
+        let whole = WindowTree.outline(AXUIElementCreateApplication(999_999), read: { _ in (TreeNode(role: "AXWindow", title: "notes.txt"), []) },
+                                       focus: { _ in false }, pointer: { _ in false }, maxLines: 800, maxScalars: 32000, text: WindowText.lineText,
+                                       stop: { false })
+        let unsure = WindowText.coverage(Control.Walked(tree: whole, uncertain: true))
+        XCTAssertTrue(unsure.truncated, "a walk that left out a subtree after an AX error was complete")
+        XCTAssertEqual(unsure.reasons, ["ax_unreadable_nodes_or_text"])
+        var cut = whole
+        cut.truncated = true
+        for (walked, truncated, reasons) in [(Control.Walked(tree: whole), false, [String]()),
+                                             (Control.Walked(tree: whole, secure: true), false, []),
+                                             (Control.Walked(tree: whole, skipped: true), true, ["ax_time_slice"]),
+                                             (Control.Walked(tree: cut), true, ["char_budget"]),
+                                             (Control.Walked(tree: cut, stopped: true), true, ["ax_time_slice"])] {
+            XCTAssertEqual(WindowText.coverage(walked).truncated, truncated)
+            XCTAssertEqual(WindowText.coverage(walked).reasons, reasons)
+        }
+    }
+
     func testCoverageIsCompleteOrTruncatedAndCountsWhatWasSent() {
         let lines = walk(Fake(TreeNode(role: "AXWindow", title: "notes.txt", frame: frame))).lines
         let nodes = WindowText.nodes(lines, [TreeNode(role: "AXWindow", title: "notes.txt")], focused: nil, selection: nil)

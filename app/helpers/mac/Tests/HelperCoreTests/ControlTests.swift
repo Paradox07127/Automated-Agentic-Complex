@@ -239,9 +239,17 @@ final class ControlTests: XCTestCase {
             let vouched = Control.vouched((node: read.node, children: [Int]()), failed: read.failed)
             return (vouched.got.map { "\($0.node)" }, vouched.uncertain)
         }
+        // Whether the read decides it for the element control.act, control.read, a key or a click would go to.
+        func decides(_ read: (node: TreeNode, failed: Bool)) -> Bool {
+            Control.vouched(role: read.node.role, subrole: read.node.subrole, title: read.node.title,
+                            description: read.node.description, failed: read.failed)
+        }
 
         let failed = try read(subrole: try item(.failure))
         XCTAssertTrue(failed.failed)
+        XCTAssertFalse(decides(failed), "a text field whose subrole failed to read was taken for no password control")
+        XCTAssertFalse(Control.vouched(role: nil, subrole: "AXCloseButton", title: nil, description: nil, failed: true),
+                       "an element whose role failed to read was taken for no password control")
         XCTAssertFalse(selects(failed), "the selection of a focus whose subrole failed to read was read")
         XCTAssertNil(kept(failed).node, "a text field whose subrole failed to read was walked")
         XCTAssertTrue(kept(failed).uncertain, "a walk that left out a text field after an AX error vouched for the image")
@@ -251,10 +259,12 @@ final class ControlTests: XCTestCase {
         for read in [try read(subrole: try item(.noValue)), try read(subrole: try item(.attributeUnsupported)),
                      try read(subrole: "AXSearchField" as CFString)] {
             XCTAssertFalse(read.failed)
+            XCTAssertTrue(decides(read))
             XCTAssertTrue(selects(read))
             XCTAssertEqual(kept(read).node, "\(read.node)")
             XCTAssertFalse(kept(read).uncertain)
         }
+        XCTAssertTrue(Control.vouched(role: "AXButton", subrole: "AXCloseButton", title: nil, description: nil, failed: true))
         let button = TreeNode(role: "AXButton", subrole: "AXCloseButton")
         XCTAssertEqual(Control.vouched((node: button, children: [Int]()), failed: true).got.map { "\($0.node)" }, "\(button)",
                        "a button whose roles rule out a password control was left out after an error elsewhere")

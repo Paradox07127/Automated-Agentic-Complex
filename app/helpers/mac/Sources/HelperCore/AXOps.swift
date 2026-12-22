@@ -211,8 +211,11 @@ enum AXOps {
               AXUIElementGetPid(element, &owner) == .success, owner == pid else {
             return reader.timedOut ? AX.timeout(AX.text) : .success(["text": NSNull()])
         }
+        let failures = reader.failures
         let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
         let secure = AXRules.isSecure(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String)
+            || !Control.vouched(role: v[0] as? String, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
+                                failed: reader.failures > failures)
         let text = secure ? nil : reader.string(element, kAXSelectedTextAttribute)
         if reader.timedOut { return AX.timeout(AX.text) }
         return .success(["text": JSON.optional(text)])

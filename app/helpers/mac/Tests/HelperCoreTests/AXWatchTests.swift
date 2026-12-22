@@ -19,7 +19,7 @@ final class AXWatchTests: XCTestCase {
     func testElementCarriesItsKeyAndTheValueOnlyWhenAsked() {
         let plain = AXWatch.elementJSON(role: "AXTextArea", subrole: nil, title: nil, description: "Body", placeholder: nil, key: "42",
                                         window: (title: "notes.txt", doc: "/tmp/notes.txt"), valueLength: { 3 }, selected: nil,
-                                        value: nil, secureInput: false)
+                                        value: nil, secureInput: false, failed: false)
         XCTAssertEqual(plain["element_key"] as? String, "42")
         XCTAssertEqual(plain["label"] as? String, "Body")
         XCTAssertEqual(plain["value_length"] as? Int, 3)
@@ -27,7 +27,7 @@ final class AXWatchTests: XCTestCase {
         XCTAssertNil(plain["selected_text"])
         let typed = AXWatch.elementJSON(role: "AXTextArea", subrole: nil, title: nil, description: nil, placeholder: nil, key: "42",
                                         window: (title: nil, doc: nil), valueLength: { 3 }, selected: { "b" }, value: { "abc" },
-                                        secureInput: false)
+                                        secureInput: false, failed: false)
         XCTAssertEqual(typed["value"] as? String, "abc")
         XCTAssertEqual(typed["selected_text"] as? String, "b")
     }
@@ -36,7 +36,7 @@ final class AXWatchTests: XCTestCase {
         let typed = AXWatch.elementJSON(role: "AXTextArea", subrole: nil, title: nil, description: nil, placeholder: nil, key: "42",
                                         window: (title: nil, doc: nil), valueLength: { 3 },
                                         selected: { XCTFail("read the selection"); return "b" },
-                                        value: { XCTFail("read the value"); return "abc" }, secureInput: true)
+                                        value: { XCTFail("read the value"); return "abc" }, secureInput: true, failed: false)
         XCTAssertTrue(typed["selected_text"] is NSNull)
         XCTAssertTrue(typed["value"] is NSNull)
         XCTAssertEqual(typed["value_length"] as? Int, 3)
@@ -47,12 +47,36 @@ final class AXWatchTests: XCTestCase {
                                          key: "9", window: (title: "Login", doc: nil),
                                          valueLength: { XCTFail("read the length"); return 1 },
                                          selected: { XCTFail("read the selection"); return nil },
-                                         value: { XCTFail("read the value"); return nil }, secureInput: false)
+                                         value: { XCTFail("read the value"); return nil }, secureInput: false, failed: false)
         XCTAssertEqual(secure["element_key"] as? String, "9")
         XCTAssertTrue(secure["value_length"] is NSNull)
         XCTAssertTrue(secure["value"] is NSNull)
         XCTAssertNil(secure["selected_text"])
         XCTAssertEqual(secure["window_title"] as? String, "Login")
+    }
+
+    /// A text field whose read had an AX error that may hide a subrole naming a password control is given as one.
+    func testAnElementWhoseReadFailedWhereItCouldHideAPasswordControlGivesRolesOnly() {
+        func element(subrole: String?, failed: Bool, reads: Bool) -> [String: Any] {
+            AXWatch.elementJSON(role: "AXTextField", subrole: subrole, title: "Name", description: nil, placeholder: nil, key: "9",
+                                window: (title: "Login", doc: nil),
+                                valueLength: { if !reads { XCTFail("read the length") }; return 7 },
+                                selected: { if !reads { XCTFail("read the selection") }; return "hun" },
+                                value: { if !reads { XCTFail("read the value") }; return "hunter2" }, secureInput: false, failed: failed)
+        }
+        let unsure = element(subrole: nil, failed: true, reads: false)
+        XCTAssertTrue(unsure["label"] is NSNull)
+        XCTAssertTrue(unsure["value_length"] is NSNull)
+        XCTAssertTrue(unsure["value"] is NSNull)
+        XCTAssertNil(unsure["selected_text"])
+        XCTAssertEqual(unsure["window_title"] as? String, "Login")
+        for subrole in [nil, "AXSearchField"] {
+            let read = element(subrole: subrole, failed: false, reads: true)
+            XCTAssertEqual(read["label"] as? String, "Name")
+            XCTAssertEqual(read["value_length"] as? Int, 7)
+            XCTAssertEqual(read["value"] as? String, "hunter2")
+            XCTAssertEqual(read["selected_text"] as? String, "hun")
+        }
     }
 
     func testAWatchWhoseCommitFindsItCancelledIsTakenDown() throws {

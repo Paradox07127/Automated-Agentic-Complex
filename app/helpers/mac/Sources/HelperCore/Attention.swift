@@ -28,7 +28,9 @@ enum Attention {
         guard AXUIElementGetPid(element, &pid) == .success, pid > 0, !AX.skipped(pid) else { return false }
         let reader = AXReader(pid: pid, limit: AX.probe)
         let v = reader.attributes(element, [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute])
-        guard let role = v[0] as? String, !role.isEmpty, !reader.timedOut else { return false }
+        guard let role = v[0] as? String, !role.isEmpty, !reader.timedOut,
+              Control.vouched(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String,
+                              failed: reader.failures > 0) else { return false }
         return !AXRules.isSecure(role: role, subrole: v[1] as? String, title: v[2] as? String, description: v[3] as? String)
     }
 

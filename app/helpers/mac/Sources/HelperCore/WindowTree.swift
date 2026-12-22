@@ -417,8 +417,13 @@ enum WindowTree {
                                   maxLines: C12Ops.Limits.axWindowTreeMaxLines, maxScalars: C12Ops.Limits.axWindowTreeMaxScalars,
                                   text: TreeText(), cancelled: cancelled)
         if walked.skipped && walked.tree.lines.isEmpty { return AX.timeout(AX.text) }
-        return .success(answer(lines: walked.tree.lines, truncated: truncated(walked.tree, skipped: walked.skipped), secure: walked.secure,
-                               window: "\(pid):\(CFHash(window))", previous: params["previous"] as? String))
+        return .success(answer(walked, window: "\(pid):\(CFHash(window))", previous: params["previous"] as? String))
+    }
+
+    /// `answer` of a walk: secure also when a subtree was left out after an AX error that may have hidden a password control.
+    static func answer(_ walked: Control.Walked, window: String, previous: String?) -> [String: Any] {
+        answer(lines: walked.tree.lines, truncated: truncated(walked.tree, skipped: walked.skipped), secure: walked.secure || walked.uncertain,
+               window: window, previous: previous)
     }
 
     /// A walk is truncated when it was cut, a subtree timed out (`skipped`) or of a value only the text on screen was read.

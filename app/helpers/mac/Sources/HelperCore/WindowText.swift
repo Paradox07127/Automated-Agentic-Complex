@@ -81,7 +81,9 @@ enum WindowText {
     /// `window`; nil when a read of `reader` timed out.
     static func focusedLine(_ focus: AXUIElement?, in window: AXUIElement, frame: CGRect?, reader: AXReader, maxScalars: Int) -> TreeWalk<Int>? {
         func kept(_ element: AXUIElement) -> TreeNode? {
-            WindowTree.node(element, reader, values: .unread).flatMap { Control.keeps($0.node, in: frame) ? $0.node : nil }
+            let failures = reader.failures
+            let got = WindowTree.node(element, reader, values: .unread)
+            return self.kept(got, failed: reader.failures > failures, in: frame)
         }
         let node = focus.flatMap { focus in
             reached(focus, from: window, parent: { reader.element($0, kAXParentAttribute) }, kept: { kept($0) != nil }) ? kept(focus) : nil
@@ -89,6 +91,23 @@ enum WindowText {
         if reader.timedOut { return nil }
         return WindowTree.outline(0, read: { _ in node.map { ($0, []) } }, focus: { _ in true }, pointer: { _ in false },
                                   maxLines: 1, maxScalars: maxScalars, text: lineText, stop: { false })
+    }
+
+    /// The node `focusedLine` keeps of one `WindowTree.node` read, as the walk keeps it: none after an AX error during the
+    /// read (`failed`) that may have hidden a password control.
+    static func kept<Children>(_ got: (node: TreeNode, children: Children)?, failed: Bool, in frame: CGRect?) -> TreeNode? {
+        Control.vouched(got, failed: failed).got.flatMap { Control.keeps($0.node, in: frame) ? $0.node : nil }
+    }
+
+    /// Whether a window-level walk is truncated, and `reasons`' walk reasons: `ax_time_slice` for a subtree that timed out or
+    /// a walk the deadline ended, `char_budget` for lines cut, and `ax_unreadable_nodes_or_text` for a subtree left out after
+    /// an AX error.
+    static func coverage(_ walked: Control.Walked) -> (truncated: Bool, reasons: [String]) {
+        var reasons: [String] = []
+        if walked.skipped || walked.stopped { reasons.append("ax_time_slice") }
+        if walked.tree.truncated && !walked.stopped { reasons.append("char_budget") }
+        if walked.uncertain { reasons.append("ax_unreadable_nodes_or_text") }
+        return (walked.tree.truncated || walked.skipped || walked.uncertain, reasons)
     }
 
     static func answer(matched: Bool, text: String, nodes: [[String: Any]], truncated: Bool, reasons: [String],
@@ -134,9 +153,7 @@ enum WindowText {
                                       text: lineText, cancelled: cancelled)
             if walked.skipped && walked.tree.lines.isEmpty { return AX.timeout(AX.text) }
             (lines, kept, focused) = (walked.tree.lines, walked.tree.nodes.map(\.node), focus.flatMap { walked.tree.ids[$0] })
-            truncated = walked.tree.truncated || walked.skipped
-            if walked.skipped || walked.stopped { reasons.append("ax_time_slice") }
-            if walked.tree.truncated && !walked.stopped { reasons.append("char_budget") }
+            (truncated, reasons) = coverage(walked)
         }
         let after = AXReader(pid: pid, limit: AX.probe, deadline: Date().addingTimeInterval(Control.afterSeconds))
         let selection = focused == nil ? nil : focus.flatMap { after.string($0, kAXSelectedTextAttribute) }

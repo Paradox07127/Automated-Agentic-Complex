@@ -118,4 +118,20 @@ final class WindowTreeTests: XCTestCase {
         XCTAssertEqual(next["text"] as? String, "0 window notes.txt\n\t1 button A")
         XCTAssertEqual(next["truncated"] as? Bool, true)
     }
+
+    /// A walk that left out a subtree after an AX error may have left out a password control: the tree says secure.
+    func testAWalkThatLeftOutASubtreeAfterAnAXErrorIsSecure() {
+        let tree = WindowTree.outline(AXUIElementCreateApplication(999_999), read: { _ in (TreeNode(role: "AXWindow", title: "notes.txt"), []) },
+                                      focus: { _ in false }, pointer: { _ in false }, maxLines: 800, maxScalars: 32000, text: TreeText(),
+                                      stop: { false })
+        let unsure = WindowTree.answer(Control.Walked(tree: tree, uncertain: true), window: "unsure", previous: nil)
+        XCTAssertEqual(unsure["secure"] as? Bool, true, "a walk that left out a subtree after an AX error vouched for the tree")
+        for secure in [false, true] {
+            let read = WindowTree.answer(Control.Walked(tree: tree, secure: secure), window: "read", previous: nil)
+            let lines = WindowTree.answer(lines: tree.lines, truncated: false, secure: secure, window: "read", previous: nil)
+            for key in ["matched", "mode", "text", "lines", "truncated", "secure"] {
+                XCTAssertEqual("\(read[key] ?? "none")", "\(lines[key] ?? "none")", key)
+            }
+        }
+    }
 }
