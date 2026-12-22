@@ -12,7 +12,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT/'characters'), str(ROOT/'characters/packaging'), str(ROOT/'agent/agentd')]
 from agentic_complex_build import keys_v2
-from agentic_complex_build.model_import import clips, images, kit, parts, skeleton, vrm
+from agentic_complex_build.model_import import build, clips, images, kit, parts, skeleton, vrm
 from agentic_complex_build.model_import.model import Bone
 
 SKIN, CLOTH = (250, 215, 195), (40, 60, 160)
@@ -206,6 +206,11 @@ class ModelImport(unittest.TestCase):
         self.assertEqual([n['path'].count('/') for n in fit.rest[len(nodes):]], [nodes[slots['head']]['path'].count('/')+k for k in (1, 2)])
         self.assertEqual(int(fit.carriers()[own+2]), slots['head']); np.testing.assert_allclose(fit.bind[len(nodes)+1][:3, 3], model.bones[own+1].head*(-1, 1, 1)-fit.origin, atol=1e-6)
         rest = skeleton.world(fit.rest); np.testing.assert_allclose(np.linalg.inv(rest[slots['head']])@rest[len(nodes)+1], np.linalg.inv(fit.bind[slots['head']])@fit.bind[len(nodes)+1], atol=1e-6)
+
+    def test_the_outline_of_a_sheets_two_sides_grows_both_ways(self):
+        model = self.model(); mesh = model.meshes[1]; n = len(mesh.positions); smooth = build.smooth_normals(model)[1]
+        mesh.positions, mesh.normals = np.tile(mesh.positions, (2, 1)), np.concatenate([mesh.normals, -mesh.normals])
+        both = build.smooth_normals(model)[1]; np.testing.assert_allclose(both[:n], smooth, atol=1e-6); np.testing.assert_allclose(both[n:], -smooth, atol=1e-6)
 
     def test_a_clip_keeps_its_turns_and_moves_by_the_legs(self):
         nodes, slots = base_rig(); fit = skeleton.Fit(nodes, slots, self.model()); hips, hand, hair = slots['hips'], slots['leftHand'], len(nodes)-1; old = nodes[hips]['position'][1]

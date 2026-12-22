@@ -24,7 +24,7 @@ MESH = np.array([[1., 0, 0], [0, 0, -1], [0, 1, 0]])
 KEPT = ('S_prop_', 'desktop-weather-')
 # Documents about the base's own cloth, face, weapons and outfits.
 DROPPED = ('actor-cloth.json', 'animated-shader-properties.json', 'efmi-lod1-bones.json', 'weapon-presentations.json', 'weapon-visibility-events.json',
-           'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'hand-poses.json', 'composites.json', 'stage.json')
+           'touch-reactions.json', 'mod-settings.json', 'hit-capsules.json', 'hand-poses.json', 'composites.json', 'stage.json', 'source-animator-parameters.json')
 # The keys of the motion documents that hold lengths.
 LENGTHS = {'locomotion.json': ('walk_loop_speed_mps', 'distance_to_cut_m', 'distance_m', 'full_walk_min_m', 'short_walk_min_m'),
            'directional-locomotion.json': ('travel', 'speed_mps', 'sole_height_range_m', 'minimum_move_m'),
@@ -53,6 +53,16 @@ def tangents(p, normal, uv, triangles):
     return np.concatenate([along, np.where((np.cross(normal, along)*across).sum(1) < 0, -1., 1.)[:, None]], 1)
 
 
+def smooth_normals(model):
+    """Per mesh the direction each vertex's outline grows in: the mean normal of the vertices at its place that face its way, for the two
+    sides of a sheet lie at one place."""
+    p, n = (np.concatenate([getattr(m, a) for m in model.meshes]) for a in ('positions', 'normals'))
+    _, first, place = np.unique(np.round(p, 5), axis=0, return_index=True, return_inverse=True); place = place.reshape(-1)
+    group = 2*place+((n*n[first][place]).sum(1) < -.2); total = np.zeros((2*len(first), 3)); np.add.at(total, group, n); out = total[group]
+    size = np.linalg.norm(out, axis=1, keepdims=True); out = np.where(size > 1e-6, out/np.maximum(size, 1e-6), n)
+    return np.split(out, np.cumsum([len(m.positions) for m in model.meshes])[:-1])
+
+
 def strands(p, normal, tangent, head):
     """(tangents whose bitangent runs up each hair strand, how far the texture coordinates follow the strands): the game's hair
     highlight runs along the bitangent, which points to the root. On the skull a strand runs to the crown, lower down it hangs."""
@@ -64,33 +74,35 @@ def strands(p, normal, tangent, head):
     return out, float(abs((painted*root).sum(1))[ok].mean()) if ok.any() else 0.
 
 
-def part_mesh(part, model, fit, carriers, two_sided):
-    """(the EffMesh of a kit part in the game's mesh space; textures to change for hair)."""
+def part_mesh(part, model, fit, carriers, two_sided, smooth):
+    """(the EffMesh of a kit part in the game's mesh space; textures to change for hair). smooth: smooth_normals()."""
     nodes = np.unique(np.concatenate([carriers[model.meshes[i].joints[np.unique(model.meshes[i].triangles[mask])]].ravel() for i, mask, _ in part.pieces]))
     # A vertex names its bone with one byte.
     need(len(nodes) <= 256, 'unsupported_model:bones:'+part.name)
-    row = {int(n): i for i, n in enumerate(nodes)}; rows = [[], [], [], [], []]; faces, count = [], 0
+    row = {int(n): i for i, n in enumerate(nodes)}; rows = [[], [], [], [], [], []]; faces, count = [], 0
     for index, mask, sheet in part.pieces:
         mesh = model.meshes[index]; used, local = np.unique(mesh.triangles[mask], return_inverse=True)
-        position = fit.placed(mesh)[used]@MESH.T; normal = mesh.normals[used]@skeleton.RIG@MESH.T
+        position = fit.placed(mesh)[used]@MESH.T; normal = mesh.normals[used]@skeleton.RIG@MESH.T; outward = smooth[index][used]@skeleton.RIG@MESH.T
         uv = mesh.uvs[used]*[1, -1]+[0, 1]; joints = np.vectorize(row.get)(carriers[mesh.joints[used]]); weights = mesh.weights[used]
         # The rig's axes mirror the model's.
         triangles = local.reshape(-1, 3)[:, ::-1]
         def add(at, columns, t):
             for into, column in zip(rows, columns):into.append(column)
             faces.append(t+at); return at+len(columns[0])
-        count = add(count, (position, normal, uv, joints, weights), triangles)
+        count = add(count, (position, normal, uv, joints, weights, outward), triangles)
         if not two_sided and (back := sheet[mask]).any():
             behind, t = np.unique(triangles[back], return_inverse=True)
-            count = add(count, (position[behind], -normal[behind], uv[behind], joints[behind], weights[behind]), t.reshape(-1, 3)[:, ::-1])
-    position, normal, uv, joints, weights = map(np.concatenate, rows); triangles = np.concatenate(faces); extra = {}
+            count = add(count, (position[behind], -normal[behind], uv[behind], joints[behind], weights[behind], -outward[behind]), t.reshape(-1, 3)[:, ::-1])
+    position, normal, uv, joints, weights, outward = map(np.concatenate, rows); triangles = np.concatenate(faces); extra = {}
     tangent = tangents(position, normal, uv, triangles)
     if part.kind == 'hair':
         tangent, along = strands(position, normal, tangent, MESH@fit.at['head'])
         if along < kit.ALONG_STRANDS:extra = kit.painted_hair()
+    # The outline's direction in the vertex's own tangent frame.
+    frame = np.stack([tangent[:, :3], np.cross(normal, tangent[:, :3])*tangent[:, 3:]], 1); outline = np.zeros((len(position), 4)); outline[:, :2] = np.einsum('nki,ni->nk', frame, outward)
     weights = np.rint(weights*65535).astype('<u2'); C = eff_mod.Channel
     channels = {0: C(0, 3, position.astype('<f4').tobytes()), 1: C(0, 3, normal.astype('<f4').tobytes()), 2: C(0, 4, tangent.astype('<f4').tobytes()),
-                4: C(0, 2, uv.astype('<f4').tobytes()), 12: C(4, 4, weights.tobytes()), 13: C(6, 4, joints.astype('u1').tobytes())}
+                4: C(0, 2, uv.astype('<f4').tobytes()), 6: C(0, 4, outline.astype('<f4').tobytes()), 12: C(4, 4, weights.tobytes()), 13: C(6, 4, joints.astype('u1').tobytes())}
     paths = [fit.rest[n]['path'] for n in nodes]; paths = ['/'.join(p.split('/')[p.split('/').index('Root'):]) for p in paths]
     return eff_mod.EffMesh(part.name, len(position), channels, [array('I', triangles.astype('<u4').tobytes())], [zlib.crc32(p.encode()) for p in paths],
                            [bindpose(fit, n) for n in nodes], 0), extra
@@ -103,7 +115,7 @@ def bindpose(fit, node):
 
 def add_meshes(work, model, fit, chosen):
     """Clone the borrowed meshes with the model's geometry and textures; returns the clones' names."""
-    borrowed = kit.borrowed(work.source); missing = {p.kind for p in chosen}-set(borrowed); need(not missing, 'unsupported_base:no_'+'_'.join(sorted(missing)))
+    borrowed, smooth = kit.borrowed(work.source), smooth_normals(model); missing = {p.kind for p in chosen}-set(borrowed); need(not missing, 'unsupported_base:no_'+'_'.join(sorted(missing)))
     carriers = fit.carriers(); ids = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
     for m in work.palette['meshes']:
         if m['mesh'] not in {b[0] for b in borrowed.values()}:continue
@@ -113,7 +125,7 @@ def add_meshes(work, model, fit, chosen):
     for mesh in dict.fromkeys(b[0] for b in borrowed.values()):
         mine = [p for p in chosen if borrowed[p.kind][0] == mesh]
         if not mine:continue
-        built = [part_mesh(p, model, fit, carriers, borrowed[p.kind][1]) for p in mine]
+        built = [part_mesh(p, model, fit, carriers, borrowed[p.kind][1], smooth) for p in mine]
         result = import_outfit.eff_geometry(mesh, [(p.name, g) for p, (g, _) in zip(mine, built)], work.source, work.palette, work.read_blob, work.rig_ids, bones)
         slots = import_outfit.material_variants(work.source, mesh)
         for group, p, (_, extra) in zip(result.replacement.groups, mine, built):
@@ -251,6 +263,11 @@ def write(base, model, character, name, card, out):
             # The seat is as high as she is.
             if m['mesh'].startswith('S_prop_'):
                 for b in m['bones']:b['bindpose_row_major'] = [*times(b['bindpose_row_major'][:12], float(fit.scale)), *b['bindpose_row_major'][12:]]
+        # The face pose the player starts every frame from.
+        by_id = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
+        for b in work.palette['face_base']:
+            i = by_id[b['source_transform_id']]; new, old = fit.rest[i]['position'], fit.nodes[i]['position']
+            b['position'] = {k: new[c]+float(fit.scale)*(b['position'][k]-old[c]) for c, k in enumerate('xyz')}
         work.source.pop('texture_variants', None); work.palette['character'] = character
         work.pack.update(id=character, appearances=[dict(id='default', name=name)]); work.pack.pop('layers', None); work.pack.pop('source', None)
         contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
