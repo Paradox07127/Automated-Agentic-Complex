@@ -1,6 +1,6 @@
 // One resident track per selected source. Acquiring another consumer never broadens its
 // view: desktop composites, individual motion sources and one-window control crops are separate reads.
-import { browserState, mayBePrivate, type AttentionSample, type BlacklistRules, type Rect } from '../../common/attention.ts';
+import { browserState, mayBePrivate, sampleKnown, type AttentionSample, type BlacklistRules, type Rect } from '../../common/attention.ts';
 import { contains, extent, overlaps, type MediaReader, type MotionRequest, type Part, type Picture, type SourceTile, type VideoPicture } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
@@ -45,7 +45,7 @@ interface Ports {
 
 /** The focus probe's answer when the helper answers and there is no lock or secure input; null otherwise. */
 async function guardSample(helper: Ports['helper']): Promise<Record<string, unknown> | null> {
-  const check = await helper.request('attention.sample', { signals_only: true, include_media: false, guard_focus: true })
+  const check = await sampleKnown(() => helper.request('attention.sample', { signals_only: true, include_media: false, guard_focus: true }))
     .catch(() => null);
   return check?.ok && check.result.locked === false && check.result.secure_input === false ? check.result : null;
 }

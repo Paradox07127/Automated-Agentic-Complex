@@ -3,7 +3,7 @@ import {
   AttentionBeats, attentionPayload, type AttentionSample, AttentionSleepState, type BlacklistRules, browserAsks,
   browserState, CallMic, CaptureTracker, coarseBeat, type CoarseContext, composeSample, decodeAttention, decodeRect, focusLine, frontAudioOut,
   gateLine, helperEdge, InputActivity, type HelperY, type PresenceEdge, PresenceEdges, type RawAttention, type Rect, Reflex,
-  type ReflexState,
+  type ReflexState, sampleKnown,
 } from '../../common/attention.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
 import { screenModeDecidesFullscreen } from '../platform/index.ts';
@@ -457,10 +457,10 @@ export class AttentionSampler {
     const mediaNeeded = this.ports.media() && !this.paused;
     if (!mediaNeeded) this.mediaSample = null;
     const media = mediaNeeded && (mediaDue || this.mediaSample === null);
-    const reply = await this.ports.helper.request('attention.sample', {
+    const reply = await sampleKnown(() => this.ports.helper.request('attention.sample', {
       include_titles: full && aware, include_input: sensing.input, include_audio: media,
       signals_only: !full, include_media: media,
-    });
+    }));
     if (!reply.ok) {
       if (full) this.workspaceDirty = true;
       if (reply.error.code !== this.loggedFailure) this.ports.log(`ATTENTION sample failed code=${reply.error.code}`);

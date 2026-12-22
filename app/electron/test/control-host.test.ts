@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 import type { StreamEvent } from '../src/common/page.ts';
 import { controlEndpoint } from '../src/common/agentd.ts';
 import { type ControlTarget, controlTokenPath } from '../src/common/computer-control.ts';
@@ -767,6 +767,27 @@ test('the shell refuses to read or act while secure input is on or the screen is
     const locked = await h.ask('desktop_observe', TARGET);
     assert.deepEqual(locked.error, { code: 'screen_locked', message: '屏幕已锁定，暂不读取或操作窗口', retryable: false });
     assert.deepEqual([h.sent('control.observe').length, h.sent('control.act').length], [1, 0]);
+  } finally { h.cleanup(); }
+});
+
+test('secure input the helper does not know is asked once more; only a known false lets the shell read or act', async () => {
+  const h = await setup();
+  try {
+    const entries = ['desktop_observe', 'desktop_act'] as const;
+    const wrong: string[] = [];
+    for (const { answers, known } of SECURE_READINGS) {
+      for (const entry of entries) {
+        h.helper['attention.sample'] = ok({ ts: 0, front: null, locked: false, secure_input: false });
+        const id = await h.observe();
+        const next = secureAnswers(answers);
+        h.helper['attention.sample'] = () => ok({ ts: 0, front: null, locked: false, secure_input: next() });
+        const op = entry === 'desktop_observe' ? 'control.observe' : 'control.act', before = h.sent(op).length;
+        const r = await h.ask(entry, entry === 'desktop_observe' ? TARGET : { snapshot_id: id, ...PRESS });
+        const left = h.sent(op).length > before;
+        if (left !== known || (left ? r.error !== undefined : r.error?.code !== 'secure_input')) wrong.push(`${entry} ${JSON.stringify(answers)}`);
+      }
+    }
+    assert.deepEqual(wrong, [], `${wrong.length} of ${SECURE_READINGS.length * entries.length} combinations`);
   } finally { h.cleanup(); }
 });
 

@@ -784,6 +784,11 @@ export class LiveStream {
     this.decoder?.close();
     this.decoder = null;
     if (r.error.code === 'permission_denied') return this.withdraw('stream_permission_denied', 'permission_denied');
+    if (r.error.code === 'no_encoder' && this.video) {
+      // No H.264 encoder on this machine: JPEG frames for the rest of the session.
+      this.video = false;
+      return this.startStream(want, moving);
+    }
     this.dropFrames('capture_failed');
     this.holdCapture(false);
     // A failed move can leave the last window's stream running.

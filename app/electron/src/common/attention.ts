@@ -558,7 +558,15 @@ function decodeWindow(v: unknown): RawWindow | null {
   return { windowId: o.window_id as number, pid: o.pid as number, bounds, title: str(o.title), appName: str(o.app_name), appId: str(o.app_id) };
 }
 
-/** `attention.sample`'s result; a field that is missing or of another type reads as null. */
+/** `attention.sample` by `ask`, asked once more when the helper does not know whether input is secure (`secure_input`
+ *  null); the second answer stands. */
+export async function sampleKnown(ask: () => Promise<HelperAnswer<'attention.sample'>>): Promise<HelperAnswer<'attention.sample'>> {
+  const first = await ask();
+  return first.ok && first.result.secure_input === null ? ask() : first;
+}
+
+/** `attention.sample`'s result; a field that is missing or of another type reads as null, but secure input that is not
+ *  known false reads as on. */
 export function decodeAttention(r: Record<string, unknown>): RawAttention {
   const front = asObject(r.front);
   const counters = asObject(r.input_counters), idles = asObject(r.input_idles);
@@ -573,7 +581,7 @@ export function decodeAttention(r: Record<string, unknown>): RawAttention {
     mouse: decodeWindow(r.mouse_window),
     idleSeconds: finiteNumber(r.idle_s),
     locked: r.locked === true,
-    secureInput: r.secure_input === true,
+    secureInput: r.secure_input !== false,
     focusRole: str(r.focus_role),
     focusWindowRole: str(r.focus_window_role),
     focusWindowSubrole: str(r.focus_window_subrole),

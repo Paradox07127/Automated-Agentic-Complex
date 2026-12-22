@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type AttentionSample, type AttentionWindow, type BlacklistRules, parseBlacklist } from '../src/common/attention.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 import { type AgentdReply, type ContextPolicy, contextPolicy } from '../src/common/screen-context.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { NO_ANSWER, type UserAnswer } from '../src/main/attention/sampler.ts';
@@ -296,6 +296,25 @@ test('image request: a secure-input reading that is not false counts as secure i
     assert.equal(s.ops().includes('capture.window'), captured, JSON.stringify(reading));
     assert.equal(imagePosts(s.posts).some((b) => 'jpeg_base64' in b), captured, JSON.stringify(reading));
   }
+});
+
+test('secure input the helper does not know is asked once more; only a known false lets a picture, a text, a look or a selection out', async () => {
+  const entries: [string, (s: Awaited<ReturnType<typeof running>>) => Promise<boolean>][] = [
+    ['image', async (s) => { await s.request('image'); return imagePosts(s.posts).some((b) => 'jpeg_base64' in b); }],
+    ['text', async (s) => { await s.request('text'); await s.beat(); await s.beat(); return textPosts(s.posts).some((b) => 'text' in b); }],
+    ['look', async (s) => 'window' in await s.c.lookTarget()],
+    ['selection', async (s) => (await s.c.readSelection()).decision.kind === 'read'],
+  ];
+  const wrong: string[] = [];
+  for (const { answers, known } of SECURE_READINGS) {
+    for (const [entry, leaves] of entries) {
+      const s = await running({ policy: ALL_ON, helper: { 'ax.selected_text': ok({ text: 'balance' }) } });
+      const next = secureAnswers(answers);
+      s.helper['attention.sample'] = () => ok({ ts: 0, locked: false, secure_input: next(), front: TEXTEDIT_FRONT });
+      if (await leaves(s) !== known) wrong.push(`${entry} ${JSON.stringify(answers)}`);
+    }
+  }
+  assert.deepEqual(wrong, [], `${wrong.length} of ${SECURE_READINGS.length * entries.length} combinations`);
 });
 
 test('image request: screenshots off reports permission_denied without capturing', async () => {

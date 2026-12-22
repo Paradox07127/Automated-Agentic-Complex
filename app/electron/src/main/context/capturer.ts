@@ -3,7 +3,7 @@
 // with a window's text, OCR text or screenshot (`/context/text`, `/context/image`). Logs metadata only, never window text,
 // titles or URLs.
 import { createHash } from 'node:crypto';
-import { type AttentionSample, type BlacklistRules, decodeAttention, mayBePrivate, type Rect } from '../../common/attention.ts';
+import { type AttentionSample, type BlacklistRules, decodeAttention, mayBePrivate, type Rect, sampleKnown } from '../../common/attention.ts';
 import { type CaptureWindow, captureBlockReason, readGate } from '../../common/capture-rules.ts';
 import { i18n } from '../../common/i18n.ts';
 import type { HelperAnswer, HelperPort } from '../../common/push-to-talk.ts';
@@ -259,7 +259,7 @@ export class ContextCapturer {
 
   /** The window in front now, or the nearest one behind a window of ours. */
   async lookTarget(): Promise<LookTarget> {
-    const r = await this.ports.helper.request('attention.sample', { include_media: false });
+    const r = await sampleKnown(() => this.ports.helper.request('attention.sample', { include_media: false }));
     const raw = r.ok ? decodeAttention(r.result) : null;
     if (raw === null || raw.secureInput) return { why: 'secure_input' };
     const list = await this.ports.helper.request('windows.list', { layer0_only: true, include_titles: true });
@@ -389,7 +389,7 @@ export class ContextCapturer {
    *  the same window (the last one, else the next; for a window that may be private the next, as in windowJudged); null when no beat does. A helper that does not answer counts as
    *  secure input. */
   private async frontNow(): Promise<{ secureInput: boolean; front: CaptureWindow | null }> {
-    const r = await this.ports.helper.request('attention.sample', { include_media: false });
+    const r = await sampleKnown(() => this.ports.helper.request('attention.sample', { include_media: false }));
     if (!r.ok) return { secureInput: true, front: null };
     const raw = decodeAttention(r.result);
     if (raw.secureInput) return { secureInput: true, front: null };
@@ -403,7 +403,7 @@ export class ContextCapturer {
 
   /** IsSecureEventInputEnabled through `attention.sample`; a helper that does not answer `false` counts as secure input. */
   private async secureInputNow(): Promise<boolean> {
-    const r = await this.ports.helper.request('attention.sample', { signals_only: true, include_media: false });
+    const r = await sampleKnown(() => this.ports.helper.request('attention.sample', { signals_only: true, include_media: false }));
     return !r.ok || r.result.secure_input !== false;
   }
 

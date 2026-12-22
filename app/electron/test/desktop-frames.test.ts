@@ -3,8 +3,8 @@ import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { parseBlacklist, type AttentionSample } from '../src/common/attention.ts';
 import { type MediaMessage, type MotionRequest, type Part, type Picture, type RenderRequest, project } from '../src/common/capture.ts';
-import { FrameHub, type DesktopFrame } from '../src/main/stream/frames.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { barFocusSafe, focusClear, FrameHub, type DesktopFrame } from '../src/main/stream/frames.ts';
+import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 
 const left = { x: -1280, y: 100, width: 1280, height: 800 };
 const right = { x: 0, y: 0, width: 1920, height: 1080 };
@@ -18,7 +18,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
   const requests: RenderRequest[] = [], motions: MotionRequest[] = [], tracks: string[][] = [], owners: (number | null)[] = [], followed: (string | null)[] = [];
   const h = { cursor: right, panel: false, locked: false, paused: false, frame: 1, focusClear: true, stopped: 0, windows: [foreground, privateWindow], drawing: 0,
     avatar: null as DesktopFrame['target'], leftOut: [] as number[], asked: [] as number[][], onDraw: () => {}, onList: () => {}, focused: null as Record<string, unknown> | null,
-    rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }), screenReads: 0,
+    rules: parseBlacklist({ mode: 'deny', bundle_ids: ['secret'] }), screenReads: 0, secure: (): boolean | null => false,
     displays: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }], ops: [] as string[], avatarExcluded: false,
     screens: [{ id: 'one', bounds: left }, { id: 'two', bounds: right }],
     front: { front: { windowId: 42, pid: 10, bundleId: 'editor' } } as AttentionSample,
@@ -47,7 +47,7 @@ function fixture(open?: (fps: number) => Promise<void>, panelBounds?: () => type
       }
       if (op === 'browser.front_tab') return h.browserTab;
       if (op === 'ax.focused' && h.focused) return { ok: true, result: h.focused };
-      return { ok: true, result: { focus_clear: h.focusClear, secure_input: false, locked: h.locked } };
+      return { ok: true, result: { focus_clear: h.focusClear, secure_input: op === 'attention.sample' ? h.secure() : false, locked: h.locked } };
     } },
     ownPids: () => [process.pid, 271], drawing: () => h.drawing, avatar: () => h.avatar, uncaptured: ids => { h.asked.push(ids); return ids.filter(id => h.leftOut.includes(id)); }, avatarExcluded: () => h.avatarExcluded, panelBounds: panelBounds ?? (() => null),
     panelFocused: () => h.panel, paused: () => h.paused,
@@ -82,6 +82,30 @@ test('two displays, a track of its own for pose and a native-scale window crop f
     assert.equal(h.stopped, 1);
     await assert.rejects(hub.motionFrame('follow', WHOLE));
   } finally { stop(); hub.stopMotion(); }
+});
+
+test('secure input the helper does not know is asked once more; only a known false lets a desktop or window frame out', async () => {
+  const entries: [string, (h: ReturnType<typeof fixture>) => Promise<boolean>][] = [
+    ['desktop frame', async ({ hub }) => {
+      const first = Promise.withResolvers<boolean>();
+      const stop = hub.share(60, 2560, async () => first.resolve(true), () => first.resolve(false));
+      try { return await first.promise; } finally { stop(); }
+    }],
+    ['window frame check', async ({ h }) => focusClear({ request: async (): Promise<FakeAnswer> => ({ ok: true, result: {
+      focus_clear: true, locked: false, secure_input: h.secure() } }) })],
+    ['window frame check from the panel', async ({ h }) => barFocusSafe({ request: async (op: string): Promise<FakeAnswer> => op === 'ax.focused'
+      ? { ok: true, result: { app_pid: 271, focus: { pid: 271 } } }
+      : { ok: true, result: { focus_clear: true, locked: false, secure_input: h.secure() } } }, [271])],
+  ];
+  const wrong: string[] = [];
+  for (const { answers, known } of SECURE_READINGS) {
+    for (const [entry, leaves] of entries) {
+      const f = fixture();
+      f.h.secure = secureAnswers(answers);
+      if (await leaves(f) !== known) wrong.push(`${entry} ${JSON.stringify(answers)}`);
+    }
+  }
+  assert.deepEqual(wrong, [], `${wrong.length} of ${SECURE_READINGS.length * entries.length} combinations`);
 });
 
 test('focus returning from the collaboration panel discards the interrupted frame and checks again', async () => {

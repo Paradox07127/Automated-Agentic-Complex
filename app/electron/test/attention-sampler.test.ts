@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { appKitY, type AttentionSample, type BlacklistRules, EMPTY_BLACKLIST, parseBlacklist } from '../src/common/attention.ts';
-import type { FakeAnswer } from './fake-helper.ts';
+import { type FakeAnswer, SECURE_READINGS, secureAnswers } from './fake-helper.ts';
 import { AxWatchMux } from '../src/main/attention/ax-watch.ts';
 import { BlacklistFile } from '../src/main/attention/blacklist.ts';
 import { AttentionSampler, type AttentionPorts, NO_ANSWER } from '../src/main/attention/sampler.ts';
@@ -128,6 +128,21 @@ test('the sample asks for titles only once agentd answered it is not paused, at 
   assert.deepEqual(off.requests.find(([op]) => op === 'attention.sample')![1],
     { include_titles: false, include_input: false, include_audio: true, signals_only: false, include_media: true });
   assert.equal('input' in off.posts[0]!, false);
+});
+
+test('secure input the helper does not know is asked once more; only a known false sends the front window\'s title or reads as off', async () => {
+  const wrong: string[] = [];
+  for (const { answers, known } of SECURE_READINGS) {
+    const next = secureAnswers(answers);
+    // Only the titled beat follows the readings; the beat before it reads secure input.
+    const t = setup({ helper: { 'attention.sample': (p) => ok(sampleResult({ secure_input: p.include_titles === true ? next() : true })) } });
+    t.sampler.agentd(true);
+    await t.second();
+    const titled = t.posts.length === 1 && (t.posts[0]!.front as Record<string, unknown>).app === 'TextEdit';
+    const left = t.posts.some((b) => 'title' in (b.front as Record<string, unknown>));
+    if (!titled || left !== known || t.samples.some((s) => !s.secureInput) !== known) wrong.push(JSON.stringify(answers));
+  }
+  assert.deepEqual(wrong, [], `${wrong.length} of ${SECURE_READINGS.length} combinations`);
 });
 
 test('input counts start over when sense_input_counts is turned back on; while it stays on they add up', async () => {

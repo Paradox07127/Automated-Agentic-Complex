@@ -5,7 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { chmodSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { i18n } from '../../common/i18n.ts';
-import type { BlacklistRules } from '../../common/attention.ts';
+import { type BlacklistRules, sampleKnown } from '../../common/attention.ts';
 import {
   ACTIONS, actParams, chooseApp, type ComputerUseActivity, type ComputerUsePhase,
   computerUseState, type ControlEnabled, ControlError, type ControlReadState, controlRefusal, type ControlRequest, type ControlResponse,
@@ -353,7 +353,7 @@ export class ControlHost {
 
   /** What controlRefusal judges besides the window, now. */
   private async readState(signal?: AbortSignal): Promise<{ secureInput: boolean; state: ControlReadState }> {
-    const screen = controlScreen(await this.ports.helper.request('attention.sample', { signals_only: true, include_media: false }, signal));
+    const screen = controlScreen(await sampleKnown(() => this.ports.helper.request('attention.sample', { signals_only: true, include_media: false }, signal)));
     throwIfAborted(signal);
     // observedTree redacts control's text whatever redact_sensitive says; this host is not given that setting.
     return { secureInput: screen.secureInput, state: { purpose: 'control', rules: this.ports.blacklist(), ownPids: this.ports.ownPids(),
