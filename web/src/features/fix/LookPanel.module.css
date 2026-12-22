@@ -56,9 +56,11 @@
   gap: var(--ef-sp-8);
 }
 
-.reason {
-  margin: 0;
-  overflow-wrap: anywhere;
+.wait {
+  align-self: center;
+  margin-right: auto;
+  color: var(--ef-text-2);
+  font: var(--ef-t-meta);
 }
 
 /* Her box, as the page tours draw it: the head in a framed square, then her name over her line. */

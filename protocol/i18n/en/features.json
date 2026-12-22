@@ -668,6 +668,7 @@
       "send": "Send",
       "off": "AI Chat is off",
       "down": "The background service isn't running",
+      "sending": "Asking the Operator to look at this error…",
       "items": {
         "error": "Error",
         "records": "Recent records",

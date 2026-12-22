@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQuery } from '@tanstack/react-query';
 import errors from '../../../../protocol/errors/errors.json' with { type: 'json' };
 import type { FailureActionId, FailureTable } from '../../../../protocol/errors/errors.generated.ts';
 import { getBridge } from '../../bridge';
@@ -7,8 +8,11 @@ import { AgentdCallError, get, post } from '../../bridge/agentd';
 import type { LookPreviewResponse, LookResponse } from '../../bridge/agentd-routes.generated';
 import type { CharacterEntry } from '../../bridge/character';
 import type { ErrorRecordRow } from '../../bridge/logs';
+import { useRuntimePublic } from '../../data/runtime';
+import type { WireRuntimePublic } from '../../domain';
 import { failureEntry, failureWords } from '../../domain/errorText';
 import { RUNTIME_ERROR } from '../../domain/runtimeError';
+import { unmasked } from '../../i18n/unmask';
 import { navigate } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { Btn, CharacterArt, Fold } from '../../ui';
@@ -49,17 +53,20 @@ async function previewRequest(code: string, detail: string | undefined) {
 }
 
 type Caps = { items: Record<string, { state: string; reason: string | null } | undefined> };
+type Route = WireRuntimePublic['routes']['judge'];
 
-/** Why the look cannot run now; `wait` until /capabilities answers. */
+/** Why the look cannot run now; `wait` until /capabilities and /character/runtime answer. */
 type Gate = { kind: 'ok' | 'wait' | 'off' | 'down' } | { kind: 'cap'; code: string };
 
-function capGate(caps: Caps): Gate {
-  for (const id of ['generation', 'mouth']) {
-    const it = caps.items[id];
-    if (it?.state === 'unavailable' || it?.state === 'degraded') return { kind: 'cap', code: it.reason ?? '' };
-  }
+/** The look runs on the judge route (semantic.py ROUTE), which /capabilities' generation, the main kernel, does not report. */
+function capGate(caps: Caps | undefined, judge: Route | undefined): Gate {
+  if (judge && !judge.ready) return { kind: 'cap', code: judge.error ?? '' };
+  const mouth = caps?.items.mouth;
+  if (mouth?.state === 'unavailable' || mouth?.state === 'degraded') return { kind: 'cap', code: mouth.reason ?? '' };
   return { kind: 'ok' };
 }
+
+const isDown = (e: unknown) => e instanceof AgentdCallError && e.status === 0;
 
 type Item = { id: string; text: string };
 type Her = Pick<CharacterEntry, 'name' | 'head'> | null;
@@ -85,7 +92,9 @@ interface LookPanelProps {
 export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
   const { t } = useTranslation(['features', 'common']);
   const plugins = usePlugins();
-  const [cap, setCap] = useState<Gate | null>(null);
+  // A failed read is read again when agentd turns running (agentdUp.ts), so a restart from 'down' offers the look again.
+  const caps = useQuery({ queryKey: ['capabilities'], queryFn: () => get<Caps>('/capabilities'), enabled: plugins.light_ai });
+  const judge = useRuntimePublic({ enabled: plugins.light_ai, select: (r) => r.routes.judge });
   const [step, setStep] = useState<Step>({ s: 'idle' });
   // Each start or 取消 moves this on; a reply for an earlier one is dropped.
   const run = useRef(0);
@@ -96,19 +105,14 @@ export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
     },
     [],
   );
-  useEffect(() => {
-    if (!plugins.light_ai) return;
-    let live = true;
-    get<Caps>('/capabilities').then(
-      (c) => live && setCap(capGate(c)),
-      (e: unknown) => live && setCap({ kind: e instanceof AgentdCallError && e.status === 0 ? 'down' : 'ok' }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [plugins.light_ai]);
 
-  const gate: Gate = !plugins.light_ai ? { kind: 'off' } : (cap ?? { kind: 'wait' });
+  const gate: Gate = !plugins.light_ai
+    ? { kind: 'off' }
+    : isDown(caps.error)
+      ? { kind: 'down' }
+      : caps.isPending || judge.isPending
+        ? { kind: 'wait' }
+        : capGate(caps.data, judge.data);
 
   const fail = (n: number, e: unknown, retry: () => void) => {
     if (n === run.current) setStep({ s: 'failed', code: e instanceof AgentdCallError ? e.code : '', retry });
@@ -186,13 +190,14 @@ export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
               <input type="checkbox" aria-label={label(it.id)} checked={!step.off.has(it.id)} disabled={step.sending} onChange={() => toggle(it.id)} />
               <Fold label={label(it.id)} rows={it.text.split('\n').length}>
                 <pre className={styles.text} data-selectable="">
-                  {it.text}
+                  {unmasked(it.text)}
                 </pre>
               </Fold>
             </div>
           ))}
           <div className={styles.foot}>
-            <Btn size="sm" variant="text" disabled={step.sending} onClick={cancel}>
+            {step.sending && <span className={styles.wait}>{t('fix.look.sending')}</span>}
+            <Btn size="sm" variant="text" onClick={cancel}>
               {t('common:actions.cancel')}
             </Btn>
             <Btn
@@ -215,7 +220,7 @@ export function LookPanel({ code, detail, actions, onNav }: LookPanelProps) {
           <div className={styles.body}>
             {step.her?.name && <b className={styles.who}>{step.her.name}</b>}
             <p className={styles.say} data-selectable="">
-              {step.text}
+              {unmasked(step.text)}
             </p>
             <FixActions code={code} ids={step.actions} onNav={onNav} />
           </div>

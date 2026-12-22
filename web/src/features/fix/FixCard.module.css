@@ -1,34 +1,7 @@
-/* Fix card: reason, next step, the fix buttons, then the folded code and detail. */
-.card {
-  display: grid;
-  gap: var(--ef-sp-8);
-  min-width: 0;
-  color: var(--ef-text-1);
-  font: var(--ef-t-text);
-}
-
-.reason,
-.next {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.next {
-  color: var(--ef-text-2);
-  font: var(--ef-t-meta);
-}
-
+/* The fix buttons' row. */
 .acts {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--ef-sp-8);
-}
-
-.raw {
-  margin: var(--ef-sp-8) 0 0;
-  white-space: pre-wrap;
-  word-break: break-word;
-  font: var(--ef-t-mono);
-  color: var(--ef-text-2);
 }

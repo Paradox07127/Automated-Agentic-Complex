@@ -5,15 +5,14 @@ import type { FailureActionId, FailureTable } from '../../../../protocol/errors/
 import { getBridge } from '../../bridge';
 import { tKey } from '../../i18n';
 import { testVoice } from '../../bridge/agentd';
-import { failureEntry, failureWords } from '../../domain/errorText';
+import { failureEntry } from '../../domain/errorText';
 import { failure, testModels } from '../../pages/settings/api';
 import { modelTestText } from '../../pages/settings/fields';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { toast } from '../../shell/toast';
-import { Btn, Fold } from '../../ui';
+import { Btn } from '../../ui';
 import { APP_OPS, type Outcome } from './appOps';
 import styles from './FixCard.module.css';
-import { LookPanel } from './LookPanel';
 
 const ACTIONS = (errors as FailureTable).actions;
 
@@ -80,35 +79,5 @@ export function FixActions({ code, omit = [], onNav, ids: given }: FixActionsPro
         </Btn>
       ))}
     </span>
-  );
-}
-
-export interface FixCardProps {
-  /** 失败码，取自共用错误码表 */
-  code: string;
-  /** 排障用的原文，折叠显示 */
-  detail?: string;
-  /** nav 修法跳转前调用 */
-  onNav?: () => void;
-}
-
-/** 修复卡：原因、下一步和修法按钮；码表里没有的码说通用的话，码和原文折叠在「详情」里。 */
-export function FixCard({ code, detail, onNav }: FixCardProps) {
-  const { t } = useTranslation('common');
-  const w = failureWords({ code, detail });
-  const raw = [w.code, detail].filter(Boolean).join('\n');
-  return (
-    <div className={styles.card} data-stub="FixCard" data-code={code}>
-      <p className={styles.reason}>{w.reason}</p>
-      {w.next && <p className={styles.next}>{w.next}</p>}
-      <LookPanel code={code} detail={detail} onNav={onNav} actions={<FixActions code={code} onNav={onNav} />} />
-      {raw && (
-        <Fold label={t('actions.details')}>
-          <pre className={styles.raw} data-selectable="">
-            {raw}
-          </pre>
-        </Fold>
-      )}
-    </div>
   );
 }

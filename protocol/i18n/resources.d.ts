@@ -4331,6 +4331,7 @@ export interface Resources {
         "send": "发送",
         "off": "「AI 对话」已关闭",
         "down": "后台服务未运行",
+        "sending": "正在请{{ta}}看这条错误…",
         "items": {
           "error": "错误",
           "records": "最近记录",
