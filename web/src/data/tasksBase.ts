@@ -121,7 +121,7 @@ async function part<T, R>(path: string, map: (body: T, now: number) => R[]): Pro
   return { res, rows: res.body ? map(res.body, appNow()) : [] };
 }
 
-/** Which pending endpoints to read: `/approvals` needs 派发任务与定时任务 / 智能体会话 / 外部智能体接入, `/agent/interactions` needs 派发任务与定时任务. */
+/** Which pending endpoints to read: `/approvals` needs 派发任务与定时任务 / 智能体会话 / 外部智能体接入, `/agent/interactions` needs AI 对话 / 外部内核接入. */
 export interface PendingReads {
   approvals: boolean;
   interactions: boolean;
@@ -148,7 +148,7 @@ export function usePending(enabled = true) {
   const plugins = usePlugins();
   const on: PendingReads = {
     approvals: plugins.personal_agent || plugins.coding_sessions || plugins.external_access,
-    interactions: plugins.personal_agent,
+    interactions: plugins.light_ai || plugins.harness_bridge,
   };
   return useQuery({
     queryKey: [...PENDING_KEY, on.approvals, on.interactions],

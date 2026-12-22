@@ -6,6 +6,7 @@ from character_agent.services.workspace import WorkspaceError, _check_spec_for_p
 from character_agent.services.deliveries import DeliveryError
 from character_agent.integration import KernelNotReady
 from brain.language import localized
+from infra import plugins
 from infra.secrets import ModelError
 from route_registry import (CANONICAL_TASK_DECISION_PATH, CANONICAL_TASK_FILES_PATH, CANONICAL_TASK_PATH,
                             CHARACTER_TASK_PATH, DELIVERY_OPENED_PATH, DELIVERY_RECEIPT_PATH, GOAL_PATH,
@@ -48,7 +49,9 @@ def snapshot_part(server, part):
     controller = server.character_agent
     try:
         if part == 'interactions':
-            return 200, {'requests': controller.interactions.list()}
+            # Only the tasks page, which is personal_agent's, takes the answer to a question.
+            return 200, {'requests': [row for row in controller.interactions.list()
+                                      if row['kind'] == 'approval' or plugins.on('personal_agent')]}
         if part == 'jobs':
             return 200, {'jobs': _jobs(controller).store.list()}
         if part == 'personal_tasks':

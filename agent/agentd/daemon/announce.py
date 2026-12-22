@@ -7,6 +7,7 @@ from infra.loop_failures import LoopFailures
 from brain.language import SUPPORTED
 from character import dispatch_report
 from daemon.turns import TEXT_HOLD_MAX_MS, TEXT_HOLD_MS
+from observation.privacy import saved_value
 from observation.summary import Summarizer
 from personal.commitments import awaited
 from traces.trace_store import new_trace_id
@@ -507,19 +508,21 @@ class AnnounceMixin:
                            "origin": task_id})
 
     def _commitments_due(self):
-        """One tick: every reminder now due in one announcement, so no P0 cuts another; during quiet a silent card.
+        """One tick: every reminder now due in one announcement, so no P0 cuts another; during quiet a silent card, and
+        with 提醒 set to 不提示 only its entry in 最近消息.
         While the user's play plays a dance its due reminders stay armed, and the first tick after it says them."""
         self._quiet_due()
         if self.commitments is None or self.spatial.dancing():
             return
-        silent = self.quiet_until is not None
+        off = self._reminders_off()
+        silent = off or self.quiet_until is not None
         waits = [a["window_s"] - a["seconds_left"] for a in self.broker.pending()]
         if waits:
             self.commitments.fire("approval_waiting", {"minutes": max(waits) / 60})
         for item in self.commitments.expire():
             self.feed.publish("commitment", {"action": "missed", "commitment": item})
             self._announce_commitment("reminder_missed", "P1", self._headlines()["missed_wait"].format(
-                text=item['text'], awaited=awaited(item['trigger'], self.reply_language_code())), item["id"])
+                text=item['text'], awaited=awaited(item['trigger'], self.reply_language_code())), item["id"], silent=off)
         items = self.commitments.due()
         if not items:
             return
@@ -551,7 +554,8 @@ class AnnounceMixin:
         self.commitments = commitments  # only now may a tick see it, or an overdue reminder would be said as due
         for item in missed:
             self._announce_commitment("reminder_missed", "P1", self._headlines()["missed_time"].format(
-                text=item['text'], time=time.strftime('%H:%M', time.localtime(item['due_at']))), item["id"])
+                text=item['text'], time=time.strftime('%H:%M', time.localtime(item['due_at']))), item["id"],
+                silent=self._reminders_off())
 
     def focus_start(self, minutes):
         """POST /focus: the session's public(); ValueError as Focus.start."""
@@ -578,8 +582,12 @@ class AnnounceMixin:
         self.announce({"ts": time.time(), "level": "P1", "kind": "focus_done", "headline": self.focus.recap(session),
                        "project": None, "session_id": None, "detail": None, "origin": None})
 
+    def _reminders_off(self):
+        """设置 › 通知送达 › 提醒 is 不提示."""
+        return saved_value(self.privacy_config, "notify_reminder") == "silent"
+
     def _announce_commitment(self, kind, level, headline, origin, silent=False, commitment_revisions=None):
-        """silent: a card only, never voiced (quiet mode); commitment_revisions: the triggered revision of each reminder."""
+        """silent: never voiced (quiet mode or 不提示); commitment_revisions: the triggered revision of each reminder."""
         return self.announce({"ts": time.time(), "level": level, "kind": kind, "headline": headline, "project": None,
                               "session_id": None, "detail": None, "origin": origin,
                               **({"silent": True} if silent else {}),

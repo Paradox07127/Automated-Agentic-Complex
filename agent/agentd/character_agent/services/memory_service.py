@@ -21,10 +21,11 @@ from infra.canonical_json import dump
 
 DETAIL_KEEP = 48 * 3600
 RUN_KEEP = 30 * 86400
-# The single-use approval card's titles for her correcting or forgetting a fact, by reply language code.
-CHANGE_CARD = {'zh-Hans': {'correct': '更正记忆：{} → {}', 'forget': '忘记记忆：{}'},
-               'en': {'correct': 'Correct memory: {} → {}', 'forget': 'Forget memory: {}'},
-               'ja': {'correct': '記憶を訂正する：{} → {}', 'forget': '記憶を忘れる：{}'}}
+# The single-use approval card for her correcting or forgetting a fact, by reply language code: its title, then the name of
+# each text `_card` gives.
+CHANGE_CARD = {'zh-Hans': {'correct': ('更正记忆', '原来', '改为'), 'forget': ('忘记记忆', '内容')},
+               'en': {'correct': ('Correct memory', 'Now', 'New'), 'forget': ('Forget memory', 'Memory')},
+               'ja': {'correct': ('記憶を訂正する', '現在', '変更後'), 'forget': ('記憶を忘れる', '内容')}}
 
 
 class MemoryJournal:
@@ -275,8 +276,9 @@ class MemoryTurn:
             card = self._card(args)
         if card is not None:
             language = self.journal.language()
-            outcome = approved(self.journal.interactions, self.run_id, localized(CHANGE_CARD, language)[args['operation']]
-                               .format(*card), dict(args), valid=self.current, character_id=self.character_id, language=language)
+            title, *names = localized(CHANGE_CARD, language)[args['operation']]
+            outcome = approved(self.journal.interactions, self.run_id, title, dict(zip(names, card)),
+                               valid=self.current, character_id=self.character_id, language=language)
             if outcome != 'allowed':
                 return tool_error(REFUSED[outcome])
         with self.memory.lock:

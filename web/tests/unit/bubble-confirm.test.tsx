@@ -58,6 +58,13 @@ function approvalCard(dangerous = false): Card {
 }
 
 describe('the bubble approval card', () => {
+  it('counts whole seconds when agentd sends a part of one', async () => {
+    const card = approvalCard() as Extract<Card, { kind: 'approval' }>;
+    const b = mountBubble();
+    await b.cards([{ ...card, item: { ...card.item, seconds_left: 47.9995987415313 } }]);
+    expect(screen.getByRole('timer').textContent).toBe('48 秒');
+  });
+
   it('keeps 拒绝 │ 批准 only, even where the main window offers 本对话都允许', async () => {
     const plain = approvalCard() as Extract<Card, { kind: 'approval' }>;
     const scoped = { ...plain, item: { ...plain.item, scope_ok: true } } as Card;

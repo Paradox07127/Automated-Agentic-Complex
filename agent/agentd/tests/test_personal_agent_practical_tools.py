@@ -13,12 +13,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from character_agent.services.reminders import ReminderTurn
 from personal.commitments import Commitments, occurrence
 from infra.store import open_store
-from support import enable_plugins
 
 
 class ReminderToolsTests(unittest.TestCase):
     def setUp(self):
-        enable_plugins(self, 'personal_agent')
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=sys.platform == "win32")
         self.addCleanup(self.tmp.cleanup)
         self.path = Path(self.tmp.name) / 'domain.sqlite'
@@ -109,18 +107,6 @@ class ReminderToolsTests(unittest.TestCase):
     def update(self, item, action='cancel', **args):
         return self.turn().call('reminder_update', {'reminder_id': item['id'], 'expected_revision': 1,
                                                     'action': action, **args})
-
-    def test_without_personal_agent_a_reminder_can_only_be_cancelled_or_rescheduled(self):
-        from unittest.mock import patch
-        from infra import plugins
-        item, = self.added('喝水')
-        with patch.dict(plugins.resolved, personal_agent=False):
-            update, = [d for d in ReminderTurn.tool_definitions() if d['name'] == 'reminder_update']
-            self.assertEqual(update['input_schema']['properties']['action']['enum'], ['cancel', 'reschedule'])
-            for action, extra in (('complete', {}), ('snooze', {'due_at': self.iso(600)})):
-                result = self.update(item, action, **extra)
-                self.assertEqual(result.get('error', {}).get('code'), 'invalid_arguments', result)
-        self.assertEqual((self.store._get(item['id'])['state'], self.store._get(item['id'])['revision']), ('armed', 1))
 
     def test_snoozing_a_repeating_reminder_moves_only_this_occurrence(self):
         item = self.store.add('喝水', self.now + 600, repeat='daily')

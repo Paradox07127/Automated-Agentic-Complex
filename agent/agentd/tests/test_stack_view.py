@@ -183,6 +183,13 @@ class StackViewTest(unittest.TestCase):
         self.view.refresh()
         self.assertEqual(self.cards(), {})
 
+    def test_a_missed_reminder_is_a_reminder_card_that_waits_to_be_shown(self):
+        self.sources.rows["commitments"] = [{"id": "c1", "text": "开会", "state": "armed", "revision": 1}]
+        self.view.announce(announce(1, kind="reminder_missed", level="P1", state="terminal", origin="c9"))
+        self.now += 3600  # she was still loading, or a fullscreen app was in front
+        self.view.refresh()
+        self.assertEqual(self.cards()["announce-1"]["variant"], "reminder")
+
     def test_collapse_folds_a_waiting_card_and_sends_a_notice_to_history(self):
         self.sources.rows["approvals"] = [approval()]
         self.view.refresh()

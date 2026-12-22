@@ -14,6 +14,7 @@ from brain.egress import EgressPolicy
 from brain.provider import Mouth
 from character_agent.integration import CharacterAgentController
 from character_agent.services.settings import RuntimeSettings
+from infra import plugins
 from personal.history import PAGE_MAX, History
 from personal.memory import Memory
 from infra.store import open_store
@@ -169,6 +170,33 @@ class IntegrationTests(IntegrationFixture):
         history = self.sessions[-1].calls[-1]['history']
         self.assertEqual(history[0][0]['content'], 'first native conversation')
         self.assertFalse(any('second native conversation' in str(row) for row in history))
+
+    def test_with_only_the_default_plugins_forgetting_a_memory_shows_a_card_the_desktop_can_allow(self):
+        ident = self.server.memory.add('报告先给结论', 'asserted_by_user', kind='preference')
+        outcome = {}
+
+        def script(session, prompt, options):
+            outcome.update(options['tool_handler']('memory_propose', {'operation': 'forget', 'fact_id': ident, 'expected_version': 1}))
+            yield from chat(session, prompt, options)
+        self.script = script
+        with patch.dict(plugins.resolved, plugins.DEFAULTS):
+            self.assertEqual(self.request('POST', '/say', {'text': '忘掉报告那条'})[0], 202)
+            stack = self.server.stack_view
+
+            def cards():
+                stack.refresh()
+                return [c for c in stack.view()['cards'] if c['kind'] == 'question']
+            until(self, cards, timeout=3)
+            [card] = cards()
+            self.assertEqual(card['item']['interaction_kind'], 'approval')
+            self.assertEqual((card['item']['title'], json.loads(card['item']['preview_text'])['raw_input']),
+                             ('忘记记忆', {'内容': '报告先给结论'}))
+            status, body = self.request('POST', f"/agent/interactions/{card['id']}/answer",
+                                        {'expected_version': card['item']['revision'], 'answers': {'decision': ['allow']}})
+            self.assertEqual(status, 200, body)
+            until(self, lambda: outcome, timeout=3)
+        self.assertEqual(outcome.get('outcome'), 'forgotten', outcome)
+        self.assertEqual(self.server.memory.active(), [])
 
     def test_generation_endpoints_are_private(self):
         for path in ('/memory/runs', '/memory/runs/one'):

@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -215,6 +216,39 @@ class CommitmentServerTest(unittest.TestCase):
         self.assertEqual(self.request("PUT", "/observation/quiet", {"until": None}), (200, {"quiet_until": None}))
         self.server._commitments_due()
         self.assertEqual(len(self.feed("announce")), 1)
+
+    def test_a_reminder_set_to_no_alert_is_only_in_the_recent_messages(self):
+        config = Path(self.tmp.name) / "config.json"
+        config.write_text(json.dumps({"notify_reminder": "silent"}), encoding="utf-8")
+        self.server.privacy_config = str(config)
+        for mode in ("voiced", "muted", "missed"):
+            with self.subTest(mode=mode):
+                self.server.muted = mode == "muted"
+                before = self.server.feed.seq
+                item = self.server.commitments.add(mode, self.now - (700 if mode == "missed" else 0))
+                if mode == "missed":
+                    self.server.recover_commitments()
+                else:
+                    self.server._commitments_due()
+                [said] = [i["data"] for i in self.server.feed.since(before) if i["event"] == "announce"]
+                self.assertFalse(said["speak"])
+                self.assertEqual(self.server.speech.calls, [])
+                self.server.stack_view.announce(said)
+                self.server.stack_view.refresh()
+                self.assertEqual(self.server.stack_view.view()["cards"], [])
+                self.server.inbox.announced(said)
+                self.assertIn(mode, self.server.inbox.view()["recent"][0]["text"])
+                [kept] = [c for c in self.server.commitments.list() if c["id"] == item["id"]]
+                self.assertEqual(kept["state"], "missed" if mode == "missed" else "fulfilled")
+
+    def test_a_stack_read_while_a_no_alert_reminder_is_being_delivered_shows_no_card(self):
+        config = Path(self.tmp.name) / "config.json"
+        config.write_text(json.dumps({"notify_reminder": "silent"}), encoding="utf-8")
+        self.server.privacy_config = str(config)
+        self.server.commitments.add("喝水", self.now)
+        self.assertEqual([c["state"] for c in self.server.commitments.due()], ["triggered"])
+        self.server.stack_view.refresh()
+        self.assertEqual(self.server.stack_view.view()["cards"], [])
 
     def test_daily_reminder_rearms_next_day(self):
         item = self.server.commitments.add("吃药", local(24, 8), repeat="daily")

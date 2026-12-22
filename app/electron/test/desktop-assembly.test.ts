@@ -446,6 +446,42 @@ test('a push of cards the bubble already had does not load a reaped bubble again
   }
 });
 
+test('a reminder card loads the bubble that draws it, once she shows, and is not one of 去处理\'s cards', async () => {
+  const kinds: string[] = [];
+  const pending: Record<string, unknown>[] = [];
+  const agentd = approvalsAgentd(pending);
+  let hidden = true;
+  const h = setup(['--no-attention'], { makeWindow: (kind) => kinds.push(kind), feed: agentd.feed, hidden: () => hidden,
+    request: async (method, path, ...rest) => (path === '/desktop/presence' ? { status: 200, body: '{}' } : agentd.request(method, path, ...rest)) });
+  const bubbles = () => kinds.filter((k) => k === 'bubble').length;
+  try {
+    h.desktop.start();
+    h.desktop.agentd(true);
+    await agentd.reread();
+    const pushed: string[][] = [], push = h.desktop.source.onPush;
+    h.desktop.source.onPush = (ids) => { pushed.push(ids); push(ids); };
+    pending.push({ id: 'rem-1', kind: 'notice', variant: 'reminder', title: '开会', at: Date.now(), collapsed: true, presentation: { mode: 'card', system_note: false } });
+    hidden = false;
+    await agentd.reread();
+    assert.equal(bubbles(), 0, 'one the user folded stays folded');
+    hidden = true;
+    pending.push({ id: 'announce-1', kind: 'notice', variant: 'reminder', title: '喝水', at: Date.now(), presentation: { mode: 'card', system_note: false } });
+    await agentd.reread();
+    assert.equal(bubbles(), 0);
+    // An open console already reads presence, so showing her starts no new read.
+    h.desktop.openConsole(null);
+    await settle();
+    hidden = false;
+    h.desktop.pushState();
+    await settle();
+    assert.equal(bubbles(), 1);
+    assert.ok(pushed.length > 0);
+    assert.deepEqual(pushed.flat(), []);
+  } finally {
+    h.done();
+  }
+});
+
 test('desktop assembly shares one 30 Hz clock across hover and panels, shares one cursorDip read per tick, and stops when hidden, paused, or hover-disabled', async () => {
   const realSet = globalThis.setInterval, realClear = globalThis.clearInterval;
   const ticks = new Map<unknown, () => void>();

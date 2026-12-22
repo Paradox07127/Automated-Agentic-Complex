@@ -355,6 +355,7 @@ export class DesktopAssembly {
     if (!presenceShown && this.panels.chip.loaded) this.panels.chip.stop();
     else if (presenceShown && this.presenceShown === false && this.started && !this.o.avatarHidden()) this.panels.chip.start();
     this.presenceShown = presenceShown;
+    if (this.started) this.wakeForReminder();
     this.state.send({ ...state, dock, unread: this.o.unread() });
   }
 
@@ -543,6 +544,7 @@ export class DesktopAssembly {
     const open = ids.filter((id) => !away.has(id));
     if (open.some((id) => !this.openCards.has(id))) this.wakeBubble();
     this.openCards = new Set(open);
+    this.wakeForReminder();
     const presenting = ids.some((id) => this.source.presents(id));
     if (presenting && !this.panels.bubble.isShown) this.follow.present('bubble', randomUUID());
     else if (!presenting) this.follow.dismissPresent('bubble');
@@ -556,6 +558,11 @@ export class DesktopAssembly {
     }
     if (!this.panels.bubble.loaded) this.panels.bubble.start();
     this.syncPresenceDemand();
+  }
+
+  /** A due or missed reminder is only a card: the bubble loads to draw it, once she shows. */
+  private wakeForReminder(): void {
+    if (!this.panels.bubble.loaded && !this.o.avatarHidden() && this.source.snapshot().cards.some((c) => c.variant === 'reminder' && c.collapsed !== true)) this.wakeBubble();
   }
 
   private wakeForLine(event: StreamEvent): void {

@@ -136,14 +136,14 @@ class RoleMemoryTests(unittest.TestCase):
         self.assertEqual((result['outcome'], result['source']), ('corrected', 'user_approved'))
         args, kwargs = self.approve.call_args
         self.assertEqual((args[0], args[1]['source'], args[1]['kind']), ('allowed', 'agentd', 'other'))
-        self.assertIn('报告先给结论，再给依据', args[1]['title']); self.assertIn('报告先给详细证据', args[1]['title'])
+        self.assertEqual(list(args[1]['raw_input'].values()), ['报告先给结论，再给依据', '报告先给详细证据'])
         self.assertTrue(kwargs['single_only'])
         self.approve.side_effect = ValueError('approval_denied')
         self.assertEqual(t.call('memory_propose', {**forget, 'expected_version': 2})['error']['code'], 'user_declined')
         self.assertEqual([f['text'] for f in self.memory.active()], ['报告先给详细证据'])
         self.approve.side_effect = None
         self.assertEqual(t.call('memory_propose', {**forget, 'expected_version': 2})['outcome'], 'forgotten')
-        self.assertIn('报告先给详细证据', self.approve.call_args.args[1]['title'])
+        self.assertEqual(list(self.approve.call_args.args[1]['raw_input'].values()), ['报告先给详细证据'])
         self.assertEqual(self.approve.call_count, 9)
         self.assertFalse(self.memory.active())
 

@@ -343,8 +343,8 @@ class StackView:
     # Announcements
 
     def announce(self, data):
-        """A feed `announce`: a `reminder_*` is a reminder (`reminder_due` the card that snoozes or completes its
-        commitments, silent while quiet), the P1 `focus_done` recap a done notice, any other P1 an error card, a terminal
+        """A feed `announce`: a `reminder_*` is a reminder (`reminder_due` the card that completes its commitments, silent
+        while quiet; `reminder_missed` names none, or the next read would clear it), the P1 `focus_done` recap a done notice, any other P1 an error card, a terminal
         one a done notice, the P2 `usage_near_cap` a usage notice shown as a brief one, the rest brief notices. A kind set
         to 不提示 shows nothing; while she is hidden only what may go to a system notification gets a card."""
         with self._lock:
@@ -383,7 +383,9 @@ class StackView:
             if a.get("origin") is not None:  # outside a reminder, the dispatch's ledger task
                 card["task_id"] = f"task:{a['origin']}"
             until = now + DONE_LIFE
-        elif kind == "reminder" and a["kind"] == "reminder_due":
+        elif a["kind"] == "reminder_missed":
+            card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"]}
+        elif kind == "reminder":
             card = {"id": ident, "kind": "notice", "variant": "reminder", "title": a["headline"], "commitment_revisions": due}
             if a.get("origin") is not None:
                 card["commitment_id"] = a["origin"]

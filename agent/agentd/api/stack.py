@@ -58,7 +58,7 @@ class ServerSources:
         return self.server.tasks.list()
 
     def questions(self):
-        if not plugins.on("personal_agent"):
+        if not any(map(plugins.on, ("light_ai", "harness_bridge"))):
             return None
         status, body = snapshot_part(self.server, "interactions")
         if status != 200:
@@ -86,7 +86,10 @@ class ServerSources:
     def commitments(self):
         if self.server.commitments is None:
             return None
-        return self.server.commitments.list(COMMITMENT_STATES)
+        rows = self.server.commitments.list(COMMITMENT_STATES)
+        # 不提示 draws no card, also while the due tick is still delivering one.
+        silent = notify(self.server)["modes"]["reminder"] == "silent"
+        return [c for c in rows if c["state"] != "triggered"] if silent else rows
 
     def present(self, row, delivery):
         controller = self.server.character_agent
