@@ -482,6 +482,56 @@ class SetupFetchTest(unittest.TestCase):
         self.assertEqual([p.name for p in models.iterdir() if p.name.endswith('.part')], [])
         self.assertEqual(list(mlx.iterdir()), [])
 
+class BothBackendTest(unittest.TestCase):
+    """Which model makes a motion while the service holds both."""
+
+    def test_only_a_single_act_on_the_spot_goes_to_kimodo(self):
+        made = []
+
+        class Ardy:
+            model_name = 'A'
+
+            def __init__(self, device, **options):
+                pass
+
+            def _encode(self, prompt):
+                return prompt
+
+            def generate(self, segments, seed, steps, *rest):
+                made.append(('ardy', steps))
+
+        class Kimodo:
+            model_name, min_steps, max_steps = 'K', 10, 100
+
+            def __init__(self, device, half, fast_sampler, encode):
+                self.encode = encode
+
+            def generate(self, segments, seed, steps, *rest):
+                made.append(('kimodo', steps))
+
+        with mock.patch.dict(sys.modules, {'backend_ardy': types.SimpleNamespace(ArdyBackend=Ardy),
+                                           'backend_kimodo': types.SimpleNamespace(KimodoBackend=Kimodo)}):
+            sys.modules.pop('backend_both', None)
+            from backend_both import BothBackend
+        self.addCleanup(sys.modules.pop, 'backend_both', None)
+        both = BothBackend('mps')
+        self.assertEqual(both.kimodo.encode('x'), 'x')
+        start, there = {'frame': 0, 'x': 0, 'z': 0, 'yaw': 0}, {'frame': 60, 'x': 1, 'z': 0, 'yaw': None}
+        for prompts, steps, root, keyframes, want in (
+                (['A person waves her hand.'], 8, [], (), ('kimodo', 25)),
+                (['A person turns a page of a book.'], 1, [start], (), ('kimodo', 10)),
+                (['A person stirs a pot.'], 60, [], (), ('kimodo', 100)),
+                (['A person walks to the left.'], 8, [], (), ('ardy', 8)),
+                (['A person turns around.'], 8, [], (), ('ardy', 8)),
+                (['A person waves.', 'A person bows.'], 8, [], (), ('ardy', 8)),
+                (['A person waves.'], 8, [start, there], (), ('ardy', 8)),
+                (['A person waves.'], 8, [], ({},), ('ardy', 8)),
+                ([''], 8, [], (), ('ardy', 8))):
+            with self.subTest(prompts=prompts, root=root):
+                both.generate([(p, 60) for p in prompts], 1, steps, (2., 2.), root, [], keyframes)
+                self.assertEqual(made.pop(), want)
+
+
 class ReadLoraTest(unittest.TestCase):
     def test_a_lora_without_a_base_checkpoint_hash_loads(self):
         # backend_kimodo needs torch and kimodo to import; read_lora is taken from its source with pickle as torch.load.

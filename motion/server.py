@@ -4,7 +4,7 @@
 GET /v1/health, GET /v1/skeleton, POST /v1/generate (npz bytes, B=1), POST /v1/warm (202 at once, no body; a lazily
 loaded text encoder loads on a thread). Every request needs `Authorization: Bearer <token>`.
 Generations run one at a time on one worker thread; one more may wait, further requests get 503.
-usage: server.py --token-file PATH [--backend ardy|kimodo] [--host 127.0.0.1] [--port 48830] [--device cuda|mps|cpu]
+usage: server.py --token-file PATH [--backend ardy|kimodo|both] [--host 127.0.0.1] [--port 48830] [--device cuda|mps|cpu]
                  [--default-steps N] [--half fp16|none] [--fast-sampler on|off (kimodo only)] [--mmap-vocab on|off]
                  [--warm-prompts PATH (JSON list of prompts)]
                  [--text-encoder torch|llama|adapter --text-model DIR|GGUF --text-projection FILE --text-idle-s S
@@ -352,7 +352,7 @@ def main():
     from text_encoder_mlx import IDLE_S
     p = argparse.ArgumentParser()
     p.add_argument('--token-file', required=True)
-    p.add_argument('--backend', choices=('ardy', 'kimodo'), default=DEFAULT_BACKEND)
+    p.add_argument('--backend', choices=('ardy', 'kimodo', 'both'), default=DEFAULT_BACKEND)
     p.add_argument('--host', default='127.0.0.1')
     p.add_argument('--port', type=int, default=48830)
     p.add_argument('--device', choices=('cuda', 'mps', 'cpu'), default='cuda')
@@ -370,7 +370,7 @@ def main():
     p.add_argument('--translate-model')
     p.add_argument('--lora')
     args = p.parse_args()
-    if args.backend == 'ardy' and (args.fast_sampler == 'on' or args.lora):
+    if args.backend != 'kimodo' and (args.fast_sampler == 'on' or args.lora):
         p.error('--fast-sampler and --lora are kimodo only')
     if args.backend == 'kimodo' and args.text_encoder != 'torch':
         p.error('--backend kimodo has its own text encoder: --text-encoder llama and adapter are ardy only')
@@ -393,12 +393,15 @@ def main():
     if embed_cache and args.text_model:  # one file per encoder: another quantization encodes a prompt differently
         embed_cache = Path(embed_cache)
         embed_cache = str(embed_cache.with_name(f'{embed_cache.stem}-{Path(args.text_model).name.removesuffix(".gguf")}{embed_cache.suffix}'))
-    if args.backend == 'ardy':
-        from backend_ardy import ArdyBackend
-        backend = ArdyBackend(args.device, half=args.half, mmap_vocab=args.mmap_vocab == 'on', warm_prompts=warm,
-                              text_encoder=text_encoder, text_model=args.text_model, text_projection=args.text_projection,
-                              text_idle_s=args.text_idle_s, embed_cache=embed_cache, llama_server=args.llama_server,
-                              translate_model=args.translate_model)
+    if args.backend != 'kimodo':
+        if args.backend == 'both':
+            from backend_both import BothBackend as Backend
+        else:
+            from backend_ardy import ArdyBackend as Backend
+        backend = Backend(args.device, half=args.half, mmap_vocab=args.mmap_vocab == 'on', warm_prompts=warm,
+                          text_encoder=text_encoder, text_model=args.text_model, text_projection=args.text_projection,
+                          text_idle_s=args.text_idle_s, embed_cache=embed_cache, llama_server=args.llama_server,
+                          translate_model=args.translate_model)
     else:
         from backend_kimodo import KimodoBackend
         backend = KimodoBackend(args.device, half=args.half, fast_sampler=args.fast_sampler == 'on',
@@ -410,7 +413,7 @@ def main():
     print(f'listening on {args.host}:{args.port} backend {args.backend} model {backend.model_name} device {args.device} '
           f'default steps {default_steps} half {args.half} fast sampler {args.fast_sampler} '
           f'mmap vocab {args.mmap_vocab} warm prompts {len(warm)} lora {backend.lora}'
-          + (f' text encoder {text_encoder}' if args.backend == 'ardy' else ''), flush=True)
+          + (f' text encoder {text_encoder}' if args.backend != 'kimodo' else ''), flush=True)
     server.serve_forever()
 
 

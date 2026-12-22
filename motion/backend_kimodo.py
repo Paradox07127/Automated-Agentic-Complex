@@ -163,7 +163,8 @@ class KimodoBackend:
     def styles(self):
         return [self.lora['name']] if self.lora else []
 
-    def __init__(self, device='cuda', half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None):
+    def __init__(self, device='cuda', half='none', fast_sampler=False, mmap_vocab=False, warm_prompts=(), lora=None, encode=None):
+        """encode(prompt) -> its text vector [1, TEXT_DIM] on device, in place of the Qwen3-8B text path."""
         self.device = device
         self.half, self.fast_sampler = half, fast_sampler
         self.cache = {}
@@ -175,7 +176,10 @@ class KimodoBackend:
             self.lora = {'name': config['name']}
         patch_denoiser(self.model, half, fast_sampler)
         self.sk = self.model.skeleton
-        self.tok, self.qwen, self.vocab, self.proj = load_qwen(device, mmap_vocab)
+        if encode is not None:
+            self._encode = encode
+        else:
+            self.tok, self.qwen, self.vocab, self.proj = load_qwen(device, mmap_vocab)
         self._reference()
         with torch.inference_mode():
             for prompt in warm_prompts:
