@@ -69,8 +69,7 @@ class SingleAppStageTests(unittest.TestCase):
             (web / page).write_text('synthetic web', encoding='utf-8')
         art = self.root / 'art'; (art / 'brand').mkdir(parents=True)
         (art / 'brand/AppIcon.icns').write_bytes(b'icon')
-        (art / 'art-manifest.json').write_text(json.dumps(dict(files=[
-            dict(file='brand/AppIcon.icns', sha256=package_app.digest(art / 'brand/AppIcon.icns'))])), encoding='utf-8')
+        (art / 'art-manifest.json').write_text(json.dumps(dict(files=[dict(file='brand/AppIcon.icns')])), encoding='utf-8')
         # The app ships no characters: an empty directory is a library without characters.
         library = self.root / 'library'; library.mkdir()
         self.args = SimpleNamespace(output=self.root / 'out',

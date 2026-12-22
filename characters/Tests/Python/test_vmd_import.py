@@ -17,7 +17,7 @@ from mmd_fixtures import write_vmd,write_pmd
 from agentic_complex_build.mmd.reference import build_pmd
 from agentic_complex_build.mmd.native_rig import NativeRig
 from agentic_complex_build.mmd.skeleton import MmdSkeleton,add_semi_standard_bones
-from agentic_complex_build.mmd.retarget import VmdToNative
+from agentic_complex_build.mmd.retarget import VmdToNative,coverage
 from agentic_complex_build.mmd.rig_math import DIGITS,Retarget,bone
 
 # The fixture rigs' node name of each humanoid bone and extras.twist name.
@@ -198,7 +198,7 @@ class VmdImportTests(unittest.TestCase):
         self.assertIn('左足先EX',sk.idx);self.assertIn('右足先EX',sk.idx)
         ev60=sk.evaluate_vmd(checked_vmd(body60),frame_times=np.arange(0,61,dtype=float)*2.0)
         conv=VmdToNative(rig,Retarget,sk)
-        cov={row['bone']:row['status'] for row in conv and __import__('agentic_complex_build.mmd.retarget',fromlist=['coverage']).coverage(conv,checked_vmd(body60))['bones']}
+        cov={row['bone']:row['status'] for row in coverage(conv,checked_vmd(body60))['bones']}
         self.assertEqual(cov['左足先EX'],'mapped')
         bake=conv.bake(ev60)
         toes_q=bake['Q'][:,rig.humanoid['leftToes']]
@@ -267,6 +267,10 @@ class VmdImportTests(unittest.TestCase):
             sampled=mmd_camera.sample(keys,0,100,frame_times=np.arange(100)+.5)
         self.assertEqual(eased.call_count,6)
         np.testing.assert_allclose(sampled['distance'][:99],np.arange(99)+.5,atol=1e-3)
+        ease_out=bytearray([20,107,20,107]*6);ease_out[16:20]=bytes([0,0,127,127])
+        keys=[(f,d,(0,0,0),(0,0,0),bytes(ease_out),30,0) for f,d in ((0,0.),(10,10.))]
+        # The distance group's bytes are x1, x2, y1, y2: control points (0, 1) twice, so x = s^3 and y = 1 - (1 - s)^3.
+        self.assertAlmostEqual(mmd_camera.sample(keys,0,1,frame_times=[5.])['distance'][0],10*(1-(1-.5**(1/3))**3),places=4)
     def testPrerollDelaysTheMusicAndTheCameraWithTheBody(self):
         body,camera,music=self.root/'body.vmd',self.root/'camera.vmd',self.root/'music.wav'
         write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',90,(0,0,0),(0,0,0,1))]),body)

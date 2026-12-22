@@ -102,14 +102,12 @@ def _stand_then_walk():
 class MocapRetargetTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
         root = Path(self.tmp.name)
         self.pkg = mocap_package(root / 'pkg')
         self.cache = root / 'cache'
         seed_secondary(self.pkg, self.cache)
         self.rt = MocapRetarget(self.pkg, self.cache)
-
-    def tearDown(self):
-        self.tmp.cleanup()
 
     def _world(self, meta, keys, frames):
         """World matrices (F, N, 4, 4) of the written clip, in the rig solver's coordinates."""

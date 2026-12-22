@@ -97,7 +97,7 @@ class RefusalTest(unittest.TestCase):
             dc.check_isolated(*ok, ['--config', '/x/config.json'], home)
 
 class RecordsTest(Paths):
-    """agentd's trace events and character runs, read from its databases without writing."""
+    """agentd's trace events, read from its database without writing."""
 
     def trace_db(self):
         dc.STATE_DIR.mkdir(parents=True)
@@ -119,6 +119,10 @@ class RecordsTest(Paths):
     def test_the_trace_is_read_without_writing(self):
         db = self.trace_db()
         self.addCleanup(db.close)
+        self.assertEqual(dc.trace_lines(), [
+            '2026-11-21T06:26:29.475-05:00 model.started trace=bbb57074 turn=t1',
+            '2026-11-21T06:26:29.497-05:00 model.finished trace=bbb57074 turn=t1 model=fixture input_tokens=20 duration_ms=21',
+            '2026-11-21T06:26:29.500-05:00 speech.finished failed trace=bbb57074 turn=t1 reason=unreachable text=第一行 第二行'])
         with closing_read_only(dc.STATE_DIR / 'agentd.sqlite') as reader, self.assertRaises(dc.sqlite3.OperationalError):
             reader.execute("DELETE FROM trace_events")
 

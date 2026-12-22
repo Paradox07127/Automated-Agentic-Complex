@@ -56,6 +56,10 @@ class RestingEdgeTest(unittest.TestCase):
     def test_a_seated_detour_blends_as_the_chooser_plays_it(self):
         """Back to a seat's loop over at least SEAT_RETURN, back to another held loop over at least the detour's own blend; each
         over the pose gap when that takes longer."""
+        from agentic_complex_build.motion_graph import RUNTIME
+        from motion import chooser
+        self.assertEqual([(chooser.f32(cm), chooser.f32(s)) for cm, s in RUNTIME["blend_curve"][0]], chooser.BLEND_CURVE)
+        self.assertEqual(set(RUNTIME["excluded_families"][0]), chooser.EXCLUDED_FAMILIES)
         clips = dict(CLIPS, sit_loop=(4.0, True, "sit", "sit", {"hold_policy": "while_requested"}), sit_nod=(1.0, False, "sit", "sit", {}))
         seat = {"interaction/affordance-uses.json": {"uses": [{"id": "chair", "surface": "seat", "loop": "sit_loop"}]}}
         for name, uses, gap, into, back in (("seat", seat, 1.0, 0.5, 0.8), ("seat", seat, 40.0, 0.9, 0.9),
@@ -91,6 +95,9 @@ class ChainEditExitTest(unittest.TestCase):
                     "clips": {"wave": {"start": "stand", "end": "lean"}, "base_loop": {"start": "stand", "end": "stand"}}}
         mapping = {"clips": {"wave": {"next": "wave"}}}
         self.assertEqual(check_families(families, mapping, {"wave": {"stance_start": "stand"}}, {"wave"}, {"wave": "base_loop"}), {})
+        # Without the source return the chain follows next back to wave, which ends leaning.
+        with self.assertRaisesRegex(ValueError, "pool_chain_end_off_base:wave"):
+            check_families(families, mapping, {"wave": {"stance_start": "stand"}}, {"wave"}, {})
 
 
 class ChainProposalTest(unittest.TestCase):

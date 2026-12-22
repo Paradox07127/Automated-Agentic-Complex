@@ -128,7 +128,10 @@ class LandTest(unittest.TestCase):
         # A zombie still counts as a live ticket holder: kill its group and reap it.
         release = lambda: holder.poll() is None and (os.killpg(holder.pid, signal.SIGKILL), holder.wait())
         self.addCleanup(release)
+        deadline = time.monotonic() + 30
         while not any(p.name[0].isdigit() for p in (locks / 'land.queue').glob('*')):
+            self.assertIsNone(holder.poll(), 'fifo_lock exited before it held the land lock')
+            self.assertLess(time.monotonic(), deadline, 'fifo_lock did not hold the land lock within 30 s')
             time.sleep(0.05)
         return release
 

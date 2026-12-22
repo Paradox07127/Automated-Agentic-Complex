@@ -313,11 +313,11 @@ class MocapServerTests(unittest.TestCase):
             ws.send(FRAME)
             doc = json.loads(ws.recv(timeout=5))
             self.assertEqual((doc['ok'], doc['engine'], doc['format'], len(doc['joints3d'])), (True, 'mock', 'soma77', 77))
-            self.assertEqual(len(doc['hands_left']), 21)
+            self.assertNotIn('hands_left', doc)
             self.assertIn('gaze_x', doc['face_semantic'])
             ws.send('{"hands": false, "face": false}')
             ws.send(FRAME)
-            self.assertNotIn('hands_left', json.loads(ws.recv(timeout=5)))
+            self.assertEqual(json.loads(ws.recv(timeout=5))['face_semantic'], {})
         for _ in range(250):
             if len(calls) == 3:
                 break

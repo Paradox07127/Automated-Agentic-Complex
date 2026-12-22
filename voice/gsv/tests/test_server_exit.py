@@ -153,10 +153,12 @@ class ServerPunctuationTest(unittest.TestCase):
         while len(RecordingSidecar.texts) < 2:
             self.assertIsNone(proc.poll(), (self.tmp / 'server.log').read_text('utf-8', 'replace')[-3000:])
             self.assertLess(time.monotonic(), deadline, (self.tmp / 'server.log').read_text('utf-8', 'replace')[-3000:])
+            RecordingSidecar.texts.clear()
             try:
                 urllib.request.urlopen(urllib.request.Request(f'http://127.0.0.1:{port}/tts', body), timeout=60).read()
             except OSError:  # not listening yet, or the refused target text
-                time.sleep(0.2)
+                pass
+            time.sleep(0.2)
         return RecordingSidecar.texts[:2]
 
     def test_streaming_marks_a_short_first_clause_and_an_unpunctuated_prompt(self):

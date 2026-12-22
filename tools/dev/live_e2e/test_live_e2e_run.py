@@ -73,10 +73,12 @@ class TurnOverTest(Case):
         self.h.record = lambda: record
         return self.h.idle(seconds, 9)
 
-    def test_an_acknowledgement_or_an_announcement_is_no_result(self):
+    def test_only_a_reply_ends_the_turn_not_an_acknowledgement_or_an_announcement(self):
         self.assertIsNone(self.wait_for([status(10, BAR['sending'], progress=True), status(11, BAR['sent'])]))
         self.assertIsNone(self.wait_for([status(10, BAR['sending'], progress=True), status(11, '我来点 Next')]))
         self.assertIsNone(self.wait_for([status(10, BAR['sending'], progress=True), status(11, BAR['acting'])]))
+        self.assertEqual(self.wait_for([status(10, BAR['sending'], progress=True), status(11, '点好了', reply=True)]),
+                         SHARING)
 
 class FakeHarness(run.Harness):
     """run.Harness with every step that builds, starts a process, opens a page or asks agentd replaced by a note of the
@@ -264,6 +266,11 @@ class PrivacyTest(Case):
         self.assertNotIn('Secret', seen)
         self.assertNotIn('Mail', seen)
         seen = self.focus({'pid': FIXTURE_PID, 'top': {'name': 'Secret', 'owner': 'Mail', 'pid': 999}})
+        self.assertNotIn('Secret', seen)
+        h = run.WindowsHarness(self.dir / 'out', self.dir / 'work', self.dir / 'support', False)
+        h.fixture = mock.Mock(pid=FIXTURE_PID)
+        with mock.patch.object(run, 'foreground_window', lambda: {'pid': 999, 'class': 'Mail', 'title': 'Secret'}):
+            seen = json.dumps(h.focus_owner(), ensure_ascii=False)
         self.assertNotIn('Secret', seen)
 
 if __name__ == '__main__':

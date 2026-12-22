@@ -93,7 +93,9 @@ class PackagedE2ETest(unittest.TestCase):
 
     def test_speech_fails_when_playback_is_interrupted_or_never_ends(self):
         stalled = [e for e in TURN if e['kind'] != 'playback.interrupted']
-        for name, events in (('interrupted', TURN), ('stalled', stalled)):
+        ended = [event('playback.ended', 1300) if e['kind'] == 'playback.interrupted' else e for e in TURN]
+        for name, events, error in (('ended', ended, None), ('interrupted', TURN, 'playback end {"kind": "playback.interrupted"'),
+                                    ('stalled', stalled, 'playback end null')):
             with self.subTest(name):
                 run = make_run(self.root)
                 run.t0 = time.time()
@@ -101,7 +103,28 @@ class PackagedE2ETest(unittest.TestCase):
                 run.bridge = lambda call, timeout=60: dict(status=202)
                 run.turn_events = lambda after, events=events: events
                 turn = run.say('first_1', 'a', wait_s=0.1)
-                self.assertFalse(turn['ok'], turn)
+                self.assertEqual(turn['ok'], error is None, turn)
+                if error:
+                    self.assertIn(error, turn['error'])
+
+    def test_a_voice_manifest_the_run_changes_or_removes_fails_the_run(self):
+        base = self.root / 'voice-base'
+        manifests = [base / ('g%d/voices/v/manifest.json' % i) for i in range(3)]
+        for m in manifests:
+            m.parent.mkdir(parents=True)
+            m.write_text('{"ar": "/kept"}', encoding='utf-8')
+        run = make_run(self.root)
+        run.work = self.root / 'work'
+        with mock.patch.object(P, 'VOICE_BASE', base):
+            run.voices_before = run.voice_manifests()
+            run.voice_base_report()
+            self.assertEqual((run.result['voice_base_changed'], run.result['steps']), ([], []))
+            manifests[0].unlink()
+            manifests[1].write_text('{"ar": "%s/lib"}' % run.work, encoding='utf-8')
+            run.voice_base_report()
+        self.assertEqual([(c['manifest'], c['removed'], c['into_run']) for c in run.result['voice_base_changed']],
+                         [(str(manifests[0]), True, False), (str(manifests[1]), False, True)])
+        self.assertEqual([(s['name'], s['ok']) for s in run.result['steps']], [('voice_base', False)])
 
     def test_a_route_that_lands_on_another_hash_fails(self):
         run = make_run(self.root)

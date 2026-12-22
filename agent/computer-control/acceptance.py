@@ -45,9 +45,12 @@ def main():
         return 0
 
     field = unique(snapshot, r"text field.*")
-    text = "Agentic Complex synthetic acceptance 2026-10-21"
+    # New on every run, so a fixture left open by an earlier run cannot answer for this one.
+    text = f"Agentic Complex synthetic acceptance {time.time_ns()}"
     result = client.call("desktop_act", {"snapshot_id": snapshot["snapshot_id"], "action": "set_value", "element_id": field, "text": text})
     emit("write", effect=result["effect"])
+    if result["effect"] != "confirmed":
+        raise RuntimeError("Synthetic text write was not confirmed")
     try:
         client.call("desktop_act", {"snapshot_id": snapshot["snapshot_id"], "action": "press", "element_id": field})
         raise RuntimeError("Consumed snapshot unexpectedly remained actionable")
@@ -67,8 +70,9 @@ def main():
     button = unique(snapshot, r"button 执行测试.*")
     client.call("desktop_act", {"snapshot_id": snapshot["snapshot_id"], "action": "press", "element_id": button})
     snapshot = observe()
-    label = unique(snapshot, r"static text.*桥已打通 · Verified.*")
-    result = client.call("desktop_verify", {"snapshot_id": snapshot["snapshot_id"], "element_id": label, "expected_value": "桥已打通 · Verified"})
+    expected = f"桥已打通 · {text}"
+    label = unique(snapshot, r"static text.*" + re.escape(expected) + r".*")
+    result = client.call("desktop_verify", {"snapshot_id": snapshot["snapshot_id"], "element_id": label, "expected_value": expected})
     if result.get("verified") is not True:
         raise RuntimeError("Fixture button effect did not read back")
     emit("button_verified", verified=True)

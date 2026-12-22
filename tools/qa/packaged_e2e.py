@@ -353,13 +353,16 @@ class Run:
     def voice_base_report(self):
         """The installed voice base's manifests the run changed, none when its agentd registered its voices in its own
         clone; a changed AR into this run's library is lost with the run unless --keep."""
-        changed = []
-        for path, data in sorted(self.voice_manifests().items()):
+        changed, now = [], self.voice_manifests()
+        for path in sorted(set(self.voices_before) | set(now)):
+            data = now.get(path)
             if self.voices_before.get(path) == data: continue
-            try: ar = json.loads(data).get('ar')
+            try: ar = json.loads(data).get('ar') if data is not None else None
             except ValueError: ar = None
-            changed.append(dict(manifest=path, ar=ar, into_run=bool(ar) and str(ar).startswith(str(self.work))))
+            changed.append(dict(manifest=path, ar=ar, into_run=bool(ar) and str(ar).startswith(str(self.work)), removed=data is None))
         self.result['voice_base_changed'] = changed
+        if changed:
+            self.step('voice_base', False, 'the run changed the installed voice base: ' + ', '.join(c['manifest'] for c in changed))
 
     def prepare(self):
         args = self.args

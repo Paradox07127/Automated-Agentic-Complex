@@ -104,7 +104,7 @@ class MockMocapBackend:
         self._streams.pop(stream_id, None)
 
     def step_frame(self, bgr_or_bytes, *, stream_id='default', include_hands=True, include_face=True, dt=1.0 / 24.0, region=(0.0, 0.0, 1.0, 1.0)):
-        del bgr_or_bytes, dt, region
+        del bgr_or_bytes, dt, region, include_hands  # as instant's live frames: no hands
         t0 = time.perf_counter()
         step_idx = self._streams.get(stream_id, 0)
         self._streams[stream_id] = step_idx + 1
@@ -132,8 +132,4 @@ class MockMocapBackend:
             'detected_face': bool(include_face),
             'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2),
         }
-        if include_hands:
-            hl, hr = _hands()
-            out['hands_left'] = np.round(hl, 4).tolist()
-            out['hands_right'] = np.round(hr, 4).tolist()
         return out

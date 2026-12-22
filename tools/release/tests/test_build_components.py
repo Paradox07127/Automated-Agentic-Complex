@@ -115,8 +115,7 @@ class BuildComponentsTests(unittest.TestCase):
             (self.web / name).write_text('web ' + name, encoding='utf-8')
         self.art = self.root / 'art'; (self.art / 'brand').mkdir(parents=True)
         icon = self.art / 'brand/AppIcon.icns'; icon.write_bytes(b'icon')
-        (self.art / 'art-manifest.json').write_text(json.dumps(dict(files=[
-            dict(file='brand/AppIcon.icns', sha256=hashlib.sha256(icon.read_bytes()).hexdigest())])), encoding='utf-8')
+        (self.art / 'art-manifest.json').write_text(json.dumps(dict(files=[dict(file='brand/AppIcon.icns')])), encoding='utf-8')
         self.fbx_tool = self.root / 'fbx-motion'; self.fbx_tool.write_text('#!/bin/sh\n', encoding='utf-8'); self.fbx_tool.chmod(0o755)
         self.lzfse_lib = self.root / 'liblzfse-decode.dylib'; self.lzfse_lib.write_bytes(b'library')
         self.image_lib = self.root / 'libimage-decode.dylib'; self.image_lib.write_bytes(b'library')
@@ -347,8 +346,7 @@ class BuildComponentsTests(unittest.TestCase):
         (self.art / 'link.png').symlink_to(outside)
         for name in ('../outside.png', str(outside), 'brand/../../outside.png', 'link.png'):
             with self.subTest(name=name):
-                (self.art / 'art-manifest.json').write_text(json.dumps(dict(files=[
-                    dict(file=name, sha256=hashlib.sha256(outside.read_bytes()).hexdigest())])), encoding='utf-8')
+                (self.art / 'art-manifest.json').write_text(json.dumps(dict(files=[dict(file=name)])), encoding='utf-8')
                 target = self.root / 'ui-art'
                 with self.assertRaisesRegex(ValueError, 'UI art file outside its directory: ' + re.escape(name)):
                     build_components.copy_ui_art(self.art, target)

@@ -53,7 +53,7 @@ class Mesh:
     # Four bones (index into Model.bones) and weights a vertex; the weights sum to 1.
     joints: np.ndarray
     weights: np.ndarray
-    # (n, 3), counter-clockwise from outside; they use every vertex.
+    # (n, 3), counter-clockwise from outside.
     triangles: np.ndarray
     # Shape key name -> (the vertices it moves, their (n, 3) moves in metres).
     morphs: dict[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
