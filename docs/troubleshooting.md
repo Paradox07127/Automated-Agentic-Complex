@@ -205,6 +205,8 @@ python3 -I -c "import sqlite3, sys; db = sqlite3.connect(f'file:{sys.argv[1]}?mo
 | `context_too_long` | provider | 这次发给模型的内容太长，超过了模型能读的上限 | 开一个新对话再试，或在设置的「AI 引擎」页换个能读更长内容的模型 | — |
 | `model_unavailable` | provider | 模型服务找不到当前选的模型，它可能已经下线或改了名字 | 在设置的「AI 引擎」页重新选一个模型 | 打开 AI 引擎设置 |
 | `request_rejected` | provider | 模型服务不接受这次请求的内容或参数 | 再试一次；反复出现时在设置的「AI 引擎」页换个模型 | 打开 AI 引擎设置 |
+| `model_tools_unsupported` | provider | 当前选的模型不支持工具调用，角色没法用它 | 在设置的「AI 引擎」页换一个支持工具调用的模型 | 打开 AI 引擎设置 |
+| `local_model_offline` | provider | 本机的模型服务没有运行 | 先启动它（如 Ollama、LM Studio），再到设置的「AI 引擎」页重新测试连接 | 重新测试模型连接 |
 | `no_llm` | agentd | 还没有可用的对话模型 | 在设置的「AI 引擎」页登录账号或配置模型后再试 | 打开 AI 引擎设置、重新测试模型连接 |
 | `select_model` | agentd | 还没有选好对话用的模型 | 在设置的「AI 引擎」页选好模型后再试 | 打开 AI 引擎设置 |
 | `run_timeout` | agentd | 这件事做得太久，已被停下 | 再试一次；事情较大时分成几步让角色做 | — |

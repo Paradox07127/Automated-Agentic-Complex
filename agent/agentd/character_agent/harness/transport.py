@@ -179,6 +179,10 @@ FAILURE_TEXT = (
                           'range of input length', '超长')),
     ('model_unavailable', ('model_not_found', 'model not found', 'modelnotfound', 'model does not exist',
                            'selected model', '模型不存在')),
+    ('model_tools_unsupported', ('does not support tools', 'does not support tool', 'tools are not supported',
+                                 'tool use is not supported', 'tool calling is not supported',
+                                 'function calling is not supported', 'does not support function calling',
+                                 'enable-auto-tool-choice')),
     ('access_denied', ('permission_error', 'permission_denied', 'permission denied', 'unsupported country',
                        'unsupported_country', 'oauth_org_not_allowed', 'account_on_hold', '无权访问')),
     ('provider_overloaded', ('overloaded', 'service_unavailable', 'service unavailable', 'server_unavailable',
@@ -218,10 +222,14 @@ FAILURE_MESSAGES = {
     'provider_overloaded': '模型服务现在太忙，请稍后再试。', 'provider_error': '模型服务出错，这次请求没有完成，请重试。',
     'context_too_long': '内容太长，超出了模型能读的上限，请开个新对话再试。', 'model_unavailable': '找不到当前选的模型，请重新选择模型。',
     'request_rejected': '模型服务不接受这次请求，请重试或换个模型。', 'network': '连接服务失败，请稍后重试。',
+    'model_tools_unsupported': '这个模型不支持工具调用，请在设置里换一个支持工具调用的模型。',
+    'local_model_offline': '本机的模型服务没有运行，请先启动它（如 Ollama、LM Studio）再试。',
     'runner_disconnected': '负责对话的程序中途断开了',
     'timeout': '请求超时，请重试。', 'refusal': '模型拒绝了这次请求，请调整请求内容。',
     'tool_failed': '工具执行失败，请检查操作后重试。', 'unknown': '本次请求失败，请稍后再试。'}
 RETRYABLE = frozenset({'rate_limited', 'provider_overloaded', 'provider_error', 'network', 'timeout'})
+# A refused connect to this machine (Node's "connect ECONNREFUSED <address>:<port>"): its model service is not running.
+LOCAL_REFUSED = re.compile(r"(?:econnrefused|connection refused)\W+(?:127\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[?::1\]?|localhost)(?![\w.])")
 
 
 # Credentials a provider or gateway may echo in its error text: bearer tokens, `key=value` pairs and keys by their
@@ -255,7 +263,8 @@ def classify_failure(reason=None, errors=None, status=None, codex_info=None, aut
     code = CODEX_INFO.get(info) if isinstance(info, str) else None
     if code == 'network' and status is not None:
         code = None
-    code = code or next((name for name, parts in FAILURE_TEXT if any(part in text for part in parts)), None) or \
+    code = code or ('local_model_offline' if LOCAL_REFUSED.search(text) else None) or \
+        next((name for name, parts in FAILURE_TEXT if any(part in text for part in parts)), None) or \
         FAILURE_STATUS.get(status) or ('provider_error' if status is not None and status >= 500 else 'unknown')
     if code == 'auth_expired' and auth_source == 'api_key':
         code = 'credentials_rejected'

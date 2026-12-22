@@ -108,6 +108,8 @@
     {"code": "context_too_long", "component": "provider", "user_reason": "这次发给模型的内容太长，超过了模型能读的上限", "user_next": "开一个新对话再试，或在设置的「AI 引擎」页换个能读更长内容的模型", "severity": "error", "actions": []},
     {"code": "model_unavailable", "component": "provider", "user_reason": "模型服务找不到当前选的模型，它可能已经下线或改了名字", "user_next": "在设置的「AI 引擎」页重新选一个模型", "severity": "error", "actions": ["open_kernel"]},
     {"code": "request_rejected", "component": "provider", "user_reason": "模型服务不接受这次请求的内容或参数", "user_next": "再试一次；反复出现时在设置的「AI 引擎」页换个模型", "severity": "error", "actions": ["open_kernel"]},
+    {"code": "model_tools_unsupported", "component": "provider", "user_reason": "当前选的模型不支持工具调用，角色没法用它", "user_next": "在设置的「AI 引擎」页换一个支持工具调用的模型", "severity": "error", "actions": ["open_kernel"]},
+    {"code": "local_model_offline", "component": "provider", "user_reason": "本机的模型服务没有运行", "user_next": "先启动它（如 Ollama、LM Studio），再到设置的「AI 引擎」页重新测试连接", "severity": "error", "actions": ["retest_model"]},
     {"code": "no_llm", "component": "agentd", "user_reason": "还没有可用的对话模型", "user_next": "在设置的「AI 引擎」页登录账号或配置模型后再试", "severity": "error", "actions": ["open_kernel", "retest_model"]},
     {"code": "select_model", "component": "agentd", "user_reason": "还没有选好对话用的模型", "user_next": "在设置的「AI 引擎」页选好模型后再试", "severity": "error", "actions": ["open_kernel"]},
     {"code": "run_timeout", "component": "agentd", "user_reason": "这件事做得太久，已被停下", "user_next": "再试一次；事情较大时分成几步让角色做", "severity": "error", "actions": []},

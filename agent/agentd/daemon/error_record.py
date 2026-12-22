@@ -40,7 +40,7 @@ CODES = ("http_4xx", "http_5xx", "internal_error", "speech_failed", "tts_token_m
          "quota_exhausted", "refusal", "tool_failed", "provider_overloaded", "provider_error", "access_denied",
          "context_too_long", "model_unavailable", "request_rejected", "select_model", "run_timeout", "run_busy", "runner_disconnected",
          "runner_not_running", "sdk_startup_timeout", "sdk_unavailable", "pi_runtime_unavailable", "tool_unavailable",
-         "unknown_tool", "frame_too_large")
+         "unknown_tool", "frame_too_large", "model_tools_unsupported", "local_model_offline")
 
 
 def failure(error):

@@ -106,6 +106,8 @@ export type FailureCode =
   | 'context_too_long'
   | 'model_unavailable'
   | 'request_rejected'
+  | 'model_tools_unsupported'
+  | 'local_model_offline'
   | 'no_llm'
   | 'select_model'
   | 'run_timeout'

@@ -347,6 +347,14 @@
     "reason": "模型服务不接受这次请求的内容或参数",
     "next": "再试一次；反复出现时在设置的「AI 引擎」页换个模型"
   },
+  "model_tools_unsupported": {
+    "reason": "当前选的模型不支持工具调用，角色没法用它",
+    "next": "在设置的「AI 引擎」页换一个支持工具调用的模型"
+  },
+  "local_model_offline": {
+    "reason": "本机的模型服务没有运行",
+    "next": "先启动它（如 Ollama、LM Studio），再到设置的「AI 引擎」页重新测试连接"
+  },
   "no_llm": {
     "reason": "还没有可用的对话模型",
     "next": "在设置的「AI 引擎」页登录账号或配置模型后再试"

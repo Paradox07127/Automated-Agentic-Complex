@@ -347,6 +347,14 @@
     "reason": "The model service didn’t accept the content or settings of this request",
     "next": "Try again; if it keeps happening, switch models in Settings › AI Engine"
   },
+  "model_tools_unsupported": {
+    "reason": "The selected model doesn’t support tool calls, so the character can’t use it",
+    "next": "Switch to a model that supports tool calls in Settings › AI Engine"
+  },
+  "local_model_offline": {
+    "reason": "The model service on this computer isn’t running",
+    "next": "Start it (for example Ollama or LM Studio), then test the connection again in Settings › AI Engine"
+  },
   "no_llm": {
     "reason": "No chat model is available yet",
     "next": "Sign in or set up a model in Settings › AI Engine, then try again"
