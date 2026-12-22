@@ -54,9 +54,16 @@ async function failure(p: unknown): Promise<{ code: string; detail: string }> {
 
 test("the main window sends only talk start or stop to the talk port", async () => {
   const calls: string[] = [];
-  const run = mainDesktopAction((phase) => calls.push(phase));
+  let why: string | null = null;
+  const run = mainDesktopAction(async (phase) => {
+    calls.push(phase);
+    return why;
+  });
   assert.equal(await run(['talk', 'start'], null), null);
   assert.equal(await run(['talk', 'stop'], null), null);
+  why = '按住时长不足 0.3 秒';
+  assert.deepEqual(await failure(run(['talk', 'stop'], null)), { code: 'declined', detail: '按住时长不足 0.3 秒' }, 'why nothing was sent');
+  calls.pop();
   assert.deepEqual(await failure(run(['talk', 'hold'], null)), { code: 'invalid_args', detail: 'talk 的参数应是 start 或 stop' });
   assert.deepEqual(await failure(run(['look'], null)), { code: 'not_implemented', detail: 'desktop.action look' });
   assert.deepEqual(await failure(mainDesktopAction(undefined)(['talk', 'start'], null)), { code: 'not_implemented', detail: 'desktop.action talk' });

@@ -48,6 +48,13 @@ const HINT = {
   get recognitionFailed() { return i18n.t('appCommon:pushToTalk.hint.recognitionFailed'); },
   get notStarted() { return i18n.t('appCommon:pushToTalk.hint.notStarted'); },
   get micLost() { return i18n.t('appCommon:pushToTalk.hint.micLost'); },
+  get micSilent() { return i18n.t('appCommon:pushToTalk.hint.micSilent'); },
+  get micDenied() { return i18n.t('appCommon:pushToTalk.hint.micDenied'); },
+  get modelNeeded() { return i18n.t('appCommon:pushToTalk.hint.modelNeeded'); },
+  get downloading() { return i18n.t('appCommon:pushToTalk.hint.downloading'); },
+  get unavailable() { return i18n.t('appCommon:pushToTalk.hint.unavailable'); },
+  get busy() { return i18n.t('appCommon:pushToTalk.hint.busy'); },
+  get stopped() { return i18n.t('appCommon:pushToTalk.hint.stopped'); },
 };
 
 /** C12 `mic.start` errors with words of their own; `permission_denied` shows the denied card instead. */
@@ -317,6 +324,8 @@ export class PushToTalk {
   private dock = false;
   /** The recording ends without /say: with this hint, or '' for none. */
   private dropAs: string | null = null;
+  /** The press's `talk` caller waiting for its answer: the start's until its release, then the release's. */
+  private told: ((why: string | null) => void) | null = null;
   private readonly hint = new HintTracker();
 
   /** `name`: config.json `voice_hotkey` at launch. */
@@ -413,23 +422,39 @@ export class PushToTalk {
     this.sync();
   }
 
-  /** 说话 on her hover buttons: `start` is a press of the key that records at once (no wait for Option typing), `stop` its
-   *  release. Nothing while agentd is not running or the helper cannot record. */
-  talk(phase: 'start' | 'stop'): void {
+  /** 说话 on her hover buttons and the chat's mic: `start` is a press of the key that records at once (no wait for Option
+   *  typing), `stop` its release. Nothing while agentd is not running or the helper cannot record. Each press answers its
+   *  caller once, on the start while held, else on the release: null when sent or nothing is left to say, else why nothing
+   *  was sent. Never rejects. */
+  talk(phase: 'start' | 'stop'): Promise<string | null> {
     if (phase === 'stop') {
+      const told = new Promise<string | null>((resolve) => {
+        if (!this.dock || this.told === null) return resolve(null);
+        this.tell(null);
+        this.told = resolve;
+      });
       // A denial while held left the hint for this release to take away.
       if (this.dock) this.released();
       else if (this.phase === 'idle' && !this.tapping) this.released();
-      return;
+      return told;
     }
     if (!this.agentdRunning || !this.helperCapable || this.phase !== 'idle') {
       if (!this.dock) this.ports.onDockEnd?.();
-      return this.ports.log('VOICE talk unavailable');
+      this.ports.log('VOICE talk unavailable');
+      return Promise.resolve(this.agentdRunning && this.helperCapable ? HINT.busy : HINT.unavailable);
     }
     this.dock = !this.tapping;
     this._held = true;
     this.startPress();
+    const told = new Promise<string | null>((resolve) => { this.told = resolve; });
     void this.begin();
+    return told;
+  }
+
+  private tell(why: string | null): void {
+    const told = this.told;
+    this.told = null;
+    told?.(why);
   }
 
   /** 按一下说话's key: starts listening at once as 说话 does, with Esc held; while it listens, sends what it heard. */
@@ -440,7 +465,7 @@ export class PushToTalk {
     this.tapping = true;
     this.dropAs = null;
     this.ports.escape?.hold(() => this.drop(''));
-    this.talk('start');
+    void this.talk('start');
   }
 
   /** Ends 按一下说话's recording without sending it, showing `hint` ('' shows none). */
@@ -455,6 +480,13 @@ export class PushToTalk {
   private lost(): void {
     this.ports.log('VOICE mic_lost');
     this.dropAs = HINT.micLost;
+    this.released();
+  }
+
+  /** The microphone stopped giving sound during a hold: the recording ends without /say. */
+  private silent(): void {
+    this.ports.log('VOICE mic_silent');
+    this.dropAs = HINT.micSilent;
     this.released();
   }
 
@@ -499,7 +531,8 @@ export class PushToTalk {
     }
     if (data.session !== this.session || this.session === null) return;
     const now = this.ports.now();
-    if (name === 'mic.silence') return data.heard === true ? this.released() : this.drop(HINT.nothingHeard);
+    // Without 按一下说话's end_silence_ms and no_speech_ms the helper sends mic.silence only once its input stopped for good.
+    if (name === 'mic.silence') return !this.tapping ? this.silent() : data.heard === true ? this.released() : this.drop(HINT.nothingHeard);
     if (name === 'mic.lost') return this.lost();
     if (name === 'mic.level' && typeof data.rms === 'number') this.emit((h) => h.level(data.rms as number, now));
     else if (name === 'speech.partial' && typeof data.text === 'string') {
@@ -598,6 +631,8 @@ export class PushToTalk {
 
   /** A press from idle: confirming, with the shared voice and the window in front read now. */
   private startPress(): void {
+    // A /say still on its way no longer answers its caller: the new press owns the hint, as below.
+    this.tell(null);
     this.phase = 'confirming';
     this.pressedAt = this.ports.now();
     this.share = this.ports.sharedVoice?.() ?? null;
@@ -652,6 +687,7 @@ export class PushToTalk {
         if (this.share !== press || this.phase !== 'collaboration') return;
         this._held = false;
         this.idle();
+        this.tell(HINT.stopped);
       }, { tap: this.tapping });
       return;
     }
@@ -685,7 +721,12 @@ export class PushToTalk {
   /** The press that asked records nothing. */
   private async requestAccess(): Promise<void> {
     this.idle();
+    // The prompt outlasts the press: its answer goes to this press's caller, unless a new press began meanwhile.
+    const told = this.told;
+    this.told = null;
     const reply = await this.ports.helper.request('permissions.request', { kind: 'microphone' });
+    if (this.phase === 'idle' && this.told === null) this.told = told;
+    else told?.(null);
     if (!reply.ok) return this.failed('permissions.request', reply.error.code);
     this.mic = reply.result.state;
     if (this.mic === 'granted') this.retryHint();
@@ -701,6 +742,7 @@ export class PushToTalk {
       h.press(this.pressedAt);
       h.discarded(HINT.micAllowed, this.pressedAt);
     });
+    this.tell(HINT.micAllowed);
   }
 
   private micDenied(): void {
@@ -709,6 +751,7 @@ export class PushToTalk {
     this.ports.log('VOICE mic_denied');
     this.cancelDismissal?.();
     this.emit((h) => h.micDenied());
+    this.tell(HINT.micDenied);
     // The key was let go while the grant was read, so no release dismisses this hint.
     if (this.releasedAt !== null) this.dismissLater();
   }
@@ -727,8 +770,9 @@ export class PushToTalk {
   private async record(): Promise<void> {
     // The model is still downloading: the press records nothing and the download hint stays.
     if (this.fetching !== null) {
+      this.ports.log('VOICE model_downloading');
       this.idle();
-      return;
+      return this.tell(HINT.downloading);
     }
     this.phase = 'starting';
     this.cancelDismissal?.();
@@ -768,10 +812,12 @@ export class PushToTalk {
     this.ports.log('VOICE discarded');
     if (dropAs === '') {
       this.emit((h) => h.dismiss());
+      this.tell(HINT.stopped);
       return true;
     }
     this.emit((h) => h.discarded(dropAs ?? HINT.tooShort, releasedAt));
     this.dismissLater();
+    this.tell(dropAs ?? HINT.tooShort);
     return true;
   }
 
@@ -800,9 +846,11 @@ export class PushToTalk {
     this._held = false;
     switch (this.phase) {
       case 'collaboration': {
-        this.share?.(this.dropAs === null ? 'stop' : 'discard');
+        const dropped = this.dropAs !== null;
+        this.share?.(dropped ? 'discard' : 'stop');
         this.idle();
-        return;
+        // A press the panel takes answers there.
+        return this.tell(dropped ? HINT.stopped : null);
       }
       case 'confirming': {
         const sharing = !!this.share;
@@ -846,9 +894,13 @@ export class PushToTalk {
       if (!dropped.ok) this.ports.log(`VOICE failed mic.stop ${dropped.error.code}`);
       this.session = null;
       this.idle();
-      if (dropAs === '') return this.emit((h) => h.dismiss());
+      if (dropAs === '') {
+        this.emit((h) => h.dismiss());
+        return this.tell(HINT.stopped);
+      }
       this.emit((h) => h.discarded(dropAs, this.releasedAt ?? this.pressedAt));
-      return this.dismissLater();
+      this.dismissLater();
+      return this.tell(dropAs);
     }
     const reply = await this.ports.helper.request('mic.stop', { session: this.session });
     if (!reply.ok) this.ports.log(`VOICE failed mic.stop ${reply.error.code}`);
@@ -859,10 +911,16 @@ export class PushToTalk {
     if (held < MIN_HOLD_MS || text === '' || this.typedWhileHeld) {
       this.ports.log('VOICE discarded');
       // Typing with the key held was no try at speaking, so the hint goes at once.
-      if (this.typedWhileHeld) return this.emit((h) => h.dismiss());
-      this.emit((h) => h.discarded(held < MIN_HOLD_MS ? HINT.tooShort : !reply.ok ? HINT.recognitionFailed : HINT.nothingHeard, releasedAt));
-      return this.dismissLater();
+      if (this.typedWhileHeld) {
+        this.emit((h) => h.dismiss());
+        return this.tell(HINT.stopped);
+      }
+      const why = held < MIN_HOLD_MS ? HINT.tooShort : !reply.ok ? HINT.recognitionFailed : HINT.nothingHeard;
+      this.emit((h) => h.discarded(why, releasedAt));
+      this.dismissLater();
+      return this.tell(why);
     }
+    const told = this.told;
     const pressedAt = this.pressedAt, on = await this.pressedOn;
     const submitted = markNow();
     const { status, body } = await postSay(this.ports.agentd, { text, source: 'voice',
@@ -871,14 +929,14 @@ export class PushToTalk {
     this.ports.marks?.acceptedBody(status, body, submitted);
     const sent = (status === 202 && typeof body?.line_id === 'string') || ((status === 200 || status === 202) && typeof body?.command === 'string');
     this.ports.log(`VOICE say chars=${[...text].length} status=${status}`);
+    const error = typeof body?.error === 'string' ? body.error : '', runtime = typeof body?.runtime === 'string' ? body.runtime : null;
+    const why = sent ? null : status === 0 ? HINT.notSent : rejectedHint(error, runtime);
+    // A new press told this caller null already (startPress).
+    if (this.told === told) this.tell(why);
     // A new press during the request owns the hint now.
     if (this.pressedAt !== pressedAt) return;
-    if (sent) this.emit((h) => h.sent(text, releasedAt));
-    else if (status === 0) this.emit((h) => h.discarded(HINT.notSent, releasedAt));
-    else {
-      const error = typeof body?.error === 'string' ? body.error : '', runtime = typeof body?.runtime === 'string' ? body.runtime : null;
-      this.emit((h) => h.discarded(rejectedHint(error, runtime), releasedAt));
-    }
+    if (why === null) this.emit((h) => h.sent(text, releasedAt));
+    else this.emit((h) => h.discarded(why, releasedAt));
     this.dismissLater();
   }
 
@@ -899,8 +957,10 @@ export class PushToTalk {
       this.failed('speech.model', 'locale_unsupported');
       return false;
     }
+    this.ports.log('VOICE model_missing');
     this.idle();
     this.offerModel(locale, { bytes, source });
+    this.tell(HINT.modelNeeded);
     return false;
   }
 
@@ -928,11 +988,13 @@ export class PushToTalk {
     if (code === 'permission_denied') return this.micDenied();
     this.idle();
     this.cancelDismissal?.();
+    const why = oneOf(START_FAILED, code) ? i18n.t(`appCommon:pushToTalk.startFailed.${code}`) : HINT.notStarted;
     this.emit((h) => {
       h.press(this.pressedAt);
-      h.discarded(oneOf(START_FAILED, code) ? i18n.t(`appCommon:pushToTalk.startFailed.${code}`) : HINT.notStarted, this.ports.now());
+      h.discarded(why, this.ports.now());
     });
     this.dismissLater();
+    this.tell(why);
   }
 
   private emit(change: (h: HintTracker) => void): void {

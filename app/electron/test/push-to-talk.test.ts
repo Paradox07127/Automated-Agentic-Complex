@@ -1074,3 +1074,255 @@ test('a pending or failing prewarm never blocks recording or submit', async () =
   await typed.advance(400);
   await typed.event('ptt.up');
 });
+
+const said = (key: 'tooShort' | 'notSent' | 'micAllowed' | 'notStarted' | 'micSilent' | 'micDenied' | 'modelNeeded' | 'downloading'
+  | 'unavailable' | 'busy' | 'stopped') => i18n.t(`appCommon:pushToTalk.hint.${key}`);
+
+/** A talk call's answer once what is queued has run; 'pending' while none came. */
+async function answered(told: Promise<string | null>): Promise<string | null | 'pending'> {
+  let why: string | null | 'pending' = 'pending';
+  void told.then((w) => { why = w; });
+  await settle(20);
+  return why;
+}
+
+test('a microphone that goes quiet for good in a hold (mic.silence without 按一下说话) drops the recording and says so, heard or not', async () => {
+  for (const [from, heard] of [['key', true], ['key', false], ['talk', true], ['talk', false]] as const) {
+    const name = `${from} heard=${heard}`;
+    const s = setup();
+    await s.up();
+    const answer = from === 'talk' ? s.ptt.talk('start') : null;
+    if (from === 'key') await s.event('ptt.down');
+    await s.advance(900);
+    const { session } = s.requests.find(([op]) => op === 'mic.start')![1];
+    await s.event('speech.partial', { session, text: '明天下午' });
+    await s.event('mic.silence', { session, heard });
+    assert.deepEqual(s.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p), [{ session, discard: true }], name);
+    assert.deepEqual(s.last(), { phase: 'error', error: said('micSilent') }, name);
+    assert.ok(s.logs.includes('VOICE mic_silent'), name);
+    if (answer) assert.equal(await answered(answer), said('micSilent'), name);
+    if (from === 'key') await s.event('ptt.up');
+    else assert.equal(await answered(s.ptt.talk('stop')), null, name);
+    await s.advance(900);
+    assert.ok(!s.posts.some(([p]) => p === 'POST /say'), name);
+  }
+});
+
+test('each 说话 start answers its caller once: on the start while held, else on the release, with why nothing was sent', async () => {
+  // Voice off: why, at once.
+  const off = setup();
+  off.ptt.helper(true);
+  await off.settle(20);
+  assert.equal(await answered(off.ptt.talk('start')), said('unavailable'));
+  assert.equal(await answered(off.ptt.talk('stop')), null);
+  assert.ok(!off.ops().includes('mic.start'));
+
+  // Sent: the start answers null at the release, the release null once /say took it.
+  const sent = setup();
+  await sent.up();
+  const start = sent.ptt.talk('start');
+  await sent.advance(900);
+  const second = await answered(sent.ptt.talk('start'));
+  assert.equal(second, said('busy'), 'a second start while one records');
+  const stop = sent.ptt.talk('stop');
+  assert.deepEqual([await answered(start), await answered(stop)], [null, null]);
+  assert.equal(sent.posts.filter(([p]) => p === 'POST /say').length, 1);
+
+  // The hot key records: 说话 is busy, and its release leaves the key's recording alone.
+  const key = setup();
+  await key.up();
+  await key.event('ptt.down');
+  await key.advance(900);
+  assert.equal(await answered(key.ptt.talk('start')), said('busy'));
+  assert.equal(await answered(key.ptt.talk('stop')), null);
+  assert.ok(!key.ops().includes('mic.stop'));
+  await key.event('ptt.up');
+  assert.equal(key.posts.filter(([p]) => p === 'POST /say').length, 1);
+
+  // Ended before recording, while held: the start says why.
+  for (const [name, helper, why] of [
+    ['denied', { 'permissions.status': ok({ microphone: 'denied' }) }, said('micDenied')],
+    ['model missing', { 'speech.model': MISSING }, said('modelNeeded')],
+    ['no helper answer', { 'mic.start': err('helper_timeout') }, said('notStarted')],
+    ['busy microphone', { 'mic.start': err('mic_busy') }, i18n.t('appCommon:pushToTalk.startFailed.mic_busy')],
+  ] as const) {
+    const s = setup({ helper: helper as Record<string, Answer> });
+    await s.up();
+    assert.equal(await answered(s.ptt.talk('start')), why, name);
+    assert.equal(await answered(s.ptt.talk('stop')), null, name);
+  }
+  const fetching = later<FakeAnswer>();
+  const downloading = setup({ helper: { 'speech.model': MISSING, 'speech.fetch': () => fetching.promise } });
+  await downloading.up();
+  await downloading.hold(800);
+  void downloading.ptt.download();
+  await downloading.settle(20);
+  assert.equal(await answered(downloading.ptt.talk('start')), said('downloading'));
+  assert.ok(downloading.logs.includes('VOICE model_downloading') && downloading.logs.includes('VOICE model_missing'));
+
+  // Let go before the microphone opened: the release says too short.
+  const locale = later<string>();
+  const quick = setup({ locale: () => locale.promise });
+  await quick.up();
+  const quickStart = quick.ptt.talk('start');
+  await quick.settle(20);
+  const quickStop = quick.ptt.talk('stop');
+  assert.equal(await answered(quickStart), null);
+  locale.resolve('zh-CN');
+  assert.equal(await answered(quickStop), said('tooShort'));
+
+  // Let go while mic.start is out: the release answers once the helper does, here with its timeout.
+  const opening = later<FakeAnswer>();
+  const slow = setup({ helper: { 'mic.start': () => opening.promise } });
+  await slow.up();
+  const slowStart = slow.ptt.talk('start');
+  await slow.advance(500);
+  let slowWhy: string | null | undefined;
+  void slow.ptt.talk('stop').then((why) => { slowWhy = why; });
+  assert.equal(await answered(slowStart), null);
+  await slow.settle(20);
+  assert.equal(slowWhy, undefined, 'waits for the helper');
+  opening.resolve(err('helper_timeout'));
+  await slow.settle(20);
+  assert.equal(slowWhy, said('notStarted'));
+
+  // An undecided microphone: the prompt's answer comes on the start, the release had nothing to say.
+  const asked = later<FakeAnswer>();
+  const prompt = setup({ helper: { 'permissions.status': ok({ microphone: 'notDetermined' }), 'permissions.request': () => asked.promise } });
+  await prompt.up();
+  const promptStart = prompt.ptt.talk('start');
+  await prompt.settle(20);
+  assert.equal(await answered(prompt.ptt.talk('stop')), null);
+  asked.resolve(ok({ state: 'granted' }));
+  assert.equal(await answered(promptStart), said('micAllowed'));
+
+  // agentd refused or did not answer /say: the release says so.
+  for (const [answer, why] of [[{ status: 409, body: { error: 'switching' } }, i18n.t('appCommon:pushToTalk.rejected.switching')],
+    ['down', said('notSent')]] as const) {
+    const s = setup({ agentd: { 'POST /say': answer } });
+    await s.up();
+    void s.ptt.talk('start');
+    await s.advance(900);
+    assert.equal(await answered(s.ptt.talk('stop')), why);
+  }
+
+  // Voice going off mid-hold ends it: the start says it stopped.
+  const gone = setup();
+  await gone.up();
+  const goneStart = gone.ptt.talk('start');
+  await gone.advance(900);
+  gone.ptt.agentd(false);
+  assert.equal(await answered(goneStart), said('stopped'));
+  assert.equal(await answered(gone.ptt.talk('stop')), null);
+
+  // A new press while /say is out takes over: the earlier release answers null at once, and only the new press its own.
+  const saying = later<{ status: number; body: unknown }>();
+  let says = 0;
+  const over = setup({ agentd: { 'POST /say': () => (++says === 1 ? saying.promise : Promise.resolve({ status: 202, body: { line_id: 'l2' } })) } });
+  await over.up();
+  void over.ptt.talk('start');
+  await over.advance(900);
+  let overWhy: string | null | undefined;
+  void over.ptt.talk('stop').then((why) => { overWhy = why; });
+  await over.settle(20);
+  assert.equal(overWhy, undefined);
+  const next = over.ptt.talk('start');
+  await over.settle(20);
+  assert.equal(overWhy, null);
+  saying.resolve({ status: 409, body: { error: 'switching' } });
+  await over.advance(900);
+  const nextStop = over.ptt.talk('stop');
+  assert.deepEqual([await answered(next), await answered(nextStop)], [null, null]);
+  assert.equal(over.last()?.phase, 'sent');
+});
+
+test('any interleaving of 说话 starts and releases, helper answers, timeouts and exits, mic events and voice going off answers each start once, with the microphone closed (150 seeds × 40 steps)', async () => {
+  const DEFERRED = ['permissions.status', 'permissions.request', 'speech.model', 'mic.start', 'mic.stop'] as const;
+  const ACTIONS = ['start', 'start', 'stop', 'stop', 'answer', 'answer', 'answer', 'answer', 'answer', 'answer', 'silence', 'lost', 'off',
+    'on', 'on', 'on', 'restart', 'advance', 'advance'] as const;
+  for (let seed = 0; seed < 150; seed++) {
+    const rnd = seeded(7000 + seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
+    const queue: { op: string; params: Record<string, unknown>; resolve: (a: FakeAnswer) => void }[] = [];
+    const defer = (op: string): Answer => (params) => {
+      const a = later<FakeAnswer>();
+      queue.push({ op, params, resolve: a.resolve });
+      return a.promise;
+    };
+    let sends = 0;
+    const opened = new Set<string>();
+    const s = setup({ helper: Object.fromEntries(DEFERRED.map((op) => [op, defer(op)])), agentd: { 'POST /say': () => {
+      if (rnd() < 0.3) return { status: 409, body: { error: 'switching' } };
+      sends += 1;
+      return { status: 202, body: { line_id: 'l1' } };
+    } } });
+    const reply = (q: typeof queue[number], timeout: boolean): FakeAnswer => {
+      if (timeout || rnd() < 0.1) return err(pick(['helper_timeout', 'helper_exited']));
+      switch (q.op) {
+        case 'permissions.status': return ok({ microphone: pick(['granted', 'granted', 'granted', 'granted', 'denied', 'notDetermined']) });
+        case 'permissions.request': return ok({ state: pick(['granted', 'denied']) });
+        case 'speech.model': return ok({ state: pick(['ready', 'ready', 'missing']), bytes: 1, source: 'example.org' });
+        case 'mic.start': {
+          if (rnd() < 0.1) return err(pick(['mic_busy', 'permission_denied', 'model_missing']));
+          opened.add(q.params.session as string);
+          return ok({ session: q.params.session, locale: q.params.locale, sample_rate: 16000, device: null });
+        }
+        default: return ok({ session: q.params.session, text: pick(['', '明天开会', '明天开会', '明天开会']), duration_ms: 1 });
+      }
+    };
+    const answers: { from: 'start' | 'stop'; why?: string | null; refused?: boolean; heldThen?: boolean }[] = [];
+    const steps: string[] = [];
+    const at = () => `seed ${seed}: ${steps.join(' → ')}`;
+    s.ptt.helper(true);
+    s.ptt.agentd(true);
+    await s.settle(20);
+    for (let step = 0; step < 40; step++) {
+      const action = pick(ACTIONS);
+      steps.push(action);
+      if (action === 'start' || action === 'stop') {
+        // A start during the microphone prompt is a case of its own above.
+        if (action === 'start' && queue.some((q) => q.op === 'permissions.request')) continue;
+        const a: typeof answers[number] = { from: action };
+        answers.push(a);
+        void s.ptt.talk(action).then((why) => {
+          a.why = why;
+          a.refused = why === said('busy') || why === said('unavailable');
+          a.heldThen = s.ptt.held;
+        });
+      } else if (action === 'answer') {
+        if (queue.length === 0) continue;
+        // Mostly in order, as one helper answers; sometimes out of it.
+        const q = queue.splice(rnd() < 0.7 ? 0 : Math.floor(rnd() * queue.length), 1)[0]!;
+        steps[steps.length - 1] = `answer ${q.op}`;
+        q.resolve(reply(q, false));
+      } else if (action === 'silence' || action === 'lost') {
+        const session = s.requests.filter(([op]) => op === 'mic.start').at(-1)?.[1].session;
+        if (session !== undefined) s.ptt.event(action === 'lost' ? 'mic.lost' : 'mic.silence', { session, heard: rnd() < 0.5 });
+      } else if (action === 'off' || action === 'on') {
+        s.ptt.agentd(action === 'on');
+      } else if (action === 'restart') {
+        for (const q of queue.splice(0)) q.resolve(err('helper_exited'));
+        s.ptt.helper(false);
+        s.ptt.helper(true);
+      } else {
+        await s.advance(Math.floor(rnd() * 2000));
+      }
+      await s.settle(20);
+      for (const a of answers) {
+        if (a.from === 'start' && typeof a.why === 'string' && !a.refused) assert.equal(a.heldThen, false, `${at()}: told why while it still records`);
+      }
+    }
+    // The user lets go; every helper request out times out, as the connection's own timeout ends it.
+    steps.push('stop, then every request times out');
+    void s.ptt.talk('stop').then((why) => answers.push({ from: 'stop', why }));
+    for (let round = 0; round < 4; round++) {
+      await s.settle(20);
+      for (const q of queue.splice(0)) q.resolve(reply(q, true));
+      await s.advance(2000);
+    }
+    assert.ok(answers.every((a) => a.why !== undefined), `${at()}: a talk call never answered`);
+    const starts = answers.filter((a) => a.from === 'start').length, whys = answers.filter((a) => typeof a.why === 'string').length;
+    assert.equal(whys + sends, starts, `${at()}: ${whys} answers with why and ${sends} sent for ${starts} starts`);
+    const stopped = new Set(s.requests.filter(([op]) => op === 'mic.stop').map(([, p]) => p.session));
+    assert.deepEqual([...opened].filter((session) => !stopped.has(session)), [], `${at()}: a microphone left open`);
+  }
+});

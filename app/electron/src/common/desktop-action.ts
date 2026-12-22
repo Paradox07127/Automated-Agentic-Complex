@@ -159,9 +159,10 @@ export function desktopAction<P>(ports: DesktopActionPorts): Handler<P> {
   };
 }
 
-/** The main window's `desktop.action`: 说话, the chat's hold-to-talk mic, on the same port as her hover buttons' 说话; and
- *  设置's 协作, whose arg is `stop` or `{"fps", "video"}` as JSON, on the wheel's stop or start with its notice and grant checks. */
-export function mainDesktopAction<P>(talk: DesktopActionPorts['talk'],
+/** The main window's `desktop.action`: 说话, the chat's hold-to-talk mic, on the same port as her hover buttons' 说话, whose
+ *  answer (PushToTalk.talk) a refusal `declined` carries as why nothing was sent; and 设置's 协作, whose arg is `stop` or
+ *  `{"fps", "video"}` as JSON, on the wheel's stop or start with its notice and grant checks. */
+export function mainDesktopAction<P>(talk: ((phase: 'start' | 'stop') => Promise<string | null>) | undefined,
   collaborate?: (op: 'start' | 'stop', options?: { fps: 30 | 60; video: boolean }) => Promise<void>): Handler<P> {
   return async ([name, phase]) => {
     if (name === 'collaborate') {
@@ -182,7 +183,8 @@ export function mainDesktopAction<P>(talk: DesktopActionPorts['talk'],
     if (name !== 'talk') throw new BridgeFailure('not_implemented', `desktop.action ${String(name)}`);
     if (phase !== 'start' && phase !== 'stop') throw new BridgeFailure('invalid_args', i18n.t('appCommon:desktopAction.talkArg'));
     if (!talk) throw new BridgeFailure('not_implemented', 'desktop.action talk');
-    talk(phase);
+    const why = await talk(phase);
+    if (why !== null) throw new BridgeFailure('declined', why);
     return null;
   };
 }
