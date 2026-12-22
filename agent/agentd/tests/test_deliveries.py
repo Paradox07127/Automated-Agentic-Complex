@@ -176,6 +176,22 @@ class DeliveryTests(unittest.TestCase):
         with self.assertRaisesRegex(DeliveryError, 'delivery_revoked'):
             self.service.decide(delivery['canonical_task_id'], delivery['delivery_id'], 'accept', **self.version(revoked))
 
+    def test_redacted_run_without_delivery_blanks_its_task_and_job_titles(self):
+        job, _ = self.produce_job()
+        with self.db: forget_index(self.db, [job['run_id']])
+        for run_id, title in (('taken-back', 'PRIVATE REQUEST TEXT'), ('kept', 'Visible request')):
+            self.tasks.create('character-' + run_id, 'character', str(self.root), title, 'workspace_write')
+            self.runs.begin(run_id, 'conversation', 'aster', 1)
+            self.runs.finish(run_id, 'completed', task_id='character-' + run_id, result={})
+        self.runs.redact_items([job['run_id'], 'taken-back'])
+        listed = {row['canonical_task_id']: row for row in self.request('GET', '/agent/tasks')[1]['tasks']}
+        detail = {ident: self.request('GET', '/agent/tasks/' + ident)[1]['task'] for ident in listed}
+        self.assertEqual(listed, detail)
+        for ident in ('job:' + job['job_id'], 'task:character-taken-back'):
+            self.assertEqual((listed[ident]['title'], listed[ident]['redacted']), ('', True))
+        self.assertEqual((listed['task:character-kept']['title'], listed['task:character-kept']['redacted']), ('Visible request', False))
+        self.assertNotIn('PRIVATE REQUEST TEXT', json.dumps([listed, self.request('GET', '/agent/deliveries')[1]]))
+
     def test_conversation_forget_preserves_other_delivery_and_removes_owned_steps_mapping(self):
         one, first = self.produce_job(conversation='one')
         _, second = self.produce_job(conversation='two')

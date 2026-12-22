@@ -128,7 +128,7 @@ class DeliveryService:
     def _ownership(self):
         """Called with RunStore then shared-store lock, matching produce/decision ordering."""
         runs = {row['run_id']: dict(row) for row in self.runs.db.execute(
-            'SELECT run_id,task_id,conversation_id,character_id,generation,state,scope_id,started_at,ended_at '
+            'SELECT run_id,task_id,conversation_id,character_id,generation,state,scope_id,started_at,ended_at,delivery_revoked '
             'FROM character_runs WHERE NOT run_is_retiring(run_id)')}
         jobs = self._job_rows()
         attempts = {}
@@ -179,7 +179,11 @@ class DeliveryService:
             value['delivery'] = delivery
             value['revision'] = delivery['revision'] if delivery else 0
             value['verification_source'] = delivery['verification_source'] if delivery else None
-            value['redacted'] = bool(delivery and delivery['redacted'])
+            owned = {run_id for run_id, job_id in job_runs.items() if job_id == value['job_id']} if value['job_id'] else \
+                {run['run_id'] for run in task_runs.get(value['task_id'], ())}
+            # A run whose words were taken back may have no delivery row to carry the redaction.
+            value['redacted'] = bool(delivery and delivery['redacted']) or \
+                any(runs[run_id]['delivery_revoked'] for run_id in owned | {value['run_id']} if run_id in runs)
             if value['redacted']: value['title'] = ''
         return values, runs, job_runs
 
