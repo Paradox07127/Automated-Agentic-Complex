@@ -977,8 +977,8 @@ class IntegrationTests(IntegrationFixture):
                 until(self, lambda: not self.controller.busy() and not self.server._live_lines, timeout=HANG)
 
     def lock_probe(self, thread_name):
-        """Swap the controller lock for one that signals when thread_name has to wait for it."""
-        controller, lock, waiting = self.controller, self.controller._lock, threading.Event()
+        """Swap the controller's settings save lock for one that signals when thread_name has to wait for it."""
+        controller, lock, waiting = self.controller, self.controller._configure_lock, threading.Event()
         class Probe:
             def acquire(self, blocking=True, timeout=-1):
                 if lock.acquire(blocking=False): return True
@@ -987,8 +987,8 @@ class IntegrationTests(IntegrationFixture):
             def release(self): lock.release()
             __enter__ = acquire
             def __exit__(self, *exc): lock.release()
-        controller._lock = Probe()
-        self.addCleanup(setattr, controller, '_lock', lock)
+        controller._configure_lock = Probe()
+        self.addCleanup(setattr, controller, '_configure_lock', lock)
         return waiting
 
     def test_unchanged_put_read_before_a_model_change_does_not_write_back_stale_settings(self):
@@ -1009,7 +1009,7 @@ class IntegrationTests(IntegrationFixture):
         def change():
             controller.configure({**before, 'model': 'm2'}); controller._ensure_runtime(); changed.set()
         threading.Thread(target=change, name='change').start()
-        # The model change either finishes or has to wait for the paused PUT's lock; then that PUT resumes.
+        # The model change either finishes or has to wait for the paused PUT's save; then that PUT resumes.
         until(self, lambda: changed.is_set() or waiting.is_set(), timeout=3)
         resume.set()
         stale.join(3)
@@ -1031,11 +1031,55 @@ class IntegrationTests(IntegrationFixture):
         with self.server._turn_lock:
             first = threading.Thread(target=controller.configure, args=({'model': 'm2'},), name='model'); first.start()
             self.assertTrue(waiting.wait(3))
-            controller.configure({'web_access': 'off'})
-        first.join(3)
-        self.assertFalse(first.is_alive())
+            # It saves after the model change, onto what that saved.
+            second = threading.Thread(target=controller.configure, args=({'web_access': 'off'},)); second.start()
+        first.join(3); second.join(3)
+        self.assertFalse(first.is_alive() or second.is_alive())
         saved = controller.settings.snapshot()
         self.assertEqual((saved['model'], saved['web_access']), ('m2', 'off'))
+
+    def test_pi_prices_a_disk_error_kept_unknown_are_read_again_later(self):
+        from character_agent import integration
+        controller, reads = self.controller, []
+        config = {**controller.settings.snapshot(), 'model': 'm'}
+        def catalog(_, provider):
+            reads.append(provider)
+            if len(reads) == 1: raise OSError(28, 'No space left on device')
+            return {'models': [{'id': 'm', 'priced': True}]}
+        with patch.object(controller, '_pi_connection', return_value={'provider': 'p'}), \
+                patch.object(integration, 'pi_catalog', catalog):
+            self.assertFalse(controller._catalog_priced(config, wait=False))
+            until(self, lambda: not controller._pi_pricing, timeout=3)
+            self.assertIsNone(controller._pi_prices['p'][1])
+            self.assertFalse(controller._catalog_priced(config, wait=False))
+            controller._pi_prices['p'] = (controller._pi_prices['p'][0] - integration.PRICES_RETRY_SECONDS, None)
+            controller._catalog_priced(config, wait=False)
+            until(self, lambda: not controller._pi_pricing, timeout=3)
+            self.assertTrue(controller._catalog_priced(config, wait=False))
+        self.assertEqual(reads, ['p', 'p'])
+
+    def test_a_program_picked_for_one_kernel_is_not_saved_onto_a_kernel_another_put_chose(self):
+        controller = self.controller
+        controller.configure({'backend': 'codex', 'runtime_source': 'local'})
+        cancel, waiting, resume = controller.cancel, threading.Event(), threading.Event()
+        def paused_cancel(reason='cancelled', **kwargs):
+            if threading.current_thread().name == 'program': waiting.set(); resume.wait(HANG)
+            return cancel(reason, **kwargs)
+        controller.cancel = paused_cancel
+        self.addCleanup(vars(controller).pop, 'cancel', None)
+        self.addCleanup(resume.set)
+        picked = str(self.root / 'codex')
+        program = threading.Thread(target=controller.configure, args=({'executable': picked},), name='program')
+        program.start()
+        self.assertTrue(waiting.wait(3))
+        kernel = threading.Thread(target=controller.configure, args=({'backend': 'claude', 'runtime_source': 'local'},))
+        kernel.start()
+        kernel.join(.5)  # it either saves now or waits for the program's save
+        resume.set()
+        program.join(3); kernel.join(3)
+        self.assertFalse(program.is_alive() or kernel.is_alive())
+        saved = controller.settings.snapshot()
+        self.assertEqual((saved['backend'], saved['executable']), ('claude', None))
 
     def test_voice_stops_keep_the_foreground_and_end_the_side(self):
         task = self.busy_foreground()
@@ -1105,7 +1149,10 @@ class IntegrationTests(IntegrationFixture):
                  'bubble': lambda body: self.request('POST', '/turn/cancel', {'reason': 'client_cancel',
                                                                               'line_id': body['line_id']}),
                  'menu': lambda body: self.request('POST', f'/conversations/{conversation}/cancel',
-                                                   {'run_id': body['run_id'], 'generation': body['generation']})}
+                                                   {'run_id': body['run_id'], 'generation': body['generation']}),
+                 # The answered question's run, whose continuation is this answer.
+                 'continuation': lambda body: self.request('POST', f'/conversations/{conversation}/cancel',
+                                                           {'run_id': self.continued(body), 'generation': 0})}
         for entry, stop in stops.items():
             with self.subTest(entry=entry):
                 body = self.streaming_answer()
@@ -1114,13 +1161,54 @@ class IntegrationTests(IntegrationFixture):
                                                     'bubble': (202, {'generation': answer.get('generation'), 'cancelled': {
                                                         'line': True, 'speech': False, 'observation': False}}),
                                                     'menu': (202, {'run_id': body['run_id'],
-                                                                   'cancellation_requested': True})}[entry])
+                                                                   'cancellation_requested': True}),
+                                                    'continuation': (202, {'run_id': body['run_id'],
+                                                                           'cancellation_requested': True})}[entry])
                 until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=3)
                 self.assertGreater(self.foreground.interrupted, 0)
                 self.assertEqual(self.state(body['run_id']), 'cancelled')
                 self.assertEqual(self.said(body['line_id']), '第一段。')
                 row = next(r for r in history_rows(self.server.history) if r['turn_id'] == body['line_id'])
                 self.assertEqual((row['state'], row['reply']), ('interrupted', '第一段。'))
+
+    def continued(self, body):
+        """The id of a finished run whose continuation is body's run."""
+        root, conversation = 'answered-' + body['run_id'], self.server.history.conversations.active
+        self.controller.store.begin(root, conversation, self.server.character, 0)
+        self.controller.store.finish(root, 'completed', result={'continuation': {
+            'run_id': body['run_id'], 'generation': body['generation'], 'conversation_id': conversation,
+            'character_id': self.server.character, 'job_id': None, 'dispatch_epoch': self.controller._continuation_epoch}})
+        return root
+
+    def test_stopping_a_side_answer_keeps_what_was_shown(self):
+        task = self.busy_foreground()
+        foreground = self.script
+        def script(session, prompt, options):
+            if not prompt.endswith('SIDE'):
+                yield from foreground(session, prompt, options)
+                return
+            fields = {'item_id': 'side', 'kind': 'assistant_text', 'phase': 'final'}
+            yield {'type': 'item', **fields, 'status': 'started'}
+            yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': '第一段。'}
+            while not self.gates['SIDE'].wait(.01) and not options['cancelled'](): pass
+            yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': '第二段。'}
+            yield {'type': 'item', **fields, 'status': 'completed'}
+            yield {'type': 'result', 'success': True, 'final_text': '第一段。第二段。'}
+        self.script = script
+        status, side = self.request('POST', '/say', {'text': '顺便问一句 SIDE'})
+        self.assertEqual(status, 202, side)
+        until(self, lambda: self.said(side['line_id']) == '第一段。', timeout=3)
+        conversation = self.server.history.conversations.active
+        self.assertEqual(self.request('POST', f'/conversations/{conversation}/cancel',
+                                      {'run_id': side['run_id'], 'generation': side['generation']}),
+                         (202, {'run_id': side['run_id'], 'cancellation_requested': True}))
+        until(self, lambda: self.state(side['line_id']) == 'cancelled', timeout=3)
+        self.assertEqual((self.state(task['run_id']), self.sessions[0].interrupted), ('running', 0))
+        self.gates['TASK'].set()
+        until(self, lambda: self.state(task['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
+        self.assertEqual(self.said(side['line_id']), '第一段。')
+        rows = {r['turn_id']: (r['state'], r['reply']) for r in history_rows(self.server.history)}
+        self.assertEqual(rows.get(side['line_id']), ('interrupted', '第一段。'))
 
     def test_a_stop_the_harness_does_not_honour_is_answered_as_not_stopped(self):
         for entry, stop in (('word', lambda body: self.request('POST', '/say', {'text': '停下'})),

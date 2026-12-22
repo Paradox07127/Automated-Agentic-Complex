@@ -160,6 +160,7 @@ class CharacterAgentController:
                           if plugins.on("harness_bridge") else None)
         self._runtime_config = None
         self._lock = threading.RLock()
+        self._configure_lock = threading.Lock()
         self._last_public = None
         # What the last Pi session with Pi's own tools reported: SDK version, tools and shells found, approval, folder.
         self._pi_facts = None
@@ -1038,6 +1039,12 @@ class CharacterAgentController:
             self._embodied_heard = [turn for turn in history if any(turn is t for t in [*seen, *own])]
 
     def configure(self, data):
+        # One save at a time: each checks and merges onto what the one before it saved.
+        with self._configure_lock:
+            self._configure(data)
+        return self.runtime_snapshot(wait=True)
+
+    def _configure(self, data):
         if not isinstance(data, dict):
             raise ValueError("invalid_runtime_settings")
         def merged(base):
@@ -1067,7 +1074,7 @@ class CharacterAgentController:
                 if self._embodied_config is not None:
                     self._embodied_config.update({key: config[key] for key in kept})
         if keep:
-            return self.runtime_snapshot(wait=True)
+            return
         if self.jobs and old["interactive_tools"] and not config["interactive_tools"]:
             self.jobs.cancel_all('tools_disabled')
         self.cancel("runtime_changed")
@@ -1085,7 +1092,6 @@ class CharacterAgentController:
         self._drop_side_spare()
         if self.on_configured:
             self.on_configured()
-        return self.runtime_snapshot(wait=True)
 
     def continue_interaction(self, ident, revision):
         card = self.interactions.get(ident)
@@ -1485,15 +1491,18 @@ class CharacterAgentController:
     def _read_prices(self, provider, background=False):
         """(monotonic time, {model id: priced}) of Pi's catalog for provider, None in place of the prices when it fails."""
         try:
-            prices = {m["id"]: m["priced"] for m in pi_catalog(self, provider)["models"]}
-        except ValueError:
-            # A runtime that cannot list its catalog runs no session either; /character/runtime still answers.
-            prices = None
-        value = (time.monotonic(), prices)
-        with self._lock:
-            self._pi_prices[provider] = value
+            try:
+                prices = {m["id"]: m["priced"] for m in pi_catalog(self, provider)["models"]}
+            except (ValueError, OSError):
+                # A runtime that cannot list its catalog runs no session either; /character/runtime still answers.
+                prices = None
+            value = (time.monotonic(), prices)
+            with self._lock:
+                self._pi_prices[provider] = value
+        finally:
             if background:
-                self._pi_pricing.discard(provider)
+                with self._lock:
+                    self._pi_pricing.discard(provider)
         if background:
             self._runtime_changed()
         return value
@@ -1729,7 +1738,18 @@ class CharacterAgentController:
             if root and root['conversation_id'] == conversation_id and root['generation'] == generation and \
                     isinstance(root.get('result'), dict) and root['result'].get('continuation'):
                 return self._cancel_run(run_id, generation)
+            side = self._side_runtime(run_id)
+            if side is not None:
+                self._user_stop(side, run_id=run_id, generation=generation, conversation_id=conversation_id)
             return self._cancel_conversation(conversation_id, run_id, generation)
+
+    def _user_stop(self, runtime, **identity):
+        """Before the user's stop of runtime's active run: the line it answers keeps what was shown of it (see _run_line)."""
+        with runtime._lock:
+            active = runtime._active
+            if active and all(active[key] == value for key, value in identity.items()) and \
+                    active['cancel'] in self.server._live_lines:
+                self.server._user_cut.add(active['cancel'])
 
     def _cancel_conversation(self, conversation_id, run_id, generation):
         """Stop the foreground or side run; the conversation's background jobs stop only through their own cancel."""
@@ -1838,6 +1858,7 @@ class CharacterAgentController:
             if run and run['state'] not in ('running', 'waiting_user') or job and job['state'] not in ('queued', 'running', 'waiting_user'):
                 return 409, {'error': 'run_finished'}
             if not job or run is not None:
+                if runtime: self._user_stop(runtime, run_id=run_id, generation=generation)
                 cancelled = runtime.cancel('client_cancel', run_id=run_id, generation=generation) if runtime else None
                 if run and run['state'] == 'waiting_user' and self._cancel_waiting_run(run): cancelled = run_id
                 if cancelled is None: return 409, {'error': 'run_finished'}
