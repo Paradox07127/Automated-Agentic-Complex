@@ -6,6 +6,15 @@
   opacity: 0.8;
 }
 
+/* The kit draws her bubble dark in the light theme too: its keys take the dark theme's text-button ink there. */
+:global(html[data-kit][data-theme='light']) .ended [data-stub='Btn'] {
+  --btn-fg: color-mix(in srgb, var(--ef-bubble-her-text) 78%, transparent);
+}
+
+:global(html[data-kit][data-theme='light']) .ended [data-stub='Btn']:hover:not([aria-disabled='true']) {
+  --btn-fg: var(--ef-k-ink-gs);
+}
+
 /* Chips under her reply: memory added or used. */
 .foot {
   display: flex;

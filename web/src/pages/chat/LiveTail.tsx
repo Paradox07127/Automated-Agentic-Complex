@@ -84,6 +84,8 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
   const dev = useDevMode();
   // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
   const [retried, setRetried] = useState<Record<string, 'going' | 'sent'>>({});
+  /** Lines whose model service text is unfolded under 详情. */
+  const [raw, setRaw] = useState<Record<string, boolean>>({});
   const retry = (r: LiveReply) => {
     if (sending || retried[r.line_id]) return;
     setRetried((m) => ({ ...m, [r.line_id]: 'going' }));
@@ -125,7 +127,12 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
                   </Btn>
                 )}
                 {failed.code && <FixActions code={failed.code} omit={next?.to.page === 'settings' ? ['open_kernel'] : undefined} />}
-                {dev && failed.detail && <span className={styles.cause}>{failed.detail}</span>}
+                {dev && failed.detail && (
+                  <Btn size="sm" variant="text" aria-expanded={!!raw[r.line_id]} onClick={() => setRaw((m) => ({ ...m, [r.line_id]: !m[r.line_id] }))}>
+                    {t('common:actions.details')}
+                  </Btn>
+                )}
+                {dev && failed.detail && raw[r.line_id] && <span className={styles.cause}>{failed.detail}</span>}
               </p>
             )}
           </div>

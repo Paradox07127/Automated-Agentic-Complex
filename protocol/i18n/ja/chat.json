@@ -53,7 +53,7 @@
     "kernelNameNotReady": "{{name}} の準備ができていません",
     "kernelLink": "設定 › AIエンジン",
     "recheck": "再チェック",
-    "sendFailed": "■ 送信できませんでした：{{reason}} │ 入力内容は保持されています",
+    "sendFailed": "■ 送信できませんでした：{{reason}} │ 入力内容はアプリを終了するまで保持されます",
     "resend": "再送信",
     "discard": "破棄",
     "cancelQuote": "引用を解除",

@@ -53,7 +53,7 @@
     "kernelNameNotReady": "{{name}} 未就绪",
     "kernelLink": "设置 › AI 引擎",
     "recheck": "重新检测",
-    "sendFailed": "■ 发送失败：{{reason}} │ 原文已保留",
+    "sendFailed": "■ 发送失败：{{reason}} │ 原文保留到退出应用为止",
     "resend": "重新发送",
     "discard": "放弃",
     "cancelQuote": "取消引用",

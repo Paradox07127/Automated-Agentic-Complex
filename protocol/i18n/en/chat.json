@@ -56,7 +56,7 @@
     "kernelNameNotReady": "{{name}} isn’t ready",
     "kernelLink": "Settings › AI Engine",
     "recheck": "Check Again",
-    "sendFailed": "■ Couldn’t send: {{reason}} │ Your text is kept",
+    "sendFailed": "■ Couldn’t send: {{reason}} │ Your text is kept until you quit the app",
     "resend": "Send Again",
     "discard": "Discard",
     "cancelQuote": "Remove Quote",

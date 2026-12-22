@@ -103,16 +103,21 @@ export function useTurns(id: string | null) {
   }, [q.data]);
   // A query's own refetch reads even while disabled; with no topic there is nothing to read.
   const refetch = () => void (id != null && q.refetch());
+  const newest = useRef(0);
   /** Reads the newest page again and puts its turns over the loaded ones, older pages kept; every page when they would leave a gap. */
   const refetchNewest = () => {
     if (id == null || (q.data?.pages.length ?? 0) < 2) return refetch();
+    const n = ++newest.current;
     void get<TurnsPage>(`/conversations/${seg(id)}/turns`).then((fresh) => {
+      // Replies can come back out of order; only the latest read may write.
+      if (n !== newest.current) return;
       const old = qc.getQueryData<InfiniteData<TurnsPage, number | null>>(['chat-turns', id]);
       const head = old?.pages[0];
       const first = fresh.turns[0];
       // A read still out was started from the old pages and would write them back over this one when it lands.
       if (qc.isFetching({ queryKey: ['chat-turns', id], exact: true }) > 0) return refetch();
       if (!old || !head || !first || first.id > (head.turns.at(-1)?.id ?? Number.POSITIVE_INFINITY)) return refetch();
+      if (fresh.turns.at(-1)!.id < (head.turns.at(-1)?.id ?? 0)) return;
       qc.setQueryData(['chat-turns', id], { ...old, pages: [{ turns: [...head.turns.filter((t) => t.id < first.id), ...fresh.turns], before: head.before }, ...old.pages.slice(1)] });
     }, refetch);
   };

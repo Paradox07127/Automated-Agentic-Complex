@@ -90,20 +90,22 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(window.location.hash).toContain('/settings?group=kernel&item=capUsd');
   });
 
-  it('a rejected API key says so, offers the key row and shows the service text as it came', async () => {
+  it('a rejected API key says so, offers the key row and keeps the service text folded under 详情', async () => {
     const emit = bridge();
     const thread = await mount();
     const row = await send(thread, '你好', 1);
     const cause = 'xiaomi/mimo-v2.6-flash via https://api.xiaomimimo.com/v1: 401: {"error":"Invalid API Key"}';
     fail(emit, 1, 'model_error', { code: 'credentials_rejected', retryable: false, public_message: '-', detail: cause });
     expect(await within(row).findByText(/模型服务不接受当前的 API Key/)).toBeTruthy();
+    expect(within(row).queryByText(cause)).toBeNull();
+    fireEvent.click(within(row).getByRole('button', { name: '详情' }));
     expect(within(row).getByText(cause)).toBeTruthy();
     expect(within(row).queryByText(/登录已过期/)).toBeNull();
     fireEvent.click(within(row).getByRole('button', { name: '检查 API Key' }));
     expect(window.location.hash).toContain('item=apikey');
   });
 
-  it('a failed turn read back from the conversation shows its logged reason, next step and the service text', async () => {
+  it('a failed turn read back from the conversation shows its logged reason, next step and the service text under 详情', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(NOW);
     const at = NOW / 1000 - 60;
@@ -129,6 +131,8 @@ describe('a failed chat turn says why and what to do next', () => {
     );
     const thread = await screen.findByRole('region', { name: '消息' });
     expect(await within(thread).findByText(/模型服务不接受当前的 API Key/)).toBeTruthy();
+    expect(within(thread).queryByText(cause)).toBeNull();
+    fireEvent.click(within(thread).getByRole('button', { name: '详情' }));
     expect(within(thread).getByText(cause)).toBeTruthy();
     expect(within(thread).queryByText('older')).toBeNull();
     // A failed turn the log no longer has still says what happened and what to do.

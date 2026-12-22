@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import { navigate, type NavTarget } from '../../shell/nav';
@@ -61,6 +62,7 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
   const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length ? t('domain:reply.empty') : undefined);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, menuProps, mine ? [] : mems);
   const row = useRowIn<HTMLDivElement>(!!fresh, mine);
+  const [raw, setRaw] = useState(false);
   return (
     <div ref={row} className={styles.msg} data-g="cell" data-kind={mine ? 'me' : 'ai'} data-first={first || undefined} data-latest={latest || undefined} data-sel={selected || undefined} data-new={fresh || undefined}>
       <Who name={mine ? t('message.user') : roleName} at={at} via={via} />
@@ -80,9 +82,14 @@ export function TextMessage({ mine, at, text, roleName, latest, state, failure, 
                 {t('common:actions.retry')}
               </Btn>
             )}
+            {failure?.detail && (
+              <Btn size="sm" variant="text" aria-expanded={raw} onClick={() => setRaw(!raw)}>
+                {t('common:actions.details')}
+              </Btn>
+            )}
           </p>
         )}
-        {failure?.detail && <p className={`${styles.ended} ${styles.cause}`}>{failure.detail}</p>}
+        {failure?.detail && raw && <p className={`${styles.ended} ${styles.cause}`}>{failure.detail}</p>}
       </ChatLine>
       {!mine && (learned.length > 0 || textOnly) && (
         <span className={styles.foot}>

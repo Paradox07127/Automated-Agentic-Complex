@@ -335,3 +335,28 @@ describe('Stepper', () => {
     expect(resolve(style(file, 'dark', ['.step']).background!, dark)).toBe('rgb(0 0 0 / 30%)');
   });
 });
+
+describe('Failed reply line', () => {
+  // The kit draws her bubble dark in the light theme too, so there its buttons take the dark theme's text-button ink.
+  const file = 'pages/chat/MessagesPart2.css';
+  const hover = ":hover:not([aria-disabled='true'])";
+  const keys = (state: string) => [".ended [data-stub='Btn']", `.ended [data-stub='Btn']${state}`];
+  const btn = (theme: Theme, state: string) => style('ui/Btn.module.css', theme, ['.text', `.text${state}`]);
+  const ink = (theme: Theme, state: string, kit: boolean) => {
+    const got = { ...btn(theme, state), ...style(file, theme, keys(state)) };
+    if (kit)
+      for (const sel of keys(state))
+        for (const r of rules(read(file))) if (r.selectors.includes(norm(`:global(html[data-kit][data-theme='${theme}']) ${sel}`))) Object.assign(got, r.decls);
+    return paint(got['--btn-fg'], tokens(theme));
+  };
+  const darkInk = (state: string) => paint(btn('dark', state)['--btn-fg'], tokens('dark'));
+
+  it('its 前往 / 重试 / 详情 keys read in the dark ink on the kit’s dark bubble in both themes, and still change on hover', () => {
+    for (const state of ['', hover]) {
+      for (const kit of [false, true]) expect(ink('dark', state, kit), `dark${state} kit=${kit}`).toEqual(darkInk(state));
+      expect(ink('light', state, true), `light${state}`).toEqual(darkInk(state));
+      expect(ink('light', state, false), `light${state} without kit`).toEqual(paint(btn('light', state)['--btn-fg'], tokens('light')));
+    }
+    expect(darkInk(hover)).not.toEqual(darkInk(''));
+  });
+});
