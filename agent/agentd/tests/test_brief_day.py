@@ -121,6 +121,34 @@ class BriefDayTest(unittest.TestCase):
             {'kind': 'session', 'id': 'claude:s1', 'at': self.now, 'title': None, 'reason': 'error', 'task_id': None,
              'run_id': None, 'turn_id': None, 'trace_id': None, 'session_id': 'claude:s1'}])
 
+    def test_her_reply_line_is_the_days_last_said_reply_and_every_heard_line_counts(self):
+        def turn(at, source, reply, resume=None):
+            self.at = at
+            self.history.record(turn_id=None, source=source, character_id='aster', persona_revision=None,
+                                user_text='问', reply=reply, state='completed', started_at=at, resume_run_id=resume)
+        turn(self.clock(3, -1), 'text', '昨天的回答')
+        turn(self.clock(1), 'voice', '早上的回答')
+        turn(self.clock(2), 'text', '中午的回答')
+        turn(self.clock(3), 'text', '续跑的回答', resume='run-1')
+        turn(self.clock(4), 'gift', '收到礼物')
+        body = self.brief()
+        self.assertEqual(body['her']['lines'], [{'at': self.clock(2), 'kind': 'reply', 'text': '中午的回答'}])
+        self.assertEqual((body['items']['line']['today'], body['items']['line']['yesterday']), (4, 1))
+        self.assertEqual((body['items']['turn']['today'], body['items']['turn']['yesterday']), (2, 1))
+
+    def test_trace_reads_seek_the_week_by_stored_time(self):
+        plugins.resolved.update(screen_awareness=True)
+        self.failed_turn('turn', self.clock(2))
+        reads = []
+        self.db.set_trace_callback(reads.append)
+        self.brief()
+        self.db.set_trace_callback(None)
+        traced = [sql for sql in reads if sql.lstrip().startswith('SELECT') and 'FROM trace_events' in sql]
+        self.assertEqual(len(traced), 2)
+        for sql in traced:
+            plan = ' '.join(row[3] for row in self.db.execute('EXPLAIN QUERY PLAN ' + sql))
+            self.assertIn('stored_at>?', plan, sql)
+
     def test_switches_block_source_reads(self):
         self.server.attention = self.server.tally = self.server.character_agent = self.server.registry = object()
         reads = []

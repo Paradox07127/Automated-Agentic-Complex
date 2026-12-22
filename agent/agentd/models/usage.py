@@ -1,4 +1,5 @@
 """Each model call's tokens and cost, summed per local day, model and call in the shared store."""
+from datetime import date, timedelta
 import json
 import math
 import threading
@@ -18,6 +19,7 @@ PRICES = {
 BACKGROUND = ("judge", "behavior", "capture_judge", "memory_extract", "observation_interpret", "observation_vision", "proactive_decide", "review", "facing_decide", "observation_brief", "worklog_fast", "worklog_deep", "repeat", "thought", "observation_summary")
 HOUR_CAP = 12
 DAY_CAP = 48
+ATTEMPT_DAYS = 8  # local days of semantic_attempts kept; admission reads only the last hour and today
 PURPOSE_CAPS = {"proactive_decide": 10, "memory_extract": 40,
                 "observation_interpret": 240, "observation_vision": 20, "observation_brief": 3,
                 "worklog_fast": 120, "worklog_deep": 38, "repeat": 1, "thought": 120,
@@ -97,6 +99,7 @@ class UsageMeter:
         self.on_near_cap = None  # (headline) once a day, when a call takes the cost or the tokens past 80% of its cap first
         self._caps = None  # the caps the last recorded call saw: a call after a change warns even when already past 80%
         self.language = lambda: None  # the reply language code of that headline; None takes the Chinese one
+        self._pruned = None  # the local day semantic_attempts was last trimmed to ATTEMPT_DAYS
 
     def record(self, model, call, usage, status="completed", local=False, *, provider=None, channel=None, attempt_id=None,
                cost_usd=None, cost_source=None):
@@ -168,6 +171,7 @@ class UsageMeter:
                     (day, model, call, *tokens, price if price is not None else 0.0,
                      json.dumps(details, separators=(",", ":"))))
                 if call in BACKGROUND and not local and attempt_id is None:
+                    self._prune(day)
                     self.db.execute("INSERT INTO semantic_attempts(purpose,outcome,at,day,counted,conversation) VALUES(?,?,?,?,1,0)",
                                     (call, "succeeded" if status == "completed" else status, self.clock(), day))
                 after = self._total()[0] if watch else None
@@ -232,6 +236,7 @@ class UsageMeter:
                 if outcome == "admitted" and not self._admit(call):
                     outcome = "usage_cap"
                 counted = int(outcome == "admitted" and call in BACKGROUND)
+                self._prune(self._day())
                 ident = self.db.execute("INSERT INTO semantic_attempts(purpose,outcome,at,day,counted,conversation)"
                                         " VALUES(?,?,?,?,?,?)", (call,outcome,self.clock(),self._day(),counted,int(conversation))).lastrowid
                 self.db.commit()
@@ -239,6 +244,13 @@ class UsageMeter:
                 self.db.rollback()
                 raise
         return ident,outcome
+
+    def _prune(self, day):
+        """Drops attempts older than ATTEMPT_DAYS, once per local day; the caller holds the lock in a transaction."""
+        if day != self._pruned:
+            oldest = (date.fromisoformat(day) - timedelta(days=ATTEMPT_DAYS - 1)).isoformat()
+            self.db.execute("DELETE FROM semantic_attempts WHERE day<?", (oldest,))
+            self._pruned = day
 
     def finish_attempt(self, ident, outcome, *, counted):
         with self.lock:

@@ -46,6 +46,22 @@ class JobTests(unittest.TestCase):
         self.store.resume(job['job_id']); self.store.claim(); self.store.settle(job['job_id'], 'succeeded')
         self.assertEqual(self.store.update_goal(goal['goal_id'], 1, 'completed')['state'], 'completed')
 
+    def test_an_idle_look_writes_nothing_and_a_queued_job_is_still_claimed(self):
+        writes = []
+        self.db.set_trace_callback(lambda sql: writes.append(sql) if sql.split()[0] in ('BEGIN', 'UPDATE', 'INSERT') else None)
+        for _ in range(10):
+            self.assertIsNone(self.store.claim('worker'))
+            self.store.heartbeat('worker', [])
+        self.db.set_trace_callback(None)
+        self.assertEqual(writes, [])
+        job = self.job()
+        self.assertEqual(self.store.claim('worker')['job_id'], job['job_id'])
+        self.assertTrue(self.store.leased(job['job_id']))
+        self.now += 25
+        self.store.heartbeat('worker', [job['run_id']])
+        self.now += 25
+        self.assertTrue(self.store.leased(job['job_id']))
+
     def test_paused_goal_does_not_launch_queued_work(self):
         goal = self.store.create_goal('项目', '资料核查')
         self.job(goal=goal['goal_id'])

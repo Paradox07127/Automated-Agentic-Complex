@@ -66,6 +66,45 @@ class LandedTest(unittest.TestCase):
         self.assertTrue(landed(str(repo.root), head))
 
 
+    def test_a_kept_answer_is_asked_again_once_the_main_head_or_the_commit_changes(self):
+        repo = Repo(self)
+        tree = repo.worktree("w1")
+        head = repo.commit(tree, "b.txt", "b\n")
+        cached = git_state.Landed()
+        calls = []
+        real = git_state._git
+
+        def counted(cwd, *args):
+            calls.append(args[0])
+            return real(cwd, *args)
+        with mock.patch.object(git_state, "_git", counted):
+            for _ in range(5):
+                self.assertFalse(cached(str(repo.root), head))
+            self.assertEqual(calls.count("merge-base"), 1)
+            self.assertEqual(calls.count("cherry"), 1)
+            other = repo.commit(tree, "d.txt", "d\n")
+            self.assertFalse(cached(str(repo.root), other))
+            self.assertEqual(calls.count("merge-base"), 2)
+            repo.git(repo.root, "merge", "-q", "--no-ff", "-m", "merge", "w1")
+            self.assertTrue(cached(str(repo.root), head))
+            self.assertTrue(cached(str(repo.root), other))
+            self.assertEqual(calls.count("merge-base"), 4)
+        self.assertEqual(len(cached.known[str(repo.root)][1]), 2)
+
+    def test_a_git_failure_is_not_kept(self):
+        repo = Repo(self)
+        tree = repo.worktree("w1")
+        head = repo.commit(tree, "b.txt", "b\n")
+        cached = git_state.Landed()
+        real = git_state._git
+        with mock.patch.object(git_state, "_git", lambda cwd, *args: None if args[0] == "cherry" else real(cwd, *args)):
+            self.assertFalse(cached(str(repo.root), head))
+        calls = []
+        with mock.patch.object(git_state, "_git", lambda cwd, *args: calls.append(args[0]) or real(cwd, *args)):
+            self.assertFalse(cached(str(repo.root), head))
+        self.assertIn("cherry", calls)
+
+
 class HardenedGitTest(unittest.TestCase):
     """agentd's own git calls run no program the checkout's config or the daemon's GIT_* variables name."""
 

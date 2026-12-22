@@ -54,6 +54,23 @@ class UsageMeterTest(unittest.TestCase):
         self.assertEqual(meter.attempt("user_vision", "admitted")[1], "admitted")
         self.assertTrue(meter.today()["over_daily_cap"])
 
+    def test_attempts_older_than_a_week_go_once_a_day_and_the_caps_still_count_today(self):
+        meter = self.meter()
+        for n in range(30):
+            meter.attempt("judge", "admitted")
+            meter.record(MODEL, "judge", None)
+            self.now += 86400
+        days = [row[0] for row in meter.db.execute("SELECT DISTINCT day FROM semantic_attempts ORDER BY day")]
+        self.assertEqual(len(days), 8)
+        self.assertEqual(days[-1], time.strftime("%Y-%m-%d", time.localtime(self.now - 86400)))
+        deletes = []
+        meter.db.set_trace_callback(lambda sql: deletes.append(sql) if sql.startswith("DELETE") else None)
+        for _ in range(HOUR_CAP):
+            meter.attempt("judge", "admitted")
+        meter.db.set_trace_callback(None)
+        self.assertEqual(len(deletes), 1)
+        self.assertEqual(meter.attempt("judge", "admitted")[1], "usage_cap")
+
     def test_daily_token_cap_counts_every_token_of_every_call(self):
         meter = self.meter(daily_token_cap=1000)
         meter.record(MODEL, "character_agent", usage(400, 100, 200, 200, split=(200, 0)))

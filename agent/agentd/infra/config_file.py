@@ -16,7 +16,7 @@ _REFUSED_S = 1.0
 
 
 class ConfigUnreadable(Exception):
-    """config.json exists but is not a readable JSON object; nothing was written."""
+    """config.json is not a readable JSON object, or its stale lock cannot be removed; nothing was written."""
     code = "config_unreadable"
 
 
@@ -46,7 +46,10 @@ def locked(path):
                 raise
         age = _lock_age(lock)
         if age is not None and age > LOCK_STALE_S:
-            lock.unlink(missing_ok=True)
+            try:
+                lock.unlink(missing_ok=True)
+            except OSError as error:
+                raise ConfigUnreadable(path.name) from error
             continue
         time.sleep(_POLL_S)
     try:

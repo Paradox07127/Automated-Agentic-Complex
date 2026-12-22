@@ -151,6 +151,17 @@ class ServerTest(unittest.TestCase):
         return support.until(self, lambda: self.request("GET", "/approvals")[1]["approvals"], support.HANG,
                              "approval never appeared")[0]
 
+    def test_hook_events_leave_the_runtime_notice_alone_and_a_write_still_pokes_it(self):
+        self.server.runtime_notice = unittest.mock.Mock()
+        control = ("POST", "/approvals/abcd/decision", {"decision": "allow", "generation": 1})
+        self.request(*control)
+        support.until(self, lambda: self.server.runtime_notice.poke.call_count == 1, support.HANG, "a write never poked")
+        for _ in range(3):
+            self.hook("claude", "Stop")
+        self.request(*control)
+        support.until(self, lambda: self.server.runtime_notice.poke.call_count >= 2, support.HANG, "a write never poked")
+        self.assertEqual(self.server.runtime_notice.poke.call_count, 2)
+
     def test_a_refused_request_body_is_read_before_the_connection_closes(self):
         # A close with the body unread resets the connection; Windows then drops the reply the client has not read.
         body = json.dumps({"session_id": "A"}).encode()

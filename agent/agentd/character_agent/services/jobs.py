@@ -159,6 +159,8 @@ class JobStore:
         return bool(row and row[0] > self.clock())
 
     def heartbeat(self, owner, run_ids):
+        if not run_ids:
+            return
         with self.lock:
             self.db.execute('UPDATE personal_job_leases SET expires_at=? WHERE owner=? AND job_id IN '
                             '(SELECT job_id FROM personal_jobs WHERE run_id IN (' + ','.join('?' for _ in run_ids) + '))',
@@ -166,10 +168,14 @@ class JobStore:
             self.db.commit()
 
     def claim(self, owner='local'):
+        queued = ("SELECT j.job_id FROM personal_jobs j LEFT JOIN personal_goals g ON g.goal_id=j.goal_id "
+                  "WHERE j.state='queued' AND (j.goal_id IS NULL OR g.state='active') ORDER BY j.created_at,j.rowid LIMIT 1")
         with self.lock:
+            # An idle worker's look opens no write transaction; the claim reads again under one.
+            if self.db.execute(queued).fetchone() is None:
+                return None
             self.db.execute('BEGIN IMMEDIATE')
-            row = self.db.execute("SELECT j.job_id FROM personal_jobs j LEFT JOIN personal_goals g ON g.goal_id=j.goal_id "
-                "WHERE j.state='queued' AND (j.goal_id IS NULL OR g.state='active') ORDER BY j.created_at,j.rowid LIMIT 1").fetchone()
+            row = self.db.execute(queued).fetchone()
             if row is None:
                 self.db.commit(); return None
             self.db.execute("UPDATE personal_jobs SET state='running',updated_at=? WHERE job_id=?", (self.clock(), row[0]))

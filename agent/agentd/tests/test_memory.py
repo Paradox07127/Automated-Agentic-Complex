@@ -103,6 +103,23 @@ class MemoryTest(unittest.TestCase):
         self.assertEqual(len(uses[often]["recent_uses"]),len(uses[lately]["recent_uses"]))
         self.assertEqual((uses[often]["use_count"],uses[lately]["use_count"]),(8,5))
 
+    def test_uses_count_distinct_lines_today_and_keep_the_latest_of_each_mode(self):
+        fact=self.memory.add("事实","asserted_by_user")
+        other=self.memory.add("另一条","asserted_by_user")
+        self.now-=86400
+        self.memory.record_uses([(fact,1)],"yesterday","mentioned")
+        self.now+=86400
+        for i in range(6):
+            self.memory.record_uses([(fact,1)],f"line-{i % 3}","injected" if i<5 else "mentioned")
+        self.memory.record_uses([(other,1)],"line-0","injected")
+        uses=self.memory.uses()
+        self.assertEqual({k:uses[fact][k] for k in ("uses_today","use_count")},{"uses_today":3,"use_count":4})
+        self.assertEqual((uses[fact]["last_injected_at"],uses[fact]["last_mentioned_at"]),(self.now-5,self.now-2))  # uses() reads the clock once more
+        self.assertEqual([(u["line_id"],u["mode"]) for u in uses[fact]["recent_uses"]],
+                         [("line-2","mentioned"),("line-2","injected"),("line-1","injected"),("line-0","injected"),
+                          ("yesterday","mentioned")])
+        self.assertEqual((uses[other]["use_count"],uses[other]["last_mentioned_at"]),(1,None))
+
 
 class SelectTest(unittest.TestCase):
     def setUp(self):

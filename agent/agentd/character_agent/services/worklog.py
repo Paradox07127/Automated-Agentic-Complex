@@ -14,7 +14,7 @@ from character_agent.services.worklog_digest import digest, segments
 from infra import canonical_json
 from personal.rituals import REPORT_TIME
 from personal.worklog import TASK_FIELDS
-from sessions.git_state import landed, snapshot
+from sessions.git_state import Landed, snapshot
 
 LOG = logging.getLogger(__name__)
 PURPOSE = "worklog_fast"
@@ -174,7 +174,7 @@ class WorkLogService:
         self.refreshed = (None, 0)  # (local date, partial summaries made of it)
         self.days_tried = {}  # (period, date, partial) -> (failed calls, when the last was asked)
         self.capped = {}  # purpose -> the time before which a purpose the usage cap refused is not asked again
-        self.landed = landed
+        self.landed = Landed()
 
     def start(self):
         if self.worker is not None:

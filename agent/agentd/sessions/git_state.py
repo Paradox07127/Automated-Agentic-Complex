@@ -4,6 +4,7 @@ import functools
 import os
 import shutil
 import subprocess
+import threading
 
 # A checkout's own config can name programs git runs; agentd's read-only calls turn those off.
 HARDENED = ("-c", "core.fsmonitor=false", "-c", f"core.hooksPath={os.devnull}", "-c", "core.pager=cat",
@@ -66,14 +67,48 @@ def snapshot(cwd):
             "linked": git_dir != common, "committed_at": int(committed[1].strip())}
 
 
+def _landed(root, sha, head):
+    """landed() against the commit head; None when git fails."""
+    ancestor = _git(root, "merge-base", "--is-ancestor", sha, head)
+    if ancestor is None or ancestor[0] not in (0, 1):
+        return None
+    if ancestor[0] == 0:
+        return True
+    cherry = _git(root, "cherry", head, sha)
+    if cherry is None or cherry[0] != 0:
+        return None
+    lines = cherry[1].splitlines()
+    return bool(lines) and all(line.startswith("-") for line in lines)
+
+
 def landed(root, sha):
     """Whether sha is in the current branch of the main tree at root, as an ancestor or as patches applied by a
     rebase. False when git fails or sha is unknown; a squash merge is not recognized."""
-    ancestor = _git(root, "merge-base", "--is-ancestor", sha, "HEAD")
-    if ancestor is None or ancestor[0] not in (0, 1):
-        return False
-    if ancestor[0] == 0:
-        return True
-    cherry = _git(root, "cherry", "HEAD", sha)
-    lines = cherry[1].splitlines() if cherry is not None and cherry[0] == 0 else []
-    return bool(lines) and all(line.startswith("-") for line in lines)
+    return _landed(root, sha, "HEAD") is True
+
+
+class Landed:
+    """landed(), each answer kept while the main tree's HEAD stays the same commit; a git failure is not kept."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.known = {}  # root -> (the main tree's HEAD, {sha: landed})
+
+    def __call__(self, root, sha):
+        head = _git(root, "rev-parse", "--verify", "HEAD")
+        if head is None or head[0] != 0:
+            return False
+        head = head[1].strip()
+        with self.lock:
+            seen, answers = self.known.get(root, (None, {}))
+            if seen == head and sha in answers:
+                return answers[sha]
+        answer = _landed(root, sha, head)
+        if answer is None:
+            return False
+        with self.lock:
+            seen, answers = self.known.get(root, (None, {}))
+            answers = answers if seen == head else {}
+            answers[sha] = answer
+            self.known[root] = (head, answers)
+        return answer

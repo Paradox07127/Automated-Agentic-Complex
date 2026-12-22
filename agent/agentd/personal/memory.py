@@ -507,21 +507,19 @@ class Memory:
         now = self.clock() if now is None else now
         midnight = localtime.midnight(now)
         with self.lock:
-            rows = self.db.execute("SELECT fact_id, line_id, used_at, mode FROM fact_uses"
-                                   " ORDER BY used_at DESC, rowid DESC").fetchall()
-        found = {}
-        for fact_id, line_id, at, mode in rows:
-            entry = found.setdefault(fact_id, {"uses_today": set(), "use_count": set(), "last_injected_at": None,
-                                               "last_mentioned_at": None, "recent_uses": []})
-            entry["use_count"].add(line_id)
-            if at >= midnight:
-                entry["uses_today"].add(line_id)
-            if entry[f"last_{mode}_at"] is None:
-                entry[f"last_{mode}_at"] = at
-            if len(entry["recent_uses"]) < RECENT_USES:
-                entry["recent_uses"].append({"line_id": line_id, "at": at, "mode": mode})
-        for entry in found.values():
-            entry["uses_today"], entry["use_count"] = len(entry["uses_today"]), len(entry["use_count"])
+            totals = self.db.execute(
+                "SELECT fact_id, COUNT(DISTINCT CASE WHEN used_at >= ? THEN line_id END), COUNT(DISTINCT line_id),"
+                " MAX(CASE WHEN mode = 'injected' THEN used_at END), MAX(CASE WHEN mode = 'mentioned' THEN used_at END)"
+                " FROM fact_uses GROUP BY fact_id", (midnight,)).fetchall()
+            recent = self.db.execute(
+                "SELECT fact_id, line_id, used_at, mode FROM (SELECT fact_id, line_id, used_at, mode,"
+                " ROW_NUMBER() OVER (PARTITION BY fact_id ORDER BY used_at DESC, rowid DESC) AS n FROM fact_uses)"
+                " WHERE n <= ? ORDER BY fact_id, n", (RECENT_USES,)).fetchall()
+        found = {fact_id: {"uses_today": today, "use_count": count, "last_injected_at": injected,
+                           "last_mentioned_at": mentioned, "recent_uses": []}
+                 for fact_id, today, count, injected, mentioned in totals}
+        for fact_id, line_id, at, mode in recent:
+            found[fact_id]["recent_uses"].append({"line_id": line_id, "at": at, "mode": mode})
         return found
 
     def paused(self):

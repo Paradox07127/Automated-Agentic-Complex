@@ -68,6 +68,15 @@ class ConfigFileTest(unittest.TestCase):
         config_file.update(self.path, change)
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), {"mute": True})
 
+    def test_a_stale_lock_that_cannot_be_deleted_refuses_the_write_as_unreadable(self):
+        self.lock.mkdir()
+        self.addCleanup(self.lock.rmdir)
+        old = time.time() - config_file.LOCK_STALE_S - 5
+        os.utime(self.lock, (old, old))
+        with self.assertRaises(config_file.ConfigUnreadable):
+            _write_config_json(self.path, {}, {"mute": True})
+        self.assertFalse(self.path.exists())
+
     def test_a_held_lock_makes_the_writer_wait_and_a_stale_one_is_removed(self):
         self.lock.touch()
         writer = threading.Thread(target=config_file.update, args=(self.path, lambda body: body.update(mute=True)))

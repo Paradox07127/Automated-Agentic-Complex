@@ -64,7 +64,7 @@ _RUNTIME_NEUTRAL = frozenset((*PAUSED_INPUTS, "/live/frame", "/live/invalidate",
                               "/speech/playback", "/user/coarse", "/context/panel", "/annotations/gone", "/behavior/receipts",
                               "/behavior/unit_states", "/behavior/motion_state", "/behavior/body_state",
                               "/behavior/window_scene", "/avatar/looks/receipts", "/desktop/inbox/unread",
-                              "/desktop/inbox/read", "/desktop/inbox/unread/open"))
+                              "/desktop/inbox/read", "/desktop/inbox/unread/open", "/hook/claude"))
 # Hook disconnect error details by reply language code; "harness" (None) takes the Chinese ones.
 HOOK_DETAILS = {
     "zh-Hans": {"hook_file_unavailable": "后台尚未定位此工具的配置文件，请重启后台服务后重试",

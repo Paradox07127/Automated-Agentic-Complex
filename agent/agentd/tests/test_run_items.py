@@ -37,6 +37,29 @@ class RunItemTests(unittest.TestCase):
         self.assertIsNotNone(self.store.load_checkpoint(run_id='other'))
         self.assertFalse(self.store.checkpoint('run', None, data))
 
+    def test_redacted_runs_are_tracked_only_while_their_rows_exist(self):
+        self.store.redact_items(['run'])
+        self.store.item(item())
+        self.assertEqual(self.store.items('run')[0]['text'], '')
+        for n in range(20):
+            self.store.begin(f'r{n}', 'conversation', 'character', 1)
+            self.store.redact_items([f'r{n}'])
+            self.store.forget_runs([f'r{n}'])
+        self.store.begin('in-chat', 'chat', 'character', 1)
+        self.store.redact_items(['in-chat'])
+        self.store.forget_runs((), conversation_id='chat')
+        self.assertEqual(self.store._redacted_runs, {'run'})
+        self.store.begin('old', 'conversation', 'character', 1)
+        self.store.finish('old', 'completed')
+        self.store.redact_items(['old'])
+        self.store.db.execute("UPDATE character_runs SET ended_at=? WHERE run_id='old'", (time.time() - 8 * 86400,))
+        self.store.retention = lambda: 7 * 86400
+        self.store._item_expiry.cancel()
+        self.store._expire_items()
+        self.assertEqual(self.store._redacted_runs, {'run'})
+        self.store.forget()
+        self.assertEqual(self.store._redacted_runs, set())
+
     def test_store_upserts_caps_utf8_and_does_not_resurrect_forgotten_runs(self):
         self.store.item(item(status='started', text='', phase='commentary'))
         self.store.item(item(seq=2, text='界' * 30000, name='lookup', summary='s' * 300))

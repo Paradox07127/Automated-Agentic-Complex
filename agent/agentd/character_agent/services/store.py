@@ -84,6 +84,7 @@ class RunStore:
                 self.db.execute("DELETE FROM character_run_items WHERE updated_at<?", (cutoff,))
                 ended = (f"SELECT run_id FROM character_runs WHERE state IN ({','.join('?' * len(TERMINAL))}) "
                          "AND ended_at<?")
+                self._redacted_runs.difference_update(row[0] for row in self.db.execute(ended, (*TERMINAL, cutoff)))
                 for table in ('character_run_events', 'character_effects', 'character_checkpoints',
                               'character_interactions', 'character_runs'):
                     self.db.execute(f"DELETE FROM {table} WHERE run_id IN ({ended})", (*TERMINAL, cutoff))
@@ -261,6 +262,7 @@ class RunStore:
                     self.db.execute(f"PRAGMA synchronous={synchronous}")
             self._retiring_conversations.discard(conversation_id)
             self._retiring_runs.difference_update(run_ids)
+            self._redacted_runs.difference_update(run_ids)
 
     def guide_actions_for_runs(self, run_ids):
         """run_id -> non-empty guide_actions list stored in character_runs.result; omits runs without any."""
@@ -295,6 +297,7 @@ class RunStore:
             self.db.execute("DELETE FROM character_checkpoints")
             self.db.execute("DELETE FROM character_interactions")
             self.db.commit()
+            self._redacted_runs.clear()
             self.db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
 
     def close(self):

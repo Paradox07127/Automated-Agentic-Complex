@@ -22,6 +22,8 @@ PLACES = 12  # her.places rows
 AWAY_LISTED = 30 * 60  # seconds away from the computer before a span is listed in focus.away
 CLIPS = 10  # clip rows of her.clips and of a range
 RANGE_DAYS = 31  # the most days GET /brief/range reads
+# A trace event is stored after its t_wall; this much earlier allows for a producer clock running ahead.
+STORED_EARLY = 86400
 
 
 def _error(kind, ident, at, title=None, reason=None, **ids):
@@ -240,9 +242,9 @@ def _failed_turns(rows, since, stop, runs, errors):
             "SELECT s.turn_id,s.trace_id,s.t_wall,json_extract(s.event,'$.attrs.error_code'),"
             "(SELECT json_extract(i.event,'$.attrs.source') FROM trace_events i"
             "  WHERE i.trace_id=s.trace_id AND i.kind='input.received' LIMIT 1)"
-            " FROM trace_events s WHERE s.kind='turn.settled' AND s.status='failed'"
+            " FROM trace_events s WHERE s.kind='turn.settled' AND s.status='failed' AND s.stored_at>=?"
             " AND julianday(s.t_wall)>=julianday(?,'unixepoch') AND julianday(s.t_wall)<julianday(?,'unixepoch')",
-            (since, stop)):
+            (since - STORED_EARLY, since, stop)):
         run = runs.get(turn_id)
         if source == 'background' and run is not None:
             run['trace_id'] = trace_id
@@ -266,10 +268,10 @@ def _traces(rows, switches, spatial, since, start, stop, now, add):
         kinds.append('egress.checked')
     for kind, wall, raw in rows(
             f"SELECT kind,t_wall,json_extract(event,'$.attrs') FROM trace_events WHERE kind IN ({','.join('?' * len(kinds))})"
-            " AND julianday(t_wall) BETWEEN julianday(?,'unixepoch') AND julianday(?,'unixepoch')"
+            " AND stored_at>=? AND julianday(t_wall) BETWEEN julianday(?,'unixepoch') AND julianday(?,'unixepoch')"
             " AND (julianday(t_wall)<=julianday(?,'unixepoch') OR"
             "      (kind='behavior.receipt' AND json_extract(event,'$.attrs.behavior_type') IN ('sit','climb_window_top')))"
-            " ORDER BY julianday(t_wall),id", (*kinds, since, now, stop)):
+            " ORDER BY julianday(t_wall),id", (*kinds, since - STORED_EARLY, since, now, stop)):
         at = datetime.fromisoformat(wall).timestamp()
         attrs = json.loads(raw)
         if kind == 'behavior.dispatched' and attrs['behavior_type'] in ('sit', 'climb_window_top') \
@@ -461,15 +463,17 @@ def brief_day(server, day: date, now: float):
 
     rows = _rows(server)
     lines, reasons, replied = {}, Counter(), 0
-    for at, source, reply, resume in rows(
-            f"SELECT ended_at,source,reply,resume_run_id FROM history_turns WHERE {HEARD} AND reply!=''"
-            " AND source IN ('text','voice','gift','tap','ritual') AND ended_at>=? AND ended_at<? ORDER BY ended_at,id",
-            (since, stop)):
+    for at, source, resume in rows(
+            f"SELECT ended_at,source,resume_run_id FROM history_turns WHERE {HEARD} AND reply!=''"
+            " AND source IN ('text','voice','gift','tap','ritual') AND ended_at>=? AND ended_at<?", (since, stop)):
         add('line', at)
         if source in ('text', 'voice') and resume is None:
             add('turn', at)
-            if at >= start:
-                lines['reply'] = {'at': at, 'kind': 'reply', 'text': reply}
+    for at, reply in rows(
+            f"SELECT ended_at,reply FROM history_turns WHERE {HEARD} AND reply!='' AND source IN ('text','voice')"
+            " AND resume_run_id IS NULL AND ended_at>=? AND ended_at<? ORDER BY ended_at DESC,id DESC LIMIT 1",
+            (start, stop)):
+        lines['reply'] = {'at': at, 'kind': 'reply', 'text': reply}
     for at, reason, text, outcome in rows(
             "SELECT shown_at,trigger,text,outcome FROM proactive_log WHERE channel='line' AND shown_at>=? AND shown_at<?"
             " ORDER BY shown_at,rowid", (since, stop)):
