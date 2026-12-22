@@ -856,8 +856,8 @@
     "add": "添加",
     "cancel": "取消",
     "refused": {
-      "too_short": "音频时长不足，至少需要 2 秒。",
-      "too_long": "音频时长过长，最多支持 30 秒。",
+      "too_short": "音频时长不足，至少需要 {{min}} 秒。",
+      "too_long": "音频时长过长，最多支持 {{max}} 秒。",
       "no_text": "尚未填写参考音频台词。",
       "unsupported_format": "仅支持 WAV 格式的音频文件。"
     },

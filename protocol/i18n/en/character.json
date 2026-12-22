@@ -883,8 +883,8 @@
     "add": "Add",
     "cancel": "Cancel",
     "refused": {
-      "too_short": "Audio is too short; it must be at least 2 seconds.",
-      "too_long": "Audio is too long; maximum length is 30 seconds.",
+      "too_short": "Audio is too short; it must be at least {{min}} seconds.",
+      "too_long": "Audio is too long; maximum length is {{max}} seconds.",
       "no_text": "Please enter the words spoken in this clip.",
       "unsupported_format": "Only WAV audio files are supported."
     },

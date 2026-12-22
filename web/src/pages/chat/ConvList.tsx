@@ -13,7 +13,7 @@ import { useUnread, type ChatCharacter } from './useChatData';
 import styles from './ConvList.module.css';
 
 /** agentd takes a title of 1–80 characters (history.py Conversations title()). */
-const MAX_TITLE = 80;
+export const MAX_TITLE = 80;
 
 export interface ConvListProps {
   /** Her name: the topics' group label. */

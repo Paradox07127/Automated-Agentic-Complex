@@ -1,6 +1,8 @@
 import { AgentdCallError, isConflict } from '../../bridge/agentd';
 import { codeText, conflictText, serverFaultText } from '../../domain/errorText';
 import i18next from '../../i18n';
+import { MAX_TEXT } from './Composer';
+import { MAX_TITLE } from './ConvList';
 
 /** Short reasons for agentd's codes on this page; anything else says the request was refused. */
 const REASONS = [
@@ -33,8 +35,11 @@ const REASONS = [
   'not_stopped',
 ] as const;
 
+/** `max` is the limit invalid_title or invalid_text names; the other sentences name none. */
 const reason = (code: string | undefined): string | undefined =>
-  (REASONS as readonly string[]).includes(code ?? '') ? i18next.t(`chat:reasons.${code as (typeof REASONS)[number]}`) : undefined;
+  (REASONS as readonly string[]).includes(code ?? '')
+    ? i18next.t(`chat:reasons.${code as (typeof REASONS)[number]}`, { max: code === 'invalid_title' ? MAX_TITLE : MAX_TEXT })
+    : undefined;
 
 export function reasonOf(e: unknown): string {
   if (!(e instanceof AgentdCallError)) return reason((e as { code?: string } | null)?.code) ?? i18next.t('chat:reasons.unfinished');

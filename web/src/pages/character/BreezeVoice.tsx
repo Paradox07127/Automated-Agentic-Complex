@@ -29,6 +29,8 @@ interface BreezeVoiceProps {
 type Lang = 'zh' | 'en';
 const EMOTIONS = ['happy', 'sad', 'angry', 'surprised', 'afraid', 'shy', 'worried', 'puzzled', 'serious', 'confident', 'sulky', 'disdain', 'hurt', 'sleepy'] as const;
 const REFUSALS = ['too_short', 'too_long', 'no_text', 'unsupported_format'] as const;
+/** The clip length agentd takes, in seconds (voice/references.py SHORTEST_S, LONGEST_S). */
+const CLIP_S = { min: 2, max: 30 };
 /** A slider or a typed field saves once it rests this long. */
 const SETTLE_MS = 400;
 
@@ -44,7 +46,7 @@ export const failText = (e: unknown) => {
 /** An upload agentd refused, as a sentence; null for another failure. */
 function refusal(e: unknown): string | null {
   const code = REFUSALS.find((r) => e instanceof AgentdCallError && e.code === r);
-  return code ? i18next.t(`character:breeze.refused.${code}`) : null;
+  return code ? i18next.t(`character:breeze.refused.${code}`, CLIP_S) : null;
 }
 
 export function BreezeVoice({ characterId, language, toast }: BreezeVoiceProps) {

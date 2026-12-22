@@ -350,7 +350,7 @@ export function Composer(p: ComposerProps) {
       why = reasonOf(e);
     }
     const left = files.length - got.length;
-    const reason = why ?? (files.length > asked.length ? t('composer.maxFilesShort', { max: MAX_SCOPE_FILES }) : images.length > fit.length ? t('composer.imageTooBig') : null);
+    const reason = why ?? (files.length > asked.length ? t('composer.maxFilesShort', { max: MAX_SCOPE_FILES }) : images.length > fit.length ? t('composer.imageTooBig', { max: MAX_IMAGE_BYTES / 1024 / 1024 }) : null);
     take(k, got, left, left > 0 ? reason : null);
   };
   const plus: MenuItem[] = [
