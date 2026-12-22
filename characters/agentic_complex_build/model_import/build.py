@@ -18,6 +18,7 @@ import package_format
 import vulkan_outfit
 
 APPEARANCE = 'model'
+EXPRESSIONS = 'animation/expression-availability.json'
 # Rig axes -> the game's mesh axes: Z up, facing -Y.
 MESH = np.array([[1., 0, 0], [0, 0, -1], [0, 1, 0]])
 # Meshes of the base's sources that are no part of its body: the seat a clip shows and the desktop's weather.
@@ -32,8 +33,18 @@ SPHERES = 24
 # The keys of the motion documents that hold lengths.
 LENGTHS = {'locomotion.json': ('walk_loop_speed_mps', 'distance_to_cut_m', 'distance_m', 'full_walk_min_m', 'short_walk_min_m'),
            'directional-locomotion.json': ('travel', 'speed_mps', 'sole_height_range_m', 'minimum_move_m'),
-           'affordance-uses.json': ('height_range',),
+           'affordance-uses.json': ('height_range', 'headroom', 'min_segment'),
            'seat-anchors.json': ('pelvis', 'seat_height', 'seat_centre', 'foot_low', 'bbox_min', 'bbox_max')}
+
+
+class Copy(import_outfit.Copy):
+    """A copy of the base that writes in its stage alone, though the base's documents name most of what is written."""
+
+    def place(self, name):
+        """The stage's file of the entry `name`."""
+        need(container.name_ok(name), 'unsupported_base:entry_name:'+name); path = self.stage/name; path.parent.mkdir(parents=True, exist_ok=True); return path
+
+    def write(self, name, value):self.place(name); super().write(name, value)
 
 
 def times(value, factor):return [times(v, factor) for v in value] if isinstance(value, list) else value*factor
@@ -130,11 +141,14 @@ def split(chosen, model, bound):
         if len(np.unique(np.concatenate([g[0].ravel() for g in groups]))) <= BONES:out.append(part); continue
         bins, pieces = [set()], [{}]
         for nodes, i, at, sheet in groups:
-            sets, which = np.unique(nodes, axis=0, return_inverse=True); which = which.reshape(-1)
-            for k, row in enumerate(sets.tolist()):
+            sets, which, count = np.unique(nodes, axis=0, return_inverse=True, return_counts=True); order = at[np.argsort(which.reshape(-1), kind='stable')]; end = 0
+            for row, n in zip(sets.tolist(), count.tolist()):
                 if len(bins[-1].union(row)) > BONES:bins.append(set()); pieces.append({})
-                bins[-1].update(row); mask = pieces[-1].setdefault(i, (np.zeros(len(model.meshes[i].triangles), bool), sheet))[0]; mask[at[which == k]] = True
-        out += [dataclasses.replace(part, name=f'{part.name}_{k}', pieces=[(i, mask, sheet) for i, (mask, sheet) in p.items()]) for k, p in enumerate(pieces)]
+                bins[-1].update(row); pieces[-1].setdefault(i, (sheet, []))[1].append(order[end:end+n]); end += n
+        for k, p in enumerate(pieces):
+            masks = [(i, np.zeros(len(model.meshes[i].triangles), bool), sheet) for i, (sheet, _) in p.items()]
+            for (_, mask, _), (_, at) in zip(masks, p.values()):mask[np.concatenate(at)] = True
+            out.append(dataclasses.replace(part, name=f'{part.name}_{k}', pieces=masks))
     return out
 
 
@@ -172,13 +186,16 @@ def outline(work, drawn, fronts):
 
 def soles(model, fit, carriers):
     """(node, node-local point) of the left heel, left toe tip, right heel and right toe tip: the middle of the lowest points at the back
-    and front fifth of each foot, on the bone that carries it."""
+    and front fifth of each foot, on the bone of the two that carries it, itself or through a bone below it."""
     points = [], [], [], []
     for side in range(2):
-        prefix = skeleton.SIDES[side]; feet = [fit.slots[prefix+s] for s in ('Foot', 'Toes')]
-        on = [(m.weights*np.isin(carriers[m.joints], feet)).sum(1) > .9 for m in model.meshes]; mine = np.concatenate([fit.placed(m)[k] for m, k in zip(model.meshes, on)])
-        toes = np.concatenate([(m.weights*(carriers[m.joints] == feet[1])).sum(1)[k] for m, k in zip(model.meshes, on)])
-        need(len(mine), 'unsupported_model:no_foot:'+prefix)
+        prefix = skeleton.SIDES[side]; feet = [fit.slots[prefix+s] for s in ('Foot', 'Toes')]; under = np.full(len(fit.rest), -1)
+        for i, n in enumerate(fit.rest):under[i] = i if i in feet else under[n['parent']] if n['parent'] >= 0 else -1
+        bones = under[carriers]; share = [(m.weights*(bones[m.joints] >= 0)).sum(1) for m in model.meshes]; most = max(s.max() for s in share)
+        need(most > 0, 'unsupported_model:no_foot:'+prefix)
+        # Without a vertex that is the foot's alone, those it holds most.
+        on = [s > (.9 if most > .9 else .9*most) for s in share]; mine = np.concatenate([fit.placed(m)[k] for m, k in zip(model.meshes, on)])
+        toes = np.concatenate([(m.weights*(bones[m.joints] == feet[1])).sum(1)[k] for m, k in zip(model.meshes, on)])
         low, high = mine[:, 2].min(), mine[:, 2].max()
         for k, region in enumerate((mine[:, 2] <= low+.2*(high-low), mine[:, 2] >= high-.2*(high-low))):
             region &= mine[:, 1] <= mine[region, 1].min()+.003; points[2*side+k].append((feet[int(np.median(toes[region]) > .5)], np.median(mine[region], 0)))
@@ -196,10 +213,10 @@ def profile(doc, character, fit, contacts):
     def length(a, b):return float(np.linalg.norm(rest[fit.slots[a]][:3, 3]-rest[fit.slots[b]][:3, 3]))
     for k, side in enumerate(skeleton.SIDES):
         leg, foot = doc['legs'][side[0].upper()], fit.slots[side+'Foot']
-        for key in ('heel_skin', 'toe_skin', 'heel_source', 'toe_source', 'ankle_height'):leg.pop(key, None)
-        # The profile holds both points on the foot.
-        for key, (node, point) in zip(('heel', 'toe_tip'), contacts[2*k:2*k+2]):
-            leg[key] = (np.linalg.inv(rest[foot])@rest[node]@np.append(point, 1))[:3].tolist()
+        for key in ('heel_source', 'toe_source', 'ankle_height'):leg.pop(key, None)
+        # Each point on the foot, and on the node that carries it.
+        for key, skin, (node, point) in zip(('heel', 'toe_tip'), ('heel_skin', 'toe_skin'), contacts[2*k:2*k+2]):
+            leg[key] = (np.linalg.inv(rest[foot])@rest[node]@np.append(point, 1))[:3].tolist(); leg[skin] = [dict(source_transform_id=fit.rest[node]['source_id'], position=list(point), weight=1.)]
         leg.update(thigh_length=length(side+'UpperLeg', side+'LowerLeg'), calf_length=length(side+'LowerLeg', side+'Foot'))
         if 'arms' in doc:
             doc['arms'][side[0].upper()].update(upper_arm_length=length(side+'UpperArm', side+'LowerArm'), forearm_length=length(side+'LowerArm', side+'Hand'))
@@ -224,6 +241,18 @@ def shadow_spheres(doc, model, fit):
         place = np.linalg.solve(fit.bind[i], np.append(middle, 1))[:3]
         out.append(dict(source_transform_id=fit.rest[i]['source_id'], source_transform_path=fit.rest[i]['path'].split('/', 1)[1], radius=radius, local_offset=dict(zip('xyz', place.tolist()))))
     return [dict(s, index=k) for k, s in enumerate(out)]
+
+
+def offered(work):
+    """Offer the expressions that move her face, of the controls face.fit wrote; one that is the base's plain face stays as the base has it."""
+    doc = read_json(work.root/face.CONTROLS); poses = {p['name']: p['weights'] for p in doc['poses']}
+    # Metres; a turn or a scale moves what lies 3 cm about its bone.
+    far = {c['name']: max((np.linalg.norm([*b['position'].values()])+.03*(np.linalg.norm(np.radians([*b['rotation'].values()]))+np.linalg.norm([*b['scale'].values()])) for b in c['bones']), default=0) for c in doc['controls']}
+    doc = read_json(work.root/EXPRESSIONS)
+    for p in doc['poses']:
+        weights = poses[p['name']]; plain = '_emotion_' in p['name'] and all('_normal_' in w['control'] for w in weights)
+        p['adaptable'] = plain and p['adaptable'] or any(w['weight']*far[w['control']] > face.STILL for w in weights)
+    work.write(EXPRESSIONS, doc)
 
 
 def retold(work, character, model, fit, contacts, names):
@@ -269,8 +298,8 @@ def move_clips(work, fit, before, contacts):
         document = read_json(work.root/row['file']); entry = document['keys']['file']
         need('base' not in document and not document.get('curves'), 'unsupported_base:clip:'+row['name'])
         if entry not in done:
-            raw, count = clips.moved((work.root/entry).read_bytes(), fit, keep, before, contacts); path = work.stage/entry
-            path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(raw); done[entry] = raw, count
+            raw, count = clips.moved((work.root/entry).read_bytes(), fit, keep, before, contacts); work.place(entry).write_bytes(raw)
+            done[entry] = raw, count
         raw, count = done[entry]; wrap = document.get('curve_wrap') or (0, 0)
         if row['curve_count']:row['curve_count'] = count
         out[row['name']] = entry, raw, bytes(wrap)*count
@@ -278,13 +307,13 @@ def move_clips(work, fit, before, contacts):
 
 
 def reached(root):
-    """The package's entries its documents name, from character.json on."""
+    """The package's entries its documents name, from character.json on, whose origin holds what the model's file says; a persona names none."""
     found, queue = set(), ['character.json']
     while queue:
         name = queue.pop()
         if name in found:continue
         found.add(name)
-        if name.endswith('.json'):queue += native_bundle.file_names(read_json(root/name))
+        if name.endswith('.json') and not name.startswith('persona/'):doc = read_json(root/name); queue += native_bundle.file_names(doc['components'] if name == 'character.json' else doc)
         elif name.endswith('frame.bin'):queue += package_format.blob_names((root/name).read_bytes())
     return found
 
@@ -294,7 +323,7 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
     character_library.Package it draws from; tell: called with each stage's name as it starts. Returns the report: what each piece was taken for, and why."""
     tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
-        work = import_outfit.Copy(package_copy.overlay_stage(base, Path(folder)/'stage')); entry = work.entry
+        work = Copy(package_copy.overlay_stage(base, Path(folder)/'stage')); entry = work.entry
         slots = read_json(work.root/'animation/humanoid.json')['bones']
         index = {n['path']: n['index'] for n in work.rig['nodes']}
         need(not any('/model_' in p for p in index), 'unsupported_base:imported')
@@ -305,7 +334,7 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
         for b in work.palette['face_base']:
             i = by_id[b['source_transform_id']]; new, old = fit.rest[i]['position'], fit.nodes[i]['position']
             b['position'] = {k: new[c]+float(fit.scale)*(b['position'][k]-old[c]) for c, k in enumerate('xyz')}
-        faces = face.fit(work, model, fit); clones, drawn, fronts = add_meshes(work, model, fit, chosen, faces); cutout.write(work, model, drawn); outline(work, drawn, fronts)
+        faces = face.fit(work, model, fit); offered(work); clones, drawn, fronts = add_meshes(work, model, fit, chosen, faces); cutout.write(work, model, drawn); outline(work, drawn, fronts)
         frame = vulkan_outfit.extend((work.root/entry['vulkan_frame']['file']).read_bytes(), work.source, work.graph, work.palette, work.pack, work.rig,
                                      work.read_blob, work.put)
         gone = lambda mesh: not mesh.startswith('outfit:'+APPEARANCE+'/') and not mesh.startswith(KEPT)
@@ -326,8 +355,7 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
         tell('motions'); contacts = soles(model, fit, fit.carriers()); before = base_soles(read_json(work.root/'interaction/rig-profile.json'), fit)
         spheres = retold(work, character, model, fit, contacts, list(names.values())); cloth.write(work, model, fit); moved = move_clips(work, fit, before, contacts)
         frame = vulkan_outfit.rebody(frame, names, dict(nodes=fit.rest), work.palette, work.pack, contacts, spheres, moved, character, version, work.read_blob, work.put)
-        frame = vulkan_outfit.prune(frame, work.source); (work.stage/entry['vulkan_frame']['file']).parent.mkdir(parents=True, exist_ok=True)
-        (work.stage/entry['vulkan_frame']['file']).write_bytes(frame)
+        frame = vulkan_outfit.prune(frame, work.source); work.place(entry['vulkan_frame']['file']).write_bytes(frame)
         entry.update(id=character, default_appearance='default')
         definition = dict(schema='endfield-character-definition', schema_version=1, id=character, version=version, display=dict(name={'zh-Hans': name}), aliases=[],
                           origin=dict(kind='model', base=base.id, author=model.info.author, version=model.info.version, license=model.info.license),
@@ -335,7 +363,7 @@ def write(base, model, character, name, card, out, version='1.0.0', tell=lambda 
                           components=dict(persona=dict(card=dict(file='persona/card.json'), lore=dict(file='persona/lore.json')),
                                           render=dict(native_bundle=dict(file=work.native_name))))
         if (picture := model.info.thumbnail) is not None:
-            shown = 'ui/head'+('.png' if picture.startswith(b'\x89PNG') else '.jpg'); (work.stage/'ui').mkdir(exist_ok=True); (work.stage/shown).write_bytes(picture)
+            shown = 'ui/head'+('.png' if picture.startswith(b'\x89PNG') else '.jpg'); work.place(shown).write_bytes(picture)
             definition['components']['ui'] = dict(head=dict(file=shown), portrait=dict(file=shown))
         for path, doc in ((work.source_name, work.source), (work.graph_name, work.graph), (work.palette_name, work.palette), (work.pack_name, work.pack),
                           (work.native_name, work.native), ('character.json', definition), ('persona/card.json', dict(card, name=name)),
