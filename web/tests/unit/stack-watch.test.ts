@@ -57,9 +57,21 @@ describe('watchStack', () => {
     expect(h.ids()).toEqual(['q1', 'c-t1', 'voice-hint']);
     expect((last.cards[0] as { item: { source: string } }).item.source).toBe('角色');
     expect((last.cards[1] as { summary: string }).summary).toBe('请求超时，请重试。');
-    expect(last.history[0]!.title).toBe('提醒 · 交周报');
+    expect(last.history).toEqual([]);
     h.native({ cards: [voice], offline: true });
     expect(h.ids()).toEqual(['voice-hint']);
+    h.stop();
+  });
+
+  it('words a coding result whose check the chosen mode refused as such, not as a failure', async () => {
+    const h = harness();
+    h.native({});
+    await vi.waitFor(() => expect(h.ids()).toEqual(['a1']));
+    h.feed([{ ...coding, reason: 'verify_rejected' }]);
+    const card = h.pushes.at(-1)!.cards[0] as { summary: string; delivery: { summary: string } };
+    expect(card.summary).not.toBe('执行异常，请查看详情');
+    expect(card.summary).toContain('校验命令');
+    expect(card.delivery.summary).toBe(card.summary);
     h.stop();
   });
 

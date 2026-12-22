@@ -192,6 +192,7 @@ export interface Resources {
         "no_verify_cmd": "未配置校验命令，请人工复核结果。",
         "not_started": "校验命令无法启动，请检查命令与工作目录。",
         "invalid_verify_cmd": "校验命令未通过安全检查，请改用只读或安全命令。",
+        "verify_rejected": "所选运行模式不允许运行校验命令，本次未做校验，请人工复核结果。",
         "unknown": "执行异常，请查看详情"
       },
       "voice": {
@@ -251,7 +252,6 @@ export interface Resources {
       "speechFailed": "语音播报失败：{{why}}",
       "approveDangerous": "确认批准此高风险操作？\n\n{{summary}}",
       "allowWorkspaceWrite": "允许此任务修改工作区中的文件？\n\n{{prompt}}",
-      "reminder": "提醒",
       "recovering": "角色恢复中",
       "lookReceipt": "正在识读：{{title}}",
       "drop": "拖给{{ta}}",
@@ -2976,7 +2976,8 @@ export interface Resources {
           "not_started": "检查命令未能启动，请检查命令与工作目录",
           "interrupted": "当前轮次已中断",
           "restart": "后台服务重启时已中断",
-          "stop_task": "已被停止"
+          "stop_task": "已被停止",
+          "verify_rejected": "所选运行模式不允许运行检查命令，未做检查"
         },
         "unfinished": "检查未完成",
         "passed": "检查通过",
@@ -6128,7 +6129,7 @@ export interface Resources {
       "keyTaken": "{{key}} 已被「{{other}}」占用，「{{label}}」保持不变",
       "recordFailed": "无法录制「{{label}}」的快捷键，请重试",
       "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
-      "pttKeyMac": "仅此项支持单独使用 {{key}}",
+      "pttKeyMac": "仅此项支持单独使用右 ⌥",
       "noHotkeys": "当前平台不支持全局快捷键",
       "change": "更改",
       "model": "语音底模",

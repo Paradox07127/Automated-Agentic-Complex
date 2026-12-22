@@ -136,7 +136,8 @@ export function fakeResize(query: () => URLSearchParams): ResizeOps {
       push();
     },
     setGround: async (px) => {
-      ground = clamp(px, 0, (window.innerHeight || 640) / 2);
+      // As native: from the lowest ground up to a third of the screen.
+      ground = clamp(px, RESIZE_DEMO.minGround, Math.floor((window.innerHeight || 640) / 3));
       push();
     },
     act: done,

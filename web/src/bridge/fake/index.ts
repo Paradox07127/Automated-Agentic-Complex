@@ -46,7 +46,7 @@ import { createFakeDesktop, inboxRoutes } from './desktop';
 import { exampleRoutes } from './endpoints';
 import { playOnce, replyScript } from './feed';
 import { createFakeGuide } from './guide';
-import { fakeImports } from './imports';
+import { busyFailure, busyReply, fakeImports } from './imports';
 import { fakeLogs } from './logs';
 import { fakeHistory, fakeUsage } from './processHistory';
 import { fakeMotion, guardCharacter } from './motion';
@@ -293,8 +293,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
   let playlist: MotionPlaylist = board ? { items: ['mmd_dance_1', 'mmd_dance_2', 'mmd_dance_3'], loop: 'all', speed: 1 } : { items: [], loop: 'off', speed: 1 };
   // `board=1`: the desktop plays the list from its first dance.
   let playing: number | null = board ? 0 : null;
-  // The hidden outfit layers last set by `avatar.setLayers`.
-  let hiddenLayers: string[] = [];
+  // The hidden outfit layers last set by `avatar.setLayers`, per character as native keeps them.
+  const hiddenLayers: Record<string, string[]> = {};
   // `motion.tryGenerate`'s clips so far.
   let tries = 0;
   const saved: Record<SettingId, SettingValue> = {};
@@ -350,11 +350,13 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         listeners.add(onEvent);
         const offTable = onTableChange((game) => onEvent({ event: TABLE_EVENT, id: null, data: JSON.stringify({ cause: 'timeout', game }) }));
         // `demo=chip-track`: the plan of her run (PRESENCE_ROLE), four steps of five along.
+        let plan: ReturnType<typeof setTimeout> | undefined;
         if (hashQuery().get('demo') === 'chip-track') {
           const steps = ['读取本周提交', '按仓库分组', '汇总改动', '生成提交统计表', '写成周报'].map((text, i) => ({ text, status: i < 3 ? 'completed' : i === 3 ? 'in_progress' : 'pending' }));
-          setTimeout(() => onEvent({ event: 'plan', id: null, data: JSON.stringify({ run_id: PRESENCE_ROLE.run_id, revision: 1, title: '整理本周提交周报', steps }) }), 0);
+          plan = setTimeout(() => onEvent({ event: 'plan', id: null, data: JSON.stringify({ run_id: PRESENCE_ROLE.run_id, revision: 1, title: '整理本周提交周报', steps }) }), 0);
         }
         return () => {
+          clearTimeout(plan);
           listeners.delete(onEvent);
           offTable();
         };
@@ -431,7 +433,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       setAppearance: async (id) => void (avatar.appearanceId = id),
       setLayers: async (c, { hide, show }) => {
         mine(c);
-        hiddenLayers = [...new Set([...hiddenLayers.filter((id) => !show.includes(id)), ...hide])];
+        hiddenLayers[c] = [...new Set([...(hiddenLayers[c] ?? []).filter((id) => !show.includes(id)), ...hide])];
       },
       playPlaylist: async (o) => {
         const start = o?.start ?? 0;
@@ -471,7 +473,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         ...c, version: FAKE_VERSIONS[c.id], bytes: FAKE_BYTES[c.id], ...PACKAGE_FACTS[c.id], gender: GENDERS[c.id], active: c.id === character, voice: !NO_VOICE.has(c.id), stage: c.id === 'si',
         ...art(c.id, 'head'), ...art(c.id, 'portrait'),
         appearances: [...(CHARACTER_LOOKS[c.id] ?? []).map((l) => ({ ...l, ...(l.kind === 'imported' ? { warnings: [] } : {}), ...thumb(c.id, l.id) })), ...outfit.looks(c.id)],
-        ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !hiddenLayers.includes(l.id) })) } : {}),
+        ...(c.id === character ? { layers: CHARACTER_LAYERS.map((l) => ({ ...l, visible: !(hiddenLayers[c.id] ?? []).includes(l.id) })) } : {}),
       })), ...(hashQuery().get('pkg') === 'damaged' ? [{ ...DAMAGED }] : []), ...importing.roster(character).filter((c) => !removed.has(c.id))],
       // The fake roster's pictures are already listed.
       onLooks: () => none,
@@ -479,8 +481,6 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
         if (id === SWITCH_REJECT.id) return { ok: false, stage: SWITCH_REJECT.stage, reason: SWITCH_REJECT.reason };
         character = id;
         avatar.characterId = id;
-        // Native keeps the hidden layers per character.
-        hiddenLayers = [];
         imports.switched(id);
         publish();
         return { ok: true };
@@ -498,7 +498,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       exportPackage: async (id) => ({ ok: true, file: `/Users/demo/Downloads/${id}-${FAKE_VERSIONS[id] ?? ''}.acchar`, stripped: outfit.looks(id).length }),
       ...imports.motions,
       ...outfit.ops,
-      importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit),
+      importOutfit: () => imports.progressed('outfit', 'SummerMod', 400, outfit.ops.importOutfit).catch(busyFailure),
       getPlaylist: async (c) => (mine(c), { ...playlist, items: [...playlist.items] }),
       setPlaylist: async (c, p) => (mine(c), (playlist = { ...p, items: [...p.items] }), { ok: true }),
       expressions: async () => fakeExpressions(),
@@ -516,7 +516,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       // As if the user picked si-20261130.1.endfield-voice and the service took it.
       importPack: () => imports.progressed('voice', 'si-20261130.1', still ? 0 : 4000, () => ({
         ok: true as const, voiceId: 'si', version: '20261130.1', languages: ['ja', 'zh'], bound: { voiceId: 'si', language: 'zh' },
-      })),
+      })).catch(busyReply),
     },
     mocap: {
       captureVideo: async (options) => {

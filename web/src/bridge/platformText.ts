@@ -46,7 +46,7 @@ export function systemSettingsText(platform: ShellPlatform = shellPlatform()): s
 
 /** The push-to-talk row's note on the one key that may stand alone: right ⌥ on macOS, right Ctrl or Alt on Windows. */
 export function pttKeyText(platform: ShellPlatform = shellPlatform()): string {
-  return platform === 'windows' ? i18next.t('onboarding:voice.pttKeyWin') : i18next.t('onboarding:voice.pttKeyMac', { key: hotkeyText('右⌥', platform) });
+  return platform === 'windows' ? i18next.t('onboarding:voice.pttKeyWin') : i18next.t('onboarding:voice.pttKeyMac');
 }
 
 /** Windows asks for the microphone only, so the guide's voice section says so there; macOS has no such note. */

@@ -6,7 +6,7 @@ import type { WireVoiceBase, WireVoiceModel } from '../../domain/wire';
 import i18next from '../../i18n';
 import { useDemo } from '../../shell/demo';
 import { failure } from '../settings/api';
-import { breezeBase, defaultModel } from '../settings/groups/breezeLibrary';
+import { breezeBase, defaultModel, writeFailure } from '../settings/groups/breezeLibrary';
 import { voiceTestFailure } from '../settings/groups/SpeakService';
 import { demoVoiceBase } from './demo';
 import { backendReachable } from './useGuideBackend';
@@ -93,7 +93,7 @@ export function useGuideVoice(g: GuideSettings, on: boolean, hasVoice: boolean, 
         setBase(b);
       }, (e: unknown) => {
         wanted.current = false;
-        const reason = failure(e).text;
+        const reason = breeze ? writeFailure(e) : failure(e).text;
         notify({ message: breeze ? i18next.t('onboarding:voice.breezeDownloadFailed', { reason }) : i18next.t('onboarding:voice.downloadFailed', { reason }), severity: 'danger', persistent: true });
       })
       .finally(() => {

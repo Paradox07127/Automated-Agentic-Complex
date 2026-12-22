@@ -4,7 +4,7 @@
 import type { CharacterEntry, CharacterOps, HeldFile, HeldModel, ImportInspection, ModelBase, ModelOrigin, PackageAbout, PackageCandidate, PackageImportRequest, PackageInstallResult } from '../character';
 import { routes as packaged } from '../../mock/binding';
 import type { MockRoute } from '../../mock/types';
-import type { fakeImports } from './imports';
+import { busyReply, type fakeImports } from './imports';
 import type { fakeOutfit } from './outfit';
 
 const picture = (label: string, from: string, to: string) =>
@@ -100,7 +100,12 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
     const step = (c: PackageCandidate) => ('error' in c ? c.error : !asked.has(c.index) ? 'not_selected' : c.relation === 'same' ? 'same'
       : c.relation !== 'new' && !asked.get(c.index) ? 'not_replaced' : null);
     const todo = candidates.filter((c) => step(c) === null);
-    for (const [i, c] of todo.entries()) await progressed('package', `第 ${i + 1}/${todo.length} 个：${'error' in c ? c.file : c.name}`, still ? 0 : 1500, () => null);
+    try {
+      for (const [i, c] of todo.entries()) await progressed('package', `第 ${i + 1}/${todo.length} 个：${'error' in c ? c.file : c.name}`, still ? 0 : 1500, () => null);
+    } catch (e) {
+      // As native, whose switch is held by the other import.
+      return { ok: false, reason: busyReply(e).detail };
+    }
     return { ok: true, results: candidates.map((c) => {
       const base = { index: c.index, source: c.source, name: 'error' in c ? c.file : c.name, id: 'error' in c ? null : c.id };
       const reason = step(c);
@@ -128,7 +133,7 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
       return { ok: true, task: last.task, files, packages };
     }
     if (r.as === 'outfit') return outfit.importOutfit();
-    if (r.as === 'motion') return progressed('motion', f.file, 600, () => ({ ok: true, action: { id: 'imported_wave', title: 'wave', durationS: 3, hasBgm: false, format: 'vrma', warnings: [] } }));
+    if (r.as === 'motion') return progressed('motion', f.file, 600, () => ({ ok: true, action: { id: 'imported_wave', title: 'wave', durationS: 3, hasBgm: false, format: 'vrma', warnings: [] } })).catch(busyReply);
     const conversion = (converting = { task: r.task!, stopped: false });
     return progressed('package', r.name!, still ? 0 : 8000, () => {
       if (conversion.stopped) return refuse('cancelled');
@@ -136,7 +141,7 @@ export function fakeCharacterImport(progressed: ReturnType<typeof fakeImports>['
       const id = `model${mine.length + 1}`;
       mine.push(own(id, r.name!, origin(f.model!)));
       return { ok: true, id, name: r.name!, leftOut: [] };
-    }, () => conversion.stopped).finally(() => (converting = null));
+    }, () => conversion.stopped).catch(busyReply).finally(() => (converting = null));
   };
   const importPackage = async (r: PackageImportRequest) => {
     if (r.step === 'install') return last?.task === r.token ? install(r.items, last.packages) : { ok: false, reason: '识别结果已失效，请重新导入' };

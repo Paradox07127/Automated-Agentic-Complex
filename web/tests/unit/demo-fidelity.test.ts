@@ -1,5 +1,10 @@
+import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
+import { motionImportReason } from '../../src/features/character/labels';
+import i18next from '../../src/i18n';
+import { useMotionImport } from '../../src/pages/character/useMotionImport';
+import { useOutfitImport } from '../../src/pages/character/useOutfitImport';
 import type { StreamEvent } from '../../src/bridge';
 import { appNow } from '../../src/bridge/clock';
 import type { BriefDay, BriefRange } from '../../src/pages/overview/briefDay';
@@ -105,5 +110,102 @@ describe('demo card table', () => {
     const gold = async (demo: string) => (await table(bridge(demo))).events.filter((e) => e.type === 'gold');
     expect(await gold('settle')).toEqual([{ type: 'gold', side: 'user', delta: 6, reason: 'settle' }, { type: 'gold', side: 'character', delta: 3, reason: 'settle' }]);
     expect(await gold('settlebust')).toEqual([{ type: 'gold', side: 'user', delta: 3, reason: 'settle' }, { type: 'gold', side: 'character', delta: 6, reason: 'settle' }]);
+  });
+});
+
+describe('demo imports and her body as native keeps them', () => {
+  const boardBridge = () => {
+    window.location.hash = '#/?board=1';
+    return createFakeBridge({ surface: 'main', still: true });
+  };
+  /** An import's stages run on timers: let them finish. */
+  const finished = async <T>(p: Promise<T>) => {
+    await vi.advanceTimersByTimeAsync(2000);
+    return p;
+  };
+
+  it('gives a motion imported after a removal an id no other motion has', async () => {
+    vi.useFakeTimers();
+    const b = boardBridge();
+    const first = await finished(b.character.importMotion());
+    expect(first.ok).toBe(true);
+    await b.character.removeMotion('si', 'imported_cheer_wave');
+    const second = await finished(b.character.importMotion());
+    const ids = (await b.avatar.actions()).map((a) => a.id);
+    expect(second.ok && first.ok && second.action.id).not.toBe(first.ok && first.action.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('refuses an import while another runs, and the pages say it is busy', async () => {
+    vi.useFakeTimers();
+    const b = boardBridge();
+    window.agenticComplex = b;
+    const toast = vi.fn();
+    try {
+      const running = b.character.importMotion();
+      const motion = renderHook(() => useMotionImport(() => {}));
+      const outfit = renderHook(() => useOutfitImport(toast, 'si', () => {}));
+      await act(async () => {
+        motion.result.current.run();
+        outfit.result.current.run();
+      });
+      expect(motion.result.current.note?.reason).toBe(i18next.t('features:character.motionImport.busy'));
+      expect(toast).toHaveBeenCalledWith(i18next.t('character:outfitImport.failed', { reason: i18next.t('features:character.outfitImport.busy') }), { severity: 'danger' });
+      expect(await b.character.addHerMotion('si', 'wave', '挥手')).toMatchObject({ ok: false, reason: 'busy' });
+      expect(await b.voice.importPack({ character: 'si' })).toMatchObject({ ok: false, reason: 'busy' });
+      const { token } = (await b.mmd.scan({ folder: true })) as { token: string };
+      const scan = await b.mmd.importScan({ token, items: [{ body: 0, title: '示例' }], face: null, camera: null, audio: null, bgmStartS: null, project: '示例' });
+      expect(scan.ok ? null : motionImportReason(scan.reason, scan.detail)).toBe(i18next.t('features:character.motionImport.busy'));
+      expect((await finished(running)).ok).toBe(true);
+    } finally {
+      cleanup();
+      delete window.agenticComplex;
+    }
+  });
+
+  it('lists only the current character\'s own motions', async () => {
+    vi.useFakeTimers();
+    const b = boardBridge();
+    expect((await b.avatar.actions()).map((a) => a.id)).toContain('imported_cheer_wave');
+    await b.character.switchTo('voice_a');
+    expect((await b.avatar.actions()).map((a) => a.id)).not.toContain('imported_cheer_wave');
+  });
+
+  it('keeps each character\'s hidden layers across a switch', async () => {
+    const b = boardBridge();
+    await b.avatar.setLayers('si', { hide: ['coat'], show: [] });
+    await b.character.switchTo('voice_a');
+    await b.character.switchTo('si');
+    const si = (await b.character.list()).find((c) => c.id === 'si')!;
+    expect(si.layers?.find((l) => l.id === 'coat')?.visible).toBe(false);
+  });
+
+  it('sends chip-track\'s plan to no one who already left', async () => {
+    vi.useFakeTimers();
+    const b = bridge('chip-track');
+    const seen: StreamEvent[] = [];
+    b.feed.subscribe((e) => seen.push(e), () => {})();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(seen).toEqual([]);
+  });
+
+  it('keeps 站立高度 between the lowest ground and a third of the page, as native does', async () => {
+    window.location.hash = '';
+    const b = createFakeBridge({ surface: 'stack', still: true });
+    const grounds: number[] = [];
+    b.resize.onState((s) => grounds.push(s.ground));
+    await b.resize.setGround(-100);
+    expect(grounds.at(-1)).toBe(-100);
+    await b.resize.setGround(window.innerHeight * 0.45);
+    expect(grounds.at(-1)).toBe(Math.floor(window.innerHeight / 3));
+  });
+
+  it('clears a voice service\'s token when its host changes, not when only its path does', async () => {
+    const api = bridge('voice-api');
+    const apiRecord = (await api.services.read()).tts_api;
+    expect(await api.services.save('tts_api', { ...apiRecord, url: 'http://192.168.1.20:9880' })).toMatchObject({ ttsTokenCleared: true });
+    const sync = bridge('voice-sync');
+    const syncRecord = (await sync.services.read()).tts;
+    expect(await sync.services.save('tts', { ...syncRecord, url: `${syncRecord.url}/v2` })).not.toHaveProperty('ttsTokenCleared');
   });
 });

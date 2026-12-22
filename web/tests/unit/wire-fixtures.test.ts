@@ -111,6 +111,7 @@ const UNSERVED = new Set([
   'POST /tasks/:task_id/continue',
   'POST /trace/events',
   'POST /turn/cancel',
+  'POST /user/coarse',
   'POST /voice/models/download',
   'PUT /agent/web-search',
   'PUT /avatar/visibility',

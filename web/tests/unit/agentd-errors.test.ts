@@ -31,6 +31,11 @@ describe('409 reads as a conflict only for the conflict codes', () => {
     expect(settingsFailure(refused('no_character')).conflict).toBe(false);
   });
 
+  it('busy (another run holds what the call needs) is not someone else\'s change', () => {
+    for (const text of everyPage(refused('busy'))) expect(text).not.toMatch(/已在(其他位置|别处)更新/);
+    expect(settingsFailure(refused('busy')).conflict).toBe(false);
+  });
+
   it('a 409 code nobody mapped is not someone else\'s change', () => {
     expect(failureText({ status: 409, code: 'focus_running' }).text).not.toContain('已在其他位置更新');
     for (const text of everyPage(refused('focus_running'))) expect(text).not.toMatch(/已在(其他位置|别处)更新/);

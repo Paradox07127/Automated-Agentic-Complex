@@ -17,7 +17,7 @@ import { useControls } from '../controls';
 import { useSettings } from '../ctx';
 import { labelOf, pluginOffText } from '../registry';
 import { SetRow } from '../SetRow';
-import { defaultModel, jobFailure, jobRuns } from './breezeLibrary';
+import { defaultModel, jobFailure, jobRuns, writeFailure } from './breezeLibrary';
 import { Progress } from './Components';
 import styles from './Services.module.css';
 
@@ -66,7 +66,7 @@ export function useBreezeModels(on: boolean) {
   const act = (call: () => Promise<unknown>, failText: string) =>
     call().then(
       (r) => (r && typeof r === 'object' && 'models' in r ? void qc.setQueryData(MODELS_KEY, r as WireVoiceModels) : read()),
-      (e) => notify.current({ message: t('breeze.actFailed', { what: failText, error: failure(e).text }), severity: 'danger', persistent: true }),
+      (e) => notify.current({ message: t('breeze.actFailed', { what: failText, error: writeFailure(e) }), severity: 'danger', persistent: true }),
     );
   return { models, failed, read, act };
 }

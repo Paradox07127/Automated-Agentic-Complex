@@ -1,7 +1,7 @@
 // The fake bridge's imported motions: per-character imports, the shared MMD library (`mmd.*`), their `avatar.actions()` rows
 // the library's bake after a switch, and the progress of a running import.
 import { CHARACTERS } from '../../mock/fixtures';
-import type { AvatarAction, AgenticComplexBridge, ImportedMotion, MmdEntry } from '../protocol';
+import type { AvatarAction, AgenticComplexBridge, BridgeError, ImportedMotion, MmdEntry } from '../protocol';
 import { IMPORT_IDLE, type ImportStage, type ImportState, MMD_SYNC_IDLE, type MmdScan, type MmdSyncState } from '../../../../protocol/ui-bridge/motion.mts';
 
 const ROOT = '/tmp/agentic-complex-mmd-scan/scan';
@@ -49,6 +49,20 @@ const OWN: AvatarAction[] = [
 
 /** As native: a motion call meant for a character no longer current. */
 const CHANGED = { ok: false as const, reason: 'character_changed', detail: '角色刚换过，这次没有改' };
+/** What native's import tracker throws while another import runs. */
+class ImportBusy {
+  readonly reason = 'busy';
+  readonly detail = '正在切换角色，或另一项导入尚未完成';
+}
+/** As native's motion, dance and voice pack ops: an import refused as busy answers `{ok: false, reason, detail}`. */
+export const busyReply = (e: unknown) => {
+  if (e instanceof ImportBusy) return { ok: false as const, reason: e.reason, detail: e.detail };
+  throw e;
+};
+/** As native's outfit ops: an import refused as busy rejects with code `busy`. */
+export const busyFailure = (e: unknown): never => {
+  throw e instanceof ImportBusy ? ({ code: e.reason, detail: e.detail } satisfies BridgeError) : e;
+};
 const TOOL_STAGES: Record<NonNullable<ImportState['kind']>, ImportStage[]> = {
   motion: ['read', 'sample', 'retarget', 'write', 'publish'],
   mmd: ['read', 'sample', 'retarget', 'write', 'publish'],
@@ -61,7 +75,11 @@ const TOOL_STAGES: Record<NonNullable<ImportState['kind']>, ImportStage[]> = {
 /** `board`: open with the mockup's imports and dances (`board=1` in the page address); otherwise with none. */
 export function fakeImports(character: () => string, board = false) {
   const packaged = character();
-  const imported: AvatarAction[] = board ? OWN.map((a) => ({ ...a })) : [];
+  const byCharacter: Record<string, AvatarAction[]> = { [packaged]: board ? OWN.map((a) => ({ ...a })) : [] };
+  /** The current character's own imported and generated motions. */
+  const imported = (): AvatarAction[] => (byCharacter[character()] ??= []);
+  // The imported ids handed out so far.
+  let motionsMade = 0;
   const mmd: MmdEntry[] = (board ? DANCES : []).map(({ baked, ...e }, i) => ({
     ...e, id: `mmd_dance_${i + 1}`, createdAt: new Date(2026, 9, 12 + i).toISOString(),
     characters: CHARACTERS.map((c) => ({ id: c.id, state: baked && c.id === packaged ? 'baked' : 'pending', reason: null })),
@@ -78,8 +96,10 @@ export function fakeImports(character: () => string, board = false) {
     importing = s;
     importWatchers.forEach((cb) => cb({ ...s }));
   };
-  /** As native: the tool's stages spread over `ms`, then `reload`, then idle just before `done`'s result; once `stopped`, no further stage. */
+  /** As native: the tool's stages spread over `ms`, then `reload`, then idle just before `done`'s result; once `stopped`, no
+   *  further stage. While another import runs, throws ImportBusy (busyReply, busyFailure). */
   const progressed = async <T>(kind: NonNullable<ImportState['kind']>, title: string, ms: number, done: () => T | Promise<T>, stopped = () => false): Promise<T> => {
+    if (importing.running) throw new ImportBusy();
     const stages = TOOL_STAGES[kind];
     for (const [i, stage] of [...stages, 'reload' as const].entries()) {
       if (stopped()) break;
@@ -92,24 +112,24 @@ export function fakeImports(character: () => string, board = false) {
   const motions: Pick<AgenticComplexBridge['character'], 'importMotion' | 'addHerMotion' | 'listImportedMotions' | 'renameMotion' | 'removeMotion' | 'importState' | 'onImport'> = {
     // As if the user picked a .vmd and a BGM and the import took a second.
     importMotion: () => progressed('motion', '示例舞蹈', 1000, () => {
-      const action = { id: `mmd_sample_${imported.length + 1}`, title: '示例舞蹈', durationS: 12.5, hasBgm: true, format: 'vmd', warnings: [] };
-      imported.push({
+      const action = { id: `mmd_sample_${++motionsMade}`, title: '示例舞蹈', durationS: 12.5, hasBgm: true, format: 'vmd', warnings: [] };
+      imported().push({
         id: action.id, label: action.title, enabled: true, defaultEnabled: true, section: 'idle', trigger: '导入 VMD · 手动播放', durationS: action.durationS, isNew: true, missingReason: null, playable: true,
         media: { bgm: true, face: false, camera: false },
       });
       return { ok: true as const, action };
-    }),
+    }).catch(busyReply),
     addHerMotion: (c, id, title) => {
       if (c !== character()) return Promise.resolve(CHANGED);
-      if (imported.some((a) => a.id === `generated_${id}`)) return Promise.resolve({ ok: false as const, reason: 'already_imported', detail: id });
+      if (imported().some((a) => a.id === `generated_${id}`)) return Promise.resolve({ ok: false as const, reason: 'already_imported', detail: id });
       return progressed('motion', title, 600, () => {
         const action = { id: `generated_${id}`, title, durationS: 3, hasBgm: false, format: 'generated', warnings: [] };
-        imported.push({
+        imported().push({
           id: action.id, label: title, enabled: true, defaultEnabled: true, section: 'idle', trigger: '生成 · 手动播放', durationS: 3, isNew: true, missingReason: null, playable: true,
           media: { bgm: false, face: false, camera: false },
         });
         return { ok: true as const, action };
-      });
+      }).catch(busyReply);
     },
     importState: async () => ({ ...importing }),
     onImport: (cb) => {
@@ -120,7 +140,7 @@ export function fakeImports(character: () => string, board = false) {
     listImportedMotions: async (c) => {
       if (c !== character()) return CHANGED;
       if (character() !== packaged) return { ok: false, reason: 'internal', detail: `unknown_character: ${character()}` };
-      const motions = imported.map((a) => ({
+      const motions = imported().map((a) => ({
         id: a.id, clip: `imported_${a.id}`, title: a.label, format: a.id.startsWith('generated_') ? 'generated' : 'vmd', durationS: a.durationS ?? 0,
         hasBgm: a.media?.bgm ?? true, createdAt: null, warnings: [],
       }));
@@ -128,7 +148,7 @@ export function fakeImports(character: () => string, board = false) {
     },
     renameMotion: async (c, id, title) => {
       if (c !== character()) return CHANGED;
-      const motion = mmd.find((e) => e.id === id) ?? imported.find((a) => a.id === id);
+      const motion = mmd.find((e) => e.id === id) ?? imported().find((a) => a.id === id);
       if (!motion) return { ok: false, reason: 'unknown_action' };
       if ('title' in motion) motion.title = title.trim();
       else motion.label = title.trim();
@@ -136,7 +156,7 @@ export function fakeImports(character: () => string, board = false) {
     },
     removeMotion: async (c, id) => {
       if (c !== character()) return CHANGED;
-      const list: Array<{ id: string }> = mmd.some((e) => e.id === id) ? mmd : imported;
+      const list: Array<{ id: string }> = mmd.some((e) => e.id === id) ? mmd : imported();
       const i = list.findIndex((a) => a.id === id);
       if (i < 0) return { ok: false, reason: 'unknown_action' };
       list.splice(i, 1);
@@ -169,12 +189,16 @@ export function fakeImports(character: () => string, board = false) {
       if (taken === null || taken.token !== plan.token) return { ok: false, reason: 'scan_gone', detail: '识别结果已失效，请重新导入', actions: [] };
       pending = null;
       const actions: ImportedMotion[] = [];
-      for (const item of plan.items) {
-        const body = taken.scan.bodies[item.body]!;
-        actions.push(await progressed('mmd', item.title, 300 / plan.items.length, () => add({
-          title: item.title, durationS: body.durationS, hasBgm: plan.audio !== null, hasCamera: plan.camera !== null,
-          hasFace: plan.face !== null || body.hasMorph, project: plan.project, role: body.label,
-        })));
+      try {
+        for (const item of plan.items) {
+          const body = taken.scan.bodies[item.body]!;
+          actions.push(await progressed('mmd', item.title, 300 / plan.items.length, () => add({
+            title: item.title, durationS: body.durationS, hasBgm: plan.audio !== null, hasCamera: plan.camera !== null,
+            hasFace: plan.face !== null || body.hasMorph, project: plan.project, role: body.label,
+          })));
+        }
+      } catch (e) {
+        return { ...busyReply(e), actions };
       }
       return { ok: true, actions };
     },
@@ -196,7 +220,7 @@ export function fakeImports(character: () => string, board = false) {
       return progressed('mmd', media.bgm === 'pick' ? 'off vocal' : '', 200, () => {
         e.hasBgm = media.bgm === 'pick';
         return { ok: true as const, action: { id, title: e.title, durationS: e.durationS, hasBgm: e.hasBgm, format: 'vmd', warnings: [] } };
-      });
+      }).catch(busyReply);
     },
     // A cut every 8 s, a mouth open on every other second, music swelling to the middle.
     detail: async (id) => {
@@ -236,7 +260,7 @@ export function fakeImports(character: () => string, board = false) {
     progressed,
     /** The imported rows of the current character's `avatar.actions()`: her own imports, then the library's dances baked into her. */
     actions: (): AvatarAction[] => [
-      ...imported.map((a) => ({ ...a })),
+      ...imported().map((a) => ({ ...a })),
       ...mmd.filter((e) => e.characters.some((c) => c.id === character() && c.state === 'baked')).map((e) => ({
         id: e.id, label: e.title, enabled: true, defaultEnabled: true, section: 'idle', trigger: '导入 VMD · 手动播放', durationS: e.durationS, isNew: true, missingReason: null, playable: true,
         media: { bgm: e.hasBgm, face: e.hasFace, camera: e.hasCamera },

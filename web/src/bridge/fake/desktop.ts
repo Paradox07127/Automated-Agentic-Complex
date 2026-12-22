@@ -10,12 +10,12 @@ import { C1 } from '../../mock/fixtures/ids';
 import { pluginState } from '../../shell/plugins';
 import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 
-const HASH_PANELS: Record<string, DesktopPanel> = { '/cmd': 'cmd', '/console': 'console', '/bubble': 'bubble', '/chip': 'chip', '/dock': 'dock', '/hud': 'hud' };
+const HASH_PANELS: Record<string, DesktopPanel> = { '/cmd': 'cmd', '/console': 'console', '/bubble': 'bubble', '/chip': 'chip', '/dock': 'dock' };
 
-/** The desktop panel the hash path names: `#/cmd`, `#/console`, `#/bubble`, `#/chip`, `#/dock`, else the stack cards' page (`#/hud`). */
-function hashPanel(): DesktopPanel {
+/** The desktop panel the hash path names: `#/cmd`, `#/console`, `#/bubble`, `#/chip`, `#/dock`; null on any other page, which native gives no anchor. */
+function hashPanel(): DesktopPanel | null {
   const path = (globalThis.location?.hash ?? '').replace(/^#/, '').split('?')[0];
-  return HASH_PANELS[path ?? ''] ?? 'hud';
+  return HASH_PANELS[path ?? ''] ?? null;
 }
 
 /** Hands `value` to `cb` once, after the subscriber has returned. */
@@ -57,10 +57,9 @@ function fakeAnchor(panel: DesktopPanel, demo: string | null): DesktopAnchor {
     const side = panel === 'bubble' && (reason === 'hidden' || reason === 'fullscreen') ? 'menubar' : 'corner';
     return { panel, state: 'docked', side, docked: reason, far: true, toHead: reason === 'noroom' ? { dx: -560, dy: 340 } : null, room };
   }
-  const side = panel === 'console' ? 'status' : panel === 'cmd' || panel === 'hud' ? 'below' : 'left';
+  const side = panel === 'console' ? 'status' : panel === 'cmd' ? 'below' : 'left';
   if (demo === 'far') return { panel, state: 'settled', side, docked: null, far: true, toHead: { dx: 380, dy: -150 }, room };
-  const toHead = panel === 'hud' ? { dx: 0, dy: -420 } : { dx: 220, dy: -36 };
-  return { panel, state: 'settled', side, docked: null, far: false, toHead, room };
+  return { panel, state: 'settled', side, docked: null, far: false, toHead: { dx: 220, dy: -36 }, room };
 }
 
 /**
@@ -174,7 +173,10 @@ export function createFakeDesktop(
   const commands = new Set<(c: DesktopCommand) => void>();
   let opened = false;
   return {
-    onAnchor: (cb) => once(() => fakeAnchor(hashPanel(), demo()), cb),
+    onAnchor: (cb) => {
+      const panel = hashPanel();
+      return panel === null ? () => {} : once(() => fakeAnchor(panel, demo()), cb);
+    },
     desktop: {
       onState: (cb) => once(state, cb),
       onPresence: (cb) => once(presence, cb),

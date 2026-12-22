@@ -120,7 +120,8 @@
         "not_started": "检查命令未能启动，请检查命令与工作目录",
         "interrupted": "当前轮次已中断",
         "restart": "后台服务重启时已中断",
-        "stop_task": "已被停止"
+        "stop_task": "已被停止",
+        "verify_rejected": "所选运行模式不允许运行检查命令，未做检查"
       },
       "unfinished": "检查未完成",
       "passed": "检查通过",

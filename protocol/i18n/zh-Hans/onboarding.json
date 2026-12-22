@@ -143,7 +143,7 @@
     "keyTaken": "{{key}} 已被「{{other}}」占用，「{{label}}」保持不变",
     "recordFailed": "无法录制「{{label}}」的快捷键，请重试",
     "pttKeyWin": "仅此项支持单独使用右 Ctrl（或右 Alt）",
-    "pttKeyMac": "仅此项支持单独使用 {{key}}",
+    "pttKeyMac": "仅此项支持单独使用右 ⌥",
     "noHotkeys": "当前平台不支持全局快捷键",
     "change": "更改",
     "model": "语音底模",

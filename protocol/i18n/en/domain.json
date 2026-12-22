@@ -120,7 +120,8 @@
         "not_started": "The check command couldn’t run; check the command and folder",
         "interrupted": "This turn was interrupted",
         "restart": "Interrupted when the background service restarted",
-        "stop_task": "Stopped"
+        "stop_task": "Stopped",
+        "verify_rejected": "The chosen run mode doesn’t allow the check command, so no check ran"
       },
       "unfinished": "The check didn’t finish",
       "passed": "Check passed",

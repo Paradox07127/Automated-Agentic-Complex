@@ -81,7 +81,7 @@ type Card = StackPayload['cards'][number];
 type Json = Record<string, unknown>;
 
 /** The reasons a `/tasks` result carries (agentd sessions/tasks.py and own.py) with words of their own; any other reads as `unknown`. */
-const CODING_REASONS = new Set(['timeout', 'restart', 'cancelled', 'no_verify_cmd', 'not_started', 'invalid_verify_cmd']);
+const CODING_REASONS = new Set(['timeout', 'restart', 'cancelled', 'no_verify_cmd', 'not_started', 'invalid_verify_cmd', 'verify_rejected']);
 const RESUME_LIFE_MS = 60_000;
 
 /** What this page knows of agentd's cards beyond agentd's view: the receipts of its own decisions, the resume notices it
@@ -92,8 +92,7 @@ let agentdIds = new Set<string>();
 const watchers = new Set<() => void>();
 const changed = () => { for (const w of watchers) w(); };
 
-/** One of agentd's cards in the page's words: a question's and a review's origin line, a coding result's reason and a
- *  listed reminder's history title. */
+/** One of agentd's cards in the page's words: a question's and a review's origin line and a coding result's reason. */
 function worded(card: Json): Json {
   const item = card.item as Json | undefined;
   if (card.kind === 'question' && item) {
@@ -114,11 +113,6 @@ function withReceipt(card: Json): Json {
   const s = settled.get(card.id as string);
   if (!s) return card;
   return { ...card, receipt: s.receipt, ...(s.outcome && { outcome: s.outcome }) };
-}
-
-function wordedHistory(h: StackResponse['history'][number]): StackHistoryEntry {
-  const title = h.card.id.startsWith('rem-') ? `${i18next.t('appCommon:stack.reminder')} · ${h.title}` : h.title;
-  return { ...h, title, card: worded(h.card) as unknown as Card } as StackHistoryEntry;
 }
 
 /** Whether card `id` is agentd's (its steps go to agentd), else the shell's or this page's own. */
@@ -152,7 +146,7 @@ export function collapseCard(id: string): Promise<void> {
 
 /**
  * The desktop stack: agentd's cards first, worded and with this page's receipts, then its resume notices, then the shell's
- * own; the two histories merged newest first. While the shell has lost agentd (`offline`, or its `offline` error, which
+ * own. While the shell has lost agentd (`offline`, or its `offline` error, which
  * also goes to `onError`) only the shell's own cards show.
  */
 export function watchStack(cb: (p: StackPayload) => void, onError?: (e: BridgeError) => void): Unsubscribe {
@@ -167,8 +161,7 @@ export function watchStack(cb: (p: StackPayload) => void, onError?: (e: BridgeEr
     agentdIds = new Set(shown?.cards.map((c) => c.id) ?? []);
     for (const id of settled.keys()) if (!agentdIds.has(id)) settled.delete(id);
     const theirs = (shown?.cards ?? []).map((c) => withReceipt(worded(c)) as unknown as Card);
-    const history = [...(shown?.history ?? []).map(wordedHistory), ...native.history].sort((a, b) => b.at - a.at);
-    cb({ ...native, cards: [...theirs, ...(native.offline ? [] : local.values()), ...native.cards], history });
+    cb({ ...native, cards: [...theirs, ...(native.offline ? [] : local.values()), ...native.cards] });
   };
   const take = (body: unknown) => {
     view = body as StackResponse;

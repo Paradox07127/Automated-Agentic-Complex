@@ -20,7 +20,6 @@ const CONFLICT_CODES: ReadonlySet<string> = new Set([
   'delivery_version_changed',
   'delivery_revoked',
   'version_conflict',
-  'busy',
   'run_changed',
   'run_finished',
   'character_changed',

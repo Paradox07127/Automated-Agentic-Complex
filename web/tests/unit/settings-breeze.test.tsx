@@ -219,6 +219,18 @@ describe('服务 › 语音合成 under Breeze', () => {
     expect(posted('/voice/models/download')).toEqual([['POST', { id: 'q8_0' }]]);
   });
 
+  it('says another model is downloading or importing when agentd refuses a download as busy', async () => {
+    const request = vi.mocked(window.agenticComplex!.agentd.request);
+    const stubbed = request.getMockImplementation()!;
+    request.mockImplementation(((method: string, path: string, body?: unknown) =>
+      path === '/voice/models/download'
+        ? Promise.resolve({ status: 409, body: { error: 'busy' }, error: { code: 'busy' } })
+        : stubbed(method as 'GET', path, body)) as AgenticComplexBridge['agentd']['request']);
+    draw();
+    await click(await waitFor(() => within(modelFold()).getByRole('button', { name: '下载（3.6 GB）' })));
+    await waitFor(() => expect(screen.getByTestId('toast').textContent).toBe('下载失败：另一个模型正在下载或导入'));
+  });
+
   it('keeps a running download on screen through a failed read and reads on until it ends', async () => {
     lib = { ...NONE, job: job('downloading', 0.42) };
     const request = vi.mocked(window.agenticComplex!.agentd.request);

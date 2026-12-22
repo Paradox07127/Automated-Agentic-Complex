@@ -4,8 +4,7 @@ import type { AnnotationStyle, PageAnnotation } from '../../../protocol/ui-bridg
 import type { DesktopActionName } from '../../../protocol/ui-bridge/desktop.mts';
 import type { AnchorState, ProcessState, Rect, Unsubscribe } from './protocol';
 
-/** `hud` is the stack cards' page, which native no longer opens as a panel. */
-export type DesktopPanel = 'cmd' | 'console' | 'bubble' | 'chip' | 'dock' | 'hud';
+export type DesktopPanel = 'cmd' | 'console' | 'bubble' | 'chip' | 'dock';
 export type DockReason = 'hidden' | 'fullscreen' | 'offscreen' | 'stale' | 'noroom';
 
 /** Where the native layout put this panel relative to her; pushed only when it changes. */
@@ -58,7 +57,6 @@ export type DesktopCommand =
   /** The console page's own channel (`#/console`) opens with it; the other pages never get it. */
   | { kind: 'openConsole' }
   | { kind: 'close' }
-  | { kind: 'focusTop' }
   | { kind: 'expandStack' }
   /** The selection hot key's one read, sent just before the `open` of 快速输入 it belongs to. */
   | { kind: 'selection'; source: 'selection' | 'clipboard'; text: string; app: string | null; truncated: boolean }

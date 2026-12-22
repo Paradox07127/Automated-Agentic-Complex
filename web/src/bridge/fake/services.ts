@@ -14,6 +14,9 @@ const DEFAULTS: Record<ServiceId, ServiceRecord> = {
   llm: { mode: 'off', url: 'http://127.0.0.1:11434/v1', ssh_host: '', start_script: '', command: [], cwd: '' },
 };
 
+const TTS_IDS: ReadonlySet<ServiceId> = new Set(['tts', 'tts_api', 'tts_openai', 'tts_breeze']);
+const origin = (url: string) => URL.parse(url)?.origin ?? url;
+
 const copy = (r: Record<ServiceId, ServiceRecord>) =>
   Object.fromEntries(Object.entries(r).map(([id, x]) => [id, { ...x, command: [...x.command] }])) as Record<ServiceId, ServiceRecord>;
 
@@ -32,7 +35,9 @@ export function fakeServices(demo: string | null = null): { ops: ServicesOps; ru
     ops: {
       read: async () => copy(records),
       save: async (id, record) => {
-        const cleared = id === 'tts' && records.tts.mode !== 'off' && (record.mode === 'off' || records.tts.url !== record.url);
+        const old = records[id];
+        // As native: any voice service's token stays only while its scheme, host and port do.
+        const cleared = TTS_IDS.has(id) && old.mode !== 'off' && (record.mode === 'off' || origin(old.url) !== origin(record.url));
         records[id] = { ...record, command: [...record.command] };
         return { ok: true, ...(cleared && { ttsTokenCleared: true as const }) };
       },
