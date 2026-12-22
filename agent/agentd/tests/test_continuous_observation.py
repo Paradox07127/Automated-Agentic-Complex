@@ -20,7 +20,7 @@ from infra.canonical_json import digest, dump
 from observation.privacy import forget_rescoped
 from character_agent.services.observation import FRAME_KEEP_S, IMAGE_KEEP_S, MIN_GAP, ObservationService, TEXT_KEEP_S
 from character_agent.services.worklog import WorkLogService
-from character_agent.services.observation_briefs import window
+from character_agent.services.observation_briefs import ObservationBriefs, window
 from test_character_agent_runtime import FakeSession
 
 
@@ -203,6 +203,7 @@ class ObservationTests(unittest.TestCase):
             self.pipeline.run_once()
         self.assertEqual(self.pipeline.sources(),[])
         self.server.consent.epoch+=5
+        self.c.observation_briefs=service=ObservationBriefs(self.c,clock=service.clock)
         self.c.observations=self.o=ObservationService(self.c)
         self.o.restore_report_consents()
         self.assertEqual(len(service.list()),2)

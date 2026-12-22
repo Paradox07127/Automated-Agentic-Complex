@@ -431,8 +431,9 @@ class ObservationService:
         if not self.permissions_restored: return
         briefs=self.controller.observation_briefs
         if briefs is None: return
+        # ObservationBriefs carried the briefs' consent over; the work events' rebased dependencies changed their stored hashes.
         with self.lock:
-            reports=self.db.execute("SELECT id,dependencies FROM observation_briefs WHERE state='completed' AND character_id=?",(self.character,)).fetchall()
+            reports=self.db.execute("SELECT id,dependencies FROM observation_briefs WHERE state='completed' AND character_id=? AND consent_epoch=?",(self.character,self.server.consent.snapshot()[1])).fetchall()
         for ident,raw in reports:
             deps=json.loads(raw);valid=True
             for dep in deps:
@@ -441,7 +442,7 @@ class ObservationService:
                 dep.update(hash=digest(source),stored_hash=source['stored_hash'])
             if valid:
                 with self.lock:
-                    self.db.execute('UPDATE observation_briefs SET consent_epoch=?,dependencies=? WHERE id=?',(self.server.consent.snapshot()[1],dump(deps),ident));self.db.commit()
+                    self.db.execute('UPDATE observation_briefs SET dependencies=? WHERE id=?',(dump(deps),ident));self.db.commit()
 
     def allowed(self, requires=()):
         if self.stopped.is_set() or self.server.resetting or self.server.closing or self.server.observation_paused_now(): return False

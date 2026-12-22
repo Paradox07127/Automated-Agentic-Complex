@@ -13,6 +13,7 @@ import threading
 import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from observation.privacy import same_scope, scope_signature
 from observation.timeline import SEGMENT_S
 from infra.canonical_json import digest, dump
 
@@ -107,6 +108,24 @@ class ObservationBriefs:
         self.last_tick = 0
         with self.lock, self.db:
             self.db.execute("UPDATE observation_briefs SET state='interrupted' WHERE state IN ('queued','running')")
+        self._restore_consents()
+
+    def _scope(self):
+        permissions, epoch = self.server.consent.snapshot()
+        return scope_signature(permissions, self.server.consent.level), epoch
+
+    def _restore_consents(self):
+        # The consent counter is process-local: completed briefs carry over only under the scope they were written in.
+        raw = self.memory.setting('observation_brief_scope')
+        if raw is None: return
+        stored, written = json.loads(raw)
+        signature, epoch = self._scope()
+        kept = same_scope(stored, self.server.consent.snapshot()[0], self.server.consent.level)
+        with self.lock, self.db:
+            self.db.execute("UPDATE observation_briefs SET state='invalidated',body=NULL,dependencies=NULL WHERE state='completed' AND (? OR consent_epoch!=?)",
+                            (not kept, written))
+            self.db.execute("UPDATE observation_briefs SET consent_epoch=? WHERE state='completed'", (epoch,))
+            self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_brief_scope',?)", (dump([signature, epoch]),))
 
     def settings(self):
         config = self._stored_settings()
@@ -461,6 +480,7 @@ class ObservationBriefs:
             with self.lock:
                 if not valid() or any(self._stored_hash(d['kind'],d['id'])!=d['stored_hash'] for d in deps): raise ValueError('brief_sources_changed')
                 self.db.execute("UPDATE observation_briefs SET state='completed',body=?,dependencies=? WHERE id=?", (dump(report),dump(deps),ident))
+                self.db.execute("INSERT OR REPLACE INTO memory_settings(key,value) VALUES('observation_brief_scope',?)", (dump(self._scope()),))
                 self.db.commit()
             self.server.feed.publish('observation_brief',{'id':ident,'period':period,'date':date,'state':'completed'})
             return report

@@ -97,6 +97,26 @@ class BriefTests(unittest.TestCase):
         self.server.character='aster'
         self.assertIsNotNone(self.service.get(report['id']))
 
+    def test_a_restart_keeps_every_characters_briefs_and_a_privacy_change_across_it_drops_them(self):
+        self.ready(); self.segment()
+        consent = self.server.consent
+        consent.epoch += 1  # a privacy switch changed earlier in the run
+        report = self.generate(); self.assertEqual(report['state'],'completed')
+        def restart(character='aster'):
+            consent.epoch = 1  # the counter is the new process's own
+            self.server.character = character
+            self.service = ObservationBriefs(self.c, clock=lambda: self.now)
+            self.server.character = 'aster'
+        restart('birch')
+        self.assertEqual(self.service.get(report['id'])['id'],report['id'])
+        restart()
+        self.assertEqual([r['id'] for r in self.service.list()],[report['id']])
+        self.server.share_page_text = False; consent.snapshot()
+        restart()
+        self.assertEqual(self.service.list(),[])
+        self.server.share_page_text = True
+        self.assertIsNone(self.service.get(report['id']))
+
     def test_quota_refusals_do_not_spend_retries_and_backlog_yields_to_current_period(self):
         self.ready(); self.segment(); latest_src = self.segment('latest', date='2026-10-31')
         self.service.configure({'weekly': False})
