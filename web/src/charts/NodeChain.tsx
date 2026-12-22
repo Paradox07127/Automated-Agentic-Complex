@@ -31,8 +31,6 @@ export interface NodeChainProps {
   segments?: ChainSegment[];
   /** compact 把段时长放第二行，默认 main */
   size?: 'main' | 'compact';
-  /** 类别，只写进 data-category；当前节点用进行中蓝 */
-  category?: 'mission' | 'neutral';
 }
 
 /** Effective node states: everything after the first break is unreachable. */
@@ -50,7 +48,7 @@ function nodeText(n: ChainNode, st: NodeState): string {
   return sub ? i18next.t('charts:node.textSub', { label: n.label, state, sub }) : i18next.t('charts:node.text', { label: n.label, state });
 }
 
-export function NodeChain({ nodes, label, segments, size = 'main', category }: NodeChainProps) {
+export function NodeChain({ nodes, label, segments, size = 'main' }: NodeChainProps) {
   const { t } = useTranslation(['charts', 'common']);
   const states = chainStates(nodes);
   const broken = states.indexOf('broken');
@@ -68,7 +66,7 @@ export function NodeChain({ nodes, label, segments, size = 'main', category }: N
   const id = useId();
   const named = { 'aria-labelledby': `${id}title`, 'aria-describedby': `${id}desc` };
   return (
-    <div data-stub="NodeChain" data-size={size} data-category={category} className={styles.root}>
+    <div data-stub="NodeChain" data-size={size} className={styles.root}>
       <span hidden>
         <span id={named['aria-labelledby']} data-chart-title="">
           {label}

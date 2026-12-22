@@ -52,7 +52,7 @@ export function DeliveryChain({ delivery, now }: DeliveryChainProps) {
   const auto = delivery.verification_source === 'auto';
   return (
     <div data-stub="DeliveryChain" data-state={delivery.state} data-verify={delivery.verification_source} className={styles.root} aria-label={t('delivery.chain.label')}>
-      <NodeChain nodes={nodesOf(delivery)} segments={segmentsOf(delivery, now)} size="compact" label={t('delivery.chain.label')} category="mission" />
+      <NodeChain nodes={nodesOf(delivery)} segments={segmentsOf(delivery, now)} size="compact" label={t('delivery.chain.label')} />
       <div className={styles.foot}>
         <span
           className={styles.verify}

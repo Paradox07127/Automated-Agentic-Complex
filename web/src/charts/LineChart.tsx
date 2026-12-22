@@ -46,13 +46,14 @@ export interface LineChartProps extends ChartCommonProps {
   limit?: LineLimit | readonly LineLimit[];
 }
 
-export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, fmtY = fmtN, fmtT, area, label: given, st = 'ok', empty, stoppedAt, onRetry, limit }: LineChartProps) {
+export function LineChart({ series: raw, t0, t1, yMin, yMax, h = 120, w, fmtY = fmtN, fmtT, area, label: given, st = 'ok', empty, stoppedAt, onRetry, limit }: LineChartProps) {
   const { t } = useTranslation('charts');
   const label = given ?? t('line.label');
   const c = useChart(w);
   const uid = useSvgId();
   const [hv, setHv] = useState<number | null>(null);
   const W = c.W;
+  const series = useMemo(() => (t0 == null && t1 == null ? raw : raw.map((x) => ({ ...x, pts: x.pts.filter((p) => p[0] >= (t0 ?? -Infinity) && p[0] <= (t1 ?? Infinity)) }))), [raw, t0, t1]);
   // Hovering re-renders on every pointer move; everything drawn from the data is kept until the data or the size changes.
   const d = useMemo(() => {
     const limits: readonly LineLimit[] = limit == null ? [] : 'v' in limit ? [limit] : limit;
@@ -111,7 +112,8 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, fmtY = fmtN,
         return p ? [{ i, x: X(p[0]), y: Y(p[1]), v: p[1], s: x, ly: 0 }] : [];
       })
       .sort((p, q) => p.y - q.y);
-    ends.forEach((e, j) => (e.ly = j ? Math.max(e.y, ends[j - 1]!.ly + 11) : e.y));
+    // Labels of values beyond yMin..yMax stop at the plot edge, as their lines do.
+    ends.forEach((e, j) => (e.ly = Math.max(clamp(e.y, T, T + PH), j ? ends[j - 1]!.ly + 11 : -Infinity)));
     const ks = series[0];
     const kv = ks ? ks.pts.filter((p): p is [number, number] => p[1] != null) : [];
     const peak = kv.length > 2 ? kv.reduce((m, p) => (p[1] > m[1] ? p : m), kv[0]!) : null;
@@ -205,7 +207,7 @@ export function LineChart({ series, t0, t1, yMin, yMax, h = 120, w, fmtY = fmtN,
         {showPeak && (
           <g>
             <circle cx={X(showPeak[0])} cy={Y(showPeak[1])} r="2.25" fill="none" stroke={cols[0]} strokeWidth="1.25" clipPath={`url(#${clip})`} />
-            <text x={X(showPeak[0])} y={Y(showPeak[1]) - 6} textAnchor="middle" className={s.ext}>
+            <text x={X(showPeak[0])} y={clamp(Y(showPeak[1]), T, T + PH) - 6} textAnchor="middle" className={s.ext}>
               {fmtY(showPeak[1])}
             </text>
           </g>
