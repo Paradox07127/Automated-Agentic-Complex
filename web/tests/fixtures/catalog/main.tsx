@@ -12,7 +12,7 @@ import { chartCatalog, featureCatalog, uiCatalog, type CatalogEntry } from './ca
 import styles from './Catalog.module.css';
 
 // Mounts component demos for the e2e specs: `index.html#?c=<Name>&d=<demo>`, with the shell's `still`, `theme`,
-// `plugins` (read by the fake bridge) and, for charts, `state=loading|empty|error`; without `d`, every demo of `c`.
+// `plugins` (read by the fake bridge) and, for charts, `state=empty`; without `d`, every demo of `c`.
 
 declare global {
   interface Window {
@@ -22,9 +22,6 @@ declare global {
 }
 
 const ENTRIES: CatalogEntry[] = [...uiCatalog, ...featureCatalog, ...chartCatalog];
-
-/** Stop time shown by a chart's error state (fixture day, 14:31). */
-const STOPPED_AT = new Date(2026, 9, 29, 14, 31).getTime();
 
 window.__EF_CATALOG__ = Object.freeze(ENTRIES.map((e) => ({ name: e.name, group: e.group, demos: e.demos.map((d) => d.name) })));
 
@@ -54,8 +51,8 @@ function Catalog() {
   useEffect(() => void getBridge().settings.read().then((r) => setPlugins(r.saved)), []);
 
   const wrap = (e: CatalogEntry, node: ReactNode) =>
-    state && e.group === 'charts' ? (
-      <ChartState state={state} emptyText="演示空态：写原因和下一步" stoppedAt={STOPPED_AT}>
+    state === 'empty' && e.group === 'charts' ? (
+      <ChartState state={state} emptyText="演示空态：写原因和下一步">
         {node}
       </ChartState>
     ) : (

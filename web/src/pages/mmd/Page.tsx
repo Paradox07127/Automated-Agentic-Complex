@@ -105,7 +105,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     if (!dropped || !dance || scanned.current === dropped) return;
     scanned.current = dropped;
     mmdImport.scan({ drop: dropped });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dropped]);
   const importing = useImportState();
   const library = useMotionLibrary({ character: current, onChanged: refresh });
@@ -124,7 +123,6 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
     setEdit(null);
     setMedia(null);
     mmdImport.cancel();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dance]);
   // A link's dance (`?sel=`) is selected when the page opens and when a new link lands.
   const linked = params.get('sel') ?? undefined;

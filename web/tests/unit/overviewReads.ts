@@ -6,6 +6,6 @@ const ok = <T>(r: PromiseSettledResult<T>) => (r.status === 'fulfilled' ? r.valu
 /** Rejects as the 待处理 read does when `/agent/snapshot` fails. */
 export async function loadOverview(demo: string | null, fail: boolean): Promise<OverviewSnapshot> {
   const snapshot = await readSnapshot(demo, fail);
-  const [running, role] = await Promise.allSettled([readRunning({ sessions: true, runs: true }), readRole(demo)]);
+  const [running, role] = await Promise.allSettled([readRunning({ sessions: true, runs: true }), readRole()]);
   return overviewOf({ snapshot, running: ok(running), role: ok(role) });
 }

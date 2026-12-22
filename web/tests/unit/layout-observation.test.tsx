@@ -1,5 +1,5 @@
 // Shell: quiet, 开会 and the pause changed outside the page (her wheel, search, the menu bar) reach the main window through
-// `desktop.onState`, and the overview's `/state` read is read again.
+// `desktop.onState`, and the overview's role read is read again.
 import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, render, screen } from '@testing-library/react';
@@ -23,7 +23,7 @@ const STATE: DesktopState = {
   pips: { agentd: { state: 'running', pid: 1 }, avatar: { state: 'running', pid: 2 }, voice: 'on' }, plugins: [],
 };
 
-it('reads the overview\'s /state again after a change that lands while its first read is still out', async () => {
+it('reads the overview\'s role again after a change that lands while its first read is still out', async () => {
   const bridge = createFakeBridge({ surface: 'main', still: true });
   window.agenticComplex = bridge;
   let send: (s: DesktopState) => void = () => {};

@@ -8,24 +8,12 @@
   color: var(--ef-text-1);
 }
 
-.root[data-level='high'] {
-  --fc: var(--ef-state-warning);
-}
-
-.root[data-level='over'] {
-  --fc: var(--ef-state-failed);
-}
-
 .root[data-level='level'] {
   --fc: var(--ef-chart-s1);
 }
 
 .root[data-level='negative'] {
   --fc: var(--ef-chart-s2);
-}
-
-.root[aria-disabled='true'] {
-  --fc: var(--ef-text-disabled);
 }
 
 .bk {
@@ -51,22 +39,12 @@
   pointer-events: none;
 }
 
-.root[aria-disabled='true'] .track {
-  background: var(--ef-chart-cell-empty);
-}
-
 .fill {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
   background: var(--fc);
-}
-
-/* A yellow fill keeps an ink edge so it reads on paper. */
-.root[data-level='high'] .fill,
-.root[data-level='over'] .fill {
-  box-shadow: inset 0 0 0 1px var(--ef-on-accent);
 }
 
 /* Diverging baseline: a full-height tick at the track midpoint. */
@@ -89,14 +67,6 @@
   background: var(--fc);
 }
 
-.reserved {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background-image: var(--ef-hatch);
-  box-shadow: inset 0 0 0 1px var(--ef-text-1);
-}
-
 .notch {
   position: absolute;
   top: -3px;
@@ -107,30 +77,10 @@
   background: var(--ef-text-2);
 }
 
-.shape {
-  display: inline-flex;
-  margin-left: var(--ef-sp-2);
-}
-
 .readout {
   margin-left: var(--ef-sp-6);
   color: var(--ef-chart-value);
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.root[data-level='high'] .readout,
-.root[data-level='over'] .readout {
-  color: var(--ef-text-1);
-}
-
-.root[aria-disabled='true'] .readout {
-  color: var(--ef-text-3);
-  font-family: var(--ef-font-sans);
-}
-
-.levelText {
-  color: var(--ef-text-2);
-  font-family: var(--ef-font-sans);
 }

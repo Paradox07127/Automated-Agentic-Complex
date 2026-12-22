@@ -129,7 +129,7 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
     ...core,
     enabled: core.enabled && runningOn && (runOn.sessions || runOn.runs),
   });
-  const role = useQuery<RoleRead, Error>({ queryKey: ['overview', demo, 'role'], queryFn: said(() => readRole(demo)), ...core });
+  const role = useQuery<RoleRead, Error>({ queryKey: ['overview', demo, 'role'], queryFn: said(() => readRole()), ...core });
   const bq = useQuery<OverviewBrief, Error>({ queryKey: ['overview', demo, 'brief'], queryFn: said(() => loadBrief(clock())), ...once, refetchInterval: () => (document.hidden ? false : REFRESH_MS) });
   const { refetch } = q;
   useEffect(() => {

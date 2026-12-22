@@ -16,11 +16,8 @@ export type NavTarget =
       tab?: BriefTab;
       /** Task, `job:` or session id opens its detail; a pending item id flashes its decision row. */
       sel?: string;
-      open?: string;
-      create?: 'role' | 'code' | 'goal';
       /** Episode id, `id@YYYY-MM-DD` for another day. */
       ep?: string;
-      day?: string;
       /** The day shown, `YYYY-MM-DD`; today when absent or past the history kept. */
       date?: string;
       /** A work session id: its summary opens over the 时段 timeline of `date`. */

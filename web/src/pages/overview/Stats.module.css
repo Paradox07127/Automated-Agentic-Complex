@@ -59,12 +59,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.pauses {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ef-sp-8) var(--ef-sp-24);
-}
-
 /* The two views: number blocks, then panels: the hour chart 798 wide, the side column 392, 28 between. */
 .day,
 .span {
@@ -137,10 +131,6 @@
 .dn {
   color: var(--ef-g-reddot);
   font-weight: var(--ef-fw-semibold);
-}
-
-.wide {
-  grid-column: 1 / -1;
 }
 
 .main {

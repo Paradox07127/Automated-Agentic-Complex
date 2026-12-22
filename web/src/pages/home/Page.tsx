@@ -186,7 +186,6 @@ export function HomePage() {
       </div>
     );
     // `listed` reads `routes`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routes, plugins, todayOn, go, t]);
   // A disabled read still returns what it cached while 档案 was on.
   const asks = plugins.light_ai ? (facts.data?.facts.filter(isCandidate).length ?? 0) : 0;
@@ -203,7 +202,6 @@ export function HomePage() {
     });
     // The keys of switched-off plug-ins go to the list's end, under what can be used now.
     return [...keys.filter((k) => !k.dormant), ...keys.filter((k) => k.dormant)];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routes, plugins, dev, off, asks, go, t]);
   const rightKeys = useMemo(() => <RightList keys={right} scale={k} style={z(40)} />, [right, k]);
   const next = remindersOn && q.data ? nextReminder(snap.reminders, now) : null;
@@ -294,7 +292,6 @@ export function HomePage() {
     const talk = { icon: 'send', title: t('page.openChat'), dormant: chatOff?.reason, onClick: () => go(chatOff ? chatOff.to : { page: 'chat' }) } as const;
     return <BottomBar left={talk} right={today && { icon: 'grid', title: pageTitle(today), dormant: todayOff?.reason, onClick: () => go(todayOff ? todayOff.to : { page: 'overview' }) }} />;
     // `routeOf` reads `routes`; `todayOff` follows `plugins`.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [routes, plugins, today, go, t]);
 
   return (

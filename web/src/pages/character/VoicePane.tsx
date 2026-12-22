@@ -617,7 +617,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
       />
     </span>,
   );
-  const voices = voice.openai_voices ?? [];
+  const voices = voice.openai_voices;
   // agentd refuses an OpenAI 兼容接口 voice without a model.
   const noModel = provider === 'openai_speech' && diffs(openai, OPENAI_EMPTY) > 0 && openai.model.trim() === '';
   const section = (title: string, rows: ReactNode) => (

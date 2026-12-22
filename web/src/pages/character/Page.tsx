@@ -163,7 +163,6 @@ export function CharacterPage() {
   // agentd can be running again before the shell is connected to it, so a state read then still failed as offline.
   useEffect(() => {
     if (conn.data === 'connected' && cs.error != null && failure(cs.error).kind === 'offline') void cs.refetch();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [conn.data]);
   // No catalog when the shell has no avatar or does not implement the op.
   const noCatalog = !canAvatar || bridgeFailure(list.error).code === 'not_implemented';
@@ -250,7 +249,6 @@ export function CharacterPage() {
   const handed = params.get('import');
   useEffect(() => {
     if (handed && canAvatar) packages.take(handed);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [handed]);
   // Files dragged over the page; the overlay stands while they are.
   const [over, setOver] = useState(false);
@@ -459,7 +457,7 @@ export function CharacterPage() {
           // A link to a row of 语音 lands on 声线, which holds them all.
           {...(pane === 'voice' && (params.get('tab') === 'cfg' || row) ? { voiceTab: 'cfg' as const } : {})}
           // agentd's state of the character before a switch is not hers.
-          charState={none || cs.data?.character_id !== cur ? null : (cs.data ?? null)}
+          charState={none || cs.data?.character_id !== cur ? null : cs.data}
           {...(demo === 'ok' && pane === 'motion' ? { seed: OK_SEED } : {})}
           playing={demo === 'playing' ? 'nod' : null}
           toast={fb.toast}

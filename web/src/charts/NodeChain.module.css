@@ -46,25 +46,6 @@
   background: repeating-linear-gradient(90deg, var(--ef-chart-axis) 0 3px, transparent 3px 6px);
 }
 
-/* Open span (still waiting): hatch = 未结束. */
-.link[data-open] i {
-  height: 5px;
-  margin-top: calc(var(--dot) / 2 - 2.5px);
-  background: var(--ef-hatch);
-  box-shadow: inset 0 0 0 1px var(--ef-chart-axis);
-}
-
-/* Span labels can be Chinese (等待 2 m): 12 px with tabular figures. */
-.segLabel {
-  overflow: hidden;
-  max-width: 100%;
-  color: var(--ef-chart-label);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1 var(--ef-font-ui);
-  font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .node {
   position: relative;
   display: flex;
@@ -147,11 +128,4 @@
   font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.2 var(--ef-font-ui);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-}
-
-.segLine {
-  margin-top: var(--ef-sp-4);
-  color: var(--ef-chart-label);
-  font: var(--ef-fw-medium) var(--ef-fs-caption) / 1.3 var(--ef-font-ui);
-  font-variant-numeric: tabular-nums;
 }

@@ -105,7 +105,7 @@ export function Layout() {
   }, []);
 
   // Quiet, 开会 and the pause changed on her wheel, in search or from the menu bar: the overview's role read (useOverview),
-  // whose `/state` holds them, is read again. A read still out may hold the old `/state`, and a first one would be joined
+  // whose `/diag/state` says what she does under them, is read again. A read still out may hold the old state, and a first one would be joined
   // rather than started again, so it is dropped first. A pause also changes what the record pages show of it.
   const qc = useQueryClient();
   useEffect(() => {

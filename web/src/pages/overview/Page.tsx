@@ -48,7 +48,7 @@ function noonOf(day: string): number {
 /** How long a restart may take before the page says agentd did not come back. */
 const RESTART_WAIT_MS = 30_000;
 
-/** Old links name a tab of the four-tab brief: 当日动态 opens her column, 时间 the apps. */
+/** Links name the side tab by its old brief name: `char` opens her column, `tm` the apps. */
 const SIDE_OF: Record<string, SideTab> = { char: 'her', tm: 'apps' };
 
 export function OverviewPage() {

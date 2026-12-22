@@ -65,7 +65,7 @@ describe('overview reads', () => {
     serve([{ method: 'GET', path: '/diag/state', handler: () => ({ status: 200, body: {} }) }]);
     const s = await loadOverview('ov2-lane-error', false);
     expect(s.role).toBeNull();
-    expect(s.character.mood).not.toBeNull();
+    expect(s.character.name).not.toBeNull();
     expect(s.pending).toHaveLength(5);
   });
 });

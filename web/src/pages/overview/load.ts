@@ -12,19 +12,16 @@ import {
   fromSession,
   fromTaskRow,
   indexActiveRuns,
-  isoToMsOrNull,
   isCodingReview,
   isReviewableDelivery,
   mergeTasks,
   secToMs,
   type ActiveRun,
-  type CharacterState,
   type Delivery,
   type PendingItem,
   type RunState,
   type Session,
   type Task,
-  type WireCharacterState,
   type WireRun,
   type WireSession,
 } from '../../domain';
@@ -32,7 +29,7 @@ import { dayKey } from '../../domain/time';
 import { nextReminder } from './briefModel';
 import { orNone } from './errors';
 import { roleOf, type RoleNow } from './role';
-import type { WireAgentSnapshot, WireCommitment, WireState } from './wire';
+import type { WireAgentSnapshot, WireCommitment } from './wire';
 
 export interface Reminder {
   id: string;
@@ -42,14 +39,6 @@ export interface Reminder {
   triggered: boolean;
   /** When its card was first on screen since it last came due. */
   seen_at: number | null;
-}
-
-type CharacterMood = Pick<CharacterState, 'energy' | 'valence' | 'engagement' | 'labels'>;
-
-export interface Pause {
-  paused_until: number | null;
-  quiet_until: number | null;
-  meeting: boolean;
 }
 
 /** What the overview shows, put together from agentd's reads and the bridge. A null region could not be read. */
@@ -65,10 +54,9 @@ export interface OverviewSnapshot {
   sessions: Session[];
   deliveries: Delivery[];
   reminders: Reminder[];
-  character: { id?: string | null; name: string | null; en?: string | null; head?: string | null; mood: CharacterMood | null };
+  character: { name: string | null; head?: string | null };
   /** The role band's live line (/diag/state). */
   role: RoleNow | null;
-  pause: Pause | null;
 }
 
 export const clock = appNow;
@@ -157,17 +145,14 @@ export async function readRunning(on: { sessions: boolean; runs: boolean }): Pro
 }
 
 /** The role band's reads; each blanks only its own part. */
-export type RoleRead = Pick<OverviewSnapshot, 'character' | 'role' | 'pause'> & { connection: AgentdConnection };
+export type RoleRead = Pick<OverviewSnapshot, 'character' | 'role'> & { connection: AgentdConnection };
 
-/** `/state`, `/character/state`, `/diag/state` and the bridge's character list. */
-export async function readRole(demo: string | null): Promise<RoleRead> {
+/** `/diag/state` and the bridge's character list. */
+export async function readRole(): Promise<RoleRead> {
   const bridge = getBridge();
-  const fake = !window.agenticComplex;
-  const [connection, [state, character, diag, profiles]] = await Promise.all([
+  const [connection, [diag, profiles]] = await Promise.all([
     bridge.agentd.connection(),
     Promise.allSettled([
-      get<WireState>(`/state${fake && demo ? `?demo=${demo}` : ''}`),
-      get<WireCharacterState>('/character/state'),
       readDiagState(),
       bridge.character.list(),
     ]),
@@ -176,15 +161,9 @@ export async function readRole(demo: string | null): Promise<RoleRead> {
     connection,
     character: {
       name: part(profiles, (list) => list.find((c) => c.active)?.name ?? null),
-      ...part(profiles, (list) => ({ id: list.find((c) => c.active)?.id ?? null, en: list.find((c) => c.active)?.en ?? null, head: list.find((c) => c.active)?.head ?? null })),
-      mood: part(character, (c) => ({ energy: c.energy, valence: c.valence, engagement: c.engagement, labels: c.labels ?? { energy: '', mood: '', engagement: '' } })),
+      ...part(profiles, (list) => ({ head: list.find((c) => c.active)?.head ?? null })),
     },
     role: part(diag, roleOf),
-    pause: part(state, (st) => ({
-      paused_until: isoToMsOrNull(st.observation.paused_until),
-      quiet_until: isoToMsOrNull(st.observation.quiet_until),
-      meeting: st.observation.meeting,
-    })),
   };
 }
 
@@ -195,7 +174,7 @@ interface OverviewParts {
   role?: RoleRead | undefined;
 }
 
-const NO_ROLE: RoleRead = { connection: 'connected', character: { name: null, mood: null }, role: null, pause: null };
+const NO_ROLE: RoleRead = { connection: 'connected', character: { name: null }, role: null };
 
 /** The page's view of the section reads; each section shows only once its own read has answered. */
 export function overviewOf(p: OverviewParts): OverviewSnapshot {

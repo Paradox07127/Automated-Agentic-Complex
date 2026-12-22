@@ -1,6 +1,5 @@
-// Pure scale, tick and threshold helpers shared by the charts.
+// Pure scale and tick helpers shared by the charts.
 import { clamp } from '../../../protocol/ui-bridge/values.mts';
-import i18next from '../i18n';
 
 /** Share of `value` in `[0, max]`, clamped to 0..1; 0 when max is not positive. */
 export function fraction(value: number, max: number): number {
@@ -32,21 +31,6 @@ export function niceTicks(min: number, max: number, maxTicks: number): number[] 
   const out: number[] = [];
   for (let t = Math.ceil(min / step - 1e-9) * step; t <= max + step * 1e-9; t += step) out.push(roundTo(t, step));
   return out.slice(0, maxTicks);
-}
-
-type UsageLevel = 'ok' | 'high' | 'over';
-
-/** Threshold colour of a usage meter: < 70 % ok, 70–90 % high (▲), ≥ 90 % over (■). */
-export function usageLevel(value: number, max: number): UsageLevel {
-  const p = max > 0 ? value / max : 0;
-  return p >= 0.9 ? 'over' : p >= 0.7 ? 'high' : 'ok';
-}
-
-/** Words for a usage meter: the ≥ 90 % band says 接近上限 while still within the limit, 超限 only above it. */
-export function usageText(value: number, max: number): string {
-  const level = usageLevel(value, max);
-  if (level === 'over') return i18next.t(max > 0 && value > max ? 'charts:usage.over' : 'charts:usage.near');
-  return i18next.t(level === 'high' ? 'charts:usage.high' : 'charts:usage.ok');
 }
 
 /** SVG path through the points; null values break the line, and a value alone between breaks is a zero-length dot (needs a round or square linecap). */

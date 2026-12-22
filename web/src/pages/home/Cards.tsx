@@ -133,7 +133,7 @@ function Clock({ base, still }: { base: number; still: boolean }) {
           </span>
         </>
       ),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- dateText reads the language
+    // dateText reads the language
     [still, minute, lang],
   );
   if (still)

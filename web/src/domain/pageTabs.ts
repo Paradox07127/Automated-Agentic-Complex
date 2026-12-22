@@ -1,8 +1,8 @@
 // Tabs of pages that the shell's nav targets and palette hints name.
 import i18next from '../i18n';
 
-/** The 简报 page's four tabs. */
-export type BriefTab = 'ov' | 'char' | 'tm' | 'dt';
+/** The 简报 page's side tab a link opens. */
+export type BriefTab = 'char' | 'tm';
 
 export type GroupId = 'general' | 'behavior' | 'render' | 'perm' | 'kernel' | 'privacy' | 'keys' | 'about';
 

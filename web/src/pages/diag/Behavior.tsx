@@ -42,13 +42,13 @@ function stateCells(s: CharacterState | null, offline: boolean, compact: boolean
   const [energy, mood, engagement] = [t('diag:behavior.energy'), t('diag:behavior.mood'), t('diag:behavior.engagement')];
   return [
     s?.energy != null
-      ? { label: energy, meter: <BracketMeter value={s.energy} max={1} tone="level" size={size} marks={[0.35]} readout="" label={energy} />, value: s.energy.toFixed(2), word: word(stateWord('energy', s.labels.energy)) }
+      ? { label: energy, meter: <BracketMeter value={s.energy} max={1} size={size} marks={[0.35]} readout="" label={energy} />, value: s.energy.toFixed(2), word: word(stateWord('energy', s.labels.energy)) }
       : { label: energy, value: '—' },
     s?.valence != null
       ? { label: mood, meter: <BracketMeter value={s.valence} max={0.6} center={s.baseline ?? 0} size={size} readout="" label={mood} />, value: signed(s.valence), word: word(stateWord('mood', s.labels.mood)) }
       : { label: mood, value: '—' },
     s?.engagement != null
-      ? { label: engagement, meter: compact ? undefined : <BracketMeter value={s.engagement} max={1} tone="level" size={size} readout="" label={engagement} />, value: s.engagement.toFixed(2), word: word(stateWord('engagement', s.labels.engagement)) }
+      ? { label: engagement, meter: compact ? undefined : <BracketMeter value={s.engagement} max={1} size={size} readout="" label={engagement} />, value: s.engagement.toFixed(2), word: word(stateWord('engagement', s.labels.engagement)) }
       : { label: engagement, value: '—' },
     { label: t('diag:behavior.activity'), word: <span className={styles.doing}>{(!offline && doing(s?.activity ?? null)) || '—'}</span> },
     {

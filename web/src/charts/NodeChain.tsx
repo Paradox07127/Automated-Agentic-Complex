@@ -14,22 +14,13 @@ export interface ChainNode {
   waiting?: boolean;
 }
 
-/** Span between two nodes, weighted by real duration; `open` = still running. */
-export interface ChainSegment {
-  weight: number;
-  label?: string;
-  open?: boolean;
-}
-
-/** 节点链：已到达实心、当前画墨框、等你叠加黄块 ◆、断点黄块 ✕，下游虚线「不可达」；可按真实时长画比例段。 */
+/** 节点链：已到达实心、当前画墨框、等你叠加黄块 ◆、断点黄块 ✕，下游虚线「不可达」。 */
 export interface NodeChainProps {
   /** 节点 */
   nodes: ChainNode[];
   /** 读屏名称，例如「交付状态」 */
   label: string;
-  /** 节点之间的比例段（长度 = nodes.length − 1） */
-  segments?: ChainSegment[];
-  /** compact 把段时长放第二行，默认 main */
+  /** 默认 main */
   size?: 'main' | 'compact';
 }
 
@@ -48,20 +39,11 @@ function nodeText(n: ChainNode, st: NodeState): string {
   return sub ? i18next.t('charts:node.textSub', { label: n.label, state, sub }) : i18next.t('charts:node.text', { label: n.label, state });
 }
 
-export function NodeChain({ nodes, label, segments, size = 'main' }: NodeChainProps) {
+export function NodeChain({ nodes, label, size = 'main' }: NodeChainProps) {
   const { t } = useTranslation(['charts', 'common']);
   const states = chainStates(nodes);
   const broken = states.indexOf('broken');
-  // Narrow chains: a span label between two close nodes would be clipped, so durations go on a second line.
-  const segBelow = size !== 'main';
-  const segLabels = (segments ?? []).map((s) => s.label).filter((l): l is string => !!l);
-  // Main-size span labels sit inside the aria-hidden links, so the description carries them between the nodes.
-  const desc = nodes
-    .flatMap((n, i) => {
-      const span = segBelow ? undefined : segments?.[i - 1]?.label;
-      return span ? [span, nodeText(n, states[i] ?? n.state)] : [nodeText(n, states[i] ?? n.state)];
-    })
-    .join(t('sep.group'));
+  const desc = nodes.map((n, i) => nodeText(n, states[i] ?? n.state)).join(t('sep.group'));
   // Hidden HTML instead of SVG `<title>`, which browsers would show as a second tooltip.
   const id = useId();
   const named = { 'aria-labelledby': `${id}title`, 'aria-describedby': `${id}desc` };
@@ -81,14 +63,12 @@ export function NodeChain({ nodes, label, segments, size = 'main' }: NodeChainPr
           const st = states[i] ?? n.state;
           const wait = n.waiting || st === 'waiting';
           const sub = subOf(n, st);
-          const seg = i > 0 ? segments?.[i - 1] : undefined;
           const text = nodeText(n, st);
           return (
-            <li key={i} className={styles.item} data-state={st} data-waiting={wait || undefined} style={seg ? { flexGrow: Math.max(0.2, seg.weight) } : undefined}>
+            <li key={i} className={styles.item} data-state={st} data-waiting={wait || undefined}>
               {i > 0 && (
-                <span className={styles.link} data-dash={(broken >= 0 && i > broken) || undefined} data-open={seg?.open || undefined} aria-hidden="true">
+                <span className={styles.link} data-dash={(broken >= 0 && i > broken) || undefined} aria-hidden="true">
                   <i />
-                  {seg?.label && !segBelow && <span className={styles.segLabel}>{seg.label}</span>}
                 </span>
               )}
               <span className={`${styles.node} ${common.tip}`} data-tip={n.tip} tabIndex={n.tip ? 0 : undefined} aria-label={text}>
@@ -108,7 +88,6 @@ export function NodeChain({ nodes, label, segments, size = 'main' }: NodeChainPr
           );
         })}
       </ol>
-      {segBelow && segLabels.length > 0 && <p className={styles.segLine}>{segLabels.join(' │ ')}</p>}
     </div>
   );
 }

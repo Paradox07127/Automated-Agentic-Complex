@@ -1,7 +1,7 @@
-import { useId, useState, type CSSProperties, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import '../i18n';
-import { ChartState, type ChartStatus } from './ChartState';
+import { ChartState, type ChartStateProps } from './ChartState';
 import { DataTable, TableToggle } from './ChartTable';
 import { useWidth } from './useWidth';
 import { cx, isZh } from './v3';
@@ -12,13 +12,11 @@ import s from './ChartBox.module.css';
 /** Props every ChartBox chart takes. */
 export interface ChartCommonProps {
   /** 数据状态，交给 ChartState */
-  st?: ChartStatus;
+  st?: ChartStateProps['state'];
   /** 空态：写原因，可带一个按钮 */
   empty?: ReactNode;
-  /** 出错或断开时，旧数据的时间（epoch ms） */
+  /** 断开时，旧数据的时间（epoch ms） */
   stoppedAt?: number;
-  /** 出错时的重试 */
-  onRetry?: () => void;
   /** aria-label 和读数的标题 */
   label?: string;
 }
@@ -59,30 +57,26 @@ interface ChartBoxProps {
   name: string;
   c: Chart;
   w?: number;
-  h?: number;
-  st?: ChartStatus;
+  st?: ChartStateProps['state'];
   empty?: ReactNode;
   stoppedAt?: number;
-  onRetry?: () => void;
   label?: string;
   /** Builds the table; called only while it is shown. */
   table?: () => TableSpec;
   foot?: ReactNode;
-  className?: string;
-  style?: CSSProperties;
   children: ReactNode;
 }
 
 /** Frame of every chart: ChartState, table switch, hover readout and the legend below; stale data keeps all of them. */
-export function ChartBox({ name, c, w, h, st = 'ok', empty, stoppedAt, onRetry, label = '', table, foot, className, style, children }: ChartBoxProps) {
+export function ChartBox({ name, c, w, st = 'ok', empty, stoppedAt, label = '', table, foot, children }: ChartBoxProps) {
   const { t } = useTranslation('charts');
   const [tb, setTb] = useState(false);
-  const drawn = st === 'ok' || st === 'error' || st === 'disconnected';
+  const drawn = st === 'ok' || st === 'disconnected';
   const spec = tb && drawn ? table?.() : undefined;
   const tbl = spec != null;
   const tx = c.tip ? clamp(c.tip.x, 90, Math.max(90, c.W - 90)) : 0;
   return (
-    <div ref={c.ref} data-stub={name} data-empty={st === 'empty' || undefined} data-table={tbl || undefined} className={cx(palette.palette, s.box, className)} style={{ width: w ?? '100%', ...style }} onMouseLeave={c.hide}>
+    <div ref={c.ref} data-stub={name} data-empty={st === 'empty' || undefined} data-table={tbl || undefined} className={cx(palette.palette, s.box)} style={{ width: w ?? '100%' }} onMouseLeave={c.hide}>
       {table && drawn && (
         <TableToggle
           on={tb}
@@ -92,7 +86,7 @@ export function ChartBox({ name, c, w, h, st = 'ok', empty, stoppedAt, onRetry, 
           }}
         />
       )}
-      <ChartState state={st} emptyText={empty ?? t('box.empty', { label })} stoppedAt={stoppedAt} onRetry={onRetry} height={h}>
+      <ChartState state={st} emptyText={empty ?? t('box.empty', { label })} stoppedAt={stoppedAt}>
         {spec ? <DataTable caption={label} columns={spec.cols.map((col, i) => ({ label: col, align: i ? 'right' : undefined }))} rows={spec.rows.map((cells, i) => ({ key: String(i), cells }))} /> : children}
       </ChartState>
       {drawn && !tbl && foot}

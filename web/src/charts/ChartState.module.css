@@ -7,11 +7,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The skeleton fills the height the chart will take. */
-.skel {
-  display: flex;
-}
-
 .empty {
   display: flex;
   align-items: center;
@@ -21,31 +16,11 @@
   font: var(--ef-t-meta);
 }
 
-.error,
 .offline {
   display: flex;
   align-items: center;
   gap: var(--ef-sp-8);
   margin-bottom: var(--ef-sp-8);
-  font: var(--ef-t-meta);
-}
-
-/* The failure flag is the yellow ✕ glyph; the text stays ink. */
-.error {
-  color: var(--ef-text-1);
-}
-
-.offline {
   color: var(--ef-text-2);
-}
-
-.retry {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ef-text-1);
   font: var(--ef-t-meta);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
 }

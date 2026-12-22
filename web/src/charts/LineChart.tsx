@@ -46,7 +46,7 @@ export interface LineChartProps extends ChartCommonProps {
   limit?: LineLimit | readonly LineLimit[];
 }
 
-export function LineChart({ series: raw, t0, t1, yMin, yMax, h = 120, w, fmtY = fmtN, fmtT, area, label: given, st = 'ok', empty, stoppedAt, onRetry, limit }: LineChartProps) {
+export function LineChart({ series: raw, t0, t1, yMin, yMax, h = 120, w, fmtY = fmtN, fmtT, area, label: given, st = 'ok', empty, stoppedAt, limit }: LineChartProps) {
   const { t } = useTranslation('charts');
   const label = given ?? t('line.label');
   const c = useChart(w);
@@ -157,7 +157,7 @@ export function LineChart({ series: raw, t0, t1, yMin, yMax, h = 120, w, fmtY = 
   };
   const clip = `${uid}c`;
   return (
-    <ChartBox name="LineChart" c={c} w={w} h={h} st={st} empty={empty} stoppedAt={stoppedAt} onRetry={onRetry} label={label} foot={d.foot} table={d.table}>
+    <ChartBox name="LineChart" c={c} w={w} st={st} empty={empty} stoppedAt={stoppedAt} label={label} foot={d.foot} table={d.table}>
       <svg width={W} height={h} viewBox={`0 0 ${W} ${h}`} role="img" aria-label={d.aria} onMouseMove={move} onMouseLeave={() => setHv(null)}>
         <Hatch id={uid} />
         {/* Values outside yMin..yMax stop at the plot edge; the margin keeps in-range strokes and dots whole. */}

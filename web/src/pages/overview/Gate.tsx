@@ -22,7 +22,7 @@ export function OverviewGate() {
   const search = useRouterState({ select: (s) => (s.location.pathname === path ? s.location.searchStr : '') });
   // A task asked of this route opens on the tasks page, 每日简报 on or off; a pending id only lands here (`focus=item-…`).
   const params = parseTodayParams(search);
-  const forward = (new URLSearchParams(search).get('focus') ?? '').startsWith('item-') ? null : (params.open ?? params.sel);
+  const forward = (new URLSearchParams(search).get('focus') ?? '').startsWith('item-') ? null : params.sel;
   const { history } = useRouter();
   useEffect(() => {
     if (forward) history.replace(navRoute({ page: 'tasks', sel: forward }));
