@@ -201,6 +201,14 @@ export function openAtLogin(app: Pick<App, 'getLoginItemSettings'>, defaultSuppo
   return launches(app.getLoginItemSettings({ path: launcher })) || launches(app.getLoginItemSettings());
 }
 
+/** Velopack's uninstall hook: drops the installed `launcher`'s login item. It runs before ready, and Electron names the Run value
+ *  after the app id, so the id is set first, as the running app sets it. */
+export function forgetLoginItem(app: Pick<App, 'setAppUserModelId' | 'setLoginItemSettings'>, launcher: string,
+  platform: ShellPlatform = shellPlatform()): void {
+  setNotificationId(app, platform);
+  app.setLoginItemSettings({ path: launcher, openAtLogin: false });
+}
+
 /** The GPUs a first launch's 画质总档 weighs: Windows's, from `read`; on macOS none, as machineQuality knows the chip by the CPU's name. */
 export function qualityGpus<T>(read: () => Promise<T[] | null>, platform: ShellPlatform = shellPlatform()): Promise<T[] | null> {
   return platform === 'windows' ? read() : Promise.resolve([]);

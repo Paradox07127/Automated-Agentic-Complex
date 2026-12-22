@@ -24,16 +24,19 @@ export function buildPreviewAddonWin(out) {
   const work = mkdtempSync(join(tmpdir(), 'preview-addon-'));
   try {
     const lib = join(work, 'node.lib');
-    // Through a file: cmd /c would drop the quotes around a path with (x86) in it.
+    // Through a file: cmd /c would drop the quotes around a path with (x86) in it. The paths go in the environment, as cmd reads
+    // the file in the console's code page.
     const script = join(work, 'build.bat');
+    const paths = { AAC_VCVARS: vcvars(), AAC_DEF: headers.def_paths.node_api_def, AAC_NODE_LIB: lib, AAC_INCLUDE: headers.include_dir,
+      AAC_SOURCE: join(import.meta.dirname, 'preview.cpp'), AAC_WORK: work, AAC_TARGET: target, AAC_IMPLIB: join(work, 'preview.lib') };
     writeFileSync(script, ['@echo off',
-      `call "${vcvars()}" >nul || exit /b 1`,
-      `lib /nologo /def:"${headers.def_paths.node_api_def}" /name:node.exe /machine:x64 /out:"${lib}" || exit /b 1`,
-      `cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /DNAPI_VERSION=8`
-        + ` /I"${headers.include_dir}" "${join(import.meta.dirname, 'preview.cpp')}" /Fo"${work}\\\\" /LD /Fe"${target}"`
-        + ` /link /IMPLIB:"${join(work, 'preview.lib')}" "${lib}" delayimp.lib /DELAYLOAD:node.exe advapi32.lib dxgi.lib user32.lib || exit /b 1`,
+      'call "%AAC_VCVARS%" >nul || exit /b 1',
+      'lib /nologo /def:"%AAC_DEF%" /name:node.exe /machine:x64 /out:"%AAC_NODE_LIB%" || exit /b 1',
+      'cl /nologo /std:c++17 /O2 /MT /EHsc /W4 /WX /utf-8 /DUNICODE /D_UNICODE /DWINVER=0x0A00 /D_WIN32_WINNT=0x0A00 /DNAPI_VERSION=8'
+        + ' /I"%AAC_INCLUDE%" "%AAC_SOURCE%" /Fo"%AAC_WORK%\\\\" /LD /Fe"%AAC_TARGET%"'
+        + ' /link /IMPLIB:"%AAC_IMPLIB%" "%AAC_NODE_LIB%" delayimp.lib /DELAYLOAD:node.exe advapi32.lib dxgi.lib user32.lib || exit /b 1',
     ].join('\r\n') + '\r\n');
-    execFileSync('cmd.exe', ['/d', '/c', script], { cwd: work, stdio: 'inherit' });
+    execFileSync('cmd.exe', ['/d', '/c', script], { cwd: work, stdio: 'inherit', env: { ...process.env, ...paths } });
   } finally {
     // The compiler that just exited may still hold its files for a moment (EPERM, EBUSY).
     rmSync(work, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });

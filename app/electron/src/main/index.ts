@@ -121,7 +121,7 @@ import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
   c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays,
-  chromiumSwitches, fileFilter, filesOrFolderProperties, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
+  chromiumSwitches, fileFilter, filesOrFolderProperties, forgetLoginItem, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
   pageWindowOptions, picturesFolder, preparingWindowOptions, privacyListsTakeDrops, qualityGpus, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, singletonLockHeld, themedTrayIcon, trayImage,
   watchForeground,
 } from './platform/index.ts';
@@ -162,7 +162,7 @@ import { SERVICE_IDS, type ServiceId } from '../../../../protocol/ui-bridge/shel
 const windowsLauncher = installedWindowsLauncher();
 let velopackFailure = await velopackStartup(undefined, windowsLauncher
   ? () => {
-    app.setLoginItemSettings({ path: windowsLauncher, openAtLogin: false });
+    forgetLoginItem(app, windowsLauncher);
     removeHostKeysSync(HOST_KEYS);
   }
   : undefined, false);

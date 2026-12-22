@@ -11,8 +11,8 @@ import { rendererPreflight } from '../src/common/components.ts';
 import { ConfigError, IDS } from '../src/common/config.ts';
 import { loadConfig } from '../src/main/config.ts';
 import { flushLogs } from '../src/main/log.ts';
-import { packagedConfigPath, packagedContents, preparePackaged, settingsDefaulted, webRoot } from '../src/main/packaged.ts';
-import { openAtLogin } from '../src/main/platform/index.ts';
+import { nodePorts, packagedConfigPath, packagedContents, preparePackaged, settingsDefaulted, webRoot } from '../src/main/packaged.ts';
+import { forgetLoginItem, openAtLogin } from '../src/main/platform/index.ts';
 import { fakeTools, ID, packagedApp, temp, write } from './packaged-app.ts';
 
 const posixModes = process.platform !== 'win32';
@@ -195,6 +195,23 @@ test('start at login reads off on Windows when the user disabled it under Startu
   assert.equal(openAtLogin(loginItems({ '': [true, true] }), false, launcher, false, 'windows'), true);
   assert.equal(openAtLogin(loginItems({ '': [true, false] }), true, null, false, 'mac'), true);
   assert.equal(openAtLogin(loginItems({ '': [false, false] }), true, null, false, 'mac'), false);
+});
+
+test('the uninstall hook drops the login item under the app id the running app wrote it with', () => {
+  // Electron names the Run value after the app id at the time of the call: the fake app does the same.
+  let id = 'electron.app.Agentic Complex';
+  const names: string[] = [];
+  const app = {
+    setAppUserModelId: (value: string) => { id = value; },
+    setLoginItemSettings: () => { names.push(id); },
+  };
+  forgetLoginItem(app, 'C:\\Users\\u\\AppData\\Local\\AgenticComplex\\Agentic Complex.exe', 'windows');
+  assert.deepEqual(names, [IDS.appId]);
+});
+
+test('a seed tool that hangs past its limit is ended, so the launch goes on', { timeout: 10_000 }, async () => {
+  const result = await nodePorts.run(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], 300);
+  assert.equal(result.status, null);
 });
 
 test('the defaults a launch wrote for a missing config.json stay the shell\'s at later launches until a save drops their mark', async (t) => {

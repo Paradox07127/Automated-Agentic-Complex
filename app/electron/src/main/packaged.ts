@@ -56,14 +56,14 @@ export function packagedConfigPath(resources: string, supportBase: string): stri
 }
 
 export interface PackagedPorts {
-  /** Runs `file` to its exit, stdin closed: stdout dropped and stderr returned. */
-  run(file: string, args: string[]): Promise<{ status: number | null; stderr: string }>;
+  /** Runs `file` to its exit, stdin closed: stdout dropped and stderr returned. Past `limitMs` it is killed (status null). */
+  run(file: string, args: string[], limitMs?: number): Promise<{ status: number | null; stderr: string }>;
 }
 
 export const nodePorts: PackagedPorts = {
-  run(file, args) {
+  run(file, args, limitMs) {
     return new Promise((resolve, reject) => {
-      const child = spawn(file, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+      const child = spawn(file, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'], timeout: limitMs });
       let stderr = '';
       child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
       child.on('error', reject);
@@ -77,6 +77,9 @@ export interface PreparingView {
   open(): void;
   close(): void;
 }
+
+/** How long the library prune may run: the launch, and a quit, wait for it. */
+const PRUNE_LIMIT_MS = 30_000;
 
 /** How long a launch prepares before its PreparingView opens. */
 const PREPARING_DELAY_MS = 400;
@@ -288,7 +291,7 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
     const tool = join(resolved.agentd, 'character_tool.py');
     if (existsSync(tool)) {
       try {
-        const result = await ports.run(resolved.python, [...flags, tool, 'prune', '--catalog', catalog]);
+        const result = await ports.run(resolved.python, [...flags, tool, 'prune', '--catalog', catalog], PRUNE_LIMIT_MS);
         const notice = result.stderr.trim();
         if (notice !== '' || result.status !== 0) {
           appendLog(logDir(), 'companion', notice || `library prune deferred: character tool exit ${result.status}`);

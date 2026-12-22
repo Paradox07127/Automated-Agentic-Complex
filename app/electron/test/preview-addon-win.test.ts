@@ -4,10 +4,12 @@
 // process and prints the texture's pixel. Windows only.
 import assert from 'node:assert/strict';
 import { type ChildProcess, execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { once } from 'node:events';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
 import { buildPreviewAddonWin } from '../native/win/build.mjs';
 import { type PipeAddon, PipeTransport } from '../src/main/preview/pipe.ts';
@@ -67,6 +69,19 @@ const listen = (into: Got[]) => (message: Record<string, unknown>, surface: Prev
   into.push({ message, surface, sequence });
 };
 const ops = (efw: Efw) => efw.out().filter((l) => l.startsWith('op ')).map((l) => l.slice(3));
+
+test('the addon builds into a directory whose name is not ASCII, under a console code page that is not UTF-8', { skip: SKIP, timeout: 120_000 }, async () => {
+  const target = join(dir, '角色 预览', 'preview.node');
+  const script = join(dir, 'build-code-page.mjs');
+  writeFileSync(script, `import { buildPreviewAddonWin } from ${JSON.stringify(pathToFileURL(join(import.meta.dirname, '..', 'native', 'win', 'build.mjs')).href)};\n`
+    + `buildPreviewAddonWin(${JSON.stringify(target)});\n`);
+  // A console of its own, so the code page of this one stays as it is.
+  const child = spawn('cmd.exe', ['/d', '/s', '/c', `"chcp 936 >nul & "${process.execPath}" "${script}""`],
+    { detached: true, windowsHide: true, windowsVerbatimArguments: true, stdio: 'ignore' });
+  const [code] = await once(child, 'exit');
+  assert.equal(code, 0);
+  assert.equal(existsSync(target), true);
+});
 
 test('giveForeground hands nothing over from a window that does not hold the foreground; a handle that is no number throws',
   { skip: SKIP }, () => {
