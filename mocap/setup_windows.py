@@ -3,29 +3,69 @@
 
 usage: python setup_windows.py DIR
 Makes DIR\\venv (this Python 3.12's venv with requirements-windows.lock: CUDA torch from the PyTorch index and the
-packages of the instant and gemx_fah backends) and DIR\\weights. An existing venv is kept, so a failed run can be
-repeated. The InstantHMR, GEM-X and FAH code is not installed
-with pip, as on a Mac; prints the command run_windows.bat is started with, which expects those checkouts in DIR.
+packages of the instant and gemx_fah backends), DIR\\InstantHMR and DIR\\weights with what the instant backend needs, then
+loads its models once. What is already in place is kept, so a failed run can be repeated. Prints the command
+run_windows.bat is started with. The GEM-X and FAH code and weights are not fetched; that command looks for them in DIR.
 Needs an NVIDIA driver of 580 or newer for torch's CUDA 13.2.
 """
 import argparse
+import shutil
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
+
+REPOSITORY = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPOSITORY))
+from motion.setup_windows import fail, fetch, fetch_hf, run  # noqa: E402
 
 TORCH_INDEX = 'https://download.pytorch.org/whl/cu132'
 MIN_DRIVER = 580
 PORT = 48840
+INSTANTHMR_CODE = 'https://github.com/Naturalpad-studio/InstantHMR/archive/6b187eada5cf1deac6a2eaa1a85edcad7bfba660.zip'
+INSTANTHMR_MODEL = ('momolesang/InstantHMR', 'fcde80ffe1181c946ef99251484c80083e8faede')
+# Their publishers give no sha256.
+OTHER_MODELS = {
+    'yolox_tiny.onnx': 'https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_tiny.onnx',
+    'face_landmarker.task': 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+}
+# torch first: its import lets onnxruntime find CUDA on Windows, as run_windows.bat's PATH does.
+LOAD = """import sys, torch
+sys.path.insert(0, sys.argv[1])
+from mocap.backend_instant import InstantHmrBackend
+backend = InstantHmrBackend(weights_dir=sys.argv[2], instanthmr_dir=sys.argv[3])
+backend._ensure_loaded()
+provider = backend._hmr.provider
+print('the body model runs on', provider)
+sys.exit(provider == 'CPUExecutionProvider')"""
 
 
-def fail(message):
-    sys.exit(f'{Path(sys.argv[0]).stem}: {message}')
+def fetch_instant(root):
+    """InstantHMR's code and the instant backend's weights, about 120 MB, in root."""
+    code = root / 'InstantHMR'
+    if not code.exists():
+        archive = root / 'InstantHMR.zip'
+        fetch(INSTANTHMR_CODE, archive)
+        part = root / 'InstantHMR.part'
+        if part.exists():
+            shutil.rmtree(part)
+        with zipfile.ZipFile(archive) as z:
+            z.extractall(part)
+        next(part.iterdir()).rename(code)
+        part.rmdir()
+        archive.unlink()
+    weights = root / 'weights'
+    for name in ('instanthmr-medium-fit1.onnx', 'mhr-body.onnx'):
+        fetch_hf(*INSTANTHMR_MODEL, name, weights / name)
+    for name, url in OTHER_MODELS.items():
+        fetch(url, weights / name)
 
 
-def run(step, command, **kwargs):
-    print(f'{step}: {" ".join(map(str, command))}', flush=True)
-    if subprocess.run(command, **kwargs).returncode != 0:
-        fail(f'{step} failed (see the output above)')
+def load_instant(python, root):
+    """Loads the models once; on a Mac, Core ML compiles them here, for over a minute, and not at the first use."""
+    print('models: loading them once; the first time takes a minute or more on a Mac', flush=True)
+    if subprocess.run([str(python), '-I', '-c', LOAD, str(REPOSITORY), str(root / 'weights'), str(root / 'InstantHMR')]).returncode != 0:
+        fail('the models do not load, or not on the GPU (see the output above)')
 
 
 def check_driver():
@@ -47,11 +87,11 @@ def main():
     p.add_argument('dir')
     args = p.parse_args()
     if sys.platform != 'win32':
-        fail('this sets up Windows; on a Mac install requirements-mac.lock')
+        fail('this sets up Windows; on a Mac use setup_mac.py')
     if sys.version_info[:2] != (3, 12):
         fail(f'requirements-windows.lock is for Python 3.12; this is {sys.version.split()[0]}')
     check_driver()
-    here = Path(__file__).resolve().parent
+    here = REPOSITORY / 'mocap'
     root = Path(args.dir).resolve()
     venv = root / 'venv'
     python = venv / 'Scripts' / 'python.exe'
@@ -63,10 +103,10 @@ def main():
         run('venv', [sys.executable, '-m', 'venv', str(venv)])
     run('packages', [str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--require-hashes', '--no-deps',
                      '--extra-index-url', TORCH_INDEX, '-r', str(here / 'requirements-windows.lock')])
-    weights.mkdir(exist_ok=True)
+    fetch_instant(root)
+    load_instant(python, root)
 
-    print(f'\nready. Put the weights in {weights} and the InstantHMR, GEM-X and FAH checkouts in {root}; local command '
-          'for the mocap service:')
+    print('\nready. Local command for the mocap service:')
     print(f'"{here / "run_windows.bat"}" "{python}" "{weights}" {PORT} --instanthmr-dir "{root / "InstantHMR"}" '
           f'--gemx-repo "{root / "GEM-X"}" --fah-repo "{root / "FAH"}"')
 

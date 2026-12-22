@@ -5,9 +5,9 @@ Endpoints (all require Authorization: Bearer <token> when started with --token-f
 - GET /v1/health
 - POST /v1/analyze (raw video bytes + query params engine, hands, face, max_seconds, ext)
 - GET /v1/stream (WebSocket, query param engine): live frames, one at a time. The client sends a frame as a binary message,
-  the seconds since the last one (little-endian float64) then the JPEG, and the next once this one is answered; the text
-  message {"hands": bool, "face": bool} sets the options of the frames after it. A frame is answered with its pose, or with
-  {"status", "error"}, after which the service closes the stream. Closing it drops the stream's tracking state.
+  HEAD then the JPEG, and the next once this one is answered; the text message {"hands": bool, "face": bool} sets the
+  options of the frames after it. A frame is answered with its pose, or with {"status", "error"}, after which the service
+  closes the stream. Closing it drops the stream's tracking state.
 """
 import argparse
 import hmac

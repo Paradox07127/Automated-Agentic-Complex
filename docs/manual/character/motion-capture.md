@@ -10,7 +10,7 @@ related: mmd, motion-generation, filters
 
 让她照着视频里的人动。可以边播视频边跟着跳，也可以选一段视频，把动作提取出来看。这项功能默认关着，macOS 和 Windows 都能用。
 
-它要一个动捕服务，应用里没有自带，得自己装，装法在网站上这一页的后半部分。
+它要一个动捕服务，应用里没有自带，要用一条命令装上，装法在网站上这一页的后半部分。
 
 ## 两种用法
 
@@ -39,7 +39,7 @@ related: mmd, motion-generation, filters
 1. 先播放视频，让人物全身都在画面里。
 2. 打开[角色 › 舞蹈](app:character/mmd)，点「视频动捕」页签，「来源」选「实时跟跳」。
 3. 在「共享画面」里选窗口或屏幕。没看到你要的，点「刷新画面」。
-4. 点「开始实时跟跳」。装好服务后第一次开始要先准备模型，Mac 上可能要等一两分钟，以后几秒就好。
+4. 点「开始实时跟跳」。第一次要等几秒，服务在加载模型。
 
 写着「人体已锁定」和「桌面同步中」，她就在跟着动了。旁边是每秒画面数和延迟。
 
@@ -107,76 +107,45 @@ related: mmd, motion-generation, filters
 
 ## 部署动捕服务
 
-服务的代码在[本项目的仓库](https://github.com/Paradox07127/Automated-Agentic-Complex)的 `mocap` 文件夹里。它比动作生成难装：识别用的模型和代码不会自动下载，要你自己从各项目取来。
+服务的代码在[本项目的仓库](https://github.com/Paradox07127/Automated-Agentic-Complex)的 `mocap` 文件夹里。一条命令装好「本机极速」，它需要的模型会自动下载，不用登录。
 
-| 识别方式 | 用在 | 硬件 |
-| --- | --- | --- |
-| 本机极速 | 实时跟跳和本地视频 | Apple 芯片的 Mac，或带 NVIDIA 显卡的 Windows |
-| 高精度 GPU | 只有本地视频 | NVIDIA 显卡 |
+| 识别方式 | 用在 | 硬件 | 安装 |
+| --- | --- | --- | --- |
+| 本机极速 | 实时跟跳和本地视频 | Apple 芯片的 Mac，或带 NVIDIA 显卡的 Windows | 自动 |
+| 高精度 GPU | 只有本地视频 | NVIDIA 显卡 | 自己另外装 |
 
 先装「本机极速」就够用。**只装高精度，实时跟跳用不了。**
 
-### 第 1 步：装运行环境
+### 第 1 步：下载仓库
 
-装好 Git 和 Python 3.12，下载仓库：
+装好 Git 和 Python 3.12，再运行：
 
 ```bash
 git clone https://github.com/Paradox07127/Automated-Agentic-Complex.git
 cd Automated-Agentic-Complex
 ```
 
-**Mac**：
+### 第 2 步：运行安装脚本
+
+**Mac**（约占 2.5 GB）：
 
 ```bash
-python3.12 -m venv ~/mocap-service/venv
-~/mocap-service/venv/bin/pip install --require-hashes -r mocap/requirements-mac.lock
-mkdir -p ~/mocap-service/weights
+python3.12 mocap/setup_mac.py ~/mocap-service
 ```
 
-**Windows**（驱动 580 或更新，在 PowerShell 里）：
+**Windows**（驱动 580 或更新，约占 4.5 GB，在 PowerShell 里）：
 
 ```powershell
 py -3.12 mocap\setup_windows.py D:\mocap-service
 ```
 
-它最后会打印一条启动命令，记下来。
+它会装好运行环境、下载代码和模型，再试着加载一次模型。中途断了就再运行一次，已经装好的会跳过。最后打印一条启动命令，记下来。
 
-### 第 2 步：放好代码和模型
-
-把用到的项目下载到部署目录，文件夹名照这里写：
-
-| 项目 | 放在 | 用处 |
-| --- | --- | --- |
-| [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR) | `InstantHMR` | 本机极速 |
-| [GEM-X](https://github.com/NVlabs/GEM-X) | `GEM-X` | 高精度 GPU |
-| [FAH](https://github.com/noahcao/FAH) | `FAH` | 本地视频里更准的手指，可选 |
-
-再把模型文件放进 `weights`：
-
-| 文件 | 用处 |
-| --- | --- |
-| `instanthmr-medium-fit1.onnx`、`mhr-body.onnx`、`yolox_tiny.onnx` | 本机极速，三个都要 |
-| `face_landmarker.task` | 表情与眼神，来自 [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker) |
-| `gemx/body_s240000.ckpt`、`gemx/yolox_humanart.onnx`、`soma/` 文件夹 | 高精度 GPU |
-| `fah/fah/model.pt`（或 `fah/fah-s/model.pt`）、`sam-3d-body-dinov3/model_config.yaml` | FAH 手指，可选 |
-
-各项目有自己的许可，用之前先看一下。
+下载的模型里，姿态模型只能用于非商业用途，其他项目也各有自己的许可，用之前先看一下 [InstantHMR](https://github.com/Naturalpad-studio/InstantHMR)、[YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) 和 [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/vision/face_landmarker)。
 
 ### 第 3 步：启动并连接
 
-**让应用启动它**：连接方式选「本机命令」，地址填 `http://127.0.0.1:48840`，「命令」填下面一行，路径换成你自己的完整路径，不能用 `~`。
-
-Mac：
-
-```text
-"<部署目录>/venv/bin/python3" "<仓库>/mocap/server.py" --port 48840 --weights-dir "<部署目录>/weights" --instanthmr-dir "<部署目录>/InstantHMR" --fah-repo "<部署目录>/FAH"
-```
-
-Windows 填安装脚本打印的那一行，样子是：
-
-```text
-"<仓库>\mocap\run_windows.bat" "<部署目录>\venv\Scripts\python.exe" "<部署目录>\weights" 48840 --instanthmr-dir "<部署目录>\InstantHMR" --gemx-repo "<部署目录>\GEM-X" --fah-repo "<部署目录>\FAH"
-```
+**让应用启动它**：连接方式选「本机命令」，地址填 `http://127.0.0.1:48840`，「命令」填安装脚本打印的那一行。仓库和部署目录之后不要移动，移动了就再运行一次安装脚本，换上新打印的命令。
 
 **自己启动它**：在终端里运行同一条命令，连接方式选「地址」。检查它：
 
@@ -191,6 +160,22 @@ curl http://127.0.0.1:48840/v1/health
 | `"face_ready": false` | 缺 `face_landmarker.task`，表情跟不上 |
 
 **在另一台电脑上**：连接方式选「SSH」，填「SSH 主机」，地址填 `http://127.0.0.1:48840`。那台电脑要能免密码登录，两边用同一个端口。
+
+### 装高精度和更准的手指（可选）
+
+这两样要自己从各项目取来，放进部署目录，文件夹名照这里写：
+
+| 项目 | 放在 | 用处 |
+| --- | --- | --- |
+| [GEM-X](https://github.com/NVlabs/GEM-X) | `GEM-X` | 高精度 GPU |
+| [FAH](https://github.com/noahcao/FAH) | `FAH` | 本地视频里更准的手指 |
+
+模型文件放进部署目录的 `weights`：
+
+| 文件 | 用处 |
+| --- | --- |
+| `gemx/body_s240000.ckpt`、`gemx/yolox_humanart.onnx`、`soma/` 文件夹 | 高精度 GPU |
+| `fah/fah/model.pt`（或 `fah/fah-s/model.pt`）、`sam-3d-body-dinov3/model_config.yaml` | FAH 手指 |
 
 ### 加一个令牌
 

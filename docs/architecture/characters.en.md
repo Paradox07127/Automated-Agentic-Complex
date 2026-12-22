@@ -76,7 +76,9 @@ Start the service (`instant` example):
 python3 -I -u mocap/server.py --backend instant --host 127.0.0.1 --port 48840
 ```
 
-The Mac dependencies are in the hash-pinned `mocap/requirements-mac.lock`: make a Python 3.12 virtual environment and run `pip install --require-hashes -r mocap/requirements-mac.lock` in it. The GEM-X, FAH and InstantHMR code is not installed with pip; `--gemx-repo`, `--fah-repo` and `--instanthmr-dir` point at it.
+On an Apple Silicon Mac run `mocap/setup_mac.py <deploy dir>` once with Python 3.12, on Windows (NVIDIA GPU, driver 580 or newer) `mocap/setup_windows.py <deploy dir>`. Both do the same: they make `<deploy dir>/venv` with the hash-pinned `mocap/requirements-mac.lock` or `requirements-windows.lock`, download a fixed commit of the InstantHMR code to `<deploy dir>/InstantHMR` and the four models of `instant` to `<deploy dir>/weights` (checked where the publisher gives a sha256), then load the models once and fail if they do not run on Core ML or CUDA. On a Mac, Core ML compiles them in that step, for over a minute, and not at the first live follow. A second run keeps what is there. The command printed last goes into the settings as the local command. The GEM-X and FAH code and models are not downloaded; the command already points at `GEM-X` and `FAH` in `<deploy dir>`.
+
+The Windows lock has the same direct dependencies without Core ML; torch comes from PyTorch's CUDA 13.2 index and `onnxruntime` is `onnxruntime-gpu` for CUDA 13. `mocap/run_windows.bat <python> <weights dir> <port> [server.py options]` runs `server.py` with `--device cuda`; the Mac command runs `server.py` directly. To check a token, add `--token-file <token file>` to the command and enter the same token in the settings. The commands that make the locks are at the top of the two `requirements-*.in`.
 
 `auto` picks `gemx_fah` only where CUDA is available; on a Mac it serves `instant`: InstantHMR for the body, FAH for the hands.
 
