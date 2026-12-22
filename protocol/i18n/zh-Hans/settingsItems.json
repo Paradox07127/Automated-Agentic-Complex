@@ -284,7 +284,7 @@
     "brokenHotkey": "配置中的「{{raw}}」不是有效的快捷键格式，已按默认值显示",
     "unregisteredHotkey": "快捷键「{{keys}}」未能注册，可能已被其他应用占用，请更换",
     "unregisteredHotkeyKept": "快捷键「{{keys}}」未能注册，可能已被其他应用占用；仍在使用「{{kept}}」",
-    "loginDev": "非正式打包实例不修改系统开机启动项",
+    "loginDev": "Windows 免安装版和开发版不能设置开机启动；要使用，请打开用安装包安装的应用",
     "noBust": "当前版本角色暂不支持半身固定模式",
     "launchKey": "「{{key}}」属于启动参数，须在配置文件中修改",
     "notHere": "「{{id}}」不支持在此处修改",
