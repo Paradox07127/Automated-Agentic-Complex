@@ -297,16 +297,20 @@ class NativeHostTest(unittest.TestCase):
         self.assertEqual(attention_context(self.server.attention), [])
 
     def test_domain_lists_of_the_wrong_type_drop_every_message(self):
-        page = {"type": "page", "ts": 1.0, "url_host": "github.com", "title": "x", "text": "y"}
-        for field in ("domains", "allow"):
-            for value in (None, [1]):
+        page = {"type": "page", "ts": 1.0, "url_host": "bank.com", "title": "x", "text": "y"}
+        path = self.state / "blacklist.json"
+        rules = {"mode": "deny", "domains": [], "title_patterns": [], "allow": {"domains": []}}
+        path.write_text(json.dumps(rules), encoding="utf-8")
+        self.assertEqual(native_host.scrub(page, native_host.Blacklist(path)), page)
+        # A string would otherwise be read as single characters, so "bank.com" would exclude nothing.
+        for field in ("domains", "title_patterns", "allow.domains"):
+            for value in (None, [1], "bank.com", {"bank.com": True}):
                 with self.subTest(field=field, value=value):
-                    path = self.state / "blacklist.json"
                     rules = {"mode": "deny", "domains": [], "title_patterns": [], "allow": {"domains": []}}
-                    if field == "allow":
+                    if field == "allow.domains":
                         rules["allow"]["domains"] = value
                     else:
-                        rules["domains"] = value
+                        rules[field] = value
                     path.write_text(json.dumps(rules), encoding="utf-8")
                     self.assertIsNone(native_host.scrub(page, native_host.Blacklist(path)))
 

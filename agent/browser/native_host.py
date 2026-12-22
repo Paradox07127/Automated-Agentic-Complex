@@ -50,6 +50,11 @@ class Blacklist:
         self.mode, self.domains, self.allow_domains = "allow", [], []
         try:
             data = json.loads(self.path.read_text(encoding="utf-8"))
+            # A string or object here would be read as characters or keys and exclude the wrong things.
+            for value in (data.get("title_patterns", []), data.get("domains", []),
+                          data.get("allow", {}).get("domains", [])):
+                if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+                    raise TypeError("a rule list is not a list of strings")
             self.titles = [re.compile(p) for p in data.get("title_patterns", [])]
             domains = [d.casefold() for d in data.get("domains", [])]
             allow_domains = [d.casefold() for d in data.get("allow", {}).get("domains", [])]
