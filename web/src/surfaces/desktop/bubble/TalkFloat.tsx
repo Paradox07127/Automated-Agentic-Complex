@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../../bridge';
 import { gameClips } from '../../../design/gameClips.generated';
@@ -68,6 +68,11 @@ export function TalkLine({ who, first, head, name, of, live, children }: { who: 
     </div>
   );
 }
+
+/** An earlier line of hers; read again only when its words change, not for each new piece of the current line. */
+const PastText = memo(function PastText({ text }: { text: string }) {
+  return <>{messageBlocks(text, false, false)}</>;
+});
 
 /** Whether row `i` starts a run by its speaker. */
 export const firstOf = (who: (i: number) => string | null, i: number) => i === 0 || who(i - 1) !== who(i);
@@ -157,7 +162,7 @@ export function TalkFloat({ name, head, rows, current, live, onOpen, onReply, vo
           return (
             <TalkLine key={id} who="her" first={first} head={head} name={name} of={r.of}>
               <button type="button" className={styles.past} data-past="" aria-label={t('bubble.expandPast', { text: r.bar.text })} onClick={() => onOpen(r)}>
-                {messageBlocks(r.bar.text, false, false)}
+                <PastText text={r.bar.text} />
               </button>
             </TalkLine>
           );

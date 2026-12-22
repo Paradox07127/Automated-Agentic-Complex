@@ -58,11 +58,25 @@ function mountBubble() {
     commands.add(cb);
     return () => commands.delete(cb);
   });
+  const pointer = new Set<(p: PointerState) => void>();
+  let last: PointerState | null = null;
+  // The shell hands each new subscriber the last pointer it sent.
+  vi.spyOn(bridge.window, 'onPointer').mockImplementation((cb) => {
+    pointer.add(cb);
+    if (last) cb(last);
+    return () => void pointer.delete(cb);
+  });
   render(<BubbleRoot />);
   const event = (event: string, data: Record<string, unknown>) =>
     flush(async () => feed.forEach((cb) => cb({ event, id: String(data.line_id), data: JSON.stringify(data) })));
   return {
     bridge,
+    /** The shell's native pointer push. */
+    pointer: (p: PointerState) =>
+      flush(async () => {
+        last = p;
+        pointer.forEach((cb) => cb(p));
+      }),
     cards: (list: StackPayload['cards']) => flush(async () => cards?.({ now: SAMPLED * 1000, cards: list, history: [] })),
     open: () => flush(async () => commands.forEach((cb) => cb({ kind: 'open', mode: 'input' }))),
     line: (id: string, text: string, final = false) =>
@@ -151,12 +165,21 @@ describe('the 通讯窗', () => {
   it('stays open while the native pointer rests on it, the panel not key', async () => {
     vi.useFakeTimers();
     const b = mountBubble();
-    const pointer = new Set<(p: PointerState) => void>();
-    vi.spyOn(b.bridge.window, 'onPointer').mockImplementation((cb) => (pointer.add(cb), () => void pointer.delete(cb)));
     await b.open();
     await b.line('l1', '好的。', true);
     fireEvent.change(within(comm()!).getByRole('textbox'), { target: { value: '' } });
-    await flush(async () => pointer.forEach((cb) => cb({ inside: true, x: 0, y: 0 })));
+    await b.pointer({ inside: true, x: 0, y: 0 });
+    await run(31_000);
+    expect(comm()).not.toBeNull();
+  });
+
+  it('stays open when it opens under a native pointer already resting there', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    await b.pointer({ inside: true, x: 0, y: 0 });
+    await b.open();
+    await b.line('l1', '好的。', true);
+    fireEvent.change(within(comm()!).getByRole('textbox'), { target: { value: '' } });
     await run(31_000);
     expect(comm()).not.toBeNull();
   });

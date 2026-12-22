@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import { toast } from '../../shell/toast';
@@ -44,7 +44,7 @@ export function CodeBlock({ code, preview = 20, wrap: wrapInit = true, label, on
   const [wrap, setWrap] = useState(wrapInit);
   const { copied, copy } = useCopy(code, onCopy);
   const preId = useId();
-  const lines = code.replace(/\n$/, '').split('\n');
+  const lines = useMemo(() => code.replace(/\n$/, '').split('\n'), [code]);
   const cut = !all && lines.length > preview;
   const shown = cut ? lines.slice(0, preview) : lines;
 

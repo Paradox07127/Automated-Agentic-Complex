@@ -3,7 +3,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TalkFloat } from '../../src/surfaces/desktop/bubble/TalkFloat';
 import { saidBar, useQuickInput } from '../../src/surfaces/desktop/bubble/useQuickInput';
 import { useTalkLog, type TalkRow } from '../../src/surfaces/desktop/bubble/useTalkLog';
+import { messageBlocks } from '../../src/features/message';
 import { stubMatchMedia } from './mediaStub';
+
+// messageBlocks as a spy, so a case can count how often a line is read.
+vi.mock('../../src/features/message', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/features/message')>();
+  return { ...real, messageBlocks: vi.fn(real.messageBlocks) };
+});
 
 // The talk float under a long reply of hers: 在对话页打开 opens that turn in the main window's 对话; a thought has no turn there.
 
@@ -37,6 +44,23 @@ describe('the talk float under a long reply', () => {
   it('offers no 在对话页打开 under a long thought of hers', () => {
     renderFloat('thought');
     expect(screen.queryByRole('button', { name: '在对话页打开' })).toBeNull();
+  });
+});
+
+describe('the talk float while her line streams', () => {
+  it('does not read her past lines again for each new piece of the current one', () => {
+    const past = '同步已经好了。';
+    const props = { name: '示例乙', head: null, current: 'h-2', onOpen: () => {}, onReply: () => {}, vote: null, onStop: null, close: null, speaking: false, notes: null, onRead: () => {} };
+    const rowsOf = (text: string): TalkRow[] => [
+      { kind: 'her', of: 'line', bar: saidBar('h-1', past), at: 0 },
+      { kind: 'her', of: 'line', bar: { ...saidBar('h-2', text), phase: 'streaming' }, at: 0 },
+    ];
+    const { rerender } = render(<TalkFloat {...props} rows={rowsOf('还')} live="还" />);
+    const read = () => vi.mocked(messageBlocks).mock.calls.filter(([text]) => text === past).length;
+    const before = read();
+    expect(before).toBeGreaterThan(0);
+    rerender(<TalkFloat {...props} rows={rowsOf('还有')} live="还有" />);
+    expect(read()).toBe(before);
   });
 });
 

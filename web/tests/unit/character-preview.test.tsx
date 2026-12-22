@@ -124,6 +124,20 @@ describe('useLivePreview', () => {
     await waitFor(() => expect(show).toHaveBeenCalledTimes(2));
   });
 
+  it('hides as soon as the document is hidden, with no animation frame to run, and shows again once it is visible', async () => {
+    fakeFrames();
+    render(<Probe />, { wrapper: WithQuery });
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(1);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(hide).toHaveBeenCalledTimes(1);
+    hidden.mockReturnValue(false);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+    await frames(3);
+    expect(show).toHaveBeenCalledTimes(2);
+  });
+
   it('hides on unmount', async () => {
     const { unmount } = render(<Probe />, { wrapper: WithQuery });
     await waitFor(() => expect(show).toHaveBeenCalledTimes(1));

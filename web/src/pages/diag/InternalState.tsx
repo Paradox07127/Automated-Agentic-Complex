@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { fromTurnNow, fromWaiting } from '../../domain/adapt';
 import { RawFold } from '../../features/trace';
@@ -22,7 +23,7 @@ export function InternalState({ d }: InternalStateProps) {
   const turn = fromTurnNow(d.turn);
   const live = turn?.phase != null && turn.phase !== 'ended' ? turn : null;
   const holds = gateHolds(d.gate);
-  const raw = JSON.stringify(d, null, 2);
+  const raw = useMemo(() => JSON.stringify(d, null, 2), [d]);
   return (
     <section className={styles.sec} aria-label={t('state.section')} data-nav-target="diag-state">
       <SecHead

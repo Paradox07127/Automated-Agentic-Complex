@@ -2,7 +2,14 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
-import { MessageText } from '../../src/features/message';
+import { MessageText, messageBlocks } from '../../src/features/message';
+import { LinkCard } from '../../src/features/message/LinkConfirm';
+
+// LinkCard as a spy, so a case can count how often a message's link card is drawn.
+vi.mock('../../src/features/message/LinkConfirm', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/features/message/LinkConfirm')>();
+  return { ...real, LinkCard: vi.fn(real.LinkCard) };
+});
 
 let bridge: AgenticComplexBridge;
 
@@ -79,5 +86,24 @@ describe('MessageText', () => {
     const { container } = render(<MessageText text="改 notes.md 和 ~/work/a，见 MessageText" />);
     expect(container.querySelectorAll('span')).toHaveLength(0);
     expect(container.textContent).toBe('改 notes.md 和 ~/work/a，见 MessageText');
+  });
+
+  it('does not draw a finished message again when the page around it redraws', () => {
+    function Page({ tick }: { tick: number }) {
+      return <div data-tick={tick}><MessageText text={'见\n\nhttps://example.com/a'} /></div>;
+    }
+    const { rerender } = render(<Page tick={0} />);
+    const drawn = vi.mocked(LinkCard).mock.calls.length;
+    expect(drawn).toBeGreaterThan(0);
+    rerender(<Page tick={1} />);
+    expect(vi.mocked(LinkCard).mock.calls.length).toBe(drawn);
+  });
+});
+
+describe('messageBlocks', () => {
+  it('keeps the settled paragraphs of a streaming reply while the last one arrives', () => {
+    const first = messageBlocks('第一段：**同步**完成。\n\n第二', true, false);
+    const next = messageBlocks('第一段：**同步**完成。\n\n第二段', true, false);
+    expect(next[0]).toBe(first[0]);
   });
 });

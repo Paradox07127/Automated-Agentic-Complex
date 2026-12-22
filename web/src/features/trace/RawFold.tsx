@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { intlLocale } from '../../i18n';
 import { Menu, type MenuItem } from '../../ui';
@@ -27,8 +27,7 @@ export interface RawFoldProps {
 export function RawFold({ summary, children, raw, rawLabel: givenLabel, defaultOpen = false, actions, onCopy }: RawFoldProps) {
   const { t } = useTranslation('features');
   const rawLabel = givenLabel ?? t('trace.raw');
-  const lines = raw == null ? 0 : raw.replace(/\n$/, '').split('\n').length;
-  const chars = raw == null ? 0 : raw.replace(/\n/g, '').length;
+  const [lines, chars] = useMemo(() => (raw == null ? [0, 0] : [raw.replace(/\n$/, '').split('\n').length, raw.replace(/\n/g, '').length]), [raw]);
   return (
     <section data-stub="RawFold" data-selectable="" className={styles.root} aria-label={rawLabel}>
       {summary && summary.length > 0 && (

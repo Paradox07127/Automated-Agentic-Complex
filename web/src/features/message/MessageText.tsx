@@ -1,4 +1,4 @@
-import { useMemo, type ReactNode } from 'react';
+import { memo, useMemo, type ReactNode } from 'react';
 import { unmasked } from '../../i18n/unmask';
 import { MessageCode } from './MessageCode';
 import { LinkCard, MessageImage, MessageLink, webUrl } from './LinkConfirm';
@@ -236,11 +236,16 @@ function settledAt(text: string) {
   return cut < 0 || fenceOpen(text.slice(0, cut)) ? -1 : cut;
 }
 
+/** The settled part last drawn by streamed(), so each new piece of a reply reads only what is still arriving. */
+let lastSettled: { head: string; live: boolean; nodes: ReturnType<typeof blocks> } | null = null;
+
 /** A reply still arriving: the settled paragraphs drawn as blocks (code without copy buttons), the rest as it arrives. */
 function streamed(text: string, live: boolean) {
   const cut = settledAt(text);
   if (cut < 0) return arriving(text, live, 0);
-  return [...blocks(text.slice(0, cut), live, false), ...arriving(text.slice(cut), live, cut)];
+  const head = text.slice(0, cut);
+  if (lastSettled?.head !== head || lastSettled.live !== live) lastSettled = { head, live, nodes: blocks(head, live, false) };
+  return [...lastSettled.nodes, ...arriving(text.slice(cut), live, cut)];
 }
 
 function blocks(text: string, live: boolean, copy: boolean) {
@@ -257,16 +262,17 @@ export function messageBlocks(text: string, streaming?: boolean, live = true) {
 }
 
 /** Structured text and code; raw HTML stays text, and only http(s) addresses become links. */
-export function MessageText({ text, streaming }: { text: string; streaming?: boolean }) {
+export const MessageText = memo(function MessageText({ text, streaming }: { text: string; streaming?: boolean }) {
   const norm = unmasked(text.replace(/\r\n?/g, '\n'));
   // While it streams only the arriving part is drawn anew; the settled paragraphs keep their blocks until the cut moves.
   const cut = streaming ? settledAt(norm) : -1;
   const head = cut < 0 ? null : norm.slice(0, cut);
   const settled = useMemo(() => (head == null ? [] : blocks(head, true, false)), [head]);
+  const whole = useMemo(() => (streaming ? null : blocks(norm, true, true)), [norm, streaming]);
   return (
     <div className={styles.text} aria-live={streaming ? 'polite' : undefined}>
-      {!streaming ? blocks(norm, true, true) : cut < 0 ? arriving(norm, true, 0) : [...settled, ...arriving(norm.slice(cut), true, cut)]}
+      {whole ?? (cut < 0 ? arriving(norm, true, 0) : [...settled, ...arriving(norm.slice(cut), true, cut)])}
       {streaming && <span className={styles.cursor} aria-hidden="true" />}
     </div>
   );
-}
+});

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { messageBlocks } from '../../../features/message';
 import type { NavTarget } from '../../../shell/nav';
@@ -9,9 +9,11 @@ import styles from './Bubble.module.css';
 /** Her line's words, or 思考中 for the screen reader while she thinks; the squares while she thinks or streams. */
 export function LineText({ bar }: { bar: Bar }) {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+  const streaming = bar.phase === 'streaming';
+  const words = useMemo(() => messageBlocks(bar.text, streaming, false), [bar.text, streaming]);
   return (
     <>
-      {bar.phase === 'thinking' ? <span className={styles.sr}>{t('common:status.thinking')}</span> : messageBlocks(bar.text, bar.phase === 'streaming', false)}
+      {bar.phase === 'thinking' ? <span className={styles.sr}>{t('common:status.thinking')}</span> : words}
       {isLive(bar) && (
         <span className={styles.dots} aria-hidden="true">
           <i />

@@ -220,6 +220,11 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
       schedule.current();
     };
     const later = () => schedule.current();
+    // A hidden document runs no animation frame, so the scheduled report would only hide once it is visible again.
+    const visibility = () => {
+      if (!document.hidden) later();
+      else if (sent) hide();
+    };
     lookListeners.add(later);
     report();
     const ro = new ResizeObserver(later);
@@ -230,7 +235,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
     document.addEventListener('scroll', later, true);
     document.addEventListener('transitionend', later, true);
     document.addEventListener('animationend', later, true);
-    document.addEventListener('visibilitychange', later);
+    document.addEventListener('visibilitychange', visibility);
     return () => {
       schedule.current = () => {};
       retry.current = () => {};
@@ -241,7 +246,7 @@ export function useLivePreview(stage: HTMLElement | null, want: LivePreviewWant)
       document.removeEventListener('scroll', later, true);
       document.removeEventListener('transitionend', later, true);
       document.removeEventListener('animationend', later, true);
-      document.removeEventListener('visibilitychange', later);
+      document.removeEventListener('visibilitychange', visibility);
       unsubscribe();
       hide();
     };
