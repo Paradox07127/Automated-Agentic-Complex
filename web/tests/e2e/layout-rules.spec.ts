@@ -14,25 +14,25 @@ import { settle } from './shots.ts';
 // A control is CONTROLS below, outermost only; the label is the row's first drawn text outside its controls and not laid over one.
 // Text is what is drawn, aria-hidden or not, ::before/::after content included.
 // A row is compact when the row, or the shared part whose own CSS module draws it, carries its compact variant.
-// A key's text is centred by its ink (ui-rules.md R4 v2, decisions.md 16): CJK characters by their glyphs, Latin letters and
+// A key's text is centred by its ink: CJK characters by their glyphs, Latin letters and
 // digits from the cap top to the baseline; other marks by their glyphs only in a text that has neither.
-// Text cut with an ellipsis is measured to the end of the ellipsis, not to the end of its whole line (R4 v3).
-// A key with no text of its own laid over a row or tile is measured with the text it covers (R4 v3).
-// On a canvas board every length is divided by the board's zoom (v3: the rules hold at zoom 1).
+// Text cut with an ellipsis is measured to the end of the ellipsis, not to the end of its whole line.
+// A key with no text of its own laid over a row or tile is measured with the text it covers.
+// On a canvas board every length is divided by the board's zoom: the rules hold at zoom 1.
 // What a rule is not applied to is EXCEPTIONS, each picked by a measured property; layout.json lists each entry with the faults
 // it excused.
 
-/** The size rules of ui-rules.md; the row gap is the --ef-row-pad-y token. */
+/** The size rules; the row gap is the --ef-row-pad-y token. */
 const RULES = {
   /** px a control in a row keeps above and below it, in a normal and in a compact row. */
   rowControlGap: { row: 8, compact: 6 },
-  /** px by which a one-line key's text ink may sit off its vertical middle (R4). */
+  /** px by which a one-line key's text ink may sit off its vertical middle. */
   buttonTextCentered: 1,
-  /** px between a one-line key's text and its left and right edges (R4): keys lower than 32, the 28-31 band included (v3), and
+  /** px between a one-line key's text and its left and right edges: keys lower than 32, the 28-31 band included, and
    *  keys 32 and up (keys without text are exempt). */
   buttonTextPad: { low: 10, tall: 12 },
-  /** px from every text of a card, a key whose text stands on two or more lines or that draws a picture with its text (R4 v3),
-   *  to the card's edges: ink above and below, the visible text box at the sides (R6). */
+  /** px from every text of a card, a key whose text stands on two or more lines or that draws a picture with its text,
+   *  to the card's edges: ink above and below, the visible text box at the sides. */
   cardTextPad: 8,
   /** Smallest clickable width and height, px: what the pointer hits, a pseudo-element grown past the drawn box included. */
   hitArea: 24,
@@ -51,10 +51,10 @@ const TALL_KEY = 32;
 const HIT_STEP = 0.25;
 
 const EXCEPTIONS: Exception[] = [
-  // Rules of ui-rules.md v3 that measure a key another way.
-  { part: 'a card: a key whose text stands on two or more lines, or that draws a picture over or under its text', property: 'card', rule: 'buttonTextCentered', reason: 'a title over more lines, or a name under or over a picture, is not a one-line key (R4 v3); it is held to cardTextPad (R6) instead' },
-  { part: 'a card: a key whose text stands on two or more lines, or that draws a picture over or under its text', property: 'card', rule: 'buttonTextPad', reason: 'a title over more lines, or a name under or over a picture, is not a one-line key (R4 v3); it is held to cardTextPad (R6) instead' },
-  { part: 'a data mark on a time axis (a key its track places at a % of its width) with a mark nearer than 24 px along the axis', property: 'axisMark', rule: 'hitArea', reason: 'the mark stands at its time (R5 v3): along the axis its hit area reaches half-way to each near mark, across it is still 24' },
+  // Rules that measure a key another way.
+  { part: 'a card: a key whose text stands on two or more lines, or that draws a picture over or under its text', property: 'card', rule: 'buttonTextCentered', reason: 'a title over more lines, or a name under or over a picture, is not a one-line key; it is held to cardTextPad instead' },
+  { part: 'a card: a key whose text stands on two or more lines, or that draws a picture over or under its text', property: 'card', rule: 'buttonTextPad', reason: 'a title over more lines, or a name under or over a picture, is not a one-line key; it is held to cardTextPad instead' },
+  { part: 'a data mark on a time axis (a key its track places at a % of its width) with a mark nearer than 24 px along the axis', property: 'axisMark', rule: 'hitArea', reason: 'the mark stands at its time: along the axis its hit area reaches half-way to each near mark, across it is still 24' },
   // The rule cannot apply by its own words.
   { part: 'a key that covers its row (full height, the row\'s only control, no text of the row off the key)', property: 'coversRow', rule: 'rowControlGap', reason: 'the row is itself one key: no control stands inside a row' },
   { part: 'a key whose only text is one character hidden from screen readers (an icon drawn as a glyph: i, +, ↩)', property: 'oneGlyph', rule: 'buttonTextPad', reason: 'no label to pad; the glyph is still held to the centre' },
@@ -534,7 +534,7 @@ function measure(arg: { shared: string[]; words: string[]; controls: string; hit
   return { rows, buttons, hits, clickable };
 }
 
-/** Faults, the faults an EXCEPTIONS entry kept from counting, and the keys that draw no text (R4 has nothing to measure). */
+/** Faults, the faults an EXCEPTIONS entry kept from counting, and the keys that draw no text (nothing of their text to measure). */
 function violations(m: Measured): { faults: Violation[]; excused: Excused[]; textless: string[] } {
   const faults: Violation[] = [];
   const excused: Excused[] = [];
@@ -658,7 +658,7 @@ test.afterAll(async ({}, info) => {
     expected: TOTAL,
     rows: pages.reduce((n, p) => n + p.rows.length, 0),
     buttons: pages.reduce((n, p) => n + p.buttons.length, 0),
-    /** Keys that draw no text, neither inside nor under them: R4 has nothing to measure; each page lists them by name. */
+    /** Keys that draw no text, neither inside nor under them: nothing of their text to measure; each page lists them by name. */
     textless: pages.reduce((n, p) => n + p.textless.length, 0),
     byRule,
     byPage,
