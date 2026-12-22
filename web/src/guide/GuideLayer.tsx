@@ -180,7 +180,13 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
   const wanted = tour != null && run == null && asked == null && endedHere !== tour.id && (still ? demo === GUIDE_DEMO : seen != null && !seen.includes(tour.id));
   useEffect(() => {
     if (!wanted || !tour) return;
+    // Looked for again only after the page changed: a target that never shows, or a dialog left open, costs nothing meanwhile.
+    let changed = true;
+    const changes = new MutationObserver(() => (changed = true));
+    changes.observe(document.body, { subtree: true, childList: true, attributes: true });
     const check = () => {
+      if (!changed) return;
+      changed = false;
       if (!overlayOpen() && canOpen(tour)) start(tour);
     };
     let poll = 0;
@@ -191,6 +197,7 @@ export function GuideLayer({ page, still, demo }: GuideLayerProps) {
     return () => {
       window.clearTimeout(first);
       window.clearInterval(poll);
+      changes.disconnect();
     };
   }, [wanted, tour, start]);
 

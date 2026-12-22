@@ -130,8 +130,10 @@ export function LineChart({ series: raw, t0, t1, yMin, yMax, h = 120, w, fmtY = 
         ))}
       </div>
     );
-    const allTs = [...new Set(series.flatMap((x) => x.pts.map((p) => p[0])))].sort((p, q) => p - q);
-    const table = { cols: [t('table.time'), ...series.map((x) => x.label)], rows: allTs.map((t) => [fT(t), ...series.map((_, i) => { const v = valAt(i, t); return v != null ? fmtY(v) : '—'; })]) };
+    const table = () => {
+      const allTs = [...new Set(series.flatMap((x) => x.pts.map((p) => p[0])))].sort((p, q) => p - q);
+      return { cols: [t('table.time'), ...series.map((x) => x.label)], rows: allTs.map((t) => [fT(t), ...series.map((_, i) => { const v = valAt(i, t); return v != null ? fmtY(v) : '—'; })]) };
+    };
     const runs: Array<Array<[number, number]>> = [[]];
     for (const p of ks?.pts ?? []) {
       if (p[1] == null) runs.push([]);

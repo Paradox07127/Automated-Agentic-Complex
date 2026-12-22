@@ -1,6 +1,11 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Canvas, type CanvasNodeSpec, type CanvasProps } from '../../src/ui/canvas';
+import { CanvasWires } from '../../src/ui/canvas/CanvasWires';
+import wireStyles from '../../src/ui/canvas/CanvasWires.module.css';
+import type { CanvasWireGeom } from '../../src/ui/canvas/geometry';
 
 afterEach(() => {
   cleanup();
@@ -184,5 +189,28 @@ describe('Canvas', () => {
     expect(viewOf(world).y).toBeLessThan(0);
     fireEvent.wheel(root, { deltaY: -100, deltaMode: 0, ctrlKey: true, clientX: 400, clientY: 300 });
     expect(viewOf(world).zoom).toBeGreaterThan(1);
+  });
+});
+
+describe('missing wires', () => {
+  it('march toward their gap only for the selected node or wire, and stand as red dashes otherwise', () => {
+    // The wires' own rules, under the class name the test build gives `.wire`.
+    const css = readFileSync(join(process.cwd(), 'src/ui/canvas/CanvasWires.module.css'), 'utf8')
+      .replace(/\.wire\b/g, `.${wireStyles.wire}`)
+      .replace(/:global\(([^)]*)\)/g, '$1');
+    const sheet = document.head.appendChild(document.createElement('style'));
+    sheet.textContent = css;
+    const animation = (el: Element) =>
+      [...sheet.sheet!.cssRules].filter((r): r is CSSStyleRule => r instanceof CSSStyleRule && el.matches(r.selectorText) && r.style.getPropertyValue('animation') !== '').map((r) => r.style.getPropertyValue('animation')).at(-1);
+    try {
+      const wire = (id: string) => ({ id, state: 'missing' as const, d: 'M0 0L10 0', mid: { x: 5, y: 0 } }) as CanvasWireGeom;
+      const { container } = render(<CanvasWires wires={[wire('a>b'), wire('b>c'), wire('c>d')]} hot={new Set(['b>c'])} picked="c>d" />);
+      const path = (id: string) => container.querySelector(`[data-wire="${id}"]`)!;
+      expect(animation(path('a>b'))).toBeUndefined();
+      expect(animation(path('b>c'))).toContain('march');
+      expect(animation(path('c>d'))).toContain('march');
+    } finally {
+      sheet.remove();
+    }
   });
 });

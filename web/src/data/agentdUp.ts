@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { AgentdConnection, Unsubscribe } from '../bridge/protocol';
 import type { RuntimeSnapshot } from '../bridge/runtimeSnapshot';
-import { AGENTD_CONNECTION_KEY } from './agentdConnection';
+import { AGENTD_CONNECTION_KEY, agentdDown } from './agentdConnection';
 
 /**
  * Each time agentd turns running, re-reads every query that failed. Pages open while agentd starts or restarts, and
@@ -12,7 +12,9 @@ export function refetchFailedWhenAgentdUp(client: QueryClient, onRuntime: (cb: (
   let up = true;
   return onRuntime((s) => {
     const now = s.processes.agentd.state === 'running' || s.processes.agentd.state === 'external';
-    if (!now) {
+    if (now) agentdDown.delete(client);
+    else {
+      agentdDown.add(client);
       // A read still on its way would land after this and put back what it saw before agentd stopped.
       void client.cancelQueries({ queryKey: AGENTD_CONNECTION_KEY });
       client.setQueryData<AgentdConnection>(AGENTD_CONNECTION_KEY, 'offline');

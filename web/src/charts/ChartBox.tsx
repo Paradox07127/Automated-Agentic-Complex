@@ -65,7 +65,8 @@ interface ChartBoxProps {
   stoppedAt?: number;
   onRetry?: () => void;
   label?: string;
-  table?: TableSpec;
+  /** Builds the table; called only while it is shown. */
+  table?: () => TableSpec;
   foot?: ReactNode;
   className?: string;
   style?: CSSProperties;
@@ -77,7 +78,8 @@ export function ChartBox({ name, c, w, h, st = 'ok', empty, stoppedAt, onRetry, 
   const { t } = useTranslation('charts');
   const [tb, setTb] = useState(false);
   const drawn = st === 'ok' || st === 'error' || st === 'disconnected';
-  const tbl = tb && !!table && drawn;
+  const spec = tb && drawn ? table?.() : undefined;
+  const tbl = spec != null;
   const tx = c.tip ? clamp(c.tip.x, 90, Math.max(90, c.W - 90)) : 0;
   return (
     <div ref={c.ref} data-stub={name} data-empty={st === 'empty' || undefined} data-table={tbl || undefined} className={cx(palette.palette, s.box, className)} style={{ width: w ?? '100%', ...style }} onMouseLeave={c.hide}>
@@ -91,7 +93,7 @@ export function ChartBox({ name, c, w, h, st = 'ok', empty, stoppedAt, onRetry, 
         />
       )}
       <ChartState state={st} emptyText={empty ?? t('box.empty', { label })} stoppedAt={stoppedAt} onRetry={onRetry} height={h}>
-        {tbl ? <DataTable caption={label} columns={table.cols.map((col, i) => ({ label: col, align: i ? 'right' : undefined }))} rows={table.rows.map((cells, i) => ({ key: String(i), cells }))} /> : children}
+        {spec ? <DataTable caption={label} columns={spec.cols.map((col, i) => ({ label: col, align: i ? 'right' : undefined }))} rows={spec.rows.map((cells, i) => ({ key: String(i), cells }))} /> : children}
       </ChartState>
       {drawn && !tbl && foot}
       {c.tip && drawn && !tbl && (

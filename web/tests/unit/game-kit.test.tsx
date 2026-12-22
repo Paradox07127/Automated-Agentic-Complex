@@ -3,7 +3,7 @@ import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AlertTip, CharCard, CharMeta, ChatLine, CommFloat, DarkRow, FeatureCard, FitCell, GameSeg, GameTabs, GameWheel, LoadBar, MailNote, MoreMenu, NewsBanner, OptionStack, PkgRow, RowMenu, SideKV,
-  StationCard, Stepper, YellowKey, type GameWheelItem,
+  StateGlyph, StationCard, StatusMark, Stepper, YellowKey, type GameWheelItem,
 } from '../../src/ui/game';
 import { uiCatalog } from '../fixtures/catalog/catalog';
 import { isDisabled } from './dom';
@@ -538,5 +538,20 @@ describe('CommFloat', () => {
     const name = '一个导入时起得很长很长的角色名字，长到标题带上放不下';
     render(<CommFloat name={name}>消息</CommFloat>);
     expect(screen.getByTitle(name).textContent).toBe(name);
+  });
+});
+
+describe('turning marks', () => {
+  // A transform animated on a shape inside an SVG is drawn again on every frame; on the <svg> itself it can be composited.
+  it('turn their whole <svg>, whose faint full ring looks the same at any angle', () => {
+    const { container } = render(
+      <>
+        <StatusMark shape="working" label="在忙" state />
+        <StateGlyph shape="ring" />
+      </>,
+    );
+    const spinning = [...container.querySelectorAll('[data-spin]')];
+    expect(spinning.map((el) => el.tagName)).toEqual(['svg', 'svg']);
+    for (const svg of spinning) expect(svg.querySelector('circle')?.getAttribute('opacity')).toBe('0.3');
   });
 });

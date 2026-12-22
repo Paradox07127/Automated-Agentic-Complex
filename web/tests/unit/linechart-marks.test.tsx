@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LineChart, type Pt } from '../../src/charts';
 
 afterEach(cleanup);
@@ -51,5 +51,13 @@ describe('LineChart values', () => {
       expect(y).toBeGreaterThanOrEqual(0);
       expect(y).toBeLessThanOrEqual(h);
     }
+  });
+
+  it('writes the table’s cells only while the table is shown', () => {
+    const pts = Array.from({ length: 60 }, (_, i): Pt => [t0 + i * m, i]);
+    const told = vi.fn(fmtT);
+    const { container } = render(<LineChart label="读数" series={[{ id: 'a', label: 'A', pts }]} w={400} fmtT={told} />);
+    expect(told.mock.calls.length).toBeLessThan(pts.length);
+    expect(tableRows(container)).toHaveLength(pts.length);
   });
 });

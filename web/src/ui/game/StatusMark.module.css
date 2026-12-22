@@ -161,7 +161,7 @@ button.mark {
 }
 
 .mark [data-spin] {
-  transform-origin: 12px 12px;
+  transform-origin: center;
   animation: sm-spin var(--ef-dur-g-spin) linear infinite;
 }
 

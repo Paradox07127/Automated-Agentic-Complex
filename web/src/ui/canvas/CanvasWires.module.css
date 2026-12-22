@@ -8,7 +8,8 @@
   pointer-events: none;
 }
 
-/* off: grey dashes; lit: solid yellow, or its tone; missing: red dashes that march toward the gap; hard: long orange dashes. */
+/* off: grey dashes; lit: solid yellow, or its tone; missing: red dashes that march toward the gap while its node or the wire
+   is selected; hard: long orange dashes. */
 .wire {
   fill: none;
   stroke: var(--ef-g-state-closed);
@@ -27,6 +28,10 @@
 
 .wire[data-state='missing'] {
   stroke: var(--ef-danger-vivid);
+}
+
+/* A dash offset cannot be composited: every marching frame repaints the whole wire layer. */
+.wire[data-state='missing']:is([data-hot], [data-picked]) {
   animation: march 0.8s linear infinite;
 }
 
@@ -164,7 +169,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .wire[data-state='missing'] {
+  .wire[data-state='missing']:is([data-hot], [data-picked]) {
     animation: none;
   }
 }

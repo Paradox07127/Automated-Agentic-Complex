@@ -20,6 +20,15 @@ const OVER = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], [role=
 /** Room between a target and its frame. */
 const PAD = 6;
 
+/** Frames a targeted step goes on measuring after its target last moved. */
+const QUIET_FRAMES = 10;
+
+/** Document events that may move a target without a DOM change; MutationObserver, resize and ResizeObserver catch the rest. */
+const WAKE_EVENTS = ['scroll', 'load', 'transitionrun', 'animationstart'] as const;
+
+/** A finite animation or transition is playing (or in its delay): it may move the target with no event while it runs. */
+const moving = () => document.getAnimations?.().some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity) ?? false;
+
 export type GuideEnd = 'done' | 'skip' | 'missing';
 
 interface GuideRunProps {
@@ -97,39 +106,82 @@ export function GuideRun({ tour, saved, her, voice, onEnd }: GuideRunProps) {
     };
   }, []);
 
-  // The frame and the card follow the target as the window resizes, the page scrolls or the target moves.
+  // The frame and the card follow the target as the window resizes, the page scrolls or the target moves: measured on the
+  // frames after such a change, until the target has stood still for QUIET_FRAMES.
   useLayoutEffect(() => {
     if (!step) return;
     if (step.at) navigate(step.at);
     anchor.current = null;
     setBox(null);
     setSw(null);
+    const fitView = () => setView((p) => (sameSize(p, { width: window.innerWidth, height: window.innerHeight }) ? p : { width: window.innerWidth, height: window.innerHeight }));
+    const { target } = step;
+    if (!target) {
+      fitView();
+      window.addEventListener('resize', fitView);
+      return () => window.removeEventListener('resize', fitView);
+    }
     let frame = 0;
+    let quiet = 0;
+    let left = false;
+    let last: Box | null = null;
     let lost: number | null = null;
     let wasOff = false;
-    const measure = () => {
-      if (step.target) {
-        if (!anchor.current?.isConnected || anchor.current.closest('[data-page-exit]')) {
-          anchor.current = anchorOf(step.target);
-          anchor.current?.scrollIntoView({ block: 'nearest' });
-        }
-        if (anchor.current) {
-          lost = null;
-          const b = boxOf(anchor.current);
-          setBox((p) => (sameBox(p, b) ? p : b));
-          // A switch turned on here moves on once that is saved; the step stays while the save runs.
-          const s = anchor.current.getAttribute('data-guide-switch');
-          if (s === 'on' && wasOff) return live.current.go(index + 1);
-          wasOff ||= s === 'off';
-          setSw(s);
-        } else if (!strong) return live.current.go(index + 1);
-        else if (Date.now() - (lost ??= Date.now()) > WAIT_MS) return live.current.end('missing');
+    const sized = new ResizeObserver(() => wake());
+    // 'moved' keeps measuring on the next frame; 'left' when the step moved on or the tour ended.
+    const measure = (): 'moved' | 'still' | 'left' => {
+      if (!anchor.current?.isConnected || anchor.current.closest('[data-page-exit]')) {
+        anchor.current = anchorOf(target);
+        anchor.current?.scrollIntoView({ block: 'nearest' });
+        if (anchor.current) sized.observe(anchor.current);
       }
-      setView((p) => (sameSize(p, { width: window.innerWidth, height: window.innerHeight }) ? p : { width: window.innerWidth, height: window.innerHeight }));
-      frame = requestAnimationFrame(measure);
+      if (!anchor.current) {
+        if (!strong) {
+          live.current.go(index + 1);
+          return 'left';
+        }
+        if (Date.now() - (lost ??= Date.now()) <= WAIT_MS) return 'moved';
+        live.current.end('missing');
+        return 'left';
+      }
+      lost = null;
+      const b = boxOf(anchor.current);
+      const moved = !sameBox(last, b);
+      if (moved) setBox((last = b));
+      // A switch turned on here moves on once that is saved; the step stays while the save runs.
+      const s = anchor.current.getAttribute('data-guide-switch');
+      if (s === 'on' && wasOff) {
+        live.current.go(index + 1);
+        return 'left';
+      }
+      wasOff ||= s === 'off';
+      setSw(s);
+      fitView();
+      return moved || moving() ? 'moved' : 'still';
     };
-    measure();
-    return () => cancelAnimationFrame(frame);
+    const tick = () => {
+      frame = 0;
+      const r = measure();
+      if (r === 'left') return void (left = true);
+      quiet = r === 'moved' ? 0 : quiet + 1;
+      if (quiet < QUIET_FRAMES) frame = requestAnimationFrame(tick);
+    };
+    function wake() {
+      quiet = 0;
+      if (!left && !frame) frame = requestAnimationFrame(tick);
+    }
+    const changes = new MutationObserver(wake);
+    changes.observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+    window.addEventListener('resize', wake);
+    for (const e of WAKE_EVENTS) document.addEventListener(e, wake, { capture: true, passive: true });
+    tick();
+    return () => {
+      cancelAnimationFrame(frame);
+      changes.disconnect();
+      sized.disconnect();
+      window.removeEventListener('resize', wake);
+      for (const e of WAKE_EVENTS) document.removeEventListener(e, wake, { capture: true });
+    };
   }, [index]);
 
   // The card's size, before it paints: its place depends on it.

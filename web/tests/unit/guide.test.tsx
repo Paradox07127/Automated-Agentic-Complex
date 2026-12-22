@@ -74,6 +74,26 @@ describe('weak tour', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(onEnd).not.toHaveBeenCalled();
   });
+
+  it('stops measuring while its card is left alone, follows the target once the page scrolls, and a step without a target asks for no frames', async () => {
+    const box = { left: 100, top: 120, width: 80, height: 32 };
+    anchor('here', box);
+    const frames = vi.spyOn(window, 'requestAnimationFrame');
+    const ring = () => document.querySelector<HTMLElement>('[data-guide-layer] [data-shape]');
+    render(<GuideRun tour={tour} saved={{}} her={her} voice={null} onEnd={() => {}} />);
+    await new Promise((r) => setTimeout(r, 400));
+    const settled = frames.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(frames.mock.calls.length).toBe(settled);
+    box.top = 260;
+    fireEvent.scroll(document);
+    await waitFor(() => expect(ring()?.style.top).toBe('254px'));
+    fireEvent.click(screen.getByRole('button', { name: '下一步' }));
+    expect(card()?.textContent).toContain('最后一句');
+    const herStep = frames.mock.calls.length;
+    await new Promise((r) => setTimeout(r, 300));
+    expect(frames.mock.calls.length).toBe(herStep);
+  });
 });
 
 describe('strong tour', () => {
@@ -177,6 +197,25 @@ describe('GuideLayer', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith('没能记下你已看过这段导览，下次进入本页时它可能再次出现，届时点「跳过」即可关闭', { severity: 'warning' }));
     expect(warn).toHaveBeenCalledWith('guide narrator failed', lost);
   });
+
+  it('looks for it again only after the page changed, and opens once it shows', async () => {
+    const bridge = createFakeBridge({ surface: 'main' });
+    bridge.guide.state = async () => ({ seen: [] });
+    window.agenticComplex = bridge;
+    const looks = vi.spyOn(document, 'querySelectorAll');
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <GuideLayer page="chat" still={false} demo={null} />
+      </QueryClientProvider>,
+    );
+    await new Promise((r) => setTimeout(r, 900));
+    const first = looks.mock.calls.length;
+    expect(first).toBeGreaterThan(0);
+    await new Promise((r) => setTimeout(r, 1600));
+    expect(looks.mock.calls.length).toBe(first);
+    anchor('chat-composer');
+    expect(await screen.findByRole('dialog', {}, { timeout: 1500 })).toBeTruthy();
+  }, 10_000);
 });
 
 describe('a feature tour on the features board', () => {

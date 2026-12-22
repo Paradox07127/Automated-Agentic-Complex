@@ -18,7 +18,7 @@ describe('agentd connection', () => {
     const client = createQueryClient();
     let now: AgentdConnection = 'offline';
     let reads = 0;
-    const observer = new QueryObserver(client, agentdConnectionQuery(async () => (reads += 1, now)));
+    const observer = new QueryObserver(client, agentdConnectionQuery(async () => (reads += 1, now), client));
     const off = observer.subscribe(() => {});
     await vi.advanceTimersByTimeAsync(0);
     expect(observer.getCurrentResult().data).toBe('offline');
@@ -31,12 +31,33 @@ describe('agentd connection', () => {
     off();
   });
 
+  it('is not asked again while agentd is out of running, and is asked at once and then again while offline once it runs', async () => {
+    vi.useFakeTimers();
+    const client = createQueryClient();
+    let push: (s: RuntimeSnapshot) => void = () => {};
+    refetchFailedWhenAgentdUp(client, (cb) => ((push = cb), () => {}));
+    let reads = 0;
+    const observer = new QueryObserver(client, agentdConnectionQuery(async (): Promise<AgentdConnection> => (reads += 1, 'offline'), client));
+    const off = observer.subscribe(() => {});
+    await vi.advanceTimersByTimeAsync(0);
+    push(snap('failed'));
+    const down = reads;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(reads).toBe(down);
+    push(snap('running'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(reads).toBe(down + 1);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(reads).toBe(down + 2);
+    off();
+  });
+
   it('stays offline when agentd stops while a read is still on its way', async () => {
     const client = createQueryClient();
     let push: (s: RuntimeSnapshot) => void = () => {};
     refetchFailedWhenAgentdUp(client, (cb) => ((push = cb), () => {}));
     let answer: (c: AgentdConnection) => void = () => {};
-    const observer = new QueryObserver(client, agentdConnectionQuery(() => new Promise<AgentdConnection>((r) => { answer = r; })));
+    const observer = new QueryObserver(client, agentdConnectionQuery(() => new Promise<AgentdConnection>((r) => { answer = r; }), client));
     const off = observer.subscribe(() => {});
     push(snap('backoff'));
     answer('connected');

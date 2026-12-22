@@ -69,7 +69,7 @@ const SHAPE: Record<MarkShape, ReactNode> = {
   working: (
     <>
       <circle cx="12" cy="12" r="8" opacity="0.3" />
-      <path d="M12 4a8 8 0 0 1 8 8" data-spin="" />
+      <path d="M12 4a8 8 0 0 1 8 8" />
     </>
   ),
   watching: (
@@ -120,7 +120,7 @@ export interface StatusMarkProps {
 
 export function StatusMark({ shape, label, state, cap, count, mirror, flash, onClick }: StatusMarkProps) {
   const drawn = (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape={shape}
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-shape={shape} data-spin={shape === 'working' ? '' : undefined}
       fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
       {SHAPE[shape]}
     </svg>

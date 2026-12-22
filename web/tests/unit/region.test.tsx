@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
 import { ErrBar, PageIssues, Region, type RegionSource } from '../../src/ui';
+import skel from '../../src/ui/Skel.module.css';
 
 afterEach(() => {
   cleanup();
@@ -37,6 +40,33 @@ describe('Region: a slow read and a failed read, with and without data', () => {
     expect(region(container).style.minHeight).toBe('120px');
     fireEvent.click(screen.getByRole('button', { name: '重试' }));
     expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it('读得慢: the skeleton\'s band sweeps while loading and stands still once the head counts the wait', () => {
+    vi.useFakeTimers();
+    // Skel's own rules, under the class names the test build gives them.
+    const css = readFileSync(join(process.cwd(), 'src/ui/Skel.module.css'), 'utf8')
+      .replace(/\.(bar|block|face)\b/g, (_, k: 'bar' | 'block' | 'face') => `.${skel[k]}`)
+      .replace(/:global\(([^)]*)\)/g, '$1');
+    const sheet = document.head.appendChild(document.createElement('style'));
+    sheet.textContent = css;
+    const animation = (el: Element) =>
+      [...sheet.sheet!.cssRules].filter((r): r is CSSStyleRule => r instanceof CSSStyleRule && el.matches(r.selectorText) && r.style.getPropertyValue('animation') !== '').map((r) => r.style.getPropertyValue('animation')).at(-1);
+    try {
+      const { container } = render(
+        <Region q={{ status: 'pending', data: undefined, isFetching: true }} what="会话" reserve={{ height: 120 }}>
+          {list}
+        </Region>,
+      );
+      act(() => vi.advanceTimersByTime(300));
+      const block = () => container.querySelector(`.${skel.block}`)!;
+      expect(animation(block())).toContain('sk-sweep');
+      act(() => vi.advanceTimersByTime(7700));
+      expect(region(container).dataset.state).toBe('slow');
+      expect(animation(block())).toBe('none');
+    } finally {
+      sheet.remove();
+    }
   });
 
   it('出错，有旧数据, inside PageIssues: one ErrBar at the top for the same reason, sections only show the tag', () => {
