@@ -222,7 +222,7 @@ export function settingsOps(ctx: OpsContext): Ops {
     'settings.schema': () => schema(platform, ctx.glassSupported ?? true),
     'settings.read': () => snapshot(load(), ctx.loginItem.enabled(),
       ctx.avatar ? listed(ctx.avatar).includes('camera_bust') && ctx.avatar.companionCapabilities.includes('camera_bust') : false, platform,
-      refused(), ctx.glassSupported ?? true, ctx.app.updateChannel),
+      refused(), ctx.glassSupported ?? true, ctx.app.updateChannel, ctx.hotkeyRefusalCodes?.() ?? {}),
     'settings.save': ([changes]) => {
       if (typeof changes !== 'object' || changes === null || Array.isArray(changes)) {
         throw new BridgeFailure('invalid_args', 'changes must be an object');

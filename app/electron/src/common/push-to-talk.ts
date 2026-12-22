@@ -118,8 +118,9 @@ interface PushToTalkPorts {
   log(line: string): void;
   /** A system notification, as quick input posts for a refused key. */
   notify?(title: string, body: string): void;
-  /** The helper refused a saved key: config.json goes back to `kept`, the key it still holds, and the settings page reads again. */
-  refused?(kept: string | null): void;
+  /** The helper refused a saved key with error `code`: config.json goes back to `kept`, the key it still holds, and the settings
+   *  page reads again. */
+  refused?(kept: string | null, code: string): void;
   /** config.json's `voice_hotkey` now; a refusal hands `refused` the key to write back only while this is still the refused key. */
   savedHotkey(): unknown;
   /** Esc as a global hot key while 按一下说话 listens: `hold` takes it with what a press does, `release` gives it back. */
@@ -281,6 +282,8 @@ type Phase = 'idle' | 'collaboration' | 'confirming' | 'typing' | 'starting' | '
 export class PushToTalk {
   /** The name the helper refused (another program holds it, or no grant for right Option); null otherwise. */
   failedHotkey: string | null = null;
+  /** The helper's error code for `failedHotkey`; null with it. */
+  failedCode: string | null = null;
   private readonly ports: PushToTalkPorts;
   /** The hot key's config.json name; null is push-to-talk off. */
   private name: string | null;
@@ -428,6 +431,7 @@ export class PushToTalk {
     } else {
       this.name = name;
       this.failedHotkey = null;
+      this.failedCode = null;
       this.ports.log(`VOICE hotkey_updated ${name}`);
     }
     this.sync();
@@ -624,7 +628,8 @@ export class PushToTalk {
         this.unsure = true;
         if (current) {
           this.failedHotkey = wanted;
-          this.ports.refused?.(null);
+          this.failedCode = code;
+          this.ports.refused?.(null, code);
         }
         return this.ports.log(`VOICE hotkey_unsure ${wanted} code=${code}`);
       }
@@ -636,14 +641,16 @@ export class PushToTalk {
           : i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: caps(wanted), kept: caps(kept) }));
       }
       this.failedHotkey = wanted;
+      this.failedCode = code;
       if (kept !== null) this.name = kept;
-      this.ports.refused?.(this.ports.savedHotkey() === wanted ? kept : null);
+      this.ports.refused?.(this.ports.savedHotkey() === wanted ? kept : null, code);
       return this.ports.log(`VOICE hotkey_failed ${wanted} code=${reply.error.code}`);
     }
     if (this.registered !== null || this.unsure) this.dropRelease();
     this.registered = wanted;
     this.unsure = false;
     this.failedHotkey = null;
+    this.failedCode = null;
     const grants = await this.ports.helper.request('permissions.status');
     if (grants.ok) this.mic = grants.result.microphone;
   }

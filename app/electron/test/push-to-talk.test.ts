@@ -10,7 +10,7 @@ import { handle } from '../src/common/bridge.ts';
 import { accelerator, GlobalHotkeys, HOTKEY_IDS } from '../src/common/desktop-hotkey.ts';
 import { silentSource } from '../src/common/feed.ts';
 import { PageSession } from '../src/common/page.ts';
-import { current, hotkeyCaps, webHotkey } from '../src/common/settings.ts';
+import { current, hotkeyCaps, snapshot, webHotkey } from '../src/common/settings.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { unregisteredHotkeys } from '../src/main/hotkeys/shell.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
@@ -66,6 +66,8 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
   const notices: [string, string][] = [];
   /** Each `refused` port call: the key kept, or null. */
   const refusals: (string | null)[] = [];
+  /** Each `refused` port call's helper error code. */
+  const refusalCodes: string[] = [];
   /** Esc's holds and releases, and the press of the one held. */
   const escape = { calls: [] as string[], pressed: null as (() => void) | null };
   const helper: Record<string, Answer> = {
@@ -115,7 +117,10 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
     },
     log: (line) => logs.push(line),
     notify: (title, body) => notices.push([title, body]),
-    refused: (kept) => refusals.push(kept),
+    refused: (kept, code) => {
+      refusals.push(kept);
+      refusalCodes.push(code);
+    },
     savedHotkey: o.savedHotkey ?? (() => null),
     escape: {
       hold: (pressed) => {
@@ -134,7 +139,7 @@ function setup(o: { onDockEnd?: () => void; sharedVoice?: () => SharedVoicePress
     ...(o.frontWindow && { frontWindow: o.frontWindow }),
   });
   const s = {
-    ptt, requests, signals, posts, headers, stops, hints, logs, notices, refusals, settle, escape,
+    ptt, requests, signals, posts, headers, stops, hints, logs, notices, refusals, refusalCodes, settle, escape,
     ops: () => requests.map(([op]) => op),
     /** The hints so far as phases; a download has none. */
     states: () => hints.map(pushToTalkState),
@@ -390,6 +395,54 @@ test('a refused key leaves config.json alone once it names another key; the key 
     assert.deepEqual(s.refusals, [null], `config.json ${String(other)}`);
   }
   assert.equal(s.ptt.voice, 'on');
+});
+
+test('a key the helper refuses for want of a grant says so on its settings row with the way to grant it; another refusal keeps the old words; a later register clears both', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ptt-grant-')), path = join(dir, 'config.json');
+  writeFileSync(path, JSON.stringify({ voice_hotkey: 'right_option' }));
+  let answer = err('permission_denied');
+  const s = setup({ name: 'right_option', savedHotkey: () => 'right_option', helper: { 'ptt.register': () => answer } });
+  // As index.ts wires them.
+  const ctx = { surface: 'main', app: { version: '0.0.0', os: 'test' }, config: { path, supportDir: dir, devResources: null }, agentd: null,
+    loginItem: { enabled: () => null, set: () => {} }, settingsChanges: silentSource, log: () => {}, platform: 'mac',
+    unregisteredHotkeys: () => unregisteredHotkeys(null, null, s.ptt.failedHotkey),
+    hotkeyRefusalCodes: () => (s.ptt.failedCode ? { voice_hotkey: s.ptt.failedCode } : {}) } as unknown as OpsContext;
+  const ops = new Map(Object.entries(settingsOps(ctx)));
+  const read = async () => {
+    const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op: 'settings.read', args: [] }, ops, new PageSession(() => {}));
+    assert.ok(reply.ok);
+    const { statuses, statusActions } = reply.value as { statuses: Record<string, string>; statusActions?: Record<string, string[]> };
+    return { status: statuses.hk_ptt, actions: statusActions };
+  };
+  const restartHelper = async () => {
+    s.ptt.helper(false);
+    s.ptt.helper(true);
+    await s.settle(20);
+  };
+  try {
+    await s.up();
+    assert.ok(s.refusalCodes.length > 0 && s.refusalCodes.every((code) => code === 'permission_denied'), s.refusalCodes.join());
+    assert.deepEqual(await read(), { status: i18n.t('settingsItems:messages.hotkeyNeedsPermission', { keys: '右⌥' }),
+      actions: { hk_ptt: ['open_permissions'] } });
+    answer = err('hotkey_taken');
+    await restartHelper();
+    assert.deepEqual(await read(), { status: i18n.t('settingsItems:messages.unregisteredHotkey', { keys: '右⌥' }), actions: undefined });
+    answer = err('permission_denied');
+    await restartHelper();
+    assert.deepEqual((await read()).actions, { hk_ptt: ['open_permissions'] });
+    // The grant given and the helper started again.
+    answer = ok({ registered: true });
+    await restartHelper();
+    assert.equal(s.ptt.failedCode, null);
+    assert.deepEqual(await read(), { status: undefined, actions: undefined });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  // A refused name saved over a key still held says the same, for the refused name.
+  const kept = snapshot({ voice_hotkey: 'control+option+space' }, null, false, 'mac', { voice_hotkey: 'right_option' }, true, 'stable',
+    { voice_hotkey: 'permission_denied' });
+  assert.deepEqual([(kept.statuses as Record<string, string>).hk_ptt, kept.statusActions],
+    [i18n.t('settingsItems:messages.hotkeyNeedsPermission', { keys: '右⌥' }), { hk_ptt: ['open_permissions'] }]);
 });
 
 /** mulberry32: one seed, one sequence. */

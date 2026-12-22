@@ -39,9 +39,10 @@ const HELPER_BIT_OPS: Readonly<Record<string, readonly string[]>> = {
  *  is known (null).
  *  `avatarCapabilities` is the avatar's C3 `hello.capabilities`, null before its hello: `host:actionLoop` is on when it lists
  *  `action_loop`, and while not known (a page loads before her hello; a loop she cannot play fails at the call).
- *  `avatarHost` is whether this launch has an avatar host (a renderer is configured): `host:avatar` follows it. */
+ *  `avatarHost` is whether this launch has an avatar host (a renderer is configured): `host:avatar` follows it.
+ *  `desktopShortcut` is whether `settings.desktopShortcut` answers other than null; it holds for the whole launch. */
 export function boot(surface: Surface, platform: ShellPlatform, helperOps: readonly string[] | null,
-  avatarCapabilities: readonly string[] | null, avatarHost: boolean, language: UiLanguage): Boot {
+  avatarCapabilities: readonly string[] | null, avatarHost: boolean, language: UiLanguage, desktopShortcut: boolean): Boot {
   const helperBit = (name: string) => helperOps === null || (HELPER_BIT_OPS[name] ?? []).every((op) => helperOps.includes(op));
   const loopBit = avatarCapabilities === null || avatarCapabilities.includes('action_loop');
   const bits = Object.fromEntries(Object.entries(ops.capabilities[surface])
@@ -51,6 +52,7 @@ export function boot(surface: Surface, platform: ShellPlatform, helperOps: reado
     // Windows's open panel takes files or a folder, not both (platform/index.ts filesOrFolderProperties).
     bits.filesOrFolderPicker = false;
   }
+  bits.desktopShortcut = desktopShortcut;
   return { surface, platform, capabilities: bits, ops: [...ops.ops, ...onboarding.ops], kinds: ops.kinds, language };
 }
 

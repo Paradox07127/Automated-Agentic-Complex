@@ -1561,6 +1561,7 @@ function opsContext(surface: Surface): OpsContext {
     greet: config && hostLink && agentdClient !== null ? guideGreeting(hostLink, agentdClient, config.supportDir) : null,
     openMain: openMainAt,
     unregisteredHotkeys: () => unregisteredHotkeys(hotkeys, desktop?.quickInputFailed ?? null, pushToTalk?.failedHotkey ?? null),
+    hotkeyRefusalCodes: (): Record<string, string> => (pushToTalk?.failedCode ? { voice_hotkey: pushToTalk.failedCode } : {}),
     // Main and onboarding windows both record through the calling web contents.
     recordHotkey: surface !== 'stack' ? (rightOption, page) => {
       const sender = page && pageContents.get(page);
@@ -1913,7 +1914,8 @@ ipcMain.on(BRIDGE_BOOT, (e) => {
   const entry = pages.get(e.sender.id);
   const helperOps = helper?.hello?.ops;
   e.returnValue = entry ? boot(entry.surface, shellPlatform(), Array.isArray(helperOps) ? helperOps as string[] : null,
-    hostLink ? (hostLink.connected ? hostLink.capabilities : null) : [], hostLink != null, i18n.language as UiLanguage) : null;
+    hostLink ? (hostLink.connected ? hostLink.capabilities : null) : [], hostLink != null, i18n.language as UiLanguage,
+    !!windowsLauncher && !explicitConfig) : null;
 });
 
 // Dropped and pasted files, from the preload only (src/main/ops/adopt.ts); the main frame's page gets handles back.

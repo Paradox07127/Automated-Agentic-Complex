@@ -1,9 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { BridgeFailure, handle, type Handler } from '../src/common/bridge.ts';
+import { boot, BridgeFailure, handle, type Handler } from '../src/common/bridge.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 
 const page = { mainFrame: true, origin: ORIGIN };
+
+test('the desktopShortcut bit says whether this launch manages a desktop shortcut, on every surface', () => {
+  for (const surface of ['main', 'stack', 'onboarding'] as const) {
+    assert.equal(boot(surface, 'windows', null, [], false, 'zh-Hans', true).capabilities.desktopShortcut, true, surface);
+    // A portable or --config launch on Windows, and every macOS launch: settings.desktopShortcut answers null.
+    assert.equal(boot(surface, 'windows', null, [], false, 'zh-Hans', false).capabilities.desktopShortcut, false, surface);
+    assert.equal(boot(surface, 'mac', null, [], false, 'zh-Hans', false).capabilities.desktopShortcut, false, surface);
+  }
+});
 
 test('an op outside the surface, or outside ops.json, is op_not_allowed', () => {
   assert.deepEqual(handle('main', page, { op: 'stack.decide', args: [] }, new Map()), { ok: false, error: { code: 'op_not_allowed', detail: 'stack.decide' } });

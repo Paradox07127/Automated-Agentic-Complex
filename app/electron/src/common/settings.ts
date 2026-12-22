@@ -364,15 +364,27 @@ export function current(saved: Record<string, SettingValue>, login: boolean | nu
   return { values, broken, unregistered, kept, loginFromSystem: login !== null };
 }
 
-/** protocol.ts `SettingsSnapshot`; without `glass` 窗口背景 reads 不透明 with the reason. */
+/** protocol.ts `SettingsSnapshot`; without `glass` 窗口背景 reads 不透明 with the reason. `refusedCodes` has the helper's error
+ *  code for names in `refused`, by config key: a `permission_denied` row says so and gets `statusActions`, errors.json action
+ *  ids, which the snapshot holds only when some row has one. */
 export function snapshot(saved: Record<string, SettingValue>, login: boolean | null, cameraBust: boolean,
-  platform: ShellPlatform, refused: Record<string, string> = {}, glass = true, packed: 'stable' | 'beta' = 'stable'): Record<string, unknown> {
+  platform: ShellPlatform, refused: Record<string, string> = {}, glass = true, packed: 'stable' | 'beta' = 'stable',
+  refusedCodes: Record<string, string> = {}): Record<string, unknown> {
   const state = current(saved, login, platform, refused, packed);
-  const statuses: Record<string, string> = {};
+  const statuses: Record<string, string> = {}, statusActions: Record<string, string[]> = {};
   for (const [id, raw] of Object.entries(state.broken)) statuses[id] = i18n.t('settingsItems:messages.brokenHotkey', { raw });
   const caps = (name: string) => hotkeyCaps(name, platform);
-  for (const [id, name] of Object.entries(state.unregistered)) statuses[id] = i18n.t('settingsItems:messages.unregisteredHotkey', { keys: caps(name) });
+  const ungranted = (id: string, name: string) => {
+    if (refusedCodes[rowById(id)!.item.key] !== 'permission_denied') return false;
+    statuses[id] = i18n.t('settingsItems:messages.hotkeyNeedsPermission', { keys: caps(name) });
+    statusActions[id] = ['open_permissions'];
+    return true;
+  };
+  for (const [id, name] of Object.entries(state.unregistered)) {
+    if (!ungranted(id, name)) statuses[id] = i18n.t('settingsItems:messages.unregisteredHotkey', { keys: caps(name) });
+  }
   for (const [id, name] of Object.entries(state.kept)) {
+    if (ungranted(id, name)) continue;
     statuses[id] = i18n.t('settingsItems:messages.unregisteredHotkeyKept', { keys: caps(name), kept: caps(String(state.values[rowById(id)!.item.key])) });
   }
   if (!state.loginFromSystem) statuses.login = i18n.t('settingsItems:messages.loginDev');
@@ -382,7 +394,7 @@ export function snapshot(saved: Record<string, SettingValue>, login: boolean | n
     values.winBg = 'opaque';
     statuses.winBg = i18n.t('settingsItems:messages.noGlass');
   }
-  return { saved: values, statuses };
+  return { saved: values, statuses, ...(Object.keys(statusActions).length > 0 && { statusActions }) };
 }
 
 function describe(raw: unknown): string {
