@@ -43,7 +43,6 @@
       "character_context_unavailable": "角色资料尚未就绪，请稍后重试",
       "acp_agent_missing": "尚未选择 ACP 智能体，请前往「设置 › AI 引擎」选择",
       "local_runtime_missing": "未找到可用的 Claude Code、Codex 或 ACP 智能体，安装并登录后请在「设置 › AI 引擎」重新检测",
-      "runtime_version_not_verified": "内核版本未通过兼容检查，请更新后在「设置 › AI 引擎」重新检测",
       "no_llm": "AI 引擎尚未就绪，请前往「设置 › AI 引擎」登录账号或配置模型",
       "no_character": "当前角色库为空，请前往「角色」页导入角色",
       "output_truncated": "回复长度超出模型输出上限已被截断，请分段生成或更换输出上限更高的模型",

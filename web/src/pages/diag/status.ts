@@ -4,6 +4,7 @@ import type { AgentdConnection, ProcessState, SupervisorTarget } from '../../bri
 import type { Health, VisualStateKey, WireRuntimePublic } from '../../domain';
 import { composeHealth } from '../../domain/adapt';
 import { failureEntry, failureWords, type Failure } from '../../domain/errorText';
+import { VOICE_REASON_PREFIX } from '../../domain/voiceState';
 import { labelTable } from '../../features/labelTable';
 import i18next from '../../i18n';
 import type { NavTarget } from '../overview/nav';
@@ -179,9 +180,8 @@ export const CAP_REASON: Readonly<Record<string, string>> = labelTable(
   [
     'missing_api_key', 'sign_in_required', 'plan_usage_not_enabled', 'secret_store_unavailable', 'credential_permissions', 'settings_unreadable',
     'no_tts', 'no_llm', 'unreachable', 'bad_stream', 'empty_stream', 'not_running', 'runtime_missing', 'local_runtime_missing',
-    'bundled_runtime_missing', 'runtime_discovery_pending', 'runtime_probe_pending', 'local_node_missing', 'runtime_version_not_verified',
-    'runtime_protocol_unavailable', 'sdk_protocol_unavailable', 'sdk_policy_capability_missing', 'sdk_effort_capability_missing',
-    'codex_model_catalog_unavailable', 'native_login_required', 'pi_connection_missing', 'acp_agent_missing', 'acp_auth_required',
+    'bundled_runtime_missing', 'runtime_discovery_pending', 'runtime_probe_pending', 'local_node_missing',
+    'runtime_protocol_unavailable', 'codex_model_catalog_unavailable', 'native_login_required', 'pi_connection_missing', 'acp_agent_missing', 'acp_auth_required',
     'product_login_required', 'product_login_checking', 'pi_provider_model_required', 'character_context_unavailable', 'unsupported_openai_endpoint',
     'missing_provider_api_key', 'local_no_auth_requires_compatible', 'unauthenticated_provider_requires_loopback',
     'native_login_requires_native_provider', 'exited', 'timeout', 'plugin_off', 'not_configured', 'start_failed',
@@ -190,23 +190,9 @@ export const CAP_REASON: Readonly<Record<string, string>> = labelTable(
   (id) => (id === 'not_running' ? i18next.t('common:status.notRunning') : i18next.t(`diag:cap.reason.${id}`)),
 );
 
-/** Voice reasons with a variable tail, by prefix; the more specific first. */
-const CAP_REASON_PREFIX = [
-  ['not_configured:', 'notConfigured'],
-  ['unsupported:', 'unsupported'],
-  ['ensure:', 'ensure'],
-  ['probe:base_not_ready', 'baseNotReady'],
-  ['probe:engine_failed', 'engineFailed'],
-  ['probe:', 'probe'],
-  ['engine_failed', 'engineFailed'],
-  ['base_absent', 'baseAbsent'],
-  ['base_downloading', 'baseDownloading'],
-  ['base_failed', 'baseFailed'],
-] as const;
-
 /** A capability reason code in words; 其他原因 for a code this page does not know. */
 const capReason = (code: string): string => {
-  const prefix = CAP_REASON_PREFIX.find(([p]) => code.startsWith(p))?.[1];
+  const prefix = VOICE_REASON_PREFIX.find(([p]) => code.startsWith(p))?.[1];
   return CAP_REASON[code] ?? (prefix ? i18next.t(`diag:cap.reasonPrefix.${prefix}`) : i18next.t('diag:cap.other'));
 };
 

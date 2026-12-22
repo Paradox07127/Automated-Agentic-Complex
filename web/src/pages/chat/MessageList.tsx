@@ -7,7 +7,6 @@ import { Btn } from '../../ui';
 import { TimeMark } from '../../ui/game';
 import type { MessageMenuProps } from './MessageMenu';
 import { navigate } from '../../shell/nav';
-import { SideMessage } from './SideMessage';
 import { TextMessage, type TextMessageProps } from './TextMessage';
 import { ToolRow } from './ToolRow';
 import type { TiMem } from './turnTrace';
@@ -149,39 +148,6 @@ const AiRow = memo(function AiRow({ at, text, roleName, headUrl, first, latest, 
   );
 }, sameAiRowProps);
 
-interface SideRowProps {
-  at: number;
-  text: string;
-  streaming: boolean;
-  roleName: string;
-  headUrl?: string | undefined;
-  first: boolean;
-  frontTitle: string | null;
-  queueOff?: string | null;
-  onFront: () => void;
-  onQueueSide: (text: string) => void;
-  onOpenTrace?: (turnId: string) => void;
-}
-
-const SideRow = memo(function SideRow({ at, text, streaming, roleName, headUrl, first, frontTitle, queueOff, onFront, onQueueSide, onOpenTrace }: SideRowProps) {
-  const onQueue = useCallback(() => onQueueSide(text), [onQueueSide, text]);
-  return (
-    <SideMessage
-      at={at}
-      text={text}
-      streaming={streaming}
-      roleName={roleName}
-      headUrl={headUrl}
-      first={first}
-      frontTitle={frontTitle}
-      onFront={onFront}
-      onQueue={onQueue}
-      queueOff={queueOff}
-      {...(onOpenTrace ? { onOpenTrace } : {})}
-    />
-  );
-});
-
 const ToolItemRow = memo(ToolRow);
 
 const EXAMPLES = ['morning', 'tired', 'dinner'] as const;
@@ -214,7 +180,7 @@ export function walkLines(e: KeyboardEvent<HTMLElement>) {
   next.focus();
 }
 
-/** Keys by turn or request id; the user's lines and side replies have none, so time and text, told apart by their order. */
+/** Keys by turn or request id; the user's lines have none, so time and text, told apart by their order. */
 function keysOf(messages: Message[]): string[] {
   const seen = new Map<string, number>();
   return messages.map((m) => {
@@ -243,8 +209,6 @@ export interface MessageListProps extends Omit<MessageMenuProps, 'onQuote'> {
   /** Her head picture (the active character's); other speakers and a missing picture show a grey square. */
   headUrl?: string;
   now: number;
-  /** Foreground task of this conversation. */
-  frontTitle: string | null;
   /** Per reply turn_id: the facts it used and the facts it added. */
   memsOf: (turnId: string | undefined) => { mems: TiMem[]; learned: TiMem[] };
   /** Why a stored failed turn failed, when agentd's error log still has it. */
@@ -253,11 +217,6 @@ export interface MessageListProps extends Omit<MessageMenuProps, 'onQuote'> {
   onQuote?: (text: string, from: QuoteFrom) => void;
   /** The turn a link points at: its reply is marked. */
   selectedTurn?: string | null;
-  /** Opens the foreground task on the tasks page. */
-  onFront: () => void;
-  onQueueSide: (text: string) => void;
-  /** Why 派发任务 is off, else null. */
-  queueOff?: string | null;
   /** An empty conversation offers example questions; a click puts one in the composer. Absent offers none. */
   onExample?: (text: string) => void;
 }
@@ -265,15 +224,13 @@ export interface MessageListProps extends Omit<MessageMenuProps, 'onQuote'> {
 /** The conversation stream; every entry kind of `Message` maps to one component, with a time line after a long quiet. */
 export function MessageList(p: MessageListProps) {
   const { t, i18n } = useTranslation(['chat', 'common']);
-  const { messages, roleName, requests = [], roleId, names = {}, headUrl, now, onQuote, onOpenTrace, onFront, onQueueSide } = p;
+  const { messages, roleName, requests = [], roleId, names = {}, headUrl, now, onQuote, onOpenTrace } = p;
 
-  const handlersRef = useRef({ onQuote, onOpenTrace, onFront, onQueueSide });
-  handlersRef.current = { onQuote, onOpenTrace, onFront, onQueueSide };
+  const handlersRef = useRef({ onQuote, onOpenTrace });
+  handlersRef.current = { onQuote, onOpenTrace };
 
   const dispatchQuote = useCallback((text: string, from: QuoteFrom) => handlersRef.current.onQuote?.(text, from), []);
   const dispatchOpenTrace = useCallback((turnId: string) => handlersRef.current.onOpenTrace?.(turnId), []);
-  const dispatchFront = useCallback(() => handlersRef.current.onFront(), []);
-  const dispatchQueueSide = useCallback((text: string) => handlersRef.current.onQueueSide(text), []);
 
   const requestById = useMemo(() => {
     if (requests.length === 0) return null;
@@ -298,7 +255,7 @@ export function MessageList(p: MessageListProps) {
 
   for (let i = 0; i < messages.length; i += 1) {
     const m = messages[i]!;
-    if (m.kind === 'ai' || m.kind === 'side') lastReply = i;
+    if (m.kind === 'ai') lastReply = i;
     if (m.kind === 'tool' && m.ms > toolMax) toolMax = m.ms;
     if (firstAsk === undefined && m.kind === 'question') firstAsk = m.question_id;
 
@@ -313,7 +270,7 @@ export function MessageList(p: MessageListProps) {
     // A head on the first line of each speaker's run only. Tool rows and the requests line do not break a run; another
     // speaker, another character's reply and a time line do.
     if (gap[i] != null) lastSpeaker = null;
-    const s = m.kind === 'me' ? 'me' : m.kind === 'ai' ? `ai:${m.character_id ?? roleId ?? ''}` : m.kind === 'side' ? `ai:${roleId ?? ''}` : null;
+    const s = m.kind === 'me' ? 'me' : m.kind === 'ai' ? `ai:${m.character_id ?? roleId ?? ''}` : null;
     if (s == null) {
       first[i] = false;
     } else {
@@ -358,22 +315,6 @@ export function MessageList(p: MessageListProps) {
           />
         );
       }
-      case 'side':
-        return (
-          <SideRow
-            at={m.at}
-            text={m.text}
-            streaming={Boolean(m.streaming && i === lastReply)}
-            roleName={roleName}
-            headUrl={headUrl}
-            first={first[i]!}
-            frontTitle={p.frontTitle}
-            queueOff={p.queueOff}
-            onFront={dispatchFront}
-            onQueueSide={dispatchQueueSide}
-            onOpenTrace={stableOpenTrace}
-          />
-        );
       case 'tool':
         return <ToolItemRow label={m.label} ms={m.ms} summary={m.summary} code={m.code} sessionAllowed={m.sessionAllowed} maxMs={toolMax} />;
       case 'question': {

@@ -7,8 +7,8 @@ import { createQueryClient } from '../../src/data/queryClient';
 import i18next from '../../src/i18n';
 import type { MockRoute } from '../../src/mock';
 import { at, NOW, WIRE_CONVERSATIONS, WIRE_RUNTIME } from '../../src/mock/fixtures';
-import { MessageList } from '../../src/pages/chat/MessageList';
 import { ChatPage } from '../../src/pages/chat/Page';
+import { SideMessage } from '../../src/pages/chat/SideMessage';
 import { pluginsOn, pluginsReset } from './plugins';
 
 // Every plug-in on, so the page reads and shows what its plug-ins add.
@@ -55,7 +55,7 @@ describe('chat: read-only side answers', () => {
   it('turns 派发任务 off with its reason when her character is not on the desktop', () => {
     const queued = vi.fn();
     const side = render(
-      <MessageList messages={[{ kind: 'side', at: at(14, 29, 44), text: '初步看是 10-27 那组改 HostLink 心跳超时的提交。', streaming: true }]} roleName="祀" now={NOW} frontTitle="整理本周提交周报" memsOf={() => ({ mems: [], learned: [] })} onFront={() => {}} onQueueSide={queued} queueOff="角色不在桌面上" />,
+      <SideMessage at={at(14, 29, 44)} text="初步看是 10-27 那组改 HostLink 心跳超时的提交。" streaming roleName="祀" frontTitle="整理本周提交周报" onFront={() => {}} onQueue={queued} queueOff="角色不在桌面上" />,
     ).container.querySelector<HTMLElement>('[data-kind="side"]')!;
     const btn = within(side).getByRole('button', { name: /派发任务/ });
     fireEvent.click(btn);

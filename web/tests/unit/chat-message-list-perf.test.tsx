@@ -15,7 +15,6 @@ function makeThread(pairs: number, tailText: string): Message[] {
       at: T + i * 2000 + 1000,
       text: i === pairs - 1 ? tailText : `reply ${i}`,
       turn_ms: 500,
-      ttft_ms: 100,
       turn_id: `turn-${i}`,
     });
   }
@@ -28,11 +27,8 @@ function makeProps(messages: Message[], now: number, overrides: Partial<MessageL
     roleName: 'TestRole',
     roleId: 'role-a',
     now,
-    frontTitle: null,
     memsOf: () => ({ mems: [], learned: [] }),
     failureOf: () => null,
-    onFront: () => {},
-    onQueueSide: () => {},
     onQuote: () => {},
     onOpenTrace: () => {},
     ...overrides,

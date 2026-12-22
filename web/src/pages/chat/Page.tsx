@@ -305,11 +305,8 @@ export function ChatPage() {
           names={chars.data?.names ?? {}}
           {...headUrl}
           now={now}
-          frontTitle={headerRun ? (defaultTask?.title ?? null) : null}
           memsOf={memsOf}
           failureOf={failureOf}
-          onFront={openTask}
-          onQueueSide={(t) => void actions.queueSide(t)} queueOff={queueOff}
           selectedTurn={aim}
           {...(history ? {} : { onQuote: quoteLine })}
           {...traceProps}

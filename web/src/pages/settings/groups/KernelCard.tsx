@@ -19,7 +19,7 @@ export const breakLabel = (i: number): string | undefined => {
 };
 
 /** Codes the discovery chain below the card explains and fixes. */
-const DISCOVERY_CODES: ReadonlySet<string> = new Set(['native_login_required', 'runtime_protocol_unavailable', 'runtime_version_not_verified', 'local_runtime_missing', 'runtime_missing']);
+const DISCOVERY_CODES: ReadonlySet<string> = new Set(['native_login_required', 'runtime_protocol_unavailable', 'local_runtime_missing', 'runtime_missing']);
 
 /** What the kernel can do as agentd reports it (`capabilities.features`): wired ones as chips, lit while switched on. */
 const FEATURE = [

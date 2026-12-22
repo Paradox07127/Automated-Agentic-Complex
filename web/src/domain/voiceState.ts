@@ -79,6 +79,21 @@ export const voiceUnsupported = (reason: string): string | null => {
   const key = UNSUPPORTED[reason];
   return key ? resultText(key) : null;
 };
+/** Voice reasons with a variable tail, by prefix, the more specific first; read as `diag:cap.reasonPrefix.<key>` here and on the diag page. */
+export const VOICE_REASON_PREFIX = [
+  ['not_configured:', 'notConfigured'],
+  ['unsupported:', 'unsupported'],
+  ['ensure:', 'ensure'],
+  ['probe:base_not_ready', 'baseNotReady'],
+  ['probe:engine_failed', 'engineFailed'],
+  ['probe:engine_unresponsive', 'engineUnresponsive'],
+  ['probe:', 'probe'],
+  ['engine_failed', 'engineFailed'],
+  ['base_absent', 'baseAbsent'],
+  ['base_downloading', 'baseDownloading'],
+  ['base_failed', 'baseFailed'],
+] as const;
+
 /** speech.py also reports `http_<status>` when the TTS answers with an error; the startup probe's reason is `probe:<code>`. */
 export const ttsText = (code: string): string => {
   const missing = /^base_failed:import_missing:(\d+)$/.exec(code)?.[1];
@@ -89,7 +104,9 @@ export const ttsText = (code: string): string => {
   const key = TTS_RESULT[c];
   if (key === 'unreachable') return stateText('unreachable');
   if (key) return resultText(key);
-  return /^http_\d+$/.test(c) ? i18next.t('domain:voice.result.httpStatus', { status: c.slice(5) }) : i18next.t('domain:voice.result.other');
+  if (/^http_\d+$/.test(c)) return i18next.t('domain:voice.result.httpStatus', { status: c.slice(5) });
+  const prefix = VOICE_REASON_PREFIX.find(([p]) => code.startsWith(p))?.[1];
+  return prefix ? i18next.t(`diag:cap.reasonPrefix.${prefix}`) : i18next.t('domain:voice.result.other');
 };
 
 type SourceKey = 'gsvBuiltIn' | 'breezeBuiltIn' | 'breeze' | 'breezeService' | 'gsv' | 'openai' | 'sync';

@@ -43,7 +43,6 @@
       "character_context_unavailable": "The Operator’s profile isn’t ready yet; try again later",
       "acp_agent_missing": "No ACP agent is selected yet; choose one in Settings › AI Engine",
       "local_runtime_missing": "No usable Claude Code, Codex or ACP agent was found; install one and sign in, then check again in Settings › AI Engine",
-      "runtime_version_not_verified": "The AI Engine version didn’t pass the compatibility check; update it, then check again in Settings › AI Engine",
       "no_llm": "The AI Engine isn’t ready yet; sign in or configure a model in Settings › AI Engine",
       "no_character": "The Operator library is empty; import an Operator on the Operator page",
       "output_truncated": "The reply was cut off at the model’s output limit; generate it in parts or switch to a model with a higher output limit",

@@ -20,13 +20,12 @@ afterEach(() => {
 const T = 1_700_000_000_000;
 const MESSAGES: Message[] = [
   { kind: 'me', at: T, text: '你好' },
-  { kind: 'ai', at: T + 1, text: '在呢。', turn_ms: 4200, ttft_ms: 900, turn_id: 'line-7' },
+  { kind: 'ai', at: T + 1, text: '在呢。', turn_ms: 4200, turn_id: 'line-7' },
 ];
 
 const base: MessageListProps = {
-  messages: MESSAGES, roleName: '示例乙', roleId: 'si', now: T + 10, frontTitle: null,
+  messages: MESSAGES, roleName: '示例乙', roleId: 'si', now: T + 10,
   memsOf: () => ({ mems: [], learned: [] }),
-  onFront: () => {}, onQueueSide: () => {},
 };
 
 const items = () => screen.queryAllByRole('menuitem').map((n) => n.textContent);

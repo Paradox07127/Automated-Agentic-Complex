@@ -1,6 +1,5 @@
 // Memory, observation and conversation entities. All times are epoch milliseconds.
 import type { WireGuideAction } from './wire/context';
-import type { CanonicalTaskId } from './ids';
 import type { FactKind, MemorySource, StageStatus, TurnResult } from './states';
 
 /** One recent use of a fact: `injected` into a prompt or `mentioned` in a reply. */
@@ -39,8 +38,6 @@ export interface Fact {
   episode_refs: Array<{ id: string; date: string }>;
   occurred_at?: number | null;
   last_mentioned_at?: number | null;
-  /** Injected every turn. */
-  resident?: boolean;
   stale?: boolean;
   locked: boolean;
   /** 不再提及. */
@@ -101,10 +98,8 @@ export interface Conversation {
 export type Message =
   | { kind: 'me'; at: number; text: string }
   /** `turn_id`: the `/trace/turns` row of this reply; absent when trace cannot pair it. */
-  | { kind: 'ai'; at: number; text: string; ttft_ms?: number; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; guide_actions?: readonly WireGuideAction[] }
-  | { kind: 'side'; at: number; text: string; streaming?: boolean }
+  | { kind: 'ai'; at: number; text: string; turn_ms: number; turn_id?: string; state?: string; source?: string; character_id?: string; guide_actions?: readonly WireGuideAction[] }
   | { kind: 'tool'; label: string; ms: number; summary: string; code?: string; at?: number; sessionAllowed?: boolean }
-  | { kind: 'task'; task_id: CanonicalTaskId }
   /** `question_id`: 32 hex request id. */
   | { kind: 'question'; question_id: string; at: number };
 
@@ -133,15 +128,4 @@ export interface Turn {
   stages: TurnStage[];
   /** Key moments, e.g. "首字 1.24 s（模型后 0.86 s）". */
   marks: Array<{ at_ms: number; label: string }>;
-}
-
-/** One turn on the diag timeline: started_at, duration, result, source. */
-export interface TurnDot {
-  /** trace_id. */
-  id: string;
-  turn_id?: string;
-  started_at: number;
-  duration_ms: number;
-  result: TurnResult;
-  source: string;
 }

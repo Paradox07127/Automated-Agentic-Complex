@@ -3,10 +3,20 @@ import type {
   RenderSample,
   StageStatus,
   Turn,
-  TurnDot,
   TurnResult,
 } from '../../domain';
 import { at, DAY, NOW, seeded, SECOND } from './clock';
+
+/** One turn on the diag timeline: started_at, duration, result, source. */
+interface TurnDot {
+  /** trace_id. */
+  id: string;
+  turn_id?: string;
+  started_at: number;
+  duration_ms: number;
+  result: TurnResult;
+  source: string;
+}
 
 /** 60 one-second samples ending 14:31:59; gpu is ms. A stall at 22–23 s, suspended 46–50 s. */
 export const RENDER_STATS: RenderSample[] = Array.from({ length: 60 }, (_, i) => {

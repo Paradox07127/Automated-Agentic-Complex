@@ -3,6 +3,8 @@ import { composeHealth } from '../../src/domain/adapt';
 import { ttsText, voiceInterface, voiceLamp, voiceShort, voiceSource, voiceState, voiceText, VOICE_INTERFACES, VOICE_PROVIDERS } from '../../src/domain/voiceState';
 import type { WireDiagConnections, WireVoice } from '../../src/domain/wire';
 import { WIRE_TTS, WIRE_TTS_LOCAL } from '../../src/mock/fixtures';
+import { issuesOf } from '../../src/pages/diag/status';
+import type { WireCapabilities } from '../../src/pages/diag/wire';
 import { diagView } from '../../src/pages/settings/diag';
 
 type Tts = WireDiagConnections['tts'];
@@ -46,6 +48,17 @@ describe('voiceText', () => {
     expect(voiceText('unreachable', null, 'base_failed:import_missing:3')).toBe('无法连接：目录缺少 3 个底模文件');
     expect(voiceState(wire('off')).reason).toBeNull();
     expect(voiceState({ ...wire('off'), reason: 'start_failed' }).reason).toBe('start_failed');
+  });
+
+  it('a service that did not start or a failed or hung engine says so, in the same words as the diag page', () => {
+    expect(voiceText('unreachable', null, 'ensure:timeout')).toBe('无法连接：语音服务未能启动');
+    expect(voiceText('unreachable', null, 'ensure:ConnectionRefusedError')).toBe('无法连接：语音服务未能启动');
+    expect(voiceText('unreachable', null, 'probe:engine_failed')).toBe('无法连接：语音引擎异常');
+    expect(voiceText('unreachable', null, 'probe:engine_unresponsive')).toBe('无法连接：语音引擎无响应');
+    for (const reason of ['ensure:timeout', 'probe:engine_failed', 'probe:engine_unresponsive']) {
+      const [issue] = issuesOf({ items: { voice: { state: 'degraded', reason } } } as unknown as WireCapabilities);
+      expect(issue?.detail).toBe(ttsText(reason));
+    }
   });
 
   it('distinguishes missing models, downloads and a missing engine', () => {
