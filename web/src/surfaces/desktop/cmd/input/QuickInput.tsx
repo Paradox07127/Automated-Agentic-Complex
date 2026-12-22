@@ -184,9 +184,10 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
     inFlight.current = false;
     setSending(false);
     if (res.ok) {
-      // Reopened or retyped while it went out: the box now holds a newer line and attachment.
-      if (!mounted.current || draft !== sentDraft) return;
+      // Retyped while it went out: the box now holds a newer line and attachment. Closed since: only the draft is left to clear.
+      if (draft !== sentDraft) return;
       draft = '';
+      if (!mounted.current) return;
       setError(null);
       onDrop?.();
       if (onSent) onSent(r.text);
@@ -232,8 +233,9 @@ export function QuickInput({ role, kind, prefill, voice, autoFocus, look, initia
     inFlight.current = false;
     setSending(false);
     if (failed) return setError(failed);
-    if (!mounted.current || draft !== sentDraft) return;
+    if (draft !== sentDraft) return;
     draft = '';
+    if (!mounted.current) return;
     setError(null);
     onDrop?.();
     if (onSent) onSent(said);

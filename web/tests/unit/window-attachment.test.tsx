@@ -80,6 +80,20 @@ describe('window attachment', () => {
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });
   });
 
+  it('a line that returns after the box closed leaves the next opening empty', async () => {
+    const { bridge } = withCommands();
+    let land: (r: { ok: true }) => void = () => {};
+    vi.spyOn(bridge.desktop, 'say').mockImplementation(() => new Promise((resolve) => (land = resolve)));
+    const box = <QuickInput kind="capsule" role="她" autoFocus={false} look attachment={WINDOW} surface="quick_input" onClose={() => {}} />;
+    const { unmount } = render(box);
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '发出的' } });
+    await flush(async () => fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' }));
+    unmount();
+    await flush(async () => land({ ok: true }));
+    render(box);
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '');
+  });
+
   describe('重新检测 after a kernel failure sends what the box holds now', () => {
     function Box() {
       const [attachment, setAttachment] = useState<typeof WINDOW | null>(WINDOW);
