@@ -248,7 +248,11 @@ ComPtr<IUIAutomationCondition> secure_keyword(IUIAutomation* automation, std::in
     auto flags =
         static_cast<PropertyConditionFlags>(PropertyConditionFlags_IgnoreCase | PropertyConditionFlags_MatchSubstring);
     for (PROPERTYID property : properties) {
-        for (const wchar_t* keyword : c12_generated::secure_keywords()) {
+        std::vector<const wchar_t*> keywords = c12_generated::secure_keywords();
+        if (property != UIA_ClassNamePropertyId) {
+            keywords.insert(keywords.end(), c12_generated::secure_words().begin(), c12_generated::secure_words().end());
+        }
+        for (const wchar_t* keyword : keywords) {
             VARIANT value;
             VariantInit(&value);
             value.vt = VT_BSTR;

@@ -1033,8 +1033,12 @@ enum C12Ops {
         Event(name: "stream.ended", platforms: .both, op: "stream.start"),
     ]
 
-    /// ops.json "secure_keywords": lower case; a node whose role, title or description holds one is a password control.
-    static let secureKeywords = ["secure", "password", "passcode", "passphrase", "pin code", "密码", "密碼", "口令", "パスワード", "暗証番号"]
+    /// ops.json "secure_keywords" substrings: a node whose role or subrole, or an editable one whose title or
+    /// description, holds one anywhere is a password control.
+    static let secureKeywords = ["secure", "password", "passcode", "passphrase", "密码", "密碼", "口令", "パスワード", "暗証番号"]
+    /// ops.json "secure_keywords" words: an editable node whose title or description holds one with no ASCII letter
+    /// or digit next to it is a password control.
+    static let secureWords = ["pin", "cvv", "cvc"]
 
     /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one's and whose key is
     /// its key, or any key when it names none.

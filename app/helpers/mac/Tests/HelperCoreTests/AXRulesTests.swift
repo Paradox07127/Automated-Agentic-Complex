@@ -7,20 +7,26 @@ final class AXRulesTests: XCTestCase {
         XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: "AXSecureTextField", title: nil, description: nil))
         XCTAssertTrue(AXRules.isSecure(role: "AXSecureTextField", subrole: nil, title: nil, description: nil))
         XCTAssertTrue(AXRules.isSecure(role: "Edit", subrole: "IsPassword", title: nil, description: nil))
-        XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: "Password", description: nil))
-        XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: nil, description: "请输入密码"))
-        XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: "交易口令", description: nil))
         XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: "AXPasswordInput", title: nil, description: nil))
         XCTAssertTrue(AXRules.isSecure(role: "AXPasscodeView", subrole: nil, title: nil, description: nil))
         XCTAssertFalse(AXRules.isSecure(role: "AXStaticText", subrole: nil, title: "Password", description: "Enter password"))
         XCTAssertFalse(AXRules.isSecure(role: "AXHeading", subrole: nil, title: "Security & Password", description: nil))
         XCTAssertFalse(AXRules.isSecure(role: "AXGroup", subrole: nil, title: "密码设置", description: "secure section"))
         XCTAssertFalse(AXRules.isSecure(role: "AXTextArea", subrole: nil, title: "Notes", description: "body"))
-        for title in ["パスワード", "暗証番号", "密碼", "Passphrase", "PIN code"] {
-            XCTAssertTrue(AXRules.isSecure(role: "AXTextField", subrole: nil, title: title, description: nil), title)
-        }
-        for title in ["ノート", "記事", "留言", "Pinned notes", "Shopping list"] {
-            XCTAssertFalse(AXRules.isSecure(role: "AXTextField", subrole: nil, title: title, description: nil), title)
+        XCTAssertFalse(AXRules.isSecure(role: "AXIncrementor", subrole: "AXSpinner", title: nil, description: nil))
+    }
+
+    func testFieldNamesOfTheSharedTable() throws {
+        let path = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../../protocol/C12-platform-helper/examples/secure-names.json")
+        let table = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: path)) as? [String: Any])
+        let cases = try XCTUnwrap(table["cases"] as? [[String: Any]])
+        XCTAssertFalse(cases.isEmpty)
+        for item in cases {
+            let title = item["title"] as? String, description = item["description"] as? String
+            let secure = try XCTUnwrap(item["secure"] as? Bool)
+            XCTAssertEqual(AXRules.isSecure(role: "AXTextField", subrole: nil, title: title, description: description), secure,
+                           "\(title ?? "-") / \(description ?? "-")")
         }
     }
 

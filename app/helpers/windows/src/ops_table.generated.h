@@ -1047,10 +1047,17 @@ inline const std::vector<Event>& events() {
     return table;
 }
 
-// ops.json "secure_keywords": lower case; a control whose role, title or description holds one is a password
-// control.
+// ops.json "secure_keywords" substrings: a control whose class name, or a typed-in one whose Name or HelpText,
+// holds one anywhere is a password control.
 inline const std::vector<const wchar_t*>& secure_keywords() {
-    static const std::vector<const wchar_t*> table = {L"secure", L"password", L"passcode", L"passphrase", L"pin code", L"密码", L"密碼", L"口令", L"パスワード", L"暗証番号"};
+    static const std::vector<const wchar_t*> table = {L"secure", L"password", L"passcode", L"passphrase", L"密码", L"密碼", L"口令", L"パスワード", L"暗証番号"};
+    return table;
+}
+
+// ops.json "secure_keywords" words: a typed-in control whose Name or HelpText holds one with no ASCII letter or
+// digit next to it is a password control.
+inline const std::vector<const wchar_t*>& secure_words() {
+    static const std::vector<const wchar_t*> table = {L"pin", L"cvv", L"cvc"};
     return table;
 }
 

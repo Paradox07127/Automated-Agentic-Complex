@@ -186,6 +186,22 @@ enum AXRules {
         guard isEditable(role: role, subrole: subrole) else { return false }
         let identity = [title ?? "", description ?? ""].joined(separator: " ").lowercased()
         return C12Ops.secureKeywords.contains(where: identity.contains)
+            || C12Ops.secureWords.contains { holds(identity, word: $0) }
+    }
+
+    /// `word` in `text` with no ASCII letter or digit right before or after it, as uia::holds_word on Windows.
+    static func holds(_ text: String, word: String) -> Bool {
+        let scalars = Array(text.unicodeScalars), letters = Array(word.unicodeScalars)
+        func wordy(_ at: Int) -> Bool {
+            guard scalars.indices.contains(at) else { return false }
+            let c = scalars[at]
+            return ("a"..."z").contains(c) || ("A"..."Z").contains(c) || ("0"..."9").contains(c)
+        }
+        guard !letters.isEmpty, scalars.count >= letters.count else { return false }
+        return (0...(scalars.count - letters.count)).contains { start in
+            let end = start + letters.count
+            return scalars[start..<end].elementsEqual(letters) && !wordy(start - 1) && !wordy(end)
+        }
     }
 
     /// A secure field counts too; its value is never read.

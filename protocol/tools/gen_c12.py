@@ -73,6 +73,10 @@ def load():
     for name, event in spec["events"].items():
         [op] = event["after"] + event.get("during", [])
         events.append((name, PLATFORMS[tuple(sorted(event["platforms"]))], op))
+    keywords = spec["secure_keywords"]
+    if (any(k != k.lower() for k in keywords["substrings"]) or
+            not all(re.fullmatch("[a-z0-9]+", w) for w in keywords["words"])):
+        raise SystemExit("secure_keywords: substrings are lower case, words lower-case ASCII letters and digits")
     return {"protocol": spec["protocol"], "max_line_bytes": spec["max_line_bytes"], "ops": ops, "types": spec["types"],
             "param_types": param_types, "events": events, "keywords": spec["secure_keywords"], "limits": limits,
             "refused": spec["refused_keys"]}
@@ -225,8 +229,12 @@ def render_swift(spec):
     for name, platforms, op in spec["events"]:
         out.append(f'        Event(name: "{name}", platforms: .{platforms}, op: "{op}"),')
     out += ["    ]", "",
-            '    /// ops.json "secure_keywords": lower case; a node whose role, title or description holds one is a password control.',
-            f"    static let secureKeywords = [{quoted(spec['keywords'])}]", "",
+            '    /// ops.json "secure_keywords" substrings: a node whose role or subrole, or an editable one whose title or',
+            "    /// description, holds one anywhere is a password control.",
+            f"    static let secureKeywords = [{quoted(spec['keywords']['substrings'])}]",
+            '    /// ops.json "secure_keywords" words: an editable node whose title or description holds one with no ASCII letter',
+            "    /// or digit next to it is a password control.",
+            f"    static let secureWords = [{quoted(spec['keywords']['words'])}]", "",
             '    /// ops.json "refused_keys" of macOS: control.act refuses a key whose modifiers hold all of one\'s and whose key is',
             "    /// its key, or any key when it names none.",
             f"    static let refusedKeys = [{quoted(spec['refused']['macos'])}]", "",
@@ -333,10 +341,17 @@ def render_cpp(spec):
     for name, platforms, op in spec["events"]:
         out.append(f'        {{"{name}", Platforms::{platforms}, "{op}"}},')
     out += ["    };", "    return table;", "}", "",
-            '// ops.json "secure_keywords": lower case; a control whose role, title or description holds one is a password',
-            "// control.",
+            '// ops.json "secure_keywords" substrings: a control whose class name, or a typed-in one whose Name or HelpText,',
+            "// holds one anywhere is a password control.",
             "inline const std::vector<const wchar_t*>& secure_keywords() {",
-            "    static const std::vector<const wchar_t*> table = {" + ", ".join(f'L"{k}"' for k in spec["keywords"]) + "};",
+            "    static const std::vector<const wchar_t*> table = {" +
+            ", ".join(f'L"{k}"' for k in spec["keywords"]["substrings"]) + "};",
+            "    return table;", "}", "",
+            '// ops.json "secure_keywords" words: a typed-in control whose Name or HelpText holds one with no ASCII letter or',
+            "// digit next to it is a password control.",
+            "inline const std::vector<const wchar_t*>& secure_words() {",
+            "    static const std::vector<const wchar_t*> table = {" +
+            ", ".join(f'L"{k}"' for k in spec["keywords"]["words"]) + "};",
             "    return table;", "}", "",
             '// ops.json "refused_keys" of Windows: control.act refuses a key whose modifiers hold all of one\'s and whose key is its',
             "// key, or any key when it names none.",

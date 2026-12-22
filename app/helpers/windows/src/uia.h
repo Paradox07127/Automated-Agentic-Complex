@@ -133,7 +133,8 @@ inline ComPtr<IUIAutomationCondition> condition(IUIAutomation* automation, PROPE
 }
 
 // An element whose properties (class name, Name, HelpText) hold a secure keyword of secure(), as case-blind substrings;
-// null when UIA cannot make the condition.
+// in Name and HelpText its words too, which UIA cannot bound, so the condition takes in more names than secure() does.
+// Null when UIA cannot make the condition.
 ComPtr<IUIAutomationCondition> secure_keyword(IUIAutomation* automation, std::initializer_list<PROPERTYID> properties);
 
 // The desktop's element, which UIA answers as the focus when nothing has it.
@@ -208,15 +209,34 @@ inline bool typed_in(CONTROLTYPEID type, bool page) {
            (type == UIA_DocumentControlTypeId && !page);
 }
 
-// IsPassword, or a keyword of ops.json's secure_keywords in the class name or, of a field one types in (typed_in), the
-// Name or HelpText, as AXRules.isSecure reads the role and subrole of every element and the title and description of an
-// editable one.
+// word in text with no ASCII letter or digit right before or after it, as AXRules.holds on macOS.
+inline bool holds_word(const std::wstring& text, const wchar_t* word) {
+    auto wordy = [&](size_t at) {
+        wchar_t c = text[at];
+        return (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9');
+    };
+    const size_t length = std::char_traits<wchar_t>::length(word);
+    if (length == 0) return false;
+    for (size_t at = text.find(word); at != std::wstring::npos; at = text.find(word, at + 1)) {
+        if ((at == 0 || !wordy(at - 1)) && (at + length == text.size() || !wordy(at + length))) return true;
+    }
+    return false;
+}
+
+// IsPassword, or a substring of ops.json's secure_keywords in the class name or, of a field one types in (typed_in), the
+// Name or HelpText, or one of its words in that Name or HelpText, as AXRules.isSecure reads the role and subrole of
+// every element and the title and description of an editable one.
 inline bool secure(bool password, bool field, const std::wstring& class_name, const std::wstring& name,
                    const std::wstring& help) {
     if (password) return true;
     std::wstring identity = win32::lower(field ? class_name + L" " + name + L" " + help : class_name);
     for (const wchar_t* keyword : c12_generated::secure_keywords()) {
         if (identity.find(keyword) != std::wstring::npos) return true;
+    }
+    if (!field) return false;
+    std::wstring named = win32::lower(name + L" " + help);
+    for (const wchar_t* word : c12_generated::secure_words()) {
+        if (holds_word(named, word)) return true;
     }
     return false;
 }
