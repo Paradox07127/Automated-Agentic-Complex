@@ -52,6 +52,11 @@
   outline: none;
 }
 
+/* With nothing at the end the key runs over the empty end column, so its last cell's text stays a gap away from its edge. */
+:where(.line:has(> .end:empty)) > .row {
+  grid-column: 1 / -1;
+}
+
 .row > * {
   min-width: 0;
   overflow: hidden;

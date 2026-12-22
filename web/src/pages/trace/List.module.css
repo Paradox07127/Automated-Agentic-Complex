@@ -179,7 +179,7 @@
 
 .no {
   position: absolute;
-  top: 4px;
+  top: 8px;
   right: 12px;
   color: var(--ef-text-3);
   font: 600 9px var(--ef-font-num);
@@ -248,7 +248,13 @@
 }
 
 @media (max-height: 600px) {
+  /* Under 50 the rows squeeze the title's line below 8 px from the top edge. */
   .tr {
-    min-height: 48px;
+    min-height: 50px;
+  }
+
+  /* The lamp sits by the meta line, as low as in the taller card, so the turn number keeps its 8 px above it. */
+  .tr > :global(span[data-sign]) {
+    align-self: end;
   }
 }

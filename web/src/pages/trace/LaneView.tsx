@@ -39,6 +39,16 @@ interface Mark {
   row: number;
   /** Half the distance to the nearest mark of the lane before and after it, any sub-row, as a fraction of the width. */
   room: [number, number];
+  /** Distance to the nearest mark in the sub-row above and below it, as a fraction of the width; 1 when there is none. */
+  near: [number, number];
+}
+
+/** Distance from mark `i` to the nearest mark in sub-row `row`; `xs` is sorted. */
+function nearestIn(xs: readonly number[], rows: readonly number[], i: number, row: number): number {
+  let d = 1;
+  for (let j = i - 1; j >= 0 && xs[i]! - xs[j]! < d; j--) if (rows[j] === row) d = xs[i]! - xs[j]!;
+  for (let j = i + 1; j < xs.length && xs[j]! - xs[i]! < d; j++) if (rows[j] === row) d = xs[j]! - xs[i]!;
+  return d;
 }
 
 export interface LaneViewProps {
@@ -68,7 +78,13 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
       const list = all.filter((e) => laneOf(e) === id);
       const xs = list.map((e) => Math.min(1, Math.max(0, (isoToMs(e.t_wall) - t0) / (t1 - t0))));
       const rows = pack(xs, GAP, ROWS_MAX);
-      by.set(id, list.map((e, i) => ({ e, x: xs[i]!, row: rows[i]!, room: [i > 0 ? (xs[i]! - xs[i - 1]!) / 2 : 1, i < xs.length - 1 ? (xs[i + 1]! - xs[i]!) / 2 : 1] })));
+      by.set(id, list.map((e, i) => ({
+        e,
+        x: xs[i]!,
+        row: rows[i]!,
+        room: [i > 0 ? (xs[i]! - xs[i - 1]!) / 2 : 1, i < xs.length - 1 ? (xs[i + 1]! - xs[i]!) / 2 : 1],
+        near: [nearestIn(xs, rows, i, rows[i]! - 1), nearestIn(xs, rows, i, rows[i]! + 1)],
+      })));
     }
     return by;
   }, [all, lanes, t0, t1]);
@@ -199,7 +215,7 @@ export function LaneView({ events, st, error, now, onRetry }: LaneViewProps) {
                         aria-pressed={sel === m.e.event_id}
                         aria-label={`${clockOf(isoToMs(m.e.t_wall))} ${labelOf(m.e)}`}
                         title={labelOf(m.e)}
-                        style={{ left: `${m.x * 100}%`, top: PAD + m.row * ROW, '--before': m.room[0], '--after': m.room[1] } as CSSProperties}
+                        style={{ left: `${m.x * 100}%`, top: PAD + m.row * ROW, '--before': m.room[0], '--after': m.room[1], '--above': m.near[0], '--below': m.near[1] } as CSSProperties}
                         onClick={() => setSel(sel === m.e.event_id ? null : m.e.event_id)}
                       />
                     ))}

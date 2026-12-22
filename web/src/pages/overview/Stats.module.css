@@ -484,7 +484,9 @@
 .evMark[data-kind='you'] { border: 2px solid var(--ef-paper); border-radius: 50%; transform: none; background: transparent; }
 .evMark[data-kind='away'] { height: 3px; transform: none; background: var(--ef-text-3); }
 
+/* 1 px lower than centred: its small CJK glyphs reach higher than the title's, which would put the row's ink above its middle. */
 .evWho {
+  margin-top: var(--ef-sp-2);
   overflow: hidden;
   color: var(--ef-k-w55);
   font: var(--ef-fw-regular) var(--ef-fs-caption) / 17px var(--ef-font-sans);

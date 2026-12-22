@@ -12,7 +12,7 @@
   min-width: 0;
   min-height: var(--ef-sp-34);
   margin-bottom: var(--ef-sp-2);
-  padding: 0 var(--ef-sp-14) 0 var(--ef-sp-34);
+  padding: 0 var(--ef-sp-14) 0 0;
   background: var(--ef-k-fold);
   color: var(--ef-k-w85);
   font: var(--ef-fw-regular) var(--ef-fs-text) / 1.45 var(--ef-font-sans);
@@ -25,7 +25,8 @@
   gap: var(--ef-sp-8);
   min-width: 0;
   height: var(--ef-sp-34);
-  padding: 0;
+  /* The band's left inset is the key's own, so the key starts at the band's edge; 1 px above puts the label's ink on the middle. */
+  padding: 1px 0 0 var(--ef-sp-34);
   border: 0;
   background: none;
   color: inherit;
@@ -51,13 +52,14 @@
 .fold[data-compact] .line {
   min-height: var(--ef-row-min-compact);
   margin-bottom: var(--ef-sp-3);
-  padding: 0 var(--ef-sp-8) 0 var(--ef-sp-10);
+  padding: 0 var(--ef-sp-8) 0 0;
   background: var(--ef-k-w07);
   font-size: var(--ef-fs-12h);
 }
 
 .fold[data-compact] .head {
   height: var(--ef-row-min-compact);
+  padding-left: var(--ef-sp-10);
 }
 
 /* A control in the right slot keeps the narrow row's room above and below it; a taller one grows the row. */
