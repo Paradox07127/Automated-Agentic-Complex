@@ -119,11 +119,20 @@ final class AXReader {
         var values: CFArray?
         guard note(AXUIElementCopyMultipleAttributeValues(element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &values)),
               let items = values as [AnyObject]? else { return missing }
-        return names.indices.map { k -> CFTypeRef? in
+        return self.values(items, count: names.count)
+    }
+
+    /// The items of a batched read as `count` values; an item that is an AX error is nil and is noted like the
+    /// error of a single read.
+    func values(_ items: [AnyObject], count: Int) -> [CFTypeRef?] {
+        (0..<count).map { k -> CFTypeRef? in
             guard k < items.count else { return nil }
             let item = items[k]
-            if CFGetTypeID(item) == AXValueGetTypeID(), AXValueGetType(item as! AXValue) == .axError { return nil }
-            return item
+            guard CFGetTypeID(item) == AXValueGetTypeID(), AXValueGetType(item as! AXValue) == .axError else { return item }
+            var status = AXError.failure
+            _ = AXValueGetValue(item as! AXValue, .axError, &status)
+            note(status)
+            return nil
         }
     }
 

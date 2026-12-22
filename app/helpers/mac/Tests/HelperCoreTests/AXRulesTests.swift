@@ -34,4 +34,40 @@ final class AXRulesTests: XCTestCase {
         XCTAssertNil(frame(CGPoint(x: CGFloat.infinity, y: 2), CGSize(width: 3, height: 4)))
         XCTAssertNil(frame(CGPoint(x: 1, y: 2), CGSize(width: 3, height: CGFloat.nan)))
     }
+
+    func testAnErrorInABatchedReadCountsLikeTheErrorOfASingleRead() throws {
+        func item(_ status: AXError) throws -> AnyObject {
+            var status = status
+            return try XCTUnwrap(AXValueCreate(.axError, &status))
+        }
+        var origin = CGPoint(x: 1, y: 2)
+        let role = "AXButton" as CFString, position = try XCTUnwrap(AXValueCreate(.cgPoint, &origin))
+
+        let read = AXReader(pid: 999_999, limit: AX.probe)
+        let values = read.values([role, position], count: 3)
+        XCTAssertTrue(CFEqual(values[0], role))
+        XCTAssertTrue(CFEqual(values[1], position))
+        XCTAssertNil(values[2])
+        XCTAssertEqual(read.failures, 0)
+        XCTAssertFalse(read.timedOut)
+
+        let failed = AXReader(pid: 999_999, limit: AX.probe)
+        let partial = failed.values([try item(.failure), position, try item(.illegalArgument)], count: 3)
+        XCTAssertNil(partial[0])
+        XCTAssertTrue(CFEqual(partial[1], position))
+        XCTAssertNil(partial[2])
+        XCTAssertEqual(failed.failures, 2)
+        XCTAssertEqual(failed.failure, .illegalArgument)
+        XCTAssertFalse(failed.timedOut)
+
+        let missing = AXReader(pid: 999_999, limit: AX.probe)
+        XCTAssertEqual(missing.values([try item(.noValue), try item(.attributeUnsupported)], count: 2).compactMap { $0 }.count, 0)
+        XCTAssertEqual(missing.failures, 0)
+        XCTAssertFalse(missing.timedOut)
+
+        let slow = AXReader(pid: 999_999, limit: AX.probe)
+        XCTAssertNil(slow.values([try item(.cannotComplete)], count: 1)[0])
+        XCTAssertTrue(slow.timedOut)
+        XCTAssertEqual(slow.failures, 0)
+    }
 }
