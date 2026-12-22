@@ -231,12 +231,12 @@ describe('the heads row and 角色管理', () => {
     const { rerender } = render(<Manage {...props} roster={healthy} pending="si" onImport={onImport} />);
     const keys = () => ['导入…', '导入文件夹…'].map((name) => manage().getByRole('button', { name }));
     for (const k of keys()) {
-      expect([k.getAttribute('aria-disabled'), k.title]).toEqual(['true', '正在切换']);
+      expect([k.getAttribute('aria-disabled'), document.getElementById(k.getAttribute('aria-describedby') ?? '')?.textContent]).toEqual(['true', '正在切换']);
       fireEvent.click(k);
     }
     expect(onImport).not.toHaveBeenCalled();
     rerender(<Manage {...props} roster={healthy} importing onImport={onImport} />);
-    expect(keys().map((k) => [k.getAttribute('aria-disabled'), k.title])).toEqual([['true', '导入中'], ['true', '导入中']]);
+    expect(keys().map((k) => [k.getAttribute('aria-disabled'), document.getElementById(k.getAttribute('aria-describedby') ?? '')?.textContent])).toEqual([['true', '导入中'], ['true', '导入中']]);
     rerender(<Manage {...props} roster={healthy} offline onImport={onImport} />);
     expect(keys().map((k) => k.getAttribute('aria-disabled'))).toEqual([null, null]);
     fireEvent.click(keys()[1]!);

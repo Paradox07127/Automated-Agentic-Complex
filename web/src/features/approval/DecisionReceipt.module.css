@@ -19,28 +19,6 @@
   background: var(--ef-text-3);
 }
 
-.root[data-kind='approved'] .mark,
-.root[data-kind='elsewhere'] .mark {
-  border-radius: 50%;
-  background: var(--ef-state-ok);
-  box-shadow: 0 0 0 1px var(--ef-paper-text);
-}
-
-.root[data-kind='denied'] .mark {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px var(--ef-text-3);
-}
-
-.root[data-kind='failed'] .line {
-  padding: var(--ef-sp-4) var(--ef-sp-8);
-  background: var(--ef-danger-strong);
-  color: var(--ef-on-danger-strong);
-}
-
-.root[data-kind='failed'] .mark {
-  background: var(--ef-on-danger-strong);
-}
-
 .note {
   font-size: var(--ef-fs-caption);
   font-weight: var(--ef-fw-regular);

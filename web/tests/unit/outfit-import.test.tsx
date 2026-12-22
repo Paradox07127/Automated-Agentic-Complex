@@ -319,6 +319,6 @@ describe('角色页 · 删除导入的外观', () => {
     expect((await screen.findByRole('button', { name: '删除中…' })).getAttribute('aria-disabled')).toBe('true');
     expect((await delOf('夏装')).getAttribute('aria-disabled')).toBe('true');
     expect((await key()).getAttribute('aria-disabled')).toBe('true');
-    expect((await key()).title).toBe('删除外观尚未完成');
+    expect(document.getElementById((await key()).getAttribute('aria-describedby') ?? '')?.textContent).toBe('删除外观尚未完成');
   });
 });

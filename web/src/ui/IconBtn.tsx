@@ -1,9 +1,7 @@
-import { useId, useImperativeHandle, useRef, useState, type AriaAttributes, type Ref } from 'react';
-import { createPortal } from 'react-dom';
+import { useImperativeHandle, useRef, type AriaAttributes, type Ref } from 'react';
 import { Icon, type IconName } from './Icon';
-import { useTipPlace } from './InfoTip';
+import { useReasonTip } from './ReasonTip';
 import styles from './IconBtn.module.css';
-import tipStyles from './InfoTip.module.css';
 
 /** 图标按钮（深色药丸；close 为圆形点按区）：必须有 aria-label 和 tooltip。 */
 export interface IconBtnProps {
@@ -33,20 +31,10 @@ export interface IconBtnProps {
 }
 
 export function IconBtn({ icon, label, size = 'md', shape, pressed, expanded, disabled, disabledReason, onClick, ref, ...aria }: IconBtnProps) {
-  const [tip, setTip] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
-  const tipEl = useRef<HTMLSpanElement>(null);
-  const tipId = useId();
   useImperativeHandle(ref, () => btn.current as HTMLButtonElement);
   const why = disabled && disabledReason ? disabledReason : undefined;
-  const shown = tip && why != null;
-  const place = useTipPlace(btn, tipEl, shown);
-  // Open, in <body> like InfoTip's tip, out of any row's stacking context.
-  const whyEl = (
-    <span ref={tipEl} id={tipId} role="tooltip" data-theme="dark" className={tipStyles.tip} style={place} hidden={!shown}>
-      {why}
-    </span>
-  );
+  const reason = useReasonTip(btn, why);
   return (
     <>
       <button
@@ -63,19 +51,13 @@ export function IconBtn({ icon, label, size = 'md', shape, pressed, expanded, di
         aria-pressed={pressed}
         aria-expanded={expanded}
         aria-disabled={why ? true : undefined}
-        aria-describedby={why ? tipId : undefined}
+        {...reason.props}
         disabled={disabled && !why}
         onClick={why ? undefined : onClick}
-        // Hover and focus are tracked while the key is usable too, so a reason that comes back finds them as they are.
-        onMouseEnter={() => setTip(true)}
-        onMouseLeave={() => setTip(false)}
-        onFocus={() => setTip(true)}
-        onBlur={() => setTip(false)}
-        onKeyDown={why ? (e) => e.key === 'Escape' && setTip(false) : undefined}
       >
         <Icon name={icon} size={size === 'sm' && shape !== 'disc' ? 12 : shape === 'round' || shape === 'disc' ? 14 : 16} />
       </button>
-      {why && (shown ? createPortal(whyEl, document.body) : whyEl)}
+      {reason.tip}
     </>
   );
 }

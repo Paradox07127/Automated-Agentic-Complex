@@ -136,7 +136,7 @@ describe('角色页 · 模组设置分组', () => {
     await screen.findByRole('group', { name: '模组设置' });
     const reset = (group: string) => within(within(mods()).getByRole('group', { name: group })).getByRole('button', { name: '恢复默认' });
     expect(isDisabled(reset('发型'))).toBe(true);
-    expect(reset('发型').title).toBe('已是默认');
+    expect(document.getElementById(reset('发型').getAttribute('aria-describedby') ?? '')?.textContent).toBe('已是默认');
     fireEvent.click(reset('衣服'));
     await waitFor(() => expect(set).toHaveBeenCalledTimes(1));
     expect(set).toHaveBeenCalledWith({ character: 'si', appearance: 'imported_field', values: { glow: 0, tint: 2, jacket: 0, bag: 0, ponytail: 0, gloves: 1 } });

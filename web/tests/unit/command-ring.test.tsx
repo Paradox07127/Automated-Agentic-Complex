@@ -359,7 +359,7 @@ describe('wheel actions', () => {
     for (const text of ['', '0', '1441', '1.5', 'abc', '1,5', '1 5', '12,00', '1,2000', ',120', '120,', '1,,200']) {
       fireEvent.change(box, { target: { value: text } });
       expect(isDisabled(start()), JSON.stringify(text)).toBe(true);
-      expect(start().getAttribute('title')).toBe('请输入 1–1440 的整数分钟');
+      expect(document.getElementById(start().getAttribute('aria-describedby') ?? '')?.textContent).toBe('请输入 1–1440 的整数分钟');
       fireEvent.click(start());
     }
     expect(observationWrites(request)).toEqual([]);

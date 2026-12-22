@@ -403,7 +403,7 @@ describe('MMD desk playback and setlist races', () => {
       await loopA();
       await m.runtime({ switching: true });
       expect(desk('停止桌面播放')!.getAttribute('aria-disabled')).toBe('true');
-      expect(desk('停止桌面播放')!.title).toBe('角色切换中');
+      expect(document.getElementById(desk('停止桌面播放')!.getAttribute('aria-describedby') ?? '')?.textContent).toBe('角色切换中');
       expect(screen.getByRole('button', { name: '导入 MMD…' }).getAttribute('aria-disabled')).toBe('true');
     });
 

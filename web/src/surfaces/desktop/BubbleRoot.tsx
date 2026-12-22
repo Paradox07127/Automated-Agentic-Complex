@@ -494,7 +494,13 @@ export function BubbleRoot() {
   // Docked, only her line shows (in the subtitle bar), so only it runs out.
   // Her voice says her line in its own utterance; a thought's utterance is not named, and no line plays while it shows.
   const voicing = line ? heldForVoice : pick === `thought:${thought?.id}` && Object.values(state?.playback ?? NO_PLAYBACK).includes('playing');
-  const { collapsed, timer } = useCollapse(cards.drop || confirm || (docked && !line) ? null : away, still, hovered || subHover.hovered || input.open != null, voicing);
+  // Her own lines and thoughts its time puts away unseen go unread first; one agentd did not keep stays until its next time.
+  const keepUnread = () => {
+    const pending = docked ? [] : owns.filter((o) => !seen.current.has(o.id) && !reported.current.has(o.id));
+    if (pending.length === 0) return undefined;
+    return Promise.all(pending.map((o) => post('/desktop/inbox/unread', o).then(() => reported.current.add(o.id))));
+  };
+  const { collapsed, timer } = useCollapse(cards.drop || confirm || (docked && !line) ? null : away, still, hovered || subHover.hovered || input.open != null, voicing, keepUnread);
   // What went away stays away: a thought by its id, her line out of the reducer, a stack card in native's history.
   const awayKey = away?.key ?? null;
   useEffect(() => {
@@ -502,11 +508,6 @@ export function BubbleRoot() {
     if (!awayKey.startsWith('card:')) talk.hide();
     if (awayKey.startsWith('line:')) dispatch({ type: 'close', id: awayKey.slice('line:'.length) });
     if (awayKey.startsWith('again:')) setAgain(null);
-    for (const o of docked ? [] : owns) {
-      if (seen.current.has(o.id) || reported.current.has(o.id)) continue;
-      reported.current.add(o.id);
-      putUnread(o);
-    }
     if (card) setPutAway((s) => new Set(s).add(awayKey));
     if (card && !demoCards) void collapseCard(card).catch(collapseFailed);
   }, [collapsed, awayKey, card, demoCards, dispatch, setAgain]);

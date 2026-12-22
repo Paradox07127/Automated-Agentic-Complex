@@ -1,6 +1,5 @@
 import { type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { VisualStateKey } from '../../domain';
 import { Btn, StatusTag } from '../../ui';
 import styles from './DecisionBar.module.css';
 
@@ -25,10 +24,8 @@ interface DecisionAction {
   controls?: string;
 }
 
-/** 「等你决定」条：一个对象一条，审批、复核共用；主按钮在最右；危险审批的批准只能用鼠标点。审批的顺序是「详情 │ 拒绝 │ 批准」。 */
+/** 审批卡底行的「等你决定」条：只留上分隔线；主按钮在最右；危险审批的批准只能用鼠标点。顺序是「详情 │ 拒绝 │ 批准」。 */
 export interface DecisionBarProps {
-  /** 等什么：决定状态标记的颜色、形状和文字 */
-  kind: 'approval' | 'review';
   /** 一行元信息：剩余时间、未验证、产物 0/2 已看 */
   meta?: ReactNode;
   /** 危险审批：主按钮用危险样式，不响应回车和空格 */
@@ -41,15 +38,11 @@ export interface DecisionBarProps {
   onEscape?: () => void;
   /** 外层（例如获得焦点的卡片）收到回车时要求显示「只能用鼠标点」 */
   hint?: boolean;
-  /** 放在卡片底行：不画自己的边框，只留上分隔线 */
-  inset?: boolean;
   /** 放在白纸卡上：按钮用 sm 胶囊 */
   size?: 'sm';
 }
 
-const STATE: Record<DecisionBarProps['kind'], VisualStateKey> = { approval: 'awaiting_approval', review: 'needs_review' };
-
-export function DecisionBar({ kind, meta, dangerous, primary, secondary = [], onEscape, hint, inset, size }: DecisionBarProps) {
+export function DecisionBar({ meta, dangerous, primary, secondary = [], onEscape, hint, size }: DecisionBarProps) {
   const { t } = useTranslation('features');
   // Esc decides from anywhere in the bar; the dangerous approve's mouse-only Btn swallows Enter/Space and says so itself.
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -61,9 +54,9 @@ export function DecisionBar({ kind, meta, dangerous, primary, secondary = [], on
   };
 
   return (
-    <div data-stub="DecisionBar" className={styles.bar} data-kind={kind} data-dangerous={dangerous || undefined} data-inset={inset || undefined} onKeyDown={onKeyDown}>
+    <div data-stub="DecisionBar" className={styles.bar} data-dangerous={dangerous || undefined} onKeyDown={onKeyDown}>
       <div className={styles.what}>
-        <StatusTag state={STATE[kind]} />
+        <StatusTag state="awaiting_approval" />
         {meta != null && <span className={styles.meta}>{meta}</span>}
       </div>
       <div className={styles.acts}>

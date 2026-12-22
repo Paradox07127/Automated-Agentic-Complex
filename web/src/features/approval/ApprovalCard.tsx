@@ -120,7 +120,7 @@ export function ApprovalCard({ approval: given, view, position, sessionReason, o
   // The command box shows the command the title repeats: the tool name takes the title's place and leaves the meta line.
   const boxed = !!approval.cmd;
   const expired = left != null && left <= 0;
-  const shown: ApprovalOutcome | null = expired ? { kind: 'expired', at: approval.since + (approval.window_s ?? 0) * 1000 } : null;
+  const shown: (ApprovalOutcome & { kind: 'expired' }) | null = expired ? { kind: 'expired', at: approval.since + (approval.window_s ?? 0) * 1000 } : null;
   const live = shown == null;
   const sourceTip = [approval.source, approval.display_session].filter(Boolean).join(' │ ');
   const decide = (session: boolean) => {
@@ -300,9 +300,7 @@ export function ApprovalCard({ approval: given, view, position, sessionReason, o
         {receipt}
         {live && (
           <DecisionBar
-            inset
             size="sm"
-            kind="approval"
             dangerous={danger}
             meta={<TimeLeft secondsLeft={left} />}
             primary={{ label: approve.name, tail: approve.tail, kbd: '⏎', loading: busy, onClick: allow }}

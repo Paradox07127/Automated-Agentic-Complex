@@ -680,6 +680,24 @@ describe('her own line or thought put away unseen goes unread for the status chi
     await run(lingerMs(ASK) + 100);
     expect(unread.mock.calls).toEqual([[{ kind: 'line', id: 'd-pro', text: ASK }]]);
   });
+
+  it('a thought agentd did not keep as unread stays in the bubble and goes unread when its time runs out again', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    const real = b.bridge.agentd.request.bind(b.bridge.agentd);
+    let down = true;
+    const request = vi.spyOn(b.bridge.agentd, 'request').mockImplementation((method, path, body, headers) =>
+      down && path === '/desktop/inbox/unread' ? Promise.resolve({ status: 0, body: null, error: { code: 'offline' } }) : real(method, path, body, headers));
+    const unread = unreadCalls(request);
+    await b.presence(presenceOf());
+    await run(lingerMs(THOUGHT.text) + 100);
+    expect(unread.mock.calls).toHaveLength(1);
+    expect(said(THOUGHT.text)).not.toBeNull();
+    down = false;
+    await run(lingerMs(THOUGHT.text) + 100);
+    expect(unread.mock.calls).toEqual([[{ kind: 'thought', id: 't1', text: THOUGHT.text }], [{ kind: 'thought', id: 't1', text: THOUGHT.text }]]);
+    expect(said(THOUGHT.text)).toBeNull();
+  });
 });
 
 describe('her lines one after another come together in the talk float', () => {

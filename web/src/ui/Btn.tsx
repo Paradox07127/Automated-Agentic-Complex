@@ -1,8 +1,9 @@
-import { useEffect, useId, useState, type AriaAttributes, type KeyboardEvent, type ReactNode, type Ref } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type AriaAttributes, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import i18next from '../i18n';
 import { useCompact } from './compact';
 import { Icon, type IconName } from './Icon';
 import { Kbd } from './Kbd';
+import { useReasonTip } from './ReasonTip';
 import styles from './Btn.module.css';
 import denseStyles from './BtnDense.module.css';
 import hintStyles from './BtnHint.module.css';
@@ -41,7 +42,7 @@ export interface BtnProps {
   pressed?: boolean;
   /** 禁用 */
   disabled?: boolean;
-  /** 禁用原因，作为 tooltip（禁用时必给） */
+  /** 禁用原因（禁用时必给）：悬停和聚焦时用 ⓘ 同款浮层说明，同 IconBtn */
   disabledReason?: string;
   /** 可用时的悬停提示：文字没说清点了去哪时给 */
   tip?: string;
@@ -72,7 +73,9 @@ const mouseOnlyHint = (): string => i18next.t('ui:btn.mouseOnly');
 
 export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, tail, go, label, kbd, loading, pressed, disabled, disabledReason, tip, mouseOnly, tabIndex, onClick, children, ref, ...aria }: BtnProps) {
   const [hint, setHint] = useState(false);
-  const reasonId = useId();
+  const btn = useRef<HTMLButtonElement>(null);
+  useImperativeHandle(ref, () => btn.current as HTMLButtonElement);
+  const reason = useReasonTip(btn, (disabled && disabledReason) || undefined);
   const compact = useCompact();
   const size = v === 'link' ? 'xs' : (asked ?? (compact ? 'xs' : 'md'));
   const long = LONG.has(size);
@@ -104,7 +107,7 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
 
   const button = (
     <button
-      ref={ref}
+      ref={btn}
       type="button"
       className={`${styles.btn} ${styles[v]} ${styles[size]} ${pressStyles.press}${dense ? ` ${denseStyles.dense}` : ''}`}
       style={minWidth ? { minWidth } : undefined}
@@ -123,12 +126,15 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
       aria-pressed={pressed}
       aria-disabled={disabled || undefined}
       aria-busy={loading || undefined}
-      aria-describedby={disabled && disabledReason ? reasonId : undefined}
-      title={disabled ? disabledReason : mouseOnly ? mouseOnlyHint() : tip}
+      {...reason.props}
+      title={disabled ? undefined : mouseOnly ? mouseOnlyHint() : tip}
       onClick={() => {
         if (!inactive) onClick?.();
       }}
-      onKeyDown={blockKeys}
+      onKeyDown={(e) => {
+        blockKeys(e);
+        reason.props.onKeyDown?.(e);
+      }}
       onKeyUp={blockKeys}
     >
       <span className={styles.face} aria-hidden="true">
@@ -151,17 +157,11 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
   );
 
   // The reason lives outside the button so it describes, not names, it.
-  const reason = disabled && disabledReason && (
-    <span id={reasonId} hidden>
-      {disabledReason}
-    </span>
-  );
-
   if (!mouseOnly)
-    return reason ? (
+    return reason.tip ? (
       <>
         {button}
-        {reason}
+        {reason.tip}
       </>
     ) : (
       button
@@ -169,7 +169,7 @@ export function Btn({ variant: v = 'ghost', size: asked, minWidth, dense, icon, 
   return (
     <span className={hintStyles.wrap}>
       {button}
-      {reason}
+      {reason.tip}
       {hint && (
         <span role="status" className={hintStyles.hint}>
           {mouseOnlyHint()}

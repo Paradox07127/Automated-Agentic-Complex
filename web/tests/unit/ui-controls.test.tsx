@@ -20,7 +20,6 @@ describe('Btn', () => {
     );
     const b = screen.getByRole('button', { name: '保存' });
     expect(b.getAttribute('aria-disabled')).toBe('true');
-    expect(b.getAttribute('title')).toBe('还有 1 个任务没完成');
     expect(document.getElementById(b.getAttribute('aria-describedby') ?? '')?.textContent).toBe('还有 1 个任务没完成');
     fireEvent.click(b);
 
@@ -32,6 +31,45 @@ describe('Btn', () => {
     expect(screen.getByRole('button', { name: '保存' }).getAttribute('aria-busy')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: '保存' }));
     expect(onClick).toHaveBeenCalledTimes(1);
+  });
+
+  it('a disabled button says why in the dark tip on hover and on keyboard focus, as IconBtn does, not in a title', () => {
+    render(
+      <Btn disabled disabledReason="还有 1 个任务没完成">
+        保存
+      </Btn>,
+    );
+    const b = screen.getByRole('button', { name: '保存' });
+    const tip = () => screen.getByRole('tooltip', { hidden: true });
+    expect(b.getAttribute('title')).toBeNull();
+    expect(tip().hidden).toBe(true);
+    fireEvent.mouseEnter(b);
+    expect(tip().hidden).toBe(false);
+    expect(tip().textContent).toBe('还有 1 个任务没完成');
+    fireEvent.mouseLeave(b);
+    expect(tip().hidden).toBe(true);
+    fireEvent.focus(b);
+    expect(tip().hidden).toBe(false);
+    fireEvent.keyDown(b, { key: 'Escape' });
+    expect(tip().hidden).toBe(true);
+  });
+
+  it('a button hovered while disabled and left while enabled shows no tip when it is disabled again', () => {
+    const { rerender } = render(
+      <Btn disabled disabledReason="正在切换">
+        导入…
+      </Btn>,
+    );
+    const b = screen.getByRole('button', { name: '导入…' });
+    fireEvent.mouseEnter(b);
+    rerender(<Btn>导入…</Btn>);
+    fireEvent.mouseLeave(b);
+    rerender(
+      <Btn disabled disabledReason="导入中">
+        导入…
+      </Btn>,
+    );
+    expect(screen.getByRole('tooltip', { hidden: true }).hidden).toBe(true);
   });
 
   it('mouse-only buttons block ⏎ and space and say why', () => {

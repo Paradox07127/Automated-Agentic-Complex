@@ -70,7 +70,7 @@ describe('tasks page: the editor choices read apart', () => {
     expect(await within(detail()).findByText('未能读取')).toBeTruthy();
     const run = within(acts()).getByRole('button', { name: '立即运行' });
     expect(run.getAttribute('aria-disabled')).toBe('true');
-    expect(run.getAttribute('title')).toBe('未能读取授权资料，无法确认授权是否仍有效');
+    expect(document.getElementById(run.getAttribute('aria-describedby') ?? '')?.textContent).toBe('未能读取授权资料，无法确认授权是否仍有效');
     fireEvent.click(within(acts()).getByRole('button', { name: '编辑' }));
     const form = await screen.findByRole('form', { name: /编辑定时任务/ });
     expect(within(form).getByText('未能读取')).toBeTruthy();
