@@ -78,6 +78,9 @@ const TRIAL_BAR_HEIGHT = 20;
  *  push-to-talk. */
 const NEEDED_OPS = ['ptt.register', 'ptt.unregister', 'speech.model', 'speech.fetch', 'mic.start', 'mic.stop'];
 
+/** The helper connection's own failures: they do not say which key the helper holds. */
+const UNSURE = ['helper_timeout', 'protocol_error', 'helper_exited'] as const;
+
 /** `tap` on start: 按一下说话's press, whose recording ends on the silence the helper hears. */
 export type SharedVoicePress = (action: 'start' | 'stop' | 'discard', cancelled?: () => void, options?: { tap: boolean }) => void;
 interface PushToTalkPorts {
@@ -270,6 +273,9 @@ export class PushToTalk {
   private helperEpoch = 0;
   /** The name the helper has registered now. */
   private registered: string | null = null;
+  /** A ptt.register reply said nothing of the helper's key (UNSURE): `registered` is not known, and the next sync registers
+   *  again. */
+  private unsure = false;
   private registering: Promise<void> = Promise.resolve();
   /** The helper's last `microphone` grant. */
   private mic: unknown = null;
@@ -281,10 +287,10 @@ export class PushToTalk {
   private startedAt = 0;
   /** Set once the key is let go after the press. */
   private releasedAt: number | null = null;
-  /** Bumped when agentd stops or locale is invalidated, so stale in-flight locale reads are ignored. */
+  /** Bumped when agentd stops or locale is invalidated, so stale in-flight locale reads are not shared. */
   private agentdEpoch = 0;
-  /** The last resolved speech locale; refreshed asynchronously at each press and on settings/language changes. */
-  private cachedLocale: string | null = null;
+  /** The speech locale read at the press, which its recording takes; null when the press read none or it was invalidated. */
+  private pressLocale: Promise<string> | null = null;
   private localeRefresh: { epoch: number; promise: Promise<string> } | null = null;
   /** `ptt.typed` came while right Option recorded or started to. */
   private typedWhileHeld = false;
@@ -343,6 +349,7 @@ export class PushToTalk {
       this.modelReadyLocale = null;
       this.dropAsk();
       this.registered = null;
+      this.unsure = false;
       if (this.share) this.dropAs = '';
       // Neither the release nor the recording outlives the helper, with a registered key or from 说话.
       this.released();
@@ -355,7 +362,7 @@ export class PushToTalk {
     this.agentdRunning = running;
     if (!running) {
       this.agentdEpoch += 1;
-      this.cachedLocale = null;
+      this.pressLocale = null;
       this.localeRefresh = null;
       this.prewarmedSession = null;
       this.lastPrewarmAt = -Infinity;
@@ -375,14 +382,14 @@ export class PushToTalk {
     this.mic = null;
   }
 
-  /** Clears the cached reply locale so the next press (or refreshLocale) reads it again. */
+  /** Drops the reply locale read so far, so a recording not yet started reads it again. */
   invalidateLocale(): void {
     this.agentdEpoch += 1;
-    this.cachedLocale = null;
+    this.pressLocale = null;
     this.localeRefresh = null;
   }
 
-  /** Invalidates and asynchronously refreshes the cached reply locale while agentd runs. */
+  /** Invalidates the reply locale and starts reading it again while agentd runs, for a press to join. */
   refreshLocale(): void {
     this.invalidateLocale();
     if (!this.agentdRunning) return;
@@ -513,13 +520,16 @@ export class PushToTalk {
     this.registering = this.registering.then(() => this.register()).finally(() => this.ports.onAvailability?.());
   }
 
-  /** The helper holds the wanted name, or none; a refused name leaves the key held before, as the helper does. */
+  /** The helper holds the wanted name, or none; a refused name leaves the key held before, as the helper does. A reply that
+   *  does not say which key it holds marks the wanted name as not registered until a later sync registers it. Only the
+   *  reply to the name still wanted changes it, its status or config.json. */
   private async register(): Promise<void> {
     const wanted = this.name !== null && this.agentdRunning && this.helperCapable ? this.name : null;
-    if (this.registered === wanted) return;
+    if (this.registered === wanted && !this.unsure) return;
     if (wanted === null) {
       this.dropRelease();
       this.registered = null;
+      this.unsure = false;
       await this.ports.helper.request('ptt.unregister');
       return;
     }
@@ -527,6 +537,17 @@ export class PushToTalk {
     const reply = await this.ports.helper.request('ptt.register', { combo: wanted });
     if (epoch !== this.helperEpoch) return;
     if (!reply.ok) {
+      const code = reply.error.code, current = this.name === wanted;
+      if (oneOf(UNSURE, code)) {
+        this.registered = null;
+        this.unsure = true;
+        if (current) {
+          this.failedHotkey = wanted;
+          this.ports.refused?.(null);
+        }
+        return this.ports.log(`VOICE hotkey_unsure ${wanted} code=${code}`);
+      }
+      if (!current) return this.ports.log(`VOICE hotkey_failed ${wanted} code=${code} superseded`);
       const kept = this.registered;
       if (this.failedHotkey !== wanted && reply.error.code === 'hotkey_taken') {
         const caps = (name: string) => hotkeyCaps(name, this.ports.platform);
@@ -538,8 +559,9 @@ export class PushToTalk {
       this.ports.refused?.(kept);
       return this.ports.log(`VOICE hotkey_failed ${wanted} code=${reply.error.code}`);
     }
-    if (this.registered !== null) this.dropRelease();
+    if (this.registered !== null || this.unsure) this.dropRelease();
     this.registered = wanted;
+    this.unsure = false;
     this.failedHotkey = null;
     const grants = await this.ports.helper.request('permissions.status');
     if (grants.ok) this.mic = grants.result.microphone;
@@ -548,12 +570,18 @@ export class PushToTalk {
   /** Only the registered key loses its release. Never submit a live utterance on a settings change. */
   private dropRelease(): void {
     if (this.dock || this.tapping) return;
-    if (this.share) this.dropAs = '';
+    if (this.phase !== 'idle') this.dropAs = '';
     this.released();
   }
 
   private pressed(): void {
     this._held = true;
+    // A press while the last one still records or starts to: its release was lost, so that recording goes unsent.
+    if (this.phase === 'collaboration' || this.phase === 'recording' || (this.phase === 'starting' && this.releasedAt === null)) {
+      this.ports.log('VOICE dropped: release lost');
+      this.dropAs = '';
+      return this.released();
+    }
     if (this.phase !== 'idle') {
       // The key is held again, so the earlier release no longer counts.
       if (this.phase === 'starting') {
@@ -574,9 +602,8 @@ export class PushToTalk {
     this.pressedOn = this.share ? Promise.resolve(null) : this.ports.frontWindow?.() ?? Promise.resolve(null);
     this.releasedAt = null;
     this.typedWhileHeld = false;
-    // Under auto a chat turn re-pins the reply language without any event here: read it again, unawaited, so the
-    // press window of right Option or right Ctrl usually brings the new one before record() takes the cached one.
-    if (!this.share && this.agentdRunning) void this.resolveLocale();
+    // Under auto a chat turn re-pins the reply language without any event here: read it at every press, which record() awaits.
+    this.pressLocale = !this.share && this.agentdRunning ? this.resolveLocale() : null;
   }
 
   /** A key typed while right Option or right Ctrl is held means Option typing or a Ctrl shortcut,
@@ -688,7 +715,6 @@ export class PushToTalk {
     const epoch = this.agentdEpoch;
     if (this.localeRefresh !== null && this.localeRefresh.epoch === epoch) return this.localeRefresh.promise;
     const promise = this.ports.locale().then((locale) => {
-      if (this.agentdEpoch === epoch) this.cachedLocale = locale;
       if (this.localeRefresh?.promise === promise) this.localeRefresh = null;
       return locale;
     });
@@ -707,7 +733,7 @@ export class PushToTalk {
     this.emit((h) => h.press(this.pressedAt));
     const session = `ptt-${++this.sessions}`;
     this.session = session;
-    const locale = this.cachedLocale ?? await this.resolveLocale();
+    const locale = await (this.pressLocale ?? this.resolveLocale());
     if (this.tapped()) return;
     if (this.modelReadyLocale !== locale && !(await this.modelThere(locale))) {
       this.session = null;

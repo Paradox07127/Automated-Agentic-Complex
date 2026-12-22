@@ -519,6 +519,131 @@ test('after any run of hot key saves and helper or agentd restarts, the key that
   }
 });
 
+test('after any run of saves, helper replies of every kind, restarts, holds, lost releases and language changes, the key the page names runs or waits to register again, only a whole hold sends, and each recording takes the language of its press (200 seeds × 40 steps)', async () => {
+  const A = 'control+option+space', B = 'control+option+k', C = 'control+option+j';
+  const LANGS = ['zh-CN', 'en-US', 'ja-JP'];
+  const ACTIONS = ['save', 'save', 'save', 'ok', 'ok', 'ok', 'refuse', 'timeout', 'protocol', 'exit', 'reconnect', 'down', 'down',
+    'up', 'up', 'lost', 'lang'] as const;
+  for (let seed = 0; seed < 200; seed++) {
+    const rnd = seeded(1000 + seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
+    // config.json voice_hotkey, as index.ts writes it for a save and for a refused key with one kept.
+    let saved = A, lastSave = A, lastRefused = false, pinned = 'zh-CN', helperUp = true, held: string | null = null, finger = false;
+    /** The register requests the helper has not answered, oldest first. */
+    const pending: { combo: string; resolve: (a: FakeAnswer) => void }[] = [];
+    /** The key events in order: delivered as ptt.down or ptt.up, or a release the helper never reported. */
+    const keys: ('down' | 'up' | 'lost')[] = [];
+    /** The reply language at each key event, by index in `keys`. */
+    const pinnedAt: string[] = [];
+    const key = (event: 'down' | 'up' | 'lost') => {
+      keys.push(event);
+      pinnedAt.push(pinned);
+    };
+    const presses = new Map<string, { from: number; pinned: string }>();
+    const stops: boolean[] = [], wrong: string[] = [];
+    const steps: string[] = [];
+    const s = setup({ locale: async () => pinned, helper: {
+      'ptt.register': (p) => {
+        if (!helperUp) return err('helper_exited');
+        const answer = later<FakeAnswer>();
+        pending.push({ combo: p.combo as string, resolve: answer.resolve });
+        return answer.promise;
+      },
+      'ptt.unregister': () => {
+        if (!helperUp) return err('helper_exited');
+        held = null;
+        return ok({ unregistered: true });
+      },
+      'mic.start': (p) => {
+        if (!helperUp) return err('helper_exited');
+        const from = keys.lastIndexOf('down');
+        presses.set(p.session as string, { from, pinned: from < 0 ? '' : pinnedAt[from]! });
+        if (p.locale !== presses.get(p.session as string)!.pinned) wrong.push(`mic.start ${String(p.locale)} for a press in ${presses.get(p.session as string)!.pinned}`);
+        return ok({ session: p.session, locale: p.locale, sample_rate: 48000 });
+      },
+      'mic.stop': (p) => {
+        if (!helperUp) return err('helper_exited');
+        if (p.discard !== true) {
+          const since = keys.slice(presses.get(p.session as string)?.from ?? keys.length);
+          stops.push(since.length > 1 && since[0] === 'down' && since.at(-1) === 'up' && !since.includes('lost'));
+        }
+        return ok({ session: p.session, text: '明天下午三点开会', duration_ms: 900 });
+      },
+    }, agentd: { 'POST /say': () => {
+      if (stops.at(-1) !== true) wrong.push('/say without its press and release');
+      return { status: 202, body: { line_id: 'l1', trace_id: 't1', generation: 8 } };
+    } } });
+    const exit = () => {
+      helperUp = false;
+      held = null;
+      if (finger) key('lost');
+      finger = false;
+      for (const p of pending.splice(0)) p.resolve(err('helper_exited'));
+      s.ptt.helper(false);
+    };
+    s.ptt.helper(true);
+    s.ptt.agentd(true);
+    await s.settle(20);
+    for (let step = 0; step < 40; step++) {
+      const action = pick(ACTIONS);
+      if (action === 'save') {
+        const name = pick([A, B, C, '']);
+        saved = lastSave = name;
+        lastRefused = false;
+        steps.push(`save ${name || '(none)'}`);
+        s.ptt.hotkeySaved(name);
+      } else if (action === 'ok' || action === 'refuse' || action === 'timeout' || action === 'protocol') {
+        const p = pending.shift();
+        if (p === undefined) continue;
+        // A reply lost on its way may come after the helper took the key, or before.
+        const took = action === 'ok' || (action !== 'refuse' && rnd() < 0.5);
+        if (took) held = p.combo;
+        if (action === 'refuse' && p.combo === lastSave) lastRefused = true;
+        steps.push(`${p.combo} ${action}${took ? ' (taken)' : ''}`);
+        p.resolve(action === 'ok' ? ok({ registered: true }) : err({ refuse: 'hotkey_taken', timeout: 'helper_timeout', protocol: 'protocol_error' }[action]));
+      } else if (action === 'exit') {
+        if (!helperUp) continue;
+        steps.push('helper exits');
+        exit();
+      } else if (action === 'reconnect') {
+        steps.push(helperUp ? 'helper restarts' : 'helper starts');
+        if (helperUp) exit();
+        helperUp = true;
+        s.ptt.helper(true);
+        await s.settle(20);
+        assert.deepEqual(pending.map((p) => p.combo), saved === '' ? [] : [saved], `seed ${seed}: ${steps.join(' → ')}: registers the key saved`);
+      } else if (action === 'down') {
+        if (!helperUp || held === null || finger) continue;
+        finger = true;
+        key('down');
+        steps.push('down');
+        s.ptt.event('ptt.down', {});
+      } else if (action === 'up' || action === 'lost') {
+        if (!finger) continue;
+        finger = false;
+        key(action === 'up' && helperUp ? 'up' : 'lost');
+        steps.push(action);
+        if (action === 'up' && helperUp) s.ptt.event('ptt.up', {});
+      } else {
+        pinned = pick(LANGS);
+        steps.push(`chat in ${pinned}`);
+      }
+      await s.advance(150 + Math.floor(rnd() * 300));
+      for (const kept of s.refusals.splice(0)) if (kept !== null) saved = kept;
+      const at = `seed ${seed}: ${steps.join(' → ')}`;
+      assert.deepEqual(wrong, [], at);
+      if (!helperUp || pending.length > 0) continue;
+      const failed = s.ptt.failedHotkey;
+      // The page shows the saved key as running, or another refused with the saved one kept: the helper holds the saved one.
+      if (saved === '') assert.equal(held, null, `${at}: no key`);
+      else if (failed !== saved) assert.equal(held, saved, `${at}: the page names ${saved} as running`);
+      // Else the page says the saved key did not register: voice reads off until it registers, at the latest at a restart.
+      else assert.equal(s.ptt.voice, 'off', `${at}: ${saved} waits to register`);
+      // Only a key the helper refused takes the user's last save back.
+      if (saved !== lastSave) assert.ok(lastRefused, `${at}: config.json names ${saved} though the helper never refused the last save ${lastSave}`);
+    }
+  }
+});
+
 test('a hold sends the window in front at its press as look_window, though another came to the front before the release', async () => {
   let front: { windowId: number; pid: number } | null = { windowId: 77, pid: 501 };
   const s = setup({ frontWindow: async () => front });
