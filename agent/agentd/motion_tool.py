@@ -542,18 +542,24 @@ def run(args):
                               bgm=dict(kept(bgm), offset_s=bgm_start) if bgm else None,
                               camera=kept(camera), zip=kept(args.source) if zipped else None, morphs_mapped=[], morphs_unmapped=[],
                               created_at=created, removed_at=None)
-            library.publish_overlay(package.id, stage, built_from=built_from)
+            if fmt == "vmd":
+                # mmd-sync removes an imported row no library entry names, so the entry is saved before the row is published.
+                before = json.loads(json.dumps(shared))
+                entry = next((e for e in shared["entries"] if e["id"] == record["id"] and e["removed_at"] is None), None)
+                if entry is None: shared["entries"] = [e for e in shared["entries"] if e["id"] != record["id"]] + [record]
+                else: entry["failures"].pop(package.id, None)
+                save_mmd(library, shared)
+                kept_music = None
+            try: library.publish_overlay(package.id, stage, built_from=built_from)
+            except Exception:
+                if fmt == "vmd" and record["id"] not in mmd_rows(library.package(package.id)): save_mmd(library, before)
+                raise
             kept_music = None
         finally:
             if kept_music is not None: kept_music.unlink(missing_ok=True)
             shutil.rmtree(stage, ignore_errors=True)
             shutil.rmtree(unpacked, ignore_errors=True); shutil.rmtree(glb, ignore_errors=True)
-        if fmt == "vmd":
-            entry = next((e for e in shared["entries"] if e["id"] == record["id"] and e["removed_at"] is None), None)
-            if entry is None: shared["entries"] = [e for e in shared["entries"] if e["id"] != record["id"]] + [record]
-            else: entry["failures"].pop(package.id, None)
-            save_mmd(library, shared)
-        else:
+        if fmt != "vmd":
             imports["imports"].append(record); take.check_index(imports); write_json(sources / "imports.json", imports)
     progress("publish", 1)
     return take.build_result(character=package.id, version=package.version, created_at=created,

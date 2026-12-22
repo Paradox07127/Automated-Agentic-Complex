@@ -207,6 +207,33 @@ class MotionToolTests(unittest.TestCase):
                 self.assertIn("upgrade_base_changed", errors.getvalue())
                 self.assertTrue((library.package(character).root / ("race-%d.json" % n)).is_file())
 
+    @needs_numpy
+    def test_a_vmd_import_cut_after_its_publish_keeps_its_dance_and_one_failing_before_leaves_no_entry(self):
+        import contextlib
+        from unittest import mock
+        import motion_tool
+        library, motion = self.installed()
+        original = motion_tool.Library.publish_overlay
+        def cut(published):
+            def publish(self, *args, **kwargs):
+                if published: original(self, *args, **kwargs)
+                raise OSError("cut")
+            return publish
+        def imported(source, published):
+            argv = ["motion_tool.py", "import", "--library", library.root, "--character", "fixture", "--source", source]
+            with mock.patch.object(motion_tool.Library, "publish_overlay", cut(published)), \
+                    mock.patch.object(sys, "argv", [str(a) for a in argv]), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(motion_tool.main(), 2)
+        entries = lambda: [e["id"] for e in motion_tool.load_mmd(library)["entries"] if e["removed_at"] is None]
+        rows = lambda: set(motion_tool.mmd_rows(library.package("fixture")))
+        imported(self.vmd(name="early.vmd"), published=False)
+        self.assertEqual((entries(), rows()), ([], set()))
+        imported(self.vmd(name="late.vmd"), published=True)
+        self.assertEqual(entries(), ["mmd_late"])
+        self.assertEqual(rows(), {"mmd_late"})
+        self.assertEqual(motion("mmd-sync")["removed"], [])
+        self.assertEqual(rows(), {"mmd_late"})
+
     def test_restore_takes_back_the_structure_edits_and_keeps_the_imports(self):
         from unittest import mock
         import motion_tool
