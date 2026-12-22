@@ -619,7 +619,8 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       ...desktop.desktop,
       // The host starts the live screen, as native's 'collaborate', on the saved scope.
       action: async (name, arg) => {
-        if (name === 'collaborate') await request('POST', '/live/start', { scope: 'display', ...(arg ? JSON.parse(arg) : {}) });
+        if (name === 'collaborate' && arg === 'stop') await request('POST', '/live/stop');
+        else if (name === 'collaborate') await request('POST', '/live/start', { scope: 'display', ...(arg ? JSON.parse(arg) : {}) });
         return desktop.desktop.action(name, arg);
       },
     },

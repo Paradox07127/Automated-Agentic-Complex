@@ -6,7 +6,7 @@ import { AgentdCallError } from '../../../bridge/agentd';
 import { usePlugins } from '../../../shell/plugins';
 import { GameSeg } from '../../../ui/game';
 import { Btn, SRow } from '../../../ui';
-import { type LiveScope, type LiveState, failure, liveKey, liveState, liveStop, saveLiveKey, testLiveConnection } from '../api';
+import { type LiveScope, type LiveState, failure, liveKey, liveState, saveLiveKey, testLiveConnection } from '../api';
 import { useSettings } from '../ctx';
 import { labelOf } from '../registry';
 import { KeyEditor } from './ApiKey';
@@ -115,7 +115,8 @@ export function LiveScreen() {
     setPhase(active ? 'stopping' : 'starting');
     try {
       if (active) {
-        await liveStop();
+        // The host's stop also cancels a start still awaiting its notice or grant checks.
+        await getBridge().desktop.action('collaborate', 'stop');
         if (at === generation.current) setPhase('idle');
       } else {
         // The host's start, as her wheel's: its first-start notice and grant checks, on the saved scope; it tells why it did not start.

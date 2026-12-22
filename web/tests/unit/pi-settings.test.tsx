@@ -112,11 +112,10 @@ describe('实时桌面协作', () => {
   it('tests only on explicit request, then starts through the host and stops sharing separately', async () => {
     let on = false;
     // The host's start runs its first-start notice and grant checks before agentd's /live/start.
-    const action = vi.spyOn(window.agenticComplex!.desktop, 'action').mockImplementation(async (name) => { if (name === 'collaborate') on = true; });
+    const action = vi.spyOn(window.agenticComplex!.desktop, 'action').mockImplementation(async (name, arg) => { if (name === 'collaborate') on = arg !== 'stop'; });
     request.mockImplementation(async (_, path) => {
       if (path === '/live/key') return { status: 200, body: { has_key: true } };
       if (path === '/live/test') return { status: 200, body: { ok: true } };
-      if (path === '/live/stop') on = false;
       return { status: 200, body: { on, receiving: false, ended: null } };
     });
     render(<Harness d={d}><LiveScreen /></Harness>);
@@ -142,6 +141,26 @@ describe('实时桌面协作', () => {
     expect(isDisabled(button('测试连接'))).toBe(true);
     await click(button('结束协作'));
     expect(on).toBe(false);
+  });
+
+  it('stops a start still pending through the host, so the start that returns later does not show sharing', async () => {
+    let on = false;
+    let release = () => {};
+    const action = vi.spyOn(window.agenticComplex!.desktop, 'action').mockImplementation((_, arg) =>
+      arg === 'stop' ? Promise.resolve() : new Promise<void>(resolve => { release = () => { on = true; resolve(); }; }));
+    request.mockImplementation(async (_, path) => {
+      if (path === '/live/key') return { status: 200, body: { has_key: true } };
+      return { status: 200, body: { on, receiving: false, ended: null } };
+    });
+    render(<Harness d={d}><LiveScreen /></Harness>);
+    await screen.findByRole('button', { name: '替换' });
+    await click(button('开始协作'));
+    await click(button('结束协作'));
+    expect(action.mock.calls).toEqual([['collaborate', '{"fps":30,"video":false}'], ['collaborate', 'stop']]);
+    expect(sent('POST', '/live/stop')).toBeUndefined();
+    await act(async () => release());
+    expect(screen.getByRole('button', { name: '开始协作' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '结束协作' })).toBeNull();
   });
 });
 

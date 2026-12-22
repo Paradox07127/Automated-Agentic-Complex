@@ -26,7 +26,6 @@ export const liveKey = () => get<{ has_key: boolean }>('/live/key');
 export const saveLiveKey = (body: { api_key: string } | { clear_key: true }) => post<{ has_key: boolean }>('/live/key', body);
 export const testLiveConnection = () => post<{ ok: boolean }>('/live/test');
 export const liveState = () => get<LiveState>('/live/state');
-export const liveStop = () => post<{ stopped: boolean }>('/live/stop');
 
 export const readModels = () => get<WireModelSettings>('/model/settings');
 export const saveModels = (body: Record<string, unknown>) => post<WireModelSettings>('/model/settings', body);
