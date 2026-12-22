@@ -12,17 +12,16 @@ export const PER_CHARACTER = [ROSTER_KEY, ['character', 'motions'], ['character'
  * It waits for the push that ends the switch: by then agentd has taken her, and the roster reads her as active.
  */
 export function rereadOnCharacterSwitch(client: QueryClient, onRuntime: (cb: (s: RuntimeSnapshot) => void) => Unsubscribe): Unsubscribe {
-  // The character of the last push outside a switch; a switch's first pushes still carry the one it leaves.
-  let last: string | null = null;
+  // The character of the last push outside a switch (null: an empty library); a switch's first pushes still carry the one it leaves.
+  let last: string | null | undefined;
   return onRuntime((s) => {
     const { current, switching } = s.character;
-    if (current === null) return;
-    last ??= current;
+    if (last === undefined) last = current;
     if (switching || current === last) return;
     last = current;
-    for (const queryKey of PER_CHARACTER) void client.invalidateQueries({ queryKey });
-    // A read still out with no data yet would be joined, not redone: cancel it first so the role is read after the switch.
+    if (current === null) return;
+    // A read still out with no data yet would be joined, not redone: cancel it first so it is read after the switch.
     const role = { predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === 'overview' && q.queryKey[2] === 'role' };
-    void client.cancelQueries(role).then(() => client.invalidateQueries(role));
+    for (const filters of [...PER_CHARACTER.map((queryKey) => ({ queryKey })), role]) void client.cancelQueries(filters).then(() => client.invalidateQueries(filters));
   });
 }

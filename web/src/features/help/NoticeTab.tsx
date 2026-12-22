@@ -1,13 +1,11 @@
 import { useEffect } from 'react';
+import { noticeMail } from '../../data/releaseMail';
 import { intlLocale } from '../../i18n';
 import { MarkdownView } from '../codex/MarkdownView';
 import type { CodexNotice } from '../codex/types';
 import styles from './HelpPanel.module.css';
 import { noticeText } from './open';
 import { Paper, Strip, type HelpActions } from './parts';
-
-/** A notice's id among the mails and notices the user has read. */
-export const noticeMail = (n: Pick<CodexNotice, 'id'>): string => `notice:${n.id}`;
 
 function Banner({ line }: { line: string }) {
   return (

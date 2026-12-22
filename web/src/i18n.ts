@@ -104,7 +104,7 @@ export const pronounOf = (g: CharacterEntry['gender']): string => i18next.t(`app
 /** Keeps the pronoun on the current character: the active one of `roster` at once, and again after each switch `onRuntime` reports. */
 export function followCharacterGender(roster: () => Promise<Pick<CharacterEntry, 'active' | 'gender'>[]>,
   onRuntime: (cb: (s: RuntimeSnapshot) => void) => Unsubscribe): Unsubscribe {
-  let last: string | null = null;
+  let last: string | null | undefined;
   let reads = 0;
   const read = () => {
     const mine = ++reads;
@@ -115,12 +115,11 @@ export function followCharacterGender(roster: () => Promise<Pick<CharacterEntry,
   read();
   return onRuntime((s) => {
     const { current, switching } = s.character;
-    if (current === null) return;
     // A switch's first pushes still carry the character it leaves (data/characterSwitch.ts).
-    last ??= current;
+    if (last === undefined) last = current;
     if (switching || current === last) return;
     last = current;
-    read();
+    if (current !== null) read();
   });
 }
 

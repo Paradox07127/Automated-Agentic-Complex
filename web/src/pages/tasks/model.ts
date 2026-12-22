@@ -17,6 +17,7 @@ import {
   type Session,
   type Task,
 } from '../../domain';
+import { type RunTools, toolOf } from '../../data/runTools';
 import type { TasksBase } from '../../data/tasksBase';
 
 export interface TasksLocal {
@@ -107,7 +108,7 @@ export function pendingOf(view: Pick<TasksView, 'pending' | 'sessions'>, taskId:
 }
 
 /** Feed plans laid onto the snapshot: each task whose run has a plan gets its steps, and its live run the plan. */
-export function withPlans(base: TasksBase, plans: Readonly<Record<string, Plan>>, tools: Readonly<Record<string, string>>): TasksBase {
+export function withPlans(base: TasksBase, plans: Readonly<Record<string, Plan>>, tools: RunTools): TasksBase {
   if (Object.keys(plans).length === 0 && Object.keys(tools).length === 0) return base;
   const tasks = base.tasks.map((t) => {
     const plan = t.run_id ? plans[t.run_id] : undefined;
@@ -116,7 +117,7 @@ export function withPlans(base: TasksBase, plans: Readonly<Record<string, Plan>>
   const activeRuns = Object.fromEntries(
     Object.entries(base.activeRuns).map(([id, r]) => {
       const plan = plans[r.run_id];
-      const tool = tools[r.run_id];
+      const tool = toolOf(tools, r.run_id);
       return [id, { ...r, ...(plan ? { plan } : {}), ...(tool ? { tool } : {}) }];
     }),
   );

@@ -4,7 +4,7 @@ import { asObject } from '../../../../protocol/ui-bridge/values.mts';
 import { getBridge } from '../../bridge';
 import { get, seg } from '../../bridge/agentd';
 import { useRuntimePublic } from '../../data/runtime';
-import { toolsAfter } from '../../data/runTools';
+import { type RunTools, toolsAfter } from '../../data/runTools';
 import { joinLater, loadRestOfList, loadTasksList, type TasksListPage } from '../../data/tasksBase';
 import i18next from '../../i18n';
 import { usePlugins } from '../../shell/plugins';
@@ -298,7 +298,7 @@ export function watchTasksFeed(
   onPlan: (runId: string, plan: Plan) => void,
   onChange: (what: FeedChange) => void,
   isSelectedRun: (runId: string) => boolean,
-  onTools: (next: (tools: Readonly<Record<string, string>>) => Record<string, string>) => void,
+  onTools: (next: (tools: RunTools) => RunTools) => void,
   onPlansGone: () => void,
 ): () => void {
   const phases = new Map<string, string>();
@@ -346,9 +346,9 @@ function parseRecord(data: string): Record<string, unknown> | null {
 }
 
 /** Live plans by run id; `onChange` coalesces bursts into one read, and a burst during a read into one more read after it. */
-export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelectedRun: (runId: string) => boolean): { plans: Record<string, Plan>; tools: Record<string, string> } {
+export function useTasksFeed(onChange: (what: FeedChange) => unknown, isSelectedRun: (runId: string) => boolean): { plans: Record<string, Plan>; tools: RunTools } {
   const [plans, setPlans] = useState<Record<string, Plan>>({});
-  const [tools, setTools] = useState<Record<string, string>>({});
+  const [tools, setTools] = useState<RunTools>({});
   const latest = useRef(onChange);
   latest.current = onChange;
   const selected = useRef(isSelectedRun);

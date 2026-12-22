@@ -80,4 +80,23 @@ describe('the current character pronoun', () => {
     expect(i18n.t('surfaces:dock.say')).toBe('对角色说点什么');
     stop();
   });
+
+  it('follows the first character that arrives in a library that was empty when the page loaded', async () => {
+    let list: Pick<CharacterEntry, 'active' | 'gender'>[] = [];
+    let push: (s: RuntimeSnapshot) => void = () => {};
+    const snapshot = (current: string | null, switching = false) => ({ character: { current, switching } }) as RuntimeSnapshot;
+    const stop = followCharacterGender(async () => list, (cb) => {
+      push = cb;
+      return () => {};
+    });
+    await act(async () => {});
+    expect(i18n.t('surfaces:dock.say')).toBe('对角色说点什么');
+    push(snapshot(null));
+    push(snapshot(null, true));
+    list = [{ active: true, gender: 'male' }];
+    push(snapshot('ming'));
+    await act(async () => {});
+    expect(i18n.t('surfaces:dock.say')).toBe('对他说点什么');
+    stop();
+  });
 });

@@ -4,8 +4,8 @@ import { BLACKLIST_KEY } from './blacklist';
 import { DIAG_STATE_KEY } from './diag';
 import { EPISODES_KEY } from './episodes';
 
-/** The privacy rows, and the menu's pause and exclude: what agentd lets the pages read follows them. */
-const ACCESS_SETTINGS = new Set(['wintext', 'grain', 'web', 'typing', 'actions', 'agent_sessions', 'shot', 'bgshot', 'keys', 'mask', 'pause', 'exclude']);
+/** The privacy rows: what agentd lets the pages read follows them. */
+const ACCESS_SETTINGS = new Set(['wintext', 'grain', 'web', 'typing', 'actions', 'agent_sessions', 'shot', 'bgshot', 'keys', 'mask']);
 
 /** Whether a settings change with these row ids changes what agentd lets the pages read. */
 export const isAccessChange = (ids: readonly string[]) => ids.some((id) => ACCESS_SETTINGS.has(id));

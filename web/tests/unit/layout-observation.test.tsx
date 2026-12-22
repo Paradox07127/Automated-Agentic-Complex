@@ -49,3 +49,29 @@ it('reads the overview\'s /state again after a change that lands while its first
   expect(role).toHaveBeenCalledTimes(2);
   expect(client.getQueryData(['overview', null, 'role'])).toEqual({ read: 'after' });
 });
+
+it('reads what agentd recorded again after the pause changed from the menu bar: 流水线 shows the pause from it', async () => {
+  const bridge = createFakeBridge({ surface: 'main', still: true });
+  window.agenticComplex = bridge;
+  let send: (s: DesktopState) => void = () => {};
+  vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => {
+    send = cb;
+    return () => {};
+  });
+  const client = createQueryClient();
+  const diag = vi.fn(() => Promise.resolve({}));
+  new QueryObserver(client, { queryKey: ['diag', 'state'], queryFn: diag }).subscribe(() => {});
+  stubMatchMedia();
+  const router = createRouter({ routeTree: createRootRoute({ component: Layout }), history: createMemoryHistory({ initialEntries: ['/'] }) });
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  );
+  await screen.findByRole('navigation', { name: '主导航' });
+  await act(async () => send(STATE));
+  await act(async () => send({ ...STATE, meeting: true }));
+  const n = diag.mock.calls.length;
+  await act(async () => send({ ...STATE, meeting: true, pausedUntil: Date.now() + 600_000 }));
+  await vi.waitFor(() => expect(diag).toHaveBeenCalledTimes(n + 1));
+});

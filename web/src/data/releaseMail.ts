@@ -107,10 +107,13 @@ export function useCodex() {
   return { status: running === undefined ? 'pending' : status, codex, sync };
 }
 
+/** A notice's id among the mails and notices the user has read. */
+export const noticeMail = (n: Pick<CodexNotice, 'id'>): string => `notice:${n.id}`;
+
 /** The notices the user has not read; empty until both reads are in. */
 export function useUnreadNotices(): readonly CodexNotice[] {
   const { status, codex } = useCodex();
   const mail = useReleaseMail();
   const known = mail.status === 'success' && status !== 'pending';
-  return useMemo(() => (known ? codex.notices.filter((n) => !mail.read.has(`notice:${n.id}`)) : []), [known, codex, mail.read]);
+  return useMemo(() => (known ? codex.notices.filter((n) => !mail.read.has(noticeMail(n))) : []), [known, codex, mail.read]);
 }

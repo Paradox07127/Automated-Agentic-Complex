@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type StreamEvent } from '../../bridge';
-import { toolsAfter } from '../../data/runTools';
+import { type RunTools, toolOf, toolsAfter } from '../../data/runTools';
 import { dayKey, type ActiveRun, type Plan, type StepStatus } from '../../domain';
 import type { DemoState } from '../../shell/demo';
 import { usePlugins } from '../../shell/plugins';
@@ -55,7 +55,7 @@ function parseJson<T>(raw: string): T | null {
  *  `seq` is the snapshot's feed cursor; each new snapshot subscribes after its own. */
 function useLive(seq: string | null, reload: (reset?: boolean) => void, lostAtStart: boolean) {
   const [plans, setPlans] = useState<Record<string, Plan>>({});
-  const [tools, setTools] = useState<Record<string, string>>({});
+  const [tools, setTools] = useState<RunTools>({});
   const [lost, setLost] = useState(lostAtStart);
   const again = useRef(reload);
   again.current = reload;
@@ -193,7 +193,7 @@ export function useOverview(demo: string | null, state: DemoState | null, scope:
   const activeRuns = useMemo(() => {
     const out: Record<string, ActiveRun> = {};
     for (const [k, r] of Object.entries(data.active_runs)) {
-      const tool = live.tools[r.run_id];
+      const tool = toolOf(live.tools, r.run_id);
       out[k] = { ...r, plan: live.plans[r.run_id] ?? r.plan, ...(tool ? { tool, state: 'running_tool' as const } : {}) };
     }
     return out;

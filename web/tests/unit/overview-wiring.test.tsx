@@ -194,6 +194,20 @@ describe('overview feed', () => {
     expect(hook.result.current.activeRuns[T1]!.plan?.revision).toBe(3);
   });
 
+  it('keeps showing a tool call of the run that is still open after another one of it completes', async () => {
+    const { hook, feed, send } = live();
+    await waitFor(() => expect(feed).toHaveBeenCalledWith(expect.any(Function), expect.any(Function), '7c1e0a42-18422'));
+    const item = { run_id: 'run-8d03', kind: 'tool_call', phase: null, summary: null, parent_item_id: null, conversation_id: 'conv-1', generation: 1, at: 1 };
+    send('agent_item', { ...item, item_id: 'a', item_seq: 1, name: 'Read', status: 'started' });
+    send('agent_item', { ...item, item_id: 'b', item_seq: 2, name: 'Bash', status: 'started' });
+    send('agent_item', { ...item, item_id: 'a', item_seq: 1, name: 'Read', status: 'delta' });
+    expect(hook.result.current.activeRuns[T1]).toMatchObject({ tool: 'Bash', state: 'running_tool' });
+    send('agent_item', { ...item, item_id: 'a', item_seq: 1, name: 'Read', status: 'completed' });
+    expect(hook.result.current.activeRuns[T1]).toMatchObject({ tool: 'Bash', state: 'running_tool' });
+    send('agent_item', { ...item, item_id: 'b', item_seq: 2, name: 'Bash', status: 'completed' });
+    expect(hook.result.current.activeRuns[T1]!.tool).toBeUndefined();
+  });
+
   it('an event that lands while a read is under way reads again once that read ends', async () => {
     let held: ReturnType<typeof gate> | null = null;
     const { hook, snapshots, send } = live((p) => (p.startsWith('/agent/snapshot') && held ? held.wait : null));
