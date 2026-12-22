@@ -4,6 +4,7 @@ import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { useGameClip } from '../../ui';
 import { animate, fxCalm } from '../../ui/fx';
 import { isStill } from '../../ui/still';
+import { runsEnd } from '../../ui/ToggleClip';
 
 /** Up to this operator width the detail panel is a drawer over the stage (OperatorPart1.css). */
 const DRAWER_MAX = 1040;
@@ -48,7 +49,7 @@ export function useDrawer(op: RefObject<HTMLElement | null>) {
     if (out.length === 0) return setOpen(false);
     runs.current = out;
     closing.current = true;
-    void Promise.all(out.map((a) => a.finished.catch(() => undefined))).then(() => {
+    void runsEnd(out).then(() => {
       if (runs.current === out) setOpen(false);
     });
   };

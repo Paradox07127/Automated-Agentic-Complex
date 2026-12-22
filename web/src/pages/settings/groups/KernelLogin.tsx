@@ -3,34 +3,41 @@ import { useTranslation } from 'react-i18next';
 import { codeText } from '../../../domain/errorText';
 import { Btn } from '../../../ui';
 import { failure, loginCancel, loginLogout, loginStart } from '../api';
-import { useSettings } from '../ctx';
+import { useSettings, type Reloadable } from '../ctx';
 import { RUNTIME_ERROR } from '../../../domain/runtimeError';
 import { labelOf } from '../registry';
 import { SetRow } from '../SetRow';
 
 type Method = { id?: string; name?: string };
 
-/** 登录: the saved Codex or Claude Code in the app's own profile, the saved ACP agent's own login with one button per method,
- *  or (backend "deepseek") DeepSeek Harness's account in the DeepSeek desktop client. `before` runs ahead of the sign-in. */
-export function KernelLoginRow({ backend, methods = [], before }: { backend: string; methods?: Method[]; before?: (() => Promise<unknown>) | undefined }) {
-  const { t } = useTranslation('settingsGroups');
-  const { model, ro, agentdOff, runtime, reload } = useSettings();
-  const login = runtime!.wire.product_login;
-  const account = login.accounts[backend];
+/** A sign-in button's run: `acting` is its key until it settles; then `reloadKey` reads again and a notice says how it went. */
+export function useSignInAct(reloadKey: Reloadable) {
+  const { model, reload } = useSettings();
   const [acting, setActing] = useState<string | null>(null);
-  const off = ro || agentdOff || acting !== null;
   const act = (key: string, run: () => Promise<unknown>, done: string, failed: (error: string) => string) => {
     setActing(key);
     void run()
       .then(
         () => {
-          reload('runtime');
+          reload(reloadKey);
           model.notify({ message: done });
         },
         (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
       )
       .finally(() => setActing((cur) => (cur === key ? null : cur)));
   };
+  return { acting, act };
+}
+
+/** 登录: the saved Codex or Claude Code in the app's own profile, the saved ACP agent's own login with one button per method,
+ *  or (backend "deepseek") DeepSeek Harness's account in the DeepSeek desktop client. `before` runs ahead of the sign-in. */
+export function KernelLoginRow({ backend, methods = [], before }: { backend: string; methods?: Method[]; before?: (() => Promise<unknown>) | undefined }) {
+  const { t } = useTranslation('settingsGroups');
+  const { ro, agentdOff, runtime } = useSettings();
+  const login = runtime!.wire.product_login;
+  const account = login.accounts[backend];
+  const { acting, act } = useSignInAct('runtime');
+  const off = ro || agentdOff || acting !== null;
   const deepseek = backend === 'deepseek';
   const start = (method?: Method) =>
     act(`start:${method?.id ?? ''}`, async () => (await before?.(), loginStart(method?.id)), deepseek ? t('kernelLogin.openedDeepseek') : t('kernelLogin.openedBrowser'), (error) => t('shared.loginStartFailed', { error }));

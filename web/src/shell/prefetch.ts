@@ -1,6 +1,7 @@
 // Code the main window needs later, loaded ahead while the main thread is idle: modules load and run their top level, nothing
 // renders. A load that fails is thrown again where the code is used, into that place's error boundary.
 import { LIFELONG } from '../ui/lifelong';
+import { runsEnd } from '../ui/ToggleClip';
 import type { PluginState } from './plugins';
 import { routeOff } from './switches';
 import type { PageRoute } from './types';
@@ -22,7 +23,7 @@ export async function prefetchIdle(loads: ReadonlyArray<() => Promise<unknown>>)
   // jsdom has no Web Animations.
   const playing =
     document.getAnimations?.().filter((a) => a.playState === 'running' && a.id !== LIFELONG && a.effect?.getTiming().iterations !== Infinity) ?? [];
-  await Promise.all(playing.map((a) => a.finished.catch(() => undefined)));
+  await runsEnd(playing);
   for (const load of loads) {
     await idle();
     await load().catch(() => undefined);

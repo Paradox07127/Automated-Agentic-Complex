@@ -1,4 +1,5 @@
-import { memo, useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useRef, useState, type ReactNode } from 'react';
+import i18next from '../../i18n';
 import { unmasked } from '../../i18n/unmask';
 import { MessageCode } from './MessageCode';
 import { ConfirmCtx, LinkCard, LinkConfirm, MessageImage, MessageLink, webUrl } from './LinkConfirm';
@@ -236,16 +237,17 @@ function settledAt(text: string) {
   return cut < 0 || fenceOpen(text.slice(0, cut)) ? -1 : cut;
 }
 
-/** The settled part last drawn by streamed(), so each new piece of a reply reads only what is still arriving. */
-let lastSettled: { head: string; live: boolean; nodes: ReturnType<typeof blocks> } | null = null;
+type Settled = { head: string; live: boolean; nodes: ReturnType<typeof blocks> };
+/** The settled part messageBlocks() last drew for a caller without its own, so each new piece reads only what is still arriving. */
+const shared: { current: Settled | null } = { current: null };
 
 /** A reply still arriving: the settled paragraphs drawn as blocks (code without copy buttons), the rest as it arrives. */
-function streamed(text: string, live: boolean) {
+function streamed(text: string, live: boolean, last: { current: Settled | null }) {
   const cut = settledAt(text);
   if (cut < 0) return arriving(text, live, 0);
   const head = text.slice(0, cut);
-  if (lastSettled?.head !== head || lastSettled.live !== live) lastSettled = { head, live, nodes: blocks(head, live, false) };
-  return [...lastSettled.nodes, ...arriving(text.slice(cut), live, cut)];
+  if (last.current?.head !== head || last.current.live !== live) last.current = { head, live, nodes: blocks(head, live, false) };
+  return [...last.current.nodes, ...arriving(text.slice(cut), live, cut)];
 }
 
 function blocks(text: string, live: boolean, copy: boolean) {
@@ -254,26 +256,23 @@ function blocks(text: string, live: boolean, copy: boolean) {
     : section.replace(/^(?:[ \t]*\n)+|\s+$/g, '').split(/\n\s*\n/).filter(Boolean).map((p, j) => paragraph(p, `${i}-${j}`, live)));
 }
 
-/** A reply's blocks; while it streams, one inline run, so an open fence stays text. Without `live` there are no copy buttons and links and images stay words. */
-export function messageBlocks(text: string, streaming?: boolean, live = true) {
+/** A reply's blocks; while it streams, one inline run, so an open fence stays text. Without `live` there are no copy buttons and links and images stay words.
+ *  `last` keeps the settled part between calls; a caller that streams beside another passes its own. */
+export function messageBlocks(text: string, streaming?: boolean, live = true, last = shared) {
   text = unmasked(text.replace(/\r\n?/g, '\n'));
-  if (streaming) return streamed(text, live);
-  return blocks(text, live, true);
+  return streaming ? streamed(text, live, last) : blocks(text, live, true);
 }
 
 /** Structured text and code; raw HTML stays text, and only http(s) addresses become links. */
 export const MessageText = memo(function MessageText({ text, streaming }: { text: string; streaming?: boolean }) {
-  const norm = unmasked(text.replace(/\r\n?/g, '\n'));
-  // While it streams only the arriving part is drawn anew; the settled paragraphs keep their blocks until the cut moves.
-  const cut = streaming ? settledAt(norm) : -1;
-  const head = cut < 0 ? null : norm.slice(0, cut);
-  const settled = useMemo(() => (head == null ? [] : blocks(head, true, false)), [head]);
-  const whole = useMemo(() => (streaming ? null : blocks(norm, true, true)), [norm, streaming]);
+  // Only the arriving part is drawn anew while it streams; redaction markers read in the display language.
+  const last = useRef<Settled | null>(null);
+  const nodes = useMemo(() => messageBlocks(text, streaming, true, last), [text, streaming, i18next.language]);
   const [confirm, setConfirm] = useState<URL | null>(null);
   return (
     <ConfirmCtx.Provider value={setConfirm}>
       <div className={styles.text} aria-live={streaming ? 'polite' : undefined}>
-        {whole ?? (cut < 0 ? arriving(norm, true, 0) : [...settled, ...arriving(norm.slice(cut), true, cut)])}
+        {nodes}
         {streaming && <span className={styles.cursor} aria-hidden="true" />}
         {confirm && <LinkConfirm url={confirm} onClose={() => setConfirm(null)} />}
       </div>

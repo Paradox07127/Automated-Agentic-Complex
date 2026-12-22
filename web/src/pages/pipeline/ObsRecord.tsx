@@ -32,16 +32,22 @@ function summaryOf(d: ObservationDetail): string[] {
 
 const at = (ms: number | null, none: string) => (ms == null ? none : <span className="num">{formatClock(ms, { seconds: true })}</span>);
 
-/** 一条观察请求的详情（GET /diag/observations/{id}）：摘要、字段、视觉模型的描述折叠。展开时才读，收起不留。 */
-export function ObsRecord({ id }: { id: string }) {
+/** A raw fold's copy: the text to the clipboard and a toast either way. */
+export function useCopyRaw() {
   const { t } = useTranslation('pipeline');
   const toast = useToast();
-  const copyRaw = (text: string) => {
+  return (text: string) => {
     getBridge()
       .clipboard.writeText(text)
       .then(() => toast(t('raw.copied')))
       .catch(() => toast(t('raw.copyFailed'), { severity: 'danger' }));
   };
+}
+
+/** 一条观察请求的详情（GET /diag/observations/{id}）：摘要、字段、视觉模型的描述折叠。展开时才读，收起不留。 */
+export function ObsRecord({ id }: { id: string }) {
+  const { t } = useTranslation('pipeline');
+  const copyRaw = useCopyRaw();
   const q = useQuery({
     queryKey: ['pipeline', 'observation', id],
     queryFn: async () => fromObservationDetail(await get<WireObservationDetail>(`/diag/observations/${seg(id)}`)),

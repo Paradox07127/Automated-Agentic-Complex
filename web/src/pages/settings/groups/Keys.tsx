@@ -34,7 +34,7 @@ const INPUT_SWITCH_FIX = '⌃⌥Space';
  * Main-window page keys in sidebar order, the same as each page's route.ts hotkey and the native menu (a test keeps them equal).
  * Not read from shell/registry: that module imports this page, so the import would be circular.
  */
-const PAGE_KEYS = [
+export const PAGE_KEYS = [
   ['home', 'home', '⌘0'],
   ['overview', 'dailyReport', '⌘1'],
   ['chat', 'chat', '⌘2'],

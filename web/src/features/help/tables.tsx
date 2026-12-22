@@ -5,6 +5,7 @@ import { PLUGINS } from '../../../../protocol/plugins/plugins.generated.mts';
 import { shellPlatform } from '../../bridge/platformText';
 import i18next from '../../i18n';
 import { costText } from '../../pages/features/entries';
+import { PAGE_KEYS } from '../../pages/settings/groups/Keys';
 import { labelOf } from '../../pages/settings/registry';
 import { pluginKey, usePlugins } from '../../shell/plugins';
 import { Kbd } from '../../ui';
@@ -19,14 +20,7 @@ const GLOBAL_KEYS =['hk_ptt', 'hk_talk', 'hk_quick', 'hk_look', 'hk_sel', 'hk_wh
 const WINDOW_KEYS = [
   ['hk_cmdk', 'common:nav.quickSearch'],
   ['hk_new', 'common:actions.assignTask'],
-  ['hk_page_home', 'common:nav.home'],
-  ['hk_page_overview', 'common:nav.dailyReport'],
-  ['hk_page_chat', 'common:nav.chat'],
-  ['hk_page_memory', 'common:nav.memory'],
-  ['hk_page_character', 'common:nav.operator'],
-  ['hk_page_tasks', 'common:nav.tasks'],
-  ['hk_page_features', 'common:nav.features'],
-  ['hk_page_settings', 'common:nav.settings'],
+  ...PAGE_KEYS.map(([id, name]) => [`hk_page_${id}`, `common:nav.${name}`] as const),
 ] as const;
 
 function Table({ label, head, rows }: { label: string; head: string[]; rows: Array<{ id: string; cells: ReactNode[] }> }) {

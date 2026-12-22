@@ -9,7 +9,6 @@ import { get, seg } from '../../bridge/agentd';
 import { Btn, Empty, ErrBar, InfoTip, KV, Pill, SearchField, Skel, Spinner } from '../../ui';
 import { IndexCell } from '../../ui/game';
 import { useGo } from '../../shell/nav';
-import cells from './Cells.module.css';
 import { Frame, Note, Spacer, Text } from './Detail';
 import detail from './Detail.module.css';
 import { errorText } from './errors';
@@ -217,7 +216,7 @@ export function Review({ reads = true }: { reads?: boolean }) {
   return (
     <div className={styles.body} data-wide={!open || undefined}>
       <LeftCol label={t('review.kindCol')}>
-        <div className={cells.sep} aria-hidden="true">
+        <div className={styles.sep} aria-hidden="true">
           Seen / Records
         </div>
         {KINDS.map((k, i) => (

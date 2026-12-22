@@ -99,6 +99,27 @@
   background: var(--ef-rule);
 }
 
+/* Over the left column's category cells, `INDEX ──── ⁄⁄⁄⁄`: label, a rule and a short hatch at its end. */
+.sep {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0 2px;
+  font: 600 10px var(--ef-font-num);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ef-text-2);
+}
+
+.sep::after {
+  content: '';
+  flex: 1;
+  height: 5px;
+  border-top: 1px solid var(--ef-text-3);
+  background: repeating-linear-gradient(-60deg, var(--ef-text-3) 0 1px, transparent 1px 5px) right 0 top 1px / 44px 4px no-repeat;
+  opacity: 0.6;
+}
+
 .sum {
   overflow: hidden;
   text-overflow: ellipsis;

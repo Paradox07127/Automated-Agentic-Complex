@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { gameClips, type GameClip } from '../../design/gameClips.generated';
 import { animate, fxCalm } from '../../ui/fx';
 import { keyframes, targets } from '../../ui/fx/useGameClip';
+import { runsEnd } from '../../ui/ToggleClip';
 
 /** waitOutDuration's floor. */
 const WAIT = 200;
@@ -169,7 +170,7 @@ export function useSectionSwitch<S>(key: string, scene: S, root: RefObject<HTMLE
     rest();
     const n = run.n;
     let live = true;
-    void Promise.all(runs.map((a) => a.finished.catch(() => undefined))).then(() => live && setRun((r) => (r.n === n ? { ...r, phase: 'idle' } : r)));
+    void runsEnd(runs).then(() => live && setRun((r) => (r.n === n ? { ...r, phase: 'idle' } : r)));
     return () => {
       live = false;
     };

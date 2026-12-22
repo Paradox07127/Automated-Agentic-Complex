@@ -1,9 +1,9 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
-import { chatgptCancel, chatgptLogout, chatgptSelect, chatgptStart, failure } from '../api';
+import { chatgptCancel, chatgptLogout, chatgptSelect, chatgptStart } from '../api';
 import { useSettings } from '../ctx';
 import { Btn, StatusTag } from '../../../ui';
+import { useSignInAct } from './KernelLogin';
 import { SetRow } from '../SetRow';
 import type { WireChatgpt } from '../wire';
 import styles from '../groups.module.css';
@@ -19,24 +19,12 @@ function stateOf(p: Profile, active: boolean) {
 /** ChatGPT 订阅: every saved account with 使用 / 重新连接 / 退出 while `list`; 添加账号 signs a new one in. */
 export function ChatgptRow({ list = true }: { list?: boolean }) {
   const { t } = useTranslation('settingsGroups');
-  const { model, ro, models, reload } = useSettings();
+  const { ro, models } = useSettings();
   const gpt = models?.chatgpt;
   const profiles = gpt?.profiles ?? [];
   const active = profiles.find((p) => p.id === gpt?.active && p.connected) ?? null;
-  const [acting, setActing] = useState<string | null>(null);
+  const { acting, act } = useSignInAct('models');
   const busy = ro || !!gpt?.pending || acting !== null;
-  const act = (key: string, run: () => Promise<unknown>, done: string, failed: (error: string) => string) => {
-    setActing(key);
-    void run()
-      .then(
-        () => {
-          reload('models');
-          model.notify({ message: done });
-        },
-        (e: unknown) => model.notify({ message: failed(failure(e).text), severity: 'danger', persistent: true }),
-      )
-      .finally(() => setActing((cur) => (cur === key ? null : cur)));
-  };
   // agentd never removes a profile, so its place in the list is the number it was added under.
   const label = (p: Profile) => t('chatgpt.connection', { n: profiles.indexOf(p) + 1 });
   const name = (p: Profile) => p.email || label(p);

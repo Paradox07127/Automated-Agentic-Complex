@@ -198,18 +198,7 @@
   --at: calc(var(--vc-h) * -1), var(--vc-h), calc(var(--vc-axis) - var(--vc-h) + 7px);
 }
 
-@container op (max-width: 1100px) {
-  .cube {
-    --vc: 26px;
-
-    top: 14px;
-    right: 10px;
-    width: 66px;
-    height: 66px;
-  }
-}
-
-@container op (max-height: 560px) {
+@container op (max-width: 1100px) or (max-height: 560px) {
   .cube {
     --vc: 26px;
 

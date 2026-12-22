@@ -7,7 +7,7 @@ import { labelTable } from '../../../features/labelTable';
 import type { CanvasPort, CanvasTone, CanvasWireState } from '../../../ui/canvas';
 import type { ChainEdit } from '../../../bridge';
 import type { Base, ChainPath, GraphIndex } from './chainPath';
-import { groupName, shortName, type GraphSeg, type MotionGraph } from './graph';
+import { groupName, type GraphSeg, type MotionGraph } from './graph';
 import { chainJoints, postureBreaksText, type Junction } from './joints';
 import { danceChain } from './library';
 import type { Pool } from './pools';
@@ -290,9 +290,4 @@ export function layoutView(
     bottom = node.y + node.h;
   }
   return { nodes, wires, frames };
-}
-
-/** A clip's name for people: the manual action's name it plays as, else its name without the character prefix. */
-export function clipName(ix: GraphIndex, clip: string): string {
-  return ix.clips.get(clip)?.uses.find((u) => u.type === 'action' && u.name)?.name ?? shortName(clip);
 }

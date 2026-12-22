@@ -138,13 +138,18 @@ export const groupName = (g: MotionGraph, id: string) => GROUP[id] ?? g.groups.f
 
 export const shortName = (clip: string) => clip.replace(/^(SourceUI_)?A_(actor|monster|clip)_[a-z0-9]+_/, '');
 
+/** A clip's name for people: the manual action's name it plays as, else its name without the character prefix. */
+export function clipName(ix: GraphIndex, clip: string): string {
+  return ix.clips.get(clip)?.uses.find((u) => u.type === 'action' && u.name)?.name ?? shortName(clip);
+}
+
 /** One row per chain the graph has. */
 export function chainRows(g: MotionGraph, ix: GraphIndex): ChainRow[] {
   return Object.entries(g.chains).map(([key, segs]) => {
     const head = ix.clips.get(key);
     return {
       key,
-      label: head?.uses.find((u) => u.type === 'action' && u.name)?.name ?? shortName(key),
+      label: clipName(ix, key),
       def: segs.some((s) => ix.clips.get(s.clip)?.uses.some((u) => u.active && !(u.type === 'chain' && u.key !== key))),
       required: !!head?.uses.some((u) => REQUIRED_USES.has(u.type)),
     };
