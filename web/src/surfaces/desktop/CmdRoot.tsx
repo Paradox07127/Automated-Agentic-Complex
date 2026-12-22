@@ -5,7 +5,7 @@ import { useAnchor } from './hooks/useAnchor';
 import { useCommand } from './hooks/useCommand';
 import { useContentSize } from './hooks/useContentSize';
 import { useDeskPage } from './hooks/useDeskPage';
-import { useDesktopState } from './hooks/useDesktopState';
+import { unvoiced, useDesktopState } from './hooks/useDesktopState';
 import { useMountedLog } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
@@ -15,8 +15,9 @@ import styles from './CmdRoot.module.css';
 export function CmdRoot() {
   useDeskPage();
 
-  const anchor = useAnchor();
-  const state = useDesktopState();
+  // The wheel draws nothing of the anchor; subscribing is how native learns the page is alive.
+  useAnchor(() => null);
+  const state = useDesktopState(unvoiced);
   const presence = usePresence();
   const command = useCommand();
   const [mode, setMode] = useState<CmdMode | null>(null);
@@ -41,7 +42,7 @@ export function CmdRoot() {
   // 快速输入 opens in the bubble (`#/bubble`), so an `input` open shows nothing here.
   return (
     <div ref={rootRef} className={styles.root} data-surface-root="cmd" data-mode={mode ?? undefined}>
-      {mode === 'ring' && <RingSlot anchor={anchor} state={state} presence={presence} command={command} close={() => {
+      {mode === 'ring' && <RingSlot state={state} presence={presence} command={command} close={() => {
         setMode(null);
         getBridge().window.close();
       }} />}

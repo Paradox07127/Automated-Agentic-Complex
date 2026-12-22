@@ -73,6 +73,18 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
       queued = true;
       queueMicrotask(report);
     };
+    // A row of buttons ends a dozen animations in a frame: their ends are read once, at the next one.
+    let framed = false;
+    const settled = (e: Event) => {
+      const t = e.target;
+      // An animation around a region moves it as well as one inside it.
+      if (framed || !(t instanceof Element) || (t.closest(WATCHED) == null && t.querySelector(WATCHED) == null)) return;
+      framed = true;
+      requestAnimationFrame(() => {
+        framed = false;
+        later();
+      });
+    };
     const ro = new ResizeObserver(later);
     const watch = () => {
       ro.disconnect();
@@ -88,7 +100,7 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
     const moves = ['data-side', 'data-tip', 'data-mirror', 'data-tail', 'data-mode', 'data-open'];
     mo.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-region', 'data-drag', 'data-glass', 'class', 'style', ...moves] });
     window.addEventListener('resize', later);
-    SETTLED.forEach((type) => root.addEventListener(type, later));
+    SETTLED.forEach((type) => root.addEventListener(type, settled));
     watch();
     report();
     return () => {
@@ -96,7 +108,7 @@ export function useRegions(ref: RefObject<HTMLElement | null>) {
       ro.disconnect();
       mo.disconnect();
       window.removeEventListener('resize', later);
-      SETTLED.forEach((type) => root.removeEventListener(type, later));
+      SETTLED.forEach((type) => root.removeEventListener(type, settled));
     };
   }, [ref]);
 }

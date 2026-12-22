@@ -1,8 +1,9 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act as flush, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { Profiler } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
-import type { DesktopCommand, DesktopState, AgenticComplexBridge } from '../../src/bridge/protocol';
+import type { DesktopAnchor, DesktopCommand, DesktopState, AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { BubbleRoot } from '../../src/surfaces/desktop/BubbleRoot';
 import { CmdRoot } from '../../src/surfaces/desktop/CmdRoot';
@@ -599,4 +600,35 @@ it('greys 送礼物 with why when her action list did not read', async () => {
   await flush(async () => {});
   fireEvent.keyDown(wheel, { key: '7' });
   await waitFor(() => expect(wheel.textContent).toContain('没有读到角色的动作列表，暂时不能送礼物。关掉轮盘再打开会重新读取'));
+});
+
+// Native pushes the anchor as her head moves and the whole desktop state at each clause of her voice; the wheel draws neither.
+describe('a push the open wheel does not draw', () => {
+  it('renders the wheel again for neither a moved head nor her voice playback', async () => {
+    const bridge = stackBridge();
+    let send: (s: DesktopState) => void = () => {};
+    vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((send = cb), cb(STATE), () => {}));
+    let anchor: (a: DesktopAnchor) => void = () => {};
+    vi.spyOn(bridge.window, 'onAnchor').mockImplementation((cb) => ((anchor = cb), () => {}));
+    const listeners = new Set<(c: DesktopCommand) => void>();
+    vi.spyOn(bridge.desktop, 'onCommand').mockImplementation((cb) => (listeners.add(cb), () => listeners.delete(cb)));
+    window.location.hash = '#/cmd?still=1';
+    let renders = 0;
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Profiler id="cmd" onRender={() => void (renders += 1)}>
+          <CmdRoot />
+        </Profiler>
+      </QueryClientProvider>,
+    );
+    await flush(async () => listeners.forEach((cb) => cb({ kind: 'open', mode: 'ring', at: { x: 260, y: 260 } })));
+    await screen.findByRole('menu', { name: '角色的轮盘' });
+    const at: DesktopAnchor = { panel: 'cmd', state: 'settled', side: 'right', docked: null, far: false, toHead: { dx: -40, dy: 0 }, room: { width: 400, height: 400 } };
+    await flush(async () => anchor(at));
+    const before = renders;
+    await flush(async () => anchor({ ...at, toHead: { dx: -52, dy: 14 } }));
+    await flush(async () => send({ ...STATE, playback: { u1: 'playing' } }));
+    expect(renders).toBe(before);
+    expect(screen.getByRole('menu', { name: '角色的轮盘' })).toBeTruthy();
+  });
 });

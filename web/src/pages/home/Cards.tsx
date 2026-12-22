@@ -1,4 +1,4 @@
-import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getBridge } from '../../bridge';
 import { fpsReadout } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
@@ -93,7 +93,12 @@ function Clock({ base, still }: { base: number; still: boolean }) {
       clearTimeout(next);
       if (document.hidden) return;
       const now = Date.now() + skew.current;
-      setStamp(now);
+      // Kept while the strip shows this minute within half a second, so a reread of the same time redraws nothing.
+      setStamp((was) => {
+        const m = was - (was % 60_000);
+        const at = turn.current?.currentTime;
+        return now >= m && now - m < 60_000 && at != null && Math.abs(Number(at) - (now - m)) <= 500 ? was : now;
+      });
       next = setTimeout(sync, 60_000 - (now % 60_000));
     };
     sync();
@@ -107,6 +112,30 @@ function Clock({ base, still }: { base: number; still: boolean }) {
   useLayoutEffect(() => {
     if (turn.current) turn.current.currentTime = Date.now() + skew.current - minute;
   }, [stamp, minute]);
+  const lang = i18next.language;
+  const live = useMemo(
+    () =>
+      still ? null : (
+        <>
+          <time className={styles.sr} dateTime={new Date(minute).toISOString()}>
+            {formatClock(minute)}
+          </time>
+          <span className={styles.sr}>{dateText(minute)}</span>
+          <span className={styles.ticker} style={{ height: ROW }} aria-hidden="true">
+            <span ref={strip} className={styles.strip}>
+              {Array.from({ length: 61 }, (_, i) => (
+                <span key={i} className={styles.row} style={{ height: ROW }}>
+                  <span className={`${styles.time} num`}>{formatClock(minute + i * 1000, { seconds: true })}</span>
+                  <span className={styles.date}>{dateText(minute + i * 1000)}</span>
+                </span>
+              ))}
+            </span>
+          </span>
+        </>
+      ),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dateText reads the language
+    [still, minute, lang],
+  );
   if (still)
     return (
       <>
@@ -116,24 +145,7 @@ function Clock({ base, still }: { base: number; still: boolean }) {
         <span className={styles.date}>{dateText(base)}</span>
       </>
     );
-  return (
-    <>
-      <time className={styles.sr} dateTime={new Date(minute).toISOString()}>
-        {formatClock(minute)}
-      </time>
-      <span className={styles.sr}>{dateText(minute)}</span>
-      <span className={styles.ticker} style={{ height: ROW }} aria-hidden="true">
-        <span ref={strip} className={styles.strip}>
-          {Array.from({ length: 61 }, (_, i) => (
-            <span key={i} className={styles.row} style={{ height: ROW }}>
-              <span className={`${styles.time} num`}>{formatClock(minute + i * 1000, { seconds: true })}</span>
-              <span className={styles.date}>{dateText(minute + i * 1000)}</span>
-            </span>
-          ))}
-        </span>
-      </span>
-    </>
-  );
+  return live;
 }
 
 /** Top_RightNode: the time to the second and the date on a pill forward of the face, as the game's wallet bar. */

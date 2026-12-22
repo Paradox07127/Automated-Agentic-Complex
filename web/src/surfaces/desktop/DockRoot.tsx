@@ -23,7 +23,7 @@ export type Talk = 'hold' | 'tap' | null;
 
 /** The rows in order; 快速输入, 说话 and 给她看 need agentd, 给她看 also 屏幕识读, and say 已关闭 / 未接入 when they cannot. While she
  *  records only 说话 is left. */
-export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk, dictating = false): OptionStackItem[] {
+export function dockItems(s: (Pick<DesktopState, 'live' | 'plugins'> & { pips: Pick<DesktopState['pips'], 'voice'> }) | null, presence: unknown, talk: Talk, dictating = false): OptionStackItem[] {
   const p = readPresence(presence);
   const away = p.offline ? i18next.t('surfaces:dock.agentdOff') : undefined;
   const voice: OptionStackItem = {
@@ -52,6 +52,10 @@ export function dockItems(s: DesktopState | null, presence: unknown, talk: Talk,
   ];
 }
 
+/** What the buttons read of the desktop state. */
+const dockState = (s: DesktopState | null) =>
+  s && { dock: s.dock, live: s.live, pips: { voice: s.pips.voice }, plugins: s.plugins, showHoverHints: s.showHoverHints, hidden: s.hidden, quietUntil: s.quietUntil };
+
 /** The rows of the left column when the buttons flank her (`dock.side` `split`); the others go right. */
 const LEFT_ROWS = new Set(['quickInput', 'talk']);
 
@@ -66,7 +70,7 @@ export function DockRoot() {
   const { t } = useTranslation(['surfaces', 'common', 'plugins']);
   useDeskPage();
 
-  const state = useDesktopState();
+  const state = useDesktopState(dockState);
   const presence = usePresence();
   const [talk, setTalk] = useState<Talk>(null);
   const toPanel = useRef(false);

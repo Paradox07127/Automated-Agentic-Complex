@@ -6,7 +6,7 @@ import { useAnchor } from './hooks/useAnchor';
 import { useCommand } from './hooks/useCommand';
 import { useContentSize } from './hooks/useContentSize';
 import { useDeskPage } from './hooks/useDeskPage';
-import { useDesktopState } from './hooks/useDesktopState';
+import { unvoiced, useDesktopState } from './hooks/useDesktopState';
 import { logInfo } from './hooks/useMountedLog';
 import { usePresence } from './hooks/usePresence';
 import { useRegions } from './hooks/useRegions';
@@ -22,7 +22,7 @@ export function ConsoleRoot() {
   // The console's larger gap from the menu bar or taskbar, and as much at the far edge.
   const clear = 2 * CONSOLE_LIFT;
   const maxHeight = room > clear ? Math.floor(room) - clear : undefined;
-  const state = useDesktopState();
+  const state = useDesktopState(unvoiced);
   const presence = usePresence();
   const command = useCommand();
   const [open, setOpen] = useState(false);

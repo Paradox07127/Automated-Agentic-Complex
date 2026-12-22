@@ -13,7 +13,7 @@ export interface BubbleInputProps {
   open: OpenInput;
   /** Something was said: the 通讯窗's input row, not the capsule. */
   inComm: boolean;
-  state: DesktopState | null;
+  state: (Pick<DesktopState, 'plugins' | 'character'> & { pips: Pick<DesktopState['pips'], 'voice'>; dock: Pick<DesktopState['dock'], 'talking'> }) | null;
   attachment: Attachment | null;
   onDrop: () => void;
   /** Esc or the box's own ✕. */

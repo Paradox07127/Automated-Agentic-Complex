@@ -43,7 +43,7 @@ export function giftOff(actions: readonly AvatarAction[]): string | null {
 }
 
 /** What 免打扰's slot ends: quiet, 开会, and observation's pause while 屏幕感知 is on (agentd refuses the pause route with it off). */
-export function quietHeld(s: DesktopState | null, now: number): { quiet: boolean; meeting: boolean; paused: boolean } {
+export function quietHeld(s: Pick<DesktopState, 'quietUntil' | 'meeting' | 'pausedUntil' | 'plugins'> | null, now: number): { quiet: boolean; meeting: boolean; paused: boolean } {
   return {
     quiet: s?.quietUntil != null && s.quietUntil > now,
     meeting: s?.meeting === true,

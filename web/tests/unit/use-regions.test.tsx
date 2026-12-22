@@ -22,6 +22,21 @@ function Panel({ attrs, children }: { attrs?: Record<string, string>; children?:
   );
 }
 
+/** Animation frames held until `run` runs them. */
+function frames() {
+  let queued: FrameRequestCallback[] = [];
+  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => (queued.push(cb), queued.length));
+  return {
+    pending: () => queued.length,
+    run: () =>
+      act(async () => {
+        const now = queued;
+        queued = [];
+        now.forEach((cb) => cb(performance.now()));
+      }),
+  };
+}
+
 /** What the panel sends native: each call's regions and glass rects. */
 function mount() {
   const bridge = createFakeBridge({ surface: 'stack', still: true });
@@ -96,6 +111,7 @@ describe('useRegions', () => {
 
   // An entry animation moves a card with a transform, which neither ResizeObserver nor MutationObserver sees.
   it('reports the glass rects again when an animation or transition ends', async () => {
+    const frame = frames();
     const sent = mount();
     const { container } = render(
       <Panel>
@@ -110,7 +126,41 @@ describe('useRegions', () => {
     for (const [i, type] of ['animationend', 'animationcancel', 'transitionend', 'transitioncancel'].entries()) {
       top = 40 + i;
       await act(async () => void card.firstElementChild!.dispatchEvent(new Event(type, { bubbles: true })));
+      await frame.run();
       expect(sent.mock.calls.at(-1)?.[1]).toEqual([{ x: 10, y: top, w: 200, h: 80 }]);
     }
+  });
+
+  // Her hover buttons ending their entry send some nine animationend in one frame.
+  it('reports once per frame for the animations that end in it, with the last rects, and not for one outside every region', async () => {
+    const frame = frames();
+    const sent = mount();
+    const { container } = render(
+      <Panel>
+        <div data-glass="" data-region="">
+          <span>她的话</span>
+        </div>
+        <i />
+      </Panel>,
+    );
+    await act(async () => {});
+    const card = container.querySelector<HTMLElement>('[data-glass]')!;
+    let top = 0;
+    const rect = vi.spyOn(card, 'getBoundingClientRect').mockImplementation(() => new DOMRect(10, top, 200, 80));
+    const reported = sent.mock.calls.length;
+    // The browser dispatches each in a task of its own, a microtask checkpoint after each.
+    for (const y of [1, 2, 3, 4, 5]) {
+      top = y;
+      await act(async () => void card.firstElementChild!.dispatchEvent(new Event('animationend', { bubbles: true })));
+    }
+    expect(rect).not.toHaveBeenCalled();
+    await frame.run();
+    expect(sent.mock.calls.length).toBe(reported + 1);
+    expect(sent.mock.calls.at(-1)?.[1]).toEqual([{ x: 10, y: 5, w: 200, h: 80 }]);
+    rect.mockClear();
+    await act(async () => void container.querySelector('i')!.dispatchEvent(new Event('transitionend', { bubbles: true })));
+    await frame.run();
+    expect(frame.pending()).toBe(0);
+    expect(rect).not.toHaveBeenCalled();
   });
 });

@@ -12,6 +12,8 @@ import { BUILTIN_NOTICES } from '../../src/features/codex/data';
 import { OPEN_HELP } from '../../src/features/help';
 import { APPROVALS, pick } from '../../src/mock/fixtures';
 import { A2, A3 } from '../../src/mock/fixtures/ids';
+import i18next from '../../src/i18n';
+import { Counters } from '../../src/pages/home/Cards';
 import { Disc } from '../../src/pages/home/Disc';
 import { HomePage } from '../../src/pages/home/Page';
 import { readNote } from '../../src/pages/inbox/notes';
@@ -199,6 +201,42 @@ describe('home banner turning', () => {
     rerender(<NewsBanner box={box} items={items()} />);
     expect(fake.live().map((m) => m.a.currentTime)).toEqual(started.map(() => 9000));
     expect(fake.live()).toEqual(started);
+  });
+});
+
+describe('home clock', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (Element.prototype as Partial<Element>).animate;
+  });
+
+  it('keeps its rows and the strip where they are when a snapshot reread brings a new time in the same minute', () => {
+    vi.useFakeTimers({ now: new Date(2026, 11, 22, 10, 0, 20) });
+    let writes = 0;
+    let at: number | null = 0;
+    Element.prototype.animate = function () {
+      return {
+        get currentTime() {
+          return at;
+        },
+        set currentTime(v: number | null) {
+          writes++;
+          at = v;
+        },
+        cancel() {},
+      } as unknown as Animation;
+    };
+    const box = { left: 0, top: 0, width: 160, height: 32 };
+    const base = Date.now();
+    const { rerender } = render(<Counters box={box} now={base} still={false} />);
+    expect(at).toBe(20_000);
+    writes = 0;
+    const t = vi.spyOn(i18next, 't');
+    rerender(<Counters box={box} now={base + 1} still={false} />);
+    expect(writes).toBe(0);
+    expect(t.mock.calls.filter(([k]) => k === 'home:cards.date')).toEqual([]);
+    rerender(<Counters box={box} now={base + 2000} still={false} />);
+    expect(at).toBe(22_000);
   });
 });
 

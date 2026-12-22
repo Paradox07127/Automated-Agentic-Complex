@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CHIP_COLUMN, CHIP_PANEL } from '../../../../protocol/ui-bridge/desktop.mts';
-import { getBridge, type DesktopAnchor } from '../../bridge';
+import { getBridge, type DesktopAnchor, type DesktopState } from '../../bridge';
 import { watchStack } from '../../bridge/stackCards';
 import type { AvatarStats } from '../../bridge/avatar';
 import { bridgeFailure, failureText } from '../../domain/errorText';
@@ -43,6 +43,13 @@ function firstSentence(text: string): string {
  *  column keeps to her side. */
 const placeOf = (a: DesktopAnchor | null) => ({ docked: a?.docked ?? null, tipSide: (a?.toHead?.dx ?? 0) > 0 ? ('left' as const) : ('right' as const) });
 
+/** What the column reads of the desktop state; 免打扰's click hands it on to runCmdAction. */
+const chipState = (s: DesktopState | null) =>
+  s && {
+    dockOpen: s.dock.open, hidden: s.hidden, live: s.live, unread: s.unread, bubbleOpacity: s.bubbleOpacity,
+    quietUntil: s.quietUntil, meeting: s.meeting, pausedUntil: s.pausedUntil, plugins: s.plugins, freeRoam: s.freeRoam, framing: s.framing,
+  };
+
 /** Her main line, as the bubble picks it; an error line counts once the bubble has put it away, and stays until it is seen. */
 function useLine(still: boolean): Bar | null {
   const [comm] = useComm(null, still);
@@ -78,7 +85,7 @@ export function ChipRoot() {
   const still = useDeskPage();
 
   const anchor = useAnchor(placeOf);
-  const state = useDesktopState();
+  const state = useDesktopState(chipState);
   const presence = usePresence();
   const view = readPresence(presence);
   const plugins = usePlugins();
@@ -111,7 +118,7 @@ export function ChipRoot() {
     const t = setTimeout(() => setLooked(null), LOOK_MS);
     return () => clearTimeout(t);
   }, [looked]);
-  const shown = !anchor.docked && !state?.dock.open;
+  const shown = !anchor.docked && !state?.dockOpen;
   const [gpuLoad, setGpuLoad] = useState<AvatarStats['gpuLoad']>(null);
   // Only the drawn column shows it.
   useEffect(() => (shown ? getBridge().avatar.onGpuLoad(({ gpuLoad }) => setGpuLoad(gpuLoad)) : undefined), [shown]);
@@ -141,20 +148,19 @@ export function ChipRoot() {
   // A non-key panel gets no mouse events, so native's pointer is hit-tested on the marks too.
   const [mouse, setMouse] = useState<string | null>(null);
   const [pointer, setPointer] = useState<string | null>(null);
-  useEffect(
-    () =>
-      getBridge().window.onPointer((p) => {
-        const marks = [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-item]') ?? [])];
-        const hit = p.inside
-          ? marks.find((el) => {
-              const r = el.getBoundingClientRect();
-              return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
-            })
-          : undefined;
-        setPointer(hit?.dataset.item ?? null);
-      }),
-    [],
-  );
+  useEffect(() => {
+    let over: string | null = null;
+    return getBridge().window.onPointer((p) => {
+      if (!p.inside && over == null) return;
+      const marks = p.inside ? [...(rootRef.current?.querySelectorAll<HTMLElement>('[data-item]') ?? [])] : [];
+      const hit = marks.find((el) => {
+        const r = el.getBoundingClientRect();
+        return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+      });
+      over = hit?.dataset.item ?? null;
+      setPointer(over);
+    });
+  }, []);
   const hover = (key: string) => ({ 'data-item': key, onMouseEnter: () => setMouse(key), onMouseLeave: () => setMouse((m) => (m === key ? null : m)) });
 
   const bridge = getBridge();

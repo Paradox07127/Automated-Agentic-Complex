@@ -133,6 +133,7 @@ function mountChip() {
     stats: (gpuLoad: AvatarStats['gpuLoad']) => flush(async () => stats.forEach((cb) => cb({ gpuLoad }))),
     cards: (list: StackPayload['cards']) => flush(async () => cards?.({ now: NOW, cards: list, history: [] })),
     pointer: (p: PointerState) => flush(async () => onPointer?.(p)),
+    state: (s: Partial<DesktopState>) => flush(async () => onState?.(state(s))),
     push: (raw: unknown, s: Partial<DesktopState> = {}, a: DesktopAnchor = ANCHOR) =>
       flush(async () => {
         onAnchor?.(a);
@@ -283,5 +284,45 @@ describe('an anchor push that moves nothing the page draws', () => {
     expect(b.renders()).toBe(before);
     await b.anchor({ ...settled, docked: 'hidden' });
     expect(document.querySelector('[data-surface-root="bubble"]')?.getAttribute('data-docked')).toBe('hidden');
+  });
+});
+
+// Native pushes the pointer up to 30 times a second while it is over the column's window and she walks.
+describe('the pointer pushed by native', () => {
+  it('hit-tests the marks only while it is inside the panel', async () => {
+    const c = mountChip();
+    await c.push(presenceOf(), { quietUntil: NOW + 60 * 60_000 });
+    const root = document.querySelector<HTMLElement>('[data-surface-root="chip"]')!;
+    vi.spyOn(item('quiet')!, 'getBoundingClientRect').mockReturnValue(DOMRect.fromRect({ x: 0, y: 40, width: 40, height: 40 }));
+    const query = vi.spyOn(root, 'querySelectorAll');
+    const marks = () => query.mock.calls.filter(([s]) => s === '[data-item]').length;
+    await c.pointer({ x: 20, y: 60, inside: false });
+    await c.pointer({ x: 21, y: 60, inside: false });
+    expect(marks()).toBe(0);
+    await c.pointer({ x: 20, y: 60, inside: true });
+    expect(screen.getByRole('tooltip').textContent).toBe('点击结束免打扰');
+    await c.pointer({ x: 20, y: 10, inside: true });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    await c.pointer({ x: 20, y: 60, inside: true });
+    await c.pointer({ x: 400, y: 60, inside: false });
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    const seen = marks();
+    await c.pointer({ x: 401, y: 60, inside: false });
+    expect(marks()).toBe(seen);
+  });
+});
+
+// Native pushes the whole desktop state at each clause of her voice and each open of her hover buttons.
+describe('a desktop state push that changes nothing the status column draws', () => {
+  it('does not render the status column again', async () => {
+    const c = mountChip();
+    await c.push(presenceOf());
+    const before = c.renders();
+    await c.state({ playback: { u1: 'playing' } });
+    await c.state({ playback: { u1: 'ended' }, dock: { open: false, side: 'left', compact: true } });
+    expect(c.renders()).toBe(before);
+    await c.state({ unread: { count: 1, text: '你好。' } });
+    expect(c.renders()).toBe(before + 1);
+    expect(items()).toContain('unread');
   });
 });

@@ -1,4 +1,5 @@
 import { act as flush, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { Profiler } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge, DesktopState } from '../../src/bridge/protocol';
@@ -33,8 +34,13 @@ function mount(state: DesktopState = STATE, still = true) {
   vi.spyOn(bridge.desktop, 'onState').mockImplementation((cb) => ((push = cb), queueMicrotask(() => cb(state)), () => {}));
   const action = vi.spyOn(bridge.desktop, 'action').mockResolvedValue(undefined);
   const openMain = vi.spyOn(bridge.window, 'openMain').mockImplementation(() => {});
-  render(<DockRoot />);
-  return { action, openMain, state: (s: DesktopState) => flush(async () => push?.(s)) };
+  let renders = 0;
+  render(
+    <Profiler id="dock" onRender={() => void (renders += 1)}>
+      <DockRoot />
+    </Profiler>,
+  );
+  return { action, openMain, renders: () => renders, state: (s: DesktopState) => flush(async () => push?.(s)) };
 }
 
 const group = () => screen.getByRole('group', { name: '快捷操作栏' });
@@ -196,5 +202,20 @@ describe('her hover buttons', () => {
     await flush(async () => fireEvent.click(row(/^按住说话$/)));
     expect(within(group()).getByRole('button', { name: '按住说话' })).toBeTruthy();
     expect(notice).toHaveBeenCalledWith('操作未完成：所需功能已关闭，请在「功能」开启后重试');
+  });
+});
+
+// Native pushes the whole desktop state at each clause of her voice.
+describe('a desktop state push that changes nothing the buttons draw', () => {
+  it('does not render them again; a change to the buttons does', async () => {
+    const d = mount();
+    await flush(async () => {});
+    const before = d.renders();
+    await d.state({ ...STATE, playback: { u1: 'playing' }, unread: { count: 1, text: '你好。' } });
+    await d.state({ ...STATE, playback: { u1: 'ended' }, unread: { count: 1, text: '你好。' } });
+    expect(d.renders()).toBe(before);
+    await d.state({ ...STATE, dock: { ...STATE.dock, side: 'left' } });
+    expect(d.renders()).toBeGreaterThan(before);
+    expect(document.querySelector('[data-surface-root="dock"]')?.getAttribute('data-side')).toBe('left');
   });
 });

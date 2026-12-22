@@ -28,7 +28,7 @@ export interface RunItem {
 
 interface RunContext {
   bridge: AgenticComplexBridge;
-  state: DesktopState | null;
+  state: Pick<DesktopState, 'live' | 'freeRoam' | 'framing' | 'quietUntil' | 'meeting' | 'pausedUntil' | 'plugins'> | null;
   now: () => number;
 }
 

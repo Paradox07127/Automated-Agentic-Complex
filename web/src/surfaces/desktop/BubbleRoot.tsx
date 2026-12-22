@@ -127,7 +127,10 @@ export function BubbleRoot() {
   const still = useDeskPage();
 
   const anchor = useAnchor(placeOf);
-  const state = useDesktopState();
+  const state = useDesktopState((s) => s && {
+    tts: s.tts, playback: s.playback, showBubble: s.showBubble, bubbleOpacity: s.bubbleOpacity, character: s.character, plugins: s.plugins,
+    pips: { voice: s.pips.voice }, dock: { talking: s.dock.talking },
+  });
   const plugins = usePlugins();
   const [demo] = useState(fakeDemo);
   const [demoCards] = useState(() => bubbleCards(demo));
