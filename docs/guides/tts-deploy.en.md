@@ -54,7 +54,7 @@ When no token exists, the script creates `<root>/state/tts-token` with `secrets.
 
 ## Connecting from Agentic Complex
 
-In Features › Voice, set 语音接口 (Voice interface) to 口型同步接口 (Lip-sync interface), pick a 运行方式 (Run mode), fill in the address and click 应用 (Apply) at the bottom; then fill in 令牌 (Token) and click 测试连接 (Test connection). `GET /health` needs no token; synthesis requests carry `Authorization: Bearer <token>`. There are three run modes: address, SSH, local command. For the fields and validation, see the [shell](../architecture/shell.en.md#external-services).
+In Features › Voice, set **Voice interface** to **Lip Sync Interface**, pick a **Run Mode**, fill in the address and click **Apply** at the bottom; then fill in **Token** and click **Test Connection**. `GET /health` needs no token; synthesis requests carry `Authorization: Bearer <token>`. There are three run modes: **Address**, **SSH**, **Local** (a local command). For the fields and validation, see the [shell](../architecture/shell.en.md#external-services).
 
 ### Same machine: local or address
 
@@ -126,7 +126,7 @@ On Windows the service installs natively, without Docker. It needs an NVIDIA GPU
 powershell -ExecutionPolicy Bypass -File voice\tts-service\deploy\windows\install.ps1 -Root D:\agentic-complex-tts
 ```
 
-The script installs Python 3.10 with uv, clones GPT-SoVITS at the pinned commit under `-Root`, installs the packages hash-checked from `voice/tts-service/requirements-tts-windows.lock` (the same versions as the Linux lock), copies the service files to `<root>\service\`, and, when there is no token, creates `<root>\state\tts-token` readable only by the current user. Run it again to update the service files.
+The script installs Python 3.10 with uv, clones GPT-SoVITS at the pinned commit under `-Root`, installs the packages hash-checked from `voice/tts-service/requirements-tts-windows.lock` (the packages it shares with the Linux lock have the same versions), copies the service files to `<root>\service\`, and, when there is no token, creates `<root>\state\tts-token` readable only by the current user. Run it again to update the service files.
 
 You supply the base models: `pretrained_models` goes to `<root>\GPT-SoVITS\GPT_SoVITS\pretrained_models\`, the G2PW model to `<root>\GPT-SoVITS\GPT_SoVITS\text\G2PWModel\`, and `nltk_data` to `<root>\models\`. Voices with `game_lexicon` enabled also need `<root>\tools\frontend_lexicon.py`. Then start it:
 

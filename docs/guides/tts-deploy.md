@@ -126,7 +126,7 @@ Windows 上不用 Docker，原生安装。需要 NVIDIA 显卡（8 GB 显存可�
 powershell -ExecutionPolicy Bypass -File voice\tts-service\deploy\windows\install.ps1 -Root D:\agentic-complex-tts
 ```
 
-脚本用 uv 装 Python 3.10，在 `-Root` 下克隆固定提交的 GPT-SoVITS，从 `voice/tts-service/requirements-tts-windows.lock` 按哈希装依赖（版本和 Linux 锁相同），把服务文件拷到 `<根目录>\service\`，没有令牌时建 `<根目录>\state\tts-token`，并把它的访问权限只留给当前用户。再跑一次就更新服务文件。
+脚本用 uv 装 Python 3.10，在 `-Root` 下克隆固定提交的 GPT-SoVITS，从 `voice/tts-service/requirements-tts-windows.lock` 按哈希装依赖（与 Linux 锁共有的依赖版本相同），把服务文件拷到 `<根目录>\service\`，没有令牌时建 `<根目录>\state\tts-token`，并把它的访问权限只留给当前用户。再跑一次就更新服务文件。
 
 底模自己放：`pretrained_models` 放到 `<根目录>\GPT-SoVITS\GPT_SoVITS\pretrained_models\`，G2PW 模型放到 `<根目录>\GPT-SoVITS\GPT_SoVITS\text\G2PWModel\`，`nltk_data` 放到 `<根目录>\models\`。启用 `game_lexicon` 的声线还要 `<根目录>\tools\frontend_lexicon.py`。然后启动：
 

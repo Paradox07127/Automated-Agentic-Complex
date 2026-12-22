@@ -1,6 +1,6 @@
 # Features
 
-The app has 15 features, each with its own switch on the Features page. Only AI Chat, Voice, and Dance are on by default. A feature that is off does not run in the background and costs nothing.
+The app has 15 features, each with its own switch on the Features page, except External AI Engines, which is switched by picking an engine in Settings › AI Engine. Only AI Chat, Voice, and Dance are on by default. A feature that is off does not run in the background and costs nothing.
 
 "Model account" means the one you connect in Settings › AI Engine: an API key from a provider, a ChatGPT subscription, or Ollama on your own computer. See [local models and external engines](guides/local-models.en.md). The pages linked in the table are in Chinese.
 

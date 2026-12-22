@@ -34,6 +34,6 @@ ollama serve
 
 If **Claude Code**, **Codex**, or an ACP agent is already installed and signed in on your machine:
 
-1. Open **Settings › AI Engine** and click **Change AI Engine** in Step ①.
-2. Select the external AI engine and apply (turning on the External AI Engines plug-in the first time requires a backend restart; switching AI engines afterward applies live).
-3. For Claude Code and Codex, choose **Reuse local CLI login** or sign in inside the app; an ACP agent signs in its own way.
+1. Open **Settings › AI Engine** and click **Change AI Engine** in Step ① **Who Answers**.
+2. Select the external AI engine and apply (turning on the **External AI Engines** plug-in the first time requires a backend restart; switching AI engines afterward applies live).
+3. For Claude Code and Codex, choose **Reuse Local CLI Sign-In** or **Sign In Within the App** under **Account Source**; an ACP agent signs in its own way.
