@@ -16,7 +16,7 @@ related: computer-use, coding-sessions, other-kernels, drop-file, usage-cap
 2. **打开开关**：[功能 › 派发任务与定时任务](app:features/plugins.personal_agent)。等几秒，主窗口的[任务](app:tasks)页就能派任务了。
 3. **给她材料**（可选）：把文件或文件夹拖到她身上，或在对话页点「＋」。这份授权 24 小时后到期。
 
-没给材料时，后台任务只交回一段文字，不读也不写你的文件。
+没给材料时，她一般只交回一段文字。她仍然能读[工作区](app:settings/kernel/workspace)文件夹里的文件；要改文件、运行命令，或读别处的文件，会先出一张卡片等你批准。你关掉过[写文件或运行命令前请求批准](app:settings/kernel/piApproval)的话，就不会再问。
 
 ## 交给她一件事
 

@@ -128,7 +128,7 @@ $AC = "$env:APPDATA\Agentic Complex\bin\agentic-complex.cmd"
 
 Windows 上，`command` 写 `cmd`，`args` 依次写 `/c`、`agentic-complex.cmd` 的完整路径、`mcp`。
 
-自己手动加的条目，用上面这个路径时，关掉功能也只在 Claude Code、Codex、Gemini CLI 和 Cursor 里会自动删除，其他程序里的要自己删。
+自己手动加的条目，名字是 `agentic-complex`、路径和参数也照上面写时，关掉功能会从 Claude Code、Codex、Gemini CLI 和 Cursor 里自动删除。其他程序里的要自己删。
 
 ### 在脚本里用
 
@@ -146,10 +146,10 @@ make && "$AC" --source build character-notify "编译完成，没有报错"
 | `character-say` | 照着念 | 内容，最多 200 字 |
 | `character-motions` | 列出能做的动作 | 无 |
 | `character-motion` | 做一个动作 | 动作名；`--seconds` 1–6，默认 3 |
-| `reminder-propose` | 提议提醒 | 内容，最多 200 字；时间，Unix 秒，366 天以内 |
+| `reminder-propose` | 提议提醒 | 内容，最多 200 字；时间，写成 `2026-12-24T09:00`，按这台电脑的时间算，366 天以内 |
 | `reminder-status` | 查提醒的处理结果 | 提议时返回的编号 |
 | `memory-search` | 搜索记忆 | 关键词；`--limit` 最多 10，默认 5 |
 | `memory-propose` | 提议记住一件事 | 内容，最多 500 字；`--kind` 可选 `fact`、`preference`、`experience` |
-| `timeline-query` | 查应用使用情况 | `--since`、`--until`，Unix 秒；默认最近 1 小时，一次最多 24 小时 |
+| `timeline-query` | 查应用使用情况 | `--since`、`--until`，写成 `2026-12-24T09:00`；默认最近 1 小时，一次最多 24 小时 |
 
 `timeline-query` 按 10 分钟一段给出每个应用的用时，每段里一个应用最多带 3 个窗口标题和 3 个域名。
