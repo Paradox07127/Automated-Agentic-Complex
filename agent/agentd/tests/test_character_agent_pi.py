@@ -393,6 +393,26 @@ class PiSDKTests(unittest.TestCase):
         self.assertEqual(transcript.count('Normal workspace note.'), len(seamless))
         self.assertNotIn('secret outside', transcript)
 
+    @unittest.skipUnless(sys.platform == 'win32', 'the ways Windows writes a path')
+    def test_windows_spellings_of_a_path_outside_the_workspace_require_an_approval_card(self):
+        def spellings(file):
+            drive, rest = file.drive[0].lower(), file.as_posix()[2:]
+            return [f'/{drive}{rest}', f'/mnt/{drive}{rest}', f'/cygdrive/{drive}{rest}', str(file), file.as_uri(), f'@{file}']
+        workspace = self.root / 'Workspace'; workspace.mkdir()
+        outside, notes = self.root / 'data.txt', workspace / 'notes.md'
+        outside.write_text('secret outside', encoding='utf-8')
+        notes.write_text('Normal workspace note.', encoding='utf-8')
+        gated = [*spellings(outside), '..\\data.txt', f'\\\\?\\{outside}']
+        model = self.model([*({'name': 'read', 'args': {'path': raw}} for raw in spellings(notes) + gated), 'Done.'])
+        asked = []
+        session, _ = self.workspace_session(model, permission=lambda request: asked.append(request))
+        events = self.run_session(session)
+        self.assertTrue(events[-1]['success'], events)
+        self.assertEqual([r['title'] for r in asked], [f'read: {raw}' for raw in gated])
+        transcript = json.dumps(model.requests[-1]['messages'])
+        self.assertEqual(transcript.count('Normal workspace note.'), len(spellings(notes)))
+        self.assertNotIn('secret outside', transcript)
+
     def test_credential_store_reads_require_an_approval_card(self):
         names = ['.git-credentials', '.credentials.json', 'auth.json']
         model = self.model([*({'name': 'read', 'args': {'path': name}} for name in names), 'Done.'])
