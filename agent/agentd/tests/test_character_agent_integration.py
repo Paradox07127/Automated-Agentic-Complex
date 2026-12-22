@@ -419,11 +419,11 @@ class IntegrationTests(IntegrationFixture):
         self.assertIn('- Visible task (proposed)', prompt)
         self.assertIn('- Visible job (needs_review)', prompt)
 
-    def dispatched_jobs(self):
-        """A run that read a fact and one that did not, each dispatching a queued job and a finished one that said
-        something; returns (the fact, the jobs by name)."""
+    def dispatched_jobs(self, used=None):
+        """A run that read a fact (or used) and one that did not, each dispatching a queued job and a finished one that
+        said something; returns (the fact, the jobs by name)."""
         fact = self.server.memory.add('旧资料', 'asserted_by_user')
-        used = [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
+        used = used or [{'source': 'memory', 'id': fact, 'version': self.server.memory.versions(fact)[-1]['version']}]
         store, jobs, active = self.controller.store, self.controller.jobs.store, self.server.history.conversations.active
         made = {}
         for parent, dependencies in (('dispatcher', used), ('other', [])):
@@ -460,6 +460,21 @@ class IntegrationTests(IntegrationFixture):
                                  'other needs_review': ('needs_review', 'TITLE other needs_review', 'REPLY other needs_review',
                                                         'ORDER other needs_review', 'ASK other needs_review', 'SAID other needs_review')})
 
+    def assert_off_take_back_settled(self, made, state, reason):
+        """The taken-back words' queued job is settled as the personal agent on would settle it, the other jobs keep
+        every word, and back on the worker takes up only the other queued job."""
+        words = self.job_words(made)
+        self.assertEqual(words.pop('dispatcher queued'), (state, '', '', '', '', ''))
+        self.assertEqual(words.pop('dispatcher needs_review'), ('needs_review', '', '', '', '', ''))
+        self.assertEqual(words, {'other queued': ('queued', 'TITLE other queued', None, 'ORDER other queued', 'ASK other queued', ''),
+                                 'other needs_review': ('needs_review', 'TITLE other needs_review', 'REPLY other needs_review',
+                                                        'ORDER other needs_review', 'ASK other needs_review', 'SAID other needs_review')})
+        store = self.controller.jobs.store
+        self.assertEqual(store.get(made['dispatcher queued']['job_id'])['result']['reason'], reason)
+        claimed = []
+        while (job := store.claim()) is not None: claimed.append(job['job_id'])
+        self.assertEqual(claimed, [made['other queued']['job_id']])
+
     def test_taken_back_words_blank_what_they_named_while_the_personal_agent_is_off(self):
         fact, made = self.dispatched_jobs()
         for ident in ('dispatcher', 'other'):
@@ -475,9 +490,17 @@ class IntegrationTests(IntegrationFixture):
         finally:
             self.controller.jobs, self.server.tasks = jobs, tasks
         self.assertEqual((tasks.get('task-dispatcher')['title'], tasks.get('task-other')['title']), ('', 'TASK other'))
-        self.assertEqual({name: words[1] for name, words in self.job_words(made).items()},
-                         {'dispatcher queued': '', 'dispatcher needs_review': '',
-                          'other queued': 'TITLE other queued', 'other needs_review': 'TITLE other needs_review'})
+        self.assert_off_take_back_settled(made, 'interrupted', 'memory_changed')
+
+    def test_revoked_observation_cancels_the_queued_job_its_words_dispatched_while_the_personal_agent_is_off(self):
+        _, made = self.dispatched_jobs(used=[{'source': 'observations'}])
+        jobs = self.controller.jobs
+        self.controller.jobs = self.controller.deliveries = None
+        try:
+            self.controller.cancel('context_changed')
+        finally:
+            self.controller.jobs = jobs
+        self.assert_off_take_back_settled(made, 'cancelled', 'context_changed')
 
     def parent_background(self):
         release, started = threading.Event(), threading.Event()

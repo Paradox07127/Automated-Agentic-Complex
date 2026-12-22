@@ -1876,11 +1876,12 @@ class CharacterAgentController:
             pending.append(link['run_id'])
         return found
 
-    def _blank_titles(self, run_ids):
+    def _blank_titles(self, run_ids, reason, *, interrupted=False):
         """Blanks the titles of the tasks and jobs the words of run_ids named: a job's when one of its runs or the run
         that dispatched it is among them, a task's when one of its runs is or it belongs to such a job. A blanked job's
         reply goes too, and so do the instructions of one a run among them dispatched; returns that job's runs, whose
-        words came from those instructions."""
+        words came from those instructions. With the personal agent off, such a job not yet finished is settled as
+        jobs.cancel(reason, interrupted=interrupted) would."""
         run_ids, jobs, dispatched = set(run_ids) - {None}, [], set()
         memory, tasks = self.server.memory, self.server.tasks
         # With the personal agent off, its jobs and tasks wait in the shared store for it to come back on.
@@ -1895,6 +1896,11 @@ class CharacterAgentController:
                 sent = bool({job['source_turn_id'], (job['payload'] or {}).get('source_run_id')} & run_ids)
                 if runs & run_ids or sent:
                     jobs.append((job, runs - {None}, sent))
+            if self.jobs is None:
+                # Back on, the worker would take a queued one up with no instructions.
+                for job, _, _ in jobs:
+                    store.settle(job['job_id'], 'interrupted' if interrupted else 'cancelled', {'reason': reason},
+                                 from_states=('queued', 'running', 'waiting_user') + (() if interrupted else ('interrupted',)))
             with store.lock:
                 for job, runs, sent in jobs:
                     store.db.execute("UPDATE personal_jobs SET title='',result=json_set(result,'$.reply','') WHERE job_id=?", (job['job_id'],))
@@ -1990,7 +1996,7 @@ class CharacterAgentController:
                             run_id=None if job['state'] == 'interrupted' else job['run_id'], generation=job['generation'])
             # A revoked folder stops its work; what those runs already said stays in the conversation.
             if scope_id is None:
-                affected |= self._blank_titles(affected)
+                affected |= self._blank_titles(affected, reason, interrupted=True)
                 self.store.redact_items(affected)
             if self.deliveries: self.deliveries.revoke(affected)
             # A run waiting on a card that goes would wait for good; a job's run is settled with its job.
@@ -2007,7 +2013,7 @@ class CharacterAgentController:
             with self.store.lock:
                 observed = [row[0] for row in self.store.db.execute('SELECT run_id,dependencies FROM character_runs')
                     if any(d.get('source') in DERIVED for d in json.loads(row[1]))]
-            observed = set(observed) | self._blank_titles(observed)
+            observed = set(observed) | self._blank_titles(observed, reason)
             self.store.redact_items(observed)
             if self.deliveries: self.deliveries.revoke(observed)
         if reason == "shutdown":

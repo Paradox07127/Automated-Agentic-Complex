@@ -6,6 +6,7 @@ import sqlite3
 import threading
 import time
 
+from character.proactive_log import ProactiveLog
 from infra import paths
 from infra.store import USER_VERSION, DataLifecycle, checkpoint, compact, count_rows, path_of
 from infra.localtime import wall
@@ -195,6 +196,13 @@ class LifecycleMixin:
         if self.worklog is not None or self.memory is None:
             return self.worklog
         return WorkLog(self.memory.db, lambda: self.character, lock=self.memory.lock)
+
+    def stored_proactive_log(self):
+        """The thought log to delete from: the open one; with light AI off, one over the store for this caller alone;
+        None without either."""
+        if self.proactive_log is not None or self.memory is None:
+            return self.proactive_log
+        return ProactiveLog(self.memory.db, lock=self.memory.lock)
 
     def clear_history(self):
         """/memory?scope=history|all, in /reset's order: the live turn ends, then nothing a line

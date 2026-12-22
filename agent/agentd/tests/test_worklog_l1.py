@@ -160,7 +160,8 @@ class WorkLogL1Test(unittest.TestCase):
     def test_the_usage_cap_and_a_busy_kernel_leave_the_segment_waiting(self):
         self.session()
         self.now = T0 + 30 * MIN
-        for code in ("semantic_busy", "usage_cap"):
+        # Model settings that do not read for now are no answer to judge either.
+        for code in ("semantic_busy", "settings_unreadable", "secret_store_unavailable", "usage_cap"):
             with self.subTest(code=code):
                 self.service.client = Client([ValueError(code)])
                 self.service.tick(self.now)
@@ -175,6 +176,13 @@ class WorkLogL1Test(unittest.TestCase):
         self.service.tick(self.now)
         self.assertEqual([c["purpose"] for c in self.service.client.calls], ["worklog_fast"])
         self.assertEqual([r["state"] for r in self.rows()], ["completed"])
+
+    def test_a_failed_run_spends_an_attempt(self):
+        self.session()
+        self.now = T0 + 30 * MIN
+        self.service.client = Client([ValueError("semantic_failed")])
+        self.service.tick(self.now)
+        self.assertEqual([r["attempts"] for r in self.rows()], [1])
 
     def test_open_segments_wait_and_paused_memory_does_nothing(self):
         self.session()

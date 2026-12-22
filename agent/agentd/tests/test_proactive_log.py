@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from brain.egress import EgressPolicy  # noqa: E402
 from character.proactive_log import ProactiveLog  # noqa: E402
 from infra.store import open_store  # noqa: E402
+from personal.memory import Memory  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
 from character.gate import Gate  # noqa: E402
 from character.thoughts import Thoughts  # noqa: E402
@@ -62,6 +63,15 @@ class ProactiveLoggingTest(unittest.TestCase):
         self.assertEqual(db.execute("SELECT trigger, text, offer, reply FROM proactive_log WHERE id = 't1'").fetchone(),
                          ("signal.turn_done", "", None, None))
         self.assertEqual(log.recent("line", 5), [(2.0, "一句话")])
+
+    def test_a_revocation_with_light_ai_off_takes_the_thoughts_words_from_the_store(self):
+        log = self.server.proactive_log
+        log.shown("t1", "thought", "signal.turn_done", "claude:A", "SESSION SUMMARY", "OFFER", "REPLY", 1.0)
+        log.shown("l1", "line", "comment", None, "一句话", "LINE OFFER", "LINE REPLY", 2.0)
+        self.server.memory, self.server.proactive_log = Memory(log.db), None
+        self.server.sync_privacy(revoked=("agent_sessions",))
+        rows = log.db.execute("SELECT id, trigger, text, offer, reply FROM proactive_log ORDER BY id").fetchall()
+        self.assertEqual(rows, [("l1", "comment", "一句话", "LINE OFFER", "LINE REPLY"), ("t1", "signal.turn_done", "", None, None)])
 
 
 class ThoughtVoiceTest(unittest.TestCase):
