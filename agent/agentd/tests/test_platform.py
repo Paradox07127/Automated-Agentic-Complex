@@ -134,6 +134,38 @@ class ApplicationsTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertTrue(Blacklist(Path(tmp) / "blacklist.json").hides({"app": "Chat", "bundle_id": apps[0][2]}))
 
+    def test_a_mac_app_is_found_by_its_chinese_and_japanese_names(self):
+        import plistlib
+        from infra.platform import launch
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp).resolve()
+
+            def bundle(name, ident):
+                resources = home / "Applications" / name / "Contents/Resources"
+                resources.mkdir(parents=True)
+                (resources.parent / "Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": ident}))
+                return resources
+
+            # System apps keep every language in one binary table.
+            bundle("Notes.app", "com.apple.Notes").joinpath("InfoPlist.loctable").write_bytes(plistlib.dumps({
+                "LocProvenance": {}, "zh_CN": {"CFBundleDisplayName": "备忘录"}, "ja": {"CFBundleName": "メモ"},
+                "de": {"CFBundleDisplayName": "Notizen"}}, fmt=plistlib.FMT_BINARY))
+            res = bundle("WeChat.app", "com.tencent.xinWeChat")
+            for lang, data in (("zh_CN", '/* name */\nCFBundleDisplayName = " 微信 ";\n"Other" = "x";\n'.encode("utf-16")),
+                               ("ja", plistlib.dumps({"CFBundleName": "ウィーチャット"}, fmt=plistlib.FMT_BINARY)),
+                               ("Base", b"\xff\xfe\x00\xd8"), ("fr", '"CFBundleName" = "WeChat FR";'.encode())):
+                (res / f"{lang}.lproj").mkdir()
+                (res / f"{lang}.lproj/InfoPlist.strings").write_bytes(data)
+            (bundle("Copy.app", "com.example.copy") / "zh-Hans.lproj").mkdir()
+            (home / "Applications/Copy.app/Contents/Resources/zh-Hans.lproj/InfoPlist.strings").write_text(
+                '"CFBundleName" = "微信";', encoding="utf-8")
+            with unittest.mock.patch.object(launch.sys, "platform", "darwin"), \
+                    unittest.mock.patch.object(launch.Path, "home", return_value=home):
+                apps = {(name, Path(path).name) for name, path, _ in launch.applications() if path.startswith(str(home))}
+        self.assertEqual(apps, {("Notes", "Notes.app"), ("备忘录", "Notes.app"), ("メモ", "Notes.app"),
+                                ("WeChat", "WeChat.app"), ("微信", "WeChat.app"), ("ウィーチャット", "WeChat.app"),
+                                ("Copy", "Copy.app"), ("微信", "Copy.app")})
+
 
 if __name__ == "__main__":
     unittest.main()

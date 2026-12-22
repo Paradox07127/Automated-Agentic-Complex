@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 import plistlib
+import re
 import subprocess
 import sys
 from xml.parsers.expat import ExpatError
@@ -38,6 +39,39 @@ def applications():
                                 yield info[key], str(app), bundle
                     except (OSError, ValueError, AttributeError, plistlib.InvalidFileException, ExpatError):
                         continue
+                    for name in _localized_names(app / "Contents/Resources"):
+                        yield name, str(app), bundle
+
+
+_LANGUAGES = ("zh_CN", "zh-Hans", "zh_TW", "zh-Hant", "zh_HK", "ja", "en", "Base")
+_KEYS = ("CFBundleDisplayName", "CFBundleName")
+_STRINGS_ENTRY = re.compile(r'^[ \t]*"?(CFBundleDisplayName|CFBundleName)"?[ \t]*=[ \t]*"((?:[^"\\]|\\.)*)"[ \t]*;', re.M)
+
+
+def _localized_names(resources):
+    """Finder's names in Chinese, Japanese and English: InfoPlist.loctable, else <lang>.lproj/InfoPlist.strings."""
+    tables = []
+    try:
+        loctable = plistlib.loads((resources / "InfoPlist.loctable").read_bytes())
+        tables = [loctable.get(lang) for lang in _LANGUAGES]
+    except (OSError, ValueError, AttributeError, plistlib.InvalidFileException, ExpatError):
+        pass
+    for lang in _LANGUAGES:
+        try:
+            raw = (resources / f"{lang}.lproj/InfoPlist.strings").read_bytes()
+            if raw.startswith(b"bplist"):
+                tables.append(plistlib.loads(raw))
+            else:
+                text = raw.decode("utf-16" if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig")
+                tables.append({key: value.replace('\\"', '"').replace("\\\\", "\\")
+                               for key, value in _STRINGS_ENTRY.findall(text)})
+        except (OSError, ValueError, AttributeError, plistlib.InvalidFileException, ExpatError):
+            continue
+    for table in tables:
+        for key in _KEYS:
+            value = table.get(key) if isinstance(table, dict) else None
+            if isinstance(value, str) and value.strip():
+                yield value.strip()
 
 
 def launch(target, *, website):
