@@ -11,7 +11,13 @@ import { handle } from '../src/common/bridge.ts';
 import { type EventFeed, FeedSource, silentSource } from '../src/common/feed.ts';
 import { type Cancel, PageSession, type StreamEvent } from '../src/common/page.ts';
 import { checkRequest, HandleRequired, isExportPath, RouteTable, swapHandles } from '../src/common/routes.ts';
-import { current, planSave, schema } from '../src/common/settings.ts';
+import { behaviorSwitches, current, planSave, ROWS, schema, settingValues, snapshot } from '../src/common/settings.ts';
+import { QUALITY_ROWS } from '../../../protocol/settings/quality.mts';
+import { uiLanguage } from '../../../protocol/i18n/language.mts';
+import { appearanceOf } from '../src/common/appearance.ts';
+import { touchSettings } from '../src/common/c3.ts';
+import { liveRenderPayload } from '../src/common/camera-model.ts';
+import { sendLiveRender } from '../src/main/renderer/saved.ts';
 import type { HandedItem } from '../src/common/stack-cards.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import { AgentdClient } from '../src/main/agentd/client.ts';
@@ -20,7 +26,7 @@ import { approvalDialogs } from '../src/main/ops/agentd.ts';
 import { bundleBuild } from '../src/main/ops/app.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
 import { configStore } from '../src/main/config-store.ts';
-import { localPath } from '../src/main/platform/index.ts';
+import { localPath, shellPlatform } from '../src/main/platform/index.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 import { until } from './wait.ts';
 
@@ -1080,27 +1086,187 @@ test('a settings or service save on a full disk answers disk_full and logs it; a
   }
 });
 
-test('a save of an agentd setting tells agentd config.json changed, with the display language, and needs no restart; a 409 is not applied', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'settings-'));
-  try {
-    writeFileSync(join(dir, 'config.json'), JSON.stringify({ interaction_preset: 'loud' }));
-    const got: unknown[] = [];
-    let status = 200;
-    const agentd = { request: async (method: string, path: string, json: unknown) => {
-      got.push([method, path, json, JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')).mute]);
-      return { status, body: Buffer.from('{}') };
+/** A fixed-seed generator for the replayable save sequences. */
+function mulberry32(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** What agentd takes from config.json only at a change notice or a start: agentd/daemon/switches.py `SAVED_LIVE`. */
+const AGENTD_NOTICE_KEYS = [...readFileSync(new URL('../../../agent/agentd/daemon/switches.py', import.meta.url), 'utf8')
+  .match(/^SAVED_LIVE = \(([^)]*)\)/m)![1]!.matchAll(/"(\w+)"/g)].map((m) => m[1]!);
+
+test('after any save sequence each running part holds the saved value, or the save said it was not applied (8 seeds x 22 saves)', async () => {
+  const qualityIds = new Set(Object.keys(QUALITY_ROWS));
+  const rows = ROWS.filter((r) => r.item.control.kind !== 'hotkey' && r.item.restart !== 'backend' || r.id.startsWith('plugins.'));
+  const avatarKeys = (platform: 'mac' | 'windows') => ROWS.map((r) => r.item.key)
+    .filter((k) => rows.some((r) => r.item.key === k && r.item.restart === 'avatar') || (platform === 'windows' && k === 'hide_on_screen_capture'));
+  const behaviorKeys = ['stay_mode', 'framing', 'sit_on_windows', 'lean_on_edges', 'allow_window_push', 'reduce_motion'];
+  const idOf = (key: string) => ROWS.find((r) => r.item.key === key)!.id;
+  const loginRow = rows.find((r) => r.id === 'login')!;
+  const agentdRows = rows.filter((r) => [...AGENTD_NOTICE_KEYS, 'ui_language', ...behaviorKeys, 'state_affects_behavior'].includes(r.item.key));
+  assert.ok(AGENTD_NOTICE_KEYS.includes('mute') && AGENTD_NOTICE_KEYS.length > 5, `SAVED_LIVE read as ${AGENTD_NOTICE_KEYS}`);
+  const SEEDS = 8, STEPS = 22, ALONE = STEPS - Math.floor(STEPS / 3);
+  // Two steps in three, across all seeds, change every row once alone, in this fixed order.
+  const order = ((r) => rows.map((row) => [r(), row] as const).sort((a, b) => a[0] - b[0]).map(([, row]) => row))(mulberry32(1));
+  assert.ok(SEEDS * ALONE >= order.length);
+  // Saves the system refused 开机启动 for, and saves whose new set_render the renderer rejected.
+  let loginRefused = 0, renderRejected = 0;
+  // Saves agentd refused that changed state_affects_behavior, a key the change notice carries, or a behavior switch.
+  let stateFailed = 0, noticeFailed = 0, switchesFailed = 0;
+  for (let seed = 0; seed < SEEDS; seed += 1) {
+    const rand = mulberry32(seed), pick = <T>(xs: readonly T[]): T => xs[Math.floor(rand() * xs.length)]!;
+    /** A value `row` takes, other than `not`. */
+    const valueFor = (row: (typeof rows)[number], not?: unknown): unknown => {
+      const c = row.item.control;
+      for (;;) {
+        const v = c.kind === 'toggle' ? rand() < 0.5 : c.kind === 'choice' || c.kind === 'dropdown' ? pick(c.options)
+          : c.kind === 'slider' ? Number((c.min + c.step * Math.floor(rand() * (Math.round((c.max - c.min) / c.step) + 1))).toFixed(4))
+            : pick(['', 'mic-1', 'mic-2']);
+        if (v !== not) return v;
+      }
+    };
+    const platform = seed % 2 === 0 ? 'mac' : 'windows';
+    const defaults = Object.fromEntries(schema(platform).map((e) => [e.id, e.default]));
+    const dir = mkdtempSync(join(tmpdir(), 'live-'));
+    const path = join(dir, 'config.json');
+    writeFileSync(path, '{}');
+    const cfg = () => JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>;
+    const valuesOf = (raw: Record<string, unknown>) => current(settingValues(raw), null, platform).values;
+    const language = (raw: Record<string, unknown>) => uiLanguage(raw.ui_language, ['zh-Hans']);
+    const agentdLive = (raw: Record<string, unknown>) => ({ ...Object.fromEntries(AGENTD_NOTICE_KEYS.map((k) => [k, valuesOf(raw)[k]])), ui_language: language(raw) });
+    const readers = {
+      fps: (raw: Record<string, unknown>) => ({ userFps: valuesOf(raw).render_fps, batteryLow: valuesOf(raw).battery_low_fps }),
+      touch: (raw: Record<string, unknown>) => touchSettings(raw, platform),
+      appearance: (raw: Record<string, unknown>) => appearanceOf(valuesOf(raw), true),
+      weather: (raw: Record<string, unknown>) => [valuesOf(raw).render_weather, valuesOf(raw).render_weather_intensity],
+      language,
+    };
+    type Part = keyof typeof readers;
+    const launch = (raw: Record<string, unknown>) => ({ live: liveRenderPayload(raw, shellPlatform()),
+      args: Object.fromEntries(avatarKeys(platform).map((k) => [k, valuesOf(raw)[k]])) });
+    // Every part as it started from the empty config.json.
+    const run = {
+      agentd: agentdLive({}), switchesAt: Object.fromEntries(behaviorKeys.map((k) => [k, valuesOf({})[k]])),
+      affects: valuesOf({}).state_affects_behavior, renderer: launch({}),
+      shell: Object.fromEntries(Object.entries(readers).map(([part, read]) => [part, read({})])) as Record<Part, unknown>,
+    };
+    let agentdStatus = 200, linkMode: 'ok' | 'rejected' | 'unsent' = 'ok', loginTakes = true, loginOn = false, restartedSoon = false;
+    const agentd = { request: async (method: string, route: string, body: Record<string, unknown>) => {
+      if (agentdStatus === 0) throw new Error('agentd is down');
+      if (agentdStatus === 200) {
+        if (route === '/settings/changed') run.agentd = { ...agentdLive(cfg()), ui_language: body.ui_language as ReturnType<typeof language> };
+        else if (route === '/behavior/switches') {
+          assert.deepEqual(body, behaviorSwitches(cfg(), platform, false, false));
+          run.switchesAt = Object.fromEntries(behaviorKeys.map((k) => [k, valuesOf(cfg())[k]]));
+        } else if (route === '/character/state/switch') run.affects = body.affects_behavior as boolean;
+        else assert.equal(route, '/context/privacy/sync', `${method} ${route}`);
+      }
+      return { status: agentdStatus, body: Buffer.from('{}') };
     } } as unknown as OpsContext['agentd'];
-    const ops = registry({ ...context(dir), agentd, uiLanguage: () => 'ja' }), page = new PageSession(() => {});
-    const call = (op: string, ...args: unknown[]) => handle('main', page0, { op, args }, ops, page);
-    assert.deepEqual(await call('settings.save', { mute: true }), { ok: true, value: { restart: 'none', notApplied: [] } });
-    assert.deepEqual(got, [['POST', '/settings/changed', { ui_language: 'ja' }, true]], 'sent once config.json holds the change');
-    status = 409;
-    assert.deepEqual(await call('settings.save', { mute: false, voice_volume: 0.5 }),
-      { ok: true, value: { restart: 'none', notApplied: ['mute', 'voice_volume'] } });
-    assert.deepEqual(await call('settings.save', { 'plugins.daily_brief': true }), { ok: true, value: { restart: 'backend', notApplied: [] } });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+    const relaunch = () => { run.renderer = launch(cfg()); };
+    const link = { connected: true, sendSetRender:(payload: Record<string, unknown>, onResult?: (r: { ok: true } | { ok: false; reason: string }) => void) => {
+      if (linkMode === 'unsent') return false;
+      if (linkMode === 'ok') run.renderer.live = payload;
+      onResult?.(linkMode === 'ok' ? { ok: true } : { ok: false, reason: 'rejected' });
+      return true;
+    } };
+    const shellReads = (part: Part) => () => { run.shell[part] = readers[part](cfg()); };
+    let notified: string[] = [];
+    const ctx = context(dir, {
+      platform, agentd, uiLanguage: () => language(cfg()),
+      supervisor: { state: () => ({ kind: 'running' }), pid: () => 1, restart: () => {}, avatar: () => ({ kind: 'running' }),
+        restartSoon: () => { restartedSoon = true; run.agentd = agentdLive(cfg()); }, restartAvatar: relaunch } as unknown as OpsContext['supervisor'],
+      loginItem: { enabled: () => loginOn, set: (on) => { if (loginTakes) loginOn = on; } },
+      saved: { fps: shellReads('fps'), hotkey: () => {}, touch: shellReads('touch'), appearance: shellReads('appearance'),
+        weather: shellReads('weather'), language: shellReads('language'),
+        renderLive: (keys) => sendLiveRender(link, cfg(), keys, relaunch, () => {}) },
+      settingsChanged: (keys) => { notified.push(...keys); },
+    });
+    const ops = registry(ctx), page = new PageSession(() => {});
+    /** By config key: the last save that changed it said it was not applied. */
+    const told: Record<string, boolean> = {};
+    const trail: unknown[] = [];
+    try {
+      for (let step = 0; step < STEPS; step += 1) {
+        const batch: Record<string, unknown> = {};
+        let agentdAsked = false;
+        if (step % 3 !== 2) {
+          const row = order[(seed * ALONE + step - Math.floor(step / 3)) % order.length]!;
+          agentdAsked = agentdRows.includes(row);
+          batch[row.id] = valueFor(row, (snapshot(settingValues(cfg()), loginOn, true, platform).saved as Record<string, unknown>)[row.id]);
+        } else {
+          // Half the picks go to the rows agentd takes, which fewer rows share.
+          for (let n = 1 + Math.floor(rand() * 3); n > 0; n -= 1) {
+            const row = rand() < 0.5 ? pick(agentdRows) : pick(rows);
+            agentdAsked ||= agentdRows.includes(row);
+            batch[row.id] = rand() < 0.1 ? null : valueFor(row);
+          }
+          // 开机启动 is one row of many: ask for a change to it in a third of these saves.
+          if (rand() < 1 / 3) batch.login = valueFor(loginRow, loginOn);
+        }
+        if ('rnd.quality' in batch) for (const id of qualityIds) delete batch[id];
+        // A save that asks for a row agentd takes meets a refusing agentd half the time.
+        agentdStatus = agentdAsked && rand() < 0.5 ? pick([409, 500, 0]) : pick([200, 200, 200, 200, 200, 200, 409, 500, 0]);
+        linkMode = pick(['ok', 'ok', 'ok', 'ok', 'rejected', 'unsent'] as const);
+        loginTakes = rand() < 0.8;
+        restartedSoon = false;
+        notified = [];
+        const rawBefore = cfg(), before = settingValues(rawBefore);
+        trail.push({ batch, agentdStatus, linkMode, loginTakes });
+        const where = `seed=${seed} ${platform} steps=${JSON.stringify(trail)}`;
+        const reply = await handle('main', page0, { op: 'settings.save', args: [batch] }, ops, page);
+        assert.ok(reply.ok && (reply.value as { error?: string }).error === undefined, `${where} ${JSON.stringify(reply)}`);
+        const { restart, notApplied } = reply.value as { restart: string; notApplied: string[] };
+        const raw = cfg(), after = settingValues(raw), values = valuesOf(raw);
+        const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((k) => before[k] !== after[k]);
+        for (const key of changed) told[key] = notApplied.includes(idOf(key));
+        // The page reads back what it asked for; 开机启动 reads the system's.
+        const shown = snapshot(after, loginOn, true, platform).saved as Record<string, unknown>;
+        for (const [id, asked] of Object.entries(batch)) {
+          if (id !== 'login') assert.deepEqual(shown[id], asked ?? defaults[id], `${where} ${id} reads back`);
+        }
+        if ('login' in batch && loginOn !== (batch.login ?? true)) {
+          assert.ok(notApplied.includes('login'), `${where} login`);
+          if (!loginTakes) loginRefused += 1;
+        }
+        if (agentdStatus !== 200) {
+          if (changed.includes('state_affects_behavior')) stateFailed += 1;
+          if (changed.some((k) => k === 'ui_language' || AGENTD_NOTICE_KEYS.includes(k))) noticeFailed += 1;
+          if (changed.some((k) => behaviorKeys.includes(k))) switchesFailed += 1;
+        }
+        if (linkMode === 'rejected' && JSON.stringify(liveRenderPayload(rawBefore, shellPlatform())) !== JSON.stringify(liveRenderPayload(raw, shellPlatform()))) renderRejected += 1;
+        assert.deepEqual(changed.filter((k) => !notified.includes(k)), [], `${where} settings.onChange`);
+        assert.equal(restartedSoon, restart === 'backend', `${where} restart=${restart}`);
+        if (changed.some((k) => k.startsWith('plugins.'))) assert.equal(restart, 'backend', where);
+        // agentd: what it read at its last notice or start, else said.
+        for (const [key, value] of Object.entries(run.agentd)) {
+          const saved = key === 'ui_language' ? language(raw) : values[key];
+          if (value !== saved) assert.ok(told[key], `${where} agentd runs ${key}=${String(value)}, saved ${String(saved)}, not said`);
+        }
+        for (const key of behaviorKeys) {
+          if (run.switchesAt[key] !== values[key]) assert.ok(told[key], `${where} agentd switch ${key}=${String(run.switchesAt[key])}, saved ${String(values[key])}, not said`);
+        }
+        if (run.affects !== values.state_affects_behavior) assert.ok(told.state_affects_behavior, `${where} state_affects_behavior not said`);
+        // The renderer and the shell's own parts take every save.
+        assert.deepEqual(run.renderer.live, liveRenderPayload(raw, shellPlatform()), `${where} renderer live`);
+        assert.deepEqual(run.renderer.args, launch(raw).args, `${where} renderer launch settings`);
+        for (const part of Object.keys(readers) as Part[]) assert.deepEqual(run.shell[part], readers[part](raw), `${where} shell ${part}`);
+        // Nothing failed: nothing is said.
+        if (agentdStatus === 200 && loginTakes) assert.deepEqual(notApplied, [], where);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }
+  assert.ok(loginRefused > 0 && renderRejected > 0, `login refused ${loginRefused}, set_render rejected ${renderRejected}`);
+  assert.ok(stateFailed > 0 && noticeFailed > 0 && switchesFailed > 0,
+    `agentd refused state_affects_behavior ${stateFailed}, a notice key ${noticeFailed}, a behavior switch ${switchesFailed}`);
 });
 
 test('a save of 开机启动 without an agentd client still sets the login item, and one the system refuses is not applied', async () => {
