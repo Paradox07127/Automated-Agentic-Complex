@@ -72,5 +72,44 @@ class CutCueLineTest(test_playback_server.PlaybackCase):
         self.assertEqual([m["content"] for m in self.server.mouth.history[-1]], [recorded(CUE), self.FIRST])
 
 
+class NoticedLines(PreparedLines):
+    """A run that writes its answer in two final items, joined without a gap in its text, as the Claude runner does;
+    notice: a failed check's notice the runtime puts before that text."""
+    PARTS = ("我看一下。", "我写好了报告。")
+    notice = None
+
+    def prepare(self, line_id, text, cancel, generation, source, trace, wait=None, refused=None, **options):
+        for index, part in enumerate(self.PARTS):
+            cancel.answer.delta(part, f"item-{index}")
+        answer = "".join(self.PARTS)
+        return PreparedReply(self.server.mouth, f"{self.notice}\n\n{answer}" if self.notice else answer, "test")
+
+
+class NoticedAnswerTest(test_playback_server.PlaybackCase):
+    NOTICE = "这次检查没有通过。"
+
+    def said(self, notice):
+        self.server.character_agent = agent = NoticedLines(self.server)
+        agent.notice = notice
+        _body, events = self.line("写份报告")
+        self.assertTrue(wait_for(lambda: not self.server._live_lines))
+        self.assertTrue(wait_for(lambda: self.server.mouth.history))
+        [utterance] = self.relay._utterances.values()
+        self.assertTrue(utterance.finished.wait(5))  # every clause synthesized
+        shown = "".join(e["text_delta"] for e in events)
+        spoken = "".join(b["text"] for _, b in self.tts.bodies)
+        return shown, spoken, self.server.mouth.history[-1][1]["content"]
+
+    def test_a_failed_check_notice_adds_only_itself_after_a_two_part_answer(self):
+        for text in self.said(self.NOTICE):
+            for part in NoticedLines.PARTS + (self.NOTICE,):
+                self.assertEqual(text.count(part), 1, repr(text))
+
+    def test_without_a_notice_the_two_part_answer_is_said_once(self):
+        for text in self.said(None):
+            for part in NoticedLines.PARTS:
+                self.assertEqual(text.count(part), 1, repr(text))
+
+
 if __name__ == "__main__":
     unittest.main()

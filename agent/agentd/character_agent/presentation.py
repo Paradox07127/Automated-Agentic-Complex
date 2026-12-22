@@ -147,8 +147,9 @@ class StreamedReply(PreparedReply):
             raise HarnessError(self.error, failure=self.run_failure)
         self.settled()
         told, gapless = "".join(final_said), "".join(final_parts)
-        if not self.text.startswith(told) and self.text.startswith(gapless):
-            told = gapless  # the Claude and ACP runners and pi join the final items without the gap
+        if not (self.text.startswith(told) or self.text.endswith(told)) and (
+                self.text.startswith(gapless) or self.text.endswith(gapless)):
+            told = gapless  # the Claude and ACP runners and pi join the final items without the gap; a notice may lead
         rest = _rest(told, self.text)
         if rest and said and not final_said and not rest.startswith("\n\n"):
             rest = "\n\n" + rest  # the final answer is a new paragraph after the commentary
