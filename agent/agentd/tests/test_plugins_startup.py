@@ -101,9 +101,9 @@ def probe():
                     add_episode(server.episodes, time.time() - 60, time.time(), consent, projects=[{"subject": consent}],
                                 requires=[consent])
             else:
-                if kept != "read":  # the settings the shell saves meanwhile; the daemon's poll alone applies them
+                if kept not in ("read", "revoke"):  # the settings the shell saves meanwhile; the daemon's poll alone applies them
                     Path(sys.argv[sys.argv.index("--privacy-config") + 1]).write_text(kept, encoding="utf-8")
-                server.sync_privacy()
+                server.sync_privacy({"background_screenshots"} if kept == "revoke" else ())
             snapshot["frames"] = len(observations.latest()) if observations is not None else \
                 server.memory.db.execute("SELECT count(*) FROM observation_frames").fetchone()[0]
             snapshot["episodes"] = sorted(e["title"] for e in server.episodes.between(0, time.time()))
@@ -206,6 +206,7 @@ class PluginStartupTest(unittest.TestCase):
                 ("screen reading alone, background off", reading, both, {**both, "share_background_screenshots": False}, 0, [attached, text]),
                 ("screen reading alone, background turned off live", reading, both, both, 0, [attached, text],
                  json.dumps({**both, "share_background_screenshots": False})),
+                ("screen reading alone, background turned off and on again between two polls", reading, both, both, 0, [attached, text], "revoke"),
                 ("screen reading alone, narrowed to the focused control", reading, {**both, "screen_context_level": "window"}, both,
                  0, [attached, text])):
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:

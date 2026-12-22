@@ -31,16 +31,17 @@ class SwitchesMixin:
         else:
             logs.stop()
 
-    def forget_rescoped_observations(self):
+    def forget_rescoped_observations(self, revoked=()):
         """What ObservationService does with its store at a changed scope, for Screen Awareness off: by the scope the saved
-        settings would give with it on, so turning the plug-in off alone takes nothing."""
+        settings would give with it on, so turning the plug-in off alone takes nothing. A revocation takes
+        them though the settings are back as they were."""
         if self.memory is None or plugins.on("screen_awareness"):
             return
         capabilities = {**dict.fromkeys(self.consent.capabilities(), True), "agent_sessions": plugins.on("coding_sessions")}
         signature = scope_signature(*saved_consent(self.privacy_config, capabilities))
-        if signature != self._stored_scope:
+        if revoked or signature != self._stored_scope:
+            forget_rescoped(self.memory, None if revoked else signature)
             self._stored_scope = signature
-            forget_rescoped(self.memory, signature)
 
     def sync_privacy(self, revoked=()):
         """Apply saved revocations before reading context, dispatching, or accepting a late result."""
@@ -53,7 +54,7 @@ class SwitchesMixin:
         with self._turn_lock, self.consent.applying:
             revoked, read = self.consent.pending()
             self.sync_session_logs()  # stopped before the revoked rows go, so none comes back from a log
-            self.forget_rescoped_observations()
+            self.forget_rescoped_observations(revoked)
             if revoked:
                 if self.live is not None and {"window_text", "page_text", "screenshots", "background_screenshots", "typed_text"}.intersection(revoked):
                     self.live.stop("privacy_revoked")

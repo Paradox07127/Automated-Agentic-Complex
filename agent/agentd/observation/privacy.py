@@ -104,8 +104,8 @@ def scope_signature(permissions, level):
 
 
 def forget_rescoped(memory, signature):
-    """Stored observations go when they were kept under another scope than `signature`."""
-    if memory.setting("observation_permission_signature") in (None, signature):
+    """Stored observations go when they were kept under another scope than `signature`; None: whatever the scope."""
+    if signature is not None and memory.setting("observation_permission_signature") in (None, signature):
         return
     with memory.lock:
         delete_stored(memory.db)
