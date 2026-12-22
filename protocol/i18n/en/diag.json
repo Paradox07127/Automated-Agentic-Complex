@@ -2,7 +2,6 @@
   "shared": {
     "agentd": "Background Service",
     "agentdNotResponding": "Background service not responding",
-    "agentdDisconnected": "Background service not running",
     "agentdGone": "Background service not running",
     "renderHost": "Operator display process",
     "restart": "Restart",
@@ -16,9 +15,7 @@
     "deselect": "Deselect",
     "noTurnsLastHour": "No chat turns in the last hour",
     "approvals_one": "{{count}} approval pending",
-    "approvals_other": "{{count}} approvals pending",
-    "listSep": ", ",
-    "commaSep": ", "
+    "approvals_other": "{{count}} approvals pending"
   },
   "tabs": {
     "label": "Diagnostics tabs",

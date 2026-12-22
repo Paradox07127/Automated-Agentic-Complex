@@ -4,10 +4,10 @@ import styles from './State.module.css';
 
 /** Current turn phases as a stacked bar with 2 px gaps; the running phase carries the cursor. */
 export function PhaseStack({ turn }: { turn: TurnNow }) {
-  const { t } = useTranslation('diag');
+  const { t } = useTranslation(['diag', 'charts']);
   const p = turn.phases_ms;
   return (
-    <span className={styles.f21} role="img" aria-label={t('state.phases', { phases: p.map((x) => `${x.label} ${formatMs(x.ms)}`).join(t('shared.commaSep')) })}>
+    <span className={styles.f21} role="img" aria-label={t('state.phases', { phases: p.map((x) => `${x.label} ${formatMs(x.ms)}`).join(t('charts:sep.clause')) })}>
       <span className={styles.f21Bar}>
         {p.map((x) => (
           <i

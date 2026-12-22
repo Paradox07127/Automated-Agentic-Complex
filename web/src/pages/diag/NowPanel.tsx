@@ -50,7 +50,7 @@ export function NowPanel({ d }: NowPanelProps) {
   const next = isoToMsOrNull(p.next_judge_at);
   const sessions = d.sessions.sessions;
   const stale = sessions.filter((s) => s.stale).length;
-  const running = d.behavior.running.map((r) => SPATIAL[r.type] ?? t('now.otherMotion')).join(t('shared.listSep'));
+  const running = d.behavior.running.map((r) => SPATIAL[r.type] ?? t('now.otherMotion')).join(i18next.t('appCommon:listSeparator'));
   const labels = d.character_state.labels;
   const mood = (labels?.mood && stateWord('mood', labels.mood)) || d.body.mood;
   return (

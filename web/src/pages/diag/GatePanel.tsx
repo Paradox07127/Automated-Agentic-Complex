@@ -103,7 +103,7 @@ export function GatePanel({ waiting, gate }: GatePanelProps) {
       {waiting.map((w) => (
         <div key={w.key} className={styles.gr}>
           <span className={styles.k}>{w.label}</span>
-          <span className={styles.v}>{t('gate.waitsFor', { what: w.waits.join(t('shared.listSep')) })}</span>
+          <span className={styles.v}>{t('gate.waitsFor', { what: w.waits.join(i18next.t('appCommon:listSeparator')) })}</span>
         </div>
       ))}
       <div className={styles.gr}>

@@ -2,7 +2,6 @@
   "shared": {
     "agentd": "バックグラウンドサービス",
     "agentdNotResponding": "バックグラウンドサービスが応答しません",
-    "agentdDisconnected": "バックグラウンドサービスが停止しています",
     "agentdGone": "バックグラウンドサービス停止中",
     "renderHost": "オペレーター表示プロセス",
     "restart": "再起動",
@@ -15,9 +14,7 @@
     "none": "なし",
     "deselect": "選択解除",
     "noTurnsLastHour": "直近1時間の会話ターンはありません",
-    "approvals_other": "承認待ち {{count}} 件",
-    "listSep": "、",
-    "commaSep": "、"
+    "approvals_other": "承認待ち {{count}} 件"
   },
   "tabs": {
     "label": "診断タブ",

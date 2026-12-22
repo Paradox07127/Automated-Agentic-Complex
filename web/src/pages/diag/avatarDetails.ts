@@ -17,7 +17,7 @@ export const unsupportedText = (keys: readonly string[]): string =>
   keys
     .filter((k) => !(k === 'ssaa' && keys.includes('temporal_aa')))
     .map((k) => (isUnsupported(k) ? i18next.t(`diag:host.unsupportedSetting.${k}`) : k))
-    .join(i18next.t('diag:shared.listSep'));
+    .join(i18next.t('appCommon:listSeparator'));
 
 export const rendererName =(r: string | null): string => (r == null ? i18next.t('common:status.unknown') : r === 'metal' ? 'Metal' : r);
 

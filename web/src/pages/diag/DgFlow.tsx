@@ -119,7 +119,7 @@ export function DgFlow({ nodes, edges, sel, onPick, onStation, live, dead, calm 
             data-nav-target={`flow-${n.id}`}
             style={{ left: n.cx - nw / 2, top: n.top, width: nw, height: NH }}
             aria-pressed={station ? undefined : sel === n.id}
-            aria-label={tip.replace(/\n/g, i18next.t('diag:shared.commaSep'))}
+            aria-label={tip.replace(/\n/g, i18next.t('charts:sep.clause'))}
             title={tip}
             onClick={() => (station ? onStation(station) : onPick(n.id))}
           >

@@ -63,7 +63,7 @@ interface Restart {
   poll?: ReturnType<typeof setInterval>;
 }
 
-const names = (keys: SupervisorTarget[]) => keys.map(procName).join(i18next.t('diag:shared.listSep'));
+const names = (keys: SupervisorTarget[]) => keys.map(procName).join(i18next.t('appCommon:listSeparator'));
 
 /** Restart and copy: every control shows progress in its row and ends with a toast. A restart is done when
  *  supervisor.state (`sup`) shows the process running with a new pid, or failed. */

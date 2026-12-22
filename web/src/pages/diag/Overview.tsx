@@ -355,7 +355,7 @@ export function rowsOf(p: OverviewProps): { link: Row[]; run: Row[] } {
     sub: t('diag:shared.today'),
     go: { label: t('diag:overview.gate.go'), onClick: () => p.onTab('state') },
     ...(gone || !g
-      ? { state: 'idle' as const, stateLabel: unknown, why: gone ? t('diag:shared.agentdDisconnected') : t('diag:overview.gate.unreadable'), dim: gone, micro: 'GATE' }
+      ? { state: 'idle' as const, stateLabel: unknown, why: gone ? t('diag:shared.agentdGone') : t('diag:overview.gate.unreadable'), dim: gone, micro: 'GATE' }
       : {
           state: (holds.length ? 'warning' : 'ok') as VisualStateKey,
           stateLabel: holds.length ? t('diag:overview.gate.held') : t('diag:overview.gate.allowed'),

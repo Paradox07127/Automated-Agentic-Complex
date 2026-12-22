@@ -2176,7 +2176,6 @@ export interface Resources {
     "shared": {
       "agentd": "后台服务",
       "agentdNotResponding": "后台服务没有响应",
-      "agentdDisconnected": "后台服务未运行",
       "agentdGone": "后台服务未运行",
       "renderHost": "角色画面进程",
       "restart": "重启",
@@ -2189,9 +2188,7 @@ export interface Resources {
       "none": "无",
       "deselect": "取消选中",
       "noTurnsLastHour": "近 1 小时无对话轮次",
-      "approvals_other": "待处理审批 {{count}} 项",
-      "listSep": "、",
-      "commaSep": "，"
+      "approvals_other": "待处理审批 {{count}} 项"
     },
     "tabs": {
       "label": "诊断页签",
