@@ -92,7 +92,7 @@ class PiTransportFailureTests(unittest.TestCase):
         with patch('character_agent.harness.transport.ManagedRunnerSession.stream',
                    side_effect=AssertionError('the runner started')):
             events = list(session.stream('hello', timeout=5))
-        self.assertEqual([(e['type'], e['success'], e['failure']['code']) for e in events], [('result', False, 'network')])
+        self.assertEqual([(e['type'], e['success'], e['failure']['code']) for e in events], [('result', False, 'local_model_offline')])
         self.assertIn(f'127.0.0.1:{port}', events[0]['failure']['detail'])
 
 
