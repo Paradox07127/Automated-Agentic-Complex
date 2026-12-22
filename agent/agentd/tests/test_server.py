@@ -25,7 +25,7 @@ from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
 from character.feed import Feed  # noqa: E402
 from character.gate import Gate  # noqa: E402
-from observation.blacklist import Blacklist  # noqa: E402
+from observation.blacklist import DEFAULTS, Blacklist  # noqa: E402
 from brain import characters  # noqa: E402
 from brain.provider import Mouth  # noqa: E402
 from brain.language import ReplyLanguage  # noqa: E402
@@ -978,6 +978,10 @@ class SayTest(FeedServerCase):
             self.assertNotIn(secret, context)
         self.assertIn("Sessions: 1", context)
         self.assertIn("Pending approvals: 1", context)
+        # Without an attention store (awareness off) no blacklist clears a session to be named.
+        self.server.attention = AttentionStore(Path(self.tmp.name) / "attention.sqlite",
+                                               Blacklist(support.deny_blacklist(Path(self.tmp.name) / "blacklist.json")))
+        self.addCleanup(self.server.attention.close)
         self.server.share_agent_sessions = True
         self.server.sync_privacy()
         context = self.server.context("hi")
@@ -2008,6 +2012,47 @@ class AttentionServerTest(FeedServerCase):
                 "mouse": None, "idle_s": 0.0, "locked": False, "asleep": False, "focus_role": None,
                 "secure_input": False, **extra}
         return self.request("POST", "/context/attention", body)
+
+    def coding_sessions(self):
+        """Sessions and typed text shared, the blacklist hiding titles with "bank" and "payroll": vault-ledger (finished)
+        hidden by its first prompt, payroll-sync (waiting) by the title it kept, garden-notes (finished) shown."""
+        self.request("PUT", "/observation/paused", {"minutes": 0})
+        self.server.attention.blacklist.path.write_text(json.dumps({**DEFAULTS, "mode": "deny"}), encoding="utf-8")
+        self.server.share_agent_sessions = self.server.share_typed_text = True
+        hidden = set()
+        self.server.session_logs = SimpleNamespace(
+            running=True, title=lambda source, session_id: None, hidden=lambda *key: key in hidden,
+            hide=lambda *key: hidden.add(key), start=lambda titles_allowed: None, stop=hidden.clear)
+        self.server.attention.blacklist.add("title_patterns", "bank")
+        asks = {"hook_event_name": "PreToolUse", "tool_name": "AskUserQuestion"}
+        for session, cwd, prompt, end in (("A", "/w/vault-ledger", "bank transfer", {"hook_event_name": "Stop"}),
+                                          ("B", "/w/payroll-sync", "payroll plan", asks),
+                                          ("C", "/w/garden-notes", "garden notes", {"hook_event_name": "Stop"})):
+            self.assertTrue(ServerTest.log(self, "UserPromptSubmit", session=session, cwd=cwd, prompt=prompt))
+            self.assertTrue(ServerTest.log(self, end.pop("hook_event_name"), session=session, cwd=cwd, **end))
+        self.server.attention.blacklist.add("title_patterns", "payroll")
+
+    def assert_names_no_hidden_session(self, context):
+        for name in ("vault-ledger", "bank transfer", "payroll-sync", "payroll plan"):
+            self.assertNotIn(name, context)
+
+    def test_mouth_context_lists_no_coding_session_the_blacklist_hides(self):
+        self.coding_sessions()
+        context = self.server.context("hi")
+        self.assertIn("Sessions: garden notes done", context)
+        self.assert_names_no_hidden_session(context)
+
+    def test_mouth_context_lists_no_coding_session_without_sharing_while_paused_or_unreadable_rules(self):
+        unreadable = lambda: self.server.attention.blacklist.path.write_text("{", encoding="utf-8")  # noqa: E731
+        for case, hide in (("sharing off", lambda: setattr(self.server, "share_agent_sessions", False)),
+                           ("paused", lambda: self.request("PUT", "/observation/paused", {"minutes": 5})),
+                           ("unreadable blacklist", unreadable)):
+            with self.subTest(case):
+                self.coding_sessions()
+                hide()
+                context = self.server.context("hi")
+                self.assert_names_no_hidden_session(context)
+                self.assertNotIn("garden", context)
 
     def test_mouth_context_names_apps_and_durations_but_no_titles(self):
         self.server.mouth = FakeMouth(["好。"])

@@ -102,9 +102,10 @@ class ContextMixin:
         directives: optional list receiving runtime directives so callers can keep them outside material_only blocks."""
         if used is not None:
             used.append(("sessions", None))
+        from daemon.main import named_sessions  # daemon.main imports this module
         now = now or datetime.datetime.now().astimezone()
-        snapshot = self.registry.snapshot()
         shared = self.external_session_activity_allowed()
+        snapshot = named_sessions(self) if shared else self.registry.snapshot()
         titles = self.registry.titles() if shared and self.consent.snapshot()[0]["typed_text"] else None
         names = session_names(snapshot["sessions"], titles) if shared else {}
         sessions = "; ".join(f"{names[s['display_session']]} {s['effective_state']}"
