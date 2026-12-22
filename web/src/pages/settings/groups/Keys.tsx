@@ -54,6 +54,18 @@ export const FIXED_KEYS: Readonly<Record<string, string>> = {
   hk_esc: 'Esc',
 };
 
+/** The main window's fixed keys as [row id, what it does, key]. */
+function mainKeys(): Array<[id: string, title: string, key: string]> {
+  return [
+    ...PAGE_KEYS.map(([id, name]): [string, string, string] => [`hk_page_${id}`, i18next.t(`common:nav.${name}`), FIXED_KEYS[`hk_page_${id}`]!]),
+    ['hk_cmdk', labelOf('hk_cmdk'), FIXED_KEYS.hk_cmdk!],
+    // ⌘N opens the tasks page's editor; the row shows while personal_agent is on.
+    ['hk_new', i18next.t('common:actions.assignTask'), FIXED_KEYS.hk_new!],
+    ['hk_find', i18next.t('settingsGroups:keys.findSettings'), FIXED_KEYS.hk_find!],
+    ['hk_esc', i18next.t('settingsGroups:keys.backHome'), FIXED_KEYS.hk_esc!],
+  ];
+}
+
 /** A combo as key caps: each modifier its own cap, the key after them one cap; Windows text splits on +. */
 export function capsOf(text: string): string[] {
   if (text.includes('+')) return text.split('+').map((k) => k.trim()).filter(Boolean);
@@ -81,6 +93,9 @@ export function useHotkeyRecorder() {
     }
   };
   const use = async (id: string, label: string, combo: string) => {
+    // A global key would take the combo from the main window too; the shell checks only the global keys.
+    const page = mainKeys().find(([, , key]) => keyText(key) === hotkeyText(combo));
+    if (page) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: page[1], label }), severity: 'warning', persistent: true });
     const r = await check(id, combo);
     if (!r) return;
     if (!r.ok) return model.notify({ message: t('keys.taken', { combo: hotkeyText(combo), other: r.conflictWith, label }), severity: 'warning', persistent: true });
@@ -168,14 +183,7 @@ export function KeysGroup() {
   const shown = useRowShown();
   const rec = useHotkeyRecorder();
   const noHotkeys = !caps.hotkeys;
-  const fixed: Array<[id: string, title: string, key: string]> = [
-    ...PAGE_KEYS.map(([id, name]): [string, string, string] => [`hk_page_${id}`, i18next.t(`common:nav.${name}`), FIXED_KEYS[`hk_page_${id}`]!]),
-    ['hk_cmdk', labelOf('hk_cmdk'), FIXED_KEYS.hk_cmdk!],
-    // ⌘N opens the tasks page's editor; the row shows while personal_agent is on.
-    ['hk_new', t('common:actions.assignTask'), FIXED_KEYS.hk_new!],
-    ['hk_find', t('keys.findSettings'), FIXED_KEYS.hk_find!],
-    ['hk_esc', t('keys.backHome'), FIXED_KEYS.hk_esc!],
-  ];
+  const fixed = mainKeys();
 
   return (
     <>

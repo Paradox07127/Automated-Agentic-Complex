@@ -10,13 +10,17 @@ import styles from './Character.module.css';
 
 const ms = (v: number) => (Math.round(v * 10) / 10).toString();
 
+/** Two readings the row writes alike: a new one that reads the same does not draw it again. */
+const alike = (a: AvatarStats, b: AvatarStats) =>
+  a.gpuLoad === b.gpuLoad && Math.round(a.fps) === Math.round(b.fps) && (a.gpuMs == null || b.gpuMs == null ? (a.gpuMs == null) === (b.gpuMs == null) : ms(a.gpuMs) === ms(b.gpuMs));
+
 /** 画面's 实时负载 under 画质总档: her frame rate against `cap`, the GPU's time per frame against the frame budget, and whether the GPU is
  *  overloaded, from avatar.onStats; while she is hidden, down or `reloading` (a saved row waits for her restart), why there is no reading. */
 export function RenderLoad({ cap, reloading }: { cap: number; reloading: boolean }) {
   const { t } = useTranslation(['character', 'surfaces']);
   const [rt] = useRuntimeSnapshot();
   const [stats, setStats] = useState<AvatarStats | null>(null);
-  useEffect(() => getBridge().avatar.onStats(setStats), []);
+  useEffect(() => getBridge().avatar.onStats((s) => setStats((was) => (was && alike(was, s) ? was : s))), []);
 
   const state = rt?.processes.avatar.state;
   const why = reloading || state === 'starting' ? 'reloading' : state && RUNTIME_DOWN.has(state) ? 'down' : rt?.visibility.hidden ? 'hidden' : null;

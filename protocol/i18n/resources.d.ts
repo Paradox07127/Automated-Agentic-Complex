@@ -8852,6 +8852,7 @@ export interface Resources {
         "notReady": "未就绪"
       },
       "notDetected": "未检测到",
+      "install": "未检测到 {{name}}，现在还选不了。在终端运行下面的命令安装（需要先装好 Node.js），装好后点「重新检测」。",
       "noLogin": "无需登录",
       "piNoConnection": "未设服务商或密钥",
       "acct": {
@@ -9400,7 +9401,11 @@ export interface Resources {
       "noOpenaiVoiceNote": "地址和 API Key 可用，但当前角色还没有这个接口的音色，所以没有试读。点「选择音色」填写模型和音色",
       "noKey": "未保存 API Key",
       "noKeyNote": "服务拒绝了测试：还没有保存 API Key。粘贴服务商给的 Key，保存后再测试",
-      "keyRefusedNote": "服务拒绝了这个 API Key。请核对服务商给的 Key，重新粘贴并保存后再测试"
+      "keyRefusedNote": "服务拒绝了这个 API Key。请核对服务商给的 Key，重新粘贴并保存后再测试",
+      "notOpenai": "不是 OpenAI 兼容的语音接口",
+      "notOpenaiNote": "地址有回应，但那里没有 OpenAI 兼容接口应有的 /v1/models，所以没有试读。请核对地址是不是这个服务的 OpenAI 兼容地址，改好后再测试",
+      "keyUnreadable": "已保存的 API Key 读不出来",
+      "keyUnreadableNote": "后台服务读不出系统里保存的 API Key，所以没有测试。请在上方重新粘贴 Key 再测试；仍不行请重启应用"
     },
     "ttsSecret": {
       "token": {

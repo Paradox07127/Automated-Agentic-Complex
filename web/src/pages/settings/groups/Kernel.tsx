@@ -190,11 +190,14 @@ function OffReadOnly({ off, children }: { off: boolean; children: ReactNode }) {
   return off ? <SettingsCtx.Provider value={{ ...ctx, ro: true, roReason: t('kernel.offHint') }}>{children}</SettingsCtx.Provider> : children;
 }
 
+/** The vendors' npm packages; both need Node.js. */
+const INSTALL: Partial<Record<string, string>> = { codex: 'npm install -g @openai/codex', claude: 'npm install -g @anthropic-ai/claude-code' };
+
 /** The current kernel's card, the kernel table (a pick is a draft) folded under 更换内核 while the current one is ready, and, for ACP,
  *  the agent table. */
 function KernelPick({ acp }: { acp: AcpState }) {
   const { t } = useTranslation('settingsGroups');
-  const { model, ro, runtime, item } = useSettings();
+  const { model, ro, runtime, item, agentdOff, runtimeChecking } = useSettings();
   const k = useKernelActions();
   const selected = String(model.value('kernel'));
   const list = runtime!.runtimes;
@@ -269,6 +272,26 @@ function KernelPick({ acp }: { acp: AcpState }) {
               })}
             </Table>
             {picked && <KernelChain runtime={picked} alternative={altOf(picked)} onCopy={k.onCopy} onRunInTerminal={k.onRunInTerminal} onSwitch={switchTo} />}
+            {list.map((r) => {
+              const cmd = r.reason === 'runtime_missing' ? INSTALL[r.id] : undefined;
+              return cmd && (
+                <div key={r.id} className={styles.note} data-install={r.id}>
+                  {t('kernel.install', { name: r.name })}
+                  <div>
+                    <code>{cmd}</code>{' '}
+                    <Btn size="sm" variant="ghost" icon="copy" onClick={() => k.onCopy(cmd)}>
+                      {i18next.t('common:actions.copy')}
+                    </Btn>
+                    <Btn size="sm" variant="ghost" icon="ext" onClick={() => k.onRunInTerminal(cmd)}>
+                      {i18next.t('features:kernel.runInTerminal')}
+                    </Btn>
+                    <Btn size="sm" loading={runtimeChecking} disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => void k.recheck(r.name, r.id)}>
+                      {t('shared.recheck')}
+                    </Btn>
+                  </div>
+                </div>
+              );
+            })}
           </Slab>
         </Fold>
       </div>

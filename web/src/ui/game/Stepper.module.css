@@ -14,6 +14,11 @@
   color: #fff;
 }
 
+/* Nearest theme light (a light row): the list's opaque dark plate is the well, so the white value keeps its contrast. */
+:global([data-theme='light']) .wrap:not(:global([data-theme='dark']) .wrap) {
+  --st-well: var(--st-list);
+}
+
 .step {
   --st-h: 36px;
 
@@ -293,7 +298,6 @@ button.val {
   outline-offset: -1px;
 }
 
-/* Solid: the list's opaque dark plate as the well, so white digits keep their contrast on a light row. */
 .wrap[data-changed] .step {
   box-shadow: inset 0 0 0 1px var(--ef-accent);
 }

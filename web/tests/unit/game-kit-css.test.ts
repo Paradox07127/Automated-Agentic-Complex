@@ -23,6 +23,10 @@ describe('game kit stylesheets', () => {
     }
   });
 
+  it('LoadBar: the port meter\'s fill does not ease its width, which would lay the page out for every frame of each step', () => {
+    for (const value of valuesOf('LoadBar.module.css', '.portFill', 'transition')) expect(value).not.toMatch(/\bwidth\b/);
+  });
+
   it('MoodMark: the tinted dots, drawn without a stroke, get none from the stylesheet', () => {
     const stroked = rules('MoodMark.module.css').filter((r) => 'stroke' in r.decl && r.decl.stroke !== 'none').flatMap((r) => r.sels);
     expect(stroked.filter((s) => s.includes('[data-tint]') && !s.includes('path[data-tint]'))).toEqual([]);

@@ -491,6 +491,7 @@
       "notReady": "Not ready"
     },
     "notDetected": "Not found",
+    "install": "{{name}} wasn’t found on this computer, so it can’t be picked yet. Install it by running the command below in a terminal (Node.js must be installed first), then click “Check Again”.",
     "noLogin": "No sign-in needed",
     "piNoConnection": "No service provider or key set",
     "acct": {
@@ -1040,7 +1041,11 @@
     "noOpenaiVoiceNote": "The address and API Key work, but nothing was read aloud because the current Operator has no voice on this interface. Click Choose a Voice to enter a model and a voice",
     "noKey": "No API Key saved",
     "noKeyNote": "The service refused the test because no API Key is saved. Paste the key your provider gave you, save it, then test again",
-    "keyRefusedNote": "The service refused this API Key. Check the key your provider gave you, paste and save it again, then test again"
+    "keyRefusedNote": "The service refused this API Key. Check the key your provider gave you, paste and save it again, then test again",
+    "notOpenai": "Not an OpenAI-compatible voice interface",
+    "notOpenaiNote": "The address answered, but it has no /v1/models as an OpenAI-compatible interface does, so nothing was read aloud. Check that this is the service’s OpenAI-compatible address, fix it, then test again",
+    "keyUnreadable": "The saved API Key can’t be read",
+    "keyUnreadableNote": "The background service couldn’t read the API Key saved on this computer, so nothing was tested. Paste the key above and test again; if that doesn’t work, restart the app"
   },
   "ttsSecret": {
     "token": {

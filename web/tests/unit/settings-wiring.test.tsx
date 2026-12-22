@@ -246,6 +246,22 @@ describe('hot keys', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it("refuses a combo the main window's own keys use, naming that key, and saves nothing", async () => {
+    const record = vi.spyOn(window.agenticComplex!.settings, 'recordHotkey').mockResolvedValue('⌘F');
+    const save = vi.spyOn(window.agenticComplex!.settings, 'save');
+    const mac = render(<Harness d={d}><KeysGroup /><ActGroup /></Harness>);
+    await click(within(mac.container.querySelector('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
+    expect(screen.getByTestId('toast').textContent).toBe('⌘F 已被「搜索设置」占用，「显示或隐藏角色」保持不变');
+    cleanup();
+    // On Windows the main window's ⌘2 is Ctrl+2, which a recording returns as ⌃2.
+    window.agenticComplex = { ...window.agenticComplex!, platform: 'windows' };
+    record.mockResolvedValue('⌃2');
+    const win = render(<Harness d={d}><KeysGroup /><ActGroup /></Harness>);
+    await click(within(win.container.querySelector('[data-row="hk_hide"]')!).getByRole('button', { name: '更改' }));
+    expect(screen.getByTestId('toast').textContent).toBe(`Ctrl+2 已被「${i18n.t('common:nav.chat')}」占用，「显示或隐藏角色」保持不变`);
+    expect(save).not.toHaveBeenCalled();
+  });
+
   it('on Windows offers right Ctrl or right Alt alone for 按住说话 and refuses an invalid combo in Windows words; macOS keeps its own', async () => {
     const mac = render(<Harness d={d}><KeysGroup /><ActGroup /></Harness>);
     expect(mac.container.querySelector('[data-row="hk_ptt"]')?.textContent).toContain('仅此项支持单独使用右 ⌥');
@@ -693,6 +709,31 @@ describe('外部语音服务', () => {
     await click(screen.getByRole('button', { name: '测试' }));
     await waitFor(() => expect(row.textContent).toContain('服务拒绝了这个 API Key'));
     expect(row.textContent).not.toContain('未保存 API Key');
+    reason = 'http_403';
+    await click(screen.getByRole('button', { name: '测试' }));
+    await waitFor(() => expect(row.textContent).toContain('服务拒绝了这个 API Key'));
+    expect(row.textContent).not.toContain('403');
+    reason = 'http_404';
+    await click(screen.getByRole('button', { name: '测试' }));
+    await waitFor(() => expect(row.textContent).toContain('不是 OpenAI 兼容的语音接口'));
+    expect(row.textContent).not.toContain('API Key');
+    reason = 'secret_store_unavailable';
+    await click(screen.getByRole('button', { name: '测试' }));
+    await waitFor(() => expect(row.textContent).toContain('已保存的 API Key 读不出来'));
+    expect(row.textContent).not.toContain('原因未知');
+  });
+
+  it('on the OpenAI-compatible interface with a voice chosen says a 404 by its status, not as a missing /v1/models', async () => {
+    request.mockImplementation((method, p, body) =>
+      method === 'POST' && p === '/voice/test'
+        ? Promise.resolve({ status: 200, body: { ok: false, first_audio_ms: null, total_ms: null, reason: 'http_404' } })
+        : createFakeBridge({ surface: 'main', still: true }).agentd.request(method, p, body));
+    const voiced = { ...d, diag: { ...DIAG, connections: { ...WIRE_DIAG_CONNECTIONS, tts: { ...WIRE_TTS.ready, provider: 'openai-speech' } } } } as Loaded;
+    render(<Harness d={voiced}><TtsSecretRows pending={false} waiting={false} service="tts_openai" /></Harness>);
+    const row = document.querySelector('[data-row="ttsTest"]') as HTMLElement;
+    await click(screen.getByRole('button', { name: '测试' }));
+    await waitFor(() => expect(row.textContent).toContain('服务返回状态码 404'));
+    expect(row.textContent).not.toContain('/v1/models');
   });
 
   it('drops a test reply that comes back after the voice interface in use changed', async () => {

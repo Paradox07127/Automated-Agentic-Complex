@@ -53,23 +53,34 @@ function poll(): () => void {
   };
 }
 
+const whole = (view: LoadView) => view;
+
 /** supervisor.usage every 2 s while the page is shown, the reading before kept for the next; a hidden page reads nothing
- *  and starts afresh when shown again. undefined until a reading arrives, null after a failed one. */
-export function useLoad(enabled = true) {
-  const [view, setView] = useState<LoadView>();
+ *  and starts afresh when shown again. undefined until a reading arrives, null after a failed one. `pick` (module-level, so
+ *  stable) keeps only what the caller shows: a reading that picks an equal value draws nothing. */
+export function useLoad<T = LoadView>(enabled = true, pick: (view: LoadView) => T = whole as (view: LoadView) => T) {
+  const [view, setView] = useState<T>(() => pick(undefined));
   useEffect(() => {
     if (!enabled) return;
-    watchers.add(setView);
-    setView(current);
+    // Compared here: an equal value handed to setView can still draw once before React bails out.
+    let shown: { value: T } | null = null;
+    const watch = (v: LoadView) => {
+      const value = pick(v);
+      if (shown && Object.is(shown.value, value)) return;
+      shown = { value };
+      setView(() => value);
+    };
+    watchers.add(watch);
+    watch(current);
     if (!stopPoll) stopPoll = poll();
     return () => {
-      watchers.delete(setView);
+      watchers.delete(watch);
       if (watchers.size > 0) return;
       stopPoll?.();
       stopPoll = null;
       current = undefined;
     };
-  }, [enabled]);
+  }, [enabled, pick]);
   return view;
 }
 
@@ -80,6 +91,19 @@ type Row = { key: 'cpu' | 'memory' | 'gpu' | 'gpuMemory'; label: string; bar: Ba
 export function LoadPanel() {
   const view = useLoad();
   return <UsagePanel view={view} />;
+}
+
+/** Shares laid end to end as widths in percent to a tenth (under a pixel, so a part of half a percent still shows), rounded
+ *  at their edges so they add up to the rounded total: a reading that moves a share less than that leaves the bar's styles alone. */
+function tenthPercents(shares: number[]): number[] {
+  let at = 0, edge = 0;
+  return shares.map((share) => {
+    at += share;
+    const next = Math.round(at * 1000);
+    const width = next - edge;
+    edge = next;
+    return width / 10;
+  });
 }
 
 export function UsagePanel({ view }: { view: Load | null | undefined }) {
@@ -118,7 +142,9 @@ export function UsagePanel({ view }: { view: Load | null | undefined }) {
         </> : absent}
       </div>
       <div className={styles.bars}>
-        {rows.map((r) => (
+        {rows.map((r) => {
+          const widths = r.bar ? tenthPercents([...(r.bar.split ? r.bar.parts.map((p) => p.share) : []), r.bar.others]) : [];
+          return (
           <div key={r.key} className={styles.cell}>
             <span className={styles.head}>
               <span className={styles.label}>{r.label}</span>
@@ -133,16 +159,17 @@ export function UsagePanel({ view }: { view: Load | null | undefined }) {
               aria-valuenow={r.bar ? Math.round(r.bar.used * 100) : undefined}
               aria-valuetext={t('components.load.meter', { what: r.label, value: r.value })}
             >
-              {r.bar && r.bar.split && r.bar.parts.map((p) => (
-                <i key={p.part} className={styles.seg} data-part={p.part} style={{ width: `${p.share * 100}%` }} title={name(p.part)} />
+              {r.bar && r.bar.split && r.bar.parts.map((p, i) => (
+                <i key={p.part} className={styles.seg} data-part={p.part} style={{ width: `${widths[i]}%` }} title={name(p.part)} />
               ))}
               {r.bar && r.bar.others > 0 && (
-                <i className={styles.seg} data-part={r.bar.split ? 'others' : 'all'} style={{ width: `${r.bar.others * 100}%` }}
+                <i className={styles.seg} data-part={r.bar.split ? 'others' : 'all'} style={{ width: `${widths[widths.length - 1]}%` }}
                   title={r.bar.split ? `${name('others')} ${percentText(r.bar.others)}` : undefined} />
               )}
             </span>
           </div>
-        ))}
+          );
+        })}
       </div>
       {uses.length > 0 && (
         <Fold

@@ -319,3 +319,19 @@ describe('Switch', () => {
     expect(contrast(on, knob)).toBeGreaterThanOrEqual(3);
   });
 });
+
+describe('Stepper', () => {
+  const file = 'ui/game/Stepper.module.css';
+  // Nearest theme light (a light settings row in the light theme); a stepper inside any dark scope keeps the dark look.
+  const onLight = ".wrap:not(:global([data-theme='dark']) .wrap)";
+
+  it('on a light row the white value reads at 4.5:1 on its well; the dark theme keeps the 30 % black well', () => {
+    const vars = { ...tokens('light'), ...style(file, 'light', ['.wrap', onLight]) };
+    const row = over(color(vars['--ef-plate-top']!), page('light'));
+    const well = over(paint(style(file, 'light', ['.step']).background, vars), row);
+    const ink = over(paint(style(file, 'light', ['.wrap']).color, vars), well);
+    expect(contrast(ink, well)).toBeGreaterThanOrEqual(4.5);
+    const dark = { ...tokens('dark'), ...style(file, 'dark', ['.wrap']) };
+    expect(resolve(style(file, 'dark', ['.step']).background!, dark)).toBe('rgb(0 0 0 / 30%)');
+  });
+});

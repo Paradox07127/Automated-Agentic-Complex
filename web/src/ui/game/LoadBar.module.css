@@ -225,9 +225,8 @@
   height: 100%;
   background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--ef-g-tick) 35%, transparent) 0 2px, transparent 2px 5px) 0 0 / 7px 100%;
   background-color: var(--ef-text-1);
-  transition:
-    width var(--ef-dur-g-progress) var(--ef-ease-g-progress),
-    background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
+  /* No width transition: a live meter moves every few seconds, and each eased step would lay the page out for every frame. */
+  transition: background-color var(--ef-dur-g-btn) var(--ef-ease-g-fade);
 }
 
 .port .threshold {

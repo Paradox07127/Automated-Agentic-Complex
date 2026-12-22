@@ -124,6 +124,34 @@ describe('settings › 内核 › 选择内核', () => {
     expect(save).not.toHaveBeenCalled();
   });
 
+  it('says how to install Codex or Claude Code that is not on this computer and checks again from there', async () => {
+    const missing = (id: 'codex' | 'claude', title: string) => ({ id, title, available: false, reason: 'runtime_missing' });
+    const wire = {
+      ...WIRE_RUNTIME,
+      backend: 'pi',
+      runtime_source: 'bundled',
+      ready: false,
+      error: 'pi_connection_missing',
+      available_backends: [{ id: 'pi', title: 'Pi', available: true, reason: null }, missing('codex', 'Codex'), missing('claude', 'Claude Code')],
+      installed_runtimes: [],
+      selected_runtime: null,
+    } as WireRuntimePublic;
+    const write = vi.spyOn(window.agenticComplex!.clipboard, 'writeText');
+    render(
+      <Harness runtime={runtimeView(wire)}>
+        <KernelGroup />
+      </Harness>,
+    );
+    openSteps();
+    const hint = (cmd: string) => screen.getByText(cmd).closest('[data-install]') as HTMLElement;
+    for (const [name, cmd] of [['Codex', 'npm install -g @openai/codex'], ['Claude Code', 'npm install -g @anthropic-ai/claude-code']] as const) {
+      expect(hint(cmd).textContent).toContain(`未检测到 ${name}`);
+      await click(within(hint(cmd)).getByRole('button', { name: '复制' }));
+      expect(write).toHaveBeenLastCalledWith(cmd);
+      expect(within(hint(cmd)).getByRole('button', { name: '重新检测' })).toBeTruthy();
+    }
+  });
+
   it('drops a Pi provider and 本机无需密钥 that Codex does not take when switching to it', async () => {
     const request = vi.spyOn(window.agenticComplex!.agentd, 'request');
     // settings.py validate: Codex takes provider '' or 'openai' only, and local_no_auth only on Pi.

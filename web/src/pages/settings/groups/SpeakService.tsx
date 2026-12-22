@@ -46,10 +46,13 @@ export function voiceTestFailure(reason: string | null): string {
   return testFailure(reason, voiceOwn);
 }
 
-/** What a failed test of the OpenAI 兼容接口 says: its tag and the note under it; null for a reason said as on any interface. */
-function openaiTestFailure(reason: string | null, keyGiven: boolean): { text: string; note: string } | null {
+/** What a failed test of the OpenAI 兼容接口 says: its tag and the note under it; null for a reason said as on any interface.
+ *  `unvoiced`: no voice of hers there, so agentd probed /v1/models instead of reading aloud. */
+function openaiTestFailure(reason: string | null, keyGiven: boolean, unvoiced: boolean): { text: string; note: string } | null {
   if (reason === 'unsupported:no_openai_voice') return { text: i18next.t('settingsGroups:voiceTest.noOpenaiVoice'), note: i18next.t('settingsGroups:voiceTest.noOpenaiVoiceNote') };
-  if (reason !== 'http_401') return null;
+  if (reason === 'http_404' && unvoiced) return { text: i18next.t('settingsGroups:voiceTest.notOpenai'), note: i18next.t('settingsGroups:voiceTest.notOpenaiNote') };
+  if (reason === 'secret_store_unavailable') return { text: i18next.t('settingsGroups:voiceTest.keyUnreadable'), note: i18next.t('settingsGroups:voiceTest.keyUnreadableNote') };
+  if (reason !== 'http_401' && reason !== 'http_403') return null;
   return keyGiven
     ? { text: i18next.t('settingsGroups:shared.testFail.badToken'), note: i18next.t('settingsGroups:voiceTest.keyRefusedNote') }
     : { text: i18next.t('settingsGroups:voiceTest.noKey'), note: i18next.t('settingsGroups:voiceTest.noKeyNote') };
@@ -79,7 +82,7 @@ function VoiceTestRow({ token, pending, waiting, apiKey, saves }: { token: strin
     let result: NonNullable<typeof test>;
     try {
       const r = await testVoice(typed ? { token: typed } : {});
-      const openai = apiKey && !r.ok ? openaiTestFailure(r.reason, typed !== '' || diag.voiceTokenSet) : null;
+      const openai = apiKey && !r.ok ? openaiTestFailure(r.reason, typed !== '' || diag.voiceTokenSet, diag.voice?.reason === 'unsupported:no_openai_voice') : null;
       result = r.ok ? { ok: true, text: t('voiceTest.passed', { ms: String(r.first_audio_ms) }) } : openai ? { ok: false, ...openai } : { ok: false, text: voiceTestFailure(r.reason), note: testFailureNote(r.reason, voiceOwn) };
     } catch (e) {
       result = { ok: false, text: e instanceof AgentdCallError && e.code === 'no_tts' ? t('voiceTest.ttsOff') : failure(e).text };
