@@ -103,7 +103,8 @@ class Timeline:
         s = self.state
         state = {**s, "actions": [a for a in s["actions"] if not gone(a["id"], a["ts"])]}
         # since is no later than the window fields' record, so an expired record never stays.
-        if s["window_src"] is not None and gone(s["window_src"], s["since"]):
+        # A stored state without since cannot show its record has not expired.
+        if s["window_src"] is not None and (s["since"] is None or gone(s["window_src"], s["since"])):
             state.update(dict.fromkeys(now_rules.WINDOW), start_id=None, window_src=None)
         if state != s:
             self._save(state)

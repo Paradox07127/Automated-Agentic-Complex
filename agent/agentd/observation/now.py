@@ -39,7 +39,8 @@ def advance(state, records, at, latest):
     state = {**state, "actions": list(state["actions"])}
     for r in sorted(records, key=lambda r: (r["ts"], r["id"])):
         if latest is None or r["ts"] >= latest:
-            if (r["app"], r["bundle_id"], r["window_id"]) != (state["app"], state["bundle_id"], state["window_id"]):
+            if state["start_id"] is None or ((r["app"], r["bundle_id"], r["window_id"])
+                                             != (state["app"], state["bundle_id"], state["window_id"])):
                 state.update(since=r["ts"], start_id=r["id"])
             state.update(app=r["app"], bundle_id=r["bundle_id"], window=r["window_title"], window_id=r["window_id"],
                          url_host=r["url_host"], artifact=artifact(r["window_title"], r["app"], r["url_host"]),

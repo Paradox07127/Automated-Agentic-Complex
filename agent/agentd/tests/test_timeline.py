@@ -63,6 +63,25 @@ class TimelineTest(unittest.TestCase):
         self.timeline.clear(since=T0)
         self.assertEqual(self.timeline.ingest([row(self.now - 1), row(self.now + 1)]), 1)
 
+    def test_a_first_record_without_app_or_window_starts_a_window_that_expires(self):
+        self.timeline.ingest([row(T0 + 1, app=None, bundle_id=None, window_id=None)])
+        self.timeline.expire(self.now)
+        reopened = self.open(self.timeline.blacklist)
+        self.assertEqual(reopened.state["since"], T0 + 1)
+        self.assertEqual(reopened.now()["window"], "server.py")
+        reopened.expire(T0 + 1 + KEEP_S + 1)
+        self.assertEqual(reopened.segments(), [])
+        self.assertIsNone(json.loads(reopened.db.execute("SELECT state FROM now").fetchone()[0])["window"])
+
+    def test_a_stored_window_without_since_goes_at_startup(self):
+        self.timeline.ingest([row(T0 + 1)])
+        state = {**self.timeline.state, "since": None}
+        self.timeline.db.execute("UPDATE now SET state = ?", (json.dumps(state),))
+        self.timeline.db.commit()
+        reopened = self.open(self.timeline.blacklist)
+        self.assertIsNone(reopened.state["window"])
+        self.assertIsNone(reopened.state["window_src"])
+
     def test_deny_mode_drops_blacklisted_apps(self):
         stored = self.timeline.ingest([row(T0 + 1, bundle_id="com.1password.1password"),
                                        row(T0 + 2, app="WeChat", bundle_id="com.tencent.xinWeChat", url_host=None),
