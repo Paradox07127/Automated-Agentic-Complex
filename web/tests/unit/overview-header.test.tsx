@@ -1,7 +1,7 @@
 // 每日简报's header: the top bar says 已连接, so the page's own pip speaks only while reading or after a failed refresh.
 import { QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import memorySessionsSchema from '../../../protocol/C6-agentd-api/schemas/memory-sessions.json';
 import { getBridge } from '../../src/bridge';
@@ -59,8 +59,10 @@ describe('a linked episode', () => {
     const sheet = await screen.findByRole('dialog', undefined, { timeout: 3000 });
     fireEvent.click(within(sheet).getByRole('button', { name: '关闭' }));
     await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).has('ep')).toBe(false));
-    fireEvent.click(screen.getByRole('button', { name: '前一天' }));
-    await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).has('date')).toBe(true));
+    // The header's day keys are drawn in the shell's slot, which this mount has not; they change the address the same way.
+    const day = shift(dayKey(clock()), -1);
+    await act(() => router.navigate({ to: '/', search: (prev: Record<string, unknown>) => ({ ...prev, date: day }), replace: true }));
+    await waitFor(() => expect(document.querySelector('[data-date]')?.getAttribute('data-date')).toBe(day));
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
