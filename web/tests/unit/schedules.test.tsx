@@ -7,7 +7,10 @@ import { createQueryClient } from '../../src/data/queryClient';
 import { NOW } from '../../src/mock/fixtures';
 import { C1 } from '../../src/mock/fixtures/ids';
 import { resetSchedules } from '../../src/mock/schedules';
+import { fromSchedule, type WireSchedule } from '../../src/domain/schedules';
+import schedulesSchema from '../../../protocol/C6-agentd-api/schemas/schedules.json';
 import { TasksPage } from '../../src/pages/tasks/Page';
+import { ScheduleDetail } from '../../src/pages/tasks/ScheduleDetail';
 import { useScheduleWrites, type SchedulePayload } from '../../src/pages/tasks/schedules';
 import { HeaderSlotContext } from '../../src/shell/headerSlot';
 import { ToastHost } from '../../src/shell/toast';
@@ -181,6 +184,47 @@ describe('tasks page 定时 tab', () => {
     );
     expect(await within(await list()).findByText('晨间待办检查')).toBeTruthy();
     bottom.remove();
+  });
+
+  it('moves the next run as soon as an arrow key changes the time, before the time is left', async () => {
+    install();
+    vi.spyOn(Date, 'now').mockReturnValue(NOW);
+    const bottom = bar();
+    mountTasks('', bottom);
+    await within(await list()).findByText('日报');
+    fireEvent.click(within(acts()).getByRole('button', { name: /新建定时任务/ }));
+    const form = await screen.findByRole('form', { name: /新建/ });
+    const hour = within(form).getByRole('spinbutton', { name: '时间 时' });
+    const next = () => screen.getByText(/^下一次：/).textContent;
+    const before = next();
+    hour.focus();
+    fireEvent.keyDown(hour, { key: 'ArrowUp' });
+    expect(next()).not.toBe(before);
+    bottom.remove();
+  });
+
+  it('sizes each segmented choice of the form to its words, so no label runs into the next', async () => {
+    install();
+    const bottom = bar();
+    mountTasks('', bottom);
+    await within(await list()).findByText('日报');
+    fireEvent.click(within(acts()).getByRole('button', { name: /新建定时任务/ }));
+    const form = await screen.findByRole('form', { name: /新建/ });
+    const segs = within(form).getAllByRole('radiogroup');
+    expect(segs.length).toBeGreaterThan(0);
+    for (const s of segs) expect(s.style.width).toBe('auto');
+    bottom.remove();
+  });
+});
+
+const FIXTURE = schedulesSchema.examples[0]!.schedules[0] as WireSchedule;
+
+describe('ScheduleDetail last run', () => {
+  it('says how the last run ended beside its time', () => {
+    const s = fromSchedule({ ...FIXTURE, last_run_at: Math.floor(NOW / 1000) - 60, last_job_id: 'job-7' });
+    const noop = () => {};
+    render(<ScheduleDetail s={s} now={NOW} scopes={[]} onRetry={noop} convTitle={() => null} onToggle={noop} onEdit={noop} onDecline={noop} onOpenJob={noop} onGoChat={noop} lastStatus="needs_review" />);
+    expect(screen.getByText(/^上次/).closest('span')?.textContent).toContain('待复核');
   });
 });
 

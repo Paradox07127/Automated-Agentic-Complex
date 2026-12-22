@@ -462,6 +462,8 @@
     "uninstallNote": "Removes only Agentic Complex’s approval hook; session history is kept.",
     "uninstall": "Uninstall",
     "uninstalled": "Claude Code approval hook uninstalled",
+    "rechecked": "Checked again. Claude Code approval hook: {{state}}",
+    "recheckFailed": "Couldn’t check the Claude Code approval hook again: {{error}}. Try “Check Again” in a moment",
     "uninstallFailed": "Couldn’t uninstall the Claude Code approval hook: {{error}}",
     "title": "Claude Code Desktop Approval",
     "desc": "Only for approving Claude Code’s permission requests on the desktop",

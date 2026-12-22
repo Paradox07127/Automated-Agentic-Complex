@@ -394,6 +394,7 @@ export function TasksPage() {
       onEdit={() => open(draftFromSchedule(schedule))}
       onDecline={() => setDel(schedule.schedule_id)}
       onOpenJob={(id) => put({ tab: undefined, sel: id })}
+      lastStatus={view?.tasks.find((x) => x.id === `job:${schedule.last_job_id}`)?.status}
       onGoChat={(c) => go({ page: 'chat', conv: c })}
     />
   ) : (

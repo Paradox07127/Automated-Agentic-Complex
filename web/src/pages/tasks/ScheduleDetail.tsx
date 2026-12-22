@@ -2,6 +2,8 @@
 // failed last run as a red band, the next run as the TimerNode band, the instruction and what it uses.
 import { Trans, useTranslation } from 'react-i18next';
 import type { Schedule } from '../../domain/schedules';
+import type { TaskStatus } from '../../domain/states';
+import { stateVisual } from '../../domain/status';
 import { Btn, KV, Pill, SecHead, Switch } from '../../ui';
 import { Clock, Pin, Warn } from './Glyphs';
 import { dayText, scheduleError, spanText, toolLabel, triggerText, type Choice } from './schedules';
@@ -22,11 +24,13 @@ interface ScheduleDetailProps {
   onDecline: () => void;
   onOpenJob: (taskId: string) => void;
   onGoChat: (id: string) => void;
+  /** How the last run's job stands, while it is in the task list. */
+  lastStatus?: TaskStatus | null;
 }
 
 const SCOPE_ERR = new Set(['scope_expired', 'scope_revoked', 'unknown_scope', 'scope_changed']);
 
-export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, onEdit, onDecline, onOpenJob, onGoChat }: ScheduleDetailProps) {
+export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, onEdit, onDecline, onOpenJob, onGoChat, lastStatus }: ScheduleDetailProps) {
   const { t } = useTranslation(['tasks', 'common', 'plugins', 'shell']);
   const proposal = s.created_from === 'agent_proposal' && s.accepted_at == null;
   const scope = s.scope_id ? scopes?.find((x) => x.id === s.scope_id) : null;
@@ -55,6 +59,7 @@ export function ScheduleDetail({ s, now, scopes, onRetry, convTitle, onToggle, o
             {s.last_run_at != null ? (
               <>
                 <Trans t={t} i18nKey="schedule.last" values={{ when: dayText(s.last_run_at, now) }} components={{ b: <b /> }} />
+                {lastStatus && ` │ ${stateVisual(lastStatus).label}`}
                 {s.last_job_id && (
                   <>
                     {' │ '}

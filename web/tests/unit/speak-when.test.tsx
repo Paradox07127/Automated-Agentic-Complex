@@ -170,6 +170,14 @@ describe('a level and the rows under it', () => {
     expect(screen.getByRole('group', { name: '时段 1 开始' }).textContent).toContain('12:00');
   });
 
+  it('adds the next free hour when 12:00–13:00 is already a range, so two clicks make two different ranges', async () => {
+    quiet.enabled = true;
+    await start(false, true, true);
+    await click(screen.getByRole('button', { name: '添加时段' }));
+    await click(screen.getByRole('button', { name: '添加时段' }));
+    expect(request).toHaveBeenLastCalledWith('PUT', '/proactive/settings', { quiet_ranges: [[22 * 60, 8 * 60], [12 * 60, 13 * 60], [13 * 60, 14 * 60]] }, undefined);
+  });
+
   it('a range never takes its other end as its own end', async () => {
     quiet.enabled = true;
     await start(false, true, true);

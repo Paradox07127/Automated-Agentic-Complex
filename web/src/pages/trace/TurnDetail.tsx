@@ -6,7 +6,7 @@ import type { WireTraceTurn } from '../../domain/wire';
 import { errText } from '../../features/error/errText';
 import { Btn, Empty, Fold, SecHead, Skel } from '../../ui';
 import { GameFrame, StatusLamp } from '../../ui/game';
-import { clockOf, dayOf, fmtK, LAMP, shapeLabel, shapeOf, srcLabel } from './data';
+import { clockOf, dayOf, fmtK, LAMP, shapeOf, srcLabel, turnLabel } from './data';
 import { StepRows } from './StepRows';
 import { longestOf, type Turn } from './steps';
 import type { Seq } from './useLogs';
@@ -171,7 +171,7 @@ export function TurnDetail({ row, no, turn, st, error, emptyText, convTitle, rel
             <span className={d.when}>
               &lt; {dayOf(start)} {clockOf(start)} &gt;
             </span>
-            {shape && <StatusLamp state={LAMP[shape]} label={shapeLabel(shape)} />}
+            {shape && <StatusLamp state={LAMP[shape]} label={turnLabel(row)} />}
             {turn.code && <span className={`${t.mono} ${d.code}`}>{turn.code}</span>}
             <span className={d.sp} />
             {onOpenChat && (

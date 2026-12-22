@@ -111,4 +111,9 @@ describe('对话轮次 turn list', () => {
     r.rerender(turnList([], { st: 'error', error: new AgentdCallError(0, 'offline', undefined, null, 'offline') }));
     expect(screen.getByText(/请在「诊断 › 总览」重启/)).toBeTruthy();
   });
+
+  it('calls a turn the user stopped 已取消, as the chat does, and one cut off otherwise 已中断', () => {
+    render(turnList([{ ...turnRow(1), result: 'interrupted', turn_state: 'cancelled' }, { ...turnRow(2), result: 'interrupted', turn_state: 'interrupted' }]));
+    expect(screen.getAllByRole('option').map((x) => x.querySelector('[data-sign]')?.textContent)).toEqual(['已取消', '已中断']);
+  });
 });

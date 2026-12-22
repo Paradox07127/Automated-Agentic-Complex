@@ -9188,6 +9188,8 @@ export interface Resources {
       "uninstallNote": "只移除 Agentic Complex 的审批 hook；会话记录保留。",
       "uninstall": "卸载",
       "uninstalled": "已卸载 Claude Code 审批 hook",
+      "rechecked": "已重新检测。Claude Code 审批 hook：{{state}}",
+      "recheckFailed": "没能重新检测 Claude Code 审批 hook：{{error}}。请稍后再点「重新检测」",
       "uninstallFailed": "未能卸载 Claude Code 审批 hook：{{error}}",
       "title": "Claude Code 桌面审批",
       "desc": "仅用于在桌面审批 Claude Code 的权限请求",

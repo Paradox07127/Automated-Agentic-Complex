@@ -8,7 +8,7 @@ import type { WireTraceTurn } from '../../domain/wire';
 import { errText } from '../../features/error/errText';
 import { Btn, Empty, Menu, type MenuItem, SearchField, Skel } from '../../ui';
 import { GameSeg, StatusLamp } from '../../ui/game';
-import { clockOf, groupOf, hourOf, inFilter, LAMP, no4, type ResFilter, shapeLabel, shapeOf, SRC_GROUPS, srcGroupLabel, srcLabel, type SrcGroup } from './data';
+import { clockOf, groupOf, hourOf, inFilter, LAMP, no4, type ResFilter, shapeOf, SRC_GROUPS, srcGroupLabel, srcLabel, type SrcGroup, turnLabel } from './data';
 import s from './List.module.css';
 
 const PAGE = 40;
@@ -118,7 +118,7 @@ export function TurnList({ rows, noOf, sel, st, error, q, group, res, searchRef,
           <span className={s.h}>{title ?? <span className={s.src}>{src}</span>}</span>
           <span className={s.m}>{[clockOf(at), title ? src : null, formatMs(r.duration_ms)].filter(Boolean).join(' │ ')}</span>
           <span data-sign="" data-s={shape}>
-            <StatusLamp state={LAMP[shape]} label={shapeLabel(shape)} />
+            <StatusLamp state={LAMP[shape]} label={turnLabel(r)} />
           </span>
           <span className={s.no} aria-hidden="true">
             {no4(no)}

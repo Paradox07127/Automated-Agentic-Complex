@@ -105,12 +105,12 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
         <div className={styles.form} role="form" aria-label={title} data-nav-target="task-create">
           {!d.scheduleId && (
             <Row label={t('editor.executor')}>
-              <GameSeg label={t('editor.executor')} value={d.type} options={[{ value: 'role', label: t('editor.roleOption', { who }) }, { value: 'code', label: t('rows.codeSession'), ...(codeOn ? {} : { disabled: true, title: offReason('coding_sessions') }) }]} onChange={(v) => set({ type: v as EditDraft['type'], ...(v === 'code' ? { when: 'now' as const } : {}) })} />
+              <GameSeg width="auto" label={t('editor.executor')} value={d.type} options={[{ value: 'role', label: t('editor.roleOption', { who }) }, { value: 'code', label: t('rows.codeSession'), ...(codeOn ? {} : { disabled: true, title: offReason('coding_sessions') }) }]} onChange={(v) => set({ type: v as EditDraft['type'], ...(v === 'code' ? { when: 'now' as const } : {}) })} />
             </Row>
           )}
           {role && !d.scheduleId && (
             <Row label={t('editor.how')}>
-              <GameSeg label={t('editor.how')} value={d.when} options={[{ value: 'now', label: t('editor.now') }, { value: 'repeat', label: t('editor.repeat') }]} onChange={(v) => set({ when: v as EditDraft['when'] })} />
+              <GameSeg width="auto" label={t('editor.how')} value={d.when} options={[{ value: 'now', label: t('editor.now') }, { value: 'repeat', label: t('editor.repeat') }]} onChange={(v) => set({ when: v as EditDraft['when'] })} />
             </Row>
           )}
           {role && (
@@ -124,7 +124,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
           {!role && (
             <>
               <Row label={t('form.agentTool')}>
-                <GameSeg label={t('form.agentTool')} value={d.agent} options={[{ value: 'claude', label: 'Claude Code' }, { value: 'codex', label: 'Codex' }]} onChange={(v) => set({ agent: v as EditDraft['agent'] })} />
+                <GameSeg width="auto" label={t('form.agentTool')} value={d.agent} options={[{ value: 'claude', label: 'Claude Code' }, { value: 'codex', label: 'Codex' }]} onChange={(v) => set({ agent: v as EditDraft['agent'] })} />
               </Row>
               <Row label={t('form.dir')}>
                 <span className={styles.dir}>
@@ -147,6 +147,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
           {repeat && (
             <Row label={t('editor.trigger')}>
               <GameSeg
+                width="auto"
                 label={t('editor.trigger')}
                 value={d.trig}
                 options={[{ value: 'daily', label: t('editor.trig.daily') }, { value: 'weekly', label: t('editor.trig.weekly') }, { value: 'session_done', label: t('editor.trig.session_done') }]}
@@ -156,7 +157,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
           )}
           {repeat && d.trig !== 'session_done' && (
             <Row label={t('editor.time')}>
-              <TimeField label={t('editor.time')} value={parseTime(d.at)} onChange={(m) => set({ at: timeText(m) })} />
+              <TimeField label={t('editor.time')} value={parseTime(d.at)} onChange={(m) => set({ at: timeText(m) })} onInput={(m) => set({ at: timeText(m) })} />
               <span className={styles.days} role="group" aria-label={d.trig === 'daily' ? t('editor.days.daily') : t('editor.days.weekly')}>
                 {WEEKDAYS.map((w) => {
                   const on = d.trig === 'daily' ? d.weekdays.includes(w.day) : d.weekday === w.day;
@@ -171,7 +172,7 @@ export function Editor({ draft: d, onChange, who, scopes, conversations, onRetry
           )}
           {repeat && d.trig === 'session_done' && (
             <Row label={t('editor.triggerTool')}>
-              <GameSeg label={t('editor.triggerTool')} value={d.target ?? 'all'} options={[{ value: 'all', label: t('editor.anyTool') }, { value: 'claude', label: 'Claude Code' }, { value: 'codex', label: 'Codex' }]} onChange={(v) => set({ target: v === 'all' ? null : (v as 'claude' | 'codex') })} />
+              <GameSeg width="auto" label={t('editor.triggerTool')} value={d.target ?? 'all'} options={[{ value: 'all', label: t('editor.anyTool') }, { value: 'claude', label: 'Claude Code' }, { value: 'codex', label: 'Codex' }]} onChange={(v) => set({ target: v === 'all' ? null : (v as 'claude' | 'codex') })} />
               <span className={styles.project}>
                 <Field label={t('editor.project')} value={d.project} placeholder={t('editor.projectPlaceholder')} onChange={(v) => set({ project: v })} />
               </span>

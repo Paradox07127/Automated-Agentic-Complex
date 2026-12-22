@@ -62,3 +62,18 @@ describe('approval hook install steps', () => {
     expect(document.body.textContent).not.toMatch(/install_hooks/);
   });
 });
+
+describe('approval hook 重新检测', () => {
+  it('shows the check running, then says what it found even when nothing changed', async () => {
+    let answer: () => void = () => {};
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(
+      () => new Promise((resolve) => (answer = () => resolve({ status: 200, body: { hooks: HOOKS } }))),
+    );
+    render(<Harness />);
+    const again = screen.getByRole('button', { name: '重新检测' });
+    await act(async () => void fireEvent.click(again));
+    expect(again.getAttribute('aria-busy')).toBe('true');
+    await act(async () => answer());
+    await waitFor(() => expect(screen.getByTestId('toast').textContent).toBe('已重新检测。Claude Code 审批 hook：未安装'));
+  });
+});

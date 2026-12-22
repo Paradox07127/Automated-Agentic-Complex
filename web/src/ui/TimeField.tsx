@@ -49,12 +49,18 @@ export interface TimeFieldProps {
   disabled?: boolean;
   /** 保存，0 点起的分钟数 */
   onChange?: (value: number) => void;
+  /** 还没保存时每改出一个完整时刻就报一次（表单里随之更新的提示），0 点起的分钟数 */
+  onInput?: (value: number) => void;
 }
 
-export function TimeField({ label, value, precision = 'minute', exclude, open: forced, disabled, onChange }: TimeFieldProps) {
+export function TimeField({ label, value, precision = 'minute', exclude, open: forced, disabled, onChange, onInput }: TimeFieldProps) {
   const { t } = useTranslation('ui');
   const minute = precision === 'minute';
-  const [draft, setDraft] = useState<Parts | null>(null);
+  const [draft, setDraftState] = useState<Parts | null>(null);
+  const setDraft = (next: Parts | null) => {
+    setDraftState(next);
+    if (next?.h != null) onInput?.(next.h * 60 + (minute ? (next.m ?? 0) : 0));
+  };
   const parts = draft ?? split(value);
   const [openState, setOpen] = useState(false);
   const open = !!forced || openState;

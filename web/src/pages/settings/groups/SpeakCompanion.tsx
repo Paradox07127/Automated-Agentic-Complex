@@ -68,6 +68,9 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
   }
   const { ranges } = quiet;
   const setRange = (i: number, next: QuietRange) => save({ quiet_ranges: ranges.map((r, j) => (j === i ? next : r)) });
+  // 12:00–13:00, else the first hour after it that is not already a range.
+  let from = 12 * 60;
+  while (ranges.some(([s, e]) => s === from && e === (from + 60) % (24 * 60))) from = (from + 60) % (24 * 60);
   const timeMenu = (label: string, value: number, other: number, pick: (m: number) => void) => (
     <TimeField label={label} value={value} exclude={other} disabled={disabled} onChange={pick} />
   );
@@ -80,7 +83,7 @@ export function QuietHoursRow({ ps, disabled }: { ps: ProactiveState; disabled: 
         indent
         control={
           <>
-            <Btn disabled={disabled || !quiet.enabled || ranges.length >= MAX_RANGES} onClick={() => save({ quiet_ranges: [...ranges, [12 * 60, 13 * 60]] })}>
+            <Btn disabled={disabled || !quiet.enabled || ranges.length >= MAX_RANGES} onClick={() => save({ quiet_ranges: [...ranges, [from, (from + 60) % (24 * 60)]] })}>
               {t('quiet.add')}
             </Btn>
             <Switch checked={quiet.enabled} label={labelOf('quiet_hours')} disabled={disabled} onChange={(on) => save({ quiet_enabled: on })} />

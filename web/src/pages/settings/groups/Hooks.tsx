@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import i18next from '../../../i18n';
 import { getBridge, type AppInfo } from '../../../bridge';
+import { DIAG_STATE_KEY, readDiagState } from '../../../data/diag';
 import { disconnectHooks, failure } from '../api';
 import { useSettings } from '../ctx';
-import type { Hook } from '../diag';
+import { diagView, type Hook } from '../diag';
 import { Btn, StatusTag } from '../../../ui';
 import { SetRow } from '../SetRow';
 import { runInTerminal } from '../terminal';
@@ -18,9 +20,10 @@ const noInstaller = (): Step[] => [
   { label: i18next.t('settingsGroups:hooks.steps.install'), command: '', terminal: true },
 ];
 
+const stateText = (h: Hook) => i18next.t(h.installed == null ? 'settingsGroups:hooks.cantCheck' : h.installed ? 'settingsGroups:hooks.installed' : 'settingsGroups:hooks.notInstalled');
+
 function tag(h: Hook) {
-  if (h.installed == null) return <StatusTag state="idle" label={i18next.t('settingsGroups:hooks.cantCheck')} />;
-  return h.installed ? <StatusTag state="ok" label={i18next.t('settingsGroups:hooks.installed')} /> : <StatusTag state="idle" label={i18next.t('settingsGroups:hooks.notInstalled')} />;
+  return <StatusTag state={h.installed ? 'ok' : 'idle'} label={stateText(h)} />;
 }
 
 /** Claude Code's approval hook under 智能体会话: installed or not from `/diag/state`, the install steps while it is not, removal through agentd. */
@@ -28,6 +31,20 @@ export function HookRows() {
   const { t } = useTranslation('settingsGroups');
   const { model, ro, agentdOff, diag, reload } = useSettings();
   const bridge = getBridge();
+  const qc = useQueryClient();
+  const [checking, setChecking] = useState(false);
+  // Reads /diag/state anew and says what it found, as an unchanged state shows nothing new on the row.
+  const recheck = async () => {
+    setChecking(true);
+    try {
+      const fresh = diagView(await qc.fetchQuery({ queryKey: DIAG_STATE_KEY, queryFn: readDiagState, staleTime: 0 })).hooks?.claude;
+      model.notify({ message: t('hooks.rechecked', { state: fresh ? stateText(fresh) : t('hooks.cantCheck') }) });
+    } catch (e) {
+      model.notify({ message: t('hooks.recheckFailed', { error: failure(e).text }), severity: 'warning' });
+    } finally {
+      setChecking(false);
+    }
+  };
   const [installer, setInstaller] = useState<Step[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -75,7 +92,7 @@ export function HookRows() {
               {t('hooks.uninstall')}
             </Btn>
           )}
-          <Btn disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => reload('diag')}>
+          <Btn loading={checking} disabled={agentdOff} disabledReason={t('shared.agentdOff')} onClick={() => void recheck()}>
             {t('shared.recheck')}
           </Btn>
         </>

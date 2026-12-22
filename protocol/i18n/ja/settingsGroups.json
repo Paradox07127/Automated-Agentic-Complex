@@ -458,6 +458,8 @@
     "uninstallNote": "Agentic Complex の承認 hook のみを削除します。セッション履歴は保持されます。",
     "uninstall": "アンインストール",
     "uninstalled": "Claude Code の承認 hook をアンインストールしました",
+    "rechecked": "再確認しました。Claude Code の承認 hook：{{state}}",
+    "recheckFailed": "Claude Code の承認 hook を再確認できませんでした：{{error}}。しばらくしてからもう一度「再チェック」をクリックしてください",
     "uninstallFailed": "Claude Code の承認 hook をアンインストールできませんでした：{{error}}",
     "title": "Claude Code のデスクトップ承認",
     "desc": "Claude Code の権限リクエストをデスクトップで承認するためだけに使います",

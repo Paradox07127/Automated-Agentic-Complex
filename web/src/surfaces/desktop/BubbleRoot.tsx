@@ -577,7 +577,7 @@ export function BubbleRoot() {
         go={go}
         onClose={closeComm}
       >
-        <BubbleInput open={input.open} inComm={input.log.length > 0 || input.error != null} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeComm} onSent={(said) => {
+        <BubbleInput open={input.open} inComm={input.log.length > 0 || input.error != null} state={state} attachment={input.attachment} onDrop={input.drop} onClose={closeComm} onNote={(text) => setDecideNote({ text, danger: false })} onSent={(said) => {
           input.said(said);
           talk.said(said);
         }} />

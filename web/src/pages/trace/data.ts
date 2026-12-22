@@ -99,6 +99,9 @@ export function shapeOf(r: Pick<WireTraceTurn, 'result' | 'turn_state'>): Shape 
       return 'unk';
   }
 }
+/** A turn's words: one the user stopped reads 已取消, as the chat says. */
+export const turnLabel = (r: Pick<WireTraceTurn, 'result' | 'turn_state'>) =>
+  shapeOf(r) === 'cut' && r.turn_state === 'cancelled' ? i18next.t('common:status.canceled') : shapeLabel(shapeOf(r));
 
 /** The list's result filter. */
 export type ResFilter = 'all' | 'fail' | 'cut' | 'live';

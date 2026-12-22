@@ -84,6 +84,16 @@ const comm = () => screen.queryByRole('dialog', { name: NAME });
 const run = (ms: number) => flush(async () => vi.advanceTimersByTime(ms));
 
 describe('the 通讯窗', () => {
+  it('says why a file dropped on its input is not taken while 任务与定时 is off, as the chat does', async () => {
+    const b = mountBubble();
+    await b.open();
+    const file = new File(['x'], 'a.txt', { type: 'text/plain' });
+    const drop = { dataTransfer: { files: [file], types: ['Files'] } };
+    fireEvent.dragOver(within(comm()!).getByRole('textbox'), drop);
+    fireEvent.drop(within(comm()!).getByRole('textbox'), drop);
+    expect(within(comm()!).getByRole('status').textContent).toMatch(/无法附带文件$/);
+  });
+
   it('draws neither an approval nor a reminder while it is open; once closed they show', async () => {
     const approval = approvalCard();
     const reminder = { id: 'rem-c1', kind: 'notice', variant: 'reminder', at: SAMPLED * 1000, title: 'c1 组会', commitment_id: 'c1' } as const;

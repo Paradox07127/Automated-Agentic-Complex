@@ -6,6 +6,7 @@ import { QuickInput } from '../cmd/input/QuickInput';
 import type { Attachment } from '../cmd/input/selection';
 import type { OpenInput } from './useQuickInput';
 import { pageQuery } from '../../../ui/pageQuery';
+import { offReason } from '../../../shell/switches';
 import styles from './Bubble.module.css';
 
 export interface BubbleInputProps {
@@ -19,19 +20,32 @@ export interface BubbleInputProps {
   onClose: () => void;
   /** A line went out: the box starts afresh for the next one. */
   onSent: (text: string) => void;
+  /** Why a drop was not taken, to show for a moment. */
+  onNote: (text: string) => void;
 }
 
 /** 快速输入 in the 通讯窗's input row; each open starts from its prefill or the draft esc kept, and only its first line
  *  answers what 回复 quoted. */
-export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, onSent }: BubbleInputProps) {
-  const { t } = useTranslation(['surfaces', 'common', 'plugins']);
+export function BubbleInput({ open, inComm, state, attachment, onDrop, onClose, onSent, onNote }: BubbleInputProps) {
+  const { t } = useTranslation(['surfaces', 'common', 'plugins', 'chat']);
+  // Files come in only with 任务与定时 on; off, a drop says so as the chat's does.
+  const refuses = state != null && !state.plugins.includes('personal_agent');
   const [q] = useState(pageQuery);
   const preset = window.agenticComplex ? undefined : inputPreset(q.get('demo'));
   const [sent, setSent] = useState({ n: 0, count: 0 });
   const rounds = sent.n === open.n ? sent.count : 0;
   const first = rounds === 0;
   return (
-    <div className={styles.input} data-slot="input">
+    <div
+      className={styles.input}
+      data-slot="input"
+      onDragOver={(e) => refuses && e.dataTransfer.types.includes('Files') && e.preventDefault()}
+      onDrop={(e) => {
+        if (!refuses || e.dataTransfer.files.length === 0) return;
+        e.preventDefault();
+        onNote(t('chat:composer.noAttach', { reason: offReason('personal_agent') }));
+      }}
+    >
       <QuickInput
         key={`${open.n}.${rounds}`}
         role={state?.character?.name ?? t('common:nav.operator')}
