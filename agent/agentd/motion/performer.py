@@ -708,7 +708,7 @@ class Performer:
         # kept even when it fails the other checks: the user may play it by hand, chat and her ambient motions never do
         self._put_row(cleared, package, motion_id, meta_bytes, keys, tracks, prompt=prompt, source="try",
                       length_s=length, checks=checks)
-        return {"id": motion_id, "package": retarget.rig_package, "length_s": length}
+        return _motion(motion_id, retarget.rig_package, length, tracks is not None)
 
     def _perform(self, parts, generation, trace_id, began, texts):
         stage, cleared = "retarget", self._cleared
@@ -743,7 +743,7 @@ class Performer:
                 return
             meta_bytes = json.dumps(meta).encode()
             spec = _perform_spec(f"b-{motion_id}", "motion",
-                                 {"id": motion_id, "package": retarget.rig_package, "length_s": length}, generation, trace_id)
+                                 _motion(motion_id, retarget.rig_package, length, tracks is not None), generation, trace_id)
             if "prompt" in texts:
                 spec["receipt"] = self._count((package.id, package.version), motion_id)
             self.store.put(motion_id, meta_bytes, keys, _document(tracks))
@@ -1122,7 +1122,12 @@ def _perform_spec(behavior_id, kind, payload, generation, trace_id, source="agen
 
 def _library_motion(package, row):
     # LiveRetarget's rig_package is the package's <id>@<version>
-    return {"id": row["id"], "package": f"{package.id}@{package.version}", "length_s": row["length_s"]}
+    return _motion(row["id"], f"{package.id}@{package.version}", row["length_s"], row.get("path") is not None)
+
+
+def _motion(motion_id, package, length_s, travels):
+    """C1's motion of a perform; travels: it has tracks, which the renderer moves her along."""
+    return {"id": motion_id, "package": package, "length_s": length_s, **({"travels": True} if travels else {})}
 
 
 def _point(value, size):

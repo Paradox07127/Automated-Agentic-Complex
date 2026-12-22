@@ -527,6 +527,7 @@ class MadeTest(MotionCase):
         self.assertEqual(asked[0][2], asked[1][2])
         motion_id = attrs["motion_id"]
         self.assertEqual(json.loads(self.server.motion.clip(motion_id)[2])["path"], [[0.0, 0.0], [1.6, 0.0]])
+        self.assertTrue(self.behaviors()[0]["motion"]["travels"])
 
     def test_one_that_ends_low_is_followed_by_getting_up(self):
         (kind, _, _), asked = self.made({"pelvis_end": 0.5, "pelvis_min_m": 0.4}, {"pelvis_min_m": 0.4})

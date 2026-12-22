@@ -409,6 +409,9 @@
           "type": "number",
           "minimum": 0.2,
           "maximum": 10
+        },
+        "travels": {
+          "type": "boolean"
         }
       },
       "required": [
