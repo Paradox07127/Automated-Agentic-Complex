@@ -91,12 +91,12 @@ def _instant(weights_dir):
     be = InstantHmrBackend(weights_dir=weights_dir)
     hmr = types.SimpleNamespace(
         focal_px=lambda h, w: 100.0,
-        _estimate_fit=lambda rgb, boxes, focal: {'mhr_params': np.zeros((1, 4)), 'shape_params': np.zeros((1, 4)),
-                                                 'cam_trans': np.zeros((1, 3))},
         body=types.SimpleNamespace(run=lambda names, feeds, opts: [np.zeros((1, 70, 3), dtype=np.float32)]),
     )
     be._hmr = hmr
-    be._detect_person = lambda bgr: np.array([0.0, 0.0, 64.0, 48.0])
+    be._detect_person = lambda bgr, last, video, size_of: np.array([0.0, 0.0, 64.0, 48.0])
+    be._fit_body = lambda bgr, box, camera: {'mhr_params': np.zeros((1, 4)), 'shape_params': np.zeros((1, 4)),
+                                                 'cam_trans': np.zeros((1, 3))}
     be._pose_filter_cls = lambda kind: (lambda boxes, params, t: params)
     be._loaded = True
     return be

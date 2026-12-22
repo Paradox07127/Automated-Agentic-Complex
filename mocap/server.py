@@ -39,7 +39,7 @@ from mocap.sequence import MAX_SECONDS, SCHEMA  # noqa: E402
 FPS_DEFAULT = 30
 MAX_BODY = 256 * 1024 * 1024  # 256 MiB max video upload
 MAX_FRAME = 4 * 1024 * 1024
-DT = struct.Struct('<d')  # before a live frame's JPEG
+HEAD = struct.Struct('<5d')  # before a live frame's JPEG: dt, then left, top, right and bottom of the part it shows, in fractions
 CAPACITY = 2  # 1 running + 1 waiting
 # Below agentd's LIVE_TIMEOUT and ANALYZE_TIMEOUT (agent/agentd/mocap/service.py), so agentd receives the 504.
 FRAME_TIMEOUT_S = 8.0
@@ -270,21 +270,24 @@ def _decode(backend, jpeg):
 
 def _answer_frames(ws, worker, backend, stream):
     hands = face = True
+    timeout = ANALYZE_TIMEOUT_S  # of the first frame, which may find the models not loaded: over a minute once on a Mac
     for message in ws:
         try:
             if isinstance(message, str):
                 options = json.loads(message)
                 hands, face = bool(options['hands']), bool(options['face'])
                 continue
-            dt, = DT.unpack_from(message)
-            if not math.isfinite(dt):
-                raise ValueError('dt must be a finite number')
+            dt, *region = HEAD.unpack_from(message)
+            left, top, right, bottom = region
+            if not (math.isfinite(dt) and 0 <= left < right <= 1 and 0 <= top < bottom <= 1):
+                raise ValueError('dt or region')
         except (ValueError, KeyError, TypeError, struct.error) as exc:
             ws.close(1007, type(exc).__name__)
             return
         dt = min(max(dt, 1.0 / 60.0), 0.25)
         status, result = run_job(worker, lambda: backend.step_frame(
-            _decode(backend, message[DT.size:]), stream_id=stream, include_hands=hands, include_face=face, dt=dt), FRAME_TIMEOUT_S)
+            _decode(backend, message[HEAD.size:]), stream_id=stream, include_hands=hands, include_face=face, dt=dt, region=region), timeout)
+        timeout = FRAME_TIMEOUT_S
         ws.send(json.dumps(result if status == 200 else {'status': status, **result}))
         if status != 200:
             return

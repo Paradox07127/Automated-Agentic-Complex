@@ -30,6 +30,8 @@ from .mmd.rig_math import DIGITS, basis, bone, swing, unit
 
 CLIP_KIND = 'mocap-retargeted-v3'
 FPS = 30
+BODY_LIMBS = [bone(side, x) for side in 'LR' for x in ('UpperArm', 'LowerArm', 'Hand', 'UpperLeg', 'LowerLeg', 'Foot', 'Toes')]
+LIVE_LOWER = 0.70  # share of the newest pose in a live lower body
 TRAVEL_WINDOW = 31  # frames of the moving average that tells the hips' travel from their sway
 MAX_NPZ_MEMBERS = 64
 MAX_NPZ_UNCOMPRESSED_BYTES = 128 * 1024**2
@@ -115,20 +117,9 @@ def _safe_basis(right, up):
     return np.stack([x, y, np.cross(x, y)], axis=1)
 
 
-def _torso_dy(joints, fmt):
-    if fmt == 'soma77':
-        return float(joints[6, 1] - joints[0, 1])
-    hip_y = 0.5 * (float(joints[9, 1]) + float(joints[10, 1]))
-    return float(joints[0, 1] - hip_y)
-
-
 def _body_points(joints_f, fmt):
-    """Normalize SOMA-77 or MHR-70 frame joints into canonical semantic 3D points (RH Y-up)."""
-    j = np.asarray(joints_f, dtype=float).copy()
-    if _torso_dy(j, fmt) < 0:
-        j[:, 1] *= -1.0
-        j[:, 2] *= -1.0
-
+    """The semantic 3D points of one frame's SOMA-77 or MHR-70 joints, which are RH Y-up as every engine gives them."""
+    j = np.asarray(joints_f, dtype=float)
     if fmt == 'soma77':
         p = {
             'hips': j[0], 'spine': j[1], 'chest': j[2], 'upperChest': j[3], 'neck': j[4], 'head': j[6],
@@ -163,18 +154,14 @@ def _body_points(joints_f, fmt):
     return p, j
 
 
-def _hand_digit_points(hand_obs, dname, flip_yz):
+def _hand_digit_points(hand_obs, dname):
     if hand_obs.shape[0] == 21:
         idxs = HAND21_DIGITS[dname]
     elif hand_obs.shape[0] == 25:
         idxs = HAND25_DIGITS[dname]
     else:
         raise ValueError(f'unsupported_hand_joints:{hand_obs.shape[0]}')
-    pts = np.asarray(hand_obs[list(idxs)], dtype=float).copy()
-    if flip_yz:
-        pts[:, 1] *= -1.0
-        pts[:, 2] *= -1.0
-    return pts
+    return np.asarray(hand_obs[list(idxs)], dtype=float)
 
 
 def _package_face_profile(package):
@@ -366,6 +353,7 @@ class MocapRetarget:
             ix_key, pk_key = bone(side, 'IndexProximal'), bone(side, 'LittleProximal')
             self.wrist_rest[side] = (hand, _safe_basis(unit(rest[rig.humanoid[ix_key]] - rest[hand]), unit(rest[rig.humanoid[pk_key]] - rest[hand]))) \
                 if ix_key in rig.humanoid and pk_key in rig.humanoid else (hand, None)
+        self._limb_nodes = [rig.hips, self.neck_id] + [rig.humanoid[k] for k in BODY_LIMBS if k in rig.humanoid]
         self._live_nodes = sorted(set(rig.humanoid.values()) | set(self.meta[2]))
         self._live_lower_set = {rig.humanoid[k] for k in ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg',
                                                           'rightLowerLeg', 'rightFoot', 'rightToes') if k in rig.humanoid}
@@ -388,7 +376,7 @@ class MocapRetarget:
         w_l = 1.0 / (1.0 + float(np.exp(np.clip(y_diff, -20.0, 20.0))))
         return (w_l * d_l + (1.0 - w_l) * d_r) * scale + rest_ankle_y + self.rig_hip_y_off * 0.1
 
-    def _solve_frame(self, pts, raw_j, fmt, hand_left, hand_right, contact_weights_lr, anime_style, flip_yz, ankle_anchor, scale, hip_height, *, include_hands, root0_xz):
+    def _solve_frame(self, pts, raw_j, fmt, hand_left, hand_right, contact_weights_lr, anime_style, ankle_anchor, scale, hip_height, *, include_hands, root0_xz):
         rig = self.rig
         child_of, finger_chains, _, rest_toe_y, rest_ankle_y, rest_heel_pitch, rig_fwd = self.meta
 
@@ -456,9 +444,6 @@ class MocapRetarget:
                     idx_p = 17 if hand_obs.shape[0] == 21 else 21
                     vec_f = hand_obs[idx_i] - hand_obs[0]
                     vec_p = hand_obs[idx_p] - hand_obs[0]
-                    if flip_yz:
-                        vec_f = vec_f * [1.0, -1.0, -1.0]
-                        vec_p = vec_p * [1.0, -1.0, -1.0]
                 else:
                     w_pt = pts[prefix + 'Hand']
                     vec_f = pts[prefix + 'IndexMcp'] - w_pt
@@ -479,7 +464,7 @@ class MocapRetarget:
 
         # V2/V3: Contact-driven high-heel dual-pivot leg IK + anatomical knee pole + world XZ contact anchor
         if anime_style:
-            world_now = rig.fk(q, t)
+            world_now = rig.fk(q, t, self._limb_nodes)
             knee_fwd_raw = hip_delta @ rig_fwd
             knee_fwd = unit(np.array([knee_fwd_raw[0], 0.0, knee_fwd_raw[2]], dtype=float))
             if float(np.linalg.norm(knee_fwd)) < 1e-4:
@@ -544,7 +529,7 @@ class MocapRetarget:
 
             if max_overshoot > 0.002:
                 t[rig.hips, 1] = max(0.30, t[rig.hips, 1] - max_overshoot - 0.002)
-            world_adj = rig.fk(q, t)
+            world_adj = rig.fk(q, t, self._limb_nodes)
             for side in ('L', 'R'):
                 th, ca, fo, to, desired_ankle, clamp_toe = leg_targets[side]
                 hint = _leg_hint(world_adj[th, :3, 3], world_adj[ca, :3, 3], desired_ankle)
@@ -557,7 +542,7 @@ class MocapRetarget:
                         rig.set_world_rotation(q, t, to, swing(unit(t_fwd), unit(flat_fwd)) @ rig.rotations(w_ft[to]))
 
             # V3 Self-collision capsules: torso vs forearms/hands + left vs right hand
-            world_v3 = rig.fk(q, t)
+            world_v3 = rig.fk(q, t, self._limb_nodes)
             spine_a = world_v3[rig.hips, :3, 3]
             spine_b = world_v3[neck_id, :3, 3]
             seg = spine_b - spine_a
@@ -576,7 +561,7 @@ class MocapRetarget:
                     push = unit(diff) * (min_clear - dist) if dist > 1e-4 else np.array([0.0, 0.0, 0.05])
                     rig.solve_limb(q, t, (sh, el, ha), hpos + push, endR=held(ha), hint=world_v3[el, :3, 3] - world_v3[sh, :3, 3])
 
-            world_v3 = rig.fk(q, t)
+            world_v3 = rig.fk(q, t, self._limb_nodes)
             lh_n, rh_n = rig.humanoid['leftHand'], rig.humanoid['rightHand']
             lh_p, rh_p = world_v3[lh_n, :3, 3], world_v3[rh_n, :3, 3]
             h_diff = lh_p - rh_p
@@ -614,9 +599,11 @@ class MocapRetarget:
                             q[j_idx] = rotation.compose(rig.q0[j_idx], rotation.from_rotvec(hinge_local * ang))
                 continue
 
+            hand = rig.humanoid[bone(side, 'Hand')]
+            hand_world = rig.fk(q, t, [hand])
             for dname, _ in DIGITS:
                 if has_obs:
-                    fpts = _hand_digit_points(hand_obs, dname, flip_yz)
+                    fpts = _hand_digit_points(hand_obs, dname)
                 else:
                     fpts = raw_j[list(body_fingers[side][dname])]
                 chains = finger_chains[(side, dname)]
@@ -628,7 +615,7 @@ class MocapRetarget:
                         continue
                     tracked = True
                     obs_dir = unit(seg_vec)
-                    w_now = rig.fk(q, t, [j_idx, next_idx])
+                    w_now = rig.fk(q, t, [j_idx, next_idx], on=(hand, hand_world))
                     par_R = rig.rotations(w_now[rig.parent[j_idx]])
                     cur_R = rig.rotations(w_now[j_idx])
                     cur_dir = unit(w_now[next_idx, :3, 3] - w_now[j_idx, :3, 3])
@@ -755,7 +742,6 @@ class MocapRetarget:
                 if isinstance(parsed_face, dict) and isinstance(parsed_face.get('frames'), list):
                     face_doc = self._filter_face_doc(parsed_face, motion_id)
 
-        flip_yz = _torso_dy(joints3d[0], fmt) < 0
         # The root's horizontal offset is relative to frame 0's hips.
         body_seq = [_body_points(joints3d[f], fmt) for f in range(F)]
         root0_xz = body_seq[0][0]['hips'][[0, 2]].copy()
@@ -798,7 +784,7 @@ class MocapRetarget:
             c_pair = (float(weights_lr[f, 0]), float(weights_lr[f, 1])) if anime_style else (0.0, 0.0)
             Q[f], T[f], tracked = self._solve_frame(
                 body_seq[f][0], body_seq[f][1], fmt, hl, hr,
-                c_pair, anime_style, flip_yz, ankle_anchor, scale, float(hip_heights[f]), include_hands=include_hands,
+                c_pair, anime_style, ankle_anchor, scale, float(hip_heights[f]), include_hands=include_hands,
                 root0_xz=root0_xz,
             )
             hand_frames += int(tracked)
@@ -934,8 +920,6 @@ class MocapRetarget:
             need(raw_j.ndim == 2 and raw_j.shape[0] >= 65 and raw_j.shape[1] == 3, 'invalid_mhr70_shape')
         need(bool(np.isfinite(raw_j).all()), 'nonfinite_motion')
 
-        if state.flip_yz is None:
-            state.flip_yz = bool(_torso_dy(raw_j, fmt) < 0)
         p, norm_j = _body_points(raw_j, fmt)
         if state.root0_xz is None:
             state.root0_xz = p['hips'][[0, 2]].copy()
@@ -954,20 +938,6 @@ class MocapRetarget:
         else:
             state.scale = 0.02 * scale_obs + 0.98 * state.scale
         scale = state.scale
-
-        # Causal EMA on lower-body landmarks
-        for key in ('hips', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'leftToes', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot', 'rightToes'):
-            if key in state.lower_pts:
-                p[key] = 0.55 * p[key] + 0.45 * state.lower_pts[key]
-            state.lower_pts[key] = p[key].copy()
-
-        # Causal EMA on the hip height
-        finger_nodes = self.meta[2]
-        raw_h = self._hip_height(p, scale)
-        if state.hip_height is None:
-            state.hip_height = raw_h
-        else:
-            state.hip_height = 0.35 * raw_h + 0.65 * state.hip_height
 
         # Causal contact ramp (+-0.22 per frame)
         fc = frame_doc.get('foot_contacts') or [0.0, 0.0, 0.0, 0.0]
@@ -992,29 +962,19 @@ class MocapRetarget:
 
         q_raw, t_raw, state.has_hands = self._solve_frame(
             p, norm_j, fmt, hl, hr, c_pair,
-            bool(anime_style), state.flip_yz, state.ankle_anchor, scale, state.hip_height, include_hands=include_hands,
+            bool(anime_style), state.ankle_anchor, scale, self._hip_height(p, scale), include_hands=include_hands,
             root0_xz=state.root0_xz,
         )
 
-        rest_fingers = q_raw[finger_nodes].copy()
-        # Causal hemisphere-aligned SLERP smoothing across consecutive frames
-        driven_nodes = self._live_nodes
+        # The feet and hips are the noisiest and get one light pass; the renderer eases every bone after it.
         if state.prev_q is not None:
-            lower_set = self._live_lower_set
-            for nidx in driven_nodes:
-                alpha = 0.55 if nidx in lower_set else 0.70
+            for nidx in self._live_lower_set:
                 prev_q = state.prev_q[nidx]
                 cur_q = q_raw[nidx]
                 if float(np.dot(prev_q, cur_q)) < 0.0:
                     cur_q = -cur_q
-                blended = (1.0 - alpha) * prev_q + alpha * cur_q
-                nm = float(np.linalg.norm(blended))
-                if nm > 1e-8:
-                    q_raw[nidx] = blended / nm
-            t_raw[rig.hips] = 0.50 * t_raw[rig.hips] + 0.50 * state.prev_hips_t
-        if not include_hands and finger_nodes:
-            # A live switch must clear finger poses left by the previous frame's smoothing.
-            q_raw[finger_nodes] = rest_fingers
+                q_raw[nidx] = unit((1.0 - LIVE_LOWER) * prev_q + LIVE_LOWER * cur_q)
+            t_raw[rig.hips] = LIVE_LOWER * t_raw[rig.hips] + (1.0 - LIVE_LOWER) * state.prev_hips_t
         state.prev_q = q_raw.copy()
         state.prev_hips_t = t_raw[rig.hips].copy()
         state.frame_idx += 1
@@ -1035,7 +995,7 @@ class MocapRetarget:
             'hips_pos': [round(float(x), 4) for x in t_u[rig.hips]],
             'bones': [
                 [int(nidx), round(float(q_u[nidx, 0]), 4), round(float(q_u[nidx, 1]), 4), round(float(q_u[nidx, 2]), 4), round(float(q_u[nidx, 3]), 4)]
-                for nidx in driven_nodes
+                for nidx in self._live_nodes
             ],
             'face': face_items,
         }
@@ -1047,12 +1007,9 @@ class LiveRetargetState:
     def __init__(self):
         self.frame_idx = 0
         self.has_hands = False
-        self.flip_yz = None
         self.root0_xz = None
         self.src_leg_samples = []
         self.scale = None
-        self.lower_pts = {}
-        self.hip_height = None
         self.contact_w = [1.0, 1.0]
         self.ankle_anchor = {'L': None, 'R': None}
         self.prev_q = None

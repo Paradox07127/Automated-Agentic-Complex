@@ -1,6 +1,6 @@
 // Sandboxed media surface with its own non-persistent session. There is no page script or main-window bridge.
 import { BrowserWindow, desktopCapturer, screen, session } from 'electron';
-import { MEDIA_REPLY, MEDIA_REQUEST, MEDIA_ROLE, PANEL_ROLE, type MediaMessage, type MediaReader, type Picture, type RenderRequest, type VideoPicture } from '../../common/capture.ts';
+import { MEDIA_REPLY, MEDIA_REQUEST, MEDIA_ROLE, PANEL_ROLE, type MediaMessage, type MediaReader, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../../common/capture.ts';
 import { ORIGIN, SCHEME } from '../../common/ui.ts';
 import { captureBounds, overlayOptions } from '../platform/index.ts';
 
@@ -44,14 +44,14 @@ export class ScreenReader implements MediaReader {
   private win: BrowserWindow | null = null;
   private ready: Promise<void> | null = null;
   private next = 0;
-  private pending = new Map<number, (picture: Picture | null, error?: string) => void>();
+  private pending = new Map<number, (picture: unknown, error?: string) => void>();
 
   constructor(preload: string) { this.preload = preload; }
 
-  async sources(ids: string[], fps: number, sharing: number | null) {
+  async sources(ids: string[], fps: number, sharing: number | null, motion: string | null) {
     if (!this.win) {
       const win = this.win = isolated(this.preload, MEDIA_ROLE, '<!doctype html><title></title>', { width: 1, height: 1 });
-      win.webContents.ipc.on(MEDIA_REPLY, (_e, n: number, result: Picture | null, error?: string) => {
+      win.webContents.ipc.on(MEDIA_REPLY, (_e, n: number, result: unknown, error?: string) => {
         this.pending.get(n)?.(result, error);
       });
       const lost = () => { if (this.win === win) this.dispose(); };
@@ -62,14 +62,16 @@ export class ScreenReader implements MediaReader {
     const win = this.win;
     await this.ready;
     if (this.win !== win) throw new Error('stream_ended');
-    await this.send({ ids, fps, sharing });
+    await this.send({ ids, fps, sharing, motion });
   }
 
-  read(request: RenderRequest | VideoPicture) { return this.send(request); }
+  read(request: RenderRequest | VideoPicture) { return this.send<Picture | null>(request); }
+
+  motion(request: MotionRequest) { return this.send<MotionPicture>(request); }
 
   async push(id: string, frame: VideoPicture | null) { await this.send({ push: id, frame }); }
 
-  private send(request: MediaMessage): Promise<Picture | null> {
+  private send<T>(request: MediaMessage): Promise<T> {
     const win = this.win;
     if (!win || win.isDestroyed()) return Promise.reject(new Error('stream_ended'));
     return new Promise((resolve, reject) => {
@@ -79,7 +81,7 @@ export class ScreenReader implements MediaReader {
         clearTimeout(timer);
         this.pending.delete(id);
         if (error) reject(new Error(error));
-        else resolve(picture);
+        else resolve(picture as T);
       });
       win.webContents.send(MEDIA_REQUEST, id, request);
     });

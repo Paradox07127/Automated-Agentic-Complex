@@ -1,12 +1,12 @@
 // One live follow over agentd's GET /mocap/live/stream: a picture goes out each time agentd asks for the next, so none waits
 // in a queue, and each pose goes to her as it comes.
+import type { Part } from '../../common/capture.ts';
 import { isObject, parseJson } from '../../common/json.ts';
 import type { LivePosePayload } from '../renderer/link.ts';
 import { asObject } from '../../../../../protocol/ui-bridge/values.mts';
 
 interface Picture {
-  /** Base64 JPEG. */
-  data: string;
+  jpeg: Uint8Array;
   /** Seconds since the picture before. */
   dt: number;
   /** When it was taken, in ms since the epoch. */
@@ -15,7 +15,8 @@ interface Picture {
 
 interface Ports {
   socket: WebSocket;
-  frame(): Promise<Picture>;
+  /** The next picture, or only that part of it. */
+  frame(part: Part): Promise<Picture>;
   deliver(pose: LivePosePayload): boolean;
 }
 
@@ -37,7 +38,7 @@ export class LiveFollow {
     this.options = JSON.stringify(options);
     p.socket.addEventListener('open', () => {
       p.socket.send(this.options);
-      void this.picture();
+      void this.picture([0, 0, 1, 1]);
     });
     p.socket.addEventListener('message', (e) => this.message(asObject(parseJson(String(e.data)))));
     // A refused or lost connection; agentd's own reason came as a message before.
@@ -72,25 +73,22 @@ export class LiveFollow {
     for (const resolve of this.waiting.splice(0)) resolve(result);
   }
 
-  private async picture(): Promise<void> {
+  private async picture(part: Part): Promise<void> {
     let picture: Picture;
     try {
-      picture = await this.p.frame();
+      picture = await this.p.frame(part);
     } catch {
       return this.end('capture_unavailable');
     }
     if (this.ended) return;
-    const jpeg = Buffer.from(picture.data, 'base64'), message = Buffer.alloc(8 + jpeg.length);
-    message.writeDoubleLE(picture.dt);
-    jpeg.copy(message, 8);
     this.sent.push(picture);
-    this.p.socket.send(message);
+    this.p.socket.send(Buffer.concat([new Uint8Array(new Float64Array([picture.dt, ...part]).buffer), picture.jpeg]));
   }
 
   private message(body: Record<string, unknown> | null): void {
     if (this.ended || !body) return;
     if (typeof body.error === 'string') return this.end(body.error);
-    if (body.next === true) return void this.picture();
+    if (Array.isArray(body.next)) return void this.picture(body.next as Part);
     const picture = this.sent.shift();
     if (!picture) return;
     const pose = isObject(body.pose) ? body.pose as unknown as LivePosePayload : null;

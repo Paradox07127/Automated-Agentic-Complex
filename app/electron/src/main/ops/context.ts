@@ -1,6 +1,7 @@
 // What the op handlers reach outside themselves. index.ts fills it from Electron; the tests from fakes.
 import type { ChildState } from '../../common/agentd.ts';
 import type { Handler, Surface } from '../../common/bridge.ts';
+import type { Part } from '../../common/capture.ts';
 import type { EventSource, PageSession } from '../../common/page.ts';
 import type { ImportProgress } from '../../common/import-state.ts';
 import type { MmdSync } from '../../common/mmd-sync.ts';
@@ -95,7 +96,9 @@ export interface OpsContext {
   mocapLive?: {
     listSources(): Promise<{ id: string; name: string; kind: 'screen' | 'window'; thumbnailDataUrl: string }[]>;
     start(stream: string, id: string): Promise<void>;
-    frame(stream: string): Promise<{ data: string; dt: number; at: number }>;
+    frame(stream: string, part: Part): Promise<{ jpeg: Uint8Array; dt: number; at: number }>;
+    /** The whole of the picture taken last, a JPEG. */
+    preview(stream: string): Promise<Uint8Array>;
     stop(stream: string): void;
     sendLivePose(pose: LivePosePayload): boolean;
     setActive(active: boolean): void;

@@ -244,7 +244,7 @@ function context(surface: Surface): OpsContext {
     preview: { show: async () => false, hide: () => {}, sequence: async () => {}, progress: new PushSource('progress'), view: () => {},
       control: () => {}, position: new PushSource('position'), facial: async () => false, playGenerated: async () => false,
       packagesChanged: () => {} },
-    mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ data: 'AAAA', dt: .04, at: Date.now() }),
+    mocapLive: { start: async () => {}, stop: () => {}, frame: async () => ({ jpeg: new Uint8Array(3), dt: .04, at: Date.now() }), preview: async () => new Uint8Array(3),
       listSources: async () => [{ id: 'screen:1:0', name: '主屏幕', kind: 'screen', thumbnailDataUrl: 'data:image/png;base64,AA==' }],
       sendLivePose: () => true,
       setActive: () => {},

@@ -30,7 +30,7 @@ from mocap import server  # noqa: E402
 from mocap.face_mapper import HeadRoiFaceTracker  # noqa: E402
 from mocap.server import BackendRouter, Worker, make_handler  # noqa: E402
 
-FRAME = struct.pack('<d', 0.04) + b'\xff\xd8\xff\xe0fake-jpeg'
+FRAME = struct.pack('<5d', 0.04, 0, 0, 1, 1) + b'\xff\xd8\xff\xe0fake-jpeg'
 
 
 class MocapServerTests(unittest.TestCase):
@@ -162,14 +162,14 @@ class MocapServerTests(unittest.TestCase):
         self.assertEqual(code, 426, raw)
 
     def test_a_malformed_message_closes_the_stream(self):
-        for message in (b'short', struct.pack('<d', math.nan) + FRAME[8:], '{"hands": true}', 'not json'):
+        for message in (b'short', struct.pack('<5d', math.nan, 0, 0, 1, 1) + FRAME[40:], struct.pack('<5d', 0.03, 0.5, 0, 0.5, 1) + FRAME[40:], '{"hands": true}', 'not json'):
             with self.subTest(message=message), self._stream() as ws:
                 ws.send(message)
                 with self.assertRaises(ConnectionClosed) as closed:
                     ws.recv(timeout=5)
                 self.assertEqual(closed.exception.rcvd.code, 1007)
 
-    def test_a_frame_that_timed_out_while_waiting_never_runs(self):
+    def test_a_first_frame_waits_for_the_models_and_a_later_one_that_timed_out_never_runs(self):
         gate, started, ran = threading.Event(), threading.Semaphore(0), []
         self.addCleanup(gate.set)
         backend = self.router.backends['mock']
@@ -177,24 +177,28 @@ class MocapServerTests(unittest.TestCase):
 
         def slow_step(img, *, dt, **kwargs):
             ran.append(dt)
-            started.release()
-            gate.wait(5)
+            if dt == 0.03:  # as if the models were loading
+                started.release()
+                gate.wait(5)
             return real_step(img, dt=dt, **kwargs)
         backend.step_frame = slow_step
 
         def frame(dt):
-            return struct.pack('<d', dt) + b'\xff\xd8fake-jpeg'
+            return struct.pack('<5d', dt, 0, 0, 1, 1) + b'\xff\xd8fake-jpeg'
         with mock.patch.object(server, 'FRAME_TIMEOUT_S', 0.3), self._stream() as first, self._stream() as second:
+            second.send(frame(0.02))
+            self.assertTrue(json.loads(second.recv(timeout=5))['ok'])
             first.send(frame(0.03))
             self.assertTrue(started.acquire(timeout=5))
             second.send(frame(0.04))
             self.assertEqual(json.loads(second.recv(timeout=5)), {'status': 504, 'error': 'timeout'})
             gate.set()
+            self.assertTrue(json.loads(first.recv(timeout=5))['ok'])
             self._idle()
             with self._stream() as third:
                 third.send(frame(0.05))
                 self.assertTrue(json.loads(third.recv(timeout=5))['ok'])
-        self.assertEqual(ran, [0.03, 0.05])
+        self.assertEqual(ran, [0.02, 0.03, 0.05])
 
     def test_a_stream_answers_each_frame_in_turn_with_the_options_last_sent(self):
         # The stream's state is dropped on the worker inference runs on, once the connection closes.

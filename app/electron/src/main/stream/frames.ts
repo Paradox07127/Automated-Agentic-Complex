@@ -1,7 +1,7 @@
 // One resident track per selected source. Acquiring another consumer never broadens its
 // view: desktop composites, individual motion sources and one-window control crops are separate reads.
 import { browserState, mayBePrivate, type AttentionSample, type BlacklistRules, type Rect } from '../../common/attention.ts';
-import { contains, extent, overlaps, type MediaReader, type Picture, type SourceTile, type VideoPicture } from '../../common/capture.ts';
+import { contains, extent, overlaps, type MediaReader, type MotionRequest, type Part, type Picture, type SourceTile, type VideoPicture } from '../../common/capture.ts';
 import { readGate } from '../../common/capture-rules.ts';
 import type { ControlTarget } from '../../common/computer-control.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
@@ -202,6 +202,9 @@ async function motionMasks(p: Ports): Promise<Rect[]> {
   return [...ownMasks(p, p.avatarExcluded() ? null : avatar), ...refused.flatMap(i => showing(windows, i, refused))];
 }
 
+/** The longer side of a picture for the body model, which reads the person at 288 px. */
+const MOTION_SIDE = 640;
+
 const WINDOW_SOURCE = /^window:(\d+)(?::|$)/;
 
 function motionWindowId(id: string): number | null {
@@ -225,7 +228,8 @@ function viewKey(id: string, s: Snapshot, tile?: Rect) {
 export class FrameHub {
   private readonly p: Ports;
   private desktop: { tiles: SourceTile[]; fps: number; epoch: number } | null = null;
-  private motion: { id: string; stream: string; last: number; tile: SourceTile | null } | null = null;
+  /** `time`: of the last picture, on the clock of MotionPicture.time; `at`: when it was drawn. */
+  private motion: { id: string; stream: string; at: number; time: number; tile: SourceTile | null } | null = null;
   private windowTrack: number | null = null;
   private windowGeneration = 0;
   private epoch = 0;
@@ -244,9 +248,8 @@ export class FrameHub {
     }
     this.opening = this.opening.catch(() => {}).then(async () => {
       if (serial !== this.command) return;
-      const ids = new Set(this.desktop?.tiles.map(t => t.id) ?? []);
-      if (this.motion) ids.add(this.motion.id);
-      await this.p.reader.sources([...ids], this.desktop?.fps ?? 30, this.desktop?.epoch ?? this.windowTrack);
+      await this.p.reader.sources(this.desktop?.tiles.map(t => t.id) ?? [], this.desktop?.fps ?? 30, this.desktop?.epoch ?? this.windowTrack,
+        this.motion?.id ?? null);
     });
     return this.opening;
   }
@@ -400,7 +403,7 @@ export class FrameHub {
 
   async startMotion(stream: string, id: string) {
     if (this.p.paused()) throw new Error('paused');
-    const ticket = { id, stream, last: 0, tile: null as SourceTile | null };
+    const ticket = { id, stream, at: 0, time: 0, tile: null as SourceTile | null };
     this.motion = ticket;
     try {
       // A display change ends motion (screensChanged), so the screen found now stays its tile.
@@ -422,30 +425,38 @@ export class FrameHub {
     void this.sync().catch(() => {});
   }
 
-  async motionFrame(stream: string) {
+  /** The followed window's next picture, or only its `part`, and the seconds since the one before. */
+  async motionFrame(stream: string, part: Part) {
+    const { jpeg, at, time } = await this.motionPicture(stream, { motion: part, side: MOTION_SIDE });
+    const ticket = this.motion!;
+    // A still window gives the same frame again: the time since is then that between the two readings.
+    const passed = !ticket.at ? 1000 / 30 : time > ticket.time ? time - ticket.time : at - ticket.at;
+    ticket.time = ticket.at && time <= ticket.time ? ticket.time + passed : time;
+    ticket.at = at;
+    return { jpeg, at, dt: Math.min(.25, Math.max(1 / 60, passed / 1000)) };
+  }
+
+  /** The whole of the window's last picture, for the page. */
+  async motionPreview(stream: string) {
+    return (await this.motionPicture(stream, { motion: [0, 0, 1, 1], side: 512, again: true })).jpeg;
+  }
+
+  private async motionPicture(stream: string, request: Pick<MotionRequest, 'motion' | 'side' | 'again'>) {
     const ticket = this.motion;
     if (!ticket || ticket.stream !== stream) throw new Error('stream_ended');
-    const delay = ticket.last + 1000 / 30 - Date.now();
-    if (delay > 0) await new Promise<void>(resolve => setTimeout(resolve, delay));
-    // Starting or ending 60 Hz sharing can reopen this same track at a different rate.
-    await this.opening;
-    if (ticket !== this.motion) throw new Error('stream_ended');
     const sample = this.p.front();
     if (sample?.locked || sample?.asleep) {
       this.stopMotion(stream);
       throw new Error('stream_ended');
     }
     if (this.p.paused()) throw new Error('paused');
-    const { id, tile } = ticket;
-    const masks = tile ? await motionMasks(this.p) : [];
+    // Another consumer that came or went while the track was opening has it opened again; that one's failure is its own.
+    await this.opening.catch(() => {});
+    const masks = ticket.tile ? await motionMasks(this.p) : [];
     if (ticket !== this.motion) throw new Error('stream_ended');
-    // A window fills its own track, so its place on the screen is not used.
-    const picture = await this.p.reader.read({ tiles: [tile ?? { id, bounds: { x: 0, y: 0, width: 1, height: 1 } }], crop: null, masks,
-      side: 512, purpose: 'motion', generation: 0 });
-    if (!picture || ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
-    const dt = ticket.last ? Math.min(.25, Math.max(.016, (picture.at - ticket.last) / 1000)) : 1 / 30;
-    ticket.last = picture.at;
-    return { data: picture.data, dt, at: picture.at };
+    const picture = await this.p.reader.motion({ ...request, masks, bounds: ticket.tile?.bounds ?? null });
+    if (ticket !== this.motion || this.p.paused()) throw new Error('stream_ended');
+    return picture;
   }
 
   // Only reuse a desktop track for a completely visible foreground window. A covered,

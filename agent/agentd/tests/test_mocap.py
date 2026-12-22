@@ -1,9 +1,11 @@
 """Tests for the agentd mocap domain package and live HTTP roundtrip against mocap/server.py mock backend."""
+import contextlib
 import copy
 import io
 import json
 import os
 from pathlib import Path
+import queue
 import re
 import struct
 import subprocess
@@ -38,7 +40,7 @@ from agentic_complex_build import keys_v2  # noqa: E402
 from agentic_complex_build.mocap_retarget import MocapRetarget  # noqa: E402
 from test_mocap_retarget import mocap_package, seed_secondary  # noqa: E402
 
-FRAME = struct.pack("<d", 0.04) + b"\xff\xd8\xff\xe0fake-jpeg"  # seconds since the last picture, then the JPEG
+FRAME = struct.pack("<5d", 0.04, 0, 0, 1, 1) + b"\xff\xd8\xff\xe0fake-jpeg"  # as mocap/server.py takes it
 
 
 def _req(server, method, path, body=None):
@@ -203,7 +205,7 @@ class MocapRoutesTests(unittest.TestCase):
         with patch.dict(plugins.resolved, motion_capture=True), patch.object(MocapRetarget, "step_live", held):
             ws = self._live()
             ws.send(FRAME)
-            self.assertEqual(self._take(ws), {"next": True})
+            self.assertEqual(self._take(ws), {"next": [0, 0, 1, 1]})
             fitting.set()
             doc = self._take(ws)
             self.assertEqual((doc["detected_person"], doc["detected_face"], doc["has_hands"]), (True, True, True))
@@ -213,8 +215,41 @@ class MocapRoutesTests(unittest.TestCase):
             self.assertEqual(set(doc["timing_ms"]), {"analyze", "retarget", "total"})
             ws.send('{"include_hands": false}')
             ws.send(FRAME)
-            self.assertEqual(self._take(ws), {"next": True})
+            self.assertEqual(self._take(ws), {"next": [0, 0, 1, 1]})
             self.assertFalse(self._take(ws)["has_hands"])
+
+    def test_nobody_in_the_picture_gives_no_pose_and_somebody_new_starts_afresh(self):
+        found = [dict(detected_person=True, new_person=True), dict(detected_person=False), dict(detected_person=True, new_person=False),
+                 dict(detected_person=True, new_person=True)]
+        answers = [json.dumps({"region": [0, 0, 1, 1], "detected_face": False, **row}) for row in found]
+        states, timeouts, waiting = [], [], queue.Queue()
+
+        class Upstream(contextlib.nullcontext):
+            def send(self, message):
+                if isinstance(message, bytes):
+                    waiting.put(answers.pop(0))
+
+            def recv(self, timeout):
+                timeouts.append(timeout)
+                return waiting.get(timeout=timeout)
+
+        def fitted(rt, frame, state, **kwargs):
+            states.append(state)
+            return {"active": True}
+        self.addCleanup(waiting.put, '{"error": "over"}')
+        mocap = self.server.mocap
+        with patch.dict(plugins.resolved, motion_capture=True), patch.object(MocapRetarget, "step_live", fitted), \
+                patch.object(mocap, "_ensure"), patch.object(mocap.client, "stream", lambda *args: Upstream()):
+            ws = self._live()
+            poses = []
+            for _ in found:
+                ws.send(FRAME)
+                self.assertEqual(self._take(ws), {"next": [0, 0, 1, 1]})
+                poses.append(self._take(ws)["pose"])
+        self.assertEqual(poses, [{"active": True}, None, {"active": True}, {"active": True}])
+        self.assertIs(states[0], states[1])
+        self.assertIsNot(states[1], states[2])
+        self.assertGreater(timeouts[0], timeouts[1])  # the service may still have its models to load
 
     def test_a_live_stream_says_why_it_ended(self):
         with patch.dict(plugins.resolved, motion_capture=True):

@@ -150,6 +150,16 @@ class MocapRetargetTests(unittest.TestCase):
             _, _, _, quality = self.rt.retarget_npz(buffer.getvalue(), 'mc-1122334455667788', include_hands=enabled)
             self.assertEqual(quality['hand_frames'], len(joints) if enabled else 0)
 
+    def test_an_upside_down_person_stays_upside_down(self):
+        with np.load(io.BytesIO(_synthetic_mhr70())) as doc:
+            upright = doc['joints3d'][0]
+        hips = []
+        for joints in (upright, upright * [1, -1, -1] + [0, 1.7, 0]):
+            pose = self.rt.step_live(dict(format='mhr70', joints3d=joints.tolist()), LiveRetargetState(), anime_style=False)
+            hips.append(next(np.array(bone[1:]) for bone in pose['bones'] if bone[0] == pose['hips_node']))
+        turned = 2 * np.degrees(np.arccos(min(1, abs(float(hips[0] @ hips[1])))))
+        self.assertAlmostEqual(turned, 180, delta=1)
+
     def test_the_secondary_model_is_fitted_once_per_package_and_replaces_the_characters_older_ones(self):
         cache = Path(self.tmp.name) / 'load'
         cache.mkdir()

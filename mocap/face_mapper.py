@@ -1,31 +1,18 @@
-"""Head-ROI cropper, MediaPipe FaceLandmarker iris-gaze tracker, and Real-to-Anime facial mapper."""
+"""Head-ROI cropper, MediaPipe FaceLandmarker tracker, and Real-to-Anime facial mapper."""
 import math
 import sys
 from pathlib import Path
 
 import numpy as np
 
-LEFT_EYE_CORNERS = (33, 133, 159, 145)
 
-
-def extract_iris_gaze(landmarks, blendshapes):
-    """Return normalized gaze (yaw_x in [-1, 1], pitch_y in [-1, 1]) combining iris geometry & ARKit eyeLook."""
+def look_direction(blendshapes):
+    """(x, y) of the gaze in [-1, 1]: x to the person's own right, y up."""
     look_right = 0.5 * (blendshapes.get('eyeLookOutRight', 0.0) + blendshapes.get('eyeLookInLeft', 0.0))
     look_left = 0.5 * (blendshapes.get('eyeLookInRight', 0.0) + blendshapes.get('eyeLookOutLeft', 0.0))
     look_up = 0.5 * (blendshapes.get('eyeLookUpLeft', 0.0) + blendshapes.get('eyeLookUpRight', 0.0))
     look_down = 0.5 * (blendshapes.get('eyeLookDownLeft', 0.0) + blendshapes.get('eyeLookDownRight', 0.0))
-    arkit_x = float(np.clip(look_right - look_left, -1.0, 1.0))
-    arkit_y = float(np.clip(look_up - look_down, -1.0, 1.0))
-
-    if landmarks is not None and len(landmarks) >= 478:
-        li = landmarks[468]
-        lo, l_in, lu, ld = (landmarks[i] for i in LEFT_EYE_CORNERS)
-        lw = max(1e-5, abs(l_in.x - lo.x))
-        lh = max(1e-5, abs(ld.y - lu.y))
-        geom_x = float(np.clip(((li.x - 0.5 * (lo.x + l_in.x)) / (0.5 * lw)) * 1.4, -1.0, 1.0))
-        geom_y = float(np.clip(((0.5 * (lu.y + ld.y) - li.y) / (0.5 * lh)) * 1.2, -1.0, 1.0))
-        return 0.65 * arkit_x + 0.35 * geom_x, 0.70 * arkit_y + 0.30 * geom_y
-    return arkit_x, arkit_y
+    return float(np.clip(look_right - look_left, -1.0, 1.0)), float(np.clip(look_up - look_down, -1.0, 1.0))
 
 
 class RealToAnimeFacialMapper:
@@ -38,7 +25,7 @@ class RealToAnimeFacialMapper:
 
     def step(self, bs, gaze_xy, dt):
         """Return the semantic dict."""
-        alpha = 1.0 - math.exp(-max(dt, 1e-3) * 18.0)
+        alpha = 1.0 - math.exp(-max(dt, 1e-3) * 45.0)
 
         if bs is None:
             self.auto_blink_phase = (self.auto_blink_phase + max(dt, 1e-3)) % 3.8
@@ -160,10 +147,9 @@ class HeadRoiFaceTracker:
         if self._task is not None:
             self._load()
         res =self._detect(bgr, person_bbox) if self.landmarker is not None else None
-        if res is not None and res.face_landmarks and res.face_blendshapes:
+        if res is not None and res.face_blendshapes:
             bs = {b.category_name: b.score for b in res.face_blendshapes[0]}
-            gaze = extract_iris_gaze(res.face_landmarks[0], bs)
-            sem = self.mapper.step(bs, gaze, dt)
+            sem = self.mapper.step(bs, look_direction(bs), dt)
             return {'t': round(float(t), 4), 'detected': True, 'semantic': sem}
 
         sem = self.mapper.step(None, None, dt)

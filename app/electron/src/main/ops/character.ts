@@ -39,6 +39,8 @@ import { holdingMotions, reloadAvatar } from './holding.ts';
 import { configStore } from '../config-store.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
+/** Between two pictures of the followed window for the page. */
+const PREVIEW_MS = 100;
 const NOT_LINKED = () => i18n.t('appMain:shared.notLinked');
 const NO_LINK = () => i18n.t('appMain:shared.noLink');
 const NO_LIBRARY = () => i18n.t('appMain:character.noLibrary');
@@ -561,7 +563,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
   /** One motion_tool run on the current character at a time. */
   let held = false;
   /** The live follow at hand; its stream opens with the page's first mocap.pushFrame. */
-  let following: { streamId: string; follow: LiveFollow | null } | null = null;
+  let following: { streamId: string; follow: LiveFollow | null; previewed: number } | null = null;
   /** The last package check, until its install or the next check. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
   type Damage = { package: string };
@@ -1225,15 +1227,20 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
         } catch {
           return { ok: false, streamId, reason: 'offline' };
         }
-        following.follow = new LiveFollow({ socket, frame: () => live.frame(streamId), deliver: (pose) => live.sendLivePose(pose) }, flags);
+        following.follow = new LiveFollow({ socket, frame: (part) => live.frame(streamId, part), deliver: (pose) => live.sendLivePose(pose) }, flags);
       }
       const result = await following.follow.next();
       if (!result.ok) return { ok: false, streamId, reason: result.reason };
       const { picture, body, pose } = result;
+      let preview: Uint8Array | null = null;
+      if (following?.streamId === streamId && Date.now() - following.previewed >= PREVIEW_MS) {
+        following.previewed = Date.now();
+        preview = await live.preview(streamId).catch(() => null);  // null: the follow ended meanwhile, which the next call says
+      }
       return {
         ok: true,
         streamId,
-        preview: picture.data,
+        ...(preview && { preview: Buffer.from(preview).toString('base64') }),
         dt: picture.dt,
         latencyMs: result.latencyMs,
         detected: body.detected_person === true,
@@ -1252,7 +1259,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       }
       if (!ctx.mocapLive) throw new BridgeFailure('not_implemented', 'mocap.startLive');
       following?.follow?.end('stream_ended');
-      const ticket: NonNullable<typeof following> = following = { streamId: opts.streamId, follow: null };
+      const ticket: NonNullable<typeof following> = following = { streamId: opts.streamId, follow: null, previewed: 0 };
       ctx.mocapLive.setActive(true);
       try {
         await ctx.mocapLive.start(opts.streamId, opts.sourceId);

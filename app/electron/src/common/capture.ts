@@ -14,10 +14,32 @@ export interface RenderRequest {
   masks: Rect[];
   allowed?: Rect[];
   side: number;
-  purpose: 'desktop' | 'motion' | 'control';
+  purpose: 'desktop' | 'control';
   generation: number;
   force?: boolean;
   video?: boolean;
+}
+
+/** A part of a picture: its left, top, right and bottom, as fractions of the whole. */
+export type Part = [number, number, number, number];
+
+/** A picture of the followed window or display, from the track `sources` opened for it. */
+export interface MotionRequest {
+  motion: Part;
+  /** What to paint over, in the coordinates of `bounds`, the display's place. */
+  masks: Rect[];
+  bounds: Rect | null;
+  side: number;
+  /** The frame given last again, instead of the next one. */
+  again?: boolean;
+}
+
+export interface MotionPicture {
+  jpeg: Uint8Array;
+  /** When it was drawn, in ms since the epoch. */
+  at: number;
+  /** When its frame was captured, in ms of the system's steady clock. */
+  time: number;
 }
 
 export interface Picture {
@@ -70,9 +92,10 @@ export async function pushTo(feed: { open(): boolean; push?(frame: VideoPicture 
 }
 
 export interface MediaReader {
-  // One active reader per source. Tracks stop when the last lease goes.
-  sources(ids: string[], fps: number, sharing: number | null): Promise<void>;
+  // Tracks stop when the last lease goes. The followed window or display has a track of its own.
+  sources(ids: string[], fps: number, sharing: number | null, motion: string | null): Promise<void>;
   read(request: RenderRequest | VideoPicture): Promise<Picture | null>;
+  motion(request: MotionRequest): Promise<MotionPicture>;
   dispose(): void;
 }
 
@@ -121,7 +144,7 @@ export function withinView(rect: Rect, source: Rect, view: Rect): Rect {
 export const MEDIA_REQUEST = 'collaboration:media';
 export const MEDIA_REPLY = 'collaboration:picture';
 /** What the shell asks of the media page: its sources, a picture, or a pushed feed's next key frame (null ends the feed). */
-export type MediaMessage = RenderRequest | VideoPicture | { ids: string[]; fps: number; sharing: number | null }
+export type MediaMessage = RenderRequest | VideoPicture | MotionRequest | { ids: string[]; fps: number; sharing: number | null; motion: string | null }
   | { push: string; frame: VideoPicture | null };
 export const PANEL_DRAFT = 'collaboration:draft';
 export type DraftEvent = { id: string } & (

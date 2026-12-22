@@ -910,6 +910,16 @@ function attentionMediaNeeded(): boolean {
   return plan().has('attention') || rendererState.kind === 'running' || watchers?.fullscreenHidden === true;
 }
 
+/** Ends the live follow when its page is gone: no picture is taken and no pose reaches her after this. */
+function endMocapLive(): void {
+  if (!mocapLiveActive) return;
+  frames?.stopMotion();
+  mocapLiveActive = false;
+  mocapLiveEndedAt = Date.now();
+  syncAttentionDemand();
+  hostLink?.sendLivePose({ active: false });
+}
+
 function syncAttentionDemand(): void {
   const recovering = visibility.reason === 'fullscreen';
   // Collaboration and live mocap need the lock and focus signals even during renderer startup. It never enables /context/attention.
@@ -1014,7 +1024,7 @@ const helperDisplays = helper && helperSharesDisplays() ? new HelperDisplays({
 let motionSources = new Set<string>();
 const collaborationPids = () => [process.pid, helper?.pid, renderer?.pid].filter((pid): pid is number => pid !== undefined);
 const avatarExcluded = () => rendererExcludesCapture() && readObject(configPath).hide_on_screen_capture !== false;
-const frames = helper && sharedBlacklist && new FrameHub({
+const frames: FrameHub | null = helper && sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.rules(),
   drawing: () => annotationOverlay?.drawingWindow ?? null,
@@ -1274,16 +1284,14 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
     pages.set(id, { surface: 'main', page });
     guardWebContents(contents, 'main', webGuard);
   }
-  // Subscriptions end with the document that made them.
-  contents.on('did-start-navigation', (e) => { if (e.isMainFrame && !e.isSameDocument) page.end(); });
+  // Subscriptions and the live follow end with the document that made them.
+  contents.on('did-start-navigation', (e) => {
+    if (!e.isMainFrame || e.isSameDocument) return;
+    endMocapLive();
+    page.end();
+  });
   contents.on('render-process-gone', () => {
-    frames?.stopMotion();
-    if (mocapLiveActive) {
-      mocapLiveActive = false;
-      mocapLiveEndedAt = Date.now();
-      syncAttentionDemand();
-      hostLink?.sendLivePose({ active: false });
-    }
+    endMocapLive();
     page.end();
     // Kept hidden, it would show the dead page at the next open; that open makes it again instead.
     if (!win.isVisible()) win.destroy();
@@ -1293,13 +1301,7 @@ function makeMainWindow(prepared: boolean): BrowserWindow {
   // Windows ends the session without `before-quit` (Electron's note on the event): a hide must not hold up its closes.
   win.on('query-session-end', () => { quitting = true; });
   win.on('closed', () => {
-    if (mocapLiveActive) {
-      frames?.stopMotion();
-      mocapLiveActive = false;
-      mocapLiveEndedAt = Date.now();
-      syncAttentionDemand();
-      hostLink?.sendLivePose({ active: false });
-    }
+    endMocapLive();
     page.end();
     pages.delete(id);
     mainWindow = null;
@@ -1417,9 +1419,13 @@ function opsContext(surface: Surface): OpsContext {
         if (!frames || !supervisor?.plugins.motion_capture || !motionSources.has(id) || hostLink?.hidden) throw new Error('capture_unavailable');
         await frames.startMotion(stream, id);
       },
-      frame: async stream => {
+      frame: async (stream, part) => {
         if (!frames || !supervisor?.plugins.motion_capture || hostLink?.hidden) throw new Error('stream_ended');
-        return frames.motionFrame(stream);
+        return frames.motionFrame(stream, part);
+      },
+      preview: async stream => {
+        if (!frames) throw new Error('stream_ended');
+        return frames.motionPreview(stream);
       },
       stop: stream => frames?.stopMotion(stream),
       // A pose may still be on its way when the page that follows is gone.
@@ -1974,13 +1980,8 @@ app.on('will-quit', (e) => {
   recorders?.stop();
   context?.stop();
   live?.agentd(false);
-  frames?.stopMotion();
+  endMocapLive();
   media.dispose();
-  if (mocapLiveActive) {
-    mocapLiveActive = false;
-    mocapLiveEndedAt = Date.now();
-    hostLink?.sendLivePose({ active: false });
-  }
   // Its act at hand ends now; the helper stops after it.
   const controlStopped = stop('computer control', () => control?.stop());
   looks?.stop();

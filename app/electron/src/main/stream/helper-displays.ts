@@ -1,7 +1,7 @@
 // The desktop shared from the helper's display captures (desktop.start), which leave out her window and the refused ones. The media page
 // decodes each display's key frames and composes, masks and samples them as it does Chromium's display tracks.
 import type { Rect } from '../../common/attention.ts';
-import { PUSHED_FEED, type MediaReader, type SourceTile, type VideoPicture } from '../../common/capture.ts';
+import { PUSHED_FEED, type MediaReader, type MotionRequest, type SourceTile, type VideoPicture } from '../../common/capture.ts';
 import type { HelperPort } from '../../common/push-to-talk.ts';
 
 interface DisplayPage extends MediaReader {
@@ -38,12 +38,14 @@ export class HelperDisplays implements MediaReader {
     return this.p.screens().map(s => ({ id: PUSHED_FEED + s.id, bounds: s.bounds }));
   }
 
-  async sources(ids: string[], fps: number, sharing: number | null) {
-    await this.p.page.sources(ids, fps, sharing);
+  async sources(ids: string[], fps: number, sharing: number | null, motion: string | null) {
+    await this.p.page.sources(ids, fps, sharing, motion);
     await this.capture(ids.filter(id => id.startsWith(PUSHED_FEED)).map(id => Number(id.slice(PUSHED_FEED.length))), fps);
   }
 
   read(request: Parameters<MediaReader['read']>[0]) { return this.p.page.read(request); }
+
+  motion(request: MotionRequest) { return this.p.page.motion(request); }
 
   dispose() {
     this.end();

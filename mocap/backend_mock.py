@@ -103,8 +103,8 @@ class MockMocapBackend:
     def reset_stream(self, stream_id='default'):
         self._streams.pop(stream_id, None)
 
-    def step_frame(self, bgr_or_bytes, *, stream_id='default', include_hands=True, include_face=True, dt=1.0 / 24.0):
-        del bgr_or_bytes, dt
+    def step_frame(self, bgr_or_bytes, *, stream_id='default', include_hands=True, include_face=True, dt=1.0 / 24.0, region=(0.0, 0.0, 1.0, 1.0)):
+        del bgr_or_bytes, dt, region
         t0 = time.perf_counter()
         step_idx = self._streams.get(stream_id, 0)
         self._streams[stream_id] = step_idx + 1
@@ -127,6 +127,8 @@ class MockMocapBackend:
                 'happy': 0.4, 'surprised': 0.0, 'angry': 0.0, 'sad': 0.0, 'relax': 0.0,
             } if include_face else {},
             'detected_person': True,
+            'new_person': step_idx == 0,
+            'region': [0.0, 0.0, 1.0, 1.0],
             'detected_face': bool(include_face),
             'analyze_ms': round((time.perf_counter() - t0) * 1000.0, 2),
         }

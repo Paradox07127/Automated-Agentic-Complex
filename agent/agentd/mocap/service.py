@@ -1,5 +1,5 @@
 """Client, bounded clip store, and capture orchestrator for external video mocap."""
-from collections import OrderedDict
+from collections import OrderedDict, deque
 import importlib
 import json
 import math
@@ -330,9 +330,9 @@ class MocapService:
     def live_stream(self, ws):
         """Follows the pictures of `ws`, a WebSocket of the shell, until either side closes it; the reason of a failure, else
         None. A binary message is a picture as mocap/server.py's /v1/stream takes it, and a text message sets any of
-        include_hands, include_face and anime_style, else the saved ones. Once the service has read a picture, {"next": true}
-        asks for the one after it, which the service reads while this one's pose is fitted; then the pose follows. A failure
-        ends with {"error": reason}."""
+        include_hands, include_face and anime_style, else the saved ones, for the pictures after it. Once the service has read a
+        picture, {"next": region} asks for that part of the one after it, which the service reads while this one's pose is
+        fitted; then the pose follows, null while no person is found. A failure ends with {"error": reason}."""
         from websockets.exceptions import ConnectionClosed
         s = self.settings
         live = {"include_hands": s.include_hands, "include_face": s.include_face, "anime_style": s.anime_style}
@@ -345,7 +345,8 @@ class MocapService:
             _end(ws, err.reason)
             return err.reason
         reason = []
-        poses = threading.Thread(target=self._send_poses, args=(ws, upstream, live, reason), name="mocap-live", daemon=True)
+        sent = deque()  # (when, options) of each picture the service has not answered
+        poses = threading.Thread(target=self._send_poses, args=(ws, upstream, sent, reason), name="mocap-live", daemon=True)
 
         def options():
             upstream.send(json.dumps({"hands": live["include_hands"], "face": live["include_face"]}))
@@ -359,40 +360,43 @@ class MocapService:
                         live.update(json.loads(message))
                         options()
                     else:
-                        live["sent"] = time.perf_counter()
+                        sent.append((time.perf_counter(), dict(live)))
                         upstream.send(message)
             except ConnectionClosed:
                 pass  # of the shell, or of the service, which _send_poses reports
         poses.join()
         return reason[0] if reason else None
 
-    def _send_poses(self, ws, upstream, live, reason):
+    def _send_poses(self, ws, upstream, sent, reason):
         """Until either side closes: each frame of `upstream` fitted to the current character and sent; a failure goes to
         `reason` and ends `ws`."""
         from websockets.exceptions import ConnectionClosed
         from websockets.protocol import State
         key = state = None
+        timeout = ANALYZE_TIMEOUT  # of the first answer: the service may have its models to load
         try:
             while True:
-                frame = _json_object(upstream.recv(timeout=LIVE_TIMEOUT))
+                frame = _json_object(upstream.recv(timeout=timeout))
+                timeout = LIVE_TIMEOUT
                 if "error" in frame:
                     raise ServiceError(f"http_{frame.get('status')}")
-                t0, t_retarget0 = live["sent"], time.perf_counter()
-                ws.send('{"next": true}')
+                (t0, live), t_retarget0 = sent.popleft(), time.perf_counter()
+                ws.send(json.dumps({"next": frame["region"]}))
+                pose = None
                 try:
-                    package = self.package()
-                    rt = self._retarget_for(package)
-                    if package.key != key:
-                        key, state = package.key, importlib.import_module(type(rt).__module__).LiveRetargetState()
-                    pose = rt.step_live(frame, state, anime_style=live["anime_style"], include_hands=live["include_hands"],
-                                        include_face=live["include_face"])
+                    if frame["detected_person"]:
+                        package = self.package()
+                        rt = self._retarget_for(package)
+                        if package.key != key or frame["new_person"]:
+                            key, state = package.key, importlib.import_module(type(rt).__module__).LiveRetargetState()
+                        pose = rt.step_live(frame, state, **live)
                 except Exception as err:
                     raise ServiceError("retarget_failed") from err
                 ws.send(json.dumps({
                     "pose": pose,
-                    "has_hands": state.has_hands,
-                    "detected_person": bool(frame.get("detected_person", False)),
-                    "detected_face": bool(frame.get("detected_face", False)),
+                    "has_hands": pose is not None and state.has_hands,
+                    "detected_person": frame["detected_person"],
+                    "detected_face": frame["detected_face"],
                     "timing_ms": _timing_ms(t0, (t_retarget0 - t0) * 1000.0, (time.perf_counter() - t_retarget0) * 1000.0),
                 }))
         except ServiceError as err:

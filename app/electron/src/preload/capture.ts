@@ -2,7 +2,7 @@
 // desktop leaves it. Streams stay resident and consumers draw the current video surface on demand.
 import { ipcRenderer } from 'electron';
 import { VideoTrack } from './video.ts';
-import { coverFor, desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, noteCover, project, PUSHED_FEED, pushTo, withinView, type Cover, type MediaMessage, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
+import { coverFor, desktopLayout, extent, MEDIA_REPLY, MEDIA_REQUEST, noteCover, project, PUSHED_FEED, pushTo, withinView, type Cover, type MediaMessage, type MotionPicture, type MotionRequest, type Picture, type RenderRequest, type VideoPicture } from '../common/capture.ts';
 
 /** A display's current picture: a Chromium track, or the last key frame the shell pushed (`PUSHED_FEED`). */
 interface Feed {
@@ -22,14 +22,22 @@ let layout: { key: string; value: ReturnType<typeof desktopLayout> } | undefined
 let generation = -1;
 let last: Uint8ClampedArray | undefined;
 
-async function sources(ids: string[], fps: number, owner: number | null): Promise<void> {
+/** A Chromium track of a window or display. */
+function open(id: string, fps: number): Promise<MediaStream> {
+  return navigator.mediaDevices.getUserMedia({ audio: false, video: {
+    mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxFrameRate: fps,
+      maxWidth: 8192, maxHeight: 8192 },
+  } } as unknown as MediaStreamConstraints);
+}
+
+async function sources(ids: string[], fps: number, owner: number | null, motion: string | null): Promise<void> {
   if (sharing !== owner) {
-    // A motion consumer may outlive sharing. Its surface and feed cannot retain desktop content.
+    // A motion consumer may outlive sharing. Its surface cannot retain desktop content.
     video.close();
     sharing = owner;
     layout = undefined;
     last = undefined;
-    for (const key of buffers.keys()) if (key !== 'motion') buffers.delete(key);
+    buffers.clear();
   }
   for (const [id, feed] of feeds) {
     if (!ids.includes(id) || feed.fps !== fps || !feed.open()) {
@@ -46,10 +54,7 @@ async function sources(ids: string[], fps: number, owner: number | null): Promis
     const video = document.createElement('video');
     video.muted = true;
     video.playsInline = true;
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: {
-      mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxFrameRate: fps,
-        maxWidth: 8192, maxHeight: 8192 },
-    } } as unknown as MediaStreamConstraints);
+    const stream = await open(id, fps);
     try {
       video.srcObject = stream;
       await video.play();
@@ -66,6 +71,51 @@ async function sources(ids: string[], fps: number, owner: number | null): Promis
       throw error;
     }
   }
+  if (followed && (followed.id !== motion || !followed.open())) {
+    followed.close();
+    followed = null;
+  }
+  if (motion !== null) followed ??= follow(motion, await open(motion, 60));
+}
+
+// Chromium's, on tracks of a window; not in TypeScript's DOM.
+declare const MediaStreamTrackProcessor: new (init: { track: MediaStreamTrack; maxBufferSize: number }) => { readable: ReadableStream<VideoFrame> };
+
+/** How long to wait for a window to change before its picture is sent again. */
+const STILL_MS = 250;
+/** The followed window or display; its frames are read as they are captured, before a <video> would show them. */
+let followed: ReturnType<typeof follow> | null = null;
+function follow(id: string, stream: MediaStream) {
+  const [track] = stream.getVideoTracks();
+  const reader = new MediaStreamTrackProcessor({ track, maxBufferSize: 1 }).readable.getReader();
+  let last: VideoFrame | null = null, fresh = false, arrived = Promise.withResolvers<void>();
+  // Read all the time: a frame left waiting in the stream would be older than the newest one.
+  void (async () => {
+    for (let read = await reader.read(); !read.done; read = await reader.read()) {
+      last?.close();
+      last = read.value;
+      fresh = true;
+      arrived.resolve();
+      arrived = Promise.withResolvers();
+    }
+    arrived.resolve();
+  })();
+  return { id, open: () => stream.active,
+    /** The frame after the one given last, which a still window gives again after STILL_MS; that one at once if `again`. */
+    async frame(again?: boolean): Promise<VideoFrame> {
+      if (!again) {
+        if (!fresh) await (last ? Promise.race([arrived.promise, new Promise(resolve => setTimeout(resolve, STILL_MS))]) : arrived.promise);
+        fresh = false;
+      }
+      if (!last || !stream.active || track.muted) throw new Error('no_frames');
+      return last;
+    },
+    close: () => {
+      track.stop();
+      void reader.cancel();
+      last?.close();
+      last = null;
+    } };
 }
 
 function pushed(fps: number): Feed {
@@ -126,8 +176,7 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
   covers.set(purpose, history);
   // A pushed picture taken before the masks moved may show what they now hide: it keeps the old masks too.
   const { at, masks: hidden, allowed: shown } = coverFor(history, pictures.map(p => p.at), now);
-  const bounds = tiles.map(({ bounds: b }, i) => purpose === 'motion' && hidden.length === 0 && shown.length === 0
-    ? { x: 0, y: 0, width: pictures[i].width, height: pictures[i].height } : b);
+  const bounds = tiles.map(t => t.bounds);
   const area = crop ?? extent(bounds);
   const density = Math.max(...bounds.map((b, i) => Math.min(pictures[i].width / b.width, pictures[i].height / b.height)));
   const scale = Math.min(density, side / Math.max(area.width, area.height));
@@ -192,9 +241,42 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
   return { width, height, at, data: await encodeImage(sample, purpose), change, views: desktop?.views };
 }
 
+/** The picture sent last. */
+let sent: MotionPicture | null = null;
+/** The track also gives frames in which the window has not changed. They are passed over, up to a quarter second. */
+async function nextMotion(request: MotionRequest): Promise<MotionPicture> {
+  const start = performance.now();
+  let picture;
+  do picture = await drawMotion(request);
+  while (sent && equal(picture.jpeg, sent.jpeg) && performance.now() - start < STILL_MS);
+  return sent = picture;
+}
+
+function equal(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+
+async function drawMotion({ motion: [left, top, right, bottom], masks, bounds, side, again }: MotionRequest): Promise<MotionPicture> {
+  if (!followed) throw new Error('no_frames');
+  const frame = await followed.frame(again), at = Date.now(), time = frame.timestamp / 1000;
+  const whole = { x: 0, y: 0, width: frame.displayWidth, height: frame.displayHeight };
+  const part = { x: left * whole.width, y: top * whole.height, width: (right - left) * whole.width, height: (bottom - top) * whole.height };
+  const scale = Math.min(1, side / Math.max(part.width, part.height));
+  const surface = canvas(again ? 'preview' : 'motion', Math.max(1, Math.round(part.width * scale)), Math.max(1, Math.round(part.height * scale)));
+  const context = surface.getContext('2d', { alpha: false })!;
+  const view = project(whole, part, surface.width, surface.height);
+  context.drawImage(frame, view.x, view.y, view.width, view.height);
+  context.fillStyle = '#101214';
+  for (const r of bounds ? masks : []) {
+    const b = withinView(r, bounds!, view);
+    context.fillRect(b.x - 2, b.y - 2, b.width + 4, b.height + 4);
+  }
+  const blob = await surface.convertToBlob({ type: 'image/jpeg', quality: .85 });
+  return { jpeg: new Uint8Array(await blob.arrayBuffer()), at, time };
+}
+
 async function encodeImage(surface: OffscreenCanvas, purpose: RenderRequest['purpose']) {
-  const blob = await surface.convertToBlob({ type: purpose === 'control' ? 'image/png' : 'image/jpeg',
-    quality: purpose === 'motion' ? .72 : .84 });
+  const blob = await surface.convertToBlob({ type: purpose === 'control' ? 'image/png' : 'image/jpeg', quality: .84 });
   return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(reader.error);
@@ -207,7 +289,8 @@ export function installCapture() {
   window.addEventListener('pagehide', () => video.close(), { once: true });
   ipcRenderer.on(MEDIA_REQUEST, async (_event, n: number, request: MediaMessage) => {
     try {
-      const result = 'ids' in request ? await sources(request.ids, request.fps, request.sharing)
+      const result = 'ids' in request ? await sources(request.ids, request.fps, request.sharing, request.motion)
+        : 'motion' in request ? await (request.again ? drawMotion(request) : nextMotion(request))
         : 'push' in request ? await pushTo(feeds.get(request.push), request.frame) : await draw(request);
       ipcRenderer.send(MEDIA_REPLY, n, result);
     } catch (error) {

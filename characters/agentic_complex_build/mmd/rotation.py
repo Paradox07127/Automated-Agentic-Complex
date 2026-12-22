@@ -12,7 +12,8 @@ def normalize(quat):
 
 def as_matrix(quat):
     """Rotation.from_quat(quat).as_matrix()."""
-    x, y, z, w = np.moveaxis(normalize(quat), -1, 0)
+    q = normalize(quat)
+    x, y, z, w = q[..., 0], q[..., 1], q[..., 2], q[..., 3]
     x2, y2, z2, w2 = x * x, y * y, z * z, w * w
     xy, zw, xz, yw, yz, xw = x * y, z * w, x * z, y * w, y * z, x * w
     m = np.empty(x.shape + (3, 3))
@@ -22,17 +23,21 @@ def as_matrix(quat):
     return m
 
 
+EYE = np.eye(3)
+ORTHOGONAL = 1e-12 + 1e-5 * EYE  # np.isclose's tolerance
+
+
 def from_matrix(matrix):
     """Rotation.from_matrix(matrix).as_quat(); a matrix off orthogonal by more than 1e-12 is first projected with SVD."""
     m = np.array(matrix, float)
     if np.any(np.linalg.det(m) <= 0): raise ValueError('Non-positive determinant in rotation matrix.')
-    skew = ~np.all(np.isclose(m @ np.swapaxes(m, -1, -2), np.eye(3), atol=1e-12), axis=(-2, -1))
+    skew = ~np.all(np.abs(m @ np.swapaxes(m, -1, -2) - EYE) <= ORTHOGONAL, axis=(-2, -1))
     if np.any(skew):
         u, _, vt = np.linalg.svd(m[skew], full_matrices=False)
         m[skew] = u @ vt
     trace = m[..., 0, 0] + m[..., 1, 1] + m[..., 2, 2]
     diagonal = np.empty(trace.shape + (4,))
-    diagonal[..., :3] = np.diagonal(m, 0, -2, -1); diagonal[..., 3] = trace
+    diagonal[..., 0], diagonal[..., 1], diagonal[..., 2], diagonal[..., 3] = m[..., 0, 0], m[..., 1, 1], m[..., 2, 2], trace
     choice = np.argmax(diagonal, -1)
     c = np.empty(trace.shape + (4, 4))  # the four candidate quaternions, one per row
     c[..., 0, 0], c[..., 0, 1], c[..., 0, 2], c[..., 0, 3] = 1 - trace + 2 * m[..., 0, 0], m[..., 1, 0] + m[..., 0, 1], m[..., 2, 0] + m[..., 0, 2], m[..., 2, 1] - m[..., 1, 2]
@@ -74,8 +79,8 @@ def inv(quat):
 def compose(p, q):
     """(Rotation.from_quat(p) * Rotation.from_quat(q)).as_quat()."""
     p, q = normalize(p), normalize(q)
-    cross = np.cross(p[..., :3], q[..., :3])
-    return np.concatenate([p[..., 3:] * q[..., :3] + q[..., 3:] * p[..., :3] + cross,
+    a, b = p[..., [1, 2, 0]] * q[..., [2, 0, 1]], p[..., [2, 0, 1]] * q[..., [1, 2, 0]]
+    return np.concatenate([p[..., 3:] * q[..., :3] + q[..., 3:] * p[..., :3] + (a - b),
                            p[..., 3:] * q[..., 3:] - np.sum(p[..., :3] * q[..., :3], -1, keepdims=True)], -1)
 
 

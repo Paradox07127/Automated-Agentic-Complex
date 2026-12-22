@@ -94,13 +94,22 @@ class Rig:
         c=[]
         while j>=0:c.append(j);j=self.parent[j]
         return c[::-1]
-    def fk(self,q,t,nodes=None):
+    def above(self,nodes):
+        """nodes and their ancestors, each after its parent; kept, as a solver asks for the same few chains on every frame."""
+        kept=self.__dict__.setdefault('_above',{})
+        if nodes not in kept:kept[nodes]=list(dict.fromkeys(k for j in nodes for k in self.chain(j)))
+        return kept[nodes]
+    def fk(self,q,t,nodes=None,on=None):
         """q (...,N,4), t (...,N,3) -> world (...,N,4,4); leading frame axes are batched per node.
-        With nodes, only they and their ancestors are filled; the other rows stay zero."""
-        order=self.order if nodes is None else list(dict.fromkeys(k for j in nodes for k in self.chain(j)))
-        m=np.broadcast_to(np.eye(4),q.shape[:-2]+(len(order),4,4)).copy();m[...,:3,:3]=rotation.as_matrix(q[...,order,:])*self.s[order,None,:];m[...,:3,3]=t[...,order,:]
-        local=np.zeros(q.shape[:-1]+(4,4));local[...,order,:,:]=m;world=np.zeros_like(local)
-        for i in order:world[...,i,:,:]=local[...,i,:,:] if self.parent[i]<0 else world[...,self.parent[i],:,:]@local[...,i,:,:]
+        With nodes, only they and their ancestors are filled; the other rows stay zero. on: (an ancestor of them all, a world of
+        this pose with it filled): what is above it stays zero too."""
+        order=self.order if nodes is None else self.above(tuple(nodes))
+        if on is not None:order=[i for i in order if i not in self.above((on[0],))]
+        m=np.empty(q.shape[:-2]+(len(order),4,4));m[...,3,:]=[0,0,0,1];m[...,:3,:3]=rotation.as_matrix(q[...,order,:])*self.s[order,None,:];m[...,:3,3]=t[...,order,:]
+        world=np.zeros(q.shape[:-1]+(4,4));at={}
+        if on is not None:at[on[0]]=world[...,on[0],:,:]=on[1][...,on[0],:,:]
+        for n,i in enumerate(order):
+            par=self.parent[i];at[i]=m[...,n,:,:] if par<0 else at[par]@m[...,n,:,:];world[...,i,:,:]=at[i]
         return world
     def rotations(self,world):
         r=world[...,:3,:3];return r/np.linalg.norm(r,axis=-2)[...,None,:]
