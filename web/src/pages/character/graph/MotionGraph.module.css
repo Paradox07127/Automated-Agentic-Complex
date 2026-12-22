@@ -627,6 +627,36 @@
   font-weight: var(--ef-fw-bold);
 }
 
+/* Over the canvas the shell appends to the cell. */
+.pvLabel,
+.pvTag,
+.pvLoad,
+.pvNote {
+  z-index: 1;
+}
+
+.pvLoad {
+  position: absolute;
+  left: var(--ef-sp-8);
+  right: var(--ef-sp-8);
+  top: 50%;
+}
+
+.pvNote {
+  position: absolute;
+  left: var(--ef-sp-8);
+  right: var(--ef-sp-8);
+  top: 34px;
+  display: grid;
+  justify-items: start;
+  gap: var(--ef-sp-6);
+  margin: 0;
+  padding: var(--ef-sp-6) var(--ef-sp-8);
+  background: color-mix(in srgb, var(--ef-g-state-ink) 82%, transparent);
+  color: var(--ink);
+  font: var(--ef-fw-regular) var(--ef-fs-caption) / 1.3 var(--ef-font-sans);
+}
+
 .tlm {
   position: relative;
   min-width: 0;

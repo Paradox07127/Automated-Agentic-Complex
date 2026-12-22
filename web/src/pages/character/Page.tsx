@@ -498,8 +498,9 @@ export function CharacterPage() {
         <TrainingRoom stage={her?.stage} />
       )}
       <EdgeDeco />
-      {/* The shell draws the live preview in here: over the room, under every part of the page (usePreview.ts). */}
-      <div className={styles.layer} data-preview-layer="" aria-hidden="true" />
+      {/* The shell draws the live preview in here: over the room, under every part of the page (usePreview.ts). 动作编排 covers
+          the page and gives its timeline's stage cell instead. */}
+      {pane !== 'chain' && <div className={styles.layer} data-preview-layer="" aria-hidden="true" />}
       {fb.node}
       {packages.node}
       {over && (

@@ -188,4 +188,20 @@ describe('动作编排 · 入口', () => {
     await act(async () => void fireEvent.keyDown(window, { key: 'Escape' }));
     await waitFor(() => expect(new URLSearchParams(router.state.location.searchStr).get('pane')).toBe('motion'));
   });
+
+  it('gives the shell the timeline stage cell as the one preview layer, not the page under the opaque editor', async () => {
+    setDevMode(false);
+    const root = createRootRoute({ component: CharacterPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1&pane=chain'] }) });
+    setNavRouter(router);
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('group', { name: '动作图' });
+    const layers = document.querySelectorAll('[data-preview-layer]');
+    expect(layers).toHaveLength(1);
+    expect(layers[0]!.closest('[data-timeline]')).not.toBeNull();
+  });
 });
