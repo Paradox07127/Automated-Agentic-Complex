@@ -157,6 +157,21 @@ class BuildComponentsTests(unittest.TestCase):
         self.assertFalse((self.stage / 'agentd/payload/licenses/meshoptimizer').exists())
         for name in ('ufbx', 'lzfse', 'stb_image', 'bc7enc'): self.assertTrue((self.stage / 'agentd/payload/licenses' / name).is_file(), name)
 
+    def test_pi_ships_without_its_examples_and_doc_images_while_other_packages_keep_theirs(self):
+        kept = ('node_modules/@earendil-works/pi-coding-agent/docs/guide.md',
+                'node_modules/@earendil-works/pi-coding-agent/dist/index.js', 'node_modules/other/examples/keep.js')
+        dropped = ('node_modules/@earendil-works/pi-coding-agent/examples/extensions/x/a.wasm',
+                   'node_modules/@earendil-works/pi-coding-agent/docs/images/a.png')
+        for relative in kept + dropped:
+            (self.prepared / 'pi-runtime' / relative).parent.mkdir(parents=True, exist_ok=True)
+            (self.prepared / 'pi-runtime' / relative).write_text(relative, encoding='utf-8')
+        self.stage_components()
+        runtime = self.stage / 'harness.pi/payload/pi-runtime'
+        for relative in kept: self.assertTrue((runtime / relative).is_file(), relative)
+        for relative in ('node_modules/@earendil-works/pi-coding-agent/examples',
+                         'node_modules/@earendil-works/pi-coding-agent/docs/images'):
+            self.assertFalse((runtime / relative).exists(), relative)
+
     def test_windows_voice_gsv_takes_the_source_build_and_the_vc_runtime_beside_the_server(self):
         component = build_components.stage_gsv(self.stage / 'voice.gsv/payload', 'windows-x64', '3.12.10')
         self.assertEqual(component, dict(id='voice.gsv', version='0.1.3', provides={}, requires={'runtime.python': '3.12.10'},

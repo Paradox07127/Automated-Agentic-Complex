@@ -395,6 +395,17 @@ PLATFORMS = {'macos-arm64': ('darwin-arm64', stage_runtime_python, 'fbx-motion',
                              'image-decode.dll', 'fbx-model.exe')}
 
 
+# Pi's examples (one a GPL build of doomgeneric) and doc images, which the app never reads; other packages keep theirs.
+PI_UNSHIPPED = ('node_modules/@earendil-works/pi-coding-agent/examples', 'node_modules/@earendil-works/pi-coding-agent/docs/images')
+
+
+def pi_runtime_ignore(source):
+    def ignore(directory, names):
+        relative = Path(directory).relative_to(source)
+        return {name for name in names if name == '__pycache__' or (relative / name).as_posix() in PI_UNSHIPPED}
+    return ignore
+
+
 def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
                      build_version, fbx_tool, lzfse_lib, image_lib, fbx_model_tool, music_tool=None, platform='macos-arm64', game_ui=None,
                      props=None):
@@ -416,7 +427,7 @@ def stage_components(stage, *, python, harness_runtime, web_dist, ui_art,
     (pi / node).parent.mkdir(parents=True); (pi / 'licenses').mkdir()
     shutil.copy2(prepared / node, pi / node)
     shutil.copy2(prepared / 'node/LICENSE', pi / 'licenses/Node-LICENSE')
-    shutil.copytree(prepared / 'pi-runtime', pi / 'pi-runtime', symlinks=True, ignore=shutil.ignore_patterns('__pycache__'))
+    shutil.copytree(prepared / 'pi-runtime', pi / 'pi-runtime', symlinks=True, ignore=pi_runtime_ignore(prepared / 'pi-runtime'))
     components.append(dict(id='harness.pi', version=manifest['pi_version'], entrypoints={'node': node},
                            provides={}, requires={}))
     service = stage / 'agentd/payload'
