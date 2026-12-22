@@ -352,8 +352,10 @@ export class DesktopAssembly {
     this.syncClock();
     this.syncPresenceDemand();
     // 状态图标 turned off closes the status column; turned on, it comes back while she shows.
-    if (!presenceShown && this.panels.chip.loaded) this.panels.chip.stop();
-    else if (presenceShown && this.presenceShown === false && this.started && !this.o.avatarHidden()) this.panels.chip.start();
+    if (!presenceShown && this.panels.chip.loaded) {
+      this.panels.chip.stop();
+      delete this.openingFeed.chip;
+    } else if (presenceShown && this.presenceShown === false && this.started && !this.o.avatarHidden()) this.startPanel('chip');
     this.presenceShown = presenceShown;
     if (this.started) this.wakeForReminder();
     this.state.send({ ...state, dock, unread: this.o.unread() });
@@ -361,7 +363,7 @@ export class DesktopAssembly {
 
   /** agentd's inbox changed: 未读 goes out in `desktop.onState`, and starts the status chip. */
   inboxChanged(): void {
-    if (this.o.unread() !== null && this.chipWanted()) this.panels.chip.start();
+    if (this.o.unread() !== null && this.chipWanted()) this.startPanel('chip');
     this.pushState();
   }
 
@@ -414,6 +416,8 @@ export class DesktopAssembly {
     this.hotkey.stop();
     this.source.stop();
     for (const p of Object.values(this.panels)) p.stop();
+    delete this.openingFeed.bubble;
+    delete this.openingFeed.chip;
   }
 
   /** 复位浮窗: every panel back to its default offset. */
@@ -556,8 +560,14 @@ export class DesktopAssembly {
       this.bubbleStartup = commands;
       this.bubbleStartupPage = null;
     }
-    if (!this.panels.bubble.loaded) this.panels.bubble.start();
+    if (!this.panels.bubble.loaded) this.startPanel('bubble');
     this.syncPresenceDemand();
+  }
+
+  /** Starts the bubble or the chip; one not loaded yet keeps the feed until its page subscribes. */
+  private startPanel(kind: 'bubble' | 'chip'): void {
+    if (!this.panels[kind].loaded) this.openingFeed[kind] = [];
+    this.panels[kind].start();
   }
 
   /** A due or missed reminder is only a card: the bubble loads to draw it, once she shows. */
@@ -569,9 +579,8 @@ export class DesktopAssembly {
     for (const kind of ['bubble', 'chip'] as const) {
       if (kind === 'chip' && !this.chipWanted()) continue;
       if (!this.panels[kind].loaded) {
-        this.openingFeed[kind] = [];
         if (kind === 'bubble') this.wakeBubble();
-        else this.panels[kind].start();
+        else this.startPanel(kind);
       }
       const queued = this.openingFeed[kind];
       if (!queued) continue;
@@ -686,7 +695,7 @@ export class DesktopAssembly {
       this.failingSince ??= now;
       if (this.started && now - this.failingSince >= PRESENCE_OFFLINE_MS) {
         this.presence.send({ offline: true });
-        if (this.chipWanted()) this.panels.chip.start();
+        if (this.chipWanted()) this.startPanel('chip');
       }
     } finally {
       this.presenceInFlight = false;
@@ -705,7 +714,7 @@ export class DesktopAssembly {
       this.wakeBubble();
     }
     // The status column always holds her face: a reaped chip comes back with the next presence.
-    if (!this.panels.chip.loaded && this.chipWanted()) this.panels.chip.start();
+    if (!this.panels.chip.loaded && this.chipWanted()) this.startPanel('chip');
   }
 
   /** The status column runs while she shows and 状态图标 (`desktop.onState`'s `showPresence`) is on. */

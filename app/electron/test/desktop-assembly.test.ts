@@ -406,6 +406,34 @@ test('the first line that opens a cold bubble arrives when its page subscribes',
   }
 });
 
+test('a line that comes while a thought or a notice is loading the bubble and chip arrives when their pages subscribe', async () => {
+  const listeners = new Set<(e: StreamEvent) => void>();
+  const feed: EventSource = { subscribe: (listener) => {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  } };
+  const send = (data: string) => { for (const listener of listeners) listener({ id: null, event: 'line', data }); };
+  const h = setup(['--no-attention'], { feed, request: async () => ({ status: 200, body: '{"thought":{"id":"t1"}}' }) });
+  try {
+    h.desktop.start();
+    await settle();
+    send('{"line_id":"thought","text_delta":"one"}');
+    assert.deepEqual([h.watch('/bubble', 'feed.subscribe'), h.watch('/chip', 'feed.subscribe')],
+      [[{ line_id: 'thought', text_delta: 'one' }], [{ line_id: 'thought', text_delta: 'one' }]]);
+  } finally {
+    h.done();
+  }
+  const n = setup(['--no-attention'], { feed });
+  try {
+    n.desktop.start();
+    n.desktop.notice('开始');
+    send('{"line_id":"notice","text_delta":"two"}');
+    assert.deepEqual(n.watch('/bubble', 'feed.subscribe'), [{ line_id: 'notice', text_delta: 'two' }]);
+  } finally {
+    n.done();
+  }
+});
+
 test('a push of cards the bubble already had does not load a reaped bubble again; a new card or one brought back does', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const kinds: string[] = [];
