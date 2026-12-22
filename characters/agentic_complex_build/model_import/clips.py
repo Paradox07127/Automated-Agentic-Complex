@@ -21,7 +21,7 @@ def curves(raw):
 
 def frames(header):
     """The clip's frames; the header counts them only for the curves that have one key a frame."""
-    return header[2] or int(header[4]*header[3]+1e-3)+1
+    return header[2] or int(np.ceil(header[4]*header[3]-1e-3))+1
 
 
 def sampled(raw, times, nodes, wanted):

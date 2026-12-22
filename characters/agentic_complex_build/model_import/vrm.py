@@ -8,6 +8,8 @@ from .model import GAZE, Bone, Collider, Constraint, Expression, Info, Look, Mat
 COMPONENTS = {**{k: v[0] for k, v in gltf.COMPONENTS.items()}, 5125: '<u4'}
 # VRM 0.x thumb bones by their VRM 1.0 slot; every other slot has one name in both.
 THUMBS = {'ThumbProximal': 'ThumbMetacarpal', 'ThumbIntermediate': 'ThumbProximal'}
+# The decoded bytes of all of a file's accessors together.
+MAX_DECODED = 2*1024**3
 # VRM 0.x expression presets by their VRM 1.0 name.
 PRESETS = dict(a='aa', i='ih', u='ou', e='ee', o='oh', blink='blink', blink_l='blinkLeft', blink_r='blinkRight', joy='happy', angry='angry', sorrow='sad', fun='relaxed',
                neutral='neutral', **{n.lower(): n for n in GAZE})
@@ -16,7 +18,7 @@ PRESETS = dict(a='aa', i='ih', u='ou', e='ee', o='oh', blink='blink', blink_l='b
 class Accessors:
     """A glTF document's geometry: sparse accessors and unnormalized integers, which gltf.accessor (motion data) refuses."""
 
-    def __init__(self, source):self.doc, self.buffers = source['json'], source['buffers']
+    def __init__(self, source):self.doc, self.buffers, self.left = source['json'], source['buffers'], MAX_DECODED
 
     def view(self, index, offset, dtype, width, count):
         view = self.doc['bufferViews'][index]; item = np.dtype(dtype).itemsize
@@ -28,12 +30,13 @@ class Accessors:
 
     def read(self, i):
         """(count, width) of accessor i, normalized integers as fractions."""
-        a = self.doc['accessors'][i]; dtype, width, count = COMPONENTS[a['componentType']], gltf.WIDTHS[a['type']], a['count']
+        a = self.doc['accessors'][i]; dtype, width, count = COMPONENTS[a['componentType']], gltf.WIDTHS[a['type']], a['count']; self.left -= max(count, 0)*width*8
+        if count < 0 or count*width*8 > gltf.MAX_BYTES or self.left < 0:raise bad_model('accessor')
         values = self.view(a['bufferView'], a.get('byteOffset', 0), dtype, width, count) if 'bufferView' in a else np.zeros((count, width), dtype)
         if 'sparse' in a:
             s = a['sparse']; at, new = s['indices'], s['values']
             rows = self.view(at['bufferView'], at.get('byteOffset', 0), COMPONENTS[at['componentType']], 1, s['count'])[:, 0]
-            if len(rows) and rows.max() >= count:raise bad_model('accessor')
+            if len(rows) and not 0 <= rows.min() <= rows.max() < count:raise bad_model('accessor')
             values[rows] = self.view(new['bufferView'], new.get('byteOffset', 0), dtype, width, s['count'])
         return values/np.iinfo(values.dtype).max if a.get('normalized') else values
 
@@ -75,10 +78,12 @@ def primitive(read, doc, node, q, world, order, turn):
     if 'skin' in doc['nodes'][node]:
         skin = doc['skins'][doc['nodes'][node]['skin']]; joints = np.array(skin['joints'])
         inverse = read(skin['inverseBindMatrices']).astype(float).reshape(-1, 4, 4).transpose(0, 2, 1) if 'inverseBindMatrices' in skin else np.tile(np.eye(4), (len(joints), 1, 1))
-        local, weights = read(a['JOINTS_0']).astype(int), read(a['WEIGHTS_0']).astype(float)
-        if local.max() >= len(joints):raise bad_model('joint', name)
+        sets = [k for k in range(8) if f'JOINTS_{k}' in a]; local, weights = (np.concatenate([read(a[f'{c}_{k}']) for k in sets], 1) for c in ('JOINTS', 'WEIGHTS'))
+        # The game's meshes hold four bones a vertex.
+        most = np.argsort(-weights, 1, kind='stable')[:, :4]; local, weights = np.take_along_axis(local, most, 1).astype(int), np.take_along_axis(weights, most, 1).astype(float)
+        if n and not 0 <= local.min() <= local.max() < len(joints):raise bad_model('joint', name)
         # A vertex no bone holds follows its first.
-        weights[weights.sum(1) <= 0, 0] = 1; weights = weights/weights.sum(1, keepdims=True)
+        weights = np.maximum(weights, 0); weights[weights.sum(1) <= 0, 0] = 1; weights = weights/weights.sum(1, keepdims=True)
         matrices = np.einsum('vk,vkij->vij', weights, np.array([world[j]@inverse[k] for k, j in enumerate(joints)])[local]); bones = joints[local]
     else:
         # A mesh without a skin follows its own node.
@@ -89,6 +94,7 @@ def primitive(read, doc, node, q, world, order, turn):
     transform = of.get('pbrMetallicRoughness', {}).get('baseColorTexture', {}).get('extensions', {}).get('KHR_texture_transform')
     if transform:uv = uv*transform.get('scale', (1, 1))+transform.get('offset', (0, 0))
     triangles = (read(q['indices'])[:, 0].astype(int) if 'indices' in q else np.arange(n)).reshape(-1, 3)
+    if triangles.size and not 0 <= triangles.min() <= triangles.max() < n:raise bad_model('index', name)
     # A mirroring node turns its triangles over.
     over = np.linalg.det(matrices[triangles[:, 0], :3, :3]) < 0; triangles[over] = triangles[over, ::-1]
     # Primitives may share one vertex buffer.
@@ -120,6 +126,10 @@ class Scene:
             new = [primitive(read, doc, i, q, self.world, self.order, turn) for q in doc['meshes'][node['mesh']]['primitives']]
             self.drawn[i] = range(len(self.meshes), len(self.meshes)+len(new)); self.meshes += new
 
+    def bone(self, node):
+        if not 0 <= node < len(self.order):raise bad_model('joint', node)
+        return int(self.order[node])
+
     def binds(self, node, key, weight):
         """A shape key of the mesh at `node` as an Expression's binds."""
         return [(i, str(key), weight) for i in self.drawn.get(node, ()) if str(key) in self.meshes[i].morphs]
@@ -128,8 +138,16 @@ class Scene:
         m = self.world[node]; a, b = (self.turn@(m@[*p, 1])[:3] for p in (start, end)); return Collider(int(self.order[node]), a, b, radius*float(np.linalg.norm(m[:3, 0])))
 
     def spring(self, name, nodes, values, colliders):
-        """The Spring of the bones `nodes` (Model.bones indices); values: (stiffness, gravity direction, its strength, drag, radius) a bone."""
-        stiffness, way, power, drag, radius = (np.array(v, float) for v in zip(*values)); return Spring(name, nodes, stiffness, way@self.turn.T*power[:, None], drag, radius, colliders)
+        """The Spring of the bones `nodes` (Model.bones indices), each below the one before it; values: (stiffness, gravity direction, its
+        strength, drag, radius) a bone."""
+        chain, rows = nodes[:1], values[:1]
+        for b, row in zip(nodes[1:], values[1:]):
+            # A file may leave out bones between two joints.
+            between = [b]
+            while self.bones[between[-1]].parent > chain[-1]:between.append(self.bones[between[-1]].parent)
+            if self.bones[between[-1]].parent != chain[-1]:raise bad_model('spring', name)
+            chain += between[::-1]; rows += [row]*len(between)
+        stiffness, way, power, drag, radius = (np.array(v, float) for v in zip(*rows)); return Spring(name, chain, stiffness, way@self.turn.T*power[:, None], drag, radius, colliders)
 
     def image(self, source, index):
         """The bytes of image `index`, None when it is no PNG or JPEG of the file's own."""
@@ -159,22 +177,24 @@ def modern(source, vrm):
         springs.append(s.spring(spring.get('name', f'spring{k}'), [int(s.order[j['node']]) for j in joints],
                                 [(j.get('stiffness', 1), j.get('gravityDir', (0, -1, 0)), j.get('gravityPower', 0), j.get('dragForce', .5), j.get('hitRadius', 0)) for j in joints],
                                 sorted({c for g in spring.get('colliderGroups', []) for c in groups[g]})))
-    constraints = []
+    constraints, left_out = [], []
     for i, node in enumerate(doc['nodes']):
         c = node.get('extensions', {}).get('VRMC_node_constraint', {}).get('constraint', {}); kind = c.get('roll') or c.get('rotation')
-        if kind:constraints.append(Constraint(int(s.order[i]), int(s.order[kind['source']]), float(kind.get('weight', 1)), 'XYZ'.index(kind.get('rollAxis', 'X')) if 'roll' in c else None))
+        if kind:constraints.append(Constraint(int(s.order[i]), int(s.order[kind['source']]), float(kind.get('weight', 1)), s.world[i][:3, 'XYZ'.index(kind.get('rollAxis', 'X'))]/np.linalg.norm(s.world[i][:3, 0]) if 'roll' in c else None))
+        elif c:left_out.append('aim_constraint:'+node.get('name', str(i)))
+    left_out += ['texture_expression:'+name for name, e in {**found.get('custom', {}), **found.get('preset', {})}.items() if e.get('textureTransformBinds') or e.get('materialColorBinds')]
     change = meta.get('modification', 'prohibited' if meta else None)
     info = Info(text(meta.get('name')), ', '.join(meta.get('authors') or []) or None, text(meta.get('version')), None, meta, None if change is None else change != 'prohibited',
                 s.image(source, meta['thumbnailImage']) if 'thumbnailImage' in meta else None)
-    return Model(info, s.bones, {slot: int(s.order[b['node']]) for slot, b in vrm['humanoid']['humanBones'].items()}, materials(source), s.meshes, expressions,
-                 Look(look.get('type') != 'expression', **limits) if look else None, springs, colliders, constraints)
+    return Model(info, s.bones, {slot: s.bone(b['node']) for slot, b in vrm['humanoid']['humanBones'].items()}, materials(source), s.meshes, expressions,
+                 Look(look.get('type') != 'expression', **limits) if look else None, springs, colliders, constraints, left_out)
 
 
 def legacy(source, vrm):
     """The Model of a VRM 0.x document whose VRM extension is vrm."""
     s = Scene(source, np.diag([-1., 1, -1])); doc, meta, slots = s.doc, vrm.get('meta', {}), {}
     for b in vrm['humanoid']['humanBones']:
-        side, name = next(((x, b['bone'][len(x):]) for x in ('left', 'right') if b['bone'].startswith(x)), ('', b['bone'])); slots[side+THUMBS.get(name, name)] = int(s.order[b['node']])
+        side, name = next(((x, b['bone'][len(x):]) for x in ('left', 'right') if b['bone'].startswith(x)), ('', b['bone'])); slots[side+THUMBS.get(name, name)] = s.bone(b['node'])
     nodes, expressions = {}, {}
     for i, n in enumerate(doc['nodes']):
         if 'mesh' in n:nodes.setdefault(n['mesh'], []).append(i)
@@ -207,7 +227,7 @@ def legacy(source, vrm):
     # Its licences are names; all but the ones that forbid derivatives let others change it.
     license = meta.get('licenseName', ''); may = None if license in ('', 'Other') else not (license.endswith('ND') or license == 'Redistribution_Prohibited')
     info = Info(text(meta.get('title')), text(meta.get('author')), text(meta.get('version')), None, meta, may, s.image(source, picture) if picture is not None else None)
-    return Model(info, s.bones, slots, materials(source), s.meshes, expressions, Look(first.get('lookAtTypeName') != 'BlendShape', **limits) if first else None, springs, colliders)
+    return Model(info, s.bones, slots, materials(source), s.meshes, expressions, Look(first.get('lookAtTypeName') != 'BlendShape', **limits) if first else None, springs, colliders, left_out=['texture_expression:'+g.get('name', '') for g in vrm.get('blendShapeMaster', {}).get('blendShapeGroups', []) if g.get('materialValues')])
 
 
 def read(path):

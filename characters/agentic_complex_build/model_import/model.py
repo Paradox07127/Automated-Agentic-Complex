@@ -93,8 +93,8 @@ class Collider:
 
 @dataclass
 class Spring:
-    """A chain of bones that swings (VRM spring bones). The first bone's place is held and the last is only the chain's tip; a side chain
-    starts with the bone of another chain it leaves from."""
+    """A chain of bones that swings (VRM spring bones), each the parent of the next. The first bone's place is held and the last is only the
+    chain's tip. Chains that part share the bones above the fork: each bone they share has one motion."""
     name: str
     bones: list[int]
     # One a bone, in VRM's units: metres a second that pull it back to its rest direction, that pull it along `gravity`, the share of its
@@ -116,8 +116,8 @@ class Constraint:
     bone: int
     source: int
     weight: float
-    # The bone's own axis (0 to 2) it turns about, None for the whole turn.
-    axis: int | None = None
+    # The direction, in the rest pose, of the axis it turns about; None for the whole turn.
+    axis: np.ndarray | None = None
 
 
 @dataclass
@@ -150,6 +150,8 @@ class Model:
     springs: list[Spring] = field(default_factory=list)
     colliders: list[Collider] = field(default_factory=list)
     constraints: list[Constraint] = field(default_factory=list)
+    # What the file has and the import leaves out: codes for the report.
+    left_out: list[str] = field(default_factory=list)
 
 
 def bad_model(code, detail=''):
@@ -181,7 +183,7 @@ def check(model):
         if not all(np.isfinite(a).all() for a in (m.positions, m.normals, m.uvs, m.weights)):raise bad_model('not_finite', m.name)
         if m.triangles.size and not 0 <= m.triangles.min() <= m.triangles.max() < n:raise bad_model('index', m.name)
         if not 0 <= m.joints.min() <= m.joints.max() < len(model.bones):raise bad_model('joint', m.name)
-        if abs(m.weights.sum(1)-1).max() > 1e-3:raise bad_model('weights', m.name)
+        if m.joints.shape != (n, 4) or m.weights.shape != (n, 4) or m.weights.min() < 0 or abs(m.weights.sum(1)-1).max() > 1e-3:raise bad_model('weights', m.name)
         for key, (at, moves) in m.morphs.items():
             if len(at) != len(moves) or not np.isfinite(moves).all() or len(at) and not 0 <= at.min() <= at.max() < n:raise bad_model('morph', m.name+'/'+key)
     count = len(model.bones)
@@ -190,16 +192,9 @@ def check(model):
     if any(not (0 <= c.bone < count and 0 <= c.source < count) for c in model.constraints):raise bad_model('constraint')
     for s in model.springs:
         numbers = s.stiffness, s.drag, s.radius
-        # Each bone of a chain hangs, near or far, below the one before it.
-        if len(s.bones) < 2 or not all(0 <= b < count for b in s.bones) or not all(below(model, b, a) for a, b in zip(s.bones, s.bones[1:])) or \
+        if len(s.bones) < 2 or not all(0 <= b < count for b in s.bones) or any(model.bones[b].parent != a for a, b in zip(s.bones, s.bones[1:])) or \
                 any(len(v) != len(s.bones) or not np.isfinite(v).all() for v in numbers) or np.shape(s.gravity) != (len(s.bones), 3) or not np.isfinite(s.gravity).all() or \
                 not all(0 <= c < len(model.colliders) for c in s.colliders):
             raise bad_model('spring', s.name)
     for m, gaze in zip(model.meshes, gazes(model)):m.gaze = gaze
     return model
-
-
-def below(model, bone, ancestor):
-    """Whether `bone` hangs from `ancestor`; a parent has the lower index."""
-    while bone > ancestor:bone = model.bones[bone].parent
-    return bone == ancestor

@@ -5,6 +5,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zlib
 
 import numpy as np
@@ -241,6 +242,31 @@ class ModelImport(unittest.TestCase):
         model.meshes[0].joints[0], model.meshes[0].weights[0] = own, (1, 0, 0, 0)
         model.springs = [Spring(n, b, np.ones(2), np.zeros((2, 3)), np.ones(2), np.zeros(2), []) for n, b in (('hair', [own, own+1]), ('idle', [own+2, own+3]))]
         self.assertEqual(set(skeleton.Fit(nodes, slots, model).own), {own, own+1})
+
+    def test_each_chain_held_by_a_body_bone_gets_a_node_to_turn(self):
+        model = self.model(); nodes, slots = base_rig(); head = model.humanoid['head']; own = len(model.bones); at = model.bones[head].head
+        model.bones += [Bone(n, head, at+(x, -.1, 0)) for n, x in (('a', .1), ('b', -.1))]
+        for k in range(2):model.meshes[0].joints[k], model.meshes[0].weights[k] = own+k, (1, 0, 0, 0)
+        model.springs = [Spring(str(k), [head, own+k], np.ones(2), np.zeros((2, 3)), np.ones(2), np.zeros(2), []) for k in range(2)]
+        model.meshes[0].joints[2], model.meshes[0].weights[2] = head, (1, 0, 0, 0); fit = skeleton.Fit(nodes, slots, model); holds = [fit.rest[fit.hold[own+k]] for k in range(2)]
+        self.assertEqual([h['parent'] for h in holds], [slots['head']]*2); self.assertNotEqual(holds[0]['index'], holds[1]['index'])
+        self.assertEqual([fit.rest[fit.own[own+k]]['parent'] for k in range(2)], [h['index'] for h in holds])
+
+    def test_she_stands_on_her_feet_not_on_her_train(self):
+        model = self.model(); nodes, slots = base_rig(); scale = skeleton.Fit(nodes, slots, model).scale
+        body = model.meshes[1]; hips = np.flatnonzero(body.joints[:, 0] == model.humanoid['hips']); body.positions[hips[0]] -= (0, 2, 0)
+        self.assertAlmostEqual(skeleton.Fit(nodes, slots, model).scale, scale, 6)
+
+    def test_a_part_of_too_many_bones_becomes_several(self):
+        model = self.model(); chosen = kit.parts(model, parts.decide(model)); mesh = model.meshes[1]; n = len(mesh.positions)
+        nodes = np.repeat(np.arange(n)[:, None], 4, 1); bound = {0: (np.zeros_like(model.meshes[0].joints), None), 1: (nodes, None)}
+        with mock.patch.object(build, 'BONES', 16):out = build.split(chosen, model, bound)
+        mine = [p for p in out if p.kind == 'cloth']; self.assertGreater(len(mine), 1); self.assertEqual(len({p.name for p in out}), len(out))
+        self.assertTrue(all(len(np.unique(mesh.triangles[p.pieces[0][1]])) <= 16 for p in mine)); np.testing.assert_array_equal(sum(p.pieces[0][1].astype(int) for p in mine), 1)
+
+    def test_a_map_of_metal_keeps_its_size_on_a_plain_colour(self):
+        model = self.model(); m = model.materials[1]; m.color, m.toon, m.metallic, m.roughness = None, False, 1, 1; m.metal_map = np.zeros((32, 32, 4), np.uint8); m.metal_map[:, 16:, 2] = 255
+        out = kit.surface(m, kit.base_color(m)); self.assertEqual(out.shape[:2], (32, 32)); np.testing.assert_allclose(out[0, [15, 16], 0], (0, 215))
 
     def test_the_outline_of_a_sheets_two_sides_grows_both_ways(self):
         model = self.model(); mesh = model.meshes[1]; n = len(mesh.positions); smooth = build.smooth_normals(model)[1]

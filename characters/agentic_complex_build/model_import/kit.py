@@ -26,8 +26,8 @@ FLAT_NORMAL = (128, 128, 255, 255)
 NEUTRAL = {'face': {'_SDFLightmap': ((128, 128, 128, 128), False), '_SDFMask': ((0, 0, 0, 0), False), '_HighlightMap': ((0, 0, 0, 255), False),
                     '_EmotionMap': ((0, 0, 0, 0), True)},
            'hair': {'_SplitNormalMap': ((127, 127, 129, 105), False)}}
-# The base's own masks of where its outline thins and its fringe opens over the brows, painted on its texture coordinates.
-NO_MASK = {name: ((255, 255, 255, 255), False) for name in ('_OutlineMask', '_HairBrowMask')}
+# The base's own maps painted on its texture coordinates: where its outline thins, where its fringe opens over the brows, where it glows.
+PAINTED = {**{name: ((255, 255, 255, 255), False) for name in ('_OutlineMask', '_HairBrowMask', '_ClearCoatMask')}, '_EmissionMap': ((0, 0, 0, 255), True)}
 # How far a hair's texture coordinates may stray from its strands before the strand lines would run across them.
 ALONG_STRANDS = .8
 
@@ -92,8 +92,9 @@ def surface(material, a):
     out = np.zeros((*a.shape[:2], 4), np.float32); out[..., 1], out[..., 3] = 255, CLOTH_RAMP; name = material.name.lower(); top = a.max(-1)
     if not material.toon:
         metal, rough = material.metallic, material.roughness
+        if material.metal_map is not None and material.metal_map.shape[0]*material.metal_map.shape[1] > a.shape[0]*a.shape[1]:out = np.tile(out[:1, :1], (*material.metal_map.shape[:2], 1))
         if material.metal_map is not None:
-            h, w = material.metal_map.shape[:2]; near = material.metal_map[np.ix_(np.arange(len(a))*h//len(a), np.arange(a.shape[1])*w//a.shape[1])]/255
+            h, w = material.metal_map.shape[:2]; near = material.metal_map[np.ix_(np.arange(len(out))*h//len(out), np.arange(out.shape[1])*w//out.shape[1])]/255
             metal, rough = metal*near[..., 2], rough*near[..., 1]
         out[..., 0], out[..., 2] = 215*metal, np.maximum(90, 255*(1-rough))
     elif 'metal' in name:out[..., 0], out[..., 2] = 215, 185
@@ -118,7 +119,7 @@ def levels(model, decisions):
 
 def textures(material, kind, skin, white):
     """Slot name -> TextureBlob of one part."""
-    a = base_color(material).astype(np.float32); out = {'_BumpMap': solid(FLAT_NORMAL), **{k: solid(*v) for k, v in {**NO_MASK, **NEUTRAL.get(kind, {})}.items()}}
+    a = base_color(material).astype(np.float32); out = {'_BumpMap': solid(FLAT_NORMAL), **{k: solid(*v) for k, v in {**PAINTED, **NEUTRAL.get(kind, {})}.items()}}
     if kind in ('face', 'skin'):
         k = skin_likeness(a)[..., None] if skin is not None else 0
         out['_BaseMap'] = texture(a*(1-k)+a*np.clip(SKIN/skin, .6, 1.35)*k if skin is not None else a, True)

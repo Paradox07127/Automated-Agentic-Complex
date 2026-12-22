@@ -321,7 +321,7 @@ def actors(t, palette, pack, rig):
 
 def rebody(data, renamed, rig, palette, pack, soles, spheres, clips, character, version, read, put):
     """The bytes of frame table `data` with another body and name: `rig`, `palette`, `pack` its documents; soles: four (node, node-local point);
-    spheres: (radius, offset) of each shadow sphere record in order; clips: clip name -> (key entry, its bytes, its wrap bytes); renamed:
+    spheres: (node, radius, offset) of each shadow sphere; clips: clip name -> (key entry, its bytes, its wrap bytes); renamed:
     mesh name -> its new one. The nodes keep their indices, new ones come
     after them."""
     t = Table(data, read, put); A, P = E['ActorKind'], E['ProducerKind']; moved = {t.string(old): new for old, new in renamed.items()}
@@ -361,6 +361,6 @@ def rebody(data, renamed, rig, palette, pack, soles, spheres, clips, character, 
     for n in rig['nodes'][known:]:
         records.append(dict(blank, name=t.string(n['path']), index=n['index'], parent=n['parent'], node=n['index'], values=[*n['position'], *n['rotation'], *n['scale'], *[0.0]*6]))
     t.t['actors'] = records
-    for r in t.t['producers']:
-        if r['kind'] == P['shadow_sphere']:radius, offset = spheres[r['index']]; r['values'] = [radius, *offset, *[0.0]*12]
+    ball = next(r for r in t.t['producers'] if r['kind'] == P['shadow_sphere'])
+    t.t['producers'] = [r for r in t.t['producers'] if r['kind'] != P['shadow_sphere']]+[dict(ball, index=k, node=node, values=[radius, *offset, *[0.0]*12]) for k, (node, radius, offset) in enumerate(spheres)]
     return write_table(dict(t.header, character=t.string(character), package_version=t.string(version)), t.t)

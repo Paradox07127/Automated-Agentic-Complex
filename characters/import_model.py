@@ -6,6 +6,7 @@ The model must be the user's to change: its licence fields are in the report the
 character_tool.py install."""
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -24,8 +25,8 @@ def main(argv=None):
     need(ID.fullmatch(a.id), "invalid_character_id")
     installed = Library(a.library).package(a.base); need(installed is not None, "unknown_character: " + a.base)
     # The base's own package file: the user's imports on it stay with it.
-    report = build.write(Package(installed.path), vrm.read(a.model), a.id, a.name, read_json(a.persona), a.out)
-    Package(a.out)
+    report = build.write(Package(installed.path), vrm.read(a.model), a.id, a.name, read_json(a.persona), part := a.out.with_name(a.out.name + ".part"))
+    Package(part); os.replace(part, a.out)
     print(json.dumps(report, ensure_ascii=False))
 
 

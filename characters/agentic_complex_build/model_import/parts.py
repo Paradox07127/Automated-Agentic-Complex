@@ -74,7 +74,7 @@ def decide(model):
     under_head, out = head_bones(model), []
     for i, mesh in enumerate(model.meshes):
         # An expression's prop that waits shrunk to a point.
-        if not len(mesh.triangles) or np.ptp(mesh.positions, axis=0).max() < .01:continue
+        if not len(mesh.triangles) or np.ptp(mesh.positions, axis=0).max() < .001:continue
         material = model.materials[mesh.material]; name = material.name.lower(); n = len(mesh.triangles)
         p = mesh.positions[mesh.triangles]; area = np.linalg.norm(np.cross(p[:, 1]-p[:, 0], p[:, 2]-p[:, 0]), axis=1)
         piece, open_edge = components(mesh); total = np.maximum(np.bincount(piece, area), 1e-12)
