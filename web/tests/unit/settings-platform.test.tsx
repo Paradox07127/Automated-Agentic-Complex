@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { leads } from '../../src/features/codex/links';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { SettingsPage } from '../../src/pages/settings/Page';
 import { pluginsOn, pluginsReset, pluginsSaved } from './plugins';
@@ -115,6 +116,41 @@ describe('settings on the Windows shell', () => {
     await mount('&q=桌面快捷方式');
     expect((await screen.findByRole('list', { name: /^搜索结果/ })).textContent).toContain('桌面快捷方式');
     expect(screen.getByRole('button', { name: /桌面快捷方式/ })).toBeTruthy();
+  });
+
+  it('offers no 桌面快捷方式 where the shell says this launch keeps none (a portable or --config launch)', async () => {
+    const read = vi.fn(async () => true);
+    window.agenticComplex = { ...window.agenticComplex!, capabilities: { ...window.agenticComplex!.capabilities, desktopShortcut: false },
+      settings: { ...window.agenticComplex!.settings, desktopShortcut: read } };
+    expect(leads({ page: 'settings', group: 'general', item: 'desktopShortcut' })).toBe(false);
+    await mount('&group=general');
+    await waitFor(() => expect(row('login')).not.toBeNull());
+    expect(row('desktopShortcut')).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('lists no 桌面快捷方式 in search where the shell says this launch keeps none', async () => {
+    window.agenticComplex = { ...window.agenticComplex!, capabilities: { ...window.agenticComplex!.capabilities, desktopShortcut: false } };
+    await mount('&q=桌面快捷方式');
+    expect(await screen.findByText(/^未找到「桌面快捷方式」/)).toBeTruthy();
+  });
+});
+
+describe('a shell that says it keeps the desktop shortcut', () => {
+  beforeEach(() => {
+    const fake = createFakeBridge({ surface: 'main', still: true, capabilities: { desktopShortcut: true } });
+    window.agenticComplex = { ...fake, platform: 'mac', settings: { ...fake.settings, desktopShortcut: async () => true } };
+  });
+
+  it('offers 桌面快捷方式 whatever the platform', async () => {
+    expect(leads({ page: 'settings', group: 'general', item: 'desktopShortcut' })).toBe(true);
+    await mount('&group=general');
+    await waitFor(() => expect(row('desktopShortcut')).not.toBeNull());
+  });
+
+  it('finds 桌面快捷方式 in search whatever the platform', async () => {
+    await mount('&q=桌面快捷方式');
+    expect((await screen.findByRole('list', { name: /^搜索结果/ })).textContent).toContain('桌面快捷方式');
   });
 });
 

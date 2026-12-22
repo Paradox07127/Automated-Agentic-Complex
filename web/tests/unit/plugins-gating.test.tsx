@@ -45,6 +45,7 @@ describe('plug-in switches', () => {
   it('fill every plug-in from saved settings, a missing or odd value taking the manifest default', () => {
     expect(pluginState({})).toEqual(DEFAULT_PLUGINS);
     expect(DEFAULT_PLUGINS.light_ai).toBe(true);
+    expect(Object.entries(DEFAULT_PLUGINS).filter(([, on]) => on).map(([id]) => id)).toEqual(['light_ai', 'voice', 'dance']);
     expect(pluginState({ 'plugins.daily_brief': true, 'plugins.screen_reading': 'yes' })).toEqual({ ...DEFAULT_PLUGINS, daily_brief: true });
   });
 });

@@ -123,15 +123,15 @@ describe(' states and navigation', () => {
     expect(screen.queryByText(/读取设置失败/)).toBeNull();
   });
 
-  it('error: a config file the system cannot open says why and where to find it, not that it is unsupported', async () => {
+  it('error: a config file the system cannot open says so and where to find it, without the system\'s raw text or path', async () => {
     const fake = createFakeBridge({ surface: 'main', still: true });
-    const why = 'The file “config.json” couldn’t be opened because there is no such file.';
+    const why = 'The file “/Users/someone/Library/Application Support/Agentic Complex/config.json” couldn’t be opened because there is no such file.';
     window.agenticComplex = { ...fake, app: { ...fake.app, action: async () => { throw Object.assign(new Error(why), { code: 'failed', detail: why }); } } };
     render(<ToastHost />);
     await mount('&state=error&group=privacy');
     await act(async () => void fireEvent.click(await screen.findByRole('button', { name: '打开配置文件' })));
-    const said = await screen.findByText(new RegExp(why));
-    expect(said.textContent).toBe(i18n.t('settings:page.configOpenFailed', { reason: why }));
+    const said = await screen.findByText('系统没能打开配置文件，请在数据文件夹中找到 config.json，用文本编辑器打开');
+    expect(said.textContent).not.toContain('/Users/');
     expect(said.textContent).not.toContain(i18n.t('settings:page.configCannotOpen'));
   });
 

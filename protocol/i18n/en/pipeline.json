@@ -384,6 +384,7 @@
     "since": "Since 00:00 today",
     "live": "Live",
     "offline": "The background service isn’t running, so the pipeline shows data cached before the disconnect. Press Retry; if that doesn’t help, restart the app",
+    "offlineUnread": "The background service isn’t running, so the pipeline could not read any data. Press Retry; if that doesn’t help, restart the app",
     "pluginOff": "The {{plugin}} plug-in this station uses is off, so it isn’t running and has no records to read. Turn it on in Settings › Features",
     "interpUnlisted": "Interpretation records are read through the {{plugin}} plug-in, which is off, so today’s interpretation runs can’t be listed here; interpretation itself goes on. Turn on {{plugin}} in Settings › Features",
     "stationDetail": "Station Details"

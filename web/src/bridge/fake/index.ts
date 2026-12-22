@@ -374,7 +374,7 @@ export function createFakeBridge(opts: FakeBridgeOptions): AgenticComplexBridge 
       // The demo copy of the native schema; `demo=configerr` rejects like an unreadable config.json, `demo=pending` reads web off, `plugins=` turns plug-ins on.
       schema: async () => Object.values((await demoNative(hashQuery().get('demo'))).rows),
       // `board=1`: 换角色时显示名字动画 off, as the settings mockup draws it.
-      read: async () => ({ saved: { ...(await demoNative(hashQuery().get('demo'))).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...(board ? { switchTitle: false } : {}), ...saved }, statuses: {} }),
+      read: async () => ({ saved: { ...(await demoNative(hashQuery().get('demo'))).saved, ...plugins, ...demoPlugins(hashQuery().get('plugins')), ...(board ? { switchTitle: false } : {}), ...saved }, statuses: {}, statusActions: {} }),
       save: async (changes) => {
         Object.assign(saved, changes);
         // As the shell's preload does for 界面语言; 跟随系统 reads the browser's languages.

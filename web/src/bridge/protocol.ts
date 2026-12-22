@@ -69,6 +69,9 @@ export interface Capabilities {
   helperTypedText: boolean;
   helperActionTimeline: boolean;
   helperSelectedText: boolean;
+  /** This launch manages the Windows desktop shortcut icon (false on macOS, portable builds and `--config` launches); a shell
+   *  that does not send it leaves the platform to decide. */
+  desktopShortcut?: boolean;
 }
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';

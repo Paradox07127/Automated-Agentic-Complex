@@ -3024,7 +3024,6 @@ export interface Resources {
         "noOpenaiVoice": "尚未选择 OpenAI 兼容接口的音色",
         "noReference": "当前角色缺少参考音频，请在角色页「语音 › 声线」中上传",
         "languageUnsupported": "Breeze 暂不支持当前语言，可在「功能 › 语音」切换为 GPT-SoVITS",
-        "noCharacter": "角色库里还没有角色，添加角色后才能朗读",
         "pluginOff": "语音已关闭",
         "syncNoAddress": "口型同步接口未填写地址",
         "gsvEngineMissing": "GPT-SoVITS 引擎未安装或文件不完整",
@@ -6892,6 +6891,7 @@ export interface Resources {
       "since": "今日 00:00 起",
       "live": "实时",
       "offline": "后台服务未运行，管线页面显示的是断开前的缓存数据。请点「重试」，仍不行请重启应用",
+      "offlineUnread": "后台服务未运行，管线页面读不到任何数据。请点「重试」，仍不行请重启应用",
       "pluginOff": "这个工位用到的「{{plugin}}」插件已关闭，所以它不在运行，也没有记录可读；可在「设置 › 功能」打开",
       "interpUnlisted": "理解记录要通过「{{plugin}}」插件读取，它已关闭，所以这里列不出今天的理解运行；理解本身照常进行。可在「设置 › 功能」打开「{{plugin}}」",
       "stationDetail": "工位详情"
@@ -7410,7 +7410,7 @@ export interface Resources {
       "agentdRo": "后台服务未运行，该分组暂为只读",
       "configOpened": "已打开配置文件",
       "configCannotOpen": "当前客户端环境暂不支持直接打开配置文件，请在数据文件夹中找到 config.json，用文本编辑器打开",
-      "configOpenFailed": "未能打开配置文件：{{reason}}。请在数据文件夹中找到 config.json，用文本编辑器打开",
+      "configOpenFailed": "系统没能打开配置文件，请在数据文件夹中找到 config.json，用文本编辑器打开",
       "agentdTitle": "后台服务",
       "agentdOff": "后台服务未运行，AI 引擎相关配置暂为只读",
       "openConfig": "打开配置文件"
@@ -9811,6 +9811,7 @@ export interface Resources {
       "brokenHotkey": "配置中的「{{raw}}」不是有效的快捷键格式，已按默认值显示",
       "unregisteredHotkey": "快捷键「{{keys}}」未能注册，可能已被其他应用占用，请更换",
       "unregisteredHotkeyKept": "快捷键「{{keys}}」未能注册，可能已被其他应用占用；仍在使用「{{kept}}」",
+      "hotkeyNeedsPermission": "快捷键「{{keys}}」需要在系统设置里打开「输入监控」权限才能用",
       "loginDev": "Windows 免安装版和开发版不能设置开机启动；要使用，请打开用安装包安装的应用",
       "noBust": "当前版本角色暂不支持半身固定模式",
       "launchKey": "「{{key}}」属于启动参数，须在配置文件中修改",
@@ -9940,13 +9941,17 @@ export interface Resources {
       "ask": {
         "label": "问{{ta}}：{{text}}",
         "hint": "发到当前话题",
-        "fail": "没能发出：{{reason}}"
+        "fail": "没能发出：{{reason}}",
+        "timedOut": "你说的「{{text}}」可能已经发出，只是后台服务没有及时回应；请先到「对话」页查看；如果没有，再发一次",
+        "look": "去对话页查看"
       },
       "dispatch": {
         "label": "派一个任务：{{text}}",
         "hint": "后台去做",
         "done": "已派出任务「{{title}}」",
-        "fail": "没能派出任务：{{reason}}"
+        "fail": "没能派出任务：{{reason}}",
+        "timedOut": "任务「{{title}}」可能已经发出，只是后台服务没有及时回应；请先到「任务」页查看；如果没有，再派一次",
+        "look": "去任务页查看"
       }
     },
     "commandBar": {

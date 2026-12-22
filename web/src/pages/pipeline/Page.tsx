@@ -91,6 +91,7 @@ export function PipelineView() {
   const act = useActions();
 
   const offline = state === 'error' || [diag, mem, interp, runs, runs.today, task].some((q) => offlineOf(q.error));
+  const cached = [diag, mem, interp, runs, runs.today, task].some((q) => q.data !== undefined);
   const diagData: Partial<WireDiagState> | undefined = empty ? NO_DIAG : diag.data;
   const interpData = empty ? [] : interp.data;
   const runData = empty ? [] : runs.data;
@@ -373,7 +374,7 @@ export function PipelineView() {
         }
         actions={action}
       />
-      {offline && <ErrBar message={t('page.offline')} staleAt={diag.dataUpdatedAt || undefined} onRetry={retry} />}
+      {offline && <ErrBar message={t(cached ? 'page.offline' : 'page.offlineUnread')}staleAt={diag.dataUpdatedAt || undefined} onRetry={retry} />}
       <Line states={states} cards={cards} selected={sel} onSelect={pick} flow={{ obs: (diagData?.observation?.pending?.length ?? 0) > 0, mem: lastExtract?.state === 'running' }} stale={offline} alert={alert} />
       <div className={styles.detail}>
         <GameFrame label={t('page.stationDetail')}>

@@ -265,7 +265,7 @@
     "agentdRo": "后台服务未运行，该分组暂为只读",
     "configOpened": "已打开配置文件",
     "configCannotOpen": "当前客户端环境暂不支持直接打开配置文件，请在数据文件夹中找到 config.json，用文本编辑器打开",
-    "configOpenFailed": "未能打开配置文件：{{reason}}。请在数据文件夹中找到 config.json，用文本编辑器打开",
+    "configOpenFailed": "系统没能打开配置文件，请在数据文件夹中找到 config.json，用文本编辑器打开",
     "agentdTitle": "后台服务",
     "agentdOff": "后台服务未运行，AI 引擎相关配置暂为只读",
     "openConfig": "打开配置文件"

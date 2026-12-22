@@ -28,7 +28,7 @@ const stateText = (state: VoiceState): string => i18next.t(TEXT[state]);
 
 type ResultKey = 'connectionLost' | 'timeout' | 'badStream' | 'emptyStream' | 'http401' | 'http503' | 'startFailed'
   | 'secretStoreUnavailable' | 'baseFailed' | 'noModel' | 'noVoice' | 'noApiVoice' | 'noOpenaiVoice' | 'noReference'
-  | 'languageUnsupported' | 'noCharacter' | 'pluginOff' | 'syncNoAddress' | 'gsvEngineMissing' | 'breezeEngineMissing' | 'breezeModelAbsent'
+  | 'languageUnsupported' | 'pluginOff' | 'syncNoAddress' | 'gsvEngineMissing' | 'breezeEngineMissing' | 'breezeModelAbsent'
   | 'gsvNoAddress' | 'openaiNoAddress' | 'breezeNoAddress';
 
 const resultText = (key: ResultKey): string => i18next.t(`domain:voice.result.${key}`);
@@ -41,7 +41,6 @@ const NO_VOICE = {
   'unsupported:no_openai_voice': 'noOpenaiVoice',
   'unsupported:no_reference': 'noReference',
   'unsupported:language_unsupported': 'languageUnsupported',
-  'unsupported:no_character': 'noCharacter',
 } as const satisfies Record<VoiceNoVoiceCode, ResultKey>;
 
 /** tts last result and provider failure codes (protocol/voice/reasons.json results). */

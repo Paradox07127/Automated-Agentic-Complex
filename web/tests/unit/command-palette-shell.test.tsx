@@ -428,6 +428,33 @@ describe('⌘K with a query: what it found, then 直接做', () => {
     }
   });
 
+  it('a timed-out 问角色 or 派一个任务 offers no 重试: it may have been sent, and the notice opens the page to look', async () => {
+    const dispatch = createDispatcher([...exampleRoutes, ...mockRoutes]);
+    // agentd took the request but did not answer in time.
+    const spy = vi.spyOn(getBridge().agentd, 'request').mockImplementation(async (method, path, body) =>
+      method === 'POST' && ['/say', '/agent/jobs'].includes(path)
+        ? { status: 0, body: null, error: { code: 'timeout', detail: 'agentd did not answer in time' } }
+        : dispatch(method, path, body));
+    const cases = [
+      [/^问.+：周报/, '/say', '你说的「周报」可能已经发出，只是后台服务没有及时回应；请先到「对话」页查看；如果没有，再发一次', '去对话页查看', /^#\/chat/],
+      [/^派一个任务：周报/, '/agent/jobs', '任务「周报」可能已经发出，只是后台服务没有及时回应；请先到「任务」页查看；如果没有，再派一次', '去任务页查看', /^#\/tasks/],
+    ] as const;
+    for (const [name, path, text, look, hash] of cases) {
+      cleanup();
+      location.hash = '';
+      mount();
+      search('周报');
+      await act(async () => fireEvent.click(await option(name)));
+      await waitFor(() => expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === path)).toHaveLength(1));
+      await waitFor(() => expect(vi.mocked(pushToast).mock.calls.at(-1)?.[0]).toBe(text));
+      const opts = vi.mocked(pushToast).mock.calls.at(-1)![1]!;
+      expect(opts.action?.label).toBe(look);
+      await act(async () => opts.action!.onClick!());
+      await waitFor(() => expect(location.hash).toMatch(hash));
+      expect(spy.mock.calls.filter(([m, p]) => m === 'POST' && p === path)).toHaveLength(1);
+    }
+  });
+
   it('派一个任务 with a long query sends a short title and the whole text', async () => {
     const spy = serve();
     mount();

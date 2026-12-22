@@ -436,6 +436,34 @@ describe('the bubble’s thought and acts', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/^未能停止：.*再点一次「停止」/);
   });
 
+  it('a 停止 that settled counts no more: a later one agentd answers without ending her line says her reply goes on', async () => {
+    const b = mountBubble();
+    const answers = [true, false].map((line) => ({ status: 202, body: { generation: 2, cancelled: { line, speech: false, observation: false } } }));
+    vi.spyOn(b.bridge.agentd, 'request').mockImplementation(async (_method, path) => (path === '/turn/cancel' ? answers.shift()! : { status: 200, body: {} }));
+    await b.presence(presenceOf({ thought: null }));
+    await b.accepted('u1');
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(screen.getByRole('alert').textContent).toMatch(/^未能停止这条回复：/);
+  });
+
+  it('a repeat that settles before the 停止 still in flight leaves that one counted: a third 停止 is a repeat too', async () => {
+    const b = mountBubble();
+    const repeated = { status: 202, body: { generation: 2, cancelled: { line: false, speech: false, observation: false } } };
+    let stops = 0;
+    vi.spyOn(b.bridge.agentd, 'request').mockImplementation((_method, path) => {
+      if (path !== '/turn/cancel') return Promise.resolve({ status: 200, body: {} });
+      stops += 1;
+      return stops === 1 ? new Promise<never>(() => {}) : Promise.resolve(repeated);
+    });
+    await b.presence(presenceOf({ thought: null }));
+    await b.accepted('u1');
+    for (let i = 0; i < 3; i += 1) await flush(async () => fireEvent.click(screen.getByRole('button', { name: '停止' })));
+    expect(stops).toBe(3);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('while she is hidden, her finished line in the subtitle bar still runs out when a due reminder comes', async () => {
     vi.useFakeTimers();
     const LINE = '我先去看看日志。';

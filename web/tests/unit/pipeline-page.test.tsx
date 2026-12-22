@@ -217,6 +217,25 @@ describe('管线页签', () => {
     expect(bar.textContent).toContain('后台服务处理出错（500）');
   });
 
+  it('with agentd down, says nothing could be read before any read came back, and that the data is cached after', async () => {
+    const real = getBridge().agentd.request.bind(getBridge().agentd);
+    let down = true;
+    vi.spyOn(getBridge().agentd, 'request').mockImplementation((async (method: string, path: string, body?: unknown) =>
+      down ? { status: 0, body: null, error: { code: 'offline', detail: 'connection refused' } } : real(method as 'GET', path, body)) as Request);
+    const client = createQueryClient();
+    mountAt(PipelineView, '', client);
+    const bar = () => screen.getByText(/^后台服务未运行，管线页面/).textContent;
+    await waitFor(() => expect(bar()).toBe('后台服务未运行，管线页面读不到任何数据。请点「重试」，仍不行请重启应用'), T);
+    cleanup();
+    down = false;
+    const warm = createQueryClient();
+    mountAt(PipelineView, '', warm);
+    await waitFor(() => expect(document.querySelector('[data-k="obs"]')?.textContent).not.toMatch(/读取中/), T);
+    down = true;
+    await act(async () => void (await warm.refetchQueries()));
+    await waitFor(() => expect(bar()).toContain('显示的是断开前的缓存数据'), T);
+  });
+
   it('a batch whose record cannot be read says so instead of writing 0', async () => {
     serve([listRow(0, 'memory_extract', 'committed')], [sumRow('list-0', 'memory_extract', 'committed', 1)], { detail: () => ({ status: 500, body: null }) });
     mountAt(PipelineView);

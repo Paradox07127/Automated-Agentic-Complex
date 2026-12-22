@@ -296,8 +296,12 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
   const pi = model.value('kernel') === 'pi';
   // useRowShown's answer inside the groups; that hook reads SettingsCtx, which this component provides below, so it would see none here.
   const shownRow = (id: string) => rowShown(id, pluginsOn, devMode || id === item, pi);
+  // The shell's word on the desktop shortcut, once it gives one, overrides DRAWN_WHEN's platform guess.
+  const drawn = (id: string) => id === 'desktopShortcut' && bridge.capabilities.desktopShortcut != null
+    ? bridge.capabilities.desktopShortcut
+    : DRAWN_WHEN[id]?.((v) => model.value(v)) !== false;
   const results = !features && q.trim()
-    ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false && DRAWN_WHEN[r.id]?.((id) => model.value(id)) !== false &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
+    ? searchSettings(q).filter((r) => SHOWN_WHEN[r.id]?.(model.vals) !== false && drawn(r.id) &&!(pi ? NOT_PI_ROWS : PI_ONLY_ROWS).has(r.id) && shownRow(r.id)
       && (r.section !== t('sections.permissions') || r.id === 'perms' || perms.some((p) => p.kind === r.id && p.state !== 'loading')))
     : null;
   const view = results ? 'search' : group;
@@ -321,8 +325,7 @@ export function SettingsBody({ features = false, board }: { features?: boolean; 
     void bridge.app.action('open_config').then(
       () => model.notify({ message: t('page.configOpened') }),
       (e: unknown) => {
-        const { code, detail } = bridgeFailure(e);
-        const message = code === 'not_implemented' ? t('page.configCannotOpen') : t('page.configOpenFailed', { reason: detail ?? i18next.t('domain:errorText.unfinished.any') });
+        const message = bridgeFailure(e).code === 'not_implemented' ? t('page.configCannotOpen') : t('page.configOpenFailed');
         model.notify({ message, severity: 'warning' });
       },
     );

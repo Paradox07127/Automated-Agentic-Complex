@@ -33,12 +33,12 @@ const NOTIFY_SOURCE: Partial<Record<(typeof NOTIFY)[number], readonly PluginId[]
  *  notices reach you. */
 export function GeneralGroup() {
   const { t } = useTranslation(['settingsGroups', 'settings', 'common']);
-  const { model, ro, native, perms, recheckPerms, item, hl } = useSettings();
+  const { model, ro, native, perms, recheckPerms, item, hl, caps } = useSettings();
   const c = useControls();
   const shown = useRowShown();
   const { plugins } = usePluginsOn();
   const bridge = getBridge();
-  const shortcutRow = hasDesktopShortcut();
+  const shortcutRow = caps.desktopShortcut ?? hasDesktopShortcut();
   const [desktopShortcut, setDesktopShortcut] = useState<boolean | null>(null);
   const [changingShortcut, setChangingShortcut] = useState(false);
   const [shortcutUnread, setShortcutUnread] = useState<string | null>(null);

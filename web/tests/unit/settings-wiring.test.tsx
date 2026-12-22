@@ -27,7 +27,7 @@ import { Band } from '../../src/pages/settings/Band';
 import { ProactiveRows, VoiceRows } from '../../src/pages/settings/groups/Speak';
 import { TtsSecretRows } from '../../src/pages/settings/groups/SpeakService';
 import { AgentActSection } from '../../src/pages/settings/groups/WebAccess';
-import type { Native } from '../../src/pages/settings/native';
+import { loadNative, type Native } from '../../src/pages/settings/native';
 import type { WireDiagSlice, WireModelSettings, WireScope } from '../../src/pages/settings/wire';
 import { setPlugins } from '../../src/shell/plugins';
 import { SRowFootScope } from '../../src/ui';
@@ -277,6 +277,21 @@ describe('hot keys', () => {
     expect(row.textContent).toContain('右⌥ 未生效：系统没有允许本应用使用「输入监控」');
     expect(row.textContent).not.toContain('其他应用');
     await click(within(row as HTMLElement).getAllByRole('button', { name: /输入监控/ })[0]!);
+    expect(goRow).toHaveBeenCalledWith('inputMonitoring');
+  });
+
+  it('leads to Input Monitoring for a status the shell marks with open_permissions, whatever its words', async () => {
+    const goRow = vi.fn();
+    const status = i18n.t('settingsItems:messages.hotkeyNeedsPermission', { keys: '右⌥' });
+    expect(status).toBe('快捷键「右⌥」需要在系统设置里打开「输入监控」权限才能用');
+    const bridge = window.agenticComplex!;
+    vi.spyOn(bridge.settings, 'read').mockResolvedValueOnce({ saved: {}, statuses: { hk_ptt: status }, statusActions: { hk_ptt: ['open_permissions'] } });
+    const { statuses, statusActions } = await loadNative(bridge);
+    const native = { ...d.native, saved: { ...d.native.saved, hk_ptt: '' }, statuses, statusActions };
+    const perms = [...PERMISSIONS, { kind: 'inputMonitoring' as const, label: '输入监控', purpose: '', state: 'denied' as const, features: [] }];
+    const { container } = render(<Harness d={{ ...d, native }} perms={perms} goRow={goRow}><KeysGroup /><ActGroup /></Harness>);
+    const row = container.querySelector<HTMLElement>('[data-row="hk_ptt"]')!;
+    await click(within(row).getAllByRole('button', { name: /输入监控/ })[0]!);
     expect(goRow).toHaveBeenCalledWith('inputMonitoring');
   });
 

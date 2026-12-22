@@ -284,6 +284,7 @@
     "brokenHotkey": "“{{raw}}” in the config file is not a valid shortcut, so the default is shown",
     "unregisteredHotkey": "Shortcut {{keys}} could not be registered. Another app may be using it; choose a different one",
     "unregisteredHotkeyKept": "Shortcut {{keys}} could not be registered. Another app may be using it; {{kept}} is still in use",
+    "hotkeyNeedsPermission": "Shortcut {{keys}} needs the Input Monitoring permission turned on in System Settings before it can work",
     "loginDev": "The Windows portable version and development builds can’t open at login. To use this, open the app installed with the installer",
     "noBust": "This Operator’s version does not support Upper Body framing yet",
     "launchKey": "“{{key}}” is a launch setting; change it in the config file",

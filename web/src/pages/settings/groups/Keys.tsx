@@ -110,10 +110,12 @@ export function HotkeyRow({ id, rec }: { id: string; rec: HotkeyRecorder }) {
   // "" is no hot key: the shell registers nothing for it.
   const unset = combo === '';
   // Only the shell's status names the refused key (a refused key reads as none); right ⌥ alone is refused only without Input Monitoring.
+  // A shell that marks the status with open_permissions says so itself; an older one is known by its words.
   const listen = perms.find((p) => p.kind === 'inputMonitoring')?.state;
-  const noListen = (listen === 'denied' || listen === 'notDetermined')
-    && (status === i18next.t('settingsItems:messages.unregisteredHotkey', { keys: '右⌥' })
-      || status === i18next.t('settingsItems:messages.unregisteredHotkeyKept', { keys: '右⌥', kept: combo }));
+  const noListen = native?.statusActions?.[h.id]?.includes('open_permissions') === true
+    || ((listen === 'denied' || listen === 'notDetermined')
+      && (status === i18next.t('settingsItems:messages.unregisteredHotkey', { keys: '右⌥' })
+        || status === i18next.t('settingsItems:messages.unregisteredHotkeyKept', { keys: '右⌥', kept: combo })));
   const why = noListen ? t('keys.noInputMonitoring', { combo: hotkeyText('右⌥') }) : null;
   return (
     <SetRow

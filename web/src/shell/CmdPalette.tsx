@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { getBridge, type SettingValue } from '../bridge';
 import { saveRefused } from '../bridge/settings';
 import { openHelp } from '../features/help';
-import { get, post, put, seg } from '../bridge/agentd';
+import { AgentdCallError, get, post, put, seg } from '../bridge/agentd';
 import { appNow } from '../bridge/clock';
 import { keyText } from '../bridge/platformText';
 import { refreshRuntime, RUNTIME_KEY, useRuntimePublic } from '../data/runtime';
@@ -139,13 +139,17 @@ export async function stopTask(task: Task) {
   }
 }
 
+/** agentd took the request but did not answer in time; /say and /agent/jobs keep no duplicate guard, so a retry would send it twice. */
+const timedOut = (e: unknown) => e instanceof AgentdCallError && e.status === 0 && e.code === 'timeout';
+
 /** 问角色：the query as the user's line in her current topic, then 对话 to read her answer. */
 async function ask(text: string) {
   try {
     await post('/say', { text });
     navigate({ page: 'chat' });
   } catch (e) {
-    toast(i18next.t('shell:palette.ask.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void ask(text) } });
+    if (timedOut(e)) toast(i18next.t('shell:palette.ask.timedOut', { text: ellipsize(text, 16) }), { severity: 'warning', action: { label: i18next.t('shell:palette.ask.look'), onClick: () => navigate({ page: 'chat' }) } });
+    else toast(i18next.t('shell:palette.ask.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void ask(text) } });
   }
 }
 
@@ -157,7 +161,8 @@ async function dispatch(qc: QueryClient, text: string) {
     void qc.invalidateQueries({ queryKey: ['cmd-palette'] });
     toast(i18next.t('shell:palette.dispatch.done', { title }), { action: { label: i18next.t('common:actions.view'), onClick: () => navigate({ page: 'tasks', sel: `job:${job_id}` }) } });
   } catch (e) {
-    toast(i18next.t('shell:palette.dispatch.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void dispatch(qc, text) } });
+    if (timedOut(e)) toast(i18next.t('shell:palette.dispatch.timedOut', { title }), { severity: 'warning', action: { label: i18next.t('shell:palette.dispatch.look'), onClick: () => navigate({ page: 'tasks' }) } });
+    else toast(i18next.t('shell:palette.dispatch.fail', { reason: errText(e) }), { severity: 'danger', action: { label: i18next.t('common:actions.retry'), onClick: () => void dispatch(qc, text) } });
   }
 }
 

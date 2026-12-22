@@ -26,6 +26,8 @@ export interface SettingSchema {
 export interface SettingsSnapshot {
   saved: Record<SettingId, SettingValue>;
   statuses: Record<SettingId, string>;
+  /** Fix-action ids (protocol/errors errors.json) a row's status offers, e.g. `open_permissions`; absent when none does. */
+  statusActions?: Record<SettingId, string[]>;
 }
 
 export interface SettingsSaveResult {

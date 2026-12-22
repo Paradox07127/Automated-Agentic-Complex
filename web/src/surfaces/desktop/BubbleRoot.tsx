@@ -144,8 +144,10 @@ export function BubbleRoot() {
   // Her own lines and thoughts the user hovered or voted on while they showed, and those already gone unread: not again.
   const seen = useRef<ReadonlySet<string>>(new Set());
   const reported = useRef<ReadonlySet<string>>(new Set());
-  // Lines a 停止 went out for and may have cut: agentd answers a repeat on a cut line as if it spared the line.
-  const stopSent = useRef(new Set<string>());
+  // 停止s in flight per line, and lines agentd answered not_stopped (its cut still runs there) until another of their stops
+  // settles: agentd answers a repeat on a cut line as if it spared the line.
+  const stopsOut = useRef(new Map<string, number>());
+  const stopHeld = useRef(new Set<string>());
   const [feedbackError, setFeedbackError] = useState<{ id: string; reason: string } | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   useEffect(() => {
@@ -203,24 +205,27 @@ export function BubbleRoot() {
     if (!turn && !speaking) return null;
     return () => {
       if (turn) {
-        const repeat = stopSent.current.has(b.id);
-        stopSent.current.add(b.id);
-        const uncut = () => {
-          if (!repeat) stopSent.current.delete(b.id);
+        const repeat = stopsOut.current.has(b.id) || stopHeld.current.has(b.id);
+        stopsOut.current.set(b.id, (stopsOut.current.get(b.id) ?? 0) + 1);
+        const settled = (notStopped: boolean) => {
+          const left = (stopsOut.current.get(b.id) ?? 1) - 1;
+          if (left > 0) stopsOut.current.set(b.id, left);
+          else stopsOut.current.delete(b.id);
+          if (notStopped) stopHeld.current.add(b.id);
+          else stopHeld.current.delete(b.id);
         };
         void bridge.agentd.request<TurnCancelResponse>('POST', '/turn/cancel', { reason: 'client_cancel', line_id: b.id }).then(
           (res) => {
+            settled(res.error?.code === 'not_stopped');
             if (res.status < 200 || res.status >= 300) {
-              if (res.error?.code !== 'not_stopped') uncut();
               setActionError(t('bubble.stopFailed', { reason: refusal(res) }));
             } else if (res.body?.cancelled.line === false && !repeat) {
               // agentd spares the role's running answer when the stop does not reach its line: her reply still comes.
-              uncut();
               setActionError(t('bubble.stopIgnored'));
             }
           },
           (e: unknown) => {
-            uncut();
+            settled(false);
             setActionError(t('bubble.stopFailed', { reason: why(e) }));
           },
         );

@@ -115,6 +115,12 @@ describe('token set', () => {
     const attrs = new Set(sources('.css').flatMap(({ text }) => [...text.matchAll(/\[(data-reduce-[\w-]+)\]/g)].map((m) => m[1]!)));
     expect([...attrs].filter((a) => !shell.includes(`'${a}'`))).toEqual([]);
   });
+
+  it('with the system\'s Reduce Transparency on, HUD rows, row heads and dialog backings turn solid', () => {
+    const css = readFileSync(new URL('design/tokens.css', SRC), 'utf8');
+    const block = /@media \(prefers-reduced-transparency: reduce\) \{\s*:root \{([^}]*)\}/.exec(css)?.[1] ?? '';
+    for (const name of ['hud-row', 'hud-row-head', 'dlg-backing']) expect(block, name).toMatch(new RegExp(`--ef-${name}: var\\(--ef-hud-solid\\);`));
+  });
 });
 
 describe('registered custom properties', () => {

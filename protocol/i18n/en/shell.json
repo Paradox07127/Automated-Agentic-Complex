@@ -112,13 +112,17 @@
     "ask": {
       "label": "Ask the Operator: {{text}}",
       "hint": "Sends to the current topic",
-      "fail": "Could not send: {{reason}}"
+      "fail": "Could not send: {{reason}}",
+      "timedOut": "“{{text}}” may already have been sent, but the background service did not answer in time; check the Chat page first and send it again only if it is not there",
+      "look": "Open Chat"
     },
     "dispatch": {
       "label": "Assign a task: {{text}}",
       "hint": "Runs in the background",
       "done": "Task “{{title}}” assigned",
-      "fail": "Could not assign the task: {{reason}}"
+      "fail": "Could not assign the task: {{reason}}",
+      "timedOut": "Task “{{title}}” may already have been sent, but the background service did not answer in time; check the Tasks page first and assign it again only if it is not there",
+      "look": "Open Tasks"
     }
   },
   "commandBar": {

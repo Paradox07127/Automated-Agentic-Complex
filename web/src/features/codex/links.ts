@@ -32,7 +32,7 @@ const PLACES = new Set([...PANES, ...VIEWS, ...TASK_TABS].map((x) => JSON.string
 export function leads(target: NavTarget): boolean {
   if (!pageRoutes.some((r) => r.id === target.page)) return false;
   if (target.page === 'settings') {
-    if (target.item === 'desktopShortcut' && !hasDesktopShortcut()) return false;
+    if (target.item === 'desktopShortcut' && !(window.agenticComplex?.capabilities.desktopShortcut ?? hasDesktopShortcut())) return false;
     return (target.group == null || isGroup(target.group)) && (target.item == null || groupOf(target.item) === target.group);
   }
   if (target.page === 'features') return target.item == null || cardOf(target.item) != null;

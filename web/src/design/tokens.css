@@ -1014,6 +1014,14 @@
   --ef-dur-g-complete: 417ms;
 }
 
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --ef-hud-row: var(--ef-hud-solid);
+    --ef-hud-row-head: var(--ef-hud-solid);
+    --ef-dlg-backing: var(--ef-hud-solid);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root {
     --ef-dur-hud-in: 120ms;
