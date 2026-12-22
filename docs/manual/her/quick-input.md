@@ -51,7 +51,7 @@ related: drop-file, touch, screen-reading, voice
 | --- | --- |
 | 未配置可用模型 | 先接上模型，见[AI 对话](../talk/ai-chat.md) |
 | 后台服务无响应 | 点「重启后台服务」，写的字还在 |
-| 快速输入快捷键注册失败 | 这个键被别的应用占了，在[设置 › 快捷键](app:settings/keys/hk_quick)换一个 |
+| 快速输入快捷键注册失败 | 这个键被别的应用占了或格式不对，在[设置 › 快捷键](app:settings/keys/hk_quick)换一个 |
 | 当前处于安全输入状态，未读取内容 | 你正在密码框里，离开后再按 |
 
 **按 {key:hk_sel} 没有反应**：屏幕识读没有打开时，这个键不起作用。

@@ -18,7 +18,7 @@
       "reasonCodeNext": "{{reason}} (code {{code}}). {{next}}"
     },
     "conflict": "Updated elsewhere",
-    "catalogSyncWarning": "The Operator library change is visible, but the disk sync isn’t confirmed yet",
+    "catalogSyncWarning": "The Operator library is updated, but saving it to disk wasn’t confirmed. If the change is gone after you restart the app, import or delete it again",
     "code": {
       "auth_expired": "Your sign-in has expired; please sign in again in Settings › AI Engine",
       "state_unreadable": "The plug-in state file can’t be read, so all plug-ins are treated as off. Turn back on the ones you use; the old file is set aside. If the file just can’t be opened right now, try again later",

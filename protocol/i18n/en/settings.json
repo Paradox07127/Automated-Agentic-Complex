@@ -935,7 +935,7 @@
     },
     "screen_awareness": {
       "desc": "Quietly tracks your active window and work for proactive chats, Recap, and Daily Report; pause anytime from the right-click wheel.",
-      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity, today’s computer time and the names of your 5 most used apps; anything more is sent only when turned on below. Needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time. Takes effect after the background service restarts."
+      "tip": "When on, the front window and an activity summary are read on this computer continuously, using little CPU; each chat turn sends the model your kind of activity and inferred state, the front app’s name with the kinds and shortcut keys of your latest actions, today’s computer time and breaks, and the names of your 5 most used apps; window titles, web pages, typed text and anything more are sent only when turned on below. Needs Accessibility and Screen Recording permissions. When off, there are fewer moments for proactive interaction and the Daily Report has no computer or app time. Takes effect after the background service restarts."
     },
     "screen_reading": {
       "desc": "Press the shortcut or the hover key “Let the character see the screen”, and the Operator reads the front window once and answers. Selected text and the clipboard work too.",

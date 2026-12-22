@@ -242,7 +242,7 @@ it('reads who is there when the toast\'s 换成这个角色 is pressed', async (
 it('refreshes the roster and offers no second try when the installed model\'s sync is unconfirmed', async () => {
   const { toast, onChanged } = await open(held(), () => ({ ok: false, reason: 'catalog_sync_unconfirmed', detail: '' }));
   await press(key('导入'));
-  await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 0、失败 0、同步待确认 1；方块：角色库变更已可见，磁盘同步尚未确认', { severity: 'warning', persistent: true }));
+  await waitFor(() => expect(toast).toHaveBeenCalledWith('成功 0、跳过 0、失败 0、同步待确认 1；方块：角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次', { severity: 'warning', persistent: true }));
   expect(onChanged).toHaveBeenCalledWith([]);
   expect(screen.queryByRole('dialog')).toBeNull();
 });

@@ -48,7 +48,7 @@ related: move, quick-input, usage-cap
 
 ## 常见问题
 
-**点她没有反应**：看菜单栏（Windows 是任务栏右下角）的图标是不是向下的箭头。是的话开着[鼠标穿透](click-through.md)，按 {key:hk_pass} 关掉。
+**点她没有反应**：看菜单栏（Windows 是任务栏右下角）的应用图标右边有没有向下的小箭头。有的话开着[鼠标穿透](click-through.md)，按 {key:hk_pass} 关掉。
 
 **停在她身上没有浮出按键**：她走动时不会出现，等她停下。还没有，看「悬浮快捷键提示」开着没有。
 

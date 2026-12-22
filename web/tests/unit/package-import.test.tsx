@@ -208,7 +208,7 @@ describe('usePackageImport', () => {
     await act(async () => void fireEvent.click(within(dialog).getByRole('button', { name: mixed ? '导入 2 个' : '导入' })));
     await waitFor(() => expect(changed).toHaveBeenCalledWith(mixed ? ['si'] : []));
     expect(toast).toHaveBeenCalledWith(
-      `成功 ${mixed ? 1 : 0}、跳过 0、失败 0、同步待确认 1；新角色：角色库变更已可见，磁盘同步尚未确认`,
+      `成功 ${mixed ? 1 : 0}、跳过 0、失败 0、同步待确认 1；新角色：角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次`,
       { severity: 'warning', persistent: true },
     );
   });
@@ -376,7 +376,7 @@ describe('the character page', () => {
     const dialog = within(screen.getByRole('alertdialog', { name: `卸载 ${other.name}？` }));
     const reads = list.mock.calls.length;
     await act(async () => void fireEvent.click(dialog.getByRole('button', { name: '卸载' })));
-    expect(await screen.findByText('角色库变更已可见，磁盘同步尚未确认')).toBeTruthy();
+    expect(await screen.findByText('角色库已更新，但没能确认写入磁盘。重启应用后若这次变更不见了，请再导入或删除一次')).toBeTruthy();
     expect(list.mock.calls.length).toBeGreaterThan(reads);
   });
 
