@@ -623,13 +623,12 @@ class QuietAndUserPauseTest(unittest.TestCase):
 
     def run_events(self,events):
         """Each event, as the user, the clock, the tick and a restart give them; after each, whether observation is
-        paused is checked against why it should be. None when the sequence turns the meeting switch while quiet holds."""
+        paused is checked against why it should be. model['meeting'] is the user's last switch, which quiet's end leaves."""
         s,model=self.server,{'pause':None,'quiet':None,'meeting':False}
         held=lambda end:end is not None and self.now<end  # noqa: E731
         for done,event in enumerate(events):
             label=f'after {list(events[:done+1])} (one of the {len(PAUSE_EVENTS)}**{len(events)} sequences)'
             what,_,arg=event.partition(' ')
-            if what=='meeting' and held(model['quiet']): return None
             if what in ('pause','quiet'):
                 end=None if arg=='off' else self.now+int(arg)
                 (s.set_paused_until if what=='pause' else s.set_quiet_until)(end);model[what]=end
@@ -646,17 +645,13 @@ class QuietAndUserPauseTest(unittest.TestCase):
                        'quiet_until':wall(model['quiet']) if held(model['quiet']) else None}
                 state=s.observation_state()
                 self.assertEqual({key:state[key] for key in shown},shown,label)
-        return True
 
     def test_observation_is_paused_exactly_while_quiet_the_meeting_or_the_users_own_pause_holds(self):
-        sequences=list(itertools.product(PAUSE_EVENTS,repeat=4))
-        run=0
-        for events in sequences:
+        for events in itertools.product(PAUSE_EVENTS,repeat=4):
             s=self.server
             s.memory.set_setting('observation_paused_until',None);s.memory.set_setting('quiet_until',None)
             self.now=T0;self.restart()
-            run+=bool(self.run_events(events))
-        self.assertGreater(run,len(sequences)//2,f'every sequence of 4 of {len(PAUSE_EVENTS)} events: {len(sequences)}')
+            self.run_events(events)
 
     def test_a_pause_set_while_quiet_runs_out_outlives_it_and_a_restart(self):
         s=self.server

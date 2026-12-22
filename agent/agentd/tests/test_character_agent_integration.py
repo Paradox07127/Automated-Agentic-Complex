@@ -744,6 +744,18 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.sessions[1].calls[0]['history'][0][0]['content'], '第一轮')
         self.assertEqual(len(history_rows(self.server.history)), 2)
 
+    def test_a_model_stays_with_the_kernel_it_was_picked_for(self):
+        put = lambda body: self.assertEqual(self.request('PUT', '/character/runtime', body)[0], 200)  # noqa: E731
+        put({'model': 'pi-picked'})
+        put({'max_budget_usd': 5.0})
+        self.assertEqual(self.controller._ensure_runtime().model, 'pi-picked')
+        put({'backend': 'codex', 'runtime_source': 'local'})
+        self.assertEqual(self.controller._ensure_runtime().model, 'default')
+        put({'model': 'codex-picked'})
+        self.assertEqual(self.controller._ensure_runtime().model, 'codex-picked')
+        put({'backend': 'pi', 'runtime_source': 'bundled', 'model': 'pi-again'})
+        self.assertEqual(self.controller._ensure_runtime().model, 'pi-again')
+
     def test_scope_create_list_revoke_and_invalid_say_contract(self):
         status, scope = self.request('POST', '/agent/scopes', {'roots': [str(self.inputs)], 'output_root': str(self.root/'out')})
         self.assertEqual(status, 201, scope)

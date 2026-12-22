@@ -1041,8 +1041,8 @@ class CharacterAgentController:
         if not isinstance(data, dict):
             raise ValueError("invalid_runtime_settings")
         def merged(base):
-            # The executable belongs to the kernel it was picked for, as in RuntimeSettings.route.
-            carried = {"executable": None} if data.get("backend", base["backend"]) != base["backend"] else {}
+            # The executable and model belong to the kernel they were picked for, as in RuntimeSettings.route.
+            carried = {"executable": None, "model": ""} if data.get("backend", base["backend"]) != base["backend"] else {}
             return RuntimeSettings.validate({**base, **carried, **data})
         with self._lock:
             old = self.settings.snapshot()

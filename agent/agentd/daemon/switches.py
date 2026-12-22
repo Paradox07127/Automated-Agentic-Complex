@@ -204,7 +204,9 @@ class SwitchesMixin:
         """PUT /observation/meeting: pauses observation like PUT /observation/paused until it is turned off."""
         with self._pause_lock:
             self._quiet_due()  # a quiet that has run out ends first, so its end does not undo this switch
-            self._set_meeting(on)
+            if self.quiet_until is not None:  # quiet keeps the gate's meeting on; its end leaves this switch
+                self._quiet_meeting = on
+            self._set_meeting(on or self.quiet_until is not None)
             self._observation_changed()
 
     def _set_meeting(self, on):
