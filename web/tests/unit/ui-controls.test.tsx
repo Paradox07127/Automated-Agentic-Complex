@@ -286,6 +286,14 @@ describe('Switch, Table, FilterChips and KV', () => {
       fireEvent.keyDown(menu, { key: 'Enter' });
       expect(onOpen).not.toHaveBeenCalled();
     });
+
+    it('marks no row selected in a table that does not select', () => {
+      render(table({}));
+      const row = screen.getByRole('row', { name: /任务 b/ });
+      fireEvent.click(row);
+      fireEvent.keyDown(row, { key: 'ArrowDown' });
+      expect(screen.getAllByRole('row').filter((r) => r.hasAttribute('aria-selected'))).toEqual([]);
+    });
   });
 });
 

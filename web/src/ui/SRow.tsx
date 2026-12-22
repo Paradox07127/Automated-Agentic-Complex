@@ -65,18 +65,24 @@ export interface SRowFootScopeProps {
 }
 
 export function SRowFootScope({ children }: SRowFootScopeProps) {
-  const [notes, setNotes] = useState<Record<From, FootNote | null>>({ point: null, select: null });
+  // Every row pointed at, the latest last: one hovered while another holds focus gives the line back to it on leave.
+  const [notes, setNotes] = useState<{ point: FootNote[]; select: FootNote | null }>({ point: [], select: null });
   const report = useCallback<Report>(
     (from, id, note) =>
       setNotes((was) => {
-        if (note == null && was[from]?.id !== id) return was;
-        return { ...was, [from]: note };
+        if (from === 'point') {
+          const rest = was.point.filter((n) => n.id !== id);
+          if (note == null && rest.length === was.point.length) return was;
+          return { ...was, point: note ? [...rest, note] : rest };
+        }
+        if (note == null && was.select?.id !== id) return was;
+        return { ...was, select: note };
       }),
     [],
   );
   return (
     <ReportCtx.Provider value={report}>
-      <NoteCtx.Provider value={notes.point ?? notes.select}>
+      <NoteCtx.Provider value={notes.point.at(-1) ?? notes.select}>
         <div className={styles.scope} data-stub="SRowFootScope">
           {children}
         </div>

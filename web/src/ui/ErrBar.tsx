@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
+import { localMidnight } from '../domain';
+import { intlLocale } from '../i18n';
 import { Btn } from './Btn';
 import styles from './ErrBar.module.css';
 import { GLYPH } from './Toast';
@@ -11,7 +13,7 @@ export interface ErrBarProps {
   message: string;
   /** 默认 danger */
   tone?: 'danger' | 'warning';
-  /** 下面数据的时间（epoch ms），显示「下面是 hh:mm 的数据」 */
+  /** 下面数据的时间（epoch ms），显示「下面是 hh:mm 的数据」；不是今天的连日期一起写 */
   staleAt?: number;
   /** 重试 */
   onRetry?: () => void;
@@ -23,12 +25,18 @@ export interface ErrBarProps {
   actions?: ReactNode;
 }
 
+/** `14:31` today, else with its day: `10月29日 23:50`. */
+function staleTime(at: number): string {
+  if (localMidnight(at) === localMidnight(Date.now())) return formatClock(at);
+  return `${new Intl.DateTimeFormat(intlLocale(), { month: 'short', day: 'numeric' }).format(at)} ${formatClock(at)}`;
+}
+
 export function ErrBar({ message, tone = 'danger', staleAt, onRetry, extra, detail, actions }: ErrBarProps) {
   const { t } = useTranslation(['ui', 'common']);
   const words = (
     <>
       <span className={styles.msg}>{message}</span>
-      {staleAt != null && <span className={styles.stale}>{t('errBar.staleData', { time: formatClock(staleAt) })}</span>}
+      {staleAt != null && <span className={styles.stale}>{t('errBar.staleData', { time: staleTime(staleAt) })}</span>}
     </>
   );
   return (

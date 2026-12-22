@@ -277,9 +277,7 @@ function BreezeBody({ characterId, lang, toast }: { characterId: string; lang: L
   const preset = (key: 'temperature' | 'top_k' | 'seed', min: number, max: number, step: number, base: string) => {
     const value = cur[key];
     return (
-      // Remounted when it turns set or unset, so its 自定义 does not outlive a reset.
       <PresetField
-        key={value == null ? 'unset' : 'set'}
         label={t(`breeze.${key === 'top_k' ? 'topK' : key}`)}
         presets={[{ value: 'unset', label: base }]}
         value={value ?? 'unset'}

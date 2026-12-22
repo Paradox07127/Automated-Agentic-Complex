@@ -74,6 +74,27 @@ describe('light compact fold row', () => {
   });
 });
 
+/** `[selector, body]` of every plain rule in a stylesheet, comments dropped. */
+const rules = (file: string) =>
+  [...readFileSync(new URL(file, SRC), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)].map((m) => [m[1]!.trim(), m[2]!] as const);
+/** Specificity of a selector made of classes and attributes only, `:global()` and `:not()` counted by their insides. */
+const weight = (sel: string) => (sel.match(/\.[A-Za-z_][\w-]*|\[[^\]]*\]/g) ?? []).length;
+
+describe('a cancelled status tag in the light theme', () => {
+  it('reads faded over Pill’s light grey ink', () => {
+    const grey = rules('ui/Pill.module.css').find(([sel, body]) => sel.includes("[data-theme='light']") && sel.includes("[data-hue='grey']") && body.includes('--pill-fg'))!;
+    const faded = rules('ui/StatusTag.module.css').filter(([sel, body]) => sel.includes("[data-tone='cancelled']") && body.includes('--pill-fg: var(--ef-text-2)'));
+    expect(Math.max(...faded.map(([sel]) => weight(sel)))).toBeGreaterThan(weight(grey[0]));
+  });
+});
+
+describe('a busy text or link key', () => {
+  it('shows its busy hatch although it has no capsule', () => {
+    const busy = rules('ui/Btn.module.css').filter(([sel, body]) => /\.(text|link)\b/.test(sel) && sel.includes('aria-busy') && sel.includes('.face') && /display:\s*(?!none)/.test(body));
+    expect(busy).not.toEqual([]);
+  });
+});
+
 describe('registered custom properties', () => {
   it('no component sets a property registered as a <number> to a percentage, which would void it', () => {
     const numbers = new Set(sources('.css').flatMap(({ text }) => [...text.matchAll(/@property\s+(--[\w-]+)\s*\{[^}]*syntax:\s*'<number>'/g)].map((m) => m[1]!)));

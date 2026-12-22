@@ -5560,7 +5560,7 @@ export interface Resources {
       "redo": "重做",
       "unsaved_other": "未保存 {{count}} 处",
       "check": "检查",
-      "problems_other": "{{count}} 处问题",
+      "problems_other": "问题",
       "play": "桌面试播",
       "playPick": "请先在图中选择一条动作链",
       "noCharacter": "无可编辑的角色：当前桌面没有正在使用的角色",

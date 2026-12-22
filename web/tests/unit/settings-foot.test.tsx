@@ -65,4 +65,21 @@ describe('the foot line follows the row it shows', () => {
     act(() => button.blur());
     expect(line()).not.toContain('已完成');
   });
+
+  it('goes back to the focused row when the pointer leaves another row', () => {
+    render(
+      <SRowFootScope>
+        <SRow id="a" title="行甲" desc="甲的说明" control={<button type="button">甲</button>} />
+        <SRow id="b" title="行乙" desc="乙的说明" control={<button type="button">乙</button>} />
+        <SRowFoot />
+      </SRowFootScope>,
+    );
+    act(() => screen.getByRole('button', { name: '甲' }).focus());
+    expect(line()).toContain('甲的说明');
+    const b = document.getElementById('set-b')!;
+    fireEvent.mouseEnter(b);
+    expect(line()).toContain('乙的说明');
+    fireEvent.mouseLeave(b);
+    expect(line()).toContain('行甲');
+  });
 });

@@ -52,7 +52,8 @@ export function Sheet(props: SheetProps) {
   // The children live in one element of their own that each form's body takes in, so crossing dockFrom keeps them mounted.
   const [host] = useState(() => document.createElement('div'));
   const take = useCallback((el: HTMLDivElement | null) => void el?.appendChild(host), [host]);
-  const children = docked || props.open ? createPortal(props.children, host) : null;
+  // Keyed so it is kept across the two forms' orders.
+  const children = docked || props.open ? createPortal(props.children, host, 'body') : null;
   if (docked) {
     const { label, hidden } = named(props.title, titleId, (props.head ?? 'title') === 'title');
     return (
@@ -66,14 +67,15 @@ export function Sheet(props: SheetProps) {
       </>
     );
   }
+  // The panel comes first, so on close its exit copy is taken before the children leave the host.
   return (
     <>
-      {children}
       {props.open && (
         <OverlayPortal>
           <SheetBody {...props} take={take} />
         </OverlayPortal>
       )}
+      {children}
     </>
   );
 }

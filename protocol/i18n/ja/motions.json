@@ -244,7 +244,7 @@
     "redo": "やり直す",
     "unsaved_other": "未保存 {{count}} 件",
     "check": "チェック",
-    "problems_other": "問題 {{count}} 件",
+    "problems_other": "問題",
     "play": "デスクトップで再生",
     "playPick": "グラフでチェーンを選んでください",
     "noCharacter": "編集できるオペレーターがいません：デスクトップに表示中のオペレーターがありません",

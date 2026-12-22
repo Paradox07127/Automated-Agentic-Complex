@@ -554,9 +554,7 @@ function VoiceBody({ character, voice, provider, volume, tab, toast, pack, onSav
               className={rowStyles.row}
               control={
                 fallback == null ? (
-                  // Remounted when it turns set or unset, so its 自定义 does not outlive 撤销 or 恢复默认.
                   <PresetField
-                    key={value == null ? 'unset' : 'set'}
                     label={label}
                     presets={serviceDefault()}
                     value={value ?? 'service'}

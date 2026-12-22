@@ -30,10 +30,11 @@ export function useExitFade(ref: RefObject<HTMLElement | null>, out?: GameClip) 
     const el = ref.current;
     const host = el?.parentNode;
     return () => {
+      // Copied now, while content a sibling portal puts in it (Sheet's body) is still there.
+      const ghost = el?.cloneNode(true) as HTMLElement | undefined;
       // A StrictMode re-run keeps the node attached; only a real unmount detaches it before the microtask.
       queueMicrotask(() => {
-        if (!el || !host?.isConnected || el.isConnected) return;
-        const ghost = el.cloneNode(true) as HTMLElement;
+        if (!el || !ghost || !host?.isConnected || el.isConnected) return;
         ghost.setAttribute('data-closing', '');
         ghost.setAttribute('aria-hidden', 'true');
         ghost.inert = true;

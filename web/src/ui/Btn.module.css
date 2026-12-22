@@ -371,6 +371,14 @@
   animation: btn-hatch var(--ef-dur-g-hatch) linear infinite;
 }
 
+/* A text or link key has no capsule: busy, the face comes back as the hatch alone. */
+:is(.text, .link)[aria-busy='true'] .face {
+  display: block;
+  border-color: transparent;
+  background-color: transparent;
+  box-shadow: none;
+}
+
 @keyframes btn-hatch {
   to {
     background-position: 9.192px 0;

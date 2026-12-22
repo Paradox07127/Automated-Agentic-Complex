@@ -218,12 +218,18 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
   );
 
   const hours = Array.from({ length: 24 }, (_, h) => h).filter((h) => minute || exclude === undefined || h * 60 !== exclude);
+  const minutes = Array.from({ length: 60 }, (_, m) => m).filter((m) => exclude === undefined || parts.h == null || parts.h * 60 + m !== exclude);
+  /** A picked hour that would make the time the other end moves the minute on by one: the field never shows a time it cannot save. */
+  const avoid = (next: Parts): Parts => (minute && next.h != null && next.h * 60 + (next.m ?? 0) === exclude ? { ...next, m: ((next.m ?? 0) + 1) % 60 } : next);
   const listKey = (p: Part, values: number[]) => (e: KeyboardEvent<HTMLUListElement>) => {
-    const at = Math.max(0, values.indexOf(parts[p] ?? values[0]!));
-    const move: Record<string, number> = { ArrowDown: Math.min(values.length - 1, at + 1), ArrowUp: Math.max(0, at - 1), Home: 0, End: values.length - 1 };
+    const cur = parts[p] ?? values[0]!;
+    // A typed value the list leaves out sits between its neighbours.
+    const below = values.filter((v) => v < cur).length;
+    const down = values[below] === cur ? below + 1 : below;
+    const move: Record<string, number> = { ArrowDown: Math.min(values.length - 1, down), ArrowUp: Math.max(0, below - 1), Home: 0, End: values.length - 1 };
     if (e.key in move) {
       e.preventDefault();
-      setDraft({ ...parts, [p]: values[move[e.key]!]! });
+      setDraft(avoid({ ...parts, [p]: values[move[e.key]!]! }));
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       close(true);
@@ -243,7 +249,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
       className={styles.col}
       data-part={p}
       aria-label={t(`timeField.segment.${p}`, { label })}
-      aria-activedescendant={parts[p] == null ? undefined : `${id}-${p}${parts[p]}`}
+      aria-activedescendant={parts[p] == null || !values.includes(parts[p]) ? undefined : `${id}-${p}${parts[p]}`}
       onKeyDown={listKey(p, values)}
     >
       {values.map((n) => (
@@ -258,7 +264,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
             if (p === 'm' || !minute) {
               close(true, next);
               seg.h.current?.focus();
-            } else setDraft(next);
+            } else setDraft(avoid(next));
           }}
         >
           {minute ? pad(n) : `${pad(n)}:00`}
@@ -296,7 +302,7 @@ export function TimeField({ label, value, precision = 'minute', exclude, open: f
           style={inline ? undefined : layer?.place}
         >
           {column('h', hours, hourList)}
-          {minute && column('m', Array.from({ length: 60 }, (_, m) => m))}
+          {minute && column('m', minutes)}
         </div>,
       )}
       {open && inline !== undefined && <ExitFade of={pop} />}

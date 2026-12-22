@@ -229,7 +229,9 @@ describe('a level and the rows under it', () => {
     await start(false, true, true);
     await click(screen.getByRole('button', { name: '选择时段 1 结束' }));
     await click(within(screen.getByRole('listbox', { name: '时段 1 结束 时' })).getByRole('option', { name: '22' }));
-    await click(within(screen.getByRole('listbox', { name: '时段 1 结束 分' })).getByRole('option', { name: '00' }));
+    const minutes = screen.getByRole('listbox', { name: '时段 1 结束 分' });
+    expect(within(minutes).queryByRole('option', { name: '00' })).toBeNull();
+    fireEvent.keyDown(minutes, { key: 'Escape' });
     expect(request).not.toHaveBeenCalledWith('PUT', '/proactive/settings', expect.objectContaining({ quiet_ranges: expect.anything() }), undefined);
     expect(screen.getByRole('group', { name: '时段 1 结束' }).textContent).toContain('08:00');
   });

@@ -3,6 +3,11 @@
   --pill-fg: var(--ef-text-2);
 }
 
+/* Pill's light grey rule outranks the one above; [data-hue] lifts this one past it. */
+:global([data-theme='light']) .tag[data-tone='cancelled'][data-hue='grey']:not(:global([data-theme='dark']) .tag) {
+  --pill-fg: var(--ef-text-2);
+}
+
 .tag[data-icon-only] {
   width: 10px;
   height: 10px;

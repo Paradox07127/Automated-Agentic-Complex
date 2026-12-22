@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NumberField, parseTime, TimeField } from '../../src/ui';
+import { NumberField, parseTime, PresetField, TimeField } from '../../src/ui';
 
 afterEach(cleanup);
 
@@ -144,5 +144,83 @@ describe('TimeField', () => {
     fireEvent.click(within(screen.getByRole('listbox', { name: '时间 时' })).getByRole('option', { name: '07' }));
     fireEvent.click(within(screen.getByRole('listbox', { name: '时间 分' })).getByRole('option', { name: '45' }));
     expect(onChange).toHaveBeenLastCalledWith(7 * 60 + 45);
+  });
+
+  it('does not offer the minute that would make the time the other end of the span', () => {
+    const onChange = vi.fn();
+    render(<TimeField label="开始" value={12 * 60} exclude={13 * 60} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: '选择开始' }));
+    fireEvent.click(within(screen.getByRole('listbox', { name: '开始 时' })).getByRole('option', { name: '13' }));
+    const minutes = screen.getByRole('listbox', { name: '开始 分' });
+    expect(within(minutes).queryByRole('option', { name: '00' })).toBeNull();
+    fireEvent.click(within(minutes).getByRole('option', { name: '01' }));
+    expect(onChange).toHaveBeenLastCalledWith(13 * 60 + 1);
+  });
+
+  it('never shows the other end of the span after an hour is picked, and closing saves what it shows', () => {
+    const onChange = vi.fn();
+    render(<TimeField label="开始" value={12 * 60} exclude={13 * 60} onChange={onChange} />);
+    const trigger = screen.getByRole('button', { name: '选择开始' });
+    fireEvent.click(trigger);
+    fireEvent.click(within(screen.getByRole('listbox', { name: '开始 时' })).getByRole('option', { name: '13' }));
+    expect(screen.getByRole('group', { name: '开始' }).textContent).toContain('13:01');
+    const minutes = screen.getByRole('listbox', { name: '开始 分' });
+    expect(document.getElementById(minutes.getAttribute('aria-activedescendant')!)?.textContent).toBe('01');
+    fireEvent.keyDown(minutes, { key: 'ArrowDown' });
+    expect(screen.getByRole('group', { name: '开始' }).textContent).toContain('13:02');
+    fireEvent.click(trigger);
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(13 * 60 + 2);
+  });
+
+  it('steps the minute list from a typed time the list leaves out to its neighbour', () => {
+    render(<TimeField label="开始" value={12 * 60} exclude={13 * 60} />);
+    const h = screen.getByRole('spinbutton', { name: '开始 时' });
+    h.focus();
+    for (const key of ['1', '3']) fireEvent.keyDown(h, { key });
+    fireEvent.click(screen.getByRole('button', { name: '选择开始' }));
+    const minutes = screen.getByRole('listbox', { name: '开始 分' });
+    expect(minutes.getAttribute('aria-activedescendant')).toBeNull();
+    fireEvent.keyDown(minutes, { key: 'ArrowDown' });
+    expect(screen.getByRole('group', { name: '开始' }).textContent).toContain('13:01');
+  });
+});
+
+describe('PresetField', () => {
+  const presets = [{ value: 'unset', label: '服务默认' }];
+
+  it('keeps the number box while a custom number is saved and folds it when the value goes back to a preset', () => {
+    const field = (value: string | number | null) => <PresetField label="温度" presets={presets} value={value} min={0} max={2} step={0.1} />;
+    const { rerender } = render(field('unset'));
+    fireEvent.click(screen.getByRole('radio', { name: '自定义' }));
+    const box = screen.getByRole('spinbutton');
+    expect(document.activeElement).toBe(box);
+    rerender(field(0.7));
+    expect(screen.getByRole('spinbutton')).toBe(box);
+    expect(document.activeElement).toBe(box);
+    rerender(field('unset'));
+    expect(screen.queryByRole('spinbutton')).toBeNull();
+  });
+
+  it('does not take focus when a number comes back from outside after 自定义 was folded away', () => {
+    const field = (value: string | number | null) => (
+      <>
+        <PresetField label="温度" presets={presets} value={value} min={0} max={2} step={0.1} />
+        <button type="button">撤销</button>
+      </>
+    );
+    const undo = () => screen.getByRole('button', { name: '撤销' });
+    const { rerender } = render(field('unset'));
+    fireEvent.click(screen.getByRole('radio', { name: '自定义' }));
+    fireEvent.click(screen.getByRole('radio', { name: '服务默认' }));
+    undo().focus();
+    rerender(field(0.7));
+    expect(document.activeElement).toBe(undo());
+    rerender(field('unset'));
+    fireEvent.click(screen.getByRole('radio', { name: '自定义' }));
+    rerender(field(0.5));
+    rerender(field('unset'));
+    undo().focus();
+    rerender(field(0.5));
+    expect(document.activeElement).toBe(undo());
   });
 });

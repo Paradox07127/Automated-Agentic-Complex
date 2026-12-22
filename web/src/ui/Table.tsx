@@ -1,6 +1,5 @@
 import { Children, createContext, isValidElement, useContext, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useControlled } from './useControlled';
 import styles from './Table.module.css';
 
 /** 表格：粘性表头，数字列 tnum 右对齐；↑↓ 选行，↵ 打开，行尾固定 ⋯ 插槽。 */
@@ -45,19 +44,22 @@ export interface TableCellProps {
 }
 
 interface RowState {
+  selectable: boolean;
   selected: string | null;
   /** The row Tab lands on: the selected one, else the first. */
   tabStop: string | null;
   select: (id: string) => void;
 }
 
-const RowCtx = createContext<RowState>({ selected: null, tabStop: null, select: () => undefined });
+const RowCtx = createContext<RowState>({ selectable: false, selected: null, tabStop: null, select: () => undefined });
 
 export function Table({ label, head, children, selected = null, onSelect, onOpen, maxHeight }: TableProps) {
-  const [current, select] = useControlled<string | null>(selected, onSelect as ((id: string | null) => void) | undefined);
+  // A table given neither has no selection to show (a read-only list): no row reads as selected.
+  const selectable = onSelect !== undefined || selected != null;
+  const select = (id: string) => onSelect?.(id);
   const ids = Children.toArray(children).flatMap((c) => (isValidElement<{ id?: string }>(c) && c.props.id != null ? [c.props.id] : []));
   // A selection none of these rows has (a sibling table's) must not take the Tab stop from them.
-  const tabStop = current != null && ids.includes(current) ? current : (ids[0] ?? null);
+  const tabStop = selected != null && ids.includes(selected) ? selected : (ids[0] ?? null);
 
   const onKeyDown = (e: KeyboardEvent<HTMLTableSectionElement>) => {
     const row = e.target instanceof HTMLTableRowElement ? e.target : null;
@@ -78,7 +80,7 @@ export function Table({ label, head, children, selected = null, onSelect, onOpen
 
   return (
     <div className={styles.wrap} data-stub="Table" data-scroll={maxHeight ? '' : undefined} style={maxHeight ? { maxHeight } : undefined}>
-      <RowCtx.Provider value={{ selected: current, tabStop, select }}>
+      <RowCtx.Provider value={{ selectable, selected, tabStop, select }}>
         <table className={styles.table} role="grid" aria-label={label}>
           {head}
           <tbody onKeyDown={onKeyDown}>{children}</tbody>
@@ -101,13 +103,12 @@ export function TableHead({ children, menu }: TableHeadProps) {
 }
 
 export function TableRow({ id, children, menu }: TableRowProps) {
-  const { selected, tabStop, select } = useContext(RowCtx);
-  const isSel = selected === id;
+  const { selectable, selected, tabStop, select } = useContext(RowCtx);
   return (
     <tr
       className={styles.row}
       data-row-id={id}
-      aria-selected={isSel}
+      aria-selected={selectable ? selected === id : undefined}
       tabIndex={tabStop === id ? 0 : -1}
       onClick={() => select(id)}
     >

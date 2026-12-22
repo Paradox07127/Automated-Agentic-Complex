@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AgentdCallError } from '../../src/bridge/agentd';
-import { PageIssues, Region, type RegionSource } from '../../src/ui';
+import { ErrBar, PageIssues, Region, type RegionSource } from '../../src/ui';
 
 afterEach(() => {
   cleanup();
@@ -40,6 +40,7 @@ describe('Region: the eight placeholder states', () => {
   });
 
   it('出错，有旧数据, inside PageIssues: one ErrBar at the top for the same reason, sections only show the tag', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: AT + 60_000 });
     const { container } = render(
       <PageIssues>
         <Region q={failed(ROWS)} what="会话">
@@ -86,5 +87,16 @@ describe('Region: the eight placeholder states', () => {
       </Region>,
     );
     expect(screen.getByRole('alert').textContent).not.toContain('HTTP 500');
+  });
+});
+
+describe('ErrBar', () => {
+  it('names the day of cached data from before today', () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(2026, 9, 30, 8, 5) });
+    render(<ErrBar message="后台服务未运行" staleAt={new Date(2026, 9, 29, 23, 50).getTime()} />);
+    expect(screen.getByRole('alert').textContent).toContain('以下为 10月29日 23:50 的缓存数据');
+    cleanup();
+    render(<ErrBar message="后台服务未运行" staleAt={new Date(2026, 9, 30, 7, 50).getTime()} />);
+    expect(screen.getByRole('alert').textContent).toContain('以下为 07:50 的缓存数据');
   });
 });

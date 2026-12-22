@@ -273,10 +273,3 @@
 .row:has([data-stub='Select'][data-open]) {
   z-index: 5;
 }
-
-/* The settings page's narrow layout keeps hardware recommendations and explicit sharing information visible. */
-@container setp (max-width: 1040px) {
-  .row:not([data-keep-description]):not(:is([data-row='rnd.quality'], [data-row='rnd.scale'], [data-row='rnd.detail'], [data-row='rnd.texLimit'], [data-row='rnd.lights'], [data-row='rnd.selfShadow'], [data-row='rnd.bloom'], [data-row='rnd.particles'])) .d:not([data-tone]) {
-    display: none;
-  }
-}

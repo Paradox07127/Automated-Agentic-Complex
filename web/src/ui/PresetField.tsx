@@ -35,6 +35,15 @@ export function PresetField({ label, presets, value, min, max, step, unit, int, 
   const preset = typeof value === 'string' && presets.some((p) => p.value === value);
   const [custom, setCustom] = useState(!preset);
   const [picked, setPicked] = useState(false);
+  // A preset set from outside (撤销, 恢复默认) folds 自定义 away, so a number coming back later does not pull focus; a number saved from the box keeps it.
+  const [seen, setSeen] = useState(value);
+  if (value !== seen) {
+    setSeen(value);
+    if (preset) {
+      setCustom(false);
+      setPicked(false);
+    }
+  }
   const shown = custom || !preset;
   return (
     <span className={styles.preset} data-stub="PresetField">
@@ -52,6 +61,7 @@ export function PresetField({ label, presets, value, min, max, step, unit, int, 
             return;
           }
           setCustom(false);
+          setPicked(false);
           onChange?.(v);
         }}
       />

@@ -36,7 +36,7 @@ export interface BtnProps {
   label?: string;
   /** 键帽文字，例如 esc、⏎ */
   kbd?: string;
-  /** 加载中：图标位（或前置位）换加载环 */
+  /** 加载中：底上斜纹滑动（text、link 没有胶囊，斜纹铺在字下），点击无效 */
   loading?: boolean;
   /** 切换类按钮的按下态：写 aria-pressed，向右下沉 1 px、没有阴影 */
   pressed?: boolean;

@@ -390,3 +390,28 @@ describe('Dialog, Sheet and InfoTip overlays', () => {
     });
   });
 });
+
+describe('Sheet exit', () => {
+  it('slides out with its content still in it', async () => {
+    const ghosts: HTMLElement[] = [];
+    const watch = new MutationObserver((records) => {
+      for (const r of records) for (const n of r.addedNodes) if (n instanceof HTMLElement && n.hasAttribute('data-closing')) ghosts.push(n);
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+    const { rerender } = render(
+      <Sheet open title="日报">
+        <p>今天做了三件事</p>
+      </Sheet>,
+    );
+    rerender(
+      <Sheet open={false} title="日报">
+        <p>今天做了三件事</p>
+      </Sheet>,
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+    watch.disconnect();
+    expect(ghosts).toHaveLength(1);
+    expect(ghosts[0]!.textContent).toContain('今天做了三件事');
+  });
+});
