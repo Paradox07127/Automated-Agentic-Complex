@@ -15,6 +15,7 @@ import type { ModelProvider, WireCatalog } from '../wire';
 import { ApiKeyControl, keyNote } from './ApiKey';
 import { StepFold } from './KernelSteps';
 import steps from './KernelSteps.module.css';
+import services from './Services.module.css';
 import { ChatgptRow } from './ModelChatgpt';
 import { useModelTest } from './useModelTest';
 
@@ -255,7 +256,9 @@ export function PiSections({ provider, routes, llm }: { provider?: ReactNode; ro
               </Btn>
             </>
           }
-        />
+        >
+          {!testing && test?.note && <p className={services.stateNote}>{test.note}</p>}
+        </SetRow>
         {svc === 'compatible' && (
           <Fold label={t('engineSteps.more')} autoOpen={MORE.some((id) => id in model.draft || item === id)}>
             {(

@@ -221,7 +221,8 @@ export function MotionTokenRow({ pending, configured }: { pending: boolean; conf
       const r = await testMotion(typed ? { token: typed } : {});
       setTest(r.ok ? { ok: true, text: [t('secrets.motionPassed', { ms: String(r.total_ms) }), r.model, r.device].filter(Boolean).join(' │ ') } : { ok: false, text: motionTestFailure(r.reason), note: testFailureNote(r.reason, motionOwn) });
     } catch (e) {
-      setTest({ ok: false, text: failure(e).text });
+      const f = failure(e);
+      setTest({ ok: false, text: f.reason, ...(f.text !== f.reason ? { note: f.text.slice(f.reason.length + 1) } : {}) });
     } finally {
       setTesting(false);
     }
@@ -389,7 +390,8 @@ export function MocapTokenRow({ pending, app }: { pending: boolean; app: boolean
       const detail = r.service_backend ? `${r.service_backend}${r.device ? ` (${r.device})` : ''}` : '';
       setTest(r.ok ? { ok: true, text: detail ? t('shared.connectedDetail', { detail }) : t('shared.connected') } : { ok: false, text: mocapTestFailure(r.reason), note: mocapTestNote(r.reason, app) });
     } catch (e) {
-      setTest({ ok: false, text: t('shared.notConnected', { error: failure(e).text }) });
+      const f = failure(e);
+      setTest({ ok: false, text: t('shared.notConnected', { error: f.reason }), ...(f.text !== f.reason ? { note: f.text.slice(f.reason.length + 1) } : {}) });
     }
     setTesting(false);
   };
@@ -469,7 +471,9 @@ export function LlmSecretRows({ pending, record }: { pending: boolean; record: S
             </Btn>
           </>
         }
-      />
+      >
+        {!testing && test?.note && <p className={styles.stateNote}>{test.note}</p>}
+      </SetRow>
     </>
   );
 }

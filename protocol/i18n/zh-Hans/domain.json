@@ -285,7 +285,8 @@
     "signIn": "前往登录",
     "checkKey": "检查 API Key",
     "viewUsage": "查看用量",
-    "noReply": "未返回回复"
+    "noReply": "未返回回复",
+    "empty": "这次没有回答：模型这次没有返回任何内容。请再发一次；反复出现时，在「设置 › AI 引擎」换个模型。"
   },
   "conversation": {
     "group": {

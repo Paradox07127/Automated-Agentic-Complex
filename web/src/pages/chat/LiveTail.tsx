@@ -78,7 +78,7 @@ function Thinking({ headUrl, roleName, since }: { headUrl: string | undefined; r
 
 /** The end of the stream: each line sent here with its live reply, then the run end (end line) and a gap note (system band). */
 export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, runEnd, onFront, onQueue, queueOff, onRetry, sending, onQuote, ...menu }: LiveTailProps) {
-  const { t } = useTranslation(['chat', 'common']);
+  const { t } = useTranslation(['chat', 'common', 'domain']);
   const dev = useDevMode();
   // Lines whose 重试 is going ('going') or went ('sent'): each is sent again once; a retry the user called off ('kept') may be asked again.
   const [retried, setRetried] = useState<Record<string, 'going' | 'sent'>>({});
@@ -108,6 +108,7 @@ export function LiveTail({ replies, roleName, headUrl, frontTitle, incomplete, r
             )}
             {thinking && <Thinking headUrl={headUrl} roleName={roleName} since={r.at} />}
             {r.cancelled && <p className={styles.note}>■ {t('common:status.canceled')}</p>}
+            {r.final && !r.cancelled && !r.error && !r.asking && r.note == null && !r.side && !text.trim() && !r.guide_actions?.length && <p className={styles.note}>■ {t('domain:reply.empty')}</p>}
             {failed && (
               <p className={styles.note}>
                 ■ {failed.reason}

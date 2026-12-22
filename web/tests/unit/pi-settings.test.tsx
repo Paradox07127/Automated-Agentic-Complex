@@ -239,6 +239,16 @@ describe('模型提供方 before the model settings are read', () => {
     expect(row('svc')!.textContent).toContain('未读取');
     expect(row('chatgpt')).toBeNull();
   });
+
+  it('a failed test puts the translated reason in its tag and the service text on its own line under it', async () => {
+    render(<Harness d={d}><PiSections /></Harness>);
+    const raw = 'GET https://api.example.com/v1/models: ConnectError: {"error":{"message":"Connection reset by peer"}}';
+    request.mockImplementationOnce(async () => ({ status: 502, body: { error: 'provider_unreachable', detail: raw }, error: { code: 'provider_unreachable', detail: raw } }) as never);
+    await click(screen.getByRole('button', { name: '测试' }));
+    const tag = within(row('mtest')!).getByText(/未能连通/);
+    expect(tag.textContent).toBe('未能连通：无法连接模型服务');
+    expect(within(row('mtest')!).getByText(raw)).toBeTruthy();
+  });
 });
 
 describe('刷新列表', () => {

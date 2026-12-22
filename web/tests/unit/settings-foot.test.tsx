@@ -40,6 +40,20 @@ describe('设置: the foot\'s 恢复这一页的默认值', () => {
     fireEvent.click(within(card).getByRole('button', { name: '恢复默认' }));
     await waitFor(() => expect(screen.getByRole('switch', { name: '换角色时显示名字动画' }).getAttribute('aria-checked')).toBe('true'));
   });
+
+  it('asks on the same white card on 画面 before it puts the changed rows back', async () => {
+    pluginsOn();
+    window.agenticComplex = createFakeBridge({ surface: 'main', still: true });
+    await mount('&group=render');
+    fireEvent.click(await screen.findByRole('switch', { name: '景深效果' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: '景深效果' }).getAttribute('aria-checked')).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: '恢复这一页的默认值' }));
+    const card = await screen.findByRole('dialog');
+    expect(card.textContent).toContain('景深效果');
+    expect(screen.getByRole('switch', { name: '景深效果' }).getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(within(card).getByRole('button', { name: '恢复默认' }));
+    await waitFor(() => expect(screen.getByRole('switch', { name: '景深效果' }).getAttribute('aria-checked')).toBe('false'));
+  });
 });
 
 describe('the foot line follows the row it shows', () => {

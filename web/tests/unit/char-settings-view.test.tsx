@@ -36,11 +36,13 @@ const client = () => createQueryClient();
 const fakeClock = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
-/** The settings page's foot as far as the group hands it 恢复这一页的默认值, with the count of rows it puts back while any is changed. */
+/** The settings page's foot as far as the group hands it 恢复这一页的默认值, with the count of rows it puts back while any is changed;
+ *  its white card is confirmed at once. */
 function Bar({ tab }: { tab: CharTab }) {
   const [reset, setPageReset] = useState<PageReset | null>(null);
+  const model = { ask: (c: { onConfirm: () => void }) => c.onConfirm(), value: () => undefined };
   return (
-    <SettingsCtx.Provider value={{ setPageReset } as unknown as SettingsCtxValue}>
+    <SettingsCtx.Provider value={{ setPageReset, model } as unknown as SettingsCtxValue}>
       <CharGroup tab={tab} />
       {reset && reset.n > 0 && (
         <Btn size="sm" disabled={reset.busy} onClick={reset.run}>

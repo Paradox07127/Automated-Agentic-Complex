@@ -71,6 +71,8 @@ export interface CommState {
 export type CommAction =
   | { type: 'line'; line: LineEvent }
   | { type: 'accepted'; id: string; side: boolean; plugin?: string }
+  /** The line's run stopped to ask the user a question: its question card answers, and its final comes empty. */
+  | { type: 'asking'; id: string }
   | { type: 'tick'; dt: number }
   | { type: 'hold'; id: string; held: boolean }
   | { type: 'close'; id: string }
@@ -86,9 +88,11 @@ export const THINKING_MAX_MS = 120_000;
 /** Error codes of lines the panel ended itself. */
 export const LOST = 'feed_lost';
 export const NO_REPLY = 'no_reply';
+export const EMPTY = 'empty_reply';
 const ENDED = {
   [LOST]: 'surfaces:comm.lost',
   [NO_REPLY]: 'surfaces:comm.noReply',
+  [EMPTY]: 'domain:reply.empty',
 } as const;
 
 export const INITIAL: CommState = { bars: [], run: null, closed: [], before: [] };
@@ -101,7 +105,7 @@ const CLOSED_KEEP = 64;
 /** What an error bar says, and the one next step its code offers. */
 export function failOf(bar: Bar): { reason: string; next: { label: string; to: NavTarget } | null } {
   const code = bar.error ?? '';
-  const ended = code === LOST || code === NO_REPLY ? i18next.t(ENDED[code]) : null;
+  const ended = code === LOST || code === NO_REPLY || code === EMPTY ? i18next.t(ENDED[code]) : null;
   return { reason: ended ?? codeText(code) ?? i18next.t('surfaces:comm.failed'), next: NEXT[code] ?? null };
 }
 
@@ -145,6 +149,17 @@ export function parseAccepted(data: string): { id: string; side: boolean; plugin
   return { id: d.line_id, side: d.side, ...(typeof d.plugin === 'string' && d.plugin ? { plugin: d.plugin } : {}) };
 }
 
+/** The line id of an `agent_run` whose foreground run waits for the user (run_id is the line's id); else null. */
+export function parseAsking(data: string): string | null {
+  let d: Record<string, unknown> | null;
+  try {
+    d = asObject(JSON.parse(data));
+  } catch {
+    return null;
+  }
+  return d && d.phase === 'waiting_user' && d.work_kind === 'foreground' && typeof d.run_id === 'string' && d.run_id ? d.run_id : null;
+}
+
 /** The phase a final event moves a streaming bar to; null when nothing is left to show. */
 function settle(bar: Bar, e: LineEvent): Bar | null {
   if (!e.final) return bar;
@@ -171,7 +186,9 @@ function onLine(s: CommState, e: LineEvent): CommState {
   if (old) {
     const waiting = old.phase === 'thinking' || old.error === NO_REPLY;
     if (waiting ? !e.delta && !e.final : old.phase !== 'streaming') return { ...s, run };
-    const next = settle({ ...old, phase: 'streaming', error: null, text: old.text + e.delta, speak: e.speak, utterance: old.utterance ?? e.utterance }, e);
+    // An accepted turn that ends without a word or an error: the model sent nothing, and the bar must not just vanish.
+    const empty = waiting && e.final && !e.error && !e.cancelled && !(old.text + e.delta).trim();
+    const next = empty ? { ...old, phase: 'error' as const, error: EMPTY, left: ERROR_MS, total: ERROR_MS } : settle({ ...old, phase: 'streaming', error: null, text: old.text + e.delta, speak: e.speak, utterance: old.utterance ?? e.utterance }, e);
     return { ...s, run, bars: next ? s.bars.map((b, i) => (i === at ? next : b)) : s.bars.filter((_, i) => i !== at) };
   }
   if (!e.delta && !(e.final && e.error)) return { ...s, run };
@@ -221,6 +238,8 @@ export function commReducer(s: CommState, a: CommAction): CommState {
       return onLine(s, a.line);
     case 'accepted':
       return onAccepted(s, a.id, a.side, a.plugin);
+    case 'asking':
+      return s.bars.some((b) => b.id === a.id && !b.text.trim()) ? { ...s, bars: s.bars.filter((b) => b.id !== a.id) } : s;
     case 'tick':
       return onTick(s, a.dt);
     case 'hold':

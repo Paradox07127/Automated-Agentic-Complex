@@ -67,9 +67,9 @@ export function RenderGroup() {
 /** One group: its sections, and 恢复这一页的默认值 in the page's foot; each row saves at once through
  *  settings.save, which the desktop character takes live, and a changed row's ↺ puts its default back. */
 export function CharGroup({ tab }: { tab: CharTab }) {
-  const { t } = useTranslation(['settingsGroups', 'common']);
+  const { t } = useTranslation(['settingsGroups', 'common', 'settings']);
   const { q, merge } = useCharSettings();
-  const { item, setPageReset } = useSettings();
+  const { item, setPageReset, model } = useSettings();
   const avatar = getBridge().capabilities.avatar;
   const host = useHostCharacter(avatar);
   const offline = host.avatar != null && RUNTIME_DOWN.has(host.avatar.state);
@@ -170,7 +170,14 @@ export function CharGroup({ tab }: { tab: CharTab }) {
     return save({ [id]: v }, t('character.saveFailed', { label }), say);
   };
   const changed = ids.filter((id) => isChanged(n, id));
-  reset.current = () => void save(Object.fromEntries(changed.map((id) => [id, n.rows[id]!.default])), t('character.resetFailed'));
+  reset.current = () =>
+    model.ask({
+      title: t('settings:applyBar.resetTitle'),
+      warning: t('settings:applyBar.resetCount', { count: changed.length }),
+      list: changed.map((id) => n.rows[id]?.label ?? id),
+      confirmLabel: t('common:actions.resetToDefault'),
+      onConfirm: () => void save(Object.fromEntries(changed.map((id) => [id, n.rows[id]!.default])), t('character.resetFailed')),
+    });
 
   return (
     <>

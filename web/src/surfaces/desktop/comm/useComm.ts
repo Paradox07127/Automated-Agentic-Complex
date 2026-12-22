@@ -1,9 +1,9 @@
 import { useEffect, useReducer } from 'react';
 import { getBridge, type StreamEvent } from '../../../bridge';
 import { playDemo, type CommDemo } from './commDemo';
-import { commReducer, INITIAL, parseAccepted, parseLine } from './commReducer';
+import { commReducer, INITIAL, parseAccepted, parseAsking, parseLine } from './commReducer';
 
-/** The bars from `/feed` `turn_accepted` and `line` events (or a demo script), with exact-deadline phase transitions. */
+/** The bars from `/feed` `turn_accepted`, `agent_run` waiting_user and `line` events (or a demo script), with exact-deadline phase transitions. */
 export function useComm(demo: CommDemo | null, still: boolean) {
   const [state, dispatch] = useReducer(commReducer, INITIAL);
 
@@ -14,6 +14,11 @@ export function useComm(demo: CommDemo | null, still: boolean) {
       if (e.event === 'turn_accepted') {
         const turn = parseAccepted(e.data);
         if (turn) dispatch({ type: 'accepted', ...turn });
+        return;
+      }
+      if (e.event === 'agent_run') {
+        const id = parseAsking(e.data);
+        if (id) dispatch({ type: 'asking', id });
         return;
       }
       if (e.event !== 'line') return;

@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { StreamEvent } from '../../src/bridge';
 import { createFakeBridge } from '../../src/bridge/fake';
-import { commReducer, ERROR_MS, failOf, FADE_MS, INITIAL, lingerMs, LOST, NO_REPLY, parseAccepted, parseLine, THINKING_MAX_MS, type CommState, type LineEvent } from '../../src/surfaces/desktop/comm/commReducer';
+import { commReducer, ERROR_MS, failOf, FADE_MS, INITIAL, lingerMs, LOST, NO_REPLY, parseAccepted, parseAsking, parseLine, THINKING_MAX_MS, type CommState, type LineEvent } from '../../src/surfaces/desktop/comm/commReducer';
 import { useComm } from '../../src/surfaces/desktop/comm/useComm';
 
 const ev = (id: string, delta: string, extra: Partial<LineEvent> = {}): LineEvent => ({
@@ -87,11 +87,22 @@ describe('comm reducer', () => {
 const accept = (s: CommState, id: string, side = false) => commReducer(s, { type: 'accepted', id, side });
 
 describe('comm reducer: 在想 from turn_accepted to the first word', () => {
-  it('an empty final removes it, an error final shows the error, and a late accept of a finished line is ignored', () => {
-    expect(run(accept(INITIAL, 't'), ev('t', '', { final: true })).bars).toEqual([]);
+  it('an empty final ends it as an error that says the model returned nothing, an error final shows the error, and a late accept of a finished line is ignored', () => {
+    const empty = run(accept(INITIAL, 't'), ev('t', '', { final: true }));
+    expect(empty.bars[0]).toMatchObject({ id: 't', phase: 'error', left: ERROR_MS });
+    expect(failOf(empty.bars[0]!).reason).toMatch(/模型这次没有返回任何内容/);
+    expect(run(accept(INITIAL, 't'), ev('t', '', { final: true, cancelled: true })).bars).toEqual([]);
     expect(run(accept(INITIAL, 't'), ev('t', '', { final: true, error: 'x' })).bars[0]?.phase).toBe('error');
     const done = run(INITIAL, ev('a', '完', { final: true }));
     expect(accept(done, 'a')).toBe(done);
+  });
+
+  it('a run that stops to ask the user a question puts it away, and its empty final shows nothing', () => {
+    const asked = commReducer(accept(INITIAL, 't'), { type: 'asking', id: 't' });
+    expect(asked.bars).toEqual([]);
+    expect(run(asked, ev('t', '', { final: true, lane: 'agent' })).bars).toEqual([]);
+    expect(parseAsking(JSON.stringify({ run_id: 't', phase: 'waiting_user', work_kind: 'foreground' }))).toBe('t');
+    expect(parseAsking(JSON.stringify({ run_id: 't', phase: 'running', work_kind: 'foreground' }))).toBeNull();
   });
 
   it('stays until the cap, then turns into an error that goes after the error time', () => {

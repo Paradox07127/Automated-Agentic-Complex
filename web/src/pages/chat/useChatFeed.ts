@@ -34,6 +34,8 @@ export interface LiveReply {
   provider?: string | null;
   account_label?: string | null;
   cancelled: boolean;
+  /** Its run stopped to ask the user a question (`agent_run` waiting_user): the line then ends with no words. */
+  asking?: boolean;
   /** Interactive guide action cards emitted on the final line event. */
   guide_actions?: readonly WireGuideAction[];
   /** A deterministic command's local confirmation in place of a reply; such an entry is final from the start. */
@@ -134,6 +136,7 @@ export function useChatFeed(conv: string | null, handlers: FeedHandlers) {
             const failure = { code: str(d.code), public_message: str(d.public_message), retryable: d.retryable === true, detail: str(d.detail) };
             setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, failure } : r)));
           }
+          if (phase === 'waiting_user' && run) setReplies((rs) => rs.map((r) => (r.run_id === run ? { ...r, asking: true } : r)));
           if (!phase || !run || d.work_kind === 'semantic') return;
           if (mine && d.work_kind !== 'background' && TERMINAL.has(phase)) setRunEnd({ run_id: run, phase, outcome: str(d.outcome) });
           if (mine && d.work_kind !== 'background' && phase === 'running') setRunEnd(null);

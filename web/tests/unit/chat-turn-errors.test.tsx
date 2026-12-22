@@ -52,6 +52,12 @@ async function send(thread: HTMLElement, text: string, n: number) {
   return thread.querySelector<HTMLElement>(`[data-live="line-${n}"]`)!;
 }
 
+/** `/trace/turns` rows giving each turn's settled state (turn.settled `state`). */
+const traced = (states: Record<string, string>): MockRoute => ({ method: 'GET', path: '/trace/turns', handler: () => ({ status: 200, body: { turns: Object.entries(states).map(([turn_id, turn_state]) => ({
+  trace_id: `tr-${turn_id}`, turn_id, source: 'text', head: null, len: null, producers: ['agentd'], started_at: new Date(NOW - 60_000).toISOString(), result: 'ok',
+  duration_ms: 2000, provider: null, account_label: null, model: null, error_code: null, turn_state, turn_outcome: null, conversation_id: C1,
+})) } }) });
+
 /** The run's failed `agent_run` (classify_failure() fields), then the line's final with its error. */
 function fail(emit: ReturnType<typeof bridge>, n: number, error: string, failure: { code: string; retryable: boolean; public_message: string; detail?: string }) {
   emit('agent_run', { run_id: `run-${n}`, phase: 'failed', conversation_id: C1, work_kind: 'foreground', error, ...failure });
@@ -217,6 +223,61 @@ describe('a failed chat turn says why and what to do next', () => {
     expect(await within(thread).findByText(/这次没有回复完.*「设置 › AI 引擎」换个模型/)).toBeTruthy();
     expect(within(thread).queryByText(/■ 失败/)).toBeNull();
     expect(within(thread).queryByText(detail)).toBeNull();
+  });
+
+  it('a reply that ends with no words says the model returned nothing, live and read back', async () => {
+    const emit = bridge();
+    const thread = await mount();
+    const row = await send(thread, '你好', 1);
+    emit('line', { line_id: 'line-1', text_delta: '', final: true, conversation_id: C1, run_id: 'run-1', error: null, cancelled: false });
+    expect(await within(row).findByText(/模型这次没有返回任何内容/)).toBeTruthy();
+    cleanup();
+
+    const at = NOW / 1000 - 60;
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+      { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, turn_id: 'line-empty', user_text: '在吗', reply: '', state: 'completed' },
+    ] } }) };
+    window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true, routes: [stored, traced({ 'line-empty': 'completed' })] }), feed: { subscribe: () => () => {} } };
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const stream = await screen.findByRole('region', { name: '消息' });
+    await within(stream).findByText('在吗');
+    expect(await within(stream).findByText(/模型这次没有返回任何内容/)).toBeTruthy();
+  });
+
+  it('a line that stops to ask the user a question is neither an empty reply nor a failure, live and read back', async () => {
+    const emit = bridge();
+    const thread = await mount();
+    const row = await send(thread, '整理费用，先问我用途', 1);
+    emit('agent_run', { run_id: 'run-1', phase: 'waiting_user', conversation_id: C1, work_kind: 'foreground' });
+    emit('line', { line_id: 'line-1', text_delta: '', final: true, conversation_id: C1, run_id: 'run-1', error: null, cancelled: false });
+    expect(within(row).queryByText(/模型这次没有返回任何内容/)).toBeNull();
+    expect(within(row).queryByText(/失败/)).toBeNull();
+    cleanup();
+
+    const at = NOW / 1000 - 60;
+    const turn = { id: 1, event_id: 'e1', source: 'text', character_id: 'aster', persona_revision: null, started_at: at, ended_at: at + 2, conversation_id: C1, reply: '', state: 'completed' };
+    const stored: MockRoute = { method: 'GET', path: '/conversations/:id/turns', handler: () => ({ status: 200, body: { before: null, turns: [
+      { ...turn, turn_id: 'line-ask', user_text: '整理费用，先问我用途' },
+      { ...turn, id: 2, event_id: 'e2', started_at: at + 10, ended_at: at + 12, turn_id: 'line-empty', user_text: '在吗' },
+    ] } }) };
+    window.agenticComplex = { ...createFakeBridge({ surface: 'main', still: true, routes: [stored, traced({ 'line-ask': 'waiting_user', 'line-empty': 'completed' })] }), feed: { subscribe: () => () => {} } };
+    const root = createRootRoute({ component: ChatPage });
+    const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: ['/?still=1'] }) });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    const stream = await screen.findByRole('region', { name: '消息' });
+    await within(stream).findByText('整理费用，先问我用途');
+    // The completed empty turn after it says so once the trace is read: only the question's turn stays without a note.
+    expect(await within(stream).findAllByText(/模型这次没有返回任何内容/)).toHaveLength(1);
   });
 
   it('a failed line’s no-model code puts up no 无可用模型 strip while the chat route is ready', async () => {

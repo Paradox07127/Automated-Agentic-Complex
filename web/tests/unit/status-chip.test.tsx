@@ -57,6 +57,7 @@ function mountBubble() {
     command: (c: DesktopCommand) => flush(async () => commands.forEach((cb) => cb(c))),
     line: (id: string, text: string) => send('line', { line_id: id, text_delta: text, final: false, cancelled: false, error: null, lane: 'character', reason: null }),
     accepted: (id: string) => send('turn_accepted', { line_id: id, conversation_id: null, source: 'text', trace_id: `tr-${id}`, side: false }),
+    send,
   };
 }
 
@@ -71,6 +72,20 @@ describe('the bubble opens only for something to read or answer', () => {
     await b.line('u1', '我看看');
     screen.getByText('我看看');
     expect(document.querySelector('[data-bubble]')).toBe(card);
+  });
+
+  it('puts 在想 away with no error when her run stops to ask the user a question', async () => {
+    vi.useFakeTimers();
+    const b = mountBubble();
+    await b.presence(presenceOf());
+    await b.accepted('u1');
+    screen.getByText('思考中');
+    await b.send('agent_run', { run_id: 'u1', phase: 'waiting_user', conversation_id: null, work_kind: 'foreground' });
+    await b.send('line', { line_id: 'u1', text_delta: '', final: true, cancelled: false, error: null, lane: 'agent', reason: null });
+    // The card fades out as after any line that leaves nothing to show.
+    await flush(async () => vi.advanceTimersByTime(500));
+    expect(screen.queryByText('思考中')).toBeNull();
+    expect(screen.queryByText(/模型这次没有返回任何内容/)).toBeNull();
   });
 });
 

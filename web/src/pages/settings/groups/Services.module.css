@@ -91,6 +91,7 @@
   color: var(--ef-danger-text);
   font-size: var(--ef-fs-caption);
   line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
 /* A voice engine's memory beside its name in the engine choice. */

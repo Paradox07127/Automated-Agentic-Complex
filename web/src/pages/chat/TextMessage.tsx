@@ -54,9 +54,9 @@ export function Who({ name, at, via }: { name: string; at: number; via?: string 
 
 /** User line (his bubble on the right) or her reply (her bubble beside her head on the left), with 「新增记忆 n 条」 below; the memories it used open from its menu. */
 export function TextMessage({ mine, at, text, roleName, latest, state, failure, source, streaming, selected, mems, learned = [], guideActions = [], headUrl, first = true, fresh, turnId, ...menuProps }: TextMessageProps) {
-  const { t } = useTranslation(['chat', 'common']);
+  const { t } = useTranslation(['chat', 'common', 'domain']);
   const via = source ? turnSource(source) : undefined;
-  const ended = state ? turnState(state) : undefined;
+  const ended = (state ? turnState(state) : undefined) ?? (!mine && state === 'completed' && !text.trim() && !guideActions.length ? t('domain:reply.empty') : undefined);
   const { onContextMenu, onKeyDown, menu } = useMessageMenu(text, turnId, menuProps, mine ? [] : mems);
   const row = useRowIn<HTMLDivElement>(!!fresh, mine);
   return (

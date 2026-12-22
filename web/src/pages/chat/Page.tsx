@@ -131,7 +131,10 @@ export function ChatPage() {
   const owner = tasksQ.data?.runConversation ?? {};
   // Requests of this topic still waiting: the stream shows one line that leads to them on the tasks page.
   const requests: Question[] = useMemo(() => (tasksQ.data?.base.questions ?? []).filter((r) => r.state === 'pending' && (r.conversation_id ?? owner[r.run_id ?? '']) === conv), [tasksQ.data, conv]);
-  const messages = useMemo(() => chatStream(turns.messages, requests, feed.allowedTools), [turns.messages, requests, feed.allowedTools]);
+  // A line whose run stopped to ask the user a question is stored as a completed turn with no words too: only a trace
+  // that settled completed makes such a turn an empty reply.
+  const kept = useMemo(() => turns.messages.filter((m) => !(m.kind === 'ai' && m.state === 'completed' && !m.text.trim() && !m.guide_actions?.length && (!m.turn_id || traceRows.data?.get(m.turn_id)?.turn_state !== 'completed'))), [turns.messages, traceRows.data]);
+  const messages = useMemo(() => chatStream(kept, requests, feed.allowedTools), [kept, requests, feed.allowedTools]);
   // A line shows under her no-topic key only until the list names the topic it opened: once that topic is deleted it stays gone.
   const named = useRef(new Set<string>());
   for (const c of [...list, ...archived]) named.current.add(c.id);
@@ -194,7 +197,11 @@ export function ChatPage() {
     select: setPicked,
     editTitle: setRenaming,
     addReply: feed.add,
-    settleReply: feed.settle,
+    // A line that went through counts as a 重新检测 for the refused send the strip still shows.
+    settleReply: (id, r) => {
+      feed.settle(id, r);
+      if (r?.line_id) setRechecked(failed);
+    },
     reload: {
       list: () => qc.invalidateQueries({ queryKey: ['chat-convs'] }),
       turns: () => turns.refetch(),

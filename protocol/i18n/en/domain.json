@@ -289,7 +289,8 @@
     "signIn": "Sign In",
     "checkKey": "Check the API Key",
     "viewUsage": "View Usage",
-    "noReply": "No reply was returned"
+    "noReply": "No reply was returned",
+    "empty": "No answer this time: the model returned no content. Send your message again; if it keeps happening, switch models in Settings › AI Engine."
   },
   "conversation": {
     "group": {

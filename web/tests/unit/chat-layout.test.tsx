@@ -113,6 +113,25 @@ describe('chat: kernel not ready', () => {
     fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
   });
 
+  it('a send refused for no model leaves the notice once a later line goes through with the runtime ready', async () => {
+    let refused = true;
+    bridgeWith([
+      idle,
+      { method: 'GET', path: '/character/runtime', handler: () => ({ status: 200, body: WIRE_RUNTIME }) },
+      { method: 'POST', path: '/conversations/:id/messages', handler: () => (refused ? { status: 503, body: { error: 'no_llm' } } : { status: 202, body: { line_id: 'line-ok', generation: 43, run_id: 'run-ok', runtime: 'codex' } }) },
+    ]);
+    const thread = await mountDefault();
+    fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: '在吗' } });
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
+    await within(thread).findByRole('button', { name: /前往配置/ });
+    refused = false;
+    fireEvent.change(within(thread).getByRole('textbox', { name: '消息' }), { target: { value: '现在呢' } });
+    fireEvent.keyDown(within(thread).getByRole('textbox', { name: '消息' }), { key: 'Enter' });
+    await waitFor(() => expect(thread.querySelector('[data-live="line-ok"]')).toBeTruthy());
+    await waitFor(() => expect(within(thread).queryByRole('button', { name: /前往配置/ })).toBeNull());
+    fireEvent.click(within(thread).getByRole('button', { name: '放弃' }));
+  });
+
   it('a send Pi refused for want of a connection leaves the notice once another engine reads ready on the page again', async () => {
     let pi = true;
     bridgeWith([
