@@ -8,7 +8,7 @@
     "copied": "Copied. Paste it.",
     "selected": "Selected. Press copy.",
     "practice": "Your turn. I'll check.",
-    "computer_use_off": "Enable Computer Control in Settings",
+    "computer_use_off": "Turn on Computer Control in Features",
     "frame_timeout": "No picture. Show the window.",
     "audio_timeout": "Timed out. Say it again.",
     "audio_pending": "Last recording still pending",
@@ -49,7 +49,7 @@
     "blocked": "Blocked by privacy settings",
     "launch_failed": "Could not open it",
     "browser": "Browser took the action",
-    "browser_awareness_off": "Turn on Screen Awareness",
+    "browser_awareness_off": "Turn on Screen Awareness in Features",
     "browser_driver_required": "Connect the browser extension",
     "browser_failed": "Page action failed",
     "unconfirmed": "Sent. Result unconfirmed.",
@@ -182,8 +182,7 @@
   },
   "dialog": {
     "cancel": "Cancel",
-    "ok": "OK",
-    "confirm": "Confirm"
+    "ok": "OK"
   },
   "configReset": {
     "title": "Settings file was damaged; defaults have been restored",
