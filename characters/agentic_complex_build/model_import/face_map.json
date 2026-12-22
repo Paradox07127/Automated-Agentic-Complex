@@ -1,0 +1,12 @@
+{
+  "vowels": {"a": "aa", "i": "ih", "u": "ou", "e": "ee", "o": "oh"},
+  "expressions": {
+    "happy_s": ["happy", 0.4], "happy_m": ["happy", 0.7], "happy_l": ["happy", 1],
+    "angry_s": ["angry", 0.4], "angry_m": ["angry", 0.7], "angry_l": ["angry", 1], "serious_a": ["angry", 0.5],
+    "sad_s": ["sad", 0.4], "sad_m": ["sad", 0.7], "sad_l": ["sad", 1], "worried_a": ["sad", 0.6],
+    "favour_a": ["relaxed", 1],
+    "surprised_s": ["surprised", 0.7], "surprised_s_a": ["surprised", 0.7], "surprised_s_b": ["surprised", 0.7],
+    "surprised_l": ["surprised", 1], "surprised_l_a": ["surprised", 1], "surprised_l_b": ["surprised", 1]
+  },
+  "poses": {"data_facialmorph_emotion_sleepy": {"eye_thinkcloseeyes_a_L_ctrl": 0.6, "eye_thinkcloseeyes_a_R_ctrl": 0.6}}
+}
