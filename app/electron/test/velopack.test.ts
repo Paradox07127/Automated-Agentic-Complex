@@ -31,3 +31,25 @@ test('velopackStartup disables auto-apply by default and enables it only when ex
   assert.equal(await velopackStartup(fakeSdk, undefined, true), null);
   assert.deepEqual(events, ['autoApply:true', 'run']);
 });
+
+test('the start after an update that could not be applied does not apply it again: the run that may apply still sees VELOPACK_RESTART', async (t) => {
+  const before = process.env.VELOPACK_RESTART;
+  t.after(() => {
+    if (before === undefined) delete process.env.VELOPACK_RESTART;
+    else process.env.VELOPACK_RESTART = before;
+  });
+  const seen: (string | undefined)[] = [];
+  // The native run reads the variable and removes it.
+  const sdk = async () => ({ VelopackApp: { build: () => ({ setAutoApplyOnStartup() {}, onBeforeUninstallFastCallback() {},
+    run: () => {
+      seen.push(process.env.VELOPACK_RESTART);
+      delete process.env.VELOPACK_RESTART;
+    } }) } });
+  process.env.VELOPACK_RESTART = 'true';
+  await velopackStartup(sdk);
+  await velopackStartup(sdk, undefined, true);
+  assert.deepEqual(seen, ['true', 'true']);
+  assert.equal(process.env.VELOPACK_RESTART, undefined, 'no child of the app inherits it');
+  await velopackStartup(sdk);
+  assert.equal('VELOPACK_RESTART' in process.env, false);
+});

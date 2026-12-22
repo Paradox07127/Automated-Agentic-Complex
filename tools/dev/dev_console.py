@@ -108,13 +108,15 @@ class Refused(Exception):
 
 
 def installed_dirs(home, platform=sys.platform, env=None):
+    ids = json.loads((ROOT / 'protocol/ids.json').read_text(encoding='utf-8'))
     if platform == 'win32':
         # app/electron/src/main/platform/index.ts defaultDirs.
         env = os.environ if env is None else env
         roaming = env.get('APPDATA') or ntpath.join(str(home), 'AppData', 'Roaming')
         local = env.get('LOCALAPPDATA') or ntpath.join(str(home), 'AppData', 'Local')
-        return [ntpath.join(roaming, 'Agentic Complex'), ntpath.join(local, 'Agentic Complex')]
-    ids = json.loads((ROOT / 'protocol/ids.json').read_text(encoding='utf-8'))['dirs']
+        return [ntpath.join(roaming, ids['bundle']['companion']), ntpath.join(roaming, 'Agentic Complex'),
+                ntpath.join(local, 'Agentic Complex')]
+    ids = ids['dirs']
     return [home / ids['companion_support'], home / ids['agentd_state'], home / ids['web_logs'],
             home / 'Library/Application Support/Agentic Complex']
 

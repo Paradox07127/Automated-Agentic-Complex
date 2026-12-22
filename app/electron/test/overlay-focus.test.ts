@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events';
 import { test } from 'node:test';
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron';
 import { DesktopPanel } from '../src/main/desktop/panel.ts';
-import { makeOverlay, overlayOptions, preparingWindowOptions, releaseKeyWindow, watchForeground } from '../src/main/platform/index.ts';
+import { makeOverlay, type Overlay, overlayOptions, preparingWindowOptions, protectOverlays, releaseKeyWindow, watchForeground } from '../src/main/platform/index.ts';
 
 test('overlay: on Windows a panel window is made unfocusable and a tool window, out of the taskbar and Alt+Tab even while it takes key; on the Mac it is a panel', () => {
   const windows = overlayOptions('windows');
@@ -37,7 +37,7 @@ function fakeWindow(options: BrowserWindowConstructorOptions) {
     webContents: contents, loadURL: async () => {}, getBounds: () => bounds, isDestroyed: () => false, isFocused: () => false,
     setFocusable: (on: boolean) => calls.push(`focusable ${on}`), showInactive: () => calls.push('showInactive'),
     show: () => calls.push('show'), focus: () => calls.push('focus'), hide() {}, setIgnoreMouseEvents() {}, setOpacity() {}, destroy() {},
-    setBounds(b: typeof bounds) { bounds = b; },
+    setBounds(b: typeof bounds) { bounds = b; }, setContentProtection() {},
   });
   return { win: win as unknown as BrowserWindow, calls };
 }
@@ -170,4 +170,29 @@ test('overlay: the collaboration bar lets go of the keyboard on Windows by givin
   watchForeground({ mac: {} });
   releaseKeyWindow(bar);
   assert.deepEqual(calls, ['blur']);
+});
+
+test('overlay: on Windows screen captures leave out each overlay while the setting says so, from its making and at once when that changes; her annotations always; on the Mac no overlay is touched', (t) => {
+  let excluded = true;
+  protectOverlays(() => excluded);
+  const made = (overlay: Overlay, platform: 'mac' | 'windows') => {
+    const { win } = fakeWindow(overlayOptions(platform)), protection: boolean[] = [];
+    Object.assign(win, { setAlwaysOnTop() {}, setVisibleOnAllWorkspaces() {}, setHiddenInMissionControl() {}, isVisible: () => false,
+      setContentProtection: (on: boolean) => protection.push(on) });
+    makeOverlay(win, overlay, null, platform);
+    t.after(() => win.emit('closed'));
+    return { win, protection };
+  };
+  t.after(() => protectOverlays(() => false));
+  const bubble = made('bubble', 'windows'), annotate = made('annotate', 'windows'), mac = made('bubble', 'mac');
+  assert.deepEqual(bubble.protection, [true]);
+  excluded = false;
+  protectOverlays(() => excluded);
+  assert.deepEqual(bubble.protection, [true, false]);
+  // config.json edited by hand: the next show reads it.
+  excluded = true;
+  for (const { win } of [bubble, annotate, mac]) win.emit('show');
+  assert.deepEqual(bubble.protection, [true, false, true]);
+  assert.ok(annotate.protection.length > 0 && annotate.protection.every((on) => on));
+  assert.deepEqual(mac.protection, []);
 });

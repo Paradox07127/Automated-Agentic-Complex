@@ -118,7 +118,7 @@ import { AvatarPlacer } from './placement/controller.ts';
 import { ResizeOverlayWindow } from './placement/resize-overlay.ts';
 import { lastCharacter, nextTraceEpoch, saveLastCharacter } from './placement/store.ts';
 import {
-  c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, pythonFlags, raiseOverlays,
+  c3Dip, c3Space, c3Transport, captureBounds, displayKeys, grantPrompts, helperExecutable, hideFromDock, makeOverlay, osName, overlayOptions, playAlert, previewAddon, protectOverlays, pythonFlags, raiseOverlays,
   chromiumSwitches, fileFilter, filesOrFolderProperties, helperYFor, insertPageChrome, menuBarKeys, onAccessibilityDisplayChange, openAtLogin,
   pageWindowOptions, preparingWindowOptions, privacyListsTakeDrops, qualityGpus, helperSharesDisplays, rendererExcludesCapture, setNotificationId, setTrayTitle, shellPlatform, themedTrayIcon, trayImage,
   watchForeground,
@@ -1024,6 +1024,7 @@ const helperDisplays = helper && helperSharesDisplays() ? new HelperDisplays({
 let motionSources = new Set<string>();
 const collaborationPids = () => [process.pid, helper?.pid, renderer?.pid].filter((pid): pid is number => pid !== undefined);
 const avatarExcluded = () => rendererExcludesCapture() && readObject(configPath).hide_on_screen_capture !== false;
+protectOverlays(avatarExcluded);
 const frames: FrameHub | null = helper && sharedBlacklist && new FrameHub({
   reader: helperDisplays ?? media, displays: helperDisplays ? () => helperDisplays.displays() : displays, screens: displays, cursorScreen, helper,
   blacklist: () => sharedBlacklist.rules(),
@@ -1165,6 +1166,7 @@ settingsChanges.subscribe(() => {
   attention?.refresh();
   // The desktop panels' rows (状态图标, 对话气泡 and others) take effect now, not at the next presence poll.
   desktop?.pushState();
+  protectOverlays(avatarExcluded);
 });
 /** 录热键 for the settings page, from the main window's key events. */
 const hotkeyRecorder = new HotkeyRecorder({ helper, platform: shellPlatform() });

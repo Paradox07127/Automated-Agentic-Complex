@@ -145,7 +145,7 @@ test("the installed app's directories: ~/Library on macOS; on Windows %APPDATA%,
   assert.deepEqual(defaultDirs('darwin', {}, '/Users/a'), { supportDir: '/Users/a/Library/Application Support/local.agenticcomplex.companion',
     agentdStateDir: '/Users/a/Library/Application Support/AgenticComplex/agentd', webLogsDir: '/Users/a/Library/Logs/AgenticComplex' });
   const windows = defaultDirs('win32', { APPDATA: 'C:\\Users\\a\\AppData\\Roaming', LOCALAPPDATA: 'C:\\Users\\a\\AppData\\Local' }, 'C:\\Users\\a');
-  assert.deepEqual(windows, { supportDir: 'C:\\Users\\a\\AppData\\Roaming\\Agentic Complex',
+  assert.deepEqual(windows, { supportDir: 'C:\\Users\\a\\AppData\\Roaming\\local.agenticcomplex.companion',
     agentdStateDir: 'C:\\Users\\a\\AppData\\Local\\Agentic Complex\\agentd', webLogsDir: 'C:\\Users\\a\\AppData\\Local\\Agentic Complex\\Logs' });
   assert.equal(defaultDirs('win32', {}, 'C:\\Users\\a').webLogsDir, 'C:\\Users\\a\\AppData\\Local\\Agentic Complex\\Logs');
   assert.ok(!windows.agentdStateDir.toLowerCase().startsWith(`${windows.supportDir.toLowerCase()}\\`));

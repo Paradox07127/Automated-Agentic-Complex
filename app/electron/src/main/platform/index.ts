@@ -39,9 +39,9 @@ export function windowsFolders(env: Readonly<Record<string, string | undefined>>
 }
 
 /**
- * The installed app's support dir, agentd's state dir and the page logs' dir: under ~/Library on macOS; on Windows the
- * roaming `%APPDATA%\Agentic Complex` and, outside it, the machine-local `%LOCALAPPDATA%\Agentic Complex\agentd` and
- * `\Logs`.
+ * The installed app's support dir (preparePackaged's), agentd's state dir and the page logs' dir: under ~/Library on macOS;
+ * on Windows the roaming `%APPDATA%\<app id>` and, outside it, the machine-local `%LOCALAPPDATA%\Agentic Complex\agentd`
+ * and `\Logs`.
  */
 export function defaultDirs(platform: NodeJS.Platform = process.platform, env: NodeJS.ProcessEnv = process.env,
   home = homedir()): { supportDir: string; agentdStateDir: string; webLogsDir: string } {
@@ -50,7 +50,7 @@ export function defaultDirs(platform: NodeJS.Platform = process.platform, env: N
       webLogsDir: posix.join(home, IDS.webLogsDir) };
   }
   const folders = windowsFolders(env, home), local = win32.join(folders.localAppData, 'Agentic Complex');
-  return { supportDir: win32.join(folders.appData, 'Agentic Complex'),
+  return { supportDir: win32.join(folders.appData, IDS.appId),
     agentdStateDir: win32.join(local, 'agentd'), webLogsDir: win32.join(local, 'Logs') };
 }
 
@@ -447,13 +447,29 @@ export const OVERLAY_LEVELS: Readonly<Record<Overlay, number>> = {
 /** The windows `makeOverlay` made. Only their owner closes them: one closed otherwise is gone until the app starts again. */
 const overlays = new WeakSet<BaseWindow>();
 
-/** Windows: each overlay window not yet closed, with its level. */
-const windowsOverlays = new Map<BrowserWindow, number>();
+/** Windows: each overlay window not yet closed. */
+const windowsOverlays = new Map<BrowserWindow, Overlay>();
 
 /** Windows: the shown overlays to the front, lowest level first, so a higher level ends in front. `moveTop` is the only
  *  call that does it: `showInactive` leaves a window where it was in the order. */
 export function raiseOverlays(): void {
-  [...windowsOverlays].filter(([w]) => !w.isDestroyed() && w.isVisible()).sort((a, b) => a[1] - b[1]).forEach(([w]) => w.moveTop());
+  [...windowsOverlays].filter(([w]) => !w.isDestroyed() && w.isVisible())
+    .sort((a, b) => OVERLAY_LEVELS[a[1]] - OVERLAY_LEVELS[b[1]]).forEach(([w]) => w.moveTop());
+}
+
+/** Windows: whether screen captures leave out the overlays, as `protectOverlays` was last told. */
+let overlaysExcluded: () => boolean = () => false;
+
+/** Her annotations are never in a capture, whatever the setting says. */
+function protectOverlay(win: BrowserWindow, overlay: Overlay): void {
+  win.setContentProtection(overlay === 'annotate' || overlaysExcluded());
+}
+
+/** Windows: screen captures leave out every overlay while `excluded()`, asked now, as one is made and at each show; call it
+ *  again when the answer changes. macOS's give-way loop hides her and her panels instead. */
+export function protectOverlays(excluded: () => boolean): void {
+  overlaysExcluded = excluded;
+  for (const [win, overlay] of windowsOverlays) if (!win.isDestroyed()) protectOverlay(win, overlay);
 }
 
 export function isOverlay(win: BaseWindow): boolean {
@@ -500,7 +516,9 @@ export function makeOverlay(win: BrowserWindow, overlay: Overlay, addon: Pick<Ma
   // topmost band whenever the taskbar is not topmost, under her; 'screen-saver' is plain topmost there.
   win.setAlwaysOnTop(true, platform === 'windows' ? 'screen-saver' : 'status', OVERLAY_LEVELS[overlay]);
   if (platform === 'windows') {
-    windowsOverlays.set(win, OVERLAY_LEVELS[overlay]);
+    windowsOverlays.set(win, overlay);
+    protectOverlay(win, overlay);
+    win.on('show', () => protectOverlay(win, overlay));
     win.on('show', raiseOverlays);
     win.on('focus', raiseOverlays);
     win.on('hide', () => giveForeground(win));

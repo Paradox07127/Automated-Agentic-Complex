@@ -187,6 +187,7 @@ class WindowsTest(Paths):
         self.assertIsNone(dc.check_isolated(*ok, [], home, 'win32', env))
         self.assertIsNone(dc.check_isolated('C:\\Users\\u\\AppData\\Roaming\\Agentic Complex Dev', ok[1], [], home, 'win32', env))
         for support in ('c:\\users\\u\\appdata\\roaming\\agentic complex', 'C:\\Users\\u\\AppData\\Roaming\\Agentic Complex\\x',
+                        'C:\\Users\\u\\AppData\\Roaming\\local.agenticcomplex.companion',
                         'C:/Users/u/AppData/Local/Agentic Complex/agentd'):
             with self.subTest(support=support), self.assertRaises(dc.Refused):
                 dc.check_isolated(support, ok[1], [], home, 'win32', env)

@@ -22,7 +22,7 @@ CHARACTER_AGENT = "character-agent"  # the character agent's subdir; runs_db, RU
 RUNNER = "runner"
 WORKSPACE_DB = "character-workspace.sqlite"  # in character_files
 
-TTS_TOKEN_FILE = user_app_dir(COMPANION_SUPPORT_DIR, "Agentic Complex") / TTS_TOKEN
+TTS_TOKEN_FILE = user_app_dir(COMPANION_SUPPORT_DIR, COMPANION_BUNDLE) / TTS_TOKEN
 
 LEDGER_ROOT = os.path.expanduser("~/.claude/harness/events")
 CLAUDE_SETTINGS = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude", "settings.json")
