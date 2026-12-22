@@ -626,7 +626,7 @@ class ObservationService:
         self.server.feed.publish('observation',{'id':ident,'state':'captured','origin':origin,'at':at})
         return ident
 
-    def get(self, ident, *, include_image=False):
+    def get(self, ident, *, include_image=False, memo=None):
         if isinstance(ident, str) and ident.startswith('tl-'):
             timeline = self.server.timeline
             if timeline is None or not self.allowed() or self.character != self.server.character:
@@ -647,7 +647,7 @@ class ObservationService:
         if isinstance(ident,str) and ident.startswith('work-'):
             with self.lock:
                 event=self.db.execute('SELECT character_id,at,body,dependencies FROM observation_work_events WHERE id=?',(ident,)).fetchone()
-            if event is None or event[0]!=self.character or not self.valid_dependencies(json.loads(event[3]),allow_expired=True): return None
+            if event is None or event[0]!=self.character or not self.valid_dependencies(json.loads(event[3]),allow_expired=True,memo=memo): return None
             body=json.loads(event[2]);text=dump(body)
             return {'id':ident,'character_id':event[0],'at':event[1],'origin':'work_event','source_key':ident,'revision':digest(body),
                 'consent_epoch':self.server.consent.snapshot()[1],'requires':sorted({p for d in json.loads(event[3]) for p in d['requires']}),
@@ -682,9 +682,12 @@ class ObservationService:
     def dependency(self, row):
         return {'id':row['id'],'revision':row['revision'],'hash':row['content_hash'],'requires':row['requires'],'consent_epoch':row['consent_epoch'],'raw_expires_at':row['at']+FRAME_KEEP_S}
 
-    def valid_dependencies(self, deps, *, allow_expired=False):
+    def valid_dependencies(self, deps, *, allow_expired=False, memo=None):
+        # One read per id for the whole check: stored work events can cite each other.
+        memo={} if memo is None else memo
         for dep in deps:
-            row=self.get(dep['id'])
+            if dep['id'] not in memo: memo[dep['id']]=self.get(dep['id'],memo=memo)
+            row=memo[dep['id']]
             if row is not None:
                 if any(self.dependency(row).get(k)!=v for k,v in dep.items() if k!='raw_expires_at'): return False
             elif not allow_expired or dep.get('raw_expires_at',float('inf'))>self.clock() or not self.allowed(dep['requires']) or dep.get('consent_epoch')!=self.server.consent.snapshot()[1]: return False
@@ -985,6 +988,9 @@ class ObservationService:
                 found,verbatim={},True
                 for evidence in item['evidence']:
                     if not isinstance(evidence,dict): raise ValueError('unsupported_observation_evidence')
+                    # A work event is an earlier analysis, not an observation: citing it would chain analyses, so the item goes.
+                    if isinstance(evidence.get('observation_id'),str) and evidence['observation_id'].startswith('work-'):
+                        verbatim=False;break
                     row=self.get(evidence.get('observation_id'))
                     if row is None: raise ValueError('observation_source_changed')
                     if evidence.get('image') is True:
@@ -1210,10 +1216,14 @@ class ObservationService:
             frames = {ident: sha for ident, meta, sha in self.db.execute('SELECT id,metadata,content_hash FROM observation_frames') if hides(judged(json.loads(meta)))}
             sources = set(frames) | set(summaries)
             if not sources: return
-            made = {table: [ident for ident, raw in self.db.execute('SELECT id,dependencies FROM ' + table) if any(d['id'] in sources for d in json.loads(raw))]
-                    for table in ('observation_analyses', 'observation_work_events')}
-            gone = set(made['observation_analyses'])
-            made['observation_work_events'] = list(set(made['observation_work_events']) | {ident for ident, analysis in self.db.execute('SELECT id,analysis_id FROM observation_work_events') if analysis in gone})
+            # A deleted work event is a source too: what cites it goes, until nothing more does.
+            while True:
+                made = {table: [ident for ident, raw in self.db.execute('SELECT id,dependencies FROM ' + table) if any(d['id'] in sources for d in json.loads(raw))]
+                        for table in ('observation_analyses', 'observation_work_events')}
+                gone = set(made['observation_analyses'])
+                made['observation_work_events'] = list(set(made['observation_work_events']) | {ident for ident, analysis in self.db.execute('SELECT id,analysis_id FROM observation_work_events') if analysis in gone})
+                if sources >= set(made['observation_work_events']): break
+                sources |=set(made['observation_work_events'])
             ids, analyses, hashes = dump(list(frames)), dump(made['observation_analyses']), dump(list(set(frames.values())))
             among = ' IN (SELECT value FROM json_each(?))'
             self.db.execute('DELETE FROM observation_processed WHERE id' + among + ' OR analysis_id' + among, (ids, analyses))

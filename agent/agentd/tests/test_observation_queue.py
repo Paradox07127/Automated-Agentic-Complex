@@ -4,9 +4,11 @@ import sqlite3
 import sys
 import time
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import test_continuous_observation as base
+from infra.canonical_json import dump
 from character_agent.services.observation import CHANGED_PENDING, FRESH, MIN_GAP, TEXT_KEEP_S
 
 # The plain queries the queue answered before it was memoized; every read must still equal them.
@@ -79,6 +81,42 @@ class ObservationQueueTests(unittest.TestCase):
             self.o.clock=lambda:later+offset
             self.assertEqual(actual(self.o),reference(self.o))
         self.assertEqual(self.o.backlog_count(),0)
+
+    def work_event(self):
+        self.ready();frame=self.source()
+        self.reply=self.finding(frame);self.o.run_once()
+        return self.db.execute('SELECT id FROM observation_work_events').fetchone()[0]
+
+    def store_event(self,ident,cited,analysis):
+        deps=dump([self.o.dependency(self.o.get(c)) for c in cited])
+        self.db.execute('INSERT INTO observation_work_events VALUES(?,?,?,?,?,?,?)',
+            (ident,self.o.character,time.time(),ident,dump({'title':ident,'summary':'quotes the window'}),deps,analysis))
+        self.db.execute('INSERT OR IGNORE INTO observation_analyses VALUES(?,?,?,?,?,?)',(analysis,self.o.character,time.time(),'run',dump({}),deps))
+        self.db.commit()
+
+    def test_an_analysis_cannot_cite_a_work_event_as_evidence(self):
+        work=self.work_event()
+        value=self.finding(work,quote='检查编译结果')
+        self.assertEqual(self.o.validate(value),[])
+        self.assertEqual([value[s] for s in ('observed_facts','work_events','task_updates')],[[],[],[]])
+
+    def test_a_work_event_chain_is_checked_once_per_link(self):
+        previous=[self.work_event()]
+        for level in range(12):
+            current=['work-chain-%d-%s'%(level,side) for side in 'ab']
+            for ident in current: self.store_event(ident,previous,'analysis-chain-%d'%level)
+            previous=current
+        with patch.object(self.o,'get',wraps=self.o.get) as get:
+            self.assertIsNotNone(self.o.get(previous[0]))
+        self.assertLess(get.call_count,4*12)
+
+    def test_delete_existing_removes_what_cites_a_hidden_frame_through_work_events(self):
+        work=self.work_event()
+        self.store_event('work-second',[work],'analysis-second')
+        self.store_event('work-third',['work-second'],'analysis-third')
+        self.o.forget_hidden(lambda window:window.get('app')=='Xcode',True)
+        for table in ('observation_analyses','observation_work_events'):
+            self.assertEqual(self.db.execute('SELECT id FROM '+table).fetchall(),[],table)
 
 
 if __name__=='__main__':
