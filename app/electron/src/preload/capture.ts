@@ -148,8 +148,8 @@ function difference(pixels: Uint8ClampedArray): number {
 }
 
 const buffers = new Map<string, OffscreenCanvas>();
-/** Per purpose, the masks and allowed areas it drew under since the oldest pushed picture was captured. */
-const covers = new Map<string, Cover[]>();
+/** The masks and allowed areas every purpose drew under since the oldest pushed picture was captured. */
+let covers: Cover[] = [];
 function canvas(key: string, w: number, h: number) {
   const existing = buffers.get(key);
   if (existing && existing.width === w && existing.height === h) return existing;
@@ -172,10 +172,10 @@ async function draw(request: RenderRequest | VideoPicture): Promise<Picture | nu
     return picture;
   });
   const now = Date.now(), oldest = Math.min(now, ...[...feeds.values()].map(f => f.captured?.() ?? now));
-  const history = noteCover(covers.get(purpose) ?? [], masks, allowed, now, oldest);
-  covers.set(purpose, history);
-  // A pushed picture taken before the masks moved may show what they now hide: it keeps the old masks too.
-  const { at, masks: hidden, allowed: shown } = coverFor(history, pictures.map(p => p.at), now);
+  covers = noteCover(covers, masks, allowed, now, oldest);
+  // A pushed picture taken before the masks moved may show what they now hide: it keeps the old masks too,
+  // also those of the desktop when control reads it without masks of its own.
+  const { at, masks: hidden, allowed: shown } = coverFor(covers, pictures.map(p => p.at), now);
   const bounds = tiles.map(t => t.bounds);
   const area = crop ?? extent(bounds);
   const density = Math.max(...bounds.map((b, i) => Math.min(pictures[i].width / b.width, pictures[i].height / b.height)));

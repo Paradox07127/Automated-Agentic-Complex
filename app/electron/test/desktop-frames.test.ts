@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
 import { test } from 'node:test';
 import { parseBlacklist, type AttentionSample } from '../src/common/attention.ts';
-import { type MotionRequest, type Part, type RenderRequest, project } from '../src/common/capture.ts';
+import { type MediaMessage, type MotionRequest, type Part, type Picture, type RenderRequest, project } from '../src/common/capture.ts';
 import { FrameHub, type DesktopFrame } from '../src/main/stream/frames.ts';
 import type { FakeAnswer } from './fake-helper.ts';
 
@@ -347,4 +348,57 @@ test('a follow that starts while another track opens reads only once its own is 
   assert.deepEqual([followed.at(-1), motions.length], ['window:7', 0]);
   opened.shift()!();
   assert.equal((await picture).jpeg, MOTION);
+});
+
+test('a control crop of an older pushed picture keeps the masks the desktop drew it under', async () => {
+  const handlers: ((event: unknown, n: number, request: MediaMessage) => void)[] = [];
+  const replies = new Map<number, (reply: unknown[]) => void>();
+  (globalThis as Record<string, unknown>).__fakeElectron = { ipcRenderer: {
+    on: (_: string, fn: (event: unknown, n: number, request: MediaMessage) => void) => handlers.push(fn),
+    send: (_: string, n: number, ...reply: unknown[]) => replies.get(n)!(reply) } };
+  registerHooks({ resolve: (specifier, context, next) => specifier === 'electron'
+    ? { url: `data:text/javascript,${encodeURIComponent('export const ipcRenderer = globalThis.__fakeElectron.ipcRenderer;')}`, shortCircuit: true }
+    : next(specifier, context) });
+  // Each encoded picture is the list of rectangles its last paint filled: the background, then the masks.
+  class Canvas {
+    width: number; height: number; fills: number[][] = [];
+    constructor(width: number, height: number) { this.width = width; this.height = height; }
+    getContext() {
+      return { fillRect: (...r: number[]) => this.fills.push(r), beginPath() {}, rect() {}, clip() {}, save() {}, restore() {}, drawImage() {},
+        getImageData: () => ({ data: new Uint8ClampedArray(this.width * this.height * 4) }) };
+    }
+    async convertToBlob() {
+      const fills = this.fills;
+      this.fills = [];
+      return new Blob([JSON.stringify(fills)]);
+    }
+  }
+  class Reader {
+    result: string | null = null; onload?: () => void; onerror?: () => void;
+    readAsDataURL(blob: Blob) { void blob.text().then(text => { this.result = 'data:;base64,' + btoa(text); this.onload?.(); }); }
+  }
+  class Decoder {
+    state = 'configured'; output: (frame: unknown) => void;
+    constructor(init: { output: (frame: unknown) => void }) { this.output = init.output; }
+    configure() {}
+    decode() { this.output({ displayWidth: 100, displayHeight: 100, close() {} }); }
+    flush() { return Promise.resolve(); }
+    close() { this.state = 'closed'; }
+  }
+  Object.assign(globalThis, { window: { addEventListener() {} }, OffscreenCanvas: Canvas, FileReader: Reader, VideoDecoder: Decoder, EncodedVideoChunk: class {} });
+  const { installCapture } = await import('../src/preload/capture.ts');
+  installCapture();
+  let n = 0;
+  const ask = (request: MediaMessage) => new Promise<unknown[]>(resolve => { replies.set(++n, resolve); handlers[0]({}, n, request); });
+  const tile = { id: 'display:1', bounds: { x: 0, y: 0, width: 100, height: 100 } };
+  await ask({ ids: [tile.id], fps: 1, sharing: 1, motion: null });
+  await ask({ push: tile.id, frame: { avc: '', width: 100, height: 100, at: Date.now() - 1000, change: 1 } });
+  const blocked = { x: 10, y: 10, width: 20, height: 20 }, moved = { x: 60, y: 10, width: 20, height: 20 };
+  for (const masks of [[blocked], [moved]]) {
+    await ask({ tiles: [tile], crop: null, masks, side: 100, purpose: 'desktop', generation: 0, force: true });
+  }
+  const [control, error] = await ask({ tiles: [tile], crop: tile.bounds, masks: [], side: 2560, purpose: 'control', generation: 0 });
+  assert.equal(error, undefined);
+  const fills = JSON.parse(atob((control as Picture).data)) as number[][];
+  assert.deepEqual(fills.slice(1), [[8, 8, 25, 25], [58, 8, 25, 25]], 'the picture predates both masks, so both cover it');
 });
