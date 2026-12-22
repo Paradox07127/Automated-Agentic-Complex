@@ -39,6 +39,7 @@ import stat
 import subprocess
 import threading
 import time
+import warnings
 import winreg
 
 from infra.platform._common import _declare, _unavailable
@@ -533,7 +534,10 @@ def _file_description(path):
 
 def start_menu_programs(name):
     import pythoncom
-    from win32com.client import Dispatch
+    with warnings.catch_warnings():
+        # Its first import writes the gen_py cache under %TEMP% with open() and no encoding.
+        warnings.simplefilter("ignore", EncodingWarning)
+        from win32com.client import Dispatch
     pythoncom.CoInitialize()
     try:
         # shell:AppsFolder is what the Start menu lists: a name in the display language, and the program behind it.

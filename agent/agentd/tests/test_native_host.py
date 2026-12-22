@@ -22,7 +22,7 @@ from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
 import native_host  # noqa: E402
 from daemon.agentd_server import AgentdServer  # noqa: E402
-from support import deny_blacklist, enable_plugins, link_file, needs_modes, serve_in_thread  # noqa: E402
+from support import deny_blacklist, enable_plugins, link_dir, link_file, needs_modes, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 ORIGIN = "chrome-extension://oahafcajijleoficnkbfaedkmnkhnief/"
@@ -114,8 +114,10 @@ class StandaloneNativeHostTest(unittest.TestCase):
         self.write_state(self.state)
         (self.state / "hook.token").chmod(0o666)
         stdout = io.BytesIO()
-        windows_os = os if os.name == "nt" else SimpleNamespace(name="nt", O_RDONLY=os.O_RDONLY, open=os.open,
-                                                                fstat=os.fstat, close=os.close, fdopen=os.fdopen)
+        windows_os = os if os.name == "nt" else SimpleNamespace(
+            name="nt", O_RDONLY=os.O_RDONLY, open=os.open, fstat=os.fstat, close=os.close, fdopen=os.fdopen,
+            lstat=lambda p: SimpleNamespace(**{k: getattr(os.lstat(p), k) for k in ("st_mode", "st_ino", "st_dev")},
+                                            st_file_attributes=0))
         with mock.patch.object(native_host, "os", windows_os):
             native_host.serve(self.state, io.BytesIO(), stdout)
         self.assertTrue(unframe(stdout.getvalue())[0]["enabled"])
@@ -177,6 +179,9 @@ class StandaloneNativeHostTest(unittest.TestCase):
                     path.chmod(0o640)
                 elif problem == "hardlink":
                     os.link(path, state / "other.token")
+                elif problem == "junction":
+                    path.unlink()
+                    link_dir(path, state)
                 elif problem in ("symlink", "fifo", "directory"):
                     path.rename(state / "other.token")
                     if problem == "symlink":
@@ -187,6 +192,14 @@ class StandaloneNativeHostTest(unittest.TestCase):
                         path.mkdir()
                 stdout, stderr = io.BytesIO(), io.StringIO()
                 other_user = mock.patch("os.getuid", return_value=os.getuid() + 1) if problem == "owner" else nullcontext()
+                if problem == "swapped":
+                    (state / "other.token").write_text(HOOK + "\n", encoding="utf-8")
+                    real_open = os.open
+
+                    def swap_then_open(name, *args):
+                        os.replace(state / "other.token", name)
+                        return real_open(name, *args)
+                    other_user = mock.patch.object(native_host.os, "open", side_effect=swap_then_open)
                 with redirect_stderr(stderr), other_user:
                     native_host.serve(state, io.BytesIO(b"".join(frame(m) for m in self.messages)), stdout)
                 self.assertEqual(unframe(stdout.getvalue()), [self.config])
@@ -198,6 +211,13 @@ class StandaloneNativeHostTest(unittest.TestCase):
 
     def test_a_symlinked_token_disables_the_host(self):
         self.refuses("symlink")
+
+    def test_a_junction_to_the_token_directory_disables_the_host(self):
+        self.refuses("junction")
+
+    @unittest.skipUnless(os.name == "nt", "POSIX opens the token with O_NOFOLLOW instead of checking it first")
+    def test_a_token_replaced_between_its_check_and_its_open_disables_the_host(self):
+        self.refuses("swapped")
 
     @needs_modes
     def test_a_readable_foreign_or_fifo_token_disables_the_host(self):

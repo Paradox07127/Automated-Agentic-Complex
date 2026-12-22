@@ -83,6 +83,11 @@ def read_token(path):
     flags = os.O_RDONLY
     if os.name == "posix":
         flags |= os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC
+    else:
+        # Windows has no O_NOFOLLOW: refuse a link or other reparse point here, and below a file swapped in after this.
+        seen = os.lstat(path)
+        if stat.S_ISLNK(seen.st_mode) or seen.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            raise ValueError(f"{path} must not be a link")
     fd = os.open(path, flags)
     try:
         info = os.fstat(fd)
@@ -93,6 +98,8 @@ def read_token(path):
                 raise ValueError(f"{path} must be owned by the current user")
             if info.st_mode & 0o077:
                 raise ValueError(f"{path} must be mode 0600")
+        elif (info.st_ino, info.st_dev) != (seen.st_ino, seen.st_dev):
+            raise ValueError(f"{path} changed while it was opened")
     except BaseException:
         os.close(fd)
         raise
