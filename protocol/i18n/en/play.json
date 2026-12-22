@@ -55,6 +55,11 @@
     "again": "Play again",
     "leave": "Leave"
   },
+  "leaving": {
+    "title": "Leave before the game ends?",
+    "body": "This game is dropped: no progress is kept and nobody wins.",
+    "stay": "Keep Playing"
+  },
   "reason": {
     "busy": "Waiting for table response",
     "notNow": "Action unavailable in the current phase"

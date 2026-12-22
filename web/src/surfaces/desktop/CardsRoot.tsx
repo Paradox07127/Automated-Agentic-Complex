@@ -4,6 +4,8 @@ import { getBridge, type CardFaces, type CardsSeat } from '../../bridge';
 import { AgentdCallError } from '../../bridge/agentd';
 import { useRuntimeSnapshot } from '../../data/runtimeSnapshot';
 import { failureText } from '../../domain/errorText';
+import { Btn } from '../../ui/Btn';
+import { Dialog } from '../../ui/Dialog';
 import { useCountdown } from '../../ui/useCountdown';
 import { actOn, leaveGame, readTable, shopOn, startGame, type ShopAction, type WireGame, type WireTable, type Who } from './cards/api';
 import { hud, useCardArt } from './cards/gameUi';
@@ -180,7 +182,13 @@ export function CardsRoot() {
   const shopLeft = useCountdown(wholeSeconds(game?.shop_left_s));
   const settleLeft = useCountdown(wholeSeconds(game?.settle_left_s));
   const [info, setInfo] = useState<{ who: Who; tab?: Tab | undefined } | null>(null);
+  const [asking, setAsking] = useState(false);
   const v = tableView(game);
+  // A game still being played is lost by leaving, so 离场 asks first.
+  const leaving = asking && v.leave;
+  useEffect(() => {
+    if (!v.leave) setAsking(false);
+  }, [v.leave]);
   // A new phase or choice runs its own countdown: the details must not cover it.
   useEffect(() => setInfo(null), [v.phase, v.pending != null]);
   useRegions(ref);
@@ -192,7 +200,7 @@ export function CardsRoot() {
   const count = game?.settle_count_s ?? null;
   const infoSide = info && v.sides?.[info.who];
   // Under an open dialog the table and the shop take no focus and no clicks.
-  const covered = (v.pending != null && user != null) || infoSide != null;
+  const covered = (v.pending != null && user != null) || infoSide != null || leaving;
   const clock = v.phase === 'turn' || v.phase === 'shop' ? (v.phase === 'shop' ? shopLeft : left) : null;
   const main = v.keys.find((k) => k.key !== 'stand');
   const stand = useOut(v.keys.find((k) => k.key === 'stand'), OUT_MS);
@@ -226,7 +234,7 @@ export function CardsRoot() {
           )}
           <div className={styles.title}>
             {v.leave && (
-              <TableKey tone="leave" name="leave" state={busy === 'leave' ? 'choice' : busy != null ? 'notSelect' : 'normal'} reason={t('reason.busy')} onPress={leave}>
+              <TableKey tone="leave" name="leave" state={busy === 'leave' ? 'choice' : busy != null ? 'notSelect' : 'normal'} reason={t('reason.busy')} onPress={() => setAsking(true)}>
                 {t('key.leave')}
               </TableKey>
             )}
@@ -279,7 +287,7 @@ export function CardsRoot() {
         <FinalSettle view={v} faces={faces} user={seats.user} winner={game?.winner ?? null} busy={busy != null} onLobby={leave} onAgain={() => press('again')} />
       )}
       {shopping && (
-        <ShopPanel game={game} view={v} faces={faces} seats={seats} left={shopLeft} busy={busy} onShop={shop} onLeave={leave} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
+        <ShopPanel game={game} view={v} faces={faces} seats={seats} left={shopLeft} busy={busy} onShop={shop} onLeave={() => setAsking(true)} onInfo={(who, tab) => setInfo({ who, tab })} inert={covered} />
       )}
       <EffectReport game={game} art={faces?.shop ?? null} />
       {v.pending && user && (
@@ -294,6 +302,34 @@ export function CardsRoot() {
       )}
       {infoSide && (
         <InfoPanel key={info.tab} side={infoSide} seat={seats[info.who]} maxHp={v.maxHp} faces={faces} initialTab={info.tab} onClose={() => setInfo(null)} />
+      )}
+      {leaving && (
+        <div className={styles.leaving} data-region>
+          <Dialog
+            open
+            danger
+            title={t('leaving.title')}
+            onClose={() => setAsking(false)}
+            footer={
+              <>
+                <Btn variant="secondary" kbd="esc" onClick={() => setAsking(false)}>
+                  {t('leaving.stay')}
+                </Btn>
+                <Btn
+                  variant="danger"
+                  onClick={() => {
+                    setAsking(false);
+                    leave();
+                  }}
+                >
+                  {t('key.leave')}
+                </Btn>
+              </>
+            }
+          >
+            <p>{t('leaving.body')}</p>
+          </Dialog>
+        </div>
       )}
       {failure && (shopping || final || v.pending) && (
         <p className={styles.shopFailure} role="status" data-tone="warn">

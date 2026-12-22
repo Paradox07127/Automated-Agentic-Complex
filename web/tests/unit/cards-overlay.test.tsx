@@ -137,6 +137,29 @@ describe('CardsRoot', () => {
     expect(screen.getByRole('status').textContent).toBe('当前无法执行此操作，已重新同步牌桌状态。');
     expect(paths).toEqual(['GET /play/blackjack', 'POST /play/blackjack/act', 'GET /play/blackjack']);
   });
+
+  it('asks before 离场 drops a game still being played, and forgets the question once the game is over', async () => {
+    const { paths, answer, feed } = mount(game());
+    await settle();
+    fireEvent.click(screen.getByRole('button', { name: '离场' }));
+    const ask = () => screen.queryByRole('dialog', { name: '这一局还没打完，确定离场？' });
+    fireEvent.click(within(ask()!).getByRole('button', { name: /继续打牌/ }));
+    expect(ask()).toBeNull();
+    expect(paths).toEqual(['GET /play/blackjack']);
+    fireEvent.click(screen.getByRole('button', { name: '离场' }));
+    const playing = answer.table;
+    for (const next of [game({ phase: 'game_over', winner: 'user', to_move: null, legal_actions: [], choice_left_s: null }), playing]) {
+      answer.table = next;
+      feed('blackjack');
+      await settle();
+      expect(ask()).toBeNull();
+    }
+    fireEvent.click(screen.getByRole('button', { name: '离场' }));
+    fireEvent.click(within(ask()!).getByRole('button', { name: '离场' }));
+    await settle();
+    expect(paths.at(-1)).toBe('POST /play/blackjack/leave');
+    expect(ask()).toBeNull();
+  });
 });
 
 /** A tiny synthetic shop catalogue (shop/catalogue.json). */

@@ -1323,6 +1323,13 @@
 }
 
 /* A refused step while the table's band is hidden or covered, over the shop panel's top bar and over every dialog. */
+/* Over every panel of the table; the dialog fills it. */
+.leaving {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+}
+
 .shopFailure {
   position: absolute;
   top: var(--ef-sp-8);
