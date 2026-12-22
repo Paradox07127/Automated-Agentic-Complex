@@ -1,4 +1,5 @@
 """A user's model as a character: a synthetic VRM through the reader, the part table and the skeleton, and a clip in its proportions."""
+import base64
 import json
 from pathlib import Path
 import struct
@@ -13,7 +14,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT/'characters'), str(ROOT/'characters/packaging'), str(ROOT/'agent/agentd')]
 from agentic_complex_build import keys_v2
-from agentic_complex_build.model_import import build, clips, images, kit, parts, skeleton, vrm
+from agentic_complex_build.motion_import import gltf
+from agentic_complex_build.model_import import build, clips, gltf_scene, images, kit, parts, skeleton, vrm
 from agentic_complex_build.model_import.model import Bone, Constraint, Look, Spring
 
 SKIN, CLOTH = (250, 215, 195), (40, 60, 160)
@@ -77,6 +79,21 @@ def write_vrm(path, legacy=False, shared=False, edit=lambda doc: None):
     edit(doc); text = json.dumps(doc).encode(); text += b' '*(-len(text) % 4)
     path.write_bytes(struct.pack('<4sII', b'glTF', 2, 28+len(text)+len(blob))+struct.pack('<I4s', len(text), b'JSON')+text+struct.pack('<I4s', len(blob), b'BIN\0')+blob)
     return path
+
+
+def stowed(doc, data):
+    """Append bytes to a document in a buffer of their own; returns the index of their view."""
+    doc['buffers'].append(dict(uri='data:application/octet-stream;base64,'+base64.b64encode(data).decode(), byteLength=len(data)))
+    doc['bufferViews'].append(dict(buffer=len(doc['buffers'])-1, byteLength=len(data))); return len(doc['bufferViews'])-1
+
+
+def packed(doc, values, component, kind):
+    """Append values to a document in a buffer of their own; returns the index of their accessor."""
+    view = stowed(doc, np.asarray(values, {5126: '<f4', 5123: '<u2'}[component]).tobytes())
+    doc['accessors'].append(dict(bufferView=view, componentType=component, count=len(values), type=kind)); return len(doc['accessors'])-1
+
+
+def body_vertices(doc):return doc['accessors'][doc['meshes'][1]['primitives'][0]['attributes']['POSITION']]['count']
 
 
 def base_rig():
@@ -195,6 +212,70 @@ class ModelImport(unittest.TestCase):
             path = write_vrm(Path(folder)/'box.vrm'); data = path.read_bytes(); row = struct.pack('<4f', 1, 0, 0, 0)
             path.write_bytes(data.replace(row, bytes(16), 1)); model = vrm.read(path)
         for mesh in model.meshes:np.testing.assert_allclose(mesh.weights.sum(1), 1)
+
+    def test_what_lies_outside_the_shown_scene_is_not_read(self):
+        def hidden(doc):
+            doc['meshes'].append(dict(name='prop', primitives=[dict(doc['meshes'][1]['primitives'][0], material=2)]))
+            doc['materials'].append(dict(name='Prop', pbrMetallicRoughness=dict(baseColorTexture=dict(index=2)))); doc['textures'].append(dict(source=2))
+            doc['images'].append(dict(bufferView=stowed(doc, b'\x89PNG\r\n\x1a\nbroken'), mimeType='image/png'))
+            roots = [i for i in range(len(doc['nodes'])) if not any(i in n.get('children', []) for n in doc['nodes'])]
+            doc['nodes'].append(dict(name='prop', mesh=2, skin=0)); doc['scenes'] = [dict(nodes=roots)]
+        model = self.model(edit=hidden); self.assertEqual(len(model.meshes), 2); self.assertEqual(tuple(model.materials[0].color[0, 0]), (*SKIN, 255))
+
+    def test_what_the_character_cannot_show_goes_in_the_report(self):
+        def colour(rgba):
+            def edit(doc):doc['meshes'][1]['primitives'][0]['attributes']['COLOR_0'] = packed(doc, np.tile(rgba, (body_vertices(doc), 1)), 5126, 'VEC4')
+            return edit
+        def normal(**reference):return lambda doc: doc['materials'][1].update(normalTexture=dict(index=1, **reference))
+        def wrap(mode):
+            def edit(doc):doc['samplers'] = [dict(wrapS=mode)]; doc['textures'][1]['sampler'] = 0
+            return edit
+        for legacy in (False, True):
+            for edit, code in ((colour((1, .2, .2, 1)), 'vertex_color:body'), (normal(texCoord=1), 'texture_coordinates:Suit'),
+                               (normal(extensions=dict(KHR_texture_transform=dict(scale=[2, 2]))), 'texture_coordinates:Suit'), (wrap(33071), 'texture_wrap:Suit')):
+                with self.subTest(code, legacy=legacy):self.assertIn(code, self.model(legacy, edit=edit).left_out)
+            for edit in (colour((1, 1, 1, 1)), normal(texCoord=0), wrap(10497)):
+                with self.subTest(legacy=legacy):self.assertEqual(self.model(legacy, edit=edit).left_out, self.model(legacy).left_out)
+
+    def test_a_normal_maps_strength_is_kept(self):
+        def normal(scale):return lambda doc: doc['materials'][1].update(normalTexture=dict(index=0, scale=scale))
+        np.testing.assert_array_equal(self.model(edit=normal(0)).materials[1].normal[..., :3], np.tile((128, 128, 255), (2, 2, 1)))
+        np.testing.assert_array_equal(self.model(edit=normal(1)).materials[1].normal[..., :3], np.tile(SKIN, (2, 2, 1)))
+        self.assertEqual(tuple(self.model(edit=normal(0)).materials[0].color[0, 0]), (*SKIN, 255))
+
+    def test_a_bright_glow_keeps_its_hue(self):
+        def glow(factor, strength):
+            return lambda doc: doc['materials'][1].update(emissiveFactor=factor, extensions=dict(KHR_materials_emissive_strength=dict(emissiveStrength=strength)))
+        np.testing.assert_allclose(self.model(edit=glow([1, .5, .5], 4)).materials[1].emission_factor, (1, .5, .5))
+        np.testing.assert_allclose(self.model(edit=glow([.2, .1, 0], 1)).materials[1].emission_factor, (.2, .1, 0))
+
+    def test_an_expression_that_moves_nothing_goes_in_the_report(self):
+        def odd(doc):
+            face = next(i for i, n in enumerate(doc['nodes']) if n.get('mesh') == 0)
+            doc['extensions']['VRMC_vrm']['expressions']['custom'] = dict(odd=dict(morphTargetBinds=[dict(node=0, index=0), dict(node=face, index=5), dict(node=[face], index=0)]))
+        model = self.model(edit=odd); face = len(BODY)
+        self.assertEqual(model.left_out, [f'expression_bind:0/0', f'expression_bind:{face}/5', f'expression_bind:[{face}]/0']); self.assertTrue(model.expressions['lookLeft'].binds)
+
+    def test_a_name_that_is_no_text_gets_one(self):
+        def unnamed(doc):doc['materials'][1]['name'] = doc['meshes'][1]['name'] = doc['nodes'][0]['name'] = None
+        model = self.model(edit=unnamed); self.assertEqual((model.materials[1].name, model.meshes[1].name, model.bones[0].name), ('material1', f'mesh{len(BODY)+1}', '0'))
+        self.assertEqual(len(self.kinds(model)), 2)
+
+    def test_a_view_past_its_buffers_end_is_refused(self):
+        def past(doc):view = doc['bufferViews'][doc['images'][1]['bufferView']]; view['byteLength'] = doc['buffers'][0]['byteLength']-view['byteOffset']+8
+        with self.assertRaisesRegex(ValueError, '^unsupported_model:accessor'):self.model(edit=past)
+
+    def test_an_accessor_read_twice_counts_once(self):
+        """Each primitive reads the skin's matrices again; a budget of all the file's accessors holds them once."""
+        held = []; self.model(edit=held.append); doc = held[0]
+        whole = sum(a['count']*gltf.WIDTHS[a['type']]*8 for a in doc['accessors'])
+        with mock.patch.object(gltf_scene, 'MAX_DECODED', whole):self.assertEqual(len(self.model().meshes), 2)
+
+    def test_a_joint_past_the_skin_is_refused_where_it_holds_nothing(self):
+        def extra(doc):
+            a = doc['meshes'][1]['primitives'][0]['attributes']; n = body_vertices(doc)
+            a['JOINTS_1'], a['WEIGHTS_1'] = packed(doc, np.full((n, 4), 99), 5123, 'VEC4'), packed(doc, np.zeros((n, 4)), 5126, 'VEC4')
+        with self.assertRaisesRegex(ValueError, '^unsupported_model:joint:body'):self.model(edit=extra)
 
     def test_a_mirrored_mesh_is_not_inside_out(self):
         def mirror(doc):

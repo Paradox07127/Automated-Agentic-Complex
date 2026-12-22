@@ -12,6 +12,13 @@ MAX_DECODED = 2*1024**3
 UNSIGNED = 5121, 5123, 5125
 # The vertices whose matrices are blended at a time.
 BATCH = 65536
+# glTF's wrap mode of a texture that repeats, the only one a character's textures have.
+REPEAT = 10497
+
+
+def title(row, fallback):
+    """The name of a row of a document, `fallback` where the file gives none that is text."""
+    name = row.get('name'); return name if isinstance(name, str) else fallback
 
 
 def row(rows, i):
@@ -40,16 +47,21 @@ def linked(source):
     for t in doc.get('textures', []):named('images', t.get('source'))
     for i in doc.get('images', []):named('bufferViews', i.get('bufferView'))
     for a in doc.get('accessors', []):named('bufferViews', a.get('bufferView'), *(a['sparse'][k]['bufferView'] for k in ('indices', 'values') if 'sparse' in a))
-    for v in doc.get('bufferViews', []):sizes(v.get('byteOffset', 0), v['byteLength']); row(source['buffers'], v['buffer'])
+    for t in doc.get('textures', []):named('samplers', t.get('sampler'))
+    for v in doc.get('bufferViews', []):
+        sizes(v.get('byteOffset', 0), v['byteLength'])
+        if v.get('byteOffset', 0)+v['byteLength'] > len(row(source['buffers'], v['buffer'])):raise bad_model('accessor')
 
 
 def staged(doc):
-    """Take the meshes out of the nodes that are not in a document's default scene; one without scenes keeps them all."""
+    """Take the meshes out of the nodes that are not in a document's default scene, and the maps out of the materials only those draw; one without scenes keeps them all."""
     gltf.parents(doc)
     if not doc.get('scenes'):return
     shown = list(row(doc['scenes'], doc.get('scene', 0)).get('nodes', []))
     for i in shown:shown += doc['nodes'][i].get('children', [])
     for i in set(range(len(doc.get('nodes', []))))-set(shown):doc['nodes'][i].pop('mesh', None); doc['nodes'][i].pop('skin', None)
+    drawn = {q['material'] for n in doc['nodes'] if 'mesh' in n for q in doc['meshes'][n['mesh']]['primitives'] if 'material' in q}
+    for i in set(range(len(doc.get('materials', []))))-drawn:doc['materials'][i] = {}
 
 
 def stored(source, i):
@@ -60,7 +72,7 @@ def stored(source, i):
 class Accessors:
     """A glTF document's geometry: sparse accessors and unnormalized integers, which gltf.accessor (motion data) refuses."""
 
-    def __init__(self, source):self.source, self.doc, self.left = source, source['json'], MAX_DECODED
+    def __init__(self, source):self.source, self.doc, self.left, self.counted = source, source['json'], MAX_DECODED, set()
 
     def view(self, index, offset, dtype, width, count):
         data = stored(self.source, index); item = np.dtype(dtype).itemsize; stride = self.doc['bufferViews'][index].get('byteStride', item*width); sizes(offset, stride)
@@ -70,7 +82,9 @@ class Accessors:
 
     def read(self, i, width, count=None, whole=False):
         """(count, width) of accessor i, normalized integers as fractions. ValueError when it has another shape or, with `whole`, holds no indices."""
-        a = self.doc['accessors'][i]; kind, n = a['componentType'], a['count']; dtype = COMPONENTS[kind]; sizes(n); self.left -= n*width*8
+        a = self.doc['accessors'][i]; kind, n = a['componentType'], a['count']; dtype = COMPONENTS[kind]; sizes(n)
+        # Primitives may share an accessor; the budget holds it once.
+        if i not in self.counted:self.counted.add(i); self.left -= n*width*8
         if gltf.WIDTHS[a['type']] != width or count not in (None, n) or whole and (kind not in UNSIGNED or a.get('normalized')) or a.get('normalized') and kind in (5125, 5126):raise bad_model('accessor')
         if n*width*8 > gltf.MAX_BYTES or self.left < 0:raise bad_model('accessor')
         values = self.view(a['bufferView'], a.get('byteOffset', 0), dtype, width, n) if 'bufferView' in a else np.zeros((n, width), dtype)
@@ -88,14 +102,24 @@ def maps(material):
     pbr = material.get('pbrMetallicRoughness', {}); return pbr.get('baseColorTexture'), pbr.get('metallicRoughnessTexture'), material.get('normalTexture'), material.get('emissiveTexture')
 
 
-def coordinates(material):
-    """(the number of the texture coordinates a material's maps lie by, the matrix and the offset that place them): those of its first map, for a Mesh has one set."""
-    t = next((t for t in maps(material) if t), {}); move = t.get('extensions', {}).get('KHR_texture_transform', {}); c, s = np.cos(move.get('rotation', 0)), np.sin(move.get('rotation', 0)); x, y = move.get('scale', (1, 1))
+def placed(t):
+    """(the number of the texture coordinates a texture reference lies by, the matrix and the offset that place them)."""
+    move = t.get('extensions', {}).get('KHR_texture_transform', {}); c, s = np.cos(move.get('rotation', 0)), np.sin(move.get('rotation', 0)); x, y = move.get('scale', (1, 1))
     return move.get('texCoord', t.get('texCoord', 0)), np.array([[c*x, s*y], [-s*x, c*y]]), np.array(move.get('offset', (0, 0)), float)
 
 
+def coordinates(material):
+    """placed() of a material's first map, for a Mesh has one set of texture coordinates."""
+    return placed(next((t for t in maps(material) if t), {}))
+
+
+def left_out(source):
+    """What of a document a Model leaves out, as Model.left_out has it."""
+    return source.setdefault('left_out', [])
+
+
 def materials(source):
-    doc = source['json']; decoded = {}
+    doc = source['json']; decoded = {}; lost = left_out(source)
     def pixels(reference):
         """The pixels of a glTF texture reference, None without one."""
         if not reference:return None
@@ -111,11 +135,19 @@ def materials(source):
     out = []
     # glTF's default material, for a primitive that names none, comes last.
     for i, m in enumerate([*doc.get('materials', []), {}]):
-        pbr = m.get('pbrMetallicRoughness', {}); color, metal, normal, glow = map(pixels, maps(m))
-        out.append(Material(m.get('name', f'material{i}'), color, np.array(pbr.get('baseColorFactor', (1, 1, 1, 1)), float),
+        pbr = m.get('pbrMetallicRoughness', {}); color, metal, normal, glow = map(pixels, maps(m)); name = title(m, f'material{i}'); used = [t for t in maps(m) if t]
+        # A Mesh has one set of texture coordinates, and its textures repeat.
+        if len({(n, *place.ravel(), *offset) for n, place, offset in map(placed, used)}) > 1:lost.append('texture_coordinates:'+name)
+        if any(doc['samplers'][k].get(w, REPEAT) != REPEAT for t in used if (k := doc['textures'][t['index']].get('sampler')) is not None for w in ('wrapS', 'wrapT')):lost.append('texture_wrap:'+name)
+        if normal is not None and m['normalTexture'].get('scale', 1) != 1:
+            way = normal[..., :3]/127.5-1; way[..., :2] *= m['normalTexture']['scale']; way /= np.maximum(np.linalg.norm(way, axis=-1, keepdims=True), 1e-12)
+            normal = normal.copy(); normal[..., :3] = np.rint((way+1)*127.5)
+        # Light past what a texture holds keeps its hue.
+        shine = np.maximum(np.multiply(m.get('emissiveFactor', (0, 0, 0)), m.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1)), 0)
+        out.append(Material(name, color, np.array(pbr.get('baseColorFactor', (1, 1, 1, 1)), float),
                             'VRMC_materials_mtoon' in m.get('extensions', {}) or legacy.get(i, {}).get('shader') == 'VRM/MToon',
                             pbr.get('metallicFactor', 1), pbr.get('roughnessFactor', 1), metal, normal, glow,
-                            np.clip(np.multiply(m.get('emissiveFactor', (0, 0, 0)), m.get('extensions', {}).get('KHR_materials_emissive_strength', {}).get('emissiveStrength', 1)), 0, 1), m.get('alphaMode', 'OPAQUE').lower(), m.get('alphaCutoff', .5),
+                            shine/max(shine.max(), 1), m.get('alphaMode', 'OPAQUE').lower(), m.get('alphaCutoff', .5),
                             m.get('extensions', {}).get('VRMC_materials_mtoon', {}).get('renderQueueOffsetNumber', legacy.get(i, {}).get('renderQueue', 0)), m.get('doubleSided', False)))
     return out
 
@@ -127,9 +159,9 @@ def blended(matrices, local, weights):
     return out
 
 
-def primitive(read, doc, node, q, world, order, turn):
-    """The Mesh of primitive q of the mesh at node, in its rest pose; its shape keys are named by their index and move from what the file shows of them at rest."""
-    a = q['attributes']; mesh = doc['meshes'][doc['nodes'][node]['mesh']]; name = mesh.get('name', f'mesh{node}')
+def primitive(read, doc, node, q, world, order, turn, lost):
+    """The Mesh of primitive q of the mesh at node, in its rest pose; its shape keys are named by their index and move from what the file shows of them at rest. lost: left_out()."""
+    a = q['attributes']; mesh = doc['meshes'][doc['nodes'][node]['mesh']]; name = title(mesh, f'mesh{node}')
     if q.get('mode', 4) != 4 or 'POSITION' not in a:raise bad_model('primitive', name)
     p = read(a['POSITION'], 3).astype(float); n = len(p); material = q.get('material', len(doc.get('materials', []))); number, place, offset = coordinates(doc['materials'][material] if 'material' in q else {})
     triangles = (read(q['indices'], 1, whole=True)[:, 0].astype(int) if 'indices' in q else np.arange(n)).reshape(-1, 3)
@@ -139,13 +171,15 @@ def primitive(read, doc, node, q, world, order, turn):
     def column(key, width):return read(a[key], width, n)[used].astype(float)
     normal = column('NORMAL', 3) if 'NORMAL' in a else np.zeros((len(used), 3))
     uv = column(f'TEXCOORD_{number}', 2)@place.T+offset if f'TEXCOORD_{number}' in a else np.zeros((len(used), 2))
+    # A Mesh has no vertex colours.
+    if 'COLOR_0' in a and (column('COLOR_0', gltf.WIDTHS[doc['accessors'][a['COLOR_0']]['type']]) != 1).any():lost.append('vertex_color:'+name)
     if 'skin' in doc['nodes'][node]:
         skin = doc['skins'][doc['nodes'][node]['skin']]; joints = np.array(skin['joints'])
         inverse = read(skin['inverseBindMatrices'], 16).astype(float).reshape(-1, 4, 4).transpose(0, 2, 1) if 'inverseBindMatrices' in skin else np.tile(np.eye(4), (len(joints), 1, 1))
         sets = [k for k in range(len(a)) if f'JOINTS_{k}' in a]; local, weights = (np.concatenate([read(a[f'{c}_{k}'], 4, n, c == 'JOINTS')[used] for k in sets], 1) for c in ('JOINTS', 'WEIGHTS'))
+        if len(used) and local.max() >= len(joints):raise bad_model('joint', name)
         # The game's meshes hold four bones a vertex.
         most = np.argsort(-weights, 1, kind='stable')[:, :4]; local, weights = np.take_along_axis(local, most, 1).astype(int), np.take_along_axis(weights, most, 1).astype(float)
-        if len(used) and local.max() >= len(joints):raise bad_model('joint', name)
         # A vertex no bone holds follows its first.
         weights = np.maximum(weights, 0); weights[weights.sum(1) <= 0, 0] = 1; weights = weights/weights.sum(1, keepdims=True)
         matrices = blended(np.array([world[j]@inverse[k] for k, j in enumerate(joints)]), local, weights); bones = joints[local]
@@ -179,14 +213,14 @@ class Scene:
     order: node -> bone index.  drawn: node -> the indices of its meshes.  world: each node's rest matrix in the file's axes."""
 
     def __init__(self, source, turn):
-        doc = self.doc = source['json']; self.turn = turn; read = Accessors(source).read; parent = gltf.parents(doc); self.world = gltf.world(doc, {}, 1)[0]
+        doc = self.doc = source['json']; self.turn = turn; read = Accessors(source).read; parent = gltf.parents(doc); self.world = gltf.world(doc, {}, 1)[0]; self.left_out = left_out(source)
         # Parents first.
         sequence = gltf._order(doc['nodes'], parent); self.order = np.empty(len(parent), int); self.order[sequence] = np.arange(len(parent))
-        self.bones = [Bone(doc['nodes'][i].get('name', str(i)), int(self.order[parent[i]]) if parent[i] >= 0 else -1, turn@self.world[i][:3, 3]) for i in sequence]
+        self.bones = [Bone(title(doc['nodes'][i], str(i)), int(self.order[parent[i]]) if parent[i] >= 0 else -1, turn@self.world[i][:3, 3]) for i in sequence]
         self.meshes, self.drawn = [], {}
         for i, node in enumerate(doc['nodes']):
             if 'mesh' not in node:continue
-            new = [primitive(read, doc, i, q, self.world, self.order, turn) for q in doc['meshes'][node['mesh']]['primitives']]
+            new = [primitive(read, doc, i, q, self.world, self.order, turn, self.left_out) for q in doc['meshes'][node['mesh']]['primitives']]
             self.drawn[i] = range(len(self.meshes), len(self.meshes)+len(new)); self.meshes += new
 
     def bone(self, node):
@@ -194,8 +228,10 @@ class Scene:
         return int(self.order[node])
 
     def binds(self, node, key, weight):
-        """A shape key of the mesh at `node` as an Expression's binds."""
-        return [(i, str(key), weight) for i in self.drawn.get(node, ()) if str(key) in self.meshes[i].morphs]
+        """A shape key of the mesh at `node` as an Expression's binds; one that names no shape key goes in left_out."""
+        out = [(i, str(key), weight) for i in (self.drawn.get(node, ()) if type(node) is int else ()) if str(key) in self.meshes[i].morphs]
+        if not out:self.left_out.append(f'expression_bind:{node}/{key}')
+        return out
 
     def collider(self, node, start, end, radius):
         bone = self.bone(node); m = self.world[node]; a, b = (self.turn@(m@[*p, 1])[:3] for p in (start, end)); return Collider(bone, a, b, radius*float(np.linalg.norm(m[:3, 0])))

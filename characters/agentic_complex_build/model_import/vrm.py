@@ -49,7 +49,7 @@ def modern(source, vrm):
     info = Info(text(meta.get('name')), ', '.join(meta.get('authors') or []) or None, text(meta.get('version')), None, license(meta), None if change is None else change != 'prohibited',
                 s.image(source, meta['thumbnailImage']) if 'thumbnailImage' in meta else None)
     return Model(info, s.bones, {slot: s.bone(b['node']) for slot, b in vrm['humanoid']['humanBones'].items()}, materials(source), s.meshes, expressions,
-                 Look(look.get('type') != 'expression', **limits) if look else None, springs, colliders, constraints, left_out)
+                 Look(look.get('type') != 'expression', **limits) if look else None, springs, colliders, constraints, list(dict.fromkeys(left_out+s.left_out)))
 
 
 def legacy(source, vrm):
@@ -89,7 +89,7 @@ def legacy(source, vrm):
     # Its licences are names; all but the ones that forbid derivatives let others change it.
     named = meta.get('licenseName', ''); may = None if named in ('', 'Other') else not (named.endswith('ND') or named == 'Redistribution_Prohibited')
     info = Info(text(meta.get('title')), text(meta.get('author')), text(meta.get('version')), None, license(meta), may, s.image(source, picture) if picture is not None else None)
-    return Model(info, s.bones, slots, materials(source), s.meshes, expressions, Look(first.get('lookAtTypeName') != 'BlendShape', **limits) if first else None, springs, colliders, left_out=['texture_expression:'+g.get('name', '') for g in vrm.get('blendShapeMaster', {}).get('blendShapeGroups', []) if g.get('materialValues')])
+    return Model(info, s.bones, slots, materials(source), s.meshes, expressions, Look(first.get('lookAtTypeName') != 'BlendShape', **limits) if first else None, springs, colliders, left_out=list(dict.fromkeys(['texture_expression:'+g.get('name', '') for g in vrm.get('blendShapeMaster', {}).get('blendShapeGroups', []) if g.get('materialValues')]+s.left_out)))
 
 
 def taken(source):
