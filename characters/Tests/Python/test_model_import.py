@@ -162,7 +162,7 @@ class ModelImport(unittest.TestCase):
     def test_a_metal_map_sets_where_a_realistic_material_is_metal(self):
         material = self.model().materials[1]; material.toon = False; material.metallic = material.roughness = 1.; a = np.full((4, 4, 3), 90, np.float32)
         material.metal_map = np.zeros((2, 2, 4), np.uint8); material.metal_map[0] = (0, 128, 255, 255); out = kit.surface(material, a)
-        self.assertTrue((out[:2, :, 0] == 215).all() and (out[2:, :, 0] == 0).all()); np.testing.assert_allclose(out[0, 0, 2], 127, atol=1)
+        self.assertTrue((out[:2, :, 0] == 215).all() and (out[2:, :, 0] == 0).all()); np.testing.assert_allclose(out[0, 0], (215, 255, 255, 127), atol=1)
 
     def test_what_gltf_lets_a_file_leave_out(self):
         whole = self.model()

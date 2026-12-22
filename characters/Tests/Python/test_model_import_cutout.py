@@ -154,7 +154,7 @@ class ModelCutout(unittest.TestCase):
             model = self.model()
             for m, rgb in zip(model.materials, (face, body)):m.color = picture(np.full((4, 4), 255), rgb)
             made = {p.kind: np.frombuffer(p.textures['_BaseMap'].data, np.uint8)[:3].astype(int) for p in kit.parts(model, parts.decide(model))}
-            self.assertLess(abs(made['face']-made['skin']-(np.array(face)-body)).max(), 4, face); np.testing.assert_allclose(made['face'], kit.SKIN, atol=3)
+            self.assertLess(abs(made['face']-made['skin']*kit.SKIN/kit.BODY-(np.array(face)-body)).max(), 4, face); np.testing.assert_allclose(made['face'], kit.SKIN, atol=3)
 
 
 if __name__ == '__main__':

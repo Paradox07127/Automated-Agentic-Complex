@@ -11,7 +11,7 @@ import numpy as np
 
 from .. import eff_mod, import_outfit, outfit_compose, package_copy
 from ..common import need
-from . import chains, clips, cloth, cutout, face, kit, parts, skeleton
+from . import chains, clips, cloth, cutout, face, kit, parts, shade, skeleton
 from character_library import container, read_json
 import native_bundle
 import package_format
@@ -292,13 +292,13 @@ def reached(root):
 def write(base, model, character, name, card, out, version='1.0.0', tell=lambda stage: None):
     """Write the package of `model` as character `character`, shown as `name` with persona card `card`, to the file `out`; base: the
     character_library.Package it draws from; tell: called with each stage's name as it starts. Returns the report: what each piece was taken for, and why."""
-    tell('textures'); chains.grow(model); decisions = parts.decide(model); chosen = kit.parts(model, decisions)
+    tell('textures'); chains.grow(model); decisions = parts.decide(model)
     with tempfile.TemporaryDirectory(prefix='model-import-') as folder:
         work = import_outfit.Copy(package_copy.overlay_stage(base, Path(folder)/'stage')); entry = work.entry
         slots = read_json(work.root/'animation/humanoid.json')['bones']
         index = {n['path']: n['index'] for n in work.rig['nodes']}
         need(not any('/model_' in p for p in index), 'unsupported_base:imported')
-        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model)
+        fit = skeleton.Fit(work.rig['nodes'], {s: index[p] for s, p in slots.items()}, model); chosen = kit.parts(model, decisions, shade.Shade(model, fit, decisions))
         own = fit.rest[len(fit.nodes):]; work.rig = dict(work.rig, nodes=fit.nodes+own); work.rig_ids.update(n['source_id'] for n in own)
         # The face pose the player starts every frame from; face.fit has the last word on it.
         by_id = {n['source_id']: n['index'] for n in fit.nodes if n.get('source_id')}
