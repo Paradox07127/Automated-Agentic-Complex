@@ -8,14 +8,5 @@
     "已取消这个请求": "denied",
     "已过期": "expired",
     "已在别处处理": "elsewhere"
-  },
-  "receiptText": {
-    "已批准": "approved",
-    "已批准（本会话同类操作）": "approvedSession",
-    "已允许（本对话）": "allowedChat",
-    "已拒绝": "denied",
-    "已取消这个请求": "cancelledRequest",
-    "已过期": "expired",
-    "已在别处处理": "elsewhere"
   }
 }

@@ -3772,15 +3772,6 @@ export interface Resources {
       "wait": {
         "label": "已等待 {{duration}}，{{level}}/3 格",
         "text": "已等待 {{duration}}"
-      },
-      "receiptText": {
-        "approved": "已批准",
-        "approvedSession": "已批准（本会话同类操作）",
-        "allowedChat": "已允许（本对话）",
-        "denied": "已拒绝",
-        "cancelledRequest": "已取消这个请求",
-        "expired": "已过期",
-        "elsewhere": "已在别处处理"
       }
     },
     "delivery": {
@@ -8556,19 +8547,6 @@ export interface Resources {
         "lock": "缺前提"
       },
       "any": "任一",
-      "goal": {
-        "label": "按目标高亮",
-        "all": "全部",
-        "companion": "陪聊与语音",
-        "screen": "看屏幕一起做事",
-        "coding": "接编码工具",
-        "creative": "跳舞与打牌"
-      },
-      "tier": {
-        "ready": "开箱即用",
-        "self_host": "需自建服务",
-        "account": "需模型账号"
-      },
       "legend": {
         "lit": "前置已开启",
         "off": "前置未开启",
@@ -8723,6 +8701,19 @@ export interface Resources {
         "lock": "缺前提"
       },
       "hint": "拖节点换位置 · 拖空白处或滚轮平移 · 捏合或 Ctrl + 滚轮缩放",
+      "goal": {
+        "label": "按目标高亮",
+        "all": "全部",
+        "companion": "陪聊与语音",
+        "screen": "看屏幕一起做事",
+        "coding": "接编码工具",
+        "creative": "跳舞与打牌"
+      },
+      "tier": {
+        "ready": "开箱即用",
+        "self_host": "需自建服务",
+        "account": "需模型账号"
+      },
       "guide": "部署指南",
       "permMissing": "{{perm}} · 未授权",
       "permNotConfirmed": "{{perm}} · 尚未确认",

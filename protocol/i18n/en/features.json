@@ -116,15 +116,6 @@
     "wait": {
       "label": "Waited {{duration}}, {{level}}/3",
       "text": "Waited {{duration}}"
-    },
-    "receiptText": {
-      "approved": "Approved",
-      "approvedSession": "Approved (same kind in this session)",
-      "allowedChat": "Allowed (this chat)",
-      "denied": "Denied",
-      "cancelledRequest": "Request cancelled",
-      "expired": "Expired",
-      "elsewhere": "Handled elsewhere"
     }
   },
   "delivery": {
