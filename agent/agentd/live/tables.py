@@ -1,6 +1,7 @@
 """Read a visible, aligned grid on explicit request. A model may select columns, never supply operands."""
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
+from fractions import Fraction
 import json
 import math
 import re
@@ -264,7 +265,7 @@ def focus_rows(data, goal):
     if len(bound) > 1:
         return None
     matches = set(bound)
-    for row in body if not bound else ():
+    for row in body:
         for col, value in enumerate(row):
             if not value or value.casefold() in names:
                 continue
@@ -283,7 +284,7 @@ def focus_rows(data, goal):
     words = re.findall(r"\b(?:for|of)\s+(?:the\s+)?([^\s,，.。?？!！]+)", goal, re.I) + \
         re.findall(r"([^\s\d,，.。?？!！的の]+)\s*(?:的|(?<![こそあど])の)", goal)
     known = names | {value for _, value in matches}
-    if not bound and any(not any(k in word.casefold() for k in known) and not re.fullmatch(
+    if any(not any(k in word.casefold() for k in known) and not re.fullmatch(
             r"this|these|that|those|all|each|every|it|them|visible|columns?|tables?|rows?|values?|numbers?|cells?|items?|"
             r"(?:这|那|此|本|该|些|个|张|全部|所有|可见|上面|下面|表格?|表里|列|行|栏|数字|数据|数值|它们?|"
             r"この|その|あの|データ|すべて|全て|数値)+", word, re.I) for word in words):
@@ -416,8 +417,8 @@ def compute(data, args, language):
             return None
         if any(not _numeric(row[c]) or len(row[c]) > 18 for row in rows for c in columns):
             return None
-        # A total row on screen would be added to the rows it already totals.
-        if operation in ("sum", "average") and any(
+        # A total row on screen would be added to the rows it already totals, or win an extremum.
+        if any(
                 re.fullmatch(r"total|subtotal|sum|合计|总计|小计|合計|小計", value.strip(), re.I)
                 for row in body for value in row if not _numeric(value)):
             return None
@@ -428,7 +429,12 @@ def compute(data, args, language):
             values = [number(r[columns[0]]) - (number(r[columns[1]]) if len(columns) == 2 else 0) for r in rows]
             total = sum(values)
             mean = total / len(values)
-            exact = mean * len(values) == total
+            # The mean terminates only when the reduced denominator has no prime factor but 2 and 5.
+            denominator = (Fraction(total) / len(values)).denominator
+            for p in (2, 5):
+                while denominator % p == 0:
+                    denominator //= p
+            exact = denominator == 1
         if operation in ("sum", "average"):
             terms = " + ".join(map(str, values))
             if operation == "sum":

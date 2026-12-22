@@ -338,6 +338,16 @@ class ReadTable(unittest.TestCase):
         data = [["Item", "Amount"], ["A", "10"], ["B", "20"], ["Total", "30"]]
         self.assertIsNone(tables.compute(data, ("sum", "Amount"), "en"))
         self.assertIsNone(tables.compute(data, ("average", "Amount"), "en"))
+        self.assertIsNone(tables.compute(data, ("max", "Amount"), "en"))
+        self.assertIsNone(tables.compute(data, ("min", "Amount"), "en"))
+        self.assertEqual(tables.compute(data[:-1], ("max", "Amount"), "en"), "Amount  Maximum  B  20")
+
+    def test_a_bound_column_value_does_not_drop_another_filter(self):
+        data = [["Region", "Year", "Sales"], ["North", "2023", "10"], ["North", "2024", "20"], ["South", "2023", "5"]]
+        self.assertIsNone(tables.focus_rows(data, "sum Sales where Region = North in 2023"))
+        self.assertIsNone(tables.focus_rows(data, "sum Sales where Region = North for Q3"))
+        self.assertEqual(tables.focus_rows(data, "sum Sales where Region = North"),
+                         ([data[0], data[1], data[2]], "Region"))
 
     def test_a_detached_minus_sign_never_reads_as_a_positive_number(self):
         _, items = self.rows()
@@ -352,6 +362,8 @@ class ReadTable(unittest.TestCase):
         self.assertTrue(tables.compute(big, ("average", "Amount"), "en").endswith("= 125000000"))
         thirds = [["Item", "Amount"], ["a", "1"], ["b", "1"], ["c", "2"]]
         self.assertTrue(tables.compute(thirds, ("average", "Amount"), "en").endswith("≈ 1.33333333"))
+        two_thirds = [["Item", "Amount"], ["a", "1"], ["b", "1"], ["c", "0"]]
+        self.assertEqual(tables.compute(two_thirds, ("average", "Amount"), "en"), "(1 + 1 + 0) ÷ 3 ≈ 0.66666667")
 
 
 class ReadBrowser(unittest.TestCase):
