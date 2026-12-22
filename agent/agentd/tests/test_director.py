@@ -324,7 +324,7 @@ class BodyStateTest(DirectedCase):
 class StageWalkTest(DirectedCase):
     """On the ground the body_state reports, her own walks go to spots of it as well as to her sides."""
 
-    STAGE = {"x_m": 0.0, "depth_m": 0.0, "near_m": -0.6, "far_m": 4.9, "width_m": 3.8, "z0_m": 3.1}
+    STAGE = {"x_m": 0.0, "depth_m": 0.0, "near_m": -0.6, "far_m": 4.9, "width_m": 3.8, "z0_m": 3.1, "least_m": 0.1}
 
     def setUp(self):
         super().setUp()
@@ -1001,6 +1001,34 @@ class AskedRiseTest(DirectedCase):
                 self.run_clock(0.5)
                 self.step()
                 self.assertEqual(self.performs(), [])
+
+    def test_a_walk_asked_for_goes_first_and_the_act_after_it_once_she_is_there(self):
+        """Fails when the act takes the place of the walk that waits, cuts it, or runs out of time on the way."""
+        sit = self.seat()
+        del self.unity[sit]
+        self.spatial.body_report(body("seat", rev=2))
+        self.spatial.set_capabilities("aster", {"short_walk": None, "short_walk@stage": None, "perform": None})
+        walk = {**self.asked(), "behavior_id": "b-mv-1", "type": "short_walk", "target": {"kind": "stage", "depth": 3.0},
+                "expires_at_ms": int((self.now + 60) * 1000), "exit": ["user_drag"]}
+        del walk["action"], walk["receipt"]
+        self.assertEqual(self.spatial.offer(walk), (True, None))
+        self.assertEqual(self.spatial.offer(self.asked()), (True, None))
+        self.flush()
+        self.assertEqual(self.rises(sit), ["expired"])
+        self.receipt(sit, "cancelled")
+        self.spatial.body_report(body(rev=3))
+        self.routine.wanted = None
+        self.run_clock(0.5)
+        self.step()
+        self.assertEqual([m["behavior_id"] for m in self.sent if m["type"] == "short_walk"], ["b-mv-1"])
+        self.receipt("b-mv-1", "running")
+        self.run_clock(12)
+        self.step()
+        self.assertEqual((self.performs(), self.heard), ([], []))
+        self.receipt("b-mv-1", "completed")
+        self.step()
+        self.assertEqual(len(self.performs()), 1)
+        self.assertValid()
 
     def test_a_newer_one_takes_its_place(self):
         sit = self.rising()

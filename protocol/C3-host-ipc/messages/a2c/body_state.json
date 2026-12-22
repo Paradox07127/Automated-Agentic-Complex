@@ -173,6 +173,9 @@
             },
             "z0_m": {
               "type": "number"
+            },
+            "least_m": {
+              "type": "number"
             }
           },
           "required": [
@@ -181,7 +184,8 @@
             "near_m",
             "far_m",
             "width_m",
-            "z0_m"
+            "z0_m",
+            "least_m"
           ],
           "additionalProperties": false
         }
@@ -259,7 +263,8 @@
           "near_m": -0.6,
           "far_m": 4.9,
           "width_m": 3.8,
-          "z0_m": 3.1
+          "z0_m": 3.1,
+          "least_m": 0.1
         }
       }
     }

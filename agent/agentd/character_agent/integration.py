@@ -1222,7 +1222,10 @@ class CharacterAgentController:
             linkage = {'trace_turn_id': run_id,
                        'trace_epoch': (trace['reset'], trace['history'], trace['trace_generation'])} if trace else {}
             spec = move_spec(args['where'], stage, trace['generation'] if trace else self.server.turn_generation,
-                             trace['trace_id'] if trace else new_trace_id(), linkage)
+                             trace['trace_id'] if trace else new_trace_id(), linkage,
+                             trace is not None and trace['source'] in ('text', 'voice'))
+            if spec is None:
+                return {'accepted':False,'reason':'already_there'}
             admitted, reason = self.server.spatial.offer(spec)
             if not admitted:
                 return {'accepted':False,'reason':reason}

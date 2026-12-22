@@ -48,13 +48,13 @@ class BodyStateServerTest(ServerCase):
         self.assertEqual(len(self.events("body.state")), 2)
 
     def test_her_own_way_over_the_ground_says_nothing_new_but_is_kept(self):
-        stage = {"x_m": 0.4, "depth_m": 0, "near_m": -0.6, "far_m": 4.9, "width_m": 3.8, "z0_m": 3.1}
+        stage = {"x_m": 0.4, "depth_m": 0, "near_m": -0.6, "far_m": 4.9, "width_m": 3.8, "z0_m": 3.1, "least_m": 0.1}
         for rev, depth in ((1, 0), (2, 1.5)):
             state = dict(STATE, rev=rev, places=dict(PLACES, stage=dict(stage, depth_m=depth)))
             self.request("POST", "/behavior/body_state", state)
         self.assertEqual(len(self.events("body.state")), 1)
         self.assertEqual(self.server.spatial.motion_stage(),
-                         {"x": 0.4, "depth": 1.5, "near": -0.6, "far": 4.9, "width": 3.8, "z0": 3.1})
+                         {"x": 0.4, "depth": 1.5, "near": -0.6, "far": 4.9, "width": 3.8, "z0": 3.1, "least": 0.1})
 
     def test_a_loss_seen_before_the_latest_body_state_leaves_it(self):
         self.request("POST", "/behavior/body_state", dict(STATE, at_ms=5000, holder="drag", blocks=["dragging"]))

@@ -74,8 +74,8 @@ MOVES = ("left", "right", "center", "closer", "farther", "back")
 MOVE_TOOL = {"name": "avatar_move", "description":
     "Walk to another place on the user's screen and stay there: left or right side, center (front middle), closer to the "
     "user, farther away, or back (far behind). Use it when you are to be somewhere else on the screen. To act out a way of "
-    "walking, write the [motion:...] marker instead, and never use both for the same move in one reply. It may be refused "
-    "(no_stage, busy, typing, stage and so on); accepted only means it was sent, so do not describe it as done when refused.",
+    "walking, write the [motion:...] marker instead, and never use both for the same move in one reply. A [motion:...] marker "
+    "in the same reply plays when you get there. It may be refused (already_there: you stand there or cannot go nearer, no_stage, busy, typing, stage and so on); accepted only means it was sent, so do not describe it as done when refused.",
     "input_schema": {"type": "object", "properties": {
         "where": {"type": "string", "enum": list(MOVES), "description": "Left and right are the user's, as seen on the screen."},
         "reason": {"type": "string", "minLength": 1, "maxLength": 200,
@@ -1154,17 +1154,21 @@ def _perform_spec(behavior_id, kind, payload, generation, trace_id, source="agen
             **(linkage or {})}
 
 
-def move_spec(where, stage, generation, trace_id, linkage):
+def move_spec(where, stage, generation, trace_id, linkage, asked):
     """The short_walk Spatial.offer takes for avatar_move's where, one of MOVES, from where she stands on motion.stage's
-    stage. linkage: as _perform_spec's."""
+    stage; None when she is there already, or nearer to it than her shortest walk. linkage, asked: as _perform_spec's."""
     target = {"left": {"across": -0.6}, "right": {"across": 0.6}, "center": {"across": 0, "depth": 0},
               "closer": {"depth": max(stage["depth"] - 1.2, stage["near"])},
               "farther": {"depth": min(stage["depth"] + 1.5, stage["far"])},
               "back": {"depth": min(3.0, stage["far"])}}[where]
+    if stages.apart(stage, target) < stage["least"]:
+        return None
     return {"behavior_id": "b-mv-" + secrets.token_hex(8), "type": "short_walk", "target": {"kind": "stage", **target},
             "trigger": {"source": "agent", "event": None}, "display_session": None, "turn_id": None,
-            "turn_generation": generation, "priority": PRIORITY, "lifetime": MOVE_LIFETIME, "intensity": 0.5,
-            "channels": ["full_body"], "exit": ["user_drag"], "trace_id": trace_id, **linkage}
+            "turn_generation": generation, "priority": PRIORITY,
+            "expires_at_ms": int((time.time() + MOVE_LIFETIME) * 1000), "intensity": 0.5,
+            "channels": ["full_body"], "exit": ["user_drag"], "trace_id": trace_id,
+            **({"asked": True} if asked else {}), **linkage}
 
 
 def _library_motion(package, row):

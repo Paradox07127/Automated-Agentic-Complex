@@ -42,6 +42,7 @@ TAKEN = ("drag", "user", "local", "pose")  # body_state holders that keep every 
 SEATS = ("seat", "window_seat")
 KEPT = 64  # behaviors that ended, latest last, whose state a receipt can still find, besides every one that runs
 CLIPS_OPEN = 32  # started clips clip_played waits on the end of
+ASKED_WALK_MAX = 60  # seconds a perform waits, past its own lifetime, for the walk of its turn that goes first
 STAY_WITHIN = 0.5  # metres to each side a motion may take her while stay_in_place holds
 DEFAULT_SWITCHES = {"stay_in_place": False, "sit_window_top": True, "hold_window_edge": True}
 # receipt phase -> what agentd records once a behavior ends with it
@@ -91,6 +92,11 @@ def _waits(spec):
     at the modelled end of a one-shot. Neither renderer honours start on a motion perform; a chain perform starts now."""
     return spec["type"] == "perform" and bool(spec.get("chosen")) and "clip" in spec and "chain" not in spec["clip"] \
         and spec.get("start", "now") in ("now", "after_exit")
+
+
+def _asked_walk(spec):
+    """avatar_move's walk on a turn the user began."""
+    return spec["type"] == "short_walk" and bool(spec.get("asked"))
 
 
 def _autonomous(spec):
@@ -271,7 +277,7 @@ class Spatial:
         self._waiting = None
         self._refused_local = []  # _choose's arguments but s and now of the base choices her local reaction refused
         # (spec, clock time offered, the record of the seat she leaves for it or None) of the perform that waits (offer)
-        self._deferred = None
+        self._deferred = []  # offers that wait, in the order they go out: (spec, since, the seat she leaves first, until ms)
         # whether the current chooser's entrance waits for a stage she shows on and for her to stand; a return
         # performance that plays meanwhile has greeted the user in its place
         self._enter = False
@@ -405,38 +411,45 @@ class Spatial:
             self._exit(s)
 
     def _flush_deferred(self, s, now):
-        """Under the lock: the perform offer deferred goes out once no committed record holds it off and she stands from
-        the seat she leaves for it, its lifetime counted from now; one whose own lifetime ran out meanwhile or that is
-        refused then is rejected (_reject_deferred), one she stands up for as soon as that or a new turn comes."""
-        if self._deferred is None:
-            return
-        deferred, since, seat = self._deferred
-        expired = now * 1000 >= deferred["expires_at_ms"]
-        if seat is not None:
-            if expired or deferred["turn_generation"] != self.generation():
-                self._drop_deferred("expired" if expired else "stale")
-                return
-            if seat["phase"] not in c1.ENDED or self.posture() != "stand":
-                return
-        if self._held_off(deferred):
-            return
-        if expired:
-            self._drop_deferred("expired")
-            return
-        self._deferred = None
-        deferred["expires_at_ms"] += round((now - since) * 1000)
-        admitted, reason, _ = self._send(deferred, s, now)
-        if not admitted:
-            self._reject_deferred(deferred, reason)
+        """Under the lock: the offers deferred go out in their order, each once no committed record holds it off and she
+        stands from the seat she leaves for it, its lifetime counted from now; one that waited too long or that is refused
+        then is rejected (_reject_deferred), one she stands up for as soon as that or a new turn comes."""
+        while self._deferred:
+            deferred, since, seat, until = self._deferred[0]
+            expired = now * 1000 >= until
+            stale = seat is not None and deferred["turn_generation"] != self.generation()
+            if not stale and not (expired and seat is not None):
+                if seat is not None and (seat["phase"] not in c1.ENDED or self.posture() != "stand") or self._held_off(deferred):
+                    return
+            del self._deferred[0]
+            if stale or expired:
+                self._reject_deferred(deferred, "expired" if expired else "stale")
+                continue
+            deferred["expires_at_ms"] += round((now - since) * 1000)
+            admitted, reason, _ = self._send(deferred, s, now)
+            if not admitted:
+                self._reject_deferred(deferred, reason)
+
+    def _defer(self, spec, now, seat=None):
+        """Under the lock: spec waits, for her to leave seat when there is one. A walk takes the place of all that waits, a
+        perform of the performs that do: it goes out after a walk of the same turn, which its lifetime does not count."""
+        walk = spec["type"] != "perform"
+        dropped = [d for d in self._deferred if walk or d[0]["type"] == "perform"]
+        self._deferred = [d for d in self._deferred if d not in dropped]
+        behind = bool(self._deferred) or any(_asked_walk(r["spec"]) for r in self.active.values())
+        self._deferred.append((spec, now, None if self._deferred else seat, spec["expires_at_ms"] + ASKED_WALK_MAX * 1000 * behind))
+        for deferred in dropped:
+            self._reject_deferred(deferred[0], "replaced")
 
     def _drop_deferred(self, reason):
-        """Under the lock: the deferred perform no longer waits and is rejected."""
-        deferred, self._deferred = self._deferred[0], None
-        self._reject_deferred(deferred, reason)
+        """Under the lock: nothing waits any more; each that did is rejected."""
+        dropped, self._deferred = self._deferred, []
+        for deferred in dropped:
+            self._reject_deferred(deferred[0], reason)
 
     def _rising(self):
-        """Under the lock: whether she stands up from a seat for the deferred perform."""
-        return self._deferred is not None and self._deferred[2] is not None
+        """Under the lock: whether she stands up from a seat for a deferred offer."""
+        return bool(self._deferred) and self._deferred[0][2] is not None
 
     def _reject_deferred(self, spec, reason):
         """Under the lock: the deferred perform's offer was answered admitted, so its receipt hears it rejected; without
@@ -604,8 +617,7 @@ class Spatial:
             self._came_free()
             self._waiting, self._refused_local = None, []
             self._chains_off = self._local_busy = False
-            if self._deferred is not None:
-                self._drop_deferred("expired")
+            self._drop_deferred("expired")
             if reason == "character_switch":
                 self.capabilities = None
                 self.capability_character = None
@@ -615,7 +627,7 @@ class Spatial:
         """POST /behavior/receipts (body checked by c1): (applied, why); why is None, unknown_behavior,
         after_terminal or stale."""
         # a terminal receipt may free what the deferred perform waits for
-        s = self.observe() if body["phase"] == "blocked" or body["phase"] in c1.ENDED and self._deferred is not None \
+        s = self.observe() if body["phase"] == "blocked" or body["phase"] in c1.ENDED and self._deferred \
             else None
         with self._lock:
             if s is not None:
@@ -849,11 +861,11 @@ class Spatial:
 
     def _committed(self, record):
         """Under the lock: whether record now plays what no proposal of priority 1 or less cuts: a walk under way, which
-        the renderer cuts without its stop step, a chosen one-shot clip, or a chain perform before its first loop (the
+        the renderer cuts without its stop step (one the user asked for from when it is sent), a chosen one-shot clip, or a chain perform before its first loop (the
         guide above, a drag, the user's play, her local reaction, the card table and the give-way end it as before)."""
         spec = record["spec"]
         if spec["type"] == "short_walk":
-            return record["phase"] == "running"
+            return record["phase"] == "running" or _asked_walk(spec)
         if spec.get("start") == "after_exit" and "running_at" not in record:
             return True  # the committed clip it follows plays on until it starts
         if not spec.get("chosen") or spec.get("loop") or self.chooser is None:
@@ -867,31 +879,29 @@ class Spatial:
         return not any(self.chooser.pack.loop(c) for c in steps[:on + 1])
 
     def offer(self, spec):
-        """A proposal from outside the poll (the Performer's perform), admitted and sent as Spatial's own; spec's
+        """A proposal from outside the poll (the Performer's perform, avatar_move's walk), admitted and sent as Spatial's own; spec's
         behavior_id, turn_generation, expires_at_ms and payload stay; spec's receipt(phase, reason), when it has one, hears
-        each receipt of it under the lock. Returns admit's answer; a perform refused busy while a committed record
-        (_committed) holds it off is taken: it waits for that record (poll) and goes out then, once. A perform the user
-        asked for (`asked`) that only her seat keeps back is taken too when she can leave it: she stands up first, and a
-        newer one takes its place meanwhile.
+        each receipt of it under the lock. Returns admit's answer; a perform, or a walk the user asked for (`asked`),
+        refused busy while a committed record (_committed) holds it off is taken: it waits for that record (poll) and goes
+        out then, once. What the user asked for that only her seat keeps back is taken too when she can leave it: she
+        stands up first. Of what waits, _defer says what a newer one replaces.
         It takes the Spatial lock and then registry.cv to publish: never call it holding registry.cv."""
         s = self.observe()
         with self._lock:
             self._trace_observed(s, "offer")
             now = self.clock()
-            if spec["type"] == "perform" and spec.get("asked") and self.admit(spec, s, now)[1] in (None, "posture"):
+            if spec.get("asked") and self.admit(spec, s, now)[1] in (None, "posture"):
                 rising = self._rising()
-                seat = self._deferred[2] if rising else self.director._leavable()
+                seat = self._deferred[0][2] if rising else self.director._leavable()
                 if seat is not None:
-                    if self._deferred is not None:
-                        self._drop_deferred("replaced")
                     if not rising:
                         self.cancel(seat, "expired", "offer")
-                    self._deferred = (spec, now, seat)
+                    self._defer(spec, now, seat)
                     return True, None
-            self._flush_deferred(s, now)  # an older deferred perform goes out before this one
-            if self._deferred is None and spec["type"] == "perform" and self.admit(spec, s, now)[1] == "busy" \
-                    and self._held_off(spec):
-                self._deferred = (spec, now, None)
+            self._flush_deferred(s, now)  # an older deferred offer goes out before this one
+            if (spec.get("asked") or spec["type"] == "perform" and not self._deferred) \
+                    and self.admit(spec, s, now)[1] == "busy" and self._held_off(spec):
+                self._defer(spec, now)
                 return True, None
             return self._send(spec, s, now)[:2]
 
@@ -906,7 +916,7 @@ class Spatial:
         stage = (self.body_state.places or {}).get("stage")
         if stage is None:
             return None
-        stage = {k: stage[f"{k}_m"] for k in ("x", "depth", "near", "far", "width", "z0")}
+        stage = {k: stage[f"{k}_m"] for k in ("x", "depth", "near", "far", "width", "z0", "least")}
         if self.switches["stay_in_place"]:
             stage["within"] = STAY_WITHIN
         return stage

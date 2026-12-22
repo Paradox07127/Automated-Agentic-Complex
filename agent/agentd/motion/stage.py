@@ -1,7 +1,7 @@
 """Whether a generated motion that goes somewhere stays on the desktop stage from where she stands, and where to send one
 that would leave it. stage, from the renderer's body_state: {x (metres right of the middle of her display), depth (metres
 behind the front line), near, far (the depths she may stand at), width (the ground's width at depth 0, metres), z0 (the
-camera's distance to depth 0)} and, while she is kept in place, within (metres she may go from where she stands); the
+camera's distance to depth 0), least (her shortest walk)} and, while she is kept in place, within (metres she may go from where she stands); the
 ground she sees widens with depth as z0 + depth. A path [[x, z], ...] is the motion's
 travel in metres from where it starts, +x her right and +z her front as she faces the viewer: her right is screen left."""
 import math
@@ -25,6 +25,13 @@ def inside(stage, x, z):
 def fits(stage, path):
     """Whether every point of path is on the stage, or no farther off it than where she stands."""
     return all(inside(stage, x, z) for x, z in path) or not inside(stage, 0, 0) and max(math.hypot(x, z) for x, z in path) < 0.1
+
+
+def apart(stage, target):
+    """Metres from where she stands to a short_walk's stage target {across, depth}, each kept when it is left out."""
+    depth = target.get("depth", stage["depth"])
+    x = target["across"] * stage["width"] / 2 * (stage["z0"] + depth) / stage["z0"] if "across" in target else stage["x"]
+    return math.hypot(x - stage["x"], depth - stage["depth"])
 
 
 def end_for(stage, path, text):

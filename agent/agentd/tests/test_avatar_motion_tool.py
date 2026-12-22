@@ -99,7 +99,7 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
         self.assertEqual(len(self.behaviors()), 1)
 
     def on_stage(self, **stage):
-        found = {"x": 0.4, "depth": 1.0, "near": -0.6, "far": 4.9, "width": 3.8, "z0": 3.07, **stage}
+        found = {"x": 0.4, "depth": 1.0, "near": -0.6, "far": 4.9, "width": 3.8, "z0": 3.07, "least": 0.12, **stage}
         return patch.object(self.server.spatial, "motion_stage", lambda: found, create=True)
 
     def test_a_move_is_one_walk_to_that_place_on_the_stage(self):
@@ -132,6 +132,9 @@ class AvatarMotionToolTest(integration.IntegrationFixture):
             self.assertEqual(self.native("avatar_move", {"where": "left", "reason": "去左边"}),
                              {"accepted": False, "reason": "no_stage"})
         with self.on_stage():
+            for where, stage in (("closer", {"depth": 0.1, "least": 0.72}), ("closer", {"depth": -0.6}), ("left", {"x": -1.5}), ("back", {"depth": 3.0})):
+                with self.subTest(where=where), self.on_stage(**stage):
+                    self.assertEqual(self.native("avatar_move", {"where": where, "reason": "x"}), {"accepted": False, "reason": "already_there"})
             for args in ({"where": "up", "reason": "x"}, {"where": ["left"], "reason": "x"}, {"where": "left", "reason": ""}, {"where": "left"}):
                 self.assertEqual(self.native("avatar_move", args), {"error": {"code": "invalid_arguments"}})
         self.assertEqual(self.behaviors(), [])
