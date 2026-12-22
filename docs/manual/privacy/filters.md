@@ -53,12 +53,13 @@ related: screen-awareness, screen-reading, local-data, permissions
 | API Key、令牌、私钥 | 遮住 | 遮住 |
 | 邮箱、电话 | 遮住 | 不遮 |
 | 银行卡号、身份证号 | 遮住 | 不遮 |
+| 美国社会安全号 | 遮住 | 不遮 |
 
 它按格式认，不是什么都认得出：
 
 - 写成「密码：……」的中文密码、验证码、姓名和地址**不会**遮住。
 - 图片里的内容不会遮住，包括截图和协作时的画面。
-- 交给 Claude Code、Codex 的任务，以及她自己打开的文件，不经过它。
+- 交给 Claude Code、Codex 的任务，以及她用自己的读取工具直接打开的文件，不经过它；只有从你选给她的 PDF、Word、Excel、PowerPoint 里取出的文字会遮住。
 
 所以不要把密码发给她。
 
@@ -66,6 +67,6 @@ related: screen-awareness, screen-reading, local-data, permissions
 
 [外部数据流向](app:settings/privacy/out)画着：左边是她读到的，中间是遮蔽和名单，右边是送到哪个服务。灰色的写着「未开启」，点任何一项都会跳到管它的那个设置。
 
-![「外部数据流向」：左列是读取的内容，中列是脱敏和名单，右列是模型服务和语音合成服务](../../images/data-flow.webp)
+![「外部数据流向」：左列是读取的内容，中列是脱敏和名单，右列是模型服务、语音合成服务，以及开启后的动作生成和动捕服务](../../images/data-flow.webp)
 
 图里没有画的还有三样：实时桌面协作的画面交给 OpenAI，电脑操作时的窗口截图发给模型，联网搜索的词发给搜索服务。前两项功能默认关着；联网搜索默认允许，可以在[允许她联网](app:settings/kernel/webAccess)里关掉。

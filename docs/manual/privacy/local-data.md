@@ -21,7 +21,7 @@ related: filters, memory, copy-diagnostics, install
 | 截图 | 2 小时 |
 | 从屏幕读到的文字、操作时间线 | 24 小时 |
 | 每个应用用了多久 | 7 天 |
-| 日报和周报 | 30 天 |
+| 日报和周报 | 30 天（历史记录保留时长设成 7 天时，按 7 天） |
 
 运行记录和日志默认一直保留，可以在[历史记录保留时长](app:settings/privacy/archive)里改成 7 天或 30 天。
 
@@ -41,7 +41,7 @@ related: filters, memory, copy-diagnostics, install
 | 会删掉 | 会留下 |
 | --- | --- |
 | 全部对话和记忆 | 设置、名单、API Key 和登录 |
-| 任务、提醒、日报和活动记录，桌面上的卡片和未读 | 角色、外观和舞蹈 |
+| 任务、提醒、日报和活动记录，桌面上的卡片、未读和最近消息 | 角色、外观和舞蹈 |
 | 生成和捕捉的动作 | 下载的语音模型 |
 | 你授权过的文件夹，要重新授权 | 她已经写好交给你的文件 |
 | 运行记录和日志 | |
@@ -57,6 +57,7 @@ related: filters, memory, copy-diagnostics, install
 | --- | --- | --- |
 | 对话、记忆、活动记录 | `~/Library/Application Support/AgenticComplex/agentd/` | `%LOCALAPPDATA%\Agentic Complex\agentd\` |
 | 设置、日志、角色和舞蹈 | `~/Library/Application Support/local.agenticcomplex.companion/` | `%APPDATA%\local.agenticcomplex.companion\` |
+| 页面日志 | `~/Library/Logs/AgenticComplex/` | `%LOCALAPPDATA%\Agentic Complex\Logs\` |
 | 语音模型 | `~/Library/Application Support/AgenticComplex/` | `%LOCALAPPDATA%\Agentic Complex\` |
 | API Key 和登录 | 系统的「钥匙串」，名称是 Agentic Complex | 加密保存，只有你的 Windows 账户能读 |
 
