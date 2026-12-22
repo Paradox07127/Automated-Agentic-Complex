@@ -1,5 +1,6 @@
 // AgentdSupervisor's `onHealth` against a fake agentd in Node whose /health walks through stages and
-// degraded subsystems before it is ready; the host's C6 check of a ready reply; a restart with a catalog set after the launch.
+// degraded subsystems before it is ready; the host's C6 check of a ready reply; a restart with a catalog set after the launch;
+// --settings-defaulted until a restart.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
@@ -76,6 +77,32 @@ test('a restart after config.json names a usable character_catalog starts agentd
     writeFileSync(configPath, JSON.stringify({ ...first, character_catalog: catalog }));
     await supervisor.restart();
     assert.ok(await until(10, () => supervisor.state.kind === 'running'), stateText(supervisor.state));
+  } finally {
+    await supervisor.stop();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('agentd hears that config.json holds the defaults put in place of an unreadable one until a restart reads it again', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'health-')), support = join(dir, 's');
+  mkdirSync(support);
+  const script = join(dir, 'agentd.cjs');
+  writeFileSync(script, fakeReady({ status: 'ok', degraded: [] }));
+  const configPath = join(dir, 'config.json');
+  writeFileSync(configPath, JSON.stringify({ characters: [{ id: 'aster', name: '示例甲', avatar_app: join(dir, 'Avatar.app') }], agentd_dir: dir,
+    python: process.execPath, agentd_port: await freePort(), support_dir: support, agentd_state_dir: join(dir, 'state') }));
+  const supervisor = new AgentdSupervisor({ config: loadConfig(configPath), reload: () => loadConfig(configPath), launcherScript: script,
+    character: '', privacyConfigPath: configPath, settingsDefaulted: true });
+  const launches: string[][] = [];
+  const run = async (_file: string, args: string[]) => {
+    launches.push(args);
+    return { status: 0, last: '', stderr: '' };
+  };
+  try {
+    await supervisor.resetLocalData(run);
+    await supervisor.restart();
+    await supervisor.resetLocalData(run);
+    assert.deepEqual(launches.map((args) => args.includes('--settings-defaulted')), [true, false]);
   } finally {
     await supervisor.stop();
     rmSync(dir, { recursive: true, force: true });

@@ -90,6 +90,8 @@ export interface PackagedLaunch {
   webRoot: string;
   /** `config.json.unreadable` (`-2`, `-3` … beside earlier ones) when this launch found config.json no JSON object and copied it there; else null. */
   configSetAside: string | null;
+  /** This launch wrote the defaults: config.json was missing or no JSON object, so none of its switches is the user's. */
+  configDefaulted: boolean;
 }
 
 /**
@@ -288,5 +290,5 @@ async function prepare(options: PackagedOptions, ports: PackagedPorts): Promise<
       }
     }
   }
-  return { configPath, composition: resolved, webRoot: join(webUI, 'ui'), configSetAside };
+  return { configPath, composition: resolved, webRoot: join(webUI, 'ui'), configSetAside, configDefaulted: existing === null };
 }

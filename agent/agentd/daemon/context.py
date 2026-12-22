@@ -199,16 +199,21 @@ class ContextMixin:
 
     def _now(self):
         """The timeline's now state (observation.now.shown) as consent allows; None without a timeline or while observation
-        is paused. Without page_text it keeps the app, the times and the kinds of the actions, typed text included, but
-        no title, page, target or selected text."""
+        is paused. Without page_text it keeps the app, the times and the kinds of the actions, but no title, page, target
+        or selected text; typed text only with typed_text."""
         if self.timeline is None or self.observation_paused():
             return None
         now = self.timeline.now()
-        if self.page_text_allowed():
+        page, typed = self.page_text_allowed(), self.consent.snapshot()[0]["typed_text"]
+        if page and typed:
             return now
-        return {**now, "window": None, "artifact": None, "url_host": None,
-                "actions": [{**a, "target": None, "text": None if a["kind"] == "selection" else a["text"]}
-                            for a in now["actions"]]}
+        if not page:
+            now = {**now, "window": None, "artifact": None, "url_host": None,
+                   "actions": [{**a, "target": None, "text": None if a["kind"] == "selection" else a["text"]}
+                               for a in now["actions"]]}
+        if not typed:
+            now = {**now, "actions": [{**a, "text": None if a["kind"] == "text_input" else a["text"]} for a in now["actions"]]}
+        return now
 
     def forget_user_state(self):
         """Observations were deleted or consent revoked: the held state may quote them."""

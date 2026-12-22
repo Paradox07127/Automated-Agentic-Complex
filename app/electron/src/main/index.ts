@@ -547,7 +547,7 @@ const supervisor = config && new AgentdSupervisor({
     && { componentIndex: `${AAC_UPDATE_REPO}/releases/latest/download/components-index.json` }),
   // Read at each start: a switch or the first import changes it.
   character: (c) => activatingAgentdRole ?? childCharacter(c),
-  privacyConfigPath: configPath, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url), onStatus: (state) => {
+  privacyConfigPath: configPath, settingsDefaulted: packaged?.configDefaulted ?? false, uiLanguage: uiLanguageNow, resolveProxy: (url) => session.defaultSession.resolveProxy(url), onStatus: (state) => {
     agentdState = state;
     // Another run or none: its voice engine's pids are no longer known.
     voicePids = null;

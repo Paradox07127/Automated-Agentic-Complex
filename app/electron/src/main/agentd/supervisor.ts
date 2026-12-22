@@ -69,6 +69,9 @@ export interface SupervisorOptions {
   character: string | ((config: Config) => string);
   /** The config.json path, passed as `--privacy-config`. */
   privacyConfigPath?: string;
+  /** LaunchContext `settingsDefaulted`: this launch put defaults in place of an unreadable config.json. Passed until the
+   *  first `restart`, whose config is read again. */
+  settingsDefaulted?: boolean;
   /** LaunchContext `uiLanguage`, asked at each launch. */
   uiLanguage?: () => UiLanguage;
   /** config.json read again for each restart; throws when it does not load.
@@ -109,10 +112,12 @@ export class AgentdSupervisor {
   private ended = false;
   /** Set while `whileStopped` runs its work; a start waits for it. */
   private held: Promise<unknown> | undefined;
+  private settingsDefaulted: boolean;
 
   constructor(options: SupervisorOptions) {
     this.options = options;
     this.config = options.config;
+    this.settingsDefaulted = options.settingsDefaulted ?? false;
   }
 
   get state(): ChildState {
@@ -147,6 +152,7 @@ export class AgentdSupervisor {
     return stopped.then(() => {
       if (request !== this.requests) return;
       this.config = config;
+      this.settingsDefaulted = false;
       this.backoff.reset();
       void this.startAgentd();
     });
@@ -213,7 +219,8 @@ export class AgentdSupervisor {
   private arguments(): string[] {
     const character = typeof this.options.character === 'string' ? this.options.character : this.options.character(this.config);
     return agentdArguments(this.config, { pythonFlags: this.options.pythonFlags, launcherScript: this.options.launcherScript,
-      parentPid: process.pid, character, privacyConfigPath: this.options.privacyConfigPath, platform: shellPlatform(),
+      parentPid: process.pid, character, privacyConfigPath: this.options.privacyConfigPath,
+      settingsDefaulted: this.settingsDefaulted, platform: shellPlatform(),
       ...(this.options.uiLanguage && { uiLanguage: this.options.uiLanguage() }),
       uid: process.getuid?.() ?? 0, ...(this.options.componentIndex !== undefined && { componentIndex: this.options.componentIndex }) });
   }

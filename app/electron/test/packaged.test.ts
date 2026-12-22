@@ -120,6 +120,7 @@ test('a launch that fails after finding config.json no JSON object leaves it in 
   renameSync(away, webUI);
   const launch = (await preparePackaged(app.options, tools.ports))!;
   assert.equal(launch.configSetAside, `${configPath}.unreadable`);
+  assert.equal(launch.configDefaulted, true);
   assert.equal(readFileSync(`${configPath}.unreadable`, 'utf8'), '{"mute": tru');
   assert.equal(readJSON(configPath).character_catalog, library);
   assert.equal(tools.calls.length, 1);
@@ -192,4 +193,13 @@ test('start at login reads off on Windows when the user disabled it under Startu
   assert.equal(openAtLogin(loginItems({ '': [true, true] }), false, launcher, false, 'windows'), true);
   assert.equal(openAtLogin(loginItems({ '': [true, false] }), true, null, false, 'mac'), true);
   assert.equal(openAtLogin(loginItems({ '': [false, false] }), true, null, false, 'mac'), false);
+});
+
+test('a launch says it wrote the defaults when config.json was missing, and not when it read the user\'s', async (t) => {
+  const root = temp(t), app = packagedApp(root), tools = fakeTools();
+  const first = (await preparePackaged(app.options, tools.ports))!;
+  assert.equal(first.configDefaulted, true);
+  assert.equal((await preparePackaged(app.options, tools.ports))!.configDefaulted, false);
+  rmSync(first.configPath);
+  assert.equal((await preparePackaged(app.options, tools.ports))!.configDefaulted, true);
 });

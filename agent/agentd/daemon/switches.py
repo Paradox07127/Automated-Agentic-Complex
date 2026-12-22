@@ -40,7 +40,8 @@ class SwitchesMixin:
             return
         capabilities = {**dict.fromkeys(self.consent.capabilities(), True), "agent_sessions": plugins.on("coding_sessions")}
         try:
-            scope = read_consent(self.privacy_config, capabilities)
+            # Nor does a run that started without the user's own switches: ObservationService compares only at a start.
+            scope = self._stored_scope if self.consent.unread_at_start else read_consent(self.privacy_config, capabilities)
         except (OSError, ValueError, TypeError):
             scope = self._stored_scope  # an unreadable config.json changes no scope
         if revoked or scope != self._stored_scope:
@@ -85,8 +86,8 @@ class SwitchesMixin:
                     self.proactive.reset()
                 if self.thoughts is not None:
                     self.thoughts.forget()
-                if self.worklog is not None:
-                    self.worklog.delete_permissions(set(revoked))
+                if (worklog := self.stored_worklog()) is not None:
+                    worklog.delete_permissions(set(revoked))
                 if set(revoked).intersection(('page_text','typed_text','window_text','screenshots','background_screenshots','agent_sessions')) and self.episodes is not None:
                     self._forget_derived(self.episodes.delete_permissions(set(revoked)), wait=False)
                     checkpoint(self.episodes)

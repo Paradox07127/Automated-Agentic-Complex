@@ -274,6 +274,17 @@ class TimelineServerTest(unittest.TestCase):
         [stored] = self.stored()
         self.assertEqual((stored["text"], stored["target"]["value"]), (None, None))
 
+    def test_typed_text_reaches_the_model_only_while_config_json_reads_with_it_shared(self):
+        self.server.share_typed_text = True
+        shared = json.dumps({"share_typed_text": True, "share_actions": True})
+        self.save(share_typed_text=True, share_actions=True)
+        self.assertEqual(self.post(self.record()), (200, {"stored": 1, "dropped": 0}))
+        config = Path(self.tmp.name) / "config.json"
+        for text, shown in ((shared, True), ("{", False), (shared, True)):
+            with self.subTest(config=text):
+                config.write_text(text, encoding="utf-8")
+                self.assertEqual('"写一半"' in self.server._attention_context(), shown)
+
     def test_revoking_window_text_drops_the_kept_trees(self):
         self.share_window_text()
         self.assertEqual(self.post(self.record()), (200, {"stored": 1, "dropped": 0}))

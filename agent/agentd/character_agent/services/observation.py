@@ -365,7 +365,9 @@ class ObservationService:
     def _restore_permissions(self):
         old=self.memory.setting('observation_permission_signature')
         if old is None: return
-        permissions,epoch=self.server.consent.snapshot()
+        with self.server.consent.lock:
+            permissions,epoch=self.server.consent.snapshot()
+            if not self.server.consent.known(): return  # no switch is known to be off; a start that reads compares
         with self.lock:
             if not same_scope(old,permissions,self.server.consent.level):
                 delete_stored(self.db)

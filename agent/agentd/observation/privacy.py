@@ -146,6 +146,7 @@ class ConsentPolicy:
         self.permissions = None
         self.level = None
         self.readable = True  # whether the last read of the file succeeded
+        self.unread_at_start = False  # set at startup: config.json was absent, unreadable or the shell's defaults for one
         self.epoch = 0
         self.revoked = set()
         self.revoked_at = {}  # kind -> how many times it has been revoked; applied() settles only the revocations pending() read
@@ -173,6 +174,12 @@ class ConsentPolicy:
                 self.level = level
                 self.readable = True
             return dict(permissions), self.epoch
+
+    def known(self):
+        """Whether the last snapshot gave the user's own switches: the file read then, and at startup it read and was no
+        default the shell put in place of an unreadable one. Take it with the snapshot under the lock."""
+        with self.lock:
+            return self.readable and not self.unread_at_start
 
     def _revoke(self, kinds):
         for kind in kinds:

@@ -209,11 +209,12 @@ class ObservationMixin:
         if body["delete_existing"]:
             deleted["events"], deleted["context"] = attention.delete_hidden(hides)
             self.server.forget_user_state()
+            if (worklog := self.server.stored_worklog()) is not None:
+                worklog.delete_matching(hides)
             if self.server.episodes is not None:
                 self.server._forget_derived(self.server.episodes.delete_matching(hides))
-                if self.server.worklog is not None:
-                    self.server.worklog.delete_matching(hides)
-                checkpoint(self.server.episodes)
+            if self.server.episodes is not None or worklog is not None:  # one store: one checkpoint covers both
+                checkpoint(self.server.episodes if self.server.episodes is not None else worklog)
         self.json(200, {"added": added, "deleted": deleted})
 
     def _blacklist_defaults(self, body):

@@ -105,6 +105,9 @@ def parse_args(argv=None):
                                           "only when given")
     parser.add_argument("--computer-control-socket", help="Companion native desktop JSONL socket; omitted disables MCP bridge")
     parser.add_argument("--privacy-config", help="Native config.json: the saved settings, read at start and on POST /settings/changed; the table defaults without it")
+    parser.add_argument("--settings-defaulted", action="store_true",
+                        help="the shell put its defaults in place of an unreadable config.json at this launch: no switch "
+                             "in it is the user's, and startup deletes nothing")
     parser.add_argument("--hook-timeout", type=float, default=60.0,
                         help="PermissionRequest hook timeout configured in Claude/Codex")
     parser.add_argument("--margin", type=float, default=5.0,
@@ -228,9 +231,12 @@ def parse_args(argv=None):
         host = getattr(args, f"{service}_ssh_host")
         if host is not None and (not host or any(c.isspace() for c in host) or getattr(args, f"{service}_url") is None):
             parser.error(f"--{service}-ssh-host: expected a host name, given with --{service}-url")
+    args.settings_unread = args.settings_defaulted
     try:
         saved = saved_settings(args.privacy_config, SAVED_LIVE)
     except (OSError, ValueError):
+        # Absent or unreadable, no switch is known: this run shares nothing and startup_privacy deletes nothing.
+        args.settings_unread = True
         saved = saved_settings(None, SAVED_LIVE)  # the table's defaults: every sharing switch off
     for key, value in saved.items():
         setattr(args, {"proactive_speech": "proactive", "redact_sensitive": "redact"}.get(key, key), value)
@@ -283,8 +289,14 @@ def flush_errors(server):
 def startup_privacy(server):
     """What a switch that is off covers goes at startup: turning it off restarts agentd, and agentd may have been
     stopped then, so the first snapshot never sees the revocation. Only summaries that depend on a switch now off go,
-    with what was derived from them."""
-    permissions = server.consent.snapshot()[0]
+    with what was derived from them. While config.json is absent, unreadable or the shell's defaults for an unreadable one,
+    no switch is known to be off and nothing goes."""
+    with server.consent.lock:
+        permissions = server.consent.snapshot()[0]
+        known = server.consent.known()
+    if not known:
+        LOG.warning("config.json absent, unreadable or replaced by defaults at startup: nothing deleted")
+        return
     server.forget_rescoped_observations()
     if not permissions["typed_text"]:
         if server.attention is not None:
@@ -299,8 +311,9 @@ def startup_privacy(server):
     if not permissions["window_text"] and server.timeline is not None:
         server.timeline.clear_trees()
     off = {kind for kind, on in permissions.items() if not on}
-    if off and server.worklog is not None:
-        server.worklog.delete_permissions(off)
+    worklog = server.stored_worklog()
+    if off and worklog is not None:
+        worklog.delete_permissions(off)
     if server.episodes is None:
         return
     if not off:
@@ -630,6 +643,7 @@ def main(secret_store=None):
         server.live_key = LiveCredential(state_dir, secret_store)
         server.live.blacklist = attention.blacklist if attention is not None else Blacklist(paths.blacklist(state_dir), errors)
     server.privacy_config = args.privacy_config
+    server.consent.unread_at_start = args.settings_unread
     server.muted = args.mute
     server.voice_volume = args.voice_volume
     server.ui_language = args.ui_language

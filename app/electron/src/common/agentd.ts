@@ -195,6 +195,9 @@ export interface LaunchContext {
   /** Empty: agentd runs without a character (an empty library). */
   character: string;
   privacyConfigPath?: string;
+  /** `--settings-defaulted`: config.json holds the defaults this launch put in place of an unreadable one, so none of its
+   *  switches is the user's and agentd deletes nothing at startup. */
+  settingsDefaulted?: boolean;
   platform: ShellPlatform;
   /** The shell's user id, for controlEndpoint. */
   uid: number;
@@ -253,6 +256,7 @@ export function agentdArguments(config: Config, ctx: LaunchContext): string[] {
   const index = config.componentsIndex ?? ctx.componentIndex;
   if (index !== undefined) args.push('--component-index', index);
   if (ctx.privacyConfigPath !== undefined) args.push('--privacy-config', ctx.privacyConfigPath);
+  if (ctx.settingsDefaulted === true) args.push('--settings-defaulted');
   if (ctx.uiLanguage !== undefined) args.push('--ui-language', ctx.uiLanguage);
   for (const id of PLUGIN_IDS) args.push(config.plugins[id] ? '--plugin-on' : '--plugin-off', id);
   if (config.plugins.screen_reading || config.plugins.computer_use) {

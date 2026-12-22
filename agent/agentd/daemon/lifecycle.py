@@ -12,6 +12,7 @@ from infra.localtime import wall
 from motion.performer import TRIED_DIR
 from personal import conversation_deletion
 from personal.history import History
+from personal.worklog import WorkLog
 
 
 def forget_agent_files(state_dir, ledger=True, workspace=True):
@@ -187,6 +188,13 @@ class LifecycleMixin:
         if self.history is not None or self.memory is None:
             return self.history
         return History(self.memory.db, lock=self.memory.lock, character_id=None)
+
+    def stored_worklog(self):
+        """The work memory to delete from: the open one; with the daily brief off, one over the store for this caller
+        alone; None without either."""
+        if self.worklog is not None or self.memory is None:
+            return self.worklog
+        return WorkLog(self.memory.db, lambda: self.character, lock=self.memory.lock)
 
     def clear_history(self):
         """/memory?scope=history|all, in /reset's order: the live turn ends, then nothing a line

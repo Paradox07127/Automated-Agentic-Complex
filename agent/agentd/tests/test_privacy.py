@@ -1,7 +1,9 @@
 """Consent regression tests across saved config, cached context and the line dispatch boundary."""
 import http.client
+import itertools
 import json
 from pathlib import Path
+import sqlite3
 import sys
 import tempfile
 import threading
@@ -15,12 +17,13 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from support import add_episode, deny_blacklist, enable_plugins
 from observation.capture import CaptureManager
-from observation.privacy import ConsentPolicy, saved_consent, saved_switch, scope_signature
+from observation.privacy import ConsentPolicy, delete_stored, saved_consent, saved_switch, scope_signature
 from daemon.agentd_server import AgentdServer
 from infra.canonical_json import digest
 from infra.store import checkpoint, open_store
 from personal.episodes import Episodes
 from personal.memory import Memory
+from personal.worklog import WorkLog
 from sessions.events import normalize_codex
 from support import NO_LOG, serve_in_thread
 from brain.egress import EgressPolicy
@@ -152,19 +155,26 @@ class PrivacyRevocationTest(unittest.TestCase):
         self.save(share_page_text=False);self.server.sync_privacy()
         self.assertEqual(self.attention.db.execute('SELECT COUNT(*) FROM context').fetchone()[0],0)
 
-    def test_browser_text_kept_when_page_text_was_turned_off_while_stopped_goes_at_startup(self):
-        from daemon.main import startup_privacy
-        self.attention.ingest_browser({"type":"page","ts":time.time(),"url_host":"example.com","text":"page secret"})
-        stored=lambda:self.attention.db.execute('SELECT COUNT(*) FROM context').fetchone()[0]
-        for on in (True,False):
-            with self.subTest(page_text=on):
-                self.save(share_page_text=on)
-                server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=self.attention,share_page_text=True,tick_interval=1000)
-                self.addCleanup(server.server_close)
-                server.privacy_config=str(self.config)
-                startup_privacy(server)
-                if on: self.assertGreater(stored(),0)  # control
-                else: self.assertEqual(stored(),0)
+    def test_with_the_daily_brief_off_a_revocation_and_a_blacklist_delete_take_the_work_cards_they_cover(self):
+        self.server.memory=Memory(open_store(self.root/'domain.sqlite'));self.addCleanup(self.server.memory.db.close)
+        self.assertIsNone(self.server.worklog)  # no work memory service without the daily brief
+        work=WorkLog(self.server.memory.db,lambda:'c')
+        for title,kind in (('page card','page_text'),('window card','window_text'),('SYNTHETIC_HIDDEN card','window_text')):
+            work.upsert_task({'project':None,'title':title,'goal':'g','goal_authority':'inferred','status':'active',
+                              'status_authority':'inferred','progress':'p','next_step':None,'blockers':[],'first_at':1.0,
+                              'last_at':2.0,'requires':[kind]})
+        cards=lambda:sorted(t['title'] for t in work.tasks())  # noqa: E731
+        self.save(share_page_text=False);self.server.sync_privacy()
+        self.assertEqual(cards(),['SYNTHETIC_HIDDEN card','window card'])  # window text is still shared
+        thread=serve_in_thread(self.server)
+        try:
+            conn=http.client.HTTPConnection('127.0.0.1',self.server.server_port,timeout=2)
+            body={"field":"title_patterns","value":"SYNTHETIC_HIDDEN","delete_existing":True}
+            conn.request('POST','/blacklist',json.dumps(body),{'Authorization':'Bearer ui','Content-Type':'application/json'})
+            reply=conn.getresponse();reply.read();conn.close()
+            self.assertEqual(reply.status,200)
+        finally:self.server.shutdown();thread.join(2)
+        self.assertEqual(cards(),['window card'])
 
     def test_revocation_drops_her_kept_thought_and_a_trigger_held_for_the_typing_pause(self):
         gate,semantic,now=Gate(enabled=True),FakeSemantic(),[T0]
@@ -361,13 +371,6 @@ class StoredObservationScopeTest(unittest.TestCase):
     def frames(self):
         return self.server.memory.db.execute('SELECT count(*) FROM observation_frames').fetchone()[0]
 
-    def test_a_restart_whose_saved_level_narrows_a_startup_capability_keeps_them(self):
-        from daemon.main import startup_privacy
-        self.save(screen_context_level='status')  # window text is a startup capability, but not shared at this level
-        self.keep(scope_signature(*self.scope()))
-        startup_privacy(self.server);self.server.sync_privacy()
-        self.assertEqual(self.frames(),1)
-
     def test_an_unreadable_config_is_no_scope_change_and_no_revocation(self):
         self.save(screen_context_level='focused')
         self.server.sync_privacy()
@@ -392,6 +395,179 @@ class StoredObservationScopeTest(unittest.TestCase):
         self.assertEqual(self.frames(),1)
         self.save(screen_context_level='window');self.server.forget_rescoped_observations()  # control: another level
         self.assertEqual(self.frames(),0)
+
+
+KINDS=('window_text','page_text','screenshots','background_screenshots','typed_text','agent_sessions')
+AWARE=('page_text','background_screenshots','typed_text')  # the capabilities Screen Awareness off takes away
+SHELL_DEFAULTS={'share_'+kind:False for kind in KINDS}  # as the packaged shell writes them in place of an unreadable file
+# config.json when parse_args takes the startup capabilities from it, then when the consent snapshot reads it; whether
+# the shell passed --settings-defaulted.
+FILES={'absent':('absent','absent',False),'normal':('normal','normal',False),'corrupt':('corrupt','corrupt',False),
+       'absent, then read':('absent','normal',False),'corrupt, then read':('corrupt','normal',False),
+       'read, then absent':('normal','absent',False),'read, then corrupt':('normal','corrupt',False),
+       "the shell's defaults for an unreadable one":('defaults','defaults',True)}
+
+
+def in_memory(db):
+    """db's schema and rows on a connection of its kind in memory: the same SQL without the file writes."""
+    copy=sqlite3.connect(':memory:',check_same_thread=False,factory=type(db))
+    db.backup(copy);db.close()
+    return copy
+
+
+class StartupPrivacyPropertyTest(unittest.TestCase):
+    """A kind's stored data goes only when its switch is known to be off: at a start, and while config.json goes absent
+    or unreadable and comes back as it was."""
+    def setUp(self):
+        from infra import plugins
+        switches=patch.dict(plugins.resolved,{'screen_reading':True,'coding_sessions':True});switches.start()
+        self.addCleanup(switches.stop)
+        self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
+        self.root=Path(self.temp.name);self.config=self.root/'config.json'
+        black=Blacklist(deny_blacklist(self.root/'blacklist.json'))
+        self.attention=AttentionStore(self.root/'attention.sqlite',black);self.addCleanup(self.attention.close)
+        self.attention.db=in_memory(self.attention.db)
+        self.server=AgentdServer(('127.0.0.1',0),'hook','ui',attention=self.attention,tick_interval=1000)
+        self.addCleanup(self.server.server_close)
+        self.server.privacy_config=str(self.config)
+        self.server.capture=CaptureManager(self.server.feed,black,lambda:None,self.root/'capture.log',share_text=False)
+        db=in_memory(open_store(self.root/'domain.sqlite'));self.addCleanup(db.close)  # one connection, as main gives them
+        self.server.episodes,self.server.memory=Episodes(db,lock=db._idle_lock),Memory(db,lock=db._idle_lock)
+        self.work=WorkLog(db,lambda:'c',lock=db._idle_lock)
+        # parse_args's character library is no part of these steps.
+        repository=patch('daemon.main.characters.Repository',lambda catalog:NS(startup=lambda character:None));repository.start()
+        self.addCleanup(repository.stop)
+
+    def write(self,state,settings):
+        text={'absent':None,'corrupt':'{','defaults':json.dumps(SHELL_DEFAULTS)}.get(state) if state!='normal' else json.dumps(settings)
+        if text==getattr(self,'written',None): return  # a rewrite of the same text only costs time
+        if text is None: self.config.unlink()
+        else: self.config.write_text(text,encoding='utf-8')
+        self.written=text
+
+    def keep(self,signature):
+        """Each row stored() looks for that is missing; the stored observation and the brief kept under signature."""
+        s,now,there=self.server,time.time(),self.stored()
+        events=[event for entry,event in ((('typed_text','attention'),{'ts':now,'kind':'value','app':'Fixture','value':'SYNTHETIC_TYPED'}),
+                                          (('agent_sessions','attention'),{'ts':now,'kind':'agent','app':'Fixture'})) if not there[entry]]
+        if events: self.attention.ingest_events(events)
+        if not there['page_text','attention']:
+            self.attention.ingest_browser({'type':'page','ts':now,'url_host':'example.com','text':'page secret'})
+        for kind in KINDS:
+            if not there[kind,'episodes']: add_episode(s.episodes,1,2,kind,'d',[{'subject':kind}],requires=[kind])
+            if not there[kind,'work']:
+                self.work.upsert_task({'project':None,'title':kind,'goal':'g','goal_authority':'inferred','status':'active',
+                                       'status_authority':'inferred','progress':'p','next_step':None,'blockers':[],
+                                       'first_at':1.0,'last_at':2.0,'requires':[kind]})
+        with s.memory.lock:
+            if not there['observations','memory']:
+                s.memory.db.execute('INSERT INTO observation_frames VALUES (?,?,?,?,?,?,?,?,?,?,?)',('frame','c',1.0,'o','k','r',0,'[]','{}','h',None))
+            s.memory.db.execute('DELETE FROM observation_briefs')
+            s.memory.db.execute('INSERT INTO observation_briefs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                                ('brief','c','daily','2026-01-01','UTC',0.0,1.0,1.0,'completed',1,'{}','[]',0))
+            s.memory.db.commit()
+        s.memory.set_setting('observation_permission_signature',signature)
+        s.memory.set_setting('observation_brief_scope',json.dumps([signature,0]))  # written with the rows' epoch
+
+    def stored(self):
+        """{(kind, store): whether its row is still there}; the stored observation under ('observations', 'memory'), the
+        brief's report under ('brief', 'memory')."""
+        a,db=self.attention.db,self.server.memory.db
+        count=lambda db,sql:db.execute(sql).fetchone()[0]>0  # noqa: E731
+        episodes={json.loads(t)[0]['requires'][0] for (t,) in db.execute('SELECT threads FROM episodes')}
+        cards={json.loads(r)[0] for (r,) in db.execute('SELECT requires FROM task_cards')}
+        return {**{(kind,'episodes'):kind in episodes for kind in KINDS},**{(kind,'work'):kind in cards for kind in KINDS},
+                ('typed_text','attention'):count(a,'SELECT COUNT(*) FROM events_raw WHERE value IS NOT NULL'),
+                ('agent_sessions','attention'):count(a,"SELECT COUNT(*) FROM events_raw WHERE kind='agent'"),
+                ('page_text','attention'):count(a,'SELECT COUNT(*) FROM context'),
+                ('observations','memory'):count(db,'SELECT COUNT(*) FROM observation_frames'),
+                ('brief','memory'):count(db,"SELECT COUNT(*) FROM observation_briefs WHERE state='completed' AND body IS NOT NULL")}
+
+    def empty(self):
+        s=self.server
+        with self.attention.lock:
+            self.attention.db.execute('DELETE FROM events_raw');self.attention.db.execute('DELETE FROM context');self.attention.db.commit()
+        s.episodes.clear();self.work.clear()
+        with s.memory.lock:
+            delete_stored(s.memory.db);s.memory.db.execute('DELETE FROM observation_briefs');s.memory.db.commit()
+
+    @staticmethod
+    def scope(saved):
+        """The (permissions, level) saved gives with every capability."""
+        switch=lambda kind:saved.get('share_'+kind,False) is True  # noqa: E731
+        level=saved.get('screen_context_level','focused')
+        return {**{kind:switch(kind) for kind in KINDS},'window_text':switch('window_text') and level in ('focused','window')},level
+
+    def settled(self,saved,awareness,brief,kept_under,before):
+        """What each store of before holds once a start reads saved as the user's own switches."""
+        scope=self.scope(saved)
+        allowed={**scope[0],**{kind:awareness and scope[0][kind] for kind in AWARE}}
+        keeps={'observations':kept_under==scope,'brief':not brief or kept_under==(allowed,scope[1])}
+        return {entry:there and keeps.get(entry[0],allowed.get(entry[0])) for entry,there in before.items()}
+
+    def start(self,awareness,brief,files,settings):
+        """One agentd start as main runs its privacy steps, then the first sync: (what it shares, whether it logged that
+        no switch is known)."""
+        from daemon.main import LOG, parse_args, startup_privacy
+        from character_agent.services.observation import ObservationService
+        from character_agent.services.observation_briefs import ObservationBriefs
+        from infra import plugins
+        s=self.server
+        with patch.dict(plugins.resolved,{'screen_awareness':awareness,'daily_brief':brief}),patch.object(LOG,'warning') as warning:
+            self.write(files[0],settings)
+            args=parse_args(['--privacy-config',str(self.config),*(['--settings-defaulted'] if files[2] else [])])
+            self.write(files[1],settings)
+            s.consent=ConsentPolicy(s.consent.path,s.consent.capabilities);s._stored_scope=None  # a new process
+            s.consent.unread_at_start=args.settings_unread
+            s.share_page_text=awareness and args.share_page_text  # the capabilities as main sets them
+            s.share_typed_text=awareness and args.share_typed_text
+            s.share_agent_sessions=args.share_agent_sessions
+            s.share_screenshots=args.share_screenshots
+            s.share_background_screenshots=awareness and args.share_background_screenshots
+            s.capture.share_text=args.share_window_text
+            s.capture.vision=object() if s.share_screenshots or s.share_background_screenshots else None
+            s.worklog=WorkLog(s.memory.db,lambda:s.character,lock=s.memory.lock) if brief else None
+            startup_privacy(s)
+            if brief: ObservationBriefs(NS(server=s))
+            if awareness: ObservationService(NS(server=s))
+            s.sync_privacy()
+            return s.consent.snapshot()[0],warning.called
+
+    def test_stored_data_goes_only_when_its_switch_is_known_to_be_off(self):
+        factors=(*KINDS,'focused level')
+        vectors=[{**dict.fromkeys(factors,base),**flipped} for base in (True,False)
+                 for flipped in ({},*({factor:not base} for factor in factors))]
+        cases=list(itertools.product(FILES,('as saved','everything on','none'),enumerate(vectors)))
+        covered=(f'not exhaustive: {len(FILES)} config.json states x 3 stored states x {len(vectors)} switch sets (all on, all off, '
+                 'each switch and the level alone flipped from either); Screen Awareness and the daily brief take each of '
+                 'their four combinations over the switch sets')
+        for n,(file,data,(index,vector)) in enumerate(cases):
+            awareness,brief=index%2==1,index//2%2==1
+            files=FILES[file]
+            known=not files[2] and not {'absent','corrupt'}&set(files[:2])
+            settings={**{'share_'+kind:vector[kind] for kind in KINDS},'screen_context_level':'focused' if vector['focused level'] else 'status'}
+            # The user's own switches, which the stored data was kept under; or a wider scope.
+            kept_under=(dict.fromkeys(KINDS,True),'focused') if data=='everything on' else self.scope(settings)
+            label=f'config.json {file}, data {data}, awareness {awareness}, daily brief {brief}, {settings} (case {n} of {len(cases)}; {covered})'
+            if data!='none': self.keep(scope_signature(*kept_under))
+            elif any(self.stored().values()): self.empty()
+            before=self.stored()
+            shared,logged=self.start(awareness,brief,files,settings)
+            self.assertEqual(self.stored(),self.settled(settings,awareness,brief,kept_under,before) if known else before,label)
+            self.assertEqual(logged,not known,f'logged: {label}')
+            if not known: self.assertFalse(any(shared.values()),f'shares while unknown: {label}')
+            after=self.stored()
+            self.assertEqual(self.start(awareness,brief,files,settings)[0],shared,f'shared again: {label}')
+            self.assertEqual(self.stored(),after,f'a second start: {label}')
+            if known:  # while running, config.json goes and comes back as it was
+                for state in (('absent','corrupt')[index//4%2],'normal'):
+                    self.write(state,settings);self.server.sync_privacy()
+                    self.assertEqual(self.stored(),after,f'config.json {state} while running: {label}')
+            else:  # the next start that reads decides by what it reads
+                again=('defaults','defaults',False) if files[2] else FILES['normal']
+                self.start(awareness,brief,again,settings)
+                self.assertEqual(self.stored(),self.settled(SHELL_DEFAULTS if files[2] else settings,awareness,brief,kept_under,before),
+                                 f'read again: {label}')
 
 
 class QuietAndUserPauseTest(unittest.TestCase):

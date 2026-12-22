@@ -125,7 +125,9 @@ class ObservationBriefs:
         raw = self.memory.setting('observation_brief_scope')
         if raw is None: return
         stored, written = json.loads(raw)
-        signature, epoch = self._scope()
+        with self.server.consent.lock:
+            signature, epoch = self._scope()
+            if not self.server.consent.known(): return  # no switch is known to be off; a start that reads compares
         kept = same_scope(stored, self.server.consent.snapshot()[0], self.server.consent.level)
         with self.lock, self.db:
             self.db.execute("UPDATE observation_briefs SET state='invalidated',body=NULL,dependencies=NULL WHERE state='completed' AND (? OR consent_epoch!=?)",
