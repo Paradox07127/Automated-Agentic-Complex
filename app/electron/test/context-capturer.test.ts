@@ -327,7 +327,7 @@ test('image request: screenshots off reports permission_denied without capturing
 
 test('image request: a blocked window reports permission_denied without capturing or its url host', async () => {
   const s = await running({ policy: ALL_ON, blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.com'] }),
-    helper: { ...CHROME_FRONT, 'browser.front_tab': ok({ url_host: 'bank.com', incognito: false }) } });
+    helper: { ...CHROME_FRONT, 'browser.front_tab': ok({ url_host: 'bank.com', incognito: false, window_id: CHROME.window_id }) } });
   await s.request('image', 90);
   assert.ok(!s.ops().includes('capture.window'));
   assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }]);
@@ -338,7 +338,7 @@ test('image and ocr requests: a background browser window reads as unknown, what
     app_name: 'Google Chrome', app_id: 'com.google.Chrome' };
   for (const mode of ['image', 'ocr']) {
     // Chrome is the first browser window listed, behind TextEdit, and its browser answers a normal tab.
-    const s = await running({ policy: ALL_ON, helper: { 'windows.list': list(chrome, TEXTEDIT), 'browser.front_tab': ok({ url_host: 'allowed.com', incognito: false }) } });
+    const s = await running({ policy: ALL_ON, helper: { 'windows.list': list(chrome, TEXTEDIT), 'browser.front_tab': ok({ url_host: 'allowed.com', incognito: false, window_id: chrome.window_id }) } });
     await s.beat(sample({ front: win({ app: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 900, windowId: 90, title: 'Docs',
       urlHost: 'allowed.com' }) }));
     await s.beat();
@@ -366,9 +366,9 @@ const chromeOn = (urlHost: string) => sample({ front: win({ app: 'Google Chrome'
 const CHROME_FRONT = { 'windows.list': list(CHROME),
   'attention.sample': ok({ ts: 0, locked: false, secure_input: false, front: { pid: 900, name: 'Google Chrome', app_id: 'com.google.Chrome', window: CHROME } }) };
 const NO_BANK = parseBlacklist({ mode: 'deny', domains: ['bank.com'] });
-/** `browser.front_tab`'s answer; null: the tab could not be read. */
+/** `browser.front_tab`'s answer, read from Chrome's front window; null: the tab could not be read. */
 const tab = (urlHost: string | null, incognito = false): FakeAnswer => (urlHost === null && !incognito ? err('automation_denied')
-  : ok({ url_host: urlHost, incognito }));
+  : ok({ url_host: urlHost, incognito, window_id: CHROME.window_id }));
 
 test('image request: a browser picture is captured and sent only while its front tab, asked before, after and at the send, shows the same allowed page', async () => {
   for (const [before, after, captured, body] of [
@@ -696,9 +696,9 @@ test('with screen awareness off, a Chrome window in front and focused is judged 
   }
 });
 
-test('a Chrome window in front and focused is read only by a tab answer that names it or names no window: another window\'s tab or null is unknown', async () => {
-  for (const [windowId, target] of [[90, CHROME_TARGET], [91, { why: 'browser_unknown' }], [null, { why: 'browser_unknown' }],
-    [undefined, CHROME_TARGET]] as const) {
+test('a Chrome window in front and focused is read only by a tab answer that names it: another window\'s tab, null or no window is unknown', async () => {
+  for (const [windowId, target] of [[CHROME.window_id, CHROME_TARGET], [91, { why: 'browser_unknown' }], [null, { why: 'browser_unknown' }],
+    [undefined, { why: 'browser_unknown' }]] as const) {
     const answer = ok({ url_host: 'docs.com', incognito: false, ...windowId === undefined ? {} : { window_id: windowId } });
     const s = setup({ policy: ALL_ON, blacklist: NO_INCOGNITO, helper: { 'attention.sample': chromeFocused(CHROME), 'windows.list': list(CHROME), 'browser.front_tab': answer } });
     s.state.aware = false;

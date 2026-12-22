@@ -295,9 +295,9 @@ test('whole-screen motion hides only her own windows, and neither a private wind
   } finally { hub.stopMotion(); }
 });
 
-test('the browser in front shows on the desktop only by a tab answer that names its window or names none', async () => {
+test('the browser in front shows on the desktop only by a tab answer that names its window: another window, null or none hides it', async () => {
   const chrome = { pid: 12, window_id: 55, app_id: 'com.google.Chrome', app_name: 'Google Chrome', bounds: target, alpha: 1 };
-  for (const [named, shown] of [[55, true], [56, false], [null, false], [undefined, true]] as const) {
+  for (const [named, shown] of [[55, true], [56, false], [null, false], [undefined, false]] as const) {
     const { hub, h, requests } = fixture();
     h.windows = [chrome, privateWindow];
     h.rules = parseBlacklist({ mode: 'deny', incognito: true, bundle_ids: ['secret'] });

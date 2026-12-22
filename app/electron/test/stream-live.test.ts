@@ -379,7 +379,7 @@ test('a reviewed lookup never starts the whole desktop or an unrelated foregroun
   stream.sampled(sample(641, { front: browser, frontIncognito: true }));
   assert.equal(h.ops().includes('stream.start'), false);
   stream.sampled(sample(641, { front: browser }));
-  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: false, url_host: 'www.google.com' } });
+  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: false, url_host: 'www.google.com', window_id: browser.windowId } });
   stream.event('stream.frame', frame(641));
   await settle(8);
   assert.deepEqual(h.frames.map(f => f.window_id), [641]);
@@ -541,7 +541,7 @@ test('a browser window sends no frame while the bar holds the focus: a page chan
   const tab = { ...sample(641).front!, app: 'Chrome', bundleId: 'com.google.Chrome', urlHost: 'example.com' };
   stream.sampled(sample(641, { front: tab }));
   await settle(5);
-  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: false, url_host: 'example.com' } });
+  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: false, url_host: 'example.com', window_id: tab.windowId } });
   stream.event('stream.frame', frame(641));
   await settle(5);
   assert.equal(h.frames.length, 1);
@@ -665,7 +665,7 @@ test('a browser tab turning private before the next sample is never forwarded', 
   const { h, stream } = await streaming();
   const front = { ...sample(641).front!, app: 'Chrome', bundleId: 'com.google.Chrome', urlHost: 'example.com' };
   stream.sampled(sample(641, { front }));
-  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: true, url_host: 'example.com' } });
+  h.answers['browser.front_tab'] = () => ({ ok: true, result: { incognito: true, url_host: 'example.com', window_id: front.windowId } });
   stream.event('stream.frame', frame(641));
   await settle();
   assert.equal(h.frames.length, 0);
@@ -673,8 +673,8 @@ test('a browser tab turning private before the next sample is never forwarded', 
   stream.agentd(false);
 });
 
-test('a browser frame goes only by a tab answer that names the streamed window or names none', async () => {
-  for (const [named, sent] of [[641, true], [642, false], [null, false], [undefined, true]] as const) {
+test('a browser frame goes only by a tab answer that names the streamed window: another window, null or none sends nothing', async () => {
+  for (const [named, sent] of [[641, true], [642, false], [null, false], [undefined, false]] as const) {
     const { h, stream } = await streaming();
     const front = { ...sample(641).front!, app: 'Chrome', bundleId: 'com.google.Chrome', urlHost: 'example.com' };
     stream.sampled(sample(641, { front }));

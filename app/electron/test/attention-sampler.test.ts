@@ -308,11 +308,11 @@ test('a browser in front whose Automation grant is undecided has the helper ask 
   assert.equal(refused.ops().includes('permissions.request'), false);
 });
 
-test('a browser tab answer counts only for the window it names or when it names none, and one kept for a window is not used for another', async () => {
+test('a browser tab answer counts only for the window it names: another window, null or none is unknown, and one kept for a window is not used for another', async () => {
   const chromeIn = (window_id: number) => sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome',
     window: { window_id, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Docs' } } });
   const sent = (t: ReturnType<typeof setup>) => (t.posts.at(-1)!.front as Record<string, unknown>).url_host;
-  for (const [named, host] of [[3, 'docs.example'], [4, undefined], [null, undefined], [undefined, 'docs.example']] as const) {
+  for (const [named, host] of [[3, 'docs.example'], [4, undefined], [null, undefined], [undefined, undefined]] as const) {
     const t = setup({ helper: { 'attention.sample': ok(chromeIn(3)),
       'browser.front_tab': ok({ url_host: 'docs.example', incognito: false, ...named === undefined ? {} : { window_id: named } }) } });
     t.sampler.agentd(true);
@@ -322,7 +322,7 @@ test('a browser tab answer counts only for the window it names or when it names 
   }
   let window = 3;
   const t = setup({ helper: { 'attention.sample': () => ok(chromeIn(window)),
-    'browser.front_tab': () => ok({ url_host: window === 3 ? 'docs.example' : 'mail.example', incognito: false }) } });
+    'browser.front_tab': () => ok({ url_host: window === 3 ? 'docs.example' : 'mail.example', incognito: false, window_id: window }) } });
   t.sampler.agentd(true);
   await t.second();
   assert.equal(sent(t), 'docs.example');
@@ -353,11 +353,11 @@ test('screen awareness off: no titles, no browser tab, no audio app ids, and eac
 });
 
 test('while agentd\'s answer says paused: no titles, no browser tab, no audio app ids and no /context/attention; /user/coarse each beat', async () => {
-  const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome',
-    window: { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Bank' } } });
+  const window = { window_id: 3, pid: 9, bounds: { x: 0, y: 25, width: 800, height: 600 }, title: 'Bank' };
+  const chrome = sampleResult({ front: { pid: 9, name: 'Google Chrome', app_id: 'com.google.Chrome', window } });
   let paused = false;
   const t = setup({ answer: () => ({ ...LOCKED, paused }),
-    helper: { 'attention.sample': ok(chrome), 'browser.front_tab': ok({ url_host: 'bank.example', incognito: false }) } });
+    helper: { 'attention.sample': ok(chrome), 'browser.front_tab': ok({ url_host: 'bank.example', incognito: false, window_id: window.window_id }) } });
   const titles = () => t.requests.filter(([op]) => op === 'attention.sample').map(([, p]) => p.include_titles);
   t.sampler.agentd(true);
   await t.second();

@@ -1110,8 +1110,7 @@ export function browserAsks(bundleId: string | null): boolean {
 export function browserState(bundleId: string | null, reply: HelperAnswer<'browser.front_tab'> | null, windowId: number | null): { host: string | null; incognito: boolean | null } {
   if (!mayBePrivate(bundleId)) return { host: null, incognito: false };
   if (reply === null || !reply.ok) return { host: null, incognito: null };
-  // No window_id at all is a helper that does not send it yet (Windows): taken as before until it does.
-  if (reply.result.window_id !== undefined && (windowId === null || reply.result.window_id !== windowId)) return { host: null, incognito: null };
+  if (windowId === null || reply.result.window_id !== windowId) return { host: null, incognito: null };
   return { host: normalHost(str(reply.result.url_host)), incognito: bool(reply.result.incognito) };
 }
 

@@ -184,7 +184,7 @@ test('payload: the mouse window is hidden when blacklisted or when it is the hid
 // ---- Privacy: incognito and browsers
 
 test('browserState: the url_host is put in agentd\'s normal form, the lower-case A-label without the root dot', () => {
-  const host = (url_host: string) => browserState('chrome.exe', { ok: true, result: { url_host, incognito: false } }, 1).host;
+  const host = (url_host: string) => browserState('chrome.exe', { ok: true, result: { url_host, incognito: false, window_id: 1 } }, 1).host;
   // The Windows helper reads the address bar, which shows an IDN in Unicode.
   assert.equal(host('München.de'), 'xn--mnchen-3ya.de');
   assert.equal(host('Example.COM.'), 'example.com');
@@ -196,7 +196,7 @@ test('browserState: the url_host is put in agentd\'s normal form, the lower-case
   }
 });
 
-test('browserState: a tab answer tells about the window only when it names that window; one without window_id is taken', () => {
+test('browserState: a tab answer tells about the window only when it names that window', () => {
   const state = (window_id: number | null | undefined, windowId: number | null) => browserState('com.google.Chrome',
     { ok: true, result: { url_host: 'docs.example', incognito: false, ...window_id === undefined ? {} : { window_id } } }, windowId);
   const unknown = { host: null, incognito: null };
@@ -204,7 +204,7 @@ test('browserState: a tab answer tells about the window only when it names that 
   assert.deepEqual(state(8, 7), unknown, 'the tab of another window of that browser');
   assert.deepEqual(state(null, 7), unknown, 'the helper cannot tell the window');
   assert.deepEqual(state(7, null), unknown, 'no window asked about');
-  assert.deepEqual(state(undefined, 7), { host: 'docs.example', incognito: false }, 'a helper that sends no window_id');
+  assert.deepEqual(state(undefined, 7), unknown, 'an answer that names no window');
 });
 
 test('composeSample: a browser window whose incognito state is not false gets no title', () => {
