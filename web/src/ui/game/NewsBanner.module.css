@@ -141,7 +141,6 @@
 
 .turn {
   position: relative;
-  z-index: 1;
   display: grid;
   place-items: center;
   width: 18px;
@@ -155,12 +154,11 @@
   opacity: 0.6;
 }
 
-/* The pointer finds the 18 px arrow anywhere in the 32 px square around it, over the banner's words: on the home stage the
-   banner is drawn down to about 0.75 of its size, and the square stays 24 there. */
+/* The pointer finds the 18 px arrow anywhere in the 24 px square around it. */
 .turn::after {
   content: '';
   position: absolute;
-  inset: min(0px, calc(50% - 16px));
+  inset: min(0px, calc(50% - 12px));
 }
 
 .turn:first-child {

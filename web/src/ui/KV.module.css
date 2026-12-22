@@ -48,8 +48,8 @@
 .kv[data-look='row'] .row {
   display: flex;
   align-items: center;
-  min-height: var(--ef-row-min-compact);
-  padding: var(--ef-row-pad-y-compact) var(--ef-sp-14);
+  min-height: var(--ef-sp-34);
+  padding: 0 var(--ef-sp-14);
   background: var(--ef-k-kv);
   color: var(--ef-hud-ink);
   font: var(--ef-fw-regular) var(--ef-fs-title-2) / 1.45 var(--ef-font-sans);
@@ -122,8 +122,8 @@
 .kv[data-look='pop'] .row {
   display: flex;
   align-items: center;
-  min-height: var(--ef-row-min-compact);
-  padding: var(--ef-row-pad-y-compact) var(--ef-sp-14);
+  min-height: var(--ef-sp-34);
+  padding: 0 var(--ef-sp-14);
   background: var(--ef-k-b08);
   color: var(--ef-k-pp-text);
   font: var(--ef-fw-regular) var(--ef-fs-body) / 1.55 var(--ef-font-sans);

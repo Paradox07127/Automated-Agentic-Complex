@@ -62,7 +62,7 @@
 
 /* A control in the right slot keeps the narrow row's room above and below it; a taller one grows the row. */
 .fold[data-compact] .right {
-  padding-block: var(--ef-row-pad-y-compact);
+  padding-block: var(--ef-row-pad-y);
 }
 
 /* In a light page, as SRow's light plate and rim. */

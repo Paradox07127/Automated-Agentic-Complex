@@ -7,7 +7,7 @@ import styles from './Fold.module.css';
 
 /**
  * 折叠段（.cr-fold）：34 高深色条，标签 + 计数 + 收起时的一行小字，右端 ▼；默认收起，里面有出错或等你处理的条目时自动打开。
- * 内容不超过 3 行时直接摊开、不给折叠键。Enter / 空格切换，→ 展开，← 收起；Esc 不管折叠。SRowCompactScope 里是窄栏设置行的样子（34 高、白 7%、左 10）。
+ * 内容不超过 3 行时直接摊开、不给折叠键。Enter / 空格切换，→ 展开，← 收起；Esc 不管折叠。SRowCompactScope 里是窄栏设置行的样子（38 高、白 7%、左 10）。
  */
 export interface FoldProps {
   /** 给了就按「页面 + id」把开合记在 sessionStorage（本次运行内有效）；受控时不记 */

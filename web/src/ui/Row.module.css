@@ -10,8 +10,8 @@
   width: 100%;
   min-width: 0;
   --row-line: var(--ef-k-w20);
-  min-height: var(--ef-row-min-2);
-  padding: var(--ef-row-pad-y) var(--ef-sp-12) var(--ef-row-pad-y) var(--ef-sp-14);
+  min-height: 52px;
+  padding: 0 var(--ef-sp-12) 0 var(--ef-sp-14);
   border-radius: 0 var(--ef-r-26) var(--ef-r-26) 0;
   background: var(--ef-k-mcell);
   box-shadow: inset 0 0 0 var(--ef-lw-hair) var(--row-line);
@@ -83,7 +83,7 @@
 }
 
 .row[data-height='compact'] {
-  min-height: var(--ef-row-min);
+  min-height: var(--ef-h-xl);
 }
 
 .row:not([data-category='none'])::before,

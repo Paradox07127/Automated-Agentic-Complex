@@ -71,7 +71,7 @@
   pointer-events: none;
 }
 
-/* Narrow column (.fc-row): a flat plate of white 7 %, 34 high, 3 apart, 12.5 px titles, 10 in at the left and 8 at the right;
+/* Narrow column (.fc-row): a flat plate of white 7 %, 38 high, 3 apart, 12.5 px titles, 10 in at the left and 8 at the right;
    no rim or contour. In a light page the plate stays the theme's. */
 .row[data-compact] {
   --sr-plate: var(--ef-k-w07);
@@ -79,7 +79,7 @@
   column-gap: var(--ef-sp-8);
   min-height: var(--ef-row-min-compact);
   margin-bottom: var(--ef-sp-3);
-  padding: var(--ef-row-pad-y-compact) var(--ef-sp-8) var(--ef-row-pad-y-compact) var(--ef-sp-10);
+  padding: var(--ef-row-pad-y) var(--ef-sp-8) var(--ef-row-pad-y) var(--ef-sp-10);
   font-size: var(--ef-fs-12h);
 }
 

@@ -13,7 +13,7 @@ export interface RowProps {
   category?: 'mission' | 'neutral' | 'none' | 'yours' | 'doing' | 'timed';
   /** 「需要你」：类别条换成等你橙 */
   attention?: boolean;
-  /** 高 52 / 44，默认 task */
+  /** 高 56 / 40，默认 task */
   height?: 'task' | 'compact';
   /** 右上角标（「需要你」等） */
   badge?: ReactNode;
