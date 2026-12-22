@@ -246,5 +246,27 @@ class SessionAttributionTest(unittest.TestCase):
         self.assertNotEqual(MODE["browsing"], "coding")
 
 
+class WindowsTerminalTest(unittest.TestCase):
+    """A waiting Windows session is tied to the front window only when the app the hook found it running in is in front."""
+
+    def holds(self, term_program, bundle_id):
+        session = {"display_session": "claude:s-w", "source": "claude", "cwd": "C:\\w\\orbit", "state": "awaiting_approval",
+                   "origin": {"kind": "unknown", "term_program": term_program, "bundle_id": None}}
+        return assemble(scene_inputs({"app": "App", "bundle_id": bundle_id}, sessions=[session]))["holds"]
+
+    def test_the_session_s_own_app_in_front_is_not_elsewhere(self):
+        for term_program, bundle_id in (("windowsterminal.exe", "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App"),
+                                        ("windowsterminal.exe", "WindowsTerminal.exe"), ("code.exe", "code.exe"),
+                                        ("cursor.exe", "cursor.exe"), ("iTerm.app", "com.googlecode.iterm2")):
+            with self.subTest(term_program=term_program, bundle_id=bundle_id):
+                self.assertNotIn("approval_elsewhere", self.holds(term_program, bundle_id))
+
+    def test_another_editor_or_an_unknown_host_is_elsewhere(self):
+        for term_program, bundle_id in (("code.exe", "cursor.exe"), ("cursor.exe", "code.exe"),
+                                        ("vscode", "code.exe"), (None, "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App")):
+            with self.subTest(term_program=term_program, bundle_id=bundle_id):
+                self.assertIn("approval_elsewhere", self.holds(term_program, bundle_id))
+
+
 if __name__ == "__main__":
     unittest.main()

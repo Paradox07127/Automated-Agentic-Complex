@@ -11,7 +11,7 @@ import math
 import re
 
 from observation.attention import WEB_PULSE
-from character.behavior import category
+from character.behavior import _windows_id, category
 from observation.blacklist import HIDDEN, host_matches
 from observation.user_now import ABSENT
 from infra.paths import COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID
@@ -83,6 +83,10 @@ SWITCH_WINDOW = 60.0
 TERM_PROGRAMS = {"Apple_Terminal": "com.apple.Terminal", "iTerm.app": "com.googlecode.iterm2",
                  "WezTerm": "com.github.wez.wezterm", "ghostty": "com.mitchellh.ghostty",
                  "WarpTerminal": "dev.warp.Warp-Stable", "vscode": "com.microsoft.VSCode"}
+# A Windows origin's term_program (the hook forwarder's host exe) -> the focus app ids (_windows_id) of that app.
+WINDOWS_HOSTS = {"code.exe": {"code.exe"}, "code - insiders.exe": {"code - insiders.exe"}, "cursor.exe": {"cursor.exe"},
+                 "windowsterminal.exe": {"windowsterminal.exe", "microsoft.windowsterminal",
+                                         "microsoft.windowsterminalpreview"}}
 # Session source -> hosts of the service it runs on; a page there belongs to the session.
 SERVICE_HOSTS = {"claude": ("claude.ai", "console.anthropic.com"), "codex": ("chatgpt.com", "platform.openai.com")}
 APPROVAL_SURFACES = {COMPANION_BUNDLE, COMPANION_WINDOWS_APP_ID}  # where agentd's approval cards are shown
@@ -222,6 +226,14 @@ def _host_in(host, hosts):
     return bool(host) and host_matches(host, hosts)
 
 
+def _runs_in(origin, bundle):
+    """Whether a session of this origin runs in the focus app with this bundle id or Windows app id."""
+    hosts = WINDOWS_HOSTS.get(origin.get("term_program"))
+    if hosts and not origin.get("bundle_id"):
+        return _windows_id(bundle or "") in hosts
+    return (origin.get("bundle_id") or TERM_PROGRAMS.get(origin.get("term_program"))) == bundle
+
+
 def _project(cwd):
     base = (cwd or "").rstrip("/").rsplit("/", 1)[-1]
     return None if not base or base in GENERIC_DIRS else base
@@ -350,9 +362,7 @@ def _relate(scene):
     title = focus.get("title") or ""
     tokens = {t.casefold() for t in TITLE_TOKENS.split(title) if t}
     # 1. Window or page identity.
-    terminals = [s for s in scene.sessions
-                 if (s["origin"].get("bundle_id") or TERM_PROGRAMS.get(s["origin"].get("term_program")))
-                 == focus.get("bundle_id")]
+    terminals = [s for s in scene.sessions if _runs_in(s["origin"], focus.get("bundle_id"))]
     if len(terminals) > 1:  # several sessions in this terminal app: only the one the title names
         terminals = [s for s in terminals if (_project(s["cwd"]) or "").casefold() in tokens]
     for s in terminals:

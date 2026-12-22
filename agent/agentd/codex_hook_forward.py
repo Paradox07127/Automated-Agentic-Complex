@@ -105,9 +105,60 @@ def _agent_pid(processes=None):
     return parent
 
 
+# Apps a Windows session's window belongs to, by exe name; the session's term_program names the one it runs in.
+WINDOWS_HOSTS = frozenset(("code.exe", "code - insiders.exe", "cursor.exe", "windowsterminal.exe"))
+
+
+def _windows_started(pid):
+    """When process pid started, in FILETIME units, or None when it cannot be opened."""
+    import ctypes
+    from ctypes import wintypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32.OpenProcess.argtypes = (wintypes.DWORD, wintypes.BOOL, wintypes.DWORD)
+    kernel32.GetProcessTimes.argtypes = (wintypes.HANDLE,) + (ctypes.POINTER(wintypes.FILETIME),) * 4
+    kernel32.GetProcessTimes.restype = wintypes.BOOL
+    kernel32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    times = [wintypes.FILETIME() for _ in range(4)]
+    try:
+        if not kernel32.GetProcessTimes(handle, *(ctypes.byref(t) for t in times)):
+            return None
+    finally:
+        kernel32.CloseHandle(handle)
+    return times[0].dwHighDateTime << 32 | times[0].dwLowDateTime
+
+
+def _windows_host(pid, processes=None, started=_windows_started):
+    """The WINDOWS_HOSTS exe the agent pid runs in: its nearest ancestor past WINDOWS_SHELLS, else None. A parent that
+    started after its child holds a reused pid, so the walk ends there without a host."""
+    try:
+        processes = _windows_processes() if processes is None else processes
+    except OSError:
+        return None
+    born = started(pid)
+    for _ in range(64):
+        if pid not in processes or born is None:
+            return None
+        up = processes[pid][0]
+        up_born = started(up) if up in processes else None
+        if up_born is None or up_born > born:
+            return None
+        exe = processes[up][1]
+        if exe not in WINDOWS_SHELLS:
+            return exe if exe in WINDOWS_HOSTS else None
+        pid, born = up, up_born
+    return None
+
+
 def origin(env=None):
     env = os.environ if env is None else env
-    tty, tmux = _tty(), env.get("TMUX") or None
+    tty, tmux, pid = _tty(), env.get("TMUX") or None, _agent_pid()
+    # TERM_PROGRAM is "vscode" in VS Code and Cursor alike and unset in Windows Terminal; the process tree tells them apart.
+    host = _windows_host(pid) if os.name == "nt" else None
     if tmux:
         kind = "tmux"
     elif env.get("CLAUDE_CODE_ENTRYPOINT") == "claude-desktop":
@@ -115,9 +166,9 @@ def origin(env=None):
     else:
         kind = "terminal" if tty else "unknown"
     # Inside tmux TERM_PROGRAM is "tmux"; finding the outer terminal is left to the shell.
-    return {"kind": kind, "term_program": env.get("TERM_PROGRAM") or None, "tty": tty,
+    return {"kind": kind, "term_program": host or env.get("TERM_PROGRAM") or None, "tty": tty,
             "tmux_pane": env.get("TMUX_PANE") or None, "tmux_socket": tmux.split(",")[0] if tmux else None,
-            "pid": _agent_pid(), **{field: env.get(var) or None for field, var in ENV_FIELDS}}
+            "pid": pid, **{field: env.get(var) or None for field, var in ENV_FIELDS}}
 
 
 def with_origin(raw, started):

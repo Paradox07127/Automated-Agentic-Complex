@@ -68,6 +68,55 @@ class TtyTest(unittest.TestCase):
 
 
 class OriginTest(unittest.TestCase):
+    # pid -> (parent pid, exe): the agent 10 runs in pwsh 9 inside Windows Terminal 8; VS Code 30 and Cursor 40 run too.
+    TREE = {10: (9, "claude.exe"), 9: (8, "pwsh.exe"), 8: (1, "windowsterminal.exe"), 1: (0, "explorer.exe"),
+            30: (1, "code.exe"), 40: (1, "cursor.exe")}
+
+    def host(self, tree, born=None):
+        def depth(pid):
+            return 1 + depth(tree[pid][0]) if pid in tree else 0
+        born = born or {pid: depth(pid) for pid in tree}  # a parent always started before its child
+        return codex_hook_forward._windows_host(10, tree, born.get)
+
+    def test_windows_host_is_the_nearest_ancestor_past_the_shells(self):
+        self.assertEqual(self.host(self.TREE), "windowsterminal.exe")
+        self.assertEqual(self.host({**self.TREE, 9: (40, "pwsh.exe"), 40: (1, "cursor.exe")}), "cursor.exe")
+
+    def test_windows_host_is_none_unless_an_ancestor_hosts_the_session(self):
+        cases = {"started from Explorer": {**self.TREE, 9: (1, "pwsh.exe")},
+                 "a terminal started from Windows Terminal": {**self.TREE, 9: (20, "pwsh.exe"), 20: (21, "wezterm-gui.exe"),
+                                                             21: (8, "pwsh.exe")},
+                 "parent gone": {**self.TREE, 9: (99, "pwsh.exe")}}
+        for name, tree in cases.items():
+            with self.subTest(name):
+                self.assertIsNone(self.host(tree))
+
+    def test_windows_host_ignores_a_parent_pid_reused_after_its_child_started(self):
+        """The pwsh that started the agent is gone and Cursor got its pid: the session is not Cursor's."""
+        tree = {**self.TREE, 10: (40, "claude.exe")}
+        self.assertIsNone(self.host(tree, {10: 5, 40: 7, 1: 0}))
+        self.assertIsNone(self.host(self.TREE, {10: 5, 9: 4, 1: 0}))  # Windows Terminal cannot be opened
+
+    def test_windows_origin_names_the_host_over_term_program(self):
+        with mock.patch.object(codex_hook_forward.os, "name", "nt"), \
+                mock.patch.object(codex_hook_forward, "_agent_pid", return_value=10), \
+                mock.patch.object(codex_hook_forward, "_windows_host", return_value="cursor.exe") as host:
+            self.assertEqual(codex_hook_forward.origin({"TERM_PROGRAM": "vscode"})["term_program"], "cursor.exe")
+            host.return_value = None
+            self.assertEqual(codex_hook_forward.origin({"TERM_PROGRAM": "vscode"})["term_program"], "vscode")
+        host.assert_called_with(10)
+
+    @unittest.skipUnless(sys.platform == "win32", "reads real Windows process start times")
+    def test_windows_started_orders_a_child_after_its_parent(self):
+        child = subprocess.Popen([sys.executable, "-c", "import sys; sys.stdin.read()"], stdin=subprocess.PIPE,
+                                 creationflags=subprocess.CREATE_NO_WINDOW)
+        try:
+            parent, born = codex_hook_forward._windows_started(os.getpid()), codex_hook_forward._windows_started(child.pid)
+            self.assertIsInstance(parent, int)
+            self.assertLessEqual(parent, born)
+        finally:
+            child.communicate(b"", timeout=30)
+
     @unittest.skipUnless(sys.platform == "win32", "walks the real Windows process tree")
     def test_windows_pid_skips_the_real_cmd_and_powershell(self):
         """A hook started through cmd.exe or powershell.exe records this test's own python.exe, which outlives them."""
