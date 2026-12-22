@@ -1328,15 +1328,18 @@ Outcome keyboard_on(IUIAutomation* automation, const Snapshot& snapshot, const s
 
 }  // namespace
 
-// The keyboard focus may be in a password control: it is, or it cannot be read, as with no foreground window or one that
-// answers no message (its read would hold up the UIA thread).
+// Why a look must not go on now: ax_timeout while the foreground window answers no message (its focus read would hold up
+// the UIA thread); secure_input while the focus is in a password control or cannot be read, as with no foreground
+// window. Empty when the focus is readable and no password control.
 namespace {
-bool focus_unclear() {
+std::optional<Outcome> focus_refusal() {
     HWND front = GetForegroundWindow();
-    return !front || !uia::answers(front) || focus_blocked(win32::owner_pid(front), false).value_or(true);
+    if (front && !uia::answers(front)) return uia::timeout();
+    if (!front || focus_blocked(win32::owner_pid(front), false).value_or(true)) {
+        return failure("secure_input", "secure event input is on");
+    }
+    return std::nullopt;
 }
-
-Outcome secure_input() { return failure("secure_input", "secure event input is on"); }
 }  // namespace
 
 // No 2 s back-off after a timeout (uia::skipped) here: an observation is asked for when it is needed. The focus is
@@ -1355,7 +1358,7 @@ Outcome control_observe(const json::Value& params) {
         return failure("window_gone", "that process has no such window on screen");
     }
     if (!uia::available()) return failure("internal", "UI Automation could not start");
-    if (focus_unclear()) return secure_input();
+    if (std::optional<Outcome> refused = focus_refusal()) return *refused;
     bool text = win32::flag(params, "include_text"), image = win32::flag(params, "include_image");
     std::shared_ptr<Request> request = this_request();
     const uint64_t actions = g_actions;
@@ -1382,7 +1385,7 @@ Outcome control_observe(const json::Value& params) {
             std::this_thread::sleep_until(std::min(end, std::chrono::steady_clock::now() + std::chrono::milliseconds(50)));
         }
         if (!request->open) return failure("cancelled", "the request was answered before the window was read again");
-        if (focus_unclear()) return secure_input();
+        if (std::optional<Outcome> refused = focus_refusal()) return *refused;
         Target current;
         if (!find_target(pid, hwnd, current) || current.pid != target.pid || current.hwnd != target.hwnd ||
             current.app_id != target.app_id || current.launched_at != target.launched_at) {
@@ -1445,7 +1448,7 @@ Outcome control_observe(const json::Value& params) {
         if (!input_desktop()) {
             return failure("secure_input", "a secure desktop took input while the window was captured");
         }
-        if (focus_unclear()) return secure_input();
+        if (std::optional<Outcome> refused = focus_refusal()) return *refused;
         result.set("image", *captured.result.get("image"));
     }
     auto snapshot = std::make_shared<Snapshot>();

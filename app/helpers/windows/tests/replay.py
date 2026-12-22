@@ -87,7 +87,7 @@ true and caret_offset that text's UTF-16 length; ax.watch answers the edit with 
 focus moves to the password edit (no value, label or selection) and back; ax.window_tree holds the window and the
 edit, not the password edit, and is secure, gives no_change against its own version and one ~ line after the edit's text changes (WM_SETTEXT); with
 the test window's thread asleep ax.overlays leaves it out and answers at once, ax.focused answers ax_timeout at
-once and control.observe secure_input, and once it wakes ax.focused reads the edit again; while its focus cannot be
+once and control.observe ax_timeout with no picture, and once it wakes ax.focused reads the edit again; while its focus cannot be
 read attention.sample's secure_input is null and guard_focus's focus_clear false, and control.observe answers
 secure_input while the app is backed off after that read; no
 line of that session holds the password edit's text. control.observe pins the test window and answers its tree of
@@ -2670,10 +2670,13 @@ def hung_window(ask, checks, window, me):
         checks.expect(code == wanted and took < 0.5,
                       f'desktop {op} with the front window hung answers {wanted or "success"} at once',
                       f'{took * 1000:.0f} ms, answer {got!r:.300}')
-    # A front window that answers no message cannot say where its focus is.
-    got = ask('control.observe', pid=me, window_id=window.hwnd, lifetime_ms=LIFETIME_MS)
-    checks.expect(got.get('error', {}).get('code') == 'secure_input',
-                  'desktop control.observe with the front window hung answers secure_input', f'answer {got!r:.300}')
+    # As while an app opens a context menu: the shell waits such a read out as a busy window.
+    got = ask('control.observe', pid=me, window_id=window.hwnd, lifetime_ms=LIFETIME_MS, include_image=True)
+    checks.expect(got.get('error', {}).get('code') == 'ax_timeout',
+                  'desktop control.observe of the hung window answers ax_timeout', f'answer {got!r:.300}')
+    result = got.get('result') or {}
+    checks.expect('image' not in result and 'tree' not in result, 'desktop: a hung window gives no picture',
+                  f'answer {got!r:.300}')
     time.sleep(3)
     got = ask('ax.focused')
     focus = (got.get('result') or {}).get('focus') or {}
