@@ -492,6 +492,7 @@ class AppServer:
         self.events = asyncio.Queue(maxsize=512)
         # Why the reader stopped, set once it has; kept out of the full queue it may have stopped on.
         self.failed = None
+        self.exit_code = None  # app-server's, once it closed its stdout and exited
         self.stopped = asyncio.Event()
         self.write_lock = asyncio.Lock()
         self.next_id = 0
@@ -544,6 +545,11 @@ class AppServer:
             while True:
                 raw = await self.proc.stdout.readline()
                 if not raw:
+                    for _ in range(20):  # its exit is reaped a moment after its stdout closes
+                        if self.proc.returncode is not None:
+                            break
+                        await asyncio.sleep(.05)
+                    failure, self.exit_code = "codex_exited", self.proc.returncode
                     break
                 if len(raw) > MAX_FRAME:
                     raise RunnerFailure("codex_frame_too_large")
@@ -997,8 +1003,9 @@ class CodexRunner(Runner):
         except asyncio.CancelledError:
             self.emit({"type": "result", "run_id": run["id"], "success": False, "subtype": "cancelled"})
         except Exception as error:
-            self.emit({"type": "error", "run_id": run["id"], "code": str(error) if isinstance(error, RunnerFailure) else type(error).__name__,
-                       "failure": classify_failure(str(error) if isinstance(error, RunnerFailure) else type(error).__name__),
+            code = str(error) if isinstance(error, RunnerFailure) else type(error).__name__
+            exited = [f"Codex app-server exited with code {self.client.exit_code}"] if code == "codex_exited" else None
+            self.emit({"type": "error", "run_id": run["id"], "code": code, "failure": classify_failure(code, exited),
                        "message": "Codex character harness failed"})
         finally:
             self.turn_id = None

@@ -813,6 +813,88 @@ class IntegrationTests(IntegrationFixture):
         self.assertEqual(self.request('POST', f"/agent/runs/{task['run_id']}/cancel", {'generation': run['generation']})[0], 202)
         until(self, lambda: self.state(task['run_id']) == 'cancelled', timeout=3)
 
+    def streaming_answer(self, obey=True):
+        """A foreground answer that has shown 第一段。 and holds until released, or (obey) until it is cancelled; then it
+        writes 第二段。, as a CLI still flushing its turn would. After a steer it answers once more, as Codex does when
+        the steer reaches it after its answer: the whole answer again, its last message being the run's final text.
+        An input ending in SIDE gets the plain chat reply."""
+        self.release, answer = threading.Event(), '第一段。第二段。'
+        self.addCleanup(self.release.set)
+        def script(session, prompt, options):
+            if prompt.endswith('SIDE'):
+                yield from chat(session, prompt, options)
+                return
+            self.foreground = session
+            fields = {'item_id': 'answer', 'kind': 'assistant_text', 'phase': 'final'}
+            yield {'type': 'item', **fields, 'status': 'started'}
+            yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': '第一段。'}
+            while not self.release.wait(.01) and not (obey and options['cancelled']()): pass
+            yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': '第二段。'}
+            yield {'type': 'item', **fields, 'status': 'completed'}
+            if session.steers:
+                fields = {**fields, 'item_id': 'again'}
+                yield {'type': 'item', **fields, 'status': 'started'}
+                yield {'type': 'text_delta', **fields, 'status': 'delta', 'text': answer}
+                yield {'type': 'item', **fields, 'status': 'completed'}
+            yield {'type': 'result', 'success': True, 'final_text': answer}
+        self.script = script
+        status, body = self.request('POST', '/say', {'text': '写一篇长文'})
+        self.assertEqual(status, 202, body)
+        until(self, lambda: self.said(body['line_id']) == '第一段。' and self.controller.busy(), timeout=3)
+        return body
+
+    def said(self, line_id):
+        return ''.join(e['data']['text_delta'] for e in self.server.feed.since(0)
+                       if e['event'] == 'line' and e['data']['line_id'] == line_id)
+
+    def test_each_stop_ends_the_streaming_answer_and_keeps_what_was_shown(self):
+        conversation = self.server.history.conversations.active
+        stops = {'word': lambda body: self.request('POST', '/say', {'text': '停下'}),
+                 'bubble': lambda body: self.request('POST', '/turn/cancel', {'reason': 'client_cancel',
+                                                                              'line_id': body['line_id']}),
+                 'menu': lambda body: self.request('POST', f'/conversations/{conversation}/cancel',
+                                                   {'run_id': body['run_id'], 'generation': body['generation']})}
+        for entry, stop in stops.items():
+            with self.subTest(entry=entry):
+                body = self.streaming_answer()
+                status, answer = stop(body)
+                self.assertEqual((status, answer), {'word': (200, {'command': 'stop'}),
+                                                    'bubble': (202, {'generation': answer.get('generation'), 'cancelled': {
+                                                        'line': True, 'speech': False, 'observation': False}}),
+                                                    'menu': (202, {'run_id': body['run_id'],
+                                                                   'cancellation_requested': True})}[entry])
+                until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=3)
+                self.assertGreater(self.foreground.interrupted, 0)
+                self.assertEqual(self.state(body['run_id']), 'cancelled')
+                self.assertEqual(self.said(body['line_id']), '第一段。')
+                row = next(r for r in history_rows(self.server.history) if r['turn_id'] == body['line_id'])
+                self.assertEqual((row['state'], row['reply']), ('interrupted', '第一段。'))
+
+    def test_a_stop_the_harness_does_not_honour_is_answered_as_not_stopped(self):
+        for entry, stop in (('word', lambda body: self.request('POST', '/say', {'text': '停下'})),
+                            ('bubble', lambda body: self.request('POST', '/turn/cancel', {
+                                'reason': 'client_cancel', 'line_id': body['line_id']}))):
+            with self.subTest(entry=entry), patch('daemon.speech_control.STOP_WAIT', .3):
+                body = self.streaming_answer(obey=False)
+                self.assertEqual(stop(body), (409, {'error': 'not_stopped'}))
+                self.release.set()
+                until(self, lambda: not self.server._live_lines and not self.controller.busy(), timeout=3)
+                self.assertEqual(self.said(body['line_id']), '第一段。')
+
+    def test_input_while_she_writes_her_answer_leaves_it_written_once(self):
+        body = self.streaming_answer()
+        status, side = self.request('POST', '/say', {'text': '顺便问一句 SIDE'})
+        self.assertEqual(status, 202, side)
+        until(self, lambda: (self.controller.store.get(side['line_id']) or {}).get('state') == 'completed', timeout=3)
+        self.release.set()
+        until(self, lambda: self.state(body['run_id']) == 'completed' and not self.server._live_lines, timeout=HANG)
+        self.assertEqual(self.said(body['line_id']), '第一段。第二段。')
+        self.assertEqual(self.said(side['line_id']), 'Hello')
+        finals = [e['data']['line_id'] for e in self.server.feed.since(0) if e['event'] == 'line' and e['data']['final']]
+        self.assertEqual(finals.count(side['line_id']), 1)
+        self.assertEqual({r['turn_id']: r['reply'] for r in history_rows(self.server.history)},
+                         {body['line_id']: '第一段。第二段。', side['line_id']: 'Hello'})
+
 
 class ScopedCancelTests(unittest.TestCase):
     def setUp(self):

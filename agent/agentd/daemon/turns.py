@@ -235,7 +235,8 @@ class TurnsMixin:
     def _run_command(self, command):
         action = command["action"]
         if action == "stop":
-            self._cut(self._keeping("stop"))
+            if self.stop_turn("stop")[0] == "not_stopped":
+                return 409, {"error": "not_stopped"}
         elif action in ("mute", "unmute"):
             self.set_mute(action == "mute")
         elif action == "deny":

@@ -38,6 +38,9 @@ CUTS = {"barge_in": {**_ENDS_TURN, "by": "ptt", "slots": True, "warm": True},
         "stop_keep": {**_ENDS_TURN, "by": "stop_command", "line": False, "new_turn": False, "slots": True}}
 # A user's stop while the role's foreground run works: only her speech and the side line end (see _keeping).
 KEEPS = {"barge_in": "barge_in_keep", "client_cancel": "stop_keep", "stop": "stop_keep"}
+# How long a user's stop waits for the lines it ended to end their harness runs; a harness that ignores its
+# interrupt is closed within it (transport stream).
+STOP_WAIT, STOP_POLL = 5.0, 0.02
 
 
 class SpeechControlMixin:
@@ -288,10 +291,37 @@ class SpeechControlMixin:
                     return "stale_line", None
             return self._cut(reason, generation)
 
-    def _keeping(self, kind):
-        """kind, or its KEEPS row while the role's foreground run works: a user's stop then spares that run."""
-        busy = self.character_agent is not None and self.character_agent.busy()
-        return KEEPS[kind] if busy else kind
+    def _keeping(self, kind, line_id=None):
+        """kind, or its KEEPS row while the role's foreground run works: talking over her spares that run, and a stop
+        spares it only while a side line answers beside it and the stop names no other line; that side line ends."""
+        if self.character_agent is None or not self.character_agent.busy():
+            return kind
+        sides = {c.line_id for c in tuple(self._side_lines) if c in self._live_lines and not c.is_set()}
+        return KEEPS[kind] if kind == "barge_in" or sides and (line_id is None or line_id in sides) else kind
+
+    def stop_turn(self, kind, generation=None, line_id=None):
+        """A user's stop: cancel_turn of kind as _keeping gives it, then ("not_stopped",) when the harness run of a
+        line it ended still runs STOP_WAIT seconds later."""
+        with self._turn_lock:
+            kind = self._keeping(kind, line_id)
+            ending = {c.line_id for c in ([self._line_cancel] if CUTS[kind]["line"] else []) + list(self._side_lines)
+                      if c in self._live_lines and not c.is_set()}
+            result = self.cancel_turn(kind, generation, line_id)
+        deadline = time.monotonic() + STOP_WAIT
+        while result[0] == "cancelled" and self._harness_runs(ending):
+            if time.monotonic() >= deadline:
+                return ("not_stopped",)
+            time.sleep(STOP_POLL)
+        return result
+
+    def _harness_runs(self, line_ids):
+        """Whether the harness run of one of line_ids (a line's run is named after it) still runs."""
+        agent = self.character_agent
+        if agent is None or not line_ids:
+            return False
+        with agent._lock:
+            runtimes = [agent.runtime, *(runtime for _, runtime in agent._side_runtimes.values())]
+        return any(runtime is not None and (runtime._active or {}).get("run_id") in line_ids for runtime in runtimes)
 
     def _end_sides(self, reason):
         """Each side line ends, with its harness run; True when one was still running."""

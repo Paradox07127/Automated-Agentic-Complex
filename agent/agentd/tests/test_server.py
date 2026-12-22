@@ -704,6 +704,7 @@ class KernelLines:
     def __init__(self, server):
         self.server = server
         self._lock, self.runtime, self._runtime_config = threading.RLock(), None, None  # a conversation switch closes these
+        self._side_runtimes = {}  # line_id -> (cancel, runtime) of the side lines a stop waits for
         self.settings = SimpleNamespace(snapshot=lambda: {"reply_language": "zh-Hans"})
         self.reply_language = ReplyLanguage()
         self.semantic = SimpleNamespace(reply=lambda: self.reply_language.current(self.settings.snapshot()["reply_language"]))

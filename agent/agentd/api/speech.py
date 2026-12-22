@@ -173,7 +173,12 @@ class SpeechMixin:
         generation, line_id = body.get("generation"), body.get("line_id")
         if line_id is not None and not 0 < len(line_id.encode()) <= 64:
             return self.json(400, {"error": "invalid_payload"})
-        result = self.server.cancel_turn(self.server._keeping(body["reason"]), generation, line_id)
+        if body["reason"] == "client_cancel":
+            result = self.server.stop_turn("client_cancel", generation, line_id)
+        else:
+            result = self.server.cancel_turn(self.server._keeping(body["reason"]), generation, line_id)
+        if result[0] == "not_stopped":
+            return self.json(409, {"error": "not_stopped"})
         if result[0] == "stale_line":
             return self.json(409, {"error": "stale_line"})
         if result[0] == "stale":

@@ -187,6 +187,8 @@ FAILURE_TEXT = (
                       'resource_exhausted', '速率限制')),
     ('provider_error', ('internal server error', 'internal_server_error', 'internalerror', 'server_error',
                         'server error', 'model is down', 'bad gateway')),
+    # The runner or the CLI it drives ended mid-run: not the network, whatever its code says.
+    ('runner_disconnected', ('runner_disconnected', 'codex_exited', 'claude_cli_exited', 'acp_agent_exited')),
     ('network', ('network', 'connection', 'disconnected', 'econn', 'dns')),
     ('tool_failed', ('tool_failed', 'tool failed', 'tool_error', 'tool error')),
     ('request_rejected', ('invalid_request', 'invalid request', 'invalid_argument', 'invalid parameter',
@@ -215,6 +217,7 @@ FAILURE_MESSAGES = {
     'provider_overloaded': '模型服务现在太忙，请稍后再试。', 'provider_error': '模型服务出错，这次请求没有完成，请重试。',
     'context_too_long': '内容太长，超出了模型能读的上限，请开个新对话再试。', 'model_unavailable': '找不到当前选的模型，请重新选择模型。',
     'request_rejected': '模型服务不接受这次请求，请重试或换个模型。', 'network': '连接服务失败，请稍后重试。',
+    'runner_disconnected': '负责对话的程序中途断开了',
     'timeout': '请求超时，请重试。', 'refusal': '模型拒绝了这次请求，请调整请求内容。',
     'tool_failed': '工具执行失败，请检查操作后重试。', 'unknown': '本次请求失败，请稍后再试。'}
 RETRYABLE = frozenset({'rate_limited', 'provider_overloaded', 'provider_error', 'network', 'timeout'})

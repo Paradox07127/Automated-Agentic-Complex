@@ -312,9 +312,10 @@ class CodexRunnerExitTests(unittest.TestCase):
         self.assertNotIn("Fatal Python error", stderr)
 
 
-# An app server that answers turn/start late ("slow-start"), with 600 notifications behind it ("flood") or with the
-# turn's end ("complete"), and ends the turn once turn/interrupt names it. turn/steer is taken, or refused as a review
-# turn's ("not-steerable"). argv[2], if given, records each request.
+# An app server that answers turn/start late ("slow-start"), with 600 notifications behind it ("flood"), with the
+# turn's end ("complete") or its failure on a lost response stream ("stream-lost"), or exits with code 3 right after
+# ("exit"), and ends the turn once turn/interrupt names it. turn/steer is taken, or refused as a review turn's
+# ("not-steerable"). argv[2], if given, records each request.
 FAKE_APP_SERVER = r'''
 import json, sys, time
 def line(message): return json.dumps(message, separators=(",", ":")) + "\n"
@@ -331,7 +332,12 @@ for raw in sys.stdin:
         if sys.argv[1] == "complete":
             flood = line({"method": "turn/completed", "params": {"threadId": "thread-1",
                                                                  "turn": {"id": "turn-1", "status": "completed"}}})
+        if sys.argv[1] == "stream-lost":
+            flood = line({"method": "turn/completed", "params": {"threadId": "thread-1", "turn": {
+                "id": "turn-1", "status": "failed", "error": {"message": "stream disconnected before completion",
+                "codexErrorInfo": {"responseStreamDisconnected": {"httpStatusCode": None}}}}}})
         sys.stdout.write(line({"id": m["id"], "result": {"turn": {"id": "turn-1"}}}) + flood); sys.stdout.flush()
+        if sys.argv[1] == "exit": sys.exit(3)
     elif m.get("method") == "turn/steer":
         reply = {"error": {"code": -32600, "message": "cannot steer a review turn", "data": {"codexErrorInfo": {
             "activeTurnNotSteerable": {"turnKind": "review"}}}}} if sys.argv[1] == "not-steerable" else {"result": {"turnId": "turn-1"}}
@@ -354,7 +360,7 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
                                                 dict(os.environ), directory.name, subject.server_request)
         await subject.client.start()
         self.addAsyncCleanup(subject.client.disconnect)
-        subject.thread_id, subject.model = "thread-1", "model"
+        subject.thread_id, subject.model, subject.config = "thread-1", "model", {"auth_mode": "existing_login"}
         subject.active = {"id": "run-1", "cancelled": False}
         subject.run_task = asyncio.create_task(subject.run(message or {"prompt": "Synthetic", "history": None}))
         return subject, frames
@@ -390,6 +396,18 @@ class CodexTurnTests(unittest.IsolatedAsyncioTestCase):
         subject, frames = await self.start("flood")
         self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
         self.assertEqual((frames[-1]["type"], frames[-1]["code"]), ("error", "codex_notification_overflow"))
+
+    async def test_an_app_server_that_exits_mid_turn_is_a_program_exit_not_the_network(self):
+        subject, frames = await self.start("exit")
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
+        self.assertEqual((frames[-1]["type"], frames[-1]["code"]), ("error", "codex_exited"))
+        self.assertEqual(frames[-1]["failure"], {"code": "runner_disconnected", "retryable": False,
+                                                 "public_message": "负责对话的程序中途断开了",
+                                                 "detail": "Codex app-server exited with code 3"})
+        # A response stream the service dropped is still the network's.
+        subject, frames = await self.start("stream-lost")
+        self.assertTrue((await asyncio.wait({subject.run_task}, timeout=30))[0])
+        self.assertEqual((frames[-1]["type"], frames[-1]["failure"]["code"]), ("result", "network"))
 
 
 @unittest.skipUnless(binaries(), "No verified Codex executable available")

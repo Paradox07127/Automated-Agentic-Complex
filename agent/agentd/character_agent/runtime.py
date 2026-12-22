@@ -180,13 +180,17 @@ class PersonalAgentRuntime:
         with self._lock:
             active = self._active
             session = self._session if active is not None else None
+            refused = None
             if active is None or active["cancel"].is_set() or session is None:
-                active = None
+                refused = "no_active_run"
+            elif active["answering"]:
+                # The model reads a steer only after the answer it is writing, and then answers again.
+                refused = "not_steerable_now"
             else:
                 steer = {"text": text, "settled": settled, "state": "pending", "lock": threading.Lock()}
                 active["steers"].append(steer)
-        if active is None:
-            settled(False, "no_active_run")
+        if refused is not None:
+            settled(False, refused)
             return
         accepted, code = session.steer(text, run_id=active["run_id"])
         # Held while settled runs, so a drop the run reports meanwhile is told after this answer.
@@ -295,7 +299,7 @@ class PersonalAgentRuntime:
         acquired_at = time.monotonic()
         active = {"run_id": run_id, "cancel": cancel, "reason": None, "generation": generation,
                   "conversation_id": conversation_id if conversation_id is not None else self.conversation_id,
-                  "steers": []}
+                  "steers": [], "answering": False}  # answering: its final answer streams, no tool call after it yet
         knowledge = None
         task_id, result, sdk_result = None, None, None
         outcome = "answered"
@@ -478,6 +482,7 @@ class PersonalAgentRuntime:
 
             def call(name, args, tool_call_id=None, **_context):
                 nonlocal desktop_path, native_verified, native_acted, planned_outputs, pending_tool, suspended
+                active["answering"] = False
                 if not current():
                     return {"error": {"code": "run_cancelled"}}
                 if not knowledge.valid(knowledge.dependencies(), strict=False):
@@ -676,6 +681,7 @@ class PersonalAgentRuntime:
                     # the only report of that work; Agentic Complex's own tools are reported by the transport's events.
                     native = event.get('type') == 'item' and item['kind'] == 'tool_call' and item['name'] not in own_tools
                     if native and event['status'] == 'started' and item['item_id'] not in native_open:
+                        active["answering"] = False
                         native_open.add(item['item_id'])
                         self._emit(run_id, 'tool_started', tool=item['name'] or 'unknown', tool_call_id=item['item_id'])
                     elif native and event['status'] == 'completed' and item['item_id'] in native_open:
@@ -737,6 +743,7 @@ class PersonalAgentRuntime:
                     if first and on_first_token is not None:
                         on_first_token()
                     owner = items.get(event.get('item_id'), {})
+                    active["answering"] = owner.get('phase') == 'final' and not owner.get('parent_item_id')
                     if answer is not None and owner.get('phase') in ('final', 'commentary') and not owner.get('parent_item_id'):
                         answer.delta(event.get('text') or '', event.get('item_id'), owner['phase'] == 'final')
                     if first:

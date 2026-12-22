@@ -1710,6 +1710,9 @@ class CharacterAgentController:
             if identity != {'run_id': run_id, 'generation': generation}:
                 return 409, {'error': 'run_changed', **identity}
             if runtime:
+                if current is active and active['cancel'] in self.server._live_lines:
+                    # The user's stop, before its line can end: the line keeps what was shown of it (see _run_line).
+                    self.server._user_cut.add(active['cancel'])
                 cancelled = runtime.cancel('client_cancel', run_id=run_id, generation=generation, conversation_id=conversation_id)
             run = self.store.get(run_id)
             if run and run['state'] == 'waiting_user' and \
