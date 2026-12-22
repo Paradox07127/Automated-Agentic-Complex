@@ -8,7 +8,6 @@ export const route: PageRoute = {
   icon: 'd-overview',
   en: 'Diagnostics',
   order: 110,
-  group: 'secondary',
   devOnly: true,
   component: lazyRouteComponent(() => import('./Page'), 'DiagPage'),
 };

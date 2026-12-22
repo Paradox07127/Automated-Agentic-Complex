@@ -8,7 +8,6 @@ export const route: PageRoute = {
   icon: 'grid',
   en: 'Home',
   order: 5,
-  group: 'primary',
   hotkey: '⌘0',
   component: lazyRouteComponent(() => import('./Page'), 'HomePage'),
 };

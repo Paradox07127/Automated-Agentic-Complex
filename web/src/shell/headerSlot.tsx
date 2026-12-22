@@ -69,8 +69,6 @@ export interface PageHeaderSlotProps {
   right?: ReactNode;
   /** The page's one primary button, at the far right. */
   action?: ReactNode;
-  /** Bottom action bar content along the bottom of `<main>`. */
-  bottom?: ReactNode;
   /** The level the back key and Esc go up to; without one they go to 主页. */
   up?: UpLevel;
   /** The title's levels, first to last, in place of the page's name. */
@@ -83,8 +81,8 @@ function Portal({ node, into, inShell }: { node: ReactNode; into: HTMLElement | 
   return into ? createPortal(node, into) : null;
 }
 
-/** Lets a page fill the shell's PageHeader and bottom action bar; outside the shell (unit tests) slots render in place. */
-export function PageHeaderSlot({ tabs, right, action, bottom, up, title }: PageHeaderSlotProps) {
+/** Lets a page fill the shell's PageHeader; outside the shell (unit tests) slots render in place. */
+export function PageHeaderSlot({ tabs, right, action, up, title }: PageHeaderSlotProps) {
   const slot = useContext(HeaderSlotContext);
   const inShell = !!slot;
   // A page passes a new closure on each render: the entry keeps its name and calls the latest one.
@@ -105,21 +103,14 @@ export function PageHeaderSlot({ tabs, right, action, bottom, up, title }: PageH
       <Portal node={tabs} into={slot?.tabs ?? null} inShell={inShell} />
       <Portal node={right} into={slot?.right ?? null} inShell={inShell} />
       <Portal node={action} into={slot?.action ?? null} inShell={inShell} />
-      <Portal node={bottom} into={slot?.bottom ?? null} inShell={inShell} />
     </>
   );
 }
 
-export interface BottomBarSlotProps extends BottomBarZones {
-  /** Free layout, when the page draws the bar's content itself; the zones take its place when given. */
-  children?: ReactNode;
-}
-
-/** Lets a page fill the shell's 44px dark bottom action bar along the bottom of `<main>`: its key hints or filters, a status line, its page-level actions. */
-export function BottomBarSlot({ children, lead, status, actions }: BottomBarSlotProps) {
+/** Lets a page fill the shell's 44px dark bottom action bar along the bottom of `<main>`: its key hints or filters, its page-level actions. */
+export function BottomBarSlot({ lead, actions }: BottomBarZones) {
   const slot = useContext(HeaderSlotContext);
-  const zoned = lead != null || status != null || actions != null;
-  return <Portal node={zoned ? <BottomBar lead={lead} status={status} actions={actions} /> : children} into={slot?.bottom ?? null} inShell={!!slot} />;
+  return <Portal node={<BottomBar lead={lead} actions={actions} />} into={slot?.bottom ?? null} inShell={!!slot} />;
 }
 
 

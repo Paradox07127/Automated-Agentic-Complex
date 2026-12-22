@@ -8,7 +8,6 @@ export const route: PageRoute = {
   icon: 'settings',
   en: 'Settings',
   order: 80,
-  group: 'secondary',
   hotkey: '⌘,',
   component: lazyRouteComponent(() => import('./Page'), 'SettingsPage'),
 };

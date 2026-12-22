@@ -21,8 +21,6 @@ export const S_D0C2 = 'claude:d0c24f6a-8b1c-4d3e-9f5a-7b9c1d3e5f70';
 export const S_41B0 = 'codex:41b0e8d6-2f4a-4c6e-8a0b-3d5f7a9c1e2b';
 export const S_3C77 = 'claude:3c77a9b1-4d6f-4a8c-9e0b-5f7a9c1e3d4b';
 export const T5 = `ext:${S_5E10}` as const;
-export const T9 = `ext:${S_9A41}` as const;
-export const T10 = `ext:${S_D0C2}` as const;
 
 /** Own coding session of T2 (`own:<12hex>`); its approval cards carry this id as session_id and display_session (own.py:618-621). */
 export const S_C07A = 'own:c07a1b2c3d4e';

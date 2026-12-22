@@ -76,7 +76,7 @@ scripts/    i18n.mjs  check-boundary.mjs  route-contract.ts
 
 ## 加页面
 
-`src/shell/registry.ts` 用 `import.meta.glob` 收集 `src/pages/*/route.ts`。新页面只要建目录并导出 `route`（类型 `PageRoute`，见 `src/shell/types.ts`）：`id` 等于目录名，`path` 为 `/<id>`，另有 `title`（标题；`src/shell/nav.ts` 的 `PAGE_NAME` 列出的页改用 `common:nav` 里显示语言的名字，见 `pageTitle`）、`en`（只给 ⌘K 搜索用，不上屏）、`order`、`group`、可选的 `hotkey` 和 `component`；页面 demo 写在 `src/pages/<id>/demos.ts`，非 `app` 构建才收。不用改任何共享文件。
+`src/shell/registry.ts` 用 `import.meta.glob` 收集 `src/pages/*/route.ts`。新页面只要建目录并导出 `route`（类型 `PageRoute`，见 `src/shell/types.ts`）：`id` 等于目录名，`path` 为 `/<id>`，另有 `title`（标题；`src/shell/nav.ts` 的 `PAGE_NAME` 列出的页改用 `common:nav` 里显示语言的名字，见 `pageTitle`）、`en`（只给 ⌘K 搜索用，不上屏）、`order`、可选的 `hotkey` 和 `component`；页面 demo 写在 `src/pages/<id>/demos.ts`，非 `app` 构建才收。不用改任何共享文件。
 
 ## 组件目录
 

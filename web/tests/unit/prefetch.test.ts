@@ -12,7 +12,7 @@ const on = (off: readonly string[]): PluginState => Object.fromEntries(PLUGINS.m
 
 function page(id: string, extra: Partial<PageRoute> = {}): PageRoute {
   const component = Object.assign(() => null, { preload: vi.fn(() => Promise.resolve()) });
-  return { id, path: `/${id}`, title: id, en: id, order: 0, group: 'primary', component, ...extra };
+  return { id, path: `/${id}`, title: id, en: id, order: 0, component, ...extra };
 }
 
 const preload = (r: PageRoute) => (r.component as unknown as { preload: ReturnType<typeof vi.fn> }).preload;

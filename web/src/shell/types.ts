@@ -21,7 +21,6 @@ export interface PageRoute {
   en: string;
   /** Sidebar position, ascending. */
   order: number;
-  group: 'primary' | 'secondary';
   hotkey?: string;
   /** false: reachable by URL only, kept out of the sidebar and ⌘K (the native onboarding window). */
   nav?: false;

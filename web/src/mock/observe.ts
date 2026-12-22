@@ -5,7 +5,6 @@ import type {
   ObservationBriefsResponse,
   ObservationBriefsSettingsResponse,
   ObservationSourcesResponse,
-  ObservationStateResponse,
 } from '../bridge/agentd-routes.generated';
 import { at, atS } from './fixtures';
 import { CHARACTER } from './fixtures/ids';
@@ -45,45 +44,6 @@ export const OBS_PAUSE = { from: at(14, 12), until: at(15, 12) };
 const FAILED = 'obs-5c1d9e2a7b3f4c6d8e0a1b2c3d4e5f60';
 const PASSED = 'obs-6d2e0f3b8c4a5d7e9f1b2c3d4e5f6a71';
 const PAGE = { type: 'page', ts: atS(14, 31, 40), url_host: 'github.com', title: 'CI 运行', tab_id: 3 };
-const quote = [{ observation_id: FAILED, quote: 'render_test' }];
-
-const STATE: ObservationStateResponse = {
-  available: true,
-  character_id: CHARACTER,
-  processing_character_id: null,
-  state: 'current',
-  error: null,
-  interpreted_at: atS(14, 30, 2),
-  pending_sources: 1,
-  queue: { by_origin: { browser: 1 }, all_characters: { [CHARACTER]: 1 }, oldest_pending_age_seconds: 30, exact_replay_aliases: 0, expired_fresh: 0, batch_source_limit: 128, batch_char_budget: 64000 },
-  last_batch: { selected: 1, pending_before: 1, serialized_source_chars: 308, oldest_observed_at: atS(14, 29, 50), newest_observed_at: atS(14, 29, 50), duration_ms: 6400 },
-  observed_at: atS(14, 31, 40),
-  tasks: [
-    {
-      task_key: 'fix-render-test',
-      title: '修复渲染测试',
-      objective: '让 CI 通过',
-      current_step: '查看失败日志',
-      state: 'investigating',
-      unresolved: ['超时原因'],
-      next_steps: ['本地重跑'],
-      confidence: 0.6,
-      evidence: quote,
-      last_interpreted_at: atS(14, 30, 2),
-      last_observed_at: atS(14, 29, 50),
-      id: 'hyp-3f0c1a2b4d5e6f708192a3b4c5d6e7f8',
-      revision: 1,
-    },
-  ],
-  observed_facts: [{ text: 'CI 构建失败', evidence: quote }],
-  uncertainties: ['未看到本地日志'],
-  task_corrections: { 'other-task': { revision: 2, action: 'reject', text: null } },
-  current_sources: [
-    { id: PASSED, origin: 'browser', revision: '5906d43b36160f8bf10b6c3624595752e31c79f42c4718c37278539942b507b4', metadata: PAGE, total_chars: 6, preview: '本地重跑通过', preview_complete: true },
-  ],
-  authority: 'observed_analysis',
-  not_user_authorization: true,
-};
 
 const SOURCES: ObservationSourcesResponse = {
   items: [
@@ -178,7 +138,6 @@ const BRIEFS: ObservationBriefsResponse = {
 };
 
 export const routes: MockRoute[] = [
-  { method: 'GET', path: '/observation/state', handler: ({ query }) => ok(query.get('demo') === 'unauthorized' ? { available: false, state: 'paused', tasks: [] } : STATE) },
   {
     method: 'GET', path: '/observation/sources', handler: ({ query }) => {
       const kind = query.get('kind');

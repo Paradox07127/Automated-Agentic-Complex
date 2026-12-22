@@ -76,7 +76,7 @@ scripts/    i18n.mjs  check-boundary.mjs  route-contract.ts
 
 ## Adding a page
 
-`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the title; a page listed in `PAGE_NAME` in `src/shell/nav.ts` shows its `common:nav` name in the display language instead, see `pageTitle`), `en` (for ⌘K search only, never on screen), `order`, `group`, an optional `hotkey` and `component`; the page's demos go in `src/pages/<id>/demos.ts`, collected outside the `app` build only. No shared file changes.
+`src/shell/registry.ts` collects `src/pages/*/route.ts` with `import.meta.glob`. A new page needs only its directory and an exported `route` (type `PageRoute`, see `src/shell/types.ts`): `id` equals the directory name, `path` is `/<id>`, plus `title` (the title; a page listed in `PAGE_NAME` in `src/shell/nav.ts` shows its `common:nav` name in the display language instead, see `pageTitle`), `en` (for ⌘K search only, never on screen), `order`, an optional `hotkey` and `component`; the page's demos go in `src/pages/<id>/demos.ts`, collected outside the `app` build only. No shared file changes.
 
 ## Component catalog
 

@@ -8,7 +8,6 @@ export const route: PageRoute = {
   icon: 'clock',
   en: 'Tasks',
   order: 40,
-  group: 'secondary',
   hotkey: '⌘5',
   pluginsAny: ['personal_agent', 'coding_sessions'],
   component: lazyRouteComponent(() => import('./Gate'), 'TasksGate'),

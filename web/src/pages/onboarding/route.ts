@@ -9,7 +9,6 @@ export const route: PageRoute = {
   icon: 'star',
   en: 'Onboarding',
   order: 90,
-  group: 'secondary',
   nav: false,
   component: lazyRouteComponent(() => import('./Page'), 'OnboardingPage'),
 };

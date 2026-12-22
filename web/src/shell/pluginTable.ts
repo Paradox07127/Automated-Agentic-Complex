@@ -10,10 +10,10 @@ import type { PluginId } from '../../../protocol/plugins/plugins.generated.mts';
 type Localized = string | Readonly<Record<string, string>>;
 
 /** The text in the display language, else zh-Hans, en, ja, else the first there is (agentd plugins/manifest.py text). */
-export function localized(value: Localized | null | undefined, lang: string = i18next.language): string {
+export function localized(value: Localized | null | undefined): string {
   if (value == null) return '';
   if (typeof value === 'string') return value;
-  return value[lang] ?? value['zh-Hans'] ?? value.en ?? value.ja ?? Object.values(value)[0] ?? '';
+  return value[i18next.language] ??value['zh-Hans'] ?? value.en ?? value.ja ?? Object.values(value)[0] ?? '';
 }
 
 export type ActionInput = 'screenshot' | 'selection' | 'typed';

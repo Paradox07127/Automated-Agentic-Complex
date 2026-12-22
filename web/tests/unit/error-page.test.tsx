@@ -21,7 +21,6 @@ vi.mock('../../src/shell/registry', async (original) => {
     title: '试炸',
     en: 'boom',
     order: 999,
-    group: 'secondary',
     component: () => {
       if (boom.fail) throw new Error('kaboom in page');
       return <p>页面恢复了</p>;

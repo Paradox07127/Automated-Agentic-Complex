@@ -8,9 +8,7 @@ import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { C1, F1 } from '../../src/mock/fixtures/ids';
 import { WIRE_EPISODES } from '../../src/mock/fixtures/wire/memory';
 import { problems, type Schema } from './schema';
-import { mismatches } from './shape';
 
-const FIXTURES = new URL('../../../protocol/C6-agentd-api/fixtures/', import.meta.url);
 const SCHEMAS = new URL('../../../protocol/C6-agentd-api/schemas/', import.meta.url);
 const schema = (name: string) => JSON.parse(readFileSync(new URL(name, SCHEMAS), 'utf8')) as Schema;
 const backed = AGENTD_ROUTES.filter((r) => r.response !== undefined);
@@ -54,6 +52,7 @@ const UNSERVED = new Map<string, number>([
   'GET /memory/export',
   'GET /memory/runs/:run_id',
   'GET /observation/briefs/:brief_id',
+  'GET /observation/state',
   'GET /trace/export',
   'GET /trace/turns/:trace_id',
   'POST /agent/artifacts/revert',
@@ -211,15 +210,6 @@ async function body(r: (typeof backed)[number]): Promise<{ status: number; body:
 
 describe('fake agentd bodies fit the C6 schemas', () => {
   afterAll(() => vi.unstubAllGlobals());
-
-  it('matches the observation state when observation is not authorized', async () => {
-    const fixture: unknown = JSON.parse(readFileSync(new URL('observation-state-unauthorized.json', FIXTURES), 'utf8'));
-    const bridge = createFakeBridge({ surface: 'main', still: true });
-    const res = await bridge.agentd.request('GET', '/observation/state?demo=unauthorized');
-    expect(res.status).toBe(200);
-    expect(mismatches(fixture, res.body, [], [])).toEqual([]);
-    expect(res.body).toEqual({ available: false, state: 'paused', tasks: [] });
-  });
 
   it('pins idle state focus and presence role as well as the running schemas', async () => {
     const bridge = createFakeBridge({ surface: 'main', still: true });

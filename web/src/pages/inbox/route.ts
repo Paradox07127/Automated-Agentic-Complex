@@ -8,6 +8,5 @@ export const route: PageRoute = {
   icon: 'mail',
   en: 'Mailbox',
   order: 78,
-  group: 'secondary',
   component: lazyRouteComponent(() => import('./Page'), 'InboxPage'),
 };

@@ -8,7 +8,6 @@ export const route: PageRoute = {
   icon: 'send',
   en: 'Chat',
   order: 20,
-  group: 'primary',
   hotkey: '⌘2',
   pluginsAny: ['light_ai', 'harness_bridge'],
   component: lazyRouteComponent(() => import('./Gate'), 'ChatGate'),

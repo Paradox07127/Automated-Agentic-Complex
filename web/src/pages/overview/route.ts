@@ -8,7 +8,6 @@ export const route: PageRoute = {
   icon: 'sun',
   en: 'Briefing',
   order: 10,
-  group: 'primary',
   hotkey: '⌘1',
   plugin: 'daily_brief',
   component: lazyRouteComponent(() => import('./Gate'), 'OverviewGate'),

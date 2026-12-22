@@ -10,7 +10,6 @@
     "dev": "vite",
     "check": "node scripts/i18n.mjs && tsc --noEmit && node scripts/check-shared-parts.mjs --strict",
     "build": "vite build",
-    "build:docs": "npm --prefix ../docs-site run build",
     "test": "vitest run",
     "e2e": "playwright test",
     "e2e:smoke": "playwright test tests/e2e/smoke.spec.ts",
