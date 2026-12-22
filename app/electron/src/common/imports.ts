@@ -1,5 +1,5 @@
-// The motion, MMD and outfit imports' rules: which files the panels offer, the tools' command lines after the script, their result and failure lines.
-import type { MmdImportPlan, MmdScan } from '../../../../protocol/ui-bridge/motion.mts';
+// The motion, MMD, outfit and model imports' rules: which files the panels offer, the tools' command lines after the script, their result and failure lines.
+import { type MmdImportPlan, type MmdScan, MOTION_EXTENSIONS } from '../../../../protocol/ui-bridge/motion.mts';
 import { baseName } from '../../../../protocol/ui-bridge/values.mts';
 import { BridgeFailure } from './bridge.ts';
 import { MotionFailureError, motionTitle, resultLine, toolFailure } from './character.ts';
@@ -134,6 +134,64 @@ export function outfitImportArgs(library: string, character: string, source: str
 
 export function outfitRemoveArgs(library: string, character: string, appearance: string): string[] {
   return ['remove', '--library', library, '--character', character, '--appearance', appearance];
+}
+
+/** The files that open `character.import` when dropped on her. What a file holds is model_tool inspect's to say. */
+export const CHARACTER_DROP_EXTENSIONS = ['acchar', 'vrm', 'pmx', 'zip', 'glb', 'gltf', 'fbx'];
+
+/** The files `character.import`'s panel offers. */
+export const IMPORT_EXTENSIONS = [...new Set([...CHARACTER_DROP_EXTENSIONS, ...MOTION_EXTENSIONS, ...MMD_SCAN_EXTENSIONS])];
+
+export type HeldKind = 'package' | 'model' | 'motion' | 'dance' | 'outfit';
+
+/** A file whose content model_tool inspect told. */
+export interface HeldFile {
+  /** Null for nothing known, with the reason in `error`. */
+  kind: HeldKind | null;
+  /** What it can be imported as besides `kind`. */
+  also: HeldKind[];
+  /** A model's own fields, also those read before an `error` that keeps it from being imported. */
+  model: Json | null;
+  error: { code: string; detail: string } | null;
+}
+
+export function inspectArgs(library: string, scratch: string, source: string, member: string | null, base: string | null): string[] {
+  return ['inspect', source, '--library', library, '--scratch', scratch, ...(member === null ? [] : [`--member=${member}`]),
+    ...(base === null ? [] : [`--character=${base}`])];
+}
+
+/** model_tool inspect's result line in camelCase; `picture` turns the path of the thumbnail into what the page shows. */
+export function inspectedFile(line: string, picture: (path: string) => string): HeldFile {
+  const o = resultLine(line, 'model_tool');
+  const kind = o.kind as HeldKind | null, error = (o.error ?? null) as HeldFile['error'];
+  if (kind !== 'model') return { kind, also: [], model: null, error };
+  const { may_change: mayChange, thumbnail, ...info } = o.info as Json;
+  return { kind, also: (o.also ?? []) as HeldKind[], error, model: { format: o.format, members: o.members, member: o.member,
+    info: { ...info, mayChange, thumbnail: isString(thumbnail) ? picture(thumbnail) : null }, body: o.body, leftOut: o.left_out,
+    missingTextures: o.missing_textures, triangles: o.triangles, bytes: o.bytes, bases: o.bases, base: o.base } };
+}
+
+/** What character_tool check's `row`, asked with a scratch directory, tells of a package beside its relation to the installed one. */
+export function heldPackage(row: Json, picture: (path: string) => string): Json {
+  const shown = (path: unknown) => (isString(path) ? picture(path) : null);
+  return { head: shown(row.head), portrait: shown(row.portrait), profile: row.profile, appearances: row.appearances, motions: row.motions,
+    expressions: row.expressions, voiceLanguages: row.voice_languages, persona: row.persona, bytes: row.bytes, origin: row.origin };
+}
+
+/** The new character `name` from a model file, or the installed character `rebuild` again from the source the library keeps of it. */
+export function convertArgs(library: string, scratch: string, out: string, base: string,
+  from: { source: string; member: string; name: string } | { rebuild: string }): string[] {
+  const common = ['--library', library, '--scratch', scratch, '--out', out, `--base=${base}`];
+  return 'rebuild' in from ? ['rebuild', from.rebuild, ...common] : ['build', from.source, ...common, `--member=${from.member}`, `--name=${from.name}`];
+}
+
+interface ConvertedModel { character: string; name: string; package: string; model: string; leftOut: string[] }
+
+export function convertedModel(line: string): ConvertedModel {
+  const o = resultLine(line, 'model_tool');
+  if (o.ok !== true) throw noResult(line, 'model_tool');
+  return { character: o.character as string, name: o.name as string, package: o.package as string, model: o.model as string,
+    leftOut: o.left_out as string[] };
 }
 
 interface ImportedOutfit { id: string; name: string; warnings: string[] }

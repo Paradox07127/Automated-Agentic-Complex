@@ -63,6 +63,11 @@ function installPreview(): void {
   });
 }
 
+/** The op's arguments as they go to main. `character.import`'s second is the page's dropped Files; main gets their paths, which
+ *  getPathForFile gives only for a real drop, never a path the page wrote itself. */
+const sentArgs = (op: string, args: unknown[]) => (op !== 'character.import' ? args
+  : [args[0], Array.isArray(args[1]) ? (args[1] as File[]).map((f) => webUtils.getPathForFile(f)) : null]);
+
 const media = process.argv.includes(MEDIA_ROLE);
 if (media) installCapture();
 const panel = process.argv.includes(PANEL_ROLE);
@@ -73,7 +78,7 @@ if (boot) {
     func: installBridge,
     args: [
       boot,
-      (op: string, args: unknown[]) => ipcRenderer.invoke(BRIDGE_INVOKE, { op, args }) as Promise<Reply>,
+      (op: string, args: unknown[]) => ipcRenderer.invoke(BRIDGE_INVOKE, { op, args: sentArgs(op, args) }) as Promise<Reply>,
       (push: Push) => { ipcRenderer.on(BRIDGE_PUSH, (_e, id, stream, kind, payload) => push(id, stream, kind, payload)); },
       boot.surface === 'main' ? {
         // getPathForFile gives '' for a File the page built itself, so only real drops reach main.

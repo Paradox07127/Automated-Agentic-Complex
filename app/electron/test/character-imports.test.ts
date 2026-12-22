@@ -15,9 +15,11 @@ import { PushSource } from '../src/common/push.ts';
 import type { CharacterHold, SwitchOutcome } from '../src/common/switch.ts';
 import { ORIGIN } from '../src/common/ui.ts';
 import type { AvatarHost } from '../src/main/ops/avatar.ts';
-import { characterOps, dropMmdScans, handDroppedDance, type ImportPicker, mmdOps, mmdScanRoot, stopTools } from '../src/main/ops/character.ts';
+import { characterOps, dropMmdScans, handDroppedDance, handDroppedImport, type ImportPicker, mmdOps, mmdScanRoot, stopTools } from '../src/main/ops/character.ts';
 import type { OpsContext, ToolResult } from '../src/main/ops/context.ts';
 import type { PreviewHost } from '../src/main/ops/preview.ts';
+import { activeToolCount, runAgentdTool } from '../src/main/ops/tools.ts';
+import { sleep, until } from './wait.ts';
 import { writeCharacter, writeLibrary } from './character-package.ts';
 import { ProcessHistory } from '../src/main/ops/supervisor.ts';
 
@@ -58,14 +60,19 @@ interface Fixture {
   /** Calls of `library.rosterChanged`. */
   rosters: number;
   call(op: string, ...args: unknown[]): Promise<unknown>;
+  /** `character.import`, with the paths the preload adds for a drop on the page. */
+  import(request: unknown, paths?: string[]): Promise<Record<string, unknown>>;
   done(): Promise<void>;
 }
 
 function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['mmdSync']; preview?: OpsContext['preview'];
-  agentd?: OpsContext['agentd']; confirm?: OpsContext['confirm']; recoverRole?: NonNullable<OpsContext['library']>['recoverRole'] } = {}):
+  agentd?: OpsContext['agentd']; confirm?: OpsContext['confirm']; recoverRole?: NonNullable<OpsContext['library']>['recoverRole'];
+  /** Fills the support dir before the ops start. */
+  left?: (dir: string) => void } = {}):
   Fixture {
   const dir = mkdtempSync(join(tmpdir(), 'imports-'));
   writeFileSync(join(dir, 'config.json'), '{}');
+  o.left?.(dir);
   const link = new Link(), calls: string[] = [], tools: string[][] = [];
   const switcher: Fixture['switcher'] = {
     busy: false, held: false, current: 'si',
@@ -141,6 +148,7 @@ function fixture(o: { catalog?: boolean; link?: boolean; mmdSync?: OpsContext['m
     const reply = await handle('main', { mainFrame: true, origin: ORIGIN }, { op, args }, ops, page);
     return reply.ok ? reply.value : { error: reply.error };
   };
+  f.import = async (request, paths) => await ops.get('character.import')!([request, paths ?? null], page) as Record<string, unknown>;
   f.done = async () => {
     // A log write still in flight creates its file under logs/ while rmSync runs (ENOTEMPTY).
     await flushLogs();
@@ -1037,6 +1045,172 @@ test('a package that breaks after a healthy roster read answers catalog_changed 
     assert.equal((await f.call('character.list') as Listed).find((c) => c.id === 'si')!.damaged, true);
     assert.deepEqual(await f.call('character.removePackage', { id: 'si', damaged: true }), { ok: true });
     assert.ok(f.tools.some((t) => t[1] === 'remove' && t.includes('--damaged')));
+  } finally {
+    await f.done();
+  }
+});
+
+const MODELS = (f: Fixture) => join(f.dir, 'tmp', 'model-import');
+/** model_tool inspect's line for a model file, which `extra` changes. */
+const modelLine = (member: string, extra: Record<string, unknown> = {}) => ({ kind: 'model', format: 'vrm1', members: [member], member,
+  info: { name: 'Box', author: 'A', version: null, comment: null, license: {}, may_change: false, thumbnail: null },
+  body: { bones: true, missing: [], expressions: 14, eyes: true, swings: true }, left_out: [], missing_textures: [], triangles: 12, bytes: 34,
+  bases: [{ id: 'si', name: 'Si', usable: true, reason: null, lacks: [] }], base: 'si', ...extra });
+const done = (value: unknown): ToolResult => ({ last: JSON.stringify(value), status: 0, stderr: '' });
+
+test('character.import inspect tells what each dropped file holds by model_tool alone; start sends each to its own import', async () => {
+  const f = fixture();
+  try {
+    const at = (name: string) => join(f.dir, name);
+    const [vrm, walk, dance, mod, notes, pack] = ['Box.vrm', 'walk.glb', 'dance.zip', 'Mod', 'notes.txt', 'x.acchar'].map(at) as
+      [string, string, string, string, string, string];
+    f.tool = (script, args) => {
+      const scratch = arg(args, '--scratch');
+      const picture = (name: string) => { writeFileSync(join(scratch, name), 'png'); return join(scratch, name); };
+      if (args[0] === 'inspect') {
+        switch (args[1]) {
+          case vrm: return done(modelLine('Box.vrm', { info: { name: 'Box', may_change: false, thumbnail: picture('thumbnail.png') } }));
+          case walk: return done(modelLine('walk.glb', { also: ['motion'], error: { code: 'unsupported_model:no_skeleton', detail: '' } }));
+          case dance: return done({ kind: 'dance' });
+          case mod: return done({ kind: 'outfit' });
+          case notes: return done({ kind: null, error: { code: 'unsupported_model:unknown_file', detail: 'notes.txt' } });
+          default: return done({ kind: 'package' });
+        }
+      }
+      if (args[0] === 'check') {
+        return done([{ source: pack, id: 'aster', name: '阿斯特', incoming_version: '1.0.0', installed_version: null, relation: 'new',
+          installed_imports: { outfits: 0, motions: 0 }, head: picture('head.png'), portrait: null, profile: [], appearances: [], motions: 3, expressions: 2,
+          voice_languages: ['zh'], persona: '', bytes: 9, origin: null }]);
+      }
+      if (args[0] === 'mmd-scan') return { last: scanLine(arg(args, '--unpack-to')), status: 0, stderr: '' };
+      if (args[0] === 'install') return done({ revision: 1, ids: ['si', 'aster'], not_carried_over: [] });
+      return script === 'outfit_tool.py' ? done({ ok: true, appearance: { id: 'mod_1a2b', name: 'Mod' }, warnings: [] }) : { last: MOTION_LINE, status: 0, stderr: '' };
+    };
+    const drop = handDroppedImport(f.ctx, [vrm, walk, dance, mod, notes, pack]);
+    const reply = await f.import({ step: 'inspect', drop }) as { task: string; files: Record<string, unknown>[]; packages: Record<string, unknown>[] };
+    assert.deepEqual(reply.files.map((x) => [x.index, x.file, x.kind, x.also, x.error]), [
+      [0, 'Box.vrm', 'model', [], null], [1, 'walk.glb', 'model', ['motion'], { code: 'unsupported_model:no_skeleton', detail: '' }],
+      [2, 'dance.zip', 'dance', [], null], [3, 'Mod', 'outfit', [], null],
+      [4, 'notes.txt', null, [], { code: 'unsupported_model:unknown_file', detail: 'notes.txt' }]]);
+    const image = `data:image/png;base64,${Buffer.from('png').toString('base64')}`;
+    assert.deepEqual((reply.files[0]!.model as { info: unknown }).info, { name: 'Box', mayChange: false, thumbnail: image });
+    assert.deepEqual([reply.packages[0]!.id, (reply.packages[0]!.about as { head: unknown }).head], ['aster', image]);
+    assert.deepEqual(readdirSync(MODELS(f)), [], 'the tools\' files are gone');
+    assert.ok(f.tools[0]!.includes('--character=si'), 'the current character is the base to start with');
+    assert.deepEqual(await f.import({ step: 'inspect', drop }), { ok: false, reason: 'cancelled', detail: '' }, 'a token is used once');
+    const { task } = reply;
+    f.tools.length = 0;
+    assert.equal((await f.import({ step: 'start', task, index: 1, as: 'motion' })).ok, true);
+    assert.equal((await f.import({ step: 'start', task, index: 3, as: 'outfit' })).ok, true);
+    const { drop: token } = await f.import({ step: 'start', task, index: 2, as: 'dance' });
+    assert.equal((await f.call('mmd.scan', { drop: token }) as { ok: boolean }).ok, true);
+    assert.deepEqual(await f.import({ step: 'start', task, items: [{ index: 0, replace: false }] }), { ok: true, results: [
+      { index: 0, source: pack, name: '阿斯特', id: 'aster', outcome: 'installed' }] });
+    assert.deepEqual(f.tools.map((t) => [t[0], t[1], t.includes('--source') ? arg(t, '--source') : t[2]]), [['motion_tool.py', 'import', walk],
+      ['outfit_tool.py', 'import', mod], ['motion_tool.py', 'mmd-scan', dance], ['character_tool.py', 'install', pack]]);
+    await assert.rejects(f.import({ step: 'start', task, index: 2, as: 'motion' }), /bad_args/, 'not a kind the file holds');
+    assert.equal((await f.import({ step: 'start', task: 'other', index: 0, as: 'motion' })).reason, 'scan_gone');
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.import converts a model while the character can be switched; cancelling ends every process and deletes every file', async () => {
+  const f = fixture();
+  let grandchild = 0;
+  try {
+    const tools = join(f.dir, 'tools');
+    mkdirSync(tools);
+    // A conversion that never ends, with a process of its own that ignores SIGTERM and holds its pipes.
+    writeFileSync(join(tools, 'model_tool.mjs'), `
+      import { spawn } from 'node:child_process';
+      import { mkdirSync, writeFileSync } from 'node:fs';
+      import { join } from 'node:path';
+      const args = process.argv.slice(2), scratch = args[args.indexOf('--scratch') + 1];
+      if (args[0] === 'inspect') console.log(${JSON.stringify(JSON.stringify(modelLine('Box.vrm')))});
+      else if (args[0] === 'build') {
+        const work = join(scratch, 'character-import-inner');
+        mkdirSync(work);
+        writeFileSync(join(work, 'half'), 'x');
+        const child = spawn(process.execPath, ['-e', 'process.on("SIGTERM", () => {}); console.log(JSON.stringify({ event: "progress", stage: "textures", fraction: 0.2 })); setInterval(() => {}, 1000)'],
+          { stdio: 'inherit' });
+        writeFileSync(${JSON.stringify(join(f.dir, 'pid'))}, String(child.pid));
+        setInterval(() => {}, 1000);
+      } else console.log(JSON.stringify({ ok: true, removed: 0 }));
+    `);
+    f.tool = (script, args, progress, signal) => runAgentdTool(process.execPath, [], tools, script.replace('.py', '.mjs'), args, progress, signal);
+    f.switcher.switchOutcome = async (id) => { f.switcher.current = id; return { kind: 'switched' }; };
+    const { task } = await f.import({ step: 'inspect' }, [join(f.dir, 'Box.vrm')]) as { task: string };
+    const start = f.import({ step: 'start', task, index: 0, as: 'model', name: 'Box', base: 'si' });
+    const state = async () => await f.call('character.importState') as { running: boolean; stage: string | null };
+    assert.ok(await until(10, async () => (await state()).stage === 'textures'));
+    grandchild = Number(readFileSync(join(f.dir, 'pid'), 'utf8'));
+    assert.equal(f.switcher.held, false);
+    assert.deepEqual(await f.call('character.switchTo', 'aster'), { ok: true });
+    assert.deepEqual([readdirSync(MODELS(f)).length, activeToolCount()], [1, 1]);
+    assert.deepEqual(await f.import({ step: 'cancel', task: 'other' }), { ok: false });
+    assert.deepEqual(await f.import({ step: 'cancel', task }), { ok: true });
+    assert.deepEqual([readdirSync(MODELS(f)), activeToolCount(), (await state()).running], [[], 0, false]);
+    assert.deepEqual(await start, { ok: false, reason: 'cancelled', detail: '' });
+    const alive = () => { try { return process.kill(grandchild, 0); } catch { return false; } };
+    assert.ok(await until(5, () => !alive()), 'the process the tool started is gone');
+    grandchild = 0;
+    assert.equal(f.tools.some((t) => t[1] === 'install'), false);
+  } finally {
+    if (grandchild > 0) process.kill(grandchild, 'SIGKILL');
+    await f.done();
+  }
+});
+
+test('character.import holds the switch only to install the converted package, which cannot be cancelled; a rebuild replaces and restarts her', async () => {
+  const f = fixture();
+  try {
+    const kept = join(LIBRARY(f), 'user', 'si', 'imports', 'model');
+    mkdirSync(kept, { recursive: true });
+    writeFileSync(join(kept, 'imports.json'), JSON.stringify({ name: 'Box', member: 'Box.vrm', base: { id: 'cedar' } }));
+    const installing = Promise.withResolvers<void>(), install = Promise.withResolvers<void>(), converted = Promise.withResolvers<void>();
+    f.tool = async (_script, args) => {
+      if (args[0] === 'inspect') return done(modelLine('Box.vrm'));
+      if (args[0] === 'install') {
+        installing.resolve();
+        await install.promise;
+        return done({ revision: 2, ids: ['si'], not_carried_over: ['挥手'] });
+      }
+      converted.resolve();
+      return done({ ok: true, character: 'si', name: 'Box', version: '1.0.1', base: 'cedar', package: arg(args, '--out'),
+        model: join(arg(args, '--scratch'), 'model'), bytes: 1, left_out: [] });
+    };
+    const { task } = await f.import({ step: 'inspect', rebuild: 'si' }) as { task: string };
+    assert.deepEqual([f.tools[0]![2], f.tools[0]!.includes('--character=cedar')], [join(kept, 'source.zip'), true]);
+    f.switcher.busy = true;
+    f.tools.length = 0;
+    const start = f.import({ step: 'start', task, index: 0, as: 'model', base: 'cedar' });
+    await converted.promise;
+    await sleep(150);
+    assert.deepEqual(f.tools.map((t) => t[1]), ['rebuild'], 'the install waits for the switch under way');
+    f.switcher.busy = false;
+    await installing.promise;
+    assert.equal(f.switcher.held, true);
+    assert.deepEqual(await f.import({ step: 'cancel', task }), { ok: false });
+    const [made, installed] = f.tools as [string[], string[]];
+    assert.deepEqual(made.slice(0, 5), ['model_tool.py', 'rebuild', 'si', '--library', LIBRARY(f)]);
+    assert.deepEqual(installed, ['character_tool.py', 'install', arg(made, '--out'), '--library', LIBRARY(f), '--model', join(arg(made, '--scratch'), 'model'), '--replace']);
+    install.resolve();
+    assert.deepEqual(await start, { ok: true, id: 'si', name: 'Box', leftOut: [], notCarriedOver: ['挥手'] });
+    assert.deepEqual([f.calls.filter((c) => c.startsWith('restartAvatar')), f.rosters, f.switcher.held, readdirSync(MODELS(f))],
+      [['restartAvatar held=true'], 1, false, []]);
+  } finally {
+    await f.done();
+  }
+});
+
+test('character.import: what an earlier launch left is cleaned once, before the first run makes its files', async () => {
+  const f = fixture({ left: (dir) => mkdirSync(join(dir, 'tmp', 'model-import', 'character-import-old'), { recursive: true }) });
+  try {
+    f.tool = () => done({ kind: 'dance' });
+    for (const name of ['a.vmd', 'b.vmd']) await f.import({ step: 'inspect' }, [join(f.dir, name)]);
+    assert.deepEqual(f.tools.map((t) => t.slice(0, 2)), [['model_tool.py', 'clean'], ['model_tool.py', 'inspect'], ['model_tool.py', 'inspect']]);
+    assert.equal(arg(f.tools[0]!, '--scratch'), MODELS(f));
   } finally {
     await f.done();
   }

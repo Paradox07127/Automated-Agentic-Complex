@@ -1,9 +1,9 @@
 // `character.*` and `mmd.*`: the roster with its art, switching, the imported motions, the playlist in
-// config.json, package import, motion, MMD and outfit import, the shared MMD library's list and its bake into the current
+// config.json, the one import of any file, package import, motion, MMD and outfit import, the shared MMD library's list and its bake into the current
 // character, her expressions; `motion.tryGenerate`; `voice.importPack`. The previews are not here.
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
-import { basename, dirname, join, posix } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync } from 'node:fs';
+import { basename, dirname, extname, join, posix } from 'node:path';
 import { type ImportKind, type ImportStage, MMD_SYNC_IDLE, type MmdScan, MOTION_EXTENSIONS, MOTION_PROMPT_MAX } from '../../../../../protocol/ui-bridge/motion.mts';
 import { i18n } from '../../common/i18n.ts';
 import { BridgeFailure } from '../../common/bridge.ts';
@@ -20,11 +20,14 @@ import { isObject } from '../../common/json.ts';
 import { MmdSync, mmdSyncArgs, mmdSyncResult } from '../../common/mmd-sync.ts';
 import { DEFAULT_PLUGINS } from '../../common/plugins.ts';
 import {
-  BGM_EXTENSIONS, importedMotion, importedOutfit, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
+  BGM_EXTENSIONS, convertArgs, convertedModel, type HeldFile, heldPackage, IMPORT_EXTENSIONS, importedMotion, importedOutfit,
+  inspectArgs, inspectedFile, MMD_SCAN_EXTENSIONS, mmdImportArgs, mmdMediaArgs,
   mmdPlanArg, mmdScanArgs, motionFiles, motionImportArgs, motionImportTitle, outfitFailure,
   outfitImportArgs, outfitRemoveArgs, scannedMmd,
 } from '../../common/imports.ts';
 import { PushSource } from '../../common/push.ts';
+import { sleep } from '../../common/sleep.ts';
+import type { CharacterHold } from '../../common/switch.ts';
 import { HOST, SCHEME } from '../../common/ui.ts';
 import { type AgentdClient, NotSentError } from '../agentd/client.ts';
 import { saveLastAppearance } from '../placement/store.ts';
@@ -227,6 +230,23 @@ async function onOutfit<T>(ctx: OpsContext, expected: string | null,
     if (e instanceof MotionFailureError) throw new BridgeFailure(e.failure.reason, e.failure.detail);
     throw new BridgeFailure('internal', errorText(e));
   }
+}
+
+/** outfit_tool's import of the mod folder `choose` answers, on the current character; null cancels. */
+function importOutfit(ctx: OpsContext, choose: () => Promise<string | null>): Promise<Record<string, unknown>> {
+  return onOutfit(ctx, null, async (library, character, link) => {
+    const missing = missingComponent(ctx);
+    if (missing !== null) throw new BridgeFailure('internal', missing);
+    const source = await choose();
+    if (source === null) return { ok: false, reason: 'cancelled' };
+    const outfit = await imports(ctx).tracker.run('outfit', basename(source), async (progress) => {
+      const { last, status, stderr } = await ctx.library!.runTool('outfit_tool.py', outfitImportArgs(library, character, source),
+        progress, quitting.signal);
+      if (status !== 0) throw outfitFailure(stderr, basename(source));
+      return importedOutfit(last);
+    }, () => reloadAvatar(ctx, link));
+    return { ok: true, appearance: { id: outfit.id, name: outfit.name }, warnings: outfit.warnings };
+  });
 }
 
 /** agentd's character (`GET /state`); while agentd does not answer, the switch's current one. Null for none. */
@@ -446,6 +466,9 @@ type PackageCandidate = { index: number; source: string; file: string } & ({ id:
 export interface PackageOutcome { index: number; source: string; name: string; id: string | null;
   outcome: 'installed' | 'skipped' | 'failed'; reason?: string; detail?: string; notCarriedOver?: string[] }
 
+/** A model's conversion under way; once `installing` it cannot be cancelled. */
+interface Conversion { task: string; stop: AbortController; installing: boolean; ended: Promise<void> }
+
 /** character_tool exited non-zero; `stderr` is what it printed. */
 class ToolError extends Error {
   readonly stderr: string;
@@ -530,6 +553,64 @@ function packagePlan(value: unknown): { index: number; replace: boolean }[] | nu
   return items.every((i) => i !== null) ? items as { index: number; replace: boolean }[] : null;
 }
 
+const CANCELLED = (): MotionFailure => ({ reason: 'cancelled', detail: '' });
+
+/** Where the app instance of `supportDir` keeps the files of its running inspections and conversions. */
+const modelScratch = (supportDir: string) => join(supportDir, 'tmp', 'model-import');
+
+/** By scratch directory, the deletion of what a run the app did not end itself left there; once per launch. */
+const cleaned = new Map<string, Promise<void>>();
+
+async function cleanScratch(ctx: OpsContext, scratch: string): Promise<void> {
+  try {
+    if (!ctx.library || !existsSync(scratch) || readdirSync(scratch).length === 0) return;
+    const { status, stderr } = await ctx.library.runTool('model_tool.py', ['clean', '--scratch', scratch], undefined, quitting.signal);
+    if (status !== 0) throw new Error(stderr.trim());
+  } catch (e) {
+    ctx.log(`model import files not deleted: ${errorText(e)}`);
+  }
+}
+
+function scratchCleaned(ctx: OpsContext, supportDir: string): Promise<void> {
+  const scratch = modelScratch(supportDir);
+  if (!cleaned.has(scratch)) cleaned.set(scratch, cleanScratch(ctx, scratch));
+  return cleaned.get(scratch)!;
+}
+
+/** `body` with a directory of its own for the tools' files, deleted after it; its name is one `model_tool.py clean` deletes. */
+async function inScratch<T>(ctx: OpsContext, body: (scratch: string) => Promise<T>): Promise<T> {
+  const { supportDir } = ctx.config;
+  if (supportDir === null) throw new MotionFailureError({ reason: 'internal', detail: i18n.t('appMain:shared.noSupportDir') });
+  await scratchCleaned(ctx, supportDir);
+  mkdirSync(modelScratch(supportDir), { recursive: true, mode: 0o700 });
+  const scratch = mkdtempSync(join(modelScratch(supportDir), 'character-import-'));
+  try {
+    return await body(scratch);
+  } finally {
+    try {
+      rmSync(scratch, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch (e) {
+      ctx.log(`model import files not deleted: ${errorText(e)}`);
+    }
+  }
+}
+
+/** A picture a tool wrote, as the page shows it: the page reads no local file. */
+const pictureData = (path: string) =>
+  `data:image/${extname(path) === '.jpg' ? 'jpeg' : extname(path).slice(1)};base64,${readFileSync(path).toString('base64')}`;
+
+/** What the library keeps of the model the installed character `id` was made from. */
+function keptModel(library: string, id: string): { path: string; member: string; name: string; base: string } {
+  const dir = join(library, 'user', id, 'imports', 'model');
+  try {
+    const { member, name, base } = JSON.parse(readFileSync(join(dir, 'imports.json'), 'utf8')) as
+      { member: string; name: string; base: { id: string } };
+    return { path: join(dir, 'source.zip'), member, name, base: base.id };
+  } catch {
+    throw new MotionFailureError({ reason: 'unsupported_model:no_source', detail: id });
+  }
+}
+
 interface ShellMmdSyncOptions {
   /** config.json `character_catalog`. */
   catalog: string;
@@ -581,6 +662,10 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
 
   /** The last package check, until its install or the next check. */
   let checked: { token: string; candidates: PackageCandidate[] } | null = null;
+  /** The files of the last `character.import` inspection, until the next; `rebuild`: the installed character they are the kept source of. */
+  let inspected: { task: string; files: { path: string; held: HeldFile }[]; packages: PackageCandidate[]; rebuild: { id: string; name: string } | null } | null = null;
+  let inspecting: AbortController | null = null;
+  let converting: Conversion | null = null;
   type Damage = { package: string };
   let damaged = new Map<string, Damage>();
   let checkingDamage: Promise<Map<string, Damage>> | null = null;
@@ -718,6 +803,192 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
   }
 
+  /** The library has new packages: the roster and the preview read them, a repaired role recovers, and she restarts when what she
+   *  shows was replaced. */
+  async function published(o: { installed: number; replaced: string[]; repaired: string[]; unconfirmed: boolean; hold: CharacterHold | null }): Promise<void> {
+    rosterChanged();
+    ctx.preview?.packagesChanged();
+    if (o.installed === 0) return;
+    for (const id of o.repaired) {
+      const recovery = await ctx.library!.recoverRole?.(id, true, o.hold ?? undefined);
+      if (recovery != null) {
+        if (!recovery.ok) ctx.log(`character recovery ${id}: ${recovery.reason}`);
+        return;
+      }
+    }
+    // A generic child restart resolves the refreshed roster's default again.
+    if (o.unconfirmed) return;
+    const current = await currentCharacter(ctx);
+    // A renderer stopped for want of a character starts on the new roster; one showing a replaced package, on its new one.
+    if (current === null && ctx.supervisor) {
+      ctx.log('first character imported: restarting children');
+      ctx.supervisor.restart();
+      ctx.supervisor.restartAvatar?.();
+    } else {
+      if (o.repaired.length > 0 && ctx.supervisor?.state().kind !== 'running') ctx.supervisor?.restart();
+      if (o.repaired.length > 0 && ctx.supervisor && ctx.supervisor.avatar().kind !== 'running') ctx.supervisor.restartAvatar?.();
+      else if (current !== null && o.replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
+    }
+  }
+
+  /** What the file or folder `path` holds; a tool that fails says why in `error`. */
+  async function inspectFile(library: string, path: string, member: string | null, base: string | null, signal: AbortSignal): Promise<HeldFile> {
+    try {
+      return await inScratch(ctx, async (scratch) => {
+        const { last, status, stderr } = await ctx.library!.runTool('model_tool.py', inspectArgs(library, scratch, path, member, base), undefined, signal);
+        if (status !== 0) throw new MotionFailureError(toolFailure(stderr, null));
+        return inspectedFile(last, pictureData);
+      });
+    } catch (e) {
+      const { reason: code, detail } = motionFailure(e);
+      return { kind: null, also: [], model: null, error: { code, detail } };
+    }
+  }
+
+  /** character_tool check of the packages at `paths`, each with what the import window shows of it. */
+  async function inspectPackages(library: string, paths: string[], signal: AbortSignal): Promise<PackageCandidate[]> {
+    return inScratch(ctx, async (scratch) => {
+      const { last, status, stderr } = await ctx.library!.runTool('character_tool.py', ['check', ...paths, '--library', library, '--scratch', scratch],
+        undefined, signal);
+      if (status !== 0) {
+        const { code, detail } = packageToolFailure(stderr);
+        throw new MotionFailureError({ reason: code, detail: detail ?? '' });
+      }
+      const rows = JSON.parse(last) as Record<string, unknown>[];
+      return checkedPackages(last).map((c) => ('error' in c ? c : { ...c, about: heldPackage(rows[c.index]!, pictureData) }));
+    });
+  }
+
+  /** The inspection as the page gets it: the packages by candidate, every other file by its index. */
+  function inspectionReply({ task, files, packages }: NonNullable<typeof inspected>): Record<string, unknown> {
+    return { ok: true, task, packages,
+      files: files.flatMap(({ path, held }, index) => (held.kind === 'package' ? [] : [{ index, file: basename(path), ...held }])) };
+  }
+
+  /** `character.import`'s first step; `null` for a request that is none of its forms. The last one started wins. */
+  async function inspectImport(library: string, request: Record<string, unknown>, dropped: unknown): Promise<Record<string, unknown> | null> {
+    const { folder, drop, rebuild, task, index, member } = request;
+    let paths: string[], base: string | null = null, kept: ReturnType<typeof keptModel> | null = null;
+    const again = typeof task === 'string' && typeof member === 'string' ? inspected : null;
+    if (typeof task === 'string') {
+      if (typeof member !== 'string' || !Number.isInteger(index)) return null;
+      const file = again?.task === task ? again.files[index as number] : undefined;
+      if (file === undefined) throw new MotionFailureError(SCAN_GONE());
+      paths = [file.path];
+    } else if (typeof rebuild === 'string' && /^[a-z0-9_]+$/.test(rebuild)) {
+      kept = keptModel(library, rebuild);
+      paths = [kept.path];
+      base = kept.base;
+    } else if (typeof drop === 'string') {
+      paths = takeDropped(droppedImports, ctx, drop) ?? [];
+    } else if (Array.isArray(dropped)) {
+      paths = dropped.filter((path): path is string => typeof path === 'string' && path !== '');
+    } else if (typeof folder === 'boolean') {
+      paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importPacks'), message: '', extensions: IMPORT_EXTENSIONS, folder });
+    } else return null;
+    if (paths.length === 0) throw new MotionFailureError(CANCELLED());
+    inspecting?.abort();
+    const stop = inspecting = new AbortController(), signal = AbortSignal.any([stop.signal, quitting.signal]);
+    base ??= await currentCharacter(ctx);
+    const files: { path: string; held: HeldFile }[] = [];
+    for (const path of paths) {
+      files.push({ path, held: await inspectFile(library, path, kept?.member ?? (again ? member as string : null), base, signal) });
+      if (signal.aborted) throw new MotionFailureError(CANCELLED());
+    }
+    if (again) {
+      again.files[index as number] = files[0]!;
+      return inspectionReply(again);
+    }
+    const holding = files.filter((f) => f.held.kind === 'package').map((f) => f.path);
+    const packages = holding.length > 0 ? await inspectPackages(library, holding, signal) : [];
+    if (signal.aborted) throw new MotionFailureError(CANCELLED());
+    inspected = { task: randomUUID(), files, packages, rebuild: kept && { id: rebuild as string, name: kept.name } };
+    if (packages.length > 0) checked = { token: inspected.task, candidates: packages };
+    return inspectionReply(inspected);
+  }
+
+  /** Converts the model outside the switch, which a page may use meanwhile, then installs the package holding it. */
+  async function importModel(library: string, task: string, name: string, base: string,
+    from: { source: string; member: string; name: string } | { rebuild: string }): Promise<Record<string, unknown>> {
+    if (converting !== null) throw new MotionFailureError({ reason: 'busy', detail: i18n.t('appMain:shared.switchingOrImporting') });
+    const { promise: ended, resolve: end } = Promise.withResolvers<void>();
+    const run: Conversion = { task, stop: new AbortController(), installing: false, ended };
+    converting = run;
+    const signal = AbortSignal.any([run.stop.signal, quitting.signal]);
+    let hold: CharacterHold | null = null, lost: string[] = [];
+    try {
+      const made = await imports(ctx).tracker.run('package', name, (progress) => inScratch(ctx, async (scratch) => {
+        const { last, status, stderr } = await ctx.library!.runTool('model_tool.py', convertArgs(library, scratch, join(scratch, 'made.acchar'), base, from),
+          (p) => progress({ ...p, fraction: p.fraction * 0.95 }), signal);
+        if (signal.aborted) {
+          // Ended without a signal to its handler, the tool deleted nothing.
+          if (ctx.platform === 'windows') await cleanScratch(ctx, scratch);
+          throw new MotionFailureError(CANCELLED());
+        }
+        if (status !== 0) throw new MotionFailureError(toolFailure(stderr, null));
+        const model = convertedModel(last);
+        while (ctx.switcher && (hold = ctx.switcher.hold()) === null) {
+          await sleep(100, signal);
+          if (signal.aborted) throw new MotionFailureError(CANCELLED());
+        }
+        run.installing = true;
+        progress({ stage: 'publish', fraction: 0.95 });
+        const reply = await ctx.library!.runTool('character_tool.py', ['install', model.package, '--library', library, '--model', model.model,
+          ...('rebuild' in from ? ['--replace'] : [])], (p) => progress({ stage: 'publish', fraction: 0.95 + 0.05 * p.fraction }), quitting.signal);
+        if (reply.status !== 0) {
+          const { code, detail } = packageToolFailure(reply.stderr);
+          if (code === CATALOG_SYNC_UNCONFIRMED) await published({ installed: 0, replaced: [], repaired: [], unconfirmed: true, hold });
+          throw new MotionFailureError({ reason: code, detail: detail ?? '' });
+        }
+        lost = notCarriedOver(reply.last);
+        return model;
+      }), () => published({ installed: 1, replaced: 'rebuild' in from ? [from.rebuild] : [], repaired: [], unconfirmed: false, hold }));
+      return { ok: true, id: made.character, name: made.name, leftOut: made.leftOut, ...(lost.length > 0 ? { notCarriedOver: lost } : {}) };
+    } catch (e) {
+      const { reason: code, detail } = motionFailure(e);
+      if (code !== 'cancelled' && code !== 'busy') importFailed('rebuild' in from ? from.rebuild : from.source, { code, detail });
+      throw e;
+    } finally {
+      (hold as CharacterHold | null)?.release();
+      converting = null;
+      end();
+    }
+  }
+
+  /** `character.import`'s second step: `items` of the inspected packages, or the file `index` as one of the kinds it holds. */
+  async function startImport(catalog: string, request: Record<string, unknown>): Promise<unknown> {
+    if (inspected === null || inspected.task !== request.task) throw new MotionFailureError(SCAN_GONE());
+    const { task, files, rebuild } = inspected;
+    if (request.items !== undefined) {
+      const items = packagePlan(request.items);
+      return items === null ? null : installPackages(catalog, task, items);
+    }
+    const file = files[request.index as number], kind = request.as;
+    if (file === undefined || (kind !== file.held.kind && !file.held.also.some((k) => k === kind))) return null;
+    switch (kind) {
+      case 'motion': return importDroppedMotion(ctx, { source: file.path, bgm: null });
+      // The dance page's mmd.scan takes the inspected dance files together, as those of a drop.
+      case 'dance': return { ok: true, drop: handDroppedDance(ctx, files.filter((f) => f === file || f.held.kind === 'dance').map((f) => f.path)) };
+      case 'outfit': return importOutfit(ctx, async () => file.path);
+      case 'model': {
+        const name = rebuild?.name ?? motionTitle(request.name), base = motionID(request.base);
+        if (name === null || base === null) return null;
+        return importModel(dirname(catalog), task, name, base,
+          rebuild ? { rebuild: rebuild.id } : { source: file.path, member: file.held.model!.member as string, name });
+      }
+      default: return null;
+    }
+  }
+
+  /** Stops the conversion `task` and answers once its processes and files are gone; false once it installs, or when none runs. */
+  async function cancelImport(task: string): Promise<{ ok: boolean }> {
+    const run = converting;
+    if (run === null || run.task !== task || run.installing) return { ok: false };
+    run.stop.abort();
+    await run.ended;
+    return { ok: true };
+  }
+
   async function installPackages(catalog: string, token: string, items: { index: number; replace: boolean }[]): Promise<unknown> {
     if (checked === null || checked.token !== token) return { ok: false, reason: STALE_PACKAGE_CHECK() };
     const library = dirname(catalog);
@@ -733,29 +1004,7 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     let installed = 0, finished = false, unconfirmed = false;
     const finish = async () => {
       finished = true;
-      rosterChanged();
-      ctx.preview?.packagesChanged();
-      if (installed === 0) return;
-      for (const id of repaired) {
-        const recovery = await ctx.library!.recoverRole?.(id, true, hold ?? undefined);
-        if (recovery != null) {
-          if (!recovery.ok) ctx.log(`character recovery ${id}: ${recovery.reason}`);
-          return;
-        }
-      }
-      // A generic child restart resolves the refreshed roster's default again.
-      if (unconfirmed) return;
-      const current = await currentCharacter(ctx);
-      // A renderer stopped for want of a character starts on the new roster; one showing a replaced package, on its new one.
-      if (current === null && ctx.supervisor) {
-        ctx.log('first character imported: restarting children');
-        ctx.supervisor.restart();
-        ctx.supervisor.restartAvatar?.();
-      } else {
-        if (repaired.length > 0 && ctx.supervisor?.state().kind !== 'running') ctx.supervisor?.restart();
-        if (repaired.length > 0 && ctx.supervisor && ctx.supervisor.avatar().kind !== 'running') ctx.supervisor.restartAvatar?.();
-        else if (current !== null && replaced.includes(current) && ctx.avatar) await reloadAvatar(ctx, ctx.avatar);
-      }
+      await published({ installed, replaced, repaired, unconfirmed, hold: hold ?? null });
     };
     const hold = sw?.hold();
     if (sw && !hold) return { ok: false, reason: i18n.t('appMain:shared.switchingOrImporting') };
@@ -801,6 +1050,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
     }
     return { ok: true, results };
   }
+
+  if (ctx.surface === 'main' && ctx.config.supportDir !== null) void scratchCleaned(ctx, ctx.config.supportDir);
 
   return {
     'character.list': async () => {
@@ -878,6 +1129,29 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       const items = typeof token === 'string' ? packagePlan((request as Record<string, unknown>).items) : null;
       if (typeof token !== 'string' || items === null) throw new BridgeFailure('bad_args', 'character.importPackage');
       return installPackages(catalog, token, items);
+    },
+    /** The one import of any file or folder. `{step: 'inspect'}` tells what each holds, by a panel (`folder`), a drop on her (`drop`,
+     *  its token), a drop on the page (`paths`, from the preload), the source kept of an installed character (`rebuild`, its id) or
+     *  another model file of an inspected one (`task`, `index`, `member`). `{step: 'start', task}` imports the packages `items`, or the
+     *  file `index` `as` a kind it holds, a model with its `name` and `base`; a dance answers the `drop` token its page scans.
+     *  `{step: 'cancel', task}` stops a model's conversion. */
+    'character.import': async ([request, paths]) => {
+      const bad = new BridgeFailure('bad_args', 'character.import');
+      if (!isObject(request)) throw bad;
+      if (request.step === 'cancel' && typeof request.task === 'string') return cancelImport(request.task);
+      let reply: unknown = null;
+      try {
+        const catalog = ctx.library?.catalog;
+        if (!catalog) throw new MotionFailureError({ reason: 'internal', detail: NO_LIBRARY() });
+        const missing = missingComponent(ctx);
+        if (missing !== null) throw new MotionFailureError({ reason: 'internal', detail: missing });
+        if (request.step === 'inspect') reply = await inspectImport(dirname(catalog), request, paths);
+        else if (request.step === 'start') reply = await startImport(catalog, request);
+      } catch (e) {
+        return motionReply(motionFailure(e), false);
+      }
+      if (reply === null) throw bad;
+      return reply;
     },
     /** Uninstalls `id`'s package; with `forget` agentd also deletes her memory facts and state, else they stay. The current
      *  character is first switched to the default, or to the first other one when she is the default; with the last one gone
@@ -1042,19 +1316,8 @@ export function characterOps(ctx: OpsContext, picker: ImportPicker = electronPic
       if (expected === null || motion === null || typeof title !== 'string') throw new BridgeFailure('bad_args', 'character.addHerMotion');
       return addHerMotion(ctx, expected, motion, title);
     },
-    'character.importOutfit': () => onOutfit(ctx, null, async (library, character, link) => {
-      const missing = missingComponent(ctx);
-      if (missing !== null) throw new BridgeFailure('internal', missing);
-      const source = await picker.folder({ title: i18n.t('appMain:character.importOutfit'), message: i18n.t('appMain:character.importOutfitMessage') });
-      if (source === null) return { ok: false, reason: 'cancelled' };
-      const outfit = await imports(ctx).tracker.run('outfit', basename(source), async (progress) => {
-        const { last, status, stderr } = await ctx.library!.runTool('outfit_tool.py', outfitImportArgs(library, character, source),
-          progress, quitting.signal);
-        if (status !== 0) throw outfitFailure(stderr, basename(source));
-        return importedOutfit(last);
-      }, () => reloadAvatar(ctx, link));
-      return { ok: true, appearance: { id: outfit.id, name: outfit.name }, warnings: outfit.warnings };
-    }),
+    'character.importOutfit': () => importOutfit(ctx, () => picker.folder({ title: i18n.t('appMain:character.importOutfit'),
+      message: i18n.t('appMain:character.importOutfitMessage') })),
     'character.removeOutfit': ([of, id]) => {
       // C3 appearance ids are 1–64 bytes, as action ids are.
       const expected = motionID(of), appearance = motionID(id);
@@ -1330,15 +1593,30 @@ export function dropMmdScans(scanRoot: string): void {
   rmSync(scanRoot, { recursive: true, force: true });
 }
 
-/** The MMD files of the last drop on her, until the dance page's `mmd.scan` takes them by their token. */
-const droppedDances = new WeakMap<OpsContext, { token: string; paths: string[] }>();
+/** The files of the last drop on her for one page, until its op takes them by their token. */
+type Dropped = WeakMap<OpsContext, { token: string; paths: string[] }>;
+const droppedDances: Dropped = new WeakMap();
+const droppedImports: Dropped = new WeakMap();
 
-/** Keeps `paths` for one `mmd.scan` of the returned token; a later drop replaces them. */
-export function handDroppedDance(ctx: OpsContext, paths: string[]): string {
+function handDropped(dropped: Dropped, ctx: OpsContext, paths: string[]): string {
   const token = randomUUID();
-  droppedDances.set(ctx, { token, paths });
+  dropped.set(ctx, { token, paths });
   return token;
 }
+
+/** The paths handed over as `token`, once; null for a token used or replaced. */
+function takeDropped(dropped: Dropped, ctx: OpsContext, token: string): string[] | null {
+  const held = dropped.get(ctx);
+  if (held?.token !== token) return null;
+  dropped.delete(ctx);
+  return held.paths;
+}
+
+/** Keeps `paths` for one `mmd.scan` of the returned token; a later drop replaces them. */
+export const handDroppedDance = (ctx: OpsContext, paths: string[]): string => handDropped(droppedDances, ctx, paths);
+
+/** Keeps `paths` for one `character.import` inspection of the returned token; a later drop replaces them. */
+export const handDroppedImport = (ctx: OpsContext, paths: string[]): string => handDropped(droppedImports, ctx, paths);
 
 /** `mmd.scan` unpacks into a fresh folder under `scanRoot`; the one scan waiting for its import keeps its folder until a new
  *  scan, its import or `mmd.dropScan`. Without a support dir there is no library to scan for. */
@@ -1414,11 +1692,10 @@ export function mmdOps(ctx: OpsContext, picker: ImportPicker = electronPicker, s
         let paths: string[], serial: number;
         if (typeof o.drop === 'string') {
           // A token used or replaced leaves the pending scan alone: the page asks again with it when it opens again.
-          const dropped = droppedDances.get(ctx);
-          if (dropped?.token !== o.drop) return { ok: false, reason: 'cancelled' };
-          droppedDances.delete(ctx);
+          const dropped = takeDropped(droppedDances, ctx, o.drop);
+          if (dropped === null) return { ok: false, reason: 'cancelled' };
           serial = startScan();
-          paths = dropped.paths;
+          paths = dropped;
         } else {
           serial = startScan();
           paths = await picker.filesOrFolder({ title: i18n.t('appMain:character.importMmd'), message: i18n.t('appMain:character.importMmdMessage'),

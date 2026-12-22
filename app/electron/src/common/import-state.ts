@@ -5,7 +5,7 @@ import { MotionFailureError } from './character.ts';
 import { i18n } from './i18n.ts';
 import { isObject } from './json.ts';
 
-const STAGES: ReadonlySet<string> = new Set(['read', 'sample', 'retarget', 'compose', 'write', 'publish']);
+const STAGES: ReadonlySet<string> = new Set(['read', 'sample', 'retarget', 'compose', 'write', 'publish', 'textures', 'motions', 'package']);
 
 /** A motion_tool or outfit_tool `{"event": "progress", ...}` stdout line, printed before the result line. */
 export interface ImportProgress {

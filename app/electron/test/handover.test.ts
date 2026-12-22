@@ -11,7 +11,7 @@ import { silentSource } from '../src/common/feed.ts';
 import type { DropItem } from '../src/common/stack-cards.ts';
 import { DropHandover, opsDance } from '../src/main/handover/drop.ts';
 import { dragRelease } from '../src/main/handover/window.ts';
-import { importDroppedMotion } from '../src/main/ops/character.ts';
+import { characterOps, importDroppedMotion } from '../src/main/ops/character.ts';
 import type { OpsContext } from '../src/main/ops/context.ts';
 import { settle } from './wait.ts';
 import type { FakeAnswer } from './fake-helper.ts';
@@ -66,6 +66,30 @@ test('drop while 舞蹈 is off: dropped VMDs open no page and scan nothing; the 
     await settle(20);
     assert.deepEqual([opened, h.tools], [[], []]);
     assert.deepEqual(desktop.calls, ['notice 舞蹈已关闭：请在「功能」开启「舞蹈」']);
+  } finally {
+    h.done();
+  }
+});
+
+test('drop: a package, a model or an archive opens the character page\'s import with the dance files beside it; the rest still becomes a card', async () => {
+  const h = importContext({ linked: true });
+  try {
+    const desktop = fakeDesktop();
+    const opened: string[] = [];
+    const drops = new DropHandover({ desktop: () => desktop, importMotion: async () => ({ ok: true, action: {} }),
+      dance: opsDance(h.ctx, (route) => opened.push(route)), log: () => {} });
+    const drop = (...paths: string[]) => drops.drop({ items: paths.map((path) => ({ kind: 'file', path })), x: 0, y: 0, truncated: false });
+    for (const name of ['a.acchar', 'a.VRM', 'a.pmx', 'a.zip', 'a.glb', 'a.gltf', 'a.fbx']) drop(`/m/${name}`);
+    drop('/m/her.pmx', '/m/dance.vmd', '/m/notes.md');
+    await settle(20);
+    assert.equal(opened.length, 8);
+    for (const route of opened) assert.match(route, /^\/character\?import=[0-9a-f-]{36}$/);
+    assert.equal(desktop.calls.length, 1);
+    assert.match(desktop.calls[0]!, /notes\.md/);
+    const token = new URLSearchParams(opened.at(-1)!.split('?')[1]).get('import');
+    const inspect = characterOps(h.ctx)['character.import']!;
+    const reply = await inspect([{ step: 'inspect', drop: token }, null], undefined as never) as { files: { file: string }[] };
+    assert.deepEqual(reply.files.map((x) => x.file), ['her.pmx', 'dance.vmd']);
   } finally {
     h.done();
   }

@@ -5,7 +5,7 @@ import { labelTable } from '../labelTable';
 import { IMPORT_IDLE, type ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 
 const STAGE: Record<string, string> = labelTable(
-  ['read', 'sample', 'retarget', 'compose', 'write', 'validate', 'publish', 'reload'] as const,
+  ['read', 'sample', 'retarget', 'compose', 'write', 'validate', 'publish', 'textures', 'motions', 'package', 'reload'] as const,
   (id) => i18next.t(`features:character.importStage.${id}`),
 );
 
