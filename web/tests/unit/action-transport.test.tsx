@@ -112,6 +112,8 @@ async function mountMmd() {
 }
 const timeline = () => screen.getByRole('region', { name: '时间线' });
 const seekBar = () => within(timeline()).getByRole('slider', { name: '播放进度' });
+/** Where the playhead stands, as a share of the play. */
+const playhead = () => parseFloat(seekBar().querySelector<HTMLElement>('i')!.style.getPropertyValue('--f'));
 
 describe('MMD page timeline', () => {
   it('keeps the playhead where it was let go until her next report after the seek', async () => {
@@ -128,11 +130,11 @@ describe('MMD page timeline', () => {
     expect(control).toHaveBeenCalledWith('seek', 7.5);
     // A report sent before she took the seek does not pull the playhead back.
     await push({ id: 'mmd_a', tS: 1.25, durationS: 10, paused: false });
-    expect(seekBar().getAttribute('aria-valuenow')).toBe('7.5');
+    expect(playhead()).toBeCloseTo(0.75);
     await act(async () => settle());
     await push({ id: 'mmd_a', tS: 7.5, durationS: 10, paused: false });
     await push({ id: 'mmd_a', tS: 7.75, durationS: 10, paused: false });
-    expect(seekBar().getAttribute('aria-valuenow')).toBe('7.75');
+    expect(playhead()).toBeCloseTo(0.775);
   });
 });
 

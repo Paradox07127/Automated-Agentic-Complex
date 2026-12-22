@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getBridge, type CharacterEntry, type MmdEntry, type PreviewControl, type PreviewView } from '../../bridge';
@@ -183,7 +183,9 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
   const ids = mine.map((a) => a.id);
   const setlist = useSetlist(current, ids, toast, lib && dance && !offline && !switching);
   const listOff = playOff ?? setlist.off;
-  const transport = useActionTransport(toast);
+  // Only the dance the desktop plays: her reports, 4 a second, draw the timeline alone.
+  const [deskId, setDeskId] = useState<string | null>(null);
+  useEffect(() => getBridge().avatar.onActionProgress((p) => setDeskId(p?.id ?? null)), []);
   // 舞蹈播放: where the desktop plays a dance, a config.json row like the character page's.
   const charSettings = useCharSettings(canAvatar);
   const native = charSettings.q.data;
@@ -200,12 +202,12 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
             ),
         }
       : null;
-  const desk = picked != null && transport.progress?.id === picked.id ? transport.progress : null;
+  const desk = picked != null && deskId === picked.id;
   const controlStage = (c: PreviewControl) =>
     void getBridge().avatar.preview.control(c).catch((e: unknown) => {
       toast(t('page.previewControlFailed', { reason: refusal(e) }), { severity: 'danger' });
     });
-  const onDesk = desk != null || (looping?.character === current && looping.id === picked?.id);
+  const onDesk = desk || (looping?.character === current && looping.id === picked?.id);
   // Read again once some character has it baked: before that it is `not_baked`. The face mapping is the current character's, read
   // from another's bake until hers is done, so her bake reads it again too.
   const anyBaked = picked?.characters.some((c) => c.state === 'baked') ?? false;
@@ -319,16 +321,14 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
               loop={loopPick}
               blocked={offline || switching}
               why={ch ? (offline ? t('page.processDown') : switching ? t('page.switching') : null) : null}
-              desk={lib && desk != null}
+              desk={lib && desk}
               failure={failedSwitch ? { text: t('page.switchFailed', { name: failedSwitch.target.name, reason: failedSwitch.reason }), onRetry: shell.onRetry, onDismiss: shell.onDismiss } : null}
             />
             {lib && picked && (
               <div className={styles.tlAt} data-theme="dark">
-                <Timeline
+                <DeskTimeline
                   entry={picked}
                   detail={detail}
-                  desk={desk}
-                  onControl={transport.control}
                   previewing={canAvatar && baked && !desk}
                   onPreview={controlStage}
                   baked={baked}
@@ -455,6 +455,12 @@ export function MmdPage({ shell }: { shell: MmdShell }) {
       )}
     </div>
   );
+}
+
+/** The timeline with the desktop's play of its dance and the control of it. */
+function DeskTimeline(p: Omit<ComponentProps<typeof Timeline>, 'desk' | 'onControl'>) {
+  const transport = useActionTransport(toast);
+  return <Timeline {...p} desk={transport.progress?.id === p.entry.id ? transport.progress : null} onControl={transport.control} />;
 }
 
 interface StageProps {

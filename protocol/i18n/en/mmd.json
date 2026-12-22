@@ -218,6 +218,7 @@
     "deskSync": "Syncing to desktop",
     "analyzeOnly": "Analysis only",
     "liveStopped": "Live follow stopped",
+    "hiddenStopped": "Live follow can’t run while the main window is minimized or covered, so it stopped and released the screen capture. Click Start Live Follow to begin again",
     "liveReady": "Getting live follow ready",
     "liveReadySub": "The first start loads the recognition model and can take about three minutes; the readings show here once the first frame is recognized. To stop waiting, press Stop Following.",
     "extracting": "Extracting Motion",

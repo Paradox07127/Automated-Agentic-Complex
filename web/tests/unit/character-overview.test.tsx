@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from '@tanstack/react-router';
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createFakeBridge } from '../../src/bridge/fake';
 import type { AgenticComplexBridge } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { CharacterPage } from '../../src/pages/character/Page';
+import { Layout } from '../../src/shell/Layout';
 import { setNavRouter } from '../../src/shell/nav';
 import { ToastHost } from '../../src/shell/toast';
+import { stubMatchMedia } from './mediaStub';
 
 let bridge: AgenticComplexBridge;
 /** The page's query client, as the last mount made it. */
@@ -37,6 +39,7 @@ afterEach(() => {
   cleanup();
   delete window.agenticComplex;
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('角色页 · 总览', () => {
@@ -176,5 +179,53 @@ describe('角色页 · 总览', () => {
     await click(screen.getByRole('button', { name: '隐藏界面' }));
     await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape' }));
     expect(op.hasAttribute('data-bare')).toBe(false);
+  });
+
+  it('hides her from the desktop from the package menu, which then no longer offers it', async () => {
+    const visible = vi.spyOn(bridge.avatar, 'setVisible');
+    const pushes: ((a: Awaited<ReturnType<typeof bridge.avatar.state>>) => void)[] = [];
+    vi.spyOn(bridge.avatar, 'onState').mockImplementation((cb) => (pushes.push(cb), () => {}));
+    await mount();
+    expect(await screen.findByText('在桌面上')).toBeTruthy();
+    await click(await screen.findByRole('button', { name: '角色包操作' }));
+    await click(screen.getByRole('menuitem', { name: '隐藏角色' }));
+    expect(visible).toHaveBeenCalledWith(false);
+    const now = await bridge.avatar.state();
+    await act(async () => pushes.forEach((push) => push(now)));
+    await waitFor(() => expect(screen.queryByText('在桌面上')).toBeNull());
+    await click(screen.getByRole('button', { name: '角色包操作' }));
+    expect(screen.queryByRole('menuitem', { name: '隐藏角色' })).toBeNull();
+  });
+
+  it('takes the shell\'s top with the rest while only she is shown, keeps a strip to drag the window by, ⌘K and Esc', async () => {
+    stubMatchMedia();
+    const root = createRootRoute({ component: Layout });
+    const routeTree = root.addChildren([createRoute({ getParentRoute: () => root, path: 'character', component: CharacterPage })]);
+    const router = createRouter({ routeTree, history: createMemoryHistory({ initialEntries: ['/character?still=1'] }) });
+    setNavRouter(router);
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    );
+    await screen.findByRole('group', { name: '角色头像' });
+    const ornaments = () => document.querySelector('[data-page="character"] > [data-stub="DecoLayer"]')?.getAttribute('data-tone');
+    expect(ornaments()).toBe('paper');
+    expect(screen.getByRole('navigation', { name: '主导航' })).toBeTruthy();
+    expect(document.querySelector('[data-window-drag]')).toBeNull();
+    await click(screen.getByRole('button', { name: '隐藏界面' }));
+    expect(ornaments()).toBe('paper');
+    expect(screen.queryByRole('navigation', { name: '主导航' })).toBeNull();
+    expect(screen.queryByRole('group', { name: '角色头像' })).toBeNull();
+    expect(document.querySelector('[data-window-drag]')).not.toBeNull();
+    act(() => void fireEvent.keyDown(window, { key: 'k', metaKey: true }));
+    expect(await screen.findByRole('combobox', { name: '命令' })).toBeTruthy();
+    act(() => void fireEvent.keyDown(window, { key: 'k', metaKey: true }));
+    expect(screen.queryByRole('combobox', { name: '命令' })).toBeNull();
+    await act(async () => void fireEvent.keyDown(document.body, { key: 'Escape' }));
+    expect(router.state.location.pathname).toBe('/character');
+    expect(screen.getByRole('navigation', { name: '主导航' })).toBeTruthy();
+    expect(await screen.findByRole('group', { name: '角色头像' })).toBeTruthy();
+    expect(document.querySelector('[data-window-drag]')).toBeNull();
   });
 });

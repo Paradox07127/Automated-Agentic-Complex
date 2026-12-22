@@ -201,14 +201,21 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
     setSeen(items);
     if (open == null) setDraft(items);
   }
-  const at = (i: number, c: Catchphrase) => draft.map((x, j) => (j === i ? c : x));
+  // Counts the user's edits: a failed save puts its list back only if none came after it, as a newer draft already holds its change.
+  const rev = useRef(0);
+  const at = (i: number, c: Catchphrase) => {
+    ++rev.current;
+    return draft.map((x, j) => (j === i ? c : x));
+  };
   const done = (list: Catchphrase[]) => onSave(list.filter((c) => c.phrase.trim()).map((c) => ({ phrase: c.phrase.trim(), when: c.when.trim() })));
   const remove = (i: number) => {
     const before = draft;
     const next = draft.filter((_, j) => j !== i);
+    const mine = ++rev.current;
     setDraft(next);
     setOpen(null);
     void done(next).then((ok) => {
+      if (rev.current !== mine) return;
       if (!ok) setDraft(before);
     });
   };
@@ -216,10 +223,11 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
   const leave = (e: FocusEvent<HTMLDivElement>) => {
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
     const i = open;
+    const mine = ++rev.current;
     setOpen(null);
     setDraft(draft.filter((c) => c.phrase.trim()));
     void done(draft).then((ok) => {
-      if (ok) return;
+      if (ok || rev.current !== mine) return;
       setDraft(draft);
       setOpen(i);
     });
@@ -263,6 +271,7 @@ function Catchphrases({ items, restore, onSave }: { items: Catchphrase[]; restor
           add
           text={t('persona.add')}
           onAdd={() => {
+            ++rev.current;
             setDraft([...draft, { phrase: '', when: '' }]);
             setOpen(draft.length);
           }}

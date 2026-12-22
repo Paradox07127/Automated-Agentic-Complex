@@ -20,6 +20,12 @@ import { isDisabled } from './dom';
 import type { MmdSyncState } from '../../../protocol/ui-bridge/motion.mts';
 
 vi.mock('../../src/shell/toast', async (original) => ({ ...(await original<typeof import('../../src/shell/toast')>()), toast: vi.fn() }));
+/** Each draw of the library: the page draws it whenever the page itself draws. */
+const libraryDraws = vi.hoisted(() => ({ n: 0 }));
+vi.mock('../../src/pages/mmd/Library', async (original) => {
+  const real = await original<typeof import('../../src/pages/mmd/Library')>();
+  return { ...real, Library: (p: Parameters<typeof real.Library>[0]) => ((libraryDraws.n += 1), real.Library(p)) };
+});
 
 let bridge: AgenticComplexBridge;
 
@@ -230,6 +236,26 @@ describe('MMD stage preview', () => {
     await waitFor(() => expect(hide).toHaveBeenCalled());
   });
 
+  it('draws only the timeline for each report of the desktop’s play, and the page only when the dance it plays changes', async () => {
+    const push = desktop();
+    stage();
+    await mount();
+    await waitFor(() => expect(item('mmd_a')).not.toBeNull());
+    await push({ id: 'wave', tS: 0, durationS: 3, paused: false });
+    let from = libraryDraws.n;
+    for (const tS of [0.25, 0.5, 0.75]) await push({ id: 'wave', tS, durationS: 3, paused: false });
+    expect(libraryDraws.n - from).toBe(0);
+    await push({ id: 'mmd_a', tS: 1, durationS: 12.5, paused: false });
+    expect(within(deck()).getByRole('button', { name: '停止桌面播放' })).toBeTruthy();
+    from = libraryDraws.n;
+    await push({ id: 'mmd_a', tS: 3.6, durationS: 12.5, paused: false });
+    expect(libraryDraws.n - from).toBe(0);
+    expect(within(timeline()).getByLabelText('时钟').textContent).toBe('0:03 / 0:12');
+    const bar = within(timeline()).getByRole('slider');
+    expect(bar.getAttribute('aria-valuenow')).toBe('3');
+    expect(parseFloat(bar.querySelector<HTMLElement>('i')!.style.getPropertyValue('--f'))).toBeCloseTo(3.6 / 12.5);
+  });
+
   it('starts the paused stage preview from the timeline’s play key, as space does', async () => {
     stage();
     vi.spyOn(bridge.avatar.preview, 'onPosition').mockImplementation((cb) => {
@@ -238,7 +264,8 @@ describe('MMD stage preview', () => {
     });
     const control = vi.spyOn(bridge.avatar.preview, 'control');
     await mount();
-    await click(await within(timeline()).findByRole('button', { name: '继续' }));
+    // The timeline comes once her roster and the library are read, after the library's panel.
+    await click(await within(await screen.findByRole('region', { name: '时间线' })).findByRole('button', { name: '继续' }));
     expect(control).toHaveBeenCalledWith({ op: 'resume' });
   });
 

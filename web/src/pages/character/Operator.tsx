@@ -7,7 +7,7 @@ import type { PackageProfile } from './NameBlock';
 import { bridgeFailure } from '../../domain/errorText';
 import type { CharacterProfile, CharacterState } from '../../domain';
 import { useDevMode } from '../../shell/devMode';
-import { PageHeaderSlot } from '../../shell/headerSlot';
+import { FullWindow, PageHeaderSlot } from '../../shell/headerSlot';
 import { navigate, type NavTarget } from '../../shell/nav';
 import { usePlugins } from '../../shell/plugins';
 import { offReason } from '../../shell/switches';
@@ -558,6 +558,7 @@ export function Operator(p: OperatorProps) {
       <PageHeaderSlot
         tabs={<HeadStrip {...who} listRef={listRef} onImport={() => p.onImportPackage()} onExport={p.onExportPackage} onRemove={p.onRemovePackage} />}
       />
+      {isBare && <FullWindow deco="page" />}
       {view.parts && s.mode === 'overview' && !manage && (
         <CharKeys {...who} onManage={() => go({ pane: 'manage' })} run={packageRun} bare={isBare} onBare={setBare} name={ch?.name} en={ch?.en} />
       )}
@@ -578,6 +579,7 @@ export function Operator(p: OperatorProps) {
           pack={{
             onExport: ch && !ch.origin ? () => p.onExportPackage(ch) : undefined,
             onRemove: ch ? () => p.onRemovePackage([ch]) : undefined,
+            onHide: ch?.active && !hidden && !p.offline ? () => void getBridge().avatar.setVisible(false).catch(failed(t('name.hide'), p.toast)) : undefined,
             onManage: () => go({ pane: 'manage' }),
             busy: packBusy(who, t),
           }}

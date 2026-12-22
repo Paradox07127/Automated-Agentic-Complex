@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { TFunction } from 'i18next';
 import { CharacterArt } from '../CharacterArt';
 import { pageKeysOff } from '../overlay';
 import { FormationMark } from './FormationMark';
@@ -15,8 +16,6 @@ export interface HeadStripHead {
   inUse?: boolean;
   /** 角色包损坏：灰头像加橙色「!」，不能选 */
   damaged?: boolean;
-  /** 悬停提示；不给按状态写（当前、切换到、正在切换、未运行、导入中、损坏） */
-  title?: string;
   /** 读屏名称，默认名字 */
   ariaLabel?: string;
 }
@@ -140,23 +139,28 @@ function useFadeEnds(row: RefObject<HTMLDivElement | null>, count: number) {
   return ends;
 }
 
+/** Whether a head can be picked now and what its tooltip says: a damaged pack never; no switch while one runs, an import runs or she is
+ *  not running, unless no one is chosen yet. The character page's lists and menus read it too. */
+export function headState(h: Pick<HeadStripHead, 'id' | 'name' | 'damaged'>, p: Pick<HeadStripProps, 'current' | 'pending' | 'offline' | 'importing'>, t: TFunction<'game'>) {
+  const on = h.id === p.current;
+  const choosing = !p.current;
+  const pending = p.pending ?? null;
+  return {
+    on,
+    disabled: h.damaged === true || pending != null || (((p.offline === true && !choosing) || p.importing === true) && !on),
+    title: h.damaged ? t('headStrip.damaged') : pending != null ? t('headStrip.switching') : on ? t('headStrip.current', { name: h.name })
+      : p.offline && !choosing ? t('headStrip.notRunning') : p.importing ? t('headStrip.importing') : t('headStrip.switchTo', { name: h.name }),
+  };
+}
+
 export function HeadStrip(p: HeadStripProps) {
   const { t } = useTranslation('game');
   const ownRow = useRef<HTMLDivElement>(null);
   const rowRef = p.listRef ?? ownRow;
   useSideScroll(rowRef);
   const ends = useFadeEnds(rowRef, p.heads.length + (p.add ? 1 : 0));
-  const choosing = !p.current;
   const pending = p.pending ?? null;
-  const states = p.heads.map((h) => {
-    const on = h.id === p.current;
-    const disabled = h.damaged === true || pending != null || (((p.offline === true && !choosing) || p.importing === true) && !on);
-    const title =
-      h.title ??
-      (h.damaged ? t('headStrip.damaged') : pending != null ? t('headStrip.switching') : on ? t('headStrip.current', { name: h.name })
-        : p.offline && !choosing ? t('headStrip.notRunning') : p.importing ? t('headStrip.importing') : t('headStrip.switchTo', { name: h.name }));
-    return { on, disabled, title };
-  });
+  const states = p.heads.map((h) => headState(h, p, t));
 
   // The current head stays in view when the row scrolls.
   const ids = p.heads.map((h) => h.id).join('\n');

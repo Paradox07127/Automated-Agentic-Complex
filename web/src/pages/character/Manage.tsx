@@ -5,8 +5,8 @@ import { getBridge, type CharacterEntry } from '../../bridge';
 import type { CharacterProfile } from '../../domain';
 import { ImportRun } from '../../features/character/ImportRun';
 import { Btn, CharacterArt, Fraction, Pill } from '../../ui';
-import { FormationMark, PickBar, PkgHead, PkgRow, RoundKey } from '../../ui/game';
-import { headState, packBusy } from './HeadStrip';
+import { FormationMark, headState, PickBar, PkgHead, PkgRow, RoundKey } from '../../ui/game';
+import { packBusy } from './HeadStrip';
 import { sizeText } from './labels';
 import styles from './Manage.module.css';
 import { OfflineRow } from './NameBlock';
@@ -58,6 +58,7 @@ export function bytesOf(cs: readonly CharacterProfile[]): number | null {
 /** 角色管理：全部角色一行一个，头像（当前那位右上一枚编队标）、名字、版本、外观几套、在桌面、大小，行尾「导出」「卸载…」在悬停或聚焦时出现；自己模型做的角色写来源，行尾是「重做」，没有「导出」；损坏的包换成「重新导入」。「多选」把行换成勾选框，上方深色条写已选几个、释放多少，一次卸载。 */
 export function Manage(p: ManageProps) {
   const { t } = useTranslation('character');
+  const g = useTranslation('game').t;
   const [multi, setMulti] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const chosen = p.roster.filter((c) => picked.has(c.id));
@@ -170,7 +171,7 @@ export function Manage(p: ManageProps) {
       )}
       <ul className={styles.rows} data-multi={multi || undefined} aria-label={t('packages.list')} data-theme="dark">
         {p.roster.map((c) => {
-          const head = headState(c, p, t);
+          const head = headState(c, p, g);
           const looks = c.appearances.length;
           const motions = c.imports?.motions ?? 0;
           const own = c.damaged

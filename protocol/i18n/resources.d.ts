@@ -935,9 +935,7 @@ export interface Resources {
     },
     "heads": {
       "label": "角色头像",
-      "damaged": "角色包损坏，可重新导入修复",
       "switching": "正在切换",
-      "current": "{{name}} │ 当前",
       "importing": "导入中",
       "switchTo": "切换到 {{name}}",
       "add": "导入角色…"
@@ -1280,6 +1278,7 @@ export interface Resources {
       "stepDone": "，已完成",
       "hidden": "角色已隐藏",
       "show": "显示角色",
+      "hide": "隐藏角色",
       "pack": "角色包信息",
       "onDesk": "在桌面上",
       "voice": "声线",
@@ -5238,6 +5237,7 @@ export interface Resources {
       "deskSync": "桌面同步中",
       "analyzeOnly": "仅后台分析",
       "liveStopped": "实时跟跳已停止",
+      "hiddenStopped": "主窗口最小化或被遮住时无法跟跳，已停下并释放屏幕采集；点「开始实时跟跳」重新开始",
       "liveReady": "正在准备实时跟跳",
       "liveReadySub": "第一次启动要先载入识别模型，可能要等三分钟左右；认出第一帧后这里就显示读数。不想等可以点「停止跟跳」。",
       "extracting": "提取动捕",

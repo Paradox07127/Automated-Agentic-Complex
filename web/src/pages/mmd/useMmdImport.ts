@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getBridge, type ImportedMotion } from '../../bridge';
 import type { MotionImport } from '../character/useMotionImport';
 import { motionImportReason } from '../../features/character/labels';
@@ -42,6 +42,17 @@ export function useMmdImport(onImported: () => void): MmdImport {
   const scans = useRef(0);
   const scanning = useRef(false);
   const failed = (reason: string, key: Fail = 'importFailed') => setNote({ ok: false, text: i18next.t(`mmd:note.${key}`, { reason }), reason });
+  // The host keeps a pending scan's unpacked files until it is dropped: a page gone drops its own.
+  const live = useRef(true);
+  const held = useRef(pending);
+  held.current = pending;
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+      if (held.current) void getBridge().mmd.dropScan(held.current.token);
+    };
+  }, []);
 
   const scan = (from: { folder: boolean } | { drop: string }) => {
     const n = ++scans.current;
@@ -53,7 +64,10 @@ export function useMmdImport(onImported: () => void): MmdImport {
       .mmd.scan(from)
       .then(
         (r) => {
-          if (n !== scans.current) return;
+          if (n !== scans.current || !live.current) {
+            if (r.ok) void getBridge().mmd.dropScan(r.token);
+            return;
+          }
           scanning.current = false;
           setRunning(false);
           if (r.ok) setPending({ token: r.token, scan: r.scan });

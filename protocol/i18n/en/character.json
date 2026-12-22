@@ -169,9 +169,7 @@
   },
   "heads": {
     "label": "Operator portraits",
-    "damaged": "The Operator pack is damaged; re-import it to fix it",
     "switching": "Switching",
-    "current": "{{name}} │ Current",
     "importing": "Importing",
     "switchTo": "Switch to {{name}}",
     "add": "Import Operator…"
@@ -526,6 +524,7 @@
     "stepDone": ", done",
     "hidden": "Operator Hidden",
     "show": "Show Operator",
+    "hide": "Hide Operator",
     "pack": "Operator Package",
     "onDesk": "On the desktop",
     "voice": "Voice",

@@ -258,6 +258,35 @@ describe('角色 › 设定', () => {
     await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
     await waitFor(() => expect(screen.getByRole('textbox', { name: '口头禅 1' })).toHaveProperty('value', '好！'));
   });
+
+  it('keeps a 口头禅 being typed when an earlier save of the list fails meanwhile', async () => {
+    const toast = vi.fn();
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    window.agenticComplex = createFakeBridge({
+      surface: 'main',
+      still: true,
+      routes: [
+        binding({})[0]!,
+        { method: 'PUT', path: '/characters/:character_id/binding', handler: async () => (await held, { status: 503, body: { error: 'unavailable' } }) },
+      ],
+    });
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <Operator {...props} toast={toast} />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(capsules()).toHaveLength(1));
+    await more(capsules()[0]!);
+    await act(async () => void fireEvent.click(screen.getByRole('menuitem', { name: '编辑' })));
+    await edit(screen.getByRole('textbox', { name: '口头禅 1' }), '好！');
+    await act(async () => void fireEvent.click(within(row('catchphrases')).getByRole('button', { name: '＋ 添加口头禅' })));
+    await act(async () => void fireEvent.change(screen.getByRole('textbox', { name: '口头禅 2' }), { target: { value: '新的一句' } }));
+    await act(async () => release());
+    await waitFor(() => expect(toast).toHaveBeenCalledWith(expect.stringMatching(/^保存设定失败：/), { severity: 'danger' }));
+    expect(screen.getByRole('textbox', { name: '口头禅 2' })).toHaveProperty('value', '新的一句');
+    expect(screen.queryByRole('textbox', { name: '口头禅 1' })).toBeNull();
+  });
 });
 
 it('edits the card of a character made from a model, which names no 对你的称呼', async () => {

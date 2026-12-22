@@ -117,6 +117,25 @@ describe('MMD list', () => {
     expect(play).toHaveBeenCalled();
   });
 
+  it('starts the list only once the edits made just before are saved', async () => {
+    await bridge.character.setPlaylist('si', { items: ['mmd_a', 'mmd_b'], loop: 'off', speed: 1 });
+    const writes: Array<() => void> = [];
+    const set = vi.spyOn(bridge.character, 'setPlaylist').mockImplementation(() => new Promise((r) => writes.push(() => r({ ok: true }))));
+    const play = vi.spyOn(bridge.avatar, 'playPlaylist').mockResolvedValue({ ok: true });
+    await mount();
+    await list();
+    await waitFor(() => expect(row('mmd_b')).not.toBeNull());
+    await click(within(row('mmd_b')).getByRole('button', { name: '前移' }));
+    await click(within(screen.getByRole('radiogroup', { name: '连播速度' })).getByRole('radio', { name: '2×' }));
+    await click(within(await list()).getByRole('button', { name: /连播/ }));
+    expect(play).not.toHaveBeenCalled();
+    await act(async () => writes[0]!());
+    expect(set).toHaveBeenLastCalledWith('si', { items: ['mmd_b', 'mmd_a'], loop: 'off', speed: 2 });
+    expect(play).not.toHaveBeenCalled();
+    await act(async () => writes[1]!());
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps the dances of the one list she does not have: not drawn, left in place by her edits', async () => {
     await bridge.character.setPlaylist('si', { items: ['mmd_x', 'mmd_a', 'mmd_y', 'mmd_b'], loop: 'off', speed: 1 });
     const set = vi.spyOn(bridge.character, 'setPlaylist');

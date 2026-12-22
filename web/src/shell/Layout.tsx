@@ -8,7 +8,7 @@ import { CommandBar, topLook } from './CommandBar';
 import { COMPUTER_USE_DEMO, ComputerUseBanner } from './ComputerUseBanner';
 import { useDemo } from './demo';
 import { usePageParams } from './feedback';
-import { HeaderSlotContext } from './headerSlot';
+import { HeaderSlotContext, type FullWindowDeco } from './headerSlot';
 import { navigate, pageTitle, useLandingFocus, type PageId } from './nav';
 import { PageExit } from './pageExit';
 import { getBridge } from '../bridge';
@@ -45,8 +45,8 @@ export function Layout() {
   const focus = usePageParams().get('focus');
   const route = findRoute(pathname);
   // 主页 and the full-window 动作编排 editor, while it is mounted, draw their own top edge; the editor's back key goes up to 动作库, not 主页.
-  const [fullWindow, setFullWindow] = useState(false);
-  const bare = route?.id === 'home' || fullWindow;
+  const [fullWindow, setFullWindow] = useState<FullWindowDeco | null>(null);
+  const bare = route?.id === 'home' || fullWindow !== null;
   const guide = route?.id === 'onboarding';
   const { theme, still, demo } = useDemo();
   const loaded = useRouterState({ select: (s) => s.status === 'idle' });
@@ -149,7 +149,7 @@ export function Layout() {
   // own mailbox marks. 角色's rail runs along the right edge, so its screens have no right edge mark or lattice.
   const stage = route?.id === 'character';
   const ornate = route?.id !== 'home' && route?.id !== 'inbox';
-  const tone = !fullWindow && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark';
+  const tone = fullWindow !== 'dark' && !guide && (themeNow === 'light' || stage) ? 'paper' : 'dark';
   const slot = useMemo(
     () => ({ tabs, right, action, bottom, fullWindow: setFullWindow, deco: ornate ? { tone, panel: stage } as const : null }),
     [tabs, right, action, bottom, ornate, tone, stage],

@@ -327,6 +327,37 @@ describe('视频动捕', () => {
     expect(commits - from).toBe(0);
   });
 
+  it('ends the follow and its capture once the window is hidden, where no frame comes to pace it, and says why', async () => {
+    mocapService('url');
+    const { pushFrame, stopLive } = liveStubs();
+    pushFrame.mockImplementation(async ({ streamId }) => ({ ok: true, streamId, preview: '', dt: 0.04, latencyMs: 42, detected: true, detectedFace: false, hasHands: false, hasFace: false, faceControls: 0, delivered: true, timingMs: { analyze: 34, retarget: 2.2, total: 36.5 } }));
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    await click(screen.getByRole('button', { name: /开始实时跟跳/ }));
+    await screen.findByRole('status', { name: '实时动捕状态' });
+    const streamId = pushFrame.mock.calls[0]![0].streamId;
+    visibility.mockReturnValue('hidden');
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')));
+    expect(stopLive).toHaveBeenCalledWith({ streamId });
+    expect(within(screen.getByRole('alert')).getByText(/主窗口最小化或被遮住时无法跟跳/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /开始实时跟跳/ })).toBeTruthy();
+  });
+
+  it('lets go of the sources’ thumbnails while its tab is hidden, and reads them again when shown', async () => {
+    mocapService('url');
+    liveStubs();
+    const listSources = vi.mocked(bridge.mocap.listSources);
+    const view = render(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    view.rerender(<MocapTry character="voice_a" toast={toast} hidden />);
+    expect(screen.queryByRole('button', { name: 'Bilibili Dance' })).toBeNull();
+    const reads = listSources.mock.calls.length;
+    view.rerender(<MocapTry character="voice_a" toast={toast} hidden={false} />);
+    await screen.findByRole('button', { name: 'Bilibili Dance' });
+    expect(listSources.mock.calls.length).toBe(reads + 1);
+  });
+
   it('releases a source whose start is outstanding when the character changes', async () => {
     mocapService('url');
     const { start, pushFrame, stopLive } = liveStubs();

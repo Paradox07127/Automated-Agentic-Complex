@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CharacterEntry } from '../../src/bridge';
-import { HeadStrip as CharacterHeadStrip, type HeadStripProps as CharacterHeadStripProps } from '../../src/pages/character/HeadStrip';
+import { CharKeys, HeadStrip as CharacterHeadStrip, type HeadStripProps as CharacterHeadStripProps } from '../../src/pages/character/HeadStrip';
 import { HeadStrip, type HeadStripProps } from '../../src/ui/game';
 import { isDisabled } from './dom';
 
@@ -92,5 +92,32 @@ describe('the character page header', () => {
       expect(item(name).title).toBe('正在重新读取…');
     }
     expect(isDisabled(screen.getByRole('button', { name: '导入角色…' }))).toBe(true);
+  });
+
+  it('says on a head, in its menu and in 全部角色 why she cannot be switched to', () => {
+    const says = (p: Partial<CharacterHeadStripProps>) => {
+      const ui = page(p);
+      const strip = head('示例甲');
+      fireEvent.contextMenu(strip, { clientX: 10, clientY: 20 });
+      const out = [strip.title, isDisabled(strip), item('切换到 示例甲').title, isDisabled(item('切换到 示例甲'))];
+      ui.unmount();
+      return out;
+    };
+    expect(says({})).toEqual(['切换到 示例甲', false, '', false]);
+    expect(says({ offline: true })).toEqual(['角色未运行', true, '角色未运行', true]);
+    expect(says({ importing: true })).toEqual(['导入中', true, '导入中', true]);
+    expect(says({ pending: 'voice_a' })).toEqual(['正在切换', true, '正在切换', true]);
+    page({ offline: true, current: '' });
+    expect([head('示例甲').title, isDisabled(head('示例甲'))]).toEqual(['切换到 示例甲', false]);
+    cleanup();
+    page();
+    expect(head('示例乙').title).toBe('示例乙 │ 当前');
+    cleanup();
+    const roster = [...ROSTER, { id: 'bad', name: '示例丙', en: 'BAD', active: false, voice: false, appearances: [], damaged: true }];
+    render(<CharKeys roster={roster} current="si" pending={null} offline={false} importing={false} onPick={() => {}} onManage={() => {}} bare={false} onBare={() => {}} />);
+    fireEvent.click(screen.getByRole('button', { name: '全部角色' }));
+    const card = screen.getByRole('button', { name: '示例丙' });
+    expect([card.title, isDisabled(card)]).toEqual(['角色包损坏，可重新导入修复', true]);
+    expect(screen.getByRole('button', { name: '示例乙' }).title).toBe('示例乙 │ 当前');
   });
 });

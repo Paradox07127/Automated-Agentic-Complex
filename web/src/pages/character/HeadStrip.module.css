@@ -41,11 +41,21 @@
   pointer-events: none;
 }
 
+/* The shell's top goes with the rest: an empty strip along the top edge drags the window, as on 主页 (Layout.module.css .drag). */
+.drag {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 32px;
+  pointer-events: auto;
+  -webkit-app-region: drag;
+}
+
 .back {
   position: absolute;
   top: var(--ef-sp-16);
   left: var(--ef-sp-20);
   pointer-events: auto;
+  -webkit-app-region: no-drag;
 }
 
 .her {

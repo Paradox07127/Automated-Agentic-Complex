@@ -236,6 +236,27 @@ describe('导入 MMD 确认单', () => {
     expect(result.current.pending).toBeNull();
   });
 
+  it('drops the scan waiting for its choices, and one that answers later, once the page is gone', async () => {
+    const drop = vi.spyOn(bridge.mmd, 'dropScan');
+    const first = renderHook(() => useMmdImport(() => {}));
+    await act(async () => first.result.current.scan({ folder: false }));
+    const token = first.result.current.pending!.token;
+    first.unmount();
+    expect(drop).toHaveBeenCalledWith(token);
+    let answer: (() => void) | undefined;
+    const real = bridge.mmd.scan.bind(bridge.mmd);
+    const scan = vi.spyOn(bridge.mmd, 'scan').mockImplementation(async (o) => {
+      await new Promise<void>((done) => (answer = done));
+      return real(o);
+    });
+    const second = renderHook(() => useMmdImport(() => {}));
+    act(() => second.result.current.scan({ folder: false }));
+    second.unmount();
+    await act(async () => answer!());
+    const landed = await scan.mock.results[0]!.value;
+    expect(drop).toHaveBeenLastCalledWith(landed.ok && landed.token);
+  });
+
   it('says a refused scan of unknown cause as unknown, not as the renderer not answering', async () => {
     vi.spyOn(bridge.mmd, 'scan').mockRejectedValue({ code: 'failed' });
     const { result } = renderHook(() => useMmdImport(() => {}));

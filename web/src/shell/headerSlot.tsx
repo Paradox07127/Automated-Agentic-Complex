@@ -14,8 +14,8 @@ export interface HeaderSlotValue {
   bottom?: HTMLElement | null;
   /** The tone of the window's edge ornaments (EdgeDeco); null on a page that has none. */
   deco?: DecoLayerProps | null;
-  /** Hides the shell's top bar while a page's view draws its own top edge over the whole window. */
-  fullWindow?: (on: boolean) => void;
+  /** Hides the shell's top bar while a page's view draws its own top edge over the whole window; `dark` also turns the edge ornaments white. */
+  fullWindow?: (on: FullWindowDeco | null) => void;
 }
 
 export const HeaderSlotContext = createContext<HeaderSlotValue | null>(null);
@@ -123,13 +123,16 @@ export function BottomBarSlot({ children, lead, status, actions }: BottomBarSlot
 }
 
 
+/** The edge ornaments under a full-window view: white on its own dark ground, or the page's tone when the page's ground stays. */
+export type FullWindowDeco = 'dark' | 'page';
+
 /** Mounted next to a view that draws its own top edge over the whole window: the shell hides its top bar until it unmounts. */
-export function FullWindow() {
+export function FullWindow({ deco = 'dark' }: { deco?: FullWindowDeco }) {
   const set = useContext(HeaderSlotContext)?.fullWindow;
   useLayoutEffect(() => {
     if (!set) return;
-    set(true);
-    return () => set(false);
-  }, [set]);
+    set(deco);
+    return () => set(null);
+  }, [set, deco]);
   return null;
 }

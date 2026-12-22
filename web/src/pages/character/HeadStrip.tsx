@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import type { CharacterEntry } from '../../bridge';
 import { ImportRun } from '../../features/character/ImportRun';
 import type { CharacterProfile } from '../../domain';
 import { Btn, CharacterArt, ContextMenu, Icon, type MenuItem } from '../../ui';
-import { CornerKey, HeadStrip as GameHeadStrip, RoundKey } from '../../ui/game';
+import { CornerKey, HeadStrip as GameHeadStrip, headState, RoundKey } from '../../ui/game';
 import type { ImportState } from '../../../../protocol/ui-bridge/motion.mts';
 import styles from './HeadStrip.module.css';
 import pop from './RosterPop.module.css';
@@ -43,18 +42,6 @@ interface CharKeysProps extends Omit<HeadStripProps, 'listRef' | 'onImport' | 'o
   en?: string | undefined;
 }
 
-/** Whether a head can be picked now and what its tooltip says: no switch while one runs, an import runs or she is not running. */
-export function headState(c: CharacterEntry, p: Omit<HeadStripProps, 'listRef'>, t: TFunction<'character'>) {
-  const on = c.id === p.current;
-  const choosing = p.current === '';
-  return {
-    on,
-    disabled: c.damaged === true || p.pending != null || (((p.offline && !choosing) || p.importing) && !on),
-    title: c.damaged ? t('heads.damaged') : p.pending != null ? t('heads.switching') : on ? t('heads.current', { name: c.name })
-      : p.offline && !choosing ? t('shared.notRunning') : p.importing ? t('heads.importing') : t('heads.switchTo', { name: c.name }),
-  };
-}
-
 /** Why a package's export and uninstall wait now: a switch, an import or the roster read again; null while they can run. */
 export function packBusy(p: Pick<HeadStripProps, 'pending' | 'importing' | 'rereading'>, t: (key: 'heads.switching' | 'heads.importing' | 'page.rereading') => string): string | null {
   return p.pending != null ? t('heads.switching') : p.importing ? t('heads.importing') : p.rereading ? t('page.rereading') : null;
@@ -63,12 +50,13 @@ export function packBusy(p: Pick<HeadStripProps, 'pending' | 'importing' | 'rere
 /** 顶栏中间一排头像（每页都有）：点头像直接换人；在桌面上的那位挂编队标；切换中、导入中、角色未运行时不能换人；右键一位是切换、导出、卸载（自己模型做的角色不能导出）；末尾「+」是导入。损坏的包不在这一排，只在「全部角色」和角色管理里。 */
 export function HeadStrip(p: HeadStripProps) {
   const { t } = useTranslation('character');
+  const g = useTranslation('game').t;
   const [menu, setMenu] = useState<{ id: string; at: { x: number; y: number } } | null>(null);
   const roster = p.roster.filter((c) => !c.damaged);
   const of = menu ? roster.find((c) => c.id === menu.id) : undefined;
   const busy = packBusy(p, t);
   const items = (c: CharacterEntry): MenuItem[] => {
-    const h = headState(c, p, t);
+    const h = headState(c, p, g);
     return [
       ...(h.on ? [] : [{ kind: 'item' as const, label: t('heads.switchTo', { name: c.name }), disabled: h.disabled, reason: h.title, onSelect: () => p.onPick(c) }]),
       ...(p.onExport && !c.origin ? [{ kind: 'item' as const, label: t('manage.export'), disabled: busy != null, reason: busy ?? undefined, onSelect: () => p.onExport?.(c) }] : []),
@@ -88,7 +76,7 @@ export function HeadStrip(p: HeadStripProps) {
           const c = roster.find((r) => r.id === id);
           if (c) p.onPick(c);
         }}
-        heads={roster.map((c) => ({ id: c.id, name: c.name, head: c.head, inUse: c.id === p.current, title: headState(c, p, t).title }))}
+        heads={roster.map((c) => ({ id: c.id, name: c.name, head: c.head, inUse: c.id === p.current }))}
         {...(p.onExport || p.onRemove ? { onMenu: (id: string, at: { x: number; y: number }) => setMenu({ id, at }) } : {})}
         {...(p.onImport ? { add: { label: t('heads.add'), onClick: p.onImport, disabled: busy != null, reason: busy ?? undefined } } : {})}
       />
@@ -100,6 +88,7 @@ export function HeadStrip(p: HeadStripProps) {
 /** 总览左下两个键（游戏原件）：三角「全部角色」（向上弹出头像矩阵，点头像换人，标题行「管理」打开角色管理页）和放大镜「隐藏界面」（只留她和舞台，镜头回正面），旁边一行怎么转镜头。只看她时左上一个返回圆键、左下她的名字，Esc 也回来。 */
 export function CharKeys(p: CharKeysProps) {
   const { t } = useTranslation('character');
+  const g = useTranslation('game').t;
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const gridKey = useRef<HTMLButtonElement>(null);
@@ -138,6 +127,7 @@ export function CharKeys(p: CharKeysProps) {
   if (p.bare)
     return (
       <div ref={boxRef} className={styles.keys} data-g="bottomMenu" data-char-keys="" data-bare="">
+        <div className={styles.drag} data-window-drag="" aria-hidden="true" />
         <span className={styles.back}>
           <RoundKey kind="back" label={t('keys.showUi')} onClick={() => p.onBare(false)} />
         </span>
@@ -167,7 +157,7 @@ export function CharKeys(p: CharKeysProps) {
           </div>
           <nav className={pop.grid} aria-label={t('manage.all')}>
             {p.roster.map((c) => {
-              const h = headState(c, p, t);
+              const h = headState(c, p, g);
               return (
                 <button
                   key={c.id}

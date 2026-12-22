@@ -43,6 +43,8 @@ export interface NameFacts {
 export interface PackActions {
   onExport?: (() => void) | undefined;
   onRemove?: (() => void) | undefined;
+  /** Hides her from the desktop; absent while she is not shown there. */
+  onHide?: (() => void) | undefined;
   onManage: () => void;
   /** Why export and uninstall wait (a switch, an import, the roster read again); null while they can run. */
   busy: string | null;
@@ -88,6 +90,7 @@ export function NameBlock(p: NameBlockProps) {
   const pack = p.pack;
   const menu: MenuItem[] = pack
     ? [
+        ...(pack.onHide ? [{ kind: 'item' as const, label: t('name.hide'), onSelect: pack.onHide }] : []),
         ...(pack.onExport ? [{ kind: 'item' as const, label: t('manage.export'), disabled: pack.busy != null, reason: pack.busy ?? undefined, onSelect: pack.onExport }] : []),
         ...(pack.onRemove ? [{ kind: 'item' as const, label: t('manage.remove'), danger: true, disabled: pack.busy != null, reason: pack.busy ?? undefined, onSelect: pack.onRemove }] : []),
         { kind: 'item', label: t('keys.manage'), onSelect: pack.onManage },

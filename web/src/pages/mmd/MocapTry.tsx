@@ -189,6 +189,17 @@ export function MocapTry(p: MocapTryProps) {
     stopLiveStream();
   }, [p.character]);
 
+  // A hidden window draws no frames, so the follow would wait on one while its capture stays open.
+  useEffect(() => {
+    const hide = () => {
+      if (document.visibilityState !== 'hidden' || !hostStartedRef.current) return;
+      stopLiveStream();
+      setLiveError(t('mocap.hiddenStopped'));
+    };
+    document.addEventListener('visibilitychange', hide);
+    return () => document.removeEventListener('visibilitychange', hide);
+  }, []);
+
   const refreshSources = () => {
     setLoadingSources(true);
     setLiveError(null);
@@ -214,6 +225,8 @@ export function MocapTry(p: MocapTryProps) {
   useEffect(() => {
     if (p.hidden || !enabled || off === true || sourceMode !== 'live') {
       stopLiveStream();
+      // Shown again, the tab reads them anew; till then their thumbnails are only held.
+      if (p.hidden) setSources((s) => (s.length ? [] : s));
     } else if (off === false) {
       refreshSources();
     }

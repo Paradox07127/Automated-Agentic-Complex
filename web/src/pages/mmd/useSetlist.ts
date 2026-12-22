@@ -45,6 +45,8 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
   // One save at a time, so the shell stores them in order; edits made meanwhile wait, and only the newest is sent.
   const saving = useRef(false);
   const queued = useRef<MotionPlaylist | null>(null);
+  // 连播 pressed while saves are on their way: the desktop plays the list on disk, so it starts once they are done.
+  const idle = useRef<Array<() => void>>([]);
   const [now, setNow] = useState<PlaylistState>(IDLE);
   const shown = ids.length > 0;
 
@@ -54,6 +56,7 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
     last.current++;
     saving.current = false;
     queued.current = null;
+    idle.current.splice(0).forEach((go) => go());
     setSaved(EMPTY);
     setRead(null);
     setReadError(null);
@@ -132,6 +135,7 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
       const q = queued.current;
       queued.current = null;
       if (q) write(q);
+      else idle.current.splice(0).forEach((go) => go());
     };
     getBridge()
       .character.setPlaylist(character, next)
@@ -178,8 +182,8 @@ export function useSetlist(character: string, ids: string[], toast: Toast, activ
     toggle: () =>
       void (now.playing
         ? getBridge().avatar.stopPlaylist().then(() => refresh.current?.(), failed('stopFailed', toast))
-        : getBridge()
-            .avatar.playPlaylist()
+        : (saving.current ? new Promise<void>((r) => idle.current.push(r)) : Promise.resolve())
+            .then(() => getBridge().avatar.playPlaylist())
             .then((r) => {
               if (!r.ok) toast(i18next.t(r.reason === 'empty' ? 'mmd:setlist.emptyList' : 'mmd:setlist.refused'), { severity: 'danger' });
               refresh.current?.();

@@ -107,7 +107,7 @@ export function Timeline(p: TimelineProps) {
           </span>
         )}
       </div>
-      <div className={styles.lanes} style={{ '--f': f } as CSSProperties}>
+      <div className={styles.lanes}>
         <Lane row={1} label={tr('timeline.body')} lane="body" name={tr('timeline.body')}>
           <i className={styles.body} style={{ width: `${share * 100}%` }} />
         </Lane>
@@ -126,7 +126,7 @@ export function Timeline(p: TimelineProps) {
           aria-disabled={!now || undefined}
           aria-valuemin={0}
           aria-valuemax={total}
-          aria-valuenow={t}
+          aria-valuenow={Math.floor(t + 1e-6)}
           aria-valuetext={`${clock(t)} / ${clock(total)}`}
           title={now ? undefined : tr('timeline.notPlaying')}
           data-transport-bar=""
@@ -140,7 +140,7 @@ export function Timeline(p: TimelineProps) {
           }}
           onKeyDown={key}
         >
-          <i className={styles.head} aria-hidden="true" />
+          <i className={styles.head} style={{ '--f': f } as CSSProperties} aria-hidden="true" />
         </div>
       </div>
     </section>
