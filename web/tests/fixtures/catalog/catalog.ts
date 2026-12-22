@@ -28,7 +28,8 @@ function collect(group: string, mod: Record<string, unknown>): CatalogEntry[] {
       const component = mod[name];
       const demos = mod[k];
       // forwardRef and memo components are objects.
-      if ((typeof component !== 'function' && (typeof component !== 'object' || component === null)) || !Array.isArray(demos)) return [];
+      const isComponent = typeof component === 'function' || (typeof component === 'object' && component !== null && '$$typeof' in component);
+      if (!isComponent || !Array.isArray(demos)) return [];
       return [{ name, group, component: component as CatalogEntry['component'], demos: demos as CatalogDemo[] }];
     });
 }

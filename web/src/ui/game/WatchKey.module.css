@@ -40,13 +40,12 @@
 
 /* Highlighted: the whole face brightens and the key rises (keyboard_btn's clip, useClipHover). Pressed is the game's
    Normal: back at once. */
-.key:hover [data-tone],
-.key:focus-visible [data-tone] {
+.key:not(:disabled):is(:hover, :focus-visible) [data-tone] {
   --lit: brightness(1.14);
 }
 
 /* Hovered or focused, the plate closes in by half as if the key were pressed toward it. */
-.key:is(:hover, :focus-visible) [data-tone] {
+.key:not(:disabled):is(:hover, :focus-visible) [data-tone] {
   --sink: 0.5;
 }
 

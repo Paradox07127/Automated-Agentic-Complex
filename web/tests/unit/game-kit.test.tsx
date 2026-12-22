@@ -1,10 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   AlertTip, CharCard, CharMeta, ChatLine, CommFloat, DarkRow, FeatureCard, FitCell, GameSeg, GameTabs, GameWheel, LoadBar, MailNote, MoreMenu, NewsBanner, OptionStack, PkgRow, RowMenu, SideKV,
-  StateGlyph, StationCard, StatusMark, Stepper, YellowKey, type GameWheelItem,
+  StateGlyph, StationCard, StatusMark, Stepper, WatchKey, YellowKey, type GameWheelItem,
 } from '../../src/ui/game';
+import keyStyles from '../../src/ui/game/WatchKey.module.css';
 import { uiCatalog } from '../fixtures/catalog/catalog';
 import { isDisabled } from './dom';
 
@@ -553,5 +556,29 @@ describe('turning marks', () => {
     const spinning = [...container.querySelectorAll('[data-spin]')];
     expect(spinning.map((el) => el.tagName)).toEqual(['svg', 'svg']);
     for (const svg of spinning) expect(svg.querySelector('circle')?.getAttribute('opacity')).toBe('0.3');
+  });
+});
+
+describe('WatchKey hover', () => {
+  it('a key this machine cannot use neither brightens nor sinks under the pointer', () => {
+    // The key's own rules under the test build's class names; jsdom never matches :hover, so a [data-hover] stands in.
+    const css = readFileSync(join(process.cwd(), 'src/ui/game/WatchKey.module.css'), 'utf8')
+      .replace(/:global\(([^)]*)\)/g, '$1')
+      .replace(/\.([a-z]\w*)\b/gi, (m, n: string) => (keyStyles[n] ? `.${keyStyles[n]}` : m))
+      .replace(/:hover/g, '[data-hover]');
+    const sheet = document.head.appendChild(document.createElement('style'));
+    sheet.textContent = css;
+    try {
+      render(<WatchKey box={{ width: 80, height: 80 }} shift={[4, 4]} icon="search" title="搜索" off="这台机器做不了" onClick={() => {}} />);
+      const key = screen.getByRole<HTMLButtonElement>('button', { name: '搜索' });
+      const face = key.querySelector<HTMLElement>('[data-tone]')!;
+      key.setAttribute('data-hover', '');
+      expect(getComputedStyle(face).getPropertyValue('--lit')).toBe('');
+      expect(getComputedStyle(face).getPropertyValue('--sink')).toBe('');
+      key.disabled = false;
+      expect(getComputedStyle(face).getPropertyValue('--sink').trim()).toBe('0.5');
+    } finally {
+      sheet.remove();
+    }
   });
 });

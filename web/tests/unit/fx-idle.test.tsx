@@ -1,4 +1,4 @@
-import { act, cleanup, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useMemo, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gameClips, type GameClip } from '../../src/design/gameClips.generated';
@@ -6,7 +6,7 @@ import { Sway } from '../../src/pages/home/watchMotion';
 import { Group } from '../../src/pages/tasks/List';
 import type { ListRow } from '../../src/pages/tasks/rows';
 import { delayClip, useGameClip } from '../../src/ui/fx/useGameClip';
-import { IndexCell } from '../../src/ui/game';
+import { IndexCell, WatchKey } from '../../src/ui/game';
 
 // jsdom has no Web Animations: a small stand-in records every animation the kit starts.
 class FakeAnimation {
@@ -192,5 +192,48 @@ describe('task list rings', () => {
     focus.mockReturnValue(true);
     act(() => void window.dispatchEvent(new Event('focus')));
     expect(loops.every((a) => a.playState === 'running')).toBe(true);
+  });
+});
+
+describe('useClipHover', () => {
+  it('keeps a key down while it is held, though the press focuses it, and lifts it on release', () => {
+    render(<WatchKey box={{ width: 80, height: 80 }} shift={[4, 4]} icon="search" title="搜索" onClick={() => {}} />);
+    const key = screen.getByRole('button', { name: '搜索' });
+    fireEvent.pointerEnter(key);
+    const rise = [...live];
+    expect(rise.length).toBeGreaterThan(0);
+    // Chromium's order for a press on a key without focus: pointerdown, then focus.
+    fireEvent.pointerDown(key);
+    fireEvent.focus(key);
+    expect(rise.every((a) => a.playState === 'paused' && a.currentTime === 0)).toBe(true);
+    fireEvent.pointerUp(key);
+    expect(rise.every((a) => a.playState === 'running')).toBe(true);
+  });
+
+  it('starts no clip on a key this machine cannot use, though Chromium sends it pointer events', () => {
+    render(<WatchKey box={{ width: 80, height: 80 }} shift={[4, 4]} icon="search" title="搜索" off="这台机器做不了" onClick={() => {}} />);
+    const key = screen.getByRole<HTMLButtonElement>('button', { name: '搜索' });
+    expect(key.disabled).toBe(true);
+    fireEvent.pointerEnter(key);
+    fireEvent.pointerDown(key);
+    fireEvent.pointerUp(key);
+    fireEvent.pointerLeave(key);
+    expect(live.size).toBe(0);
+  });
+
+  it('lets a lifted key go back down when it turns off under the pointer, as after a failed desktop action', () => {
+    const props = { box: { width: 80, height: 80 }, shift: [4, 4] as const, icon: 'search' as const, title: '搜索', onClick: () => {} };
+    const { rerender } = render(<WatchKey {...props} />);
+    const key = screen.getByRole<HTMLButtonElement>('button', { name: '搜索' });
+    fireEvent.pointerEnter(key);
+    fireEvent.pointerDown(key);
+    fireEvent.pointerUp(key);
+    const rise = [...live];
+    expect(rise.length).toBeGreaterThan(0);
+    rerender(<WatchKey {...props} off="这台机器做不了" />);
+    expect(key.disabled).toBe(true);
+    fireEvent.pointerLeave(key);
+    fireEvent.blur(key);
+    expect(rise.every((a) => a.playbackRate === -1 && a.playState === 'running')).toBe(true);
   });
 });

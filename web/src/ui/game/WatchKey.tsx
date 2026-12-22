@@ -29,9 +29,42 @@ const SQUARE: readonly Pt[] = [[0.074, 0.061], [0.034, 0.115], [0.034, 0.899], [
 export function useClipHover<T extends HTMLElement>(hoverClip: GameClip) {
   const ref = useRef<T>(null);
   const clip = useGameClip(hoverClip, ref);
-  const on = () => void clip.play();
-  const off = () => void clip.reverse();
-  return { ref, onPointerEnter: on, onPointerLeave: off, onFocus: on, onBlur: off, onPointerDown: () => clip.rest(), onPointerUp: on };
+  // A press focuses the key after its pointerdown: that focus must not lift it while held.
+  const held = useRef(false);
+  // Chromium sends pointer events to a disabled button and React passes them on: a key that is off does not rise,
+  // but one that turned off while up still goes back down.
+  const up = useRef(false);
+  const dead = () => ref.current?.matches(':disabled') === true;
+  const on = () => {
+    if (dead()) return;
+    up.current = true;
+    void clip.play();
+  };
+  const off = () => {
+    if (dead() && !up.current) return;
+    up.current = false;
+    void clip.reverse();
+  };
+  return {
+    ref,
+    onPointerEnter: on,
+    onPointerLeave: () => {
+      held.current = false;
+      off();
+    },
+    onFocus: () => {
+      if (!held.current) on();
+    },
+    onBlur: off,
+    onPointerDown: () => {
+      held.current = true;
+      clip.rest();
+    },
+    onPointerUp: () => {
+      held.current = false;
+      on();
+    },
+  };
 }
 
 /** 手表方键：表盘上立起的浅色键，图标在上、名字在下；悬停抬起变白，按下回位。 */
