@@ -13,7 +13,8 @@ updater reads; a regular release also carries its feed as the beta channel's, so
 token from VPK_TOKEN, so it is not on the command line. vpk upload uploads only the assets vpk pack listed, the delta package
 among them; --dmg adds the macOS DMG to the same release with gh, which takes the same token as GH_TOKEN, and so does
 components-index.json, the component catalog a packaged app fetches from the latest release, with the archives --component
-names. The catalog lists only those, so each regular release names every component the app is to offer.
+names. Only a run with --component uploads the catalog, and it lists only that run's components, so that one run names every
+platform's component the app is to offer.
 """
 import argparse
 import json
@@ -100,7 +101,7 @@ def publish(version, releases, repo=DEFAULT_REPO, vpk=None, run=subprocess.run, 
                 commands.append(asset_command(repo, version, beta))
                 run(commands[-1], env=gh, check=True)
         archives = [Path(entry).parent / component_index.archive_name(json.loads(Path(entry).read_bytes())) for entry in components]
-        for asset in (*archives, Path(out) / component_index.INDEX):
+        for asset in (*archives, *([Path(out) / component_index.INDEX] if components else [])):
             commands.append(asset_command(repo, version, asset))
             run(commands[-1], env=gh, check=True)
     if dmg is not None:

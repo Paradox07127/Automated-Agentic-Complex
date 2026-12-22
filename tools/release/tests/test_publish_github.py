@@ -73,6 +73,28 @@ class PublishGithubTests(unittest.TestCase):
             self.assertEqual(uploads[-2:], [archive, 'components-index.json'])
             self.assertEqual([c['url'] for c in listed], [f'https://github.com/example/test-releases/releases/download/v{VERSION}/{archive}'])
 
+    def test_only_the_run_that_names_components_uploads_the_catalog(self):
+        # The last run replaces the latest release's catalog, so a run without components must leave it as it is.
+        with tempfile.TemporaryDirectory() as tmp:
+            mac = self.releases(tmp, 'osx-arm64-stable'); entry = Path(tmp) / 'service.mocap-macos-arm64.json'
+            entry.write_text(json.dumps({'id': 'service.mocap', 'version': '1.0', 'platform': 'macos-arm64', 'kind': 'engine', 'title': 't', 'description': 'd',
+                                         'publisher': 'p', 'bytes': 1, 'installed_bytes': 2, 'sha256': '0' * 64, 'requires': {}}), encoding='utf-8')
+            notes = Path(tmp) / 'notes.md'; notes.write_text('notes', encoding='utf-8')
+            component_assets = ['service.mocap-1.0-macos-arm64.tar.gz', 'components-index.json']
+
+            def uploads(releases, **kwargs):
+                names = []
+                run = lambda command, **_: names.append(Path(command[4]).name) if command[:3] == ['gh', 'release', 'upload'] else None
+                with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}):
+                    publish_github.publish(VERSION, releases, repo='https://github.com/example/test-releases', vpk=Path('/tools/vpk'), run=run, **kwargs)
+                return names
+            for releases, kwargs in (([mac], {'dmg': Path(tmp) / 'Agentic Complex.dmg'}), ([], {'notes': notes, 'title': 't', 'publish': True})):
+                without = uploads(releases, **kwargs)
+                named = uploads(releases, components=[entry], **kwargs)
+                self.assertNotIn('components-index.json', without)
+                self.assertIn('components-index.json', named)
+                self.assertEqual([name for name in named if name not in component_assets], without)
+
     def test_downloading_the_previous_package_runs_without_the_token_and_a_failure_only_prints_why(self):
         run = mock.Mock(return_value=subprocess.CompletedProcess([], 0))
         with mock.patch.dict('os.environ', {'VPK_TOKEN': 'secret-token'}), mock.patch.object(subprocess, 'run', run):
