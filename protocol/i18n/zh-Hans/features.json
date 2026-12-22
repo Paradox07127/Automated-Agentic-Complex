@@ -321,7 +321,7 @@
       "wait": "等待中",
       "sleep": "休眠",
       "fly": "空中施术",
-      "guard": "戒备中"
+      "guard": "戒备"
     },
     "state": {
       "energy": {
@@ -486,7 +486,7 @@
       "weights_renormalized": "模组模型骨骼权重之和异常，已自动按比例归一化",
       "zero_weights_fixed": "模组模型部分顶点缺少骨骼权重，已自动补全",
       "file_missing": "模组引用的文件「{{name}}」不存在，已跳过",
-      "layout_invalid": "模组的网格布局「{{name}}」无法读取，用到它的模型修改未应用；可重新下载这个模组后再导入",
+      "layout_invalid": "模组中「{{name}}」的模型数据布局说明无法读取，相关模型修改可能未正确应用；可重新下载这个模组后再导入",
       "custom_shader_approximated": "模组中的「{{name}}」使用的自定义着色器效果已近似还原，显示可能与原模组略有差异",
       "other": "模组中有一项内容未能按原样导入，显示可能与原模组不同",
       "bones_appended": "模组为「{{name}}」追加了骨骼",

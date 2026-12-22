@@ -406,7 +406,7 @@ describe('角色页 · 删除导入的外观', () => {
 
 describe('角色页 · 导入外观的提醒', () => {
   it('names the mod part in the layout and approximated-shader warnings, and never shows a code it does not know', () => {
-    expect(outfitImportWarning('layout_invalid:VB0')).toBe('模组中「VB0」的模型数据布局说明无法读取，相关模型修改可能未正确应用');
+    expect(outfitImportWarning('layout_invalid:VB0')).toBe('模组中「VB0」的模型数据布局说明无法读取，相关模型修改可能未正确应用；可重新下载这个模组后再导入');
     expect(outfitImportWarning('custom_shader_approximated:clip:TextureOverride_Body')).toBe('模组中的「TextureOverride_Body」使用的自定义着色器效果已近似还原，显示可能与原模组略有差异');
     expect(outfitImportWarning('brand_new_warning:Body')).toBe('模组中有一项内容未能按原样导入，显示可能与原模组不同');
   });
