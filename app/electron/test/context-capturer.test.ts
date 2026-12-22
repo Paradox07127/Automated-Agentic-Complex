@@ -56,7 +56,7 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
   let clock = 1_763_539_200_000;
   let refreshes = 0;
   const timers: { at: number; fn: () => void; live: boolean }[] = [];
-  const state = { policy: o.policy ?? TEXT_ON, user: NO_ANSWER as UserAnswer };
+  const state = { policy: o.policy ?? TEXT_ON, user: NO_ANSWER as UserAnswer, blacklist: o.blacklist ?? NO_RULES, aware: true, reading: true };
   const requests: [string, Record<string, unknown>][] = [];
   const posts: [string, Record<string, unknown>][] = [];
   const logs: string[] = [];
@@ -90,7 +90,7 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
       return { status: 200, body: {} };
     },
     say: async () => ({ status: 0, body: null }),
-    blacklist: () => o.blacklist ?? NO_RULES,
+    blacklist: () => state.blacklist,
     policy: () => state.policy,
     user: () => state.user,
     refreshAttention: () => { refreshes += 1; },
@@ -103,7 +103,8 @@ function setup(o: { helper?: Record<string, Answer>; policy?: ContextPolicy; bla
       return () => { t.live = false; };
     },
     log: (line) => logs.push(line),
-    aware: () => true,
+    aware: () => state.aware,
+    reading: () => state.reading,
   };
   const c = new ContextCapturer(ports);
   return {
@@ -325,24 +326,29 @@ test('image request: screenshots off reports permission_denied without capturing
 });
 
 test('image request: a blocked window reports permission_denied without capturing or its url host', async () => {
-  const s = await running({ policy: ALL_ON, blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.com'] }) });
-  await s.beat(sample({ front: win({ urlHost: 'bank.com' }) }));
-  await s.request('image');
-  assert.ok(!s.ops().includes('capture.window'));
-  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }]);
-});
-
-test('image request: a background browser window reads as unknown, whatever it showed while in front', async () => {
-  const chrome = { window_id: 90, pid: 900, bounds: { x: 0, y: 25, width: 800, height: 600 }, layer: 0, alpha: 1, title: 'Docs',
-    app_name: 'Google Chrome', app_id: 'com.google.Chrome' };
-  const s = await running({ policy: ALL_ON, helper: { 'windows.list': list(TEXTEDIT, chrome) } });
-  await s.beat(sample({ front: win({ app: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 900, windowId: 90, title: 'Docs',
-    urlHost: 'allowed.com' }) }));
-  await s.beat();
-  await s.beat();
+  const s = await running({ policy: ALL_ON, blacklist: parseBlacklist({ mode: 'deny', domains: ['bank.com'] }),
+    helper: { ...CHROME_FRONT, 'browser.front_tab': ok({ url_host: 'bank.com', incognito: false }) } });
   await s.request('image', 90);
   assert.ok(!s.ops().includes('capture.window'));
   assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }]);
+});
+
+test('image and ocr requests: a background browser window reads as unknown, whatever it showed while in front or its browser answers', async () => {
+  const chrome = { window_id: 90, pid: 900, bounds: { x: 0, y: 25, width: 800, height: 600 }, layer: 0, alpha: 1, title: 'Docs',
+    app_name: 'Google Chrome', app_id: 'com.google.Chrome' };
+  for (const mode of ['image', 'ocr']) {
+    // Chrome is the first browser window listed, behind TextEdit, and its browser answers a normal tab.
+    const s = await running({ policy: ALL_ON, helper: { 'windows.list': list(chrome, TEXTEDIT), 'browser.front_tab': ok({ url_host: 'allowed.com', incognito: false }) } });
+    await s.beat(sample({ front: win({ app: 'Google Chrome', bundleId: 'com.google.Chrome', pid: 900, windowId: 90, title: 'Docs',
+      urlHost: 'allowed.com' }) }));
+    await s.beat();
+    await s.beat();
+    s.requests.length = s.posts.length = 0;
+    await s.request(mode, 90);
+    assert.ok(!s.ops().includes('capture.window') && !s.ops().includes('ocr.recognize'), mode);
+    assert.deepEqual(textPosts(s.posts), [], mode);
+    if (mode === 'image') assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }]);
+  }
 });
 
 test('image request: the window changed after the capture is reported, the image is not sent', async () => {
@@ -360,17 +366,27 @@ const chromeOn = (urlHost: string) => sample({ front: win({ app: 'Google Chrome'
 const CHROME_FRONT = { 'windows.list': list(CHROME),
   'attention.sample': ok({ ts: 0, locked: false, secure_input: false, front: { pid: 900, name: 'Google Chrome', app_id: 'com.google.Chrome', window: CHROME } }) };
 const NO_BANK = parseBlacklist({ mode: 'deny', domains: ['bank.com'] });
+/** `browser.front_tab`'s answer; null: the tab could not be read. */
+const tab = (urlHost: string | null, incognito = false): FakeAnswer => (urlHost === null && !incognito ? err('automation_denied')
+  : ok({ url_host: urlHost, incognito }));
 
-test('image request: a browser picture is sent only once a beat after the capture shows the same page', async () => {
-  for (const [host, body] of [['docs.com', { url_host: 'docs.com', jpeg_base64: 'SlBFRw==' }],
-    ['bank.com', { url_host: null, error: 'permission_denied' }], [null, { url_host: null, error: 'permission_denied' }]] as const) {
+test('image request: a browser picture is captured and sent only while its front tab, asked before, after and at the send, shows the same allowed page', async () => {
+  for (const [before, after, captured, body] of [
+    ['docs.com', 'docs.com', true, { url_host: 'docs.com', jpeg_base64: 'SlBFRw==' }],
+    ['docs.com', 'other.com', true, { url_host: null, error: 'capture_failed' }],
+    ['docs.com', 'bank.com', true, { url_host: null, error: 'permission_denied' }],
+    ['docs.com', null, true, { url_host: null, error: 'permission_denied' }],
+    // The last beat showed docs.com, the tab now shows the excluded site.
+    ['bank.com', 'docs.com', false, { url_host: null, error: 'permission_denied' }],
+  ] as const) {
     const s = await running({ policy: { ...ALL_ON, allowText: false }, blacklist: NO_BANK, helper: CHROME_FRONT });
     await s.beat(chromeOn('docs.com'));
+    s.requests.length = s.posts.length = 0;
+    let asked = 0;
+    s.helper['browser.front_tab'] = () => tab(asked++ === 0 ? before : after);
     await s.request('image', 90, 'look');
-    assert.ok(s.ops().includes('capture.window'));
-    assert.deepEqual(s.posts, [], 'the last beat may be of the tab before');
-    await (host === null ? s.advance(2500) : s.beat(chromeOn(host)));
-    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, ...body }]);
+    assert.equal(s.ops().includes('capture.window'), captured, `${before} ${after}`);
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, ...body }], `${before} ${after}`);
   }
 });
 
@@ -428,6 +444,42 @@ test('look_window and text requests: while the last beat is locked or asleep not
     assert.ok(!s.ops().includes('ax.window_text'), JSON.stringify(over));
     assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 77, url_host: null, error: 'permission_denied' }]);
     assert.ok(s.logs.includes('CAPTURE request_blocked id=r2 reason=screen_off'), JSON.stringify(s.logs));
+  }
+});
+
+test('look_window text: a consent change while the read window is checked again drops the text and its nodes, reported permission_denied', async () => {
+  const s = await running({ policy: { ...WINDOW_TEXT, redact: false }, helper: { 'ax.window_text': axText('mail a@b.com') } });
+  s.c.start('manual');
+  let lists = 0;
+  s.helper['windows.list'] = () => {
+    if (lists++ === 1) {
+      s.state.policy = { ...WINDOW_TEXT, redact: true };
+      s.c.update(sample());
+    }
+    return list(TEXTEDIT, NOTES);
+  };
+  await s.request('text', 640, 'look_window');
+  assert.ok(s.ops().includes('ax.window_text'));
+  assert.deepEqual(textPosts(s.posts), []);
+  assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }]);
+});
+
+test('a text of two pages: a pause, a stop or a blacklist saved after the first page sends no second one', async () => {
+  for (const turn of ['none', 'paused', 'stop', 'blacklist'] as const) {
+    let onPage = () => {};
+    const s = await running({ policy: WINDOW_TEXT, helper: { 'ax.window_text': axText(`${'a'.repeat(64_000)}tail`) }, post: (path) => {
+      if (path !== '/context/text') return { status: 200, body: {} };
+      onPage();
+      return { status: 202, body: { accepted: true } };
+    } });
+    s.c.start('manual');
+    onPage = () => {
+      if (turn === 'paused') s.state.user = { ...NO_ANSWER, paused: true };
+      else if (turn === 'stop') s.c.stop();
+      else if (turn === 'blacklist') s.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
+    };
+    await s.request('text', 640, 'look_window');
+    assert.equal(textPosts(s.posts).length, turn === 'none' ? 2 : 1, turn);
   }
 });
 
@@ -555,6 +607,20 @@ test('automatic: a watch refused with Accessibility granted is asked again on th
   assert.equal(s.reads(), 1);
 });
 
+test('automatic: a refused watch is asked again once its wait is over, though no sample changes', async () => {
+  const s = setup({ helper: { 'ax.watch': err('ax_error') } });
+  const watches = () => s.requests.filter(([op, p]) => op === 'ax.watch' && p.pid === 702).length;
+  s.c.start('automatic');
+  await s.beat();
+  assert.equal(watches(), 1);
+  s.helper['ax.watch'] = (p) => ok({ watching: p.pid !== null, pid: p.pid, watch_id: p.watch_id });
+  await s.advance(4999);
+  assert.equal(watches(), 1, 'not before the wait');
+  await s.advance(1);
+  assert.equal(watches(), 2);
+  assert.equal(s.reads(), 1);
+});
+
 test('automatic: nothing without window text consent, locked, or for a blocked front window', async () => {
   for (const [o, s0] of [
     [{ policy: contextPolicy({}) }, sample()],
@@ -576,27 +642,193 @@ test('automatic: nothing without window text consent, locked, or for a blocked f
 
 // ---- look and selection
 
-test('look: a browser window is judged by a beat of now, not by the last one of the same window id', async () => {
+const TEXTEDIT_TARGET = { title: 'notes.txt', window: { window_id: 640, pid: 702, app: 'TextEdit', bundle_id: 'com.apple.TextEdit', title: 'notes.txt' } };
+const CHROME_TARGET = { title: 'Docs', window: { window_id: 90, pid: 900, app: 'Google Chrome', bundle_id: 'com.google.Chrome', title: 'Docs' } };
+/** Our own main window, as `windows.list` and `attention.sample`'s `front` give it. */
+const OWN_MAIN = { window_id: 5, pid: 4000, bounds: { x: 0, y: 0, width: 1200, height: 800 }, layer: 0, alpha: 1, title: 'Agentic Complex',
+  app_name: 'Agentic Complex', app_id: 'com.example.shell' };
+const OWN_FRONT = ok({ ts: 0, locked: false, secure_input: false, front: { pid: 4000, name: 'Agentic Complex', app_id: 'com.example.shell', window: OWN_MAIN } });
+const NO_INCOGNITO = parseBlacklist({ mode: 'deny', incognito: true });
+
+test('look: a browser window is judged by its front tab asked now, not by the last beat of the same window id', async () => {
   const s = setup({ policy: ALL_ON, blacklist: NO_BANK, helper: CHROME_FRONT });
-  const window = { window_id: 90, pid: 900, app: 'Google Chrome', bundle_id: 'com.google.Chrome', title: 'Docs' };
-  for (const [host, target] of [['bank.com', { why: 'blacklisted' }], ['docs.com', { title: 'Docs', window }]] as const) {
+  for (const [host, target] of [['bank.com', { why: 'blacklisted' }], ['docs.com', CHROME_TARGET]] as const) {
     await s.beat(chromeOn('docs.com'));
-    const asked = s.c.lookTarget();
-    await settle(30);
-    await s.beat(chromeOn(host));
-    assert.deepEqual(await asked, target);
+    s.helper['browser.front_tab'] = tab(host);
+    assert.deepEqual(await s.c.lookTarget(), target, host);
   }
 });
 
-test('text, a recognized picture and a selection of a browser are judged by a beat of now, not by the last one of the same window id', async () => {
+/** Chrome in front with `window` focused, as `attention.sample` gives it. */
+const chromeFocused = (window: Record<string, unknown>) => ok({ ts: 0, locked: false, secure_input: false,
+  front: { pid: 900, name: 'Google Chrome', app_id: 'com.google.Chrome', window } });
+/** Picture in picture: a Chrome window above the focused one, larger than a bubble. */
+const CHROME_PIP = { ...CHROME, window_id: 95, title: 'Picture in picture', bounds: { x: 900, y: 500, width: 400, height: 300 } };
+/** No picture, recognized text or window text was asked of the helper. */
+const nothingCaptured = (ops: string[]) => !ops.some((op) => op === 'capture.window' || op === 'ocr.recognize' || op === 'ax.window_text');
+
+test('with screen awareness off, a Chrome window in front and focused is judged by its front tab asked now: a normal tab is read, an incognito or unread one is not', async () => {
+  for (const [answer, target, sent] of [[tab('docs.com'), CHROME_TARGET, 1], [tab(null, true), { why: 'incognito' }, 0],
+    [tab(null), { why: 'browser_unknown' }, 0]] as const) {
+    // A picture-in-picture window listed above the focused one does not stand for it.
+    for (const windows of [list(CHROME), list(CHROME_PIP, CHROME)]) {
+      const s = setup({ policy: ALL_ON, blacklist: NO_INCOGNITO, helper: { 'attention.sample': chromeFocused(CHROME), 'windows.list': windows, 'browser.front_tab': answer } });
+      s.state.aware = false;
+      s.c.start('manual');
+      const where = `${JSON.stringify(answer)} ${JSON.stringify(windows)}`;
+      assert.deepEqual(await s.c.lookTarget(), target, where);
+      assert.deepEqual(s.requests.find(([op]) => op === 'browser.front_tab')?.[1], { app_id: 'com.google.Chrome' }, where);
+      await s.request('image', 90, 'look');
+      assert.equal(s.ops().includes('capture.window'), sent === 1, where);
+      assert.equal(imagePosts(s.posts).filter((b) => 'jpeg_base64' in b && b.url_host === 'docs.com').length, sent, where);
+    }
+  }
+});
+
+test('with our own window in front, a Chrome window behind it is unknown whatever its browser answers: nothing is captured', async () => {
+  for (const answer of [tab('docs.com'), tab(null, true), tab(null)]) {
+    for (const aware of [false, true]) {
+      const s = setup({ policy: ALL_ON, blacklist: NO_INCOGNITO, helper: { 'attention.sample': OWN_FRONT, 'windows.list': list(OWN_MAIN, CHROME), 'browser.front_tab': answer } });
+      s.state.aware = aware;
+      s.c.start('manual');
+      const where = `${JSON.stringify(answer)} aware=${aware}`;
+      assert.deepEqual(await s.c.lookTarget(), { why: 'browser_unknown' }, where);
+      await s.request('image', 90, 'look');
+      await s.request('ocr', 90, 'look', 'r2');
+      assert.ok(nothingCaptured(s.ops()), where);
+      assert.deepEqual(textPosts(s.posts), [], where);
+      assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }], where);
+    }
+  }
+});
+
+test('Chrome in front with another of its windows focused: the window asked about is unknown wherever it is listed', async () => {
+  const other = { ...CHROME, window_id: 91, title: 'Private' };
+  // Last: the front app is not told as the window's browser.
+  for (const [front, windows] of [[chromeFocused(other), list(other, CHROME)], [chromeFocused(other), list(CHROME, other)],
+    [ok({ ts: 0, locked: false, secure_input: false, front: { pid: 900, name: 'Google Chrome', app_id: null, window: CHROME } }), list(CHROME)]] as const) {
+    const s = setup({ policy: ALL_ON, helper: { 'attention.sample': front, 'windows.list': windows, 'browser.front_tab': tab('docs.com') } });
+    s.state.aware = false;
+    s.c.start('manual');
+    await s.request('image', 90, 'look');
+    await s.request('ocr', 90, 'look', 'r2');
+    const where = JSON.stringify([front, windows]);
+    assert.ok(nothingCaptured(s.ops()), where);
+    assert.deepEqual(textPosts(s.posts), [], where);
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }], where);
+  }
+});
+
+test('a focus change while the browser is asked: its answer stands for neither window', async () => {
+  const other = { ...CHROME, window_id: 91, title: 'Private' };
+  // The answer may be of either window: the user switched away from window 90, or to it, before the ask returned.
+  for (const [before, after] of [[chromeFocused(CHROME), chromeFocused(other)], [chromeFocused(CHROME), OWN_FRONT],
+    [chromeFocused(other), chromeFocused(CHROME)], [OWN_FRONT, chromeFocused(CHROME)]] as const) {
+    const s = setup({ policy: ALL_ON, helper: { 'attention.sample': before, 'windows.list': list(CHROME, other) } });
+    s.state.aware = false;
+    s.c.start('manual');
+    s.helper['browser.front_tab'] = () => {
+      s.helper['attention.sample'] = after;
+      return tab('docs.com');
+    };
+    const where = JSON.stringify([before, after]);
+    assert.deepEqual(await s.c.lookTarget(), { why: 'browser_unknown' }, where);
+    s.helper['attention.sample'] = before;
+    await s.request('image', 90, 'look');
+    assert.ok(nothingCaptured(s.ops()), where);
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 90, url_host: null, error: 'permission_denied' }], where);
+  }
+});
+
+test('look: with 屏幕识读 off no window is read or named; turned off or stopped during the lookup it names none', async () => {
+  const off = setup({ policy: ALL_ON });
+  off.state.reading = false;
+  assert.deepEqual(await off.c.lookTarget(), { why: 'paused' });
+  assert.deepEqual(off.ops(), []);
+  for (const turn of ['reading', 'stop'] as const) {
+    const s = setup({ policy: ALL_ON });
+    s.c.start('manual');
+    s.helper['permissions.status'] = () => {
+      if (turn === 'reading') s.state.reading = false;
+      else s.c.stop();
+      return ok({ accessibility: 'granted' });
+    };
+    assert.deepEqual(await s.c.lookTarget(), { why: 'paused' }, turn);
+  }
+  assert.deepEqual(await setup({ policy: ALL_ON }).c.lookTarget(), TEXTEDIT_TARGET);
+});
+
+test('look: the blacklist is read once the Accessibility check returned, and a window id that moved to another process names none', async () => {
+  const s = setup({ policy: ALL_ON });
+  s.helper['permissions.status'] = () => {
+    s.state.blacklist = parseBlacklist({ mode: 'deny', bundle_ids: ['com.apple.TextEdit'] });
+    return ok({ accessibility: 'granted' });
+  };
+  assert.deepEqual(await s.c.lookTarget(), { why: 'blacklisted' });
+  let lists = 0;
+  const t = setup({ policy: ALL_ON, helper: { 'windows.list': () => (lists++ === 0 ? list(TEXTEDIT, NOTES) : list({ ...TEXTEDIT, pid: 703 }, NOTES)) } });
+  assert.deepEqual(await t.c.lookTarget(), { why: 'no_focus' });
+});
+
+test('look and an image request: a locked or asleep screen reads nothing, a lock during the capture sends nothing', async () => {
+  const locked = setup({ policy: ALL_ON, helper: { 'attention.sample': ok({ ts: 0, locked: true, secure_input: false, front: TEXTEDIT_FRONT }) } });
+  assert.deepEqual(await locked.c.lookTarget(), { why: 'paused' });
+  assert.ok(!locked.ops().includes('windows.list'));
+  for (const over of [{ locked: true }, { asleep: true }]) {
+    const s = await running({ policy: ALL_ON });
+    await s.beat(sample(over));
+    s.requests.length = s.posts.length = 0;
+    assert.deepEqual(await s.c.lookTarget(), { why: 'paused' }, JSON.stringify(over));
+    await s.request('image', 640, 'look');
+    assert.ok(!s.ops().includes('capture.window'), JSON.stringify(over));
+    assert.deepEqual(imagePosts(s.posts), [{ request_id: 'r1', window_id: 640, url_host: null, error: 'permission_denied' }], JSON.stringify(over));
+  }
+  const s = await running({ policy: ALL_ON });
+  const shot = s.helper['capture.window'] as FakeAnswer;
+  s.helper['capture.window'] = () => {
+    s.helper['attention.sample'] = ok({ ts: 0, locked: true, secure_input: false, front: TEXTEDIT_FRONT });
+    return shot;
+  };
+  await s.request('image', 640, 'look');
+  assert.ok(s.ops().includes('capture.window'));
+  assert.ok(!imagePosts(s.posts).some((b) => 'jpeg_base64' in b));
+});
+
+test('a helper that rules out secure input only when asked with guard_focus (Windows without UI Automation) lets no look, picture, text or selection out', async () => {
+  const entries: [string, (s: Awaited<ReturnType<typeof running>>) => Promise<boolean>][] = [
+    ['image', async (s) => { await s.request('image'); return imagePosts(s.posts).some((b) => 'jpeg_base64' in b); }],
+    ['text', async (s) => { await s.request('text'); await s.beat(); await s.beat(); return textPosts(s.posts).some((b) => 'text' in b); }],
+    ['look', async (s) => 'window' in await s.c.lookTarget()],
+    ['selection', async (s) => (await s.c.readSelection()).decision.kind === 'read'],
+  ];
+  for (const guarded of [true, false]) {
+    for (const [entry, leaves] of entries) {
+      const s = await running({ policy: ALL_ON, helper: { 'ax.selected_text': ok({ text: 'balance' }) } });
+      // Unguarded, the helper answers false for a focus it could not check; guarded, true.
+      s.helper['attention.sample'] = (p) => ok({ ts: 0, locked: false, secure_input: guarded && p.guard_focus === true, front: TEXTEDIT_FRONT });
+      assert.equal(await leaves(s), !guarded, `${entry} ${guarded}`);
+    }
+  }
+});
+
+test('a beat in secure input refuses what a later probe would let out', async () => {
+  for (const [secureInput, target] of [[true, { why: 'secure_input' }], [false, TEXTEDIT_TARGET]] as const) {
+    const s = setup({ policy: ALL_ON });
+    await s.beat(sample({ secureInput }));
+    assert.deepEqual(await s.c.lookTarget(), target);
+  }
+});
+
+test('text, a recognized picture and a selection of a browser are judged by a tab or a beat of now, not by the last beat of the same window id', async () => {
   const helper = { ...CHROME_FRONT, 'ax.selected_text': ok({ text: 'balance' }) };
   for (const [host, sent] of [['docs.com', 1], ['bank.com', 0]] as const) {
     for (const [mode, reason] of [['text', 'look_window'], ['ocr', 'look']] as const) {
       const s = await running({ policy: ALL_ON, blacklist: NO_BANK, helper });
       s.c.start('manual');
       await s.beat(chromeOn('docs.com'));
+      let asked = 0;
+      s.helper['browser.front_tab'] = () => tab(asked++ === 0 ? 'docs.com' : host);
       await s.request(mode, 90, reason);
-      await s.beat(chromeOn(host));
       assert.equal(textPosts(s.posts).filter((b) => b.request_id === 'r1').length, sent, `${mode} ${host}`);
     }
     const s = setup({ policy: ALL_ON, blacklist: NO_BANK, helper });

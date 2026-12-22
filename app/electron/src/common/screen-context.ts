@@ -170,19 +170,17 @@ export function decodeWindows(result: Obj): RawWindow[] {
   return out;
 }
 
-/** The listed window `windowId` with the browser state the front sample gives; null
- *  when it is not on screen. Only the front tab can be read, so a background window that may be private reads as unknown.
- *  `bounds` is CG global, as `ax.window_text`'s `window_bounds`. */
-export function windowNow(windows: readonly RawWindow[], windowId: number, sample: AttentionSample | null,
+/** The listed window `windowId` with `browser`, the state its browser gives of it (null when none does); null when it
+ *  is not on screen. Without a state a window that may be private reads as unknown. `bounds` is CG global, as
+ *  `ax.window_text`'s `window_bounds`. */
+export function windowNow(windows: readonly RawWindow[], windowId: number, browser: { host: string | null; incognito: boolean | null } | null,
   secureInput: boolean): { window: CaptureWindow; bounds: Rect } | null {
   const w = windows.find((x) => x.windowId === windowId);
   if (!w) return null;
-  const isFront = sample?.front?.windowId === windowId;
   return {
     window: {
-      window: { app: w.appName, bundleId: w.appId, pid: w.pid, windowId, title: w.title,
-        urlHost: isFront ? sample?.front?.urlHost ?? null : null },
-      incognito: isFront ? sample?.frontIncognito ?? null : mayBePrivate(w.appId) ? null : false,
+      window: { app: w.appName, bundleId: w.appId, pid: w.pid, windowId, title: w.title, urlHost: browser?.host ?? null },
+      incognito: browser ? browser.incognito : mayBePrivate(w.appId) ? null : false,
       secureInput,
     },
     bounds: w.bounds,
@@ -426,10 +424,13 @@ export function imageResult(r: AgentdReply, okStatus: 200 | 202): ContextResult 
 }
 
 /** The refusal of 屏幕识读 on `w`, or null when its controls, else its picture, may be read. Its controls need the plug-in
- *  alone, as the user's own ask does while observation is paused; its picture needs `allowImages` and no pause. */
+ *  (`readPlugin`) and the screen on, as the user's own ask does while observation is paused; its picture needs `allowImages`
+ *  and no pause. The plug-in off or the screen off say `paused`. */
 export function lookRefusal(w: CaptureWindow, s: { rules: BlacklistRules; ownPids: readonly number[]; axTrusted: boolean;
-  allowImages: boolean; paused: boolean }): LookWhy | null {
+  allowImages: boolean; paused: boolean; readPlugin: boolean; screenOff: boolean }): LookWhy | null {
   if (w.secureInput) return 'secure_input';
+  // Before readGate, which judges a browser by its driver before the screen.
+  if (!s.readPlugin || s.screenOff) return 'paused';
   const controls = readGate({ ...w, incognito: false },
     { purpose: 'control', readPlugin: true, screenOff: false, redact: true, rules: s.rules, ownPids: s.ownPids }).refusal;
   const browser = controls === 'browser_driver_required';

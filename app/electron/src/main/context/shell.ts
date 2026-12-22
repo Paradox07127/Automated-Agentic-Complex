@@ -78,6 +78,6 @@ export function shellContext(o: ShellContextOptions): ContextCapturer | null {
     },
     refreshAttention: o.refreshAttention,
     ownPids: o.ownPids, newId: () => randomUUID().toUpperCase(), now: clock.now, after: clock.after, log: o.log,
-    aware: () => o.plan().has('attention'), ...(o.onLook && { onLook: o.onLook }),
+    aware: () => o.plan().has('attention'), reading: () => o.plan().has('reading'), ...(o.onLook && { onLook: o.onLook }),
   });
 }
