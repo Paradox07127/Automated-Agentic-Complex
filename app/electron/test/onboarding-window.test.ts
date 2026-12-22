@@ -17,6 +17,7 @@ import { onboardingWindow, type OnboardingDestination } from '../src/main/onboar
 import { coalescedRestart, ProcessHistory } from '../src/main/ops/supervisor.ts';
 import type { WebGuardPorts } from '../src/main/web-guard.ts';
 import { type OpsContext, registry } from '../src/main/ops/index.ts';
+import { newGuide } from '../src/main/ops/onboarding.ts';
 
 const sender = { mainFrame: true, origin: ORIGIN };
 
@@ -204,6 +205,24 @@ test('完成 that cannot write config.json keeps the guide open with the error',
     assert.ok(reply.ok);
     assert.equal((reply.value as { completionError: string | null }).completionError, '配置未能保存，请检查配置文件写入权限后重试');
     assert.deepEqual([g.ends, g.restarts(), g.greets()], [[], 0, []]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('each open over a kept registry starts a new guide at step 1, after 完成 or a guide closed halfway, and keeps the other ops and config.json', async () => {
+  const dir = tempDir();
+  try {
+    const g = closing(dir, { mute: true, plugins: { light_ai: true } });
+    assert.equal(stateOf(await g.complete()).done, true);
+    const before = g.config();
+    const again = newGuide(g.ops, context(dir));
+    assert.deepEqual([stateOf(await call(again, 'onboarding.state')).done, stateOf(await call(again, 'onboarding.state')).step], [false, 1]);
+    assert.equal(stateOf(await call(again, 'onboarding.advance')).step, 2);
+    assert.deepEqual(g.config(), before, 'running it again leaves config.json as it was');
+    const third = newGuide(g.ops, context(dir));
+    assert.equal(stateOf(await call(third, 'onboarding.state')).step, 1, 'a guide closed halfway reopens at step 1');
+    for (const op of ['settings.save', 'feed.subscribe']) assert.equal(third.get(op), g.ops.get(op), op);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

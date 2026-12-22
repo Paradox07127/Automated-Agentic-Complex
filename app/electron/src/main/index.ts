@@ -103,6 +103,7 @@ import { reloadAvatar } from './ops/holding.ts';
 import { watch } from './ops/events.ts';
 import { markSeen, seenIn } from './ops/guide.ts';
 import { type OpsContext, registry } from './ops/index.ts';
+import { newGuide } from './ops/onboarding.ts';
 import { ObservationControl } from './ops/observation.ts';
 import { helperStatus, readGrant } from './ops/permissions.ts';
 import { saveSettings, settingsOps } from './ops/settings.ts';
@@ -1593,8 +1594,16 @@ const watchDesktopState: Handler<PageSession> = (args, page) => {
   return watch('desktop.onState', desktop.stateSource)(args, page);
 };
 
-/** The guide's ops, made at its first open with a config and kept for every later open, as overlayOps keeps an overlay's. */
-let guideRegistry: ReadonlyMap<string, Handler<PageSession>> | null = null;
+/** The guide's ops and their context, made at its first open with a config and kept for every later open, as overlayOps
+ *  keeps an overlay's; each open gets a new guide from step 1 (`newGuide`). */
+let guideRegistry: { ops: ReadonlyMap<string, Handler<PageSession>>; ctx: OpsContext } | null = null;
+function guideOpen(): ReadonlyMap<string, Handler<PageSession>> {
+  if (guideRegistry === null) {
+    const ctx = opsContext('onboarding');
+    guideRegistry = { ctx, ops: new Map([...registry(ctx), ['desktop.onState', watchDesktopState]]) };
+  }
+  return newGuide(guideRegistry.ops, guideRegistry.ctx);
+}
 /** The first-run guide's window (onboarding/window.ts). */
 const guide = onboardingWindow({
   configPath,
@@ -1610,7 +1619,7 @@ const guide = onboardingWindow({
   served: () => serve !== null,
   workArea: () => screen.getPrimaryDisplay().workAreaSize,
   // 在桌面上 on the last step reads the desktop panels' state.
-  ops: () => (config ? (guideRegistry ??= new Map([...surfaceOps('onboarding'), ['desktop.onState', watchDesktopState]])) : null),
+  ops: () => (config ? guideOpen() : null),
   register: (contents, page, guideOps) => pages.set(contents.id, { surface: 'onboarding', page, ops: guideOps }),
   unregister: (id) => pages.delete(id),
   openMain: openMainAt,

@@ -3,7 +3,7 @@
 // 快速输入. Completing it, not skipping it, has her greet on the desktop (`ctx.greet`), and after 「和她说句话」 say an opening line.
 import { BridgeFailure } from '../../common/bridge.ts';
 import { OnboardingModel } from '../../common/onboarding.ts';
-import type { Ops, OpsContext } from './context.ts';
+import type { Op, Ops, OpsContext } from './context.ts';
 import { configStore } from '../config-store.ts';
 import { asObject, errorText } from '../../../../../protocol/ui-bridge/values.mts';
 
@@ -30,7 +30,7 @@ function skipping(input: unknown): boolean {
 
 export function onboardingOps(ctx: OpsContext): Ops {
   const log = (line: string) => ctx.log(`ONBOARDING ${line}`);
-  // One guide per registry: the window builds a new one each time it opens.
+  // One guide per call: each open of the window gets a new one through `newGuide`.
   const model = new OnboardingModel();
   model.characterName = ctx.library?.characterName ?? '';
 
@@ -81,4 +81,9 @@ export function onboardingOps(ctx: OpsContext): Ops {
     step(args);
     return model.json();
   }]));
+}
+
+/** `kept`, a registry kept across opens for its feeds, with a new guide from step 1 over `ctx`. */
+export function newGuide(kept: ReadonlyMap<string, Op>, ctx: OpsContext): Map<string, Op> {
+  return new Map([...kept, ...Object.entries(onboardingOps(ctx))]);
 }
