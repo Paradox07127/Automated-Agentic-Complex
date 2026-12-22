@@ -122,7 +122,7 @@ def check_message(m, direction):
         return ["message must be a JSON object"]
     if not schema.KINDS["integer"](m.get("v")) or m["v"] != 1:
         return ["v must be 1"]
-    definition = MESSAGES[direction].get(m.get("type"))
+    definition = MESSAGES[direction].get(m["type"]) if isinstance(m.get("type"), str) else None
     if definition is None:
         return [f"type {m.get('type')!r} is not defined for direction {direction}"]
     errors = [f"{m['type']}{'.' + path if path else ''}: {what}" for path, what in schema.problems(definition, m)]
