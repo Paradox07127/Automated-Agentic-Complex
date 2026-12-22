@@ -2,7 +2,7 @@
 // logs, and with a `notify` port (快速输入's) also posts a notification. A recorded key press as config.json names it.
 import { i18n } from './i18n.ts';
 import type { SelectionDecision } from './screen-context.ts';
-import { canonicalHotkey } from './settings.ts';
+import { canonicalHotkey, hotkeyCaps } from './settings.ts';
 import type { ShellPlatform } from '../../../../protocol/ui-bridge/shell.mts';
 
 const PARTS: Record<string, string> = { control: 'Control', option: 'Alt', shift: 'Shift', command: 'Command', space: 'Space' };
@@ -49,13 +49,13 @@ export class GlobalHotkeys {
     if (accel === null) {
       this.failed.set(id, name);
       this.ports.log(`HOTKEY bad_hotkey ${name}`);
-      this.ports.notify?.(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.invalid', { name }));
+      this.ports.notify?.(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.invalid', { name: hotkeyCaps(name, this.ports.platform) }));
       return;
     }
     if (!this.ports.register(accel, () => this.actions.get(id)?.())) {
       this.failed.set(id, name);
       this.ports.log(`HOTKEY hotkey_failed id=${id} key=${name}`);
-      this.ports.notify?.(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.taken', { name }));
+      this.ports.notify?.(i18n.t('appCommon:hotkey.title'), i18n.t('appCommon:hotkey.taken', { name: hotkeyCaps(name, this.ports.platform) }));
       return;
     }
     this.held.set(id, accel);

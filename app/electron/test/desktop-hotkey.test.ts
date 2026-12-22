@@ -3,10 +3,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GlobalHotkeys, HOTKEY_IDS } from '../src/common/desktop-hotkey.ts';
+import type { ShellPlatform } from '../../../protocol/ui-bridge/shell.mts';
 
 const ID = HOTKEY_IDS.quickInput;
 
-function setup(refuse = new Set<string>()) {
+function setup(refuse = new Set<string>(), platform: ShellPlatform = 'mac') {
   const calls: unknown[][] = [];
   const hotkey = new GlobalHotkeys({
     register: (accel, fn) => {
@@ -18,7 +19,7 @@ function setup(refuse = new Set<string>()) {
     unregister: (accel) => calls.push(['unregister', accel]),
     log: (line) => calls.push(['log', line]),
     notify: (title, body) => calls.push(['notify', title, body]),
-    platform: 'mac',
+    platform,
   });
   return { calls, hotkey };
 }
@@ -27,13 +28,16 @@ test('a bad name and one another program holds log and notify; both are remember
   let { calls, hotkey } = setup();
   hotkey.register('right_option', ID, () => calls.push(['show']));
   assert.deepEqual(calls, [['log', 'HOTKEY bad_hotkey right_option'],
-    ['notify', '快速输入快捷键注册失败', 'right_option 不是有效的快捷键格式，请前往「设置 › 快捷键」修改']]);
+    ['notify', '快速输入快捷键注册失败', '右⌥ 不是有效的快捷键格式，请前往「设置 › 快捷键」修改']]);
   assert.equal(hotkey.failed.get(ID), 'right_option');
   ({ calls, hotkey } = setup(new Set(['Control+Alt+Space'])));
   hotkey.register('control+option+space', ID, () => calls.push(['show']));
   assert.deepEqual(calls, [['register', 'Control+Alt+Space'], ['log', `HOTKEY hotkey_failed id=${ID} key=control+option+space`],
-    ['notify', '快速输入快捷键注册失败', 'control+option+space 可能已被其他应用占用，请前往「设置 › 快捷键」更换']]);
+    ['notify', '快速输入快捷键注册失败', '⌃⌥Space 可能已被其他应用占用，请前往「设置 › 快捷键」更换']]);
   assert.equal(hotkey.failed.get(ID), 'control+option+space');
+  ({ calls, hotkey } = setup(new Set(['Control+Alt+Space']), 'windows'));
+  hotkey.register('control+option+space', ID, () => calls.push(['show']));
+  assert.deepEqual(calls.at(-1), ['notify', '快速输入快捷键注册失败', 'Ctrl+Alt+Space 可能已被其他应用占用，请前往「设置 › 快捷键」更换']);
 });
 
 test('update unregisters the held key first, and stop leaves none registered', () => {
