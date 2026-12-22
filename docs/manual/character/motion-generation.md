@@ -10,7 +10,7 @@ related: motions, motion-graph, motion-capture
 
 写一句话，为她做一个新动作，比如「开心地挥手，再转一圈」。这项功能默认关着，macOS 和 Windows 都能用。
 
-它要一个动作生成服务，应用里没有自带，也没有现成的线上服务可以连，得自己装。装在这台电脑或另一台有显卡的电脑上都行。
+它要一个动作生成服务，应用里没有自带，也没有现成的线上服务可以连，得自己装，要下载约 7 到 8 GB。装在这台电脑或另一台有显卡的电脑上都行，步骤见下面的「部署动作生成服务」。
 
 | 装在哪 | 要求 |
 | --- | --- |
@@ -22,7 +22,7 @@ related: motions, motion-graph, motion-capture
 
 ## 打开并连接
 
-1. 先把服务装好，步骤在网站上这一页的后半部分。
+1. 先按下面的「部署动作生成服务」把服务装好。
 2. 在[功能 › 动作生成](app:features/plugins.motion_generation)点「开启」，等几秒，后台服务会自己重启。
 3. 在[动作生成服务](app:features/svc_motion)里选连接方式，填好后点底部的「应用」。
 4. 在[令牌](app:features/motionToken)里粘贴服务的令牌，点「保存」。
@@ -36,6 +36,86 @@ related: motions, motion-graph, motion-capture
 | 本机命令 | 让应用替你启动和关闭服务 |
 
 换了服务地址，原来的令牌会清除，要重新填。
+
+## 部署动作生成服务
+
+服务的代码在[本项目的仓库](https://github.com/Paradox07127/Automated-Agentic-Complex)的 `motion` 文件夹里，不在应用里。先装好 Git 和 Python 3.12，把仓库下载下来：
+
+```bash
+git clone https://github.com/Paradox07127/Automated-Agentic-Complex.git
+```
+
+安装脚本会从 Hugging Face、GitHub 和 Python 的软件包源下载模型和软件包。中途断了，再运行一次，下完的不会重来。要下载的大约有这些：
+
+| 装在哪 | 要下载的 | 合计 |
+| --- | --- | --- |
+| Mac | 动作模型 ARDY 0.77 GB，文字模型 Qwen3-Embedding-0.6B 1.21 GB 和它的适配层 0.07 GB，把中文译成英文的 Qwen3.5-2B 4.57 GB，Python 软件包 0.26 GB | 约 6.9 GB |
+| Windows | 动作模型 ARDY 0.77 GB 和投影 0.07 GB，文字模型 Qwen3-8B 的 `Q4_K_M` 版 5.03 GB，llama.cpp 0.04 GB，PyTorch 的 CUDA 版 1.99 GB | 约 7.9 GB，另加 ARDY 要的其他 Python 软件包，大小以下载页为准 |
+
+Windows 上换用 `Q6_K` 版时，文字模型是 6.73 GB。
+
+### 第 1 步：建一个令牌
+
+服务必须有令牌。令牌文件里只有一行文字，自己定，别用常用密码。让 Python 生成一个：
+
+```bash
+python3 -c "import secrets; print(secrets.token_urlsafe(32))" > ~/motion-token.txt
+```
+
+Windows 上把 `python3` 换成 `py -3.12`，把输出的那一行用记事本存成 `motion-token.txt`。
+
+### 第 2 步：安装
+
+**Mac**（Apple 芯片）：
+
+```bash
+cd Automated-Agentic-Complex
+python3.12 motion/setup_mac.py ~/motion-service
+```
+
+**Windows**（在 PowerShell 里）：
+
+```powershell
+cd Automated-Agentic-Complex
+py -3.12 motion\setup_windows.py D:\motion-service
+```
+
+默认的文字模型是 `Q4_K_M`。显存宽裕时可以在末尾加 `--quant Q6_K`，质量高一点，占用也多一点。
+
+装好后，最后一行会打印一条启动命令，把它记下来，将里面的 `TOKEN_FILE` 换成令牌文件的完整路径。
+
+### 第 3 步：启动并连接
+
+**让应用启动它**：连接方式选「本机命令」，地址填 `http://127.0.0.1:48830`，「命令」填上面那条命令。路径两边的引号要留着。
+
+| 系统 | 命令的样子 |
+| --- | --- |
+| Mac | `"<仓库>/motion/run_mac.sh" "<部署目录>/venv/bin/python3" "<部署目录>/models" "<令牌文件>" 48830` |
+| Windows | `"<仓库>\motion\run_windows.bat" "<部署目录>\venv\Scripts\python.exe" "<部署目录>\models" "<令牌文件>" 48830` |
+
+应用启动它后，等它打开端口，最多 90 秒，超过就写「启动失败」。
+
+**自己启动它**：在终端里运行同一条命令，连接方式选「地址」，填 `http://127.0.0.1:48830`。检查它开着没有：
+
+```bash
+curl -H "Authorization: Bearer <令牌>" http://127.0.0.1:48830/v1/health
+```
+
+返回里有 `"ok": true` 就好了。
+
+**在另一台电脑上**：连接方式选「SSH」，填「SSH 主机」，地址仍然填 `http://127.0.0.1:48830`，那是隧道在本机的一头。那台电脑要能免密码登录，两边用同一个端口。「启动脚本」可以不填，写法见[部署语音服务](../../guides/tts-deploy.md)里的「按需启动脚本」。
+
+> [!WARNING]
+> 服务默认只听 `127.0.0.1`，不要把端口直接开放到公网。用 `http://` 连别的电脑时，令牌和描述都是明文。
+
+### 可以加在命令末尾的参数
+
+| 参数 | 作用 | 默认 |
+| --- | --- | --- |
+| `--text-idle-s <秒>` | 多久没有新描述就把文字模型从内存里放掉，0 是一直留着 | 900 |
+| `--text-model <文件>` | Windows 上换用 `Q6_K` 模型时填它的路径 | `Q4_K_M` |
+
+文字模型放掉以后，下一次新描述要重新加载，会慢几秒。
 
 ## 生成一个动作
 
@@ -83,6 +163,7 @@ related: motions, motion-graph, motion-capture
 | --- | --- |
 | 尚未连接动作生成服务 | 点「前往连接」，选连接方式并点「应用」 |
 | 动作生成服务未配置或无法连接 | 看服务开着没有、地址和令牌对不对，再点「测试连接」 |
+| 无法连接 | 这个地址上没有服务应答。看服务开着没有、地址对不对；还没装就按上面的「部署动作生成服务」装 |
 | 动作生成服务正在启动或繁忙 | 等一会儿再试。第一次用要先加载 |
 | 动作生成服务发生错误 | 换个说法再试 |
 | 生成的动作无法适配当前角色的骨骼 | 换个说法，动作简单些 |
@@ -94,81 +175,6 @@ related: motions, motion-graph, motion-capture
 
 <!-- web -->
 
-## 部署动作生成服务
-
-服务的代码在[本项目的仓库](https://github.com/Paradox07127/Automated-Agentic-Complex)的 `motion` 文件夹里，不在应用里。先装好 Git 和 Python 3.12，把仓库下载下来：
-
-```bash
-git clone https://github.com/Paradox07127/Automated-Agentic-Complex.git
-```
-
-安装脚本会从 Hugging Face 和 GitHub 下载模型，有好几 GB。中途断了，再运行一次，下完的不会重来。
-
-### 第 1 步：建一个令牌
-
-服务必须有令牌。令牌文件里只有一行文字，自己定，别用常用密码。让 Python 生成一个：
-
-```bash
-python3 -c "import secrets; print(secrets.token_urlsafe(32))" > ~/motion-token.txt
-```
-
-Windows 上把 `python3` 换成 `py -3.12`，把输出的那一行用记事本存成 `motion-token.txt`。
-
-### 第 2 步：安装
-
-**Mac**（Apple 芯片）：
-
-```bash
-cd Automated-Agentic-Complex
-python3.12 motion/setup_mac.py ~/motion-service
-```
-
-内存 16 GB 或以下的 Mac 会自动用小一号的文字模型。
-
-**Windows**（在 PowerShell 里）：
-
-```powershell
-cd Automated-Agentic-Complex
-py -3.12 motion\setup_windows.py D:\motion-service
-```
-
-默认的文字模型是 `Q4_K_M`。显存宽裕时可以在末尾加 `--quant Q6_K`，质量高一点，占用也多一点。
-
-装好后，最后一行会打印一条启动命令，把它记下来，将里面的 `TOKEN_FILE` 换成令牌文件的完整路径。
-
-### 第 3 步：启动并连接
-
-**让应用启动它**：连接方式选「本机命令」，地址填 `http://127.0.0.1:48830`，「命令」填上面那条命令。路径两边的引号要留着。
-
-| 系统 | 命令的样子 |
-| --- | --- |
-| Mac | `"<仓库>/motion/run_mac.sh" "<部署目录>/venv/bin/python3" "<部署目录>/models" "<令牌文件>" 48830` |
-| Windows | `"<仓库>\motion\run_windows.bat" "<部署目录>\venv\Scripts\python.exe" "<部署目录>\models" "<令牌文件>" 48830` |
-
-应用启动它后，等它打开端口，最多 90 秒，超过就写「启动失败」。
-
-**自己启动它**：在终端里运行同一条命令，连接方式选「地址」，填 `http://127.0.0.1:48830`。检查它开着没有：
-
-```bash
-curl -H "Authorization: Bearer <令牌>" http://127.0.0.1:48830/v1/health
-```
-
-返回里有 `"ok": true` 就好了。
-
-**在另一台电脑上**：连接方式选「SSH」，填「SSH 主机」，地址仍然填 `http://127.0.0.1:48830`，那是隧道在本机的一头。那台电脑要能免密码登录，两边用同一个端口。「启动脚本」可以不填，写法见[部署语音服务](../../guides/tts-deploy.md)里的「按需启动脚本」。
-
-> [!WARNING]
-> 服务默认只听 `127.0.0.1`，不要把端口直接开放到公网。用 `http://` 连别的电脑时，令牌和描述都是明文。
-
-### 可以加在命令末尾的参数
-
-| 参数 | 作用 | 默认 |
-| --- | --- | --- |
-| `--text-idle-s <秒>` | 多久没有新描述就把文字模型从内存里放掉，0 是一直留着 | 900 |
-| `--text-model <文件>` | Windows 上换用 `Q6_K` 模型时填它的路径 | `Q4_K_M` |
-
-文字模型放掉以后，下一次新描述要重新加载，会慢几秒。
-
-### 接别的动作模型
+## 接别的动作模型
 
 任何服务只要按同样的格式回答就能用，格式见[外接动作生成服务](../../architecture/motion-provider.md)。仓库里的服务默认用 ARDY，也支持 Kimodo。

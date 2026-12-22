@@ -258,8 +258,8 @@ export function FeatureDetail({ id, graph, items, on, services, components, onPi
               <Btn size="sm" variant="secondary" icon="help" onClick={() => openHelp({ entryId: showcase.docId })}>
                 {t('features:help.tabs.manual')}
               </Btn>
-              {showcase.guideId && (
-                <Btn size="sm" variant="secondary" onClick={() => openHelp({ guideId: showcase.guideId! })}>
+              {(showcase.guideId || showcase.guideEntryId) && (
+                <Btn size="sm" variant="secondary" onClick={() => openHelp(showcase.guideEntryId ? { entryId: showcase.guideEntryId } : { guideId: showcase.guideId! })}>
                   {t('featureBoard.guide')}
                 </Btn>
               )}

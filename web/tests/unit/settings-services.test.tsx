@@ -12,6 +12,7 @@ import type { Native } from '../../src/pages/settings/native';
 import { ServicesGroup } from '../../src/pages/settings/groups/Services';
 import { ComponentsSection, useComponents } from '../../src/pages/settings/groups/Components';
 import { ServiceCards, useServices } from '../../src/pages/settings/groups/ServicesData';
+import { OPEN_HELP } from '../../src/features/help/open';
 import type { Go } from '../../src/shell/nav';
 import { pluginKey, setPlugins } from '../../src/shell/plugins';
 import { pluginsOn, pluginsReset } from './plugins';
@@ -177,6 +178,24 @@ describe('settings › 服务 cards', () => {
     const said = within(card('动作生成服务')).getByRole('group', { name: '地址' }).textContent;
     expect(said).toContain('请填写服务地址');
     expect(said).not.toContain('须以 http');
+  });
+
+  it('say under the motion address why its service does not answer and what to do, with its deployment steps a click away', async () => {
+    const opened = vi.fn();
+    window.addEventListener(OPEN_HELP, opened);
+    onTestFinished(() => window.removeEventListener(OPEN_HELP, opened));
+    const records = { ...ALL_OFF, motion: { ...OFF, mode: 'url' as const, url: 'http://127.0.0.1:48830' } };
+    draw(records, { ...NONE, motion: { mode: 'url', state: null, pid: null, detail: null, reachable: false } });
+    expect(lamp('动作生成服务')).toBe('无法连接');
+    const row = () => within(card('动作生成服务')).getByRole('group', { name: '地址' });
+    expect(row().textContent).toContain('这个地址没有响应。请确认服务已启动、地址填写正确，再测试');
+    await click(within(row()).getByRole('button', { name: '部署指南' }));
+    expect(opened.mock.calls[0]?.[0]).toMatchObject({ detail: { entryId: 'motion-generation' } });
+    // An emptied address says it must be filled in, not that nothing answers there; the steps stay a click away.
+    type('动作生成服务 地址', '');
+    expect(row().textContent).toContain('请填写服务地址');
+    expect(row().textContent).not.toContain('这个地址没有响应');
+    expect(within(row()).getByRole('button', { name: '部署指南' })).toBeTruthy();
   });
 
   it('name a voice interface\'s service in words wherever a draft of it is listed', () => {

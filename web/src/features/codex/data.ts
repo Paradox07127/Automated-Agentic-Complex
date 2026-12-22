@@ -192,7 +192,7 @@ export const BUILTIN_NOTICES: readonly CodexNotice[] = Object.entries(noticeFile
   .map(([path, text]) => parseNotice(path, text))
   .sort((a, b) => b.date.localeCompare(a.date));
 
-type ShowcaseMeta = Pick<CodexShowcaseItem, 'goal' | 'docId' | 'guideId' | 'tour'>;
+type ShowcaseMeta = Pick<CodexShowcaseItem, 'goal' | 'docId' | 'guideId' | 'guideEntryId' | 'tour'>;
 
 const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
   light_ai: {
@@ -262,6 +262,7 @@ const SHOWCASE_META: Record<PluginId, ShowcaseMeta> = {
   motion_generation: {
     goal: 'creative',
     docId: 'motion-generation',
+    guideEntryId: 'motion-generation',
   },
   motion_capture: {
     goal: 'creative',

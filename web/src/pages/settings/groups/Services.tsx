@@ -4,11 +4,13 @@ import { type PluginId, PLUGINS } from '../../../../../protocol/plugins/plugins.
 import i18next from '../../../i18n';
 import { knowsGsvMemory, memoryGibText } from '../../../bridge/platformText';
 import { MOCAP_SERVICE } from '../../../bridge/components';
+import { SHOWCASE_ITEMS } from '../../../features/codex/data';
+import { openHelp } from '../../../features/help';
 import type { RuntimeService } from '../../../bridge/runtimeSnapshot';
 import type { VisualStateKey } from '../../../domain/states';
 import { pluginKey, usePlugins } from '../../../shell/plugins';
 import { voiceInterface, voiceLamp, VOICE_INTERFACES, type VoiceInterface } from '../../../domain/voiceState';
-import { Field, IconBtn, InfoTip, RadioDot, Select, StatusTag, Table, TableCell, TableHead, TableRow, useCompact } from '../../../ui';
+import { Btn, Field, IconBtn, InfoTip, RadioDot, Select, StatusTag, Table, TableCell, TableHead, TableRow, useCompact } from '../../../ui';
 import { GameSeg } from '../../../ui/game';
 import { useSettings } from '../ctx';
 import { draftOf, problem, recordOf, SERVICE_NAME, serviceRow, type ServiceDraft } from '../servicesDraft';
@@ -69,6 +71,9 @@ const LIVE: ReadonlySet<string> = new Set(['running', 'starting', 'backoff']);
 /** The plug-in a service serves; with it off the shell neither runs nor checks the service. */
 const OWNER = new Map<string, PluginId>(PLUGINS.flatMap((p) => p.required_services.map((s) => [s, p.id] as const)));
 
+/** The manual entry with the deployment steps of a service, by the plug-in it serves. */
+const GUIDE = new Map<string, string>(SHOWCASE_ITEMS.flatMap((s) => (s.guideEntryId ? [[s.id, s.guideEntryId] as const] : [])));
+
 /** Rows inside a card other than its own `svc_<id>_…` fields. */
 const CARD_OF: Readonly<Record<string, ServiceId>> = { motionBackend: 'motion', motionAmbient: 'motion', motionSteps: 'motion', motionTextWeight: 'motion', motionPathWeight: 'motion', motionToken: 'motion', mocapToken: 'mocap' };
 const inCard = (row: string, id: ServiceId) => row === serviceRow(id) || row.startsWith(`${serviceRow(id)}_`) || CARD_OF[row] === id;
@@ -126,8 +131,8 @@ export function ServicesGroup({ ids, records, runtimes, disabled, components, ..
 type RunProps = Pick<ServicesGroupProps, 'onStart' | 'onStop' | 'onRestart' | 'onLogs' | 'disabled'>;
 type ServiceProps = RunProps & { id: ServiceId; use: string; record: ServiceRecord; runtime: RuntimeService | null; components?: Components };
 
-/** One service's draft in the page model, and its fields. */
-function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean) {
+/** One service's draft in the page model, and its fields. `unreachable`: the saved address does not answer. */
+function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean, unreachable = false) {
   const { t } = useTranslation('settingsGroups');
   const { model } = useSettings();
   const row = serviceRow(id);
@@ -146,6 +151,20 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
     const next = { ...draft, ...patch };
     model.setDraft(({ [row]: _old, ...rest }) => (JSON.stringify(next) === JSON.stringify(draftOf(record)) ? rest : { ...rest, [row]: JSON.stringify(next) }));
   };
+  // Under the address: why the saved one does not answer, and where the steps to deploy the service are when it has none.
+  const guide = GUIDE.get(OWNER.get(id) ?? '');
+  const silent = !dirty && unreachable;
+  const urlNote = (silent || (guide && bad('url') != null && !draft.url.trim())) && (
+    <p className={styles.stateNote}>
+      {silent && t('shared.testFailNote.unreachable')}
+      {silent && guide && ' '}
+      {guide && (
+        <Btn variant="link" onClick={() => openHelp({ entryId: guide })}>
+          {i18next.t('settings:featureBoard.guide')}
+        </Btn>
+      )}
+    </p>
+  );
 
   const field = (key: 'url' | 'ssh_host' | 'start_script' | 'cwd' | 'command', placeholder?: string, hint?: string) => {
     const title = t(`services.field.${key}`);
@@ -167,7 +186,9 @@ function useServiceDraft(id: ServiceId, record: ServiceRecord, disabled: boolean
             onChange={(v) => put({ [key]: v })}
           />
         }
-      />
+      >
+        {key === 'url' && urlNote}
+      </SetRow>
     );
   };
   /** The fields of the 接法 picked: the address, then the ssh host and script or the command and its directory. */
@@ -261,10 +282,12 @@ function Card({ row, name, use, mark, ctl, note, children }: { row: string; name
 function Service({ id, use, record, runtime, components, ...run }: ServiceProps) {
   const { t } = useTranslation(['settingsGroups', 'common']);
   const compact = useCompact();
-  const { row, name, dirty, draft, put, fields } = useServiceDraft(id, record, run.disabled);
   const plugins = usePlugins();
   const owner = OWNER.get(id);
   const pluginOff = owner !== undefined && !plugins[owner];
+  // What the lamp below reads as 无法连接.
+  const unreachable = !pluginOff && record.mode === 'url' && runtime?.mode === 'url' && runtime.reachable === false;
+  const { row, name, dirty, draft, put, fields } = useServiceDraft(id, record, run.disabled, unreachable);
   const { managed, rt, controls, note } = useRun(id, record, runtime, run, pluginOff);
   // 关闭 already shows on the 接法 segments, so an off service has no lamp.
   let lamp: ReactNode = null;

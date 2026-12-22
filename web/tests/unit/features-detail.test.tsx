@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatClock } from '../../../protocol/ui-bridge/time.mts';
 import { createFakeBridge } from '../../src/bridge/fake';
 import { createQueryClient } from '../../src/data/queryClient';
+import { OPEN_HELP } from '../../src/features/help/open';
 import i18n from '../../src/i18n';
 import { FeaturesPage } from '../../src/pages/features/Page';
 import { ViewSeg } from '../../src/pages/features/ViewSeg';
@@ -148,6 +149,19 @@ describe('a plug-in\'s details', () => {
     const title = await within(await screen.findByRole('complementary')).findByRole('heading', { level: 3 });
     expect(title.textContent).not.toContain('开箱即用');
     expect(title.textContent).toContain('需自建服务');
+  });
+
+  it('opens Motion Generation\'s deployment steps in the app\'s manual from its deployment guide', async () => {
+    const opened = vi.fn();
+    window.addEventListener(OPEN_HELP, opened);
+    try {
+      pluginsOn();
+      await mount('&item=plugins.motion_generation');
+      fireEvent.click(await within(await screen.findByRole('complementary')).findByRole('button', { name: '部署指南' }));
+      expect(opened.mock.calls[0]?.[0]).toMatchObject({ detail: { entryId: 'motion-generation' } });
+    } finally {
+      window.removeEventListener(OPEN_HELP, opened);
+    }
   });
 
   it('keeps both privacy links distinguishable and opens the feature each controls', async () => {
