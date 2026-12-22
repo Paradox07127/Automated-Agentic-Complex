@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_character_library import fixture, text_fixture, tool_command, tree
@@ -155,7 +156,7 @@ class ModelToolTests(unittest.TestCase):
         package = self.library.package("box")
         self.assertEqual((lost, package.version, package.document["origin"]["base"]), ([], "1.0.1", "other"))
         self.assertIn(action, [row["id"] for row in read_json(package.root / "animation/actions.json")["actions"]])
-        self.assertEqual((read_json(index)["package"], (index.parent / "source/Box.vrm").read_bytes()),
+        self.assertEqual((read_json(index)["package"], zipfile.ZipFile(index.parent / "source.zip").read("Box.vrm")),
                          ("packages/box/1.0.1.acchar", (self.root / "Box.vrm").read_bytes()))
         self.library.remove("box")
         self.assertFalse((index.parent).exists()); self.assertTrue((self.library.root / "user/box/imports/motion/imports.json").exists())

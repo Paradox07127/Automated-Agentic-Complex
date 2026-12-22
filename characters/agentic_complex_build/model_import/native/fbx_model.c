@@ -434,7 +434,6 @@ int main(int argc, char **argv)
 	if (stat(argv[1], &info) != 0) fail("fbx", "cannot read the file");
 	if ((double)info.st_size > MAX_BYTES) fail("too_large", "file");
 	opts.temp_allocator.memory_limit = opts.result_allocator.memory_limit = MAX_MEMORY;
-	opts.ignore_animation = true;
 	opts.target_axes = ufbx_axes_right_handed_y_up;
 	opts.target_unit_meters = 1;
 	opts.space_conversion = UFBX_SPACE_CONVERSION_ADJUST_TRANSFORMS;
@@ -461,6 +460,12 @@ int main(int argc, char **argv)
 	LIST(materials);
 	LIST(images);
 	LIST(textures);
+	/* Only whether there is one: exporters write an empty take into every file. */
+	for (size_t i = 0; i < scene->anim_curves.count; i++) {
+		if (scene->anim_curves.data[i]->keyframes.count < 2) continue;
+		fputs(",\"animations\":[{}]", out);
+		break;
+	}
 	fprintf(out, ",\"bufferViews\":[%s],\"buffers\":[{\"byteLength\":%zu}]}", views.data ? views.data : "", written);
 	if (fclose(bin) != 0 || fclose(out) != 0) fail("write", "output");
 	return 0;

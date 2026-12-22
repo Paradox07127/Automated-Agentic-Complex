@@ -33,10 +33,11 @@ from motion_tool import Progress, content_module
 # Each stage's share of the progress bar, in order: roughly its share of a timed conversion.
 STAGES = (("read", .15), ("textures", .25), ("motions", .4), ("package", .2))
 SCHEMA = "endfield-model-import/v1"
+SOURCE = "source.zip"
 # What a folder or a ZIP is imported as, by the files in it; the first that matches.
-HOLDS = (("package", (SUFFIX,)), ("model", (".pmx",)), ("dance", (".vmd",)), ("outfit", (".ini",)))
-SINGLE = {SUFFIX: "package", ".vrm": "model", ".pmx": "model", ".vmd": "dance", **dict.fromkeys(AUDIO, "dance"), ".bvh": "motion", ".vrma": "motion",
-          ".fbx": "motion"}
+MODELS = (".pmx", ".vrm", ".glb", ".gltf", ".fbx")
+HOLDS = (("package", (SUFFIX,)), ("model", MODELS), ("dance", (".vmd",)), ("outfit", (".ini",)))
+SINGLE = {SUFFIX: "package", **dict.fromkeys(MODELS, "model"), ".vmd": "dance", **dict.fromkeys(AUDIO, "dance"), ".bvh": "motion", ".vrma": "motion"}
 ARCHIVES = (".rar", ".7z", ".lzh", ".tar", ".gz")
 # The most files of a folder looked at to tell what it holds.
 MAX_NAMES = 4096
@@ -51,11 +52,6 @@ CARD = dict(identity="", personality="", relationship="", knowledge=dict(knows="
             post_history_instructions="")
 
 
-def readers():
-    """File extension -> read(path) -> model_import.model.Model, which raises ValueError('unsupported_model:<code>[:<detail>]')."""
-    return {".vrm": content_module("model_import.vrm").read}
-
-
 def failure(error):
     """(reason, detail) of an error."""
     if isinstance(error, Failure): return error.reason, str(error)
@@ -67,18 +63,21 @@ def failure(error):
     return "internal", "%s: %s" % (type(error).__name__, error)
 
 
-def load(path):
-    """The Model of the file at path."""
-    read = readers().get(path.suffix.lower())
-    if read is None: fail("unsupported_model:format", path.suffix.lower())
-    try: return read(path)
+def opened(path):
+    """The model_import.source.Source of a file, a folder or a ZIP."""
+    return content_module("model_import.formats").opened(path)
+
+
+def load(files, member):
+    """The Model of the file member of a Source."""
+    try: return content_module("model_import.formats").taken(files, member)
     except BAD_FILE as error:
         if isinstance(error, ValueError) and str(error).startswith("unsupported_model:"): raise
         fail("unsupported_model:bad_file", "%s: %s" % (type(error).__name__, error))
 
 
 def holds(path):
-    """(what path is imported as, null for nothing known; the model files in it; whether a model also carries a motion)."""
+    """(what path is imported as, null for nothing known; the model files in it; what else it can be imported as)."""
     suffix = path.suffix.lower()
     if suffix in ARCHIVES: fail("unsupported_archive", path.name)
     if path.is_dir() or suffix == ".zip":
@@ -87,23 +86,26 @@ def holds(path):
             try:
                 with zipfile.ZipFile(path) as archive: names = archive.namelist()
             except zipfile.BadZipFile as error: fail("unsupported_archive", error)
-        for kind, suffixes in HOLDS:
-            found = [name for name in names if not skipped(name) and PurePosixPath(name).suffix.lower() in suffixes]
-            if found: return kind, sorted(found), False
-        return None, [], False
-    if suffix in (".glb", ".gltf"):
-        try: doc = content_module("motion_import.gltf").read(path)["json"]
-        except ValueError as error: fail("unsupported_model:bad_file", error)
-        moves = bool(doc.get("animations"))
-        return ("model", [path.name], moves) if doc.get("skins") or doc.get("meshes") and not moves else ("motion", [], False)
-    kind = SINGLE.get(suffix)
-    return kind, [path.name] if kind == "model" else [], False
+        found = {PurePosixPath(name).suffix.lower() for name in names if not skipped(name)}; kinds = [kind for kind, suffixes in HOLDS if found.intersection(suffixes)]
+        kind = kinds[0] if kinds else None; also = [kind for kind in kinds[1:] if kind == "dance"]
+    else: kind, also = SINGLE.get(suffix), []
+    if kind != "model": return kind, [], []
+    files = opened(path); body, moves = carries(files, files.models[0])
+    return ("model", files.models, also + ["motion"] * moves) if body else ("motion", [], [])
 
 
-def about(path):
+def carries(files, member):
+    """(whether a model file has a body, whether it has a motion)."""
+    suffix = PurePosixPath(member).suffix.lower()
+    if suffix not in (".glb", ".gltf", ".fbx"): return True, False
+    try: doc = (content_module("model_import.fbx").document(files.file(member)) if suffix == ".fbx" else content_module("model_import.glb").document(files, member))["json"]
+    except ValueError as error: return failure(error)[0] not in ("unsupported_model:motion", "unsupported_model:no_mesh"), False
+    moves = bool(doc.get("animations")); return bool(doc.get("skins") or doc.get("meshes") and not moves), moves
+
+
+def about(files, member):
     """(vrm1 or vrm0, the Info) of a VRM file whose bones, meshes and textures need not read."""
-    vrm, gltf = content_module("model_import.vrm"), content_module("motion_import.gltf")
-    source = gltf.read(path); doc = source["json"]; found = doc.get("extensions", {}); modern = "VRMC_vrm" in found
+    vrm = content_module("model_import.vrm"); source = content_module("model_import.glb").document(files, member); doc = source["json"]; found = doc.get("extensions", {}); modern = "VRMC_vrm" in found
     bare = dict(source, json=dict({key: doc[key] for key in ("images", "textures", "bufferViews") if key in doc}, nodes=[], extensions={}))
     meta = found["VRMC_vrm" if modern else "VRM"].get("meta", {})
     read = vrm.modern if modern else vrm.legacy
@@ -162,22 +164,22 @@ def working(scratch):
 
 def run_inspect(args):
     path = args.source
-    try: kind, members, moves = holds(path)
+    try: kind, members, also = holds(path)
     except Failure as error: return dict(kind=None, error=dict(zip(("code", "detail"), failure(error))))
     if kind is None: return dict(kind=None, error=dict(code="unsupported_model:unknown_file", detail=path.name))
     if kind != "model": return dict(kind=kind)
     member = args.member or members[0]
     if member not in members: fail("unsupported_model:member", member)
-    out = dict(kind=kind, **(dict(also=["motion"]) if moves else {}), format=PurePosixPath(member).suffix.lower()[1:], members=members, member=member,
+    out = dict(kind=kind, **(dict(also=also) if also else {}), format=PurePosixPath(member).suffix.lower()[1:], members=members, member=member,
                info=dict(name=None, author=None, version=None, comment=None, license={}, may_change=None, thumbnail=None),
                body=dict(bones=False, missing=[], expressions=0, eyes=False, swings=False), left_out=[], missing_textures=[], triangles=0,
                bytes=path.stat().st_size if path.is_file() else sum(p.stat().st_size for p in path.rglob("*") if p.is_file()))
-    model, info, wanted = None, None, set()
+    model, info, wanted, files = None, None, set(), opened(path)
     if out["format"] == "vrm":
-        try: out["format"], info = about(path)
+        try: out["format"], info = about(files, member)
         except BAD_FILE: pass  # load names what is wrong
     try:
-        model = load(path); info = model.info
+        model = load(files, member); info = model.info
         content_module("model_import.chains").grow(model)
         wanted = kinds(model)
     except (Failure, ValueError) as error:
@@ -218,7 +220,7 @@ def taken(library):
 
 
 def convert(library, args, source, member, name, base, character, version, replaces=None):
-    """Write the package of the model file source to args.out, and beside a copy of the file the index install keeps with it; replaces:
+    """Write the package of the model file member of source to args.out, and beside a copy of what it was made from the index install keeps with it; replaces:
     the installed package file (its catalog name) this one is made to replace."""
     progress = Progress().span(STAGES); progress("read", 0)
     if args.out.exists(): fail("output_already_exists", args.out)
@@ -229,14 +231,16 @@ def convert(library, args, source, member, name, base, character, version, repla
     if reason is not None: fail("unsupported_base:" + reason, base)
     try:
         with working(args.scratch) as folder:
-            keep = folder / "model"; (keep / "source").mkdir(parents=True)
-            copied = keep / "source" / source.name; shutil.copyfile(source, copied)
-            model = load(copied); lacks = kinds(model) - lends
+            keep = folder / "model"; keep.mkdir()
+            files = opened(source); model = load(files, member); lacks = kinds(model) - lends
             if lacks: fail("unsupported_base:no_material", ",".join(sorted(lacks)))
+            # Every file the model took; its names may be none a directory of this system can hold.
+            with zipfile.ZipFile(keep / SOURCE, "w") as archive:
+                for used in files.used: archive.writestr(used, files.file(used))
             part = folder / ("package" + SUFFIX)
             report = content_module("model_import.build").write(package, model, character, name, CARD, part, version=version, tell=lambda stage: progress(stage, 0))
             Package(part)
-            write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, source=dict(file=source.name, member=member), base=dict(id=package.id, version=package.version),
+            write_json(keep / "imports.json", dict(schema=SCHEMA, name=name, member=member, base=dict(id=package.id, version=package.version),
                                                    author=model.info.author, license=model.info.license, may_change=model.info.may_change, version=version, replaces=replaces,
                                                    created_at=datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")))
             args.out.parent.mkdir(parents=True, exist_ok=True); os.replace(part, args.out)
@@ -263,7 +267,7 @@ def run_rebuild(args):
     index = library.import_index(package.id, "model"); kept = read_json(index) if index.exists() else {}; installed = package.path.relative_to(library.root).as_posix()
     if kept.get("package") != installed: fail("unsupported_model:no_source", package.id)
     major, minor, patch = version_key(package.version)
-    return convert(library, args, index.parent / "source" / kept["source"]["file"], kept["source"]["member"], kept["name"], args.base or kept["base"]["id"],
+    return convert(library, args, index.parent / SOURCE, kept["member"], kept["name"], args.base or kept["base"]["id"],
                    package.id, "%d.%d.%d" % (major, minor, patch + 1), installed)
 
 

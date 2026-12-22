@@ -18,8 +18,12 @@ def opened(path):
 
 
 def read(path, member=None):
-    """The checked Model of a model file, or of the file `member` in a folder or a ZIP, which must be named when that holds several."""
-    files = opened(Path(path))
+    """taken() of the file, folder or ZIP at path."""
+    return taken(opened(Path(path)), member)
+
+
+def taken(files, member=None):
+    """The checked Model of the file `member` of a Source, which must be named when that holds several."""
     if member is None and len(files.models) > 1:raise bad_model('several_models', ', '.join(files.models))
     member = member or files.models[0]; data = files.file(member); start = data[:1024].lstrip(b'\xef\xbb\xbf \t\r\n')
     if data[:4] == b'PMX ':return pmx.read(files, member)
