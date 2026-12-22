@@ -17,7 +17,7 @@ from observation.attention import AttentionStore
 from observation.blacklist import Blacklist
 from support import add_episode, deny_blacklist, enable_plugins
 from observation.capture import CaptureManager
-from observation.privacy import ConsentPolicy, delete_stored, saved_consent, saved_switch, scope_signature
+from observation.privacy import SIGNED_KINDS, ConsentPolicy, delete_stored, same_scope, saved_consent, saved_switch, scope_signature
 from daemon.agentd_server import AgentdServer
 from infra.canonical_json import digest
 from infra.localtime import wall
@@ -387,14 +387,10 @@ class StoredObservationScopeTest(unittest.TestCase):
         self.save(share_window_text=False);self.server.sync_privacy()  # control: a revocation after the failure still applies
         self.assertEqual(self.frames(),0)
 
-    def test_an_earlier_versions_signature_without_a_later_kind_that_is_off_keeps_them(self):
-        self.save(screen_context_level='status')
-        permissions,level=self.scope()
-        self.assertFalse(permissions['background_screenshots'])
-        self.keep(digest([{kind:on for kind,on in permissions.items() if kind!='background_screenshots'},level]))
+    def test_a_signature_no_version_wrote_is_another_scope_even_with_every_switch_on(self):
+        self.save(screen_context_level='window',**{'share_'+kind:True for kind in KINDS})
+        self.keep('not-a-signature')
         self.server.forget_rescoped_observations()
-        self.assertEqual(self.frames(),1)
-        self.save(screen_context_level='window');self.server.forget_rescoped_observations()  # control: another level
         self.assertEqual(self.frames(),0)
 
     def test_a_dry_run_counts_the_stored_observations_and_memories_its_revocation_then_deletes(self):
@@ -436,7 +432,8 @@ SHELL_DEFAULTS={'share_'+kind:False for kind in KINDS}  # as the packaged shell 
 FILES={'absent':('absent','absent',False),'normal':('normal','normal',False),'corrupt':('corrupt','corrupt',False),
        'absent, then read':('absent','normal',False),'corrupt, then read':('corrupt','normal',False),
        'read, then absent':('normal','absent',False),'read, then corrupt':('normal','corrupt',False),
-       "the shell's defaults for an unreadable one":('defaults','defaults',True)}
+       "the shell's defaults for an unreadable one":('defaults','defaults',True),
+       'without the switches left at their defaults':('sparse','sparse',False)}
 
 
 def in_memory(db):
@@ -470,7 +467,9 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         self.addCleanup(repository.stop)
 
     def write(self,state,settings):
-        text={'absent':None,'corrupt':'{','defaults':json.dumps(SHELL_DEFAULTS)}.get(state) if state!='normal' else json.dumps(settings)
+        sparse={key:value for key,value in settings.items() if value not in (False,'focused')}  # the table's defaults
+        text={'absent':None,'corrupt':'{','defaults':json.dumps(SHELL_DEFAULTS),'sparse':json.dumps(sparse)}.get(state) \
+            if state!='normal' else json.dumps(settings)
         if text==getattr(self,'written',None): return  # a rewrite of the same text only costs time
         if text is None: self.config.unlink()
         else: self.config.write_text(text,encoding='utf-8')
@@ -533,7 +532,9 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         """What each store of before holds once a start reads saved as the user's own switches."""
         scope=self.scope(saved)
         allowed={**scope[0],**{kind:awareness and scope[0][kind] for kind in AWARE}}
-        keeps={'observations':kept_under==scope,'brief':not brief or kept_under==(allowed,scope[1])}
+        # what was kept under one scope stays under another unless a kind or the whole window goes
+        narrows=lambda kept,now:any(kept[0][k] and not now[0][k] for k in KINDS) or kept[1]=='window'!=now[1]  # noqa: E731
+        keeps={'observations':not narrows(kept_under,scope),'brief':not brief or not narrows(kept_under,(allowed,scope[1]))}
         return {entry:there and keeps.get(entry[0],allowed.get(entry[0])) for entry,there in before.items()}
 
     def start(self,awareness,brief,files,settings):
@@ -568,17 +569,19 @@ class StartupPrivacyPropertyTest(unittest.TestCase):
         factors=(*KINDS,'focused level')
         vectors=[{**dict.fromkeys(factors,base),**flipped} for base in (True,False)
                  for flipped in ({},*({factor:not base} for factor in factors))]
-        cases=list(itertools.product(FILES,('as saved','everything on','none'),enumerate(vectors)))
+        cases=list(itertools.product(FILES,('as saved','another','none'),enumerate(vectors)))
         covered=(f'not exhaustive: {len(FILES)} config.json states x 3 stored states x {len(vectors)} switch sets (all on, all off, '
                  'each switch and the level alone flipped from either); Screen Awareness and the daily brief take each of '
-                 'their four combinations over the switch sets')
+                 'their four combinations over the switch sets, and so do a wider and the narrowest other scope')
         for n,(file,data,(index,vector)) in enumerate(cases):
             awareness,brief=index%2==1,index//2%2==1
+            if data=='another': data=('everything on','nothing on')[(index//4+index//8)%2]  # both under switches all on and all off
             files=FILES[file]
             known=not files[2] and not {'absent','corrupt'}&set(files[:2])
             settings={**{'share_'+kind:vector[kind] for kind in KINDS},'screen_context_level':'focused' if vector['focused level'] else 'status'}
-            # The user's own switches, which the stored data was kept under; or a wider scope.
-            kept_under=(dict.fromkeys(KINDS,True),'focused') if data=='everything on' else self.scope(settings)
+            # The user's own switches, which the stored data was kept under; or a wider scope, or the narrowest.
+            kept_under={'everything on':(dict.fromkeys(KINDS,True),'focused'),
+                        'nothing on':(dict.fromkeys(KINDS,False),'status')}.get(data) or self.scope(settings)
             label=f'config.json {file}, data {data}, awareness {awareness}, daily brief {brief}, {settings} (case {n} of {len(cases)}; {covered})'
             if data!='none': self.keep(scope_signature(*kept_under))
             elif any(self.stored().values()): self.empty()
@@ -670,6 +673,40 @@ class QuietAndUserPauseTest(unittest.TestCase):
 
 
 class ConsentPolicyTest(unittest.TestCase):
+    def test_a_start_keeps_what_its_scope_was_kept_under_unless_a_live_change_between_them_would_revoke(self):
+        """same_scope, which each start asks of the stored signature, against this policy changing the saved switches
+        from the one scope to the other while running."""
+        everything,files=dict.fromkeys(KINDS,True),{}  # (granted kinds, level) -> a config.json that saves it
+        folder=tempfile.TemporaryDirectory();self.addCleanup(folder.cleanup)
+        for n,(level,*on) in enumerate(itertools.product(('status','focused','window'),*((False,True),)*len(KINDS))):
+            if level=='status' and on[KINDS.index('window_text')]: continue  # the same scope as with it off
+            path=Path(folder.name)/f'scope-{n}.json'
+            path.write_text(json.dumps({'screen_context_level':level,**{'share_'+kind:v for kind,v in zip(KINDS,on)}}),encoding='utf-8')
+            permissions,level=saved_consent(path,everything)
+            files.setdefault((frozenset(k for k in KINDS if permissions[k]),level),path)
+        self.assertEqual(len(files),32+64+64)
+        wrong=[]
+        for (granted,level),old in files.items():
+            # today's signature, and an earlier version's for the kinds it signed
+            signatures=[scope_signature(dict.fromkeys(granted,True),level),
+                        *(digest([{kind:kind in granted for kind in kinds},level]) for kinds in SIGNED_KINDS if granted<=set(kinds))]
+            for (now,now_level),new in files.items():
+                current=[old];policy=ConsentPolicy(lambda:current[0],lambda:everything)
+                policy.snapshot();current[0]=new;policy.snapshot()
+                revoked=policy.pending()[0]
+                wrong+=[(sorted(granted),level,form,sorted(now),now_level,sorted(revoked)) for form,stored in enumerate(signatures)
+                        if same_scope(stored,{k:k in now for k in KINDS},now_level)!=(not revoked)]
+        self.assertEqual(wrong[:5],[],f'(kept under, level, signature form, started with, level, live it revokes) of '
+                                       f'{len(wrong)} wrong in {len(files)} x {len(files)} scopes, each signature form')
+
+    def test_a_signature_no_version_wrote_keeps_nothing_under_any_scope(self):
+        everything=dict.fromkeys(KINDS,True)
+        for stored in (digest([['future_kind'],'focused']),'not-a-signature',None,['x'],{'x':1}):  # damaged brief records too
+            for level in ('window','focused'):
+                with self.subTest(stored=stored,level=level):
+                    self.assertFalse(same_scope(stored,everything,level))
+        self.assertTrue(same_scope(scope_signature(everything,'window'),everything,'window'))  # control
+
     def test_saved_config_cannot_expand_startup_capabilities(self):
         with tempfile.TemporaryDirectory() as folder:
             path=Path(folder)/'config.json';path.write_text(json.dumps(dict.fromkeys(

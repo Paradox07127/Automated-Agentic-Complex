@@ -321,7 +321,7 @@ class ObservationTests(unittest.TestCase):
         with self.db: self.db.execute("UPDATE observation_work_events SET body=json_set(body,'$.summary','改过的摘要')")
         self.assertEqual(restart_as_aster().list(),[])
 
-    def test_an_update_keeps_a_store_whose_grants_stand_and_a_lost_grant_or_other_level_empties_it(self):
+    def test_an_update_keeps_a_store_whose_grants_stand_and_a_lost_grant_or_lower_level_empties_it(self):
         self.ready()
         now={'window_text':True,'page_text':True,'screenshots':False,'background_screenshots':False,'typed_text':True,'agent_sessions':True}
         released={kind:on for kind,on in now.items() if kind!='background_screenshots'}
@@ -334,7 +334,8 @@ class ObservationTests(unittest.TestCase):
             for stored in (released,now):
                 for case,permissions,level,kept in (
                         ('unchanged',now,'focused',1),('a further kind, off',{**now,'later_kind':False},'focused',1),
-                        ('typed text off',{**now,'typed_text':False},'focused',0),('another level',now,'window',0)):
+                        ('typed text off',{**now,'typed_text':False},'focused',0),
+                        ('a lower level',{**now,'window_text':False},'status',0),('a higher level',now,'window',1)):
                     with self.subTest(start=name,kinds=len(stored),case=case):
                         self.source(key=f'{name}{len(stored)}{case}')
                         self.server.memory.set_setting('observation_permission_signature',digest([stored,'focused']))

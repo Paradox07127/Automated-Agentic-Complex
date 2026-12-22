@@ -3,6 +3,8 @@
 The saved native configuration can narrow startup capabilities, never silently grant new ones.
 Unreadable or concurrently replaced files fail closed. Revocations remain queued until applied.
 """
+import functools
+import itertools
 import json
 import os
 from pathlib import Path
@@ -119,11 +121,24 @@ def scope_signature(permissions, level):
     return digest([sorted(kind for kind, on in permissions.items() if on), level])
 
 
+@functools.cache
+def _signed_scopes():
+    """{signature: (granted kinds, level)} of every scope, in today's form and in each earlier version's."""
+    scopes = {}
+    for level, *on in itertools.product(SPECS["screen_context_level"]["options"], *((False, True),) * len(SIGNED_KINDS[1])):
+        granted = frozenset(kind for kind, kept in zip(SIGNED_KINDS[1], on) if kept)
+        scopes[scope_signature(dict.fromkeys(granted, True), level)] = granted, level
+        scopes.update((digest([{kind: kind in granted for kind in kinds}, level]), (granted, level))
+                      for kinds in SIGNED_KINDS if granted <= set(kinds))
+    return scopes
+
+
 def same_scope(stored, permissions, level):
-    """Whether the signature `stored`, in today's form or an earlier version's, stands for these grants and level."""
-    granted = {kind for kind, on in permissions.items() if on}
-    return stored == scope_signature(permissions, level) or any(
-        granted <= set(kinds) and stored == digest([{kind: kind in granted for kind in kinds}, level]) for kinds in SIGNED_KINDS)
+    """Whether what was kept under the signature `stored` is still allowed by these grants and level: going from its
+    scope to them revokes no kind and does not leave the window level, as ConsentPolicy.snapshot counts a revocation."""
+    granted, kept_level = _signed_scopes().get(stored, (None, None)) if isinstance(stored, str) else (None, None)  # a damaged record
+    return granted is not None and all(permissions.get(kind) for kind in granted) \
+        and not (kept_level == "window" and level != "window")
 
 
 def forget_rescoped(memory, scope):
