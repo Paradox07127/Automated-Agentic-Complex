@@ -1,5 +1,6 @@
 """The product docs shipped with this build, and the website's notices with a validated cache and on-demand sync."""
 from datetime import date
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -394,7 +395,7 @@ class CodexSync:
             raw_manifest = self._fetcher(manifest_url, MANIFEST_MAX_BYTES, timeout)
         except FetchTooLargeError:
             return {"ok": False, "offline": False, "reason": "manifest_too_large", **self.status()}
-        except (HTTPError, URLError, TimeoutError, OSError) as exc:
+        except (HTTPError, URLError, TimeoutError, OSError, HTTPException) as exc:
             return {"ok": False, "offline": True, "reason": type(exc).__name__, **self.status()}
 
         try:
@@ -418,7 +419,7 @@ class CodexSync:
             raw_bundle = self._fetcher(bundle_url, BUNDLE_MAX_BYTES, timeout)
         except FetchTooLargeError:
             return {"ok": False, "offline": False, "reason": "bundle_too_large", **self.status()}
-        except (HTTPError, URLError, TimeoutError, OSError) as exc:
+        except (HTTPError, URLError, TimeoutError, OSError, HTTPException) as exc:
             return {"ok": False, "offline": True, "reason": type(exc).__name__, **self.status()}
 
         try:

@@ -27,6 +27,22 @@ SOUNDS = ("[笑]", "[叹气]", "[咳嗽]", "[清嗓子]", "(laugh)", "(sigh)", "
 SOUND = re.compile("|".join(map(re.escape, SOUNDS)))
 
 
+def _target_end(after):
+    """Index of the ")" closing the "(" that after starts with, past nested pairs and backslash escapes; -1 while open."""
+    depth, at = 0, 0
+    while at < len(after):
+        if after[at] == "\\":
+            at += 1
+        elif after[at] == "(":
+            depth += 1
+        elif after[at] == ")":
+            depth -= 1
+            if not depth:
+                return at
+        at += 1
+    return -1
+
+
 def unsounded(text):
     """text without its inline sounds; one inside code stays."""
     shown = Unsounded()
@@ -113,7 +129,7 @@ class MarkerStream:
             match = _MARKER.match(inner)
             if match is None:
                 after = data[end + 1:]
-                close = after.find(")") if after.startswith("(") else -1
+                close = _target_end(after) if after.startswith("(") else -1
                 linkable = data[:end + 1] not in SOUNDS  # an inline sound is never a link's label or target
                 if linkable and (not after or after.startswith("(") and close < 0 and len(after) <= MAX_LINK_TARGET
                                  and not any(c.isspace() for c in after)):

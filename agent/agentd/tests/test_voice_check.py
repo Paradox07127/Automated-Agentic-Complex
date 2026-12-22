@@ -4,7 +4,18 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from brain.voice_check import for_replay
+from brain.voice_check import for_replay, out_of_voice
+
+
+class OutOfVoiceTests(unittest.TestCase):
+    def test_a_name_holding_ai_is_not_a_self_reference_and_a_curly_apostrophe_is(self):
+        for text in ("我是Aiko，很高兴见到你。", "作为Aiden的朋友，我来了。", "Kaiとして頑張る。"):
+            with self.subTest(text=text):
+                self.assertEqual(out_of_voice(text), [])
+                self.assertEqual(for_replay(text), text)
+        for text in ("我是AI，没有感情。", "我是AI助手。", "AIとして言えば無理です。", "I’m an AI.", "I'm an AI."):
+            with self.subTest(text=text):
+                self.assertEqual(out_of_voice(text), ["ai_self_reference"])
 
 
 class ForReplayTests(unittest.TestCase):

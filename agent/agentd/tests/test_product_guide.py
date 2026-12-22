@@ -1,4 +1,5 @@
 """Tests for product guide tools, offline/online codex sync, HTTP routes, redaction, and safe config proposals."""
+from http.client import IncompleteRead
 import json
 import os
 from pathlib import Path
@@ -130,6 +131,17 @@ class CodexSyncTests(unittest.TestCase):
             self.assertTrue(offline["offline"])
             self.assertEqual(offline["cached_version"], "2026.12.20")
             self.assertEqual(offline["source"], "cache")
+
+    def test_a_response_cut_off_mid_read_is_an_offline_answer(self):
+        for cut_at in ("/manifest.json", "/codex-bundle.json"):
+            def fetcher(url, max_bytes, timeout):
+                if url.endswith(cut_at):
+                    raise IncompleteRead(b"{", 100)
+                return b'{"version": "2"}'
+
+            with self.subTest(cut_at=cut_at), tempfile.TemporaryDirectory() as tmp:
+                res = CodexSync(tmp, docs_url="https://docs.example.test", fetcher=fetcher).sync(force=True)
+                self.assertEqual((res["ok"], res["offline"], res["reason"]), (False, True, "IncompleteRead"))
 
     def test_a_newer_websites_unknown_keys_are_left_out(self):
         notice = {"id": "n1", "title": "News", "body": "News.", "date": "2026-12-20", "min_version": "0.3.0"}

@@ -46,6 +46,14 @@ class MotionMarkerTest(unittest.TestCase):
         self.assertEqual(run(["[note: keep me] 看 [http://example.com](https://example.com)"]),
                          ("[note: keep me] 看 http://example.com", [], []))
 
+    def test_a_link_target_ends_at_its_balancing_parenthesis(self):
+        page = "see [docs](https://en.wikipedia.org/wiki/Foo_(bar)) ok"
+        self.assertEqual(run([page]), ("see docs ok", [], []))
+        self.assertEqual(run([page[:30], page[30:47], page[47:]]), ("see docs ok", [], []))
+        self.assertEqual(run([r"[a](b\)c) end"]), ("a end", [], []))
+        self.assertEqual(run(["真好笑[叹气](clears throat)，看[文档](https://example.com)（完）"]),
+                         ("真好笑[叹气](clears throat)，看文档（完）", [], []))
+
 
 class PerformBehaviorTest(unittest.TestCase):
     def test_the_shared_fixture_passes_and_the_invalid_sample_fails(self):
