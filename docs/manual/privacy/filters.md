@@ -25,7 +25,7 @@ related: screen-awareness, screen-reading, local-data, permissions
 
 以前已经记下的不会自动删。想一起删，添加前打开「同时删除既有记录」。
 
-已经替你排除了常见的密码管理器、微信、QQ、Telegram、WhatsApp、LINE、信息，以及几家大银行和支付宝、PayPal 的网站。钉钉、飞书、Slack、邮件不在里面，需要的话自己加。
+已经替你排除了常见的密码管理器、微信、QQ、Telegram、WhatsApp、LINE、信息，以及几家大银行和支付宝、PayPal 的网站。钉钉、飞书、Slack、邮件不在里面，需要的话自己加。误删了预设的，点「恢复默认排除」补回来，你自己加的不变。
 
 ## 只让她看几样东西
 
