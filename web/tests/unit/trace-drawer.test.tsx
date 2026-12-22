@@ -282,4 +282,12 @@ describe(' 运行记录 本轮详情', () => {
     render(<StepRows turn={turnOf([step('fail')])} related={null} onCopy={() => {}} />);
     expect(document.querySelector('[data-open]')).toBeNull();
   });
+
+  it('a step\'s raw copy key leaves the outcome to the page\'s toast: it does not turn to 已复制 before the clipboard answered', () => {
+    const onCopy = vi.fn();
+    render(<StepRows turn={turnOf([step('fail', { raw: { label: '工具输出', lines: ['exit 1'], open: true } })])} related={null} onCopy={onCopy} />);
+    fireEvent.click(screen.getByRole('button', { name: '复制' }));
+    expect(onCopy).toHaveBeenCalledWith('exit 1');
+    expect(screen.queryByRole('button', { name: '已复制' })).toBeNull();
+  });
 });

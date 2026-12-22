@@ -6,7 +6,7 @@ import { Btn, IconBtn, reasonOf } from '../../ui';
 import { MoreLines } from '../../ui/MoreLines';
 import styles from './CodeBlock.module.css';
 
-/** A copy key: `copied` for 1.6 s after a copy, and a write the clipboard refused says why in a toast; `onCopy` replaces the write. */
+/** A copy key: `copied` for 1.6 s after a copy, and a write the clipboard refused says why in a toast; `onCopy` replaces the write and says the outcome itself, so `copied` stays off. */
 export function useCopy(text: string, onCopy?: (text: string) => void) {
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -15,11 +15,7 @@ export function useCopy(text: string, onCopy?: (text: string) => void) {
     return () => clearTimeout(t);
   }, [copied]);
   const copy = () => {
-    if (onCopy) {
-      onCopy(text);
-      setCopied(true);
-      return;
-    }
+    if (onCopy) return onCopy(text);
     getBridge().clipboard.writeText(text).then(
       () => setCopied(true),
       (e: unknown) => toast(reasonOf(e), { severity: 'warning' }),
@@ -38,7 +34,7 @@ export interface CodeBlockProps {
   wrap?: boolean;
   /** 读屏名称，例如文件名 */
   label?: string;
-  /** 复制；不给就写系统剪贴板 */
+  /** 复制并自己告知结果；不给就写系统剪贴板 */
   onCopy?: (code: string) => void;
 }
 
