@@ -213,6 +213,19 @@ class GeneratedImportTests(unittest.TestCase):
         ankles=lambda **k:(lambda Q,T,_:self.rig.fk(Q,T,feet)[:,feet,1,3])(*convert.bake(xyz,rot,contacts,**k))
         np.testing.assert_allclose(ankles(ground=True),rest+np.array([lift]+[0]*(frames-1))[:,None],atol=1e-6)
         np.testing.assert_allclose(ankles(),rest-np.array([0]+[lift]*(frames-1))[:,None],atol=1e-6)
+    def testAMotionThatHoversIsSetOnTheGroundAndAJumpIsNot(self):
+        # Fails when a walk made 8 cm above the floor plays there, or a jump, or a sit with the feet up, is pressed down.
+        frames=90;xyz,rot,contacts=self.still(frames);feet=[self.rig.ids['Bip001_L_Foot'],self.rig.ids['Bip001_R_Foot']]
+        xyz[:,:,1]-=self.neutral[self.sk['foot_indices'],1].min();convert=SomaToRig(self.rig,self.sk);rest=self.rig.rest[feet,1,3]
+        ankles=lambda source:(lambda Q,T,_:self.rig.fk(Q,T,feet)[:,feet,1,3])(*convert.bake(source,rot,contacts,ground=True))
+        rise=lambda high,first,last:xyz+(high*((np.arange(frames)>=first)&(np.arange(frames)<last)))[:,None,None]*np.array([0,1,0])
+        np.testing.assert_allclose(ankles(rise(.08,0,frames)),np.broadcast_to(rest,(frames,2)),atol=1e-6)
+        self.assertLess(np.abs(ankles(rise(.08,30,frames))[45:]-rest).max(),1e-6)
+        np.testing.assert_allclose(ankles(rise(.4,30,50))[30:50],np.broadcast_to(rest+.4*convert.ret.scale,(20,2)),atol=1e-6)
+        seated=[rise(high,0,frames)for high in(0,.3)]
+        for pose in seated:pose[:,self.si['Hips'],1]=.1
+        hips=[convert.bake(pose,rot,contacts,ground=True)[1][:,self.rig.hips,1]for pose in seated]
+        np.testing.assert_allclose(hips[1],hips[0],atol=1e-6)
     def testAFlatSourceFootKeepsTheTallerTargetFootsToesAtItsOwnHeight(self):
         # The source foot reaches twice as far forward as the rig's 45-degree foot; the reference pose keeps the rig's foot.
         sk=soma_skeleton(self.rig);neutral=np.array(sk['neutral_joints']);si=self.si

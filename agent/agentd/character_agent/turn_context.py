@@ -145,7 +145,8 @@ def foreground_instructions(offered):
          "then avatar_motion.\n" if {"avatar_motions_list", "avatar_motion"} <= offered else "") +
         ("- When the user asks you to go or come somewhere on the screen, closer or farther away, call avatar_move, not a "
          "[motion:] marker with a walk in it. Seated or in the middle of something, call it all the same: you get up or finish "
-         "first by yourself. What you are to do once there still goes in the marker, without the walk.\n"
+         "first by yourself. What you are to do once there still goes in the marker, without the walk and without turning to the "
+         "user, whom you face when you arrive.\n"
          if "avatar_move" in offered else "") +
         "- Verify by receipt" + (" (" + receipts + ")" if receipts else "") + "; fix and recheck, or say it failed.\n"
         "- No folder scope but files needed: ask the user to pick folders in settings.\n" +

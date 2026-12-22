@@ -15,6 +15,10 @@ DEFAULT_MODEL = 'ARDY-SOMA-RP-30FPS-KimodoRep-Horizon60'
 LOCK_FRAMES = 3   # shortest contact run that locks an ankle
 BLEND_FRAMES = 3  # frames before and after a lock blended with the free trajectory
 FPS = 30
+HOVER_S = 1.2  # a jump keeps her off the ground for less
+HOVER_M = (.02, .04)  # up to the first a source still stands, its toes being that uneven; from the second it hovers
+HOVER_BLUR_S = .2
+BODY_M = .1  # a joint of her trunk or arms this near the ground lies on it
 SPIKE_DEG, SPIKE_RATIO = 30.0, 3.0  # a flip step: over 30 deg/frame and 3x the median of the steps within 5 frames
 SPIKE_GAP = 6  # flip steps this many frames apart or closer are one cluster
 # A hinged elbow or knee swivels back to its source place by a share rising from 0 to 1 over these bends (degrees), where
@@ -87,6 +91,18 @@ def lock_ankles(rig, Q, T, worlds, legs, intervals):
         hint = knee-np.sum(knee*line, -1, keepdims=True)*line+.05*units(fwd)
         overshoot = max(overshoot, rig.solve_limb_frames(Q, T, (th, ca, fo), goal, endR=rig.rotations(w[:, fo]), hints=hint, frames=frames))
     return overshoot
+
+
+def hover(xyz, feet, stand):
+    """How far a motion stands above its ground per frame (F,), metres, 0 where she is up for less than HOVER_S, as in a
+    jump. xyz (F, J, 3): the source's joints; feet: its foot joints, stand: their heights as she stands. Whatever else of
+    her lies within BODY_M of the ground, as she sits, keeps her there."""
+    height = xyz[..., 1]-BODY_M; height[:, feet] = xyz[:, feet, 1]-stand
+    up = np.maximum(height.min(1), 0); half = round(HOVER_S*FPS/2)
+    windows = lambda v: np.lib.stride_tricks.sliding_window_view(np.pad(v, half, mode='edge'), 2*half+1)
+    up = windows(windows(up).min(1)).max(1)
+    up = up*np.clip((up-HOVER_M[0])/(HOVER_M[1]-HOVER_M[0]), 0, 1)
+    k = round(HOVER_BLUR_S*FPS/2); return np.convolve(np.pad(up, k, mode='edge'), np.full(2*k+1, 1/(2*k+1)), 'valid')
 
 
 def ground_toes(rig, Q, T, legs, heights):
@@ -224,6 +240,7 @@ class SomaToRig:
                        ((tuple(ids[bone(side, x)] for x in ['UpperArm', 'LowerArm', 'Hand']), False), (self.leg[side][:3], True))]
         self.hips = si['Hips']; self.parents = sk['parents']
         self.stand_hips_y = ret.neutral[self.hips, 1]-ret.neutral[sk['foot_indices'], 1].min()
+        self.feet = sk['foot_indices']; self.feet_y = ret.neutral[self.feet, 1]-ret.neutral[self.feet, 1].min()
         # Per side (source toe joint, its neutral height over that ground): on the ground the rig's rest toe height stands
         # for it, as the rest hips height stands for stand_hips_y, so each foot keeps its own height from ankle to sole.
         self.toe = {side: (si[word+'ToeBase'], ret.neutral[si[word+'ToeBase'], 1]-ret.neutral[sk['foot_indices'], 1].min())
@@ -239,6 +256,8 @@ class SomaToRig:
         hips height stands for the source's standing hips height over its ground y=0, not for its frame-0 hips height."""
         r, ret = self.rig, self.ret
         rot, despiked = despike(rot, self.parents)
+        if ground:
+            xyz = xyz.copy(); xyz[..., 1] -= hover(xyz, self.feet, self.feet_y)[:, None]
         root = xyz[0, self.hips].copy()
         if ground: root[1] = self.stand_hips_y
         F = len(xyz); Q, T, worlds = ret.frames(xyz, rot, root)
