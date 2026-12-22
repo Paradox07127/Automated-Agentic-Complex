@@ -69,6 +69,8 @@ const FactRow = memo(function FactRow({ fact, selected, fresh, uses, onActivate 
 interface ArchiveProps {
   /** Every row of GET /memory, candidates included; undefined while it loads. */
   facts: Fact[] | undefined;
+  /** False while `facts` is still the cache from before the page opened: the read after it answers first. */
+  fetched: boolean;
   /** Why GET /memory failed; null when it did not. */
   error: string | null;
   onRetry: () => void;
@@ -99,7 +101,7 @@ interface ArchiveProps {
 }
 
 /** 档案：左栏名牌和分类格，中栏搜索、排序、新增和记录行，右栏这条记忆（窄窗是抽屉）；有待确认时先停在「待确认」的收件箱。 */
-export function Archive({ facts, error, onRetry, now, still, interactive, fresh, initialSel, q, write, onJump, onChat, scope = null, actions }: ArchiveProps) {
+export function Archive({ facts, fetched, error, onRetry, now, still, interactive, fresh, initialSel, q, write, onJump, onChat, scope = null, actions }: ArchiveProps) {
   const { t } = useTranslation(['memory', 'common']);
   const narrow = useNarrow();
   const all = facts ?? EMPTY_FACTS;
@@ -136,13 +138,17 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
     [t],
   );
   const [adding, setAdding] = useState(false);
+  // Counts the 新增 pops opened: a save closes only the pop it came from, not one opened again after a cancel.
+  const addSeq = useRef(0);
 
   // A selected candidate opens 待确认; any other selection, or a search, opens 全部.
   const searching = q.trim() !== '';
-  const auto: Pick = initialFact ? (isCandidate(initialFact) ? 'pending' : 'all') : asks.length > 0 && !searching ? 'pending' : 'all';
+  const auto: Pick = initialFact ? (isCandidate(initialFact) ? 'pending' : 'all') : asks.length > 0 ? 'pending' : 'all';
+  const loaded = facts != null && error == null;
+  // Settled by the first read since the page opened: candidates that arrive later wait under their cell instead of replacing what is open.
+  if (loaded && fetched && (picked == null || (picked === 'pending' && asks.length === 0))) setPicked(picked == null ? auto : 'all');
   const wanted: Pick = picked ?? auto;
   const cat: Pick = wanted === 'pending' && (asks.length === 0 || searching) ? 'all' : wanted;
-  const loaded = facts != null && error == null;
   // No memories yet: nothing to search or sort, and the empty list says how one gets recorded.
   const blank = loaded && all.length === 0;
   const count = (c: Pick) => (!loaded ? null : c === 'all' ? active.length : c === 'pending' ? asks.length : countsByCat[c]);
@@ -181,14 +187,17 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
   }, []);
 
   // ↑ ↓ move the selection, Enter edits it, Delete asks to delete it; not while typing or over a dialog.
-  const keys = useRef({ order, open, listing, narrow, askDelete });
-  keys.current = { order, open, listing, narrow, askDelete };
+  const keys = useRef({ order, open, listing, interactive, narrow, askDelete });
+  keys.current = { order, open, listing, interactive, narrow, askDelete };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || pageKeysOff(e)) return;
       const el = e.target instanceof Element ? e.target : null;
-      const { order: rows, open: cur, listing: on, narrow: drawn, askDelete: onDel } = keys.current;
-      if (!on) return;
+      const { order: rows, open: selected, listing: on, interactive: live, narrow: drawn, askDelete: onDel } = keys.current;
+      if (!on || !live) return;
+      // A focused row is the one the keys act on, though focus alone does not select it.
+      const focused = el?.closest('[data-fact]')?.getAttribute('data-fact');
+      const cur = rows.find((f) => f.id === focused) ?? selected;
       // Enter and Delete belong to a focused control, unless it is a row of the list.
       const onRow = !el?.closest('button, a, [role="radio"]') || el.closest('[data-fact]') != null;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -311,7 +320,7 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
           <div className={styles.crow}>
             <span className={styles.sp} />
             {!blank && <Select label={t('archive.sort')} prefix={t('archive.sort')} value={sort} options={sortOptions} width={124} onChange={(v) => setSort(v as Sort)} />}
-            <Btn onClick={() => setAdding(true)}>
+            <Btn onClick={() => ((addSeq.current += 1), setAdding(true))}>
               {t('archive.add')}
             </Btn>
           </div>
@@ -353,8 +362,9 @@ export function Archive({ facts, error, onRetry, now, still, interactive, fresh,
         <AddPop
           onCancel={() => setAdding(false)}
           onSave={async (text, kind) => {
+            const seq = addSeq.current;
             const ok = await write.add(text, kind);
-            if (ok) setAdding(false);
+            if (ok && seq === addSeq.current) setAdding(false);
             return ok;
           }}
         />

@@ -4,6 +4,7 @@ import { EPISODES_KEY, useEpisodes } from '../../data/episodes';
 import { fromEpisode, type Fact } from '../../domain';
 import { formatClock } from '../../../../protocol/ui-bridge/time.mts';
 import i18next from '../../i18n';
+import { usePlugins } from '../../shell/plugins';
 import { dayText, stamp } from './model';
 
 /** GET /memory/runs row (memory_service.py `list`). */
@@ -29,8 +30,8 @@ interface WireRunDetail extends WireRun {
 
 export const RUNS_KEY = ['memory', 'runs'] as const;
 const RUNS_READ = 10;
-/** Background consolidation runs (memory_pipeline.py); conversation turns arrive on /feed instead. */
-const isExtract = (r: WireRun) => r.prompt_version.startsWith('memory_extract') && (r.state === 'committed' || r.state === 'completed');
+/** Background consolidation runs that finished (memory_service.py `commit_extraction`); conversation turns arrive on /feed instead. */
+const isExtract = (r: WireRun) => r.prompt_version.startsWith('memory_extract') && (r.state === 'committed' || r.state === 'no_new_knowledge');
 
 const RUN_KEY = ['memory', 'run'] as const;
 /** The reads a fact's 出处 quotes from. */
@@ -87,7 +88,9 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
   const run = RUN_REF.exec(ref)?.[1] ?? null;
   const ep = EPISODE_REF.exec(ref);
   const runQ = useQuery({ queryKey: runKey(run ?? ''), queryFn: () => readRun(run ?? ''), enabled: run != null, staleTime: Infinity });
-  const epQ = useEpisodes(ep?.[2] ?? '', { enabled: ep != null });
+  // agentd serves /episodes only while 每日简报 runs; with it off the episode is named without its title or apps.
+  const briefs = usePlugins().daily_brief;
+  const epQ = useEpisodes(ep?.[2] ?? '', { enabled: ep != null && briefs });
   if (run != null) {
     const d = runQ.data;
     const said = d?.detail?.proposals.find((p) => p.receipt.fact_id === f.id)?.proposal.evidence_quote || d?.detail?.user_input || null;
@@ -101,8 +104,8 @@ export function useEvidence(f: Fact, now: number): { ev: Evidence | null; pendin
     const span = e ? `${formatClock(e.start)}${e.end != null ? `–${formatClock(e.end)}` : ''}` : '';
     return {
       ev: { k: 'obs', date: ep[2]!, ep: `${ep[1]}@${ep[2]}`, when: `${day}${span ? ` ${span}` : ''}`, title: e?.title ?? null, quote: e?.apps.length ? e.apps.join(' │ ') : null },
-      pending: epQ.isPending,
-      error: epQ.isError,
+      pending: briefs && epQ.isPending,
+      error: briefs && epQ.isError,
     };
   }
   return { ev: null, pending: false, error: false };

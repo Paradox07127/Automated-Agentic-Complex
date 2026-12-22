@@ -11,6 +11,7 @@ import { MemoryPage } from '../../src/pages/memory/Page';
 import { setDevMode } from '../../src/shell/devMode';
 import { ToastHost } from '../../src/shell/toast';
 import { pluginsOn, pluginsReset } from './plugins';
+import { isDisabled } from './dom';
 
 // Every plug-in on, so the page reads and shows what its plug-ins add.
 beforeEach(() => pluginsOn());
@@ -145,6 +146,67 @@ describe('记忆页', () => {
     await act(async () => reply?.({ status: 200, body: { version: 2 } }));
     await saved();
     expect((within(detail).getByRole('textbox', { name: '编辑此条记忆' }) as HTMLTextAreaElement).value).toBe('回答先给结论，再给理由');
+  });
+
+  it('a save that returns after Enter opened another memory for editing leaves that editor open', async () => {
+    const bridge = getBridge();
+    const read = bridge.agentd.request.bind(bridge.agentd);
+    let reply: ((r: { status: number; body: unknown }) => void) | null = null;
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>
+      method === 'PATCH' ? new Promise<{ status: number; body: unknown }>((r) => (reply = r)) : read(method as 'GET', path, body)) as typeof bridge.agentd.request);
+    mount(`&view=about&sel=${v31Id('p1')}`);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' }, { timeout: 3000 });
+    fireEvent.click(within(detail).getByRole('button', { name: /^修改/ }));
+    const box = within(detail).getByRole('textbox', { name: '编辑此条记忆' });
+    fireEvent.change(box, { target: { value: '回答先给结论' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+    await waitFor(() => expect(reply).not.toBeNull());
+    const other = document.querySelector<HTMLElement>(`[data-fact="${v31Id('p2')}"] [role="button"]`)!;
+    other.focus();
+    fireEvent.keyDown(other, { key: 'Enter' });
+    const next = await waitFor(() => within(screen.getByRole('complementary', { name: '记忆详情' })).getByRole('textbox', { name: '编辑此条记忆' }));
+    fireEvent.change(next, { target: { value: '晚上 9 点后不主动提醒' } });
+    await act(async () => reply?.({ status: 200, body: { version: 2 } }));
+    expect((within(screen.getByRole('complementary', { name: '记忆详情' })).getByRole('textbox', { name: '编辑此条记忆' }) as HTMLTextAreaElement).value).toBe('晚上 9 点后不主动提醒');
+  });
+
+  it('恢复 shows that the old version is being restored until agentd answers', async () => {
+    const bridge = getBridge();
+    const read = bridge.agentd.request.bind(bridge.agentd);
+    let reply: ((r: { status: number; body: unknown }) => void) | null = null;
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>
+      method === 'PATCH' ? new Promise<{ status: number; body: unknown }>((r) => (reply = r)) : read(method as 'GET', path, body)) as typeof bridge.agentd.request);
+    mount(`&view=about&sel=${v31Id('p1')}`);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' }, { timeout: 3000 });
+    fireEvent.click(await within(detail).findByRole('button', { name: '使用明细与版本历史' }));
+    fireEvent.click(await within(detail).findByRole('button', { name: '恢复' }));
+    await waitFor(() => expect(reply).not.toBeNull());
+    expect(within(detail).getByText('恢复中…')).toBeTruthy();
+    expect(within(detail).queryByRole('button', { name: '恢复' })).toBeNull();
+    await act(async () => reply?.({ status: 200, body: { version: 2 } }));
+    expect(within(detail).queryByText('恢复中…')).toBeNull();
+  });
+
+  it('新增 keeps what is typed while it saves: the fields hold still, and a pop opened again stays open', async () => {
+    const bridge = getBridge();
+    const read = bridge.agentd.request.bind(bridge.agentd);
+    let reply: ((r: { status: number; body: unknown }) => void) | null = null;
+    vi.spyOn(bridge.agentd, 'request').mockImplementation(((method: string, path: string, body?: unknown) =>
+      method === 'POST' && path === '/memory/facts' ? new Promise<{ status: number; body: unknown }>((r) => (reply = r)) : read(method as 'GET', path, body)) as typeof bridge.agentd.request);
+    mount(`&view=about&sel=${v31Id('p1')}`);
+    await screen.findByRole('complementary', { name: '记忆详情' }, { timeout: 3000 });
+    fireEvent.click(screen.getByRole('button', { name: /^新增/ }));
+    const pop = await screen.findByRole('dialog', { name: '新增一条记忆' });
+    fireEvent.change(within(pop).getByRole('textbox', { name: '内容' }), { target: { value: '周五下午不安排会议' } });
+    fireEvent.click(within(pop).getByRole('button', { name: '保存' }));
+    await waitFor(() => expect(reply).not.toBeNull());
+    expect(isDisabled(within(pop).getByRole('textbox', { name: '内容' }))).toBe(true);
+    fireEvent.click(within(pop).getByRole('button', { name: '取消' }));
+    fireEvent.click(screen.getByRole('button', { name: /^新增/ }));
+    const again = await screen.findByRole('dialog', { name: '新增一条记忆' });
+    fireEvent.change(within(again).getByRole('textbox', { name: '内容' }), { target: { value: '周一上午先看邮件' } });
+    await act(async () => reply?.({ status: 201, body: { fact_id: 'f-new' } }));
+    expect((within(screen.getByRole('dialog', { name: '新增一条记忆' })).getByRole('textbox', { name: '内容' }) as HTMLTextAreaElement).value).toBe('周一上午先看邮件');
   });
 
   it('a rewrite agentd refuses stays in the inbox detail editor', async () => {

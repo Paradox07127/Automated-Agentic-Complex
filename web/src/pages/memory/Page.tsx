@@ -230,8 +230,14 @@ export function MemoryPage() {
         label={t('page.manage')}
         align="right"
         items={[
-          { kind: 'item', label: who ? t('page.exportOne', { who }) : t('page.exportAll'), disabled: !exportable || exportOff != null, reason: exportOff ?? t('page.exportNone'), onSelect: () => void onExport() },
-          ...(clearable ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('page.clearMenu'), danger: true, onSelect: () => setClearing({ owner }) }] : []),
+          {
+            kind: 'item',
+            label: who ? t('page.exportOne', { who }) : t('page.exportAll'),
+            disabled: offline || !exportable || exportOff != null,
+            reason: offline ? t('page.unlinked') : (exportOff ?? t('page.exportNone')),
+            onSelect: () => void onExport(),
+          },
+          ...(clearable ? [{ kind: 'sep' as const }, { kind: 'item' as const, label: t('page.clearMenu'), danger: true, disabled: offline, reason: t('page.unlinked'), onSelect: () => setClearing({ owner }) }] : []),
         ]}
       />
     </>
@@ -255,6 +261,7 @@ export function MemoryPage() {
     <Archive
       key={sel ?? ''}
       facts={facts}
+      fetched={mem.isFetchedAfterMount}
       error={memError}
       onRetry={() => void mem.refetch()}
       now={now}

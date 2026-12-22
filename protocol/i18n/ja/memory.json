@@ -90,7 +90,9 @@
     "observed": "画面の観察記録から抽出。まだ確認されていません",
     "inferred": "システムが推測しました",
     "confirmedObserved": "画面の観察から。あなたの確認を経て保持",
-    "confirmedInferred": "システムの推測。あなたの確認を経て保持"
+    "confirmedInferred": "システムの推測。あなたの確認を経て保持",
+    "manual": "手動で追加（会話や観察からではありません）",
+    "confirmedManual": "あなたが入力または修正"
   },
   "cat": {
     "pref": "好み",
@@ -114,19 +116,19 @@
     "idle": "未使用が長い順"
   },
   "errors": {
-    "no_memory": "記憶機能がOFFです",
+    "no_memory": "記憶機能がOFFです。「機能」でAIチャットをONにしてから、もう一度お試しください",
     "unknown_fact": "この記憶はすでに存在しません",
     "invalid_text": "内容が空か、500文字を超えています",
     "invalid_kind": "記憶の種類が無効です",
-    "no_episodes": "アクティビティ記録がOFFです",
+    "no_episodes": "アクティビティ記録がOFFです。「機能」で日報をONにしてから、もう一度お試しください",
     "unknown_episode": "このアクティビティセグメントはすでに存在しません",
     "invalid_title": "タイトルが空か、長すぎます",
     "invalid_description": "説明が空か、長すぎます",
-    "page_text_off": "ウィンドウの文字を読む権限がOFFです",
+    "page_text_off": "ウィンドウの文字の読み取りがOFFです。「設定 › プライバシー」で「ウィンドウの文字とWebページ本文」をONにしてから、もう一度お試しください",
     "source_permission_revoked": "出典へのアクセス許可が取り消されました",
     "evidence_expired": "出典の原文は48時間のみ保存されます。この部分は期限切れで消去されました",
-    "task_understanding_unavailable": "タスク理解機能がOFFです",
-    "no_attention": "画面認識がOFFです",
+    "task_understanding_unavailable": "タスク理解機能がOFFです。「機能」で画面認識をONにしてから、もう一度お試しください",
+    "no_attention": "画面認識がOFFです。「機能 › 画面認識」でONにしてから、もう一度お試しください",
     "bridgeRefused": "このウィンドウにはこのリクエストを送る権限がありません"
   },
   "plate": {
@@ -136,8 +138,10 @@
     "noNameHint": "会話で一度伝えると自動で記録されます"
   },
   "power": {
-    "restartRequested": "バックグラウンドサービスの再起動を要求しました",
-    "restartFailed": "バックグラウンドサービスを再起動できませんでした。診断ページで詳細を確認してください"
+    "restartRequested": "バックグラウンドサービスを再起動しています。接続が戻るとこのページは自動で読み直します",
+    "restartFailed": "バックグラウンドサービスを再起動できませんでした。診断ページで原因を確認してから、もう一度お試しください",
+    "restarting": "再起動中…",
+    "openDiag": "診断を開く"
   },
   "tag": {
     "locked": "ロック中",
@@ -195,7 +199,8 @@
     "versionsFailed": "バージョン履歴を読み込めませんでした：{{reason}}",
     "versionCount_other": "<num>{{count}}</num> 版",
     "current": "現在",
-    "restore": "復元"
+    "restore": "復元",
+    "restoring": "復元中…"
   },
   "source": {
     "manual": "手動で追加されたか、外部ツールが書き込みました（関連する会話や観察記録はありません）",

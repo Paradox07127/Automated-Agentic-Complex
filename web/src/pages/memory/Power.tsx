@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getBridge } from '../../bridge';
 import i18next from '../../i18n';
@@ -18,17 +18,28 @@ export function Off({ plugin, title, reason, children }: { plugin: PluginId; tit
   );
 }
 
-const restart = () =>
-  void getBridge().supervisor.restart('agentd').then(
-    () => toast(i18next.t('memory:power.restartRequested')),
-    () => toast(i18next.t('memory:power.restartFailed'), { severity: 'danger' }),
-  );
-
 /** agentd gone, or without the route a tab reads: no settings row fixes it, so the button restarts the backend. */
 export function Unlinked({ title, reason, children }: { title: string; reason: string; children: ReactNode }) {
   const { t } = useTranslation('common');
+  // While the restart call runs the button says so and takes no second press; the page leaves this board once agentd answers.
+  const [busy, setBusy] = useState(false);
+  const restart = () => {
+    if (busy) return;
+    setBusy(true);
+    void getBridge()
+      .supervisor.restart('agentd')
+      .then(
+        () => toast(i18next.t('memory:power.restartRequested')),
+        () =>
+          toast(i18next.t('memory:power.restartFailed'), {
+            severity: 'danger',
+            action: { label: i18next.t('memory:power.openDiag'), onClick: () => navigate({ page: 'diag', item: 'agentd' }) },
+          }),
+      )
+      .finally(() => setBusy(false));
+  };
   return (
-    <PowerState state="unlinked" mode="page" title={title} reason={reason} action={{ label: t('actions.restartBackgroundService'), onClick: restart }}>
+    <PowerState state="unlinked" mode="page" title={title} reason={reason} action={{ label: busy ? i18next.t('memory:power.restarting') : t('actions.restartBackgroundService'), onClick: restart }}>
       {children}
     </PowerState>
   );

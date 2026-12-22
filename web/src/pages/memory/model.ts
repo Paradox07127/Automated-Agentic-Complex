@@ -26,11 +26,16 @@ export const SRC: Record<MemorySource, { readonly short: string; readonly full: 
 export const byText = (by: NonNullable<WireFactVersion['by']>): string => (by === 'character' ? i18next.t('common:nav.operator') : i18next.t(`memory:by.${by}`));
 export const SRC_ORDER: MemorySource[] = ['asserted_by_user', 'observed_context', 'confirmed_by_user', 'inferred_hypothesis'];
 
-/** The line under 来源 in the detail; a confirmed fact read from an episode was seen before it was confirmed. */
+/**
+ * The line under 来源 in the detail; a confirmed fact read from an episode was seen before it was confirmed. No evidence at all:
+ * 新增, onboarding's name and birthday, or a rewrite that dropped its episode refs (api/memory.py, memory.py `_revise`).
+ */
 export function howText(f: Pick<Fact, 'source' | 'evidence'>): string {
-  if (f.source === 'asserted_by_user') return i18next.t('memory:how.asserted');
+  const bare = f.evidence.length === 0;
+  if (f.source === 'asserted_by_user') return i18next.t(bare ? 'memory:how.manual' : 'memory:how.asserted');
   if (f.source === 'observed_context') return i18next.t('memory:how.observed');
   if (f.source === 'inferred_hypothesis') return i18next.t('memory:how.inferred');
+  if (bare) return i18next.t('memory:how.confirmedManual');
   return f.evidence.some((r) => r.startsWith('episode:')) ? i18next.t('memory:how.confirmedObserved') : i18next.t('memory:how.confirmedInferred');
 }
 
@@ -141,7 +146,7 @@ export function matches(f: Fact, q: string): boolean {
 }
 
 /** A short `标签：值` fact of the about group (时区：上海) files under 关于你. */
-export const FIELD = /^(时区|城市|所在城市|所在地|职业|语言|timezone|city|language)[：:]\s*(.{1,40})$/i;
+export const FIELD = /^(时区|城市|所在城市|所在地|职业|语言|タイムゾーン|都市|居住地|職業|言語|timezone|city|language)[：:]\s*(.{1,40})$/i;
 
 /** The nameplate: what she calls the user. */
 export interface Plate {

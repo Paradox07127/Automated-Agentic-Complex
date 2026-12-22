@@ -137,8 +137,8 @@ export function AddPop({ onCancel, onSave }: { onCancel: () => void; onSave: (te
       }
     >
       <div className={styles.paper}>
-        <TextArea label={t('papers.content')} value={text} maxLength={500} rows={3} placeholder={t('papers.addPlaceholder')} onChange={setText} />
-        <GameSeg label={t('papers.kind')} caption={t('papers.kind')} micro="Kind" value={kind} options={ADD_CATS.map((c) => ({ value: c.kind, label: catName(c.cat) }))} onChange={(v) => setKind(v as FactKind)} />
+        <TextArea label={t('papers.content')} value={text} maxLength={500} rows={3} placeholder={t('papers.addPlaceholder')} disabled={busy} onChange={setText} />
+        <GameSeg label={t('papers.kind')} caption={t('papers.kind')} micro="Kind" value={kind} disabled={busy} options={ADD_CATS.map((c) => ({ value: c.kind, label: catName(c.cat) }))} onChange={(v) => setKind(v as FactKind)} />
         <p>{t('papers.addNote')}</p>
       </div>
     </Pop>

@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { gameClips } from '../../design/gameClips.generated';
 import type { Fact } from '../../domain';
@@ -145,6 +145,14 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
   }
   const typed = useRef(draft);
   typed.current = draft;
+  // onEdit is the archive's one editing switch: a save that returns after another memory opened must leave it alone.
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => void (live.current = false);
+  }, []);
+  // The version 恢复 is writing back, shown in place of its link until agentd answers.
+  const [restoring, setRestoring] = useState<number | null>(null);
   const cat = CATS.find((c) => c.id === catOf(f));
   const spark = useSpark(f, now);
   const versionsRead = useVersions(f);
@@ -159,7 +167,7 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
     setSaving(true);
     void onSave(text, base).then((ok) => {
       setSaving(false);
-      if (!ok) return;
+      if (!ok || !live.current) return;
       // Text typed while the save ran stays in the editor, now over the version just written.
       if (typed.current === sent) onEdit(false);
       else setBase({ ...base, text, version: base.version + 1 });
@@ -306,13 +314,19 @@ export function Detail({ fact: f, now, editing, onEdit, onSave, onDelete, onMark
                       end={
                         v.version === f.version ? (
                           <Note>{t('detail.current')}</Note>
+                        ) : restoring === v.version ? (
+                          <Note>{t('detail.restoring')}</Note>
                         ) : (
                           v.text !== f.text && (
                             <Lnk
                               onClick={() => {
                                 if (saving) return;
                                 setSaving(true);
-                                void onSave(v.text, f).finally(() => setSaving(false));
+                                setRestoring(v.version);
+                                void onSave(v.text, f).finally(() => {
+                                  setSaving(false);
+                                  setRestoring(null);
+                                });
                               }}
                             >
                               {t('detail.restore')}

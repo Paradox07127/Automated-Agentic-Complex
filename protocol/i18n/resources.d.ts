@@ -4724,7 +4724,9 @@ export interface Resources {
       "observed": "由屏幕观察记录提取，尚未经过您确认",
       "inferred": "由系统推断生成",
       "confirmedObserved": "来自屏幕观察，经您确认保留",
-      "confirmedInferred": "由系统推断，经您确认保留"
+      "confirmedInferred": "由系统推断，经您确认保留",
+      "manual": "由手动添加，并非来自对话或观察",
+      "confirmedManual": "由您亲自填写或修改"
     },
     "cat": {
       "pref": "偏好",
@@ -4748,19 +4750,19 @@ export interface Resources {
       "idle": "最久未用"
     },
     "errors": {
-      "no_memory": "记忆功能未开启",
+      "no_memory": "记忆功能未开启，请在「功能」中开启 AI 对话后重试",
       "unknown_fact": "该记忆条目已不存在",
       "invalid_text": "内容为空或超过 500 字符",
       "invalid_kind": "记忆类型无效",
-      "no_episodes": "活动记录未开启",
+      "no_episodes": "活动记录未开启，请在「功能」中开启每日简报后重试",
       "unknown_episode": "该活动片段已不存在",
       "invalid_title": "标题为空或过长",
       "invalid_description": "描述为空或过长",
-      "page_text_off": "未开启读取窗口文字权限",
+      "page_text_off": "未开启读取窗口文字，请在「设置 › 隐私」中开启「窗口文字与网页正文」后重试",
       "source_permission_revoked": "来源授权已撤销",
       "evidence_expired": "出处原文仅保留 48 小时，该片段已过期清理",
-      "task_understanding_unavailable": "任务理解功能未开启",
-      "no_attention": "屏幕感知未开启",
+      "task_understanding_unavailable": "任务理解功能未开启，请在「功能」中开启屏幕感知后重试",
+      "no_attention": "屏幕感知未开启，请在「功能 › 屏幕感知」中开启后重试",
       "bridgeRefused": "当前窗口无权发起该请求"
     },
     "plate": {
@@ -4770,8 +4772,10 @@ export interface Resources {
       "noNameHint": "在对话中提及一次即可自动记录"
     },
     "power": {
-      "restartRequested": "已请求重启后台服务",
-      "restartFailed": "未能重启后台服务：请在诊断页查看详情"
+      "restartRequested": "后台服务正在重新启动，连接恢复后本页会自动重新读取",
+      "restartFailed": "未能重启后台服务。请打开诊断页查看原因后重试",
+      "restarting": "正在重启…",
+      "openDiag": "查看诊断"
     },
     "tag": {
       "locked": "已锁定",
@@ -4829,7 +4833,8 @@ export interface Resources {
       "versionsFailed": "未能读取版本历史：{{reason}}",
       "versionCount_other": "<num>{{count}}</num> 版",
       "current": "当前",
-      "restore": "恢复"
+      "restore": "恢复",
+      "restoring": "恢复中…"
     },
     "source": {
       "manual": "由手动添加，或由外部工具写入（无关联对话或观察记录）",

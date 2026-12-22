@@ -7,7 +7,7 @@ import { appNow } from '../../src/bridge/clock';
 import type { StreamEvent } from '../../src/bridge/protocol';
 import { createQueryClient } from '../../src/data/queryClient';
 import { v31Id } from '../../src/mock/fixtures/ids';
-import { catOf, plateOf } from '../../src/pages/memory/model';
+import { catOf, howText, plateOf } from '../../src/pages/memory/model';
 import { MemoryPage } from '../../src/pages/memory/Page';
 import { UNDO_MS } from '../../src/pages/memory/Votes';
 import { setDevMode } from '../../src/shell/devMode';
@@ -51,7 +51,7 @@ afterEach(() => {
   window.location.hash = '';
 });
 
-function mount(at = '?still=1') {
+function mount(at = '?still=1', client = createQueryClient()) {
   const search = at.includes('view=') ? at : `${at}&view=about`;
   window.location.hash = `#/memory${search}`;
   const root = createRootRoute({
@@ -64,7 +64,7 @@ function mount(at = '?still=1') {
   });
   const router = createRouter({ routeTree: root, history: createMemoryHistory({ initialEntries: [`/${search}`] }) });
   render(
-    <QueryClientProvider client={createQueryClient()}>
+    <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   );
@@ -253,6 +253,28 @@ describe('memory › 档案', () => {
     expect(sent('PUT', '/memory/paused').at(-1)).toEqual(['PUT', '/memory/paused', { paused: false }]);
   });
 
+  it('Delete on a focused row asks to delete that row, not the one selected', async () => {
+    mount(`?still=1&sel=${v31Id('p1')}`);
+    await screen.findByRole('complementary', { name: '记忆详情' });
+    const other = document.querySelector<HTMLElement>(`[data-fact="${v31Id('p2')}"] [role="button"]`)!;
+    other.focus();
+    fireEvent.keyDown(other, { key: 'Delete' });
+    await screen.findByRole('alertdialog', { name: '删除该条记忆？' });
+    expect(sent('GET', '/memory/facts/').map(([, p]) => p).filter((p) => p.endsWith('/cascade'))).toEqual([`/memory/facts/${v31Id('p2')}/cascade`]);
+  });
+
+  it('disconnected with memories cached: the list keys and 管理 write nothing', async () => {
+    mount('?still=1&demo=disconnected');
+    await openAsks();
+    await openAll();
+    fireEvent.keyDown(window, { key: 'Delete' });
+    await act(async () => {});
+    expect(sent('GET', '/memory/facts/').filter(([, p]) => p.endsWith('/cascade'))).toEqual([]);
+    fireEvent.click(screen.getByRole('button', { name: /^管理/ }));
+    expect(isDisabled(await screen.findByRole('menuitem', { name: /导出/ }))).toBe(true);
+    expect(isDisabled(screen.getByRole('menuitem', { name: /清空记忆/ }))).toBe(true);
+  });
+
   it('disconnected: 自动记录 stays in place, off-limits, and says why', async () => {
     mount('?still=1&demo=disconnected');
     await waitFor(() => expect(recSwitch()).toBeTruthy(), { timeout: 3000 });
@@ -324,6 +346,53 @@ describe('memory › reads that fail or do not apply', () => {
     const q = new URLSearchParams(window.location.hash.slice(window.location.hash.indexOf('?') + 1));
     expect(window.location.hash).toMatch(/^#\/overview/);
     expect(q.get('ep')).toBe('5@2026-12-20');
+  });
+
+  it('a fact sorted from an episode while 每日简报 is off does not say its source failed to load', async () => {
+    pluginsOn('light_ai');
+    const id = v31Id('p5');
+    answer((p) => p === '/memory', facts((all) => all.map((f) => (f.fact_id === id ? { ...f, evidence: ['episode:5@2026-12-20', 'agent_run:r1'] } : f))));
+    answer((p) => p.startsWith('/episodes'), () => ({ status: 409, body: { error: 'plugin_off' }, error: { code: 'plugin_off' } }));
+    mount(`?still=1&sel=${id}`);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
+    await within(detail).findByText(/观察摘要/, {}, { timeout: 3000 });
+    expect(within(detail).queryByText('未能读取出处信息')).toBeNull();
+  });
+
+  it('memories that arrive for confirmation do not take over 全部 while a memory is being edited', async () => {
+    let withAsks = false;
+    answer((p) => p === '/memory', facts((all) => (withAsks ? all : all.filter((f) => f.state !== 'candidate'))));
+    mount();
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0), { timeout: 3000 });
+    fireEvent.click(document.querySelector<HTMLElement>(`[data-fact="${v31Id('p1')}"] [role="button"]`)!);
+    const detail = await screen.findByRole('complementary', { name: '记忆详情' });
+    fireEvent.click(within(detail).getByRole('button', { name: /^修改/ }));
+    fireEvent.change(within(detail).getByRole('textbox', { name: '编辑此条记忆' }), { target: { value: '回答先给结论' } });
+    withAsks = true;
+    act(() => emit?.({ event: 'memory', id: '9', data: JSON.stringify({ action: 'extracted' }) }));
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /^等你确认/ }).length).toBeGreaterThan(0));
+    expect(asks()).toEqual([]);
+    expect((within(screen.getByRole('complementary', { name: '记忆详情' })).getByRole('textbox', { name: '编辑此条记忆' }) as HTMLTextAreaElement).value).toBe('回答先给结论');
+  });
+
+  it('memories sorted for confirmation while the page was closed open 待确认, though the cached read had none', async () => {
+    let withAsks = false;
+    answer((p) => p === '/memory', facts((all) => (withAsks ? all : all.filter((f) => f.state !== 'candidate'))));
+    const client = createQueryClient();
+    mount('?still=1', client);
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0), { timeout: 3000 });
+    cleanup();
+    withAsks = true;
+    mount('?still=1', client);
+    await openAsks();
+  });
+
+  it('a consolidation that found nothing new still counts as 上次整理', async () => {
+    const at = Math.floor(appNow() / 1000) - 3 * 86400;
+    answer((p) => p.startsWith('/memory/runs?'), (r) => ({ ...r, body: { ...(r.body as object), runs: [{ run_id: 'r1', started_at: at, finished_at: at, state: 'no_new_knowledge', prompt_version: 'memory_extract-v2' }] } }));
+    mount();
+    await openAsks();
+    await waitFor(() => expect(lastRunTip()).toMatch(/^上次整理 \d+月\d+日 \d{2}:\d{2}$/));
   });
 
   it('a quote cleared before its 48 hours says why, not that it expired', async () => {
@@ -413,4 +482,16 @@ it('keeps project facts outside personal profile without discarding their eviden
   expect(catOf({kind:'fact',text:'时区：上海'})).toBe('about');
   expect(catOf({kind:'experience',text:'改过 HostLink 后断线'})).toBe('exp');
   expect(plateOf([])).toEqual({ name: null });
+});
+
+it('files a Japanese 标签：值 fact under 关于你 like its Chinese and English forms', () => {
+  expect(catOf({ kind: 'fact', text: 'タイムゾーン：東京' })).toBe('about');
+  expect(catOf({ kind: 'fact', text: '職業：エンジニア' })).toBe('about');
+});
+
+it('says a memory with no chat or observation behind it was entered by hand, not said in a chat or inferred', () => {
+  expect(howText({ source: 'asserted_by_user', evidence: [] })).toBe('由手动添加，并非来自对话或观察');
+  expect(howText({ source: 'asserted_by_user', evidence: ['agent_run:r1'] })).toBe('由您在对话中直接陈述');
+  expect(howText({ source: 'confirmed_by_user', evidence: [] })).toBe('由您亲自填写或修改');
+  expect(howText({ source: 'confirmed_by_user', evidence: ['episode:5@2026-12-20', 'agent_run:r1'] })).toBe('来自屏幕观察，经您确认保留');
 });
