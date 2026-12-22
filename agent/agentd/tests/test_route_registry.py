@@ -101,9 +101,10 @@ class RouteRegistryTest(unittest.TestCase):
 
 
 class ProactiveRoutesTest(unittest.TestCase):
-    def request(self, method, path, body=None, token=support.UI):
+    def request(self, method, path, body=None, token=support.UI, headers=None):
         payload = b"" if body is None else json.dumps(body).encode()
         auth = "" if token is None else f"Authorization: Bearer {token}\r\n"
+        auth += "".join(f"{name}: {value}\r\n" for name, value in (headers or {}).items())
         raw = (f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}"
                f"Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n").encode() + payload
         handler = Handler.__new__(Handler)

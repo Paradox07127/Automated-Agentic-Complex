@@ -164,7 +164,7 @@ class ReturnWelcomeTapTest(unittest.TestCase):
             time.sleep(0.01)
         return kind
 
-    def test_a_ritual_whose_line_is_refused_answers_busy_and_stays_pending(self):
+    def test_a_refused_ritual_stays_pending_and_the_day_her_welcome_played_has_no_morning_greeting(self):
         start_line = self.server.start_line
         self.server.start_line = lambda *args, **kwargs: False
         self.assertEqual(support.request(self, "POST", "/interaction/tap", {"at": "2026-10-22T08:00:00+08:00"}),
@@ -172,6 +172,11 @@ class ReturnWelcomeTapTest(unittest.TestCase):
         self.assertIn("morning", self.server.rituals.pending())
         self.server.start_line = start_line
         self.assertEqual(self.tap(), "morning")
+        self.now += 86400
+        with patch.object(self.server.spatial, "perform_return", lambda record, played: played("welcome")):
+            self.server.returning.returned({"ts": self.now, "data": {"away_s": 900}}, lambda: None)
+        self.assertNotIn("morning", self.server.rituals.pending())
+        self.assertEqual(self.tap(), "tap")
 
 
 if __name__ == "__main__":

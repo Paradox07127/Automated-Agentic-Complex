@@ -84,12 +84,12 @@ class RunItemTests(unittest.TestCase):
             timer.call_args.args[1]()
             self.assertEqual([r['item_id'] for r in self.store.items('run')], ['recent'])
 
-    def test_items_route_requires_ui_auth_and_returns_order_or_unknown_run(self):
+    def test_items_route_returns_order_or_unknown_run(self):
         self.store.item(item('second', 4))
         self.store.item(item('first', 1))
         replies = []
-        handler = SimpleNamespace(server=SimpleNamespace(ui_token='ui', resetting=False, closing=False,
-            character_agent=SimpleNamespace(store=self.store)), auth=lambda token: token == 'ui',
+        handler = SimpleNamespace(server=SimpleNamespace(resetting=False, closing=False,
+            character_agent=SimpleNamespace(store=self.store)),
             json=lambda status, data: replies.append((status, data)))
         self.assertTrue(route(handler, 'GET', '/agent/runs/run/items'))
         self.assertEqual(replies[-1][0], 200)

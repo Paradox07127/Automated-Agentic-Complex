@@ -1,6 +1,5 @@
 """Per-purpose kernel routes: the sessions each purpose builds, the readiness /character/runtime reports for them, and
 a semantic run on a route that cannot run."""
-import io
 import json
 from pathlib import Path
 import sys
@@ -13,7 +12,6 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from api.handler import Handler
 from brain.egress import EgressPolicy
 from character_agent.harness.discovery import DiscoveryService
 from character_agent.integration import CharacterAgentController
@@ -21,6 +19,7 @@ from character_agent.routes import http
 from character_agent.services.settings import DEFAULTS, RuntimeSettings
 from daemon.agentd_server import AgentdServer
 import test_character_agent_semantic as semantic_fixture
+import test_route_registry
 from test_character_agent_runtime import FakeSession
 
 from support import enable_plugins
@@ -56,16 +55,7 @@ class RuntimeRouteTests(unittest.TestCase):
         pi.start(); self.addCleanup(pi.stop)
 
     def request(self, method, body=None):
-        payload = b'' if body is None else json.dumps(body).encode()
-        raw = (f'{method} /character/runtime HTTP/1.1\r\nHost: 127.0.0.1:{PORT}\r\n'
-               f'Authorization: Bearer ui-token\r\nContent-Type: application/json\r\n'
-               f'Content-Length: {len(payload)}\r\n\r\n').encode() + payload
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b'\r\n\r\n', 1)
-        return int(headers.split()[1]), json.loads(response)
+        return test_route_registry.ProactiveRoutesTest.request(self, method, '/character/runtime', body)
 
     def put(self, change):
         code, reply = self.request('PUT', change)

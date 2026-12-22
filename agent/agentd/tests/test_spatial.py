@@ -1,4 +1,5 @@
 """Spatial behavior on the agentd side: behavior events, behavior switches and execution receipts."""
+import functools
 import http.client
 import json
 from pathlib import Path
@@ -241,7 +242,7 @@ class ScenarioTest(SpatialCase):
         self.assertNotIn("short_walk", [b["type"] for b in self.spatial.running()])
         self.assertValid()
 
-    def test_03_session_thinking_accompany_renewed_before_it_expires(self):
+    def test_session_thinking_accompany_renewed_before_it_expires(self):
         self.use(Prefer("idle", fraction=1.0))
         self.s.update(window_id=None, session="claude:A", state="thinking")
         self.step()
@@ -272,7 +273,7 @@ class ScenarioTest(SpatialCase):
         self.assertEqual(self.spatial.offer(sit), (True, None))  # the renderer has not answered yet
         self.assertEqual(self.spatial.stance(), "stand")
 
-    def test_04_session_states_attend_the_right_session(self):
+    def test_session_states_attend_the_right_session(self):
         self.step(session="codex:B", state="awaiting_approval", needs_user=True, related=["codex:B"], window_id=3101)
         self.step(session="claude:A", state="error", needs_user=True, related=["claude:A"], window_id=3202)
         self.step(state="error", needs_user=True)
@@ -287,7 +288,7 @@ class ScenarioTest(SpatialCase):
                          [("codex:B", 1, 0.5), ("claude:A", 1, 0.5)])
         self.assertValid()
 
-    def test_08_switch_off_cancels_and_fullscreen_gives_way(self):
+    def test_switch_off_cancels_and_fullscreen_gives_way(self):
         self.use(Prefer("sit", "window"))
         self.do("quiet_sit")
         sit = self.sent[0]
@@ -385,7 +386,12 @@ class SwitchTest(SpatialCase):
         self.assertValid()
 
     def test_a_blocked_receipt_after_a_character_switch_picks_nothing_new(self):
-        # control, a blocked receipt of a behavior still running: test_05 (it retargets at once)
+        self.use(Prefer("hold_window_edge", "left", "idle", fraction=0.0))
+        self.do("window_edge")
+        [hold] = self.sent
+        self.receipt(hold["behavior_id"], "blocked", "target_gone")  # control: one still running retargets at once
+        self.assertEqual(self.shape(self.sent[1:]), [("idle", None, ("receipt", "blocked:target_gone"), None)])
+        self.setUp()
         self.use(Prefer("hold_window_edge", "left", "idle", fraction=0.0))
         self.do("window_edge")
         [hold] = self.sent
@@ -827,6 +833,7 @@ class ChooserTest(SpatialCase):
                           "channels": ["full_body"], "priority": 0})
         self.run_clock(120)
         base = [m for m in self.performs() if m["layer"] == "base"]
+        self.assertGreaterEqual(len(base), 3)
         for a, b in zip(base, base[1:]):  # the base layer never lapses
             if a.get("loop"):
                 self.assertLess(self.at[b["behavior_id"]] - self.at[a["behavior_id"]], a["ttl_s"], (a, b))
@@ -1094,6 +1101,14 @@ LOCAL_EVENTS = {"pat.head": ["pat_start"], "look.left": ["look_start"], "present
                 "session.thinking@sit": ["sit_think"], "rest.sleep@sit": ["sit_doze"]}
 
 
+def edit_json(pack, name, change):
+    """change() the JSON file name under pack in place."""
+    path = pack / name
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    change(doc)
+    path.write_text(json.dumps(doc), encoding="utf-8")
+
+
 def local_pack(root, roles=None):
     """The demo pack in root with the pools of her reactions, entrance, seated clips and air activity: held pat, look
     and present chains, region and repeated clicks, the annoyed pinch's chain with a timed loop, the lift and its
@@ -1102,12 +1117,7 @@ def local_pack(root, roles=None):
     roles: motion-bindings.json's lift_start / lift_end, None for none."""
     pack = Path(root) / "local"
     shutil.copytree(PACK, pack)
-
-    def edit(name, change):
-        path = pack / name
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        change(doc)
-        path.write_text(json.dumps(doc), encoding="utf-8")
+    edit = functools.partial(edit_json, pack)
 
     def motion_map(m):
         m["clips"].update({name: row[4] for name, row in LOCAL_CLIPS.items()})
@@ -1316,11 +1326,7 @@ class LocalMotionsTest(SpatialCase):
                 self.assertValid()
 
     def test_a_sit_plays_nothing_within_it_until_she_is_seated(self):
-        def edit(name, change):
-            path = self.pack / name
-            doc = json.loads(path.read_text(encoding="utf-8"))
-            change(doc)
-            path.write_text(json.dumps(doc), encoding="utf-8")
+        edit = functools.partial(edit_json, self.pack)
         edit("actor/manifest.json", lambda d: d["clips"].append({"name": "think_end", "length": 1.0, "loop": False}))
         edit("animation/palette-contract.json", lambda d: d["clips"].append({"name": "think_end", "loop": False}))
         edit("animation/intent-motion-map.json", lambda d: d["clips"].update(
@@ -1405,7 +1411,7 @@ class LocalMotionsTest(SpatialCase):
         self.behavior = Behavior(self.registry.set_activity, lambda *_: None, clock=lambda: self.now)
         self.spatial.director.behavior = self.behavior
 
-    def live(self, seconds, check=lambda: None):
+    def poll_for(self, seconds, check=lambda: None):
         """A poll each second, the motion clock's wakes between them; check() after each poll."""
         for _ in range(round(seconds)):
             self.run_clock(1)
@@ -1417,7 +1423,7 @@ class LocalMotionsTest(SpatialCase):
         self.sit()
         sit = self.sent[-1]
         self.directed(focus_state="thinking", busy_since=self.now - 200)
-        self.live(30)
+        self.poll_for(30)
         self.assertNotIn(sit["behavior_id"], [c[0] for c in self.cancels()])
         self.assertIn(sit["behavior_id"], self.spatial.active)
         self.assertEqual((self.registry.activity, self.spatial.chooser.directed), ("think", "think"))
@@ -1471,12 +1477,7 @@ def think_pack(root, clips=THINK):
     """The demo pack in root whose session.thinking starts a chain: think1_start, then its loop think1_loop."""
     pack = Path(root) / "think"
     shutil.copytree(PACK, pack)
-
-    def edit(name, change):
-        path = pack / name
-        doc = json.loads(path.read_text(encoding="utf-8"))
-        change(doc)
-        path.write_text(json.dumps(doc), encoding="utf-8")
+    edit = functools.partial(edit_json, pack)
 
     def motion_map(m):
         m["clips"].update({name: row[2] for name, row in clips.items()})
@@ -1719,7 +1720,7 @@ class HandoverTest(SpatialCase):
         action = self.sent[-1]
         self.assertEqual((action["type"], action["action"]["id"], action["replaces"]),
                          ("perform", "dialog_single_wave1", None))
-        self.assertLessEqual(len([e for e in written if e["kind"] == "behavior.refused"]), 1)
+        self.assertEqual([e for e in written if e["kind"].startswith("behavior.refused")], [])  # it waited, unrefused
         self.assertValid()
 
     def walking(self):
@@ -2015,9 +2016,6 @@ class ExitingSitTest(SpatialCase):
     """A floor sit past its time holds her body while the renderer stands her up: until its terminal receipt, or
     EXIT_WAIT without one."""
 
-    def setUp(self):
-        super().setUp()
-
     def exiting(self, within=False):
         """A floor sit past its time that the renderer still stands her up from, with a perform within it when within;
         the sit's message."""
@@ -2115,11 +2113,15 @@ class PanelLookTest(SpatialCase):
 class TypingGlanceTest(SpatialCase):
     """The user starts typing: one glance of her eyes and head at the window the user types in."""
 
-    def test_while_she_is_hidden_no_glance(self):
-        self.spatial.avatar_visible = lambda: False
-        self.spatial.user_typing()
-        self.flush()
-        self.assertEqual(self.sent, [])
+    def test_a_glance_while_she_is_shown_and_none_while_she_is_hidden(self):
+        for visible in (True, False):
+            with self.subTest(visible=visible):
+                self.setUp()
+                self.s.update(window_id=101)
+                self.spatial.avatar_visible = lambda: visible
+                self.spatial.user_typing()
+                self.flush()
+                self.assertEqual(self.shape(), [("observe", window(101), ("user", "typing"), None)] if visible else [])
 
 
 if __name__ == "__main__":

@@ -57,8 +57,7 @@ class IpcTests(unittest.TestCase):
                     self.assertTrue(address.startswith("\\\\.\\pipe\\eftest-"), address)
                     self.assertEqual(pipe_dacl(server._pipe.handle), f"D:P(A;;FA;;;{_user_sid()})")
                 else:
-                    # A short base keeps the path under the unix socket limit.
-                    self.assertEqual(Path(address).parent.parent, Path("/tmp"))
+                    self.assertLess(len(os.fsencode(address)), 104)  # the macOS unix socket path limit
                     self.assertTrue(Path(address).parent.name.startswith("eftest-"))
                     self.assertEqual(stat.S_IMODE(Path(address).parent.stat().st_mode), 0o700)
             finally:

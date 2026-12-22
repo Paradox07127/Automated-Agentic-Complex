@@ -42,7 +42,7 @@ class TtsTokenTest(unittest.TestCase):
         tts_token.ensure(self.credential)
         self.assertEqual(self.credential.get(), first)
 
-    def test_push_sends_the_token_on_stdin_never_in_argv(self):
+    def test_push_sends_the_token_on_stdin_never_in_argv_and_the_command_needs_the_host_for_it(self):
         tts_token.ensure(self.credential)
         run = FakeRun()
         tts_token.push(self.credential.get(), "ws", "/srv/tts/state/tts-token", run=run)
@@ -53,6 +53,14 @@ class TtsTokenTest(unittest.TestCase):
         self.assertEqual(given, token + "\n")
         self.assertIn("umask 077", argv[2])
         self.assertIn("/srv/tts/state/tts-token", argv[2])
+        for action in ("push", "rotate"):
+            code, err, push = self.main(action, "--file", str(self.path), env={"AAC_TTS_TOKEN_REMOTE": "/r"})
+            self.assertEqual((code, push.call_count), (2, 0))
+            self.assertIn("needs the TTS host", err)
+        code, err, push = self.main("push", "--file", str(self.path), env={"AAC_TTS_SSH_HOST": "ws",
+                                                                            "AAC_TTS_TOKEN_REMOTE": "/r"})
+        self.assertEqual(code, None, err)
+        push.assert_called_once_with(self.credential.get(), "ws", "/r")
 
     def test_failed_rotation_keeps_the_old_token(self):
         tts_token.ensure(self.credential)

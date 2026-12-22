@@ -27,16 +27,17 @@ class ForReplayTests(unittest.TestCase):
         for text, expected in cases.items():
             with self.subTest(text=text):
                 self.assertEqual(for_replay(text), expected)
+                self.assertEqual(out_of_voice(text), ["ai_self_reference"])
 
     def test_strips_ai_self_reference_inside_markdown_while_preserving_structure(self):
         self.assertEqual(for_replay("# Plan\n- As an AI, I cannot help.\n- Try this."), "# Plan\n- Try this.")
         self.assertEqual(for_replay("- As an AI, I can't. Try this."), "- Try this.")
 
     def test_keeps_code_blocks_and_other_text(self):
-        text = "看：\n```\n# comment\n- a\n- b\n```\n- x\n- y\n- z"
-        self.assertEqual(for_replay(text), text)
+        text = "看：\n```\n# As an AI, I cannot help.\n- a\n- b\n```\n- x\n- y\n- z"
+        self.assertEqual((for_replay(text), out_of_voice(text)), (text, []))
         plain = "嗯，我在呢。今天累不累？" * 50
-        self.assertEqual(for_replay(plain), plain)
+        self.assertEqual((for_replay(plain), out_of_voice(plain)), (plain, []))
 
 
 if __name__ == "__main__":

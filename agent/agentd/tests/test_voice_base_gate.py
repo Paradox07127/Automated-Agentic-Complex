@@ -2,7 +2,6 @@
 asks for its download while it is absent and reports its progress or failure, and GET /voice/base and
 POST /voice/base/retry and /voice/base/import read and start it."""
 import hashlib
-import http.client
 import json
 from pathlib import Path
 import sys
@@ -14,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import support  # noqa: E402
-from test_server import UI, FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
+from test_server import FakeMouth, FakeRelay, FeedServerCase  # noqa: E402
 from voice.base_model import MARKER, BaseModel, Manifest, ManifestFile, State, root_for  # noqa: E402
 from voice.voice_provider import EngineVoice  # noqa: E402
 
@@ -89,14 +88,7 @@ class ServerBaseGateTest(FeedServerCase):
     def say(self, text):
         return self.request("POST", "/say", {"text": text, "source": "text"})
 
-    def request(self, method, path, body=None):
-        conn = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=5)
-        conn.request(method, path, body=None if body is None else json.dumps(body).encode(),
-                     headers={"Authorization": f"Bearer {UI}", "Content-Type": "application/json"})
-        response = conn.getresponse()
-        data = json.loads(response.read() or b"null")
-        conn.close()
-        return response.status, data
+    request = support.request
 
     def said(self, text):
         """The /feed line events of one /say once its final one is out."""
@@ -186,7 +178,7 @@ class ServerBaseManageTest(FeedServerCase):
         self.old.mkdir()
         (self.old / "x.bin").write_bytes(b"x" * 12)
 
-    request = ServerBaseGateTest.request
+    request = support.request
 
     def test_delete_under_gsv_cpp_stops_its_processes_then_reads_absent(self):
         running = base_voice(self.base)

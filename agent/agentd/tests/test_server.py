@@ -463,6 +463,12 @@ class ServerTest(unittest.TestCase):
 
     def test_closed_hook_connection_abandons_card_past_fd_1024(self):
         # A long-running agentd can hold more than FD_SETSIZE (1024) descriptors; select() refuses those.
+        if sys.platform != "win32":  # a default macOS shell allows only 256
+            import resource
+            limit = resource.getrlimit(resource.RLIMIT_NOFILE)
+            if limit[0] < 1200:
+                resource.setrlimit(resource.RLIMIT_NOFILE, (min(1200, limit[1]), limit[1]))
+                self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, limit)
         pad = [os.open(os.devnull, os.O_RDONLY) for _ in range(1100)]
         self.addCleanup(lambda: [os.close(fd) for fd in pad])
         self.test_closed_hook_connection_abandons_card()
@@ -927,7 +933,7 @@ class SayTest(FeedServerCase):
         self.start_line("你好")
         self.lines_until_final(response)
         conn.close()
-        time.sleep(0.1)
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
         self.assertNotIn("speak", [c[0] for c in self.server.speech.calls])
 
     def say(self, text, token=UI):
@@ -1013,7 +1019,7 @@ class SayTest(FeedServerCase):
         conn.close()
         self.assertTrue(events[-1]["cancelled"])
         self.assertLess(len(events), 40)
-        time.sleep(0.1)
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
         self.assertNotIn("speak", [c[0] for c in self.server.speech.calls])
         # Control: with the line over and no speech playing, nothing is cut.
         self.assertEqual(self.request("POST", "/speech/cancel", {"reason": "barge_in"}), (404, {"error": "no_speech"}))
@@ -1663,7 +1669,7 @@ class CharacterSwitchTest(FeedServerCase):
             self.assertEqual(self.prepare()[0], 200)
             release.set()
             racer.join(2)
-        time.sleep(0.2)  # a line that slipped through would have called the mouth by now
+        self.assertTrue(support.wait_for(lambda: not self.server._live_lines, timeout=support.HANG))
         self.assertEqual(said, [(409, {"error": "switching"})])
         self.assertEqual(self.server.mouth.calls, [])
 

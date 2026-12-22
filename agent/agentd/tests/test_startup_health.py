@@ -100,7 +100,7 @@ class MainStartupTest(unittest.TestCase):
             self.output = self.process.communicate()[0].decode(errors="replace")
 
     def ready(self):
-        deadline = time.monotonic() + 10
+        deadline, body = time.monotonic() + 10, None
         while time.monotonic() < deadline:
             status, body = request(self.port, "GET", "/health")
             if body["status"] == "ok":

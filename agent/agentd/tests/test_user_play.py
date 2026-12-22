@@ -26,9 +26,6 @@ def end_play(sp, clip):
 
 
 class UserPlayTest(SpatialCase):
-    def setUp(self):
-        super().setUp()
-
     def sits(self):
         return [m for m in self.sent if m["type"] == "sit"]
 

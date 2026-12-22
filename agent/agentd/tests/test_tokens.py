@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from infra.tokens import TokenError, ensure_state_dir, read_token, write_secret
-from support import assert_private, link_dir, needs_modes
+from support import assert_private, link_dir, link_file, needs_modes
 
 
 class SecretPathTests(unittest.TestCase):
@@ -34,7 +34,7 @@ class SecretPathTests(unittest.TestCase):
             target.write_text("keep me", encoding="utf-8")
             target.chmod(0o600)
             link = Path(tmp) / "hook.token"
-            link.symlink_to(target)
+            link_file(self, link, target)
             for action in (lambda: read_token(link), lambda: write_secret(link, "replaced")):
                 with self.assertRaises((OSError, TokenError)):
                     action()

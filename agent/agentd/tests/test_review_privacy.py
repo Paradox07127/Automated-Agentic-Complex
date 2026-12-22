@@ -141,7 +141,6 @@ class PrivacyWipeTest(unittest.TestCase):
     tearDown = test_reset.ResetTest.tearDown
     request = test_reset.ResetTest.request
     turn = test_reset.ResetTest.turn
-    stuck_after = test_reset.ResetTest.stuck_after
 
     def assert_gone(self, marker):
         wal = Path(f"{self.db}-wal")

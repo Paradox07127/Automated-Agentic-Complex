@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from observation.attention import AttentionStore  # noqa: E402
 from observation.blacklist import Blacklist  # noqa: E402
-from support import add_episode, deny_blacklist, HANG, NO_LOG, NO_SEMANTIC, NO_SESSIONS  # noqa: E402
+from support import add_episode, deny_blacklist, HANG, NO_LOG, NO_SEMANTIC  # noqa: E402
 from brain.egress import EgressPolicy  # noqa: E402
 from observation.capture import CaptureManager  # noqa: E402
 from character.character_state import CharacterState  # noqa: E402
@@ -413,25 +413,6 @@ class ResetTest(unittest.TestCase):
             self.assertEqual(self.count("agentd.sqlite", index), 0, index)
         self.assertEqual(self.server.history.search("你好", skip_recent=0), [])
 
-    def stuck_after(self, forget):
-        """The stuck questions proactive asks once the interpreter found a task blocked twice and forget() ran."""
-        from test_proactive import CODE, analysis, beat, work_event
-        gate, claims, clock = Gate(enabled=True), [], [time.time()]
-        gate.set_companion(True)
-        scene = {"activity": "editing_code", "subject": None, "focus_id": None, "can_interrupt": True}
-        self.server.proactive = Proactive(
-            self.server.attention, gate, lambda event, data: None, lambda: False, clock=lambda: clock[0],
-            sessions=NO_SESSIONS, log=NO_LOG,
-            judge=Judge(RulesBackend({}), self.state / "proactive-judge.jsonl"), activity=lambda: dict(scene),
-            claim=lambda line_id, text, recheck, reason, material=None: claims.append(reason["code"]) or True)
-        for _ in range(2):
-            self.server.proactive.interpreted(analysis(clock[0], [work_event("render", "blocked")],
-                                                       [("render", "blocked")]))
-        forget()
-        clock[0] += 10
-        self.server.proactive.beat(beat(clock[0], CODE))
-        return claims
-
     def test_reset_classifies_and_clears_owned_jobs_and_interactions(self):
         from character_agent.integration import CharacterAgentController
         from infra.store import DataLifecycle, USER_DATA, RETAINED
@@ -771,7 +752,7 @@ class ResetTest(unittest.TestCase):
         status, body = self.request("POST", "/reset", CONFIRM)
         self.assertEqual(status, 200, body)
         wal = Path(f"{self.db}-wal")
-        self.assertTrue(not wal.exists() or wal.stat().st_size == 0, wal.stat().st_size)
+        self.assertEqual(wal.stat().st_size if wal.exists() else 0, 0)
         self.assertNotIn(marker.encode(), bytes(self.db.read_bytes()))
 
     def test_a_reset_a_reader_keeps_from_emptying_the_wal_is_incomplete_and_the_next_one_clears_it(self):

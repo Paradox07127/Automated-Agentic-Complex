@@ -65,6 +65,7 @@ class ServiceEnsurerTest(unittest.TestCase):
         run = GatedEnsure(gate=threading.Event())
         ensurer = ServiceEnsurer("motion", "ws", SCRIPT, run=run)
         ensurer.request(owner="ambient")
+        self.assertTrue(wait_for(lambda: [c[-1] for c, _ in run.calls] == ["ensure"]))
         ensurer.cancel("ambient")
         run.gate.set()
         self.assertFalse(ensurer.wait_ready(5))

@@ -273,6 +273,9 @@ class GsvApiRoutesTest(RouteCase):
         self.server.character, self.server.character_voice_enabled = "cedar", False  # cedar's package has no voice
         self.request("PUT", "/characters/cedar/voice", {"tuning": EMPTY, "gsv_api": api_helpers.VOICE})
         self.assertTrue(self.server.character_voice_enabled)
+        status, reply = self.request("PUT", "/characters/cedar/voice", {"tuning": EMPTY, "gsv_api": None})
+        self.assertEqual(status, 200, reply)
+        self.assertFalse(self.server.character_voice_enabled)
 
     def test_preview_speaks_her_saved_voice_under_the_tuning(self):
         self.server.bindings.set("aster", gsv_api=api_helpers.VOICE)

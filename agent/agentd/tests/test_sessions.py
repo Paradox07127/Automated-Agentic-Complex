@@ -26,7 +26,8 @@ from support import enable_plugins, serve_in_thread  # noqa: E402
 
 HOOK, UI = "hook-token", "ui-token"
 FAKES = Path(__file__).resolve().parent / "fakes"
-# A codex app-server stand-in for one turn/start behaviour (argv: mode, log of received lines, go file).
+# A codex app-server stand-in for one turn/start behaviour (argv: mode, log of received lines, go file); a mode
+# without a branch leaves turn/start unanswered.
 SCRIPTED_CODEX = r'''
 import json, os, sys, time
 mode, log, go = sys.argv[1:4]
@@ -56,10 +57,6 @@ for line in sys.stdin:
             "id": "turn-1", "status": "completed", "items": [], "error": None}}})
     elif method == "turn/start" and mode == "error":
         emit({"id": msg["id"], "error": {"code": -32000, "message": "rejected"}})
-    elif method == "turn/start" and mode == "interrupt":
-        emit({"id": msg["id"], "result": {"turn": {"id": "turn-1", "status": "inProgress"}}})
-        wait_go()
-        emit(started)
     elif method == "turn/start" and mode in ("fileChange", "fileChangeRc"):
         emit({"id": msg["id"], "result": {"turn": {"id": "turn-1", "status": "inProgress"}}})
         emit(started)
@@ -81,20 +78,6 @@ for line in sys.stdin:
         wait_go()
         emit({"method": "turn/completed", "params": {"threadId": "thr-1", "turn": {
             "id": "turn-1", "status": "completed", "items": [], "error": None}}})
-    elif method == "turn/start" and mode == "stale":
-        emit({"id": msg["id"], "result": {"turn": {"id": "turn-2", "status": "inProgress"}}})
-        emit({"method": "turn/started", "params": {"threadId": "thr-1", "turn": {"id": "turn-2", "status": "inProgress"}}})
-        emit({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "旧的"}}})
-        emit({"method": "turn/completed", "params": {"threadId": "thr-1", "turn": {
-            "id": "turn-1", "status": "completed", "items": [], "error": None}}})
-        wait_go()
-        emit({"method": "item/completed", "params": {"item": {"type": "agentMessage", "text": "新的"}}})
-        emit({"method": "turn/completed", "params": {"threadId": "thr-1", "turn": {
-            "id": "turn-2", "status": "completed", "items": [], "error": None}}})
-    elif method == "turn/interrupt":
-        emit({"id": msg["id"], "result": {}})
-        emit({"method": "turn/completed", "params": {"threadId": "thr-1", "turn": {
-            "id": "turn-1", "status": "interrupted", "items": [], "error": None}}})
 '''
 # An own-session backend for close() (argv: folder, kind); writes <folder>/<pid> with the pids it owns.
 CLOSE_BACKEND = r'''
@@ -419,12 +402,17 @@ class SessionsTest(unittest.TestCase):
             self.wait(lambda:not session.busy,timeout=3)
         self.assertFalse(any(m.get("method")=="turn/start" for m in self.received(log)))
 
-    def test_codex_turn_start_timeout_frees_the_session(self):
-        self.scripted("timeout")
+    def test_codex_turn_start_rejected_or_unanswered_frees_the_session_in_error(self):
         manager = self.server.sessions
-        with unittest.mock.patch.object(CodexProcess.call, "__defaults__", (0.3,)):
-            session = manager.create("codex", self.tmp.name, "第一问")
-            self.wait(lambda: not session.busy, timeout=3.0)
+        for mode, error in (("error", "RuntimeError"), ("unanswered", "TimeoutError")):
+            with self.subTest(mode=mode):
+                self.scripted(mode)
+                with unittest.mock.patch.object(CodexProcess.call, "__defaults__", (0.3,)):
+                    session = manager.create("codex", self.tmp.name, "第一问")
+                    self.wait(lambda: not session.busy, timeout=3.0)
+                self.assertEqual(self.own(session.session_id)["state"], "error")
+                [line] = [line["text"] for line in session.lines if line["role"] == "error"]
+                self.assertIn(error, line)
 
     def test_file_change_card_shows_the_changes_and_closes_with_the_turn(self):
         log, go = self.scripted("fileChange")

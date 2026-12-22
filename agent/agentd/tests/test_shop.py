@@ -1,6 +1,6 @@
 """The shop between two rounds: each seat's shelf (relics after the first round, then relics and goods, goods only once the
-relic slots are used), the prices with a visit's first relic cheaper, refreshes and locks, card packs and card changes,
-her shopping beside the user's, and the shop's end."""
+relic slots are used), the prices with a visit's first relic cheaper, refreshes and locks, card packs, and the shop's
+end."""
 from pathlib import Path
 import random
 import sys
@@ -36,7 +36,7 @@ def put(game, k, kind, ident):
 
 
 class BuyTest(unittest.TestCase):
-    def test_a_bought_relic_is_the_seat_s_and_its_slot_is_sold(self):
+    def test_a_bought_relic_is_the_seat_s_its_slot_is_sold_and_only_the_visit_s_first_is_cheaper(self):
         game = at_shop(gold=10)
         relic = shelf(game)[0]['id']
         game.shop('buy', slot=0)
@@ -44,6 +44,7 @@ class BuyTest(unittest.TestCase):
         self.assertEqual(snap['events'][:2], [{'type': 'gold', 'side': USER, 'delta': -3, 'reason': 'buy'},
                                               {'type': 'buy', 'side': USER, 'slot': 0, 'id': relic}])
         self.assertEqual((snap['sides'][USER]['relics'], snap['shop']['slots'][0]['sold']), ([relic], True))
+        self.assertEqual([(s['price'], s['full_price']) for s in snap['shop']['slots'][1:]], [(6, 6), (6, 6)])
         with self.assertRaises(bj.IllegalAction):
             game.shop('buy', slot=0)
 
@@ -111,7 +112,7 @@ class PackTest(unittest.TestCase):
                 self.assertIn(pending['offer'][1], snap['sides'][USER]['deck'])
 
 
-class HerShoppingTest(unittest.TestCase):
+class ShopEndTest(unittest.TestCase):
     def test_the_shop_s_time_running_out_ends_it_for_everyone(self):
         game = at_shop(seed=5)
         game.shop_timeout()

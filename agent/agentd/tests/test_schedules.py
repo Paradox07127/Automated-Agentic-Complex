@@ -1,8 +1,6 @@
 """Local schedules: calendar recurrence, durable claims, user-only activation and background reports."""
 import calendar
 from contextlib import contextmanager
-import io
-import json
 import os
 from pathlib import Path
 import sys
@@ -13,14 +11,15 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from api.handler import Handler
 from brain.language import ReplyLanguage
 from character_agent.services.orchestration import OrchestrationTurn
 from daemon.agentd_server import AgentdServer
 from infra.store import open_store
 from personal.memory import Memory
 from personal.history import History
+import support
 from support import enable_plugins
+import test_route_registry
 
 DAILY = {'kind': 'daily', 'at': '18:30', 'weekdays': [1, 2, 3, 4, 5]}
 
@@ -55,7 +54,7 @@ class ScheduleTests(unittest.TestCase):
         self.now = local(2026, 11, 4, 12)
         self.memory = Memory(self.db)
         with patch.object(AgentdServer, 'server_bind'), patch.object(AgentdServer, 'server_activate'):
-            self.server = AgentdServer(('127.0.0.1', 48810), 'hook', 'ui', events_token='events')
+            self.server = AgentdServer(('127.0.0.1', 48810), 'hook', support.UI, events_token='events')
         self.addCleanup(self.server.server_close)
         self.server._stopped.set()
         self.server._ticker.join(2)
@@ -73,18 +72,7 @@ class ScheduleTests(unittest.TestCase):
         from personal.schedules import Schedules
         return Schedules(self.db, lock=self.memory.lock, clock=lambda: self.now)
 
-    def request(self, method, path, body=None, token='ui', headers=None):
-        payload = b'' if body is None else json.dumps(body).encode()
-        auth = '' if token is None else f'Authorization: Bearer {token}\r\n'
-        auth += ''.join(f'{name}: {value}\r\n' for name, value in (headers or {}).items())
-        raw = (f'{method} {path} HTTP/1.1\r\nHost: 127.0.0.1:48810\r\n{auth}'
-               f'Content-Type: application/json\r\nContent-Length: {len(payload)}\r\n\r\n').encode() + payload
-        handler = Handler.__new__(Handler)
-        handler.server = self.server
-        handler.rfile, handler.wfile = io.BytesIO(raw), io.BytesIO()
-        handler.handle_one_request()
-        headers, response = handler.wfile.getvalue().split(b'\r\n\r\n', 1)
-        return int(headers.split()[1]), json.loads(response)
+    request = test_route_registry.ProactiveRoutesTest.request
 
     @unittest.skipIf(sys.platform == "win32", "the test needs time.tzset")
     def test_a_skipped_or_repeated_wall_time_runs_once_at_the_earlier_or_shifted_minute(self):
