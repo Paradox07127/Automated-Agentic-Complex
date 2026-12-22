@@ -293,6 +293,22 @@ class VmdImportTests(unittest.TestCase):
         pack=json.loads((stage/package.native_entry['presentation']['file']).read_text(encoding='utf-8'))
         self.assertIn(dict(file='animation/motion-media.json'),pack['animation']['data'])
 
+    def testADanceWhoseMusicIsTakenOutKeepsItsMotionMediaTrack(self):
+        from agentic_complex_build.motion_import.edit import edit_package
+        from agentic_complex_build.package_copy import overlay_stage
+        body,music=self.root/'body.vmd',self.root/'music.wav'
+        write_vmd(Vmd(bones=[BoneKey('上半身',0,(0,0,0),(0,0,0,1)),BoneKey('上半身',30,(0,0,0),(0,0,0,1))]),body)
+        with wave.open(str(music),'wb')as w:
+            w.setparams((2,2,48000,0,'NONE','not compressed'));w.writeframes(bytes(4*48000*2))
+        from character_library import Package
+        package=self.package();stage,report=self.imported(package,body,bgm=music)
+        package=Package(package.path,stage,package.unpacked);stage=self.root/'edited'
+        edit_package(overlay_stage(package,stage),stage,action=report['action'],music=dict(source=None,start=None))
+        media=json.loads((stage/'animation/motion-media.json').read_text(encoding='utf-8'))
+        self.assertEqual(media['tracks'],[dict(action=report['action'],clip=report['clip'],length=report['duration'])])
+        pack=json.loads((stage/package.native_entry['presentation']['file']).read_text(encoding='utf-8'))
+        self.assertIn(dict(file='animation/motion-media.json'),pack['animation']['data'])
+
     def testAClipThatIsNoDanceAndHasNoMusicFaceOrCameraGetsNoMotionMediaTrack(self):
         """The other importers install through install_clips too; the host loads a bounded number of media tracks."""
         from unittest import mock

@@ -374,8 +374,9 @@ def fit(work, model, body):
     head, up = body.bind[body.slots['head']][:3, 3], body.bind[0][:3, 1]; shown = [frame@p for p in face.eyes if p is not None]; ahead = np.mean(shown or [head+up], 0)-head; flat = ahead-up*(ahead@up)/(up@up)
     stand = face.eyes if not shown or flat@flat > 1e-8 else [(head+body.scale*(body.old[body.slots[s]][:3, 3]-body.old[body.slots['head']][:3, 3]))@frame for s in EYES]
     places = {body.slots[s]: p for s, p in zip(EYES, stand) if p is not None}; places.update({i: p for i, p in zip(eyes, stand) if p is not None and i is not None})
-    # A bone others hang from stays at rest, for a move of it moves them.
-    held = {eyes[k] for k in range(2) if face.irises[k]}; free = [i for i in source if i not in parent and not held.intersection(chain := above(i)) and chain[-1] == top]
+    # A bone others hang from stays at rest, for a move of it moves them; the eyes' own nodes stand where the gaze is faced from.
+    held = {eyes[k] for k in range(2) if face.irises[k]}; gaze = {*eyes, *(body.slots[s] for s in EYES)}
+    free = [i for i in source if i not in parent and i not in gaze and not held.intersection(chain := above(i)) and chain[-1] == top]
     names = [n for n in NAMES if n in face.moves]; d = left = np.array([face.moves[n] for n in names]).reshape(len(names), len(face.p), 3); room = 3-((face.weights > 0)&~face.on_head).sum(1); most = face.most.copy()
     named = lambda moves: {n: tuple(m[j] for m in moves) for j, n in enumerate(names)}
     # Three fitted bones, then each eye's own.

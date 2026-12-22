@@ -113,13 +113,10 @@ def edit_package(package, stage, *, action, title=None, remove=False, music=None
             start = report['provenance']['source_start_seconds'] if music['start'] is None else music['start']
             info = prepare_music(music['source'], stage/wav, start, length)
             set_audio(track, wav)
-        if not track.keys() & {'audio', 'face', 'camera'}: media['tracks'].remove(track)
+        # A VMD import is a dance, whose track the stage preview plays with or without music (import_vmd's clip dance).
         finish_media(media)
-        if media['tracks']:
-            write_json(stage/media_name, media)
-            if not pack_rows.listed(pack, 'animation', 'motion-media.json'): pack['animation']['data'].append(dict(file=media_name))
-        elif (root/media_name).is_file():
-            (stage/media_name).unlink(missing_ok=True); unlisted(media_name)
+        write_json(stage/media_name, media)
+        if not pack_rows.listed(pack, 'animation', 'motion-media.json'): pack['animation']['data'].append(dict(file=media_name))
         change('interaction/blend-times.json', lambda d: d['clips'][clip].update(blend_in_s=0 if info else .25))
         change(report_name, lambda d: d.update(bgm=info))
     else:

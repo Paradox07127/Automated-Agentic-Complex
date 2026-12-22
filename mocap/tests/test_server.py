@@ -1,4 +1,5 @@
 """Unit tests for mocap HTTP service (mocap/server.py & backend_mock.py)."""
+import contextlib
 import io
 import json
 import math
@@ -208,6 +209,24 @@ class MocapServerTests(unittest.TestCase):
         with self._stream() as ws:
             ws.send(FRAME)
             self.assertTrue(json.loads(ws.recv(timeout=5))['ok'])
+
+    def test_a_refused_request_closes_the_connection_so_its_body_is_never_read_as_a_request(self):
+        inner = f'GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {self.token}\r\n\r\n'.encode()
+        refused = {
+            403: 'POST /v1/analyze HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://example.com\r\n',
+            401: 'POST /v1/analyze HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer wrong\r\n',
+            404: f'POST /v1/other HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {self.token}\r\n',
+        }
+        for status, head in refused.items():
+            with self.subTest(status=status), socket.create_connection(('127.0.0.1', self.port), timeout=2) as sock:
+                sock.sendall(f'{head}Content-Length: {len(inner)}\r\n\r\n'.encode() + inner)
+                answer = b''
+                with contextlib.suppress(TimeoutError):  # a connection left open never ends the read
+                    while chunk := sock.recv(65536):
+                        answer += chunk
+                self.assertTrue(answer.startswith(f'HTTP/1.1 {status} '.encode()), answer)
+                self.assertIn(b'Connection: close', answer)
+                self.assertEqual(answer.count(b'HTTP/1.1 '), 1, answer)
 
     def test_closing_a_stream_drops_its_state_while_both_slots_are_taken(self):
         backend = self.router.backends['mock']

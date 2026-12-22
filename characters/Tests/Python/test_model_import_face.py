@@ -197,6 +197,11 @@ class Faces(unittest.TestCase):
     def test_a_base_without_nodes_for_the_eyes_or_blinks_goes_without(self):
         model = patch(self.model()); controls, _, posed, _, _ = fitted(model, irises=False); self.assertIn('gaze', model.left_out)
         self.assertLess(self.off(model, posed(mouth_a_normal_ctrl=1), posed(), aa=1), 1e-3)
+        # The renderer gazes from the head to the eye bones, which no expression takes and which stand where the eyes are.
+        eyes = {str(fixture.base_rig()[1][s]) for s in face.EYES}; moving = lambda b: any(v for k in ('position', 'rotation', 'scale') for v in b[k].values())
+        self.assertFalse(eyes & {b['source_transform_id'] for bones in controls.values() for b in bones if moving(b)})
+        stood = lambda palette: {b['source_transform_id']: b['position'] for b in palette['face_base'] if b['source_transform_id'] in eyes}
+        self.assertEqual(stood(fitted(patch(self.model()), irises=False)[3]), stood(fitted(patch(self.model()))[3]))
         palette, blinks, _ = documented(CONTROLS, dict(blink=dict(curves=[]), face_blink_controls=[]), dict(calm=None), {}); self.assertEqual((palette['face_blink_controls'], blinks), ([], dict(calm=None)))
 
     def test_each_lid_is_one_control_and_one_curve(self):

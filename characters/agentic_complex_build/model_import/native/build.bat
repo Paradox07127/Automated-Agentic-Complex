@@ -26,7 +26,7 @@ set "VSCMD_START_DIR=%WORK%"
 call "%VS%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 (echo build.bat: vcvars64.bat failed & rmdir /s /q "%WORK%" & exit /b 1)
 pushd "%WORK%" || (echo build.bat: cannot enter "%WORK%" & rmdir /s /q "%WORK%" & exit /b 1)
-cl/nologo /LD /O2 /MT /W0 /DNDEBUG "%SRC%image.c" "%SRC%bc7enc.c" /Fe:image-decode.dll
+cl /nologo /LD /O2 /MT /W0 /DNDEBUG "%SRC%image.c" "%SRC%bc7enc.c" /Fe:image-decode.dll
 set "CODE=%errorlevel%"
 popd
 if "%CODE%"=="0" copy /y "%WORK%\image-decode.dll" "%OUT%" >nul || set "CODE=1"
